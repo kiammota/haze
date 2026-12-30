@@ -22,13 +22,22 @@ fn events_run(s: &mut State, step: Option<&'static str>) -> bool {
             let new = pts
                 .iter()
                 .filter(|p| (a..b).contains(&p.0))
-                .map(|&(t, v)| (t, value(range, levels::level(level(range, v), &set).clamp(0.0, 1.0))))
+                .map(|&(t, v)| {
+                    (
+                        t,
+                        value(range, levels::level(level(range, v), &set).clamp(0.0, 1.0)),
+                    )
+                })
                 .collect();
             ((a, b), new)
         }
         Tool::Lfo => {
             let set = s.piano_dlg.lfo;
-            let (num, den) = s.session.project.signature().unwrap_or((s.session.project.bar().0, 4));
+            let (num, den) = s
+                .session
+                .project
+                .signature()
+                .unwrap_or((s.session.project.bar().0, 4));
             let bar = (u32::from(num.max(1)) * ppq * 4 / u32::from(den.max(1))).max(1);
             let (a, b) = sel.unwrap_or((0, bar));
             let mut new: Vec<(u32, i32)> = Vec::new();
@@ -56,14 +65,26 @@ fn events_run(s: &mut State, step: Option<&'static str>) -> bool {
 /// The notes a tool would change now (`piano::targets`).
 pub(super) fn target_notes(s: &State) -> Vec<Note> {
     let all = piano::notes(&s.session);
-    piano::targets(s).iter().filter_map(|&i| all.get(i).copied()).collect()
+    piano::targets(s)
+        .iter()
+        .filter_map(|&i| all.get(i).copied())
+        .collect()
 }
 
 /// The targets as the open session found them: its selection, or every note of its channel.
 pub(super) fn base_targets(s: &State) -> Vec<Note> {
     match &s.piano_dlg.session {
-        Some(se) if !se.base_sel.is_empty() => se.base_sel.iter().filter_map(|&i| se.base.get(i).copied()).collect(),
-        Some(se) => se.base.iter().filter(|n| n.channel == se.channel).copied().collect(),
+        Some(se) if !se.base_sel.is_empty() => se
+            .base_sel
+            .iter()
+            .filter_map(|&i| se.base.get(i).copied())
+            .collect(),
+        Some(se) => se
+            .base
+            .iter()
+            .filter(|n| n.channel == se.channel)
+            .copied()
+            .collect(),
         None => target_notes(s),
     }
 }
@@ -78,7 +99,11 @@ fn run(s: &mut State, step: Option<&'static str>) -> bool {
         Tool::Flam => {
             let set = d.flam;
             let off = set.offset(u32::from(s.session.project.ppq.max(4)), s.tempo());
-            let mut used: Vec<u16> = piano::notes(&s.session).iter().map(|n| n.unk14).filter(|&g| g != 0).collect();
+            let mut used: Vec<u16> = piano::notes(&s.session)
+                .iter()
+                .map(|n| n.unk14)
+                .filter(|&g| g != 0)
+                .collect();
             used.sort_unstable();
             used.dedup();
             crate::piano_tools::apply_as(s, |_, ns| flam::flam(ns, &set, off, &used), step)
@@ -115,13 +140,18 @@ fn run(s: &mut State, step: Option<&'static str>) -> bool {
             }
             // With a selection the time starts at its first note and End is reached a tick before its end
             // (piano-lfo.md §3).
-            let sel = piano::channel(s).is_some_and(|ch| !s.piano.selection(s.pattern(), Some(ch)).is_empty());
+            let sel = piano::channel(s)
+                .is_some_and(|ch| !s.piano.selection(s.pattern(), Some(ch)).is_empty());
             crate::piano_tools::apply_as(
                 s,
                 |_, ns| {
                     let (origin, l) = match (sel, ns.iter().map(|n| n.position).min()) {
                         (true, Some(a)) => {
-                            let b = ns.iter().map(|n| n.position + n.length.max(1)).max().unwrap_or(a + 1);
+                            let b = ns
+                                .iter()
+                                .map(|n| n.position + n.length.max(1))
+                                .max()
+                                .unwrap_or(a + 1);
                             (a, (b - a).saturating_sub(1))
                         }
                         _ => (0, len),
@@ -132,13 +162,25 @@ fn run(s: &mut State, step: Option<&'static str>) -> bool {
             )
         }
         Tool::Quantize => {
-            let (set, tpl, ppq) = (d.quant, d.quant_tpl.clone(), u32::from(s.session.project.ppq.max(4)));
+            let (set, tpl, ppq) = (
+                d.quant,
+                d.quant_tpl.clone(),
+                u32::from(s.session.project.ppq.max(4)),
+            );
             crate::piano_tools::apply_as(s, |_, ns| quantize::quantize(ns, &tpl.0, &set, ppq), step)
         }
         // The new groups skip the numbers in use (piano-chop.md §6).
         Tool::Chop => {
-            let (set, pat, ppq) = (d.chop, d.chop_pat.clone(), u32::from(s.session.project.ppq.max(4)));
-            let mut used: Vec<u16> = piano::notes(&s.session).iter().map(|n| n.unk14).filter(|&g| g != 0).collect();
+            let (set, pat, ppq) = (
+                d.chop,
+                d.chop_pat.clone(),
+                u32::from(s.session.project.ppq.max(4)),
+            );
+            let mut used: Vec<u16> = piano::notes(&s.session)
+                .iter()
+                .map(|n| n.unk14)
+                .filter(|&g| g != 0)
+                .collect();
             used.sort_unstable();
             used.dedup();
             crate::piano_tools::apply_as(s, |_, ns| chop::chop(ns, &pat.0, &set, ppq, &used), step)
@@ -155,9 +197,18 @@ fn randomize_notes(s: &mut State, step: Option<&'static str>) -> bool {
     if !set.pattern {
         return crate::piano_tools::apply_as(s, |_, ns| randomize::levels(ns, &set), step);
     }
-    let Some(ch) = piano::channel(s) else { return false };
-    let (grid, end) = (crate::piano_snap::unit(s).unwrap_or(1), piano::pattern_end(&s.session));
-    let mine: Vec<Note> = piano::notes(&s.session).iter().filter(|n| n.channel == ch).copied().collect();
+    let Some(ch) = piano::channel(s) else {
+        return false;
+    };
+    let (grid, end) = (
+        crate::piano_snap::unit(s).unwrap_or(1),
+        piano::pattern_end(&s.session),
+    );
+    let mine: Vec<Note> = piano::notes(&s.session)
+        .iter()
+        .filter(|n| n.channel == ch)
+        .copied()
+        .collect();
     let out = randomize::randomize(mine.clone(), &set, ch, grid, end);
     if out == mine {
         return false;
@@ -166,7 +217,12 @@ fn randomize_notes(s: &mut State, step: Option<&'static str>) -> bool {
         piano::snapshot_as(&mut s.session, name);
     }
     let p = piano::pattern_mut(&mut s.session);
-    let mut notes: Vec<Note> = p.notes.iter().filter(|n| n.channel != ch).copied().collect();
+    let mut notes: Vec<Note> = p
+        .notes
+        .iter()
+        .filter(|n| n.channel != ch)
+        .copied()
+        .collect();
     let start = notes.len();
     notes.extend(out);
     let end = notes.len();
@@ -179,11 +235,28 @@ fn randomize_notes(s: &mut State, step: Option<&'static str>) -> bool {
 
 /// LFO on a channel lane: the lane's control points in the pattern become the wave's (piano-lfo.md §5); the other
 /// lanes' stay.
-fn lfo_points(s: &mut State, set: &lfo::Settings, lane: Lane, ppq: u32, len: u32, step: Option<&'static str>) -> bool {
-    let (Some(ch), Some(param)) = (piano::channel(s), lane.param()) else { return false };
+fn lfo_points(
+    s: &mut State,
+    set: &lfo::Settings,
+    lane: Lane,
+    ppq: u32,
+    len: u32,
+    step: Option<&'static str>,
+) -> bool {
+    let (Some(ch), Some(param)) = (piano::channel(s), lane.param()) else {
+        return false;
+    };
     let kind = ControlPoint::new(0, ch, param, 0).kind;
-    let mut ctl: Vec<ControlPoint> = piano::controls(&s.session).iter().filter(|c| c.kind != kind).copied().collect();
-    ctl.extend(lfo::points(set, lane, ppq, len).into_iter().map(|(t, v)| ControlPoint::new(t, ch, param, v)));
+    let mut ctl: Vec<ControlPoint> = piano::controls(&s.session)
+        .iter()
+        .filter(|c| c.kind != kind)
+        .copied()
+        .collect();
+    ctl.extend(
+        lfo::points(set, lane, ppq, len)
+            .into_iter()
+            .map(|(t, v)| ControlPoint::new(t, ch, param, v)),
+    );
     ctl.sort_by_key(|c| c.position);
     if ctl == piano::controls(&s.session) {
         return false;
@@ -205,15 +278,26 @@ pub fn preview(s: &mut State) {
         None if s.piano_dlg.on_events => 0,
         None => return,
     };
-    let (mut now, mut now_ctl) = (piano::notes(&s.session).to_vec(), piano::controls(&s.session).to_vec());
+    let (mut now, mut now_ctl) = (
+        piano::notes(&s.session).to_vec(),
+        piano::controls(&s.session).to_vec(),
+    );
     let fresh = match &s.piano_dlg.session {
-        Some(se) => se.pattern != s.pattern() || se.channel != ch || se.last != now || se.last_ctl != now_ctl,
+        Some(se) => {
+            se.pattern != s.pattern()
+                || se.channel != ch
+                || se.last != now
+                || se.last_ctl != now_ctl
+        }
         None => true,
     };
     if fresh {
         // The last preview goes first: on another pattern or channel it would stay, with no undo step.
         if restore(s) {
-            (now, now_ctl) = (piano::notes(&s.session).to_vec(), piano::controls(&s.session).to_vec());
+            (now, now_ctl) = (
+                piano::notes(&s.session).to_vec(),
+                piano::controls(&s.session).to_vec(),
+            );
         }
         let base_sel = s.piano.selection(s.pattern(), Some(ch));
         let se = Session {
@@ -230,7 +314,10 @@ pub fn preview(s: &mut State) {
     }
     restore(s);
     run(s, None);
-    let (last, last_ctl) = (piano::notes(&s.session).to_vec(), piano::controls(&s.session).to_vec());
+    let (last, last_ctl) = (
+        piano::notes(&s.session).to_vec(),
+        piano::controls(&s.session).to_vec(),
+    );
     if let Some(se) = &mut s.piano_dlg.session {
         (se.last, se.last_ctl, se.shown) = (last, last_ctl, true);
     }
@@ -239,14 +326,29 @@ pub fn preview(s: &mut State) {
 /// The session's notes, selection and control points back in the pattern it previewed on (the one shown may be another
 /// by now: New pattern, the pattern selector), when they are still what its last preview left.
 fn restore(s: &mut State) -> bool {
-    let Some(se) = &s.piano_dlg.session else { return false };
-    let Some(i) = s.session.project.patterns.iter().position(|p| p.number == se.pattern) else { return false };
+    let Some(se) = &s.piano_dlg.session else {
+        return false;
+    };
+    let Some(i) = s
+        .session
+        .project
+        .patterns
+        .iter()
+        .position(|p| p.number == se.pattern)
+    else {
+        return false;
+    };
     let p = &s.session.project.patterns[i];
     if se.shown && (p.notes != se.last || p.controls != se.last_ctl) {
         return false;
     }
-    let (base, base_ctl, sel, ch, number) =
-        (se.base.clone(), se.base_ctl.clone(), se.base_sel.clone(), se.channel, se.pattern);
+    let (base, base_ctl, sel, ch, number) = (
+        se.base.clone(),
+        se.base_ctl.clone(),
+        se.base_sel.clone(),
+        se.channel,
+        se.pattern,
+    );
     crate::edit::notes::put_pattern(&mut s.session, number, base, base_ctl);
     if sel.is_empty() {
         s.piano.clear_selection();
@@ -260,9 +362,17 @@ fn restore(s: &mut State) -> bool {
 /// Accept: the result becomes one undo step, the settings are kept for the next opening. Returns the status text.
 pub fn accept(s: &mut State) -> String {
     let (tool, on_events) = (s.piano_dlg.tool, s.piano_dlg.on_events);
-    let who = if on_events { "Event editor" } else { "Piano roll" };
+    let who = if on_events {
+        "Event editor"
+    } else {
+        "Piano roll"
+    };
     // Accept applies what was previewed: after a switch to another pattern, the previewed one only gets its notes back.
-    let here = s.piano_dlg.session.as_ref().is_some_and(|se| se.pattern == s.pattern());
+    let here = s
+        .piano_dlg
+        .session
+        .as_ref()
+        .is_some_and(|se| se.pattern == s.pattern());
     if !restore(s) || !here {
         s.piano_dlg.session = None;
         return format!("{who}: nothing to change");
@@ -281,7 +391,11 @@ pub fn accept(s: &mut State) -> String {
         Tool::Chop => (d.kept_chop, d.kept_chop_pat) = (d.chop, d.chop_pat.clone()),
         Tool::Randomize => d.kept_rand = d.rand,
     }
-    let step = if on_events { crate::events::EDIT } else { tool.step() };
+    let step = if on_events {
+        crate::events::EDIT
+    } else {
+        tool.step()
+    };
     if run(s, Some(step)) {
         format!("{who}: {}", tool.done())
     } else {

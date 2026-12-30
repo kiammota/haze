@@ -14,49 +14,104 @@ use plugkit::live::LiveEdits;
 pub type StoredPresetIdentity = (String, String, String, Vec<(String, f32)>, u64, u64);
 
 fn choice(name: &str, labels: &'static [&'static str]) -> IntParam {
-    IntParam::new(name, 0, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-        .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
-        .with_string_to_value(Arc::new(move |s| {
-            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-        }))
+    IntParam::new(
+        name,
+        0,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32 - 1,
+        },
+    )
+    .with_value_to_string(Arc::new(move |v| {
+        labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        labels
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(s.trim()))
+            .map(|i| i as i32)
+    }))
 }
 
 fn choice_default(name: &str, labels: &'static [&'static str], default: i32) -> IntParam {
-    IntParam::new(name, default, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-        .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
-        .with_string_to_value(Arc::new(move |s| {
-            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-        }))
+    IntParam::new(
+        name,
+        default,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32 - 1,
+        },
+    )
+    .with_value_to_string(Arc::new(move |v| {
+        labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        labels
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(s.trim()))
+            .map(|i| i as i32)
+    }))
 }
 
 fn legacy_choice(name: &str, labels: &'static [&'static str]) -> IntParam {
-    IntParam::new(name, 0, IntRange::Linear { min: 0, max: labels.len() as i32 })
-        .with_value_to_string(Arc::new(move |v| {
-            if v <= 0 { "Legacy".into() } else { labels[(v as usize - 1).min(labels.len() - 1)].into() }
-        }))
-        .with_string_to_value(Arc::new(move |s| {
-            if s.trim().eq_ignore_ascii_case("Legacy") {
-                Some(0)
-            } else {
-                labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32 + 1)
-            }
-        }))
+    IntParam::new(
+        name,
+        0,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32,
+        },
+    )
+    .with_value_to_string(Arc::new(move |v| {
+        if v <= 0 {
+            "Legacy".into()
+        } else {
+            labels[(v as usize - 1).min(labels.len() - 1)].into()
+        }
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        if s.trim().eq_ignore_ascii_case("Legacy") {
+            Some(0)
+        } else {
+            labels
+                .iter()
+                .position(|v| v.eq_ignore_ascii_case(s.trim()))
+                .map(|i| i as i32 + 1)
+        }
+    }))
 }
 
 fn fraction(name: &str, default: f32) -> FloatParam {
     FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
         .with_value_to_string(Arc::new(|v| format!("{:.1}%", v * 100.0)))
         .with_string_to_value(Arc::new(|s| {
-            s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+            s.trim()
+                .trim_end_matches('%')
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .map(|v| v / 100.0)
         }))
 }
 
 fn bipolar(name: &str, default: f32) -> FloatParam {
-    FloatParam::new(name, default, FloatRange::Linear { min: -1.0, max: 1.0 })
-        .with_value_to_string(Arc::new(|v| format!("{:+.1}%", v * 100.0)))
-        .with_string_to_value(Arc::new(|s| {
-            s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
-        }))
+    FloatParam::new(
+        name,
+        default,
+        FloatRange::Linear {
+            min: -1.0,
+            max: 1.0,
+        },
+    )
+    .with_value_to_string(Arc::new(|v| format!("{:+.1}%", v * 100.0)))
+    .with_string_to_value(Arc::new(|s| {
+        s.trim()
+            .trim_end_matches('%')
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|v| v / 100.0)
+    }))
 }
 
 fn linear(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
@@ -64,8 +119,16 @@ fn linear(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
 }
 
 fn seconds(name: &str, default: f32) -> FloatParam {
-    FloatParam::new(name, default, FloatRange::Skewed { min: 0.001, max: 5.0, factor: FloatRange::skew_factor(-2.0) })
-        .with_unit(" s")
+    FloatParam::new(
+        name,
+        default,
+        FloatRange::Skewed {
+            min: 0.001,
+            max: 5.0,
+            factor: FloatRange::skew_factor(-2.0),
+        },
+    )
+    .with_unit(" s")
 }
 
 /// Stable indices shared by the host parameters, editor and modulation renderer.
@@ -165,7 +228,11 @@ impl Default for LfoParams {
             rate: FloatParam::new(
                 "Rate",
                 1.0,
-                FloatRange::Skewed { min: 0.02, max: 40.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.02,
+                    max: 40.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" Hz"),
         }
@@ -186,12 +253,29 @@ impl Default for RouteParams {
     fn default() -> Self {
         Self {
             source: choice("Source", &["Off", "LFO 1", "LFO 2", "Velocity", "Key"]),
-            target: choice("Destination", &["Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp"]),
-            amount: FloatParam::new("Amount", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
-                .with_value_to_string(Arc::new(|v| format!("{:+.1}%", v * 100.0)))
-                .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
-                })),
+            target: choice(
+                "Destination",
+                &[
+                    "Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp",
+                ],
+            ),
+            amount: FloatParam::new(
+                "Amount",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(Arc::new(|v| format!("{:+.1}%", v * 100.0)))
+            .with_string_to_value(Arc::new(|s| {
+                s.trim()
+                    .trim_end_matches('%')
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .map(|v| v / 100.0)
+            })),
         }
     }
 }
@@ -220,7 +304,12 @@ impl Default for EffectParams {
             FloatParam::new(name, value, FloatRange::Linear { min: 0.0, max })
                 .with_value_to_string(Arc::new(|v| format!("{:.1}%", v * 100.0)))
                 .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+                    s.trim()
+                        .trim_end_matches('%')
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                        .map(|v| v / 100.0)
                 }))
         };
         Self {
@@ -228,7 +317,11 @@ impl Default for EffectParams {
             chorus_rate: FloatParam::new(
                 "Chorus rate",
                 0.8,
-                FloatRange::Skewed { min: 0.1, max: 5.0, factor: FloatRange::skew_factor(-1.0) },
+                FloatRange::Skewed {
+                    min: 0.1,
+                    max: 5.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
             )
             .with_unit(" Hz"),
             chorus_depth: fraction("Chorus depth", 0.5, 1.0),
@@ -236,7 +329,11 @@ impl Default for EffectParams {
             delay_time: FloatParam::new(
                 "Delay time",
                 0.25,
-                FloatRange::Skewed { min: 0.01, max: 1.5, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.01,
+                    max: 1.5,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" s"),
             delay_feedback: fraction("Delay feedback", 0.35, 0.9),
@@ -530,13 +627,21 @@ impl Default for FilterParams {
             cutoff: FloatParam::new(
                 "Filter cutoff",
                 12000.0,
-                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20000.0,
+                    factor: FloatRange::skew_factor(-2.5),
+                },
             )
             .with_unit(" Hz"),
             resonance: FloatParam::new(
                 "Filter resonance",
                 0.707,
-                FloatRange::Skewed { min: 0.5, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.5,
+                    max: 20.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" Q"),
         }
@@ -561,7 +666,12 @@ pub struct RoutingParams {
 
 impl Default for RoutingParams {
     fn default() -> Self {
-        let source = || choice("Source routing", &["Filter 1", "Filter 2", "Direct", "Both"]);
+        let source = || {
+            choice(
+                "Source routing",
+                &["Filter 1", "Filter 2", "Direct", "Both"],
+            )
+        };
         Self {
             mode: choice("Filter topology", &["Serial", "Parallel"]),
             osc_a: source(),
@@ -603,7 +713,12 @@ impl Default for OscillatorBParams {
             FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_value_to_string(Arc::new(|v| format!("{:.1}%", v * 100.0)))
                 .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+                    s.trim()
+                        .trim_end_matches('%')
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                        .map(|v| v / 100.0)
                 }))
         };
 
@@ -611,21 +726,51 @@ impl Default for OscillatorBParams {
             enabled: BoolParam::new("Oscillator B enabled", false),
             octave: IntParam::new("Octave", 0, IntRange::Linear { min: -4, max: 4 }),
             semitone: IntParam::new("Semitone", 0, IntRange::Linear { min: -12, max: 12 }),
-            fine: FloatParam::new("Fine tune", 0.0, FloatRange::Linear { min: -100.0, max: 100.0 }).with_unit(" ct"),
+            fine: FloatParam::new(
+                "Fine tune",
+                0.0,
+                FloatRange::Linear {
+                    min: -100.0,
+                    max: 100.0,
+                },
+            )
+            .with_unit(" ct"),
             phase: fraction("Start phase", 0.0),
             level: fraction("Level", 0.2),
-            pan: FloatParam::new("Pan", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
-                .with_value_to_string(Arc::new(|v| format!("{:+.0}%", v * 100.0)))
-                .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
-                })),
+            pan: FloatParam::new(
+                "Pan",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_value_to_string(Arc::new(|v| format!("{:+.0}%", v * 100.0)))
+            .with_string_to_value(Arc::new(|s| {
+                s.trim()
+                    .trim_end_matches('%')
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .map(|v| v / 100.0)
+            })),
             unison: IntParam::new(
                 "Unison voices",
                 1,
-                IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 },
+                IntRange::Linear {
+                    min: 1,
+                    max: crate::synth::MAX_UNISON as i32,
+                },
             ),
-            detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
-                .with_unit(" ct"),
+            detune: FloatParam::new(
+                "Unison detune",
+                12.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 100.0,
+                },
+            )
+            .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),
         }
     }
@@ -847,7 +992,8 @@ impl Default for EffectExtras {
             eq_mid: linear("EQ mid", 0.0, -12.0, 12.0).with_unit(" dB"),
             eq_high: linear("EQ high", 0.0, -12.0, 12.0).with_unit(" dB"),
             compressor_mix: fraction("Compressor mix", 0.0),
-            compressor_threshold: linear("Compressor threshold", -18.0, -36.0, 0.0).with_unit(" dB"),
+            compressor_threshold: linear("Compressor threshold", -18.0, -36.0, 0.0)
+                .with_unit(" dB"),
             compressor_ratio: linear("Compressor ratio", 4.0, 1.0, 20.0),
             compressor_attack: linear("Compressor attack", 0.01, 0.001, 0.1).with_unit(" s"),
             compressor_release: linear("Compressor release", 0.15, 0.02, 1.0).with_unit(" s"),
@@ -910,7 +1056,11 @@ pub struct ExtendedEffectParams {
 impl Default for ExtendedEffectParams {
     fn default() -> Self {
         Self {
-            ext_order: IntParam::new("Extended effect order", 0, IntRange::Linear { min: 0, max: 119 }),
+            ext_order: IntParam::new(
+                "Extended effect order",
+                0,
+                IntRange::Linear { min: 0, max: 119 },
+            ),
             ext_route: choice("Extended effect routing", &["Post", "Pre"]),
             flanger_mix: fraction("Flanger mix", 0.0),
             flanger_rate: linear("Flanger rate", 0.35, 0.05, 8.0).with_unit(" Hz"),
@@ -930,17 +1080,28 @@ impl Default for ExtendedEffectParams {
             mbcomp_mid: linear("Multiband mid gain", 0.0, -12.0, 12.0).with_unit(" dB"),
             mbcomp_high: linear("Multiband high gain", 0.0, -12.0, 12.0).with_unit(" dB"),
             fx_filter_mix: fraction("FX filter mix", 0.0),
-            fx_filter_mode: choice("FX filter mode", &["Low pass", "Band pass", "High pass", "Notch"]),
+            fx_filter_mode: choice(
+                "FX filter mode",
+                &["Low pass", "Band pass", "High pass", "Notch"],
+            ),
             fx_filter_cutoff: FloatParam::new(
                 "FX filter cutoff",
                 6000.0,
-                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20000.0,
+                    factor: FloatRange::skew_factor(-2.5),
+                },
             )
             .with_unit(" Hz"),
             fx_filter_resonance: FloatParam::new(
                 "FX filter resonance",
                 0.8,
-                FloatRange::Skewed { min: 0.5, max: 16.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.5,
+                    max: 16.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" Q"),
             fx_filter_drive: linear("FX filter drive", 1.0, 1.0, 8.0),
@@ -956,20 +1117,31 @@ impl Default for WaveParams {
             FloatParam::new(name, default, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_value_to_string(Arc::new(|v| format!("{:.1}%", 100.0 * v)))
                 .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+                    s.trim()
+                        .trim_end_matches('%')
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                        .map(|v| v / 100.0)
                 }))
         };
         let seconds = |name: &str, default: f32| {
             FloatParam::new(
                 name,
                 default,
-                FloatRange::Skewed { min: 0.001, max: 5.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.001,
+                    max: 5.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" s")
         };
         Self {
             oversampling: IntParam::new("Oversampling", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(Arc::new(|v| ["1x", "2x", "4x"][v.clamp(0, 2) as usize].into()))
+                .with_value_to_string(Arc::new(|v| {
+                    ["1x", "2x", "4x"][v.clamp(0, 2) as usize].into()
+                }))
                 .with_string_to_value(Arc::new(|s| match s.trim().trim_end_matches(['x', 'X']) {
                     "1" => Some(0),
                     "2" => Some(1),
@@ -988,10 +1160,20 @@ impl Default for WaveParams {
             voices: IntParam::new(
                 "Unison voices",
                 1,
-                IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 },
+                IntRange::Linear {
+                    min: 1,
+                    max: crate::synth::MAX_UNISON as i32,
+                },
             ),
-            detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
-                .with_unit(" ct"),
+            detune: FloatParam::new(
+                "Unison detune",
+                12.0,
+                FloatRange::Linear {
+                    min: 0.0,
+                    max: 100.0,
+                },
+            )
+            .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),
             phase: fraction("Start phase", 0.0),
             sub: fraction("Sub level", 0.0),
@@ -1005,20 +1187,32 @@ impl Default for WaveParams {
             cutoff: FloatParam::new(
                 "Filter cutoff",
                 12000.0,
-                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20000.0,
+                    factor: FloatRange::skew_factor(-2.5),
+                },
             )
             .with_unit(" Hz"),
             resonance: FloatParam::new(
                 "Filter resonance",
                 0.707,
-                FloatRange::Skewed { min: 0.5, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.5,
+                    max: 20.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" Q"),
             mod_mode: choice("Modulation mode", &["Off", "Frequency", "Phase", "Ring"]),
             mod_ratio: FloatParam::new(
                 "Modulator ratio",
                 1.0,
-                FloatRange::Skewed { min: 0.125, max: 8.0, factor: FloatRange::skew_factor(-1.0) },
+                FloatRange::Skewed {
+                    min: 0.125,
+                    max: 8.0,
+                    factor: FloatRange::skew_factor(-1.0),
+                },
             )
             .with_unit(" x"),
             mod_depth: fraction("Modulation depth", 0.0),
@@ -1028,7 +1222,11 @@ impl Default for WaveParams {
             glide: FloatParam::new(
                 "Portamento",
                 0.0,
-                FloatRange::Skewed { min: 0.0, max: 2.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.0,
+                    max: 2.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" s"),
             effects: Default::default(),
@@ -1049,7 +1247,10 @@ impl Default for WaveParams {
             osc_b: Default::default(),
             osc_a: Default::default(),
             osc_b_options: Default::default(),
-            osc_c: OscillatorBParams { enabled: BoolParam::new("Oscillator C enabled", false), ..Default::default() },
+            osc_c: OscillatorBParams {
+                enabled: BoolParam::new("Oscillator C enabled", false),
+                ..Default::default()
+            },
             osc_c_options: Default::default(),
             warp2_mode: choice("Second phase warp", crate::modulation::WARP_NAMES),
             warp2_amount: fraction("Second warp amount", 0.0),
@@ -1231,7 +1432,10 @@ impl WaveParams {
 
     /// Construct a bounded, allocation-free render snapshot from parameter
     /// values and the caller's current LFO shape bank.
-    pub fn settings_with_shapes(&self, shapes: &crate::shapes::ShapeBank) -> crate::synth::Settings {
+    pub fn settings_with_shapes(
+        &self,
+        shapes: &crate::shapes::ShapeBank,
+    ) -> crate::synth::Settings {
         macro_rules! source {
             ($field:ident) => {{
                 #[cfg(feature = "editor")]
@@ -1287,10 +1491,14 @@ impl WaveParams {
                     shape: if value!($options.custom) {
                         crate::matrix::LfoShape::Points(shapes.lfos[$index])
                     } else {
-                        crate::matrix::LfoShape::Builtin(crate::matrix::Wave::from_index(value!($base.wave)))
+                        crate::matrix::LfoShape::Builtin(crate::matrix::Wave::from_index(value!(
+                            $base.wave
+                        )))
                     },
                     rate: if value!($options.sync) {
-                        crate::matrix::LfoRate::Sync(crate::matrix::BeatDivision::from_index(value!($options.division)))
+                        crate::matrix::LfoRate::Sync(crate::matrix::BeatDivision::from_index(
+                            value!($options.division),
+                        ))
                     } else {
                         crate::matrix::LfoRate::Hz(value!($base.rate))
                     },
@@ -1306,7 +1514,11 @@ impl WaveParams {
                     decay: value!($env.decay),
                     sustain: value!($env.sustain),
                     release: value!($env.release),
-                    curves: [value!($env.attack_curve), value!($env.decay_curve), value!($env.release_curve)],
+                    curves: [
+                        value!($env.attack_curve),
+                        value!($env.decay_curve),
+                        value!($env.release_curve),
+                    ],
                 }
             };
         }
@@ -1398,12 +1610,21 @@ impl WaveParams {
                         decay: value!(decay),
                         sustain: value!(sustain),
                         release: value!(release),
-                        curves: [value!(env1.attack_curve), value!(env1.decay_curve), value!(env1.release_curve)],
+                        curves: [
+                            value!(env1.attack_curve),
+                            value!(env1.decay_curve),
+                            value!(env1.release_curve),
+                        ],
                     },
                     envelope!(env2),
                     envelope!(env3),
                 ],
-                macros: [value!(macro1), value!(macro2), value!(macro3), value!(macro4)],
+                macros: [
+                    value!(macro1),
+                    value!(macro2),
+                    value!(macro3),
+                    value!(macro4),
+                ],
                 routes: [
                     old_route!(route1, route1_options),
                     old_route!(route2, route2_options),
@@ -1462,18 +1683,26 @@ mod tests {
         let old = WaveParams::default();
         let mut fields = old.serialize_fields();
         fields.retain(|name, _| name == "wavetable");
-        let mut legacy = PluginState { version: String::new(), params: Default::default(), fields };
+        let mut legacy = PluginState {
+            version: String::new(),
+            params: Default::default(),
+            fields,
+        };
         legacy.params.insert("level".into(), ParamValue::F32(0.43));
 
         let used = WaveParams::default();
-        *used.preset_identity.lock().unwrap() = Some(("old".into(), "preset".into(), "Name".into(), vec![], 1, 2));
+        *used.preset_identity.lock().unwrap() =
+            Some(("old".into(), "preset".into(), "Name".into(), vec![], 1, 2));
         let mut curves = used.shapes.snapshot();
         curves.lfos[0].points[1].y = 0.25;
         used.shapes.publish(curves).unwrap();
 
         crate::Hazeum::filter_state(&mut legacy);
         assert!(matches!(legacy.params.get("level"), Some(ParamValue::F32(v)) if *v == 0.43));
-        assert!(matches!(legacy.params.get("oc_on"), Some(ParamValue::Bool(false))));
+        assert!(matches!(
+            legacy.params.get("oc_on"),
+            Some(ParamValue::Bool(false))
+        ));
         assert!(legacy.fields.contains_key("wavetable-bank"));
         used.deserialize_fields(&legacy.fields);
         assert!(used.preset_identity.lock().unwrap().is_none());
@@ -1499,9 +1728,18 @@ mod tests {
         for ((id, ptr, _), (expected_id, default, min, max)) in map[47..57].iter().zip(expected) {
             assert_eq!(id, expected_id);
             // SAFETY: the pointers belong to the live `params` instance.
-            let values = unsafe { [ptr.default_plain_value(), ptr.preview_plain(0.0), ptr.preview_plain(1.0)] };
+            let values = unsafe {
+                [
+                    ptr.default_plain_value(),
+                    ptr.preview_plain(0.0),
+                    ptr.preview_plain(1.0),
+                ]
+            };
             for (actual, expected) in values.into_iter().zip([default, min, max]) {
-                assert!((actual - expected).abs() < 0.0001, "{id}: {actual} != {expected}");
+                assert!(
+                    (actual - expected).abs() < 0.0001,
+                    "{id}: {actual} != {expected}"
+                );
             }
         }
     }
@@ -1546,10 +1784,19 @@ mod tests {
         assert_eq!(settings.osc_b.blend, 1.0);
         assert_eq!(settings.filter.filters[0].mode, crate::filter::Mode::Bypass);
         assert_eq!(settings.filter.filters[1].mode, crate::filter::Mode::Bypass);
-        assert_eq!(settings.filter.routing.sources, [crate::filter::SourceRoute::Filter1; 5]);
+        assert_eq!(
+            settings.filter.routing.sources,
+            [crate::filter::SourceRoute::Filter1; 5]
+        );
         assert_eq!(settings.matrix.envelopes[0], crate::matrix::Adsr::default());
         assert_eq!(settings.matrix.macros, [0.0; 4]);
-        assert!(settings.matrix.routes.iter().all(|route| route.amount == 0.0));
+        assert!(
+            settings
+                .matrix
+                .routes
+                .iter()
+                .all(|route| route.amount == 0.0)
+        );
         let effects = params.effects();
         assert_eq!(effects.order, 0);
         assert_eq!(effects.distortion_mix, 0.0);
@@ -1562,13 +1809,21 @@ mod tests {
         assert_eq!(SOURCE_V2.len(), 17);
         assert_eq!(TARGET_V2.len(), 40);
         assert_eq!(DIVISIONS.len(), 15);
-        let sources: HashSet<_> =
-            (0..SOURCE_V2.len()).map(|i| format!("{:?}", crate::matrix::Source::from_v2_index(i as i32))).collect();
-        let targets: HashSet<_> =
-            (0..TARGET_V2.len()).map(|i| format!("{:?}", crate::matrix::Target::from_v2_index(i as i32))).collect();
+        let sources: HashSet<_> = (0..SOURCE_V2.len())
+            .map(|i| format!("{:?}", crate::matrix::Source::from_v2_index(i as i32)))
+            .collect();
+        let targets: HashSet<_> = (0..TARGET_V2.len())
+            .map(|i| format!("{:?}", crate::matrix::Target::from_v2_index(i as i32)))
+            .collect();
         assert_eq!(sources.len(), SOURCE_V2.len());
         assert_eq!(targets.len(), TARGET_V2.len());
-        assert_eq!(crate::matrix::Target::from_v2_index(7), crate::matrix::Target::Warp);
-        assert_eq!(crate::matrix::Source::from_v2_index(14), crate::matrix::Source::Macro4);
+        assert_eq!(
+            crate::matrix::Target::from_v2_index(7),
+            crate::matrix::Target::Warp
+        );
+        assert_eq!(
+            crate::matrix::Source::from_v2_index(14),
+            crate::matrix::Source::Macro4
+        );
     }
 }

@@ -39,7 +39,10 @@ pub fn set_groups(s: &mut crate::session::Session, groups: &[Group], unsorted_at
     let u = unsorted_at.unwrap_or(p.groups.len()).min(p.groups.len());
     p.groups.insert(u, model::UNSORTED_GROUP.to_string());
     for (r, c) in p.channels.iter_mut().enumerate() {
-        c.rack.group = groups.iter().position(|g| g.members.contains(&r)).map(|g| if g < u { g } else { g + 1 } as u32);
+        c.rack.group = groups
+            .iter()
+            .position(|g| g.members.contains(&r))
+            .map(|g| if g < u { g } else { g + 1 } as u32);
     }
     if groups.is_empty() {
         p.groups.clear();
@@ -48,7 +51,11 @@ pub fn set_groups(s: &mut crate::session::Session, groups: &[Group], unsorted_at
 
 /// An imported MIDI file's channels (rows `rows` of project `p`): a group named `name` first in the list, "Unsorted"
 /// last, shown.
-pub fn import_group_in(p: &mut model::Project, name: &str, rows: impl IntoIterator<Item = usize>) -> bool {
+pub fn import_group_in(
+    p: &mut model::Project,
+    name: &str,
+    rows: impl IntoIterator<Item = usize>,
+) -> bool {
     {
         if let Some(u) = unsorted_at(p) {
             p.groups.remove(u);
@@ -83,7 +90,9 @@ pub fn import_group_in(p: &mut model::Project, name: &str, rows: impl IntoIterat
 
 /// The rows the rack shows, top to bottom.
 pub fn shown(s: &crate::session::Session) -> Vec<usize> {
-    (0..s.project.channels.len()).filter(|&r| in_filter(s, r)).collect()
+    (0..s.project.channels.len())
+        .filter(|&r| in_filter(s, r))
+        .collect()
 }
 
 /// Ticks per step.
@@ -94,7 +103,11 @@ pub fn per_step(s: &crate::session::Session) -> u32 {
 /// The current pattern's explicit length in steps (`None` = Auto).
 pub fn explicit_len(s: &crate::session::Session) -> Option<u32> {
     let ps = per_step(s);
-    s.project.pattern(s.pattern()).and_then(|p| p.length).filter(|&l| l > 0).map(|l| (l / ps).max(1))
+    s.project
+        .pattern(s.pattern())
+        .and_then(|p| p.length)
+        .filter(|&l| l > 0)
+        .map(|l| (l / ps).max(1))
 }
 
 /// Pattern length in steps (§3, §7, §23): the explicit length, else the content rounded up to whole bars of the
@@ -103,7 +116,10 @@ pub fn pattern_steps(s: &crate::session::Session) -> u32 {
     if let Some(l) = explicit_len(s) {
         return l;
     }
-    s.project.pattern_length(s.pattern()).div_ceil(per_step(s)).max(1)
+    s.project
+        .pattern_length(s.pattern())
+        .div_ceil(per_step(s))
+        .max(1)
 }
 
 /// Steps in a bar of the project's signature: what the length box's Set to ▸ N bars counts (§23).
@@ -166,7 +182,10 @@ pub fn row_len(s: &crate::session::Session, r: usize) -> u32 {
 
 /// Under Advanced looping, row `r`'s loop length in the current pattern (`None`: it does not loop there).
 pub fn unit_len(s: &crate::session::Session, r: usize) -> Option<u32> {
-    let notes = s.project.pattern(s.pattern()).map_or(&[][..], |p| &p.notes[..]);
+    let notes = s
+        .project
+        .pattern(s.pattern())
+        .map_or(&[][..], |p| &p.notes[..]);
     // A loop point, else a length of steps (FL's Advanced looping takes both).
     unit_steps(s, notes, ch_index(s, r)?, loop_unit_of(s, r)).or_else(|| loop_len_of(s, r))
 }
@@ -178,7 +197,12 @@ pub fn advanced(s: &crate::session::Session) -> bool {
 
 /// The loop length, in steps, of channel `ch` among `notes` with loop point `unit`: its last used step (a note covers
 /// the steps it lasts) rounded up to whole units. `None` without a unit or without notes.
-pub fn unit_steps(s: &crate::session::Session, notes: &[Note], ch: u16, unit: Option<LoopUnit>) -> Option<u32> {
+pub fn unit_steps(
+    s: &crate::session::Session,
+    notes: &[Note],
+    ch: u16,
+    unit: Option<LoopUnit>,
+) -> Option<u32> {
     let ps = per_step(s);
     let u = unit?.steps(s).max(1);
     let used = notes
@@ -192,7 +216,12 @@ pub fn unit_steps(s: &crate::session::Session, notes: &[Note], ch: u16, unit: Op
 /// The rows that loop: those with a loop point under Advanced looping, else those with a loop length.
 pub fn loop_rows(s: &crate::session::Session) -> Vec<usize> {
     if advanced(s) {
-        loop_units(s).into_keys().chain(loop_lens(s).into_keys()).collect::<BTreeSet<usize>>().into_iter().collect()
+        loop_units(s)
+            .into_keys()
+            .chain(loop_lens(s).into_keys())
+            .collect::<BTreeSet<usize>>()
+            .into_iter()
+            .collect()
     } else {
         loop_lens(s).into_keys().collect()
     }
@@ -253,10 +282,18 @@ pub fn ch_index(s: &crate::session::Session, r: usize) -> Option<u16> {
 
 /// The current pattern's notes of row `r`.
 pub fn row_notes(s: &crate::session::Session, r: usize) -> Vec<Note> {
-    let Some(ch) = ch_index(s, r) else { return Vec::new() };
+    let Some(ch) = ch_index(s, r) else {
+        return Vec::new();
+    };
     s.project
         .pattern(s.pattern())
-        .map(|p| p.notes.iter().filter(|n| n.channel == ch).copied().collect())
+        .map(|p| {
+            p.notes
+                .iter()
+                .filter(|n| n.channel == ch)
+                .copied()
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -266,7 +303,8 @@ pub fn set_row_notes(s: &mut crate::session::Session, r: usize, notes: Vec<Note>
     let n = s.pattern().max(1);
     let p = crate::edit::patterns::pat_mut(s, n);
     p.notes.retain(|x| x.channel != ch);
-    p.notes.extend(notes.into_iter().map(|x| Note { channel: ch, ..x }));
+    p.notes
+        .extend(notes.into_iter().map(|x| Note { channel: ch, ..x }));
     p.notes.sort_by_key(|x| (x.position, x.channel));
     s.dirty = true;
 }
@@ -281,8 +319,15 @@ pub fn snapshot(s: &mut crate::session::Session) {
 /// The row's notes `fill_each` leaves.
 pub fn filled(s: &crate::session::Session, r: usize, every: u32) -> Vec<Note> {
     let (len, ps) = (row_len(s, r), per_step(s));
-    let mut notes: Vec<Note> = row_notes(s, r).into_iter().filter(|n| n.position >= len * ps).collect();
-    notes.extend((0..len).step_by(every.max(1) as usize).map(|k| Note::step(0, k * ps)));
+    let mut notes: Vec<Note> = row_notes(s, r)
+        .into_iter()
+        .filter(|n| n.position >= len * ps)
+        .collect();
+    notes.extend(
+        (0..len)
+            .step_by(every.max(1) as usize)
+            .map(|k| Note::step(0, k * ps)),
+    );
     notes
 }
 
@@ -290,8 +335,17 @@ pub fn filled(s: &crate::session::Session, r: usize, every: u32) -> Vec<Note> {
 pub fn sequenced(s: &crate::session::Session, r: usize, steps: &[bool]) -> Vec<Note> {
     let ps = per_step(s);
     let len = steps.len() as u32;
-    let mut notes: Vec<Note> = row_notes(s, r).into_iter().filter(|n| n.position >= len * ps).collect();
-    notes.extend(steps.iter().enumerate().filter(|(_, on)| **on).map(|(k, _)| Note::step(0, k as u32 * ps)));
+    let mut notes: Vec<Note> = row_notes(s, r)
+        .into_iter()
+        .filter(|n| n.position >= len * ps)
+        .collect();
+    notes.extend(
+        steps
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(|(k, _)| Note::step(0, k as u32 * ps)),
+    );
     notes
 }
 
@@ -303,7 +357,8 @@ pub fn rotated(s: &crate::session::Session, r: usize, dir: i32) -> Vec<Note> {
         .into_iter()
         .map(|mut n| {
             if i64::from(n.position) < span {
-                n.position = (i64::from(n.position) + i64::from(dir) * i64::from(ps)).rem_euclid(span) as u32;
+                n.position = (i64::from(n.position) + i64::from(dir) * i64::from(ps))
+                    .rem_euclid(span) as u32;
             }
             n
         })
@@ -316,18 +371,27 @@ pub fn rotated(s: &crate::session::Session, r: usize, dir: i32) -> Vec<Note> {
 pub fn set_step_in(s: &mut crate::session::Session, n: u16, ch: u16, k: u32, on: bool, mute: bool) {
     let ps = per_step(s);
     let p = crate::edit::patterns::pat_mut(s, n);
-    let has = p.notes.iter().any(|x| x.channel == ch && x.position / ps == k && !x.muted());
+    let has = p
+        .notes
+        .iter()
+        .any(|x| x.channel == ch && x.position / ps == k && !x.muted());
     let at = |x: &Note| x.channel == ch && x.position / ps == k;
     if on && !has {
         if p.notes.iter().any(at) {
-            p.notes.iter_mut().filter(|x| at(x)).for_each(|x| x.set_muted(false));
+            p.notes
+                .iter_mut()
+                .filter(|x| at(x))
+                .for_each(|x| x.set_muted(false));
         } else {
             p.notes.push(Note::step(ch, k * ps));
             p.notes.sort_by_key(|x| (x.position, x.channel));
         }
     } else if !on && has {
         if mute {
-            p.notes.iter_mut().filter(|x| at(x)).for_each(|x| x.set_muted(true));
+            p.notes
+                .iter_mut()
+                .filter(|x| at(x))
+                .for_each(|x| x.set_muted(true));
         } else {
             p.notes.retain(|x| !at(x));
         }
@@ -339,14 +403,20 @@ pub fn set_step_in(s: &mut crate::session::Session, n: u16, ch: u16, k: u32, on:
 pub fn row_steps(s: &crate::session::Session, r: usize, len: u32) -> Vec<bool> {
     let ps = per_step(s);
     let notes = row_notes(s, r);
-    (0..len).map(|k| notes.iter().any(|n| n.position / ps == k)).collect()
+    (0..len)
+        .map(|k| notes.iter().any(|n| n.position / ps == k))
+        .collect()
 }
 
 pub fn channel_name(s: &crate::session::Session, r: usize) -> String {
     s.project
         .channels
         .get(r)
-        .map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)))
+        .map(|c| {
+            c.name
+                .clone()
+                .unwrap_or_else(|| format!("Channel {}", c.index + 1))
+        })
         .unwrap_or_default()
 }
 
@@ -357,8 +427,16 @@ pub fn clone_name(s: &crate::session::Session, r: usize) -> String {
         Some((b, k)) if k.parse::<u32>().is_ok() => b.to_string(),
         _ => name,
     };
-    let taken = |cand: &str| s.project.channels.iter().any(|c| c.name.as_deref() == Some(cand));
-    (2..).map(|k| format!("{base} #{k}")).find(|c| !taken(c)).expect("unbounded")
+    let taken = |cand: &str| {
+        s.project
+            .channels
+            .iter()
+            .any(|c| c.name.as_deref() == Some(cand))
+    };
+    (2..)
+        .map(|k| format!("{base} #{k}"))
+        .find(|c| !taken(c))
+        .expect("unbounded")
 }
 
 /// Clone of row `row` (§18): the copy goes right below it, named "<name> #2", with the same settings and mixer track,
@@ -371,7 +449,11 @@ pub fn clone_channel_in(s: &mut crate::session::Session, row: usize, at_end: boo
     c.name = Some(clone_name(s, row));
     (c.rack.locked, c.rack.zipped) = (false, false);
     let auto = s.project.automation(from).cloned();
-    let at = if at_end { s.project.channels.len() } else { row + 1 };
+    let at = if at_end {
+        s.project.channels.len()
+    } else {
+        row + 1
+    };
     crate::control::command::put_channel_back(s, at, c);
     if let Some(mut a) = auto {
         a.channel = s.project.channels[at].index;
@@ -390,7 +472,10 @@ pub fn follow_links(s: &mut crate::session::Session, map: &[Option<usize>]) {
 
 /// Where remote control link target `l` goes as rack rows move (`m`: a row's new row, `None` for one deleted);
 /// `None`: its row went.
-pub fn moved_link(l: crate::typein::Target, m: &dyn Fn(usize) -> Option<usize>) -> Option<crate::typein::Target> {
+pub fn moved_link(
+    l: crate::typein::Target,
+    m: &dyn Fn(usize) -> Option<usize>,
+) -> Option<crate::typein::Target> {
     use crate::knob_id::KnobId;
     use crate::typein::Target as T;
     Some(match l {
@@ -415,10 +500,17 @@ pub const SAMPLER_DECLICK: &str = "Click removal";
 /// Row `row`'s Lemon Sampler takes the channel's declick mode, which it plays in the engine's place (spec:
 /// plugins/lemon-sampler.md §7).
 pub fn sync_declick(s: &mut crate::session::Session, row: usize) {
-    let Some(mode) = s.project.channels.get(row).filter(|c| c.kind.is_sampler()).map(|c| c.sound.declick) else {
+    let Some(mode) = s
+        .project
+        .channels
+        .get(row)
+        .filter(|c| c.kind.is_sampler())
+        .map(|c| c.sound.declick)
+    else {
         return;
     };
-    s.plugins.set_param_named(row, SAMPLER_DECLICK, f64::from(mode));
+    s.plugins
+        .set_param_named(row, SAMPLER_DECLICK, f64::from(mode));
     s.params.reread(row);
 }
 
@@ -436,7 +528,11 @@ pub fn random_color_of(salt: u64) -> model::Rgb {
 /// Channel `r` is the only unlocked channel on.
 pub fn solo_of(s: &crate::session::Session, r: usize) -> bool {
     s.project.channels.get(r).is_some_and(|c| c.enabled)
-        && s.project.channels.iter().enumerate().all(|(i, c)| i == r || c.rack.locked || !c.enabled)
+        && s.project
+            .channels
+            .iter()
+            .enumerate()
+            .all(|(i, c)| i == r || c.rack.locked || !c.enabled)
 }
 
 /// Zips `rows` and unzips the others; the project is written only when that changes something.
@@ -467,14 +563,22 @@ pub fn toggle_lock(s: &mut crate::session::Session, r: usize) {
 /// Channels with no notes in any pattern that no playlist clip uses (Select unused channels,
 /// spec: ui/unused-channels.md §1).
 pub fn unused(s: &crate::session::Session) -> BTreeSet<usize> {
-    let used_clip =
-        |i: u16| s.project.arrangements.iter().any(|a| a.clips.iter().any(|c| c.source == ClipSource::Channel(i)));
+    let used_clip = |i: u16| {
+        s.project
+            .arrangements
+            .iter()
+            .any(|a| a.clips.iter().any(|c| c.source == ClipSource::Channel(i)))
+    };
     s.project
         .channels
         .iter()
         .enumerate()
         .filter(|(_, c)| {
-            !s.project.patterns.iter().any(|p| p.notes.iter().any(|n| n.channel == c.index)) && !used_clip(c.index)
+            !s.project
+                .patterns
+                .iter()
+                .any(|p| p.notes.iter().any(|n| n.channel == c.index))
+                && !used_clip(c.index)
         })
         .map(|(r, _)| r)
         .collect()
@@ -487,7 +591,12 @@ pub fn cut_itself_group(s: &crate::session::Session, r: usize) -> Option<u32> {
     if on {
         return Some(0);
     }
-    let used: BTreeSet<u32> = s.project.channels.iter().flat_map(|c| [c.misc.cut, c.misc.cut_by]).collect();
+    let used: BTreeSet<u32> = s
+        .project
+        .channels
+        .iter()
+        .flat_map(|c| [c.misc.cut, c.misc.cut_by])
+        .collect();
     Some((1..).find(|g| !used.contains(g)).unwrap_or(1))
 }
 
@@ -508,7 +617,10 @@ pub fn read_channel_state(path: &std::path::Path) -> Result<model::Channel, Stri
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let file = flp::FlpFile::parse(&bytes).map_err(|e| e.to_string())?;
     let p = flp::project::load(&file).map_err(|e| e.to_string())?;
-    p.channels.into_iter().next().ok_or_else(|| "it holds no channel".into())
+    p.channels
+        .into_iter()
+        .next()
+        .ok_or_else(|| "it holds no channel".into())
 }
 
 pub fn push_channel_in(s: &mut crate::session::Session, mut ch: model::Channel) {
@@ -521,14 +633,18 @@ pub fn push_channel_in(s: &mut crate::session::Session, mut ch: model::Channel) 
 pub fn remap_in(s: &mut crate::session::Session, map: &[Option<usize>]) {
     remap_project(s.project.for_edit(&super::EDIT_WRITE), map);
     remap_session(s, map);
-    s.touched.views.push(crate::session::View::Rows(map.to_vec()));
+    s.touched
+        .views
+        .push(crate::session::View::Rows(map.to_vec()));
 }
 
 /// `remap_ui`'s part in the session: the samples queued for loading and the plugin host's requests follow their rows.
 pub fn remap_session(s: &mut crate::session::Session, map: &[Option<usize>]) {
     let m = |r: usize| map.get(r).copied().flatten();
-    s.sample_loads =
-        std::mem::take(&mut s.sample_loads).into_iter().filter_map(|(r, p)| m(r).map(|r| (r, p))).collect();
+    s.sample_loads = std::mem::take(&mut s.sample_loads)
+        .into_iter()
+        .filter_map(|(r, p)| m(r).map(|r| (r, p)))
+        .collect();
     s.hosted_rows = s.hosted_rows.iter().filter_map(|&r| m(r)).collect();
     s.pending_open = s.pending_open.and_then(m);
     s.pending_plugin = s.pending_plugin.and_then(|(r, i)| m(r).map(|r| (r, i)));
@@ -550,7 +666,11 @@ pub fn shown_pattern(s: &crate::session::Session) -> Option<&model::Pattern> {
 /// Row `r`'s value in the shown pattern's loops (FL 24.1.1's form: a length, 0, or a loop point).
 pub fn loop_value(s: &crate::session::Session, r: usize) -> Option<u32> {
     let ch = ch_index(s, r)?;
-    shown_pattern(s)?.loops.iter().find(|l| l.0 == ch).map(|l| l.1)
+    shown_pattern(s)?
+        .loops
+        .iter()
+        .find(|l| l.0 == ch)
+        .map(|l| l.1)
 }
 
 /// Whether the shown pattern is in loop mode (§15).
@@ -575,17 +695,23 @@ pub fn loop_len_of(s: &crate::session::Session, r: usize) -> Option<u32> {
 
 /// Row `r`'s Advanced looping loop point (Bar under Loop all channels is that type's "loops", not a point).
 pub fn loop_unit_of(s: &crate::session::Session, r: usize) -> Option<LoopUnit> {
-    loop_value(s, r).filter(|&v| !(loop_type(s) == 1 && v == model::Pattern::LOOP_BAR)).and_then(unit_of)
+    loop_value(s, r)
+        .filter(|&v| !(loop_type(s) == 1 && v == model::Pattern::LOOP_BAR))
+        .and_then(unit_of)
 }
 
 /// The rows' loop lengths.
 pub fn loop_lens(s: &crate::session::Session) -> BTreeMap<usize, u32> {
-    (0..s.project.channels.len()).filter_map(|r| Some((r, loop_len_of(s, r)?))).collect()
+    (0..s.project.channels.len())
+        .filter_map(|r| Some((r, loop_len_of(s, r)?)))
+        .collect()
 }
 
 /// The rows' Advanced looping loop points.
 pub fn loop_units(s: &crate::session::Session) -> BTreeMap<usize, LoopUnit> {
-    (0..s.project.channels.len()).filter_map(|r| Some((r, loop_unit_of(s, r)?))).collect()
+    (0..s.project.channels.len())
+        .filter_map(|r| Some((r, loop_unit_of(s, r)?)))
+        .collect()
 }
 
 /// Row `r`'s value in the shown pattern set to `v` (`None`: none; under Loop all channels in loop mode, Bar, as FL
@@ -623,17 +749,28 @@ pub struct LoopChange {
 }
 
 /// What `put_loop` changes: row `r`'s value, or nothing when it has it already.
-pub fn loop_put(s: &crate::session::Session, r: usize, v: Option<u32>) -> Option<(u16, Option<u32>)> {
+pub fn loop_put(
+    s: &crate::session::Session,
+    r: usize,
+    v: Option<u32>,
+) -> Option<(u16, Option<u32>)> {
     let ch = ch_index(s, r)?;
     let v = v.or((loop_mode(s) && loop_type(s) == 1).then_some(model::Pattern::LOOP_BAR));
     (loop_value(s, r) != v).then_some((ch, v))
 }
 
 /// What `set_loop_box` changes, and the hint it shows.
-pub fn loop_box_change(s: &crate::session::Session, r: usize, v: i32) -> (Option<(u16, Option<u32>)>, String) {
+pub fn loop_box_change(
+    s: &crate::session::Session,
+    r: usize,
+    v: i32,
+) -> (Option<(u16, Option<u32>)>, String) {
     if advanced(s) {
         match LOOP_UNITS[v.clamp(0, LOOP_UNITS.len() as i32 - 1) as usize] {
-            Some(u) => (loop_put(s, r, Some(unit_code(u))), format!("Loop point: {}", u.name())),
+            Some(u) => (
+                loop_put(s, r, Some(unit_code(u))),
+                format!("Loop point: {}", u.name()),
+            ),
             None => (loop_put(s, r, None), "Loop point: don't loop".into()),
         }
     } else {
@@ -648,9 +785,20 @@ pub fn loop_mode_change(s: &crate::session::Session, on: bool) -> LoopChange {
         return LoopChange::default();
     }
     let t = loop_type(s);
-    let mode = if on { LOOP_TYPE_CODES[usize::from(t.min(2))] as u8 } else { 0 };
-    let loops = if on && t == 1 { bar_for_all(s) } else { Vec::new() };
-    LoopChange { mode: Some(mode), loops }
+    let mode = if on {
+        LOOP_TYPE_CODES[usize::from(t.min(2))] as u8
+    } else {
+        0
+    };
+    let loops = if on && t == 1 {
+        bar_for_all(s)
+    } else {
+        Vec::new()
+    };
+    LoopChange {
+        mode: Some(mode),
+        loops,
+    }
 }
 
 /// What `set_loop_type` changes in the project, the type remembered (`Session::loop_type`) set already.
@@ -663,7 +811,10 @@ pub fn loop_type_change(s: &mut crate::session::Session, t: u8) -> LoopChange {
         return LoopChange::default();
     }
     let loops = if t == 1 { bar_for_all(s) } else { Vec::new() };
-    LoopChange { mode: Some(LOOP_TYPE_CODES[usize::from(t.min(2))] as u8), loops }
+    LoopChange {
+        mode: Some(LOOP_TYPE_CODES[usize::from(t.min(2))] as u8),
+        loops,
+    }
 }
 
 /// Bar for every row without a value (Loop all channels: FL writes one for each channel).
@@ -680,7 +831,8 @@ pub fn set_loop_mode(s: &mut crate::session::Session, on: bool) {
         return;
     }
     let (n, t) = (s.pattern(), loop_type(s));
-    crate::edit::patterns::pat_mut(s, n).loop_mode = on.then(|| LOOP_TYPE_CODES[usize::from(t.min(2))]);
+    crate::edit::patterns::pat_mut(s, n).loop_mode =
+        on.then(|| LOOP_TYPE_CODES[usize::from(t.min(2))]);
     if on && t == 1 {
         fill_all(s);
     }
@@ -693,7 +845,8 @@ pub fn set_loop_type(s: &mut crate::session::Session, t: u8) {
         set_loop_mode(s, true);
     } else if loop_mode(s) {
         let n = s.pattern();
-        crate::edit::patterns::pat_mut(s, n).loop_mode = Some(LOOP_TYPE_CODES[usize::from(t.min(2))]);
+        crate::edit::patterns::pat_mut(s, n).loop_mode =
+            Some(LOOP_TYPE_CODES[usize::from(t.min(2))]);
         if t == 1 {
             fill_all(s);
         }
@@ -732,7 +885,11 @@ pub fn playback_snapshot(s: &mut crate::session::Session) -> std::sync::Arc<Proj
         return snapshot.project.clone();
     }
     let project = std::sync::Arc::new(play_project_in(s));
-    s.playback_snapshot = Some(PlaybackSnapshot { revision, live: s.perform.live.clone(), project: project.clone() });
+    s.playback_snapshot = Some(PlaybackSnapshot {
+        revision,
+        live: s.perform.live.clone(),
+        project: project.clone(),
+    });
     project
 }
 
@@ -745,7 +902,8 @@ mod playback_snapshot_tests {
     fn reuses_the_snapshot_until_the_project_or_launched_clips_change() {
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::test_project();
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         let first = playback_snapshot(&mut session);
         assert!(Arc::ptr_eq(&first, &playback_snapshot(&mut session)));
 
@@ -755,7 +913,15 @@ mod playback_snapshot_tests {
         assert_eq!(edited.tempo, Some(145.0));
         assert_eq!(*edited, play_project_in(&session));
 
-        session.perform.live.insert(0, crate::perform::Live { passes: Vec::new(), column: 0, end: None, armed: false });
+        session.perform.live.insert(
+            0,
+            crate::perform::Live {
+                passes: Vec::new(),
+                column: 0,
+                end: None,
+                armed: false,
+            },
+        );
         let launched = playback_snapshot(&mut session);
         assert!(!Arc::ptr_eq(&edited, &launched));
         assert_eq!(*launched, play_project_in(&session));
@@ -767,7 +933,11 @@ mod playback_snapshot_tests {
 /// under Advanced looping a loop point too, which is the row's notes there rounded up to the unit. `rows`: only those.
 pub fn expand_loops(p: &mut Project, s: &crate::session::Session, rows: Option<&[usize]>) {
     let ps = per_step(s);
-    let ends: Vec<u32> = p.patterns.iter().map(|pat| p.pattern_length(pat.number)).collect();
+    let ends: Vec<u32> = p
+        .patterns
+        .iter()
+        .map(|pat| p.pattern_length(pat.number))
+        .collect();
     let chans: Vec<u16> = p
         .channels
         .iter()
@@ -779,20 +949,33 @@ pub fn expand_loops(p: &mut Project, s: &crate::session::Session, rows: Option<&
         let Some(code) = pat.loop_mode else { continue };
         let advanced = loop_type_of(code) == 2;
         for &ch in &chans {
-            let Some(v) = pat.loops.iter().find(|l| l.0 == ch).map(|l| l.1) else { continue };
-            let len = if advanced { unit_steps(s, &pat.notes, ch, unit_of(v)).or(length_of(v)) } else { length_of(v) };
+            let Some(v) = pat.loops.iter().find(|l| l.0 == ch).map(|l| l.1) else {
+                continue;
+            };
+            let len = if advanced {
+                unit_steps(s, &pat.notes, ch, unit_of(v)).or(length_of(v))
+            } else {
+                length_of(v)
+            };
             let Some(len) = len else { continue };
             let span = len.max(1) * ps;
-            let src: Vec<Note> = pat.notes.iter().filter(|n| n.channel == ch && n.position < span).copied().collect();
+            let src: Vec<Note> = pat
+                .notes
+                .iter()
+                .filter(|n| n.channel == ch && n.position < span)
+                .copied()
+                .collect();
             if src.is_empty() {
                 continue;
             }
             pat.notes.retain(|n| n.channel != ch);
             let mut off = 0;
             while off < end {
-                pat.notes.extend(
-                    src.iter().filter(|n| n.position + off < end).map(|n| Note { position: n.position + off, ..*n }),
-                );
+                pat.notes
+                    .extend(src.iter().filter(|n| n.position + off < end).map(|n| Note {
+                        position: n.position + off,
+                        ..*n
+                    }));
                 off += span;
             }
             pat.notes.sort_by_key(|n| (n.position, n.channel));
@@ -815,7 +998,10 @@ pub enum Filter {
 /// The file's index of the rack's group `g`.
 pub fn file_group(p: &model::Project, g: usize) -> Option<u32> {
     let u = p.unsorted_group() as usize;
-    (0..p.groups.len()).filter(|&i| i != u).nth(g).map(|i| i as u32)
+    (0..p.groups.len())
+        .filter(|&i| i != u)
+        .nth(g)
+        .map(|i| i as u32)
 }
 
 /// Where "Unsorted" is among the rack's groups, if the file lists it before others (`None`: last).
@@ -839,7 +1025,13 @@ pub fn insert_group(p: &mut model::Project, at: Option<usize>, name: &str) -> u3
         p.groups.push(model::UNSORTED_GROUP.to_string());
     }
     let u = p.unsorted_group() as usize;
-    let at = at.unwrap_or(if u + 1 == p.groups.len() { u } else { p.groups.len() }).min(p.groups.len());
+    let at = at
+        .unwrap_or(if u + 1 == p.groups.len() {
+            u
+        } else {
+            p.groups.len()
+        })
+        .min(p.groups.len());
     p.groups.insert(at, name.to_string());
     let at32 = at as u32;
     for c in &mut p.channels {
@@ -876,7 +1068,12 @@ pub enum LoopUnit {
 }
 
 /// The loop box's values under Advanced looping, in its wheel's order: no loop, then the units.
-pub const LOOP_UNITS: [Option<LoopUnit>; 4] = [None, Some(LoopUnit::Step), Some(LoopUnit::Beat), Some(LoopUnit::Bar)];
+pub const LOOP_UNITS: [Option<LoopUnit>; 4] = [
+    None,
+    Some(LoopUnit::Step),
+    Some(LoopUnit::Beat),
+    Some(LoopUnit::Bar),
+];
 
 impl LoopUnit {
     pub fn name(self) -> &'static str {
@@ -925,16 +1122,24 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
         .into_iter()
         .map(|(n, mut c)| {
             c.index = n as u16;
-            c.layer_children = c.layer_children.iter().filter_map(|k| idx.get(k).copied()).collect();
+            c.layer_children = c
+                .layer_children
+                .iter()
+                .filter_map(|k| idx.get(k).copied())
+                .collect();
             c
         })
         .collect();
     for pat in &mut p.patterns {
-        pat.notes.retain_mut(|n| idx.get(&n.channel).map(|&m| n.channel = m).is_some());
+        pat.notes
+            .retain_mut(|n| idx.get(&n.channel).map(|&m| n.channel = m).is_some());
         // Points of no channel (the tempo's, channel 0x4000) stay as they are.
         pat.controls.retain_mut(|c| {
             c.channel() >= 0x4000
-                || idx.get(&c.channel()).map(|&m| c.kind = (u32::from(m) << 16) | u32::from(c.param())).is_some()
+                || idx
+                    .get(&c.channel())
+                    .map(|&m| c.kind = (u32::from(m) << 16) | u32::from(c.param()))
+                    .is_some()
         });
     }
     let mut dropped_auto_targets: Vec<u32> = Vec::new();
@@ -957,13 +1162,18 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
             if *t == target::TEMPO || hi >= 0x4000 {
                 return true;
             }
-            idx.get(&hi).map(|&n| *t = target::channel(n, *t as u16)).is_some()
+            idx.get(&hi)
+                .map(|&n| *t = target::channel(n, *t as u16))
+                .is_some()
         });
         true
     });
     for arr in &mut p.arrangements {
         arr.clips.retain_mut(|c| match c.source {
-            ClipSource::Channel(ch) => idx.get(&ch).map(|&m| c.source = ClipSource::Channel(m)).is_some(),
+            ClipSource::Channel(ch) => idx
+                .get(&ch)
+                .map(|&m| c.source = ClipSource::Channel(m))
+                .is_some(),
             ClipSource::Pattern(_) => true,
         });
     }
@@ -973,11 +1183,17 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
     // Also drop orphaned start values whose automation channel was deleted and no other automation targets.
     p.init_controls.retain_mut(|c| {
         let hi = (c.target >> 16) as u16;
-        let kept = hi >= 0x2000 || idx.get(&hi).map(|&n| c.target = u32::from(n) << 16 | (c.target & 0xFFFF)).is_some();
+        let kept = hi >= 0x2000
+            || idx
+                .get(&hi)
+                .map(|&n| c.target = u32::from(n) << 16 | (c.target & 0xFFFF))
+                .is_some();
         if !kept {
             return false;
         }
-        if dropped_auto_targets.contains(&c.target) && !p.automations.iter().any(|a| a.targets.contains(&c.target)) {
+        if dropped_auto_targets.contains(&c.target)
+            && !p.automations.iter().any(|a| a.targets.contains(&c.target))
+        {
             return false;
         }
         true
@@ -991,7 +1207,9 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
             l.set_target(u32::from(n) << 16 | (l.target() & 0xFFFF));
         }
         if source < 0x2000 {
-            let Some(&n) = idx.get(&source) else { return false };
+            let Some(&n) = idx.get(&source) else {
+                return false;
+            };
             l.set_source(n);
         }
         true
@@ -1073,7 +1291,11 @@ pub fn as_saved(p: &mut model::Project) {
 /// A sample or channel preset at `path` went into the existing channel `ch`: while "Name channels after their sample or plugin" is on, the
 /// channel takes the file's name without its extension; off, it keeps its name (spec: ui/settings-choices.md
 /// "Miscellaneous: naming, detached plugins and startup"). A channel made new for a file is named after it either way.
-pub fn auto_name(st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, path: &std::path::Path) {
+pub fn auto_name(
+    st: &crate::settings_file::SettingsStore,
+    ch: &mut model::Channel,
+    path: &std::path::Path,
+) {
     if st.check(&crate::prefs::AUTO_NAME_CHANNELS) {
         ch.name = path.file_stem().map(|n| n.to_string_lossy().into_owned());
     }
@@ -1090,7 +1312,11 @@ pub fn auto_name(st: &crate::settings_file::SettingsStore, ch: &mut model::Chann
 ///
 /// Part of the load: it has no undo step of its own. Project loading and previews don't come here; audio clip channels
 /// keep their root note and stretch (not measured).
-pub fn read_tags(st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, path: &std::path::Path) {
+pub fn read_tags(
+    st: &crate::settings_file::SettingsStore,
+    ch: &mut model::Channel,
+    path: &std::path::Path,
+) {
     crate::keep_on_disk::keep_long(st, ch, path);
     use crate::prefs::{READ_ROOT_NOTE, READ_TEMPO};
     let (root, tempo) = (st.check(&READ_ROOT_NOTE), st.check(&READ_TEMPO));
@@ -1124,17 +1350,23 @@ pub fn sync_playback(ses: &mut crate::session::Session) -> bool {
 fn sync_project(ses: &mut crate::session::Session) -> bool {
     let written = ses.project.take_written();
     if written.is_some() || ses.dirty {
-        ses.plugins.sync_sampler_models(&ses.settings, &ses.project.channels);
+        ses.plugins
+            .sync_sampler_models(&ses.settings, &ses.project.channels);
     }
     // A write alone that changes nothing playback reads (the project's info, a plugin state stored for a save) builds no
     // new engine.
     let play = (written.is_some() || ses.dirty).then(|| playback_snapshot(ses));
-    if ses.dirty || play.as_ref().is_some_and(|p| !ses.transport.holds_shared(p)) {
+    if ses.dirty
+        || play
+            .as_ref()
+            .is_some_and(|p| !ses.transport.holds_shared(p))
+    {
         ses.dirty = false;
         // An edit in the interface (a command's change is its event already; an undo or redo is one too).
         let tempo = ses.tempo();
         if ses.control.changed_since_seen(&ses.project, tempo) {
-            ses.control.event(&crate::control::By::User, "edit", "", Vec::new());
+            ses.control
+                .event(&crate::control::By::User, "edit", "", Vec::new());
         }
         // Also while Play is still starting (not `playing` yet); ignored when stopped.
         let play = play.unwrap_or_else(|| playback_snapshot(ses));
@@ -1146,9 +1378,16 @@ fn sync_project(ses: &mut crate::session::Session) -> bool {
 }
 
 /// Apply the sampler's own stretch or root-note controls to its channel without a separate undo step.
-pub(crate) fn update_sampler_param(s: &mut crate::session::Session, row: usize, name: &str, value: f64) -> bool {
+pub(crate) fn update_sampler_param(
+    s: &mut crate::session::Session,
+    row: usize,
+    name: &str,
+    value: f64,
+) -> bool {
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
-        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let Some(ch) = p.channels.get_mut(row) else {
+            return false;
+        };
         let (mut stretch, mut misc) = (ch.sound.stretch, ch.misc);
         if crate::plugins::stretch_param(name, value, &mut stretch) && stretch != ch.sound.stretch {
             ch.sound.stretch = stretch;
@@ -1165,7 +1404,9 @@ pub(crate) fn update_sampler_param(s: &mut crate::session::Session, row: usize, 
 /// Match the channel's reverse switch to the sampler's switch.
 pub(crate) fn set_sample_reverse(s: &mut crate::session::Session, row: usize, on: bool) -> bool {
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
-        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let Some(ch) = p.channels.get_mut(row) else {
+            return false;
+        };
         let flags = &mut ch.sound.fx.flags;
         if (*flags & model::SampleFx::REVERSE != 0) == on {
             return false;
@@ -1180,12 +1421,18 @@ pub(crate) fn set_sample_reverse(s: &mut crate::session::Session, row: usize, on
 }
 
 /// Route an audio channel to the mixer insert assigned to its playlist track.
-pub(crate) fn route_channel_to_mixer(s: &mut crate::session::Session, index: u16, track: u16) -> bool {
+pub(crate) fn route_channel_to_mixer(
+    s: &mut crate::session::Session,
+    index: u16,
+    track: u16,
+) -> bool {
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         if track > super::mixer::max_insert(p) {
             return false;
         }
-        let Some(ch) = p.channels.iter_mut().find(|c| c.index == index) else { return false };
+        let Some(ch) = p.channels.iter_mut().find(|c| c.index == index) else {
+            return false;
+        };
         std::mem::replace(&mut ch.mixer_track, track) != track
     })
 }
@@ -1194,7 +1441,9 @@ pub(crate) fn route_channel_to_mixer(s: &mut crate::session::Session, index: u16
 pub(crate) fn auto_name_in(s: &mut crate::session::Session, row: usize, path: &std::path::Path) {
     let st = &s.settings;
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
-        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let Some(ch) = p.channels.get_mut(row) else {
+            return false;
+        };
         let old = ch.name.clone();
         auto_name(st, ch, path);
         old != ch.name
@@ -1202,8 +1451,16 @@ pub(crate) fn auto_name_in(s: &mut crate::session::Session, row: usize, path: &s
 }
 
 /// Follow a plugin's sample path, retaining an equivalent stored path and applying automatic naming.
-pub(crate) fn set_sample_path(st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, path: &str) -> bool {
-    if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(st, old) == path) {
+pub(crate) fn set_sample_path(
+    st: &crate::settings_file::SettingsStore,
+    ch: &mut model::Channel,
+    path: &str,
+) -> bool {
+    if ch
+        .sample_path
+        .as_deref()
+        .is_some_and(|old| crate::plugins::resolve_sample(st, old) == path)
+    {
         return false;
     }
     auto_name(st, ch, std::path::Path::new(path));
@@ -1214,6 +1471,9 @@ pub(crate) fn set_sample_path(st: &crate::settings_file::SettingsStore, ch: &mut
 /// Set the sample path on a session's channel.
 pub(crate) fn set_sample_path_in(s: &mut crate::session::Session, row: usize, path: &str) -> bool {
     let st = &s.settings;
-    s.project
-        .write_for_edit(&super::EDIT_WRITE, |p| p.channels.get_mut(row).is_some_and(|ch| set_sample_path(st, ch, path)))
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        p.channels
+            .get_mut(row)
+            .is_some_and(|ch| set_sample_path(st, ch, path))
+    })
 }

@@ -11,7 +11,10 @@ impl App {
     /// A wheel notch at `now`: after a pause (`history::WHEEL_PAUSE`) the run of notches before ends, so this one starts
     /// a step of its own (spec: ui/undo-steps.md).
     pub(crate) fn wheel_pause(&mut self, now: std::time::Instant) {
-        if self.wheel_at.is_some_and(|t| now.duration_since(t) >= crate::history::WHEEL_PAUSE) {
+        if self
+            .wheel_at
+            .is_some_and(|t| now.duration_since(t) >= crate::history::WHEEL_PAUSE)
+        {
             self.state.session.history.end_gesture_run();
         }
         self.wheel_at = Some(now);
@@ -20,9 +23,17 @@ impl App {
     /// Screen point -> canvas logical px (an X11 main window: Linux; macOS).
     #[cfg(all(plugin_windows, not(windows)))]
     pub(in crate::app) fn screen_to_canvas(&self, x: i32, y: i32) -> (f32, f32) {
-        let (x, y) = self.state.editor_host.frames.screen_to_main(x, y).unwrap_or((x, y));
+        let (x, y) = self
+            .state
+            .editor_host
+            .frames
+            .screen_to_main(x, y)
+            .unwrap_or((x, y));
         let k = self.state.session.plugins.scale;
-        ((x - self.canvas_off.0) as f32 / k, (y - self.canvas_off.1) as f32 / k)
+        (
+            (x - self.canvas_off.0) as f32 / k,
+            (y - self.canvas_off.1) as f32 / k,
+        )
     }
 
     /// Screen point -> canvas logical px.
@@ -30,9 +41,17 @@ impl App {
     pub(in crate::app) fn screen_to_canvas(&self, x: i32, y: i32) -> (f32, f32) {
         let mut p = windows_sys::Win32::Foundation::POINT { x, y };
         // SAFETY: plain coordinate conversion against our own window.
-        unsafe { windows_sys::Win32::Graphics::Gdi::ScreenToClient(self.state.session.plugins.owner as _, &mut p) };
+        unsafe {
+            windows_sys::Win32::Graphics::Gdi::ScreenToClient(
+                self.state.session.plugins.owner as _,
+                &mut p,
+            )
+        };
         let k = self.state.session.plugins.scale;
-        ((p.x - self.canvas_off.0) as f32 / k, (p.y - self.canvas_off.1) as f32 / k)
+        (
+            (p.x - self.canvas_off.0) as f32 / k,
+            (p.y - self.canvas_off.1) as f32 / k,
+        )
     }
 
     /// A drag that carries something from one window to another: a browser item (a sample, a plugin, a preset, a
@@ -53,7 +72,11 @@ impl App {
     /// The button released in the native window of surface `from` (`None`: the main window's). A drag between windows
     /// (`cross_drag`) ends on the surface it was last moved over, where it drops.
     pub fn mouse_up_from(&mut self, from: Option<Win>) {
-        let to = if self.cross_drag() { self.state.drag_on.filter(|&w| self.state.is_detached(w)) } else { from };
+        let to = if self.cross_drag() {
+            self.state.drag_on.filter(|&w| self.state.is_detached(w))
+        } else {
+            from
+        };
         self.on(to, Self::mouse_up);
     }
 
@@ -141,12 +164,19 @@ impl App {
     /// hides the cursor and keeps it where the drag started, feeding relative movement.
     pub fn cursor_locked(&self) -> bool {
         match self.drag {
-            Some(Drag::InlinePlugin { row, .. }) => {
-                self.state.editor_host.inline(row).is_some_and(|e| e.borrow().locked())
-            }
+            Some(Drag::InlinePlugin { row, .. }) => self
+                .state
+                .editor_host
+                .inline(row)
+                .is_some_and(|e| e.borrow().locked()),
             _ => matches!(
                 self.drag,
-                Some(Drag::BarZoom { .. } | Drag::BarRows { .. } | Drag::Knob { .. } | Drag::Tempo { .. })
+                Some(
+                    Drag::BarZoom { .. }
+                        | Drag::BarRows { .. }
+                        | Drag::Knob { .. }
+                        | Drag::Tempo { .. }
+                )
             ),
         }
     }
@@ -156,19 +186,29 @@ impl App {
     /// ui/piano-roll.md §8). Returns whether this press was the second click.
     pub(in crate::app) fn ghost_double(&mut self, x: f32, y: f32) -> bool {
         let s = &self.state;
-        let Some(g) = self.piano_geom().filter(|_| s.piano.ghosts) else { return false };
+        let Some(g) = self.piano_geom().filter(|_| s.piano.ghosts) else {
+            return false;
+        };
         let ch = piano::channel(s);
         let ghost = piano::notes(&s.session)
             .iter()
             .rev()
             .filter(|n| Some(n.channel) != ch)
             .find(|n| g.note_rect(n).is_some_and(|r| r.contains(x, y)));
-        let Some(row) = ghost.and_then(|n| s.session.project.channels.iter().position(|c| c.index == n.channel)) else {
+        let Some(row) = ghost.and_then(|n| {
+            s.session
+                .project
+                .channels
+                .iter()
+                .position(|c| c.index == n.channel)
+        }) else {
             self.ghost_right = None;
             return false;
         };
         let now = std::time::Instant::now();
-        let double = self.ghost_right.is_some_and(|(r, at)| r == row && now.duration_since(at).as_millis() < 450);
+        let double = self
+            .ghost_right
+            .is_some_and(|(r, at)| r == row && now.duration_since(at).as_millis() < 450);
         self.ghost_right = (!double).then_some((row, now));
         if double {
             let range = self.state.piano.range;
@@ -181,7 +221,13 @@ impl App {
 
     /// Move (`resize == None`) or resize the dragged notes from their originals (left or right edge);
     /// the distance follows the snap (spec: ui/piano-snap.md §5, §8).
-    pub fn drag_notes(&mut self, x0: f32, y0: f32, orig: &[(usize, Note)], resize: Option<piano::NoteEdge>) {
+    pub fn drag_notes(
+        &mut self,
+        x0: f32,
+        y0: f32,
+        orig: &[(usize, Note)],
+        resize: Option<piano::NoteEdge>,
+    ) {
         let Some(g) = self.piano_geom() else { return };
         let (x, y) = self.mouse;
         // A drag is not the first click of a double-click (spec: ui/piano-note-properties.md §1).
@@ -194,34 +240,63 @@ impl App {
             _ => o.position,
         });
         let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
-        let mut dt = crate::piano_snap::delta(&self.state, &g, from, (x - x0) / g.ppt, self.alt, &skip);
+        let mut dt =
+            crate::piano_snap::delta(&self.state, &g, from, (x - x0) / g.ppt, self.alt, &skip);
         let mut held = None;
         let was_held = self.state.piano.held;
         let rects = |s: &State| -> Vec<Rect> {
             let notes = piano::notes(&s.session);
-            orig.iter().filter_map(|&(i, _)| notes.get(i).and_then(|n| g.note_rect(n))).collect()
+            orig.iter()
+                .filter_map(|&(i, _)| notes.get(i).and_then(|n| g.note_rect(n)))
+                .collect()
         };
         let mut dirty = rects(&self.state);
         let s = &mut self.state;
         let snap_scale = resize.is_none() && s.piano.scale_snap.notes;
-        let spans = if snap_scale { piano::scale_spans(s) } else { Vec::new() };
-        let scale_at = |t: u32| spans.iter().take_while(|&&(at, _)| at <= t).last().map_or(0xFFF, |&(_, k)| k);
+        let spans = if snap_scale {
+            piano::scale_spans(s)
+        } else {
+            Vec::new()
+        };
+        let scale_at = |t: u32| {
+            spans
+                .iter()
+                .take_while(|&&(at, _)| at <= t)
+                .last()
+                .map_or(0xFFF, |&(_, k)| k)
+        };
         let p = piano::pattern_mut(&mut s.session);
         if let Some(edge) = resize {
             // All selected notes share the same delta, even when one reaches its minimum length or tick 0.
-            let min_len = orig.iter().map(|(_, n)| i64::from(length(n))).min().unwrap_or(1);
+            let min_len = orig
+                .iter()
+                .map(|(_, n)| i64::from(length(n)))
+                .min()
+                .unwrap_or(1);
             match edge {
                 piano::NoteEdge::Right => {
-                    let max_len = orig.iter().map(|(_, n)| i64::from(length(n))).max().unwrap_or(1);
+                    let max_len = orig
+                        .iter()
+                        .map(|(_, n)| i64::from(length(n)))
+                        .max()
+                        .unwrap_or(1);
                     dt = dt.clamp(1 - min_len, i64::from(u32::MAX) - max_len);
                     for &(i, o) in orig {
                         if let Some(n) = p.notes.get_mut(i) {
-                            n.length = if dt == 0 { o.length } else { (i64::from(length(&o)) + dt) as u32 };
+                            n.length = if dt == 0 {
+                                o.length
+                            } else {
+                                (i64::from(length(&o)) + dt) as u32
+                            };
                         }
                     }
                 }
                 piano::NoteEdge::Left => {
-                    let min_pos = orig.iter().map(|(_, n)| i64::from(n.position)).min().unwrap_or(0);
+                    let min_pos = orig
+                        .iter()
+                        .map(|(_, n)| i64::from(n.position))
+                        .min()
+                        .unwrap_or(0);
                     dt = dt.clamp(-min_pos, min_len - 1);
                     for &(i, o) in orig {
                         if let Some(n) = p.notes.get_mut(i) {
@@ -236,19 +311,42 @@ impl App {
                     }
                 }
             }
-            let first = orig.first().and_then(|&(i, _)| p.notes.get(i)).map(|n| n.length);
+            let first = orig
+                .first()
+                .and_then(|&(i, _)| p.notes.get(i))
+                .map(|n| n.length);
             if let Some(len) = first {
                 s.piano.last_len = len;
             }
         } else {
             // Shift held keeps the notes on their keys (spec: ui/piano-roll.md §8).
-            let dk = if self.shift { 0 } else { (g.key_at(y) - g.key_at(y0)).clamp(-131, 131) };
+            let dk = if self.shift {
+                0
+            } else {
+                (g.key_at(y) - g.key_at(y0)).clamp(-131, 131)
+            };
             // Keep every note at or after tick 0 and inside the key range.
-            let min_pos = orig.iter().map(|(_, o)| i64::from(o.position)).min().unwrap_or(0);
-            let max_pos = orig.iter().map(|(_, o)| i64::from(o.position)).max().unwrap_or(0);
+            let min_pos = orig
+                .iter()
+                .map(|(_, o)| i64::from(o.position))
+                .min()
+                .unwrap_or(0);
+            let max_pos = orig
+                .iter()
+                .map(|(_, o)| i64::from(o.position))
+                .max()
+                .unwrap_or(0);
             dt = dt.clamp(-min_pos, i64::from(u32::MAX) - max_pos);
-            let lo = orig.iter().map(|(_, o)| i32::from(o.key)).min().unwrap_or(0);
-            let hi = orig.iter().map(|(_, o)| i32::from(o.key)).max().unwrap_or(0);
+            let lo = orig
+                .iter()
+                .map(|(_, o)| i32::from(o.key))
+                .min()
+                .unwrap_or(0);
+            let hi = orig
+                .iter()
+                .map(|(_, o)| i32::from(o.key))
+                .max()
+                .unwrap_or(0);
             let dk = dk.clamp(-lo, crate::piano::TOP_KEY - hi);
             // The grabbed note (first) is auditioned again whenever its key changes (§8).
             if let Some(&(_, o)) = orig.first() {
@@ -310,7 +408,9 @@ impl App {
         if !g.grid.contains(x, y) {
             return;
         }
-        let Some(i) = piano::note_at(&self.state, &g, x, y) else { return };
+        let Some(i) = piano::note_at(&self.state, &g, x, y) else {
+            return;
+        };
         let p = piano::pattern_mut(&mut self.state.session);
         if p.notes[i].muted() != on {
             p.notes[i].set_muted(on);
@@ -327,12 +427,15 @@ impl App {
     /// their velocities for as long as it stays on them with the button held, the shown ghost notes' too, each on its
     /// own channel; a note it passes in one jump sounds until the next move (spec: ui/piano-roll.md §9).
     pub(in crate::app) fn scrub(&mut self, from: f32, to: f32) {
-        let Some(ch) = piano::channel(&self.state) else { return };
+        let Some(ch) = piano::channel(&self.state) else {
+            return;
+        };
         let channels = &self.state.session.project.channels;
-        let want: Vec<(usize, u16, u8)> = piano::scrub_keys(&self.state.session, ch, self.state.piano.ghosts, from, to)
-            .into_iter()
-            .filter_map(|(c, k, v)| Some((channels.iter().position(|x| x.index == c)?, k, v)))
-            .collect();
+        let want: Vec<(usize, u16, u8)> =
+            piano::scrub_keys(&self.state.session, ch, self.state.piano.ghosts, from, to)
+                .into_iter()
+                .filter_map(|(c, k, v)| Some((channels.iter().position(|x| x.index == c)?, k, v)))
+                .collect();
         let session = &mut self.state.session;
         self.scrub_notes.retain(|&(row, key, _)| {
             let keep = want.iter().any(|&(r, k, _)| (r, k) == (row, key));
@@ -341,8 +444,10 @@ impl App {
             }
             keep
         });
-        let new: Vec<(usize, u16, u8)> =
-            want.into_iter().filter(|&(r, k, _)| !self.scrub_notes.iter().any(|n| (n.0, n.1) == (r, k))).collect();
+        let new: Vec<(usize, u16, u8)> = want
+            .into_iter()
+            .filter(|&(r, k, _)| !self.scrub_notes.iter().any(|n| (n.0, n.1) == (r, k)))
+            .collect();
         if !new.is_empty() {
             self.sync_live();
         }

@@ -139,12 +139,19 @@ pub fn open(s: &mut State, target: u32, name: &str, value: f64, range: Option<(f
 }
 
 /// [`open`] on editor `e`.
-fn open_in(e: &mut EventsUi, target: u32, name: &str, value: f64, range: Option<(f64, f64)>) -> bool {
+fn open_in(
+    e: &mut EventsUi,
+    target: u32,
+    name: &str,
+    value: f64,
+    range: Option<(f64, f64)>,
+) -> bool {
     use model::target;
     let range = match range {
-        Some((min, max)) => {
-            (f64::from(target::plugin_point_value(min, max, 0.0)), f64::from(target::plugin_point_value(min, max, 1.0)))
-        }
+        Some((min, max)) => (
+            f64::from(target::plugin_point_value(min, max, 0.0)),
+            f64::from(target::plugin_point_value(min, max, 1.0)),
+        ),
         None => match target::point_range(target::decode(target)) {
             Some(r) => r,
             None => return false,
@@ -167,8 +174,13 @@ fn open_in(e: &mut EventsUi, target: u32, name: &str, value: f64, range: Option<
 pub fn menu_item(auto: Option<&(u32, String, f64)>, range: Option<(f64, f64)>) -> PItem {
     use model::target;
     match auto {
-        Some((t, name, v)) if range.is_some() || target::point_range(target::decode(*t)).is_some() => {
-            PItem::new("Edit automation", Cmd::EditEvents(*t, name.clone(), *v, range))
+        Some((t, name, v))
+            if range.is_some() || target::point_range(target::decode(*t)).is_some() =>
+        {
+            PItem::new(
+                "Edit automation",
+                Cmd::EditEvents(*t, name.clone(), *v, range),
+            )
         }
         _ => PItem::not_yet("Edit automation"),
     }
@@ -199,7 +211,11 @@ pub fn close(s: &mut State) {
 /// The level (0..1) of stored `value` in `range`.
 pub fn level(range: (f64, f64), value: i32) -> f64 {
     let (lo, hi) = range;
-    if hi == lo { 0.0 } else { ((f64::from(value) - lo) / (hi - lo)).clamp(0.0, 1.0) }
+    if hi == lo {
+        0.0
+    } else {
+        ((f64::from(value) - lo) / (hi - lo)).clamp(0.0, 1.0)
+    }
 }
 
 /// The stored value of `level` in `range`.
@@ -216,7 +232,11 @@ pub fn points(s: &State) -> Vec<(u32, i32)> {
 /// Control `target`'s events in the current pattern.
 pub fn points_of(s: &State, target: u32) -> Vec<(u32, i32)> {
     let kind = target;
-    piano::controls(&s.session).iter().filter(|c| c.kind == kind).map(|c| (c.position, c.value)).collect()
+    piano::controls(&s.session)
+        .iter()
+        .filter(|c| c.kind == kind)
+        .map(|c| (c.position, c.value))
+        .collect()
 }
 
 fn set(s: &mut State, tick: u32, level: f64) {
@@ -231,13 +251,26 @@ fn set_value(s: &mut State, tick: u32, v: i32) {
 
 /// What Copy and Duplicate take without a selection: the pattern's length, or to the last event when that lies later.
 fn whole(s: &State) -> (u32, u32) {
-    (0, s.session.project.pattern_length(s.pattern()).max(points(s).last().map_or(0, |p| p.0 + 1)).max(1))
+    (
+        0,
+        s.session
+            .project
+            .pattern_length(s.pattern())
+            .max(points(s).last().map_or(0, |p| p.0 + 1))
+            .max(1),
+    )
 }
 
 /// Deletes the control's events from `from` to `to` (both included); returns how many went.
 pub fn erase(s: &mut State, from: u32, to: u32) -> usize {
     let kind = s.events.target;
-    piano::erase_controls(&mut s.session, (kind >> 16) as u16, kind as u16, from.min(to), from.max(to))
+    piano::erase_controls(
+        &mut s.session,
+        (kind >> 16) as u16,
+        kind as u16,
+        from.min(to),
+        from.max(to),
+    )
 }
 
 /// Draws from `a` to `b` (tick, level): an event on every multiple of `unit` between them (both ends included) at
@@ -249,10 +282,15 @@ pub fn draw(s: &mut State, a: (u32, f64), b: (u32, f64), unit: u32) {
     let (first, last) = (t0 / unit * unit, t1 / unit * unit);
     let kind = s.events.target;
     let p = piano::pattern_mut(&mut s.session);
-    p.controls.retain(|c| !(c.kind == kind && (first..=last).contains(&c.position)));
+    p.controls
+        .retain(|c| !(c.kind == kind && (first..=last).contains(&c.position)));
     let mut t = first;
     while t <= last {
-        let level = if t1 == t0 { l1 } else { l0 + (l1 - l0) * (f64::from(t.clamp(t0, t1) - t0) / f64::from(t1 - t0)) };
+        let level = if t1 == t0 {
+            l1
+        } else {
+            l0 + (l1 - l0) * (f64::from(t.clamp(t0, t1) - t0) / f64::from(t1 - t0))
+        };
         set(s, t, level);
         t += unit;
     }
@@ -264,10 +302,22 @@ pub fn draw(s: &mut State, a: (u32, f64), b: (u32, f64), unit: u32) {
 /// there were.
 pub fn interpolate(s: &mut State, a: (u32, f64), b: (u32, f64), smooth: bool) -> usize {
     let ((t0, l0), (t1, l1)) = if a.0 <= b.0 { (a, b) } else { (b, a) };
-    let under: Vec<u32> = points(s).into_iter().map(|p| p.0).filter(|t| (t0..=t1).contains(t)).collect();
+    let under: Vec<u32> = points(s)
+        .into_iter()
+        .map(|p| p.0)
+        .filter(|t| (t0..=t1).contains(t))
+        .collect();
     for &t in &under {
-        let k = if t1 == t0 { 1.0 } else { f64::from(t - t0) / f64::from(t1 - t0) };
-        let k = if smooth { (1.0 - (k * std::f64::consts::PI).cos()) / 2.0 } else { k };
+        let k = if t1 == t0 {
+            1.0
+        } else {
+            f64::from(t - t0) / f64::from(t1 - t0)
+        };
+        let k = if smooth {
+            (1.0 - (k * std::f64::consts::PI).cos()) / 2.0
+        } else {
+            k
+        };
         set(s, t, l0 + (l1 - l0) * k);
     }
     s.session.dirty = true;
@@ -279,7 +329,10 @@ pub fn interpolate(s: &mut State, a: (u32, f64), b: (u32, f64), smooth: bool) ->
 pub fn duplicate(s: &mut State) -> bool {
     let (a, b) = s.events.sel.unwrap_or_else(|| whole(s));
     let len = (b - a).max(1);
-    let events: Vec<(u32, i32)> = points(s).into_iter().filter(|p| (a..b).contains(&p.0)).collect();
+    let events: Vec<(u32, i32)> = points(s)
+        .into_iter()
+        .filter(|p| (a..b).contains(&p.0))
+        .collect();
     if events.is_empty() {
         return false;
     }
@@ -294,7 +347,9 @@ pub fn duplicate(s: &mut State) -> bool {
 /// Edit ▸ Insert space (Ctrl+Ins): the events from the selection's start on move later by its length. Delete space
 /// (Ctrl+Del): the selection's events go and the later ones move back by its length. Both need a selection.
 pub fn space(s: &mut State, insert: bool) -> bool {
-    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else { return false };
+    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else {
+        return false;
+    };
     let len = b - a;
     let from = if insert { a } else { b };
     let moved: Vec<(u32, i32)> = points(s).into_iter().filter(|p| p.0 >= from).collect();
@@ -317,7 +372,9 @@ pub fn replace(s: &mut State, from: u32, to: u32, points: &[(u32, i32)]) {
 /// Edit ▸ Select previous (Ctrl+Left) / Select next (Ctrl+Right): the selection moves back or on by its length (the
 /// original's manual); back stops at the pattern's start. Returns whether it moved.
 pub fn select_step(s: &mut State, next: bool) -> bool {
-    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else { return false };
+    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else {
+        return false;
+    };
     let len = b - a;
     let at = if next { b } else { a.saturating_sub(len) };
     if at == a {
@@ -346,7 +403,9 @@ pub const ZOOM_STEP: f32 = 1.5;
 
 /// Zoom ▸ on selection: the selection fills the graph's width.
 pub fn zoom_selection(s: &mut State) -> bool {
-    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else { return false };
+    let Some((a, b)) = s.events.sel.filter(|(a, b)| b > a) else {
+        return false;
+    };
     let w = crate::views::events::graph(s).w;
     let ppq = f32::from(s.session.project.ppq.max(4));
     s.events.px_per_beat = (w * ppq / (b - a) as f32).clamp(ZOOM.0, ZOOM.1);
@@ -361,7 +420,10 @@ pub const ZOOM: (f32, f32) = (4.0, 600.0);
 /// selection's place.
 pub fn delete(s: &mut State) -> usize {
     if s.events.relocate && s.events.sel.is_some_and(|(a, b)| b > a) {
-        let n = points(s).iter().filter(|p| s.events.sel.is_some_and(|(a, b)| (a..b).contains(&p.0))).count();
+        let n = points(s)
+            .iter()
+            .filter(|p| s.events.sel.is_some_and(|(a, b)| (a..b).contains(&p.0)))
+            .count();
         space(s, false);
         return n;
     }
@@ -373,7 +435,11 @@ pub fn delete(s: &mut State) -> usize {
 
 /// Edit ▸ Select all: the pattern's whole length, or to the last event when that lies later.
 pub fn select_all(s: &mut State) {
-    let end = s.session.project.pattern_length(s.pattern()).max(points(s).last().map_or(0, |p| p.0 + 1));
+    let end = s
+        .session
+        .project
+        .pattern_length(s.pattern())
+        .max(points(s).last().map_or(0, |p| p.0 + 1));
     s.events.sel = Some((0, end.max(1)));
 }
 
@@ -381,8 +447,11 @@ pub fn select_all(s: &mut State) {
 pub fn copy(s: &mut State) -> bool {
     let range = s.events.range;
     let (a, b) = s.events.sel.unwrap_or_else(|| whole(s));
-    let events: Vec<(u32, f64)> =
-        points(s).into_iter().filter(|p| (a..b).contains(&p.0)).map(|(t, v)| (t - a, level(range, v))).collect();
+    let events: Vec<(u32, f64)> = points(s)
+        .into_iter()
+        .filter(|p| (a..b).contains(&p.0))
+        .map(|(t, v)| (t - a, level(range, v)))
+        .collect();
     if events.is_empty() {
         return false;
     }
@@ -394,7 +463,9 @@ pub fn copy(s: &mut State) -> bool {
 /// stretch it covers replaced; the stretch becomes the selection. With Relocate events on, the events from there on
 /// move later by its length first, so none is replaced.
 pub fn paste(s: &mut State) -> bool {
-    let Some((events, len)) = s.events.clipboard.clone() else { return false };
+    let Some((events, len)) = s.events.clipboard.clone() else {
+        return false;
+    };
     let at = s.events.sel.map_or(0, |(a, _)| a);
     if s.events.relocate {
         s.events.sel = Some((at, at + len.max(1)));
@@ -442,9 +513,14 @@ pub fn unit(s: &State, alt: bool) -> u32 {
         return 1;
     }
     let ppq = u32::from(s.session.project.ppq.max(4));
-    crate::piano_snap::unit_of(crate::snap::EditorSnap::Main, s.global_snap.now, ppq, s.events.px_per_beat)
-        .unwrap_or(1)
-        .max(1)
+    crate::piano_snap::unit_of(
+        crate::snap::EditorSnap::Main,
+        s.global_snap.now,
+        ppq,
+        s.events.px_per_beat,
+    )
+    .unwrap_or(1)
+    .max(1)
 }
 
 /// `tick` on the snap.
@@ -456,7 +532,10 @@ fn snapped(s: &State, tick: f64, alt: bool) -> u32 {
 /// The editor's menu (§4).
 pub fn menu(s: &State, x: f32, y: f32) -> Popup {
     let any = !points(s).is_empty();
-    let turn = PItem::new("Turn into automation clip", Cmd::Events(EvCmd::TurnIntoClip));
+    let turn = PItem::new(
+        "Turn into automation clip",
+        Cmd::Events(EvCmd::TurnIntoClip),
+    );
     let on_sel = |p: PItem| if s.events.sel.is_some() { p } else { p.off() };
     let items = vec![
         PItem::head("Edit"),
@@ -464,7 +543,11 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Copy", Cmd::Events(EvCmd::Copy)).key("Ctrl+C"),
         {
             let p = PItem::new("Paste", Cmd::Events(EvCmd::Paste)).key("Ctrl+V");
-            if s.events.clipboard.is_some() { p } else { p.off() }
+            if s.events.clipboard.is_some() {
+                p
+            } else {
+                p.off()
+            }
         },
         PItem::new("Select all", Cmd::Events(EvCmd::SelectAll)).key("Ctrl+A"),
         on_sel(PItem::new("Select previous", Cmd::Events(EvCmd::SelectPrev)).key("Ctrl+Left")),
@@ -475,7 +558,11 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
         on_sel(PItem::new("Insert space", Cmd::Events(EvCmd::InsertSpace)).key("Ctrl+Ins")),
         on_sel(PItem::new("Delete space", Cmd::Events(EvCmd::DeleteSpace)).key("Ctrl+Del")),
         PItem::sep(),
-        PItem::new("Insert current controller value", Cmd::Events(EvCmd::InsertValue)).key("Ctrl+I"),
+        PItem::new(
+            "Insert current controller value",
+            Cmd::Events(EvCmd::InsertValue),
+        )
+        .key("Ctrl+I"),
         PItem::sep(),
         if any { turn } else { turn.off() },
         PItem::head("Tools"),
@@ -492,7 +579,13 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Relocate events", Cmd::Events(EvCmd::Relocate))
             .mark(crate::playlist::Mark::Check(s.events.relocate)),
     ];
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The undo steps of an edit in the editor and of Turn into automation clip (as the browser's History lists them).

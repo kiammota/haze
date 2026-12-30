@@ -36,7 +36,9 @@ fn native_audio_capabilities() {
                 outputs += 1;
             }
         }
-        println!("NATIVE_AUDIO_ENUMERATION=PASS host={host_name} devices={total} inputs={inputs} outputs={outputs}");
+        println!(
+            "NATIVE_AUDIO_ENUMERATION=PASS host={host_name} devices={total} inputs={inputs} outputs={outputs}"
+        );
     }
 
     #[cfg(not(feature = "device"))]

@@ -35,7 +35,10 @@ fn state(raw: &[u8], track: u16, slot: u8) -> Vec<u8> {
             _ => None,
         };
         if let Some(speed) = unit(12) {
-            params.insert("speed".into(), json!({"f32": (1.0 - speed) * haze_tune::MAX_RETUNE_MS}));
+            params.insert(
+                "speed".into(),
+                json!({"f32": (1.0 - speed) * haze_tune::MAX_RETUNE_MS}),
+            );
             // Pitcher has one speed control. Avoid adding sustained-note and vibrato modifiers to that curve.
             for id in ["humanize", "flex", "vibrato"] {
                 params.insert(id.into(), json!({"f32": 0.0}));
@@ -56,9 +59,14 @@ fn state(raw: &[u8], track: u16, slot: u8) -> Vec<u8> {
             Some(false) => {}
             None => unmapped.push("global bypass"),
         }
-        let bypass = (0..12).map(|i| flag(32 + i * 4)).collect::<Option<Vec<_>>>();
+        let bypass = (0..12)
+            .map(|i| flag(32 + i * 4))
+            .collect::<Option<Vec<_>>>();
         if let Some(bypass) = bypass {
-            let mask = bypass.into_iter().enumerate().fold(0, |mask, (i, b)| mask | (i32::from(b) << i));
+            let mask = bypass
+                .into_iter()
+                .enumerate()
+                .fold(0, |mask, (i, b)| mask | (i32::from(b) << i));
             params.insert("note-bypass".into(), json!({"i32": mask}));
         } else {
             unmapped.push("note bypass values");
@@ -94,13 +102,18 @@ fn state(raw: &[u8], track: u16, slot: u8) -> Vec<u8> {
         }
         let note_bytes = &raw[144..156];
         if note_bytes.iter().all(|&n| n < 2) {
-            let mask = note_bytes.iter().enumerate().fold(0, |m, (i, &n)| m | (u16::from(n) << i));
+            let mask = note_bytes
+                .iter()
+                .enumerate()
+                .fold(0, |m, (i, &n)| m | (u16::from(n) << i));
             // FL's demo has a G# major mask and enabled scale selectors. With the selectors unset,
             // preserve the mask as a custom selection even if it happens to match a diatonic scale.
             let (key, scale) = if mask == 0xfff {
                 (0, 0)
             } else if read(124) == 1.0 && read(128) == 1.0 {
-                (0..12).find(|&key| haze_tune::note_mask(key, 1, 0xfff) == mask).map_or((0, 7), |key| (key, 1))
+                (0..12)
+                    .find(|&key| haze_tune::note_mask(key, 1, 0xfff) == mask)
+                    .map_or((0, 7), |key| (key, 1))
             } else {
                 (0, 7)
             };
@@ -144,9 +157,13 @@ fn state(raw: &[u8], track: u16, slot: u8) -> Vec<u8> {
             unmapped.join(", ")
         );
     }
-    let fields =
-        if archive { json!({ "pitcher-source": serde_json::to_string(raw).unwrap_or_default() }) } else { json!({}) };
-    let body = serde_json::to_vec(&json!({ "params": Value::Object(params), "fields": fields })).unwrap_or_default();
+    let fields = if archive {
+        json!({ "pitcher-source": serde_json::to_string(raw).unwrap_or_default() })
+    } else {
+        json!({})
+    };
+    let body = serde_json::to_vec(&json!({ "params": Value::Object(params), "fields": fields }))
+        .unwrap_or_default();
     let mut blob = (body.len() as u64).to_le_bytes().to_vec();
     blob.extend(body);
     blob
@@ -157,7 +174,12 @@ pub fn convert(mut project: Project) -> Project {
     let mut converted = BTreeSet::new();
     for track in &mut project.mixer {
         for (i, slot) in track.slots.iter_mut().enumerate() {
-            let Some(slot) = slot.as_mut().filter(|slot| slot.name.eq_ignore_ascii_case(PITCHER)) else { continue };
+            let Some(slot) = slot
+                .as_mut()
+                .filter(|slot| slot.name.eq_ignore_ascii_case(PITCHER))
+            else {
+                continue;
+            };
             let index = i as u8;
             let state = state(&slot.state, track.index, index);
             slot.state = wrapper::encode(
@@ -196,15 +218,26 @@ pub fn convert(mut project: Project) -> Project {
         _ => Some(id),
     };
     for clip in &mut project.automations {
-        clip.targets.retain_mut(|t| remap(*t, "automation clip").map(|new| *t = new).is_some());
+        clip.targets
+            .retain_mut(|t| remap(*t, "automation clip").map(|new| *t = new).is_some());
     }
     for pattern in &mut project.patterns {
-        pattern.controls.retain_mut(|p| remap(p.kind, "pattern control point").map(|new| p.kind = new).is_some());
+        pattern.controls.retain_mut(|p| {
+            remap(p.kind, "pattern control point")
+                .map(|new| p.kind = new)
+                .is_some()
+        });
     }
-    project.init_controls.retain_mut(|p| remap(p.target, "initial control").map(|new| p.target = new).is_some());
-    project
-        .controller_links
-        .retain_mut(|link| remap(link.target(), "controller link").map(|new| link.set_target(new)).is_some());
+    project.init_controls.retain_mut(|p| {
+        remap(p.target, "initial control")
+            .map(|new| p.target = new)
+            .is_some()
+    });
+    project.controller_links.retain_mut(|link| {
+        remap(link.target(), "controller link")
+            .map(|new| link.set_target(new))
+            .is_some()
+    });
     project
 }
 #[cfg(test)]
@@ -213,7 +246,14 @@ mod tests {
     use model::{Automation, AutoPoint, Id, MixerTrack, SlotPlugin};
 
     fn effect_slot(project: &Project, track: u16, k: usize) -> &SlotPlugin {
-        project.mixer.iter().find(|m| m.index == track).unwrap().slots[k].as_ref().unwrap()
+        project
+            .mixer
+            .iter()
+            .find(|m| m.index == track)
+            .unwrap()
+            .slots[k]
+            .as_ref()
+            .unwrap()
     }
 
     fn write_float(raw: &mut [u8], offset: usize, value: f32) {
@@ -226,21 +266,43 @@ mod tests {
         let input = dir.join(format!("haze-test-pitcher-{}.flp", std::process::id()));
         let saved = dir.join(format!("haze-test-pitcher-{}.hz", std::process::id()));
         let mut project = crate::projects::test_project();
-        project.arrangements.push(flp::project::default_arrangement());
-        let track = project.mixer.iter_mut().find(|m| m.index == 1).expect("insert track");
+        project
+            .arrangements
+            .push(flp::project::default_arrangement());
+        let track = project
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == 1)
+            .expect("insert track");
         let mut raw = vec![0; 160];
         raw[..12].copy_from_slice(b"SSLF\x98\0\0\x001RTP");
-        for (offset, value) in
-            [(12, 0.75), (16, 1.0), (20, 0.5), (24, 0.5), (100, 1.0), (104, 442.0), (112, 1.0), (116, 1.0), (140, 82.0)]
-        {
+        for (offset, value) in [
+            (12, 0.75),
+            (16, 1.0),
+            (20, 0.5),
+            (24, 0.5),
+            (100, 1.0),
+            (104, 442.0),
+            (112, 1.0),
+            (116, 1.0),
+            (140, 82.0),
+        ] {
             write_float(&mut raw, offset, value);
         }
         raw[144] = 1;
         raw[148] = 1;
-        track.slots[4] = Some(SlotPlugin { id: Id::NONE, name: PITCHER.into(), state: raw });
+        track.slots[4] = Some(SlotPlugin {
+            id: Id::NONE,
+            name: PITCHER.into(),
+            state: raw,
+        });
         track.slot_on[4] = false;
         track.slot_mix[4] = 0.625;
-        std::fs::write(&input, flp::project::create(&project).unwrap().to_bytes().unwrap()).unwrap();
+        std::fs::write(
+            &input,
+            flp::project::create(&project).unwrap().to_bytes().unwrap(),
+        )
+        .unwrap();
         let (_, mut imported, _) = crate::project_io::read(&input).unwrap();
         let slot = effect_slot(&imported, 1, 4);
         let mut reference = wrapper::decode(&slot.state).unwrap();
@@ -248,11 +310,17 @@ mod tests {
         let mut plugins = crate::plugins::Plugins::builtins();
         plugins.set_rate(48000);
         let index = plugins.effect_index(HAZE_TUNE).unwrap();
-        plugins.create_effect(1, 4, index, Some(&reference.state)).unwrap();
+        plugins
+            .create_effect(1, 4, index, Some(&reference.state))
+            .unwrap();
         let key = crate::plugins::fx_key(1, 4);
         let info = plugins.param_infos(key);
         assert_eq!(info[SPEED_INDEX as usize].name, "Retune Speed");
-        let value = |name: &str| plugins.param_value(key, info.iter().find(|i| i.name == name).unwrap().id).unwrap();
+        let value = |name: &str| {
+            plugins
+                .param_value(key, info.iter().find(|i| i.name == name).unwrap().id)
+                .unwrap()
+        };
         assert!((value("Retune Speed") - 0.75).abs() < 1e-6);
         assert_eq!(value("MIDI Target"), 1.0); // The last step in the normalized host domain.
         assert_eq!(value("Preserve Formants"), 1.0);
@@ -263,22 +331,39 @@ mod tests {
         state["fields"]["graph"] = json!("[[18,62.5],[19,63.0]]");
         state["params"]["graph-mode"] = json!({"bool": true});
         let plain = serde_json::to_vec(&state).unwrap();
-        reference.state = (plain.len() as u64).to_le_bytes().into_iter().chain(plain).collect();
+        reference.state = (plain.len() as u64)
+            .to_le_bytes()
+            .into_iter()
+            .chain(plain)
+            .collect();
         assert!(plugins.set_state(key, &reference.state));
         crate::project_plugins::store_hosted(&mut imported, &plugins);
         let bytes = flp::project::create(&imported).unwrap().to_bytes().unwrap();
-        hz::write_atomic(&saved, "Haze test", "hazetune", imported.ppq, imported.tempo, &bytes, &[], &[]).unwrap();
+        hz::write_atomic(
+            &saved,
+            "Haze test",
+            "hazetune",
+            imported.ppq,
+            imported.tempo,
+            &bytes,
+            &[],
+            &[],
+        )
+        .unwrap();
         let (_, restored, _) = crate::project_io::read(&saved).unwrap();
         let track = restored.mixer.iter().find(|m| m.index == 1).unwrap();
         assert!(!track.slot_on[4]);
         assert_eq!(track.slot_mix[4], 0.625);
         let reference = wrapper::decode(&effect_slot(&restored, 1, 4).state).unwrap();
-        plugins.create_effect(1, 4, index, Some(&reference.state)).unwrap();
+        plugins
+            .create_effect(1, 4, index, Some(&reference.state))
+            .unwrap();
         let blob = plugins.state(key).unwrap();
         let (_, body) = hostlink::state::json(&blob);
         let state: Value = serde_json::from_slice(body).unwrap();
         assert_eq!(state["params"]["graph-mode"], json!({"bool": true}));
-        let graph: Vec<(u32, f32)> = serde_json::from_str(state["fields"]["graph"].as_str().unwrap()).unwrap();
+        let graph: Vec<(u32, f32)> =
+            serde_json::from_str(state["fields"]["graph"].as_str().unwrap()).unwrap();
         assert!(graph.contains(&(18, 62.5)) && graph.contains(&(19, 63.0)));
         assert!(state["fields"]["pitcher-source"].as_str().unwrap().len() > 160);
         let _ = std::fs::remove_file(input);
@@ -291,7 +376,11 @@ mod tests {
         let other = target::slot_param(1, 4, 34);
         let wet = target::slot(1, 4, target::SLOT_MIX);
         let mut track = MixerTrack::new(1);
-        track.slots[4] = Some(SlotPlugin { id: Id::NONE, name: PITCHER.into(), state: Vec::new() });
+        track.slots[4] = Some(SlotPlugin {
+            id: Id::NONE,
+            name: PITCHER.into(),
+            state: Vec::new(),
+        });
         let point = AutoPoint::new(2.0, 0.42);
         let p = convert(Project {
             mixer: vec![track],
@@ -305,7 +394,10 @@ mod tests {
             }],
             ..Default::default()
         });
-        assert_eq!(p.automations[0].targets, [target::slot_param(1, 4, SPEED_INDEX), wet]);
+        assert_eq!(
+            p.automations[0].targets,
+            [target::slot_param(1, 4, SPEED_INDEX), wet]
+        );
         assert_eq!(p.automations[0].points, [point]);
     }
 
@@ -313,9 +405,10 @@ mod tests {
     #[ignore = "set HAZE_PITCHER_DEMOS to the Image-Line FL Studio 2026 Data directory"]
     fn pitcher_official_flps_import() {
         let root = std::path::PathBuf::from(std::env::var_os("HAZE_PITCHER_DEMOS").unwrap());
-        for (file, expected) in
-            [("System/Render tests/Pitcher.flp", 1), ("Demo projects/Demo songs/Astes - Bien Duro.flp", 11)]
-        {
+        for (file, expected) in [
+            ("System/Render tests/Pitcher.flp", 1),
+            ("Demo projects/Demo songs/Astes - Bien Duro.flp", 11),
+        ] {
             let path = root.join(file);
             let (_, p, _) = crate::project_io::read(&path).unwrap();
             let refs: Vec<_> = p
@@ -333,9 +426,20 @@ mod tests {
             }
             if expected == 11 {
                 let speed = p.automation(92).unwrap();
-                assert!(speed.targets.contains(&target::slot_param(1, 2, SPEED_INDEX)));
-                assert!(speed.targets.contains(&target::slot_param(2, 2, SPEED_INDEX)));
-                assert_eq!(p.automation(133).unwrap().targets, [target::slot(3, 1, target::SLOT_MIX)]);
+                assert!(
+                    speed
+                        .targets
+                        .contains(&target::slot_param(1, 2, SPEED_INDEX))
+                );
+                assert!(
+                    speed
+                        .targets
+                        .contains(&target::slot_param(2, 2, SPEED_INDEX))
+                );
+                assert_eq!(
+                    p.automation(133).unwrap().targets,
+                    [target::slot(3, 1, target::SLOT_MIX)]
+                );
             }
         }
     }

@@ -103,7 +103,10 @@ fn fc_match(c: char) -> Option<(PathBuf, u32)> {
     let text = String::from_utf8(out.stdout).ok()?;
     let mut lines = text.lines();
     let file = lines.next().filter(|f| !f.is_empty())?;
-    let index = lines.next().and_then(|i| i.trim().parse().ok()).unwrap_or(0);
+    let index = lines
+        .next()
+        .and_then(|i| i.trim().parse().ok())
+        .unwrap_or(0);
     Some((PathBuf::from(file), index))
 }
 

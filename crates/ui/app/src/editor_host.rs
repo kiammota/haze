@@ -18,7 +18,12 @@ use crate::plugins::*;
 
 /// Prefer composition when requested, or when a Linux session cannot embed or detach a native editor.
 #[cfg(plugin_windows)]
-fn prefer_inline(mode: crate::app::WindowManagement, linux: bool, owner: isize, native_allowed: bool) -> bool {
+fn prefer_inline(
+    mode: crate::app::WindowManagement,
+    linux: bool,
+    owner: isize,
+    native_allowed: bool,
+) -> bool {
     use crate::app::WindowManagement;
     match mode {
         WindowManagement::Internal => true,
@@ -245,7 +250,10 @@ pub enum Request {
 #[cfg_attr(not(plugin_windows), allow(dead_code))]
 pub fn earliest_over(open: impl Iterator<Item = (usize, u64)>, max: usize) -> Option<usize> {
     let open: Vec<(usize, u64)> = open.collect();
-    open.iter().min_by_key(|o| o.1).filter(|_| open.len() >= max).map(|o| o.0)
+    open.iter()
+        .min_by_key(|o| o.1)
+        .filter(|_| open.len() >= max)
+        .map(|o| o.0)
 }
 
 /// Sizes window `w` to its freshly opened editor (`size` in device px at `scale`). A Lemon plugin answers the host
@@ -256,7 +264,9 @@ pub fn fit_editor(w: &FrameWindow, (ew, eh): (u32, u32), scale: f32) -> Option<h
     match &link {
         Some(l) => {
             w.set_pages(l.pages.clone(), l.page_now());
-            let (lw, lh) = l.size().unwrap_or(((ew as f32 / scale) as u32, (eh as f32 / scale) as u32));
+            let (lw, lh) = l
+                .size()
+                .unwrap_or(((ew as f32 / scale) as u32, (eh as f32 / scale) as u32));
             w.set_editor_size((lw as f32, lh as f32));
         }
         None => w.set_editor_size((ew as f32 / scale, eh as f32 / scale)),
@@ -305,7 +315,12 @@ pub fn post_drop(x: i32, y: i32, path: &str, frame: isize) -> bool {
             GlobalFree(mem);
             return false;
         }
-        *(p as *mut DROPFILES) = DROPFILES { pFiles: head as u32, pt, fNC: 0, fWide: 1 };
+        *(p as *mut DROPFILES) = DROPFILES {
+            pFiles: head as u32,
+            pt,
+            fNC: 0,
+            fWide: 1,
+        };
         std::ptr::copy_nonoverlapping(wide.as_ptr() as *const u8, p.add(head), wide.len() * 2);
         GlobalUnlock(mem);
         if PostMessageW(w, WM_DROPFILES, mem as usize, 0) == 0 {
@@ -401,10 +416,13 @@ impl EditorHost {
 
     /// Composed editors request frames only while a finite animation is running.
     pub(crate) fn inline_animating(&self) -> bool {
-        self.editors.values().filter_map(|e| e.inline.as_ref()).any(|e| {
-            let e = e.borrow();
-            !e.window().get().mini && e.animating()
-        })
+        self.editors
+            .values()
+            .filter_map(|e| e.inline.as_ref())
+            .any(|e| {
+                let e = e.borrow();
+                !e.window().get().mini && e.animating()
+            })
     }
 
     /// The states of the instances whose linked editors are open, read again when the history moved on since (`changes`:
@@ -419,20 +437,32 @@ impl EditorHost {
             {
                 continue;
             }
-            let Some(h) = pl.hosted.get(key) else { continue };
-            e.known = h
-                .lock_for_state()
-                .and_then(|p| p.save_state())
-                .map(|st| if st.len() > KNOWN_MAX { Known::TooBig } else { Known::State(st, changes) });
+            let Some(h) = pl.hosted.get(key) else {
+                continue;
+            };
+            e.known = h.lock_for_state().and_then(|p| p.save_state()).map(|st| {
+                if st.len() > KNOWN_MAX {
+                    Known::TooBig
+                } else {
+                    Known::State(st, changes)
+                }
+            });
         }
     }
 
     /// The user edited the instance under `key` in its own window and its state is now `now`: what changed. `now` is
     /// known from then on.
     #[cfg(plugin_windows)]
-    pub fn take_known(&mut self, key: usize, now: &[u8], changes: u64) -> crate::presets::WindowEdit {
+    pub fn take_known(
+        &mut self,
+        key: usize,
+        now: &[u8],
+        changes: u64,
+    ) -> crate::presets::WindowEdit {
         use crate::presets::WindowEdit;
-        let Some(e) = self.editors.get_mut(&key).filter(|e| e.linked()) else { return WindowEdit::Nothing };
+        let Some(e) = self.editors.get_mut(&key).filter(|e| e.linked()) else {
+            return WindowEdit::Nothing;
+        };
         if matches!(e.known, Some(Known::TooBig)) || now.len() > KNOWN_MAX {
             e.known = Some(Known::TooBig);
             return WindowEdit::Unknown;
@@ -449,7 +479,9 @@ impl EditorHost {
     pub fn sync(&mut self, pl: &mut Plugins) {
         for e in std::mem::take(&mut pl.editor_events) {
             match e {
-                EditorEvent::Detached(key, on) => self.editors.entry(key).or_default().detached = on,
+                EditorEvent::Detached(key, on) => {
+                    self.editors.entry(key).or_default().detached = on
+                }
                 EditorEvent::Drop(key) => {
                     #[cfg(plugin_windows)]
                     self.close_window_now(key);
@@ -462,8 +494,10 @@ impl EditorHost {
                     }
                 }
                 EditorEvent::FxMoves(moves) => {
-                    let taken: Vec<(usize, Option<Editor>)> =
-                        moves.iter().map(|&(from, to)| (to, self.editors.remove(&from))).collect();
+                    let taken: Vec<(usize, Option<Editor>)> = moves
+                        .iter()
+                        .map(|&(from, to)| (to, self.editors.remove(&from)))
+                        .collect();
                     for (to, e) in taken {
                         // An editor already at the new key closes (its instance was replaced).
                         let old = self.editors.remove(&to);
@@ -503,7 +537,11 @@ impl EditorHost {
 
     /// The keys whose window is open (`Plugins::editors_open`).
     pub fn open_keys(&self) -> std::collections::BTreeSet<usize> {
-        self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, _)| k).collect()
+        self.editors
+            .iter()
+            .filter(|(_, e)| e.open())
+            .map(|(&k, _)| k)
+            .collect()
     }
 
     /// `close_window` without a sync (the replay's own).
@@ -530,7 +568,11 @@ impl EditorHost {
         // top-level window.
         let mut w = unsafe { WindowFromPoint(POINT { x, y }) };
         while !w.is_null() {
-            if let Some((&r, _)) = self.editors.iter().find(|(_, e)| e.hwnd() == Some(w as isize)) {
+            if let Some((&r, _)) = self
+                .editors
+                .iter()
+                .find(|(_, e)| e.hwnd() == Some(w as isize))
+            {
                 return Some(r);
             }
             w = unsafe { GetAncestor(w, GA_PARENT) };
@@ -542,9 +584,22 @@ impl EditorHost {
     /// point that accepts files gets `WM_DROPFILES`. Haze Sampler rows without one (the strip, the frame) load the sample
     /// through their state. Returns whether the plugin got the file.
     #[cfg(windows)]
-    pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, x: i32, y: i32, path: &str, sampler: bool) -> bool {
+    pub fn drop_file(
+        &mut self,
+        pl: &mut Plugins,
+        row: usize,
+        x: i32,
+        y: i32,
+        path: &str,
+        sampler: bool,
+    ) -> bool {
         self.sync(pl);
-        if self.editors.get(&row).and_then(Editor::hwnd).is_some_and(|f| post_drop(x, y, path, f)) {
+        if self
+            .editors
+            .get(&row)
+            .and_then(Editor::hwnd)
+            .is_some_and(|f| post_drop(x, y, path, f))
+        {
             return true;
         }
         sampler && pl.load_sample(row, path)
@@ -561,14 +616,25 @@ impl EditorHost {
         #[cfg(plugin_windows)]
         {
             let frame = self.frames.row_window_at(x, y)?;
-            self.editors.iter().find(|(_, e)| e.window.as_ref().is_some_and(|f| f.hwnd() == frame)).map(|(&r, _)| r)
+            self.editors
+                .iter()
+                .find(|(_, e)| e.window.as_ref().is_some_and(|f| f.hwnd() == frame))
+                .map(|(&r, _)| r)
         }
     }
 
     /// Drops file `path` on row `row`'s plugin window: macOS plugins take files only from a drag session of their own,
     /// so only Haze Sampler rows load it (through their state). Returns whether the plugin got the file.
     #[cfg(target_os = "macos")]
-    pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, _x: i32, _y: i32, path: &str, sampler: bool) -> bool {
+    pub fn drop_file(
+        &mut self,
+        pl: &mut Plugins,
+        row: usize,
+        _x: i32,
+        _y: i32,
+        path: &str,
+        sampler: bool,
+    ) -> bool {
         self.sync(pl);
         sampler && pl.load_sample(row, path)
     }
@@ -584,7 +650,10 @@ impl EditorHost {
     }
 
     /// A hosted editor rendered into the main surface.
-    pub(crate) fn inline(&self, row: usize) -> Option<&std::cell::RefCell<crate::app::InlineEditor>> {
+    pub(crate) fn inline(
+        &self,
+        row: usize,
+    ) -> Option<&std::cell::RefCell<crate::app::InlineEditor>> {
         self.editors.get(&row)?.inline.as_ref()
     }
 
@@ -600,10 +669,19 @@ impl EditorHost {
         }
         let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
         let hosted = pl.hosted.get(&row).ok_or("not a plugin channel")?;
-        let state = hosted.inline.as_ref().ok_or("This plugin does not provide an internal editor")?;
+        let state = hosted
+            .inline
+            .as_ref()
+            .ok_or("This plugin does not provide an internal editor")?;
         let editor = if let Some(sampler) = state.downcast_ref::<haze_sampler::HostState>() {
-            crate::app::InlineEditor::sampler_editor(sampler.params.clone(), sampler.shared.clone(), offset)
-        } else if let Some(factory) = state.downcast_ref::<session::plugins::inline_editor::EditorFactory>() {
+            crate::app::InlineEditor::sampler_editor(
+                sampler.params.clone(),
+                sampler.shared.clone(),
+                offset,
+            )
+        } else if let Some(factory) =
+            state.downcast_ref::<session::plugins::inline_editor::EditorFactory>()
+        {
             crate::app::InlineEditor::plugin_editor(factory, hosted, offset)
         } else {
             return Err("This plugin does not provide a compatible internal editor".into());
@@ -628,11 +706,18 @@ impl EditorHost {
         }
         let hosted = pl.hosted.get(&row).ok_or("not a plugin channel")?;
         let params = {
-            let plugin = hosted.lock_for_state().ok_or_else(|| format!("{reason}; plugin is busy"))?;
-            (0..plugin.param_count()).filter_map(|i| plugin.param_info(i)).filter(|p| !p.hidden).collect::<Vec<_>>()
+            let plugin = hosted
+                .lock_for_state()
+                .ok_or_else(|| format!("{reason}; plugin is busy"))?;
+            (0..plugin.param_count())
+                .filter_map(|i| plugin.param_info(i))
+                .filter(|p| !p.hidden)
+                .collect::<Vec<_>>()
         };
         if params.is_empty() {
-            return Err(format!("{reason}; this plugin exposes no editable parameter interface"));
+            return Err(format!(
+                "{reason}; this plugin exposes no editable parameter interface"
+            ));
         }
         let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
         let factory = crate::app::generic_editor(params, reason);
@@ -651,7 +736,12 @@ impl EditorHost {
 
     /// Opens (or raises) row `row`'s plugin window.
     #[cfg(plugin_windows)]
-    pub fn open_window(&mut self, pl: &mut Plugins, row: usize, info: ChannelInfo) -> Result<(), String> {
+    pub fn open_window(
+        &mut self,
+        pl: &mut Plugins,
+        row: usize,
+        info: ChannelInfo,
+    ) -> Result<(), String> {
         self.sync(pl);
         let (owner, scale) = (pl.owner, pl.scale_for(row, pl.scale));
         if !pl.hosted.contains_key(&row) {
@@ -674,13 +764,19 @@ impl EditorHost {
         // At most `MAX_EDITORS` open: the one opened earliest closes (its plugin keeps running). Spec:
         // ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup".
         if crate::prefs::check(&crate::prefs::LIMIT_EDITORS) {
-            while let Some(k) =
-                earliest_over(self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, e)| (k, e.opened)), MAX_EDITORS)
-            {
+            while let Some(k) = earliest_over(
+                self.editors
+                    .iter()
+                    .filter(|(_, e)| e.open())
+                    .map(|(&k, e)| (k, e.opened)),
+                MAX_EDITORS,
+            ) {
                 self.close_window(pl, k);
             }
         }
-        let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
+        let Some(h) = pl.hosted.get(&row) else {
+            return Err("not a plugin channel".into());
+        };
         if h.inline.is_some()
             && prefer_inline(
                 crate::app::WindowManagement::configured(),
@@ -688,7 +784,8 @@ impl EditorHost {
                 owner,
                 crate::app::WindowManagement::native_allowed(),
             )
-            && !(crate::app::WindowManagement::native_allowed() && self.editors.get(&row).is_some_and(|e| e.detached))
+            && !(crate::app::WindowManagement::native_allowed()
+                && self.editors.get(&row).is_some_and(|e| e.detached))
         {
             return self.open_inline(pl, row);
         }
@@ -697,7 +794,11 @@ impl EditorHost {
             (plugin.has_editor(), plugin.editor_unavailable_reason())
         };
         if !has_editor {
-            return self.open_fallback(pl, row, reason.unwrap_or_else(|| "The plugin has no embeddable editor".into()));
+            return self.open_fallback(
+                pl,
+                row,
+                reason.unwrap_or_else(|| "The plugin has no embeddable editor".into()),
+            );
         }
         let e = self.editors.entry(row).or_default();
         // External plugins on Linux Wayland still use an XWayland frame, but stay logically docked
@@ -705,21 +806,33 @@ impl EditorHost {
         // unless the user explicitly detaches them or selects Native window management.
         if !crate::app::WindowManagement::native_allowed() {
             e.detached = false;
-        } else if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
+        } else if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native
+        {
             e.detached = true;
         }
         // A detached window reopens where it was; the first time, on a monitor as the settings say (spec: as above).
         let pos = match (e.detached, e.placed) {
             (true, Some(at)) => at,
-            (true, None) => {
-                self.frames.first_position(owner, scale, crate::prefs::check(&crate::prefs::DETACHED_WITH_MAIN))
-            }
+            (true, None) => self.frames.first_position(
+                owner,
+                scale,
+                crate::prefs::check(&crate::prefs::DETACHED_WITH_MAIN),
+            ),
             (false, _) => self.frames.default_position(owner, scale),
         };
         // Create the frame at a provisional size, embed the editor, then fit the frame to the editor's real size.
-        let w = match self.frames.open(owner, info, (560.0, 437.0), scale, pos, e.detached) {
+        let w = match self
+            .frames
+            .open(owner, info, (560.0, 437.0), scale, pos, e.detached)
+        {
             Ok(window) => window,
-            Err(error) => return self.open_fallback(pl, row, format!("Could not create the plugin window: {error}")),
+            Err(error) => {
+                return self.open_fallback(
+                    pl,
+                    row,
+                    format!("Could not create the plugin window: {error}"),
+                );
+            }
         };
         // Mixer effects have no channel strip (spec: ui/mixer.md §7).
         if row >= FX_KEY {
@@ -738,7 +851,11 @@ impl EditorHost {
             Ok(size) => size,
             Err(error) => {
                 drop(w);
-                return self.open_fallback(pl, row, format!("Could not open the plugin editor: {error}"));
+                return self.open_fallback(
+                    pl,
+                    row,
+                    format!("Could not open the plugin editor: {error}"),
+                );
             }
         };
         e.link = fit_editor(&w, size, k);
@@ -789,8 +906,14 @@ impl EditorHost {
     #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
     pub fn rescale_window(&mut self, pl: &mut Plugins, row: usize, scale: f32) {
         self.sync(pl);
-        let (Some(Hosted { plugin, .. }), Some(Editor { window: Some(w), link, .. })) =
-            (pl.hosted.get(&row), self.editors.get_mut(&row))
+        let (
+            Some(Hosted { plugin, .. }),
+            Some(Editor {
+                window: Some(w),
+                link,
+                ..
+            }),
+        ) = (pl.hosted.get(&row), self.editors.get_mut(&row))
         else {
             return;
         };
@@ -834,7 +957,10 @@ impl EditorHost {
     /// Row `row`'s open window (native frame handle) and whether it is detached.
     #[cfg(plugin_windows)]
     pub fn window_of(&self, row: usize) -> Option<(isize, bool)> {
-        self.editors.get(&row).and_then(|e| e.window.as_ref()).map(|w| (w.hwnd(), w.detached()))
+        self.editors
+            .get(&row)
+            .and_then(|e| e.window.as_ref())
+            .map(|w| (w.hwnd(), w.detached()))
     }
 
     /// Docks or detaches row `row`'s window (window menu > Detached); closed, it opens that way next time.
@@ -895,7 +1021,12 @@ impl EditorHost {
     /// other by their native order, so it must match the app's.
     #[cfg(plugin_windows)]
     pub fn stack(&self, pl: &Plugins, rows: &[usize]) {
-        let hwnds: Vec<isize> = rows.iter().filter_map(|r| self.window_of(*r)).filter(|w| !w.1).map(|w| w.0).collect();
+        let hwnds: Vec<isize> = rows
+            .iter()
+            .filter_map(|r| self.window_of(*r))
+            .filter(|w| !w.1)
+            .map(|w| w.0)
+            .collect();
         self.frames.stack(pl.owner, &hwnds);
     }
 
@@ -938,7 +1069,11 @@ impl EditorHost {
 
     /// UI tick: plugin housekeeping, then the windows' requests (a closed window is closed here).
     #[cfg_attr(not(plugin_windows), allow(unused_variables, unused_mut))]
-    pub fn idle(&mut self, pl: &mut Plugins, info: impl Fn(usize) -> Option<ChannelInfoT>) -> Vec<Request> {
+    pub fn idle(
+        &mut self,
+        pl: &mut Plugins,
+        info: impl Fn(usize) -> Option<ChannelInfoT>,
+    ) -> Vec<Request> {
         self.sync(pl);
         sweep_retired();
         host::guard::watch_windows(false);
@@ -950,7 +1085,11 @@ impl EditorHost {
         }
         let mut out = Vec::new();
         for (&row, editor) in &self.editors {
-            if editor.inline.as_ref().is_some_and(|e| e.borrow().needs_paint()) {
+            if editor
+                .inline
+                .as_ref()
+                .is_some_and(|e| e.borrow().needs_paint())
+            {
                 out.push(Request::Repaint(row));
             }
         }
@@ -980,16 +1119,26 @@ impl EditorHost {
                 .find(|(_, e)| e.window.as_ref().is_some_and(|w| w.area() as isize == area))
                 .map(|(&r, _)| r);
             match (row, m) {
-                (Some(row), crate::plugin_window::LinkMsg::Note(k, v, on)) => out.push(Request::Note(row, k, v, on)),
-                (Some(row), crate::plugin_window::LinkMsg::Automate(i)) => out.push(Request::Automate(row, i)),
-                (_, crate::plugin_window::LinkMsg::Audio(_)) => {
-                    out.extend(hostlink::take_audio().into_iter().map(|(p, ch)| Request::Audio(p, ch)))
+                (Some(row), crate::plugin_window::LinkMsg::Note(k, v, on)) => {
+                    out.push(Request::Note(row, k, v, on))
                 }
+                (Some(row), crate::plugin_window::LinkMsg::Automate(i)) => {
+                    out.push(Request::Automate(row, i))
+                }
+                (_, crate::plugin_window::LinkMsg::Audio(_)) => out.extend(
+                    hostlink::take_audio()
+                        .into_iter()
+                        .map(|(p, ch)| Request::Audio(p, ch)),
+                ),
                 (Some(row), crate::plugin_window::LinkMsg::Notes(token)) => {
                     out.push(Request::Notes(row, hostlink::take_notes(token)))
                 }
-                (None, crate::plugin_window::LinkMsg::Notes(token)) => drop(hostlink::take_notes(token)),
-                (Some(row), crate::plugin_window::LinkMsg::Edited) => out.push(Request::Edited(row)),
+                (None, crate::plugin_window::LinkMsg::Notes(token)) => {
+                    drop(hostlink::take_notes(token))
+                }
+                (Some(row), crate::plugin_window::LinkMsg::Edited) => {
+                    out.push(Request::Edited(row))
+                }
                 _ => {}
             }
         }
@@ -997,7 +1146,9 @@ impl EditorHost {
             let ed = self.editors.get_mut(&row);
             let open = ed.as_ref().is_some_and(|e| e.open());
             #[cfg(plugin_windows)]
-            let window = ed.as_deref().and_then(|e| e.window.as_ref().map(|w| (w, e.linked())));
+            let window = ed
+                .as_deref()
+                .and_then(|e| e.window.as_ref().map(|w| (w, e.linked())));
             #[cfg(plugin_windows)]
             let menu_at = |m: &host::Menu| {
                 window.map(|(w, _)| {
@@ -1018,7 +1169,9 @@ impl EditorHost {
             let size = |_: (u32, u32)| {};
             let (stopped, menu) = Plugins::tick_row(h, row, open, menu_at, size);
             #[cfg(plugin_windows)]
-            if ed.as_ref().is_some_and(|e| e.window.is_some() && !e.closing)
+            if ed
+                .as_ref()
+                .is_some_and(|e| e.window.is_some() && !e.closing)
                 && let Ok(plugin) = h.plugin.try_lock()
                 && !plugin.editor_open()
             {
@@ -1032,7 +1185,12 @@ impl EditorHost {
                 close.push(row);
             }
             #[cfg(plugin_windows)]
-            if let Some(Editor { window: Some(w), link, .. }) = ed {
+            if let Some(Editor {
+                window: Some(w),
+                link,
+                ..
+            }) = ed
+            {
                 if let Some(i) = info(row) {
                     w.set_info(i);
                 }
@@ -1048,14 +1206,18 @@ impl EditorHost {
                 for e in w.take_events() {
                     if matches!(e, FrameEvent::MenuHover) {
                         if !crate::anim::instant() {
-                            let duration = std::time::Duration::from_secs_f64(crate::motion::button_hover().1);
+                            let duration =
+                                std::time::Duration::from_secs_f64(crate::motion::button_hover().1);
                             self.border_fades.insert(row, crate::anim::now() + duration);
                         }
                         w.redraw();
                         continue;
                     }
-                    if matches!(e, FrameEvent::PointerEntered | FrameEvent::PointerLeft) && !crate::anim::instant() {
-                        let duration = std::time::Duration::from_secs_f64(crate::motion::SLOT_HOVER.1);
+                    if matches!(e, FrameEvent::PointerEntered | FrameEvent::PointerLeft)
+                        && !crate::anim::instant()
+                    {
+                        let duration =
+                            std::time::Duration::from_secs_f64(crate::motion::SLOT_HOVER.1);
                         self.border_fades.insert(row, crate::anim::now() + duration);
                     }
                     match (&e, &mut *link) {
@@ -1070,7 +1232,9 @@ impl EditorHost {
                         _ => {}
                     }
                     out.push(match e {
-                        FrameEvent::Page(_) | FrameEvent::Resize(..) | FrameEvent::MenuHover => continue,
+                        FrameEvent::Page(_) | FrameEvent::Resize(..) | FrameEvent::MenuHover => {
+                            continue;
+                        }
                         FrameEvent::Close => {
                             close.push(row);
                             Request::Close(row)
@@ -1130,7 +1294,11 @@ impl EditorHost {
         {
             let now = crate::anim::now();
             self.border_fades.retain(|row, until| {
-                let Some(window) = self.editors.get(row).and_then(|editor| editor.window.as_ref()) else {
+                let Some(window) = self
+                    .editors
+                    .get(row)
+                    .and_then(|editor| editor.window.as_ref())
+                else {
                     return false;
                 };
                 window.redraw();
@@ -1146,7 +1314,10 @@ impl EditorHost {
                 }
                 Err(error) => {
                     eprintln!("haze: could not open plugin editor fallback: {error}");
-                    out.push(Request::Stopped(row, format!("Could not open plugin editor: {error}")));
+                    out.push(Request::Stopped(
+                        row,
+                        format!("Could not open plugin editor: {error}"),
+                    ));
                 }
             }
         }
@@ -1220,7 +1391,9 @@ pub mod test_frames {
         }
         fn set_editor_size(&self, editor: (f32, f32)) {
             *self.editor.borrow_mut() = editor;
-            self.log.borrow_mut().push(format!("editor {}x{}", editor.0, editor.1));
+            self.log
+                .borrow_mut()
+                .push(format!("editor {}x{}", editor.0, editor.1));
         }
         fn set_strip(&self, on: bool) {
             self.log.borrow_mut().push(format!("strip {on}"));
@@ -1240,7 +1413,13 @@ pub mod test_frames {
             pos: (i32, i32),
             detached: bool,
         ) -> Result<FrameWindow, String> {
-            let hwnd = self.0.borrow().iter().filter(|l| l.starts_with("open")).count() as isize + 1;
+            let hwnd = self
+                .0
+                .borrow()
+                .iter()
+                .filter(|l| l.starts_with("open"))
+                .count() as isize
+                + 1;
             self.0.borrow_mut().push(format!(
                 "open {hwnd} {} {}x{} at {},{} detached {detached}",
                 info.name, editor.0, editor.1, pos.0, pos.1
@@ -1376,7 +1555,10 @@ mod frame_tests {
     #[test]
     fn editor_windows_open_through_the_frames_given() {
         let log: Log = Default::default();
-        let mut host = EditorHost { frames: Box::new(Recording(log.clone())), ..Default::default() };
+        let mut host = EditorHost {
+            frames: Box::new(Recording(log.clone())),
+            ..Default::default()
+        };
         let mut pl = Plugins::default();
         pl.owner = 1;
         pl.scale = 1.0;
@@ -1387,13 +1569,22 @@ mod frame_tests {
         assert_eq!(host.open_window(&mut pl, 0, info("Keys")), Ok(()));
         assert!(p.lock().unwrap().open, "the editor opened in the frame");
         let seen = log.borrow().clone();
-        assert!(seen[0].starts_with("open 1 Keys 560x437 at 40,30 detached false"), "{seen:?}");
-        assert!(seen.iter().any(|l| l == "editor 300x200"), "the frame fits the editor: {seen:?}");
+        assert!(
+            seen[0].starts_with("open 1 Keys 560x437 at 40,30 detached false"),
+            "{seen:?}"
+        );
+        assert!(
+            seen.iter().any(|l| l == "editor 300x200"),
+            "the frame fits the editor: {seen:?}"
+        );
         assert!(host.editor_open());
 
         host.open_window(&mut pl, 0, info("Keys")).unwrap();
         assert_eq!(
-            log.borrow().iter().filter(|l| l.starts_with("open")).count(),
+            log.borrow()
+                .iter()
+                .filter(|l| l.starts_with("open"))
+                .count(),
             1,
             "open again raises the same window"
         );
@@ -1401,7 +1592,11 @@ mod frame_tests {
 
         host.close_window(&mut pl, 0);
         assert!(!p.lock().unwrap().open, "the editor closed with its window");
-        assert!(log.borrow().iter().any(|l| l == "close 1"), "{:?}", log.borrow());
+        assert!(
+            log.borrow().iter().any(|l| l == "close 1"),
+            "{:?}",
+            log.borrow()
+        );
         assert!(!host.editor_open());
     }
 
@@ -1411,7 +1606,10 @@ mod frame_tests {
         let mut host = EditorHost::default();
         let mut pl = Plugins::default();
         let desc = desc();
-        pl.hosted.insert(0, Hosted::new(Arc::new(Mutex::new(Editing { desc, open: false }))));
+        pl.hosted.insert(
+            0,
+            Hosted::new(Arc::new(Mutex::new(Editing { desc, open: false }))),
+        );
         assert!(host.open_window(&mut pl, 0, info("Keys")).is_err());
         assert!(!host.editor_open());
     }

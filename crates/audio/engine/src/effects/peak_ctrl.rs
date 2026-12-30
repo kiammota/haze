@@ -151,7 +151,11 @@ pub fn tension(p: f64, t: i32) -> f64 {
     }
     let m = (1000f64.powf(f64::from(t.abs()) / 128.0) - 1.0) / 10.0;
     let k = (1.0 + m).ln();
-    if t < 0 { ((k * p).exp() - 1.0) / m } else { 1.0 - ((k * (1.0 - p)).exp() - 1.0) / m }
+    if t < 0 {
+        ((k * p).exp() - 1.0) / m
+    } else {
+        1.0 - ((k * (1.0 - p)).exp() - 1.0) / m
+    }
 }
 
 /// The LFO's period in beats: `128 (1000^(s/65536) - 1) / 999`.
@@ -182,7 +186,14 @@ pub struct Core {
 
 impl Core {
     pub fn new(s: Settings) -> Core {
-        let mut c = Core { s, env: 0.0, pos: 0.0, held: (0.0, 0), seed: 0x9E37_79B9, out: [0.0; OUTPUTS] };
+        let mut c = Core {
+            s,
+            env: 0.0,
+            pos: 0.0,
+            held: (0.0, 0),
+            seed: 0x9E37_79B9,
+            out: [0.0; OUTPUTS],
+        };
         c.held = (c.random(), c.cycle(0.0));
         c.out = c.values(0.0);
         c
@@ -211,7 +222,9 @@ impl Core {
     /// peak or falls by the decay, the LFO moves on, then the outputs are worked out (and ramp when asked to).
     pub fn advance(&mut self, peak: f64, ticks: f64) {
         let peak = if peak.is_finite() { peak.abs() } else { 0.0 };
-        self.env = peak.max(self.env - decay_per_tick(self.s.decay) * ticks).max(0.0);
+        self.env = peak
+            .max(self.env - decay_per_tick(self.s.decay) * ticks)
+            .max(0.0);
         self.pos += ticks;
         let c = self.cycle(LATE);
         if c != self.held.1 {
@@ -219,7 +232,11 @@ impl Core {
         }
         let new = self.values(LATE);
         for (o, n) in self.out.iter_mut().zip(new) {
-            *o = if self.s.ramp { *o + (n - *o).clamp(-RAMP_STEP * ticks, RAMP_STEP * ticks) } else { n };
+            *o = if self.s.ramp {
+                *o + (n - *o).clamp(-RAMP_STEP * ticks, RAMP_STEP * ticks)
+            } else {
+                n
+            };
         }
     }
 
@@ -250,9 +267,15 @@ impl Core {
 
     fn values(&self, late: f64) -> [f64; OUTPUTS] {
         let s = &self.s;
-        let peak = f64::from(s.base) / 65536.0 + amount_factor(s.amount) * tension(self.env, s.tension);
-        let lfo = f64::from(s.lfo_base) / 65536.0 + lfo_factor(s.lfo_amount) * tension(self.lfo(late), s.lfo_tension);
-        [(peak + lfo).clamp(0.0, 1.0), peak.clamp(0.0, 1.0), lfo.clamp(0.0, 1.0)]
+        let peak =
+            f64::from(s.base) / 65536.0 + amount_factor(s.amount) * tension(self.env, s.tension);
+        let lfo = f64::from(s.lfo_base) / 65536.0
+            + lfo_factor(s.lfo_amount) * tension(self.lfo(late), s.lfo_tension);
+        [
+            (peak + lfo).clamp(0.0, 1.0),
+            peak.clamp(0.0, 1.0),
+            lfo.clamp(0.0, 1.0),
+        ]
     }
 
     /// A uniform value in 0..1 (xorshift).
@@ -268,7 +291,10 @@ impl Core {
 
 /// The largest sample magnitude of an interleaved stereo block.
 pub fn block_peak(buf: &[f32]) -> f64 {
-    f64::from(buf.iter().fold(0f32, |m, s| if s.is_finite() { m.max(s.abs()) } else { m }))
+    f64::from(
+        buf.iter()
+            .fold(0f32, |m, s| if s.is_finite() { m.max(s.abs()) } else { m }),
+    )
 }
 
 /// A Fruity Peak Controller slot in the engine, which calls `process` once per tick.
@@ -278,7 +304,9 @@ pub struct PeakController {
 
 impl PeakController {
     pub fn from_state(state: &[u8]) -> Option<Self> {
-        Some(PeakController { core: Core::new(Settings::from_state(state)?) })
+        Some(PeakController {
+            core: Core::new(Settings::from_state(state)?),
+        })
     }
 }
 
@@ -313,7 +341,14 @@ mod tests {
 
     #[test]
     fn state_round_trip_and_odd_states() {
-        let s = Settings { base: 13568, amount: 185, tension: 31, decay: 128, ramp: true, ..Settings::default() };
+        let s = Settings {
+            base: 13568,
+            amount: 185,
+            tension: 31,
+            decay: 128,
+            ramp: true,
+            ..Settings::default()
+        };
         let st = s.to_state();
         assert_eq!(st.len(), STATE_LEN);
         assert_eq!(Settings::from_state(&st), Some(s));
@@ -334,8 +369,14 @@ mod tests {
             .flat_map(|v| v.to_le_bytes())
             .collect::<Vec<u8>>();
         let w = Settings::from_state(&wild).unwrap();
-        assert_eq!((w.base, w.amount, w.tension, w.decay, w.lfo_base), (0, 256, -128, 128, 0));
-        assert_eq!((w.lfo_amount, w.lfo_tension, w.speed, w.shape, w.phase), (256, 128, 200, 4, 65536));
+        assert_eq!(
+            (w.base, w.amount, w.tension, w.decay, w.lfo_base),
+            (0, 256, -128, 128, 0)
+        );
+        assert_eq!(
+            (w.lfo_amount, w.lfo_tension, w.speed, w.shape, w.phase),
+            (256, 128, 200, 4, 65536)
+        );
     }
 
     /// The laws, at the values measured from the original (spec: plugins/fruity-peak-controller.md).
@@ -357,7 +398,10 @@ mod tests {
         assert!(close(tension(0.3896, -128), 0.0504, 5e-4));
         assert_eq!(tension(0.3, 0), 0.3);
         for t in [-128, -64, -1, 1, 64, 128] {
-            assert!(close(tension(0.0, t), 0.0, 1e-12) && close(tension(1.0, t), 1.0, 1e-12), "{t}");
+            assert!(
+                close(tension(0.0, t), 0.0, 1e-12) && close(tension(1.0, t), 1.0, 1e-12),
+                "{t}"
+            );
         }
         for (speed, ticks) in [
             (2760, 4.0),
@@ -386,19 +430,31 @@ mod tests {
         let top = c.outputs()[1];
         for k in 1..5 {
             c.advance(0.0, 1.0);
-            assert!(close(c.outputs()[1], top - k as f64 * decay_per_tick(66) * amount_factor(179), 1e-9));
+            assert!(close(
+                c.outputs()[1],
+                top - k as f64 * decay_per_tick(66) * amount_factor(179),
+                1e-9
+            ));
         }
         // A smaller peak than what is held does not lower it.
         let held = c.envelope();
         c.advance(held * 0.5, 1.0);
         assert!(close(c.envelope(), held - decay_per_tick(66), 1e-12));
         // Decay 128 falls at once.
-        let mut c = Core::new(Settings { decay: 128, ..Settings::default() });
+        let mut c = Core::new(Settings {
+            decay: 128,
+            ..Settings::default()
+        });
         c.advance(0.8, 1.0);
         c.advance(0.0, 1.0);
         assert_eq!(c.outputs()[1], 0.0);
         // Base and a negative amount: 1 - peak; Peak + LFO adds the LFO's value.
-        let mut c = Core::new(Settings { base: 65536, amount: -179, lfo_base: 16384, ..Settings::default() });
+        let mut c = Core::new(Settings {
+            base: 65536,
+            amount: -179,
+            lfo_base: 16384,
+            ..Settings::default()
+        });
         c.advance(0.25, 1.0);
         let peak = 1.0 + amount_factor(-179) * 0.25;
         assert!(close(c.outputs()[1], peak, 1e-12));
@@ -427,13 +483,25 @@ mod tests {
             v
         };
         let sine = run(0, 0, false);
-        assert!(close(sine[0], 0.5, 1e-12) && close(sine[9], 1.0, 1e-6) && close(sine[27], 0.0, 1e-6));
+        assert!(
+            close(sine[0], 0.5, 1e-12) && close(sine[9], 1.0, 1e-6) && close(sine[27], 0.0, 1e-6)
+        );
         let tri = run(1, 0, false);
-        assert!(close(tri[1], 0.5 + 2.0 / 36.0, 1e-6) && close(tri[9], 1.0, 1e-6) && close(tri[27], 0.0, 1e-6));
+        assert!(
+            close(tri[1], 0.5 + 2.0 / 36.0, 1e-6)
+                && close(tri[9], 1.0, 1e-6)
+                && close(tri[27], 0.0, 1e-6)
+        );
         let sq = run(2, 0, false);
-        assert!(sq[..=18].iter().all(|&v| v == 1.0) && sq[19..=36].iter().all(|&v| v == 0.0) && sq[37] == 1.0);
+        assert!(
+            sq[..=18].iter().all(|&v| v == 1.0)
+                && sq[19..=36].iter().all(|&v| v == 0.0)
+                && sq[37] == 1.0
+        );
         let saw = run(3, 0, false);
-        assert!(close(saw[1], 1.0 / 36.0, 1e-9) && saw[36] > 0.999 && close(saw[37], 1.0 / 36.0, 1e-6));
+        assert!(
+            close(saw[1], 1.0 / 36.0, 1e-9) && saw[36] > 0.999 && close(saw[37], 1.0 / 36.0, 1e-6)
+        );
         let rnd = run(4, 0, false);
         assert!(
             rnd[1..=36].iter().all(|&v| v == rnd[1])
@@ -443,22 +511,36 @@ mod tests {
         let quarter = run(0, 16384, false);
         assert!(close(quarter[0], 1.0, 1e-12) && close(quarter[18], 0.0, 1e-6));
         let ramped = run(2, 0, true);
-        assert!(close(ramped[19], 1.0 - RAMP_STEP, 1e-12) && close(ramped[20], 1.0 - 2.0 * RAMP_STEP, 1e-12));
+        assert!(
+            close(ramped[19], 1.0 - RAMP_STEP, 1e-12)
+                && close(ramped[20], 1.0 - 2.0 * RAMP_STEP, 1e-12)
+        );
     }
 
     #[test]
     fn passes_or_mutes_the_sound_and_reports_its_outputs() {
-        let s = Settings { mute: true, ..Settings::default() };
+        let s = Settings {
+            mute: true,
+            ..Settings::default()
+        };
         let mut fx = PeakController::from_state(&s.to_state()).unwrap();
         let mut buf = vec![0.5, -0.25, 0.1, 0.2];
         fx.process(&mut buf);
         assert_eq!(buf, vec![0.0; 4]);
-        assert!(close(f64::from(fx.control(1).unwrap()), 0.5 * amount_factor(179), 1e-6));
+        assert!(close(
+            f64::from(fx.control(1).unwrap()),
+            0.5 * amount_factor(179),
+            1e-6
+        ));
         assert_eq!(fx.control(3), None);
         let mut fx = PeakController::from_state(&Settings::default().to_state()).unwrap();
         let mut buf = vec![0.5, f32::NAN, 0.1, -0.7];
         fx.process(&mut buf);
         assert_eq!(buf[0], 0.5);
-        assert!(close(f64::from(fx.control(1).unwrap()), 0.7 * amount_factor(179), 1e-6));
+        assert!(close(
+            f64::from(fx.control(1).unwrap()),
+            0.7 * amount_factor(179),
+            1e-6
+        ));
     }
 }

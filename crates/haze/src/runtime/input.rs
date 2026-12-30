@@ -29,13 +29,21 @@ impl Runtime {
     /// Motion of the held cursor (`lock`), in physical pixels: the virtual position follows it,
     /// and the hidden cursor is held at the anchor.
     pub(crate) fn held_motion(&mut self, delta: (f64, f64)) {
-        let (Some((anchor, virt)), Some(window)) = (self.lock, self.lock_window()) else { return };
+        let (Some((anchor, virt)), Some(window)) = (self.lock, self.lock_window()) else {
+            return;
+        };
         let scale = ui_scale(&window);
-        let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
+        let v = (
+            virt.0 + (delta.0 / scale) as f32,
+            virt.1 + (delta.1 / scale) as f32,
+        );
         self.lock = Some((anchor, v));
         self.app.on(self.lock_on, |a| a.mouse_move(v.0, v.1));
         if !self.pointer_locked {
-            let _ = shell::input::set_cursor_position(&window, winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+            let _ = shell::input::set_cursor_position(
+                &window,
+                winit::dpi::PhysicalPosition::new(anchor.0, anchor.1),
+            );
         }
         if self.lock_on.is_some_and(|w| self.app.detached_dirty(w)) {
             window.request_redraw();
@@ -47,10 +55,23 @@ impl Runtime {
     /// pointer there and presses, its moves move the pointer (or drive a locked drag), and lifting
     /// or cancelling releases.
     pub(crate) fn touch_event(&mut self, el: &ActiveEventLoop, id: WindowId, touch: Touch) {
-        let Touch { device_id, phase, location, id: finger, .. } = touch;
+        let Touch {
+            device_id,
+            phase,
+            location,
+            id: finger,
+            ..
+        } = touch;
         let at = (location.x, location.y);
-        let moved = WindowEvent::CursorMoved { device_id, position: location };
-        let button = |state| WindowEvent::MouseInput { device_id, state, button: MouseButton::Left };
+        let moved = WindowEvent::CursorMoved {
+            device_id,
+            position: location,
+        };
+        let button = |state| WindowEvent::MouseInput {
+            device_id,
+            state,
+            button: MouseButton::Left,
+        };
         match phase {
             TouchPhase::Started => {
                 if self.touch.is_some() {
@@ -61,7 +82,9 @@ impl Runtime {
                 self.window_event(el, id, button(ElementState::Pressed));
             }
             TouchPhase::Moved => {
-                let Some((held, last)) = self.touch else { return };
+                let Some((held, last)) = self.touch else {
+                    return;
+                };
                 if held != finger {
                     return;
                 }
@@ -97,7 +120,11 @@ impl Runtime {
     /// The window holding the cursor (`lock_on`).
     pub(crate) fn lock_window(&self) -> Option<Rc<Window>> {
         match self.lock_on {
-            Some(w) => self.detached.iter().find(|d| d.win == w).map(|d| d.window.clone()),
+            Some(w) => self
+                .detached
+                .iter()
+                .find(|d| d.win == w)
+                .map(|d| d.window.clone()),
             None => self.window.clone(),
         }
     }
@@ -110,8 +137,13 @@ impl Runtime {
             self.pointer_locked = false;
             return;
         };
-        let Some((anchor, _)) = self.lock.take() else { return };
-        let _ = shell::input::set_cursor_position(&window, winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+        let Some((anchor, _)) = self.lock.take() else {
+            return;
+        };
+        let _ = shell::input::set_cursor_position(
+            &window,
+            winit::dpi::PhysicalPosition::new(anchor.0, anchor.1),
+        );
         if std::mem::take(&mut self.pointer_locked) {
             let _ = shell::input::set_cursor_grab(&window, CursorGrabMode::None);
         }
@@ -124,7 +156,9 @@ impl Runtime {
         let c = match self.edge {
             Some(ResizeDirection::East | ResizeDirection::West) => ::app::app::Cursor::EwResize,
             Some(ResizeDirection::North | ResizeDirection::South) => ::app::app::Cursor::NsResize,
-            Some(ResizeDirection::NorthWest | ResizeDirection::SouthEast) => ::app::app::Cursor::NwseResize,
+            Some(ResizeDirection::NorthWest | ResizeDirection::SouthEast) => {
+                ::app::app::Cursor::NwseResize
+            }
             Some(_) => ::app::app::Cursor::NeswResize,
             None => self.app.cursor(),
         };
@@ -151,7 +185,10 @@ impl Runtime {
     /// Logical app coordinates of a physical window position (canvas sits inside the border).
     pub(crate) fn to_app(&self, window: &Window, x: f64, y: f64) -> (f32, f32) {
         let k = ui_scale(window);
-        (((x - f64::from(self.inset.0)) / k) as f32, ((y - f64::from(self.inset.1)) / k) as f32)
+        (
+            ((x - f64::from(self.inset.0)) / k) as f32,
+            ((y - f64::from(self.inset.1)) / k) as f32,
+        )
     }
 
     /// Current native pointer position in desktop pixels (unavailable on Wayland).
@@ -165,11 +202,20 @@ impl Runtime {
         if !self.app.has_external_file_hover() {
             return;
         }
-        let Some(window) = self.window.clone() else { return };
-        let Some((cx, cy)) = self.external_pointer_on_screen(&window) else { return };
-        let Ok(origin) = window.inner_position() else { return };
-        let (x, y) =
-            self.to_app(&window, f64::from(cx.saturating_sub(origin.x)), f64::from(cy.saturating_sub(origin.y)));
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let Some((cx, cy)) = self.external_pointer_on_screen(&window) else {
+            return;
+        };
+        let Ok(origin) = window.inner_position() else {
+            return;
+        };
+        let (x, y) = self.to_app(
+            &window,
+            f64::from(cx.saturating_sub(origin.x)),
+            f64::from(cy.saturating_sub(origin.y)),
+        );
         self.app.external_drop_move(x, y);
         if self.app.has_damage() {
             self.gfx.scheduler.mark_pending(true);
@@ -182,9 +228,10 @@ impl Runtime {
     pub(crate) fn process_file_transfer(&mut self) -> bool {
         use shell::file_transfer::FileTransferEvent as E;
         let mut any_activity = false;
-        if let (Some(events), Some(window)) =
-            (self.file_transfer.as_mut().map(|transfer| transfer.poll()), self.window.clone())
-            && !events.is_empty()
+        if let (Some(events), Some(window)) = (
+            self.file_transfer.as_mut().map(|transfer| transfer.poll()),
+            self.window.clone(),
+        ) && !events.is_empty()
         {
             any_activity = true;
             let mut changed = false;
@@ -226,7 +273,8 @@ impl Runtime {
                     }
                     E::Failed(reason) => {
                         self.app.cancel_hovered_file();
-                        self.app.state.message = Some(format!("Could not receive dropped files: {reason}"));
+                        self.app.state.message =
+                            Some(format!("Could not receive dropped files: {reason}"));
                         self.app.invalidate();
                         changed = true;
                     }
@@ -247,7 +295,11 @@ impl Runtime {
             if let Some(transfer) = d.transfer.as_mut() {
                 let events = transfer.poll();
                 if !events.is_empty() {
-                    pending_detached.get_or_insert_with(Vec::new).push((d.win, d.window.clone(), events));
+                    pending_detached.get_or_insert_with(Vec::new).push((
+                        d.win,
+                        d.window.clone(),
+                        events,
+                    ));
                 }
             }
         }
@@ -285,13 +337,15 @@ impl Runtime {
                     E::Dropped { x, y, paths } => {
                         let x = (f64::from(x) * window.scale_factor() / k) as f32;
                         let y = (f64::from(y) * window.scale_factor() / k) as f32;
-                        self.app.on_surface(win, |a| a.drop_files_at(paths, Some((x, y))));
+                        self.app
+                            .on_surface(win, |a| a.drop_files_at(paths, Some((x, y))));
                         changed = true;
                     }
                     E::Failed(reason) => {
                         self.app.on_surface(win, |a| {
                             a.cancel_hovered_file();
-                            a.state.message = Some(format!("Could not receive dropped files: {reason}"));
+                            a.state.message =
+                                Some(format!("Could not receive dropped files: {reason}"));
                             a.invalidate();
                         });
                         changed = true;
@@ -308,7 +362,9 @@ impl Runtime {
 
     pub(crate) fn dispatch_clipboard_requests(&mut self, on: Option<::app::app::Win>) {
         use ::app::text_clipboard::DesktopRequest as R;
-        let Some(clipboard) = &self.clipboard else { return };
+        let Some(clipboard) = &self.clipboard else {
+            return;
+        };
         for request in ::app::text_clipboard::take_requests() {
             match request {
                 R::ReadText(id) => {
@@ -333,7 +389,11 @@ impl Runtime {
     /// Processes completed async clipboard operations. Returns `true` if any clipboard event arrived.
     pub(crate) fn process_clipboard(&mut self) -> bool {
         use shell::clipboard::ClipboardEvent as E;
-        let Some(events) = self.clipboard.as_ref().map(shell::clipboard::Clipboard::poll) else {
+        let Some(events) = self
+            .clipboard
+            .as_ref()
+            .map(shell::clipboard::Clipboard::poll)
+        else {
             return false;
         };
         if events.is_empty() {
@@ -343,7 +403,10 @@ impl Runtime {
         for event in events {
             match event {
                 E::Text { request, value } => {
-                    let Some((on, input_sequence)) = self.pending_paste.get(&request).copied() else { continue };
+                    let Some((on, input_sequence)) = self.pending_paste.get(&request).copied()
+                    else {
+                        continue;
+                    };
                     if input_sequence != self.input_sequence {
                         self.pending_paste.remove(&request);
                         continue;
@@ -357,28 +420,38 @@ impl Runtime {
                     self.pending_paste.remove(&request);
                     ::app::text_clipboard::complete_read(request, value);
                     ::app::text_clipboard::begin_replay(request);
-                    self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    self.app
+                        .key_on(on, &::app::keys::Key::Character("v".into()), true, false);
                     ::app::text_clipboard::end_replay();
                     self.dispatch_clipboard_requests(on);
                     changed = true;
                 }
                 E::Files { request, paths } => {
-                    let Some((on, input_sequence)) = self.pending_paste.remove(&request) else { continue };
+                    let Some((on, input_sequence)) = self.pending_paste.remove(&request) else {
+                        continue;
+                    };
                     if input_sequence != self.input_sequence {
                         continue;
                     }
-                    let text = (!paths.is_empty())
-                        .then(|| paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n"));
+                    let text = (!paths.is_empty()).then(|| {
+                        paths
+                            .iter()
+                            .map(|path| path.to_string_lossy())
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    });
                     ::app::text_clipboard::complete_read(request, text);
                     ::app::text_clipboard::begin_replay(request);
-                    self.app.key_on(on, &::app::keys::Key::Character("v".into()), true, false);
+                    self.app
+                        .key_on(on, &::app::keys::Key::Character("v".into()), true, false);
                     ::app::text_clipboard::end_replay();
                     self.dispatch_clipboard_requests(on);
                     changed = true;
                 }
                 E::Failed { request, message } => {
                     self.pending_paste.remove(&request);
-                    self.app.state.message = Some(format!("Could not access the system clipboard: {message}"));
+                    self.app.state.message =
+                        Some(format!("Could not access the system clipboard: {message}"));
                     self.app.invalidate();
                     changed = true;
                 }
@@ -394,7 +467,9 @@ impl Runtime {
     pub(crate) fn handle_keyboard_input(&mut self, window: &Window, event: winit::event::KeyEvent) {
         let pressed = event.state == ElementState::Pressed;
         // Right Shift on its own: the playlist's quick slice (spec: ui/playlist.md §3).
-        if event.physical_key == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::ShiftRight) {
+        if event.physical_key
+            == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::ShiftRight)
+        {
             self.app.rshift = pressed;
         }
         // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
@@ -406,7 +481,12 @@ impl Runtime {
                     self.mods.alt_key(),
                     crate::winit_keys::code(code),
                 ))
-            && self.app.typing_key(crate::winit_keys::code(code), pressed, ctrl(self.mods), self.mods.alt_key())
+            && self.app.typing_key(
+                crate::winit_keys::code(code),
+                pressed,
+                ctrl(self.mods),
+                self.mods.alt_key(),
+            )
         {
             if self.app.has_damage() {
                 window.request_redraw();
@@ -439,7 +519,9 @@ impl Runtime {
             let mut event = event;
             if matches!(event.logical_key, Key::Unidentified(_)) {
                 event.logical_key = match (event.key_without_modifiers(), &event.text) {
-                    (Key::Character(c), _) if self.mods.shift_key() => Key::Character(c.to_uppercase().into()),
+                    (Key::Character(c), _) if self.mods.shift_key() => {
+                        Key::Character(c.to_uppercase().into())
+                    }
                     (Key::Character(c), _) => Key::Character(c),
                     (_, Some(t)) if !t.chars().any(char::is_control) => Key::Character(t.clone()),
                     (k, _) => k,
@@ -452,7 +534,11 @@ impl Runtime {
             winit::keyboard::PhysicalKey::Code(code) => Some(crate::winit_keys::code(code)),
             _ => None,
         };
-        let (key, c, alt) = (&crate::winit_keys::key(&event.logical_key), ctrl(self.mods), self.mods.alt_key());
+        let (key, c, alt) = (
+            &crate::winit_keys::key(&event.logical_key),
+            ctrl(self.mods),
+            self.mods.alt_key(),
+        );
         let tools = (self.app.state.piano.tool, self.app.state.playlist.tool);
         self.app.key_on(self.key_on, key, c, alt);
         window.set_ime_allowed(self.app.ime_allowed());

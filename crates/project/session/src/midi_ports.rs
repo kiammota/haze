@@ -31,8 +31,13 @@ impl OutConn {
 pub fn input_names() -> Vec<String> {
     #[cfg(feature = "midi-io")]
     {
-        let Ok(m) = midir::MidiInput::new(CLIENT) else { return Vec::new() };
-        m.ports().iter().map(|p| m.port_name(p).unwrap_or_default()).collect()
+        let Ok(m) = midir::MidiInput::new(CLIENT) else {
+            return Vec::new();
+        };
+        m.ports()
+            .iter()
+            .map(|p| m.port_name(p).unwrap_or_default())
+            .collect()
     }
     #[cfg(not(feature = "midi-io"))]
     Vec::new()
@@ -42,8 +47,13 @@ pub fn input_names() -> Vec<String> {
 pub fn output_names() -> Vec<String> {
     #[cfg(feature = "midi-io")]
     {
-        let Ok(m) = midir::MidiOutput::new(CLIENT) else { return Vec::new() };
-        m.ports().iter().map(|p| m.port_name(p).unwrap_or_default()).collect()
+        let Ok(m) = midir::MidiOutput::new(CLIENT) else {
+            return Vec::new();
+        };
+        m.ports()
+            .iter()
+            .map(|p| m.port_name(p).unwrap_or_default())
+            .collect()
     }
     #[cfg(not(feature = "midi-io"))]
     Vec::new()
@@ -52,13 +62,21 @@ pub fn output_names() -> Vec<String> {
 /// Opens the input named by `name`; `take` gets each message (time stamp, bytes) on the driver's thread. SysEx and active
 /// sensing are left out.
 #[cfg_attr(not(feature = "midi-io"), allow(unused_variables))]
-pub fn open_input(name: &str, take: impl FnMut(u64, &[u8], &mut ()) + Send + 'static) -> Option<InConn<()>> {
+pub fn open_input(
+    name: &str,
+    take: impl FnMut(u64, &[u8], &mut ()) + Send + 'static,
+) -> Option<InConn<()>> {
     #[cfg(feature = "midi-io")]
     {
         let mut input = midir::MidiInput::new(CLIENT).ok()?;
         input.ignore(midir::Ignore::SysexAndActiveSense);
         let ports = input.ports();
-        let names = unique(ports.iter().map(|p| input.port_name(p).unwrap_or_default()).collect());
+        let names = unique(
+            ports
+                .iter()
+                .map(|p| input.port_name(p).unwrap_or_default())
+                .collect(),
+        );
         let i = names.iter().position(|n| n == name)?;
         let port = &ports[i];
         input.connect(port, CLIENT, take, ()).ok()
@@ -74,7 +92,12 @@ pub fn open_output(name: &str) -> Option<OutConn> {
     {
         let out = midir::MidiOutput::new(CLIENT).ok()?;
         let ports = out.ports();
-        let names = unique(ports.iter().map(|p| out.port_name(p).unwrap_or_default()).collect());
+        let names = unique(
+            ports
+                .iter()
+                .map(|p| out.port_name(p).unwrap_or_default())
+                .collect(),
+        );
         let i = names.iter().position(|n| n == name)?;
         out.connect(&ports[i], CLIENT).ok()
     }

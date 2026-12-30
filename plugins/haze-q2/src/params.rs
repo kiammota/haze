@@ -12,13 +12,36 @@ use nih_plug::prelude::*;
 #[cfg(feature = "editor")]
 use plugkit::live::LiveEdits;
 
-pub const SHAPES: [&str; 8] =
-    ["Bell", "Low shelf", "High shelf", "Low cut", "High cut", "Notch", "Band pass", "Tilt shelf"];
+pub const SHAPES: [&str; 8] = [
+    "Bell",
+    "Low shelf",
+    "High shelf",
+    "Low cut",
+    "High cut",
+    "Notch",
+    "Band pass",
+    "Tilt shelf",
+];
 pub const ROUTES: [&str; 5] = ["Stereo", "Left", "Right", "Mid", "Side"];
 pub const SLOPES: [&str; 4] = ["12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct"];
-pub const FIELDS: [&str; 8] = ["frequency", "gain", "q", "shape", "routing", "slope", "enabled", "solo"];
-pub const DYNAMIC_FIELDS: [&str; 6] =
-    ["dynamic-enabled", "dynamic-threshold", "dynamic-range", "dynamic-ratio", "dynamic-attack", "dynamic-release"];
+pub const FIELDS: [&str; 8] = [
+    "frequency",
+    "gain",
+    "q",
+    "shape",
+    "routing",
+    "slope",
+    "enabled",
+    "solo",
+];
+pub const DYNAMIC_FIELDS: [&str; 6] = [
+    "dynamic-enabled",
+    "dynamic-threshold",
+    "dynamic-range",
+    "dynamic-ratio",
+    "dynamic-attack",
+    "dynamic-release",
+];
 pub const SPECTRAL_IDS: [&str; 11] = [
     "spectral-enabled",
     "spectral-mode",
@@ -39,11 +62,23 @@ pub fn id(index: usize, field: &str) -> String {
 }
 
 fn choice(name: &str, labels: &'static [&'static str], initial: i32) -> IntParam {
-    IntParam::new(name, initial, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-        .with_value_to_string(Arc::new(move |i| labels[i.clamp(0, labels.len() as i32 - 1) as usize].into()))
-        .with_string_to_value(Arc::new(move |s| {
-            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-        }))
+    IntParam::new(
+        name,
+        initial,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32 - 1,
+        },
+    )
+    .with_value_to_string(Arc::new(move |i| {
+        labels[i.clamp(0, labels.len() as i32 - 1) as usize].into()
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        labels
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(s.trim()))
+            .map(|i| i as i32)
+    }))
 }
 
 pub struct BandParams {
@@ -71,14 +106,30 @@ impl BandParams {
             frequency: FloatParam::new(
                 name("frequency"),
                 frequency,
-                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+                FloatRange::Skewed {
+                    min: 20.0,
+                    max: 20000.0,
+                    factor: FloatRange::skew_factor(-2.5),
+                },
             )
             .with_unit(" Hz"),
-            gain: FloatParam::new(name("gain"), 0.0, FloatRange::Linear { min: -36.0, max: 36.0 }).with_unit(" dB"),
+            gain: FloatParam::new(
+                name("gain"),
+                0.0,
+                FloatRange::Linear {
+                    min: -36.0,
+                    max: 36.0,
+                },
+            )
+            .with_unit(" dB"),
             q: FloatParam::new(
                 name("Q"),
                 std::f32::consts::FRAC_1_SQRT_2,
-                FloatRange::Skewed { min: 0.1, max: 24.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.1,
+                    max: 24.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             ),
             shape: choice(&name("shape"), &SHAPES, 0),
             routing: choice(&name("routing"), &ROUTES, 0),
@@ -89,27 +140,49 @@ impl BandParams {
             dynamic_threshold: FloatParam::new(
                 name("dynamics threshold"),
                 -18.0,
-                FloatRange::Linear { min: -100.0, max: 0.0 },
+                FloatRange::Linear {
+                    min: -100.0,
+                    max: 0.0,
+                },
             )
             .with_unit(" dB"),
-            dynamic_range: FloatParam::new(name("dynamics range"), -12.0, FloatRange::Linear { min: -36.0, max: 36.0 })
-                .with_unit(" dB"),
+            dynamic_range: FloatParam::new(
+                name("dynamics range"),
+                -12.0,
+                FloatRange::Linear {
+                    min: -36.0,
+                    max: 36.0,
+                },
+            )
+            .with_unit(" dB"),
             dynamic_ratio: FloatParam::new(
                 name("dynamics ratio"),
                 4.0,
-                FloatRange::Skewed { min: 1.0, max: 20.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 20.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(":1"),
             dynamic_attack: FloatParam::new(
                 name("dynamics attack"),
                 10.0,
-                FloatRange::Skewed { min: 0.1, max: 2000.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 0.1,
+                    max: 2000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" ms"),
             dynamic_release: FloatParam::new(
                 name("dynamics release"),
                 100.0,
-                FloatRange::Skewed { min: 1.0, max: 5000.0, factor: FloatRange::skew_factor(-2.0) },
+                FloatRange::Skewed {
+                    min: 1.0,
+                    max: 5000.0,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
             )
             .with_unit(" ms"),
         }
@@ -155,7 +228,15 @@ impl Default for Q2Params {
     fn default() -> Self {
         Self {
             bands: std::array::from_fn(BandParams::new),
-            output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
+            output: FloatParam::new(
+                "Output",
+                0.0,
+                FloatRange::Linear {
+                    min: -24.0,
+                    max: 24.0,
+                },
+            )
+            .with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
             dynamic_sidechain: BoolParam::new("Band dynamics external sidechain", false),
             linear_phase: BoolParam::new("Linear phase", false),
@@ -182,11 +263,20 @@ pub struct SpectralParams {
 
 impl Default for SpectralParams {
     fn default() -> Self {
-        let linear =
-            |name, value, min, max, unit| FloatParam::new(name, value, FloatRange::Linear { min, max }).with_unit(unit);
+        let linear = |name, value, min, max, unit| {
+            FloatParam::new(name, value, FloatRange::Linear { min, max }).with_unit(unit)
+        };
         let log = |name, value, min, max, unit| {
-            FloatParam::new(name, value, FloatRange::Skewed { min, max, factor: FloatRange::skew_factor(-2.0) })
-                .with_unit(unit)
+            FloatParam::new(
+                name,
+                value,
+                FloatRange::Skewed {
+                    min,
+                    max,
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+            .with_unit(unit)
         };
         Self {
             enabled: BoolParam::new("Spectral dynamics", false),
@@ -286,7 +376,11 @@ impl Q2Params {
         (
             SpectralSettings {
                 enabled: value!(enabled),
-                mode: if value!(mode) == 0 { SpectralMode::Downward } else { SpectralMode::Upward },
+                mode: if value!(mode) == 0 {
+                    SpectralMode::Downward
+                } else {
+                    SpectralMode::Upward
+                },
                 threshold_db: value!(threshold),
                 range_db: value!(range),
                 ratio: value!(ratio),
@@ -328,9 +422,15 @@ impl Q2Params {
                 Shape::BandPass,
                 Shape::TiltShelf,
             ][value!(shape).clamp(0, 7) as usize],
-            routing: [Routing::Stereo, Routing::Left, Routing::Right, Routing::Mid, Routing::Side]
-                [value!(routing).clamp(0, 4) as usize],
-            slope: [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48][value!(slope).clamp(0, 3) as usize],
+            routing: [
+                Routing::Stereo,
+                Routing::Left,
+                Routing::Right,
+                Routing::Mid,
+                Routing::Side,
+            ][value!(routing).clamp(0, 4) as usize],
+            slope: [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48]
+                [value!(slope).clamp(0, 3) as usize],
             enabled: value!(enabled),
             solo: value!(solo),
         }
@@ -362,7 +462,9 @@ impl Q2Params {
 // The fields remain in the owning Params object for the lifetime of every pointer.
 unsafe impl Params for Q2Params {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut result = Vec::with_capacity(MAX_BANDS * (FIELDS.len() + DYNAMIC_FIELDS.len()) + 4 + SPECTRAL_IDS.len());
+        let mut result = Vec::with_capacity(
+            MAX_BANDS * (FIELDS.len() + DYNAMIC_FIELDS.len()) + 4 + SPECTRAL_IDS.len(),
+        );
         for (i, band) in self.bands.iter().enumerate() {
             for (field, ptr) in FIELDS.into_iter().zip(band.pointers()) {
                 result.push((id(i, field), ptr, format!("Band {}", i + 1)));
@@ -378,8 +480,16 @@ unsafe impl Params for Q2Params {
                 result.push((id(i, field), ptr, format!("Band {} dynamics", i + 1)));
             }
         }
-        result.push(("dynamic-sidechain".into(), self.dynamic_sidechain.as_ptr(), "Band dynamics".into()));
-        result.push(("linear-phase".into(), self.linear_phase.as_ptr(), String::new()));
+        result.push((
+            "dynamic-sidechain".into(),
+            self.dynamic_sidechain.as_ptr(),
+            "Band dynamics".into(),
+        ));
+        result.push((
+            "linear-phase".into(),
+            self.linear_phase.as_ptr(),
+            String::new(),
+        ));
         result
     }
 }

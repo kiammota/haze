@@ -64,7 +64,9 @@ fn exact_exp(x: f64) -> f64 {
         + f * (1.0
             + f * (1.0 / 2.0
                 + f * (1.0 / 6.0
-                    + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f * (1.0 / 720.0 + f * (1.0 / 5040.0 + f / 40320.0)))))));
+                    + f * (1.0 / 24.0
+                        + f * (1.0 / 120.0
+                            + f * (1.0 / 720.0 + f * (1.0 / 5040.0 + f / 40320.0)))))));
     p * f64::from_bits(((i as i64 + 1023) as u64) << 52)
 }
 
@@ -116,7 +118,11 @@ struct FullCurve {
 impl FullCurve {
     fn new(full: f64) -> FullCurve {
         let h = (10f64.powf(0.007 * full.abs()) - 1.0) * 0.01;
-        FullCurve { c: (1.0 + h).ln(), h, up: full > 0.0 }
+        FullCurve {
+            c: (1.0 + h).ln(),
+            h,
+            up: full > 0.0,
+        }
     }
 
     #[inline(always)]
@@ -190,7 +196,11 @@ fn droops() -> &'static [f32] {
         (0..=MAX_TOP)
             .map(|i| {
                 let u = i as f64 / 1024.0;
-                if u < 10.0 { 1.0 } else { (droop_db(u) * std::f64::consts::LN_10 * 0.05).exp() as f32 }
+                if u < 10.0 {
+                    1.0
+                } else {
+                    (droop_db(u) * std::f64::consts::LN_10 * 0.05).exp() as f32
+                }
             })
             .collect()
     })
@@ -214,7 +224,13 @@ impl Stream {
     fn new(word: u32) -> Stream {
         let y = word.wrapping_mul(Self::A).wrapping_add(Self::B);
         let x = y.wrapping_mul(Self::A).wrapping_add(Self::B);
-        Stream { x, y, z: word, c: 1, m: 1_131_199_209 }
+        Stream {
+            x,
+            y,
+            z: word,
+            c: 1,
+            m: 1_131_199_209,
+        }
     }
 
     /// The next value, 0..1.
@@ -296,7 +312,11 @@ fn line_table(c: &Curve, natural: bool) -> Vec<f32> {
     t.push(level(0));
     for k in 1..=LINE_END {
         let k = k as f64;
-        let x = if natural { (k.log2() / 15.0).min(1.0) } else { ((k - 1.0) / MAX_LINE as f64).min(1.0) };
+        let x = if natural {
+            (k.log2() / 15.0).min(1.0)
+        } else {
+            ((k - 1.0) / MAX_LINE as f64).min(1.0)
+        };
         // The places add up in single, and compare in single: a line on a step takes the step's upper side.
         while i < last && end <= x as f32 {
             i += 1;
@@ -307,7 +327,10 @@ fn line_table(c: &Curve, natural: bool) -> Vec<f32> {
             level(i)
         } else {
             let from = level(i - 1);
-            from + c.progress(i, ((x - f64::from(start)) / f64::from(end - start)).clamp(0.0, 1.0)) * (level(i) - from)
+            from + c.progress(
+                i,
+                ((x - f64::from(start)) / f64::from(end - start)).clamp(0.0, 1.0),
+            ) * (level(i) - from)
         });
     }
     t
@@ -354,8 +377,11 @@ fn fx_state(st: &State) -> cs::State {
         serial: false,
         on: st.delay_on,
     };
-    f.reverb =
-        cs::ReverbSettings { knobs: std::array::from_fn(|k| i[REVERB + k]), on: st.reverb_on, tempo: st.reverb_tempo };
+    f.reverb = cs::ReverbSettings {
+        knobs: std::array::from_fn(|k| i[REVERB + k]),
+        on: st.reverb_on,
+        tempo: st.reverb_tempo,
+    };
     let gains = [i[EQ_LEVEL], i[EQ_LEVEL + 1], i[EQ_LEVEL + 2]];
     f.eq = cs::EqSettings {
         mode: if gains.iter().any(|&g| g != 0) { 1 } else { 0 },
@@ -374,7 +400,9 @@ impl Patch {
                 map_table(c, 0.0, 1.0 / (MAX_LINE + 1) as f64, MAX_LINE + 1)
             }
         }));
-        let lines = Arc::new(std::array::from_fn(|f| line_table(&st.finals[f], st.natural_scale)));
+        let lines = Arc::new(std::array::from_fn(|f| {
+            line_table(&st.finals[f], st.natural_scale)
+        }));
         let mods = (0..ARTS)
             .map(|a| {
                 let centre = if bipolar(a) { 0.5 } else { 0.0 };
@@ -396,7 +424,14 @@ impl Patch {
             })
         });
         let fx = Arc::new(fx_state(&st));
-        Patch { st, finals, lines, mods: Arc::new(mods), seeds, fx }
+        Patch {
+            st,
+            finals,
+            lines,
+            mods: Arc::new(mods),
+            seeds,
+            fx,
+        }
     }
 
     /// The default patch, as a new instance plays it.
@@ -461,7 +496,11 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn step_of(&self, flags: u8) -> f64 {
-        if flags & SYNCED != 0 { self.seconds * self.tempo / 60.0 } else { self.seconds * 2.0 }
+        if flags & SYNCED != 0 {
+            self.seconds * self.tempo / 60.0
+        } else {
+            self.seconds * 2.0
+        }
     }
 }
 
@@ -538,7 +577,9 @@ struct UniVoice {
     shape: f64,
 }
 
-const DETUNE: [f64; 9] = [0.877, 1.069, 0.929, 1.181, 1.031, 1.129, 0.887, 1.117, 0.977];
+const DETUNE: [f64; 9] = [
+    0.877, 1.069, 0.929, 1.181, 1.031, 1.129, 0.887, 1.117, 0.977,
+];
 
 /// The unison's positions, gains and detune shape.
 fn unison(st: &State, table_len: f64, phase: f64) -> Vec<UniVoice> {
@@ -701,26 +742,47 @@ impl Note {
 
         let r = st.ints[RICH].clamp(6, 16);
         let lines_n = (1usize << (r - 1)) - 1;
-        let cents = f64::from(n.levels.pitch) + 100.0 * f64::from(st.ints[COARSE]) + f64::from(st.ints[FINE]);
+        let cents = f64::from(n.levels.pitch)
+            + 100.0 * f64::from(st.ints[COARSE])
+            + f64::from(st.ints[FINE]);
         let f_key = F60 * (cents / 1200.0).exp2();
         let f0 = f_key * f64::from(6 - r).exp2();
 
         // The top line. A note whose line `n` lies above the cut stops at the cut, further if an articulator can lower it; any
         // other runs on, and what lies past Nyquist folds back.
         let pitch_moves = st.arts[A_PITCH].env.enabled || st.arts[A_PITCH].lfo.enabled;
-        let upper = if r <= 9 { lines_n } else { ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP) };
+        let upper = if r <= 9 {
+            lines_n
+        } else {
+            ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP)
+        };
         let folds = f_key <= CUT_KEY;
-        let nyquist = if folds { usize::MAX } else { (0.5 * ctx.rate / f0) as usize };
+        let nyquist = if folds {
+            usize::MAX
+        } else {
+            (0.5 * ctx.rate / f0) as usize
+        };
         let below_cut = ((lines_n as f64 * (CUT_KEY / f_key)) as usize).clamp(1, lines_n);
         let cut = if folds { upper } else { below_cut };
-        let reach = if pitch_moves { cut.saturating_mul(4) } else { cut };
+        let reach = if pitch_moves {
+            cut.saturating_mul(4)
+        } else {
+            cut
+        };
         let top = upper.min(reach).max(1);
         // The level counts every line up to `n`, heard or not. A flat impulse map with no comb leaves the spectrum as the
         // seed stage made it. Any shape is normalised over half as many lines again, though those past `n` are not heard
         // as themselves: it reads quieter.
-        let shaped =
-            st.combs[M_IMPULSE] != 0 || st.finals[M_IMPULSE].points.windows(2).any(|p| p[0].level != p[1].level);
-        let counted = if shaped { (3usize << (r - 2)).min(MAX_LINE) } else { lines_n };
+        let shaped = st.combs[M_IMPULSE] != 0
+            || st.finals[M_IMPULSE]
+                .points
+                .windows(2)
+                .any(|p| p[0].level != p[1].level);
+        let counted = if shaped {
+            (3usize << (r - 2)).min(MAX_LINE)
+        } else {
+            lines_n
+        };
         let calc = top.max(upper).max(counted);
 
         // The lines' values: each seed's through FULL, mixed by morphing, an empty first seed counting as 1.
@@ -742,12 +804,20 @@ impl Note {
             {
                 let second: &[f32] = patch.seeds[1].as_deref().map_or(&fresh[..], |v| &v[..]);
                 for (k, gain) in g.iter_mut().enumerate().take(calc + 1).skip(1) {
-                    let at = if rotation == 0 { k } else { ((k as i64 - 1 - rotation).rem_euclid(wrap) + 1) as usize };
+                    let at = if rotation == 0 {
+                        k
+                    } else {
+                        ((k as i64 - 1 - rotation).rem_euclid(wrap) + 1) as usize
+                    };
                     let first = match &patch.seeds[0] {
                         Some(v) if morph < 1.0 => curve.at(f64::from(v[at])),
                         _ => 1.0,
                     };
-                    let other = if morph > 0.0 { curve.at(f64::from(second[at])) } else { 0.0 };
+                    let other = if morph > 0.0 {
+                        curve.at(f64::from(second[at]))
+                    } else {
+                        0.0
+                    };
                     *gain = ((1.0 - morph) * first + morph * other) as f32;
                 }
             }
@@ -790,8 +860,11 @@ impl Note {
             }
             let w = if weigh { 1.0 / (k as f32).sqrt() } else { 1.0 };
             if alt {
-                let c =
-                    if comb_gate(comb_decay, k) { map_gain(gains, patch.final_line(M_DECAY, k, shift)) } else { 1.0 };
+                let c = if comb_gate(comb_decay, k) {
+                    map_gain(gains, patch.final_line(M_DECAY, k, shift))
+                } else {
+                    1.0
+                };
                 settle[k] = v * w * c;
             }
             // A comb on the impulse map silences the lines it leaves out.
@@ -802,7 +875,12 @@ impl Note {
             };
         }
         let powers = |v: &[f32], last: usize| -> f64 {
-            v.iter().take(last + 1).skip(1).map(|&y| f64::from(y) * f64::from(y)).sum::<f64>() * 0.5
+            v.iter()
+                .take(last + 1)
+                .skip(1)
+                .map(|&y| f64::from(y) * f64::from(y))
+                .sum::<f64>()
+                * 0.5
         };
         let scale = if st.auto_loudness {
             let p = powers(&a, counted).max(if alt { powers(&settle, counted) } else { 0.0 });
@@ -826,7 +904,11 @@ impl Note {
             let t0 = time_of(x);
             0.05 + (t0 - 0.05) * value(art).max(0.0)
         };
-        let tau_dec = if st.ints[DEC] >= 10000 { f64::INFINITY } else { time(DEC, A_DEC) / LN100 };
+        let tau_dec = if st.ints[DEC] >= 10000 {
+            f64::INFINITY
+        } else {
+            time(DEC, A_DEC) / LN100
+        };
         let tau_rel = time(REL, A_REL) / LN100;
 
         let quality = if ctx.offline { 4 } else { st.quality };
@@ -841,7 +923,11 @@ impl Note {
                     let s = f64::from(settle[k]);
                     s + (level - s) * fade
                 } else if tau_dec.is_finite() {
-                    level * exact_exp(-LN100 * span / line_time(plain, patch.time_factor(M_DECAY, k, shift), g[k]))
+                    level
+                        * exact_exp(
+                            -LN100 * span
+                                / line_time(plain, patch.time_factor(M_DECAY, k, shift), g[k]),
+                        )
                 } else {
                     level
                 }
@@ -850,7 +936,13 @@ impl Note {
         };
 
         let droops = droops();
-        let droop = |k: usize| -> f32 { if r < 10 { 1.0 } else { droops[(k << (16 - r)).min(MAX_TOP)] } };
+        let droop = |k: usize| -> f32 {
+            if r < 10 {
+                1.0
+            } else {
+                droops[(k << (16 - r)).min(MAX_TOP)]
+            }
+        };
         let mut power = 0.0f64;
         for k in 1..=top {
             let d = droop(k) * scale as f32;
@@ -865,7 +957,9 @@ impl Note {
         settle.truncate(top + 1);
 
         // The live articulators.
-        let mut arts: Vec<ArtRun> = (0..=A_U_PITCH).map(|i| ArtRun::new(ctx, &patch, i, kmap, vel)).collect();
+        let mut arts: Vec<ArtRun> = (0..=A_U_PITCH)
+            .map(|i| ArtRun::new(ctx, &patch, i, kmap, vel))
+            .collect();
         if st.porta
             && st.arts[A_PITCH].env.enabled
             && st.arts[A_PITCH].env.decay >= 0
@@ -915,7 +1009,11 @@ impl Note {
             u.pos = (u.pos + start * len as f64).rem_euclid(len as f64);
         }
         // The filter opens over a time that grows with the square of the rate, as measured from 22.05 to 192 kHz.
-        let declick_len = if st.declick { (96.0 * (ctx.rate / 44100.0).powi(2)).round() as usize } else { 0 };
+        let declick_len = if st.declick {
+            (96.0 * (ctx.rate / 44100.0).powi(2)).round() as usize
+        } else {
+            0
+        };
 
         let fac = spare.lines.pop().unwrap_or_default();
         let mut note = Note {
@@ -1000,13 +1098,21 @@ impl Note {
         self.fac.clear();
         self.fac.resize(top + 1, 1.0);
         let plain = tau * LN100;
-        let eq_flat = self.patch.st.finals[which].points.iter().all(|p| p.level == 0.5);
+        let eq_flat = self.patch.st.finals[which]
+            .points
+            .iter()
+            .all(|p| p.level == 0.5);
         let mut rates = std::mem::take(&mut self.fac);
         let peak = self.a.iter().fold(0.0f32, |m, &v| m.max(v));
         let floor = peak * 1e-4;
         let mut low = f64::INFINITY;
         for (k, rate) in rates.iter_mut().enumerate().take(top + 1).skip(1) {
-            let c = if eq_flat { 1.0 } else { self.patch.time_factor(which, mirror_line(self.r, k), self.shift) };
+            let c = if eq_flat {
+                1.0
+            } else {
+                self.patch
+                    .time_factor(which, mirror_line(self.r, k), self.shift)
+            };
             let v = LN100 / line_time(plain, c, self.gb[k]);
             *rate = v as f32;
             if self.a[k] >= floor {
@@ -1045,7 +1151,10 @@ impl Note {
         self.sb = self.step;
         if self.shaped {
             self.make_lines(ctx);
-            let ifft = self.ifft.as_mut().expect("a note's first table has been made");
+            let ifft = self
+                .ifft
+                .as_mut()
+                .expect("a note's first table has been made");
             ifft.finish();
             guarded(ifft, &mut self.tb);
             self.two = true;
@@ -1057,10 +1166,16 @@ impl Note {
     /// One step of the lines, loaded for making into a table.
     fn make_lines(&mut self, ctx: &Ctx) {
         self.step_lines(1);
-        let nyquist = if self.folds { usize::MAX } else { (0.5 * ctx.rate / (self.f0 * self.widest())) as usize };
+        let nyquist = if self.folds {
+            usize::MAX
+        } else {
+            (0.5 * ctx.rate / (self.f0 * self.widest())) as usize
+        };
         let top = self.top;
         self.top_now = fill_spec(&mut self.spec, &self.a, top, nyquist, self.r);
-        let ifft = self.ifft.get_or_insert_with(|| Ifft::new(self.plan.clone()));
+        let ifft = self
+            .ifft
+            .get_or_insert_with(|| Ifft::new(self.plan.clone()));
         ifft.load(&self.spec[..=self.top_now]);
         self.building = true;
         self.passes_done = 0;
@@ -1106,7 +1221,9 @@ impl Note {
     /// What finishing the table in the making takes, in lines.
     fn table_cost(&self) -> f64 {
         match (&self.ifft, self.building) {
-            (Some(ifft), true) => self.top as f64 * (1.0 - self.passes_done as f64 / ifft.passes().max(1) as f64),
+            (Some(ifft), true) => {
+                self.top as f64 * (1.0 - self.passes_done as f64 / ifft.passes().max(1) as f64)
+            }
             _ => 0.0,
         }
     }
@@ -1144,7 +1261,9 @@ impl Note {
         }
         let Some(ifft) = &mut self.ifft else { return };
         let total = ifft.passes();
-        let due = (total * (self.frame_at + ctx.big_b)).div_ceil(self.frame).min(total);
+        let due = (total * (self.frame_at + ctx.big_b))
+            .div_ceil(self.frame)
+            .min(total);
         while self.passes_done < due && !ifft.done() {
             ifft.pass();
             self.passes_done += 1;
@@ -1167,7 +1286,11 @@ impl Note {
         } else {
             let p = steps as i32;
             for k in 1..=self.top {
-                let f = if p == 1 { self.fac[k] } else { self.fac[k].powi(p) };
+                let f = if p == 1 {
+                    self.fac[k]
+                } else {
+                    self.fac[k].powi(p)
+                };
                 let v = self.a[k] * f;
                 self.a[k] = v;
                 sum += f64::from(v) * f64::from(v);
@@ -1179,8 +1302,16 @@ impl Note {
     /// The widest detune now: for the Nyquist cut.
     fn widest(&self) -> f64 {
         let top = self.uni.iter().map(|u| u.target).fold(0.0, f64::max);
-        let low = self.uni.iter().map(|u| u.target).fold(f64::INFINITY, f64::min);
-        if low > 0.0 && low.is_finite() { (top / low).sqrt().max(1.0) } else { 1.0 }
+        let low = self
+            .uni
+            .iter()
+            .map(|u| u.target)
+            .fold(f64::INFINITY, f64::min);
+        if low > 0.0 && low.is_finite() {
+            (top / low).sqrt().max(1.0)
+        } else {
+            1.0
+        }
     }
 
     /// The control block's work.
@@ -1224,9 +1355,12 @@ impl Note {
         self.f0 = f0;
         let len = self.plan.len as f64;
         let base = f0 * len / ctx.rate;
-        let range =
-            ((f64::from(live.ints[U_PITCH]) * f64::from(values[A_U_PITCH].max(0.0)) / 256.0 * 11f64.ln()).exp() - 1.0)
-                * 5.0;
+        let range = ((f64::from(live.ints[U_PITCH]) * f64::from(values[A_U_PITCH].max(0.0))
+            / 256.0
+            * 11f64.ln())
+        .exp()
+            - 1.0)
+            * 5.0;
         let b = ctx.big_b as f64;
         for u in self.uni.iter_mut() {
             let target = (base * (u.shape * range / 1200.0).exp2()).min(len * 0.9);
@@ -1248,7 +1382,11 @@ impl Note {
             self.dgain = (target - self.gain) / b;
         }
         // The filter.
-        let fk = (live.ints[F_TYPE].clamp(0, 3), live.ints[F_MODE].clamp(0, 3), live.ints[FLAT] != 0);
+        let fk = (
+            live.ints[F_TYPE].clamp(0, 3),
+            live.ints[F_MODE].clamp(0, 3),
+            live.ints[FLAT] != 0,
+        );
         if fk != self.f_key {
             self.f_key = fk;
             self.filters = (fk.1 != 0).then(|| {
@@ -1269,8 +1407,11 @@ impl Note {
         self.table_work(ctx);
         // The end: the volume envelope after the release, or silence.
         let vol_done = self.arts[A_VOLUME].env_on && self.arts[A_VOLUME].env.finished();
-        let quiet = target.abs() * self.sb.max(self.sa) * self.power.sqrt() < SILENCE && !self.first;
-        if (self.released && vol_done) || (quiet && (self.released || self.sb < 1e-3 || self.power < 1e-12)) {
+        let quiet =
+            target.abs() * self.sb.max(self.sa) * self.power.sqrt() < SILENCE && !self.first;
+        if (self.released && vol_done)
+            || (quiet && (self.released || self.sb < 1e-3 || self.power < 1e-12))
+        {
             self.finished = true;
         }
         self.first = false;
@@ -1285,8 +1426,12 @@ impl Note {
         // Where the frame is: the level goes in a straight line.
         let dw = 1.0 / self.frame as f64;
         let w0 = self.frame_at as f64 * dw;
-        let (ca, dca, cb, dcb) =
-            ((self.sa * (1.0 - w0)) as f32, (-self.sa * dw) as f32, (self.sb * w0) as f32, (self.sb * dw) as f32);
+        let (ca, dca, cb, dcb) = (
+            (self.sa * (1.0 - w0)) as f32,
+            (-self.sa * dw) as f32,
+            (self.sb * w0) as f32,
+            (self.sb * dw) as f32,
+        );
         let (ta, tb) = (&self.ta[..], &self.tb[..]);
         for u in self.uni.iter_mut() {
             let (mut pos, mut inc) = (u.pos, u.inc);
@@ -1341,7 +1486,11 @@ impl Note {
             self.frame_at += m;
         }
         // The gain. One table takes its frame's line here. Declick: a one-pole filter that opens from shut.
-        let (c0, dc) = if fade { (1.0, 0.0) } else { (ca + cb, dca + dcb) };
+        let (c0, dc) = if fade {
+            (1.0, 0.0)
+        } else {
+            (ca + cb, dca + dcb)
+        };
         let (mut g, dg) = (self.gain, self.dgain);
         for j in 0..m {
             let v = g as f32 * (c0 + dc * j as f32);
@@ -1488,8 +1637,11 @@ const START_LINES_PER_SECOND: f64 = 6.25e6;
 /// What starting a note of RICH `r` takes, in lines at most.
 fn start_cost(r: i32) -> f64 {
     let r = r.clamp(6, 16);
-    let lines =
-        if r <= 9 { (1usize << (r - 1)) - 1 } else { ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP) };
+    let lines = if r <= 9 {
+        (1usize << (r - 1)) - 1
+    } else {
+        ((TOP_U * f64::from(r - 6).exp2()) as usize).min(MAX_TOP)
+    };
     lines.max(1024) as f64
 }
 
@@ -1641,7 +1793,17 @@ impl Smith {
         kf: f32,
         ramp_a: f32,
     ) -> Ctx<'a> {
-        Ctx { patch, rate, big_b, seconds, tempo, offline, kf, ramp_a, svf }
+        Ctx {
+            patch,
+            rate,
+            big_b,
+            seconds,
+            tempo,
+            offline,
+            kf,
+            ramp_a,
+            svf,
+        }
     }
 
     /// Starts a note, now or when the audio thread has the time; returns its id.
@@ -1651,7 +1813,11 @@ impl Smith {
         if self.waiting.is_empty() && self.can_start() {
             self.start_note(n, id);
         } else {
-            self.waiting.push(Waiting { n, id, released: false });
+            self.waiting.push(Waiting {
+                n,
+                id,
+                released: false,
+            });
         }
         id
     }
@@ -1694,14 +1860,29 @@ impl Smith {
             self.kf,
             self.ramp_a,
         );
-        let knobs = [f64::from(self.patch.st.ints[MOD_X]), f64::from(self.patch.st.ints[MOD_Y])];
-        let note = Note::new(&ctx, n, id, self.previous, knobs, self.salt, &mut self.spare);
+        let knobs = [
+            f64::from(self.patch.st.ints[MOD_X]),
+            f64::from(self.patch.st.ints[MOD_Y]),
+        ];
+        let note = Note::new(
+            &ctx,
+            n,
+            id,
+            self.previous,
+            knobs,
+            self.salt,
+            &mut self.spare,
+        );
         // A note whose lines fall apart made two tables, the second on the credit of the blocks to come.
         if note.two && !self.offline {
             self.start_credit -= start_cost(self.patch.st.ints[RICH]);
         }
         if self.patch.st.one_voice {
-            for other in self.notes.iter_mut().filter(|o| o.key == note.key && !o.released) {
+            for other in self
+                .notes
+                .iter_mut()
+                .filter(|o| o.key == note.key && !o.released)
+            {
                 other.release(&ctx, &mut self.start_credit);
             }
         }
@@ -1729,7 +1910,11 @@ impl Smith {
             self.ramp_a,
         );
         let mut none = f64::INFINITY;
-        let credit = if self.offline { &mut none } else { &mut self.start_credit };
+        let credit = if self.offline {
+            &mut none
+        } else {
+            &mut self.start_credit
+        };
         for n in self.notes.iter_mut().filter(|n| n.id == id) {
             n.release(&ctx, credit);
         }
@@ -1749,7 +1934,11 @@ impl Smith {
             self.ramp_a,
         );
         let mut none = f64::INFINITY;
-        let credit = if self.offline { &mut none } else { &mut self.start_credit };
+        let credit = if self.offline {
+            &mut none
+        } else {
+            &mut self.start_credit
+        };
         for n in self.notes.iter_mut() {
             n.release(&ctx, credit);
         }
@@ -1842,7 +2031,11 @@ impl Smith {
                 self.ramp_a,
             );
             let mut none = f64::INFINITY;
-            let credit = if self.offline { &mut none } else { &mut self.start_credit };
+            let credit = if self.offline {
+                &mut none
+            } else {
+                &mut self.start_credit
+            };
             for note in self.notes.iter_mut() {
                 let mut done = 0;
                 nl[..n].fill(0.0);
@@ -1923,7 +2116,13 @@ mod tests {
 
     fn note(key: i32, velocity: f32) -> NoteOn {
         NoteOn {
-            levels: Levels { vol: 1.0, pan: 0.0, pitch: (key - 60) as f32 * 100.0, mod_x: 0.0, mod_y: 0.0 },
+            levels: Levels {
+                vol: 1.0,
+                pan: 0.0,
+                pitch: (key - 60) as f32 * 100.0,
+                mod_x: 0.0,
+                mod_y: 0.0,
+            },
             velocity,
         }
     }
@@ -1995,7 +2194,10 @@ mod tests {
         assert_eq!(s.notes.len(), 2);
         s.render(&mut l, &mut r);
         assert_eq!((s.notes.len(), s.voices()), (3, 3));
-        assert_eq!(s.notes.iter().map(|n| n.released).collect::<Vec<_>>(), [false, false, true]);
+        assert_eq!(
+            s.notes.iter().map(|n| n.released).collect::<Vec<_>>(),
+            [false, false, true]
+        );
         assert!(s.notes.iter().map(|n| n.id).eq(ids.iter().copied()));
 
         let mut s = Smith::new(48000);
@@ -2108,7 +2310,12 @@ mod tests {
         };
         let f = 261.625;
         let ratio = |t| amp(t, f * 8.0) / amp(t, f);
-        assert!(ratio(44100) < ratio(4410) * 0.7, "{} then {}", ratio(4410), ratio(44100));
+        assert!(
+            ratio(44100) < ratio(4410) * 0.7,
+            "{} then {}",
+            ratio(4410),
+            ratio(44100)
+        );
     }
 
     /// The size of the partial at `f` in the 0.2 s from sample `t0`.
@@ -2130,9 +2337,11 @@ mod tests {
 
     #[test]
     fn a_comb_on_the_impulse_map_silences_what_it_skips() {
-        for (comb, on) in
-            [(1, [true, false, true, false]), (2, [true, true, false, true]), (5, [true, false, false, true])]
-        {
+        for (comb, on) in [
+            (1, [true, false, true, false]),
+            (2, [true, true, false, true]),
+            (5, [true, false, false, true]),
+        ] {
             let mut st = flat();
             st.ints[RICH] = 6;
             st.combs[M_IMPULSE] = comb;
@@ -2206,7 +2415,11 @@ mod tests {
     }
 
     /// A plain note against the same note under `edit`: how far the level has come at a few samples.
-    fn levels_against_held(edit: impl Fn(&mut State), off: Option<usize>, at: &[usize]) -> Vec<f64> {
+    fn levels_against_held(
+        edit: impl Fn(&mut State),
+        off: Option<usize>,
+        at: &[usize],
+    ) -> Vec<f64> {
         let play = |st: State, off: Option<usize>| {
             let mut s = Smith::new(44100);
             s.set_patch(Patch::new(st));
@@ -2249,9 +2462,19 @@ mod tests {
     /// At a note's end a frame starts: the release's rates sound only after it.
     #[test]
     fn a_note_holds_for_a_frame_after_its_end() {
-        let v = levels_against_held(|st| st.ints[REL] = 0, Some(3000), &[3100, 5100, 5205 + 1102, 5205 + 2205]);
-        assert!((v[0] - 1.0).abs() < 1e-3 && (v[1] - 1.0).abs() < 1e-3, "{v:?}");
-        assert!((v[2] - 0.505).abs() < 0.003 && (v[3] - 0.01).abs() < 0.003, "{v:?}");
+        let v = levels_against_held(
+            |st| st.ints[REL] = 0,
+            Some(3000),
+            &[3100, 5100, 5205 + 1102, 5205 + 2205],
+        );
+        assert!(
+            (v[0] - 1.0).abs() < 1e-3 && (v[1] - 1.0).abs() < 1e-3,
+            "{v:?}"
+        );
+        assert!(
+            (v[2] - 0.505).abs() < 0.003 && (v[3] - 0.01).abs() < 0.003,
+            "{v:?}"
+        );
     }
 
     /// With a decay running, a note's end fades from where the level is to the table already made.
@@ -2266,7 +2489,10 @@ mod tests {
             Some(3000),
             &[2990, 3010, 4102, 5195],
         );
-        let (start, end) = (0.01 * (1.0 - 795.0 / 2205.0) + 0.0001 * 795.0 / 2205.0, 1e-6);
+        let (start, end) = (
+            0.01 * (1.0 - 795.0 / 2205.0) + 0.0001 * 795.0 / 2205.0,
+            1e-6,
+        );
         for (got, want) in v.iter().zip([
             0.01 + (0.0001 - 0.01) * 785.0 / 2205.0,
             start + (end - start) * 10.0 / 2205.0,
@@ -2386,7 +2612,10 @@ mod tests {
     fn fullness_bends_the_values_and_keeps_their_ends() {
         for full in [-1000.0, -400.0, 400.0, 1000.0] {
             let c = FullCurve::new(full);
-            assert!(c.at(0.0).abs() < 1e-7 && (c.at(1.0) - 1.0).abs() < 1e-7, "{full}");
+            assert!(
+                c.at(0.0).abs() < 1e-7 && (c.at(1.0) - 1.0).abs() < 1e-7,
+                "{full}"
+            );
             assert_eq!(c.at(0.5) < 0.5, full < 0.0, "{full}");
         }
         assert_eq!(FullCurve::new(0.0).at(0.3), 0.3);
@@ -2408,8 +2637,14 @@ mod tests {
             let mut g = Vec::new();
             pattern(seed_word(seed), 255, &mut g);
             let e = PRE_FLOOR * 0.03;
-            let level = |k: usize| exact_exp(-LN100 * 0.03 * (1.0 / (e + (1.0 - e) * f64::from(g[k])) - 1.0));
-            assert_eq!(start_place(9, 255, level, &mut spare), want as f64 / 1024.0, "seed {seed}");
+            let level = |k: usize| {
+                exact_exp(-LN100 * 0.03 * (1.0 / (e + (1.0 - e) * f64::from(g[k])) - 1.0))
+            };
+            assert_eq!(
+                start_place(9, 255, level, &mut spare),
+                want as f64 / 1024.0,
+                "seed {seed}"
+            );
         }
     }
 

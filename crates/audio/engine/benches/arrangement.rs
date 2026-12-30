@@ -35,7 +35,8 @@ use engine::instrument::SharedInstrument;
 use engine::parallel::Pool;
 use engine::{Engine, HostedEffect, Instrument, PlayMode, SampleLibrary, SharedEffect};
 use model::{
-    AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, SlotPlugin,
+    AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern,
+    Project, SlotPlugin,
 };
 
 struct TrackingAllocator;
@@ -88,8 +89,14 @@ struct Samples(PathBuf);
 
 impl Samples {
     fn new(rate: u32) -> io::Result<Self> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("haze-arrangement-bench-{}-{now}", std::process::id()));
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "haze-arrangement-bench-{}-{now}",
+            std::process::id()
+        ));
         fs::create_dir(&dir)?;
         let samples = Self(dir);
         for i in 0..8 {
@@ -152,8 +159,12 @@ fn channel(index: u16, kind: ChannelKind, samples: &Samples) -> Channel {
         pan: (f64::from(index % 3) - 1.0) * 0.15,
         pitch_cents: 0,
         mixer_track: 1 + index % 4,
-        sample_path: (kind == ChannelKind::Sampler)
-            .then(|| samples.path(usize::from(index)).to_string_lossy().into_owned()),
+        sample_path: (kind == ChannelKind::Sampler).then(|| {
+            samples
+                .path(usize::from(index))
+                .to_string_lossy()
+                .into_owned()
+        }),
         layer_children: Vec::new(),
         envelopes: Default::default(),
         rack: Default::default(),
@@ -190,15 +201,22 @@ fn project(config: &Config, samples: &Samples) -> Project {
             state: soft_clipper::Settings::default().to_state(),
         });
     }
-    mixer[1].slots[1] =
-        Some(SlotPlugin { id: Id::NONE, name: "Fruity Delay 3".into(), state: delay::Settings::default().to_state() });
+    mixer[1].slots[1] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: "Fruity Delay 3".into(),
+        state: delay::Settings::default().to_state(),
+    });
     mixer[0].slots[0] = Some(SlotPlugin {
         id: Id::NONE,
         name: "Fruity Reeverb 2".into(),
         state: reverb::Settings::default().to_state(),
     });
     // Track 2, slot 1 hosts a fixed-latency effect attached after construction.
-    mixer[2].slots[1] = Some(SlotPlugin { id: Id::NONE, name: "Benchmark delay".into(), state: Vec::new() });
+    mixer[2].slots[1] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: "Benchmark delay".into(),
+        state: Vec::new(),
+    });
 
     let mut notes = Vec::new();
     for i in 0..size.notes {
@@ -216,12 +234,22 @@ fn project(config: &Config, samples: &Samples) -> Project {
         } else {
             48 + (i % 24) as u16
         };
-        notes.push(Note { key, length: 6, velocity: 75 + (i % 25) as u8, ..Note::step(channel, position) });
+        notes.push(Note {
+            key,
+            length: 6,
+            velocity: 75 + (i % 25) as u8,
+            ..Note::step(channel, position)
+        });
     }
     let length = size.notes.div_ceil(4).max(8) as u32;
     let mut clips = Vec::with_capacity(size.clips + size.autos);
     for i in 0..size.clips {
-        clips.push(Clip::new(i as u32 * length, length, 0, ClipSource::Pattern(1)));
+        clips.push(Clip::new(
+            i as u32 * length,
+            length,
+            0,
+            ClipSource::Pattern(1),
+        ));
     }
     let end = size.clips as u32 * length;
     let autos = if config.automation { size.autos } else { 0 };
@@ -234,14 +262,25 @@ fn project(config: &Config, samples: &Samples) -> Project {
                 model::target::channel_param(8 + (i % 2) as u16, (i / 2) as u16),
                 model::target::mixer(1 + (i % 4) as u16, model::target::MIXER_VOLUME),
             ],
-            points: vec![AutoPoint::new(0.0, 0.2 + (i % 5) as f64 * 0.1), AutoPoint::new(f64::from(end) / 96.0, 0.8)],
+            points: vec![
+                AutoPoint::new(0.0, 0.2 + (i % 5) as f64 * 0.1),
+                AutoPoint::new(f64::from(end) / 96.0, 0.8),
+            ],
             header: vec![0; 21],
             tail: Vec::new(),
             lfo: Default::default(),
         };
         // Stagger short clips among long overlapping curves.
-        let start = if i % 4 == 0 { (i as u32 * 96) % end.max(1) } else { 0 };
-        let len = if start == 0 { end } else { (end - start).min(768) };
+        let start = if i % 4 == 0 {
+            (i as u32 * 96) % end.max(1)
+        } else {
+            0
+        };
+        let len = if start == 0 {
+            end
+        } else {
+            (end - start).min(768)
+        };
         a.points[1].beat = f64::from(len) / 96.0;
         automations.push(a);
         clips.push(Clip::new(start, len, 1 + i as u16, ClipSource::Channel(ch)));
@@ -251,8 +290,17 @@ fn project(config: &Config, samples: &Samples) -> Project {
         tempo: Some(120.0),
         channels,
         mixer,
-        patterns: vec![Pattern { number: 1, notes, length: Some(length), ..Default::default() }],
-        arrangements: vec![model::Arrangement { number: 1, clips, ..Default::default() }],
+        patterns: vec![Pattern {
+            number: 1,
+            notes,
+            length: Some(length),
+            ..Default::default()
+        }],
+        arrangements: vec![model::Arrangement {
+            number: 1,
+            clips,
+            ..Default::default()
+        }],
         automations,
         ..Default::default()
     }
@@ -268,7 +316,13 @@ struct Event {
 }
 
 impl Event {
-    const EMPTY: Self = Self { offset: 0, order: 0, kind: 0, index: 0, value: 0.0 };
+    const EMPTY: Self = Self {
+        offset: 0,
+        order: 0,
+        kind: 0,
+        index: 0,
+        value: 0.0,
+    };
 }
 
 /// A bounded hosted generator with sample-offset note and parameter events.
@@ -305,8 +359,17 @@ impl Synth {
     }
 
     fn event(&mut self, offset: u32, kind: u8, index: u32, value: f32) {
-        assert!(self.count < self.events.len(), "benchmark event capacity exceeded");
-        self.events[self.count] = Event { offset, order: self.count, kind, index, value };
+        assert!(
+            self.count < self.events.len(),
+            "benchmark event capacity exceeded"
+        );
+        self.events[self.count] = Event {
+            offset,
+            order: self.count,
+            kind,
+            index,
+            value,
+        };
         self.count += 1;
     }
 
@@ -376,7 +439,11 @@ impl Instrument for Synth {
                 let sample = self.sine[i] + (self.sine[(i + 1) & 2047] - self.sine[i]) * fraction;
                 value += sample * self.levels[key];
                 let next_phase = phase + self.increments[key];
-                self.phases[key] = if next_phase >= 2048.0 { next_phase % 2048.0 } else { next_phase };
+                self.phases[key] = if next_phase >= 2048.0 {
+                    next_phase % 2048.0
+                } else {
+                    next_phase
+                };
             }
             *l = value * (0.025 + 0.025 * self.params[0]);
             *r = *l;
@@ -395,7 +462,11 @@ struct Delay {
 
 impl Delay {
     fn new() -> Self {
-        Self { left: [0.0; 32], right: [0.0; 32], at: 0 }
+        Self {
+            left: [0.0; 32],
+            right: [0.0; 32],
+            at: 0,
+        }
     }
 }
 
@@ -421,12 +492,16 @@ fn build(
     instruments: &[(usize, SharedInstrument)],
     effect: &SharedEffect,
 ) -> Engine {
-    let mut engine = Engine::with_instruments(project, library, config.rate, PlayMode::Song, instruments);
+    let mut engine =
+        Engine::with_instruments(project, library, config.rate, PlayMode::Song, instruments);
     engine.set_threads(pool);
     engine.set_effect(2, 1, Arc::clone(effect));
     engine.set_effects(config.fx, config.fx);
     engine.set_looping(true);
-    assert!(engine.report.effects_active >= 6, "built-in effects were not loaded");
+    assert!(
+        engine.report.effects_active >= 6,
+        "built-in effects were not loaded"
+    );
     engine
 }
 
@@ -437,7 +512,10 @@ struct Timings {
 
 impl Timings {
     fn new(capacity: usize) -> Self {
-        Self { values: Vec::with_capacity(capacity), total_ns: 0 }
+        Self {
+            values: Vec::with_capacity(capacity),
+            total_ns: 0,
+        }
     }
 
     fn add(&mut self, ns: u64) {
@@ -469,7 +547,8 @@ fn peak_rss_kib() -> u64 {
         .ok()
         .and_then(|s| {
             s.lines().find_map(|line| {
-                line.strip_prefix("VmHWM:").and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())
+                line.strip_prefix("VmHWM:")
+                    .and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok())
             })
         })
         .unwrap_or(0)
@@ -499,25 +578,50 @@ struct Config {
 
 fn env_num(name: &str, default: u64, min: u64, max: u64) -> u64 {
     match std::env::var(name) {
-        Ok(value) => value.parse::<u64>().ok().filter(|v| (min..=max).contains(v)).unwrap_or_else(|| {
-            panic!("{name} must be an integer between {min} and {max}");
-        }),
+        Ok(value) => value
+            .parse::<u64>()
+            .ok()
+            .filter(|v| (min..=max).contains(v))
+            .unwrap_or_else(|| {
+                panic!("{name} must be an integer between {min} and {max}");
+            }),
         Err(_) => default,
     }
 }
 
 impl Config {
     fn from_env() -> Self {
-        let size = match std::env::var("HAZE_BENCH_PROFILE").as_deref().unwrap_or("large") {
-            "small" => Size { clips: 128, notes: 32, autos: 8 },
-            "large" => Size { clips: 1000, notes: 32, autos: 64 },
-            "stress" => Size { clips: 10_000, notes: 32, autos: 256 },
+        let size = match std::env::var("HAZE_BENCH_PROFILE")
+            .as_deref()
+            .unwrap_or("large")
+        {
+            "small" => Size {
+                clips: 128,
+                notes: 32,
+                autos: 8,
+            },
+            "large" => Size {
+                clips: 1000,
+                notes: 32,
+                autos: 64,
+            },
+            "stress" => Size {
+                clips: 10_000,
+                notes: 32,
+                autos: 256,
+            },
             _ => panic!("HAZE_BENCH_PROFILE must be small, large, or stress"),
         };
         let samples = env_num("HAZE_BENCH_SAMPLES", 1, 0, 1) != 0;
         let synth = env_num("HAZE_BENCH_SYNTH", 1, 0, 1) != 0;
-        assert!(samples || synth, "at least one of HAZE_BENCH_SAMPLES and HAZE_BENCH_SYNTH must be enabled");
-        let pitch = match std::env::var("HAZE_BENCH_PITCH").as_deref().unwrap_or("varying") {
+        assert!(
+            samples || synth,
+            "at least one of HAZE_BENCH_SAMPLES and HAZE_BENCH_SYNTH must be enabled"
+        );
+        let pitch = match std::env::var("HAZE_BENCH_PITCH")
+            .as_deref()
+            .unwrap_or("varying")
+        {
             "varying" => Pitch::Varying,
             "unity" => Pitch::Unity,
             "octave" => Pitch::Octave,
@@ -544,12 +648,25 @@ fn run(config: &Config, initial: &Project, workers: usize) -> f64 {
     let mut project = initial.clone();
     let mut sent = project.clone();
     let mut library = SampleLibrary::default();
-    let instruments: Vec<(usize, SharedInstrument)> =
-        (8..10).map(|index| (index, Arc::new(Mutex::new(Synth::new())) as SharedInstrument)).collect();
+    let instruments: Vec<(usize, SharedInstrument)> = (8..10)
+        .map(|index| {
+            (
+                index,
+                Arc::new(Mutex::new(Synth::new())) as SharedInstrument,
+            )
+        })
+        .collect();
     let effect: SharedEffect = Arc::new(Mutex::new(Delay::new()));
     let pool = (workers > 0).then(|| Pool::new(workers, None));
     let start = Instant::now();
-    let mut engine = build(&project, &mut library, config, pool.clone(), &instruments, &effect);
+    let mut engine = build(
+        &project,
+        &mut library,
+        config,
+        pool.clone(),
+        &instruments,
+        &effect,
+    );
     let build_ms = start.elapsed().as_secs_f64() * 1000.0;
 
     let total_frames = config.seconds * u64::from(config.rate);
@@ -587,7 +704,11 @@ fn run(config: &Config, initial: &Project, workers: usize) -> f64 {
 
         if config.edits && frames >= next_edit {
             edit_number += 1;
-            project.mixer[1].volume = Some(if edit_number.is_multiple_of(2) { 0.75 } else { 0.79 });
+            project.mixer[1].volume = Some(if edit_number.is_multiple_of(2) {
+                0.75
+            } else {
+                0.79
+            });
             let start = Instant::now();
             let edits = engine::live_edits(&mut sent, &project).expect("fader edit must stay live");
             for edit in edits {
@@ -600,10 +721,20 @@ fn run(config: &Config, initial: &Project, workers: usize) -> f64 {
             // A pattern change forces a structural rebuild, as in the session.
             let note = &mut project.patterns[0].notes[0];
             note.velocity = if note.velocity == 75 { 76 } else { 75 };
-            assert!(engine::live_edits(&mut sent, &project).is_none(), "note edit must rebuild");
+            assert!(
+                engine::live_edits(&mut sent, &project).is_none(),
+                "note edit must rebuild"
+            );
             let start = Instant::now();
             sent = project.clone();
-            let mut new = build(&project, &mut library, config, pool.clone(), &instruments, &effect);
+            let mut new = build(
+                &project,
+                &mut library,
+                config,
+                pool.clone(),
+                &instruments,
+                &effect,
+            );
             rebuild.add(start.elapsed().as_nanos() as u64);
             let start = Instant::now();
             new.continue_from(&mut engine);
@@ -613,7 +744,8 @@ fn run(config: &Config, initial: &Project, workers: usize) -> f64 {
             next_rebuild += u64::from(config.rate) * 5;
         }
         if config.realtime {
-            let deadline = wall + std::time::Duration::from_secs_f64(frames as f64 / f64::from(config.rate));
+            let deadline =
+                wall + std::time::Duration::from_secs_f64(frames as f64 / f64::from(config.rate));
             if let Some(wait) = deadline.checked_duration_since(Instant::now()) {
                 std::thread::sleep(wait);
             } else {
@@ -622,10 +754,17 @@ fn run(config: &Config, initial: &Project, workers: usize) -> f64 {
         }
     }
     let wall_secs = wall.elapsed().as_secs_f64();
-    assert!(energy.is_finite() && energy > 0.0, "fixture did not produce finite audio");
+    assert!(
+        energy.is_finite() && energy > 0.0,
+        "fixture did not produce finite audio"
+    );
     println!(
         "mode={} rate={} block={} audio_s={} clips={} notes_expanded={} automation_clips={} samples={} synth={} fx={} automation={} pitch={:?} edits={} realtime={} build_ms={:.3} wall_s={:.3} energy={:.9} over_block_budget={} wall_deadline_misses={} allocs={} reallocs={} deallocs={} allocated_bytes={} process_peak_rss_kib={}",
-        if workers == 0 { "serial".into() } else { format!("pool-{workers}") },
+        if workers == 0 {
+            "serial".into()
+        } else {
+            format!("pool-{workers}")
+        },
         config.rate,
         config.block,
         config.seconds,
@@ -667,7 +806,10 @@ fn main() -> io::Result<()> {
     if config.workers > 0 {
         let parallel = run(&config, &project, config.workers);
         let relative = (serial - parallel).abs() / serial.max(parallel);
-        assert!(relative < 0.01, "serial/pool energy differs by {relative:.6}");
+        assert!(
+            relative < 0.01,
+            "serial/pool energy differs by {relative:.6}"
+        );
         println!("serial_pool_energy_relative_difference={relative:.9}");
     }
     Ok(())

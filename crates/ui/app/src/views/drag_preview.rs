@@ -118,7 +118,16 @@ pub struct DragGhost {
 impl DragGhost {
     pub fn new(label: String, x: f32, y: f32, kind: DragKind, wave_path: Option<String>) -> Self {
         let has_waveform = kind == DragKind::Sample || wave_path.is_some();
-        Self { label, x, y, kind, has_waveform, wave_path, wave: None, status: DropStatus::Neutral }
+        Self {
+            label,
+            x,
+            y,
+            kind,
+            has_waveform,
+            wave_path,
+            wave: None,
+            status: DropStatus::Neutral,
+        }
     }
 
     /// Resolve the cached waveform summary once when available.
@@ -134,14 +143,22 @@ impl DragGhost {
 fn card_width(c: &mut ui::Canvas, label: &str, has_waveform: bool) -> f32 {
     let text_w = c.text_width(Font::new(12), label);
     if has_waveform {
-        (text_w + 42.0).clamp(CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W).round()
+        (text_w + 42.0)
+            .clamp(CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W)
+            .round()
     } else {
-        (text_w + 38.0).clamp(CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W).round()
+        (text_w + 38.0)
+            .clamp(CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W)
+            .round()
     }
 }
 
 fn card_height(has_waveform: bool) -> f32 {
-    if has_waveform { CARD_SAMPLE_H } else { CARD_COMPACT_H }
+    if has_waveform {
+        CARD_SAMPLE_H
+    } else {
+        CARD_COMPACT_H
+    }
 }
 
 /// Exact top-left-anchored rectangle for the drag card at pointer `(x, y)` inside `screen`.
@@ -155,8 +172,11 @@ fn card_rect(x: f32, y: f32, w: f32, h: f32, screen: (f32, f32)) -> Rect {
 
 /// Conservative dirty rectangle covering the drag card and its shadow for partial damage tracking.
 pub fn damage_bounds(x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> Rect {
-    let (min_w, max_w) =
-        if has_waveform { (CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W) } else { (CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W) };
+    let (min_w, max_w) = if has_waveform {
+        (CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W)
+    } else {
+        (CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W)
+    };
     let h = card_height(has_waveform);
     let raw_x = (x + CARD_PIN.0).round();
     let raw_y = (y + CARD_PIN.1).round();
@@ -179,7 +199,14 @@ pub fn ghost_bounds(ghost: &DragGhost, screen: (f32, f32)) -> Rect {
 }
 
 /// Conservative dirty bounds for a card rendered at visual pose `(x, y, angle, zoom)`.
-pub fn pose_bounds(x: f32, y: f32, has_waveform: bool, angle: f32, zoom: f32, screen: (f32, f32)) -> Rect {
+pub fn pose_bounds(
+    x: f32,
+    y: f32,
+    has_waveform: bool,
+    angle: f32,
+    zoom: f32,
+    screen: (f32, f32),
+) -> Rect {
     let base = damage_bounds(x, y, has_waveform, screen);
     let subpixel = (x - x.round()).abs() >= 0.05 || (y - y.round()).abs() >= 0.05;
     if angle.abs() < 1e-4 && (zoom - 1.0).abs() < 1e-4 && !subpixel {
@@ -188,7 +215,12 @@ pub fn pose_bounds(x: f32, y: f32, has_waveform: bool, angle: f32, zoom: f32, sc
     let pad = 24.0;
     let left = (base.x - pad).max(0.0);
     let top = (base.y - pad).max(0.0);
-    Rect::new(left, top, (base.right() + pad - left).max(base.w), (base.bottom() + pad - top).max(base.h))
+    Rect::new(
+        left,
+        top,
+        (base.right() + pad - left).max(base.w),
+        (base.bottom() + pad - top).max(base.h),
+    )
 }
 
 fn status_accent(t: &theme::Palette, status: DropStatus) -> Color {
@@ -229,7 +261,11 @@ fn paint_card_pose(ui: &mut crate::app::Ui, ghost: &DragGhost, pose: crate::moti
     let base_y = pose.y.round();
     let dx = pose.x - base_x;
     let dy = pose.y - base_y;
-    if pose.angle.abs() < 1e-4 && (pose.zoom - 1.0).abs() < 1e-4 && dx.abs() < 0.05 && dy.abs() < 0.05 {
+    if pose.angle.abs() < 1e-4
+        && (pose.zoom - 1.0).abs() < 1e-4
+        && dx.abs() < 0.05
+        && dy.abs() < 0.05
+    {
         paint_card_at(ui, ghost, base_x, base_y, opacity);
         return;
     }
@@ -240,7 +276,16 @@ fn paint_card_pose(ui: &mut crate::app::Ui, ghost: &DragGhost, pose: crate::moti
     let layer = ui.c.begin_layer(layer_rect, true);
     paint_card_at(ui, ghost, base_x, base_y, 1.0);
     if let Some(sprite) = ui.c.take_layer(layer) {
-        ui.c.sprite(&sprite, card.cx(), card.y + 3.0, pose.angle, pose.zoom, dx, dy, opacity);
+        ui.c.sprite(
+            &sprite,
+            card.cx(),
+            card.y + 3.0,
+            pose.angle,
+            pose.zoom,
+            dx,
+            dy,
+            opacity,
+        );
     }
 }
 
@@ -262,7 +307,11 @@ fn paint_card_at(ui: &mut crate::app::Ui, ghost: &DragGhost, at_x: f32, at_y: f3
     // Subtle multi-tier depth shadow below the card (strictly >= card.y so nothing bleeds above the card).
     for (dx, dy, grow_w, grow_h, a) in [(-2.0, 2.0, 4.0, 3.0, 26.0), (-1.0, 1.0, 2.0, 1.5, 44.0)] {
         let sh = Rect::new(card.x + dx, card.y + dy, card.w + grow_w, card.h + grow_h);
-        ui.c.fill_rrect(sh, 5.0, Color::rgb(0).with_alpha((a * opacity).round() as u8));
+        ui.c.fill_rrect(
+            sh,
+            5.0,
+            Color::rgb(0).with_alpha((a * opacity).round() as u8),
+        );
     }
 
     let bg = match ghost.status {
@@ -282,37 +331,83 @@ fn paint_card_at(ui: &mut crate::app::Ui, ghost: &DragGhost, at_x: f32, at_y: f3
         Rect::new(card.x + 2.0, card.y + 1.0, (card.w - 4.0).max(0.0), 1.0),
         t.tx(0xffffff).with_alpha((20.0 * opacity).round() as u8),
     );
-    ui.c.stroke_rrect(card, 4.0, 1.0, border.with_alpha((245.0 * border_alpha * opacity).round() as u8));
+    ui.c.stroke_rrect(
+        card,
+        4.0,
+        1.0,
+        border.with_alpha((245.0 * border_alpha * opacity).round() as u8),
+    );
 
     ui.c.push_clip(card.inset(1.0));
-    let header_h = if ghost.has_waveform { 16.0 } else { card.h - 2.0 };
-    let icon_rect = Rect::new(card.x + 6.0, card.y + ((header_h - 11.0) * 0.5).round(), 11.0, 11.0);
+    let header_h = if ghost.has_waveform {
+        16.0
+    } else {
+        card.h - 2.0
+    };
+    let icon_rect = Rect::new(
+        card.x + 6.0,
+        card.y + ((header_h - 11.0) * 0.5).round(),
+        11.0,
+        11.0,
+    );
     let icon_col = match ghost.status {
         DropStatus::Invalid => t.record,
         DropStatus::Replace => t.browser_search,
         _ if ghost.kind == DragKind::Sample => t.browser_search,
         _ => t.text_dim,
     };
-    icons::draw(ui.c, ghost.kind.icon(), icon_rect, scale_alpha(icon_col, opacity));
+    icons::draw(
+        ui.c,
+        ghost.kind.icon(),
+        icon_rect,
+        scale_alpha(icon_col, opacity),
+    );
 
-    let badge_w = if ghost.status == DropStatus::Neutral { 0.0 } else { 14.0 };
+    let badge_w = if ghost.status == DropStatus::Neutral {
+        0.0
+    } else {
+        14.0
+    };
     let font = Font::new(12);
     let text_x = card.x + 21.0;
     let text_w = (card.w - 26.0 - badge_w).max(8.0);
     let text_y = card.y + ((header_h - ui.c.line_height(font)) * 0.5).round();
-    let text_col = if ghost.status == DropStatus::Invalid { t.text_dim } else { t.glyph };
-    ui.c.text_clip(font, text_x, text_y, text_w, scale_alpha(text_col, opacity), &ghost.label);
+    let text_col = if ghost.status == DropStatus::Invalid {
+        t.text_dim
+    } else {
+        t.glyph
+    };
+    ui.c.text_clip(
+        font,
+        text_x,
+        text_y,
+        text_w,
+        scale_alpha(text_col, opacity),
+        &ghost.label,
+    );
 
     paint_status_glyph(ui.c, card, header_h, ghost.status, border, opacity);
 
     if ghost.has_waveform {
-        let strip = Rect::new(card.x + 4.0, card.y + header_h + 1.0, (card.w - 8.0).max(4.0), card.h - header_h - 4.0);
+        let strip = Rect::new(
+            card.x + 4.0,
+            card.y + header_h + 1.0,
+            (card.w - 8.0).max(4.0),
+            card.h - header_h - 4.0,
+        );
         paint_card_wave(ui.c, t, strip, ghost, opacity);
     }
     ui.c.pop_clip();
 }
 
-fn paint_status_glyph(c: &mut ui::Canvas, card: Rect, header_h: f32, status: DropStatus, color: Color, opacity: f32) {
+fn paint_status_glyph(
+    c: &mut ui::Canvas,
+    card: Rect,
+    header_h: f32,
+    status: DropStatus,
+    color: Color,
+    opacity: f32,
+) {
     let cx = card.right() - 8.5;
     let cy = card.y + header_h * 0.5;
     let col = scale_alpha(color, opacity);
@@ -332,11 +427,21 @@ fn paint_status_glyph(c: &mut ui::Canvas, card: Rect, header_h: f32, status: Dro
     }
 }
 
-fn paint_card_wave(c: &mut ui::Canvas, t: &theme::Palette, strip: Rect, ghost: &DragGhost, opacity: f32) {
+fn paint_card_wave(
+    c: &mut ui::Canvas,
+    t: &theme::Palette,
+    strip: Rect,
+    ghost: &DragGhost,
+    opacity: f32,
+) {
     if strip.w < 8.0 || strip.h < 6.0 {
         return;
     }
-    c.fill_rrect(strip, 2.0, t.sunken_dark.with_alpha((210.0 * opacity).round() as u8));
+    c.fill_rrect(
+        strip,
+        2.0,
+        t.sunken_dark.with_alpha((210.0 * opacity).round() as u8),
+    );
     let mid_y = strip.cy();
     c.fill_rect(
         Rect::new(strip.x + 1.0, mid_y.round(), (strip.w - 2.0).max(0.0), 1.0),
@@ -396,7 +501,10 @@ pub fn paint_playlist_clip_cue(ui: &mut crate::app::Ui, r: Rect, alpha: f32, lab
     }
     ui.c.stroke_rrect(r, 2.0, 1.0, edge.with_alpha((195.0 * a).round() as u8));
     // Crisp 2 px anchor on the snapped start tick.
-    ui.c.fill_rect(Rect::new(r.x, r.y, 2.0f32.min(r.w), r.h), edge.with_alpha((235.0 * a).round() as u8));
+    ui.c.fill_rect(
+        Rect::new(r.x, r.y, 2.0f32.min(r.w), r.h),
+        edge.with_alpha((235.0 * a).round() as u8),
+    );
 }
 
 /// Paints the hovered Playlist drop preview: either replacing an existing audio clip or inserting a new snapped clip
@@ -437,9 +545,13 @@ pub(crate) fn paint_playlist_sample_preview(
         return;
     }
 
-    if let Some(r) =
-        crate::browser::playlist_drop_rect_precise(g, grid, preview.track, preview.precise_tick, preview.len_ticks)
-    {
+    if let Some(r) = crate::browser::playlist_drop_rect_precise(
+        g,
+        grid,
+        preview.track,
+        preview.precise_tick,
+        preview.len_ticks,
+    ) {
         ui.c.push_clip(grid);
         paint_playlist_clip_cue(ui, r, 1.0, Some(&preview.name));
         if let Some(wave) = &preview.wave
@@ -458,8 +570,12 @@ pub(crate) fn paint_playlist_sample_preview(
             ui.c.push_clip(clip_box);
             for column in start_col..end_col {
                 let start = column * wave.peaks.len() / width;
-                let end = ((column + 1) * wave.peaks.len() / width).max(start + 1).min(wave.peaks.len());
-                let Some((low, high)) = wave.range(start, end) else { continue };
+                let end = ((column + 1) * wave.peaks.len() / width)
+                    .max(start + 1)
+                    .min(wave.peaks.len());
+                let Some((low, high)) = wave.range(start, end) else {
+                    continue;
+                };
                 let x = r.x + column as f32 + 0.5;
                 ui.c.line(
                     x,
@@ -477,7 +593,12 @@ pub(crate) fn paint_playlist_sample_preview(
 }
 
 /// Subtle row band highlight on the targeted Playlist track inside the grid.
-pub fn paint_playlist_track_row_highlight(ui: &mut crate::app::Ui, s: &State, g: &PGeom, grid: Rect) {
+pub fn paint_playlist_track_row_highlight(
+    ui: &mut crate::app::Ui,
+    s: &State,
+    g: &PGeom,
+    grid: Rect,
+) {
     let Some(track) = s.drop_track else { return };
     if track >= pl::TRACKS {
         return;
@@ -497,7 +618,12 @@ pub fn paint_playlist_track_row_highlight(ui: &mut crate::app::Ui, s: &State, g:
 }
 
 /// Discrete indicator on the targeted Playlist track header.
-pub fn paint_playlist_track_header_highlight(ui: &mut crate::app::Ui, s: &State, row: u16, hr: Rect) {
+pub fn paint_playlist_track_header_highlight(
+    ui: &mut crate::app::Ui,
+    s: &State,
+    row: u16,
+    hr: Rect,
+) {
     if s.drop_track != Some(row) {
         return;
     }
@@ -524,7 +650,10 @@ pub fn paint_drop_targets(ui: &mut crate::app::Ui, s: &State, win: Win) {
             if r.h <= 3.0 {
                 ui.c.fill_rect(r, status_col);
                 // Crisp end-caps make insertion position unmistakable between channels.
-                ui.c.fill_rect(Rect::new(r.x, (r.y - 2.0).max(0.0), 3.0, r.h + 4.0), status_col);
+                ui.c.fill_rect(
+                    Rect::new(r.x, (r.y - 2.0).max(0.0), 3.0, r.h + 4.0),
+                    status_col,
+                );
             } else {
                 ui.c.fill_rrect(r.inset(1.0), 2.0, status_col.with_alpha(28));
                 ui.c.stroke_rrect(r.inset(1.0), 2.0, 1.5, status_col);
@@ -539,7 +668,12 @@ pub fn paint_drop_targets(ui: &mut crate::app::Ui, s: &State, win: Win) {
             paint_playlist_clip_cue(ui, r, a, label);
         } else {
             ui.c.fill_rrect(r, 2.0, status_col.with_alpha((a * 28.0) as u8));
-            ui.c.stroke_rrect(r.inset(0.75), 2.0, 1.5, status_col.with_alpha((a * 215.0) as u8));
+            ui.c.stroke_rrect(
+                r.inset(0.75),
+                2.0,
+                1.5,
+                status_col.with_alpha((a * 215.0) as u8),
+            );
         }
     }
 }
@@ -567,6 +701,9 @@ mod tests {
         assert!(r2.right() <= 1920.0 - CARD_PAD_EDGE);
         assert!(r2.bottom() <= 1080.0 - CARD_PAD_EDGE);
         let bounds = damage_bounds(100.0, 200.0, true, (1920.0, 1080.0));
-        assert!(bounds.y >= 214.0, "shadow and card do not extend above CARD_PIN.1");
+        assert!(
+            bounds.y >= 214.0,
+            "shadow and card do not extend above CARD_PIN.1"
+        );
     }
 }

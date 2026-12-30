@@ -24,14 +24,21 @@ pub fn run() {
         return;
     }
     eprintln!("Rebuilding Haze's plugins ({SKIP}=1 skips this)");
-    let python = std::env::var_os("HAZE_PYTHON")
-        .unwrap_or_else(|| if cfg!(windows) { "python".into() } else { "python3".into() });
+    let python = std::env::var_os("HAZE_PYTHON").unwrap_or_else(|| {
+        if cfg!(windows) {
+            "python".into()
+        } else {
+            "python3".into()
+        }
+    });
     let ok = Command::new(python)
         .args(["-m", "eng.scripts.package.plugins", "--install"])
         .current_dir(Path::new(manifest).join("../.."))
         .status()
         .is_ok_and(|s| s.success());
     if !ok {
-        eprintln!("The plugins could not be rebuilt (see above); starting Haze with the plugins installed before");
+        eprintln!(
+            "The plugins could not be rebuilt (see above); starting Haze with the plugins installed before"
+        );
     }
 }

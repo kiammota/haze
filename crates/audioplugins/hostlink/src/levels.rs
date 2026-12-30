@@ -36,7 +36,10 @@ pub fn decode(m: &[u8]) -> Option<(f32, f32)> {
     if m.len() != LEN || m[..4] != HEAD || m[14] != 0xF7 || m[4..14].iter().any(|&b| b > 0x7F) {
         return None;
     }
-    Some((f32::from_bits(get(&m[4..9])), f32::from_bits(get(&m[9..14]))))
+    Some((
+        f32::from_bits(get(&m[4..9])),
+        f32::from_bits(get(&m[9..14])),
+    ))
 }
 
 /// 32 bits as 5 data bytes of 7 bits, lowest first.
@@ -47,7 +50,9 @@ fn put(out: &mut [u8], bits: u32) {
 }
 
 fn get(b: &[u8]) -> u32 {
-    b.iter().enumerate().fold(0, |bits, (k, &x)| bits | u32::from(x) << (7 * k))
+    b.iter()
+        .enumerate()
+        .fold(0, |bits, (k, &x)| bits | u32::from(x) << (7 * k))
 }
 
 #[cfg(test)]
@@ -56,7 +61,13 @@ mod tests {
 
     #[test]
     fn levels_cross_exactly() {
-        for (v, p) in [(1.0, 0.0), (0.551_029_6, -0.375), (12.0, 2.0), (0.0, -1.0), (f32::MIN_POSITIVE, -0.0)] {
+        for (v, p) in [
+            (1.0, 0.0),
+            (0.551_029_6, -0.375),
+            (12.0, 2.0),
+            (0.0, -1.0),
+            (f32::MIN_POSITIVE, -0.0),
+        ] {
             let m = encode(v, p);
             assert!(m[1..14].iter().all(|&b| b <= 0x7F), "data bytes");
             let (a, b) = decode(&m).unwrap();

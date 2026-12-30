@@ -32,15 +32,27 @@ struct Spec {
 }
 
 const fn knob(id: &'static str, label: &'static str) -> Spec {
-    Spec { id, label, widget: Widget::Knob }
+    Spec {
+        id,
+        label,
+        widget: Widget::Knob,
+    }
 }
 
 const fn toggle(id: &'static str, label: &'static str) -> Spec {
-    Spec { id, label, widget: Widget::Toggle }
+    Spec {
+        id,
+        label,
+        widget: Widget::Toggle,
+    }
 }
 
 const fn choice(id: &'static str, label: &'static str, values: &'static [&'static str]) -> Spec {
-    Spec { id, label, widget: Widget::Choice(values) }
+    Spec {
+        id,
+        label,
+        widget: Widget::Choice(values),
+    }
 }
 
 impl Spec {
@@ -50,7 +62,12 @@ impl Spec {
             Widget::Toggle => ControlKind::Toggle,
             Widget::Choice(labels) => ControlKind::Choice(labels),
         };
-        Control { id: self.id, label: self.label, rect, kind }
+        Control {
+            id: self.id,
+            label: self.label,
+            rect,
+            kind,
+        }
     }
 }
 
@@ -110,11 +127,17 @@ const OSC_C: &[Spec] = &[
     knob("oc_pan", "Pan"),
 ];
 
-const FILTER_1: &[Spec] =
-    &[choice("filter-mode", "Mode", FILTER_MODES), knob("cutoff", "Cutoff"), knob("resonance", "Resonance")];
+const FILTER_1: &[Spec] = &[
+    choice("filter-mode", "Mode", FILTER_MODES),
+    knob("cutoff", "Cutoff"),
+    knob("resonance", "Resonance"),
+];
 
-const FILTER_2: &[Spec] =
-    &[choice("f2_mode", "Mode", FILTER_MODES), knob("f2_cutoff", "Cutoff"), knob("f2_resonance", "Resonance")];
+const FILTER_2: &[Spec] = &[
+    choice("f2_mode", "Mode", FILTER_MODES),
+    knob("f2_cutoff", "Cutoff"),
+    knob("f2_resonance", "Resonance"),
+];
 
 const ROUTING: &[Spec] = &[
     choice("routing_mode", "Filter chain", FILTER_ROUTING),
@@ -190,7 +213,12 @@ impl OscUi {
 
     #[cfg(test)]
     pub(super) fn all_ids() -> Vec<&'static str> {
-        OSC_A.iter().chain(OSC_B).chain(OSC_C).map(|spec| spec.id).collect()
+        OSC_A
+            .iter()
+            .chain(OSC_B)
+            .chain(OSC_C)
+            .map(|spec| spec.id)
+            .collect()
     }
 
     fn tab(bounds: Rect, index: usize) -> Rect {
@@ -249,26 +277,67 @@ impl OscUi {
     /// Draws the tabs and section heading. The waveform and controls are painted separately.
     pub(super) fn paint(&self, c: &mut Canvas, t: &Palette, vals: &Vals, bounds: Rect) {
         let font = Font::new(11).bold();
-        for (i, name) in ["OSCILLATOR A", "OSCILLATOR B", "OSCILLATOR C"].iter().enumerate() {
+        for (i, name) in ["OSCILLATOR A", "OSCILLATOR B", "OSCILLATOR C"]
+            .iter()
+            .enumerate()
+        {
             let r = Self::tab(bounds, i);
             let active = i == self.selected;
-            c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if active {
+                    t.sunken_dark.mix(t.window_body, 0.72)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if active {
+                    t.text.with_alpha(44)
+                } else {
+                    t.text.with_alpha(24)
+                },
+            );
             if active {
-                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+                c.fill_rect(
+                    Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5),
+                    t.accent,
+                );
             }
             c.text_center(font, r, if active { t.text } else { t.text_dim }, name);
         }
-        let panel = Rect::new(bounds.x, bounds.y + 286.0, bounds.w, bounds.bottom() - (bounds.y + 286.0));
+        let panel = Rect::new(
+            bounds.x,
+            bounds.y + 286.0,
+            bounds.w,
+            bounds.bottom() - (bounds.y + 286.0),
+        );
         c.fill_rrect(panel, 2.0, t.sunken_dark.mix(t.window_body, 0.42));
         c.fill_rect(
             Rect::new(panel.x + 1.0, panel.y + 1.0, panel.w - 2.0, 24.0),
             t.sunken_dark.mix(t.window_body, 0.22),
         );
         c.fill_rect(Rect::new(panel.x + 1.0, panel.y + 1.0, 3.0, 24.0), t.accent);
-        c.line(panel.x + 1.0, panel.y + 25.0, panel.right() - 1.0, panel.y + 25.0, 1.0, t.text.with_alpha(26));
+        c.line(
+            panel.x + 1.0,
+            panel.y + 25.0,
+            panel.right() - 1.0,
+            panel.y + 25.0,
+            1.0,
+            t.text.with_alpha(26),
+        );
         c.stroke_rrect(panel, 2.0, 1.0, t.text.with_alpha(34));
-        c.text(Font::new(10).bold(), panel.x + 10.0, panel.y + 7.0, t.text, "OSCILLATOR CONTROLS");
+        c.text(
+            Font::new(10).bold(),
+            panel.x + 10.0,
+            panel.y + 7.0,
+            t.text,
+            "OSCILLATOR CONTROLS",
+        );
         if self.follows_a(vals) || self.follows_table_a(vals) {
             let note = match (self.follows_a(vals), self.follows_table_a(vals)) {
                 (true, true) => "Table & position follow A",
@@ -276,7 +345,13 @@ impl OscUi {
                 (false, true) => "Wavetable follows A",
                 (false, false) => unreachable!(),
             };
-            c.text(Font::new(10), panel.x + 184.0, panel.y + 7.0, t.accent, note);
+            c.text(
+                Font::new(10),
+                panel.x + 184.0,
+                panel.y + 7.0,
+                t.accent,
+                note,
+            );
         }
     }
 }
@@ -288,7 +363,12 @@ pub(super) struct FilterUi;
 impl FilterUi {
     #[cfg(test)]
     pub(super) fn all_ids() -> Vec<&'static str> {
-        FILTER_1.iter().chain(FILTER_2).chain(ROUTING).map(|spec| spec.id).collect()
+        FILTER_1
+            .iter()
+            .chain(FILTER_2)
+            .chain(ROUTING)
+            .map(|spec| spec.id)
+            .collect()
     }
 
     fn panel(bounds: Rect, index: usize) -> Rect {
@@ -306,7 +386,12 @@ impl FilterUi {
             let panel = Self::panel(bounds, i);
             let w = (panel.w - 12.0) / 3.0;
             for (j, spec) in specs.iter().copied().enumerate() {
-                let r = Rect::new(panel.x + 6.0 + j as f32 * w, panel.y + 163.0, w - 2.0, 110.0);
+                let r = Rect::new(
+                    panel.x + 6.0 + j as f32 * w,
+                    panel.y + 163.0,
+                    w - 2.0,
+                    110.0,
+                );
                 controls.push(spec.control(r));
             }
         }
@@ -314,16 +399,29 @@ impl FilterUi {
         let top = bounds.y + 330.0;
         let h = (bounds.bottom() - top) / 2.0;
         for (i, spec) in ROUTING.iter().copied().enumerate() {
-            let r = Rect::new(bounds.x + (i % 3) as f32 * w + 2.0, top + (i / 3) as f32 * h + 2.0, w - 4.0, h - 4.0);
+            let r = Rect::new(
+                bounds.x + (i % 3) as f32 * w + 2.0,
+                top + (i / 3) as f32 * h + 2.0,
+                w - 4.0,
+                h - 4.0,
+            );
             controls.push(spec.control(r));
         }
         controls
     }
 
     pub(super) fn paint(&self, c: &mut Canvas, t: &Palette, vals: &Vals, bounds: Rect, rate: f64) {
-        let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
-        for (i, (mode_id, cutoff_id, q_id)) in
-            [("filter-mode", "cutoff", "resonance"), ("f2_mode", "f2_cutoff", "f2_resonance")].into_iter().enumerate()
+        let rate = if rate.is_finite() && rate >= 8000.0 {
+            rate
+        } else {
+            48000.0
+        };
+        for (i, (mode_id, cutoff_id, q_id)) in [
+            ("filter-mode", "cutoff", "resonance"),
+            ("f2_mode", "f2_cutoff", "f2_resonance"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let panel = Self::panel(bounds, i);
             c.fill_rrect(panel, 8.0, t.window_body);
@@ -355,7 +453,13 @@ impl FilterUi {
                 ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32
             });
         }
-        c.text(Font::new(12).bold(), bounds.x + 2.0, bounds.y + 300.0, t.text_dim, "SIGNAL ROUTING");
+        c.text(
+            Font::new(12).bold(),
+            bounds.x + 2.0,
+            bounds.y + 300.0,
+            t.text_dim,
+            "SIGNAL ROUTING",
+        );
         c.text(
             Font::new(10),
             bounds.x + 2.0,
@@ -384,20 +488,36 @@ mod tests {
         assert_eq!(ui.index(), 1);
         assert!(ui.follows_a(&vals));
         assert_eq!(ui.position_id(&vals), "position");
-        assert!(!ui.controls(bounds(), &vals).iter().any(|c| c.id == "ob_pos"));
+        assert!(
+            !ui.controls(bounds(), &vals)
+                .iter()
+                .any(|c| c.id == "ob_pos")
+        );
         vals.edit_plain("ob_follow", 0.0);
         assert_eq!(ui.position_id(&vals), "ob_pos");
-        assert!(ui.controls(bounds(), &vals).iter().any(|c| c.id == "ob_pos"));
+        assert!(
+            ui.controls(bounds(), &vals)
+                .iter()
+                .any(|c| c.id == "ob_pos")
+        );
         assert!(ui.click(bounds().right() - 15.0, bounds().y + 15.0, bounds()));
         assert_eq!(ui.index(), 2);
         assert!(ui.controls(bounds(), &vals).iter().any(|c| c.id == "oc_on"));
         vals.edit_plain("oa_table", 2.0);
         vals.edit_plain("oc_table", 3.0);
         assert_eq!(ui.table_slot(&vals), 2);
-        assert!(!ui.controls(bounds(), &vals).iter().any(|c| c.id == "oc_table"));
+        assert!(
+            !ui.controls(bounds(), &vals)
+                .iter()
+                .any(|c| c.id == "oc_table")
+        );
         vals.edit_plain("oc_follow-table", 0.0);
         assert_eq!(ui.table_slot(&vals), 3);
-        assert!(ui.controls(bounds(), &vals).iter().any(|c| c.id == "oc_table"));
+        assert!(
+            ui.controls(bounds(), &vals)
+                .iter()
+                .any(|c| c.id == "oc_table")
+        );
     }
 
     #[test]
@@ -437,8 +557,17 @@ mod tests {
     fn choices_match_the_host_parameter_ranges() {
         let params = WaveParams::default();
         let mut vals = Vals::new(&params, params.live.clone(), None);
-        for spec in OSC_A.iter().chain(OSC_B).chain(OSC_C).chain(FILTER_1).chain(FILTER_2).chain(ROUTING) {
-            let Widget::Choice(labels) = spec.widget else { continue };
+        for spec in OSC_A
+            .iter()
+            .chain(OSC_B)
+            .chain(OSC_C)
+            .chain(FILTER_1)
+            .chain(FILTER_2)
+            .chain(ROUTING)
+        {
+            let Widget::Choice(labels) = spec.widget else {
+                continue;
+            };
             for i in 0..labels.len() {
                 vals.edit_plain(spec.id, i as f32);
                 assert_eq!(vals.plain(spec.id), i as f32, "{}", spec.id);

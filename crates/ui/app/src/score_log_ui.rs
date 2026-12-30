@@ -12,7 +12,10 @@ use crate::score_log::*;
 
 /// TOOLS > Dump score log to selected pattern ▸.
 pub fn items(_: &State) -> Vec<PItem> {
-    MINUTES.iter().map(|&m| PItem::new(format!("Last {m} minutes"), Cmd::Rec(RecCmd::Dump(m)))).collect()
+    MINUTES
+        .iter()
+        .map(|&m| PItem::new(format!("Last {m} minutes"), Cmd::Rec(RecCmd::Dump(m))))
+        .collect()
 }
 
 /// Ticks a second at the project's tempo.

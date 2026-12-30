@@ -107,7 +107,15 @@ pub fn draw_menu(cv: &mut Canvas, r: Rect, c: Color) {
     let w = r.w * 0.56;
     let h = (r.h * 0.075).max(1.0);
     for offset in [-1.0, 0.0, 1.0] {
-        cv.fill_rect(Rect::new(r.cx() - w / 2.0, r.cy() + offset * r.h * 0.18 - h / 2.0, w, h), c);
+        cv.fill_rect(
+            Rect::new(
+                r.cx() - w / 2.0,
+                r.cy() + offset * r.h * 0.18 - h / 2.0,
+                w,
+                h,
+            ),
+            c,
+        );
     }
 }
 

@@ -19,7 +19,9 @@ pub struct Mt19937 {
 
 impl std::fmt::Debug for Mt19937 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Mt19937").field("index", &self.index).finish_non_exhaustive()
+        f.debug_struct("Mt19937")
+            .field("index", &self.index)
+            .finish_non_exhaustive()
     }
 }
 
@@ -31,7 +33,9 @@ impl Mt19937 {
         let mut state = [0u32; 624];
         state[0] = seed;
         for i in 1..624 {
-            state[i] = 1812433253u32.wrapping_mul(state[i - 1] ^ (state[i - 1] >> 30)).wrapping_add(i as u32);
+            state[i] = 1812433253u32
+                .wrapping_mul(state[i - 1] ^ (state[i - 1] >> 30))
+                .wrapping_add(i as u32);
         }
         Mt19937 { state, index: 624 }
     }
@@ -75,7 +79,11 @@ pub(super) fn place(u: u32, count: usize) -> usize {
 /// `max(0, 1 - |x * (count - 1) - i|)` in doubles.
 pub(super) fn crossfade_gain(position: i32, count: usize, i: usize) -> f64 {
     let x = f64::from(position as f32 * (1.0f32 / 256.0));
-    if count <= 1 { x } else { (1.0 - (x * (count - 1) as f64 - i as f64).abs()).max(0.0) }
+    if count <= 1 {
+        x
+    } else {
+        (1.0 - (x * (count - 1) as f64 - i as f64).abs()).max(0.0)
+    }
 }
 
 /// A layer channel as the engine plays it.
@@ -164,14 +172,27 @@ mod tests {
     /// gets the position itself.
     #[test]
     fn crossfade_gains() {
-        assert_eq!([crossfade_gain(64, 2, 0), crossfade_gain(64, 2, 1)], [0.75, 0.25]);
         assert_eq!(
-            [crossfade_gain(160, 3, 0), crossfade_gain(160, 3, 1), crossfade_gain(160, 3, 2)],
+            [crossfade_gain(64, 2, 0), crossfade_gain(64, 2, 1)],
+            [0.75, 0.25]
+        );
+        assert_eq!(
+            [
+                crossfade_gain(160, 3, 0),
+                crossfade_gain(160, 3, 1),
+                crossfade_gain(160, 3, 2)
+            ],
             [0.0, 0.75, 0.25]
         );
         assert_eq!(crossfade_gain(128, 1, 0), 0.5);
         // A child listed twice counts at its first place.
-        let l = Layer { children: vec![4, 5, 4], random: false, in_turn: false, crossfade: Some(0), turn: 0 };
+        let l = Layer {
+            children: vec![4, 5, 4],
+            random: false,
+            in_turn: false,
+            crossfade: Some(0),
+            turn: 0,
+        };
         assert_eq!([l.gain(0), l.gain(1), l.gain(2)], [1.0, 0.0, 1.0]);
     }
 
@@ -179,13 +200,26 @@ mod tests {
     #[test]
     fn which_children_get_a_note() {
         let mut rng = Mt19937::for_playback();
-        let mut all = Layer { children: vec![3, 4, 5], random: false, in_turn: false, crossfade: None, turn: 0 };
+        let mut all = Layer {
+            children: vec![3, 4, 5],
+            random: false,
+            in_turn: false,
+            crossfade: None,
+            turn: 0,
+        };
         assert_eq!(all.places(&mut rng), 0..3);
-        let mut turn = Layer { in_turn: true, ..all.clone() };
+        let mut turn = Layer {
+            in_turn: true,
+            ..all.clone()
+        };
         let got: Vec<usize> = (0..5).map(|_| turn.places(&mut rng).start).collect();
         assert_eq!(got, [0, 1, 2, 0, 1]);
         // Random wins over in turn; it draws from the project's generator.
-        let mut random = Layer { random: true, in_turn: true, ..all.clone() };
+        let mut random = Layer {
+            random: true,
+            in_turn: true,
+            ..all.clone()
+        };
         let mut check = Mt19937::for_playback();
         for _ in 0..8 {
             let want = place(check.next_u32(), 3);

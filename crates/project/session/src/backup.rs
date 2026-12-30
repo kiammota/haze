@@ -34,7 +34,11 @@ pub struct Backup {
 /// frequently 1 minute.
 pub fn interval(i: usize) -> Option<Duration> {
     const MINUTES: [u64; 6] = [0, 15, 10, 5, 5, 1];
-    MINUTES.get(i).copied().filter(|&m| m > 0).map(|m| Duration::from_secs(m * 60))
+    MINUTES
+        .get(i)
+        .copied()
+        .filter(|&m| m > 0)
+        .map(|m| Duration::from_secs(m * 60))
 }
 
 /// The global backup folder: `<user folder>/Projects/Backup` (a project with a data folder may back up there instead:
@@ -54,17 +58,31 @@ thread_local! {
 
 /// FL's time stamp in backup names: `M-D-YYYY at HhMM`, 24-hour clock, no leading zeros but the minutes'.
 pub fn stamp(t: NaiveDateTime) -> String {
-    format!("{}-{}-{} at {}h{:02}", t.month(), t.day(), t.year(), t.hour(), t.minute())
+    format!(
+        "{}-{}-{} at {}h{:02}",
+        t.month(),
+        t.day(),
+        t.year(),
+        t.hour(),
+        t.minute()
+    )
 }
 
 /// A backup's file name: `<name> (<what> on <stamp>).hz`; `what` is "autosaved" or "overwritten".
 pub fn file_name(name: &str, what: &str, t: NaiveDateTime) -> String {
-    format!("{name} ({what} on {}).{}", stamp(t), crate::project_files::EXT)
+    format!(
+        "{name} ({what} on {}).{}",
+        stamp(t),
+        crate::project_files::EXT
+    )
 }
 
 /// The name backups give the project: its file's, or `untitled` for a project never saved.
 pub fn project_name(path: Option<&Path>) -> String {
-    path.and_then(Path::file_stem).map_or_else(|| "untitled".to_string(), |n| n.to_string_lossy().into_owned())
+    path.and_then(Path::file_stem).map_or_else(
+        || "untitled".to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// When file `file` was autosaved, if it is an autosave of `name`: (year, month, day, hour, minute).
@@ -76,12 +94,21 @@ pub fn autosaved_at(file: &str, name: &str) -> Option<(u32, u32, u32, u32, u32)>
 /// month, day, hour, minute).
 pub fn saved_at(file: &str, name: &str, what: &str) -> Option<(u32, u32, u32, u32, u32)> {
     // Older backups are FLPs.
-    let rest = file.strip_prefix(name)?.strip_prefix(" (")?.strip_prefix(what)?.strip_prefix(" on ")?;
-    let rest =
-        rest.strip_suffix(").hz").or_else(|| rest.strip_suffix(").lemon")).or_else(|| rest.strip_suffix(").flp"))?;
+    let rest = file
+        .strip_prefix(name)?
+        .strip_prefix(" (")?
+        .strip_prefix(what)?
+        .strip_prefix(" on ")?;
+    let rest = rest
+        .strip_suffix(").hz")
+        .or_else(|| rest.strip_suffix(").lemon"))
+        .or_else(|| rest.strip_suffix(").flp"))?;
     let (date, time) = rest.split_once(" at ")?;
     let mut d = date.split('-').map(str::parse::<u32>);
-    let (Some(Ok(m)), Some(Ok(day)), Some(Ok(y)), None) = (d.next(), d.next(), d.next(), d.next()) else { return None };
+    let (Some(Ok(m)), Some(Ok(day)), Some(Ok(y)), None) = (d.next(), d.next(), d.next(), d.next())
+    else {
+        return None;
+    };
     let (h, min) = time.split_once('h')?;
     Some((y, m, day, h.parse().ok()?, min.parse().ok()?))
 }
@@ -89,7 +116,9 @@ pub fn saved_at(file: &str, name: &str, what: &str) -> Option<(u32, u32, u32, u3
 /// Deletes the oldest autosaves of `name` in `dir` beyond `max` (by the time in their names). Other projects' backups
 /// and "overwritten on" copies are left alone.
 pub fn prune(dir: &Path, name: &str, max: usize) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut found: Vec<_> = entries
         .flatten()
         .filter_map(|e| {
@@ -129,14 +158,23 @@ pub(crate) fn keep_overwritten_checked(
         if cancelled() {
             Err("Project saving cancelled".to_string())
         } else if hz::target_identity(target)? != expected {
-            Err(format!("Project destination changed externally: {}", target.display()))
+            Err(format!(
+                "Project destination changed externally: {}",
+                target.display()
+            ))
         } else {
             Ok(())
         }
     };
     check()?;
-    let (Some(dir), Some(_)) = (dir, expected) else { return Ok(()) };
-    let to = dir.join(file_name(&project_name(Some(target)), "overwritten", chrono::Local::now().naive_local()));
+    let (Some(dir), Some(_)) = (dir, expected) else {
+        return Ok(());
+    };
+    let to = dir.join(file_name(
+        &project_name(Some(target)),
+        "overwritten",
+        chrono::Local::now().naive_local(),
+    ));
     // One overwritten copy per project per minute is retained.
     if to.is_file() {
         return Ok(());
@@ -148,17 +186,23 @@ pub(crate) fn keep_overwritten_checked(
         let mut buffer = [0u8; 64 * 1024];
         loop {
             check()?;
-            let count = source.read(&mut buffer).map_err(|error| error.to_string())?;
+            let count = source
+                .read(&mut buffer)
+                .map_err(|error| error.to_string())?;
             if count == 0 {
                 break;
             }
-            temp.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+            temp.write_all(&buffer[..count])
+                .map_err(|error| error.to_string())?;
         }
-        temp.as_file().sync_all().map_err(|error| error.to_string())?;
+        temp.as_file()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
         check()?;
         match temp.persist_noclobber(&to) {
             Ok(_) => {}
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists && to.is_file() => {}
+            Err(error)
+                if error.error.kind() == std::io::ErrorKind::AlreadyExists && to.is_file() => {}
             Err(error) => return Err(error.error.to_string()),
         }
         #[cfg(unix)]
@@ -171,7 +215,10 @@ pub(crate) fn keep_overwritten_checked(
         if error == "Project saving cancelled" || error.contains("changed externally") {
             error
         } else {
-            format!("Could not preserve overwritten project {}: {error}", target.display())
+            format!(
+                "Could not preserve overwritten project {}: {error}",
+                target.display()
+            )
         }
     })
 }
@@ -195,7 +242,12 @@ pub fn rearm(b: &mut Backup, now: Instant) {
 
 /// Whether the project changed since it was last backed up; `unsaved`: since it was last saved (or opened, or made).
 pub fn changed_since(ses: &crate::session::Session, unsaved: bool) -> bool {
-    unsaved && ses.backup.last.as_ref().is_none_or(|(p, t)| *p != ses.project || *t != ses.tempo())
+    unsaved
+        && ses
+            .backup
+            .last
+            .as_ref()
+            .is_none_or(|(p, t)| *p != ses.project || *t != ses.tempo())
 }
 
 /// Where a backup named for local time `t` goes (`place`).
@@ -208,22 +260,29 @@ pub enum Place {
 
 /// Where the backup named for local time `t` goes, its folder made.
 pub fn place(ses: &crate::session::Session, t: NaiveDateTime) -> Result<Place, String> {
-    let dir =
-        crate::data_folder::backup_folder(ses, ses.path.as_deref()).ok_or_else(|| "no user folder".to_string())?;
+    let dir = crate::data_folder::backup_folder(ses, ses.path.as_deref())
+        .ok_or_else(|| "no user folder".to_string())?;
     let name = project_name(ses.path.as_deref());
     let target = dir.join(file_name(&name, "autosaved", t));
     if target.exists() {
         return Ok(Place::Done(target));
     }
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(Place::Write(target, Box::new((ses.project.clone(), ses.tempo()))))
+    Ok(Place::Write(
+        target,
+        Box::new((ses.project.clone(), ses.tempo())),
+    ))
 }
 
 /// A backup of `snap` was written to `target`: it is the last one, and the oldest autosaves beyond Maximum go.
 pub fn wrote(ses: &mut crate::session::Session, target: &Path, snap: Box<(Project, f64)>) {
     ses.backup.last = Some(*snap);
     if let Some(dir) = target.parent() {
-        prune(dir, &project_name(ses.path.as_deref()), usize::from(ses.settings.number(&prefs::BACKUP_MAXIMUM)));
+        prune(
+            dir,
+            &project_name(ses.path.as_deref()),
+            usize::from(ses.settings.number(&prefs::BACKUP_MAXIMUM)),
+        );
     }
 }
 
@@ -245,7 +304,10 @@ pub fn tick_headless(ses: &mut crate::session::Session, now: Instant) -> Option<
     if ses.loading.is_some() || ses.export.is_some() {
         return None;
     }
-    if changed_since(ses, crate::project_io::unsaved(ses, &crate::haze_state::Looks::none())) {
+    if changed_since(
+        ses,
+        crate::project_io::unsaved(ses, &crate::haze_state::Looks::none()),
+    ) {
         match place(ses, chrono::Local::now().naive_local()) {
             Ok(Place::Write(target, snap)) => match crate::project_io::copy(ses, &target) {
                 Ok(()) => wrote(ses, &target, snap),
@@ -264,7 +326,10 @@ mod tests {
     use super::*;
 
     fn at(m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, min, 30).unwrap()
+        chrono::NaiveDate::from_ymd_opt(2026, m, d)
+            .unwrap()
+            .and_hms_opt(h, min, 30)
+            .unwrap()
     }
 
     /// A fresh folder for this test's backups (this thread's `folder`).
@@ -277,7 +342,11 @@ mod tests {
 
     fn names(dir: &Path) -> Vec<String> {
         let mut v: Vec<String> = std::fs::read_dir(dir)
-            .map(|r| r.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+            .map(|r| {
+                r.flatten()
+                    .filter_map(|e| e.file_name().into_string().ok())
+                    .collect()
+            })
             .unwrap_or_default();
         v.sort();
         v
@@ -285,26 +354,40 @@ mod tests {
 
     #[test]
     fn names_follow_fl() {
-        assert_eq!(file_name("gs7", "autosaved", at(10, 15, 0, 13)), "gs7 (autosaved on 10-15-2026 at 0h13).hz");
+        assert_eq!(
+            file_name("gs7", "autosaved", at(10, 15, 0, 13)),
+            "gs7 (autosaved on 10-15-2026 at 0h13).hz"
+        );
         assert_eq!(
             file_name("untitled", "overwritten", at(3, 4, 18, 5)),
             "untitled (overwritten on 3-4-2026 at 18h05).hz"
         );
         assert_eq!(project_name(None), "untitled");
-        assert_eq!(project_name(Some(Path::new("/music/My song.flp"))), "My song");
-        assert_eq!(autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).hz", "gs7"), Some((2026, 10, 15, 0, 13)));
+        assert_eq!(
+            project_name(Some(Path::new("/music/My song.flp"))),
+            "My song"
+        );
+        assert_eq!(
+            autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).hz", "gs7"),
+            Some((2026, 10, 15, 0, 13))
+        );
         assert_eq!(
             autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).flp", "gs7"),
             Some((2026, 10, 15, 0, 13)),
             "an older backup"
         );
-        for other in
-            ["gs7 (overwritten on 10-15-2026 at 0h13).flp", "gs70 (autosaved on 10-15-2026 at 0h13).flp", "gs7.flp"]
-        {
+        for other in [
+            "gs7 (overwritten on 10-15-2026 at 0h13).flp",
+            "gs70 (autosaved on 10-15-2026 at 0h13).flp",
+            "gs7.flp",
+        ] {
             assert_eq!(autosaved_at(other, "gs7"), None, "{other}");
         }
         assert_eq!(interval(2), Some(Duration::from_secs(600)), "Occasionally");
-        assert_eq!((interval(0), interval(5), interval(6)), (None, Some(Duration::from_secs(60)), None));
+        assert_eq!(
+            (interval(0), interval(5), interval(6)),
+            (None, Some(Duration::from_secs(60)), None)
+        );
     }
 
     #[test]
@@ -329,7 +412,13 @@ mod tests {
         assert!(names(&dir).is_empty(), "a partial copy is never published");
 
         std::fs::write(&target, &original).unwrap();
-        keep_overwritten_checked(&target, Some(&dir), hz::target_identity(&target).unwrap(), &|| false).unwrap();
+        keep_overwritten_checked(
+            &target,
+            Some(&dir),
+            hz::target_identity(&target).unwrap(),
+            &|| false,
+        )
+        .unwrap();
         let copies = names(&dir);
         assert_eq!(copies.len(), 1);
         assert_eq!(std::fs::read(dir.join(&copies[0])).unwrap(), original);
@@ -354,7 +443,12 @@ mod tests {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         prune(&dir, "a", 2);
-        let mut want = vec![files[2].clone(), files[3].clone(), files[4].clone(), files[5].clone()];
+        let mut want = vec![
+            files[2].clone(),
+            files[3].clone(),
+            files[4].clone(),
+            files[5].clone(),
+        ];
         want.sort();
         assert_eq!(names(&dir), want);
         let _ = std::fs::remove_dir_all(&dir);

@@ -16,8 +16,8 @@ pub use ui::Color;
 mod win32;
 #[cfg(windows)]
 pub use win32::{
-    default_position, first_position, focus_main, lift_hide, lift_show, stack, take_exposed, take_keys, take_link,
-    FrameWindow as NativeFrame,
+    default_position, first_position, focus_main, lift_hide, lift_show, stack, take_exposed,
+    take_keys, take_link, FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "linux")]
@@ -26,17 +26,18 @@ mod x11;
 mod hyprland;
 #[cfg(target_os = "linux")]
 pub use x11::{
-    busy, close_all, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused,
-    paint_dirty, pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_keys,
-    take_lift_input, unpinned, FrameWindow as NativeFrame,
+    busy, close_all, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide,
+    lift_show, main_focused, paint_dirty, pointer, pointer_in_docked, pump, screen_to_main,
+    set_transient, stack, take_exposed, take_keys, take_lift_input, unpinned,
+    FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "macos")]
 mod cocoa;
 #[cfg(target_os = "macos")]
 pub use cocoa::{
-    default_position, focus_main, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed,
-    take_keys, take_lift_input, FrameWindow as NativeFrame,
+    default_position, focus_main, lift_hide, lift_show, pointer, row_window_at, screen_to_main,
+    stack, take_exposed, take_keys, take_lift_input, FrameWindow as NativeFrame,
 };
 
 /// Return keys to the canvas after the pointer leaves a native plugin editor.
@@ -48,7 +49,11 @@ pub fn focus_canvas_from_plugin(force: bool) {
     }
     let now = std::time::Instant::now();
     let probe = LAST_PROBE.with(|last| {
-        if !force && last.get().is_some_and(|t| now.duration_since(t).as_millis() < 40) {
+        if !force
+            && last
+                .get()
+                .is_some_and(|t| now.duration_since(t).as_millis() < 40)
+        {
             return false;
         }
         last.set(Some(now));
@@ -85,7 +90,9 @@ impl Frames for NativeFrames {
         pos: (i32, i32),
         detached: bool,
     ) -> Result<FrameWindow, String> {
-        Ok(Box::new(NativeFrame::new(owner, info, editor, scale, pos, detached)?))
+        Ok(Box::new(NativeFrame::new(
+            owner, info, editor, scale, pos, detached,
+        )?))
     }
     fn default_position(&self, owner: isize, scale: f32) -> (i32, i32) {
         default_position(owner, scale)
@@ -125,7 +132,14 @@ impl Frames for NativeFrames {
     fn in_keymap(&self, keymap: &[u8; 32], code: app::keys::KeyCode) -> bool {
         in_keymap(keymap, code)
     }
-    fn lift_show(&self, main: isize, frame: isize, origin: (i32, i32), size: (i32, i32), pixels: Vec<u32>) {
+    fn lift_show(
+        &self,
+        main: isize,
+        frame: isize,
+        origin: (i32, i32),
+        size: (i32, i32),
+        pixels: Vec<u32>,
+    ) {
         lift_show(main, frame, origin, size, pixels)
     }
     fn lift_hide(&self) {

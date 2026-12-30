@@ -63,16 +63,25 @@ impl App {
         WakeReasons {
             playing: self.state.session.transport.playing(),
             master_signal: self.state.session.transport.has_master_signal(),
-            meters_active: self.state.monitor.active() || self.state.mixer.meters.iter().any(|m| m.active()),
+            meters_active: self.state.monitor.active()
+                || self.state.mixer.meters.iter().any(|m| m.active()),
             loading: self.loading(),
             pending_external_io: !self.state.session.ext_pending.is_empty(),
-            pending_ui_events_or_damage: crate::ui_events::has_pending_ui_events() || self.has_damage(),
+            pending_ui_events_or_damage: crate::ui_events::has_pending_ui_events()
+                || self.has_damage(),
         }
     }
 
     pub fn idle_wake_diagnostics(&self) -> (bool, bool, bool, bool, bool, bool) {
         let w = self.wake_reasons();
-        (w.playing, w.master_signal, w.meters_active, w.loading, w.pending_external_io, w.pending_ui_events_or_damage)
+        (
+            w.playing,
+            w.master_signal,
+            w.meters_active,
+            w.loading,
+            w.pending_external_io,
+            w.pending_ui_events_or_damage,
+        )
     }
 
     /// The monitor is moving (a signal or a decay), or the tapper's pad fading, or the CPU panel counting frames (View

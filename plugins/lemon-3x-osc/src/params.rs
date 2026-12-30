@@ -30,11 +30,27 @@ pub const STATE_LEN: usize = 460;
 /// Field 0.
 pub const STATE_VERSION: i32 = 14;
 
-pub const SHAPES: [&str; 7] = ["Sine", "Triangle", "Square", "Saw", "Rounded saw", "Noise", "Custom"];
-pub const FILTERS: [&str; 8] = ["Fast LP", "LP", "BP", "HP", "BS", "LPx2", "SVF LP", "SVF LPx2"];
+pub const SHAPES: [&str; 7] = [
+    "Sine",
+    "Triangle",
+    "Square",
+    "Saw",
+    "Rounded saw",
+    "Noise",
+    "Custom",
+];
+pub const FILTERS: [&str; 8] = [
+    "Fast LP", "LP", "BP", "HP", "BS", "LPx2", "SVF LP", "SVF LPx2",
+];
 pub const LFO_SHAPES: [&str; 3] = ["sine", "triangle", "pulse"];
 /// Envelope / LFO records in state order.
-pub const TARGETS: [&str; 5] = ["Panning", "Volume", "Filter cutoff", "Filter resonance", "Pitch"];
+pub const TARGETS: [&str; 5] = [
+    "Panning",
+    "Volume",
+    "Filter cutoff",
+    "Filter resonance",
+    "Pitch",
+];
 const TARGET_IDS: [&str; 5] = ["pan", "vol", "cut", "res", "pitch"];
 pub const T_PAN: usize = 0;
 pub const T_VOL: usize = 1;
@@ -130,7 +146,9 @@ pub struct Def {
 }
 
 /// Default record (spec §1.2), in parameter units (use envelope 0 = off).
-const RECORD_DEFAULT: [i32; 17] = [0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0];
+const RECORD_DEFAULT: [i32; 17] = [
+    0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0,
+];
 
 /// The 114 parameters in the original's order.
 pub fn defs() -> Vec<Def> {
@@ -156,23 +174,86 @@ pub fn defs() -> Vec<Def> {
                 Text::Mix,
             ));
         }
-        v.push(d(format!("o{o}_pan"), format!("Osc {o} panning"), -64, 64, 0, Text::Pan));
-        v.push(d(format!("o{o}_shape"), format!("Osc {o} shape"), 0, 6, 0, Text::Shape));
-        v.push(d(format!("o{o}_coarse"), format!("Osc {o} coarse pitch"), -24, 24, [0, -12, -24][n], Text::Semis));
-        v.push(d(format!("o{o}_fine"), format!("Osc {o} fine pitch"), -100, 100, 0, Text::Cents));
-        v.push(d(format!("o{o}_phase"), format!("Osc {o} stereo phase offset"), -64, 64, 0, Text::Phase));
-        v.push(d(format!("o{o}_detune"), format!("Osc {o} stereo detune"), -50, 50, 0, Text::Cents));
+        v.push(d(
+            format!("o{o}_pan"),
+            format!("Osc {o} panning"),
+            -64,
+            64,
+            0,
+            Text::Pan,
+        ));
+        v.push(d(
+            format!("o{o}_shape"),
+            format!("Osc {o} shape"),
+            0,
+            6,
+            0,
+            Text::Shape,
+        ));
+        v.push(d(
+            format!("o{o}_coarse"),
+            format!("Osc {o} coarse pitch"),
+            -24,
+            24,
+            [0, -12, -24][n],
+            Text::Semis,
+        ));
+        v.push(d(
+            format!("o{o}_fine"),
+            format!("Osc {o} fine pitch"),
+            -100,
+            100,
+            0,
+            Text::Cents,
+        ));
+        v.push(d(
+            format!("o{o}_phase"),
+            format!("Osc {o} stereo phase offset"),
+            -64,
+            64,
+            0,
+            Text::Phase,
+        ));
+        v.push(d(
+            format!("o{o}_detune"),
+            format!("Osc {o} stereo detune"),
+            -50,
+            50,
+            0,
+            Text::Cents,
+        ));
     }
-    v.push(d("rand".into(), "Stereo phase randomness".into(), 0, 64, 0, Text::Rand));
+    v.push(d(
+        "rand".into(),
+        "Stereo phase randomness".into(),
+        0,
+        64,
+        0,
+        Text::Rand,
+    ));
     // The stored field holds one byte per switch; the parameter is a 4-bit mask (bit b = byte b set), exact through
     // normalised values.
-    v.push(Def { hidden: true, ..d("flags".into(), "Oscillator switches".into(), 0, 15, 0, Text::Raw) });
+    v.push(Def {
+        hidden: true,
+        ..d(
+            "flags".into(),
+            "Oscillator switches".into(),
+            0,
+            15,
+            0,
+            Text::Raw,
+        )
+    });
     v.push(d("hq".into(), "High quality".into(), 0, 1, 0, Text::OnOff));
     for (t, (target, tid)) in TARGETS.iter().zip(TARGET_IDS).enumerate() {
         let env = |s: &str| format!("{target} envelope - {s}");
         let lfo = |s: &str| format!("{target} LFO - {s}");
         let r = RECORD_DEFAULT;
-        let amt = if t == T_PITCH { (-2400, 2400, Text::PitchCents) } else { (-128, 128, Text::Amount) };
+        let amt = if t == T_PITCH {
+            (-2400, 2400, Text::PitchCents)
+        } else {
+            (-128, 128, Text::Amount)
+        };
         v.push(Def {
             hidden: true,
             ..d(
@@ -184,21 +265,126 @@ pub fn defs() -> Vec<Def> {
                 Text::Raw,
             )
         });
-        v.push(d(format!("{tid}_env"), env("Use envelope"), 0, 1, 0, Text::OnOff));
-        v.push(d(format!("{tid}_delay"), env("Predelay time"), 0, 65536, r[R_DELAY], Text::Time));
-        v.push(d(format!("{tid}_att"), env("Attack time"), 0, 65536, r[R_ATT], Text::Time));
-        v.push(d(format!("{tid}_hold"), env("Hold time"), 0, 65536, r[R_HOLD], Text::Time));
-        v.push(d(format!("{tid}_dec"), env("Decay time"), 0, 65536, r[R_DEC], Text::Time));
-        v.push(d(format!("{tid}_sus"), env("Sustain level"), 0, 128, r[R_SUS], Text::Sustain));
-        v.push(d(format!("{tid}_rel"), env("Release time"), 0, 65536, r[R_REL], Text::Time));
-        v.push(d(format!("{tid}_amt"), env("Modulation amount"), amt.0, amt.1, 0, amt.2));
-        v.push(d(format!("{tid}_lfo_delay"), lfo("Predelay time"), 0, 65536, r[R_LFO_DELAY], Text::Time));
-        v.push(d(format!("{tid}_lfo_att"), lfo("Attack time"), 0, 65536, r[R_LFO_ATT], Text::Time));
-        v.push(d(format!("{tid}_lfo_amt"), lfo("Amount"), amt.0, amt.1, 0, amt.2));
-        v.push(d(format!("{tid}_lfo_speed"), lfo("Speed"), 0, 65536, r[R_LFO_SPEED], Text::Time));
-        v.push(d(format!("{tid}_lfo_shape"), lfo("Shape"), 0, 2, 0, Text::LfoShape));
-        v.push(d(format!("{tid}_att_t"), env("Attack tension"), -128, 128, 0, Text::Amount));
-        v.push(d(format!("{tid}_dec_t"), env("Decay tension"), -128, 128, 0, Text::Amount));
+        v.push(d(
+            format!("{tid}_env"),
+            env("Use envelope"),
+            0,
+            1,
+            0,
+            Text::OnOff,
+        ));
+        v.push(d(
+            format!("{tid}_delay"),
+            env("Predelay time"),
+            0,
+            65536,
+            r[R_DELAY],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_att"),
+            env("Attack time"),
+            0,
+            65536,
+            r[R_ATT],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_hold"),
+            env("Hold time"),
+            0,
+            65536,
+            r[R_HOLD],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_dec"),
+            env("Decay time"),
+            0,
+            65536,
+            r[R_DEC],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_sus"),
+            env("Sustain level"),
+            0,
+            128,
+            r[R_SUS],
+            Text::Sustain,
+        ));
+        v.push(d(
+            format!("{tid}_rel"),
+            env("Release time"),
+            0,
+            65536,
+            r[R_REL],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_amt"),
+            env("Modulation amount"),
+            amt.0,
+            amt.1,
+            0,
+            amt.2,
+        ));
+        v.push(d(
+            format!("{tid}_lfo_delay"),
+            lfo("Predelay time"),
+            0,
+            65536,
+            r[R_LFO_DELAY],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_lfo_att"),
+            lfo("Attack time"),
+            0,
+            65536,
+            r[R_LFO_ATT],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_lfo_amt"),
+            lfo("Amount"),
+            amt.0,
+            amt.1,
+            0,
+            amt.2,
+        ));
+        v.push(d(
+            format!("{tid}_lfo_speed"),
+            lfo("Speed"),
+            0,
+            65536,
+            r[R_LFO_SPEED],
+            Text::Time,
+        ));
+        v.push(d(
+            format!("{tid}_lfo_shape"),
+            lfo("Shape"),
+            0,
+            2,
+            0,
+            Text::LfoShape,
+        ));
+        v.push(d(
+            format!("{tid}_att_t"),
+            env("Attack tension"),
+            -128,
+            128,
+            0,
+            Text::Amount,
+        ));
+        v.push(d(
+            format!("{tid}_dec_t"),
+            env("Decay tension"),
+            -128,
+            128,
+            0,
+            Text::Amount,
+        ));
         v.push(d(
             format!("{tid}_rel_t"),
             env("Release tension"),
@@ -208,12 +394,42 @@ pub fn defs() -> Vec<Def> {
             Text::Amount,
         ));
     }
-    v.push(Def { hidden: true, ..d("x108".into(), "Spare 1".into(), 0, 65536, 0, Text::Raw) });
-    v.push(Def { hidden: true, ..d("x109".into(), "Spare 2".into(), 0, 65536, 0, Text::Raw) });
-    v.push(d("cutoff".into(), "Filter frequency (modulation X)".into(), 0, 256, 256, Text::Quarter));
-    v.push(d("resonance".into(), "Filter bandwidth (modulation Y)".into(), 0, 256, 0, Text::Quarter));
-    v.push(Def { hidden: true, ..d("x112".into(), "Spare 3".into(), 0, 65536, 0, Text::Raw) });
-    v.push(d("filter".into(), "Filter type".into(), 0, 7, 0, Text::Filter));
+    v.push(Def {
+        hidden: true,
+        ..d("x108".into(), "Spare 1".into(), 0, 65536, 0, Text::Raw)
+    });
+    v.push(Def {
+        hidden: true,
+        ..d("x109".into(), "Spare 2".into(), 0, 65536, 0, Text::Raw)
+    });
+    v.push(d(
+        "cutoff".into(),
+        "Filter frequency (modulation X)".into(),
+        0,
+        256,
+        256,
+        Text::Quarter,
+    ));
+    v.push(d(
+        "resonance".into(),
+        "Filter bandwidth (modulation Y)".into(),
+        0,
+        256,
+        0,
+        Text::Quarter,
+    ));
+    v.push(Def {
+        hidden: true,
+        ..d("x112".into(), "Spare 3".into(), 0, 65536, 0, Text::Raw)
+    });
+    v.push(d(
+        "filter".into(),
+        "Filter type".into(),
+        0,
+        7,
+        0,
+        Text::Filter,
+    ));
     debug_assert_eq!(v.len(), COUNT);
     v
 }
@@ -232,7 +448,11 @@ pub fn value_text(t: Text, v: i32) -> String {
             v if v < 0 => format!("{:.0}% left", f64::from(-v) / 64.0 * 100.0),
             v => format!("{:.0}% right", f64::from(v) / 64.0 * 100.0),
         },
-        Text::Shape => SHAPES.get(v.clamp(0, 6) as usize).copied().unwrap_or("").into(),
+        Text::Shape => SHAPES
+            .get(v.clamp(0, 6) as usize)
+            .copied()
+            .unwrap_or("")
+            .into(),
         Text::Semis => plural(v, "semitone", "semitones"),
         Text::Cents | Text::PitchCents => plural(v, "cent", "cents"),
         Text::Phase => pct(f64::from(v) / 64.0),
@@ -243,8 +463,16 @@ pub fn value_text(t: Text, v: i32) -> String {
         Text::Time => pct(f64::from(v) / 65536.0),
         Text::Sustain => pct(f64::from(v) / 128.0),
         Text::Amount => pct(f64::from(v) / 128.0),
-        Text::LfoShape => LFO_SHAPES.get(v.clamp(0, 2) as usize).copied().unwrap_or("").into(),
-        Text::Filter => FILTERS.get(v.clamp(0, 7) as usize).copied().unwrap_or("").into(),
+        Text::LfoShape => LFO_SHAPES
+            .get(v.clamp(0, 2) as usize)
+            .copied()
+            .unwrap_or("")
+            .into(),
+        Text::Filter => FILTERS
+            .get(v.clamp(0, 7) as usize)
+            .copied()
+            .unwrap_or("")
+            .into(),
         Text::Quarter => pct(f64::from(v) / 256.0),
     }
 }
@@ -252,7 +480,11 @@ pub fn value_text(t: Text, v: i32) -> String {
 /// A typed value in a parameter's units: a number (percent texts take the percentage), or a list entry's name.
 pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
     let s = s.trim();
-    let named = |list: &[&str]| list.iter().position(|n| n.eq_ignore_ascii_case(s)).map(|i| i as i32);
+    let named = |list: &[&str]| {
+        list.iter()
+            .position(|n| n.eq_ignore_ascii_case(s))
+            .map(|i| i as i32)
+    };
     match t {
         Text::Shape => return named(&SHAPES),
         Text::LfoShape => return named(&LFO_SHAPES),
@@ -267,7 +499,10 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
         Text::Pan if s.eq_ignore_ascii_case("centered") => return Some(0),
         _ => {}
     }
-    let num: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let num: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     let mut x: f64 = num.parse().ok()?;
     let lower = s.to_ascii_lowercase();
     if t == Text::Pan && lower.contains("left") {
@@ -304,9 +539,16 @@ impl Default for Osc3Params {
             .iter()
             .map(|d| {
                 let (text, min, max) = (d.text, d.min, d.max);
-                let mut ip = IntParam::new(d.name.clone(), d.default, IntRange::Linear { min: d.min, max: d.max })
-                    .with_value_to_string(Arc::new(move |v| value_text(text, v)))
-                    .with_string_to_value(Arc::new(move |s| parse_text(text, s, min, max)));
+                let mut ip = IntParam::new(
+                    d.name.clone(),
+                    d.default,
+                    IntRange::Linear {
+                        min: d.min,
+                        max: d.max,
+                    },
+                )
+                .with_value_to_string(Arc::new(move |v| value_text(text, v)))
+                .with_string_to_value(Arc::new(move |s| parse_text(text, s, min, max)));
                 if d.hidden {
                     ip = ip.hide().non_automatable();
                 }
@@ -337,22 +579,42 @@ pub const SAMPLE_FIELD: &str = "sample-path";
 
 unsafe impl Params for Osc3Params {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.p.iter().zip(&self.defs).map(|(p, d)| (d.id.clone(), p.as_ptr(), String::new())).collect()
+        self.p
+            .iter()
+            .zip(&self.defs)
+            .map(|(p, d)| (d.id.clone(), p.as_ptr(), String::new()))
+            .collect()
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
-        let hex: String = self.raw.read().map(|b| b.iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_default();
-        let path = self.sample_path.read().map(|p| serde_json::to_string(&*p).unwrap_or_default()).unwrap_or_default();
-        BTreeMap::from([(STATE_FIELD.to_string(), format!("\"{hex}\"")), (SAMPLE_FIELD.to_string(), path)])
+        let hex: String = self
+            .raw
+            .read()
+            .map(|b| b.iter().map(|x| format!("{x:02x}")).collect())
+            .unwrap_or_default();
+        let path = self
+            .sample_path
+            .read()
+            .map(|p| serde_json::to_string(&*p).unwrap_or_default())
+            .unwrap_or_default();
+        BTreeMap::from([
+            (STATE_FIELD.to_string(), format!("\"{hex}\"")),
+            (SAMPLE_FIELD.to_string(), path),
+        ])
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(normalized(bytes));
         }
         // A state without the field (a channel's 3x Osc state) keeps the sample.
         if let (Some(p), Ok(mut sp)) = (
-            serialized.get(SAMPLE_FIELD).and_then(|s| serde_json::from_str::<String>(s).ok()),
+            serialized
+                .get(SAMPLE_FIELD)
+                .and_then(|s| serde_json::from_str::<String>(s).ok()),
             self.sample_path.write(),
         ) {
             *sp = p;
@@ -375,7 +637,11 @@ impl Osc3Params {
 
     /// The original's saved state of the current settings.
     pub fn fl_state(&self) -> Vec<u8> {
-        let raw = self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state());
+        let raw = self
+            .raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state());
         let vals: Vec<i32> = self.p.iter().map(|p| p.value()).collect();
         to_fl(&vals, &raw)
     }
@@ -388,7 +654,10 @@ impl Osc3Params {
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -411,7 +680,11 @@ fn normalized(mut b: Vec<u8>) -> Vec<u8> {
 /// channel's five event 218 records in record order (`T_*`), 17 fields each as stored (`None` keeps the default
 /// record), `filter` its event 219 cutoff, resonance and type. The state's own fields are kept; a current state is
 /// returned as it is.
-pub fn with_channel_voicing(fl: &[u8], records: &[Option<[i32; 17]>; 5], filter: [i32; 3]) -> Vec<u8> {
+pub fn with_channel_voicing(
+    fl: &[u8],
+    records: &[Option<[i32; 17]>; 5],
+    filter: [i32; 3],
+) -> Vec<u8> {
     if fl.len() >= STATE_LEN {
         return fl.to_vec();
     }
@@ -434,7 +707,8 @@ pub fn with_channel_voicing(fl: &[u8], records: &[Option<[i32; 17]>; 5], filter:
 
 /// Little-endian int32 field `k`.
 pub fn field(b: &[u8], k: usize) -> i32 {
-    b.get(4 * k..4 * k + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(4 * k..4 * k + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 pub fn set_field(b: &mut [u8], k: usize, v: i32) {
@@ -454,7 +728,10 @@ pub fn decode(defs: &[Def], k: usize, s: i32) -> i32 {
         return i32::from(s != 0);
     }
     if k == FLAGS {
-        return (0..4).filter(|b| (s >> (8 * b)) & 0xff != 0).map(|b| 1 << b).sum();
+        return (0..4)
+            .filter(|b| (s >> (8 * b)) & 0xff != 0)
+            .map(|b| 1 << b)
+            .sum();
     }
     s.clamp(defs[k].min, defs[k].max)
 }
@@ -465,7 +742,10 @@ pub fn encode(k: usize, v: i32) -> i32 {
         return if v != 0 { -1 } else { 0 };
     }
     if k == FLAGS {
-        return (0..4).filter(|b| v & (1 << b) != 0).map(|b| 1 << (8 * b)).sum();
+        return (0..4)
+            .filter(|b| v & (1 << b) != 0)
+            .map(|b| 1 << (8 * b))
+            .sum();
     }
     v
 }
@@ -500,7 +780,9 @@ pub fn to_fl(vals: &[i32], raw: &[u8]) -> Vec<u8> {
 /// Parameter values of a saved state.
 pub fn values_of(fl: &[u8]) -> Vec<i32> {
     let defs = defs();
-    (0..COUNT).map(|k| decode(&defs, k, field(fl, k + 1))).collect()
+    (0..COUNT)
+        .map(|k| decode(&defs, k, field(fl, k + 1)))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -511,8 +793,11 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
     let defs = defs();
-    let params: Vec<String> =
-        values_of(&b).iter().zip(&defs).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> = values_of(&b)
+        .iter()
+        .zip(&defs)
+        .map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id))
+        .collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -528,12 +813,21 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
+    let raw = normalized(from_hex(
+        v.get("fields")?
+            .get(STATE_FIELD)?
+            .as_str()?
+            .trim_matches('"'),
+    )?);
     let params = v.get("params")?;
     let defs = defs();
     let mut vals = values_of(&raw);
     for (k, d) in defs.iter().enumerate() {
-        if let Some(x) = params.get(&d.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
+        if let Some(x) = params
+            .get(&d.id)
+            .and_then(|p| p.get("i32"))
+            .and_then(|x| x.as_i64())
+        {
             vals[k] = x as i32;
         }
     }
@@ -549,15 +843,29 @@ mod tests {
         let b = default_state();
         assert_eq!(b.len(), STATE_LEN);
         let f: Vec<i32> = (0..24).map(|k| field(&b, k)).collect();
-        assert_eq!(f, vec![14, 0, 0, 0, 0, 0, 0, 64, 0, 0, -12, 0, 0, 0, 32, 0, 0, -24, 0, 0, 0, 0, 0, 0]);
-        let rec_fields = |t: usize| (0..17).map(|i| field(&b, rec(t) + i + 1)).collect::<Vec<_>>();
+        assert_eq!(
+            f,
+            vec![
+                14, 0, 0, 0, 0, 0, 0, 64, 0, 0, -12, 0, 0, 0, 32, 0, 0, -24, 0, 0, 0, 0, 0, 0
+            ]
+        );
+        let rec_fields = |t: usize| {
+            (0..17)
+                .map(|i| field(&b, rec(t) + i + 1))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(
             rec_fields(T_PAN),
-            vec![0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0]
+            vec![
+                0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0
+            ]
         );
         let vol = rec_fields(T_VOL);
         assert_eq!((vol[0], vol[16]), (4, -101));
-        assert_eq!((109..115).map(|k| field(&b, k)).collect::<Vec<_>>(), vec![0, 0, 256, 0, 0, 0]);
+        assert_eq!(
+            (109..115).map(|k| field(&b, k)).collect::<Vec<_>>(),
+            vec![0, 0, 256, 0, 0, 0]
+        );
     }
 
     /// An older version's state takes the channel's records and filter for the fields it does not have; its own
@@ -573,12 +881,23 @@ mod tests {
         let b = with_channel_voicing(&old, &[None, None, None, None, Some(pitch)], [64, 32, 3]);
         assert_eq!((b.len(), field(&b, 0)), (STATE_LEN, STATE_VERSION));
         assert_eq!(b[4..92], old[4..]);
-        assert_eq!((0..17).map(|i| field(&b, rec(T_PITCH) + i + 1)).collect::<Vec<_>>(), pitch.to_vec());
+        assert_eq!(
+            (0..17)
+                .map(|i| field(&b, rec(T_PITCH) + i + 1))
+                .collect::<Vec<_>>(),
+            pitch.to_vec()
+        );
         let others = 4 * (rec(0) + 1)..4 * (rec(T_PITCH) + 1);
         assert_eq!(b[others.clone()], default_state()[others]);
-        assert_eq!([CUTOFF, RESONANCE, FILTER].map(|k| field(&b, k + 1)), [64, 32, 3]);
+        assert_eq!(
+            [CUTOFF, RESONANCE, FILTER].map(|k| field(&b, k + 1)),
+            [64, 32, 3]
+        );
         let full = default_state();
-        assert_eq!(with_channel_voicing(&full, &[Some(pitch); 5], [64, 32, 3]), full);
+        assert_eq!(
+            with_channel_voicing(&full, &[Some(pitch); 5], [64, 32, 3]),
+            full
+        );
     }
 
     #[test]
@@ -663,11 +982,23 @@ mod tests {
         let fields = p.serialize_fields();
         let q = Osc3Params::default();
         q.deserialize_fields(&fields);
-        assert_eq!(*q.sample_path.read().unwrap(), "C:\\samples\\Cycle \"A\".wav");
-        q.deserialize_fields(&BTreeMap::from([(STATE_FIELD.to_string(), format!("\"{}\"", hex(&default_state())))]));
-        assert_eq!(*q.sample_path.read().unwrap(), "C:\\samples\\Cycle \"A\".wav");
+        assert_eq!(
+            *q.sample_path.read().unwrap(),
+            "C:\\samples\\Cycle \"A\".wav"
+        );
+        q.deserialize_fields(&BTreeMap::from([(
+            STATE_FIELD.to_string(),
+            format!("\"{}\"", hex(&default_state())),
+        )]));
+        assert_eq!(
+            *q.sample_path.read().unwrap(),
+            "C:\\samples\\Cycle \"A\".wav"
+        );
         // The original's state does not hold it.
-        assert_eq!(fl_from_plugin_state(&plugin_state_from_fl(&default_state())), Some(default_state()));
+        assert_eq!(
+            fl_from_plugin_state(&plugin_state_from_fl(&default_state())),
+            Some(default_state())
+        );
     }
 
     #[test]

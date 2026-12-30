@@ -11,7 +11,10 @@ use crate::app::*;
 pub(in crate::app) fn bar_text(p: &Project) -> String {
     let (beats, steps) = p.bar();
     if p.bar_is_signature() {
-        format!("Time signature: {beats}/{}", crate::settings_window::denominator_text(steps))
+        format!(
+            "Time signature: {beats}/{}",
+            crate::settings_window::denominator_text(steps)
+        )
     } else {
         format!("Time division: {beats} beats of {steps} steps")
     }
@@ -66,8 +69,14 @@ pub(in crate::app) fn save_monitor_cfg(cfg: &crate::monitor::Settings) -> Result
 pub fn theme_from_file(path: &std::path::Path) -> Result<Theme, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&bytes);
-    let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme")) {
+    let name = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("flstheme"))
+    {
         Ok(citrus_theme(&name, Some(&text)))
     } else {
         Theme::parse(&name, &text)
@@ -88,7 +97,9 @@ pub fn move_old_settings() {
     if cfg!(test) {
         return;
     }
-    let (Some(old), Some(new)) = (paths::legacy_dir(), paths::user_dir()) else { return };
+    let (Some(old), Some(new)) = (paths::legacy_dir(), paths::user_dir()) else {
+        return;
+    };
     if old.is_dir() && !new.exists() {
         let _ = std::fs::rename(&old, &new);
     }
@@ -97,7 +108,11 @@ pub fn move_old_settings() {
 /// Citrus coloured by the `.flstheme` text `fl` (`None`: Citrus's own default colours).
 pub fn citrus_theme(name: &str, fl: Option<&str>) -> Theme {
     let th = fl.map(theme::FlTheme::parse);
-    Theme::new(name, theme::design::palette(th.as_ref()), theme::Adjust::default())
+    Theme::new(
+        name,
+        theme::design::palette(th.as_ref()),
+        theme::Adjust::default(),
+    )
 }
 
 /// The text of the `current.flstheme` loaded at start (`load_theme_inner`; `None` when `theme.txt` comes first, or
@@ -117,7 +132,9 @@ pub(in crate::app) fn load_theme_inner() -> Theme {
     if cfg!(test) {
         return Theme::default();
     }
-    let Some(dir) = paths::user_dir() else { return Theme::default() };
+    let Some(dir) = paths::user_dir() else {
+        return Theme::default();
+    };
     for f in ["theme.txt", "current.flstheme"] {
         let p = dir.join(f);
         if p.exists() {

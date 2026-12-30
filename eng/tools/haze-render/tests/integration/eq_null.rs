@@ -32,9 +32,18 @@ fn find_sample(named: &str, dir: &Path) -> Option<PathBuf> {
     let mut dirs = vec![dir.to_path_buf()];
     dirs.extend(dir.parent().map(Path::to_path_buf));
     for d in dirs.clone() {
-        dirs.extend(std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        dirs.extend(
+            std::fs::read_dir(d)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir()),
+        );
     }
-    dirs.into_iter().map(|d| d.join(&file)).find(|p| p.is_file())
+    dirs.into_iter()
+        .map(|d| d.join(&file))
+        .find(|p| p.is_file())
 }
 
 #[test]
@@ -46,7 +55,10 @@ fn parametric_eq_matches_fl_exports() {
     let mut projects: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", Path::new(&dir).display()))
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flp")) && p.with_extension("wav").is_file())
+        .filter(|p| {
+            p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flp"))
+                && p.with_extension("wav").is_file()
+        })
         .collect();
     projects.sort();
 
@@ -55,7 +67,10 @@ fn parametric_eq_matches_fl_exports() {
     for path in &projects {
         let name = path.file_stem().unwrap().to_string_lossy();
         let bytes = std::fs::read(path).unwrap();
-        let Some(mut project) = flp::FlpFile::parse(&bytes).ok().and_then(|f| flp::project::load(&f).ok()) else {
+        let Some(mut project) = flp::FlpFile::parse(&bytes)
+            .ok()
+            .and_then(|f| flp::project::load(&f).ok())
+        else {
             eprintln!("{name}: not read");
             continue;
         };
@@ -70,13 +85,25 @@ fn parametric_eq_matches_fl_exports() {
             continue;
         }
         for ch in &mut project.channels {
-            if let Some(found) = ch.sample_path.as_deref().and_then(|p| find_sample(p, Path::new(&dir))) {
+            if let Some(found) = ch
+                .sample_path
+                .as_deref()
+                .and_then(|p| find_sample(p, Path::new(&dir)))
+            {
                 ch.sample_path = Some(found.to_string_lossy().into_owned());
             }
         }
         let fl = engine::sample::load(&path.with_extension("wav")).unwrap();
-        let in_16_bit = fl.left.iter().chain(&fl.right).all(|&v| (f64::from(v) / STEP_16).fract() == 0.0);
-        let limit = if in_16_bit { 20.0 * STEP_16.log10() + 1e-9 } else { LIMIT_DB };
+        let in_16_bit = fl
+            .left
+            .iter()
+            .chain(&fl.right)
+            .all(|&v| (f64::from(v) / STEP_16).fract() == 0.0);
+        let limit = if in_16_bit {
+            20.0 * STEP_16.log10() + 1e-9
+        } else {
+            LIMIT_DB
+        };
         let mut library = SampleLibrary::new(SampleLibrary::default_factory_dir());
         let ours = Engine::new(&project, &mut library, fl.rate, PlayMode::Song).render_all(512);
         // The render skips the slots' delay as FL's export does (spec: audio/delay-compensation.md).
@@ -88,7 +115,13 @@ fn parametric_eq_matches_fl_exports() {
                 worst[c] = worst[c].max(d);
             }
         }
-        let db = worst.map(|d| if d > 0.0 { 20.0 * d.log10() } else { f64::NEG_INFINITY });
+        let db = worst.map(|d| {
+            if d > 0.0 {
+                20.0 * d.log10()
+            } else {
+                f64::NEG_INFINITY
+            }
+        });
         let modes: Vec<Mode> = eqs.iter().map(|o| o.mode()).collect();
         eprintln!(
             "{name}: {modes:?}, {} Hz{}, {frames} frames (FL {}, ours {}): {:.1} / {:.1} dB",
@@ -105,5 +138,9 @@ fn parametric_eq_matches_fl_exports() {
         }
     }
     eprintln!("{compared} exports compared");
-    assert!(failures.is_empty(), "differ from FL's exports:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "differ from FL's exports:\n{}",
+        failures.join("\n")
+    );
 }

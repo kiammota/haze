@@ -15,13 +15,23 @@ fn factory_presets() {
     println!("cargo:rerun-if-changed={}", root.display());
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let files = |dir: &std::path::Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> =
-            std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
         v.sort();
         v
     };
-    let name = |p: &std::path::Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let preset = |p: &std::path::Path| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ospreset"));
+    let name = |p: &std::path::Path| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let preset = |p: &std::path::Path| {
+        p.is_file()
+            && p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("ospreset"))
+    };
     for plugin in files(&root).into_iter().filter(|p| p.is_dir()) {
         for p in files(&plugin) {
             if preset(&p) {
@@ -35,10 +45,17 @@ fn factory_presets() {
     }
     let mut out = String::from("&[\n");
     for (rel, path) in found {
-        out.push_str(&format!("    ({rel:?}, include_bytes!({:?}) as &[u8]),\n", path.display().to_string()));
+        out.push_str(&format!(
+            "    ({rel:?}, include_bytes!({:?}) as &[u8]),\n",
+            path.display().to_string()
+        ));
     }
     out.push(']');
-    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("factory_presets.rs"), out).unwrap();
+    std::fs::write(
+        PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("factory_presets.rs"),
+        out,
+    )
+    .unwrap();
 }
 
 fn main() {

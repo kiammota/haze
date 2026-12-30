@@ -58,8 +58,8 @@ pub const SW_TAKE_TURNS: i32 = 8;
 pub const PADS: usize = 32;
 /// The keys a new instance's pads play, bank A from the bottom left (pad 1) to the top right, then bank B.
 pub const NEW_KEYS: [i32; PADS] = [
-    37, 36, 42, 54, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
-    73, 74, 75,
+    37, 36, 42, 54, 40, 38, 46, 44, 48, 47, 45, 43, 49, 55, 51, 53, 60, 61, 62, 63, 64, 65, 66, 67,
+    68, 69, 70, 71, 72, 73, 74, 75,
 ];
 /// A new pad's volume and its layer's.
 pub const NEW_PAD_VOLUME: i32 = 99;
@@ -108,17 +108,23 @@ fn split(b: &[u8], tree: &dyn Fn(u32) -> bool) -> Option<Vec<Node>> {
         let id = u32::from_le_bytes(b.get(p..p + 4)?.try_into().ok()?);
         let n = usize::try_from(u64::from_le_bytes(b.get(p + 4..p + 12)?.try_into().ok()?)).ok()?;
         let body = b.get(p + 12..(p + 12).checked_add(n)?)?;
-        out.push(match tree(id).then(|| split(body, &|i| i == P_LAYER && id == PAD)).flatten() {
-            Some(kids) => Node::Tree(id, kids),
-            None => Node::Leaf(id, body.to_vec()),
-        });
+        out.push(
+            match tree(id)
+                .then(|| split(body, &|i| i == P_LAYER && id == PAD))
+                .flatten()
+            {
+                Some(kids) => Node::Tree(id, kids),
+                None => Node::Leaf(id, body.to_vec()),
+            },
+        );
         p += 12 + n;
     }
     Some(out)
 }
 
 fn i32_at(b: &[u8], at: usize) -> i32 {
-    b.get(at..at + 4).map_or(0, |x| i32::from_le_bytes(x.try_into().unwrap()))
+    b.get(at..at + 4)
+        .map_or(0, |x| i32::from_le_bytes(x.try_into().unwrap()))
 }
 
 fn set_i32_at(b: &mut Vec<u8>, at: usize, v: i32) {
@@ -130,8 +136,15 @@ fn set_i32_at(b: &mut Vec<u8>, at: usize, v: i32) {
 
 /// UTF-16 text of a chunk.
 pub fn text(b: &[u8]) -> String {
-    let w: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
-    String::from_utf16_lossy(&w).trim_end_matches('\0').to_string()
+    let w: Vec<u16> = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    String::from_utf16_lossy(&w)
+        .trim_end_matches('\0')
+        .to_string()
 }
 
 fn utf16(s: &str) -> Vec<u8> {
@@ -172,7 +185,10 @@ pub struct Pad {
 impl Pad {
     /// The layers that hold a sample.
     pub fn sounding(&self) -> impl Iterator<Item = (usize, &Layer)> {
-        self.layers.iter().enumerate().filter(|(_, l)| !l.path.is_empty())
+        self.layers
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| !l.path.is_empty())
     }
 }
 
@@ -199,7 +215,12 @@ impl Default for State {
 /// A new pad's chunks on key `key`.
 pub fn new_pad(key: i32) -> Node {
     let mut s = vec![0u8; 64];
-    for (at, v) in [(PAD_VOLUME, NEW_PAD_VOLUME), (PAD_KEY, key), (PAD_CUT, -1), (PAD_CUT_BY, -1)] {
+    for (at, v) in [
+        (PAD_VOLUME, NEW_PAD_VOLUME),
+        (PAD_KEY, key),
+        (PAD_CUT, -1),
+        (PAD_CUT_BY, -1),
+    ] {
         set_i32_at(&mut s, at, v);
     }
     let mut flags = vec![0u8; 32];
@@ -211,9 +232,15 @@ pub fn new_pad(key: i32) -> Node {
             Node::Leaf(P_NAME, Vec::new()),
             Node::Leaf(P_FLAGS, flags),
             new_layer(""),
-            Node::Leaf(P_ENV_NO, [0u32, 0].iter().flat_map(|v| v.to_le_bytes()).collect()),
+            Node::Leaf(
+                P_ENV_NO,
+                [0u32, 0].iter().flat_map(|v| v.to_le_bytes()).collect(),
+            ),
             Node::Leaf(P_ENV, env_bytes(&VOLUME_ENV)),
-            Node::Leaf(P_ENV_NO, [1u32, 0].iter().flat_map(|v| v.to_le_bytes()).collect()),
+            Node::Leaf(
+                P_ENV_NO,
+                [1u32, 0].iter().flat_map(|v| v.to_le_bytes()).collect(),
+            ),
             Node::Leaf(P_ENV, env_bytes(&PAN_ENV)),
             Node::Leaf(P_END, Vec::new()),
         ],
@@ -223,10 +250,22 @@ pub fn new_pad(key: i32) -> Node {
 /// A layer playing `path` over all velocities at full volume.
 pub fn new_layer(path: &str) -> Node {
     let mut s = vec![0u8; 28];
-    for (at, v) in [(L_VOLUME, NEW_LAYER_VOLUME), (L_VEL_HI, 127), (16, 1), (24, -1)] {
+    for (at, v) in [
+        (L_VOLUME, NEW_LAYER_VOLUME),
+        (L_VEL_HI, 127),
+        (16, 1),
+        (24, -1),
+    ] {
         set_i32_at(&mut s, at, v);
     }
-    Node::Tree(P_LAYER, vec![Node::Leaf(L_PATH, utf16(path)), Node::Leaf(L_SETTINGS, s), Node::Leaf(L_END, Vec::new())])
+    Node::Tree(
+        P_LAYER,
+        vec![
+            Node::Leaf(L_PATH, utf16(path)),
+            Node::Leaf(L_SETTINGS, s),
+            Node::Leaf(L_END, Vec::new()),
+        ],
+    )
 }
 
 /// An envelope record as a new pad stores it (spec: plugins/fpc.md §1): three head ints (the last is the number of
@@ -239,10 +278,19 @@ struct Env {
 
 const VOLUME_ENV: Env = Env {
     head: [1, 3, 4],
-    points: &[(0.0, 0.0, 0.0, 0), (0.75, 1.0, 0.2, 1 << 24), (1.5, 0.5, 0.2, 1 << 24), (0.25, 0.0, 0.2, 1 << 24)],
+    points: &[
+        (0.0, 0.0, 0.0, 0),
+        (0.75, 1.0, 0.2, 1 << 24),
+        (1.5, 0.5, 0.2, 1 << 24),
+        (0.25, 0.0, 0.2, 1 << 24),
+    ],
     tail: [0, 0, 1, -1, 2, 128, 128, 0, 128],
 };
-const PAN_ENV: Env = Env { head: [1, 3, 1], points: &[(0.0, 0.5, 0.2, 0)], tail: [0, 0, -1, -1, -1, 128, 128, 0, 128] };
+const PAN_ENV: Env = Env {
+    head: [1, 3, 1],
+    points: &[(0.0, 0.5, 0.2, 0)],
+    tail: [0, 0, -1, -1, -1, 128, 128, 0, 128],
+};
 
 fn env_bytes(e: &Env) -> Vec<u8> {
     let mut b = Vec::new();
@@ -320,27 +368,43 @@ impl State {
 
     /// Sets field `at` of pad `i`'s settings.
     pub fn set_pad(&mut self, i: usize, at: usize, v: i32) {
-        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| leaf_mut(k, P_SETTINGS)) {
+        if let Some(b) = self
+            .pad_nodes_mut()
+            .nth(i)
+            .and_then(|k| leaf_mut(k, P_SETTINGS))
+        {
             set_i32_at(b, at, v);
         }
     }
 
     /// Sets pad `i`'s flags.
     pub fn set_flags(&mut self, i: usize, v: i32) {
-        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| leaf_mut(k, P_FLAGS)) {
+        if let Some(b) = self
+            .pad_nodes_mut()
+            .nth(i)
+            .and_then(|k| leaf_mut(k, P_FLAGS))
+        {
             set_i32_at(b, 0, v);
         }
     }
 
     pub fn set_name(&mut self, i: usize, name: &str) {
-        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| leaf_mut(k, P_NAME)) {
+        if let Some(b) = self
+            .pad_nodes_mut()
+            .nth(i)
+            .and_then(|k| leaf_mut(k, P_NAME))
+        {
             *b = utf16(name);
         }
     }
 
     /// Sets field `at` of layer `l` of pad `i`.
     pub fn set_layer(&mut self, i: usize, l: usize, at: usize, v: i32) {
-        if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| layer_mut(k, l)).and_then(|k| leaf_mut(k, L_SETTINGS))
+        if let Some(b) = self
+            .pad_nodes_mut()
+            .nth(i)
+            .and_then(|k| layer_mut(k, l))
+            .and_then(|k| leaf_mut(k, L_SETTINGS))
         {
             set_i32_at(b, at, v);
         }
@@ -349,14 +413,22 @@ impl State {
     /// Puts sample `path` on pad `i`: into its first layer, which then plays every velocity; the other layers go. A
     /// pad named after nothing takes the file's name.
     pub fn set_sample(&mut self, i: usize, path: &str) {
-        let Some(kids) = self.pad_nodes_mut().nth(i) else { return };
+        let Some(kids) = self.pad_nodes_mut().nth(i) else {
+            return;
+        };
         let first = kids
             .iter()
             .position(|n| n.id() == P_LAYER)
-            .unwrap_or_else(|| kids.iter().position(|n| n.id() == P_ENV_NO).unwrap_or(kids.len()));
+            .unwrap_or_else(|| {
+                kids.iter()
+                    .position(|n| n.id() == P_ENV_NO)
+                    .unwrap_or(kids.len())
+            });
         kids.retain(|n| n.id() != P_LAYER);
         kids.insert(first.min(kids.len()), new_layer(path));
-        let named = kids.iter().any(|n| matches!(n, Node::Leaf(P_NAME, b) if !b.is_empty()));
+        let named = kids
+            .iter()
+            .any(|n| matches!(n, Node::Leaf(P_NAME, b) if !b.is_empty()));
         if !named {
             let stem = path.rsplit(['\\', '/']).next().unwrap_or("");
             let stem = stem.rsplit_once('.').map_or(stem, |(a, _)| a);
@@ -454,8 +526,14 @@ pub(crate) mod tests {
         assert_eq!(back, st);
         let pads = back.pads();
         assert_eq!(pads.len(), PADS);
-        assert_eq!((pads[0].key, pads[1].key, pads[2].key, pads[16].key), (37, 36, 42, 60));
-        assert_eq!((pads[0].volume, pads[0].cut, pads[0].cut_by, pads[0].flags), (99, -1, -1, NEW_FLAGS));
+        assert_eq!(
+            (pads[0].key, pads[1].key, pads[2].key, pads[16].key),
+            (37, 36, 42, 60)
+        );
+        assert_eq!(
+            (pads[0].volume, pads[0].cut, pads[0].cut_by, pads[0].flags),
+            (99, -1, -1, NEW_FLAGS)
+        );
         assert_eq!(pads[0].layers.len(), 1);
         assert_eq!(pads[0].sounding().count(), 0);
         assert_eq!(b.len(), 4 + 32 * 512 + 12 + 13 + 13 + 44);
@@ -468,9 +546,18 @@ pub(crate) mod tests {
         let st = State::parse(&b).unwrap();
         assert_eq!(st.to_bytes(), b);
         let kick = st.pad(1).unwrap();
-        assert_eq!((kick.name.as_str(), kick.layers[0].path.as_str()), ("kick", "C:\\Kits\\kick.wav"));
+        assert_eq!(
+            (kick.name.as_str(), kick.layers[0].path.as_str()),
+            ("kick", "C:\\Kits\\kick.wav")
+        );
         let p = st.pad(0).unwrap();
-        assert_eq!(p.layers.iter().map(|l| (l.vel_lo, l.vel_hi)).collect::<Vec<_>>(), [(0, 63), (64, 127)]);
+        assert_eq!(
+            p.layers
+                .iter()
+                .map(|l| (l.vel_lo, l.vel_hi))
+                .collect::<Vec<_>>(),
+            [(0, 63), (64, 127)]
+        );
         // A new sample replaces the pad's layers.
         let mut st2 = st.clone();
         st2.set_sample(0, "one.wav");
@@ -495,7 +582,9 @@ pub(crate) mod tests {
     /// saved from them, read locally).
     #[test]
     fn corpus_states_round_trip() {
-        let Ok(dir) = std::env::var("OS_FPC_STATES") else { return };
+        let Ok(dir) = std::env::var("OS_FPC_STATES") else {
+            return;
+        };
         let mut n = 0;
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let b = std::fs::read(e.path()).unwrap();

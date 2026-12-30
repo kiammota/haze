@@ -70,28 +70,58 @@ pub struct Font {
 impl Font {
     /// Cuprum at `size` px with natural ClearType advances.
     pub const fn new(size: u16) -> Font {
-        Font { face: Face::Ui, size, width: 0, bold: false, italic: false, natural: true }
+        Font {
+            face: Face::Ui,
+            size,
+            width: 0,
+            bold: false,
+            italic: false,
+            natural: true,
+        }
     }
     /// Horizontally condensed: `width` is the average character width in px.
     pub const fn condensed(size: u16, width: u16) -> Font {
-        Font { face: Face::Ui, size, width, bold: false, italic: false, natural: false }
+        Font {
+            face: Face::Ui,
+            size,
+            width,
+            bold: false,
+            italic: false,
+            natural: false,
+        }
     }
     /// The light display face (song position digits).
     pub const fn light(size: u16, width: u16) -> Font {
-        Font { face: Face::Light, size, width, bold: false, italic: false, natural: false }
+        Font {
+            face: Face::Light,
+            size,
+            width,
+            bold: false,
+            italic: false,
+            natural: false,
+        }
     }
     pub const fn natural(self) -> Font {
-        Font { natural: true, ..self }
+        Font {
+            natural: true,
+            ..self
+        }
     }
     pub const fn bold(self) -> Font {
         Font { bold: true, ..self }
     }
     pub const fn italic(self) -> Font {
-        Font { italic: true, ..self }
+        Font {
+            italic: true,
+            ..self
+        }
     }
     /// GDI-compatible advances.
     pub const fn compat(self) -> Font {
-        Font { natural: false, ..self }
+        Font {
+            natural: false,
+            ..self
+        }
     }
 }
 
@@ -188,8 +218,14 @@ impl TextEngine {
                 key ^= *byte as u64;
                 key = key.wrapping_mul(0x100000001b3);
             }
-            for part in [f.size as u32, f.width as u32, f.face as u32, f.bold as u32, f.italic as u32, scale.to_bits()]
-            {
+            for part in [
+                f.size as u32,
+                f.width as u32,
+                f.face as u32,
+                f.bold as u32,
+                f.italic as u32,
+                scale.to_bits(),
+            ] {
                 key ^= part as u64;
                 key = key.wrapping_mul(0x100000001b3);
             }
@@ -204,7 +240,11 @@ impl TextEngine {
             });
             advance += g.advance;
         }
-        GpuGlyphRun { glyphs, advance, ascent }
+        GpuGlyphRun {
+            glyphs,
+            advance,
+            ascent,
+        }
     }
 
     /// Draw `s` with its cell's top-left at device (x, y). `vertical` rotates it 90° counter-clockwise
@@ -233,7 +273,8 @@ impl TextEngine {
         if let Some(e) = &mut self.sw {
             return e.draw(pix, clip, f, scale, x, y, c, s, vertical);
         }
-        self.portable.draw(pix, clip, f, scale, x, y, c, s, vertical);
+        self.portable
+            .draw(pix, clip, f, scale, x, y, c, s, vertical);
     }
 
     pub(crate) fn needs_idle_trim(&self) -> bool {
@@ -422,7 +463,16 @@ mod gdi {
             };
             let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
             // SAFETY: bmi is a valid header; `bits` receives the DIB memory owned by the bitmap.
-            let dib = unsafe { CreateDIBSection(self.dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0) };
+            let dib = unsafe {
+                CreateDIBSection(
+                    self.dc,
+                    &bmi,
+                    DIB_RGB_COLORS,
+                    &mut bits,
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
             if dib.is_null() || bits.is_null() {
                 return Err("CreateDIBSection failed".into());
             }
@@ -509,14 +559,29 @@ mod gdi {
             // width, which differs from face to face.
             let width = if fb != 0 && f.width != 0 {
                 let natural = Font { width: 0, ..f };
-                let (own, theirs) = (self.avg_width(0, natural, scale), self.avg_width(fb, natural, scale));
-                if own > 0 { (px(f.width) * theirs + own / 2) / own } else { px(f.width) }
+                let (own, theirs) = (
+                    self.avg_width(0, natural, scale),
+                    self.avg_width(fb, natural, scale),
+                );
+                if own > 0 {
+                    (px(f.width) * theirs + own / 2) / own
+                } else {
+                    px(f.width)
+                }
             } else {
                 px(f.width)
             };
-            let name = if fb == 0 { f.face as usize } else { 1 + usize::from(fb) };
+            let name = if fb == 0 {
+                f.face as usize
+            } else {
+                1 + usize::from(fb)
+            };
             let esc = if vertical { 900 } else { 0 };
-            let quality = if f.natural { CLEARTYPE_NATURAL_QUALITY } else { u32::from(CLEARTYPE_QUALITY) };
+            let quality = if f.natural {
+                CLEARTYPE_NATURAL_QUALITY
+            } else {
+                u32::from(CLEARTYPE_QUALITY)
+            };
             // SAFETY: the face name is NUL-terminated UTF-16.
             let h = unsafe {
                 CreateFontW(
@@ -576,7 +641,14 @@ mod gdi {
             if let Some(fb) = self.faces.get(&(face, c)) {
                 return *fb;
             }
-            let probe = Font { face, size: 16, width: 0, bold: false, italic: false, natural: true };
+            let probe = Font {
+                face,
+                size: 16,
+                width: 0,
+                bold: false,
+                italic: false,
+                natural: true,
+            };
             let unit = [c as u16];
             let fb = (0..=FALLBACK.len() as Fb)
                 .find(|&fb| {
@@ -585,7 +657,13 @@ mod gdi {
                     // SAFETY: valid dc and font; one UTF-16 unit in, one glyph index out.
                     let n = unsafe {
                         SelectObject(self.dc, font);
-                        GetGlyphIndicesW(self.dc, unit.as_ptr(), 1, &mut glyph, GGI_MARK_NONEXISTING_GLYPHS)
+                        GetGlyphIndicesW(
+                            self.dc,
+                            unit.as_ptr(),
+                            1,
+                            &mut glyph,
+                            GGI_MARK_NONEXISTING_GLYPHS,
+                        )
                     };
                     n == 1 && glyph != 0xFFFF
                 })
@@ -656,8 +734,14 @@ mod gdi {
             }
             let sz = match self.runs(f.face, s) {
                 Some(runs) => {
-                    let cx = runs.into_iter().map(|(fb, r)| self.width_in(fb, f, scale, &s[r])).sum();
-                    SIZE { cx, cy: self.metrics(f, scale).0 }
+                    let cx = runs
+                        .into_iter()
+                        .map(|(fb, r)| self.width_in(fb, f, scale, &s[r]))
+                        .sum();
+                    SIZE {
+                        cx,
+                        cy: self.metrics(f, scale).0,
+                    }
                 }
                 None => {
                     let font = self.font(f, scale, false);
@@ -713,7 +797,9 @@ mod gdi {
             let mut bg = std::mem::take(&mut self.bg);
             bg.clear();
             for row in 0..h as usize {
-                bg.extend_from_slice(&data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes]);
+                bg.extend_from_slice(
+                    &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes],
+                );
             }
             let at = (x - x0, y - y0, w, h);
             let mut hs = Fx::default();
@@ -749,11 +835,18 @@ mod gdi {
             }
             let stride = self.cap.0 as usize * 4;
             // SAFETY: the DIB holds cap.0 × cap.1 BGRA pixels and w ≤ cap.0, h ≤ cap.1.
-            let dib = unsafe { std::slice::from_raw_parts_mut(self.bits, stride * self.cap.1 as usize) };
+            let dib =
+                unsafe { std::slice::from_raw_parts_mut(self.bits, stride * self.cap.1 as usize) };
             for row in 0..h as usize {
-                let src = &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
+                let src =
+                    &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let dst = &mut dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+                for (d, s) in dst
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(src.as_chunks::<4>().0)
+                {
                     d[0] = s[2];
                     d[1] = s[1];
                     d[2] = s[0];
@@ -761,7 +854,12 @@ mod gdi {
                 }
             }
             // SAFETY: valid dc.
-            unsafe { SetTextColor(self.dc, u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16)) };
+            unsafe {
+                SetTextColor(
+                    self.dc,
+                    u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16),
+                )
+            };
             match self.runs(f.face, s) {
                 None => {
                     let font = self.font(f, scale, vertical);
@@ -792,8 +890,11 @@ mod gdi {
                         let advance = self.width_in(fb, f, scale, run);
                         let font = self.font_in(fb, f, scale, vertical);
                         let ws: Vec<u16> = run.encode_utf16().collect();
-                        let (ox, oy) =
-                            if vertical { (x - x0 + asc, y - y0 - pen) } else { (x - x0 + pen, y - y0 + asc) };
+                        let (ox, oy) = if vertical {
+                            (x - x0 + asc, y - y0 - pen)
+                        } else {
+                            (x - x0 + pen, y - y0 + asc)
+                        };
                         // SAFETY: valid dc/font; the string buffer outlives the call.
                         unsafe {
                             SelectObject(self.dc, font);
@@ -818,15 +919,23 @@ mod gdi {
             unsafe { GdiFlush() };
             let a = u32::from(c.a);
             for row in 0..h as usize {
-                let dst = &mut data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
+                let dst =
+                    &mut data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let src = &dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+                for (d, s) in dst
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(src.as_chunks::<4>().0)
+                {
                     if a == 255 {
                         d[0] = s[2];
                         d[1] = s[1];
                         d[2] = s[0];
                     } else {
-                        let mix = |n: u8, o: u8| ((u32::from(n) * a + u32::from(o) * (255 - a)) / 255) as u8;
+                        let mix = |n: u8, o: u8| {
+                            ((u32::from(n) * a + u32::from(o) * (255 - a)) / 255) as u8
+                        };
                         d[0] = mix(s[2], d[0]);
                         d[1] = mix(s[1], d[1]);
                         d[2] = mix(s[0], d[2]);
@@ -836,10 +945,21 @@ mod gdi {
             }
             let mut out = Vec::with_capacity(bg.len());
             for row in 0..h as usize {
-                out.extend_from_slice(&data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes]);
+                out.extend_from_slice(
+                    &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes],
+                );
             }
             let bytes = bg.len() * 2 + s.len() + 96;
-            let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, c, at, bg: bg.clone(), out };
+            let d = Drawn {
+                s: s.into(),
+                f,
+                scale: scale.to_bits(),
+                vertical,
+                c,
+                at,
+                bg: bg.clone(),
+                out,
+            };
             self.drawn.insert(key, d, bytes);
             self.bg = bg;
         }
@@ -869,20 +989,42 @@ mod gdi {
         fn inked(g: &mut Gdi, f: Font, s: &str) -> usize {
             let mut pix = Pixmap::new(400, 60).unwrap();
             pix.fill(tiny_skia::Color::BLACK);
-            g.draw(&mut pix, (0, 0, 400, 60), f, 1.0, 4, 10, Color::rgb(0xffffff), s, false);
-            pix.pixels().iter().filter(|p| p.red() > 40 || p.green() > 40 || p.blue() > 40).count()
+            g.draw(
+                &mut pix,
+                (0, 0, 400, 60),
+                f,
+                1.0,
+                4,
+                10,
+                Color::rgb(0xffffff),
+                s,
+                false,
+            );
+            pix.pixels()
+                .iter()
+                .filter(|p| p.red() > 40 || p.green() > 40 || p.blue() > 40)
+                .count()
         }
 
         #[test]
         fn latin_and_cyrillic_stay_in_the_ui_face_and_cjk_falls_back() {
             let Ok(mut g) = Gdi::new() else { return };
             assert!(g.runs(Face::Ui, "Pattern 1").is_none());
-            assert!(g.runs(Face::Ui, "Червона Рута.mid").is_none(), "Cuprum has Cyrillic");
-            let runs = g.runs(Face::Ui, "Червона 三角符文 ok").expect("CJK needs another face");
+            assert!(
+                g.runs(Face::Ui, "Червона Рута.mid").is_none(),
+                "Cuprum has Cyrillic"
+            );
+            let runs = g
+                .runs(Face::Ui, "Червона 三角符文 ok")
+                .expect("CJK needs another face");
             assert_eq!(runs.len(), 3);
             assert_eq!(runs[0].0, 0);
             assert_ne!(runs[1].0, 0);
-            assert_eq!(&"Червона 三角符文 ok"[runs[1].1.clone()], "三角符文", "spaces are the UI face's");
+            assert_eq!(
+                &"Червона 三角符文 ok"[runs[1].1.clone()],
+                "三角符文",
+                "spaces are the UI face's"
+            );
             assert_eq!(runs[2].0, 0);
             // A combining accent stays with its letter.
             assert!(g.runs(Face::Ui, "e\u{301}").is_none());
@@ -899,13 +1041,26 @@ mod gdi {
             let (a, b) = (inked(&mut g, f, "三"), inked(&mut g, f, "符"));
             assert!(a > 0 && b > a, "{a} {b}");
             // Condensed requests condense the fallback face too.
-            assert!(g.extent(Font::condensed(16, 5), 1.0, "三角符文").0 < g.extent(f, 1.0, "三角符文").0);
+            assert!(
+                g.extent(Font::condensed(16, 5), 1.0, "三角符文").0
+                    < g.extent(f, 1.0, "三角符文").0
+            );
             // Mixed strings measure as the sum of their runs.
             let mixed = g.extent(f, 1.0, "ab三角").0;
             assert_eq!(mixed, g.extent(f, 1.0, "ab").0 + g.extent(f, 1.0, "三角").0);
             // Vertical text and emoji draw without panicking.
             let mut pix = Pixmap::new(60, 200).unwrap();
-            g.draw(&mut pix, (0, 0, 60, 200), f, 1.0, 2, 190, Color::rgb(0xffffff), "Рута 三角 🎵", true);
+            g.draw(
+                &mut pix,
+                (0, 0, 60, 200),
+                f,
+                1.0,
+                2,
+                190,
+                Color::rgb(0xffffff),
+                "Рута 三角 🎵",
+                true,
+            );
         }
     }
 }
@@ -969,7 +1124,10 @@ mod portable {
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(super) fn os2(data: &[u8]) -> Option<(f32, f32, f32)> {
         let u16_at = |o: usize| data.get(o..o + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-        let u32_at = |o: usize| data.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+        let u32_at = |o: usize| {
+            data.get(o..o + 4)
+                .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+        };
         let table = |tag: &[u8; 4]| {
             (0..usize::from(u16_at(4)?))
                 .map(|i| 12 + 16 * i)
@@ -991,15 +1149,21 @@ mod portable {
 
     impl Fd {
         pub fn new() -> Result<Fd, String> {
-            let font =
-                fontdue::Font::from_bytes(CUPRUM, fontdue::FontSettings::default()).map_err(|e| e.to_string())?;
+            let font = fontdue::Font::from_bytes(CUPRUM, fontdue::FontSettings::default())
+                .map_err(|e| e.to_string())?;
             let (asc, desc, avg) = os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
             super::FONTS.fetch_add(1, super::Ordering::Relaxed);
-            Ok(Fd { font, ui: (asc, desc), avg, cache: HashMap::new() })
+            Ok(Fd {
+                font,
+                ui: (asc, desc),
+                avg,
+                cache: HashMap::new(),
+            })
         }
 
         pub(super) fn needs_idle_trim(&self) -> bool {
-            self.cache.len() > 2048 || self.cache.capacity() > self.cache.len().saturating_mul(2) + 32
+            self.cache.len() > 2048
+                || self.cache.capacity() > self.cache.len().saturating_mul(2) + 32
         }
 
         pub(super) fn trim_idle_caches(&mut self) {
@@ -1064,7 +1228,10 @@ mod portable {
                     for y in 0..h {
                         for x in 0..nw {
                             let lo = x.saturating_sub(b);
-                            out[y * nw + x] = (lo..=x.min(w - 1)).map(|sx| cov[y * w + sx]).max().unwrap_or(0);
+                            out[y * nw + x] = (lo..=x.min(w - 1))
+                                .map(|sx| cov[y * w + sx])
+                                .max()
+                                .unwrap_or(0);
                         }
                     }
                     (cov, w) = (out, nw);
@@ -1073,7 +1240,8 @@ mod portable {
                 // Italic: rows above the baseline shift right in proportion to their height.
                 if f.italic && w > 0 {
                     let top = m.ymin + h as i32;
-                    let shift = |y: usize| ((top - y as i32) as f32 * SLANT).round().max(0.0) as usize;
+                    let shift =
+                        |y: usize| ((top - y as i32) as f32 * SLANT).round().max(0.0) as usize;
                     let extra = shift(0).max(shift(h.saturating_sub(1)));
                     let nw = w + extra;
                     let mut out = vec![0u8; nw * h];
@@ -1083,7 +1251,14 @@ mod portable {
                     }
                     (cov, w) = (out, nw);
                 }
-                Glyph { cov, w, h, xmin, ymin: m.ymin, advance }
+                Glyph {
+                    cov,
+                    w,
+                    h,
+                    xmin,
+                    ymin: m.ymin,
+                    advance,
+                }
             })
         }
 
@@ -1128,7 +1303,11 @@ mod portable {
                             continue;
                         }
                         let (lx, ly) = (gx0 + i as i32, gy0 + j as i32);
-                        let (dx, dy) = if vertical { (x + ly, y - lx) } else { (x + lx, y + ly) };
+                        let (dx, dy) = if vertical {
+                            (x + ly, y - lx)
+                        } else {
+                            (x + lx, y + ly)
+                        };
                         if dx < clip.0 || dy < clip.1 || dx >= clip.2 || dy >= clip.3 {
                             continue;
                         }
@@ -1164,13 +1343,37 @@ mod portable {
             let f = Font::new(20);
             let plain = fd.extent(f, 1.0, "Pattern").0;
             assert!(fd.extent(f.bold(), 1.0, "Pattern").0 > plain);
-            assert_eq!(fd.extent(f.italic(), 1.0, "Pattern").0, plain, "italic keeps the advances");
+            assert_eq!(
+                fd.extent(f.italic(), 1.0, "Pattern").0,
+                plain,
+                "italic keeps the advances"
+            );
             assert!(fd.extent(Font::condensed(20, 6), 1.0, "Pattern").0 < plain);
             // Drawing stays inside the pixmap whatever the style.
             let mut pix = Pixmap::new(64, 32).unwrap();
             for f in [f, f.bold(), f.italic(), f.bold().italic()] {
-                fd.draw(&mut pix, (0, 0, 64, 32), f, 1.0, 60, 20, Color::rgb(0xffffff), "Wg", false);
-                fd.draw(&mut pix, (0, 0, 64, 32), f, 1.0, 2, 30, Color::rgb(0xffffff), "Wg", true);
+                fd.draw(
+                    &mut pix,
+                    (0, 0, 64, 32),
+                    f,
+                    1.0,
+                    60,
+                    20,
+                    Color::rgb(0xffffff),
+                    "Wg",
+                    false,
+                );
+                fd.draw(
+                    &mut pix,
+                    (0, 0, 64, 32),
+                    f,
+                    1.0,
+                    2,
+                    30,
+                    Color::rgb(0xffffff),
+                    "Wg",
+                    true,
+                );
             }
         }
     }

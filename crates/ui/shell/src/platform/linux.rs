@@ -81,7 +81,10 @@ pub fn prepare_audio_streams() {
             "PIPEWIRE_ALSA",
             "{ application.name = \"Haze\" node.description = \"Haze\" application.icon-name = \"haze\" }",
         ),
-        ("PULSE_PROP", "application.name='Haze' application.icon_name=haze"),
+        (
+            "PULSE_PROP",
+            "application.name='Haze' application.icon_name=haze",
+        ),
     ];
     for (variable, value) in names {
         if std::env::var_os(variable).is_none() {
@@ -97,8 +100,10 @@ pub fn set_outer_rect(window: &Window, rect: (i32, i32, i32, i32)) -> bool {
         return false;
     }
     window.set_outer_position(PhysicalPosition::new(rect.0, rect.1));
-    let _ =
-        window.request_inner_size(PhysicalSize::new((rect.2 - rect.0).max(1) as u32, (rect.3 - rect.1).max(1) as u32));
+    let _ = window.request_inner_size(PhysicalSize::new(
+        (rect.2 - rect.0).max(1) as u32,
+        (rect.3 - rect.1).max(1) as u32,
+    ));
     true
 }
 
@@ -111,7 +116,8 @@ pub fn global_pointer() -> Option<(i32, i32)> {
     X11.with(|slot| {
         let empty = slot.borrow().is_none();
         if empty {
-            let (connection, screen_index) = x11rb::rust_connection::RustConnection::connect(None).ok()?;
+            let (connection, screen_index) =
+                x11rb::rust_connection::RustConnection::connect(None).ok()?;
             let screen = connection.setup().roots.get(screen_index)?.root;
             *slot.borrow_mut() = Some((connection, screen));
         }
@@ -131,10 +137,13 @@ pub fn hyprland_move_cursor_by(dx: f64, dy: f64) -> bool {
     use std::os::unix::net::UnixStream;
     use std::path::PathBuf;
 
-    let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty()) else {
+    let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty())
+    else {
         return false;
     };
-    let mut sock = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+    let mut sock = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
     sock.push("hypr");
     sock.push(&sig);
     sock.push(".socket.sock");

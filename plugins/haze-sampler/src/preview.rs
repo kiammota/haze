@@ -75,16 +75,30 @@ impl Playback {
         let remaining = 1.0 - f64::from(params.start_offset.live().clamp(0.0, 1.0));
         let fine = f64::from(params.fine.live());
         let ratio = if mode == 0 || params::stretch_realtime(mode) {
-            let time = params.ts_seconds(tempo).filter(|_| duration > 0.0).map_or(1.0, |s| s / duration);
+            let time = params
+                .ts_seconds(tempo)
+                .filter(|_| duration > 0.0)
+                .map_or(1.0, |s| s / duration);
             (time * params::mul_of(params.ts_mul.live())).max(1e-3)
         } else {
             1.0
         };
         let realtime = params::stretch_realtime(mode);
-        let pitch =
-            if mode == 0 { fine - 1200.0 * ratio.log2() } else { fine + params::ts_cents(params.ts_pitch.live()) };
-        let speed = if realtime { 1.0 } else { 2.0f64.powf(fine / 1200.0) };
-        Self { seconds: duration * remaining * ratio / speed, cents: pitch.round() as i32, realtime }
+        let pitch = if mode == 0 {
+            fine - 1200.0 * ratio.log2()
+        } else {
+            fine + params::ts_cents(params.ts_pitch.live())
+        };
+        let speed = if realtime {
+            1.0
+        } else {
+            2.0f64.powf(fine / 1200.0)
+        };
+        Self {
+            seconds: duration * remaining * ratio / speed,
+            cents: pitch.round() as i32,
+            realtime,
+        }
     }
 }
 
@@ -102,10 +116,16 @@ impl Peaks {
         const PER: usize = 64;
         let frames = sample.left.len().min(sample.right.len());
         let count = frames.div_ceil(PER);
-        let (mut left, mut right, mut stereo) =
-            (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
+        let (mut left, mut right, mut stereo) = (
+            Vec::with_capacity(count),
+            Vec::with_capacity(count),
+            Vec::with_capacity(count),
+        );
         let mut stereo_channels = false;
-        for (l, r) in sample.left[..frames].chunks(PER).zip(sample.right[..frames].chunks(PER)) {
+        for (l, r) in sample.left[..frames]
+            .chunks(PER)
+            .zip(sample.right[..frames].chunks(PER))
+        {
             let (mut a, mut b) = ((f32::MAX, f32::MIN), (f32::MAX, f32::MIN));
             for (&x, &y) in l.iter().zip(r) {
                 stereo_channels |= x != y;
@@ -126,9 +146,18 @@ impl Peaks {
         }
     }
 
-    pub fn from_bins(frames: usize, per: usize, left: Vec<(f32, f32)>, right: Vec<(f32, f32)>) -> Self {
+    pub fn from_bins(
+        frames: usize,
+        per: usize,
+        left: Vec<(f32, f32)>,
+        right: Vec<(f32, f32)>,
+    ) -> Self {
         let stereo_channels = left != right;
-        let stereo = left.iter().zip(&right).map(|(&(a, b), &(c, d))| (a.min(c), b.max(d))).collect();
+        let stereo = left
+            .iter()
+            .zip(&right)
+            .map(|(&(a, b), &(c, d))| (a.min(c), b.max(d)))
+            .collect();
         Self {
             left: Pyramid::new(frames, per, left),
             right: Pyramid::new(frames, per, right),
@@ -162,13 +191,27 @@ pub struct Preview {
 impl Preview {
     /// Project the common edits without copying or processing the complete source on the UI thread.
     /// Stretch previews represent timing and amplitude; the processed sample supplies the exact stretched signal.
-    pub fn new(sample: &dyn Audio, peaks: &Pyramid, key: &FxKey, source: &fx::Source) -> Option<Self> {
+    pub fn new(
+        sample: &dyn Audio,
+        peaks: &Pyramid,
+        key: &FxKey,
+        source: &fx::Source,
+    ) -> Option<Self> {
         let n = sample.frames();
         let (a, b) = fx::cut_range(n, key.fx.start(), key.fx.length())?;
-        let ratio = if key.stretch { key.ratio_for((b - a + 1) as f64 / f64::from(sample.rate().max(1))) } else { 1.0 };
+        let ratio = if key.stretch {
+            key.ratio_for((b - a + 1) as f64 / f64::from(sample.rate().max(1)))
+        } else {
+            1.0
+        };
         // The played sample converts very low-rate files to the host rate before stretching.
-        let rate = if sample.rate() < 8000 { key.rate.max(1) } else { sample.rate() };
-        let converted = ((b - a + 1) as f64 * f64::from(rate) / f64::from(sample.rate().max(1))).round_ties_even();
+        let rate = if sample.rate() < 8000 {
+            key.rate.max(1)
+        } else {
+            sample.rate()
+        };
+        let converted = ((b - a + 1) as f64 * f64::from(rate) / f64::from(sample.rate().max(1)))
+            .round_ties_even();
         let frames = ((converted * ratio).round() as usize).clamp(1, u32::MAX as usize);
         let mut p = Self {
             source_start: a,
@@ -232,7 +275,8 @@ impl Preview {
         if key.fx.trim > 0 {
             let threshold = key.fx.trim as f32 / 32768.0;
             let active = |a, b| {
-                p.range_untrimmed(sample, peaks, a, b, 2).is_some_and(|(lo, hi)| lo.abs().max(hi.abs()) >= threshold)
+                p.range_untrimmed(sample, peaks, a, b, 2)
+                    .is_some_and(|(lo, hi)| lo.abs().max(hi.abs()) >= threshold)
             };
             if !active(0, frames) {
                 p.visible_start = looped.map_or(frames - 1, |(a, _)| a);
@@ -279,7 +323,10 @@ impl Preview {
         let last = self.output_frames.saturating_sub(1) as f64;
         let a = self.source_at((start + self.visible_start as f64).clamp(0.0, last));
         let b = self.source_at((start + length + self.visible_start as f64).clamp(0.0, last));
-        (a.min(b).floor() as usize, (a.max(b).ceil() as usize + 2).min(self.source_frames))
+        (
+            a.min(b).floor() as usize,
+            (a.max(b).ceil() as usize + 2).min(self.source_frames),
+        )
     }
 
     fn source_at(&self, frame: f64) -> f64 {
@@ -336,11 +383,15 @@ impl Preview {
     }
 
     pub fn sample_at(&self, sample: &dyn Audio, frame: f64, channel: u8) -> f32 {
-        let frame = (frame + self.visible_start as f64).clamp(0.0, self.output_frames.saturating_sub(1) as f64);
+        let frame = (frame + self.visible_start as f64)
+            .clamp(0.0, self.output_frames.saturating_sub(1) as f64);
         match channel {
             0 => self.untrimmed_sample(sample, frame, false),
             1 => self.untrimmed_sample(sample, frame, true),
-            _ => 0.5 * (self.untrimmed_sample(sample, frame, false) + self.untrimmed_sample(sample, frame, true)),
+            _ => {
+                0.5 * (self.untrimmed_sample(sample, frame, false)
+                    + self.untrimmed_sample(sample, frame, true))
+            }
         }
     }
 
@@ -364,8 +415,10 @@ impl Preview {
         // Small windows retain every transient and the actual fade/crossfade values.
         if b - a <= 128 {
             for i in a..b {
-                let (l, r) =
-                    (self.untrimmed_sample(sample, i as f64, false), self.untrimmed_sample(sample, i as f64, true));
+                let (l, r) = (
+                    self.untrimmed_sample(sample, i as f64, false),
+                    self.untrimmed_sample(sample, i as f64, true),
+                );
                 match channel {
                     0 => include(l, l),
                     1 => include(r, r),
@@ -383,7 +436,11 @@ impl Preview {
                 let (x, y) = (self.source_at(lo as f64), self.source_at((hi - 1) as f64));
                 let first = x.min(y).floor() as usize;
                 let end = (x.max(y).ceil() as usize + 1).min(sample.frames());
-                let source_channel = if self.swap && channel < 2 { channel ^ 1 } else { channel };
+                let source_channel = if self.swap && channel < 2 {
+                    channel ^ 1
+                } else {
+                    channel
+                };
                 if let Some((low, high)) = raw_range(sample, peaks, first, end, source_channel) {
                     let g = self.level(lo as f64).max(self.level((hi - 1) as f64));
                     let mut a = low.min(0.0) * g;
@@ -420,7 +477,13 @@ impl Preview {
         (result.0 <= result.1).then_some(result)
     }
 
-    pub fn range(&self, sample: &dyn Audio, peaks: &Pyramid, a: usize, b: usize) -> Option<(f32, f32)> {
+    pub fn range(
+        &self,
+        sample: &dyn Audio,
+        peaks: &Pyramid,
+        a: usize,
+        b: usize,
+    ) -> Option<(f32, f32)> {
         let a = a.min(self.frames()).saturating_add(self.visible_start);
         let b = b.min(self.frames()).saturating_add(self.visible_start);
         self.range_untrimmed(sample, peaks, a, b, 2)
@@ -486,7 +549,13 @@ impl Preview {
     }
 }
 
-fn raw_range(sample: &dyn Audio, peaks: &Pyramid, start: usize, end: usize, channel: u8) -> Option<(f32, f32)> {
+fn raw_range(
+    sample: &dyn Audio,
+    peaks: &Pyramid,
+    start: usize,
+    end: usize,
+    channel: u8,
+) -> Option<(f32, f32)> {
     let end = end.min(sample.frames());
     if start >= end {
         return None;
@@ -524,9 +593,15 @@ mod tests {
     use std::sync::Arc;
 
     fn signal(n: usize) -> Sample {
-        let left: Vec<_> = (0..n).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * 0.6).collect();
+        let left: Vec<_> = (0..n)
+            .map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * 0.6)
+            .collect();
         let right = left.iter().map(|x| x * -0.7).collect();
-        Sample { rate: 48_000, left, right }
+        Sample {
+            rate: 48_000,
+            left,
+            right,
+        }
     }
 
     fn compare(key: FxKey, sample: &Sample, skip_edges: usize) {
@@ -537,7 +612,11 @@ mod tests {
         for i in skip_edges..preview.frames().saturating_sub(skip_edges) {
             for (channel, side) in [(0, &built.sample.left), (1, &built.sample.right)] {
                 let value = preview.sample_at(sample, i as f64, channel);
-                assert!((value - side[i]).abs() < 2e-5, "frame {i}, channel {channel}: {value} != {}", side[i]);
+                assert!(
+                    (value - side[i]).abs() < 2e-5,
+                    "frame {i}, channel {channel}: {value} != {}",
+                    side[i]
+                );
             }
         }
     }
@@ -568,11 +647,21 @@ mod tests {
         sample.right[..200].fill(0.0);
         sample.left[1800..].fill(0.0);
         sample.right[1800..].fill(0.0);
-        let key =
-            FxKey { fx: SampleFx { trim: 100, flags: SampleFx::REVERSE, ..Default::default() }, ..FxKey::neutral() };
+        let key = FxKey {
+            fx: SampleFx {
+                trim: 100,
+                flags: SampleFx::REVERSE,
+                ..Default::default()
+            },
+            ..FxKey::neutral()
+        };
         compare(key, &sample, 0);
         let cut = FxKey {
-            fx: SampleFx { start_bits: 0.25f64.to_bits(), length_bits: 0.75f64.to_bits(), ..Default::default() },
+            fx: SampleFx {
+                start_bits: 0.25f64.to_bits(),
+                length_bits: 0.75f64.to_bits(),
+                ..Default::default()
+            },
             ..FxKey::neutral()
         };
         // The DSP applies a short declick to the cut edges.
@@ -583,7 +672,11 @@ mod tests {
     fn stretch_preview_changes_duration_without_allocating_a_stretched_sample() {
         let sample = signal(4800);
         let peaks = Peaks::new(&sample);
-        let key = FxKey { stretch: true, ratio: 2.0, ..FxKey::neutral() };
+        let key = FxKey {
+            stretch: true,
+            ratio: 2.0,
+            ..FxKey::neutral()
+        };
         let preview = Preview::new(&sample, &peaks.stereo, &key, &fx::Source::default()).unwrap();
         assert_eq!(preview.frames(), 9600);
         assert_eq!(preview.source_range(), (0.0, 1.0));
@@ -592,14 +685,31 @@ mod tests {
 
     #[test]
     fn low_rate_files_and_stereo_channels_follow_the_played_sample() {
-        let sample = Sample { rate: 6000, left: vec![0.2; 1024], right: vec![-0.7; 1024] };
+        let sample = Sample {
+            rate: 6000,
+            left: vec![0.2; 1024],
+            right: vec![-0.7; 1024],
+        };
         let peaks = Peaks::new(&sample);
-        let key = FxKey { rate: 48_000, ..FxKey::neutral() };
+        let key = FxKey {
+            rate: 48_000,
+            ..FxKey::neutral()
+        };
         let preview = Preview::new(&sample, &peaks.stereo, &key, &fx::Source::default()).unwrap();
         assert_eq!(preview.frames(), 8192);
         assert_eq!(preview.rate(), 48_000);
-        assert_eq!(preview.range_untrimmed(&sample, &peaks.left, 0, 512, 0).unwrap(), (0.0, 0.2));
-        assert_eq!(preview.range_untrimmed(&sample, &peaks.right, 0, 512, 1).unwrap(), (-0.7, 0.0));
+        assert_eq!(
+            preview
+                .range_untrimmed(&sample, &peaks.left, 0, 512, 0)
+                .unwrap(),
+            (0.0, 0.2)
+        );
+        assert_eq!(
+            preview
+                .range_untrimmed(&sample, &peaks.right, 0, 512, 1)
+                .unwrap(),
+            (-0.7, 0.0)
+        );
     }
 
     #[test]
@@ -636,9 +746,18 @@ mod tests {
         for on in [true, false, true] {
             let p = &params.fx_reverse;
             let value = if on { 1.0 } else { 0.0 };
-            params::live_set(params::param_addr(p.as_ptr()), value, p.unmodulated_normalized_value());
+            params::live_set(
+                params::param_addr(p.as_ptr()),
+                value,
+                p.unmodulated_normalized_value(),
+            );
             let shown = Shown::live(&shared, &params, &ViewState::default(), None);
-            if let Shown::Live { sample, preview: Some(preview), .. } = shown {
+            if let Shown::Live {
+                sample,
+                preview: Some(preview),
+                ..
+            } = shown
+            {
                 let expected = if on { raw.left[1023] } else { raw.left[0] };
                 assert_eq!(preview.sample_at(sample.as_ref(), 0.0, 0), expected);
             } else {

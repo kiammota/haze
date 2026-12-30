@@ -13,7 +13,9 @@ use crate::chords;
 use crate::piano::TOP_KEY;
 
 /// The Key box's names (§1).
-pub const KEYS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub const KEYS: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
 
 /// How a tie between two equally near allowed keys is broken (§3, step 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,7 +66,11 @@ impl Settings {
 
     /// The scale box's text.
     pub fn scale_name(&self) -> &'static str {
-        if self.scale == 0 { "(none)" } else { chords::label(self.scale) }
+        if self.scale == 0 {
+            "(none)"
+        } else {
+            chords::label(self.scale)
+        }
     }
 }
 
@@ -147,12 +153,20 @@ mod tests {
     fn chromatic() -> Vec<Note> {
         (55..80)
             .enumerate()
-            .map(|(i, k)| Note { length: 24, key: k, velocity: 100, ..Note::step(0, i as u32 * 24) })
+            .map(|(i, k)| Note {
+                length: 24,
+                key: k,
+                velocity: 100,
+                ..Note::step(0, i as u32 * 24)
+            })
             .collect()
     }
 
     fn keys(ns: &[Note]) -> String {
-        ns.iter().map(|n| n.key.to_string()).collect::<Vec<_>>().join(" ")
+        ns.iter()
+            .map(|n| n.key.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     fn run(f: impl FnOnce(&mut Settings)) -> String {
@@ -184,8 +198,15 @@ mod tests {
             run(|s| (s.scale, s.key) = (MAJOR, 2)),
             "55 57 57 59 59 61 61 62 64 64 66 66 67 69 69 71 71 73 73 74 76 76 78 78 79"
         );
-        assert_eq!(run(|s| s.key = 2), keys(&chromatic()), "a Key without a scale changes nothing");
-        assert_eq!(run(|s| s.scale = 1), "55 55 55 60 60 60 60 64 64 64 64 67 67 67 67 72 72 72 72 76 76 76 76 79 79");
+        assert_eq!(
+            run(|s| s.key = 2),
+            keys(&chromatic()),
+            "a Key without a scale changes nothing"
+        );
+        assert_eq!(
+            run(|s| s.scale = 1),
+            "55 55 55 60 60 60 60 64 64 64 64 67 67 67 67 72 72 72 72 76 76 76 76 79 79"
+        );
         assert_eq!(
             run(|s| (s.scale, s.snap) = (1, Snap::Under)),
             "55 55 55 60 60 60 60 60 64 64 64 67 67 67 67 72 72 72 72 72 76 76 76 79 79"
@@ -204,25 +225,70 @@ mod tests {
     #[test]
     fn ranges_match_fl() {
         let r = |lo: u16, hi: u16, wrap: bool| run(|s| (s.range, s.wrap) = (Some((lo, hi)), wrap));
-        assert_eq!(run(|s| s.transpose = 3), (58..83).map(|k| k.to_string()).collect::<Vec<_>>().join(" "));
-        assert_eq!(run(|s| s.transpose = -5), (50..75).map(|k| k.to_string()).collect::<Vec<_>>().join(" "));
+        assert_eq!(
+            run(|s| s.transpose = 3),
+            (58..83)
+                .map(|k| k.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        assert_eq!(
+            run(|s| s.transpose = -5),
+            (50..75)
+                .map(|k| k.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
         assert_eq!(
             run(|s| (s.scale, s.transpose) = (MAJOR, 1)),
             "56 58 58 60 60 61 63 63 65 65 66 68 68 70 70 72 72 73 75 75 77 77 78 80 80"
         );
-        assert_eq!(r(60, 72, true), "67 68 69 70 71 60 61 62 63 64 65 66 67 68 69 70 71 72 61 62 63 64 65 66 67");
-        assert_eq!(r(65, 77, false), "67 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 66 67");
+        assert_eq!(
+            r(60, 72, true),
+            "67 68 69 70 71 60 61 62 63 64 65 66 67 68 69 70 71 72 61 62 63 64 65 66 67"
+        );
+        assert_eq!(
+            r(65, 77, false),
+            "67 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 66 67"
+        );
         assert!(r(55, 76, false).ends_with("75 76 65 66 67"));
         assert!(r(55, 76, true).ends_with("75 76 65 66 55"));
-        assert_eq!(r(65, 79, false), "67 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79");
-        assert_eq!(r(65, 79, true), "79 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79");
-        assert_eq!(r(62, 69, false), "67 68 69 69 69 69 69 62 63 64 65 66 67 68 69 62 62 62 62 62 63 64 65 66 67");
-        assert_eq!(r(62, 69, true), "67 68 69 62 62 62 62 62 63 64 65 66 67 68 69 69 69 69 69 62 63 64 65 66 67");
-        assert_eq!(r(61, 70, false), "67 68 69 70 70 70 61 62 63 64 65 66 67 68 69 70 61 61 61 62 63 64 65 66 67");
-        assert_eq!(r(60, 64, false), "64 64 64 64 64 60 61 62 63 64 60 60 60 60 60 60 60 60 61 62 63 64 60 60 60");
-        assert_eq!(r(60, 64, true), "60 60 60 60 60 60 61 62 63 64 64 64 64 64 64 64 64 60 61 62 63 64 64 64 64");
-        assert_eq!(r(76, 79, false), "79 79 79 79 79 79 79 79 79 76 77 78 79 79 79 79 79 79 79 79 79 76 77 78 79");
-        assert_eq!(r(76, 79, true), "79 76 76 76 76 76 76 76 76 76 77 78 79 76 76 76 76 76 76 76 76 76 77 78 79");
+        assert_eq!(
+            r(65, 79, false),
+            "67 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79"
+        );
+        assert_eq!(
+            r(65, 79, true),
+            "79 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79"
+        );
+        assert_eq!(
+            r(62, 69, false),
+            "67 68 69 69 69 69 69 62 63 64 65 66 67 68 69 62 62 62 62 62 63 64 65 66 67"
+        );
+        assert_eq!(
+            r(62, 69, true),
+            "67 68 69 62 62 62 62 62 63 64 65 66 67 68 69 69 69 69 69 62 63 64 65 66 67"
+        );
+        assert_eq!(
+            r(61, 70, false),
+            "67 68 69 70 70 70 61 62 63 64 65 66 67 68 69 70 61 61 61 62 63 64 65 66 67"
+        );
+        assert_eq!(
+            r(60, 64, false),
+            "64 64 64 64 64 60 61 62 63 64 60 60 60 60 60 60 60 60 61 62 63 64 60 60 60"
+        );
+        assert_eq!(
+            r(60, 64, true),
+            "60 60 60 60 60 60 61 62 63 64 64 64 64 64 64 64 64 60 61 62 63 64 64 64 64"
+        );
+        assert_eq!(
+            r(76, 79, false),
+            "79 79 79 79 79 79 79 79 79 76 77 78 79 79 79 79 79 79 79 79 79 76 77 78 79"
+        );
+        assert_eq!(
+            r(76, 79, true),
+            "79 76 76 76 76 76 76 76 76 76 77 78 79 76 76 76 76 76 76 76 76 76 77 78 79"
+        );
         assert_eq!(
             run(|s| (s.range, s.transpose) = (Some((59, 71)), 5)),
             "72 73 74 75 64 65 66 67 68 69 70 71 72 73 74 75 76 65 66 67 68 69 70 71 72"
@@ -237,12 +303,27 @@ mod tests {
     #[test]
     fn order_of_steps_and_ties() {
         let p = |wrap: bool| run(|s| (s.scale, s.range, s.wrap) = (PENTA, Some((60, 65)), wrap));
-        assert_eq!(p(false), "65 65 65 65 60 60 62 62 64 64 64 60 60 60 60 60 60 60 62 62 64 64 64 60 60");
-        assert_eq!(p(true), "60 60 60 60 60 60 62 62 64 64 64 65 65 65 65 65 60 60 62 62 64 64 64 65 65");
+        assert_eq!(
+            p(false),
+            "65 65 65 65 60 60 62 62 64 64 64 60 60 60 60 60 60 60 62 62 64 64 64 60 60"
+        );
+        assert_eq!(
+            p(true),
+            "60 60 60 60 60 60 62 62 64 64 64 65 65 65 65 65 60 60 62 62 64 64 64 65 65"
+        );
         let stored = [(96, 63), (0, 61), (48, 68), (24, 66)]
-            .map(|(pos, key)| Note { length: 24, key, velocity: 100, ..Note::step(0, pos) })
+            .map(|(pos, key)| Note {
+                length: 24,
+                key,
+                velocity: 100,
+                ..Note::step(0, pos)
+            })
             .to_vec();
-        let set = Settings { scale: MAJOR, snap: Snap::Alternate, ..Settings::default() };
+        let set = Settings {
+            scale: MAJOR,
+            snap: Snap::Alternate,
+            ..Settings::default()
+        };
         let out = limit(stored.clone(), &set, span(&stored).unwrap());
         assert_eq!(
             out.iter().map(|n| (n.position, n.key)).collect::<Vec<_>>(),
@@ -250,8 +331,18 @@ mod tests {
         );
         assert_eq!(span(&stored), Some((61, 68)));
         assert_eq!(
-            limit(vec![Note { key: 130, ..stored[0] }], &Settings { transpose: 5, ..Settings::default() }, (0, 131))[0]
-                .key,
+            limit(
+                vec![Note {
+                    key: 130,
+                    ..stored[0]
+                }],
+                &Settings {
+                    transpose: 5,
+                    ..Settings::default()
+                },
+                (0, 131)
+            )[0]
+            .key,
             131,
             "kept within 0…131"
         );

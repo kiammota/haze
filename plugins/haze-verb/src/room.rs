@@ -102,7 +102,11 @@ fn interp(table: &[(i32, f32)], x: f32) -> f32 {
 
 /// The camera's elevation (degrees) and the prism's height at room size `size`, straight between the table's rows.
 fn camera(size: f32) -> (f32, f32) {
-    let i = CAMERA.iter().position(|r| size <= r.0 as f32).unwrap_or(CAMERA.len() - 1).max(1);
+    let i = CAMERA
+        .iter()
+        .position(|r| size <= r.0 as f32)
+        .unwrap_or(CAMERA.len() - 1)
+        .max(1);
     let ((x0, e0, h0), (x1, e1, h1)) = (CAMERA[i - 1], CAMERA[i]);
     let t = ((size - x0 as f32) / (x1 - x0) as f32).clamp(0.0, 1.0);
     (e0 + (e1 - e0) * t, h0 + (h1 - h0) * t)
@@ -148,7 +152,9 @@ pub fn tint(k: &[i32; PARAMS]) -> [f32; 3] {
     let grey = 83.5 - 0.085 * (k[BASS] - 100) as f32;
     let amp = (grey / 83.5).max(0.0).powf(0.75) * s;
     let (a, b) = (wheel(h1), wheel(h2));
-    std::array::from_fn(|c| (grey + amp * (42.0 * (a[c] - 0.5) + damp * (b[c] - 0.5))).clamp(0.0, 255.0))
+    std::array::from_fn(|c| {
+        (grey + amp * (42.0 * (a[c] - 0.5) + damp * (b[c] - 0.5))).clamp(0.0, 255.0)
+    })
 }
 
 pub fn look(k: &[i32; PARAMS]) -> Look {
@@ -180,7 +186,11 @@ pub fn edges(l: &Look, angle: f32) -> Vec<[(f32, f32, f32); 2]> {
         let (x, y) = (v[0], v[1] * up[1] + v[2] * up[2]);
         // Lines fade with the horizontal distance behind the axis (the same at both ends of an upright).
         let shade = (SHADE_MID - SHADE_GAIN * p[1] * ce).clamp(0.0, 1.0);
-        (CENTRE.0 + FOCAL * x / depth, CENTRE.1 - FOCAL * y / depth, shade)
+        (
+            CENTRE.0 + FOCAL * x / depth,
+            CENTRE.1 - FOCAL * y / depth,
+            shade,
+        )
     };
     let corner = |i: u32, z: f32| {
         let t = angle - std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / n as f32;
@@ -206,7 +216,9 @@ pub fn angle_at(secs: f64) -> f32 {
 /// A Gaussian blur of a `w` x `h` plane (separable, edges read as 0).
 fn blur(src: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
     let r = (3.0 * sigma).ceil() as isize;
-    let k: Vec<f32> = (-r..=r).map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp()).collect();
+    let k: Vec<f32> = (-r..=r)
+        .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
+        .collect();
     let sum: f32 = k.iter().sum();
     let k: Vec<f32> = k.iter().map(|v| v / sum).collect();
     let mut tmp = vec![0.0; w * h];
@@ -245,24 +257,41 @@ pub fn render(l: &Look, angle: f32, side: usize) -> Vec<u32> {
     // Line coverage.
     let mut cov = vec![0.0f32; side * side];
     if let Some(mut pm) = tiny_skia::Pixmap::new(side as u32, side as u32) {
-        let stroke = tiny_skia::Stroke { width: LINE_WIDTH * k, ..Default::default() };
-        let white = |a: f32| tiny_skia::Color::from_rgba(1.0, 1.0, 1.0, a).unwrap_or(tiny_skia::Color::WHITE);
+        let stroke = tiny_skia::Stroke {
+            width: LINE_WIDTH * k,
+            ..Default::default()
+        };
+        let white = |a: f32| {
+            tiny_skia::Color::from_rgba(1.0, 1.0, 1.0, a).unwrap_or(tiny_skia::Color::WHITE)
+        };
         for [(x0, y0, a0), (x1, y1, a1)] in edges(l, angle) {
             let mut pb = tiny_skia::PathBuilder::new();
             pb.move_to(x0 * k, y0 * k);
             pb.line_to(x1 * k, y1 * k);
             let Some(path) = pb.finish() else { continue };
-            let mut paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+            let mut paint = tiny_skia::Paint {
+                anti_alias: true,
+                ..Default::default()
+            };
             // The opacity runs along the edge; edges drawn over each other add up as layers.
             paint.shader = tiny_skia::LinearGradient::new(
                 tiny_skia::Point::from_xy(x0 * k, y0 * k),
                 tiny_skia::Point::from_xy(x1 * k, y1 * k),
-                vec![tiny_skia::GradientStop::new(0.0, white(a0)), tiny_skia::GradientStop::new(1.0, white(a1))],
+                vec![
+                    tiny_skia::GradientStop::new(0.0, white(a0)),
+                    tiny_skia::GradientStop::new(1.0, white(a1)),
+                ],
                 tiny_skia::SpreadMode::Pad,
                 tiny_skia::Transform::identity(),
             )
             .unwrap_or(tiny_skia::Shader::SolidColor(white(0.5 * (a0 + a1))));
-            pm.stroke_path(&path, &paint, &stroke, tiny_skia::Transform::identity(), None);
+            pm.stroke_path(
+                &path,
+                &paint,
+                &stroke,
+                tiny_skia::Transform::identity(),
+                None,
+            );
         }
         for (c, p) in cov.iter_mut().zip(pm.pixels()) {
             *c = f32::from(p.alpha()) / 255.0;
@@ -298,7 +327,9 @@ pub fn render(l: &Look, angle: f32, side: usize) -> Vec<u32> {
     for y in 0..side {
         for x in 0..side {
             let a = cov[y * side + x];
-            let gl = glow.as_ref().map_or(0.0, |b| (l.glow * sample(b, x, y)).min(1.0));
+            let gl = glow
+                .as_ref()
+                .map_or(0.0, |b| (l.glow * sample(b, x, y)).min(1.0));
             let mut px = 0u32;
             for (&tint, &line) in l.tint.iter().zip(&LINE) {
                 let base = tint + (line - tint) * a;
@@ -362,7 +393,9 @@ mod tests {
         // The corner pixel is the tint; something reaches near-white; the glow brightens the tint near the prism.
         let ch = |p: u32, s: u32| ((p >> s) & 0xff) as i32;
         assert!(
-            [(16, 88), (8, 79), (0, 79)].iter().all(|&(s, want)| (ch(px[0], s) - want).abs() <= 1),
+            [(16, 88), (8, 79), (0, 79)]
+                .iter()
+                .all(|&(s, want)| (ch(px[0], s) - want).abs() <= 1),
             "{:06x}",
             px[0]
         );
@@ -382,8 +415,14 @@ mod pictures {
     #[test]
     #[ignore]
     fn render_panels() {
-        let Some(dir) = std::env::var_os("ROOM_PNG") else { return };
-        for (name, wet, angle) in [("room_default", 128, 0.0f32), ("room_dry", 0, 0.0), ("room_default_b", 128, 0.05)] {
+        let Some(dir) = std::env::var_os("ROOM_PNG") else {
+            return;
+        };
+        for (name, wet, angle) in [
+            ("room_default", 128, 0.0f32),
+            ("room_dry", 0, 0.0),
+            ("room_default_b", 128, 0.05),
+        ] {
             let mut k = DEFAULTS;
             k[WET] = wet;
             let px = render(&look(&k), angle, 160);
@@ -391,7 +430,8 @@ mod pictures {
             for (o, p) in pm.data_mut().chunks_mut(4).zip(&px) {
                 o.copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
             }
-            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
+            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png")))
+                .unwrap();
         }
     }
 
@@ -400,7 +440,10 @@ mod pictures {
     #[test]
     #[ignore]
     fn render_turns() {
-        let (Some(dir), Ok(state)) = (std::env::var_os("ROOM_PNG"), std::env::var("ROOM_STATE")) else { return };
+        let (Some(dir), Ok(state)) = (std::env::var_os("ROOM_PNG"), std::env::var("ROOM_STATE"))
+        else {
+            return;
+        };
         let mut k = DEFAULTS;
         for (i, v) in state.split(',').enumerate().take(k.len()) {
             k[i] = v.trim().parse().unwrap();
@@ -411,7 +454,8 @@ mod pictures {
             for (o, p) in pm.data_mut().chunks_mut(4).zip(&px) {
                 o.copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
             }
-            pm.save_png(std::path::Path::new(&dir).join(format!("turn_{i}.png"))).unwrap();
+            pm.save_png(std::path::Path::new(&dir).join(format!("turn_{i}.png")))
+                .unwrap();
         }
     }
 }

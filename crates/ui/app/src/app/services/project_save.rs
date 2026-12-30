@@ -27,7 +27,8 @@ impl App {
         crate::projects::same_as_saved(&baseline.project, &self.state.session.project)
             && baseline.tempo == self.state.tempo()
             && baseline.plugin_revision == self.state.session.plugin_revision
-            && baseline.form == crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
+            && baseline.form
+                == crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
     }
 
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
@@ -62,7 +63,10 @@ impl App {
         if let Some(n) = next {
             if self.project_save.is_some() {
                 self.project_save_next = Some(n);
-            } else if matches!(self.project_save_status, ProjectSaveStatus::Failed | ProjectSaveStatus::Cancelled) {
+            } else if matches!(
+                self.project_save_status,
+                ProjectSaveStatus::Failed | ProjectSaveStatus::Cancelled
+            ) {
                 self.held_back(n);
             } else {
                 self.go_on_if_saved(n);
@@ -109,15 +113,24 @@ impl App {
             .map(as_hz)
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_else(|| format!("Untitled.{EXT}"));
-        let dlg = FileDlg::new(Mode::Save, "Save project as", "project", crate::dialog::Then::SaveProject(next))
-            .filter("Haze project", &[EXT])
-            .start(path.as_deref().and_then(|p| p.parent()))
-            .name(&name);
+        let dlg = FileDlg::new(
+            Mode::Save,
+            "Save project as",
+            "project",
+            crate::dialog::Then::SaveProject(next),
+        )
+        .filter("Haze project", &[EXT])
+        .start(path.as_deref().and_then(|p| p.parent()))
+        .name(&name);
         self.file_dialog(dlg);
     }
 
     pub(in crate::app) fn go_on_if_saved(&mut self, n: crate::dialog::Next) {
-        if self.unsaved() { self.held_back(n) } else { self.go_on(n) }
+        if self.unsaved() {
+            self.held_back(n)
+        } else {
+            self.go_on(n)
+        }
     }
 
     /// Saves the project to `target`; a file over the Project data size warning is said (`App::size_notice`).
@@ -171,7 +184,12 @@ impl App {
     pub(in crate::app) fn project_save_damage(&self) -> Option<Rect> {
         self.project_save_indicator().map(|_| {
             let (w, h) = self.state.screen;
-            Rect::new((w - 400.0_f32).max(0.0), (h - 48.0_f32).max(0.0), 400.0_f32.min(w), 48.0_f32.min(h))
+            Rect::new(
+                (w - 400.0_f32).max(0.0),
+                (h - 48.0_f32).max(0.0),
+                400.0_f32.min(w),
+                48.0_f32.min(h),
+            )
         })
     }
 
@@ -182,12 +200,19 @@ impl App {
             return None;
         }
         let (w, h) = self.state.screen;
-        Some(Rect::new((w - 84.0).max(0.0), (h - 34.0).max(0.0), 72.0_f32.min(w), 24.0_f32.min(h)))
+        Some(Rect::new(
+            (w - 84.0).max(0.0),
+            (h - 34.0).max(0.0),
+            72.0_f32.min(w),
+            24.0_f32.min(h),
+        ))
     }
 
     /// Request cancellation and call off any work waiting for this save.
     pub(in crate::app) fn cancel_project_save(&mut self) -> bool {
-        let Some(save) = self.project_save.as_ref() else { return false };
+        let Some(save) = self.project_save.as_ref() else {
+            return false;
+        };
         if save.cancel.swap(true, Ordering::AcqRel) {
             return false;
         }
@@ -202,7 +227,11 @@ impl App {
         true
     }
 
-    pub(in crate::app) fn start_project_save(&mut self, target: PathBuf, mode: crate::project_io::SaveMode) {
+    pub(in crate::app) fn start_project_save(
+        &mut self,
+        target: PathBuf,
+        mode: crate::project_io::SaveMode,
+    ) {
         self.project_save_status_until = None;
         self.observe_project_save_revision();
         if let Some(save) = self.project_save.as_ref() {
@@ -218,14 +247,21 @@ impl App {
             return;
         }
 
-        let source_flp =
-            self.state.session.path.as_deref().filter(|path| crate::project_files::is_flp(path)).map(Path::to_path_buf);
+        let source_flp = self
+            .state
+            .session
+            .path
+            .as_deref()
+            .filter(|path| crate::project_files::is_flp(path))
+            .map(Path::to_path_buf);
         let target = std::path::absolute(&target).unwrap_or(target);
         hazelog::info!("Project Save starting target={}", target.display());
         if self.state.session.path.as_deref() == Some(target.as_path()) && !target.is_file() {
             self.project_save_status = ProjectSaveStatus::Failed;
-            self.state.message =
-                Some(format!("Project file is missing: {}. Use Save As to locate a new file.", target.display()));
+            self.state.message = Some(format!(
+                "Project file is missing: {}. Use Save As to locate a new file.",
+                target.display()
+            ));
             self.invalidate();
             self.save_dialog(None);
             return;
@@ -273,26 +309,28 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = cancel.clone();
         let worker_target = target.clone();
-        let worker = std::thread::Builder::new().name("haze-project-save".into()).spawn(move || {
-            let _wake_ui = WakeUiWhenSaveWorkerExits;
-            let result = crate::project_io::execute_save_snapshot_tracked(
-                snapshot,
-                || worker_cancel.load(Ordering::Acquire),
-                |stage| {
-                    use crate::project_io::SaveStage;
-                    let status = match stage {
-                        SaveStage::Serializing => ProjectSaveStatus::Serializing,
-                        SaveStage::ReadingAssets => ProjectSaveStatus::ReadingAssets,
-                        SaveStage::Writing => ProjectSaveStatus::Writing,
-                    };
-                    if let Ok(mut current) = worker_progress.lock() {
-                        *current = status;
-                    }
-                    crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
-                },
-            );
-            let _ = tx.send(result.map(|saved| (revision, saved)));
-        });
+        let worker = std::thread::Builder::new()
+            .name("haze-project-save".into())
+            .spawn(move || {
+                let _wake_ui = WakeUiWhenSaveWorkerExits;
+                let result = crate::project_io::execute_save_snapshot_tracked(
+                    snapshot,
+                    || worker_cancel.load(Ordering::Acquire),
+                    |stage| {
+                        use crate::project_io::SaveStage;
+                        let status = match stage {
+                            SaveStage::Serializing => ProjectSaveStatus::Serializing,
+                            SaveStage::ReadingAssets => ProjectSaveStatus::ReadingAssets,
+                            SaveStage::Writing => ProjectSaveStatus::Writing,
+                        };
+                        if let Ok(mut current) = worker_progress.lock() {
+                            *current = status;
+                        }
+                        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
+                    },
+                );
+                let _ = tx.send(result.map(|saved| (revision, saved)));
+            });
         if worker.is_err() {
             self.project_save_status = ProjectSaveStatus::Failed;
             self.state.message = Some("Save failed: could not start the background writer".into());
@@ -301,18 +339,30 @@ impl App {
         }
         self.project_save_status = ProjectSaveStatus::Preparing;
         self.state.message = Some("Saving project...".into());
-        self.project_save =
-            Some(ProjectSave { target: worker_target, source_flp, identity, result: rx, progress, cancel, baseline });
+        self.project_save = Some(ProjectSave {
+            target: worker_target,
+            source_flp,
+            identity,
+            result: rx,
+            progress,
+            cancel,
+            baseline,
+        });
         self.invalidate();
     }
 
     pub(in crate::app) fn project_save_tick(&mut self) {
-        if self.project_save_status_until.is_some_and(|until| std::time::Instant::now() >= until) {
+        if self
+            .project_save_status_until
+            .is_some_and(|until| std::time::Instant::now() >= until)
+        {
             self.project_save_status_until = None;
             self.project_save_status = ProjectSaveStatus::Idle;
             self.invalidate();
         }
-        let Some(save) = self.project_save.as_ref() else { return };
+        let Some(save) = self.project_save.as_ref() else {
+            return;
+        };
         let result = save.result.try_recv();
         if save.baseline.generation != self.drop_generation
             && !matches!(&result, Err(std::sync::mpsc::TryRecvError::Empty))
@@ -333,8 +383,10 @@ impl App {
         match result {
             Ok(Ok((revision, saved))) => {
                 let bytes = saved.bytes;
-                let unchanged = revision == self.project_save_revision && self.matches_project_save(&save.baseline);
-                let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
+                let unchanged = revision == self.project_save_revision
+                    && self.matches_project_save(&save.baseline);
+                let target =
+                    std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
                 let source_flp = save.source_flp.clone();
                 let identity = save.identity.clone();
                 hazelog::info!(
@@ -346,7 +398,8 @@ impl App {
                 let baseline = self.project_save.take().expect("save was present").baseline;
                 // The file contains the captured revision, even if the live project changed or another
                 // save is queued. Keep later edits visible against the revision actually written.
-                self.state.session.plugin_edited = self.state.session.plugin_revision != baseline.plugin_revision;
+                self.state.session.plugin_edited =
+                    self.state.session.plugin_revision != baseline.plugin_revision;
                 self.state.session.saved = (baseline.project, baseline.tempo, baseline.form);
                 // A committed save advances identity, FLP container state, metadata, and origins.
                 crate::project_io::adopt_project_identity(&mut self.state.session, identity);
@@ -354,7 +407,10 @@ impl App {
                 let has_pending_save = self.project_save_pending.is_some();
                 crate::templates::remember(&target);
                 crate::recent::add(&target);
-                if let Some(source_flp) = source_flp.as_deref().filter(|_| crate::project_files::is_hz(&target)) {
+                if let Some(source_flp) = source_flp
+                    .as_deref()
+                    .filter(|_| crate::project_files::is_hz(&target))
+                {
                     crate::recent::associate_flp_hz(source_flp, &target);
                 }
                 // Subsequent queued saves must use the most recently committed
@@ -377,7 +433,8 @@ impl App {
                     self.project_save_status = ProjectSaveStatus::Outdated;
                     self.project_save_status_until =
                         Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
-                    self.state.message = Some("Earlier revision saved. New changes remain unsaved.".into());
+                    self.state.message =
+                        Some("Earlier revision saved. New changes remain unsaved.".into());
                 }
                 if let Some((pending, pending_revision, mode)) = self.project_save_pending.take() {
                     self.project_save_revision = pending_revision;
@@ -390,7 +447,8 @@ impl App {
             Ok(Err(error)) if error == SAVE_CANCELLED => {
                 self.project_save = None;
                 self.project_save_status = ProjectSaveStatus::Cancelled;
-                self.project_save_status_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+                self.project_save_status_until =
+                    Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
                 self.state.message = Some("Project save cancelled".into());
                 if let Some((pending, revision, mode)) = self.project_save_pending.take() {
                     self.project_save_revision = revision;
@@ -427,7 +485,8 @@ impl App {
                 self.project_save = None;
                 self.project_save_pending = None;
                 self.project_save_status = ProjectSaveStatus::Failed;
-                self.state.message = Some("Save failed: the background writer stopped unexpectedly".into());
+                self.state.message =
+                    Some("Save failed: the background writer stopped unexpectedly".into());
                 if let Some(next) = self.project_save_next.take() {
                     self.held_back(next);
                 }
@@ -437,7 +496,8 @@ impl App {
     }
 
     pub(in crate::app) fn observe_project_save_revision(&mut self) -> bool {
-        let project_edited = self.state.session.dirty || self.state.session.project.written_at().is_some();
+        let project_edited =
+            self.state.session.dirty || self.state.session.project.written_at().is_some();
         let edited = project_edited || self.state.session.plugin_edited;
         if edited != self.project_save_observed_dirty {
             self.project_save_observed_dirty = edited;
@@ -501,7 +561,14 @@ impl App {
             }
             edit(p);
         };
-        let out = crate::project_io::write_in_with_mode(&mut s.session, target, before, extra, &mut stamp, mode);
+        let out = crate::project_io::write_in_with_mode(
+            &mut s.session,
+            target,
+            before,
+            extra,
+            &mut stamp,
+            mode,
+        );
         if let Some(k) = kept {
             k.put(&mut s.session);
         }
@@ -523,8 +590,13 @@ impl App {
         if self.state.session.loading.is_some() || self.state.session.export.is_some() {
             return None;
         }
-        let (result, message) = self.write_with(&target, edit, true, crate::project_io::SaveMode::SaveAs);
-        Some(result.map(|_| ()).map_err(|_| message.trim_start_matches("Save failed: ").to_string()))
+        let (result, message) =
+            self.write_with(&target, edit, true, crate::project_io::SaveMode::SaveAs);
+        Some(
+            result
+                .map(|_| ())
+                .map_err(|_| message.trim_start_matches("Save failed: ").to_string()),
+        )
     }
 
     /// The project as it is now counts as saved (opened, saved, new).
@@ -544,25 +616,34 @@ impl App {
         self.has_unsaved_recovery()
             || !same_as_saved(&self.state.session.saved.0, &self.state.session.project)
             || self.state.session.saved.1 != self.state.tempo()
-            || self.state.session.saved.2 != crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
+            || self.state.session.saved.2
+                != crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
             || self.state.session.plugin_edited
     }
 
     /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.hz", "name_3.hz", ... (the first
     /// free number; an FLP's versions too), which becomes the project's file. A project without a file asks for a name.
     pub(in crate::app) fn save_new_version(&mut self) {
-        let Some(path) = self.state.session.path.clone() else { return self.save(true) };
-        let stem = path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let Some(path) = self.state.session.path.clone() else {
+            return self.save(true);
+        };
+        let stem = path
+            .file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let (base, n) = match stem.rsplit_once('_') {
-            Some((b, d)) if !b.is_empty() && !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()) => {
+            Some((b, d))
+                if !b.is_empty() && !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()) =>
+            {
                 (b.to_string(), d.parse::<u32>().unwrap_or(1))
             }
             _ => (stem.clone(), 1),
         };
         let dir = path.parent().map(PathBuf::from).unwrap_or_default();
         let ext = crate::project_files::EXT;
-        let target =
-            (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}"))).find(|p| !p.exists()).expect("a free name");
+        let target = (n + 1..)
+            .map(|k| dir.join(format!("{base}_{k}.{ext}")))
+            .find(|p| !p.exists())
+            .expect("a free name");
         self.save_as_to(target);
     }
 }
@@ -602,8 +683,12 @@ mod tests {
         let new_target = std::env::temp_dir().join("haze-new-destination.hz");
         app.state.session.path = Some(new_target.clone());
         assert_eq!(app.project_save_destination().unwrap().0, new_target);
-        app.project_save_pending = Some((new_target.clone(), 1, crate::project_io::SaveMode::SaveAs));
-        assert_eq!(app.project_save_destination().unwrap().1, crate::project_io::SaveMode::SaveAs);
+        app.project_save_pending =
+            Some((new_target.clone(), 1, crate::project_io::SaveMode::SaveAs));
+        assert_eq!(
+            app.project_save_destination().unwrap().1,
+            crate::project_io::SaveMode::SaveAs
+        );
     }
 
     #[test]
@@ -613,8 +698,11 @@ mod tests {
         app.state.session.dirty = true;
         let original = (*app.state.session.project).clone();
         let (tx, cancel) = pending_save(&mut app);
-        app.project_save_pending =
-            Some((std::env::temp_dir().join("queued.hz"), 1, crate::project_io::SaveMode::SaveAs));
+        app.project_save_pending = Some((
+            std::env::temp_dir().join("queued.hz"),
+            1,
+            crate::project_io::SaveMode::SaveAs,
+        ));
         app.project_save_next = Some(crate::dialog::Next::Quit);
 
         let button = app.project_save_cancel_rect().unwrap();
@@ -642,7 +730,10 @@ mod tests {
         crate::project_io::SavedProject {
             bytes,
             target_identity: None,
-            file: flp::FlpFile { chunks: Vec::new(), trailing: Vec::new() },
+            file: flp::FlpFile {
+                chunks: Vec::new(),
+                trailing: Vec::new(),
+            },
             hz_metadata: std::sync::Arc::new(hz::HazeMetadata::default()),
             project: Box::new(model::Project::default()),
         }

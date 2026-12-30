@@ -36,7 +36,9 @@ impl Worker {
                     if let Some(plugins) = plugins {
                         let (pending, delay) = plugins.take_request();
                         if delay != 0 && reported_delay != Some(delay) {
-                            hazelog::warn!("Hosted plugin latency exceeds the supported buffer: {delay} frames");
+                            hazelog::warn!(
+                                "Hosted plugin latency exceeds the supported buffer: {delay} frames"
+                            );
                             reported_delay = Some(delay);
                         }
                         if pending {
@@ -49,7 +51,11 @@ impl Worker {
                 }
             })
             .map_err(|error| format!("Could not start plugin preparation worker: {error}"))?;
-        Ok(Self { current, stopped, thread: Some(thread) })
+        Ok(Self {
+            current,
+            stopped,
+            thread: Some(thread),
+        })
     }
 
     /// Replace the handles when a new engine is handed to the stream.
@@ -104,18 +110,27 @@ mod tests {
     fn prepares_hosted_plugins_on_a_separate_thread() {
         let pending = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
-        let instrument: engine::SharedInstrument =
-            Arc::new(Mutex::new(Delayed { pending: pending.clone(), prepared: tx }));
+        let instrument: engine::SharedInstrument = Arc::new(Mutex::new(Delayed {
+            pending: pending.clone(),
+            prepared: tx,
+        }));
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
         project.channels[0].kind = model::ChannelKind::Plugin;
-        let mut engine =
-            engine::Engine::new(&project, &mut engine::SampleLibrary::default(), 48000, engine::PlayMode::Pattern(1));
+        let mut engine = engine::Engine::new(
+            &project,
+            &mut engine::SampleLibrary::default(),
+            48000,
+            engine::PlayMode::Pattern(1),
+        );
         engine.set_instrument(0, instrument);
         let worker = Worker::new().unwrap();
         worker.set(Some(engine.plugin_preparation()));
         pending.store(true, Ordering::Release);
-        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err(), "idle worker does not lock live plugins");
+        assert!(
+            rx.recv_timeout(Duration::from_millis(100)).is_err(),
+            "idle worker does not lock live plugins"
+        );
         for _ in 0..20 {
             engine.next_tick();
         }

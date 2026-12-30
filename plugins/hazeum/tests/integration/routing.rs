@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-use hazeum::filter::{FilterBank, FilterSettings, Mode, PreparedBank, Routing, Settings, SourceRoute, Topology};
+use hazeum::filter::{
+    FilterBank, FilterSettings, Mode, PreparedBank, Routing, Settings, SourceRoute, Topology,
+};
 use hazeum::matrix::{
-    Adsr, BeatDivision, FilterId, FilterParam, LfoPoints, LfoRate, LfoShape, Matrix, MixParam, OscId, OscParam, Point,
-    Polarity, Route, Settings as MatrixSettings, SharedParam, Source, SourceFrame, Target,
+    Adsr, BeatDivision, FilterId, FilterParam, LfoPoints, LfoRate, LfoShape, Matrix, MixParam,
+    OscId, OscParam, Point, Polarity, Route, Settings as MatrixSettings, SharedParam, Source,
+    SourceFrame, Target,
 };
 
 #[test]
@@ -30,11 +33,23 @@ fn all_modulation_slots_reach_their_own_destination() {
     ];
     let mut settings = MatrixSettings::default();
     for (slot, target) in settings.routes.iter_mut().zip(targets) {
-        *slot = Route { source: Source::Macro1, target, amount: 0.5, polarity: Polarity::Native };
+        *slot = Route {
+            source: Source::Macro1,
+            target,
+            amount: 0.5,
+            polarity: Polarity::Native,
+        };
     }
     settings.macros[0] = 0.8;
     let mut matrix = Matrix::default();
-    let values = (0..100).map(|_| matrix.advance(&settings, SourceFrame::default(), 48000.0, 64).after).last().unwrap();
+    let values = (0..100)
+        .map(|_| {
+            matrix
+                .advance(&settings, SourceFrame::default(), 48000.0, 64)
+                .after
+        })
+        .last()
+        .unwrap();
     for value in [
         values.osc[0].position,
         values.osc[1].position,
@@ -78,9 +93,16 @@ fn source_polarity_and_envelopes_are_independent() {
         amount: 0.5,
         polarity: Polarity::Native,
     };
-    let source = SourceFrame { envelopes: [0.1, 0.8, 0.25], wheel: 0.4, ..Default::default() };
+    let source = SourceFrame {
+        envelopes: [0.1, 0.8, 0.25],
+        wheel: 0.4,
+        ..Default::default()
+    };
     let mut matrix = Matrix::default();
-    let values = (0..100).map(|_| matrix.advance(&settings, source, 48000.0, 64).after).last().unwrap();
+    let values = (0..100)
+        .map(|_| matrix.advance(&settings, source, 48000.0, 64).after)
+        .last()
+        .unwrap();
     assert!((values.osc[0].position - 0.4).abs() < 1e-5);
     assert!((values.osc[1].position + 0.25).abs() < 1e-5);
     assert!((values.osc[2].position - 0.2).abs() < 1e-5);
@@ -97,7 +119,11 @@ fn tempo_sync_and_custom_curves_are_bounded() {
     let shape = LfoShape::Points(points);
     assert!((shape.sample(0.25) - 1.0).abs() < 1e-6);
     assert!((shape.sample(0.75) + 1.0).abs() < 1e-6);
-    points.points[1] = Point { x: 0.0, y: 0.5, curve: 0.0 };
+    points.points[1] = Point {
+        x: 0.0,
+        y: 0.5,
+        curve: 0.0,
+    };
     assert!(points.validate().is_err());
     points.points[1].x = f32::NAN;
     assert!(points.validate().is_err());
@@ -107,10 +133,21 @@ fn tempo_sync_and_custom_curves_are_bounded() {
 fn filter_routing_preserves_direct_sources_and_serial_parallel_differ() {
     let mut settings = Settings {
         filters: [
-            FilterSettings { mode: Mode::LowPass, cutoff: 300.0, resonance: 0.707 },
-            FilterSettings { mode: Mode::HighPass, cutoff: 2500.0, resonance: 0.707 },
+            FilterSettings {
+                mode: Mode::LowPass,
+                cutoff: 300.0,
+                resonance: 0.707,
+            },
+            FilterSettings {
+                mode: Mode::HighPass,
+                cutoff: 2500.0,
+                resonance: 0.707,
+            },
         ],
-        routing: Routing { topology: Topology::Serial, sources: [SourceRoute::Both; 5] },
+        routing: Routing {
+            topology: Topology::Serial,
+            sources: [SourceRoute::Both; 5],
+        },
     };
     let mut serial = FilterBank::default();
     serial.set(PreparedBank::new(settings, 48000.0));
@@ -139,5 +176,10 @@ fn filter_routing_preserves_direct_sources_and_serial_parallel_differ() {
 #[test]
 fn envelope_defaults_are_finite() {
     let env = Adsr::default();
-    assert!(env.attack.is_finite() && env.decay.is_finite() && env.sustain.is_finite() && env.release.is_finite());
+    assert!(
+        env.attack.is_finite()
+            && env.decay.is_finite()
+            && env.sustain.is_finite()
+            && env.release.is_finite()
+    );
 }

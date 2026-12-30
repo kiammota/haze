@@ -44,13 +44,19 @@ pub(super) fn export(
     e.set_track_capture(o.split || !job.tracks.is_empty());
     let len = e.frames_left().max(1);
     // Cut needs nothing past the song's end.
-    let cap = if o.tail == crate::export::Tail::Cut { len } else { len + u64::from(rate) * EXPORT_TAIL_MAX_SECS };
+    let cap = if o.tail == crate::export::Tail::Cut {
+        len
+    } else {
+        len + u64::from(rate) * EXPORT_TAIL_MAX_SECS
+    };
     let mut audio: Vec<f32> = Vec::with_capacity(2 * (len as usize + rate as usize));
     let mut aborted = false;
     loop {
         let done = e.render_ticks(32, &mut audio);
         let frames = audio.len() as u64 / 2;
-        shared.export_permille.store((frames * 1000 / len).min(999) as u32, Ordering::Relaxed);
+        shared
+            .export_permille
+            .store((frames * 1000 / len).min(999) as u32, Ordering::Relaxed);
         if done || frames >= cap {
             break;
         }
@@ -64,15 +70,33 @@ pub(super) fn export(
     if aborted {
         // What was rendered, cut there (spec: audio/export.md §1d).
         let frames = audio.len() as u64 / 2;
-        let files = crate::export::write_with_probe(job, rate, audio, tracks, frames.max(1), probe.as_deref())?;
+        let files = crate::export::write_with_probe(
+            job,
+            rate,
+            audio,
+            tracks,
+            frames.max(1),
+            probe.as_deref(),
+        )?;
         let secs = frames as f64 / f64::from(rate);
-        let names: Vec<String> =
-            files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = files
+            .iter()
+            .filter_map(|f| f.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
         let of = len as f64 / f64::from(rate);
-        return Err(format!("{}: {secs:.1} s of {of:.1} s kept in {}", crate::export::ABORTED, names.join(", ")));
+        return Err(format!(
+            "{}: {secs:.1} s of {of:.1} s kept in {}",
+            crate::export::ABORTED,
+            names.join(", ")
+        ));
     }
     // The file's length: the song, plus the tail when it rings out.
-    let frames = if o.tail == crate::export::Tail::Ring { audio.len() as u64 / 2 } else { len };
+    let frames = if o.tail == crate::export::Tail::Ring {
+        audio.len() as u64 / 2
+    } else {
+        len
+    };
     let files = crate::export::write_with_probe(job, rate, audio, tracks, len, probe.as_deref())?;
     Ok((frames as f64 / f64::from(rate), files))
 }
@@ -133,14 +157,19 @@ mod tests {
             mixer: (0..=1).map(MixerTrack::new).collect(),
             patterns: vec![Pattern {
                 number: 1,
-                notes: vec![Note { length: 24, ..Note::step(0, 0) }],
+                notes: vec![Note {
+                    length: 24,
+                    ..Note::step(0, 0)
+                }],
                 ..Default::default()
             }],
             ..Default::default()
         };
         let modes = Arc::new(Mutex::new(Vec::new()));
-        let instrument = Arc::new(Mutex::new(QualityProbe { offline: false, processed_modes: Arc::clone(&modes) }))
-            as SharedInstrument;
+        let instrument = Arc::new(Mutex::new(QualityProbe {
+            offline: false,
+            processed_modes: Arc::clone(&modes),
+        })) as SharedInstrument;
         let transport = Transport::new(None);
         transport.set_instruments(vec![(0, instrument)]);
         let mut job = Job::wav(&directory.join("quality.wav"));

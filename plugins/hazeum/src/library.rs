@@ -24,7 +24,9 @@ type StoredLibrary = (StoredBanks, Favorites);
 
 fn factory_bank() -> Arc<Container> {
     static FACTORY: OnceLock<Arc<Container>> = OnceLock::new();
-    FACTORY.get_or_init(|| Arc::new(crate::presets::factory_bank())).clone()
+    FACTORY
+        .get_or_init(|| Arc::new(crate::presets::factory_bank()))
+        .clone()
 }
 
 /// Copy metadata without copying unselected presets or their potentially large resources.
@@ -83,7 +85,9 @@ impl LibraryEntry {
     }
 
     pub(crate) fn matches(&self, query: &str) -> bool {
-        query.split_whitespace().all(|word| self.search.contains(word))
+        query
+            .split_whitespace()
+            .all(|word| self.search.contains(word))
     }
 }
 
@@ -92,7 +96,9 @@ fn category_path(id: Option<&str>, categories: &BTreeMap<&str, &hzum::Category>)
     let mut id = id;
     // Bound display depth even for unusually deep or cyclic category trees.
     for _ in 0..32 {
-        let Some(category) = id.and_then(|id| categories.get(id)) else { break };
+        let Some(category) = id.and_then(|id| categories.get(id)) else {
+            break;
+        };
         parts.push(category.name.as_str());
         id = category.parent.as_deref();
     }
@@ -102,7 +108,10 @@ fn category_path(id: Option<&str>, categories: &BTreeMap<&str, &hzum::Category>)
 
 fn category_names(bank: &Container) -> BTreeSet<String> {
     let categories = bank.categories.iter().map(|c| (c.id.as_str(), c)).collect();
-    bank.categories.iter().map(|category| category_path(Some(&category.id), &categories)).collect()
+    bank.categories
+        .iter()
+        .map(|category| category_path(Some(&category.id), &categories))
+        .collect()
 }
 
 fn rows(bank: Arc<Container>) -> Vec<LibraryEntry> {
@@ -121,7 +130,10 @@ fn rows(bank: Arc<Container>) -> Vec<LibraryEntry> {
                 "Uncategorized".into()
             };
             LibraryEntry {
-                key: PresetKey { container_id: bank.id.clone(), preset_id: preset.id.clone() },
+                key: PresetKey {
+                    container_id: bank.id.clone(),
+                    preset_id: preset.id.clone(),
+                },
                 bank: bank.clone(),
                 index,
                 search: format!(
@@ -137,7 +149,13 @@ fn rows(bank: Arc<Container>) -> Vec<LibraryEntry> {
             }
         })
         .collect();
-    entries.sort_by_cached_key(|e| (e.category.to_lowercase(), e.name().to_lowercase(), e.key.clone()));
+    entries.sort_by_cached_key(|e| {
+        (
+            e.category.to_lowercase(),
+            e.name().to_lowercase(),
+            e.key.clone(),
+        )
+    });
     entries
 }
 
@@ -152,7 +170,11 @@ pub struct ImportPreview {
 impl ImportPreview {
     pub fn read(path: &Path) -> Result<Self, String> {
         let decoded = hzum::read(path).map_err(|e| format!("{e:?}"))?;
-        if decoded.issues.iter().any(|issue| issue.code == "container_hash") {
+        if decoded
+            .issues
+            .iter()
+            .any(|issue| issue.code == "container_hash")
+        {
             return Err("HZUM container integrity check failed. The file was not imported.".into());
         }
         // The decoder has already excluded rejected items and their dependent resources.
@@ -184,13 +206,19 @@ impl ImportPreview {
 
     pub fn from_container(bank: Container) -> Result<Self, String> {
         let bytes = hzum::encode(&bank).map_err(|e| format!("{e:?}"))?;
-        let bank = hzum::decode(&bytes).and_then(|v| v.into_container()).map_err(|e| format!("{e:?}"))?;
+        let bank = hzum::decode(&bytes)
+            .and_then(|v| v.into_container())
+            .map_err(|e| format!("{e:?}"))?;
         Ok(Self::from_valid_bank(migrate_bank(bank)?, Vec::new()))
     }
 
     fn from_valid_bank(bank: Container, issues: Vec<hzum::ValidationIssue>) -> Self {
         let bank = Arc::new(bank);
-        Self { entries: rows(bank.clone()), bank, issues }
+        Self {
+            entries: rows(bank.clone()),
+            bank,
+            issues,
+        }
     }
 
     pub fn entries(&self) -> &[LibraryEntry] {
@@ -299,13 +327,19 @@ impl Library {
         self.order.extend(self.entries.keys().cloned());
         self.order.sort_by_cached_key(|key| {
             let entry = &self.entries[key];
-            (entry.category.to_lowercase(), entry.name().to_lowercase(), key.clone())
+            (
+                entry.category.to_lowercase(),
+                entry.name().to_lowercase(),
+                key.clone(),
+            )
         });
         self.favorites.retain(|key| self.entries.contains_key(key));
     }
 
     fn reload(&mut self) -> Result<(), String> {
-        let Some(path) = &self.path else { return Ok(()) };
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         let (banks, favorites) = read_store(path)?;
         if banks.contains_key(&self.factory.id) {
             return Err("User library conflicts with the factory bank".into());
@@ -336,7 +370,9 @@ impl Library {
         self.order
             .iter()
             .map(|key| self.entries[key].as_ref())
-            .filter(|entry| (!favorites_only || self.is_favorite(entry.key())) && entry.matches(&query))
+            .filter(|entry| {
+                (!favorites_only || self.is_favorite(entry.key())) && entry.matches(&query)
+            })
             .collect()
     }
 
@@ -387,9 +423,12 @@ impl Library {
             let entry = index.get(key).ok_or("Selected preset was not found")?;
             entries.push(*entry);
         }
-        let hashes = entries.iter().flat_map(|e| e.preset().resources.iter().cloned()).collect();
-        let resources =
-            hzum::validate_selected_resources(&preview.bank.resources, &hashes).map_err(|e| e.to_string())?;
+        let hashes = entries
+            .iter()
+            .flat_map(|e| e.preset().resources.iter().cloned())
+            .collect();
+        let resources = hzum::validate_selected_resources(&preview.bank.resources, &hashes)
+            .map_err(|e| e.to_string())?;
         let params = crate::params::WaveParams::default();
         let registry = hzum::WaveRegistry::new(&params);
         for entry in entries {
@@ -412,10 +451,16 @@ impl Library {
             if key.container_id != preview.bank.id || !seen.insert(key.preset_id.clone()) {
                 return Err("Invalid or duplicate selection".into());
             }
-            let entry = preview_index.get(key).ok_or("Selected preset was not found")?;
+            let entry = preview_index
+                .get(key)
+                .ok_or("Selected preset was not found")?;
             incoming.push(entry.preset().clone());
         }
-        let existing: BTreeMap<_, _> = self.entries.values().map(|e| (e.preset().id.clone(), e.clone())).collect();
+        let existing: BTreeMap<_, _> = self
+            .entries
+            .values()
+            .map(|e| (e.preset().id.clone(), e.clone()))
+            .collect();
         let mut removals: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut additions = Vec::new();
         let mut result = InstallResult::default();
@@ -428,7 +473,9 @@ impl Library {
                     continue;
                 }
                 match policy {
-                    ConflictPolicy::Reject => return Err(format!("Conflicting preset ID: {}", preset.id)),
+                    ConflictPolicy::Reject => {
+                        return Err(format!("Conflicting preset ID: {}", preset.id));
+                    }
                     ConflictPolicy::KeepExisting => {
                         result.skipped += 1;
                         continue;
@@ -438,10 +485,15 @@ impl Library {
                     }
                     ConflictPolicy::Replace => {}
                 }
-                removals.entry(old.key.container_id.clone()).or_default().insert(preset.id.clone());
+                removals
+                    .entry(old.key.container_id.clone())
+                    .or_default()
+                    .insert(preset.id.clone());
                 if self.favorites.remove(old.key()) {
-                    self.favorites
-                        .insert(PresetKey { container_id: preview.bank.id.clone(), preset_id: preset.id.clone() });
+                    self.favorites.insert(PresetKey {
+                        container_id: preview.bank.id.clone(),
+                        preset_id: preset.id.clone(),
+                    });
                 }
                 result.replaced += 1;
             } else {
@@ -456,17 +508,25 @@ impl Library {
             let bank = self.banks.get_mut(&id).ok_or("Missing source bank")?;
             let bank = Arc::make_mut(bank);
             bank.presets.retain(|p| !removed.contains(&p.id));
-            let used: BTreeSet<_> = bank.presets.iter().flat_map(|p| p.resources.iter().cloned()).collect();
+            let used: BTreeSet<_> = bank
+                .presets
+                .iter()
+                .flat_map(|p| p.resources.iter().cloned())
+                .collect();
             bank.resources.retain(|hash, _| used.contains(hash));
         }
         {
             if preview.bank.id == self.factory.id {
                 return Err("Factory bank cannot be modified".into());
             }
-            let bank = self.banks.entry(preview.bank.id.clone()).or_insert_with(|| Arc::new(empty_bank(&preview.bank)));
+            let bank = self
+                .banks
+                .entry(preview.bank.id.clone())
+                .or_insert_with(|| Arc::new(empty_bank(&preview.bank)));
             let bank = Arc::make_mut(bank);
             // A bank ID must not silently change the meaning of an existing category.
-            let old_categories: BTreeMap<_, _> = bank.categories.iter().map(|c| (c.id.as_str(), c)).collect();
+            let old_categories: BTreeMap<_, _> =
+                bank.categories.iter().map(|c| (c.id.as_str(), c)).collect();
             let mut new_categories = Vec::new();
             for category in &preview.bank.categories {
                 if let Some(old) = old_categories.get(category.id.as_str()) {
@@ -484,9 +544,17 @@ impl Library {
                     if !inserted.insert(hash.clone()) {
                         continue;
                     }
-                    let resource = preview.bank.resources.get(hash).ok_or("Missing preset resource")?;
-                    hzum::Resource::insert_shared(&mut bank.resources, hash.clone(), resource.clone())
-                        .map_err(|error| error.to_string())?;
+                    let resource = preview
+                        .bank
+                        .resources
+                        .get(hash)
+                        .ok_or("Missing preset resource")?;
+                    hzum::Resource::insert_shared(
+                        &mut bank.resources,
+                        hash.clone(),
+                        resource.clone(),
+                    )
+                    .map_err(|error| error.to_string())?;
                 }
             }
             for preset in additions {
@@ -504,13 +572,25 @@ impl Library {
         let bank = self.get(first).ok_or("Preset not found")?.bank.clone();
         let mut ids = BTreeSet::new();
         for key in selected {
-            if key.container_id != bank.id || self.get(key).is_none() || !ids.insert(key.preset_id.clone()) {
+            if key.container_id != bank.id
+                || self.get(key).is_none()
+                || !ids.insert(key.preset_id.clone())
+            {
                 return Err("Export selection must contain distinct presets from one bank".into());
             }
         }
         let mut subset = empty_bank(&bank);
-        subset.presets = bank.presets.iter().filter(|p| ids.contains(&p.id)).cloned().collect();
-        let resources: BTreeSet<_> = subset.presets.iter().flat_map(|p| p.resources.iter().cloned()).collect();
+        subset.presets = bank
+            .presets
+            .iter()
+            .filter(|p| ids.contains(&p.id))
+            .cloned()
+            .collect();
+        let resources: BTreeSet<_> = subset
+            .presets
+            .iter()
+            .flat_map(|p| p.resources.iter().cloned())
+            .collect();
         for hash in resources {
             let resource = bank.resources.get(&hash).ok_or("Missing preset resource")?;
             subset.resources.insert(hash, resource.clone());
@@ -544,7 +624,9 @@ impl Library {
                 scope_ok
                     && (!favorites_only || self.is_favorite(entry.key()))
                     && category.is_none_or(|c| entry.category() == c)
-                    && tag_low.as_ref().is_none_or(|t| entry.tags().iter().any(|et| et.eq_ignore_ascii_case(t)))
+                    && tag_low
+                        .as_ref()
+                        .is_none_or(|t| entry.tags().iter().any(|et| et.eq_ignore_ascii_case(t)))
                     && entry.matches(&query)
             })
             .collect()
@@ -562,7 +644,10 @@ impl Library {
         tags.into_iter().collect()
     }
 
-    #[expect(clippy::too_many_arguments, reason = "Navigation uses the same individual filters as entries_filtered")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Navigation uses the same individual filters as entries_filtered"
+    )]
     pub fn adjacent(
         &self,
         current: Option<&PresetKey>,
@@ -577,7 +662,9 @@ impl Library {
         if list.is_empty() {
             return None;
         }
-        let pos = current.and_then(|key| list.iter().position(|e| e.key() == key)).unwrap_or(0);
+        let pos = current
+            .and_then(|key| list.iter().position(|e| e.key() == key))
+            .unwrap_or(0);
         let next = (pos as isize + delta).rem_euclid(list.len() as isize) as usize;
         Some(list[next].key().clone())
     }
@@ -618,7 +705,10 @@ impl Library {
             }
             bank.presets.push(copy);
             staged.reindex();
-            Ok(PresetKey { container_id: USER_BANK_ID.into(), preset_id: new_id })
+            Ok(PresetKey {
+                container_id: USER_BANK_ID.into(),
+                preset_id: new_id,
+            })
         })
     }
 
@@ -632,9 +722,16 @@ impl Library {
             return Err("Factory presets cannot be renamed; duplicate it first".into());
         }
         self.transaction(|staged| {
-            let bank = staged.banks.get_mut(&key.container_id).ok_or("User bank not found")?;
+            let bank = staged
+                .banks
+                .get_mut(&key.container_id)
+                .ok_or("User bank not found")?;
             let bank = Arc::make_mut(bank);
-            let preset = bank.presets.iter_mut().find(|p| p.id == key.preset_id).ok_or("Preset not found")?;
+            let preset = bank
+                .presets
+                .iter_mut()
+                .find(|p| p.id == key.preset_id)
+                .ok_or("Preset not found")?;
             preset.meta.name = trimmed;
             preset.revision = preset.revision.saturating_add(1);
             preset.content_hash = preset.computed_hash().map_err(|e| e.to_string())?;
@@ -649,14 +746,21 @@ impl Library {
             return Err("Factory presets cannot be deleted".into());
         }
         self.transaction(|staged| {
-            let bank = staged.banks.get_mut(&key.container_id).ok_or("User bank not found")?;
+            let bank = staged
+                .banks
+                .get_mut(&key.container_id)
+                .ok_or("User bank not found")?;
             let bank = Arc::make_mut(bank);
             let before = bank.presets.len();
             bank.presets.retain(|p| p.id != key.preset_id);
             if bank.presets.len() == before {
                 return Err("Preset not found".into());
             }
-            let used: BTreeSet<_> = bank.presets.iter().flat_map(|p| p.resources.iter().cloned()).collect();
+            let used: BTreeSet<_> = bank
+                .presets
+                .iter()
+                .flat_map(|p| p.resources.iter().cloned())
+                .collect();
             bank.resources.retain(|hash, _| used.contains(hash));
             staged.banks.retain(|_, b| !b.presets.is_empty());
             staged.favorites.remove(key);
@@ -667,17 +771,26 @@ impl Library {
 
     /// Export an entire bank (factory or user) to a standalone `.hzum` file.
     pub fn export_bank(&self, path: &Path, bank_id: &str) -> Result<(), String> {
-        let bank =
-            if bank_id == self.factory.id { &self.factory } else { self.banks.get(bank_id).ok_or("Bank not found")? };
+        let bank = if bank_id == self.factory.id {
+            &self.factory
+        } else {
+            self.banks.get(bank_id).ok_or("Bank not found")?
+        };
         hzum::write_atomic(path, bank).map_err(|e| format!("{e:?}"))
     }
 
-    fn transaction<T>(&mut self, change: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
+    fn transaction<T>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
         if self.path.is_none() && !self.allow_memory {
             return Err("The user settings folder is unavailable".into());
         }
         let _lock = if let Some(path) = &self.path {
-            let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             let file = OpenOptions::new()
                 .read(true)
@@ -686,7 +799,8 @@ impl Library {
                 .truncate(false)
                 .open(path.with_extension("lock"))
                 .map_err(|e| e.to_string())?;
-            file.try_lock().map_err(|e| format!("Library is in use: {e}"))?;
+            file.try_lock()
+                .map_err(|e| format!("Library is in use: {e}"))?;
             Some(file)
         } else {
             None
@@ -706,17 +820,23 @@ impl Library {
 fn read_store(path: &Path) -> Result<StoredLibrary, String> {
     let file = match File::open(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((BTreeMap::new(), BTreeSet::new())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((BTreeMap::new(), BTreeSet::new()));
+        }
         Err(e) => return Err(e.to_string()),
     };
     let mut bytes = Vec::new();
-    file.take(MAX_STORE + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    file.take(MAX_STORE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_STORE {
         return Err("Library exceeds the size limit".into());
     }
     let mut cursor = Cursor::new(bytes.as_slice());
     let mut magic = [0; 5];
-    cursor.read_exact(&mut magic).map_err(|_| "Truncated library")?;
+    cursor
+        .read_exact(&mut magic)
+        .map_err(|_| "Truncated library")?;
     if &magic != MAGIC {
         return Err("Unknown library format".into());
     }
@@ -734,7 +854,11 @@ fn read_store(path: &Path) -> Result<StoredLibrary, String> {
         let start = cursor.position() as usize;
         let end = start + len as usize;
         let decoded = hzum::decode(&bytes[start..end]).map_err(|e| e.to_string())?;
-        if decoded.issues.iter().any(|issue| issue.code == "container_hash") {
+        if decoded
+            .issues
+            .iter()
+            .any(|issue| issue.code == "container_hash")
+        {
             return Err("Library bank integrity check failed".into());
         }
         let bank = migrate_bank(decoded.into_container().map_err(|e| e.to_string())?)?;
@@ -750,13 +874,24 @@ fn read_store(path: &Path) -> Result<StoredLibrary, String> {
     let mut favorites = BTreeSet::new();
     for _ in 0..count {
         let mut ids = [0; 72];
-        cursor.read_exact(&mut ids).map_err(|_| "Truncated favorites")?;
-        let container_id = std::str::from_utf8(&ids[..36]).map_err(|_| "Invalid favorite ID")?.to_owned();
-        let preset_id = std::str::from_utf8(&ids[36..]).map_err(|_| "Invalid favorite ID")?.to_owned();
-        if uuid::Uuid::parse_str(&container_id).is_err() || uuid::Uuid::parse_str(&preset_id).is_err() {
+        cursor
+            .read_exact(&mut ids)
+            .map_err(|_| "Truncated favorites")?;
+        let container_id = std::str::from_utf8(&ids[..36])
+            .map_err(|_| "Invalid favorite ID")?
+            .to_owned();
+        let preset_id = std::str::from_utf8(&ids[36..])
+            .map_err(|_| "Invalid favorite ID")?
+            .to_owned();
+        if uuid::Uuid::parse_str(&container_id).is_err()
+            || uuid::Uuid::parse_str(&preset_id).is_err()
+        {
             return Err("Invalid favorite ID".into());
         }
-        favorites.insert(PresetKey { container_id, preset_id });
+        favorites.insert(PresetKey {
+            container_id,
+            preset_id,
+        });
     }
     if cursor.position() != bytes.len() as u64 {
         return Err("Unexpected trailing library data".into());
@@ -766,12 +901,16 @@ fn read_store(path: &Path) -> Result<StoredLibrary, String> {
 
 fn read_u32(reader: &mut impl Read) -> Result<u32, String> {
     let mut bytes = [0; 4];
-    reader.read_exact(&mut bytes).map_err(|_| "Truncated library")?;
+    reader
+        .read_exact(&mut bytes)
+        .map_err(|_| "Truncated library")?;
     Ok(u32::from_le_bytes(bytes))
 }
 fn read_u64(reader: &mut impl Read) -> Result<u64, String> {
     let mut bytes = [0; 8];
-    reader.read_exact(&mut bytes).map_err(|_| "Truncated library")?;
+    reader
+        .read_exact(&mut bytes)
+        .map_err(|_| "Truncated library")?;
     Ok(u64::from_le_bytes(bytes))
 }
 
@@ -781,14 +920,20 @@ fn write_store(path: &Path, banks: &StoredBanks, favorites: &Favorites) -> Resul
     }
     let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| -> Result<(), String> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary).map_err(|e| e.to_string())?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|e| e.to_string())?;
         file.write_all(MAGIC)
             .and_then(|_| file.write_all(&(banks.len() as u32).to_le_bytes()))
             .map_err(|e| e.to_string())?;
         let mut size = 9u64;
         for bank in banks.values() {
             let bytes = hzum::encode(bank).map_err(|e| format!("{e:?}"))?;
-            size = size.checked_add(8 + bytes.len() as u64).ok_or("Library size overflow")?;
+            size = size
+                .checked_add(8 + bytes.len() as u64)
+                .ok_or("Library size overflow")?;
             if size + 4 + 72 * favorites.len() as u64 > MAX_STORE {
                 return Err("Library exceeds the size limit".into());
             }
@@ -796,7 +941,8 @@ fn write_store(path: &Path, banks: &StoredBanks, favorites: &Favorites) -> Resul
                 .and_then(|_| file.write_all(&bytes))
                 .map_err(|e| e.to_string())?;
         }
-        file.write_all(&(favorites.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+        file.write_all(&(favorites.len() as u32).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         for key in favorites {
             if key.container_id.len() != 36 || key.preset_id.len() != 36 {
                 return Err("Invalid favorite ID".into());
@@ -838,7 +984,8 @@ mod tests {
         }
         let first = source.presets[0].id.clone();
         let second = source.presets[1].id.clone();
-        let (hash, resource) = hzum::Resource::wavetable(&crate::presets::TableShape::AnalogSaw.cached()).unwrap();
+        let (hash, resource) =
+            hzum::Resource::wavetable(&crate::presets::TableShape::AnalogSaw.cached()).unwrap();
         source.resources.insert(hash.clone(), resource);
         for preset in &mut source.presets {
             let mut slots = std::collections::BTreeMap::new();
@@ -846,7 +993,9 @@ mod tests {
             let mut section = std::collections::BTreeMap::new();
             section.insert("version".into(), Value::UInt(1));
             section.insert("slots".into(), Value::Map(slots));
-            preset.sections.insert("wavetables".into(), Value::Map(section));
+            preset
+                .sections
+                .insert("wavetables".into(), Value::Map(section));
             if !preset.resources.contains(&hash) {
                 preset.resources.push(hash.clone());
             }
@@ -856,15 +1005,42 @@ mod tests {
         sample_bank.resources.get_mut(&hash).unwrap().kind = ResourceKind::Sample;
         sample_bank.presets[0].sections.remove("wavetables");
         let sample_preview = ImportPreview::from_container(sample_bank).unwrap();
-        let sample_key = sample_preview.entries().iter().find(|e| e.key().preset_id == first).unwrap().key().clone();
+        let sample_key = sample_preview
+            .entries()
+            .iter()
+            .find(|e| e.key().preset_id == first)
+            .unwrap()
+            .key()
+            .clone();
         let wave_preview = ImportPreview::from_container(source).unwrap();
-        let wave_key = wave_preview.entries().iter().find(|e| e.key().preset_id == second).unwrap().key().clone();
+        let wave_key = wave_preview
+            .entries()
+            .iter()
+            .find(|e| e.key().preset_id == second)
+            .unwrap()
+            .key()
+            .clone();
         let mut library = Library::memory();
-        library.install(sample_preview, std::slice::from_ref(&sample_key), ConflictPolicy::Reject).unwrap();
-        let error = library.install(wave_preview, std::slice::from_ref(&wave_key), ConflictPolicy::Reject).unwrap_err();
+        library
+            .install(
+                sample_preview,
+                std::slice::from_ref(&sample_key),
+                ConflictPolicy::Reject,
+            )
+            .unwrap();
+        let error = library
+            .install(
+                wave_preview,
+                std::slice::from_ref(&wave_key),
+                ConflictPolicy::Reject,
+            )
+            .unwrap_err();
         assert!(error.contains("resource_conflict"), "{error}");
         assert!(library.get(&sample_key).is_some());
         assert!(library.get(&wave_key).is_none());
-        assert_eq!(library.get(&sample_key).unwrap().resources()[&hash].kind, ResourceKind::Sample);
+        assert_eq!(
+            library.get(&sample_key).unwrap().resources()[&hash].kind,
+            ResourceKind::Sample
+        );
     }
 }

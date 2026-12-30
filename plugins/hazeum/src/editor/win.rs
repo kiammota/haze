@@ -74,7 +74,9 @@ struct Window {
 
 pub fn open(parent: HWND, scale: f32, view: View) -> Handle {
     let size = pixel_size(scale);
-    let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return Handle(0) };
+    let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+        return Handle(0);
+    };
     // The child borrows this storage until DestroyWindow finishes.
     let mut window = Some(Box::new(Window {
         view,
@@ -117,7 +119,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
         if message == WM_NCCREATE {
             let create = &*(l as *const CREATESTRUCTW);
             let window = &mut *create.lpCreateParams.cast::<Option<Box<Window>>>();
-            let Some(window) = window.take() else { return 0 };
+            let Some(window) = window.take() else {
+                return 0;
+            };
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(window) as isize);
             return DefWindowProcW(hwnd, message, w, l);
         }
@@ -181,7 +185,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                     hostlink::to_host(hwnd as isize, hostlink::Cmd::Automate, index as isize);
                     return 0;
                 }
-                window.view.down(x, y, right, message == WM_LBUTTONDBLCLK, fine);
+                window
+                    .view
+                    .down(x, y, right, message == WM_LBUTTONDBLCLK, fine);
                 if window.view.captured() {
                     SetCapture(hwnd);
                 }
@@ -233,7 +239,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                     return 0;
                 } else {
                     let ch = if (0xdc00..=0xdfff).contains(&unit) {
-                        window.high_surrogate.take().and_then(|high| char::decode_utf16([high, unit]).next()?.ok())
+                        window
+                            .high_surrogate
+                            .take()
+                            .and_then(|high| char::decode_utf16([high, unit]).next()?.ok())
                     } else {
                         window.high_surrogate = None;
                         char::from_u32(u32::from(unit))
@@ -300,7 +309,9 @@ mod tests {
     #[test]
     fn reads_a_unicode_shell_drop_without_a_dialog() {
         let name = std::ffi::OsString::from(r"C:\audio\synth ç.wav");
-        let units: Vec<_> = std::os::windows::ffi::OsStrExt::encode_wide(name.as_os_str()).chain([0, 0]).collect();
+        let units: Vec<_> = std::os::windows::ffi::OsStrExt::encode_wide(name.as_os_str())
+            .chain([0, 0])
+            .collect();
         let header_size = std::mem::size_of::<DropFiles>();
         let bytes = header_size + std::mem::size_of_val(units.as_slice());
         // GMEM_MOVEABLE is required for an HDROP allocated by the sender.
@@ -315,7 +326,11 @@ mod tests {
                 non_client: 0,
                 wide: 1,
             });
-            std::ptr::copy_nonoverlapping(units.as_ptr(), ptr.cast::<u8>().add(header_size).cast::<u16>(), units.len());
+            std::ptr::copy_nonoverlapping(
+                units.as_ptr(),
+                ptr.cast::<u8>().add(header_size).cast::<u16>(),
+                units.len(),
+            );
             global_unlock(handle);
         }
         // dropped_path owns and releases the shell handle.

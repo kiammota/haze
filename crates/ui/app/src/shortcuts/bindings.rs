@@ -127,7 +127,12 @@ fn digit_code(code: Option<KeyCode>) -> Option<char> {
 impl Chord {
     pub fn parse(text: &str) -> Option<Self> {
         let mut parts = text.split('+').peekable();
-        let mut chord = Self { key: String::new(), ctrl: false, alt: false, shift: false };
+        let mut chord = Self {
+            key: String::new(),
+            ctrl: false,
+            alt: false,
+            shift: false,
+        };
         while let Some(part) = parts.next() {
             if parts.peek().is_some() {
                 match part.to_ascii_lowercase().as_str() {
@@ -142,7 +147,10 @@ impl Chord {
                     "del" => "Delete",
                     _ => part,
                 };
-                chord.key = if let Some((name, _)) = NAMED.iter().find(|(name, _)| name.eq_ignore_ascii_case(part)) {
+                chord.key = if let Some((name, _)) = NAMED
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(part))
+                {
                     (*name).to_string()
                 } else if part == "Plus" {
                     "Plus".to_string()
@@ -156,7 +164,13 @@ impl Chord {
         (!chord.key.is_empty()).then_some(chord)
     }
 
-    pub fn from_event(key: &Key, ctrl: bool, alt: bool, shift: bool, code: Option<KeyCode>) -> Option<Self> {
+    pub fn from_event(
+        key: &Key,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        code: Option<KeyCode>,
+    ) -> Option<Self> {
         let name = match key {
             Key::Named(k) => NAMED.iter().find(|(_, n)| n == k)?.0.to_string(),
             Key::Character(c) if c.chars().count() == 1 => {
@@ -170,13 +184,22 @@ impl Chord {
             }
             _ => return None,
         };
-        Some(Self { key: name, ctrl, alt, shift })
+        Some(Self {
+            key: name,
+            ctrl,
+            alt,
+            shift,
+        })
     }
 
     pub fn display(&self) -> String {
         let mut parts = Vec::new();
         if self.ctrl {
-            parts.push(if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" });
+            parts.push(if cfg!(target_os = "macos") {
+                "Cmd"
+            } else {
+                "Ctrl"
+            });
         }
         if self.shift {
             parts.push("Shift");
@@ -204,10 +227,19 @@ impl Chord {
     }
 
     pub fn event(&self) -> (Key, bool, bool, bool) {
-        let key = NAMED.iter().find(|(name, _)| *name == self.key).map_or_else(
-            || Key::Character(if self.key == "Plus" { "+".into() } else { self.key.to_lowercase() }),
-            |(_, key)| Key::Named(*key),
-        );
+        let key = NAMED
+            .iter()
+            .find(|(name, _)| *name == self.key)
+            .map_or_else(
+                || {
+                    Key::Character(if self.key == "Plus" {
+                        "+".into()
+                    } else {
+                        self.key.to_lowercase()
+                    })
+                },
+                |(_, key)| Key::Named(*key),
+            );
         (key, self.ctrl, self.alt, self.shift)
     }
 
@@ -244,9 +276,12 @@ pub(super) fn setting_key(id: &str, slot: usize) -> String {
 
 impl Bindings {
     pub(super) fn valid_setting(key: &str, value: &str) -> bool {
-        let Some(rest) = key.strip_prefix(PREFIX) else { return false };
+        let Some(rest) = key.strip_prefix(PREFIX) else {
+            return false;
+        };
         let known = rest.rsplit_once('_').is_some_and(|(id, index)| {
-            index.parse::<usize>().is_ok_and(|i| i < MAX_SLOTS) && COMMANDS.iter().any(|c| c.id == id)
+            index.parse::<usize>().is_ok_and(|i| i < MAX_SLOTS)
+                && COMMANDS.iter().any(|c| c.id == id)
         });
         known && (value == "-" || Chord::parse(value).is_some_and(|c| !c.reserved()))
     }
@@ -256,7 +291,10 @@ impl Bindings {
         self.overrides
             .iter()
             .map(|((id, index), chord)| {
-                (setting_key(id, *index), chord.as_ref().map_or_else(|| "-".into(), Chord::stored))
+                (
+                    setting_key(id, *index),
+                    chord.as_ref().map_or_else(|| "-".into(), Chord::stored),
+                )
             })
             .collect()
     }
@@ -271,7 +309,10 @@ impl Bindings {
                 (!Self::valid_setting(key, value)).then(|| key.to_string())
             })
             .collect();
-        let warnings = invalid.iter().map(|key| format!("Ignored invalid or unknown shortcut {key}")).collect();
+        let warnings = invalid
+            .iter()
+            .map(|key| format!("Ignored invalid or unknown shortcut {key}"))
+            .collect();
         for key in invalid {
             snapshot.remove(&key);
         }
@@ -280,7 +321,9 @@ impl Bindings {
 
     /// Move the old F8 picker preferences into the command binding table.
     pub fn migrate_legacy(store: &SettingsStore) {
-        use crate::shortcuts::{TOGGLE_BROWSER, TOGGLE_PLUGIN_PICKER, TOGGLE_PROJECT_PICKER, SHOW_PLUGIN_DATABASE};
+        use crate::shortcuts::{
+            TOGGLE_BROWSER, TOGGLE_PLUGIN_PICKER, TOGGLE_PROJECT_PICKER, SHOW_PLUGIN_DATABASE,
+        };
         let legacy = [
             (TOGGLE_BROWSER, "global_browser"),
             (TOGGLE_PLUGIN_PICKER, "global_plugin_picker"),
@@ -290,9 +333,13 @@ impl Bindings {
         let mut bindings = Self::load(store);
         let mut old_keys = Vec::new();
         for (combo, id) in legacy {
-            let Some(value) = store.get(combo.key) else { continue };
+            let Some(value) = store.get(combo.key) else {
+                continue;
+            };
             old_keys.push(combo.key.to_string());
-            let Some(chord) = Chord::parse(&value) else { continue };
+            let Some(chord) = Chord::parse(&value) else {
+                continue;
+            };
             let key = setting_key(id, 0);
             if store.get(&key).is_some() {
                 continue;
@@ -308,22 +355,32 @@ impl Bindings {
         let mut bindings = Self::default();
         store.read(|s| {
             for (key, value) in s.entries() {
-                let Some(rest) = key.strip_prefix(PREFIX) else { continue };
+                let Some(rest) = key.strip_prefix(PREFIX) else {
+                    continue;
+                };
                 let parsed = rest.rsplit_once('_').and_then(|(id, slot)| {
                     let index = slot.parse::<usize>().ok()?;
                     let command = COMMANDS.iter().find(|c| c.id == id)?;
                     (index < MAX_SLOTS).then_some((command, index))
                 });
                 let Some((command, index)) = parsed else {
-                    bindings.warnings.push(format!("Unknown shortcut setting {key}"));
+                    bindings
+                        .warnings
+                        .push(format!("Unknown shortcut setting {key}"));
                     continue;
                 };
-                let chord = if value == "-" { Some(None) } else { Chord::parse(value).map(Some) };
+                let chord = if value == "-" {
+                    Some(None)
+                } else {
+                    Chord::parse(value).map(Some)
+                };
                 match chord {
                     Some(chord) if !chord.as_ref().is_some_and(Chord::reserved) => {
                         bindings.overrides.insert((command.id.into(), index), chord);
                     }
-                    _ => bindings.warnings.push(format!("Invalid shortcut setting {key}")),
+                    _ => bindings
+                        .warnings
+                        .push(format!("Invalid shortcut setting {key}")),
                 }
             }
         });
@@ -339,23 +396,39 @@ impl Bindings {
         self.overrides
             .get(&(command.id.into(), slot.index))
             .cloned()
-            .unwrap_or_else(|| command.defaults.get(slot.index).and_then(|s| Chord::parse(s)))
+            .unwrap_or_else(|| {
+                command
+                    .defaults
+                    .get(slot.index)
+                    .and_then(|s| Chord::parse(s))
+            })
     }
 
     pub fn matches(&self, id: &str, chord: &Chord) -> bool {
-        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else { return false };
+        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else {
+            return false;
+        };
         if self.overrides.is_empty() {
-            return COMMANDS[command].defaults.iter().any(|key| Chord::parse(key).as_ref() == Some(chord));
+            return COMMANDS[command]
+                .defaults
+                .iter()
+                .any(|key| Chord::parse(key).as_ref() == Some(chord));
         }
-        self.routes
-            .get(chord)
-            .is_some_and(|routes| routes.iter().any(|(slot, active)| *active && slot.command == command))
+        self.routes.get(chord).is_some_and(|routes| {
+            routes
+                .iter()
+                .any(|(slot, active)| *active && slot.command == command)
+        })
     }
 
     pub fn slots(&self, command: usize) -> Vec<Slot> {
         let c = &COMMANDS[command];
-        let last = (0..MAX_SLOTS).rev().find(|&index| self.chord(Slot { command, index }).is_some());
-        let count = last.map_or(1, |i| (i + 2).min(MAX_SLOTS)).max(c.defaults.len());
+        let last = (0..MAX_SLOTS)
+            .rev()
+            .find(|&index| self.chord(Slot { command, index }).is_some());
+        let count = last
+            .map_or(1, |i| (i + 2).min(MAX_SLOTS))
+            .max(c.defaults.len());
         (0..count).map(|index| Slot { command, index }).collect()
     }
 
@@ -370,14 +443,25 @@ impl Bindings {
             .enumerate()
             .filter(|(_, c)| scope.overlaps(c.scope))
             .flat_map(|(command, _)| {
-                (0..MAX_SLOTS).map(move |index| Slot { command, index }).filter(move |&other| {
-                    let same_factory_key =
-                        COMMANDS[slot.command].defaults.get(slot.index).and_then(|s| Chord::parse(s)).as_ref()
+                (0..MAX_SLOTS)
+                    .map(move |index| Slot { command, index })
+                    .filter(move |&other| {
+                        let same_factory_key = COMMANDS[slot.command]
+                            .defaults
+                            .get(slot.index)
+                            .and_then(|s| Chord::parse(s))
+                            .as_ref()
                             == Some(chord)
-                            && COMMANDS[other.command].defaults.get(other.index).and_then(|s| Chord::parse(s)).as_ref()
+                            && COMMANDS[other.command]
+                                .defaults
+                                .get(other.index)
+                                .and_then(|s| Chord::parse(s))
+                                .as_ref()
                                 == Some(chord);
-                    other != slot && !same_factory_key && self.chord(other).as_ref() == Some(chord)
-                })
+                        other != slot
+                            && !same_factory_key
+                            && self.chord(other).as_ref() == Some(chord)
+                    })
             })
             .collect()
     }
@@ -404,7 +488,10 @@ impl Bindings {
                 if let Some(chord) = default.as_ref()
                     && Some(chord) != effective.as_ref()
                 {
-                    self.routes.entry(chord.clone()).or_default().push((slot, false));
+                    self.routes
+                        .entry(chord.clone())
+                        .or_default()
+                        .push((slot, false));
                 }
                 if let Some(chord) = effective {
                     self.routes.entry(chord).or_default().push((slot, true));
@@ -434,7 +521,10 @@ impl Bindings {
     /// Save only differences from the factory binding. An explicit unbind is '-'.
     pub fn set(&mut self, store: &SettingsStore, slot: Slot, chord: Option<Chord>) {
         let command = &COMMANDS[slot.command];
-        let default = command.defaults.get(slot.index).and_then(|s| Chord::parse(s));
+        let default = command
+            .defaults
+            .get(slot.index)
+            .and_then(|s| Chord::parse(s));
         let key = setting_key(command.id, slot.index);
         let map_key = (command.id.to_string(), slot.index);
         if chord == default {
@@ -449,8 +539,12 @@ impl Bindings {
     }
 
     pub fn reset_all(&mut self, store: &SettingsStore) {
-        let keys: Vec<_> = store
-            .read(|s| s.entries().filter(|(key, _)| key.starts_with(PREFIX)).map(|(key, _)| key.to_string()).collect());
+        let keys: Vec<_> = store.read(|s| {
+            s.entries()
+                .filter(|(key, _)| key.starts_with(PREFIX))
+                .map(|(key, _)| key.to_string())
+                .collect()
+        });
         store.remove(&keys);
         self.overrides.clear();
         self.conflicts.clear();
@@ -462,44 +556,75 @@ impl Bindings {
     /// Return the command to dispatch, or suppress a removed default. Unchanged
     /// keys continue through the existing handlers, preserving their behavior.
     pub fn resolve(&self, chord: &Chord, active: [Option<Scope>; 2]) -> Resolution {
-        let Some(routes) = self.routes.get(chord) else { return Resolution::Pass };
+        let Some(routes) = self.routes.get(chord) else {
+            return Resolution::Pass;
+        };
         let scopes = [active[0], active[1], Some(Scope::Global)];
         let mut masked = false;
         for scope in scopes.into_iter().flatten() {
-            for &(slot, effective) in routes.iter().filter(|(slot, _)| COMMANDS[slot.command].scope == scope) {
+            for &(slot, effective) in routes
+                .iter()
+                .filter(|(slot, _)| COMMANDS[slot.command].scope == scope)
+            {
                 if !effective {
                     masked = true;
                     continue;
                 }
                 let command = &COMMANDS[slot.command];
-                let default = command.defaults.get(slot.index).and_then(|s| Chord::parse(s));
+                let default = command
+                    .defaults
+                    .get(slot.index)
+                    .and_then(|s| Chord::parse(s));
                 if default.as_ref() == Some(chord) && !masked {
                     return Resolution::Pass;
                 }
-                let canonical = default.or_else(|| Chord::parse(command.defaults[0])).unwrap();
+                let canonical = default
+                    .or_else(|| Chord::parse(command.defaults[0]))
+                    .unwrap();
                 return Resolution::Invoke(slot.command, canonical);
             }
         }
-        if masked { Resolution::Suppress } else { Resolution::Pass }
+        if masked {
+            Resolution::Suppress
+        } else {
+            Resolution::Pass
+        }
     }
 
     /// Resolve a widget's own shortcuts before its text input consumes them.
     pub fn resolve_local(&self, chord: &Chord, scope: Scope) -> Resolution {
-        let Some(routes) = self.routes.get(chord) else { return Resolution::Pass };
+        let Some(routes) = self.routes.get(chord) else {
+            return Resolution::Pass;
+        };
         let mut masked = false;
-        for &(slot, effective) in routes.iter().filter(|(slot, _)| COMMANDS[slot.command].scope == scope) {
+        for &(slot, effective) in routes
+            .iter()
+            .filter(|(slot, _)| COMMANDS[slot.command].scope == scope)
+        {
             if !effective {
                 masked = true;
                 continue;
             }
             let command = &COMMANDS[slot.command];
-            let default = command.defaults.get(slot.index).and_then(|key| Chord::parse(key));
+            let default = command
+                .defaults
+                .get(slot.index)
+                .and_then(|key| Chord::parse(key));
             if default.as_ref() == Some(chord) && !masked {
                 return Resolution::Pass;
             }
-            return Resolution::Invoke(slot.command, default.or_else(|| Chord::parse(command.defaults[0])).unwrap());
+            return Resolution::Invoke(
+                slot.command,
+                default
+                    .or_else(|| Chord::parse(command.defaults[0]))
+                    .unwrap(),
+            );
         }
-        if masked { Resolution::Suppress } else { Resolution::Pass }
+        if masked {
+            Resolution::Suppress
+        } else {
+            Resolution::Pass
+        }
     }
 
     pub fn menu_key(&self, label: &str, original: &str) -> String {
@@ -519,32 +644,48 @@ impl Bindings {
                 && if let Some(id) = id {
                     c.id == id
                 } else {
-                    original_chord.is_some() && c.defaults.iter().any(|s| Chord::parse(s) == original_chord)
+                    original_chord.is_some()
+                        && c.defaults.iter().any(|s| Chord::parse(s) == original_chord)
                 }
         });
-        let Some((command, _)) = command else { return original.into() };
-        if let Some(index) = COMMANDS[command].defaults.iter().position(|s| Chord::parse(s) == original_chord)
+        let Some((command, _)) = command else {
+            return original.into();
+        };
+        if let Some(index) = COMMANDS[command]
+            .defaults
+            .iter()
+            .position(|s| Chord::parse(s) == original_chord)
             && self.chord(Slot { command, index }) == original_chord
         {
             return original.into();
         }
-        (0..MAX_SLOTS).find_map(|index| self.chord(Slot { command, index })).map_or_else(String::new, |c| c.display())
+        (0..MAX_SLOTS)
+            .find_map(|index| self.chord(Slot { command, index }))
+            .map_or_else(String::new, |c| c.display())
     }
 
     pub fn scoped_key(&self, scope: Scope, original: &str) -> String {
         if self.overrides.is_empty() {
             return original.into();
         }
-        let Some(chord) = Chord::parse(original) else { return original.into() };
+        let Some(chord) = Chord::parse(original) else {
+            return original.into();
+        };
         let found = [scope, Scope::Global].into_iter().find_map(|scope| {
-            COMMANDS.iter().enumerate().filter(|(_, c)| c.scope == scope).find_map(|(command, c)| {
-                c.defaults
-                    .iter()
-                    .position(|key| Chord::parse(key).as_ref() == Some(&chord))
-                    .map(|index| Slot { command, index })
-            })
+            COMMANDS
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.scope == scope)
+                .find_map(|(command, c)| {
+                    c.defaults
+                        .iter()
+                        .position(|key| Chord::parse(key).as_ref() == Some(&chord))
+                        .map(|index| Slot { command, index })
+                })
         });
-        let Some(slot) = found else { return original.into() };
+        let Some(slot) = found else {
+            return original.into();
+        };
         match self.chord(slot) {
             Some(current) if current == chord => original.into(),
             Some(current) => current.display(),
@@ -556,31 +697,49 @@ impl Bindings {
         if self.overrides.is_empty() {
             return original.into();
         }
-        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else { return original.into() };
+        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else {
+            return original.into();
+        };
         if !self.overrides.keys().any(|(key, _)| key == id) {
             return original.into();
         }
-        let keys: Vec<_> =
-            (0..MAX_SLOTS).filter_map(|index| self.chord(Slot { command, index })).map(|c| c.display()).collect();
-        let Some(start) = original.find(" (") else { return original.into() };
-        let Some(end) = original[start..].find(')').map(|end| start + end + 1) else { return original.into() };
-        let binding = if keys.is_empty() { String::new() } else { format!(" ({})", keys.join(" / ")) };
+        let keys: Vec<_> = (0..MAX_SLOTS)
+            .filter_map(|index| self.chord(Slot { command, index }))
+            .map(|c| c.display())
+            .collect();
+        let Some(start) = original.find(" (") else {
+            return original.into();
+        };
+        let Some(end) = original[start..].find(')').map(|end| start + end + 1) else {
+            return original.into();
+        };
+        let binding = if keys.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", keys.join(" / "))
+        };
         format!("{}{binding}{}", &original[..start], &original[end..])
     }
 
     pub fn scoped_hint(&self, scope: Scope, key: &str, original: &str) -> String {
-        let Some(key) = Chord::parse(key) else { return original.into() };
-        let Some(command) = COMMANDS
-            .iter()
-            .find(|c| c.scope == scope && c.defaults.iter().any(|k| Chord::parse(k).as_ref() == Some(&key)))
-        else {
+        let Some(key) = Chord::parse(key) else {
+            return original.into();
+        };
+        let Some(command) = COMMANDS.iter().find(|c| {
+            c.scope == scope
+                && c.defaults
+                    .iter()
+                    .any(|k| Chord::parse(k).as_ref() == Some(&key))
+        }) else {
             return original.into();
         };
         self.hint(command.id, original)
     }
 
     pub fn primary_label(&self, id: &str) -> String {
-        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else { return String::new() };
+        let Some(command) = COMMANDS.iter().position(|c| c.id == id) else {
+            return String::new();
+        };
         (0..MAX_SLOTS)
             .find_map(|index| self.chord(Slot { command, index }))
             .map_or_else(String::new, |chord| chord.display())
@@ -599,7 +758,10 @@ mod tests {
     use super::*;
 
     fn slot(id: &str, index: usize) -> Slot {
-        Slot { command: COMMANDS.iter().position(|c| c.id == id).unwrap(), index }
+        Slot {
+            command: COMMANDS.iter().position(|c| c.id == id).unwrap(),
+            index,
+        }
     }
 
     #[test]
@@ -621,7 +783,10 @@ mod tests {
         assert!(Chord::parse("Ctrl+Shift").is_none());
         assert!(Chord::parse("Ctrl++S").is_none());
         let key = Key::Character("!".into());
-        assert_eq!(Chord::from_event(&key, false, false, true, Some(KeyCode::Digit1)), Chord::parse("Shift+1"));
+        assert_eq!(
+            Chord::from_event(&key, false, false, true, Some(KeyCode::Digit1)),
+            Chord::parse("Shift+1")
+        );
     }
 
     #[test]
@@ -630,7 +795,10 @@ mod tests {
         let mut bindings = Bindings::load(&store);
         let save = slot("global_save", 0);
         bindings.set(&store, save, Chord::parse("F13"));
-        assert_eq!(bindings.resolve(&Chord::parse("Ctrl+S").unwrap(), [None, None]), Resolution::Suppress);
+        assert_eq!(
+            bindings.resolve(&Chord::parse("Ctrl+S").unwrap(), [None, None]),
+            Resolution::Suppress
+        );
         assert_eq!(
             bindings.resolve(&Chord::parse("F13").unwrap(), [None, None]),
             Resolution::Invoke(save.command, Chord::parse("Ctrl+S").unwrap())
@@ -641,7 +809,10 @@ mod tests {
             bindings.resolve(&Chord::parse("F14").unwrap(), [None, Some(Scope::Mixer)]),
             Resolution::Invoke(mixer.command, Chord::parse("S").unwrap())
         );
-        assert_eq!(bindings.resolve(&Chord::parse("F14").unwrap(), [None, Some(Scope::Piano)]), Resolution::Pass);
+        assert_eq!(
+            bindings.resolve(&Chord::parse("F14").unwrap(), [None, Some(Scope::Piano)]),
+            Resolution::Pass
+        );
     }
 
     #[test]
@@ -655,7 +826,10 @@ mod tests {
         assert!(bindings.conflict(slot("global_save", 0), &key).is_some());
         let replacement = Chord::parse("F14").unwrap();
         bindings.set(&store, mixer, Some(replacement.clone()));
-        assert_eq!(bindings.conflict(slot("global_save", 0), &replacement), Some(mixer));
+        assert_eq!(
+            bindings.conflict(slot("global_save", 0), &replacement),
+            Some(mixer)
+        );
         bindings.set(&store, mixer, None);
         bindings.set(&store, slot("global_save", 0), Some(replacement));
         assert!(bindings.conflicting(slot("global_save", 0)).is_none());
@@ -706,7 +880,11 @@ mod tests {
         let mut bindings = Bindings::load(&store);
         let save = slot("global_save", 0);
         bindings.replace(&store, save, Chord::parse("Ctrl+C").unwrap());
-        assert!(bindings.conflict(save, &Chord::parse("Ctrl+C").unwrap()).is_none());
+        assert!(
+            bindings
+                .conflict(save, &Chord::parse("Ctrl+C").unwrap())
+                .is_none()
+        );
         assert_eq!(bindings.menu_key("Save", "Ctrl+S"), "Ctrl+C");
         assert_eq!(bindings.scoped_key(Scope::Playlist, "Ctrl+C"), "");
         assert_eq!(bindings.scoped_key(Scope::Piano, "Ctrl+C"), "");
@@ -750,7 +928,10 @@ mod tests {
             app.toggle_typing();
         }
         let mute = slot("rack_mute_1", 0);
-        app.state.settings.bindings.set(&SettingsStore::memory(), mute, Chord::parse("F14"));
+        app.state
+            .settings
+            .bindings
+            .set(&SettingsStore::memory(), mute, Chord::parse("F14"));
         let was_enabled = app.state.session.project.channels[0].enabled;
         app.key(&Key::Named(NamedKey::F14), false, false);
         assert_ne!(app.state.session.project.channels[0].enabled, was_enabled);

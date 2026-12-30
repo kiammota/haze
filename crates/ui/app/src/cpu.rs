@@ -125,7 +125,9 @@ impl Cpu {
             }
             if !raw.is_empty() {
                 c.parse(&raw);
-            } else if let Some(t) = paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok()) {
+            } else if let Some(t) =
+                paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok())
+            {
                 c.parse(&t);
                 c.save();
             }
@@ -137,8 +139,10 @@ impl Cpu {
         for line in t.lines() {
             match line.trim().split_once('=') {
                 Some(("refresh", v)) => {
-                    self.refresh =
-                        Refresh::ALL.into_iter().find(|r| r.label().eq_ignore_ascii_case(v.trim())).unwrap_or_default()
+                    self.refresh = Refresh::ALL
+                        .into_iter()
+                        .find(|r| r.label().eq_ignore_ascii_case(v.trim()))
+                        .unwrap_or_default()
                 }
                 Some(("view", v)) => self.fps_view = v.trim() == "fps",
                 Some(("misc", v)) => self.misc = v.trim() == "1",
@@ -164,7 +168,10 @@ impl Cpu {
         }
         crate::settings_file::write_all(&[
             ("cpu.refresh".into(), self.refresh.label().into()),
-            ("cpu.view".into(), if self.fps_view { "fps" } else { "voices" }.into()),
+            (
+                "cpu.view".into(),
+                if self.fps_view { "fps" } else { "voices" }.into(),
+            ),
             ("cpu.misc".into(), u8::from(self.misc).to_string()),
         ]);
     }
@@ -200,12 +207,23 @@ impl Cpu {
 
     /// Takes a reading when one is due: the engine's load (None: nothing plays), the voices playing and the dropouts
     /// so far. Returns whether the panel changed.
-    pub fn update(&mut self, now: Instant, load: Option<f32>, voices: usize, dropouts: u64, heard: u64) -> bool {
+    pub fn update(
+        &mut self,
+        now: Instant,
+        load: Option<f32>,
+        voices: usize,
+        dropouts: u64,
+        heard: u64,
+    ) -> bool {
         if !self.due(now) {
             return false;
         }
         let secs = self.at.map_or(0.0, |t| now.duration_since(t).as_secs_f64());
-        let fps = if secs > 0.0 { (f64::from(self.frames) / secs).round() as u32 } else { 0 };
+        let fps = if secs > 0.0 {
+            (f64::from(self.frames) / secs).round() as u32
+        } else {
+            0
+        };
         self.at = Some(now);
         self.frames = 0;
         let misc = self.misc.then(misc_now);
@@ -237,7 +255,17 @@ impl Cpu {
         // Frames per second only matter while they are shown: else a repaint would cause the next one.
         let fps = if self.fps_view { fps } else { 0 };
         let lit = self.lit_until.is_some();
-        let r = Reading { load, voices, fps, mem_mb, dropouts, heard, lit, plugin_late: self.plugin_late, misc };
+        let r = Reading {
+            load,
+            voices,
+            fps,
+            mem_mb,
+            dropouts,
+            heard,
+            lit,
+            plugin_late: self.plugin_late,
+            misc,
+        };
         let changed = moved || r != self.now;
         self.now = r;
         changed
@@ -246,7 +274,11 @@ impl Cpu {
     /// The count as the panels show it.
     pub fn dropout_text(&self) -> String {
         let n = self.now.dropouts.min(9999);
-        if self.now.plugin_late { format!("!{n}") } else { n.to_string() }
+        if self.now.plugin_late {
+            format!("!{n}")
+        } else {
+            n.to_string()
+        }
     }
 
     /// The hint over the panel.
@@ -260,16 +292,25 @@ impl Cpu {
                 n => format!("{n} voices"),
             }
         };
-        let mem = r.mem_mb.map_or(String::new(), |m| format!(", {m} MB of memory in use"));
-        let misc = r
-            .misc
-            .map_or(String::new(), |m| format!(", {} handles, {} threads, {} fonts", m.handles, m.threads, m.fonts));
+        let mem = r
+            .mem_mb
+            .map_or(String::new(), |m| format!(", {m} MB of memory in use"));
+        let misc = r.misc.map_or(String::new(), |m| {
+            format!(
+                ", {} handles, {} threads, {} fonts",
+                m.handles, m.threads, m.fonts
+            )
+        });
         let drop = match r.dropouts {
             0 => "no dropouts".to_string(),
             1 => "1 dropout".to_string(),
             n => format!("{n} dropouts"),
         };
-        let drop = if r.heard > 0 { format!("{drop}, {} heard", r.heard) } else { drop };
+        let drop = if r.heard > 0 {
+            format!("{drop}, {} heard", r.heard)
+        } else {
+            drop
+        };
         format!(
             "Audio load {}%, {shown}{mem}{misc}, {drop} (double-click: plugin performance; right-click: options)",
             r.load
@@ -283,7 +324,11 @@ const SETTINGS: &str = "cpu_panel.txt";
 /// The handles, threads and fonts the program holds now.
 fn misc_now() -> Misc {
     let (handles, threads) = handles_threads();
-    Misc { handles, threads, fonts: ui::font_count() as u32 }
+    Misc {
+        handles,
+        threads,
+        fonts: ui::font_count() as u32,
+    }
 }
 
 /// Kernel handles the program has open, and its threads.
@@ -291,9 +336,12 @@ fn misc_now() -> Misc {
 fn handles_threads() -> (u32, u32) {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
     };
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetProcessHandleCount};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentProcessId, GetProcessHandleCount,
+    };
     // SAFETY: queries on our own process; the snapshot handle is closed before returning.
     unsafe {
         let mut handles = 0u32;
@@ -324,7 +372,12 @@ fn handles_threads() -> (u32, u32) {
     let fds = std::fs::read_dir("/proc/self/fd").map_or(0, |d| d.count() as u32);
     let threads = std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("Threads:").and_then(|v| v.trim().parse().ok())))
+        .and_then(|s| {
+            s.lines().find_map(|l| {
+                l.strip_prefix("Threads:")
+                    .and_then(|v| v.trim().parse().ok())
+            })
+        })
         .unwrap_or(0);
     (fds, threads)
 }
@@ -334,7 +387,8 @@ fn handles_threads() -> (u32, u32) {
 fn handles_threads() -> (u32, u32) {
     let pid = std::process::id() as libc::c_int;
     // SAFETY: with a null buffer `proc_pidinfo` only reports the bytes the descriptor list needs.
-    let fd_bytes = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
+    let fd_bytes =
+        unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
     let fds = (fd_bytes.max(0) as usize / std::mem::size_of::<libc::proc_fdinfo>()) as u32;
     (fds, task_info().map_or(0, |t| t.pti_threadnum as u32))
 }
@@ -346,8 +400,13 @@ fn task_info() -> Option<libc::proc_taskinfo> {
     // SAFETY: a plain query on our own process into a struct of the size we pass.
     unsafe {
         let mut t: libc::proc_taskinfo = std::mem::zeroed();
-        let got =
-            libc::proc_pidinfo(std::process::id() as libc::c_int, libc::PROC_PIDTASKINFO, 0, (&raw mut t).cast(), size);
+        let got = libc::proc_pidinfo(
+            std::process::id() as libc::c_int,
+            libc::PROC_PIDTASKINFO,
+            0,
+            (&raw mut t).cast(),
+            size,
+        );
         (got == size).then_some(t)
     }
 }
@@ -366,7 +425,8 @@ pub fn memory_mb() -> Option<u64> {
     unsafe {
         let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
         c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        (K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) != 0).then_some(c.WorkingSetSize as u64 >> 20)
+        (K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) != 0)
+            .then_some(c.WorkingSetSize as u64 >> 20)
     }
 }
 
@@ -396,8 +456,14 @@ mod tests {
     #[test]
     fn readings_fill_the_graph_and_idle_stays_quiet() {
         let mut c = Cpu::default();
-        assert!(c.read(None, 0, 0, Some(100), (0, 0), None), "the first reading shows the memory");
-        assert!(!c.read(None, 0, 0, Some(100), (0, 0), None), "nothing changed");
+        assert!(
+            c.read(None, 0, 0, Some(100), (0, 0), None),
+            "the first reading shows the memory"
+        );
+        assert!(
+            !c.read(None, 0, 0, Some(100), (0, 0), None),
+            "nothing changed"
+        );
         assert!(c.read(Some(0.123), 4, 0, Some(100), (0, 0), None));
         assert_eq!((c.now.load, c.now.voices), (12, 4));
         // After playback the graph scrolls the old load out, then goes quiet.
@@ -405,12 +471,23 @@ mod tests {
         for _ in 0..HISTORY + 5 {
             changes += usize::from(c.read(None, 0, 0, Some(100), (0, 0), None));
         }
-        assert_eq!(changes, HISTORY, "every reading moves the graph until the load has left it");
+        assert_eq!(
+            changes, HISTORY,
+            "every reading moves the graph until the load has left it"
+        );
         assert_eq!(c.history.len(), HISTORY);
-        assert!(c.read(None, 0, 0, Some(100), (1, 0), None), "a dropout shows");
-        assert!(c.hint().contains("1 dropout") && c.hint().contains("100 MB") && c.hint().contains("0 voices"));
         assert!(
-            memory_mb().is_some_and(|m| m > 0) || cfg!(not(any(windows, target_os = "linux", target_os = "macos")))
+            c.read(None, 0, 0, Some(100), (1, 0), None),
+            "a dropout shows"
+        );
+        assert!(
+            c.hint().contains("1 dropout")
+                && c.hint().contains("100 MB")
+                && c.hint().contains("0 voices")
+        );
+        assert!(
+            memory_mb().is_some_and(|m| m > 0)
+                || cfg!(not(any(windows, target_os = "linux", target_os = "macos")))
         );
     }
 
@@ -456,11 +533,17 @@ mod tests {
         assert!(!c.now.lit, "not heard");
         c.update(at(1000), None, 0, 3, 1);
         assert!(c.now.lit, "heard");
-        assert_eq!(c.next_panel_update(at(1000)), Some(at(1000) + c.refresh.every()));
+        assert_eq!(
+            c.next_panel_update(at(1000)),
+            Some(at(1000) + c.refresh.every())
+        );
         assert!(c.hint().contains("3 dropouts, 1 heard ("), "{}", c.hint());
         c.update(at(1000) + LIT - Duration::from_millis(300), None, 0, 3, 1);
         assert!(c.now.lit, "still");
-        assert!(c.update(at(1000) + LIT, None, 0, 3, 1), "going out is a change");
+        assert!(
+            c.update(at(1000) + LIT, None, 0, 3, 1),
+            "going out is a change"
+        );
         assert!(!c.now.lit, "over");
         assert_eq!(c.next_panel_update(at(1000) + LIT), None);
         assert_eq!((c.now.dropouts, c.now.heard), (3, 1), "the counts stay");

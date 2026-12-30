@@ -20,8 +20,14 @@ impl App {
     /// that tick anywhere in the song.
     pub(in crate::app) fn piano_song_seek(&mut self, t: u32, press: bool) -> bool {
         let tp = &self.state.session.transport;
-        let near = if tp.playing() && tp.song() { tp.tick() as u32 } else { self.state.session.song_pos };
-        let Some(at) = piano::song_tick_of(&self.state.session, t, near) else { return false };
+        let near = if tp.playing() && tp.song() {
+            tp.tick() as u32
+        } else {
+            self.state.session.song_pos
+        };
+        let Some(at) = piano::song_tick_of(&self.state.session, t, near) else {
+            return false;
+        };
         if press && tp.playing() && tp.song() && tp.paused() {
             tp.stop();
         }
@@ -33,8 +39,9 @@ impl App {
     /// the character it types on a US layout.
     pub fn shift_digit(&self, key: &crate::keys::Key, d: u8) -> bool {
         use crate::keys::{Key, KeyCode::*};
-        const ROW: [crate::keys::KeyCode; 10] =
-            [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        const ROW: [crate::keys::KeyCode; 10] = [
+            Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+        ];
         const US: [&str; 10] = [")", "!", "@", "#", "$", "%", "^", "&", "*", "("];
         let d = usize::from(d.min(9));
         match self.code {
@@ -47,8 +54,9 @@ impl App {
     /// row, Alt held); the typed character where the place is not known.
     pub fn digit_key(&self, key: &crate::keys::Key, d: u8) -> bool {
         use crate::keys::{Key, KeyCode::*};
-        const ROW: [crate::keys::KeyCode; 10] =
-            [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
+        const ROW: [crate::keys::KeyCode; 10] = [
+            Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+        ];
         let d = usize::from(d.min(9));
         match self.code {
             Some(code) => code == ROW[d],
@@ -99,9 +107,17 @@ impl App {
                 self.perform_note(note, TYPING_VELOCITY, false);
                 return true;
             }
-            let Some(i) = self.typing_held.iter().position(|h| h.0 == code) else { return false };
+            let Some(i) = self.typing_held.iter().position(|h| h.0 == code) else {
+                return false;
+            };
             let (_, row, key) = self.typing_held.remove(i);
-            self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
+            self.state
+                .session
+                .live(crate::session::Live::NoteOffTagged {
+                    row,
+                    key,
+                    token: typing_voice(code),
+                });
             self.typing_lit_changed();
             self.step_edit_up(crate::step_edit_ui::typing(code));
             return true;
@@ -131,14 +147,19 @@ impl App {
                 return true;
             }
         }
-        let Some(semi) = typing_semitone(code) else { return false };
+        let Some(semi) = typing_semitone(code) else {
+            return false;
+        };
         if self.typing_held.iter().any(|h| h.0 == code) {
             return true; // auto-repeat
         }
         // Snap incoming MIDI ▸ Typing to piano keyboard puts the note on the scale (spec: ui/piano-scale-snap.md §4).
         let key = crate::scale_snap::typed(&self.state, 48 + semi + 12 * self.typing_octave);
         // A channel locked to the computer keyboard takes its notes (spec: ui/channel-rack.md §18 Receive notes from).
-        let row = self.state.rack.note_row(crate::rack::NoteSrc::Typing, self.typing_channel());
+        let row = self
+            .state
+            .rack
+            .note_row(crate::rack::NoteSrc::Typing, self.typing_channel());
         if !(0..=127).contains(&key) || row >= self.state.session.project.channels.len() {
             return true;
         }
@@ -165,9 +186,18 @@ impl App {
         if self.state.surface.is_none()
             && (self.pointer_keyboard_target().is_some() || !self.state.no_focus)
             && let Some(Win::Hosted(row)) = self.keyboard_window()
-            && self.state.session.project.channels.get(row).is_some_and(|channel| {
-                matches!(channel.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::Layer)
-            })
+            && self
+                .state
+                .session
+                .project
+                .channels
+                .get(row)
+                .is_some_and(|channel| {
+                    matches!(
+                        channel.kind,
+                        ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::Layer
+                    )
+                })
         {
             return row;
         }
@@ -180,8 +210,13 @@ impl App {
         if row == self.state.selected_channel {
             return;
         }
-        let Some(c) = self.state.session.project.channels.get(row) else { return };
-        let name = c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1));
+        let Some(c) = self.state.session.project.channels.get(row) else {
+            return;
+        };
+        let name = c
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("Channel {}", c.index + 1));
         self.state.message = Some(format!("{name} (locked to {})", src.label().to_lowercase()));
         self.invalidate();
     }
@@ -201,7 +236,13 @@ impl App {
             return;
         }
         for (code, row, key) in std::mem::take(&mut self.typing_held) {
-            self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
+            self.state
+                .session
+                .live(crate::session::Live::NoteOffTagged {
+                    row,
+                    key,
+                    token: typing_voice(code),
+                });
         }
         self.typing_lit_changed();
     }
@@ -209,8 +250,12 @@ impl App {
     /// Held typing-keyboard keys and MIDI notes light on the piano roll's keyboard (§4).
     pub fn typing_lit_changed(&mut self) {
         let channels = &self.state.session.project.channels;
-        let midi =
-            self.state.session.midi_play.lit().chain(self.state.touch.held.map(|(key, row)| (row, u16::from(key))));
+        let midi = self.state.session.midi_play.lit().chain(
+            self.state
+                .touch
+                .held
+                .map(|(key, row)| (row, u16::from(key))),
+        );
         self.state.piano.typed = self
             .typing_held
             .iter()
@@ -252,7 +297,9 @@ impl App {
             (ArrowLeft | ArrowRight, false, false, true) => (if left { -1 } else { 1 }, 0),
             (ArrowUp, false, false, true) => (0, 12),
             (ArrowDown, false, false, true) => (0, -12),
-            (_, _, _, true) | (ArrowUp | ArrowDown, true, true, _) | (ArrowLeft | ArrowRight, true, false, _) => return,
+            (_, _, _, true)
+            | (ArrowUp | ArrowDown, true, true, _)
+            | (ArrowLeft | ArrowRight, true, false, _) => return,
             (ArrowUp, true, false, _) => (0, 12),
             (ArrowDown, true, false, _) => (0, -12),
             (ArrowLeft, false, true, _) => (-step, 0),
@@ -294,7 +341,10 @@ impl App {
             && s.playlist.popup.is_none()
             && s.rack.fill.is_none()
             && (s.surface == Some(Win::PianoRoll)
-                || (!matches!(s.z.last(), Some(Win::ChannelRack | Win::Mixer | Win::Events)) && !self.pl_focus()))
+                || (!matches!(
+                    s.z.last(),
+                    Some(Win::ChannelRack | Win::Mixer | Win::Events)
+                ) && !self.pl_focus()))
     }
 }
 
@@ -312,7 +362,9 @@ pub(in crate::app) fn pattern_shortcut(
         Key::Character(c) if alt && shift && !ctrl && c.eq_ignore_ascii_case("p") => {
             return Some(Cmd::OpenInBrowser);
         }
-        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("c") => return Some(Cmd::Clone),
+        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("c") => {
+            return Some(Cmd::Clone);
+        }
         Key::Named(k) => k,
         _ => return None,
     };

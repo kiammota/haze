@@ -29,7 +29,11 @@ macro_rules! linked_state_editor {
                 match act {
                     e::Act::Repaint | e::Act::Capture | e::Act::Resize => api::Output::Repaint,
                     e::Act::Lock => api::Output::Lock,
-                    e::Act::Note(key, on) => api::Output::Note { key, velocity: 100, on },
+                    e::Act::Note(key, on) => api::Output::Note {
+                        key,
+                        velocity: 100,
+                        on,
+                    },
                     e::Act::TypeIn(field, x, y) => {
                         let id = format!("{field:?}");
                         self.fields.insert(id.clone(), field);
@@ -69,7 +73,9 @@ macro_rules! linked_state_editor {
                 ($revision)(&self.logic)
             }
             fn text(&self, id: &str) -> Option<String> {
-                self.fields.get(id).map(|field| self.logic.value_text(field))
+                self.fields
+                    .get(id)
+                    .map(|field| self.logic.value_text(field))
             }
             fn input(&mut self, input: api::Input) -> Vec<api::Output> {
                 let button = |b| match b {
@@ -77,12 +83,26 @@ macro_rules! linked_state_editor {
                     api::Button::Right => e::Btn::Right,
                     api::Button::Middle => e::Btn::Middle,
                 };
-                let mods = |m: api::Mods| e::Mods { ctrl: m.ctrl, shift: m.shift, alt: m.alt };
+                let mods = |m: api::Mods| e::Mods {
+                    ctrl: m.ctrl,
+                    shift: m.shift,
+                    alt: m.alt,
+                };
                 let acts = match input {
-                    api::Input::Down { x, y, button: b, mods: m, double } => {
-                        self.logic.down(x, y, button(b), mods(m), double)
-                    }
-                    api::Input::Move { x, y, dx, dy, mods: m } => {
+                    api::Input::Down {
+                        x,
+                        y,
+                        button: b,
+                        mods: m,
+                        double,
+                    } => self.logic.down(x, y, button(b), mods(m), double),
+                    api::Input::Move {
+                        x,
+                        y,
+                        dx,
+                        dy,
+                        mods: m,
+                    } => {
                         let mut acts = self.logic.moved(x, y, mods(m));
                         if self.logic.dragging() {
                             acts.extend(self.logic.delta(dx, dy, mods(m)));
@@ -90,15 +110,28 @@ macro_rules! linked_state_editor {
                         acts
                     }
                     api::Input::Up(b) => self.logic.up(button(b)),
-                    api::Input::Wheel { x, y, delta, mods: m } => self.logic.wheel(x, y, delta, mods(m)),
+                    api::Input::Wheel {
+                        x,
+                        y,
+                        delta,
+                        mods: m,
+                    } => self.logic.wheel(x, y, delta, mods(m)),
                     api::Input::Cancel => {
-                        let mut acts = if self.logic.dragging() { self.logic.up(e::Btn::Left) } else { Vec::new() };
+                        let mut acts = if self.logic.dragging() {
+                            self.logic.up(e::Btn::Left)
+                        } else {
+                            Vec::new()
+                        };
                         acts.extend(self.logic.leave());
                         acts
                     }
                     api::Input::MenuPick(id) => {
-                        let Some((req, commands, x, y)) = self.menu.take() else { return Vec::new() };
-                        let Some(cmd) = commands.get(id as usize).cloned() else { return Vec::new() };
+                        let Some((req, commands, x, y)) = self.menu.take() else {
+                            return Vec::new();
+                        };
+                        let Some(cmd) = commands.get(id as usize).cloned() else {
+                            return Vec::new();
+                        };
                         self.logic.pick(&req, cmd, x, y)
                     }
                     api::Input::TextNamed { id, value } => {
@@ -131,7 +164,11 @@ macro_rules! linked_state_editor {
             api::EditorFactory(Arc::new(move || {
                 let mut logic = e::Logic::new(params.clone(), no_keys.clone());
                 logic.hosted = true;
-                Box::new(Adapter { logic, menu: None, fields: BTreeMap::new() })
+                Box::new(Adapter {
+                    logic,
+                    menu: None,
+                    fields: BTreeMap::new(),
+                })
             }))
         }
     };

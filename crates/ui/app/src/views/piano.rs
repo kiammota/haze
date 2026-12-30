@@ -35,12 +35,21 @@ fn pitch_font(row: f32) -> Option<Font> {
 /// the theme's grid line strength (`PRGridContrast`, spec: ui/flstheme.md §3).
 fn sub(t: &theme::Palette, c: Color, d: u8) -> Color {
     let d = (f32::from(d) * t.pr_lines).round().clamp(0.0, 255.0) as u8;
-    Color { r: c.r.saturating_sub(d), g: c.g.saturating_sub(d), b: c.b.saturating_sub(d), a: c.a }
+    Color {
+        r: c.r.saturating_sub(d),
+        g: c.g.saturating_sub(d),
+        b: c.b.saturating_sub(d),
+        a: c.a,
+    }
 }
 
 /// Subtle darker fill for alternating 4-bar phrases (FL Studio: bars 5–8, 13–16, ...).
 fn checker_alt(c: Color) -> Color {
-    if c.hsl().2 > 0.5 { c.shade(-0.03) } else { c.shade(-0.045) }
+    if c.hsl().2 > 0.5 {
+        c.shade(-0.03)
+    } else {
+        c.shade(-0.045)
+    }
 }
 
 /// The bar line colour at the theme's grid line strength (spec: ui/flstheme.md §3, PRGridContrast).
@@ -70,7 +79,11 @@ pub struct Layout {
 /// "Miscellaneous"), the room going to the ruler and the grid.
 pub fn layout(r: Rect, split: crate::piano_split::Split) -> Layout {
     use crate::piano_split::BAND;
-    let (hbar, vcol) = if super::small_scrollbars() { (11.0, 12.0) } else { (22.0, 22.0) };
+    let (hbar, vcol) = if super::small_scrollbars() {
+        (11.0, 12.0)
+    } else {
+        (22.0, 22.0)
+    };
     let bottom = r.bottom();
     let gx = r.x + piano::KEYBOARD_OFFSET;
     let gr = r.right() - vcol - 1.0;
@@ -79,10 +92,20 @@ pub fn layout(r: Rect, split: crate::piano_split::Split) -> Layout {
     Layout {
         tab: Rect::new(r.x, r.y + 23.0, 71.0, 41.0),
         overview: Rect::new(r.x + 72.0, r.y + 23.0, gr - r.x - 72.0 + 2.0, hbar),
-        ruler: Rect::new(r.x + 72.0, r.y + 23.0 + hbar, gr - r.x - 72.0 + 2.0, 41.0 - hbar),
+        ruler: Rect::new(
+            r.x + 72.0,
+            r.y + 23.0 + hbar,
+            gr - r.x - 72.0 + 2.0,
+            41.0 - hbar,
+        ),
         keys: Rect::new(r.x, gy, 71.0, split - gy),
         grid: Rect::new(gx, gy, gr - gx, split - gy),
-        vscroll: Rect::new(gr + 1.0, r.y + 23.0, r.right() - gr - 1.0, split - r.y - 23.0),
+        vscroll: Rect::new(
+            gr + 1.0,
+            r.y + 23.0,
+            r.right() - gr - 1.0,
+            split - r.y - 23.0,
+        ),
         splitter: Rect::new(r.x, split, r.w, BAND),
         label: Rect::new(r.x, split + BAND, 71.0, bottom - split - BAND),
         panel: Rect::new(gx, split + BAND, gr - gx, bottom - split - BAND),

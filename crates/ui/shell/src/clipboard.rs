@@ -44,19 +44,27 @@ impl Clipboard {
     }
 
     pub fn read_text(&self, request: u64) -> Result<(), &'static str> {
-        self.commands.send(Command::ReadText(request)).map_err(|_| "clipboard worker stopped")
+        self.commands
+            .send(Command::ReadText(request))
+            .map_err(|_| "clipboard worker stopped")
     }
 
     pub fn read_files(&self, request: u64) -> Result<(), &'static str> {
-        self.commands.send(Command::ReadFiles(request)).map_err(|_| "clipboard worker stopped")
+        self.commands
+            .send(Command::ReadFiles(request))
+            .map_err(|_| "clipboard worker stopped")
     }
 
     pub fn write_text(&self, value: String) -> Result<(), &'static str> {
-        self.commands.send(Command::WriteText(value)).map_err(|_| "clipboard worker stopped")
+        self.commands
+            .send(Command::WriteText(value))
+            .map_err(|_| "clipboard worker stopped")
     }
 
     pub fn write_files(&self, paths: Vec<PathBuf>) -> Result<(), &'static str> {
-        self.commands.send(Command::WriteFiles(paths)).map_err(|_| "clipboard worker stopped")
+        self.commands
+            .send(Command::WriteFiles(paths))
+            .map_err(|_| "clipboard worker stopped")
     }
 
     pub fn poll(&self) -> Vec<ClipboardEvent> {
@@ -72,14 +80,20 @@ fn worker(commands: Receiver<Command>, events: Sender<ClipboardEvent>, wake: imp
             Command::ReadFiles(request) => Some(read_files(&mut native, request)),
             Command::WriteText(value) => {
                 if let Err(message) = write_text(&mut native, &value) {
-                    let _ = events.send(ClipboardEvent::Failed { request: 0, message });
+                    let _ = events.send(ClipboardEvent::Failed {
+                        request: 0,
+                        message,
+                    });
                     wake();
                 }
                 None
             }
             Command::WriteFiles(paths) => {
                 if let Err(message) = write_files(&mut native, &paths) {
-                    let _ = events.send(ClipboardEvent::Failed { request: 0, message });
+                    let _ = events.send(ClipboardEvent::Failed {
+                        request: 0,
+                        message,
+                    });
                     wake();
                 }
                 None
@@ -101,17 +115,28 @@ fn clipboard(native: &mut Option<arboard::Clipboard>) -> Result<&mut arboard::Cl
 
 fn read_text(native: &mut Option<arboard::Clipboard>, request: u64) -> ClipboardEvent {
     match clipboard(native).and_then(|cb| cb.get_text().map_err(|e| e.to_string())) {
-        Ok(value) => ClipboardEvent::Text { request, value: Some(value) },
-        Err(_) => ClipboardEvent::Text { request, value: None },
+        Ok(value) => ClipboardEvent::Text {
+            request,
+            value: Some(value),
+        },
+        Err(_) => ClipboardEvent::Text {
+            request,
+            value: None,
+        },
     }
 }
 
 fn write_text(native: &mut Option<arboard::Clipboard>, value: &str) -> Result<(), String> {
-    clipboard(native)?.set_text(value.to_owned()).map_err(|e| e.to_string())
+    clipboard(native)?
+        .set_text(value.to_owned())
+        .map_err(|e| e.to_string())
 }
 
 fn write_files(native: &mut Option<arboard::Clipboard>, paths: &[PathBuf]) -> Result<(), String> {
-    clipboard(native)?.set().file_list(paths).map_err(|e| e.to_string())
+    clipboard(native)?
+        .set()
+        .file_list(paths)
+        .map_err(|e| e.to_string())
 }
 
 fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> ClipboardEvent {
@@ -122,7 +147,8 @@ fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> Clipboar
         Err(message) => Some(message),
     };
     // Prefer each platform's native file-list type (CF_HDROP, file URLs, or URI-list).
-    if let Ok(paths) = clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string()))
+    if let Ok(paths) =
+        clipboard(native).and_then(|cb| cb.get().file_list().map_err(|e| e.to_string()))
         && !paths.is_empty()
     {
         return ClipboardEvent::Files { request, paths };
@@ -136,15 +162,27 @@ fn read_files(native: &mut Option<arboard::Clipboard>, request: u64) -> Clipboar
         #[cfg(target_os = "linux")]
         Ok(_) => match last_error {
             Some(message) => ClipboardEvent::Failed { request, message },
-            None => ClipboardEvent::Files { request, paths: Vec::new() },
+            None => ClipboardEvent::Files {
+                request,
+                paths: Vec::new(),
+            },
         },
         #[cfg(target_os = "linux")]
         Err(error) => match last_error {
-            Some(message) => ClipboardEvent::Failed { request, message: format!("{error}; {message}") },
-            None => ClipboardEvent::Files { request, paths: Vec::new() },
+            Some(message) => ClipboardEvent::Failed {
+                request,
+                message: format!("{error}; {message}"),
+            },
+            None => ClipboardEvent::Files {
+                request,
+                paths: Vec::new(),
+            },
         },
         #[cfg(not(target_os = "linux"))]
-        _ => ClipboardEvent::Files { request, paths: Vec::new() },
+        _ => ClipboardEvent::Files {
+            request,
+            paths: Vec::new(),
+        },
     }
 }
 
@@ -153,13 +191,21 @@ fn read_wayland_files() -> Result<Option<Vec<PathBuf>>, String> {
     use std::io::Read;
     use wl_clipboard_rs::paste::{ClipboardType, MimeType, Seat};
 
-    let offered = match wl_clipboard_rs::paste::get_mime_types(ClipboardType::Regular, Seat::Unspecified) {
-        Ok(offered) => offered,
-        Err(wl_clipboard_rs::paste::Error::NoSeats | wl_clipboard_rs::paste::Error::ClipboardEmpty) => return Ok(None),
-        Err(error) => return Err(error.to_string()),
-    };
+    let offered =
+        match wl_clipboard_rs::paste::get_mime_types(ClipboardType::Regular, Seat::Unspecified) {
+            Ok(offered) => offered,
+            Err(
+                wl_clipboard_rs::paste::Error::NoSeats
+                | wl_clipboard_rs::paste::Error::ClipboardEmpty,
+            ) => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        };
     let mut last_error = None;
-    for mime in ["text/uri-list", "x-special/gnome-copied-files", "text/plain"] {
+    for mime in [
+        "text/uri-list",
+        "x-special/gnome-copied-files",
+        "text/plain",
+    ] {
         if !offered.contains(mime) {
             continue;
         }
@@ -191,12 +237,18 @@ fn read_wayland_files() -> Result<Option<Vec<PathBuf>>, String> {
             return Ok(Some(paths));
         }
     }
-    if let Some(error) = last_error { Err(error) } else { Ok(None) }
+    if let Some(error) = last_error {
+        Err(error)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Decode GNOME's file clipboard form (`copy` or `cut` followed by a URI list).
 pub fn parse_gnome_copied_files(bytes: &[u8]) -> Vec<PathBuf> {
-    let Some(separator) = bytes.iter().position(|b| *b == b'\n') else { return Vec::new() };
+    let Some(separator) = bytes.iter().position(|b| *b == b'\n') else {
+        return Vec::new();
+    };
     let (mode, rest) = bytes.split_at(separator);
     let uris = &rest[1..];
     if !matches!(mode.strip_suffix(b"\r").unwrap_or(mode), b"copy" | b"cut") {
@@ -240,7 +292,9 @@ pub fn parse_uri_list(bytes: &[u8]) -> Vec<PathBuf> {
         }) {
             continue;
         }
-        let Ok(encoded) = std::str::from_utf8(encoded_path) else { continue };
+        let Ok(encoded) = std::str::from_utf8(encoded_path) else {
+            continue;
+        };
         let decoded = percent_encoding::percent_decode_str(encoded).collect::<Vec<_>>();
         #[cfg(unix)]
         let path = PathBuf::from(std::ffi::OsString::from_vec(decoded));
@@ -261,12 +315,20 @@ mod tests {
     fn uri_list_decodes_spaces_accents_and_multiple_files() {
         let got =
             parse_uri_list(b"# generated list\r\nfile:///tmp/one%20file.mp3\r\nfile:///tmp/caf%C3%A9%20%23.wav\r\n");
-        assert_eq!(got, vec![PathBuf::from("/tmp/one file.mp3"), PathBuf::from("/tmp/caf\u{e9} #.wav")]);
+        assert_eq!(
+            got,
+            vec![
+                PathBuf::from("/tmp/one file.mp3"),
+                PathBuf::from("/tmp/caf\u{e9} #.wav")
+            ]
+        );
     }
 
     #[test]
     fn uri_list_rejects_remote_and_malformed_entries() {
-        let got = parse_uri_list(b"file://server/share.mp3\nfile:///tmp/%QQ.wav\nhttps://example.com/a.wav\n");
+        let got = parse_uri_list(
+            b"file://server/share.mp3\nfile:///tmp/%QQ.wav\nhttps://example.com/a.wav\n",
+        );
         assert!(got.is_empty());
     }
 
@@ -278,8 +340,16 @@ mod tests {
 
     #[test]
     fn gnome_file_clipboard_decodes_uri_list_and_preserves_order() {
-        let got = parse_gnome_copied_files(b"copy\nfile:///tmp/one%20file.wav\nfile:///tmp/two%20file.flac\n");
-        assert_eq!(got, vec![PathBuf::from("/tmp/one file.wav"), PathBuf::from("/tmp/two file.flac")]);
+        let got = parse_gnome_copied_files(
+            b"copy\nfile:///tmp/one%20file.wav\nfile:///tmp/two%20file.flac\n",
+        );
+        assert_eq!(
+            got,
+            vec![
+                PathBuf::from("/tmp/one file.wav"),
+                PathBuf::from("/tmp/two file.flac")
+            ]
+        );
         assert!(parse_gnome_copied_files(b"move\nfile:///tmp/a.wav\n").is_empty());
     }
 

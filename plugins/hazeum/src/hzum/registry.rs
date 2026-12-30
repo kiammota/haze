@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use nih_plug::prelude::{ParamPtr, Params};
 use crate::params::WaveParams;
-use super::{OscillatorSlot, ParamValue, ParameterRegistry, Preset, PresetMeta, Resource, ValidationIssue};
+use super::{
+    OscillatorSlot, ParamValue, ParameterRegistry, Preset, PresetMeta, Resource, ValidationIssue,
+};
 
 struct Choices {
     names: &'static [&'static str],
@@ -20,7 +22,9 @@ const ON_OFF: &[&str] = &["Off", "On"];
 const FILTER: &[&str] = crate::filter::MODE_NAMES;
 const WAVE: &[&str] = &["Sine", "Triangle", "Ramp", "Square"];
 const OLD_SOURCE: &[&str] = &["Off", "LFO 1", "LFO 2", "Velocity", "Key"];
-const OLD_TARGET: &[&str] = &["Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp"];
+const OLD_TARGET: &[&str] = &[
+    "Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp",
+];
 const WARP: &[&str] = crate::modulation::WARP_NAMES;
 const TABLE: &[&str] = &["Legacy", "Table 1", "Table 2", "Table 3"];
 const ROUTING: &[&str] = &["Filter 1", "Filter 2", "Direct", "Both"];
@@ -43,7 +47,9 @@ fn choice(id: &str) -> Option<Choices> {
         "lfo1_wave" | "lfo2_wave" | "lfo3_wave" | "lfo4_wave" => WAVE,
         _ => {
             let (group, field) = id.split_once('_')?;
-            if let Some(n) = group.strip_prefix("route").and_then(|n| n.parse::<usize>().ok())
+            if let Some(n) = group
+                .strip_prefix("route")
+                .and_then(|n| n.parse::<usize>().ok())
                 && (1..=16).contains(&n)
             {
                 let (names, legacy) = match field {
@@ -58,26 +64,49 @@ fn choice(id: &str) -> Option<Choices> {
                 };
                 return Some(Choices { names, legacy });
             }
-            if let Some(n) = group.strip_prefix("lfo").and_then(|n| n.parse::<usize>().ok())
+            if let Some(n) = group
+                .strip_prefix("lfo")
+                .and_then(|n| n.parse::<usize>().ok())
                 && (1..=4).contains(&n)
             {
                 return match field {
-                    "division" => Some(Choices { names: crate::params::DIVISIONS, legacy: false }),
-                    "retrigger" => Some(Choices { names: crate::params::RETRIGGERS, legacy: false }),
+                    "division" => Some(Choices {
+                        names: crate::params::DIVISIONS,
+                        legacy: false,
+                    }),
+                    "retrigger" => Some(Choices {
+                        names: crate::params::RETRIGGERS,
+                        legacy: false,
+                    }),
                     _ => None,
                 };
             }
             return None;
         }
     };
-    Some(Choices { names, legacy: false })
+    Some(Choices {
+        names,
+        legacy: false,
+    })
 }
 
-const EFFECTS: [&str; 7] = ["Distortion", "Chorus", "Phaser", "Delay", "Reverb", "EQ", "Compressor"];
+const EFFECTS: [&str; 7] = [
+    "Distortion",
+    "Chorus",
+    "Phaser",
+    "Delay",
+    "Reverb",
+    "EQ",
+    "Compressor",
+];
 const EXT_EFFECTS: [&str; 5] = ["Flanger", "Bitcrusher", "Stereo", "Multiband", "Filter"];
 
 fn effect_name(index: i32) -> String {
-    crate::effects::order_from_index(index).iter().map(|kind| EFFECTS[*kind as usize]).collect::<Vec<_>>().join(">")
+    crate::effects::order_from_index(index)
+        .iter()
+        .map(|kind| EFFECTS[*kind as usize])
+        .collect::<Vec<_>>()
+        .join(">")
 }
 fn effect_index(name: &str) -> Option<i32> {
     let parts: Vec<_> = name.split('>').collect();
@@ -128,12 +157,22 @@ pub struct WaveRegistry<'a> {
 }
 impl<'a> WaveRegistry<'a> {
     pub fn new(params: &'a WaveParams) -> Self {
-        Self { ptrs: params.param_map().into_iter().map(|(id, ptr, _)| (id, ptr)).collect(), _owner: PhantomData }
+        Self {
+            ptrs: params
+                .param_map()
+                .into_iter()
+                .map(|(id, ptr, _)| (id, ptr))
+                .collect(),
+            _owner: PhantomData,
+        }
     }
 
     /// Converts a host-normalized value into the stable exchange representation.
     pub fn from_normalized(&self, id: &str, norm: f32) -> Result<ParamValue, String> {
-        let p = self.ptrs.get(id).ok_or_else(|| format!("Unknown parameter {id}"))?;
+        let p = self
+            .ptrs
+            .get(id)
+            .ok_or_else(|| format!("Unknown parameter {id}"))?;
         if !norm.is_finite() || !(0.0..=1.0).contains(&norm) {
             return Err(format!("Invalid value for {id}"));
         }
@@ -152,9 +191,13 @@ impl<'a> WaveRegistry<'a> {
             let name = if c.legacy && index == 0 {
                 Some("Legacy")
             } else {
-                usize::try_from(index - i32::from(c.legacy)).ok().and_then(|i| c.names.get(i).copied())
+                usize::try_from(index - i32::from(c.legacy))
+                    .ok()
+                    .and_then(|i| c.names.get(i).copied())
             };
-            return name.map(|s| ParamValue::Enum(s.into())).ok_or_else(|| format!("Invalid choice for {id}"));
+            return name
+                .map(|s| ParamValue::Enum(s.into()))
+                .ok_or_else(|| format!("Invalid choice for {id}"));
         }
         Ok(ParamValue::Normalized(norm))
     }
@@ -177,7 +220,10 @@ impl<'a> WaveRegistry<'a> {
 }
 impl ParameterRegistry for WaveRegistry<'_> {
     fn resolve(&self, id: &str, value: &ParamValue) -> Result<f32, String> {
-        let p = self.ptrs.get(id).ok_or_else(|| format!("Unknown parameter {id}"))?;
+        let p = self
+            .ptrs
+            .get(id)
+            .ok_or_else(|| format!("Unknown parameter {id}"))?;
         let plain = if matches!(p, ParamPtr::BoolParam(_)) {
             match value {
                 ParamValue::Enum(s) if s == "Off" => return Ok(0.0),
@@ -203,7 +249,11 @@ impl ParameterRegistry for WaveRegistry<'_> {
             if c.legacy && name == "Legacy" {
                 0.0
             } else {
-                let i = c.names.iter().position(|s| *s == name).ok_or_else(|| format!("Unknown choice for {id}"))?;
+                let i = c
+                    .names
+                    .iter()
+                    .position(|s| *s == name)
+                    .ok_or_else(|| format!("Unknown choice for {id}"))?;
                 (i + usize::from(c.legacy)) as f32
             }
         } else {
@@ -264,7 +314,12 @@ pub fn capture_preset_with(
     let bank = params.table.snapshot_bank();
     let shapes = params.shapes.snapshot();
     let mut additions = BTreeMap::new();
-    for slot in [OscillatorSlot::Legacy, OscillatorSlot::A, OscillatorSlot::B, OscillatorSlot::C] {
+    for slot in [
+        OscillatorSlot::Legacy,
+        OscillatorSlot::A,
+        OscillatorSlot::B,
+        OscillatorSlot::C,
+    ] {
         let table = bank
             .table(slot.bank_index())
             .ok_or_else(|| ValidationIssue::rejected("tables", "slot", "Missing table"))?;

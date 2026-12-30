@@ -36,7 +36,9 @@ impl App {
 
     /// Velocity of a click on the piano roll's keyboard at `x`: soft at the keys' left end, loud at their tips (as FL).
     pub(in crate::app) fn key_click_velocity(&self, x: f32, key: i32) -> u8 {
-        let Some(g) = self.piano_geom() else { return TYPING_VELOCITY };
+        let Some(g) = self.piano_geom() else {
+            return TYPING_VELOCITY;
+        };
         g.keyboard_velocity(x, key)
     }
 
@@ -48,8 +50,14 @@ impl App {
         if let Some((row, k, _)) = self.mouse_note.take() {
             self.preview_note_off(row, k);
         }
-        let row = piano::channel(&self.state)
-            .and_then(|ch| self.state.session.project.channels.iter().position(|c| c.index == ch));
+        let row = piano::channel(&self.state).and_then(|ch| {
+            self.state
+                .session
+                .project
+                .channels
+                .iter()
+                .position(|c| c.index == ch)
+        });
         if let (Some(k), true, Some(row)) = (key, play, row) {
             let k = k.clamp(0, crate::piano::TOP_KEY) as u16;
             self.sync_live();
@@ -82,14 +90,22 @@ impl App {
         {
             let s = &mut self.state;
             let original = s.piano.selection(s.pattern(), Some(ch));
-            let mut base = if self.shift { original.clone() } else { Vec::new() };
+            let mut base = if self.shift {
+                original.clone()
+            } else {
+                Vec::new()
+            };
             if let Action::PianoNote(i) = *a
                 && !base.contains(&i)
             {
                 base.push(i);
             }
             s.piano.select(s.pattern(), ch, base.clone());
-            self.drag = Some(Drag::Marquee { anchor: g.selection_point(x, y), base, original });
+            self.drag = Some(Drag::Marquee {
+                anchor: g.selection_point(x, y),
+                base,
+                original,
+            });
             self.damage_piano();
             return;
         }
@@ -99,8 +115,10 @@ impl App {
         }
         // A double-click on a note opens its Note properties (spec: ui/piano-note-properties.md §1).
         if let Action::PianoNote(i) = *a {
-            let count =
-                matches!(tool, Tool::Draw | Tool::Paint | Tool::Select) && !self.shift && !self.ctrl && !self.alt;
+            let count = matches!(tool, Tool::Draw | Tool::Paint | Tool::Select)
+                && !self.shift
+                && !self.ctrl
+                && !self.alt;
             if crate::note_props::double_click(&mut self.state, i, count) {
                 self.open_note_props(i);
                 return;
@@ -108,7 +126,11 @@ impl App {
         }
         if matches!(a, Action::PianoGrid | Action::PianoNote(_)) && tool != Tool::Draw {
             let s = &mut self.state;
-            let note = if let Action::PianoNote(i) = *a { Some(i) } else { None };
+            let note = if let Action::PianoNote(i) = *a {
+                Some(i)
+            } else {
+                None
+            };
             match tool {
                 Tool::Delete => {
                     piano::snapshot_as(&mut s.session, "Piano roll delete note");
@@ -146,7 +168,11 @@ impl App {
                     let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
                     let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
                     self.drag = Some(Drag::Slice { y0: y });
-                    self.state.piano.overlay = Some(Overlay::Slice { tick: t, k0: k, k1: k });
+                    self.state.piano.overlay = Some(Overlay::Slice {
+                        tick: t,
+                        k0: k,
+                        k1: k,
+                    });
                     self.damage_piano();
                     return;
                 }
@@ -164,9 +190,17 @@ impl App {
                 }
                 Tool::Select if note.is_none() => {
                     let original = s.piano.selection(s.pattern(), Some(ch));
-                    let base = if self.ctrl { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
+                    let base = if self.ctrl {
+                        s.piano.selection(s.pattern(), Some(ch))
+                    } else {
+                        Vec::new()
+                    };
                     s.piano.select(s.pattern(), ch, base.clone());
-                    self.drag = Some(Drag::Marquee { anchor: g.selection_point(x, y), base, original });
+                    self.drag = Some(Drag::Marquee {
+                        anchor: g.selection_point(x, y),
+                        base,
+                        original,
+                    });
                     self.damage_piano();
                     return;
                 }
@@ -198,11 +232,17 @@ impl App {
                     let start = crate::piano_snap::place(s, &g, g.tick_at(x), self.alt);
                     let idx = crate::chord_stamp::stamp(s, ch, start, g.key_at(y), st);
                     if st.only_one {
-                        s.piano.stamp = Some(crate::chord_stamp::Stamp { pick: crate::chord_stamp::Pick::None, ..st });
+                        s.piano.stamp = Some(crate::chord_stamp::Stamp {
+                            pick: crate::chord_stamp::Pick::None,
+                            ..st
+                        });
                     }
                     s.piano.select(s.pattern(), ch, idx.clone());
                     let notes = piano::notes(&s.session);
-                    let orig: Vec<(usize, Note)> = idx.iter().filter_map(|&i| notes.get(i).map(|&n| (i, n))).collect();
+                    let orig: Vec<(usize, Note)> = idx
+                        .iter()
+                        .filter_map(|&i| notes.get(i).map(|&n| (i, n)))
+                        .collect();
                     s.session.dirty = true;
                     if let Some(&(_, n)) = orig.first() {
                         s.piano.last_len = n.length;
@@ -216,11 +256,20 @@ impl App {
                 piano::snapshot_as(&mut s.session, "Piano roll add note");
                 s.piano.clear_selection();
                 let start = crate::piano_snap::place(s, &g, g.tick_at(x), self.alt);
-                let i = piano::add_note(s, ch, start, crate::scale_snap::drawn(s, start, g.key_at(y), g.key_frac(y)));
+                let i = piano::add_note(
+                    s,
+                    ch,
+                    start,
+                    crate::scale_snap::drawn(s, start, g.key_at(y), g.key_frac(y)),
+                );
                 let i = piano::paint_mono(s, i);
                 let n = piano::notes(&s.session)[i];
                 s.piano.last_len = n.length;
-                self.drag = Some(Drag::NoteMove { x0: x, y0: y, orig: vec![(i, n)] });
+                self.drag = Some(Drag::NoteMove {
+                    x0: x,
+                    y0: y,
+                    orig: vec![(i, n)],
+                });
                 self.key_velocity = n.velocity;
                 let play = self.audition();
                 self.hold_key(Some(i32::from(n.key)), play);
@@ -228,7 +277,9 @@ impl App {
                 self.hold_start(crate::hold::Kind::NewNote);
             }
             Action::PianoNote(i) => {
-                let Some(&n) = piano::notes(&s.session).get(i) else { return };
+                let Some(&n) = piano::notes(&s.session).get(i) else {
+                    return;
+                };
                 piano::snapshot(&mut s.session);
                 let sel = s.piano.selection(s.pattern(), Some(ch));
                 let idx = if sel.contains(&i) && tool.moves_groups() {
@@ -260,7 +311,11 @@ impl App {
                 let nr = g.note_rect(&n).unwrap_or_default();
                 self.drag = Some(if let Some(edge) = note_resize_edge(&self.state, nr, x) {
                     self.resize_cursor = true;
-                    Drag::NoteResize { x0: x, left: edge == piano::NoteEdge::Left, orig }
+                    Drag::NoteResize {
+                        x0: x,
+                        left: edge == piano::NoteEdge::Left,
+                        orig,
+                    }
                 } else {
                     self.key_velocity = n.velocity;
                     let play = self.audition();
@@ -276,13 +331,20 @@ impl App {
             }
             Action::PianoVelocity => {
                 piano::snapshot(&mut s.session);
-                self.drag = Some(Drag::Velocity { last_x: x, last_y: y });
+                self.drag = Some(Drag::Velocity {
+                    last_x: x,
+                    last_y: y,
+                });
                 self.paint_velocity(x, y, x, y);
             }
             Action::PianoKeys => {
                 let k = g.keyboard_key_at(x, y);
                 if self.ctrl {
-                    let mut sel = if self.shift { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
+                    let mut sel = if self.shift {
+                        s.piano.selection(s.pattern(), Some(ch))
+                    } else {
+                        Vec::new()
+                    };
                     for (i, n) in piano::notes(&s.session).iter().enumerate() {
                         if n.channel == ch && i32::from(n.key) == k && !sel.contains(&i) {
                             sel.push(i);
@@ -314,12 +376,25 @@ mod tests {
         let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
         app.paint(&mut canvas, None);
         let g = app.piano_geom().expect("piano grid");
-        app.show_playback(Shown { playing: true, ..Shown::default() });
+        app.show_playback(Shown {
+            playing: true,
+            ..Shown::default()
+        });
         let _ = app.take_damage();
-        app.show_playback(Shown { playing: true, sounding: vec![(ch, 60), (ch, 61)], ..Shown::default() });
-        let Some(Some(rects)) = app.take_damage() else { panic!("expected partial damage") };
+        app.show_playback(Shown {
+            playing: true,
+            sounding: vec![(ch, 60), (ch, 61)],
+            ..Shown::default()
+        });
+        let Some(Some(rects)) = app.take_damage() else {
+            panic!("expected partial damage")
+        };
         let row = ui::Rect::new(g.grid.x, g.y_of(61), g.grid.w, g.row * 2.0);
-        assert!(rects.iter().any(|r| r.intersect(&row).w == row.w && r.intersect(&row).h == row.h));
+        assert!(
+            rects
+                .iter()
+                .any(|r| r.intersect(&row).w == row.w && r.intersect(&row).h == row.h)
+        );
         assert!(!rects.iter().any(|r| r.intersect(&g.grid) == g.grid));
     }
 }

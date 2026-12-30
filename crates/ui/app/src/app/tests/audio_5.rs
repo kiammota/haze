@@ -13,7 +13,9 @@ use super::*;
 fn midi_shot() {
     use crate::views::midi_page::MAct;
     use crate::views::settings::{SAct, MIDI};
-    let Some(out) = std::env::var_os("OS_MIDI_SHOT") else { return };
+    let Some(out) = std::env::var_os("OS_MIDI_SHOT") else {
+        return;
+    };
     let out = std::path::PathBuf::from(out);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
@@ -21,14 +23,22 @@ fn midi_shot() {
     app.open_settings(MIDI);
     frame(&mut app, &mut c, None);
     c.pixmap.save_png(out.join("01_midi_page.png")).unwrap();
-    if let Some(r) =
-        app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Input(0))))).map(|h| h.rect)
+    if let Some(r) = app
+        .hits
+        .iter()
+        .find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Input(0)))))
+        .map(|h| h.rect)
     {
         click(&mut app, &mut c, r);
-        c.pixmap.save_png(out.join("02_input_selected.png")).unwrap();
+        c.pixmap
+            .save_png(out.join("02_input_selected.png"))
+            .unwrap();
     }
-    if let Some(r) =
-        app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Curve(_))))).map(|h| h.rect)
+    if let Some(r) = app
+        .hits
+        .iter()
+        .find(|h| matches!(h.action, Action::Settings(SAct::Midi(MAct::Curve(_)))))
+        .map(|h| h.rect)
     {
         click(&mut app, &mut c, r);
         c.pixmap.save_png(out.join("03_curve.png")).unwrap();
@@ -41,7 +51,9 @@ fn midi_shot() {
     click(&mut app, &mut c, r);
     c.pixmap.save_png(out.join("04_options_menu.png")).unwrap();
     app.state.menu_open = None;
-    app.remote_cmd(crate::remote::RCmd::Link(crate::typein::Target::Knob(crate::knobs::KnobId::ChanVol(0))));
+    app.remote_cmd(crate::remote::RCmd::Link(crate::typein::Target::Knob(
+        crate::knobs::KnobId::ChanVol(0),
+    )));
     app.invalidate();
     frame(&mut app, &mut c, None);
     c.pixmap.save_png(out.join("05_link_box.png")).unwrap();
@@ -55,7 +67,13 @@ fn picker_audio_and_automation_items_have_their_channel_menu() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     let auto = pl::create_automation(&mut app.state, model::target::TEMPO, "Tempo", 0.5);
     pl::add_point(&mut app.state.session, auto, 2.0, 0.9);
-    let labels = |p: &pl::Popup| p.items.iter().filter(|i| !i.sep).map(|i| i.label.to_string()).collect::<Vec<_>>();
+    let labels = |p: &pl::Popup| {
+        p.items
+            .iter()
+            .filter(|i| !i.sep)
+            .map(|i| i.label.to_string())
+            .collect::<Vec<_>>()
+    };
     let menu = pl::pick_menu(&app.state.session, auto, 0.0, 0.0);
     let want = [
         "Select in arranger",
@@ -86,7 +104,10 @@ fn picker_audio_and_automation_items_have_their_channel_menu() {
         "Clone",
         "Delete...",
     ];
-    assert_eq!(labels(&pl::pick_menu(&app.state.session, audio, 0.0, 0.0)), want);
+    assert_eq!(
+        labels(&pl::pick_menu(&app.state.session, audio, 0.0, 0.0)),
+        want
+    );
     // Select in playlist: every clip of the source.
     app.state.playlist.sel.clear();
     pl::run(&mut app, Cmd::Pick(PickCmd::SelectInPlaylist, auto));
@@ -100,7 +121,13 @@ fn picker_audio_and_automation_items_have_their_channel_menu() {
     assert_eq!(app.state.playlist.sel, of_auto);
     // Clone: a channel "<name> #2" whose clip has the same curve and targets.
     let n = app.state.session.project.channels.len();
-    let name = app.state.session.project.channel(auto).and_then(|c| c.name.clone()).unwrap();
+    let name = app
+        .state
+        .session
+        .project
+        .channel(auto)
+        .and_then(|c| c.name.clone())
+        .unwrap();
     pl::run(&mut app, Cmd::Pick(PickCmd::Clone, auto));
     assert_eq!(app.state.session.project.channels.len(), n + 1);
     let copy = app
@@ -112,8 +139,10 @@ fn picker_audio_and_automation_items_have_their_channel_menu() {
         .find(|c| c.name.as_deref() == Some(&format!("{name} #2")))
         .expect("the clone")
         .index;
-    let (a, b) =
-        (app.state.session.project.automation(auto).unwrap(), app.state.session.project.automation(copy).unwrap());
+    let (a, b) = (
+        app.state.session.project.automation(auto).unwrap(),
+        app.state.session.project.automation(copy).unwrap(),
+    );
     assert_eq!((&a.points, &a.targets), (&b.points, &b.targets));
     // Delete asks first.
     pl::run(&mut app, Cmd::Pick(PickCmd::Delete, copy));
@@ -127,7 +156,10 @@ fn channel_window_reopens_where_it_was_moved() {
     let mut app = App::new(None);
     app.add_clip_channel(ChannelKind::Automation);
     let row = app.state.session.project.channels.len() - 1;
-    assert!(app.state.shown(Win::Plugin), "an automation clip's channel window opens");
+    assert!(
+        app.state.shown(Win::Plugin),
+        "an automation clip's channel window opens"
+    );
     let beside = app.state.plugin_pos;
     app.state.hide(Win::Plugin);
     app.state.plugin_moved = true;

@@ -98,11 +98,21 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
         "Fruity Parametric EQ 2" => {
             eq::ParametricEq::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
         }
-        "Fruity Limiter" => limiter::Limiter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Reeverb 2" => reverb::Reverb::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Delay 3" => delay::Delay::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Soft Clipper" => soft_clipper::SoftClipper::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Filter" => filter::Filter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
+        "Fruity Limiter" => {
+            limiter::Limiter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
+        }
+        "Fruity Reeverb 2" => {
+            reverb::Reverb::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
+        }
+        "Fruity Delay 3" => {
+            delay::Delay::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
+        }
+        "Fruity Soft Clipper" => {
+            soft_clipper::SoftClipper::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>)
+        }
+        "Fruity Filter" => {
+            filter::Filter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)
+        }
         "Fruity Peak Controller" => {
             peak_ctrl::PeakController::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>)
         }
@@ -112,7 +122,9 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
 
 /// Little-endian int32 field `k` of a saved state.
 pub(crate) fn field(state: &[u8], k: usize) -> Option<i32> {
-    state.get(4 * k..4 * k + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+    state
+        .get(4 * k..4 * k + 4)
+        .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
 }
 
 /// `N` little-endian int32 fields of a saved state from field `first` on; `None` when the state is shorter.

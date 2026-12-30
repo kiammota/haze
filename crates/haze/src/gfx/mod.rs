@@ -66,7 +66,8 @@ impl GraphicsBackend {
         } else {
             (self.damage.rect_count(), self.damage.total_pixels())
         };
-        self.metrics.record_frame(paint, present, now, rects, pixels);
+        self.metrics
+            .record_frame(paint, present, now, rects, pixels);
     }
 
     /// Returns a lightweight telemetry snapshot without allocating.

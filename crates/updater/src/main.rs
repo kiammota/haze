@@ -69,7 +69,9 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("haze-updater {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err(format!("usage: haze-updater check|download|apply ... (got {cmd:?})")),
+        _ => Err(format!(
+            "usage: haze-updater check|download|apply ... (got {cmd:?})"
+        )),
     }
 }
 
@@ -78,7 +80,11 @@ struct Opts<'a>(&'a [String]);
 
 impl Opts<'_> {
     fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().position(|a| a == name).and_then(|i| self.0.get(i + 1)).map(String::as_str)
+        self.0
+            .iter()
+            .position(|a| a == name)
+            .and_then(|i| self.0.get(i + 1))
+            .map(String::as_str)
     }
 
     fn need(&self, name: &str) -> Result<&str, String> {
@@ -101,22 +107,31 @@ fn emit(v: serde_json::Value) {
 fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
     let channel = opts.need("--channel")?;
     let current = opts.need("--current")?;
-    let base = opts.get("--base").or(RELEASES).ok_or("this updater was built without a releases URL")?;
-    let key = KEY.filter(|k| !k.trim().is_empty()).ok_or("this updater was built without the release key")?;
+    let base = opts
+        .get("--base")
+        .or(RELEASES)
+        .ok_or("this updater was built without a releases URL")?;
+    let key = KEY
+        .filter(|k| !k.trim().is_empty())
+        .ok_or("this updater was built without the release key")?;
     let url = manifest::url(base, channel)?;
     let net = net::Net::new()?;
     let Some(body) = net.get(&url)? else {
         emit(json!({ "status": "none" }));
         return Ok(());
     };
-    let sig = net.get(&format!("{url}.minisig"))?.ok_or("the manifest has no signature")?;
+    let sig = net
+        .get(&format!("{url}.minisig"))?
+        .ok_or("the manifest has no signature")?;
     let m = manifest::verified(&body, &String::from_utf8_lossy(&sig), key, channel)?;
     if !manifest::newer(channel, &m.version, current)? {
         emit(json!({ "status": "current", "version": m.version }));
         return Ok(());
     }
     let Some(asset) = m.assets.get(&manifest::platform()) else {
-        emit(json!({ "status": "unsupported", "version": m.version, "platform": manifest::platform() }));
+        emit(
+            json!({ "status": "unsupported", "version": m.version, "platform": manifest::platform() }),
+        );
         return Ok(());
     };
     let Some(to) = to else {
@@ -126,7 +141,9 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
         return Ok(());
     };
     let path = stage(&net, &m, asset, &to)?;
-    emit(json!({ "status": "staged", "version": m.version, "path": path, "notes": m.notes, "page": m.page }));
+    emit(
+        json!({ "status": "staged", "version": m.version, "path": path, "notes": m.notes, "page": m.page }),
+    );
     Ok(())
 }
 
@@ -140,9 +157,16 @@ struct Staged {
 
 /// Downloads `asset` into `to` (emptied first, unless it holds this very build already) and unpacks a `.zip` (macOS:
 /// the `.app`); the path of the build to install.
-fn stage(net: &net::Net, m: &manifest::Manifest, asset: &manifest::Asset, to: &Path) -> Result<PathBuf, String> {
+fn stage(
+    net: &net::Net,
+    m: &manifest::Manifest,
+    asset: &manifest::Asset,
+    to: &Path,
+) -> Result<PathBuf, String> {
     let record = to.join("staged.json");
-    if let Some(s) = std::fs::read(&record).ok().and_then(|b| serde_json::from_slice::<Staged>(&b).ok())
+    if let Some(s) = std::fs::read(&record)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Staged>(&b).ok())
         && s.version == m.version
         && s.sha256.eq_ignore_ascii_case(&asset.sha256)
         && s.path.exists()
@@ -151,21 +175,45 @@ fn stage(net: &net::Net, m: &manifest::Manifest, asset: &manifest::Asset, to: &P
     }
     let _ = std::fs::remove_dir_all(to);
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
-    let name = asset.url.rsplit('/').next().filter(|n| !n.is_empty() && !n.contains(['\\', ':'])).unwrap_or("download");
+    let name = asset
+        .url
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty() && !n.contains(['\\', ':']))
+        .unwrap_or("download");
     let file = to.join(name);
-    net.download(&asset.url, &file, asset.size, &asset.sha256, |done, total| {
-        emit(json!({ "status": "progress", "done": done, "total": total }));
-    })?;
-    let path = if name.ends_with(".zip") { unzip_app(&file, &to.join("unpacked"))? } else { file };
-    let s = Staged { version: m.version.clone(), sha256: asset.sha256.clone(), path: path.clone() };
-    std::fs::write(&record, serde_json::to_vec(&s).expect("json")).map_err(|e| format!("{}: {e}", record.display()))?;
+    net.download(
+        &asset.url,
+        &file,
+        asset.size,
+        &asset.sha256,
+        |done, total| {
+            emit(json!({ "status": "progress", "done": done, "total": total }));
+        },
+    )?;
+    let path = if name.ends_with(".zip") {
+        unzip_app(&file, &to.join("unpacked"))?
+    } else {
+        file
+    };
+    let s = Staged {
+        version: m.version.clone(),
+        sha256: asset.sha256.clone(),
+        path: path.clone(),
+    };
+    std::fs::write(&record, serde_json::to_vec(&s).expect("json"))
+        .map_err(|e| format!("{}: {e}", record.display()))?;
     Ok(path)
 }
 
 /// macOS: the `.app` inside `zip`, unpacked into `dir` with `ditto` (as the Finder does: links and signature kept).
 fn unzip_app(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
-    let ok =
-        std::process::Command::new("ditto").args(["-x", "-k"]).arg(zip).arg(dir).status().is_ok_and(|s| s.success());
+    let ok = std::process::Command::new("ditto")
+        .args(["-x", "-k"])
+        .arg(zip)
+        .arg(dir)
+        .status()
+        .is_ok_and(|s| s.success());
     if !ok {
         return Err(format!("could not unpack {}", zip.display()));
     }
@@ -179,7 +227,10 @@ fn unzip_app(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
 }
 
 fn apply(opts: &Opts) -> Result<(), String> {
-    let pid: u32 = opts.need("--pid")?.parse().map_err(|_| "--pid is not a number")?;
+    let pid: u32 = opts
+        .need("--pid")?
+        .parse()
+        .map_err(|_| "--pid is not a number")?;
     let staged = PathBuf::from(opts.need("--staged")?);
     let target = PathBuf::from(opts.need("--target")?);
     let version = opts.need("--version")?;

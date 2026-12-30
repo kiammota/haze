@@ -31,7 +31,10 @@ struct Feed {
 
 fn feed() -> &'static Feed {
     static F: OnceLock<Feed> = OnceLock::new();
-    F.get_or_init(|| Feed { ring: Ring::new(1 << 21), on: AtomicBool::new(false) })
+    F.get_or_init(|| Feed {
+        ring: Ring::new(1 << 21),
+        on: AtomicBool::new(false),
+    })
 }
 
 /// Eagerly allocates the lock-free ring buffer off the audio callback thread so the first device callback never runs
@@ -52,7 +55,8 @@ impl Feed {
             return;
         }
         let frames = sum.len() / width;
-        self.ring.push_with(2 * frames, |k| sum[k / 2 * width + k % 2]);
+        self.ring
+            .push_with(2 * frames, |k| sum[k / 2 * width + k % 2]);
     }
 }
 
@@ -69,7 +73,10 @@ pub fn memory_mb() -> usize {
 }
 
 pub fn minutes(st: &crate::settings_file::SettingsStore) -> u32 {
-    st.get(LENGTH).and_then(|v| v.parse().ok()).filter(|m| MINUTES.contains(m)).unwrap_or(DEFAULT_MINUTES)
+    st.get(LENGTH)
+        .and_then(|v| v.parse().ok())
+        .filter(|m| MINUTES.contains(m))
+        .unwrap_or(DEFAULT_MINUTES)
 }
 
 /// The log: interleaved stereo at `rate`, oldest first.
@@ -102,7 +109,10 @@ impl Log {
         let rate = crate::device::last().map_or(self.rate, |i| i.rate);
         self.keep(&incoming, rate, minutes(st));
         self.incoming = incoming;
-        HELD.store(self.kept.capacity() * std::mem::size_of::<f32>(), Ordering::Relaxed);
+        HELD.store(
+            self.kept.capacity() * std::mem::size_of::<f32>(),
+            Ordering::Relaxed,
+        );
     }
 
     /// Adds `samples` played at `rate` and drops what is older than `minutes`; a new rate starts the log over.
@@ -122,10 +132,15 @@ impl Log {
     /// The log's left and right channels, without the silence at either end.
     pub fn audio(&self) -> (Vec<f32>, Vec<f32>) {
         let frames = self.kept.len() / 2;
-        let loud = |i: usize| self.kept[2 * i].abs() > SILENT || self.kept[2 * i + 1].abs() > SILENT;
-        let Some(first) = (0..frames).find(|&i| loud(i)) else { return (Vec::new(), Vec::new()) };
+        let loud =
+            |i: usize| self.kept[2 * i].abs() > SILENT || self.kept[2 * i + 1].abs() > SILENT;
+        let Some(first) = (0..frames).find(|&i| loud(i)) else {
+            return (Vec::new(), Vec::new());
+        };
         let last = (0..frames).rev().find(|&i| loud(i)).unwrap_or(first);
-        (first..=last).map(|i| (self.kept[2 * i], self.kept[2 * i + 1])).unzip()
+        (first..=last)
+            .map(|i| (self.kept[2 * i], self.kept[2 * i + 1]))
+            .unzip()
     }
 }
 
@@ -158,7 +173,10 @@ mod tests {
     /// The device's block gives its first output pair, only while the logger is on.
     #[test]
     fn the_device_block_gives_its_first_pair() {
-        let f = Feed { ring: Ring::new(16), on: AtomicBool::new(false) };
+        let f = Feed {
+            ring: Ring::new(16),
+            on: AtomicBool::new(false),
+        };
         let mut v = Vec::new();
         // Four channels, two frames.
         let sum = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];

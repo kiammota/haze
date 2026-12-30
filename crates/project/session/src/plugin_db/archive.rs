@@ -49,7 +49,11 @@ pub fn detect_archive_kind(path: &Path) -> Option<ArchiveKind> {
     if !path.is_file() {
         return None;
     }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
         return Some(ArchiveKind::TarGz);
     }
@@ -64,9 +68,13 @@ pub fn detect_archive_kind(path: &Path) -> Option<ArchiveKind> {
     }
 
     let mut head = [0u8; 512];
-    let n = File::open(path).ok().and_then(|mut f| f.read(&mut head).ok()).unwrap_or(0);
+    let n = File::open(path)
+        .ok()
+        .and_then(|mut f| f.read(&mut head).ok())
+        .unwrap_or(0);
     let b = &head[..n];
-    if b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06") || b.starts_with(b"PK\x07\x08") {
+    if b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06") || b.starts_with(b"PK\x07\x08")
+    {
         return Some(ArchiveKind::Zip);
     }
     if b.starts_with(b"\x1f\x8b\x08") && name.ends_with(".gz") {
@@ -86,11 +94,22 @@ pub fn unsupported_archive_reason(path: &Path) -> Option<String> {
     if !path.is_file() {
         return None;
     }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_ascii_lowercase();
-    if [".7z", ".rar", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".xz", ".bz2"].iter().any(|ext| name.ends_with(ext)) {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if [
+        ".7z", ".rar", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".xz", ".bz2",
+    ]
+    .iter()
+    .any(|ext| name.ends_with(ext))
+    {
         return Some(format!(
             "Unsupported archive format '{}': extract it manually or package as .zip, .tar, .tar.gz, or .tar.zst.",
-            path.file_name().and_then(|n| n.to_str()).unwrap_or("archive")
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("archive")
         ));
     }
     None
@@ -185,7 +204,9 @@ pub fn sanitize_rel_path(raw: &str) -> Result<PathBuf, String> {
             return Err(format!("Blocked path traversal in archive entry: {raw}"));
         }
         if seg.chars().any(|c| c.is_control()) {
-            return Err(format!("Blocked control characters in archive entry: {raw}"));
+            return Err(format!(
+                "Blocked control characters in archive entry: {raw}"
+            ));
         }
         out.push(seg);
     }
@@ -201,16 +222,27 @@ pub fn sanitize_rel_path(raw: &str) -> Result<PathBuf, String> {
 }
 
 fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), String> {
-    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) { Err("Installation cancelled".into()) } else { Ok(()) }
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        Err("Installation cancelled".into())
+    } else {
+        Ok(())
+    }
 }
 
-fn copy_bounded<R: Read>(mut reader: R, out_path: &Path, remaining_budget: u64) -> Result<u64, String> {
+fn copy_bounded<R: Read>(
+    mut reader: R,
+    out_path: &Path,
+    remaining_budget: u64,
+) -> Result<u64, String> {
     let limit = remaining_budget.min(MAX_SINGLE_FILE_BYTES);
-    let mut out = File::create(out_path).map_err(|e| format!("Failed to create {}: {e}", out_path.display()))?;
+    let mut out = File::create(out_path)
+        .map_err(|e| format!("Failed to create {}: {e}", out_path.display()))?;
     let mut buf = [0u8; 32 * 1024];
     let mut written = 0u64;
     loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("Failed reading archive stream: {e}"))?;
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("Failed reading archive stream: {e}"))?;
         if n == 0 {
             break;
         }
@@ -235,20 +267,24 @@ pub fn extract_archive_safely(
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(usize, usize, &str),
 ) -> Result<ArchiveSummary, String> {
-    std::fs::create_dir_all(dest).map_err(|e| format!("Could not prepare staging directory: {e}"))?;
+    std::fs::create_dir_all(dest)
+        .map_err(|e| format!("Could not prepare staging directory: {e}"))?;
     match kind {
         ArchiveKind::Zip => extract_zip(archive, dest, cancel, progress),
         ArchiveKind::Tar => {
-            let f = File::open(archive).map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
+            let f = File::open(archive)
+                .map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
             extract_tar(BufReader::new(f), dest, cancel, progress)
         }
         ArchiveKind::TarGz => {
-            let f = File::open(archive).map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
+            let f = File::open(archive)
+                .map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
             let gz = flate2::read::GzDecoder::new(BufReader::new(f));
             extract_tar(BufReader::new(gz), dest, cancel, progress)
         }
         ArchiveKind::TarZst => {
-            let f = File::open(archive).map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
+            let f = File::open(archive)
+                .map_err(|e| format!("Could not open {}: {e}", archive.display()))?;
             let dec = zstd::stream::read::Decoder::new(BufReader::new(f))
                 .map_err(|e| format!("Invalid zstd stream in {}: {e}", archive.display()))?;
             extract_tar(BufReader::new(dec), dest, cancel, progress)
@@ -267,24 +303,35 @@ fn extract_zip(
         .map_err(|e| format!("Invalid or corrupted ZIP archive {}: {e}", path.display()))?;
     let total = zip.len();
     if total > MAX_ARCHIVE_ENTRIES {
-        return Err(format!("ZIP archive has too many entries ({total} > {MAX_ARCHIVE_ENTRIES})"));
+        return Err(format!(
+            "ZIP archive has too many entries ({total} > {MAX_ARCHIVE_ENTRIES})"
+        ));
     }
 
     let mut summary = ArchiveSummary::default();
     for i in 0..total {
         check_cancel(cancel)?;
-        let mut entry = zip.by_index(i).map_err(|e| format!("Corrupted ZIP entry #{i}: {e}"))?;
-        let raw_name = entry.name().map_err(|e| format!("Invalid ZIP filename at entry #{i}: {e}"))?.into_owned();
+        let mut entry = zip
+            .by_index(i)
+            .map_err(|e| format!("Corrupted ZIP entry #{i}: {e}"))?;
+        let raw_name = entry
+            .name()
+            .map_err(|e| format!("Invalid ZIP filename at entry #{i}: {e}"))?
+            .into_owned();
         progress(i + 1, total, &raw_name);
 
         if entry.is_symlink() {
-            return Err(format!("Blocked potentially malicious symlink inside ZIP: {raw_name}"));
+            return Err(format!(
+                "Blocked potentially malicious symlink inside ZIP: {raw_name}"
+            ));
         }
         if entry.compressed_size() > 0
             && entry.size() > BOMB_MIN_UNCOMPRESSED
             && entry.size() / entry.compressed_size() > BOMB_RATIO_LIMIT
         {
-            return Err(format!("Blocked suspected ZIP decompression bomb on entry: {raw_name}"));
+            return Err(format!(
+                "Blocked suspected ZIP decompression bomb on entry: {raw_name}"
+            ));
         }
         if entry.size() > MAX_SINGLE_FILE_BYTES {
             return Err(format!("ZIP entry exceeds maximum file size: {raw_name}"));
@@ -308,7 +355,9 @@ fn extract_zip(
                 .map_err(|e| format!("Could not create directory {}: {e}", parent.display()))?;
         }
         if is_suspicious_payload_name(&raw_name) {
-            summary.suspicious_files.push(rel.to_string_lossy().into_owned());
+            summary
+                .suspicious_files
+                .push(rel.to_string_lossy().into_owned());
         }
         let remaining = MAX_TOTAL_EXTRACT_BYTES.saturating_sub(summary.bytes_extracted);
         let written = copy_bounded(&mut entry, &out_path, remaining)?;
@@ -326,11 +375,16 @@ fn parse_tar_num(field: &[u8]) -> Result<u64, String> {
         }
         let mut val = u64::from(field[0] & 0x3F);
         for &b in &field[1..] {
-            val = val.checked_shl(8).ok_or_else(|| "Tar numeric overflow".to_string())? | u64::from(b);
+            val = val
+                .checked_shl(8)
+                .ok_or_else(|| "Tar numeric overflow".to_string())?
+                | u64::from(b);
         }
         return Ok(val);
     }
-    let s = std::str::from_utf8(field).unwrap_or_default().trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
+    let s = std::str::from_utf8(field)
+        .unwrap_or_default()
+        .trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
     if s.is_empty() {
         return Ok(0);
     }
@@ -418,7 +472,9 @@ fn extract_tar<R: Read>(
         }
         seen_entries += 1;
         if seen_entries > MAX_ARCHIVE_ENTRIES {
-            return Err(format!("TAR archive exceeds maximum entries ({MAX_ARCHIVE_ENTRIES})"));
+            return Err(format!(
+                "TAR archive exceeds maximum entries ({MAX_ARCHIVE_ENTRIES})"
+            ));
         }
 
         let typeflag = hdr[156];
@@ -435,11 +491,15 @@ fn extract_tar<R: Read>(
             }
             let mut meta = vec![0u8; size as usize];
             if !meta.is_empty() {
-                reader.read_exact(&mut meta).map_err(|e| format!("Failed reading tar metadata: {e}"))?;
+                reader
+                    .read_exact(&mut meta)
+                    .map_err(|e| format!("Failed reading tar metadata: {e}"))?;
             }
             if pad > 0 {
                 let mut skip = [0u8; 512];
-                reader.read_exact(&mut skip[..pad as usize]).map_err(|e| format!("Failed reading tar padding: {e}"))?;
+                reader
+                    .read_exact(&mut skip[..pad as usize])
+                    .map_err(|e| format!("Failed reading tar padding: {e}"))?;
             }
             if typeflag == b'L' {
                 gnu_longname = Some(tar_cstr(&meta));
@@ -458,7 +518,9 @@ fn extract_tar<R: Read>(
             // GNU LongLink - drain and reject/skip cleanly if followed by a link entry.
             let mut skip = vec![0u8; (size + pad) as usize];
             if !skip.is_empty() {
-                reader.read_exact(&mut skip).map_err(|e| format!("Failed reading tar longlink: {e}"))?;
+                reader
+                    .read_exact(&mut skip)
+                    .map_err(|e| format!("Failed reading tar longlink: {e}"))?;
             }
             continue;
         }
@@ -468,12 +530,18 @@ fn extract_tar<R: Read>(
         } else {
             let name = tar_cstr(&hdr[0..100]);
             let prefix = tar_cstr(&hdr[345..500]);
-            if prefix.is_empty() { name } else { format!("{prefix}/{name}") }
+            if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            }
         };
         progress(seen_entries, 0, &raw_name);
 
         if matches!(typeflag, b'1' | b'2' | b'3' | b'4' | b'6') {
-            return Err(format!("Blocked unsafe link or special entry in tar archive: {raw_name}"));
+            return Err(format!(
+                "Blocked unsafe link or special entry in tar archive: {raw_name}"
+            ));
         }
 
         let trimmed = raw_name.trim_end_matches('/');
@@ -517,13 +585,17 @@ fn extract_tar<R: Read>(
                 .map_err(|e| format!("Could not create directory {}: {e}", parent.display()))?;
         }
         if is_suspicious_payload_name(&raw_name) {
-            summary.suspicious_files.push(rel.to_string_lossy().into_owned());
+            summary
+                .suspicious_files
+                .push(rel.to_string_lossy().into_owned());
         }
         let remaining = MAX_TOTAL_EXTRACT_BYTES.saturating_sub(summary.bytes_extracted);
         let written = copy_bounded(reader.by_ref().take(size), &out_path, remaining)?;
         if pad > 0 {
             let mut pad_buf = [0u8; 512];
-            reader.read_exact(&mut pad_buf[..pad as usize]).map_err(|e| format!("Failed reading tar padding: {e}"))?;
+            reader
+                .read_exact(&mut pad_buf[..pad as usize])
+                .map_err(|e| format!("Failed reading tar padding: {e}"))?;
         }
         summary.bytes_extracted = summary.bytes_extracted.saturating_add(written);
         summary.entries_extracted += 1;

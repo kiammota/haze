@@ -40,8 +40,14 @@ fn project_size_exceeds_limit(size: u64) -> bool {
 /// Sampler channels keep their sample and settings in Haze Sampler: copied to the channel so the FLP stores them.
 pub fn store_samplers(ses: &mut Session) {
     crate::control::host::host_commands(ses);
-    ses.plugins.sync_sampler_models(&ses.settings, &ses.project.channels);
-    store_samplers_in(ses.project.for_project_io(&PROJECT_IO_WRITE), &ses.settings, &ses.plugins, &ses.hosted_rows);
+    ses.plugins
+        .sync_sampler_models(&ses.settings, &ses.project.channels);
+    store_samplers_in(
+        ses.project.for_project_io(&PROJECT_IO_WRITE),
+        &ses.settings,
+        &ses.plugins,
+        &ses.hosted_rows,
+    );
 }
 
 fn store_samplers_in(
@@ -51,15 +57,25 @@ fn store_samplers_in(
     hosted_rows: &[usize],
 ) {
     for &row in hosted_rows {
-        if project.channels.get(row).is_some_and(|c| c.kind.is_sampler()) {
-            let lemon = plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER);
+        if project
+            .channels
+            .get(row)
+            .is_some_and(|c| c.kind.is_sampler())
+        {
+            let lemon = plugins
+                .descriptor(row)
+                .is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER);
             if lemon && let Some(st) = plugins.state(row) {
                 crate::plugins::store_sampler(settings, &mut project.channels[row], &st);
             }
             if let Some(p) = plugins.sampler_path(row) {
                 // A placeholder path that still names the same file is kept as the project wrote it.
                 let ch = &mut project.channels[row];
-                if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(settings, old) == p) {
+                if ch
+                    .sample_path
+                    .as_deref()
+                    .is_some_and(|old| crate::plugins::resolve_sample(settings, old) == p)
+                {
                     continue;
                 }
                 // An empty path: the sample was taken out (spec: flp/events/channels.md "Loop points (event 251)").
@@ -81,7 +97,11 @@ pub(crate) fn store_container_members(ses: &mut Session) {
 /// The built-in recreations write their settings into the model as the file's own plugin state: HazEQ as the
 /// parametric EQ, HazeWave as Edison, retained FL effect recreations into their slots, and Lemon Trio into its channels.
 pub fn store_builtin_states(ses: &mut Session) {
-    store_builtin_states_in(ses.project.for_project_io(&PROJECT_IO_WRITE), &ses.settings, &ses.plugins);
+    store_builtin_states_in(
+        ses.project.for_project_io(&PROJECT_IO_WRITE),
+        &ses.settings,
+        &ses.plugins,
+    );
 }
 
 fn store_builtin_states_in(
@@ -90,10 +110,21 @@ fn store_builtin_states_in(
     plugins: &crate::plugins::Plugins,
 ) {
     use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME};
-    for key in plugins.hosted.keys().copied().filter(|&k| k >= crate::plugins::FX_KEY).collect::<Vec<_>>() {
-        let Some((t, k)) = crate::plugins::fx_of(key) else { continue };
-        let Some(slot) =
-            project.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots.get_mut(usize::from(k))?.as_mut())
+    for key in plugins
+        .hosted
+        .keys()
+        .copied()
+        .filter(|&k| k >= crate::plugins::FX_KEY)
+        .collect::<Vec<_>>()
+    {
+        let Some((t, k)) = crate::plugins::fx_of(key) else {
+            continue;
+        };
+        let Some(slot) = project
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slots.get_mut(usize::from(k))?.as_mut())
         else {
             continue;
         };
@@ -136,7 +167,11 @@ pub enum SaveMode {
     SaveAs,
 }
 
-fn project_identity(session: &Session, target: &Path, mode: SaveMode) -> Result<Option<hz::ProjectIdentity>, String> {
+fn project_identity(
+    session: &Session,
+    target: &Path,
+    mode: SaveMode,
+) -> Result<Option<hz::ProjectIdentity>, String> {
     if !crate::project_files::is_hz(target) {
         return Ok(None);
     }
@@ -160,16 +195,26 @@ fn check_target(path: &Path, expected: Option<hz::TargetIdentity>) -> Result<(),
 
 /// Protect a project that changed since it was opened or last saved. An explicit
 /// Save As may choose an existing destination and uses its current identity.
-fn save_target_identity(session: &Session, target: &Path, mode: SaveMode) -> Result<Option<TargetIdentity>, String> {
+fn save_target_identity(
+    session: &Session,
+    target: &Path,
+    mode: SaveMode,
+) -> Result<Option<TargetIdentity>, String> {
     let current = hz::target_identity(target)?;
     if mode == SaveMode::Save && crate::project_files::is_hz(target) {
-        if session.disk_identity.is_some_and(|known| Some(known) != current) {
+        if session
+            .disk_identity
+            .is_some_and(|known| Some(known) != current)
+        {
             return Err(format!(
                 "Project destination changed externally: {}. Use Save As to choose a file.",
                 target.display()
             ));
         }
-        if session.path.as_deref() == Some(target) && session.disk_identity.is_none() && current.is_some() {
+        if session.path.as_deref() == Some(target)
+            && session.disk_identity.is_none()
+            && current.is_some()
+        {
             return Err(format!(
                 "Project destination identity is unavailable: {}. Use Save As to choose a file.",
                 target.display()
@@ -182,11 +227,18 @@ fn save_target_identity(session: &Session, target: &Path, mode: SaveMode) -> Res
 /// Imported FLP files are sources. Saving must choose another destination.
 fn protect_import_source(session: &Session, target: &Path) -> Result<(), String> {
     if is_hz_backup(target) {
-        return Err("Project backups cannot be overwritten. Use Save As to choose an HZ file.".into());
+        return Err(
+            "Project backups cannot be overwritten. Use Save As to choose an HZ file.".into(),
+        );
     }
-    let Some(source) = session.imported_flp.as_deref() else { return Ok(()) };
+    let Some(source) = session.imported_flp.as_deref() else {
+        return Ok(());
+    };
     let same_path = source == target
-        || std::fs::canonicalize(source).ok().zip(std::fs::canonicalize(target).ok()).is_some_and(|(a, b)| a == b);
+        || std::fs::canonicalize(source)
+            .ok()
+            .zip(std::fs::canonicalize(target).ok())
+            .is_some_and(|(a, b)| a == b);
     if same_path {
         Err("The imported FLP cannot be overwritten. Use Save As to choose an HZ file.".into())
     } else {
@@ -202,7 +254,11 @@ pub fn prepare_save_snapshot(
     extra: Vec<flp::Event>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> Result<SaveSnapshot, String> {
-    let mode = if ses.path.as_deref() == Some(target) { SaveMode::Save } else { SaveMode::SaveAs };
+    let mode = if ses.path.as_deref() == Some(target) {
+        SaveMode::Save
+    } else {
+        SaveMode::SaveAs
+    };
     prepare_save_snapshot_with_mode(ses, target, revision, extra, edit, mode)
 }
 
@@ -238,11 +294,16 @@ fn prepare_snapshot(
     cached: bool,
 ) -> Result<SaveSnapshot, String> {
     protect_import_source(ses, target)?;
-    hazelog::info!("Project Save snapshot start target={} revision={}", target.display(), revision);
+    hazelog::info!(
+        "Project Save snapshot start target={} revision={}",
+        target.display(),
+        revision
+    );
     // Commands may have been applied to the project just before Save, with plugin edits still queued.
     crate::control::host::host_commands(ses);
     let tempo = ses.tempo();
-    ses.plugins.sync_sampler_models(&ses.settings, &ses.project.channels);
+    ses.plugins
+        .sync_sampler_models(&ses.settings, &ses.project.channels);
 
     let mut project = ses.project.clone();
     store_samplers_in(&mut project, &ses.settings, &ses.plugins, &ses.hosted_rows);
@@ -263,14 +324,19 @@ fn prepare_snapshot(
     }
     let file = ses.file.clone();
     let target_identity = save_target_identity(ses, target, mode)?;
-    let backup_dir = target_identity.and_then(|_| crate::data_folder::backup_folder(ses, Some(target)));
+    let backup_dir =
+        target_identity.and_then(|_| crate::data_folder::backup_folder(ses, Some(target)));
     let project_identity = project_identity(ses, target, mode)?;
     let asset_paths = save_asset_paths(&ses.settings, &project, &metadata);
 
     Ok(SaveSnapshot {
         revision,
         target: target.to_path_buf(),
-        previous_hz: ses.path.as_deref().filter(|path| crate::project_files::is_hz(path)).map(Path::to_path_buf),
+        previous_hz: ses
+            .path
+            .as_deref()
+            .filter(|path| crate::project_files::is_hz(path))
+            .map(Path::to_path_buf),
         backup_dir,
         target_identity,
         project_identity,
@@ -289,7 +355,10 @@ pub fn execute_save_snapshot(snapshot: SaveSnapshot) -> Result<u64, String> {
 
 /// Executes a snapshot outside the UI thread. Cancellation before the destination's atomic replacement leaves it intact.
 /// Once the replacement succeeds, the save is reported as successful even if cancellation arrives afterward.
-pub fn execute_save_snapshot_cancelled(snapshot: SaveSnapshot, cancelled: impl Fn() -> bool) -> Result<u64, String> {
+pub fn execute_save_snapshot_cancelled(
+    snapshot: SaveSnapshot,
+    cancelled: impl Fn() -> bool,
+) -> Result<u64, String> {
     execute_save_snapshot_with_progress(snapshot, cancelled, |_| {})
 }
 
@@ -334,9 +403,19 @@ pub fn adopt_async_save(ses: &mut Session, saved: SavedProject, unchanged: bool)
         .map(|(i, m)| (m.id.0, i as u16))
         .collect();
     let exact_channels = ses.project.channels.len() == saved.project.channels.len()
-        && ses.project.channels.iter().zip(&saved.project.channels).all(|(a, b)| a.id == b.id);
+        && ses
+            .project
+            .channels
+            .iter()
+            .zip(&saved.project.channels)
+            .all(|(a, b)| a.id == b.id);
     let exact_mixer = ses.project.mixer.len() == saved.project.mixer.len()
-        && ses.project.mixer.iter().zip(&saved.project.mixer).all(|(a, b)| a.id == b.id);
+        && ses
+            .project
+            .mixer
+            .iter()
+            .zip(&saved.project.mixer)
+            .all(|(a, b)| a.id == b.id);
     ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| {
         let mut modified = false;
         for (i, c) in p.channels.iter_mut().enumerate() {
@@ -368,7 +447,10 @@ pub fn adopt_async_save(ses: &mut Session, saved: SavedProject, unchanged: bool)
         modified
     });
     if unchanged && exact_channels && exact_mixer {
-        crate::project_plugins::adopt_saved(ses.project.for_project_io(&PROJECT_IO_WRITE), &saved.project);
+        crate::project_plugins::adopt_saved(
+            ses.project.for_project_io(&PROJECT_IO_WRITE),
+            &saved.project,
+        );
     }
 }
 
@@ -401,7 +483,9 @@ pub fn execute_save_snapshot_tracked(
     let source = snapshot.file;
     save_not_cancelled(&cancelled)?;
     if project.arrangements.is_empty() {
-        project.arrangements.push(flp::project::default_arrangement());
+        project
+            .arrangements
+            .push(flp::project::default_arrangement());
     }
     if source.is_none() {
         // A newly created file already stores blocks in model order.
@@ -442,8 +526,15 @@ pub fn execute_save_snapshot_tracked(
         save_not_cancelled(&cancelled)?;
         progress(SaveStage::Writing);
         check_target(&snapshot.target, snapshot.target_identity)?;
-        hazelog::info!("Project Save HZ writer start target={} flp_bytes={}", snapshot.target.display(), bytes.len());
-        let identity = snapshot.project_identity.as_ref().ok_or_else(|| "Missing HZ project identity".to_string())?;
+        hazelog::info!(
+            "Project Save HZ writer start target={} flp_bytes={}",
+            snapshot.target.display(),
+            bytes.len()
+        );
+        let identity = snapshot
+            .project_identity
+            .as_ref()
+            .ok_or_else(|| "Missing HZ project identity".to_string())?;
         let result = hz::write_atomic_complete_with_identity_checked(
             &snapshot.target,
             crate::version::VERSION,
@@ -461,9 +552,14 @@ pub fn execute_save_snapshot_tracked(
         );
         match result {
             Ok(metrics) => {
-                let size =
-                    std::fs::metadata(&snapshot.target).ok().map_or(bytes.len() as u64, |metadata| metadata.len());
-                hazelog::info!("Project Save HZ writer success target={} size={}", snapshot.target.display(), size);
+                let size = std::fs::metadata(&snapshot.target)
+                    .ok()
+                    .map_or(bytes.len() as u64, |metadata| metadata.len());
+                hazelog::info!(
+                    "Project Save HZ writer success target={} size={}",
+                    snapshot.target.display(),
+                    size
+                );
                 Ok(SavedProject {
                     bytes: size,
                     target_identity: metrics.target_identity,
@@ -473,7 +569,11 @@ pub fn execute_save_snapshot_tracked(
                 })
             }
             Err(error) => {
-                hazelog::error!("Project Save HZ writer failed target={} error={}", snapshot.target.display(), error);
+                hazelog::error!(
+                    "Project Save HZ writer failed target={} error={}",
+                    snapshot.target.display(),
+                    error
+                );
                 Err(error)
             }
         }
@@ -494,7 +594,11 @@ pub fn execute_save_snapshot_tracked(
 }
 
 fn save_not_cancelled(cancelled: &impl Fn() -> bool) -> Result<(), String> {
-    if cancelled() { Err("Project saving cancelled".into()) } else { Ok(()) }
+    if cancelled() {
+        Err("Project saving cancelled".into())
+    } else {
+        Ok(())
+    }
 }
 
 /// Writes the project to `target`; `before` is the project before the interface stored its part, `extra` Lemon
@@ -507,7 +611,11 @@ pub fn write_in(
     extra: Vec<flp::Event>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> (Result<u64, String>, String) {
-    let mode = if ses.path.as_deref() == Some(target) { SaveMode::Save } else { SaveMode::SaveAs };
+    let mode = if ses.path.as_deref() == Some(target) {
+        SaveMode::Save
+    } else {
+        SaveMode::SaveAs
+    };
     write_in_with_mode(ses, target, before, extra, edit, mode)
 }
 
@@ -534,7 +642,8 @@ pub fn write_in_with_mode(
     let backup_dir = expected.and_then(|_| crate::data_folder::backup_folder(ses, Some(target)));
     store_builtin_states(ses);
     let tempo = ses.tempo();
-    ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| p.tempo.replace(tempo) != Some(tempo));
+    ses.project
+        .write_for_project_io(&PROJECT_IO_WRITE, |p| p.tempo.replace(tempo) != Some(tempo));
     // Kept as the project says, or pattern mode, as a new project's (an unsaved change of none).
     ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| {
         let unset = p.song_mode.is_none();
@@ -551,7 +660,10 @@ pub fn write_in_with_mode(
         crate::project_io::settle_origins(ses.project.for_project_io(&PROJECT_IO_WRITE));
         // FL's files always have a playlist, and the mixer is stored after it (spec: flp/events/mixer.md).
         if ses.project.arrangements.is_empty() {
-            ses.project.for_project_io(&PROJECT_IO_WRITE).arrangements.push(flp::project::default_arrangement());
+            ses.project
+                .for_project_io(&PROJECT_IO_WRITE)
+                .arrangements
+                .push(flp::project::default_arrangement());
         }
         let mut first = ses.project.clone();
         crate::edit::rack::as_saved(&mut first);
@@ -594,20 +706,29 @@ pub fn write_in_with_mode(
         .and_then(|()| crate::project_io::lemon_or_flp(&mut file, target, extra))
         .and_then(|()| file.to_bytes().map_err(|e| e.to_string()))
         .and_then(|b| {
-            crate::backup::keep_overwritten_checked(target, backup_dir.as_deref(), expected, &|| false)?;
+            crate::backup::keep_overwritten_checked(
+                target,
+                backup_dir.as_deref(),
+                expected,
+                &|| false,
+            )?;
             if crate::project_files::is_hz(target) {
                 let plugin_states = hz_plugin_states(&proj);
                 let paths = save_asset_paths(&ses.settings, &proj, &metadata);
                 let assets = load_hz_assets_with_recovery(
                     &paths,
-                    ses.path.as_deref().filter(|path| crate::project_files::is_hz(path)),
+                    ses.path
+                        .as_deref()
+                        .filter(|path| crate::project_files::is_hz(path)),
                     &mut metadata,
                     &|| false,
                 )?;
                 hz::write_atomic_complete_with_identity_checked(
                     target,
                     crate::version::VERSION,
-                    identity.as_ref().ok_or_else(|| "Missing HZ project identity".to_string())?,
+                    identity
+                        .as_ref()
+                        .ok_or_else(|| "Missing HZ project identity".to_string())?,
                     proj.ppq,
                     proj.tempo,
                     &b,
@@ -621,7 +742,9 @@ pub fn write_in_with_mode(
                 )
                 .map(|metrics| {
                     committed_identity = metrics.target_identity;
-                    std::fs::metadata(target).ok().map_or(b.len() as u64, |m| m.len())
+                    std::fs::metadata(target)
+                        .ok()
+                        .map_or(b.len() as u64, |m| m.len())
                 })
                 .map_err(|e| e.to_string())
             } else {
@@ -637,7 +760,11 @@ pub fn write_in_with_mode(
         });
     let message = match &result {
         Ok(_) if lost.is_empty() => format!("Saved {}", target.display()),
-        Ok(_) => format!("Saved {} (not stored yet: {})", target.display(), lost.join(", ")),
+        Ok(_) => format!(
+            "Saved {} (not stored yet: {})",
+            target.display(),
+            lost.join(", ")
+        ),
         Err(e) => format!("Save failed: {e}"),
     };
     if result.is_ok() {
@@ -693,7 +820,12 @@ pub fn leave_in(ses: &mut Session) {
 
 /// `project`, read from `file` at `path`, becomes the session's, after `leave_in`. The interface then sets its views
 /// (`App::open`) and starts the loading (`start_loading`).
-pub fn open_in(ses: &mut Session, file: flp::FlpFile, project: model::Project, path: std::path::PathBuf) {
+pub fn open_in(
+    ses: &mut Session,
+    file: flp::FlpFile,
+    project: model::Project,
+    path: std::path::PathBuf,
+) {
     open_in_with_metadata(ses, file, project, path, Default::default());
 }
 
@@ -708,8 +840,11 @@ pub fn open_in_with_metadata(
     leave_in(ses);
     // Callers with a checked read replace this with the identity captured during
     // that read. Direct callers still protect subsequent saves to this path.
-    ses.disk_identity =
-        if crate::project_files::is_hz(&path) { hz::target_identity(&path).ok().flatten() } else { None };
+    ses.disk_identity = if crate::project_files::is_hz(&path) {
+        hz::target_identity(&path).ok().flatten()
+    } else {
+        None
+    };
     ses.imported_flp = crate::project_files::is_flp(&path).then(|| path.clone());
     ses.hz_metadata = std::sync::Arc::new(metadata);
     // As saved (event 9); a file without it opens in song mode, as in FL 26 (spec: flp/engine-events.md "Project").
@@ -722,19 +857,25 @@ pub fn open_in_with_metadata(
     crate::init::apply(ses);
     // One whose file has no start is started now, as a writer creating a project does (spec:
     // flp/events/project-info.md "Writer notes").
-    ses.project.for_project_io(&PROJECT_IO_WRITE).work_time.get_or_insert_with(crate::project_info::work_time_now);
+    ses.project
+        .for_project_io(&PROJECT_IO_WRITE)
+        .work_time
+        .get_or_insert_with(crate::project_info::work_time_now);
     ses.file = Some(file);
     ses.path = Some(path);
     ses.control.event(
         &crate::control::By::User,
         "opened",
-        ses.path.as_ref().map_or(String::new(), |p| p.display().to_string()),
+        ses.path
+            .as_ref()
+            .map_or(String::new(), |p| p.display().to_string()),
         Vec::new(),
     );
     // Live notes use the new project.
     ses.dirty = true;
     // Ids for what the file holds, before Haze's own state (which names channels by position) is applied.
-    ses.control.settle(ses.project.for_project_io(&PROJECT_IO_WRITE));
+    ses.control
+        .settle(ses.project.for_project_io(&PROJECT_IO_WRITE));
 }
 
 /// The opened project's samples start decoding and its plugins starting (`loading::tick`).
@@ -771,10 +912,13 @@ pub fn read_with_metadata(path: &Path) -> Result<OpenedProject, (String, Option<
 
 /// A rolling backup is an HZ container even though its last extension is `.bak`.
 pub fn is_hz_backup(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("bak"))
-        && path
-            .file_stem()
-            .is_some_and(|stem| Path::new(stem).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("hz")))
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bak"))
+        && path.file_stem().is_some_and(|stem| {
+            Path::new(stem)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("hz"))
+        })
 }
 
 fn is_hz_archive(path: &Path) -> bool {
@@ -806,7 +950,8 @@ fn read_checked_project(
         None
     };
     let loaded: Result<_, OpenError> = (|| {
-        let (file, project, converted, provenance) = read_with_progress_and_assets(path, &mut *progress, cancelled)?;
+        let (file, project, converted, provenance) =
+            read_with_progress_and_assets(path, &mut *progress, cancelled)?;
         let mut metadata = if identity.is_some() {
             progress("Reading project metadata", 0.98);
             hz::read_metadata_cancelled(path, cancelled)
@@ -815,14 +960,23 @@ fn read_checked_project(
             Default::default()
         };
         metadata.asset_provenance = provenance;
-        Ok(CheckedProject { file, project, converted, metadata, identity })
+        Ok(CheckedProject {
+            file,
+            project,
+            converted,
+            metadata,
+            identity,
+        })
     })();
     // Check even if a read failed, so a replaced associated HZ is never
     // silently treated as an unusable file and replaced with its FLP source.
     if let Some(before) = identity
         && hz::target_identity(path).map_err(|error| (error, None))? != Some(before)
     {
-        return Err((format!("Project changed while opening: {}", path.display()), None));
+        return Err((
+            format!("Project changed while opening: {}", path.display()),
+            None,
+        ));
     }
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
@@ -850,7 +1004,13 @@ pub fn read_with_metadata_cancelled(
         if crate::project_files::is_hz(associated) {
             report("Reading associated HZ project", 0.0);
             match read_checked_project(associated, &mut report, &cancelled) {
-                Ok(CheckedProject { file, project, converted, metadata, identity }) => {
+                Ok(CheckedProject {
+                    file,
+                    project,
+                    converted,
+                    metadata,
+                    identity,
+                }) => {
                     return Ok(OpenedProject {
                         file,
                         project,
@@ -861,26 +1021,47 @@ pub fn read_with_metadata_cancelled(
                         warning: None,
                     });
                 }
-                Err(error) if cancelled() || error.0.starts_with("Project changed while opening") => {
+                Err(error)
+                    if cancelled() || error.0.starts_with("Project changed while opening") =>
+                {
                     return Err(error);
                 }
                 Err((error, _)) => {
-                    warning = Some(format!("Could not use associated HZ {}: {error}", associated.display()));
+                    warning = Some(format!(
+                        "Could not use associated HZ {}: {error}",
+                        associated.display()
+                    ));
                 }
             }
         } else {
-            warning = Some(format!("Could not use associated HZ {}: not an HZ project", associated.display()));
+            warning = Some(format!(
+                "Could not use associated HZ {}: not an HZ project",
+                associated.display()
+            ));
         }
     }
-    let CheckedProject { file, project, converted, metadata, identity } =
-        read_checked_project(path, &mut report, &cancelled)?;
+    let CheckedProject {
+        file,
+        project,
+        converted,
+        metadata,
+        identity,
+    } = read_checked_project(path, &mut report, &cancelled)?;
     if !metadata.opaque_entries.is_empty() {
         hazelog::warn!(
             "HZ contains {} invalid metadata entries, preserving their bytes",
             metadata.opaque_entries.len()
         );
     }
-    Ok(OpenedProject { file, project, converted, metadata, associated_hz: None, disk_identity: identity, warning })
+    Ok(OpenedProject {
+        file,
+        project,
+        converted,
+        metadata,
+        associated_hz: None,
+        disk_identity: identity,
+        warning,
+    })
 }
 
 /// Reads and prepares a project, reporting the current stage and its overall progress (0..=1).
@@ -915,7 +1096,10 @@ fn read_with_progress_and_assets(
         let size = file.metadata().ok().map(|m| m.len());
         if size.is_some_and(project_size_exceeds_limit) {
             return Err((
-                format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
+                format!(
+                    "Project file exceeds the safe loading limit of {} MiB",
+                    MAX_PROJECT_FILE_BYTES >> 20
+                ),
                 None,
             ));
         }
@@ -933,14 +1117,21 @@ fn read_with_progress_and_assets(
             }
             if project_size_exceeds_limit(read.saturating_add(n as u64)) {
                 return Err((
-                    format!("Project file exceeds the safe loading limit of {} MiB", MAX_PROJECT_FILE_BYTES >> 20),
+                    format!(
+                        "Project file exceeds the safe loading limit of {} MiB",
+                        MAX_PROJECT_FILE_BYTES >> 20
+                    ),
                     None,
                 ));
             }
-            bytes.try_reserve(n).map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
+            bytes
+                .try_reserve(n)
+                .map_err(|e| (format!("Could not allocate memory for project: {e}"), None))?;
             bytes.extend_from_slice(&chunk[..n]);
             read = read.saturating_add(n as u64);
-            let p = size.filter(|&s| s > 0).map_or(0.1, |s| (read as f32 / s as f32).clamp(0.0, 1.0));
+            let p = size
+                .filter(|&s| s > 0)
+                .map_or(0.1, |s| (read as f32 / s as f32).clamp(0.0, 1.0));
             progress("Reading file", p * 0.2);
         }
         if cancelled() {
@@ -966,18 +1157,28 @@ fn read_with_progress_and_assets(
         Ok((mut p, converted)) => {
             let provenance = if is_hz_archive(path) {
                 progress("Restoring embedded samples", 0.9);
-                crate::project_assets::restore(path, &mut p, &crate::project_assets::cache_dir(), &cancelled)
-                    .map_err(|error| (error, None))?
+                crate::project_assets::restore(
+                    path,
+                    &mut p,
+                    &crate::project_assets::cache_dir(),
+                    &cancelled,
+                )
+                .map_err(|error| (error, None))?
             } else {
                 Vec::new()
             };
             #[cfg(feature = "stock-vocal-tune")]
-            let p = if !is_hz_archive(path) { crate::pitcher::convert(p) } else { p };
+            let p = if !is_hz_archive(path) {
+                crate::pitcher::convert(p)
+            } else {
+                p
+            };
             Ok((f, p, converted, provenance))
         }
-        Err(flp::project::ProjectError::LegacyLayout(v)) => {
-            Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v)))
-        }
+        Err(flp::project::ProjectError::LegacyLayout(v)) => Err((
+            flp::project::ProjectError::LegacyLayout(v.clone()).to_string(),
+            Some(v),
+        )),
         Err(e) => Err((e.to_string(), None)),
     }
 }
@@ -1035,8 +1236,13 @@ pub fn save(ses: &mut Session, target: &Path) -> (Result<u64, String>, String) {
 pub fn mark_saved(ses: &mut Session, looks: &crate::haze_state::Looks) {
     // New things get their ids before the copy, so ids alone are no unsaved change.
     let control = &mut ses.control;
-    ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| control.settle(p));
-    ses.saved = (ses.project.clone(), ses.tempo(), crate::haze_state::saved_form_in(ses, &ses.plugins, looks));
+    ses.project
+        .write_for_project_io(&PROJECT_IO_WRITE, |p| control.settle(p));
+    ses.saved = (
+        ses.project.clone(),
+        ses.tempo(),
+        crate::haze_state::saved_form_in(ses, &ses.plugins, looks),
+    );
     ses.plugin_edited = false;
 }
 
@@ -1044,8 +1250,14 @@ pub fn mark_saved(ses: &mut Session, looks: &crate::haze_state::Looks) {
 /// `.lemon` file keeps of the project, Patcher slots as containers, counted as saved, and loading. Returns what an
 /// interface would say, or why it could not open.
 pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
-    let OpenedProject { file, project, metadata, disk_identity, .. } =
-        read_with_metadata(path).map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
+    let OpenedProject {
+        file,
+        project,
+        metadata,
+        disk_identity,
+        ..
+    } = read_with_metadata(path)
+        .map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
     open_in_with_metadata(ses, file, project, path.to_path_buf(), metadata);
     if crate::project_files::is_hz(path) {
         adopt_disk_identity(ses, disk_identity);
@@ -1061,7 +1273,11 @@ pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
     let patchers = crate::container::open_patchers(ses, &effects);
     mark_saved(ses, &crate::haze_state::Looks::none());
     start_loading(ses);
-    Ok(format!("Opened {}{}", path.display(), patchers.map_or(String::new(), |m| format!(". {m}"))))
+    Ok(format!(
+        "Opened {}{}",
+        path.display(),
+        patchers.map_or(String::new(), |m| format!(". {m}"))
+    ))
 }
 
 /// The plugins the program offers without an interface: the built-in ones and those the last scan found.
@@ -1101,7 +1317,8 @@ impl Kept {
     }
 
     pub fn put(self, ses: &mut Session) {
-        (ses.path, ses.file, ses.saved, ses.plugin_edited) = (self.path, self.file, self.saved, self.plugin_edited);
+        (ses.path, ses.file, ses.saved, ses.plugin_edited) =
+            (self.path, self.file, self.saved, self.plugin_edited);
         ses.hz_metadata = self.hz_metadata;
         ses.disk_identity = self.disk_identity;
         ses.project = crate::locked::Locked::restored(self.project, self.written);
@@ -1118,7 +1335,9 @@ pub fn copy(ses: &mut Session, target: &Path) -> Result<(), String> {
     let extra = crate::haze_state::events_in(ses, &ses.plugins, &crate::haze_state::Looks::none());
     let (result, message) = write_in(ses, target, before, extra, &mut |_| {});
     kept.put(ses);
-    result.map(|_| ()).map_err(|_| message.trim_start_matches("Save failed: ").to_string())
+    result
+        .map(|_| ())
+        .map_err(|_| message.trim_start_matches("Save failed: ").to_string())
 }
 
 /// Whether the project changed since it was last opened, saved or made, with the interface's choices `looks`: the
@@ -1144,7 +1363,10 @@ pub fn lemon_or_flp(
         flp::lemon::to_flp(file);
         return Ok(());
     }
-    extra.insert(0, flp::lemon::saved_by(&format!("Haze {}", crate::version::VERSION)));
+    extra.insert(
+        0,
+        flp::lemon::saved_by(&format!("Haze {}", crate::version::VERSION)),
+    );
     flp::lemon::to_lemon(file, &extra).map_err(|e| e.to_string())
 }
 
@@ -1237,14 +1459,27 @@ fn hz_plugin_states(proj: &Project) -> Vec<hz::PluginState> {
     states
 }
 
-fn asset_paths(settings: &crate::settings_file::SettingsStore, project: &Project) -> Vec<(String, PathBuf)> {
+fn asset_paths(
+    settings: &crate::settings_file::SettingsStore,
+    project: &Project,
+) -> Vec<(String, PathBuf)> {
     let mut seen = std::collections::HashSet::new();
     project
         .channels
         .iter()
-        .filter_map(|channel| channel.sample_path.as_deref().filter(|path| !path.is_empty()))
+        .filter_map(|channel| {
+            channel
+                .sample_path
+                .as_deref()
+                .filter(|path| !path.is_empty())
+        })
         .filter(|path| seen.insert(*path))
-        .map(|raw| (raw.to_owned(), PathBuf::from(crate::plugins::resolve_sample(settings, raw))))
+        .map(|raw| {
+            (
+                raw.to_owned(),
+                PathBuf::from(crate::plugins::resolve_sample(settings, raw)),
+            )
+        })
         .collect()
 }
 
@@ -1257,14 +1492,19 @@ fn save_asset_paths(
 ) -> Vec<(String, PathBuf)> {
     let mut provenance = std::collections::HashMap::new();
     for entry in &metadata.asset_provenance {
-        provenance.entry(entry.source_path.as_str()).or_insert(entry);
+        provenance
+            .entry(entry.source_path.as_str())
+            .or_insert(entry);
     }
     asset_paths(settings, project)
         .into_iter()
         .map(|(source, resolved)| {
-            let path = provenance
-                .get(source.as_str())
-                .map_or(resolved, |entry| PathBuf::from(crate::plugins::resolve_sample(settings, &entry.runtime_path)));
+            let path = provenance.get(source.as_str()).map_or(resolved, |entry| {
+                PathBuf::from(crate::plugins::resolve_sample(
+                    settings,
+                    &entry.runtime_path,
+                ))
+            });
             (source, path)
         })
         .collect()
@@ -1296,12 +1536,18 @@ fn load_hz_assets_with_recovery(
     let mut unavailable = Vec::new();
     let mut by_source: HashMap<String, VecDeque<usize>> = HashMap::new();
     for (index, entry) in metadata.asset_provenance.iter().enumerate() {
-        by_source.entry(entry.source_path.clone()).or_default().push_back(index);
+        by_source
+            .entry(entry.source_path.clone())
+            .or_default()
+            .push_back(index);
     }
     let mut replaced = HashSet::new();
     for (raw, resolved) in paths {
         save_not_cancelled(cancelled)?;
-        let previous = by_source.get(raw).and_then(|indices| indices.front()).copied();
+        let previous = by_source
+            .get(raw)
+            .and_then(|indices| indices.front())
+            .copied();
         let existing = previous.map(|index| &metadata.asset_provenance[index]);
         if let Some(entry) = existing {
             // A linked-only reference must remain linked-only. A cache contains the
@@ -1312,7 +1558,8 @@ fn load_hz_assets_with_recovery(
             // The stored FLAC hash can differ from the source WAV hash. Compare against
             // the original bytes, never the compressed payload's hash when it is a FLAC.
             let original = entry.reference.original_sha256.as_deref().or_else(|| {
-                (entry.reference.codec.as_deref() != Some("flac")).then_some(entry.reference.sha256.as_str())
+                (entry.reference.codec.as_deref() != Some("flac"))
+                    .then_some(entry.reference.sha256.as_str())
             });
             if entry.chunk.is_some()
                 && entry.preservation_error.is_none()
@@ -1335,17 +1582,21 @@ fn load_hz_assets_with_recovery(
         let mut chunk = [0u8; 64 * 1024];
         loop {
             save_not_cancelled(cancelled)?;
-            let n = file
-                .read(&mut chunk)
-                .map_err(|error| format!("Could not embed sample {}: {error}", resolved.display()))?;
+            let n = file.read(&mut chunk).map_err(|error| {
+                format!("Could not embed sample {}: {error}", resolved.display())
+            })?;
             if n == 0 {
                 break;
             }
             if (data.len() as u64).saturating_add(n as u64) > hz::MAX_ASSET_BYTES {
-                return Err(format!("Sample exceeds the safe HZ asset limit: {}", resolved.display()));
+                return Err(format!(
+                    "Sample exceeds the safe HZ asset limit: {}",
+                    resolved.display()
+                ));
             }
-            data.try_reserve(n)
-                .map_err(|error| format!("Could not allocate sample {}: {error}", resolved.display()))?;
+            data.try_reserve(n).map_err(|error| {
+                format!("Could not allocate sample {}: {error}", resolved.display())
+            })?;
             data.extend_from_slice(&chunk[..n]);
         }
         // Only discard the old index entry after the replacement has been read successfully.
@@ -1358,7 +1609,9 @@ fn load_hz_assets_with_recovery(
             source_path: raw.clone(),
             data,
             private_source_path: Some(
-                reference.and_then(|entry| entry.source_path.clone()).unwrap_or_else(|| raw.clone()),
+                reference
+                    .and_then(|entry| entry.source_path.clone())
+                    .unwrap_or_else(|| raw.clone()),
             ),
             portable_name: Some(
                 reference
@@ -1414,7 +1667,10 @@ mod tests {
         assert_eq!(load_hz_assets(&paths).unwrap()[0].data, b"sample data");
         std::fs::remove_file(&sample).unwrap();
         assert!(load_hz_assets(&paths).unwrap().is_empty());
-        assert_eq!(project.channels[0].sample_path.as_deref(), Some(raw.as_str()));
+        assert_eq!(
+            project.channels[0].sample_path.as_deref(),
+            Some(raw.as_str())
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1440,7 +1696,8 @@ mod tests {
             }
             bytes
         }
-        let dir = std::env::temp_dir().join(format!("haze-hz-refresh-assets-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-hz-refresh-assets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("voice.wav");
@@ -1462,14 +1719,24 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
         project.channels[0].sample_path = Some(raw.clone());
-        let provenance = crate::project_assets::restore(&first, &mut project, &dir.join("cache"), || false).unwrap();
-        let mut metadata = hz::HazeMetadata { asset_provenance: provenance, ..Default::default() };
+        let provenance =
+            crate::project_assets::restore(&first, &mut project, &dir.join("cache"), || false)
+                .unwrap();
+        let mut metadata = hz::HazeMetadata {
+            asset_provenance: provenance,
+            ..Default::default()
+        };
         crate::project_assets::for_save(&mut project, &mut metadata);
         let paths = save_asset_paths(&settings, &project, &metadata);
-        assert!(load_hz_assets_with_recovery(&paths, Some(&first), &mut metadata, &|| false).unwrap().is_empty());
+        assert!(
+            load_hz_assets_with_recovery(&paths, Some(&first), &mut metadata, &|| false)
+                .unwrap()
+                .is_empty()
+        );
         let stale_metadata = metadata.clone();
         std::fs::write(&source, &updated).unwrap();
-        let assets = load_hz_assets_with_recovery(&paths, Some(&first), &mut metadata, &|| false).unwrap();
+        let assets =
+            load_hz_assets_with_recovery(&paths, Some(&first), &mut metadata, &|| false).unwrap();
         assert_eq!(assets.len(), 1);
         assert_eq!(assets[0].data, updated);
         assert!(metadata.asset_provenance.is_empty());
@@ -1496,9 +1763,16 @@ mod tests {
         // after saving, recover the newly committed version from the previous HZ.
         std::fs::remove_file(&source).unwrap();
         let mut metadata = stale_metadata;
-        let assets = load_hz_assets_with_recovery(&paths, Some(&second), &mut metadata, &|| false).unwrap();
+        let assets =
+            load_hz_assets_with_recovery(&paths, Some(&second), &mut metadata, &|| false).unwrap();
         assert!(assets.is_empty());
-        assert_eq!(metadata.asset_provenance[0].reference.original_sha256.as_deref(), Some(refreshed_hash.as_str()));
+        assert_eq!(
+            metadata.asset_provenance[0]
+                .reference
+                .original_sha256
+                .as_deref(),
+            Some(refreshed_hash.as_str())
+        );
         hz::write_atomic_complete_with_metadata(
             &third,
             "test",
@@ -1520,17 +1794,30 @@ mod tests {
         // A restored cache contains the stored codec, so it must keep the original reference.
         let mut cached_project = crate::projects::default_project(&settings);
         cached_project.channels[0].sample_path = Some(raw);
-        let provenance =
-            crate::project_assets::restore(&second, &mut cached_project, &dir.join("cache"), || false).unwrap();
+        let provenance = crate::project_assets::restore(
+            &second,
+            &mut cached_project,
+            &dir.join("cache"),
+            || false,
+        )
+        .unwrap();
         assert!(crate::project_assets::cached(&provenance[0]));
-        let mut cached_metadata = hz::HazeMetadata { asset_provenance: provenance, ..Default::default() };
+        let mut cached_metadata = hz::HazeMetadata {
+            asset_provenance: provenance,
+            ..Default::default()
+        };
         crate::project_assets::for_save(&mut cached_project, &mut cached_metadata);
         let paths = save_asset_paths(&settings, &cached_project, &cached_metadata);
         assert!(
-            load_hz_assets_with_recovery(&paths, Some(&second), &mut cached_metadata, &|| false).unwrap().is_empty()
+            load_hz_assets_with_recovery(&paths, Some(&second), &mut cached_metadata, &|| false)
+                .unwrap()
+                .is_empty()
         );
         assert_eq!(
-            cached_metadata.asset_provenance[0].reference.original_sha256.as_deref(),
+            cached_metadata.asset_provenance[0]
+                .reference
+                .original_sha256
+                .as_deref(),
             Some(refreshed_hash.as_str())
         );
         let _ = std::fs::remove_dir_all(dir);
@@ -1544,7 +1831,10 @@ mod tests {
         let channel = project.channels[0].index;
         let mut clip = model::Clip::new(0, 384, 0, model::ClipSource::Channel(channel));
         clip.set_gain(2.0);
-        project.arrangements = vec![model::Arrangement { clips: vec![clip], ..Default::default() }];
+        project.arrangements = vec![model::Arrangement {
+            clips: vec![clip],
+            ..Default::default()
+        }];
         let mut file = flp::project::create(&project).unwrap();
         flp::project::apply(&project, &mut file).unwrap();
         let path = std::env::temp_dir().join(format!("haze-clip-gain-{}.hz", std::process::id()));
@@ -1567,12 +1857,19 @@ mod tests {
 
     #[test]
     fn async_save_snapshot_executes_hz_outside_session() {
-        let dir = std::env::temp_dir().join(format!("haze-project-save-snapshot-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-project-save-snapshot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("snapshot.hz");
-        let mut project = model::Project { ppq: 96, tempo: Some(140.0), ..model::Project::default() };
-        project.channels.push(crate::projects::sampler_channel(0, "Snapshot", 1));
+        let mut project = model::Project {
+            ppq: 96,
+            tempo: Some(140.0),
+            ..model::Project::default()
+        };
+        project
+            .channels
+            .push(crate::projects::sampler_channel(0, "Snapshot", 1));
         let snapshot = SaveSnapshot {
             revision: 7,
             target: target.clone(),
@@ -1597,25 +1894,32 @@ mod tests {
 
     #[test]
     fn background_save_preserves_the_previous_destination() {
-        let dir = std::env::temp_dir().join(format!("haze-background-backup-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-background-backup-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("song.hz");
         let backups = dir.join("backups");
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
-        let first = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let first =
+            prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
         execute_save_snapshot(first).unwrap();
         let original = std::fs::read(&target).unwrap();
 
         session.path = Some(target.clone());
         adopt_disk_identity(&mut session, hz::target_identity(&target).unwrap());
         session.set_tempo(151.0);
-        let mut next = prepare_save_snapshot(&mut session, &target, 2, Vec::new(), &mut |_| {}).unwrap();
+        let mut next =
+            prepare_save_snapshot(&mut session, &target, 2, Vec::new(), &mut |_| {}).unwrap();
         next.backup_dir = Some(backups.clone());
         execute_save_snapshot(next).unwrap();
-        let copies: Vec<_> = std::fs::read_dir(&backups).unwrap().map(|entry| entry.unwrap().path()).collect();
+        let copies: Vec<_> = std::fs::read_dir(&backups)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(std::fs::read(&copies[0]).unwrap(), original);
         assert_ne!(std::fs::read(&target).unwrap(), original);
@@ -1626,7 +1930,8 @@ mod tests {
     fn preparing_and_cancelling_a_save_does_not_change_the_live_project() {
         use std::cell::{Cell, RefCell};
 
-        let dir = std::env::temp_dir().join(format!("haze-save-snapshot-cancel-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-snapshot-cancel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for extension in ["hz", "flp"] {
@@ -1636,18 +1941,26 @@ mod tests {
             let mut project = crate::projects::default_project(&settings);
             project.tempo = None;
             project.song_mode = None;
-            let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+            let mut session = crate::session::Session::new(
+                project,
+                crate::transport::Transport::new(None),
+                settings,
+            );
             let before = (*session.project).clone();
             let written_at = session.project.written_at().map(ToString::to_string);
             let dirty = session.dirty;
-            let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |copy| {
-                copy.tempo = Some(151.0);
-            })
-            .unwrap();
+            let snapshot =
+                prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |copy| {
+                    copy.tempo = Some(151.0);
+                })
+                .unwrap();
             assert_eq!(snapshot.project.tempo, Some(151.0));
             assert!(snapshot.project.song_mode.is_some());
             assert_eq!(*session.project, before);
-            assert_eq!(session.project.written_at().map(ToString::to_string), written_at);
+            assert_eq!(
+                session.project.written_at().map(ToString::to_string),
+                written_at
+            );
             assert_eq!(session.dirty, dirty);
 
             let cancelled = Cell::new(false);
@@ -1668,10 +1981,17 @@ mod tests {
             assert_eq!(stages.borrow().last(), Some(&SaveStage::Writing));
             assert_eq!(std::fs::read(&target).unwrap(), b"original");
             assert_eq!(*session.project, before);
-            assert_eq!(session.project.written_at().map(ToString::to_string), written_at);
+            assert_eq!(
+                session.project.written_at().map(ToString::to_string),
+                written_at
+            );
             assert_eq!(session.dirty, dirty);
         }
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no temporary or backup files left");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            2,
+            "no temporary or backup files left"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1679,7 +1999,8 @@ mod tests {
     fn reading_embedded_assets_can_be_cancelled_between_chunks() {
         use std::cell::Cell;
 
-        let dir = std::env::temp_dir().join(format!("haze-save-assets-cancel-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-assets-cancel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sample = dir.join("sample.wav");
@@ -1699,7 +2020,17 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
         let file = flp::project::create(&project).unwrap();
-        hz::write_atomic(path, "test", name, project.ppq, project.tempo, &file.to_bytes().unwrap(), &[], &[]).unwrap();
+        hz::write_atomic(
+            path,
+            "test",
+            name,
+            project.ppq,
+            project.tempo,
+            &file.to_bytes().unwrap(),
+            &[],
+            &[],
+        )
+        .unwrap();
     }
 
     #[test]
@@ -1716,23 +2047,44 @@ mod tests {
         assert_eq!(identity, hz::target_identity(&target).unwrap());
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
-        open_in_with_metadata(&mut session, opened.file, opened.project, target.clone(), opened.metadata);
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        open_in_with_metadata(
+            &mut session,
+            opened.file,
+            opened.project,
+            target.clone(),
+            opened.metadata,
+        );
         adopt_disk_identity(&mut session, identity);
 
         std::fs::write(&target, b"external replacement").unwrap();
         assert!(
-            prepare_save_snapshot_with_mode(&mut session, &target, 1, Vec::new(), &mut |_| {}, SaveMode::Save)
-                .err()
-                .unwrap()
-                .contains("changed externally")
+            prepare_save_snapshot_with_mode(
+                &mut session,
+                &target,
+                1,
+                Vec::new(),
+                &mut |_| {},
+                SaveMode::Save
+            )
+            .err()
+            .unwrap()
+            .contains("changed externally")
         );
         assert!(save(&mut session, &target).0.is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"external replacement");
 
         // Save As to a different file remains available after a conflict.
-        let snapshot =
-            prepare_save_snapshot_with_mode(&mut session, &copy, 2, Vec::new(), &mut |_| {}, SaveMode::SaveAs).unwrap();
+        let snapshot = prepare_save_snapshot_with_mode(
+            &mut session,
+            &copy,
+            2,
+            Vec::new(),
+            &mut |_| {},
+            SaveMode::SaveAs,
+        )
+        .unwrap();
         let saved = execute_save_snapshot_tracked(snapshot, || false, |_| {}).unwrap();
         assert_eq!(saved.target_identity, hz::target_identity(&copy).unwrap());
         assert_eq!(std::fs::read(&target).unwrap(), b"external replacement");
@@ -1749,7 +2101,10 @@ mod tests {
         write_identity_test_hz(&target, "first");
         write_identity_test_hz(&replacement, "second-project-with-a-different-identity");
         // Ensure the two files also differ in size on filesystems with coarse timestamps.
-        assert_ne!(std::fs::metadata(&target).unwrap().len(), std::fs::metadata(&replacement).unwrap().len());
+        assert_ne!(
+            std::fs::metadata(&target).unwrap().len(),
+            std::fs::metadata(&replacement).unwrap().len()
+        );
         let mut replaced = false;
         let result = read_with_metadata_cancelled(
             &target,
@@ -1771,7 +2126,8 @@ mod tests {
 
     #[test]
     fn external_changes_during_serialization_are_not_overwritten() {
-        let dir = std::env::temp_dir().join(format!("haze-save-external-change-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-external-change-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for extension in ["hz", "flp"] {
@@ -1779,8 +2135,13 @@ mod tests {
             std::fs::write(&target, b"original").unwrap();
             let settings = crate::settings_file::SettingsStore::memory();
             let project = crate::projects::default_project(&settings);
-            let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
-            let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+            let mut session = crate::session::Session::new(
+                project,
+                crate::transport::Transport::new(None),
+                settings,
+            );
+            let snapshot =
+                prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
             let error = execute_save_snapshot_with_progress(
                 snapshot,
                 || false,
@@ -1800,7 +2161,8 @@ mod tests {
 
     #[test]
     fn hz_save_as_preserves_optional_metadata_and_refreshes_derived_fields() {
-        let dir = std::env::temp_dir().join(format!("haze-hz-metadata-save-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-hz-metadata-save-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("source.hz");
@@ -1811,8 +2173,14 @@ mod tests {
         let bytes = file.to_bytes().unwrap();
         let metadata = hz::HazeMetadata {
             entries: vec![
-                hz::MetadataEntry { name: "meta/rights.json".into(), value: serde_json::json!({"license": "test"}) },
-                hz::MetadataEntry { name: "meta/custom/tag.json".into(), value: serde_json::json!({"tag": [1, 2]}) },
+                hz::MetadataEntry {
+                    name: "meta/rights.json".into(),
+                    value: serde_json::json!({"license": "test"}),
+                },
+                hz::MetadataEntry {
+                    name: "meta/custom/tag.json".into(),
+                    value: serde_json::json!({"tag": [1, 2]}),
+                },
                 hz::MetadataEntry {
                     name: "meta/content.json".into(),
                     value: serde_json::json!({"source_sha256": "old", "extension": true}),
@@ -1838,26 +2206,46 @@ mod tests {
             &metadata,
         )
         .unwrap();
-        let OpenedProject { file, project, metadata, .. } = read_with_metadata(&source).unwrap();
+        let OpenedProject {
+            file,
+            project,
+            metadata,
+            ..
+        } = read_with_metadata(&source).unwrap();
         std::fs::remove_file(&source).unwrap();
         let settings = crate::settings_file::SettingsStore::memory();
-        let mut session =
-            crate::session::Session::new(project.clone(), crate::transport::Transport::new(None), settings);
+        let mut session = crate::session::Session::new(
+            project.clone(),
+            crate::transport::Transport::new(None),
+            settings,
+        );
         open_in_with_metadata(&mut session, file, project, source, metadata);
-        let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+        let snapshot =
+            prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
         execute_save_snapshot(snapshot).unwrap();
         let metadata = hz::read_metadata(&target).unwrap();
-        let entries: std::collections::BTreeMap<_, _> =
-            metadata.entries.into_iter().map(|entry| (entry.name, entry.value)).collect();
+        let entries: std::collections::BTreeMap<_, _> = metadata
+            .entries
+            .into_iter()
+            .map(|entry| (entry.name, entry.value))
+            .collect();
         assert_eq!(entries["meta/rights.json"]["license"], "test");
-        assert_eq!(entries["meta/custom/tag.json"]["tag"], serde_json::json!([1, 2]));
+        assert_eq!(
+            entries["meta/custom/tag.json"]["tag"],
+            serde_json::json!([1, 2])
+        );
         assert_eq!(entries["meta/content.json"]["extension"], true);
         assert_ne!(entries["meta/content.json"]["source_sha256"], "old");
         assert_eq!(metadata.opaque_entries[0].bytes, b"{broken json");
         assert!(hz::read_project(&target).is_ok());
         let flp_path = dir.join("other.flp");
         std::fs::write(&flp_path, bytes).unwrap();
-        let OpenedProject { file, project, metadata, .. } = read_with_metadata(&flp_path).unwrap();
+        let OpenedProject {
+            file,
+            project,
+            metadata,
+            ..
+        } = read_with_metadata(&flp_path).unwrap();
         open_in_with_metadata(&mut session, file, project, flp_path, metadata);
         assert!(session.hz_metadata.entries.is_empty());
         assert!(session.hz_metadata.opaque_entries.is_empty());
@@ -1868,7 +2256,8 @@ mod tests {
 
     #[test]
     fn associated_hz_project_is_loaded_before_adopting_the_save_target() {
-        let dir = std::env::temp_dir().join(format!("haze-associated-metadata-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-associated-metadata-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("source.flp");
@@ -1901,40 +2290,50 @@ mod tests {
             &metadata,
         )
         .unwrap();
-        let opened = read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
+        let opened =
+            read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
         assert_eq!(opened.associated_hz.as_deref(), Some(associated.as_path()));
-        assert_eq!(opened.project.tempo, Some(173.0), "the native copy contains the edits");
-        assert!(opened.warning.is_none());
-        assert!(
-            opened
-                .metadata
-                .entries
-                .iter()
-                .any(|entry| { entry.name == "meta/rights.json" && entry.value["license"] == "associated" })
+        assert_eq!(
+            opened.project.tempo,
+            Some(173.0),
+            "the native copy contains the edits"
         );
+        assert!(opened.warning.is_none());
+        assert!(opened.metadata.entries.iter().any(|entry| {
+            entry.name == "meta/rights.json" && entry.value["license"] == "associated"
+        }));
         std::fs::write(&associated, b"not an HZ project").unwrap();
-        let opened = read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
+        let opened =
+            read_with_metadata_cancelled(&source, Some(&associated), |_, _| {}, || false).unwrap();
         assert!(opened.associated_hz.is_none());
         assert!(opened.warning.is_some());
-        assert_eq!(opened.project.tempo, project.tempo, "a broken association falls back to the FLP");
+        assert_eq!(
+            opened.project.tempo, project.tempo,
+            "a broken association falls back to the FLP"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn saving_a_file_without_a_playlist_preserves_opaque_channel_events() {
-        let dir = std::env::temp_dir().join(format!("haze-save-no-playlist-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-no-playlist-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
-        project.channels.push(crate::projects::sampler_channel(1, "Second", 2));
+        project
+            .channels
+            .push(crate::projects::sampler_channel(1, "Second", 2));
         assert!(project.arrangements.is_empty());
 
         for with_mixer in [false, true] {
             let source = dir.join(if with_mixer { "mixer.flp" } else { "bare.flp" });
             let mut original = project.clone();
             if with_mixer {
-                original.arrangements.push(flp::project::default_arrangement());
+                original
+                    .arrangements
+                    .push(flp::project::default_arrangement());
             }
             let mut file = flp::project::create(&original).unwrap();
             let events = file
@@ -1966,16 +2365,33 @@ mod tests {
                     crate::transport::Transport::new(None),
                     settings.clone(),
                 );
-                open_in_with_metadata(&mut session, opened.file, opened.project, source.clone(), opened.metadata);
+                open_in_with_metadata(
+                    &mut session,
+                    opened.file,
+                    opened.project,
+                    source.clone(),
+                    opened.metadata,
+                );
                 let mut arrangement = flp::project::default_arrangement();
-                arrangement.clips.push(model::Clip::new(0, 96, 1, model::ClipSource::Channel(0)));
-                session.project.project_mut_for_test().arrangements.push(arrangement);
+                arrangement
+                    .clips
+                    .push(model::Clip::new(0, 96, 1, model::ClipSource::Channel(0)));
+                session
+                    .project
+                    .project_mut_for_test()
+                    .arrangements
+                    .push(arrangement);
                 if !with_mixer {
                     session.project.project_mut_for_test().mixer = project.mixer.clone();
                 }
-                session.project.project_mut_for_test().reorder_channels(&[1, 0]);
+                session
+                    .project
+                    .project_mut_for_test()
+                    .reorder_channels(&[1, 0]);
                 if background {
-                    let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+                    let snapshot =
+                        prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {})
+                            .unwrap();
                     execute_save_snapshot(snapshot).unwrap();
                 } else {
                     save(&mut session, &target).0.unwrap();
@@ -1984,8 +2400,15 @@ mod tests {
                 let restored = flp::project::load(&saved).unwrap();
                 assert_eq!(restored.arrangements.len(), 1);
                 assert_eq!(restored.mixer.len(), project.mixer.len());
-                assert_eq!(restored.arrangements[0].clips[0].source, model::ClipSource::Channel(1));
-                assert!(saved.events().any(|event| event.id == 62 && event.value == flp::Value::U8(99)));
+                assert_eq!(
+                    restored.arrangements[0].clips[0].source,
+                    model::ClipSource::Channel(1)
+                );
+                assert!(
+                    saved
+                        .events()
+                        .any(|event| event.id == 62 && event.value == flp::Value::U8(99))
+                );
                 let mut channel = None;
                 let mut found = None;
                 for event in saved.events() {
@@ -2007,15 +2430,20 @@ mod tests {
 
     #[test]
     fn background_save_moves_opaque_channel_events_with_their_source() {
-        let dir = std::env::temp_dir().join(format!("haze-save-channel-origins-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-channel-origins-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("source.flp");
         let target = dir.join("saved.hz");
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
-        project.channels.push(crate::projects::sampler_channel(1, "Second", 2));
-        project.arrangements.push(flp::project::default_arrangement());
+        project
+            .channels
+            .push(crate::projects::sampler_channel(1, "Second", 2));
+        project
+            .arrangements
+            .push(flp::project::default_arrangement());
         let mut file = flp::project::create(&project).unwrap();
         let events = file
             .chunks
@@ -2029,11 +2457,24 @@ mod tests {
         events.insert(end, flp::Event::new(63, flp::Value::U8(42)));
         std::fs::write(&source, file.to_bytes().unwrap()).unwrap();
         let opened = read_with_metadata(&source).unwrap();
-        let mut session =
-            crate::session::Session::new(opened.project.clone(), crate::transport::Transport::new(None), settings);
-        open_in_with_metadata(&mut session, opened.file, opened.project, source, opened.metadata);
-        session.project.project_mut_for_test().reorder_channels(&[1, 0]);
-        let snapshot = prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
+        let mut session = crate::session::Session::new(
+            opened.project.clone(),
+            crate::transport::Transport::new(None),
+            settings,
+        );
+        open_in_with_metadata(
+            &mut session,
+            opened.file,
+            opened.project,
+            source,
+            opened.metadata,
+        );
+        session
+            .project
+            .project_mut_for_test()
+            .reorder_channels(&[1, 0]);
+        let snapshot =
+            prepare_save_snapshot(&mut session, &target, 1, Vec::new(), &mut |_| {}).unwrap();
         execute_save_snapshot(snapshot).unwrap();
         let saved = flp::FlpFile::parse(&hz::read_project(&target).unwrap()).unwrap();
         let mut channel = None;
@@ -2049,13 +2490,18 @@ mod tests {
                 found = channel;
             }
         }
-        assert_eq!(found, Some(1), "opaque events must follow the original first channel");
+        assert_eq!(
+            found,
+            Some(1),
+            "opaque events must follow the original first channel"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn imported_flp_is_never_overwritten_by_save() {
-        let dir = std::env::temp_dir().join(format!("haze-save-import-source-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-save-import-source-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("source.flp");
@@ -2065,13 +2511,23 @@ mod tests {
         let bytes = flp::project::create(&project).unwrap().to_bytes().unwrap();
         std::fs::write(&source, &bytes).unwrap();
         let opened = read_with_metadata(&source).unwrap();
-        let mut session =
-            crate::session::Session::new(opened.project.clone(), crate::transport::Transport::new(None), settings);
-        open_in_with_metadata(&mut session, opened.file, opened.project, source.clone(), opened.metadata);
+        let mut session = crate::session::Session::new(
+            opened.project.clone(),
+            crate::transport::Transport::new(None),
+            settings,
+        );
+        open_in_with_metadata(
+            &mut session,
+            opened.file,
+            opened.project,
+            source.clone(),
+            opened.metadata,
+        );
         assert!(prepare_save_snapshot(&mut session, &source, 1, Vec::new(), &mut |_| {}).is_err());
         assert!(save(&mut session, &source).0.is_err());
         assert_eq!(std::fs::read(&source).unwrap(), bytes);
-        let snapshot = prepare_save_snapshot(&mut session, &target, 2, Vec::new(), &mut |_| {}).unwrap();
+        let snapshot =
+            prepare_save_snapshot(&mut session, &target, 2, Vec::new(), &mut |_| {}).unwrap();
         execute_save_snapshot(snapshot).unwrap();
         assert_eq!(std::fs::read(&source).unwrap(), bytes);
         assert!(hz::read_project(&target).is_ok());
@@ -2093,45 +2549,81 @@ mod tests {
         let target = dir.join("song.hz");
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
-        let snapshot =
-            prepare_save_snapshot_with_mode(&mut session, &target, 1, Vec::new(), &mut |_| {}, SaveMode::SaveAs)
-                .unwrap();
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let snapshot = prepare_save_snapshot_with_mode(
+            &mut session,
+            &target,
+            1,
+            Vec::new(),
+            &mut |_| {},
+            SaveMode::SaveAs,
+        )
+        .unwrap();
         let first = snapshot.project_identity.clone().unwrap();
         execute_save_snapshot(snapshot).unwrap();
         adopt_project_identity(&mut session, Some(first.clone()));
         session.path = Some(target.clone());
         adopt_disk_identity(&mut session, hz::target_identity(&target).unwrap());
-        let snapshot =
-            prepare_save_snapshot_with_mode(&mut session, &target, 2, Vec::new(), &mut |_| {}, SaveMode::Save).unwrap();
+        let snapshot = prepare_save_snapshot_with_mode(
+            &mut session,
+            &target,
+            2,
+            Vec::new(),
+            &mut |_| {},
+            SaveMode::Save,
+        )
+        .unwrap();
         let second = snapshot.project_identity.clone().unwrap();
         assert_eq!(second.project_id, first.project_id);
         assert_eq!(second.revision, first.revision + 1);
         execute_save_snapshot(snapshot).unwrap();
         adopt_project_identity(&mut session, Some(second.clone()));
         adopt_disk_identity(&mut session, hz::target_identity(&target).unwrap());
-        let snapshot =
-            prepare_save_snapshot_with_mode(&mut session, &target, 3, Vec::new(), &mut |_| {}, SaveMode::SaveAs)
-                .unwrap();
+        let snapshot = prepare_save_snapshot_with_mode(
+            &mut session,
+            &target,
+            3,
+            Vec::new(),
+            &mut |_| {},
+            SaveMode::SaveAs,
+        )
+        .unwrap();
         let copy = snapshot.project_identity.clone().unwrap();
         assert_ne!(copy.project_id, second.project_id);
-        assert_eq!(copy.derived_from.as_deref(), Some(second.project_id.as_str()));
+        assert_eq!(
+            copy.derived_from.as_deref(),
+            Some(second.project_id.as_str())
+        );
         assert_eq!(copy.revision, 1);
         execute_save_snapshot(snapshot).unwrap();
-        assert_eq!(read_with_metadata(&target).unwrap().metadata.project_identity, Some(copy));
+        assert_eq!(
+            read_with_metadata(&target)
+                .unwrap()
+                .metadata
+                .project_identity,
+            Some(copy)
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn async_save_snapshot_rejects_external_destination_change() {
-        let dir = std::env::temp_dir().join(format!("haze-project-save-race-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-project-save-race-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("race.hz");
         std::fs::write(&target, b"existing").unwrap();
         let target_identity = hz::target_identity(&target).unwrap();
-        let mut project = model::Project { ppq: 96, tempo: Some(140.0), ..model::Project::default() };
-        project.channels.push(crate::projects::sampler_channel(0, "Race", 1));
+        let mut project = model::Project {
+            ppq: 96,
+            tempo: Some(140.0),
+            ..model::Project::default()
+        };
+        project
+            .channels
+            .push(crate::projects::sampler_channel(0, "Race", 1));
         let snapshot = SaveSnapshot {
             revision: 8,
             target: target.clone(),
@@ -2169,7 +2661,17 @@ mod tests {
         })
         .unwrap();
         let flp_bytes = file.to_bytes().unwrap();
-        hz::write_atomic(&path, "Haze test", "hz-test", 96, Some(140.0), &flp_bytes, &[], &[]).unwrap();
+        hz::write_atomic(
+            &path,
+            "Haze test",
+            "hz-test",
+            96,
+            Some(140.0),
+            &flp_bytes,
+            &[],
+            &[],
+        )
+        .unwrap();
         let (_read_file, project, _converted) = read(&path).unwrap();
         assert_eq!(project.ppq, 96);
         let backup = path.with_extension("hz.bak");
@@ -2177,9 +2679,13 @@ mod tests {
         assert!(is_hz_backup(&backup));
         assert_eq!(read_with_metadata(&backup).unwrap().project.ppq, 96);
         let settings = crate::settings_file::SettingsStore::memory();
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         open_headless(&mut session, &backup).unwrap();
-        assert_eq!(session.path, None, "a backup must not become the save destination");
+        assert_eq!(
+            session.path, None,
+            "a backup must not become the save destination"
+        );
         let original = std::fs::read(&backup).unwrap();
         assert!(save(&mut session, &backup).0.is_err());
         assert_eq!(std::fs::read(&backup).unwrap(), original);
@@ -2193,7 +2699,8 @@ mod tests {
 
     #[test]
     fn hz_over_64_mib_is_not_subject_to_legacy_file_size_limit() {
-        let dir = std::env::temp_dir().join(format!("haze-project-io-large-hz-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-project-io-large-hz-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("large.hz");
@@ -2203,20 +2710,32 @@ mod tests {
             state = state.wrapping_mul(1664525).wrapping_add(1013904223);
             *byte = (state >> 24) as u8;
         }
-        hz::write_atomic(&path, "Haze test", "large-hz-test", 96, Some(140.0), &project, &[], &[]).unwrap();
+        hz::write_atomic(
+            &path,
+            "Haze test",
+            "large-hz-test",
+            96,
+            Some(140.0),
+            &project,
+            &[],
+            &[],
+        )
+        .unwrap();
         assert_eq!(hz::read_project(&path).unwrap(), project);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn consecutive_save_close_reopen_edit_save_preserves_full_project_integrity() {
-        let dir = std::env::temp_dir().join(format!("haze-multi-cycle-integrity-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze-multi-cycle-integrity-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let hz_path = dir.join("song.hz");
         let wav_path = dir.join("tone.wav");
-        let wav_samples: Vec<u8> =
-            (0..1000u32).flat_map(|i| (((i as f32 * 0.1).sin() * 12_000.0) as i16).to_le_bytes()).collect();
+        let wav_samples: Vec<u8> = (0..1000u32)
+            .flat_map(|i| (((i as f32 * 0.1).sin() * 12_000.0) as i16).to_le_bytes())
+            .collect();
         let mut wav = Vec::new();
         wav.extend_from_slice(b"RIFF");
         wav.extend_from_slice(&(36 + wav_samples.len() as u32).to_le_bytes());
@@ -2252,8 +2771,12 @@ mod tests {
                 ..tpl.clone()
             };
             audio_ch.sound.stretch = [0x0010_0000, 300, 6, 0];
-            let auto_ch =
-                model::Channel { index: 2, kind: model::ChannelKind::Automation, name: Some("VolAuto".into()), ..tpl };
+            let auto_ch = model::Channel {
+                index: 2,
+                kind: model::ChannelKind::Automation,
+                name: Some("VolAuto".into()),
+                ..tpl
+            };
             p.channels.push(audio_ch);
             p.channels.push(auto_ch);
             p.mixer[1].routes = vec![2, 0];
@@ -2270,8 +2793,12 @@ mod tests {
             n_early.key = 60;
             n_early.velocity = 110;
             p.patterns[0].notes.extend([n_late, n_early]);
-            p.patterns[0].controls.push(model::ControlPoint::new(192, 0, 0, 120));
-            p.patterns[0].controls.push(model::ControlPoint::new(48, 0, 0, 80));
+            p.patterns[0]
+                .controls
+                .push(model::ControlPoint::new(192, 0, 0, 120));
+            p.patterns[0]
+                .controls
+                .push(model::ControlPoint::new(48, 0, 0, 80));
 
             // Audio clip with fades, gain, window, pitch, pan, reverse, and subticks.
             let mut clip = model::Clip::new(192, 384, 1, model::ClipSource::Channel(1));
@@ -2289,25 +2816,54 @@ mod tests {
             }
             p.arrangements[0].clips.push(clip);
 
-            let auto = flp::project::new_automation(2, model::target::mixer(2, model::target::MIXER_VOLUME), 0.65, 8.0);
+            let auto = flp::project::new_automation(
+                2,
+                model::target::mixer(2, model::target::MIXER_VOLUME),
+                0.65,
+                8.0,
+            );
             p.automations.push(auto);
         }
         crate::control::settle_in(&mut s1);
-        let extra1 = crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
-        let snap1 =
-            prepare_save_snapshot_with_mode(&mut s1, &hz_path, 1, extra1, &mut |_| {}, SaveMode::SaveAs).unwrap();
+        let extra1 =
+            crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
+        let snap1 = prepare_save_snapshot_with_mode(
+            &mut s1,
+            &hz_path,
+            1,
+            extra1,
+            &mut |_| {},
+            SaveMode::SaveAs,
+        )
+        .unwrap();
         let saved1 = execute_save_snapshot_tracked(snap1, || false, |_| {}).unwrap();
         adopt_async_save(&mut s1, saved1, true);
         s1.path = Some(hz_path.clone());
-        assert_eq!(s1.project.channels.iter().map(|c| c.rack.origin).collect::<Vec<_>>(), [Some(0), Some(1), Some(2)]);
+        assert_eq!(
+            s1.project
+                .channels
+                .iter()
+                .map(|c| c.rack.origin)
+                .collect::<Vec<_>>(),
+            [Some(0), Some(1), Some(2)]
+        );
 
         // Reorder channels (swap 1 & 2) + delete mixer track 1 -> save AGAIN from live session via async worker!
         let map = [Some(0), Some(2), Some(1)];
         crate::edit::rack::remap_in(&mut s1, &map);
         let _ = crate::edit::mixer::delete_track_in(&mut s1, 1);
         crate::control::settle_in(&mut s1);
-        let extra2 = crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
-        let snap2 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 2, extra2, &mut |_| {}, SaveMode::Save).unwrap();
+        let extra2 =
+            crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
+        let snap2 = prepare_save_snapshot_with_mode(
+            &mut s1,
+            &hz_path,
+            2,
+            extra2,
+            &mut |_| {},
+            SaveMode::Save,
+        )
+        .unwrap();
         let saved2 = execute_save_snapshot_tracked(snap2, || false, |_| {}).unwrap();
         adopt_async_save(&mut s1, saved2, true);
         drop(s1);
@@ -2327,11 +2883,20 @@ mod tests {
         assert_eq!(s2.project.channels[2].kind, model::ChannelKind::AudioClip);
         // After deleting mixer track 1, track 2 shifted to mixer track 1.
         assert_eq!(s2.project.channels[2].mixer_track, 1);
-        assert_eq!(s2.project.channels[2].sound.stretch, [0x0010_0000, 300, 6, 0]);
+        assert_eq!(
+            s2.project.channels[2].sound.stretch,
+            [0x0010_0000, 300, 6, 0]
+        );
         assert!((s2.project.mixer[1].volume.unwrap_or_default() - 0.65).abs() < 1e-3);
         assert!((s2.project.mixer[1].pan.unwrap_or_default() + 0.25).abs() < 1e-3);
-        let auto = s2.project.automation(1).expect("automation channel shifted from 2 to 1");
-        assert_eq!(auto.targets, vec![model::target::mixer(1, model::target::MIXER_VOLUME)]);
+        let auto = s2
+            .project
+            .automation(1)
+            .expect("automation channel shifted from 2 to 1");
+        assert_eq!(
+            auto.targets,
+            vec![model::target::mixer(1, model::target::MIXER_VOLUME)]
+        );
         let clip = s2.project.arrangements[0].clips[0];
         assert_eq!(clip.source, model::ClipSource::Channel(2));
         assert_eq!(clip.props.semitones, -2);
@@ -2364,8 +2929,14 @@ mod tests {
         assert_eq!(s3.project.channels.len(), 2);
         assert_eq!(s3.project.channels[0].kind, model::ChannelKind::Automation);
         assert_eq!(s3.project.channels[1].kind, model::ChannelKind::AudioClip);
-        assert!(s3.project.patterns[0].notes.is_empty(), "deleted channel 0's notes dropped");
-        assert_eq!(s3.project.arrangements[0].clips[0].source, model::ClipSource::Channel(1));
+        assert!(
+            s3.project.patterns[0].notes.is_empty(),
+            "deleted channel 0's notes dropped"
+        );
+        assert_eq!(
+            s3.project.arrangements[0].clips[0].source,
+            model::ClipSource::Channel(1)
+        );
         assert!(s3.project.arrangements[0].clips[0].props.reverse);
         let _ = std::fs::remove_dir_all(&dir);
     }

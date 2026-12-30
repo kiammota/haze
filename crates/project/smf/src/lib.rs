@@ -115,7 +115,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::NotMidi => write!(f, "not a MIDI file"),
-            Error::Format(n) => write!(f, "MIDI file type {n} is not supported (only types 0 and 1)"),
+            Error::Format(n) => write!(
+                f,
+                "MIDI file type {n} is not supported (only types 0 and 1)"
+            ),
             Error::Smpte => write!(f, "MIDI files timed in SMPTE frames are not supported"),
             Error::Truncated => write!(f, "the MIDI file is cut short"),
         }
@@ -126,7 +129,9 @@ impl std::error::Error for Error {}
 
 /// Microseconds per quarter note of `bpm`.
 pub fn tempo_of_bpm(bpm: f64) -> u32 {
-    (60_000_000.0 / bpm.max(1.0)).round().clamp(1.0, 16_777_215.0) as u32
+    (60_000_000.0 / bpm.max(1.0))
+        .round()
+        .clamp(1.0, 16_777_215.0) as u32
 }
 
 /// Beats per minute of a tempo event's microseconds per quarter note.
@@ -164,7 +169,11 @@ pub fn read(b: &[u8]) -> Result<Smf, Error> {
         }
         at = end;
     }
-    Ok(Smf { format, ppq: division.max(1), tracks })
+    Ok(Smf {
+        format,
+        ppq: division.max(1),
+        tracks,
+    })
 }
 
 fn be16(b: &[u8]) -> u16 {
@@ -207,11 +216,17 @@ fn read_track(b: &[u8]) -> Track {
         };
         match status {
             0xFF => {
-                let (Some(ty), Some(n)) = (r.byte(), r.vlq()) else { break };
-                let Some(data) = r.take(n as usize) else { break };
+                let (Some(ty), Some(n)) = (r.byte(), r.vlq()) else {
+                    break;
+                };
+                let Some(data) = r.take(n as usize) else {
+                    break;
+                };
                 let kind = match ty {
                     0x2F => break,
-                    0x51 if data.len() >= 3 => Some(Kind::Tempo(u32::from_be_bytes([0, data[0], data[1], data[2]]))),
+                    0x51 if data.len() >= 3 => Some(Kind::Tempo(u32::from_be_bytes([
+                        0, data[0], data[1], data[2],
+                    ]))),
                     0x58 if data.len() >= 2 => Some(Kind::TimeSignature {
                         numerator: data[0],
                         denominator: 1u8.checked_shl(u32::from(data[1])).unwrap_or(0),
@@ -242,17 +257,46 @@ fn read_track(b: &[u8]) -> Track {
             _ => {
                 running = Some(status);
                 let ch = status & 0x0F;
-                let n = if matches!(status & 0xF0, 0xC0 | 0xD0) { 1 } else { 2 };
+                let n = if matches!(status & 0xF0, 0xC0 | 0xD0) {
+                    1
+                } else {
+                    2
+                };
                 let Some(d) = r.take(n) else { break };
                 let (a, c) = (d[0] & 0x7F, d.get(1).map_or(0, |&v| v & 0x7F));
                 let kind = match status & 0xF0 {
-                    0x80 => Kind::NoteOff { channel: ch, key: a, velocity: c },
-                    0x90 => Kind::NoteOn { channel: ch, key: a, velocity: c },
-                    0xA0 => Kind::KeyPressure { channel: ch, key: a, value: c },
-                    0xB0 => Kind::Controller { channel: ch, number: a, value: c },
-                    0xC0 => Kind::Program { channel: ch, program: a },
-                    0xD0 => Kind::ChannelPressure { channel: ch, value: a },
-                    _ => Kind::PitchBend { channel: ch, value: ((i16::from(c) << 7) | i16::from(a)) - 8192 },
+                    0x80 => Kind::NoteOff {
+                        channel: ch,
+                        key: a,
+                        velocity: c,
+                    },
+                    0x90 => Kind::NoteOn {
+                        channel: ch,
+                        key: a,
+                        velocity: c,
+                    },
+                    0xA0 => Kind::KeyPressure {
+                        channel: ch,
+                        key: a,
+                        value: c,
+                    },
+                    0xB0 => Kind::Controller {
+                        channel: ch,
+                        number: a,
+                        value: c,
+                    },
+                    0xC0 => Kind::Program {
+                        channel: ch,
+                        program: a,
+                    },
+                    0xD0 => Kind::ChannelPressure {
+                        channel: ch,
+                        value: a,
+                    },
+                    _ => Kind::PitchBend {
+                        channel: ch,
+                        value: ((i16::from(c) << 7) | i16::from(a)) - 8192,
+                    },
                 };
                 events.push(Event { tick, kind });
             }
@@ -326,26 +370,41 @@ fn write_track(t: &Track) -> Vec<u8> {
             b.extend_from_slice(data);
         };
         match &e.kind {
-            Kind::NoteOff { channel, key, velocity } => {
-                b.extend_from_slice(&[0x80 | channel & 15, key & 127, velocity & 127])
+            Kind::NoteOff {
+                channel,
+                key,
+                velocity,
+            } => b.extend_from_slice(&[0x80 | channel & 15, key & 127, velocity & 127]),
+            Kind::NoteOn {
+                channel,
+                key,
+                velocity,
+            } => b.extend_from_slice(&[0x90 | channel & 15, key & 127, velocity & 127]),
+            Kind::KeyPressure {
+                channel,
+                key,
+                value,
+            } => b.extend_from_slice(&[0xA0 | channel & 15, key & 127, value & 127]),
+            Kind::Controller {
+                channel,
+                number,
+                value,
+            } => b.extend_from_slice(&[0xB0 | channel & 15, number & 127, value & 127]),
+            Kind::Program { channel, program } => {
+                b.extend_from_slice(&[0xC0 | channel & 15, program & 127])
             }
-            Kind::NoteOn { channel, key, velocity } => {
-                b.extend_from_slice(&[0x90 | channel & 15, key & 127, velocity & 127])
+            Kind::ChannelPressure { channel, value } => {
+                b.extend_from_slice(&[0xD0 | channel & 15, value & 127])
             }
-            Kind::KeyPressure { channel, key, value } => {
-                b.extend_from_slice(&[0xA0 | channel & 15, key & 127, value & 127])
-            }
-            Kind::Controller { channel, number, value } => {
-                b.extend_from_slice(&[0xB0 | channel & 15, number & 127, value & 127])
-            }
-            Kind::Program { channel, program } => b.extend_from_slice(&[0xC0 | channel & 15, program & 127]),
-            Kind::ChannelPressure { channel, value } => b.extend_from_slice(&[0xD0 | channel & 15, value & 127]),
             Kind::PitchBend { channel, value } => {
                 let v = (i32::from(*value).clamp(-8192, 8191) + 8192) as u16;
                 b.extend_from_slice(&[0xE0 | channel & 15, (v & 127) as u8, (v >> 7) as u8]);
             }
             Kind::Tempo(us) => meta(&mut b, 0x51, &(*us).min(0xFF_FFFF).to_be_bytes()[1..]),
-            Kind::TimeSignature { numerator, denominator } => {
+            Kind::TimeSignature {
+                numerator,
+                denominator,
+            } => {
                 let power = (*denominator).max(1).ilog2() as u8;
                 // 24 MIDI clocks per metronome click and 8 32nd notes per quarter, as files usually have them.
                 meta(&mut b, 0x58, &[*numerator, power, 24, 8]);
@@ -393,19 +452,64 @@ mod tests {
                 Track {
                     events: vec![
                         ev(0, Kind::Tempo(500_000)),
-                        ev(0, Kind::TimeSignature { numerator: 6, denominator: 8 }),
+                        ev(
+                            0,
+                            Kind::TimeSignature {
+                                numerator: 6,
+                                denominator: 8,
+                            },
+                        ),
                         ev(960, Kind::Marker("Verse".into())),
                     ],
                 },
                 Track {
                     events: vec![
                         ev(0, Kind::TrackName("Piano".into())),
-                        ev(0, Kind::NoteOn { channel: 9, key: 36, velocity: 100 }),
-                        ev(0, Kind::Controller { channel: 9, number: 7, value: 127 }),
-                        ev(240, Kind::NoteOff { channel: 9, key: 36, velocity: 64 }),
-                        ev(300, Kind::PitchBend { channel: 9, value: -8192 }),
-                        ev(301, Kind::PitchBend { channel: 9, value: 8191 }),
-                        ev(200_000, Kind::Program { channel: 0, program: 5 }),
+                        ev(
+                            0,
+                            Kind::NoteOn {
+                                channel: 9,
+                                key: 36,
+                                velocity: 100,
+                            },
+                        ),
+                        ev(
+                            0,
+                            Kind::Controller {
+                                channel: 9,
+                                number: 7,
+                                value: 127,
+                            },
+                        ),
+                        ev(
+                            240,
+                            Kind::NoteOff {
+                                channel: 9,
+                                key: 36,
+                                velocity: 64,
+                            },
+                        ),
+                        ev(
+                            300,
+                            Kind::PitchBend {
+                                channel: 9,
+                                value: -8192,
+                            },
+                        ),
+                        ev(
+                            301,
+                            Kind::PitchBend {
+                                channel: 9,
+                                value: 8191,
+                            },
+                        ),
+                        ev(
+                            200_000,
+                            Kind::Program {
+                                channel: 0,
+                                program: 5,
+                            },
+                        ),
                     ],
                 },
             ],
@@ -431,14 +535,46 @@ mod tests {
         b.extend_from_slice(&body);
         let f = read(&b).unwrap();
         assert_eq!((f.format, f.ppq, f.tracks.len()), (0, 96, 1));
-        let k: Vec<(u32, Kind)> = f.tracks[0].events.iter().map(|e| (e.tick, e.kind.clone())).collect();
+        let k: Vec<(u32, Kind)> = f.tracks[0]
+            .events
+            .iter()
+            .map(|e| (e.tick, e.kind.clone()))
+            .collect();
         assert_eq!(
             k,
             vec![
-                (0, Kind::NoteOn { channel: 0, key: 60, velocity: 100 }),
-                (16, Kind::NoteOn { channel: 0, key: 62, velocity: 90 }),
-                (48, Kind::NoteOn { channel: 0, key: 60, velocity: 0 }),
-                (176, Kind::NoteOff { channel: 0, key: 62, velocity: 30 }),
+                (
+                    0,
+                    Kind::NoteOn {
+                        channel: 0,
+                        key: 60,
+                        velocity: 100
+                    }
+                ),
+                (
+                    16,
+                    Kind::NoteOn {
+                        channel: 0,
+                        key: 62,
+                        velocity: 90
+                    }
+                ),
+                (
+                    48,
+                    Kind::NoteOn {
+                        channel: 0,
+                        key: 60,
+                        velocity: 0
+                    }
+                ),
+                (
+                    176,
+                    Kind::NoteOff {
+                        channel: 0,
+                        key: 62,
+                        velocity: 30
+                    }
+                ),
             ]
         );
     }
@@ -446,8 +582,14 @@ mod tests {
     #[test]
     fn refused_files() {
         assert_eq!(read(b"RIFF...."), Err(Error::NotMidi));
-        assert_eq!(read(b"MThd\0\0\0\x06\0\x02\0\x01\0\x60"), Err(Error::Format(2)));
-        assert_eq!(read(b"MThd\0\0\0\x06\0\x01\0\x01\xE7\x28"), Err(Error::Smpte));
+        assert_eq!(
+            read(b"MThd\0\0\0\x06\0\x02\0\x01\0\x60"),
+            Err(Error::Format(2))
+        );
+        assert_eq!(
+            read(b"MThd\0\0\0\x06\0\x01\0\x01\xE7\x28"),
+            Err(Error::Smpte)
+        );
         assert_eq!(read(b"MThd\0\0\0\x06\0\x01"), Err(Error::Truncated));
     }
 

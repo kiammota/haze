@@ -66,8 +66,17 @@ impl App {
     /// Lists the devices again (Refresh device list, the watcher, a device switched on or off); `said` names what
     /// changed in the hint bar.
     pub fn midi_refresh(&mut self, said: bool) {
-        let before: Vec<String> = self.midi_page().inputs.iter().map(|i| i.name.clone()).collect();
-        let changes = self.state.session.midi.refresh(&self.state.session.settings);
+        let before: Vec<String> = self
+            .midi_page()
+            .inputs
+            .iter()
+            .map(|i| i.name.clone())
+            .collect();
+        let changes = self
+            .state
+            .session
+            .midi
+            .refresh(&self.state.session.settings);
         if !changes.closed.is_empty() {
             // A closed input cannot deliver the note-offs for its keys. Other inputs remain playable.
             self.step_chord.clear();
@@ -77,20 +86,46 @@ impl App {
             }
             self.typing_lit_changed();
         }
-        self.state.session.midi.set_ext_sync(cfg::ext_sync(&self.state.session.settings).as_deref());
+        self.state
+            .session
+            .midi
+            .set_ext_sync(cfg::ext_sync(&self.state.session.settings).as_deref());
         let p = &mut self.state.midi;
         p.inputs = self.state.session.midi.inputs.clone();
         p.outputs = self.state.session.midi.outputs.clone();
         p.input = p.input.min(p.inputs.len().saturating_sub(1));
         p.output = p.output.min(p.outputs.len().saturating_sub(1));
-        let failed: Vec<&str> = p.inputs.iter().filter(|i| i.failed).map(|i| i.name.as_str()).collect();
-        let added: Vec<&String> = changes.opened.iter().filter(|n| !before.contains(n)).collect();
+        let failed: Vec<&str> = p
+            .inputs
+            .iter()
+            .filter(|i| i.failed)
+            .map(|i| i.name.as_str())
+            .collect();
+        let added: Vec<&String> = changes
+            .opened
+            .iter()
+            .filter(|n| !before.contains(n))
+            .collect();
         let msg = if !failed.is_empty() {
-            Some(format!("MIDI input in use by another program: {}", failed.join(", ")))
+            Some(format!(
+                "MIDI input in use by another program: {}",
+                failed.join(", ")
+            ))
         } else if !added.is_empty() {
-            Some(format!("MIDI input: {}", added.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")))
+            Some(format!(
+                "MIDI input: {}",
+                added
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
         } else if said {
-            Some(format!("MIDI devices: {} input(s), {} output(s)", p.inputs.len(), p.outputs.len()))
+            Some(format!(
+                "MIDI devices: {} input(s), {} output(s)",
+                p.inputs.len(),
+                p.outputs.len()
+            ))
         } else {
             None
         };
@@ -107,7 +142,10 @@ impl App {
     /// Where the devices' notes go: the selected channel.
     fn midi_to(&self) -> To {
         let row = self.state.selected_channel;
-        To { row, through: crate::rack::through(&self.state, row) }
+        To {
+            row,
+            through: crate::rack::through(&self.state, row),
+        }
     }
 
     /// Messages received, oldest first (spec §3, §4, §8): the session plays them (`crate::midi_notes`), and what else
@@ -118,7 +156,8 @@ impl App {
         }
         let pedal = prefs::check(&prefs::FOOT_PEDAL);
         let notes = evs.iter().any(|e| {
-            matches!(e.msg, Msg::On { .. } | Msg::Off { .. }) || pedal && matches!(e.msg, Msg::Cc { n: 64, .. })
+            matches!(e.msg, Msg::On { .. } | Msg::Off { .. })
+                || pedal && matches!(e.msg, Msg::Cc { n: 64, .. })
         });
         if evs.iter().any(|e| matches!(e.msg, Msg::On { .. })) {
             self.key_tap();
@@ -135,8 +174,11 @@ impl App {
         for ev in evs {
             let to = self.midi_to();
             // Only note presses need the current scale. Releases use the pitch captured by the session.
-            let keys =
-                if matches!(ev.msg, Msg::On { .. }) { crate::scale_snap::device_keys(&self.state) } else { None };
+            let keys = if matches!(ev.msg, Msg::On { .. }) {
+                crate::scale_snap::device_keys(&self.state)
+            } else {
+                None
+            };
             let then = midi_notes::events_with_keys(&mut self.state.session, vec![ev], to, |key| {
                 crate::scale_snap::device_key(key, keys)
             });
@@ -153,10 +195,21 @@ impl App {
         let ext = cfg::ext_sync(&self.state.session.settings);
         for t in then {
             match t {
-                Then::Down { src, key, velocity, extra } => self.step_edit_down_with(src, key, velocity, extra),
-                Then::Up { src, release, at } => self.step_edit_up_with(src, Some(release), Some(at)),
+                Then::Down {
+                    src,
+                    key,
+                    velocity,
+                    extra,
+                } => self.step_edit_down_with(src, key, velocity, extra),
+                Then::Up { src, release, at } => {
+                    self.step_edit_up_with(src, Some(release), Some(at))
+                }
                 Then::Marker(i) => self.marker_jump(i),
-                Then::Perform { key, velocity, down } => self.perform_note(key, velocity, down),
+                Then::Perform {
+                    key,
+                    velocity,
+                    down,
+                } => self.perform_note(key, velocity, down),
                 Then::Mute(row) => {
                     crate::rack::toggle_mute(&mut self.state, row);
                     self.invalidate();
@@ -183,12 +236,25 @@ impl App {
     #[cfg(test)]
     pub fn midi_notes(&mut self, msgs: Vec<Msg>) {
         let dev: std::sync::Arc<str> = std::sync::Arc::from("Test");
-        self.midi_events(msgs.into_iter().map(|msg| Ev { dev: dev.clone(), msg, at: Instant::now() }).collect());
+        self.midi_events(
+            msgs.into_iter()
+                .map(|msg| Ev {
+                    dev: dev.clone(),
+                    msg,
+                    at: Instant::now(),
+                })
+                .collect(),
+        );
     }
 
     /// A key of the Performance mode MIDI channel (spec: ui/performance-mode.md §3).
     pub fn perform_note(&mut self, key: u8, vel: u8, down: bool) {
-        let now = self.state.session.transport.playing().then(|| self.state.session.transport.tick().max(0.0) as u32);
+        let now = self
+            .state
+            .session
+            .transport
+            .playing()
+            .then(|| self.state.session.transport.tick().max(0.0) as u32);
         if let Some(m) = crate::perform_ui::midi_note(&mut self.state, key, vel, down, now) {
             self.state.message = Some(m);
         }
@@ -221,7 +287,13 @@ impl App {
             .session
             .project
             .arrangement()
-            .map(|a| a.markers.iter().filter(|m| m.kind != model::TimeMarker::SIGNATURE).map(|m| m.position).collect())
+            .map(|a| {
+                a.markers
+                    .iter()
+                    .filter(|m| m.kind != model::TimeMarker::SIGNATURE)
+                    .map(|m| m.position)
+                    .collect()
+            })
             .unwrap_or_default();
         at.sort_unstable();
         if let Some(&t) = at.get(i) {
@@ -231,7 +303,8 @@ impl App {
 
     /// The external sync device's transport message (spec §8): with a positive offset it waits that long.
     fn ext_message(&mut self, m: Msg) {
-        if cfg::offset(&self.state.session.settings, Offset::External) <= 0 && transport_message(&m) {
+        if cfg::offset(&self.state.session.settings, Offset::External) <= 0 && transport_message(&m)
+        {
             self.release_transport_keys();
             if !matches!(m, Msg::Continue) {
                 self.midi_release_all();
@@ -244,8 +317,16 @@ impl App {
     fn midi_pending(&mut self) {
         let sel = self.selection_loop();
         let now = Instant::now();
-        while self.state.session.ext_pending.front().is_some_and(|p| p.0 <= now) {
-            let Some((_, message)) = self.state.session.ext_pending.pop_front() else { break };
+        while self
+            .state
+            .session
+            .ext_pending
+            .front()
+            .is_some_and(|p| p.0 <= now)
+        {
+            let Some((_, message)) = self.state.session.ext_pending.pop_front() else {
+                break;
+            };
             if transport_message(&message) {
                 self.release_transport_keys();
                 if !matches!(message, Msg::Continue) {
@@ -275,8 +356,8 @@ impl App {
     /// Master sync (spec §7): the outputs with Send master sync while Enable MIDI output and master sync are on; and
     /// while Enable MIDI output is on, the outputs with a port, for Lemon MIDI Out (spec: plugins/midi-out.md §6.4).
     fn midi_out_tick(&mut self) {
-        let send =
-            Switch::Output.on(&self.state.session.settings) && Switch::MasterSync.on(&self.state.session.settings);
+        let send = Switch::Output.on(&self.state.session.settings)
+            && Switch::MasterSync.on(&self.state.session.settings);
         let sync = if send {
             self.state
                 .session
@@ -332,7 +413,9 @@ impl App {
             MAct::Input(i) => self.state.midi.input = i,
             MAct::Power(i) => {
                 self.state.midi.input = i;
-                let Some(name) = self.state.midi.inputs.get(i).map(|d| d.name.clone()) else { return };
+                let Some(name) = self.state.midi.inputs.get(i).map(|d| d.name.clone()) else {
+                    return;
+                };
                 self.midi_enable(&name);
             }
             MAct::Enable => {
@@ -362,7 +445,10 @@ impl App {
                 self.state.message = Some(msg);
             }
             MAct::Curve(of) => {
-                self.state.midi.curve = Some(CurveEdit { of, curve: cfg::curve(&self.state.session.settings, of) })
+                self.state.midi.curve = Some(CurveEdit {
+                    of,
+                    curve: cfg::curve(&self.state.session.settings, of),
+                })
             }
             MAct::CurveClose => self.state.midi.curve = None,
             MAct::CurveReset => {
@@ -380,7 +466,11 @@ impl App {
             MAct::ExtSync(x, y) => return self.ext_sync_menu(x, y),
             MAct::CurveBody | MAct::OutPort | MAct::InPort | MAct::Offset(_) => {
                 if m.is_value() {
-                    self.drag = Some(crate::app::Drag::MidiBox { part: m, y0: self.mouse.1, steps: 0 });
+                    self.drag = Some(crate::app::Drag::MidiBox {
+                        part: m,
+                        y0: self.mouse.1,
+                        steps: 0,
+                    });
                 }
             }
         }
@@ -403,7 +493,12 @@ impl App {
         c.enabled = !c.enabled;
         cfg::set_input(&self.state.session.settings, name, c);
         self.midi_refresh(false);
-        let failed = self.state.midi.inputs.iter().any(|i| i.name == name && i.failed);
+        let failed = self
+            .state
+            .midi
+            .inputs
+            .iter()
+            .any(|i| i.name == name && i.failed);
         self.state.message = Some(match (c.enabled, failed) {
             (true, true) => format!("{name}: in use by another program"),
             (true, false) => format!("{name}: enabled"),
@@ -430,24 +525,41 @@ impl App {
         let p = &self.state.midi;
         let msg = match m {
             MAct::OutPort => {
-                let Some(name) = p.selected_output().cloned() else { return };
+                let Some(name) = p.selected_output().cloned() else {
+                    return;
+                };
                 let mut c = cfg::output(&self.state.session.settings, &name);
                 c.port = port(c.port);
                 cfg::set_output(&self.state.session.settings, &name, c);
-                format!("{name}: port {}", c.port.map_or_else(|| "---".into(), |p| p.to_string()))
+                format!(
+                    "{name}: port {}",
+                    c.port.map_or_else(|| "---".into(), |p| p.to_string())
+                )
             }
             MAct::InPort => {
-                let Some(name) = p.selected_input().map(|i| i.name.clone()) else { return };
+                let Some(name) = p.selected_input().map(|i| i.name.clone()) else {
+                    return;
+                };
                 let mut c = cfg::input(&self.state.session.settings, &name);
                 c.port = port(c.port);
                 cfg::set_input(&self.state.session.settings, &name, c);
-                format!("{name}: port {}", c.port.map_or_else(|| "---".into(), |p| p.to_string()))
+                format!(
+                    "{name}: port {}",
+                    c.port.map_or_else(|| "---".into(), |p| p.to_string())
+                )
             }
             MAct::Offset(o) => {
                 let v = steps.map_or(0, |s| cfg::offset(&self.state.session.settings, o) + s);
                 cfg::set_offset(&self.state.session.settings, o, v);
-                let what = if o == Offset::MasterSync { "Master sync offset" } else { "External sync offset" };
-                format!("{what}: {} ms", cfg::offset(&self.state.session.settings, o))
+                let what = if o == Offset::MasterSync {
+                    "Master sync offset"
+                } else {
+                    "External sync offset"
+                };
+                format!(
+                    "{what}: {} ms",
+                    cfg::offset(&self.state.session.settings, o)
+                )
             }
             _ => return,
         };
@@ -459,13 +571,27 @@ impl App {
     fn ext_sync_menu(&mut self, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         let now = cfg::ext_sync(&self.state.session.settings);
-        let mut items = vec![PItem::new("Off", Cmd::MidiExt(None)).mark(Mark::Radio(now.is_none()))];
+        let mut items =
+            vec![PItem::new("Off", Cmd::MidiExt(None)).mark(Mark::Radio(now.is_none()))];
         for d in &self.state.midi.inputs {
             let on = now.as_deref() == Some(d.name.as_str());
-            let it = PItem::new(d.name.clone(), Cmd::MidiExt(Some(d.name.clone()))).mark(Mark::Radio(on));
-            items.push(if cfg::input(&self.state.session.settings, &d.name).enabled { it } else { it.off() });
+            let it = PItem::new(d.name.clone(), Cmd::MidiExt(Some(d.name.clone())))
+                .mark(Mark::Radio(on));
+            items.push(
+                if cfg::input(&self.state.session.settings, &d.name).enabled {
+                    it
+                } else {
+                    it.off()
+                },
+            );
         }
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -474,7 +600,10 @@ impl App {
         cfg::set_ext_sync(&self.state.session.settings, device.as_deref());
         self.state.session.midi.set_ext_sync(device.as_deref());
         self.invalidate();
-        Some(format!("External clock sync: {}", device.as_deref().unwrap_or("Off")))
+        Some(format!(
+            "External clock sync: {}",
+            device.as_deref().unwrap_or("Off")
+        ))
     }
 
     /// An OPTIONS menu MIDI switch (spec §5).
@@ -494,14 +623,18 @@ impl App {
 pub fn ext_message_in(s: &mut Session, m: Msg, sel: Option<(u32, u32)>) {
     let off = cfg::offset(&s.settings, Offset::External);
     if off > 0 {
-        s.ext_pending.push_back((Instant::now() + Duration::from_millis(off as u64), m));
+        s.ext_pending
+            .push_back((Instant::now() + Duration::from_millis(off as u64), m));
     } else {
         ext_apply_in(s, m, (-off) as u32, sel);
     }
 }
 
 fn transport_message(message: &Msg) -> bool {
-    matches!(message, Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_))
+    matches!(
+        message,
+        Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_)
+    )
 }
 
 /// The external clock's tempo `bpm`, applied at most every `TEMPO_EVERY` when it moved by more than `TEMPO_STEP`;
@@ -580,11 +713,19 @@ mod tests {
     use super::*;
 
     fn on(key: u8) -> Msg {
-        Msg::On { ch: 0, key, vel: 100 }
+        Msg::On {
+            ch: 0,
+            key,
+            vel: 100,
+        }
     }
 
     fn off(key: u8) -> Msg {
-        Msg::Off { ch: 0, key, vel: 64 }
+        Msg::Off {
+            ch: 0,
+            key,
+            vel: 64,
+        }
     }
 
     fn cc(n: u8, v: u8) -> Msg {
@@ -594,7 +735,10 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.selected_channel = 0;
-        assert!(app.state.session.project.channels.len() >= 2, "the new project has channels");
+        assert!(
+            app.state.session.project.channels.len() >= 2,
+            "the new project has channels"
+        );
         app
     }
 
@@ -608,17 +752,27 @@ mod tests {
         }
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
         assert_eq!(app.typing_held.len(), 1);
-        app.state.session.ext_pending.push_back((Instant::now(), Msg::Stop));
+        app.state
+            .session
+            .ext_pending
+            .push_back((Instant::now(), Msg::Stop));
         app.midi_pending();
         assert!(app.typing_held.is_empty());
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
-        assert!(app.typing_held.is_empty(), "a held key cannot restart the preview");
+        assert!(
+            app.typing_held.is_empty(),
+            "a held key cannot restart the preview"
+        );
         app.typing_key(KeyCode::KeyZ, false, false, false);
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
         let delayed = cfg::offset(&app.state.session.settings, Offset::External) > 0;
         app.ext_message(Msg::Stop);
         if delayed {
-            assert_eq!(app.typing_held.len(), 1, "queued messages do not cancel early");
+            assert_eq!(
+                app.typing_held.len(),
+                1,
+                "queued messages do not cancel early"
+            );
             app.state.session.ext_pending.back_mut().unwrap().0 = Instant::now();
             app.midi_pending();
         }
@@ -632,12 +786,27 @@ mod tests {
         app.midi_notes(vec![on(60), off(60)]);
         assert!(app.state.session.midi_play.held.is_empty());
         app.midi_notes(vec![cc(64, 127), on(60), off(60)]);
-        assert_eq!(app.state.session.midi_play.held.len(), 1, "held by the pedal");
-        assert_eq!(app.state.session.midi_play.lit().count(), 1, "the sustained note still sounds");
+        assert_eq!(
+            app.state.session.midi_play.held.len(),
+            1,
+            "held by the pedal"
+        );
+        assert_eq!(
+            app.state.session.midi_play.lit().count(),
+            1,
+            "the sustained note still sounds"
+        );
         app.midi_notes(vec![on(60)]);
-        assert_eq!(app.state.session.midi_play.held.len(), 1, "struck again: the earlier note ended");
+        assert_eq!(
+            app.state.session.midi_play.held.len(),
+            1,
+            "struck again: the earlier note ended"
+        );
         app.midi_notes(vec![off(60), cc(64, 0)]);
-        assert!(app.state.session.midi_play.held.is_empty(), "the pedal's release ends it");
+        assert!(
+            app.state.session.midi_play.held.is_empty(),
+            "the pedal's release ends it"
+        );
         // Off: the pedal goes to the instrument and the keys end at once.
         prefs::set_check(&prefs::FOOT_PEDAL, false);
         app.midi_notes(vec![cc(64, 127), on(62), off(62)]);
@@ -653,7 +822,10 @@ mod tests {
         assert!(app.state.session.midi_play.held.is_empty());
         assert!(app.state.session.midi_play.pedals.is_empty());
         app.midi_notes(vec![off(60), off(64), cc(64, 0)]);
-        assert!(app.state.session.midi_play.held.is_empty(), "late releases cannot restart notes");
+        assert!(
+            app.state.session.midi_play.held.is_empty(),
+            "late releases cannot restart notes"
+        );
     }
 
     #[test]
@@ -661,25 +833,56 @@ mod tests {
         let mut app = app();
         prefs::set_check(&prefs::FOOT_PEDAL, true);
         let send = |app: &mut App, device: &str, msg| {
-            app.midi_events(vec![Ev { dev: device.into(), msg, at: Instant::now() }]);
+            app.midi_events(vec![Ev {
+                dev: device.into(),
+                msg,
+                at: Instant::now(),
+            }]);
         };
-        let on = |ch| Msg::On { ch, key: 60, vel: 100 };
-        let off = |ch| Msg::Off { ch, key: 60, vel: 64 };
+        let on = |ch| Msg::On {
+            ch,
+            key: 60,
+            vel: 100,
+        };
+        let off = |ch| Msg::Off {
+            ch,
+            key: 60,
+            vel: 64,
+        };
         let pedal = |ch, v| Msg::Cc { ch, n: 64, v };
         send(&mut app, "A", on(0));
         send(&mut app, "A", on(1));
         send(&mut app, "B", on(0));
-        let tokens: std::collections::HashSet<_> = app.state.session.midi_play.held.iter().map(|h| h.token).collect();
+        let tokens: std::collections::HashSet<_> = app
+            .state
+            .session
+            .midi_play
+            .held
+            .iter()
+            .map(|h| h.token)
+            .collect();
         assert_eq!(tokens.len(), 3);
-        assert_eq!(app.state.piano.typed.len(), 3, "all three voices light the key");
+        assert_eq!(
+            app.state.piano.typed.len(),
+            3,
+            "all three voices light the key"
+        );
         send(&mut app, "A", off(0));
         assert_eq!(app.state.session.midi_play.held.len(), 2);
         send(&mut app, "A", pedal(1, 127));
         send(&mut app, "A", off(1));
         send(&mut app, "B", off(0));
-        assert_eq!(app.state.session.midi_play.held.len(), 1, "only A's sustained voice remains");
+        assert_eq!(
+            app.state.session.midi_play.held.len(),
+            1,
+            "only A's sustained voice remains"
+        );
         send(&mut app, "B", pedal(0, 0));
-        assert_eq!(app.state.session.midi_play.lit().count(), 1, "another device cannot lift A's pedal");
+        assert_eq!(
+            app.state.session.midi_play.lit().count(),
+            1,
+            "another device cannot lift A's pedal"
+        );
         send(&mut app, "A", pedal(1, 0));
         assert!(app.state.session.midi_play.held.is_empty());
         assert!(app.state.piano.typed.is_empty());
@@ -695,19 +898,35 @@ mod tests {
             assert_eq!(app.state.piano.typed.len(), 1);
             app.touch_hold(Some(64));
             assert!(app.state.touch.held.is_some());
-            let old = Ev { dev: "Test".into(), msg: on(64), at: Instant::now() };
+            let old = Ev {
+                dev: "Test".into(),
+                msg: on(64),
+                at: Instant::now(),
+            };
             match action {
                 0 => app.act(Action::Stop),
                 1 => app.key(&Key::Character("h".into()), true, false),
                 2 => app.focus_lost(),
                 _ => app.empty_project(),
             }
-            assert!(app.state.session.midi_play.held.is_empty(), "action {action} releases notes");
-            assert!(app.state.touch.held.is_none(), "action {action} releases the touch preview");
+            assert!(
+                app.state.session.midi_play.held.is_empty(),
+                "action {action} releases notes"
+            );
+            assert!(
+                app.state.touch.held.is_none(),
+                "action {action} releases the touch preview"
+            );
             app.midi_events(vec![old]);
-            assert!(app.state.session.midi_play.held.is_empty(), "action {action} rejects queued note-ons");
+            assert!(
+                app.state.session.midi_play.held.is_empty(),
+                "action {action} rejects queued note-ons"
+            );
             app.midi_notes(vec![on(67), off(67)]);
-            assert!(app.state.session.midi_play.held.is_empty(), "new notes still work");
+            assert!(
+                app.state.session.midi_play.held.is_empty(),
+                "new notes still work"
+            );
         }
     }
 
@@ -716,21 +935,71 @@ mod tests {
     fn special_channels() {
         let mut app = app();
         prefs::set_number(&prefs::OMNI_CHANNEL, 3);
-        app.midi_notes(vec![Msg::On { ch: 2, key: 50, vel: 90 }]);
+        app.midi_notes(vec![Msg::On {
+            ch: 2,
+            key: 50,
+            vel: 90,
+        }]);
         let h = &app.state.session.midi_play.held[0];
-        assert_eq!((h.row, h.play), (1, 60), "white key 50 previews channel 2 at C5");
-        app.midi_notes(vec![Msg::Off { ch: 2, key: 50, vel: 64 }, Msg::On { ch: 2, key: 49, vel: 90 }]);
-        assert!(app.state.session.midi_play.held.is_empty(), "black keys do nothing");
+        assert_eq!(
+            (h.row, h.play),
+            (1, 60),
+            "white key 50 previews channel 2 at C5"
+        );
+        app.midi_notes(vec![
+            Msg::Off {
+                ch: 2,
+                key: 50,
+                vel: 64,
+            },
+            Msg::On {
+                ch: 2,
+                key: 49,
+                vel: 90,
+            },
+        ]);
+        assert!(
+            app.state.session.midi_play.held.is_empty(),
+            "black keys do nothing"
+        );
         prefs::set_number(&prefs::MUTING_CHANNEL, 4);
         let was = app.state.session.project.channels[0].enabled;
-        app.midi_notes(vec![Msg::On { ch: 3, key: 48, vel: 90 }, Msg::Off { ch: 3, key: 48, vel: 64 }]);
-        assert_eq!(app.state.session.project.channels[0].enabled, !was, "toggled");
+        app.midi_notes(vec![
+            Msg::On {
+                ch: 3,
+                key: 48,
+                vel: 90,
+            },
+            Msg::Off {
+                ch: 3,
+                key: 48,
+                vel: 64,
+            },
+        ]);
+        assert_eq!(
+            app.state.session.project.channels[0].enabled, !was,
+            "toggled"
+        );
         prefs::set_check(&prefs::TOGGLE_ON_RELEASE, true);
-        app.midi_notes(vec![Msg::On { ch: 3, key: 48, vel: 90 }]);
+        app.midi_notes(vec![Msg::On {
+            ch: 3,
+            key: 48,
+            vel: 90,
+        }]);
         assert_eq!(app.state.session.project.channels[0].enabled, was);
-        app.midi_notes(vec![Msg::Off { ch: 3, key: 48, vel: 64 }]);
-        assert_eq!(app.state.session.project.channels[0].enabled, !was, "momentary");
-        assert!(app.state.session.midi_play.held.is_empty(), "nothing played on the selected channel");
+        app.midi_notes(vec![Msg::Off {
+            ch: 3,
+            key: 48,
+            vel: 64,
+        }]);
+        assert_eq!(
+            app.state.session.project.channels[0].enabled, !was,
+            "momentary"
+        );
+        assert!(
+            app.state.session.midi_play.held.is_empty(),
+            "nothing played on the selected channel"
+        );
     }
 
     /// spec §5: remote control off ignores every message.
@@ -757,7 +1026,10 @@ mod tests {
         assert!(app.state.link_box.is_some());
         app.midi_notes(vec![cc(21, 5)]);
         assert!(app.state.link_box.is_none(), "auto accepted");
-        assert_eq!(crate::remote::link_of(&crate::settings_file::store(), vol).map(|l| (l.ch, l.cc)), Some((0, 21)));
+        assert_eq!(
+            crate::remote::link_of(&crate::settings_file::store(), vol).map(|l| (l.ch, l.cc)),
+            Some((0, 21))
+        );
         app.midi_notes(vec![cc(21, 127)]);
         assert!((app.state.knob(KnobId::ChanVol(0)) - 1.0).abs() < 1e-4);
         app.midi_notes(vec![cc(21, 0)]);
@@ -766,18 +1038,31 @@ mod tests {
         prefs::set_check(&prefs::PICKUP, true);
         app.state.set_knob(KnobId::ChanVol(0), 0.5);
         app.midi_notes(vec![cc(21, 10), cc(21, 30)]);
-        assert!((app.state.knob(KnobId::ChanVol(0)) - 0.5).abs() < 1e-4, "not picked up yet");
+        assert!(
+            (app.state.knob(KnobId::ChanVol(0)) - 0.5).abs() < 1e-4,
+            "not picked up yet"
+        );
         app.midi_notes(vec![cc(21, 80)]);
-        assert!((app.state.knob(KnobId::ChanVol(0)) - 80.0 / 127.0).abs() < 1e-4, "crossed: taken over");
+        assert!(
+            (app.state.knob(KnobId::ChanVol(0)) - 80.0 / 127.0).abs() < 1e-4,
+            "crossed: taken over"
+        );
         // Multilink: knobs queued in order, then the next unlinked controllers.
         let pan = Target::Knob(KnobId::ChanPan(1));
         app.toggle_multilink();
         app.multilink_knob(pan);
         app.multilink_knob(Target::Knob(KnobId::MasterVol));
         app.midi_notes(vec![cc(30, 64), cc(31, 64)]);
-        assert_eq!(crate::remote::link_of(&crate::settings_file::store(), pan).map(|l| l.cc), Some(30));
         assert_eq!(
-            crate::remote::link_of(&crate::settings_file::store(), Target::Knob(KnobId::MasterVol)).map(|l| l.cc),
+            crate::remote::link_of(&crate::settings_file::store(), pan).map(|l| l.cc),
+            Some(30)
+        );
+        assert_eq!(
+            crate::remote::link_of(
+                &crate::settings_file::store(),
+                Target::Knob(KnobId::MasterVol)
+            )
+            .map(|l| l.cc),
             Some(31)
         );
         assert!(!app.state.multilink.on, "the queue is empty: off");
@@ -794,8 +1079,10 @@ mod tests {
     fn master_clock_loopback() {
         use std::sync::{Arc, Mutex};
         let mut app = App::new(None);
-        app.state.session.midi = crate::midi_in::MidiIn::open(&crate::settings_file::store(), || {});
-        app.state.session.midi_out = crate::midi_out::MidiOut::start(app.state.session.transport.watch());
+        app.state.session.midi =
+            crate::midi_in::MidiIn::open(&crate::settings_file::store(), || {});
+        app.state.session.midi_out =
+            crate::midi_out::MidiOut::start(app.state.session.transport.watch());
         let name = app
             .state
             .session
@@ -806,15 +1093,30 @@ mod tests {
             .cloned()
             .expect("a LemonKeys output");
         let input = midir::MidiInput::new("Haze clock test").unwrap();
-        let port = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| n.contains("LemonKeys")));
+        let port = input
+            .ports()
+            .into_iter()
+            .find(|p| input.port_name(p).is_ok_and(|n| n.contains("LemonKeys")));
         let got: Arc<Mutex<Vec<u8>>> = Arc::default();
         let sink = got.clone();
         let mut input = midir::MidiInput::new("Haze clock test").unwrap();
         input.ignore(midir::Ignore::None);
         let _conn = input
-            .connect(&port.expect("a LemonKeys input"), "clock", move |_, b, _| sink.lock().unwrap().push(b[0]), ())
+            .connect(
+                &port.expect("a LemonKeys input"),
+                "clock",
+                move |_, b, _| sink.lock().unwrap().push(b[0]),
+                (),
+            )
             .unwrap();
-        cfg::set_output(&crate::settings_file::store(), &name, cfg::OutCfg { sync: true, ..cfg::OutCfg::default() });
+        cfg::set_output(
+            &crate::settings_file::store(),
+            &name,
+            cfg::OutCfg {
+                sync: true,
+                ..cfg::OutCfg::default()
+            },
+        );
         Switch::Output.set(&crate::settings_file::store(), true);
         Switch::MasterSync.set(&crate::settings_file::store(), true);
         app.midi_out_tick();
@@ -825,9 +1127,15 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         let got = got.lock().unwrap().clone();
         let clocks = got.iter().filter(|b| **b == 0xf8).count();
-        assert!(got.contains(&0xfa) && got.contains(&0xfc), "start and stop: {got:x?}");
+        assert!(
+            got.contains(&0xfa) && got.contains(&0xfc),
+            "start and stop: {got:x?}"
+        );
         // 1 s at the tempo: 24 clocks a beat.
         let want = app.state.tempo() / 60.0 * 24.0;
-        assert!((clocks as f64 - want).abs() < want * 0.25, "{clocks} clocks, want about {want}");
+        assert!(
+            (clocks as f64 - want).abs() < want * 0.25,
+            "{clocks} clocks, want about {want}"
+        );
     }
 }

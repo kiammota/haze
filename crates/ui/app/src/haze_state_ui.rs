@@ -66,8 +66,18 @@ pub fn apply(s: &mut State, file: &FlpFile) {
     if let Some(d) = read(lemon::CHANNEL_CHECKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(n), Some(flags)) = (r.u16(), r.u8()) else { break };
-            let Some(id) = s.session.project.channels.get(usize::from(n)).map(|c| c.id.0) else { continue };
+            let (Some(n), Some(flags)) = (r.u16(), r.u8()) else {
+                break;
+            };
+            let Some(id) = s
+                .session
+                .project
+                .channels
+                .get(usize::from(n))
+                .map(|c| c.id.0)
+            else {
+                continue;
+            };
             if flags & WAVE_PREVIEW != 0 {
                 s.rack.wave_preview.insert(id);
             }
@@ -83,10 +93,15 @@ pub fn apply(s: &mut State, file: &FlpFile) {
     if let Some(d) = read(lemon::NOTE_LOCKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(src), Some(row)) = (r.u8(), r.u16()) else { break };
+            let (Some(src), Some(row)) = (r.u8(), r.u16()) else {
+                break;
+            };
             let row = usize::from(row);
-            if let Some(lock) =
-                s.rack.note_lock.get_mut(usize::from(src)).filter(|_| row < s.session.project.channels.len())
+            if let Some(lock) = s
+                .rack
+                .note_lock
+                .get_mut(usize::from(src))
+                .filter(|_| row < s.session.project.channels.len())
             {
                 *lock = Some(row);
             }
@@ -98,7 +113,12 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         pl.perf_track_progress = flags & TRACK_PROGRESS != 0;
         pl.perf_plus_scene = flags & PLUS_SCENE != 0;
         pl.perf_velocity_subclips = flags & VELOCITY_SUBCLIPS != 0;
-        pl.jump_quantize = read(lemon::PERFORMANCE).as_deref().and_then(|d| d.get(2)).copied().unwrap_or(0).min(5);
+        pl.jump_quantize = read(lemon::PERFORMANCE)
+            .as_deref()
+            .and_then(|d| d.get(2))
+            .copied()
+            .unwrap_or(0)
+            .min(5);
     }
 }
 
@@ -150,21 +170,32 @@ mod tests {
             (l.waveforms, l.extra, l.performance, l.note_lock),
             (n.waveforms, n.extra, n.performance, n.note_lock)
         );
-        assert_eq!((l.wave_preview, l.through_off), (n.wave_preview, n.through_off));
+        assert_eq!(
+            (l.wave_preview, l.through_off),
+            (n.wave_preview, n.through_off)
+        );
     }
     /// An app with every kind of state set: icons on the second channel, mixer track 2 and its slot 1; slot 1's name
     /// and slot 0's colour on track 2; Performance settings other than the defaults.
     fn with_state() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.control.settle(app.state.session.project.project_mut_for_test());
+        app.state
+            .session
+            .control
+            .settle(app.state.session.project.project_mut_for_test());
         let ch = app.state.session.project.channels[1].id.0;
         let s = &mut app.state;
         crate::edit::playlist::put_icon(&mut s.session, IconOwner::Channel(ch), Some(Icon::Mic));
         crate::edit::playlist::put_icon(&mut s.session, IconOwner::Track(2), Some(Icon::Star));
         crate::edit::playlist::put_icon(&mut s.session, IconOwner::Slot(2, 1), Some(Icon::Plug));
         crate::edit::mixer::set_slot_label(&mut s.session, 2, 1, Some("Crunch ✓".into()));
-        crate::edit::mixer::set_slot_color(&mut s.session, 2, 0, Some(model::Rgb::new(10, 200, 30)));
+        crate::edit::mixer::set_slot_color(
+            &mut s.session,
+            2,
+            0,
+            Some(model::Rgb::new(10, 200, 30)),
+        );
         s.playlist.perf_clip_progress = false;
         s.playlist.perf_track_progress = true;
         s.playlist.perf_plus_scene = true;
@@ -211,15 +242,37 @@ mod tests {
         assert!(!back.unsaved(), "the state read back is the saved state");
         let s = &back.state;
         let ch = s.session.project.channels[1].id.0;
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(ch)), Some(&Icon::Mic));
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)), Some(&Icon::Star));
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Slot(2, 1)), Some(&Icon::Plug));
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(ch)),
+            Some(&Icon::Mic)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)),
+            Some(&Icon::Star)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Slot(2, 1)),
+            Some(&Icon::Plug)
+        );
         assert_eq!(crate::playlist::icons(&s.session.project).len(), 3);
-        assert_eq!(crate::mixer::slot_names_of(&s.session.project).get(&(2, 1)).map(String::as_str), Some("Crunch ✓"));
-        assert_eq!(crate::mixer::slot_colors_of(&s.session.project).get(&(2, 0)), Some(&model::Rgb::new(10, 200, 30)));
+        assert_eq!(
+            crate::mixer::slot_names_of(&s.session.project)
+                .get(&(2, 1))
+                .map(String::as_str),
+            Some("Crunch ✓")
+        );
+        assert_eq!(
+            crate::mixer::slot_colors_of(&s.session.project).get(&(2, 0)),
+            Some(&model::Rgb::new(10, 200, 30))
+        );
         let pl = &s.playlist;
         assert_eq!(
-            (pl.perf_clip_progress, pl.perf_track_progress, pl.perf_plus_scene, pl.perf_velocity_subclips),
+            (
+                pl.perf_clip_progress,
+                pl.perf_track_progress,
+                pl.perf_plus_scene,
+                pl.perf_velocity_subclips
+            ),
             (false, true, true, false)
         );
         crate::edit::playlist::put_icon(&mut back.state.session, IconOwner::Track(2), None);
@@ -228,8 +281,14 @@ mod tests {
         back.save_to(path.clone());
         let mut again = App::new(None);
         again.open(path);
-        assert_eq!(crate::playlist::icons(&again.state.session.project).len(), 2);
-        assert!(!crate::playlist::icons(&again.state.session.project).contains_key(&IconOwner::Track(2)));
+        assert_eq!(
+            crate::playlist::icons(&again.state.session.project).len(),
+            2
+        );
+        assert!(
+            !crate::playlist::icons(&again.state.session.project)
+                .contains_key(&IconOwner::Track(2))
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -244,17 +303,29 @@ mod tests {
         s.mixer.waveforms = true;
         s.mixer.extra = false;
         s.playlist.jump_quantize = 4;
-        s.rack.wave_preview.insert(s.session.project.channels[1].id.0);
-        s.rack.through_off.insert(s.session.project.channels[2].id.0);
+        s.rack
+            .wave_preview
+            .insert(s.session.project.channels[1].id.0);
+        s.rack
+            .through_off
+            .insert(s.session.project.channels[2].id.0);
         if s.session.project.arrangements.is_empty() {
-            s.session.project.project_mut_for_test().arrangements.push(flp::project::default_arrangement());
+            s.session
+                .project
+                .project_mut_for_test()
+                .arrangements
+                .push(flp::project::default_arrangement());
         }
         let tracks = &mut s.session.project.project_mut_for_test().arrangements[0].tracks;
         tracks[3].clip_lock = Some(model::ClipSource::Pattern(1));
         tracks[3].opacity = 65;
         tracks[4].clip_lock = Some(model::ClipSource::Channel(0));
         app.state.session.plugins.editor_scales.insert(0, 1.5);
-        app.state.session.plugins.editor_scales.insert(crate::plugins::fx_key(3, 2), 1.25);
+        app.state
+            .session
+            .plugins
+            .editor_scales
+            .insert(crate::plugins::fx_key(3, 2), 1.25);
         app
     }
 
@@ -271,7 +342,14 @@ mod tests {
         set_editor_keys(false);
         app.save_to(lemon_path.clone());
         app.save_to(flp_path.clone());
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", app.state.message);
+        assert!(
+            app.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Saved")),
+            "{:?}",
+            app.state.message
+        );
         #[cfg(any(windows, target_os = "macos"))]
         set_editor_keys(true);
         let mut back = App::new(None);
@@ -281,21 +359,42 @@ mod tests {
         assert!(!back.unsaved());
         let s = &back.state;
         assert!(s.session.project.pdc_off && s.mixer.waveforms && !s.mixer.extra);
-        assert!(s.session.transport.waveforms_enabled(), "capture follows the restored display option");
+        assert!(
+            s.session.transport.waveforms_enabled(),
+            "capture follows the restored display option"
+        );
         assert_eq!(s.playlist.jump_quantize, 4);
         let ids: Vec<u32> = s.session.project.channels.iter().map(|c| c.id.0).collect();
-        assert_eq!(s.rack.wave_preview.iter().copied().collect::<Vec<_>>(), [ids[1]]);
-        assert_eq!(s.rack.through_off.iter().copied().collect::<Vec<_>>(), [ids[2]]);
+        assert_eq!(
+            s.rack.wave_preview.iter().copied().collect::<Vec<_>>(),
+            [ids[1]]
+        );
+        assert_eq!(
+            s.rack.through_off.iter().copied().collect::<Vec<_>>(),
+            [ids[2]]
+        );
         let locks: Vec<_> = s.session.project.arrangements[0]
             .tracks
             .iter()
             .enumerate()
             .filter_map(|(t, tr)| Some((t, tr.clip_lock?)))
             .collect();
-        assert_eq!(locks, [(3, model::ClipSource::Pattern(1)), (4, model::ClipSource::Channel(0))]);
+        assert_eq!(
+            locks,
+            [
+                (3, model::ClipSource::Pattern(1)),
+                (4, model::ClipSource::Channel(0))
+            ]
+        );
         assert_eq!(s.session.project.arrangements[0].tracks[3].opacity, 65);
-        let scales: Vec<(usize, f32)> =
-            back.state.session.plugins.editor_scales.iter().map(|(&k, &v)| (k, v)).collect();
+        let scales: Vec<(usize, f32)> = back
+            .state
+            .session
+            .plugins
+            .editor_scales
+            .iter()
+            .map(|(&k, &v)| (k, v))
+            .collect();
         assert_eq!(scales, [(0, 1.5), (crate::plugins::fx_key(3, 2), 1.25)]);
         back.state.session.plugins.editor_scales.remove(&0);
         assert!(back.unsaved(), "a Scaling ▸ change is an unsaved change");
@@ -309,15 +408,30 @@ mod tests {
         back.open(flp_path);
         let s = &back.state;
         assert!(!s.session.project.pdc_off && !s.mixer.waveforms && s.mixer.extra);
-        assert!(!s.session.transport.waveforms_enabled(), "opening an FLP disables capture");
+        assert!(
+            !s.session.transport.waveforms_enabled(),
+            "opening an FLP disables capture"
+        );
         assert!(
             s.rack.wave_preview.is_empty()
                 && s.rack.through_off.is_empty()
                 && back.state.session.plugins.editor_scales.is_empty()
         );
-        assert!(s.session.project.arrangements.iter().flat_map(|a| &a.tracks).all(|t| t.clip_lock.is_none()));
         assert!(
-            s.session.project.arrangements.iter().flat_map(|a| &a.tracks).all(|t| t.opacity == 100),
+            s.session
+                .project
+                .arrangements
+                .iter()
+                .flat_map(|a| &a.tracks)
+                .all(|t| t.clip_lock.is_none())
+        );
+        assert!(
+            s.session
+                .project
+                .arrangements
+                .iter()
+                .flat_map(|a| &a.tracks)
+                .all(|t| t.opacity == 100),
             "FLP saves do not carry Haze-specific track opacity"
         );
         #[cfg(any(windows, target_os = "macos"))]
@@ -338,7 +452,10 @@ mod tests {
         app.save_to(lemon_path.clone());
         app.save_to(flp_path.clone());
         let file = flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap();
-        assert_eq!(lemon::data(&file, lemon::NOTE_LOCKS), Some(vec![LAYOUT, 2, 0, 0, 0, 0, 3, 0, 1, 1, 0]));
+        assert_eq!(
+            lemon::data(&file, lemon::NOTE_LOCKS),
+            Some(vec![LAYOUT, 2, 0, 0, 0, 0, 3, 0, 1, 1, 0])
+        );
         let mut back = App::new(None);
         back.open(lemon_path.clone());
         assert!(!back.unsaved());
@@ -351,12 +468,23 @@ mod tests {
         assert_eq!(again.state.rack.note_lock, [None, Some(1)]);
         // A lock on a channel the file does not have is left out.
         let mut f = file.clone();
-        lemon::to_lemon(&mut f, &[Event::new(lemon::NOTE_LOCKS, Value::var([LAYOUT, 1, 0, 0, 0, 0, 99, 0]))]).unwrap();
+        lemon::to_lemon(
+            &mut f,
+            &[Event::new(
+                lemon::NOTE_LOCKS,
+                Value::var([LAYOUT, 1, 0, 0, 0, 0, 99, 0]),
+            )],
+        )
+        .unwrap();
         let mut s = with_state();
         apply(&mut s.state, &f);
         assert_eq!(s.state.rack.note_lock, [None, None]);
         again.open(flp_path);
-        assert_eq!(again.state.rack.note_lock, [None, None], "an FLP has no locks");
+        assert_eq!(
+            again.state.rack.note_lock,
+            [None, None],
+            "an FLP has no locks"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -369,7 +497,10 @@ mod tests {
         let path = d.join("Icons.flp");
         let mut made = App::new(None);
         made.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        made.state.session.control.settle(made.state.session.project.project_mut_for_test());
+        made.state
+            .session
+            .control
+            .settle(made.state.session.project.project_mut_for_test());
         let m = &mut made.state.session.project.project_mut_for_test().mixer;
         m[2].icon = Some(75);
         m[3].icon = Some(74); // the automation clip's nodes: no picture of Haze's
@@ -382,33 +513,71 @@ mod tests {
             _ => None,
         });
         let ev = ev.unwrap();
-        let second = ev.iter().enumerate().filter(|(_, e)| e.id == 64).nth(1).unwrap().0;
+        let second = ev
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.id == 64)
+            .nth(1)
+            .unwrap()
+            .0;
         let color = second + ev[second..].iter().position(|e| e.id == 128).unwrap();
         ev.insert(color, Event::new(155, Value::U32(30)));
         std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
         let mut app = App::new(None);
         app.open(path);
         let s = &app.state;
-        let (first, second) = (s.session.project.channels[0].id.0, s.session.project.channels[1].id.0);
+        let (first, second) = (
+            s.session.project.channels[0].id.0,
+            s.session.project.channels[1].id.0,
+        );
         assert_eq!(s.session.project.channels[1].rack.icon, 30);
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(second)), Some(&Icon::Mic));
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(first)), None);
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)), Some(&Icon::Wave));
-        assert_eq!(crate::playlist::icons(&s.session.project).get(&IconOwner::Track(4)), Some(&Icon::Kick));
-        assert_eq!(crate::playlist::icons(&s.session.project).len(), 3, "74 has no picture here");
-        assert_eq!(crate::playlist::window_icon(&s.session.project, 1), Some(Icon::Mic));
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(second)),
+            Some(&Icon::Mic)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(first)),
+            None
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)),
+            Some(&Icon::Wave)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(4)),
+            Some(&Icon::Kick)
+        );
+        assert_eq!(
+            crate::playlist::icons(&s.session.project).len(),
+            3,
+            "74 has no picture here"
+        );
+        assert_eq!(
+            crate::playlist::window_icon(&s.session.project, 1),
+            Some(Icon::Mic)
+        );
         assert!(!app.unsaved(), "the icons are the opened state");
         // Saved as .lemon with the track 2 icon taken off: the FLP events keep the original numbers.
         crate::edit::playlist::put_icon(&mut app.state.session, IconOwner::Track(2), None);
         let lemon_path = d.join("Icons.lemon");
         app.save_to(lemon_path.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap()).unwrap();
-        assert_eq!((saved.channels[1].rack.icon, saved.mixer[2].icon, saved.mixer[3].icon), (30, Some(75), Some(74)));
+        let saved =
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(
+            (
+                saved.channels[1].rack.icon,
+                saved.mixer[2].icon,
+                saved.mixer[3].icon
+            ),
+            (30, Some(75), Some(74))
+        );
         let mut back = App::new(None);
         back.open(lemon_path);
         let s = &back.state;
         assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(s.session.project.channels[1].id.0)),
+            crate::playlist::icons(&s.session.project)
+                .get(&IconOwner::Channel(s.session.project.channels[1].id.0)),
             Some(&Icon::Mic)
         );
         assert_eq!(
@@ -428,7 +597,14 @@ mod tests {
         let path = d.join("State.flp");
         let mut app = with_state();
         app.save_to(path.clone());
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", app.state.message);
+        assert!(
+            app.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Saved")),
+            "{:?}",
+            app.state.message
+        );
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         assert!(!lemon::is_lemon(&file) && lemon::events(&file).unwrap().is_empty());
         let mut back = App::new(None);
@@ -441,7 +617,10 @@ mod tests {
         );
         let fresh = crate::playlist::PlaylistState::default();
         assert_eq!(
-            (s.playlist.perf_clip_progress, s.playlist.perf_velocity_subclips),
+            (
+                s.playlist.perf_clip_progress,
+                s.playlist.perf_velocity_subclips
+            ),
             (fresh.perf_clip_progress, fresh.perf_velocity_subclips)
         );
         let _ = std::fs::remove_dir_all(&d);
@@ -456,7 +635,11 @@ mod tests {
         let mut app = with_state();
         app.save_to(path.clone());
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(lemon::data(&file, lemon::FEATURES), Some(vec![LAYOUT, 0, 0, 0, 0]), "none used");
+        assert_eq!(
+            lemon::data(&file, lemon::FEATURES),
+            Some(vec![LAYOUT, 0, 0, 0, 0]),
+            "none used"
+        );
         let mut file = file;
         let mut names = start(2);
         for n in ["Tempo curves", "Clip stretching"] {
@@ -468,10 +651,17 @@ mod tests {
         let mut back = App::new(None);
         back.open(path.clone());
         let message = back.state.message.clone().unwrap_or_default();
-        assert!(message.ends_with("This version doesn't play: Tempo curves, Clip stretching"), "{message}");
+        assert!(
+            message.ends_with("This version doesn't play: Tempo curves, Clip stretching"),
+            "{message}"
+        );
         back.save_to(path.clone());
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(unknown_features(&file), ["Tempo curves", "Clip stretching"], "kept through a save");
+        assert_eq!(
+            unknown_features(&file),
+            ["Tempo curves", "Clip stretching"],
+            "kept through a save"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -490,14 +680,26 @@ mod tests {
         std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
         let mut back = App::new(None);
         back.open(path.clone());
-        assert!(back.state.playlist.perf_clip_progress, "a layout 2 Performance event is not read: the defaults stay");
+        assert!(
+            back.state.playlist.perf_clip_progress,
+            "a layout 2 Performance event is not read: the defaults stay"
+        );
         assert_eq!(crate::playlist::icons(&back.state.session.project).len(), 3);
         back.save_to(path.clone());
         let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(lemon::data(&file, 240), Some(vec![7, 7]), "the unknown event is kept");
+        assert_eq!(
+            lemon::data(&file, 240),
+            Some(vec![7, 7]),
+            "the unknown event is kept"
+        );
         // Two colours, the second cut short: the first is read.
         let mut s = with_state();
-        crate::edit::mixer::set_slot_color(&mut s.state.session, 3, 4, Some(model::Rgb::new(1, 2, 3)));
+        crate::edit::mixer::set_slot_color(
+            &mut s.state.session,
+            3,
+            4,
+            Some(model::Rgb::new(1, 2, 3)),
+        );
         let mut b = slot_colors(&s.state.session).data().unwrap().to_vec();
         b.truncate(b.len() - 1);
         for (t, k) in crate::mixer::slot_colors_of(&s.state.session.project).into_keys() {
@@ -506,7 +708,10 @@ mod tests {
         let mut f = file.clone();
         lemon::to_lemon(&mut f, &[Event::new(lemon::SLOT_COLORS, Value::var(b))]).unwrap();
         apply(&mut s.state, &f);
-        assert_eq!(crate::mixer::slot_colors_of(&s.state.session.project).len(), 1);
+        assert_eq!(
+            crate::mixer::slot_colors_of(&s.state.session.project).len(),
+            1
+        );
         assert_eq!(
             crate::mixer::slot_colors_of(&s.state.session.project).get(&(2, 0)),
             Some(&model::Rgb::new(10, 200, 30))

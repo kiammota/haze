@@ -5,12 +5,18 @@
 use super::*;
 
 fn table(harmonic: usize) -> Wavetable {
-    let frame: Vec<_> =
-        (0..TABLE_SIZE).map(|i| (TAU * harmonic as f64 * i as f64 / TABLE_SIZE as f64).sin() as f32).collect();
+    let frame: Vec<_> = (0..TABLE_SIZE)
+        .map(|i| (TAU * harmonic as f64 * i as f64 / TABLE_SIZE as f64).sin() as f32)
+        .collect();
     Wavetable::from_frames(&[&frame]).unwrap()
 }
 
-fn render(spectrum: &Spectrum, settings: SpectralSettings, frequency: f64, rate: f64) -> Vec<[f32; 2]> {
+fn render(
+    spectrum: &Spectrum,
+    settings: SpectralSettings,
+    frequency: f64,
+    rate: f64,
+) -> Vec<[f32; 2]> {
     let mut voice = SpectralVoice::default();
     let mut frame = SpectralFrame::default();
     frame.update(spectrum, settings);
@@ -36,16 +42,52 @@ fn resynthesis_preserves_the_source_harmonic_and_stereo_center() {
 
 #[test]
 fn frame_morph_and_spectral_controls_change_the_signal() {
-    let first: Vec<_> = (0..TABLE_SIZE).map(|i| (TAU * i as f64 / TABLE_SIZE as f64).sin() as f32).collect();
-    let second: Vec<_> = (0..TABLE_SIZE).map(|i| (TAU * 4.0 * i as f64 / TABLE_SIZE as f64).sin() as f32).collect();
+    let first: Vec<_> = (0..TABLE_SIZE)
+        .map(|i| (TAU * i as f64 / TABLE_SIZE as f64).sin() as f32)
+        .collect();
+    let second: Vec<_> = (0..TABLE_SIZE)
+        .map(|i| (TAU * 4.0 * i as f64 / TABLE_SIZE as f64).sin() as f32)
+        .collect();
     let spectrum = Spectrum::from_table(&Wavetable::from_frames(&[&first, &second]).unwrap());
     let neutral = render(&spectrum, SpectralSettings::default(), 440.0, 48_000.0);
-    let morphed = render(&spectrum, SpectralSettings { position: 0.5, ..Default::default() }, 440.0, 48_000.0);
-    let tilted =
-        render(&spectrum, SpectralSettings { position: 1.0, tilt: -1.0, ..Default::default() }, 440.0, 48_000.0);
-    let original = render(&spectrum, SpectralSettings { position: 1.0, ..Default::default() }, 440.0, 48_000.0);
-    let warped =
-        render(&spectrum, SpectralSettings { position: 1.0, warp: 1.0, ..Default::default() }, 440.0, 48_000.0);
+    let morphed = render(
+        &spectrum,
+        SpectralSettings {
+            position: 0.5,
+            ..Default::default()
+        },
+        440.0,
+        48_000.0,
+    );
+    let tilted = render(
+        &spectrum,
+        SpectralSettings {
+            position: 1.0,
+            tilt: -1.0,
+            ..Default::default()
+        },
+        440.0,
+        48_000.0,
+    );
+    let original = render(
+        &spectrum,
+        SpectralSettings {
+            position: 1.0,
+            ..Default::default()
+        },
+        440.0,
+        48_000.0,
+    );
+    let warped = render(
+        &spectrum,
+        SpectralSettings {
+            position: 1.0,
+            warp: 1.0,
+            ..Default::default()
+        },
+        440.0,
+        48_000.0,
+    );
     assert_ne!(neutral, morphed);
     assert_ne!(morphed, tilted);
     assert_ne!(original, warped);
@@ -54,22 +96,46 @@ fn frame_morph_and_spectral_controls_change_the_signal() {
 #[test]
 fn width_and_phase_are_audible_and_nonfinite_inputs_stay_silent() {
     let spectrum = Spectrum::from_table(&table(1));
-    let wide = render(&spectrum, SpectralSettings { width: 1.0, phase: 0.25, ..Default::default() }, 440.0, 48_000.0);
+    let wide = render(
+        &spectrum,
+        SpectralSettings {
+            width: 1.0,
+            phase: 0.25,
+            ..Default::default()
+        },
+        440.0,
+        48_000.0,
+    );
     assert!(wide.iter().any(|[l, r]| (l - r).abs() > 0.01));
     assert!(wide[0][0] > 0.9);
     let mut voice = SpectralVoice::default();
     let mut frame = SpectralFrame::default();
     frame.update(&spectrum, Default::default());
-    assert_eq!(voice.next_prepared(&frame, f64::NAN, 48_000.0, Default::default()), [0.0; 2]);
-    assert_eq!(voice.next_prepared(&frame, 440.0, 0.0, Default::default()), [0.0; 2]);
-    assert!(voice.next_prepared(&frame, 440.0, 48_000.0, Default::default()).iter().all(|sample| sample.abs() < 1e-6));
+    assert_eq!(
+        voice.next_prepared(&frame, f64::NAN, 48_000.0, Default::default()),
+        [0.0; 2]
+    );
+    assert_eq!(
+        voice.next_prepared(&frame, 440.0, 0.0, Default::default()),
+        [0.0; 2]
+    );
+    assert!(
+        voice
+            .next_prepared(&frame, 440.0, 48_000.0, Default::default())
+            .iter()
+            .all(|sample| sample.abs() < 1e-6)
+    );
 }
 
 #[test]
 fn harmonics_above_nyquist_are_removed() {
     let spectrum = Spectrum::from_table(&table(4));
     let samples = render(&spectrum, Default::default(), 4_000.0, 24_000.0);
-    assert!(samples.iter().all(|[l, r]| l.abs() < 1e-5 && r.abs() < 1e-5));
+    assert!(
+        samples
+            .iter()
+            .all(|[l, r]| l.abs() < 1e-5 && r.abs() < 1e-5)
+    );
 }
 
 #[test]

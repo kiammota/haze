@@ -19,7 +19,14 @@ impl App {
         }
         let done = self.host(fx_requests_in);
         if let Some(index) = done.trying {
-            let name = self.state.session.plugins.effects.get(index).map(|a| a.desc.name.clone()).unwrap_or_default();
+            let name = self
+                .state
+                .session
+                .plugins
+                .effects
+                .get(index)
+                .map(|a| a.desc.name.clone())
+                .unwrap_or_default();
             let msg = format!("Trying {name} before its first load...");
             if self.state.message.as_deref() != Some(msg.as_str()) {
                 self.state.message = Some(msg);
@@ -28,10 +35,10 @@ impl App {
         }
         for (track, slot, toggle) in done.windows {
             if !(toggle
-                && self
-                    .state
-                    .editor_host
-                    .close_if_open(&mut self.state.session.plugins, crate::plugins::fx_key(track, slot)))
+                && self.state.editor_host.close_if_open(
+                    &mut self.state.session.plugins,
+                    crate::plugins::fx_key(track, slot),
+                ))
             {
                 self.open_fx(track, slot);
             }
@@ -44,7 +51,10 @@ impl App {
     /// An added Tesla is an "Add effect" step, as FL's Edison is one ("insert effect plugin").
     pub fn audio_editor(&mut self, t: u16, new: bool) {
         if !new && let Some(k) = first_tesla(&self.state.session, t) {
-            self.state.session.fx_requests.push(FxReq::Show { track: t, slot: k });
+            self.state
+                .session
+                .fx_requests
+                .push(FxReq::Show { track: t, slot: k });
             return self.invalidate();
         }
         self.add_tesla(t, None);
@@ -67,7 +77,11 @@ impl App {
     /// the track's first Tesla when it holds no sample, else a new one in the first free slot, so no audio or undo
     /// history is touched. `set` changes its state (the empty one is reloaded with it, a new one starts from it) and
     /// its window is shown. False when there is no Tesla to use (the message says why).
-    pub fn tesla_for_recording(&mut self, t: u16, set: impl FnOnce(&mut haze_wave::state::Saved)) -> bool {
+    pub fn tesla_for_recording(
+        &mut self,
+        t: u16,
+        set: impl FnOnce(&mut haze_wave::state::Saved),
+    ) -> bool {
         use haze_wave::state::{from_plugin_state, plugin_state, Saved};
         let empty = first_tesla(&self.state.session, t).and_then(|k| {
             let key = crate::plugins::fx_key(t, k);
@@ -83,10 +97,18 @@ impl App {
         let saved = match empty {
             Some((k, key, mut saved)) => {
                 set(&mut saved);
-                if self.state.session.plugins.set_state(key, &plugin_state(&saved)) {
+                if self
+                    .state
+                    .session
+                    .plugins
+                    .set_state(key, &plugin_state(&saved))
+                {
                     self.state.session.plugins.mark_edited(key);
                     self.state.session.mark_plugin_edited();
-                    self.state.session.fx_requests.push(FxReq::Show { track: t, slot: k });
+                    self.state
+                        .session
+                        .fx_requests
+                        .push(FxReq::Show { track: t, slot: k });
                     changed(&mut self.state.session);
                     self.invalidate();
                     return true;
@@ -112,7 +134,8 @@ impl App {
             self.invalidate();
             return false;
         };
-        let Some(k) = track(&s.session, t).and_then(|m| m.slots.iter().position(Option::is_none)) else {
+        let Some(k) = track(&s.session, t).and_then(|m| m.slots.iter().position(Option::is_none))
+        else {
             s.message = Some("No free effect slot on this track".into());
             self.invalidate();
             return false;
@@ -163,7 +186,13 @@ impl App {
             PItem::new("Remove", Cmd::Mixer(MCmd::RemoveTeslasNow)),
             PItem::new("Cancel", Cmd::Nothing),
         ];
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
         None
     }
@@ -176,7 +205,8 @@ impl App {
             return;
         }
         if !self.state.session.plugins.hosted.contains_key(&key) {
-            let msg = "This slot's plugin is not hosted (failed to load or no Haze version of it yet)";
+            let msg =
+                "This slot's plugin is not hosted (failed to load or no Haze version of it yet)";
             self.state.message = Some(msg.into());
             self.state.notifications.warning("Plugin not hosted", msg);
             self.invalidate();
@@ -186,7 +216,9 @@ impl App {
         {
             let msg = crate::app::plugin_windows_off();
             self.state.message = Some(msg.clone());
-            self.state.notifications.warning("Plugin windows disabled", msg);
+            self.state
+                .notifications
+                .warning("Plugin windows disabled", msg);
             self.invalidate();
         }
         #[cfg(plugin_windows)]
@@ -195,7 +227,11 @@ impl App {
                 return;
             }
             let info = fx_info(&self.state.session.project, key);
-            match info.map(|i| self.state.editor_host.open_window(&mut self.state.session.plugins, key, i)) {
+            match info.map(|i| {
+                self.state
+                    .editor_host
+                    .open_window(&mut self.state.session.plugins, key, i)
+            }) {
                 Some(Ok(())) => {
                     self.state.raise(crate::app::Win::Hosted(key));
                     self.select_window_track(key);
@@ -224,10 +260,15 @@ impl App {
             Some((t, _)) => Some(t),
             None => s.session.project.channels.get(key).map(|c| c.mixer_track),
         };
-        let Some(t) = track.filter(|t| s.session.project.mixer.iter().any(|m| m.index == *t)) else { return };
+        let Some(t) = track.filter(|t| s.session.project.mixer.iter().any(|m| m.index == *t))
+        else {
+            return;
+        };
         select(&mut self.state, t, false);
         // The master and the docked strips are fixed; a middle one scrolls into the mixer's last painted view.
-        let place = crate::views::mixer::docks(&self.state).place(t).filter(|&(p, _)| p == 1);
+        let place = crate::views::mixer::docks(&self.state)
+            .place(t)
+            .filter(|&(p, _)| p == 1);
         if let (Some(bar), Some((_, left))) = (self.bar(crate::app::Scroll::MixerX), place) {
             let w = crate::views::mixer::strip_w(&self.state);
             let scroll = self.state.mixer_scroll;

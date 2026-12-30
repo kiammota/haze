@@ -35,8 +35,17 @@ pub fn plot_series(
 }
 
 /// Draw a continuous function in normalized coordinates, from bottom to top.
-pub fn plot_curve(c: &mut Canvas, r: Rect, steps: usize, width: f32, color: Color, f: impl Fn(f32) -> f32) {
-    plot_series(c, r, steps, width, color, |i| Some(f(i as f32 / (steps - 1).max(1) as f32).clamp(0.0, 1.0)));
+pub fn plot_curve(
+    c: &mut Canvas,
+    r: Rect,
+    steps: usize,
+    width: f32,
+    color: Color,
+    f: impl Fn(f32) -> f32,
+) {
+    plot_series(c, r, steps, width, color, |i| {
+        Some(f(i as f32 / (steps - 1).max(1) as f32).clamp(0.0, 1.0))
+    });
 }
 
 /// Draw dB values on a fixed vertical range.
@@ -64,7 +73,9 @@ pub fn oscilloscope(c: &mut Canvas, r: Rect, samples: &[f32], color: Color) {
         let (lo, hi) = samples[a..b]
             .iter()
             .filter(|v| v.is_finite())
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| {
+                (lo.min(v), hi.max(v))
+            });
         if !lo.is_finite() || !hi.is_finite() {
             continue;
         }

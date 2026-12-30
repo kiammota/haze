@@ -73,10 +73,22 @@ pub struct Setting {
 pub enum Control {
     /// A Pith dial of radius `r` centred at (`cx`, `cy`), its caption under it (the value text, in lemon, when the
     /// caption is empty).
-    Knob { id: &'static str, cx: f32, cy: f32, r: f32, caption: &'static str, bipolar: bool },
+    Knob {
+        id: &'static str,
+        cx: f32,
+        cy: f32,
+        r: f32,
+        caption: &'static str,
+        bipolar: bool,
+    },
     /// A radio list: one row per value from the range's minimum, 16 px apart from `top`, a toggle at `x` and the name
     /// beside it.
-    Choice { id: &'static str, x: f32, top: f32, names: &'static [&'static str] },
+    Choice {
+        id: &'static str,
+        x: f32,
+        top: f32,
+        names: &'static [&'static str],
+    },
     /// A vertical fader over `top..bot` at `x`, its fill in `col` from the bottom (from the middle when `bipolar`),
     /// `label` over it and ticks at `marks` (normalised).
     Fader {
@@ -93,7 +105,14 @@ pub enum Control {
     Shape { id: &'static str, cx: f32, cy: f32 },
     /// A tile (Lemon Chorus's grid): its own card over `x0..x1`, `y0..y1`, a small dial at the left, the caption in a
     /// field at the top right and the value text under it.
-    Tile { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, caption: &'static str },
+    Tile {
+        id: &'static str,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        caption: &'static str,
+    },
     /// A line of text kept in the saved state, not a parameter (Lemon Formula Controller's formula): a field over
     /// `x0..x1`, `y0..y1` showing the text, a status line under it. `show` reads the text and the status from the saved
     /// state, `edit` gives the saved state with a typed text. A click opens the type-in box on it.
@@ -233,7 +252,10 @@ pub struct Shared {
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false) }
+        Shared {
+            rate: AtomicU32::new(44100),
+            editor_open: AtomicBool::new(false),
+        }
     }
 }
 
@@ -307,7 +329,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::FxEditor::new(K::SPEC, self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::FxEditor::new(
+            K::SPEC,
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -344,7 +370,9 @@ impl<K: Kind> Plugin for SmallFx<K> {
         _ctx: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let s = self.settings();
-        let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
+        let Some(dsp) = &mut self.dsp else {
+            return ProcessStatus::Normal;
+        };
         dsp.set(&s[..K::SPEC.settings.len()]);
         let out = buffer.as_slice();
         if out.len() < 2 {
@@ -352,7 +380,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
         }
         let (left, right) = out.split_at_mut(1);
         dsp.process(left[0], right[0]);
-        if K::SPEC.rings { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if K::SPEC.rings {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -382,23 +414,45 @@ mod tests {
             assert!(s.settings.len() <= MAX, "{}", s.name);
             for (k, set) in s.settings.iter().enumerate() {
                 assert_eq!(s.index(set.id), Some(k), "{} {}", s.name, set.id);
-                assert!((set.range.0..=set.range.1).contains(&set.start), "{} {}", s.name, set.id);
+                assert!(
+                    (set.range.0..=set.range.1).contains(&set.start),
+                    "{} {}",
+                    s.name,
+                    set.id
+                );
                 if let Some(m) = set.magnet {
-                    assert!((set.range.0..=set.range.1).contains(&m), "{} {}", s.name, set.id);
+                    assert!(
+                        (set.range.0..=set.range.1).contains(&m),
+                        "{} {}",
+                        s.name,
+                        set.id
+                    );
                 }
-                assert_eq!(s.controls.iter().filter(|c| c.id() == set.id).count(), 1, "{} {}", s.name, set.id);
+                assert_eq!(
+                    s.controls.iter().filter(|c| c.id() == set.id).count(),
+                    1,
+                    "{} {}",
+                    s.name,
+                    set.id
+                );
                 // Every value has a text, and typing it in gives a value with the same text.
                 for v in set.range.0..=set.range.1 {
                     let t = (s.text)(k, v);
-                    let back = (s.parse)(k, &t).unwrap_or_else(|| panic!("{} {} {v}: {t}", s.name, set.id));
+                    let back = (s.parse)(k, &t)
+                        .unwrap_or_else(|| panic!("{} {} {v}: {t}", s.name, set.id));
                     assert_eq!((s.text)(k, back), t, "{} {} {v}", s.name, set.id);
                 }
             }
             assert!(s.name.starts_with("Haze"), "{}", s.name);
         }
-        let ids = [<soft_clipper::HazeClip as ClapPlugin>::CLAP_ID, <filter::HazeFilter as ClapPlugin>::CLAP_ID];
-        let classes =
-            [<soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID, <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID];
+        let ids = [
+            <soft_clipper::HazeClip as ClapPlugin>::CLAP_ID,
+            <filter::HazeFilter as ClapPlugin>::CLAP_ID,
+        ];
+        let classes = [
+            <soft_clipper::HazeClip as Vst3Plugin>::VST3_CLASS_ID,
+            <filter::HazeFilter as Vst3Plugin>::VST3_CLASS_ID,
+        ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {
                 assert_ne!(ids[i], ids[j]);
@@ -423,25 +477,56 @@ mod tests {
             stereo_shaper::SPEC,
         ];
         for s in older {
-            let mut cards: Vec<Rect> = s.cards.iter().map(|k| Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
+            let mut cards: Vec<Rect> = s
+                .cards
+                .iter()
+                .map(|k| Rect::span(k.x0, k.x1, k.y0, k.y1))
+                .collect();
             cards.extend(s.controls.iter().filter_map(|c| match *c {
                 Control::Tile { x0, y0, x1, y1, .. } => Some(Rect::span(x0, x1, y0, y1)),
                 _ => None,
             }));
             let w = s.size.0 as f32;
-            assert_eq!(cards.iter().map(|r| r.x).fold(w, f32::min), 8.0, "{}", s.name);
-            assert_eq!(cards.iter().map(|r| r.right()).fold(0.0, f32::max), w - 8.0, "{}", s.name);
+            assert_eq!(
+                cards.iter().map(|r| r.x).fold(w, f32::min),
+                8.0,
+                "{}",
+                s.name
+            );
+            assert_eq!(
+                cards.iter().map(|r| r.right()).fold(0.0, f32::max),
+                w - 8.0,
+                "{}",
+                s.name
+            );
             // The next card in its row starts 6 px after each.
             for a in &cards {
-                let next = cards.iter().filter(|b| b.y == a.y && b.x > a.x).map(|b| b.x).fold(w, f32::min);
+                let next = cards
+                    .iter()
+                    .filter(|b| b.y == a.y && b.x > a.x)
+                    .map(|b| b.x)
+                    .fold(w, f32::min);
                 assert!(next == w || next == a.right() + 6.0, "{} {a:?}", s.name);
             }
             let foot = cards.iter().map(|r| r.bottom()).fold(0.0, f32::max);
-            assert_eq!(s.hint.map_or(s.size.1 as f32, |h| h.y), foot + 8.0, "{}", s.name);
+            assert_eq!(
+                s.hint.map_or(s.size.1 as f32, |h| h.y),
+                foot + 8.0,
+                "{}",
+                s.name
+            );
             if let Some(d) = &s.display {
-                let k = cards.iter().find(|k| k.x <= d.r.x && d.r.right() <= k.right()).unwrap();
+                let k = cards
+                    .iter()
+                    .find(|k| k.x <= d.r.x && d.r.right() <= k.right())
+                    .unwrap();
                 assert_eq!(
-                    [d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()],
+                    [
+                        d.r.x - k.x,
+                        k.right() - d.r.right(),
+                        d.r.y - k.y,
+                        k.bottom() - d.r.bottom()
+                    ],
                     [8.0; 4],
                     "{}",
                     s.name
@@ -460,7 +545,10 @@ mod tests {
         // A stored threshold of 0 (below the knob's 1) plays as stored while the knob is not moved.
         let q = FxParams::new(soft_clipper::SPEC);
         q.set_raw(vec![0, 0, 0, 0, 128, 0, 0, 0]);
-        let mut p = soft_clipper::HazeClip { params: Arc::new(q), ..Default::default() };
+        let mut p = soft_clipper::HazeClip {
+            params: Arc::new(q),
+            ..Default::default()
+        };
         // The parameter is at its start (100), the stored field (0) differs: the parameter wins (it was edited).
         assert_eq!(p.settings()[0], 100);
         let id = p.params.p[0].as_ptr();
@@ -473,8 +561,8 @@ mod tests {
     /// plugins/factory-presets.md).
     #[test]
     fn factory_presets_list_every_parameter_and_hold_fls_states() {
-        let root =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/project/session/factory-presets");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/project/session/factory-presets");
         // Every preset of a plugin, as `[category/]name`.
         let all = |spec: &Spec| -> Vec<String> {
             let mut names = Vec::new();
@@ -493,11 +581,16 @@ mod tests {
             names
         };
         let read = |spec: &Spec, preset: &str| -> Vec<i32> {
-            let text = std::fs::read_to_string(root.join(spec.name).join(format!("{preset}.ospreset"))).unwrap();
+            let text =
+                std::fs::read_to_string(root.join(spec.name).join(format!("{preset}.ospreset")))
+                    .unwrap();
             let mut lines = text.lines();
             assert_eq!(lines.next(), Some("OSPRESET 1"));
             let head = lines.next().unwrap();
-            assert!(head.starts_with(&format!("plugin={}	", spec.name)), "{head}");
+            assert!(
+                head.starts_with(&format!("plugin={}	", spec.name)),
+                "{head}"
+            );
             let mut v: Vec<Option<i32>> = vec![None; spec.settings.len()];
             for l in lines.filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
                 let (name, steps) = l.split_once(" = ").unwrap();
@@ -508,10 +601,16 @@ mod tests {
                     .unwrap_or_else(|| panic!("{}: {name}", spec.name));
                 let (min, max) = spec.settings[k].range;
                 let steps: i32 = steps.parse().unwrap();
-                assert!((0..=max - min).contains(&steps), "{} {preset}: {name} = {steps}", spec.name);
+                assert!(
+                    (0..=max - min).contains(&steps),
+                    "{} {preset}: {name} = {steps}",
+                    spec.name
+                );
                 v[k] = Some(min + steps);
             }
-            v.into_iter().map(|x| x.expect("every parameter listed")).collect()
+            v.into_iter()
+                .map(|x| x.expect("every parameter listed"))
+                .collect()
         };
         for spec in [soft_clipper::SPEC, filter::SPEC] {
             for name in all(spec) {
@@ -519,8 +618,14 @@ mod tests {
             }
             assert_eq!(read(spec, "Default"), spec.start(), "{}", spec.name);
         }
-        assert_eq!(read(filter::SPEC, "Party next door"), [160, 1024, 864, 0, 0, 0, 1]);
-        assert_eq!(read(filter::SPEC, "Tiny speakers"), [544, 0, 0, 1024, 464, 1, 1]);
+        assert_eq!(
+            read(filter::SPEC, "Party next door"),
+            [160, 1024, 864, 0, 0, 0, 1]
+        );
+        assert_eq!(
+            read(filter::SPEC, "Tiny speakers"),
+            [544, 0, 0, 1024, 464, 1, 1]
+        );
         assert_eq!(all(filter::SPEC).len(), 4);
     }
 }

@@ -25,10 +25,27 @@ const RECENT: usize = 5;
 
 /// Generic name suggestions (OS word list, §4).
 pub const WORDS: [&[&str]; 4] = [
-    &["Drums", "Kick", "Snare", "Clap", "Hats", "Toms", "Perc", "Cymbal", "Shaker", "FX"],
-    &["Bass", "Sub", "Lead", "Pad", "Keys", "Piano", "Pluck", "Chords", "Arp", "Strings"],
-    &["Vocal", "Choir", "Guitar", "Brass", "Bells", "Organ", "Synth", "Sample", "Loop", "Fill"],
-    &["Intro", "Verse", "Pre-chorus", "Chorus", "Hook", "Bridge", "Drop", "Breakdown", "Build", "Outro"],
+    &[
+        "Drums", "Kick", "Snare", "Clap", "Hats", "Toms", "Perc", "Cymbal", "Shaker", "FX",
+    ],
+    &[
+        "Bass", "Sub", "Lead", "Pad", "Keys", "Piano", "Pluck", "Chords", "Arp", "Strings",
+    ],
+    &[
+        "Vocal", "Choir", "Guitar", "Brass", "Bells", "Organ", "Synth", "Sample", "Loop", "Fill",
+    ],
+    &[
+        "Intro",
+        "Verse",
+        "Pre-chorus",
+        "Chorus",
+        "Hook",
+        "Bridge",
+        "Drop",
+        "Breakdown",
+        "Build",
+        "Outro",
+    ],
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,8 +151,9 @@ pub struct PatternUi {
 
 /// Palette for the colour tab and "Change color..." (OS swatches, §4).
 pub const SWATCHES: [u32; 20] = [
-    0x925755, 0xa65d3f, 0xa8813f, 0x9a9a45, 0x6f9446, 0x45946a, 0x3f9493, 0x4679a2, 0x4b4977, 0x6d4f91, 0x905887,
-    0x764955, 0x5f6f75, 0xc06060, 0xd08850, 0xd0c060, 0x80c070, 0x60b0c0, 0x7090e0, 0xb080d0,
+    0x925755, 0xa65d3f, 0xa8813f, 0x9a9a45, 0x6f9446, 0x45946a, 0x3f9493, 0x4679a2, 0x4b4977,
+    0x6d4f91, 0x905887, 0x764955, 0x5f6f75, 0xc06060, 0xd08850, 0xd0c060, 0x80c070, 0x60b0c0,
+    0x7090e0, 0xb080d0,
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -143,11 +161,24 @@ pub const SWATCHES: [u32; 20] = [
 /// Numbers of the listed patterns, ascending: the used ones, those placed in the playlist, and the playlist's clip
 /// source (a new pattern, empty until notes are added).
 pub fn listed(s: &State) -> Vec<u16> {
-    let mut v: Vec<u16> = s.session.project.patterns.iter().filter(|p| used(p)).map(|p| p.number).collect();
+    let mut v: Vec<u16> = s
+        .session
+        .project
+        .patterns
+        .iter()
+        .filter(|p| used(p))
+        .map(|p| p.number)
+        .collect();
     v.extend(
         crate::edit::playlist::clips(&s.session)
             .iter()
-            .filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None }),
+            .filter_map(|c| {
+                if let ClipSource::Pattern(n) = c.source {
+                    Some(n)
+                } else {
+                    None
+                }
+            }),
     );
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
@@ -231,8 +262,17 @@ fn pat_id(s: &State, n: u16) -> Option<u32> {
 /// `add_pattern` at `n` when the project has no pattern there yet.
 fn set_pattern(s: &State, n: u16, name: Option<String>, color: Option<String>) -> Command {
     match pat_id(s, n) {
-        Some(pattern) => Command::SetPattern { pattern, name, color, length: None },
-        None => Command::AddPattern { name, color, number: Some(n) },
+        Some(pattern) => Command::SetPattern {
+            pattern,
+            name,
+            color,
+            length: None,
+        },
+        None => Command::AddPattern {
+            name,
+            color,
+            number: Some(n),
+        },
     }
 }
 
@@ -274,7 +314,10 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
             if !s.shown(crate::app::Win::Playlist) || !s.in_front(crate::app::Win::Playlist) {
                 s.raise(crate::app::Win::Playlist);
             }
-            return Some(format!("Selected {n} clip(s) of {}", name_of(&s.session, cur)));
+            return Some(format!(
+                "Selected {n} clip(s) of {}",
+                name_of(&s.session, cur)
+            ));
         }
         Cmd::Rename => open_name_box(s, BoxTarget::Name(cur), at),
         Cmd::ChangeColor => {
@@ -296,7 +339,11 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         }
         Cmd::Transpose => open_name_box(s, BoxTarget::Transpose(cur), at),
         Cmd::InsertOne => {
-            if let Some(e) = apply(s, "Insert pattern", vec![Command::ShiftPatterns { from: cur, by: 1 }]) {
+            if let Some(e) = apply(
+                s,
+                "Insert pattern",
+                vec![Command::ShiftPatterns { from: cur, by: 1 }],
+            ) {
                 return Some(e);
             }
             open_name_box(s, BoxTarget::Name(cur), at);
@@ -311,8 +358,15 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
                 Some(pattern) => vec![Command::ClonePattern { pattern }],
                 // An empty number: its copy is an empty pattern with the clone's name.
                 None => vec![
-                    Command::ShiftPatterns { from: cur + 1, by: 1 },
-                    Command::AddPattern { name: Some(clone_name(&s.session, cur)), color: None, number: Some(cur + 1) },
+                    Command::ShiftPatterns {
+                        from: cur + 1,
+                        by: 1,
+                    },
+                    Command::AddPattern {
+                        name: Some(clone_name(&s.session, cur)),
+                        color: None,
+                        number: Some(cur + 1),
+                    },
                 ],
             };
             if let Some(e) = apply(s, "Clone pattern", c) {
@@ -321,14 +375,20 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
             s.set_pattern(cur + 1);
         }
         // Its Manage messages entry off: as if Ok was pressed.
-        Cmd::Delete if !crate::messages::on(&crate::messages::DELETE_PATTERN) => return delete_pattern(s),
+        Cmd::Delete if !crate::messages::on(&crate::messages::DELETE_PATTERN) => {
+            return delete_pattern(s);
+        }
         Cmd::Delete => open_confirm(s),
         Cmd::MoveUp if cur > 1 => return move_pattern(s, cur, cur - 1),
         Cmd::MoveDown if cur < MAX => return move_pattern(s, cur, cur + 1),
         Cmd::MoveUp | Cmd::MoveDown => {}
         Cmd::SplitByChannel => return split_by_channel(s),
         // Dialogs, the browser and the renders: `App::pattern_cmd` runs them.
-        Cmd::TimeSignature | Cmd::OpenInBrowser | Cmd::QuickRender | Cmd::RenderReplace | Cmd::RenderAsClip => {}
+        Cmd::TimeSignature
+        | Cmd::OpenInBrowser
+        | Cmd::QuickRender
+        | Cmd::RenderReplace
+        | Cmd::RenderAsClip => {}
     }
     None
 }
@@ -342,7 +402,11 @@ pub fn open_confirm(s: &mut State) {
 
 /// The Manage messages entry of the delete confirmation showing: the channels' or the pattern's.
 fn confirming(s: &State) -> &'static crate::messages::Message {
-    if s.rack.pending_delete.is_some() { &crate::messages::DELETE_CHANNEL } else { &crate::messages::DELETE_PATTERN }
+    if s.rack.pending_delete.is_some() {
+        &crate::messages::DELETE_CHANNEL
+    } else {
+        &crate::messages::DELETE_PATTERN
+    }
 }
 
 /// PATTERNS > Split by channel (spec: ui/split-by-channel.md §2). Channels with notes in the current pattern, in rack
@@ -353,7 +417,11 @@ fn confirming(s: &State) -> &'static crate::messages::Message {
 pub fn split_by_channel(s: &mut State) -> Option<String> {
     pattern_ids(s);
     let pattern = pat_id(s, s.pattern().max(1))?;
-    apply(s, "Split by instrument", vec![Command::SplitPattern { pattern }])
+    apply(
+        s,
+        "Split by instrument",
+        vec![Command::SplitPattern { pattern }],
+    )
 }
 
 /// Ok in the delete confirmation (channels waiting in the rack go to the app, which removes them). With Remember my
@@ -384,14 +452,21 @@ fn delete_pattern(s: &mut State) -> Option<String> {
     pattern_ids(s);
     let c = match pat_id(s, cur) {
         Some(pattern) => Command::DeletePattern { pattern },
-        None => Command::ShiftPatterns { from: cur + 1, by: -1 },
+        None => Command::ShiftPatterns {
+            from: cur + 1,
+            by: -1,
+        },
     };
     apply(s, DELETE, vec![c])
 }
 
 /// Move up / down: the current pattern takes number `to`, the one there its number; `to` becomes current.
 fn move_pattern(s: &mut State, cur: u16, to: u16) -> Option<String> {
-    if let Some(e) = apply(s, "Move pattern", vec![Command::MovePattern { from: cur, to }]) {
+    if let Some(e) = apply(
+        s,
+        "Move pattern",
+        vec![Command::MovePattern { from: cur, to }],
+    ) {
         return Some(e);
     }
     s.set_pattern(to);
@@ -400,7 +475,9 @@ fn move_pattern(s: &mut State, cur: u16, to: u16) -> Option<String> {
 
 /// Accept the name box.
 pub fn accept(s: &mut State) {
-    let Some(b) = s.pat_ui.name_box.as_ref() else { return };
+    let Some(b) = s.pat_ui.name_box.as_ref() else {
+        return;
+    };
     if b.color_edit.is_some() {
         let Some(color) = parse_rgb(&b.text) else {
             s.message = Some("Enter a six-digit RGB colour, such as #42a5f5".into());
@@ -420,14 +497,21 @@ pub fn accept(s: &mut State) {
 
 /// The name box of pattern `n` accepted: its name, or its transposition.
 fn accept_pattern(s: &mut State, n: u16) {
-    let Some(b) = s.pat_ui.name_box.take() else { return };
+    let Some(b) = s.pat_ui.name_box.take() else {
+        return;
+    };
     pattern_ids(s);
     match b.target {
         BoxTarget::Name(_) => {
             let text = b.text.trim().to_string();
             let named = !text.is_empty() && text != format!("Pattern {n}");
             if named || pat_id(s, n).is_some() {
-                let c = set_pattern(s, n, Some(if named { text.clone() } else { String::new() }), None);
+                let c = set_pattern(
+                    s,
+                    n,
+                    Some(if named { text.clone() } else { String::new() }),
+                    None,
+                );
                 if let Some(e) = apply(s, "Pattern name", vec![c]) {
                     s.message = Some(e);
                 }
@@ -442,13 +526,18 @@ fn accept_pattern(s: &mut State, n: u16) {
             }
         }
         _ => {
-            if let (Ok(v), Some(pattern)) = (b.text.trim().trim_start_matches('+').parse::<i32>(), pat_id(s, n))
-                && let Some(e) = apply(
-                    s,
-                    "Transpose",
-                    vec![Command::TransposePattern { pattern, semitones: v, channels: Vec::new() }],
-                )
-            {
+            if let (Ok(v), Some(pattern)) = (
+                b.text.trim().trim_start_matches('+').parse::<i32>(),
+                pat_id(s, n),
+            ) && let Some(e) = apply(
+                s,
+                "Transpose",
+                vec![Command::TransposePattern {
+                    pattern,
+                    semitones: v,
+                    channels: Vec::new(),
+                }],
+            ) {
                 s.message = Some(e);
             }
         }
@@ -456,7 +545,9 @@ fn accept_pattern(s: &mut State, n: u16) {
 }
 
 fn accept_now(s: &mut State) {
-    let Some(b) = s.pat_ui.name_box.take() else { return };
+    let Some(b) = s.pat_ui.name_box.take() else {
+        return;
+    };
     match b.target {
         BoxTarget::Name(n) => {
             let text = b.text.trim().to_string();
@@ -492,7 +583,10 @@ pub fn suggest(s: &mut State, col: usize, row: usize) {
     let word = if col == 0 {
         s.pat_ui.recent.get(row).cloned()
     } else {
-        WORDS.get(col - 1).and_then(|c| c.get(row)).map(|w| w.to_string())
+        WORDS
+            .get(col - 1)
+            .and_then(|c| c.get(row))
+            .map(|w| w.to_string())
     };
     if let (Some(w), Some(b)) = (word, s.pat_ui.name_box.as_mut()) {
         b.text = w;
@@ -507,7 +601,11 @@ pub fn parse_rgb(text: &str) -> Option<Rgb> {
         return None;
     }
     let value = u32::from_str_radix(hex, 16).ok()?;
-    Some(Rgb::new((value >> 16) as u8, (value >> 8) as u8, value as u8))
+    Some(Rgb::new(
+        (value >> 16) as u8,
+        (value >> 8) as u8,
+        value as u8,
+    ))
 }
 
 fn cancel_color_edit(s: &mut State) {
@@ -522,18 +620,26 @@ fn cancel_color_edit(s: &mut State) {
 }
 
 fn custom_color(s: &mut State) {
-    let Some(b) = s.pat_ui.name_box.as_ref() else { return };
+    let Some(b) = s.pat_ui.name_box.as_ref() else {
+        return;
+    };
     let color = match b.target {
         BoxTarget::Name(n) => s.session.project.pattern(n).and_then(|p| p.color),
-        BoxTarget::Rack(crate::rack::RBox::Channel(r)) => s.session.project.channels.get(r).and_then(|c| c.color),
-        BoxTarget::Rack(crate::rack::RBox::ColorSel) => {
-            s.rack.sel.first().and_then(|&r| s.session.project.channels.get(r)).and_then(|c| c.color)
+        BoxTarget::Rack(crate::rack::RBox::Channel(r)) => {
+            s.session.project.channels.get(r).and_then(|c| c.color)
         }
+        BoxTarget::Rack(crate::rack::RBox::ColorSel) => s
+            .rack
+            .sel
+            .first()
+            .and_then(|&r| s.session.project.channels.get(r))
+            .and_then(|c| c.color),
         _ => None,
     }
     .unwrap_or(Rgb::new(128, 128, 128));
     if let Some(b) = s.pat_ui.name_box.as_mut() {
-        let c = ui::Color::rgb(u32::from(color.r) << 16 | u32::from(color.g) << 8 | u32::from(color.b));
+        let c =
+            ui::Color::rgb(u32::from(color.r) << 16 | u32::from(color.g) << 8 | u32::from(color.b));
         b.color_edit = Some(ColorEdit {
             name: b.text.clone(),
             cursor: b.cursor,
@@ -555,8 +661,9 @@ pub fn sync_color_edit(s: &mut State) {
         && let Some(edit) = b.color_edit.as_mut()
         && let Some(c) = parse_rgb(&b.text)
     {
-        edit.hsv =
-            crate::theme_adjust::hsv(ui::Color::rgb(u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)));
+        edit.hsv = crate::theme_adjust::hsv(ui::Color::rgb(
+            u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b),
+        ));
     }
 }
 
@@ -582,7 +689,10 @@ pub fn drag_color(s: &mut State, r: ui::Rect, x: f32, y: f32, hue: bool) {
 pub fn set_color(s: &mut State, i: usize) {
     if let Some(&c) = SWATCHES.get(i) {
         let col = Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
-        let channel = matches!(s.pat_ui.name_box.as_ref().map(|b| b.target), Some(BoxTarget::Rack(_)));
+        let channel = matches!(
+            s.pat_ui.name_box.as_ref().map(|b| b.target),
+            Some(BoxTarget::Rack(_))
+        );
         set_rgb(s, if channel { col.for_channel() } else { col });
     }
 }
@@ -596,7 +706,9 @@ fn set_rgb(s: &mut State, col: Rgb) {
                 s.message = Some(e);
             }
         }
-        Some(BoxTarget::Rack(rb @ (crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel))) => {
+        Some(BoxTarget::Rack(
+            rb @ (crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel),
+        )) => {
             if let Some(e) = crate::rack::box_color(s, rb, col) {
                 s.message = Some(e);
             }
@@ -613,7 +725,11 @@ pub fn hit(s: &mut State, h: Hit) {
     match h {
         Hit::Accept => accept(s),
         Hit::Cancel => {
-            if s.pat_ui.name_box.as_ref().is_some_and(|b| b.color_edit.is_some()) {
+            if s.pat_ui
+                .name_box
+                .as_ref()
+                .is_some_and(|b| b.color_edit.is_some())
+            {
                 cancel_color_edit(s);
             } else {
                 s.pat_ui.name_box = None;
@@ -653,7 +769,9 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: 
         }
         return true;
     }
-    let Some(b) = s.pat_ui.name_box.as_mut() else { return false };
+    let Some(b) = s.pat_ui.name_box.as_mut() else {
+        return false;
+    };
     match key {
         Key::Named(NamedKey::Enter) => {
             accept(s);
@@ -674,7 +792,15 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: 
         b.cursor = len;
         b.anchor = (len > 0).then_some(0);
     }
-    let outcome = crate::line_edit::handle_key(&mut b.text, &mut b.cursor, &mut b.anchor, key, ctrl, alt, shift);
+    let outcome = crate::line_edit::handle_key(
+        &mut b.text,
+        &mut b.cursor,
+        &mut b.anchor,
+        key,
+        ctrl,
+        alt,
+        shift,
+    );
     if outcome.handled() {
         b.fresh = false;
     }
@@ -696,30 +822,46 @@ mod tests {
         let s = &mut app.state;
         let original = crate::rack::box_text(s, crate::rack::RBox::Channel(0));
         let original_color = s.session.project.channels[0].color;
-        open_name_box(s, BoxTarget::Rack(crate::rack::RBox::Channel(0)), (0.0, 0.0));
+        open_name_box(
+            s,
+            BoxTarget::Rack(crate::rack::RBox::Channel(0)),
+            (0.0, 0.0),
+        );
         hit(s, Hit::CustomColor);
         assert!(s.pat_ui.name_box.as_ref().unwrap().color_edit.is_some());
         let b = s.pat_ui.name_box.as_mut().unwrap();
         b.text = "#1234ab".into();
         sync_color_edit(s);
         accept(s);
-        assert_eq!(s.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+        assert_eq!(
+            s.session.project.channels[0].color,
+            Some(Rgb::new(0x12, 0x34, 0xab))
+        );
         let b = s.pat_ui.name_box.as_ref().unwrap();
         assert!(b.color_edit.is_none());
         assert_eq!(b.text, original);
         crate::history_ui::undo(s).expect("undo the colour change");
         assert_eq!(s.session.project.channels[0].color, original_color);
         crate::history_ui::redo(s).expect("redo the colour change");
-        assert_eq!(s.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+        assert_eq!(
+            s.session.project.channels[0].color,
+            Some(Rgb::new(0x12, 0x34, 0xab))
+        );
 
-        let path = std::env::temp_dir().join(format!("haze-exact-channel-color-{}.hz", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "haze-exact-channel-color-{}.hz",
+            std::process::id()
+        ));
         app.save_to(path.clone());
         let mut reopened = App::new(None);
         reopened.open(path.clone());
         while reopened.loading() {
             reopened.tick();
         }
-        assert_eq!(reopened.state.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+        assert_eq!(
+            reopened.state.session.project.channels[0].color,
+            Some(Rgb::new(0x12, 0x34, 0xab))
+        );
         let _ = std::fs::remove_file(path);
     }
 
@@ -732,7 +874,17 @@ mod tests {
         let r = ui::Rect::new(0.0, 0.0, 100.0, 100.0);
         drag_color(s, r, 0.0, 50.0, true);
         drag_color(s, r, 0.0, 100.0, false);
-        assert_eq!(s.pat_ui.name_box.as_ref().unwrap().color_edit.as_ref().unwrap().hsv[0], 180.0);
+        assert_eq!(
+            s.pat_ui
+                .name_box
+                .as_ref()
+                .unwrap()
+                .color_edit
+                .as_ref()
+                .unwrap()
+                .hsv[0],
+            180.0
+        );
         s.pat_ui.name_box.as_mut().unwrap().text = "#xyz".into();
         accept(s);
         assert!(s.pat_ui.name_box.as_ref().unwrap().color_edit.is_some());
@@ -745,20 +897,46 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         let s = &mut app.state;
         s.session.project.project_mut_for_test().patterns = vec![
-            Pattern { number: 1, name: Some("Kick".into()), notes: vec![Note::step(0, 0)], ..Pattern::default() },
-            Pattern { number: 2, name: Some("Kick #2".into()), notes: vec![Note::step(0, 48)], ..Pattern::default() },
-            Pattern { number: 3, notes: vec![Note::step(1, 0)], ..Pattern::default() },
-            Pattern { number: 5, name: Some("Lead".into()), ..Pattern::default() },
+            Pattern {
+                number: 1,
+                name: Some("Kick".into()),
+                notes: vec![Note::step(0, 0)],
+                ..Pattern::default()
+            },
+            Pattern {
+                number: 2,
+                name: Some("Kick #2".into()),
+                notes: vec![Note::step(0, 48)],
+                ..Pattern::default()
+            },
+            Pattern {
+                number: 3,
+                notes: vec![Note::step(1, 0)],
+                ..Pattern::default()
+            },
+            Pattern {
+                number: 5,
+                name: Some("Lead".into()),
+                ..Pattern::default()
+            },
         ];
-        crate::edit::playlist::arr_mut(&mut s.session).clips =
-            vec![Clip::new(0, 384, 0, ClipSource::Pattern(1)), Clip::new(0, 384, 1, ClipSource::Pattern(3))];
+        crate::edit::playlist::arr_mut(&mut s.session).clips = vec![
+            Clip::new(0, 384, 0, ClipSource::Pattern(1)),
+            Clip::new(0, 384, 1, ClipSource::Pattern(3)),
+        ];
         app
     }
 
     fn clip_pats(s: &State) -> Vec<u16> {
         crate::edit::playlist::clips(&s.session)
             .iter()
-            .filter_map(|c| if let ClipSource::Pattern(n) = c.source { Some(n) } else { None })
+            .filter_map(|c| {
+                if let ClipSource::Pattern(n) = c.source {
+                    Some(n)
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 
@@ -768,20 +946,43 @@ mod tests {
     fn clips_of_every_arrangement_follow_their_pattern() {
         let mut app = app();
         let s = &mut app.state;
-        let mut other = s.session.project.arrangement().cloned().expect("an arrangement");
+        let mut other = s
+            .session
+            .project
+            .arrangement()
+            .cloned()
+            .expect("an arrangement");
         other.number += 1;
-        other.clips =
-            vec![Clip::new(0, 384, 0, ClipSource::Pattern(2)), Clip::new(384, 384, 0, ClipSource::Pattern(3))];
-        s.session.project.project_mut_for_test().arrangements.push(other);
+        other.clips = vec![
+            Clip::new(0, 384, 0, ClipSource::Pattern(2)),
+            Clip::new(384, 384, 0, ClipSource::Pattern(3)),
+        ];
+        s.session
+            .project
+            .project_mut_for_test()
+            .arrangements
+            .push(other);
         let others = |s: &State| -> Vec<ClipSource> {
-            s.session.project.arrangements[1].clips.iter().map(|c| c.source).collect()
+            s.session.project.arrangements[1]
+                .clips
+                .iter()
+                .map(|c| c.source)
+                .collect()
         };
         s.set_pattern(2);
         run(s, Cmd::MoveUp, (0.0, 0.0));
-        assert_eq!(others(s), vec![ClipSource::Pattern(1), ClipSource::Pattern(3)], "pattern 2 moved to 1");
+        assert_eq!(
+            others(s),
+            vec![ClipSource::Pattern(1), ClipSource::Pattern(3)],
+            "pattern 2 moved to 1"
+        );
         s.set_pattern(3);
         delete_current(s);
-        assert_eq!(others(s), vec![ClipSource::Pattern(1)], "the deleted pattern's clip goes");
+        assert_eq!(
+            others(s),
+            vec![ClipSource::Pattern(1)],
+            "the deleted pattern's clip goes"
+        );
     }
 
     /// The playlist's Draw source and its clip brush follow their pattern when it moves, and go with it.
@@ -794,9 +995,19 @@ mod tests {
         s.set_pattern(2);
         run(s, Cmd::MoveDown, (0.0, 0.0));
         let brush = |s: &State| s.playlist.brush.map(|c| (c.source, c.length));
-        assert_eq!((s.playlist.source, brush(s)), (Some(ClipSource::Pattern(3)), Some((ClipSource::Pattern(3), 96))));
+        assert_eq!(
+            (s.playlist.source, brush(s)),
+            (
+                Some(ClipSource::Pattern(3)),
+                Some((ClipSource::Pattern(3), 96))
+            )
+        );
         delete_current(s);
-        assert_eq!((s.playlist.source, brush(s)), (None, None), "the source went with its pattern");
+        assert_eq!(
+            (s.playlist.source, brush(s)),
+            (None, None),
+            "the source went with its pattern"
+        );
     }
 
     #[test]
@@ -813,7 +1024,13 @@ mod tests {
         s.pat_ui.name_box = None;
         assert_eq!(listed(s), vec![1, 2, 3, 5]);
         run(s, Cmd::Rename, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("Probe".into()), false, false, false);
+        key(
+            s,
+            &crate::keys::Key::Character("Probe".into()),
+            false,
+            false,
+            false,
+        );
         accept(s);
         assert_eq!(listed(s), vec![1, 2, 3, 4, 5]);
         assert_eq!(name_of(&s.session, 4), "Probe");
@@ -828,12 +1045,18 @@ mod tests {
         s.playlist.source = Some(ClipSource::Pattern(1));
         run(s, Cmd::FindFirst, (0.0, 0.0));
         accept(s);
-        assert_eq!((s.pattern(), s.playlist.source), (4, Some(ClipSource::Pattern(4))));
+        assert_eq!(
+            (s.pattern(), s.playlist.source),
+            (4, Some(ClipSource::Pattern(4)))
+        );
         assert_eq!(listed(s), vec![1, 2, 3, 4, 5]);
         assert_eq!(crate::playlist::source(s), ClipSource::Pattern(4));
         // Without a name box (Ctrl+F4) alike.
         run(s, Cmd::FindNextNoName, (0.0, 0.0));
-        assert_eq!((s.pattern(), s.playlist.source), (6, Some(ClipSource::Pattern(6))));
+        assert_eq!(
+            (s.pattern(), s.playlist.source),
+            (6, Some(ClipSource::Pattern(6)))
+        );
         assert_eq!(listed(s), vec![1, 2, 3, 5, 6]);
     }
 
@@ -887,12 +1110,23 @@ mod tests {
         hit(s, Hit::ConfirmRemember);
         assert!(s.pat_ui.remember);
         key(s, &Key::Named(NamedKey::Escape), false, false, false);
-        assert_eq!((listed(s), on(&DELETE_PATTERN), s.pat_ui.confirm), (vec![1, 2, 3, 5], true, false), "Cancel");
+        assert_eq!(
+            (listed(s), on(&DELETE_PATTERN), s.pat_ui.confirm),
+            (vec![1, 2, 3, 5], true, false),
+            "Cancel"
+        );
         run(s, Cmd::Delete, (0.0, 0.0));
-        assert!(s.pat_ui.confirm && !s.pat_ui.remember, "Remember my choice is off again");
+        assert!(
+            s.pat_ui.confirm && !s.pat_ui.remember,
+            "Remember my choice is off again"
+        );
         hit(s, Hit::ConfirmRemember);
         hit(s, Hit::ConfirmOk);
-        assert_eq!((listed(s), on(&DELETE_PATTERN), s.pat_ui.confirm), (vec![1, 2, 4], false, false), "Ok");
+        assert_eq!(
+            (listed(s), on(&DELETE_PATTERN), s.pat_ui.confirm),
+            (vec![1, 2, 4], false, false),
+            "Ok"
+        );
         // Off: as if Ok was pressed.
         s.set_pattern(1);
         run(s, Cmd::Delete, (0.0, 0.0));
@@ -911,9 +1145,18 @@ mod tests {
         assert_eq!(s.session.project.patterns.len(), 4);
         // The footer "+" = find first empty, which lists the pattern once it is named.
         run(s, Cmd::FindFirst, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("Bass".into()), false, false, false);
+        key(
+            s,
+            &crate::keys::Key::Character("Bass".into()),
+            false,
+            false,
+            false,
+        );
         accept(s);
-        assert_eq!(crate::views::playlist::pick_items(s).len(), before.len() + 1);
+        assert_eq!(
+            crate::views::playlist::pick_items(s).len(),
+            before.len() + 1
+        );
     }
 
     #[test]
@@ -923,8 +1166,20 @@ mod tests {
         s.set_pattern(1);
         let k0 = s.session.project.pattern(1).unwrap().notes[0].key;
         run(s, Cmd::Transpose, (0.0, 0.0));
-        key(s, &crate::keys::Key::Character("-".into()), false, false, false);
-        key(s, &crate::keys::Key::Character("3".into()), false, false, false);
+        key(
+            s,
+            &crate::keys::Key::Character("-".into()),
+            false,
+            false,
+            false,
+        );
+        key(
+            s,
+            &crate::keys::Key::Character("3".into()),
+            false,
+            false,
+            false,
+        );
         accept(s);
         assert_eq!(s.session.project.pattern(1).unwrap().notes[0].key, k0 - 3);
         run(s, Cmd::Rename, (0.0, 0.0));

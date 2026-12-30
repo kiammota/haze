@@ -76,7 +76,12 @@ impl SourcePage {
         Rect::new(18.0, 402.0 + index as f32 * 31.0, 510.0, 29.0)
     }
     fn adjustment(field: usize, plus: bool) -> Rect {
-        Rect::new(551.0 + field as f32 * 166.0 + if plus { 111.0 } else { 0.0 }, 477.0, 33.0, 29.0)
+        Rect::new(
+            551.0 + field as f32 * 166.0 + if plus { 111.0 } else { 0.0 },
+            477.0,
+            33.0,
+            29.0,
+        )
     }
 
     pub fn apply_selection(&mut self, action: &Action) {
@@ -142,7 +147,12 @@ impl SourcePage {
                 id,
                 label,
                 kind,
-                rect: Rect::new(18.0 + (n % 4) as f32 * 261.0, 138.0 + (n / 4) as f32 * 101.0, 251.0, 94.0),
+                rect: Rect::new(
+                    18.0 + (n % 4) as f32 * 261.0,
+                    138.0 + (n / 4) as f32 * 101.0,
+                    251.0,
+                    94.0,
+                ),
             })
             .collect()
     }
@@ -154,13 +164,20 @@ impl SourcePage {
             }
         }
         let mode = self.mode(vals);
-        if !matches!(mode, SourceMode::Sample | SourceMode::Multisample | SourceMode::Granular) {
+        if !matches!(
+            mode,
+            SourceMode::Sample | SourceMode::Multisample | SourceMode::Granular
+        ) {
             return None;
         }
         if let Some(panel) = &self.slices {
             return panel.click(x, y).map(Action::Slices);
         }
-        if slices::open_button().contains(x, y) && bank.zone_at(self.zone).is_some_and(|zone| zone.frame_count() >= 2) {
+        if slices::open_button().contains(x, y)
+            && bank
+                .zone_at(self.zone)
+                .is_some_and(|zone| zone.frame_count() >= 2)
+        {
             return Some(Action::EditSlices);
         }
         if Self::button(0).contains(x, y) {
@@ -183,10 +200,15 @@ impl SourcePage {
             return Some(Action::Zone(self.zone.saturating_sub(ROWS)));
         }
         if mode != SourceMode::Sample && Self::button(4).contains(x, y) {
-            return Some(Action::Zone((self.zone + ROWS).min(bank.zones().len().saturating_sub(1))));
+            return Some(Action::Zone(
+                (self.zone + ROWS).min(bank.zones().len().saturating_sub(1)),
+            ));
         }
         if bank.zones().get(self.zone).is_some() {
-            for (i, field) in [ZoneField::Low, ZoneField::High, ZoneField::Root].into_iter().enumerate() {
+            for (i, field) in [ZoneField::Low, ZoneField::High, ZoneField::Root]
+                .into_iter()
+                .enumerate()
+            {
                 for (plus, delta) in [(false, -1), (true, 1)] {
                     if Self::adjustment(i, plus).contains(x, y) {
                         return Some(Action::Adjust(field, delta));
@@ -199,18 +221,44 @@ impl SourcePage {
 
     pub fn paint(&self, c: &mut Canvas, t: &Palette, vals: &Vals, bank: &SampleBank) {
         let font = Font::new(12).bold();
-        for (i, label) in ["Oscillator A", "Oscillator B", "Oscillator C"].into_iter().enumerate() {
+        for (i, label) in ["Oscillator A", "Oscillator B", "Oscillator C"]
+            .into_iter()
+            .enumerate()
+        {
             let rect = Self::tab(i);
             let active = i == self.oscillator;
-            c.fill_rrect(rect, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-            c.stroke_rrect(rect, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            c.fill_rrect(
+                rect,
+                2.0,
+                if active {
+                    t.sunken_dark.mix(t.window_body, 0.72)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                rect,
+                2.0,
+                1.0,
+                if active {
+                    t.text.with_alpha(44)
+                } else {
+                    t.text.with_alpha(24)
+                },
+            );
             if active {
-                c.fill_rect(Rect::new(rect.x + 1.0, rect.bottom() - 2.5, rect.w - 2.0, 2.5), t.accent);
+                c.fill_rect(
+                    Rect::new(rect.x + 1.0, rect.bottom() - 2.5, rect.w - 2.0, 2.5),
+                    t.accent,
+                );
             }
             c.text_center(font, rect, t.text, label);
         }
         let mode = self.mode(vals);
-        if !matches!(mode, SourceMode::Sample | SourceMode::Multisample | SourceMode::Granular) {
+        if !matches!(
+            mode,
+            SourceMode::Sample | SourceMode::Multisample | SourceMode::Granular
+        ) {
             c.text(
                 font,
                 18.0,
@@ -228,12 +276,18 @@ impl SourcePage {
             panel.paint(c, t);
             return;
         }
-        if bank.zone_at(self.zone).is_some_and(|zone| zone.frame_count() >= 2) {
+        if bank
+            .zone_at(self.zone)
+            .is_some_and(|zone| zone.frame_count() >= 2)
+        {
             let rect = slices::open_button();
             c.fill_rrect(rect, 5.0, t.window_body);
             c.text_center(font, rect, t.text, "Edit slices");
         }
-        for (i, label) in ["Load sample", "Add zone", "Remove", "Previous", "Next"].into_iter().enumerate() {
+        for (i, label) in ["Load sample", "Add zone", "Remove", "Previous", "Next"]
+            .into_iter()
+            .enumerate()
+        {
             if mode == SourceMode::Sample && i != 0 && i != 2 {
                 continue;
             }
@@ -243,10 +297,20 @@ impl SourcePage {
         }
         let page = self.zone / ROWS * ROWS;
         for row in 0..ROWS {
-            let Some(zone) = bank.zones().get(page + row) else { continue };
+            let Some(zone) = bank.zones().get(page + row) else {
+                continue;
+            };
             let spec = zone.spec();
             let r = Self::row(row);
-            c.fill_rrect(r, 4.0, if page + row == self.zone { t.accent_dim } else { t.sunken_dark });
+            c.fill_rrect(
+                r,
+                4.0,
+                if page + row == self.zone {
+                    t.accent_dim
+                } else {
+                    t.sunken_dark
+                },
+            );
             c.text(
                 font,
                 r.x + 8.0,
@@ -264,10 +328,13 @@ impl SourcePage {
         }
         if let Some(zone) = bank.zones().get(self.zone) {
             let spec = zone.spec();
-            for (i, (label, value)) in
-                [("Low key", spec.key_low), ("High key", spec.key_high), ("Root key", spec.root_key)]
-                    .into_iter()
-                    .enumerate()
+            for (i, (label, value)) in [
+                ("Low key", spec.key_low),
+                ("High key", spec.key_high),
+                ("Root key", spec.root_key),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 let x = 551.0 + i as f32 * 166.0;
                 c.text(font, x, 445.0, t.text_dim, label);
@@ -276,11 +343,22 @@ impl SourcePage {
                     c.fill_rrect(rect, 4.0, t.window_body);
                     c.text_center(font, rect, t.text, symbol);
                 }
-                c.text_center(font, Rect::new(x + 35.0, 477.0, 75.0, 29.0), t.text, &value.to_string());
+                c.text_center(
+                    font,
+                    Rect::new(x + 35.0, 477.0, 75.0, 29.0),
+                    t.text,
+                    &value.to_string(),
+                );
             }
             paint_key_range(c, t, zone);
         } else {
-            c.text(font, 551.0, 410.0, t.text_dim, "Load a sample to create a zone.");
+            c.text(
+                font,
+                551.0,
+                410.0,
+                t.text_dim,
+                "Load a sample to create a zone.",
+            );
         }
     }
 }
@@ -290,8 +368,12 @@ fn paint_key_range(c: &mut Canvas, t: &Palette, zone: &SampleZone) {
     c.fill_rrect(r, 4.0, t.sunken_dark);
     let key_x = |key: u8| r.x + r.w * f32::from(key) / 128.0;
     let spec = zone.spec();
-    let range =
-        Rect::new(key_x(spec.key_low), r.y + 5.0, key_x(spec.key_high) - key_x(spec.key_low) + r.w / 128.0, r.h - 10.0);
+    let range = Rect::new(
+        key_x(spec.key_low),
+        r.y + 5.0,
+        key_x(spec.key_high) - key_x(spec.key_low) + r.w / 128.0,
+        r.h - 10.0,
+    );
     c.fill_rect(range, t.accent_dim);
     let root = key_x(spec.root_key) + r.w / 256.0;
     c.line(root, r.y + 3.0, root, r.bottom() - 3.0, 2.0, t.accent);
@@ -330,7 +412,11 @@ impl super::View {
             Action::Oscillator(_) | Action::Zone(_) => {}
             Action::EditSlices | Action::Slices(_) => unreachable!(),
             Action::Import { append } => {
-                self.request_file(super::FileRequest::Source { slot, revision, append });
+                self.request_file(super::FileRequest::Source {
+                    slot,
+                    revision,
+                    append,
+                });
             }
             Action::Remove | Action::Adjust(_, _) => {
                 let snapshot = store.snapshot();
@@ -343,12 +429,16 @@ impl super::View {
                         zones.remove(zone);
                     }
                     Action::Adjust(field, delta) => {
-                        let Ok(adjusted) = adjust_mapping(&zones[zone], field, delta) else { return };
+                        let Ok(adjusted) = adjust_mapping(&zones[zone], field, delta) else {
+                            return;
+                        };
                         zones[zone] = adjusted;
                     }
                     _ => unreachable!(),
                 }
-                let Ok(bank) = SampleBank::new(zones) else { return };
+                let Ok(bank) = SampleBank::new(zones) else {
+                    return;
+                };
                 let count = bank.zones().len();
                 if let Err(error) = store.publish_slot(slot, bank, Some(revision)) {
                     self.status = error.into();

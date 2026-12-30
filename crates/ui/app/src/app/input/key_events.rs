@@ -28,7 +28,13 @@ impl App {
             return;
         }
         let t = self.state.tapper.clock();
-        if !self.state.tapper.count.last().is_some_and(|l| t - l < crate::tapper::MIDI_CHORD) {
+        if !self
+            .state
+            .tapper
+            .count
+            .last()
+            .is_some_and(|l| t - l < crate::tapper::MIDI_CHORD)
+        {
             self.tap(t);
         }
     }
@@ -88,7 +94,13 @@ impl App {
         self.state.settings.bindings.recording.is_some()
             || self.state.settings.bindings.pending.is_some()
             || Chord::from_event(key, ctrl, alt, self.shift, Some(code)).is_some_and(|chord| {
-                matches!(self.state.settings.bindings.resolve(&chord, self.shortcut_scopes()), Resolution::Invoke(..))
+                matches!(
+                    self.state
+                        .settings
+                        .bindings
+                        .resolve(&chord, self.shortcut_scopes()),
+                    Resolution::Invoke(..)
+                )
             })
     }
 
@@ -122,7 +134,9 @@ impl App {
             self.invalidate();
             return true;
         }
-        let Some(slot) = bindings.recording else { return false };
+        let Some(slot) = bindings.recording else {
+            return false;
+        };
         if matches!(key, Key::Named(NamedKey::Escape)) {
             bindings.recording = None;
         } else if matches!(key, Key::Named(NamedKey::Backspace)) {
@@ -130,7 +144,8 @@ impl App {
             bindings.recording = None;
         } else if let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code) {
             if chord.reserved() {
-                self.state.settings.feedback = Some("This shortcut is reserved by the system".into());
+                self.state.settings.feedback =
+                    Some("This shortcut is reserved by the system".into());
             } else if let Some(other) = bindings.conflict(slot, &chord) {
                 bindings.recording = None;
                 bindings.pending = Some((slot, chord, other));
@@ -149,7 +164,12 @@ impl App {
         match command.id {
             "mixer_find" => return crate::mixer::open_find(self),
             "settings_find" => {
-                let _ = self.settings_find_key(&crate::keys::Key::Character("f".into()), true, false, false);
+                let _ = self.settings_find_key(
+                    &crate::keys::Key::Character("f".into()),
+                    true,
+                    false,
+                    false,
+                );
                 return;
             }
             "global_browser" => return self.act(Action::ToggleWin(Win::Browser)),
@@ -162,7 +182,9 @@ impl App {
             let letter = command.defaults[0];
             if command.scope == Scope::Playlist {
                 if let Some(tool) = crate::playlist::PlTool::from_letter(letter) {
-                    if let Some(message) = crate::playlist::run(self, crate::playlist::Cmd::Tool(tool)) {
+                    if let Some(message) =
+                        crate::playlist::run(self, crate::playlist::Cmd::Tool(tool))
+                    {
                         self.state.message = Some(message);
                     }
                     self.invalidate();
@@ -200,7 +222,10 @@ impl App {
                 && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
                 && self.state.settings.bindings.matches("global_save", &chord)
                 && self.state.dialogs.last().is_some_and(|dialog| {
-                    !matches!(&dialog.body, crate::dialog::Body::File(_) | crate::dialog::Body::Project(_))
+                    !matches!(
+                        &dialog.body,
+                        crate::dialog::Body::File(_) | crate::dialog::Body::Project(_)
+                    )
                 })
             {
                 return self.save(false);
@@ -213,7 +238,9 @@ impl App {
                     self.plugin_install_act(crate::plugin_install_ui::PluginInstallAct::Backdrop);
                 }
                 Key::Named(NamedKey::Enter) => {
-                    self.plugin_install_act(crate::plugin_install_ui::PluginInstallAct::ConfirmInstall);
+                    self.plugin_install_act(
+                        crate::plugin_install_ui::PluginInstallAct::ConfirmInstall,
+                    );
                 }
                 _ => {}
             }
@@ -247,10 +274,20 @@ impl App {
             && !typing_in_field
             && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
         {
-            if self.state.settings.bindings.matches("global_command_palette", &chord) {
+            if self
+                .state
+                .settings
+                .bindings
+                .matches("global_command_palette", &chord)
+            {
                 return self.act(Action::CommandPalette);
             }
-            if self.state.settings.bindings.matches("global_settings", &chord) {
+            if self
+                .state
+                .settings
+                .bindings
+                .matches("global_settings", &chord)
+            {
                 return self.act(Action::OpenSettings);
             }
         }
@@ -260,10 +297,17 @@ impl App {
             && self.settings_has_keyboard()
             && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
         {
-            match self.state.settings.bindings.resolve_local(&chord, Scope::Settings) {
+            match self
+                .state
+                .settings
+                .bindings
+                .resolve_local(&chord, Scope::Settings)
+            {
                 Resolution::Pass => {}
                 Resolution::Suppress => return,
-                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+                Resolution::Invoke(index, canonical) => {
+                    return self.invoke_shortcut(index, canonical);
+                }
             }
         }
 
@@ -272,10 +316,17 @@ impl App {
             && crate::focus::active_text_focus(self) == Some(crate::focus::TextFocus::BrowserSearch)
             && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
         {
-            match self.state.settings.bindings.resolve_local(&chord, Scope::Browser) {
+            match self
+                .state
+                .settings
+                .bindings
+                .resolve_local(&chord, Scope::Browser)
+            {
                 Resolution::Pass => {}
                 Resolution::Suppress => return,
-                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+                Resolution::Invoke(index, canonical) => {
+                    return self.invoke_shortcut(index, canonical);
+                }
             }
         }
         if target.is_none()
@@ -283,10 +334,17 @@ impl App {
             && crate::focus::active_text_focus(self) == Some(crate::focus::TextFocus::MixerSearch)
             && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
         {
-            match self.state.settings.bindings.resolve_local(&chord, Scope::Mixer) {
+            match self
+                .state
+                .settings
+                .bindings
+                .resolve_local(&chord, Scope::Mixer)
+            {
                 Resolution::Pass => {}
                 Resolution::Suppress => return,
-                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+                Resolution::Invoke(index, canonical) => {
+                    return self.invoke_shortcut(index, canonical);
+                }
             }
         }
 
@@ -331,7 +389,9 @@ impl App {
         if matches!(key, Key::Named(NamedKey::Escape)) && self.cancel_timeline_selection() {
             return;
         }
-        if matches!(key, Key::Named(NamedKey::Escape)) && matches!(self.drag, Some(Drag::RackChannel { .. })) {
+        if matches!(key, Key::Named(NamedKey::Escape))
+            && matches!(self.drag, Some(Drag::RackChannel { .. }))
+        {
             self.drag = None;
             self.stop_playlist_drag_scroll();
             self.state.drop_on = None;
@@ -356,7 +416,11 @@ impl App {
         }
 
         // Tier 3: Focused hosted plugin editor (Escape returns keyboard focus to workspace).
-        if matches!(key, Key::Named(NamedKey::Escape)) && !ctrl && !alt && self.release_hosted_keyboard() {
+        if matches!(key, Key::Named(NamedKey::Escape))
+            && !ctrl
+            && !alt
+            && self.release_hosted_keyboard()
+        {
             return;
         }
         if self.hosted_key(key, ctrl, alt) {
@@ -366,10 +430,17 @@ impl App {
         if target.is_none()
             && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
         {
-            match self.state.settings.bindings.resolve(&chord, self.shortcut_scopes()) {
+            match self
+                .state
+                .settings
+                .bindings
+                .resolve(&chord, self.shortcut_scopes())
+            {
                 Resolution::Pass => {}
                 Resolution::Suppress => return,
-                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+                Resolution::Invoke(index, canonical) => {
+                    return self.invoke_shortcut(index, canonical);
+                }
             }
         }
 
@@ -493,7 +564,13 @@ impl App {
             && !detached_piano
             && !settings_focused
             && self.pl_focus()
-            && crate::playlist::key_with_binding(self, key, ctrl, alt, target == Some(Scope::Playlist))
+            && crate::playlist::key_with_binding(
+                self,
+                key,
+                ctrl,
+                alt,
+                target == Some(Scope::Playlist),
+            )
         {
             return;
         }
@@ -518,7 +595,10 @@ impl App {
             return;
         }
         // Settings modal window blocks background transport/workspace shortcuts other than Escape & F-keys.
-        if settings_focused && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_)) && !ctrl {
+        if settings_focused
+            && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_))
+            && !ctrl
+        {
             return;
         }
         match key {
@@ -535,9 +615,11 @@ impl App {
             // Space starts and stops (rewinding); Ctrl+Space starts and pauses, like the Play button (FL's manual,
             // keyboard shortcuts: "Start/Stop Playback", "Start/Pause Playback").
             Key::Named(NamedKey::Space) if ctrl => self.act(Action::Play),
-            Key::Named(NamedKey::Space) => {
-                self.act(if self.state.session.transport.playing() { Action::Stop } else { Action::Play })
-            }
+            Key::Named(NamedKey::Space) => self.act(if self.state.session.transport.playing() {
+                Action::Stop
+            } else {
+                Action::Play
+            }),
             // L flips the PAT / SONG switch, as in FL (the typing keyboard, when on, takes L first).
             Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => {
                 self.act(Action::PatSong(!self.state.song_mode()))
@@ -566,10 +648,14 @@ impl App {
             } else {
                 CloseAll::All
             }),
-            Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => {
+            Key::Named(NamedKey::Escape)
+                if self.state.settings.open && self.state.settings.picker.is_some() =>
+            {
                 self.picker_close()
             }
-            Key::Named(NamedKey::Escape) if self.state.settings.open => self.state.settings.open = false,
+            Key::Named(NamedKey::Escape) if self.state.settings.open => {
+                self.state.settings.open = false
+            }
             Key::Named(NamedKey::Escape) => {
                 self.state.menu_open = None;
                 self.state.menu_sub = None;
@@ -593,7 +679,9 @@ impl App {
                 }
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("t") => self.toggle_typing(),
-            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("m") => self.toggle_metronome(),
+            Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("m") => {
+                self.toggle_metronome()
+            }
             Key::Character(c) if ctrl && !alt && self.shift && c.eq_ignore_ascii_case("m") => {
                 self.act(Action::MenuItem(0, views::menus::FILE_EXPORT_MIDI))
             }
@@ -608,7 +696,9 @@ impl App {
             Key::Character(c) if ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("b") => {
                 self.toggle_record_option(crate::record::Opt::Blend)
             }
-            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("e") => self.toggle_step_edit(),
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("e") => {
+                self.toggle_step_edit()
+            }
             // Record (spec: ui/recording.md §2): R, when the typing keyboard has not taken it as a note.
             Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("r") => {
                 self.act(Action::Record)
@@ -616,7 +706,9 @@ impl App {
             // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
-            Key::Character(c) if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() => {
+            Key::Character(c)
+                if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() =>
+            {
                 if let Some(t) = Tool::from_letter(c) {
                     self.act(Action::PianoTool(t));
                 }
@@ -633,9 +725,12 @@ impl App {
                 piano::paste(&mut self.state, &clip, at);
                 self.state.session.dirty = true;
             }
-            Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
-                if self.piano_keys() =>
-            {
+            Key::Named(
+                k @ (NamedKey::ArrowLeft
+                | NamedKey::ArrowRight
+                | NamedKey::ArrowUp
+                | NamedKey::ArrowDown),
+            ) if self.piano_keys() => {
                 self.piano_arrow(*k, ctrl, alt);
             }
             // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
@@ -664,7 +759,9 @@ impl App {
                 self.arrange(crate::arrange::Layout::Realign)
             }
             // TOOLS > Stop sound (Ctrl+H, views/menus.rs).
-            Key::Character(c) if ctrl && !self.shift && !alt && c.eq_ignore_ascii_case("h") => self.stop_sound(),
+            Key::Character(c) if ctrl && !self.shift && !alt && c.eq_ignore_ascii_case("h") => {
+                self.stop_sound()
+            }
             Key::Character(c) if ctrl && !self.shift && c.eq_ignore_ascii_case("r") => {
                 self.act(Action::MenuItem(0, views::menus::FILE_EXPORT))
             }
@@ -684,14 +781,19 @@ impl App {
 
     /// Forget the keyboard's notes after the transport has cancelled their voices.
     pub(crate) fn release_transport_keys(&mut self) {
-        self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
-        self.typing_blocked.extend(self.perf_typed.iter().map(|h| h.0));
+        self.typing_blocked
+            .extend(self.typing_held.iter().map(|h| h.0));
+        self.typing_blocked
+            .extend(self.perf_typed.iter().map(|h| h.0));
         self.typing_release_all();
         self.touch_hold(None);
         if self.state.piano.held.take().is_some() {
             self.damage_piano();
         }
-        if matches!(self.drag, Some(Drag::Touch | Drag::PianoKeys { .. } | Drag::Scrub { .. })) {
+        if matches!(
+            self.drag,
+            Some(Drag::Touch | Drag::PianoKeys { .. } | Drag::Scrub { .. })
+        ) {
             self.drag = None;
             self.stop_playlist_drag_scroll();
         }
@@ -728,7 +830,12 @@ mod tests {
         app.armed_right = Some((Action::Stop, Action::Play));
         app.raise_at = Some((10.0, 20.0));
         app.focus_lost();
-        assert!(app.pressed.is_none() && app.armed.is_none() && app.armed_right.is_none() && app.raise_at.is_none());
+        assert!(
+            app.pressed.is_none()
+                && app.armed.is_none()
+                && app.armed_right.is_none()
+                && app.raise_at.is_none()
+        );
         app.mouse_up();
         assert!(!app.state.session.transport.playing());
     }

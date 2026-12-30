@@ -32,13 +32,26 @@ pub(super) fn library(lib: &Arc<dyn Library>) -> Scanned {
         }
     }
     let error = errors.join("; ");
-    let status = if plugins.is_empty() && !error.is_empty() { Status::Error } else { Status::Ok };
-    Scanned { status, error, plugins }
+    let status = if plugins.is_empty() && !error.is_empty() {
+        Status::Error
+    } else {
+        Status::Ok
+    };
+    Scanned {
+        status,
+        error,
+        plugins,
+    }
 }
 
 fn instantiate(lib: &Arc<dyn Library>, id: &str) -> Result<(), String> {
-    let instance = lib.clone().create(id).map_err(|error| format!("initialization failed: {error}"))?;
-    let mut plugin = instance.lock().map_err(|_| "initialization lock failed".to_string())?;
+    let instance = lib
+        .clone()
+        .create(id)
+        .map_err(|error| format!("initialization failed: {error}"))?;
+    let mut plugin = instance
+        .lock()
+        .map_err(|_| "initialization lock failed".to_string())?;
     if !plugin.activate(PROBE_RATE) {
         return Err(format!("activation at {PROBE_RATE} Hz failed"));
     }
@@ -70,7 +83,9 @@ mod tests {
     #[test]
     fn rejects_uninitializable_and_duplicate_classes() {
         let descriptor = crate::plugins::builtin().remove(0).desc;
-        let lib: Arc<dyn Library> = Arc::new(Broken { descriptors: vec![descriptor.clone(), descriptor] });
+        let lib: Arc<dyn Library> = Arc::new(Broken {
+            descriptors: vec![descriptor.clone(), descriptor],
+        });
         let result = library(&lib);
         assert_eq!(result.status, Status::Error);
         assert!(result.plugins.is_empty());
@@ -80,7 +95,9 @@ mod tests {
 
     #[test]
     fn rejects_a_library_without_classes() {
-        let lib: Arc<dyn Library> = Arc::new(Broken { descriptors: Vec::new() });
+        let lib: Arc<dyn Library> = Arc::new(Broken {
+            descriptors: Vec::new(),
+        });
         let result = library(&lib);
         assert_eq!(result.status, Status::Error);
         assert!(result.error.contains("no plugin classes"));

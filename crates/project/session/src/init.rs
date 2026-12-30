@@ -28,7 +28,11 @@ pub const DELETE_LABEL: &str = "Remove start value";
 
 /// Control `t`'s entry in the list.
 pub fn entry(s: &crate::session::Session, t: u32) -> Option<InitControl> {
-    s.project.init_controls.iter().find(|c| c.target == t).copied()
+    s.project
+        .init_controls
+        .iter()
+        .find(|c| c.target == t)
+        .copied()
 }
 
 /// Whether control `t` is in the list (the check mark of "Set as song start value").
@@ -38,7 +42,12 @@ pub fn listed(s: &crate::session::Session, t: u32) -> bool {
 
 /// Control `t`'s entry and its place in the list (what an undo puts back).
 pub fn placed(s: &crate::session::Session, t: u32) -> Option<(usize, InitControl)> {
-    s.project.init_controls.iter().enumerate().find(|(_, c)| c.target == t).map(|(i, c)| (i, *c))
+    s.project
+        .init_controls
+        .iter()
+        .enumerate()
+        .find(|(_, c)| c.target == t)
+        .map(|(i, c)| (i, *c))
 }
 
 /// Puts back what [`placed`] took: the entry at its old place, or none.
@@ -67,7 +76,9 @@ pub fn put(s: &mut crate::session::Session, t: u32, e: Option<InitControl>) {
 /// What "Create automation clip" on control `t` (value `v`) puts in the list: its entry while "Initialize controls
 /// automatically" is on, `None` while it is off or for a control whose stored units aren't known.
 pub fn automatic(st: &crate::settings_file::SettingsStore, t: u32, v: f64) -> Option<InitControl> {
-    st.check(&crate::prefs::INIT_CONTROLS).then(|| InitControl::from_unit(t, v)).flatten()
+    st.check(&crate::prefs::INIT_CONTROLS)
+        .then(|| InitControl::from_unit(t, v))
+        .flatten()
 }
 
 /// In song mode: every control in the list takes its value at once (where playback starts, the song position moves
@@ -97,14 +108,18 @@ fn set<T: PartialEq>(x: &mut T, v: T) -> bool {
 /// Control `c.target` set to `c.value` (stored units) in the model. The project counts as written only when a value
 /// changed.
 fn set_value(s: &mut crate::session::Session, c: InitControl) -> bool {
-    let main = matches!(c.target, InitControl::MAIN_VOLUME | InitControl::MAIN_SWING | InitControl::MAIN_PITCH);
+    let main = matches!(
+        c.target,
+        InitControl::MAIN_VOLUME | InitControl::MAIN_SWING | InitControl::MAIN_PITCH
+    );
     if !main && matches!(target::decode(c.target), Target::Tempo) {
         let bpm = (f64::from(c.value) / 1000.0).clamp(10.0, 522.0);
         let changed = s.tempo() != bpm;
         s.set_tempo(bpm);
         return changed;
     }
-    s.project.write_for_init(&INIT_WRITE, |p| set_in_project(p, c))
+    s.project
+        .write_for_init(&INIT_WRITE, |p| set_in_project(p, c))
 }
 
 /// `set_value` for a control the project holds.
@@ -114,7 +129,9 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
     match c.target {
         InitControl::MAIN_VOLUME => return set(&mut p.main_volume, Some(v.clamp(0, 16000) as u16)),
         InitControl::MAIN_SWING => return set(&mut p.swing, Some(v.clamp(0, 128) as u8)),
-        InitControl::MAIN_PITCH => return set(&mut p.main_pitch, Some(v.clamp(-1200, 1200) as i16)),
+        InitControl::MAIN_PITCH => {
+            return set(&mut p.main_pitch, Some(v.clamp(-1200, 1200) as i16));
+        }
         _ => {}
     }
     let last = crate::edit::mixer::max_insert(p);
@@ -126,9 +143,11 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
             .iter_mut()
             .find(|x| x.index == ch)
             .is_some_and(|x| set(&mut x.mixer_track, v.clamp(0, i32::from(last)) as u16)),
-        Target::ChannelOn(ch) => {
-            p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.enabled, v != 0))
-        }
+        Target::ChannelOn(ch) => p
+            .channels
+            .iter_mut()
+            .find(|x| x.index == ch)
+            .is_some_and(|x| set(&mut x.enabled, v != 0)),
         Target::ChannelVolume(ch) => p
             .channels
             .iter_mut()
@@ -139,9 +158,11 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
             .iter_mut()
             .find(|x| x.index == ch)
             .is_some_and(|x| set(&mut x.pan, (f / 6400.0 - 1.0).clamp(-1.0, 1.0))),
-        Target::ChannelPitch(ch) => {
-            p.channels.iter_mut().find(|x| x.index == ch).is_some_and(|x| set(&mut x.pitch_cents, v))
-        }
+        Target::ChannelPitch(ch) => p
+            .channels
+            .iter_mut()
+            .find(|x| x.index == ch)
+            .is_some_and(|x| set(&mut x.pitch_cents, v)),
         Target::MixerVolume(t) => p
             .mixer
             .iter_mut()
@@ -174,13 +195,15 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
                 }
             }
         }),
-        Target::SlotOn(t, k) => p
-            .mixer
-            .iter_mut()
-            .find(|m| m.index == t)
-            .is_some_and(|m| m.slot_on.get_mut(usize::from(k)).is_some_and(|on| set(on, v != 0))),
+        Target::SlotOn(t, k) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| {
+            m.slot_on
+                .get_mut(usize::from(k))
+                .is_some_and(|on| set(on, v != 0))
+        }),
         Target::SlotMix(t, k) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| {
-            m.slot_mix.get_mut(usize::from(k)).is_some_and(|mix| set(mix, (f / 12800.0).clamp(0.0, 1.0)))
+            m.slot_mix
+                .get_mut(usize::from(k))
+                .is_some_and(|mix| set(mix, (f / 12800.0).clamp(0.0, 1.0)))
         }),
         _ => false,
     }
@@ -191,17 +214,26 @@ mod tests {
     use super::*;
 
     fn rec(target: u32, value: i32) -> InitControl {
-        InitControl { head: 0, target, value }
+        InitControl {
+            head: 0,
+            target,
+            value,
+        }
     }
 
     #[test]
     fn initialized_channel_values_are_applied_once() {
-        let mut project =
-            model::Project { channels: vec![crate::projects::sampler_channel(0, "Kick", 1)], ..Default::default() };
+        let mut project = model::Project {
+            channels: vec![crate::projects::sampler_channel(0, "Kick", 1)],
+            ..Default::default()
+        };
         let control = rec(target::channel(0, target::CHANNEL_VOLUME), 6400);
         assert!(set_in_project(&mut project, control));
         assert_eq!(project.channels[0].volume, 0.5);
         assert!(!set_in_project(&mut project, control));
-        assert!(!set_in_project(&mut project, rec(target::channel(4, target::CHANNEL_VOLUME), 3200)));
+        assert!(!set_in_project(
+            &mut project,
+            rec(target::channel(4, target::CHANNEL_VOLUME), 3200)
+        ));
     }
 }

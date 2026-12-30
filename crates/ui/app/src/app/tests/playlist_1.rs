@@ -12,7 +12,11 @@ use super::*;
 #[test]
 fn a_sent_sample_lands_on_the_playlist_or_the_channel() {
     let path = std::env::temp_dir().join(format!("haze-sent-{}.wav", std::process::id()));
-    let s = haze_wave::sample::Sample::from_channels(44100, vec![vec![0.5; 44100]], haze_wave::sample::Format::Int16);
+    let s = haze_wave::sample::Sample::from_channels(
+        44100,
+        vec![vec![0.5; 44100]],
+        haze_wave::sample::Format::Int16,
+    );
     std::fs::write(&path, haze_wave::wav::write(&s, haze_wave::wav::Depth::Own)).unwrap();
     let p = path.to_string_lossy().into_owned();
     let mut a = App::new(None);
@@ -22,17 +26,40 @@ fn a_sent_sample_lands_on_the_playlist_or_the_channel() {
     a.sample_from_plugin(p.clone(), hostlink::AudioTo::Playlist);
     assert_eq!(a.state.session.project.channels.len(), before + 1);
     let clips = crate::edit::playlist::clips(&a.state.session);
-    let i = *a.state.playlist.sel.first().expect("the new clip, selected");
+    let i = *a
+        .state
+        .playlist
+        .sel
+        .first()
+        .expect("the new clip, selected");
     let clip = clips[i];
     assert_eq!(clip.position, 384);
     assert!(clip.end() > clip.position + 100, "a second long");
-    let overlaps = |c: &model::Clip| c.track == clip.track && c.position < clip.end() && c.end() > clip.position;
-    assert_eq!(clips.iter().filter(|c| overlaps(c)).count(), 1, "alone on its track");
+    let overlaps = |c: &model::Clip| {
+        c.track == clip.track && c.position < clip.end() && c.end() > clip.position
+    };
+    assert_eq!(
+        clips.iter().filter(|c| overlaps(c)).count(),
+        1,
+        "alone on its track"
+    );
     // To the selected channel: a sampler takes it.
-    let row = a.state.session.project.channels.iter().position(|c| c.kind.is_sampler()).unwrap();
+    let row = a
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.kind.is_sampler())
+        .unwrap();
     a.state.selected_channel = row;
     a.sample_from_plugin(p.clone(), hostlink::AudioTo::Channel);
-    assert!(a.state.session.project.channels[row].sample_path.as_deref().is_some_and(|s| s.ends_with(".wav")));
+    assert!(
+        a.state.session.project.channels[row]
+            .sample_path
+            .as_deref()
+            .is_some_and(|s| s.ends_with(".wav"))
+    );
     let _ = std::fs::remove_file(&path);
 }
 
@@ -46,16 +73,38 @@ fn misc_settings_meter_scale_and_automation_clips() {
     use crate::prefs::{self, ALTERNATE_METER_SCALE as ALT, AUTOMATION_AT_PLAYBACK_POSITION as AT_POS};
     use crate::views::settings::{SAct, GENERAL};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
-    assert_eq!((prefs::check(&ALT), prefs::check(&AT_POS)), (false, true), "the defaults");
+    assert_eq!(
+        (prefs::check(&ALT), prefs::check(&AT_POS)),
+        (false, true),
+        "the defaults"
+    );
     let mut app = App::new(None);
     app.open_settings(GENERAL);
-    let above = ["Display", "Language", "Input", "Undo history", "Hints and warnings", "System", "Updates"];
+    let above = [
+        "Display",
+        "Language",
+        "Input",
+        "Undo history",
+        "Hints and warnings",
+        "System",
+        "Updates",
+    ];
     app.state.settings.folded.extend(above);
     frame(&mut app, &mut c, None);
-    for (check, said) in
-        [(&ALT, "Alternate meter scale: on"), (&AT_POS, "Create automation clips at the playback position: off")]
-    {
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(check.label)), "{} works", check.label);
+    for (check, said) in [
+        (&ALT, "Alternate meter scale: on"),
+        (
+            &AT_POS,
+            "Create automation clips at the playback position: off",
+        ),
+    ] {
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(check.label)),
+            "{} works",
+            check.label
+        );
         let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some(said));
@@ -69,11 +118,22 @@ fn misc_settings_meter_scale_and_automation_clips() {
         frame(app, c, None);
         let r = hit_rect(app, &Action::Mix(MHit::Scale));
         let scale = views::mixer::level_scale(r);
-        app.mouse_move(r.cx(), scale.bottom() - crate::meters::frac(-45.0, floor, false) * scale.h);
+        app.mouse_move(
+            r.cx(),
+            scale.bottom() - crate::meters::frac(-45.0, floor, false) * scale.h,
+        );
         frame(app, c, None);
-        let h =
-            app.hits.iter().rev().find(|h| h.action == Action::Mix(MHit::Scale)).map(|h| h.hint.to_string()).unwrap();
-        h.split_whitespace().nth(1).and_then(|v| v.trim_end_matches("dB").parse().ok()).unwrap_or_else(|| panic!("{h}"))
+        let h = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Mix(MHit::Scale))
+            .map(|h| h.hint.to_string())
+            .unwrap();
+        h.split_whitespace()
+            .nth(1)
+            .and_then(|v| v.trim_end_matches("dB").parse().ok())
+            .unwrap_or_else(|| panic!("{h}"))
     };
     assert!((read(&mut app, &mut c) + 30.0).abs() < 0.05, "alternate");
     prefs::set_check(&ALT, false);
@@ -93,7 +153,14 @@ fn automation_clips_start_at_the_playback_position() {
     let s = &mut app.state;
     pl::arr_mut(&mut s.session).clips.clear();
     let current = s.pattern();
-    if let Some(p) = s.session.project.project_mut_for_test().patterns.iter_mut().find(|p| p.number == current) {
+    if let Some(p) = s
+        .session
+        .project
+        .project_mut_for_test()
+        .patterns
+        .iter_mut()
+        .find(|p| p.number == current)
+    {
         (p.notes, p.length) = (Vec::new(), None);
     }
     let bar = s.session.project.bar_ticks();
@@ -117,9 +184,10 @@ fn automation_clips_start_at_the_playback_position() {
     pl::create_automation(s, 0, "Auto", 0.5);
     assert_eq!(last(s), (1, 5, 2), "on, at bar 2");
     // A muted clip ending at bar 11 does not count; from bar 7 the song has ended: one pattern length.
-    pl::arr_mut(&mut s.session)
-        .clips
-        .push(model::Clip { muted: true, ..model::Clip::new(0, 10 * bar, 6, model::ClipSource::Pattern(1)) });
+    pl::arr_mut(&mut s.session).clips.push(model::Clip {
+        muted: true,
+        ..model::Clip::new(0, 10 * bar, 6, model::ClipSource::Pattern(1))
+    });
     s.session.song_pos = 6 * bar;
     pl::create_automation(s, 0, "Auto", 0.5);
     assert_eq!(last(s), (6, 7, 7));
@@ -145,7 +213,8 @@ fn playlist_scroll_moves_pixels() {
             (t * 2.0).sin() * (t * 900.0 * (1.0 + t)).sin()
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &audio).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &audio)
+        .unwrap();
     for scale in [1.0, 1.5] {
         scroll_moves_at(&wav, scale);
     }
@@ -169,10 +238,18 @@ fn the_palettes_rows_go_to_a_new_arrangement() {
     );
     let mut app = App::new(None);
     for name in ["Alpha Synth", "Beta Synth"] {
-        app.state.session.plugins.available.push(db::fake(name, host::Kind::Instrument));
+        app.state
+            .session
+            .plugins
+            .available
+            .push(db::fake(name, host::Kind::Instrument));
     }
     for name in ["Gamma Delay", "Delta Reverb"] {
-        app.state.session.plugins.effects.push(db::fake(name, host::Kind::Effect));
+        app.state
+            .session
+            .plugins
+            .effects
+            .push(db::fake(name, host::Kind::Effect));
     }
     app.state.plugdb.rebuild(&app.state.session.plugins);
     app.mouse_move(5.0, 790.0);
@@ -197,7 +274,10 @@ fn the_palettes_rows_go_to_a_new_arrangement() {
         frames
     }
     settle(&mut app, &mut c, &mut whole, "opening");
-    assert!(!app.state.motion.borrow().list_moving(), "opening isn't a new arrangement");
+    assert!(
+        !app.state.motion.borrow().list_moving(),
+        "opening isn't a new arrangement"
+    );
     let pos = |app: &App, effect: bool| {
         let rows = crate::plugin_palette::rows(&app.state);
         rows.iter()
@@ -212,7 +292,12 @@ fn the_palettes_rows_go_to_a_new_arrangement() {
     frame_damage(&mut app, &mut c, d);
     assert!(app.state.motion.borrow().list_moving(), "it goes");
     let now = hit_rect(&app, &Action::Palette(PalAct::Row(pos(&app, true))));
-    assert!(now.y < was.y, "the effect's new place is higher: {} from {}", now.y, was.y);
+    assert!(
+        now.y < was.y,
+        "the effect's new place is higher: {} from {}",
+        now.y,
+        was.y
+    );
     let frames = settle(&mut app, &mut c, &mut whole, "the rows on their way");
     assert!((9..=11).contains(&frames), "about 160 ms: {frames} frames");
     assert!(!app.state.motion.borrow().list_moving(), "and arrives");
@@ -239,18 +324,37 @@ fn audio_clip_channels_use_haze_sampler() {
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
-    let wav = std::env::temp_dir().join(format!("app-audio-clip-channel-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
+    let wav =
+        std::env::temp_dir().join(format!("app-audio-clip-channel-{}.wav", std::process::id()));
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.5; 9600],
+    )
+    .unwrap();
     let path = wav.to_string_lossy().into_owned();
     crate::playlist::add_audio_clip(&mut app.state, &path, 0, 0).expect("audio clip added");
     let row = app.state.session.project.channels.len() - 1;
-    assert_eq!(app.state.session.project.channels[row].kind, ChannelKind::AudioClip);
+    assert_eq!(
+        app.state.session.project.channels[row].kind,
+        ChannelKind::AudioClip
+    );
     app.plugin_tick();
-    assert!(app.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
-    assert_eq!(app.state.session.plugins.sampler_path(row).as_deref(), Some(path.as_str()));
+    assert!(
+        app.state.session.hosted_rows.contains(&row),
+        "Haze Sampler hosts the audio clip channel"
+    );
+    assert_eq!(
+        app.state.session.plugins.sampler_path(row).as_deref(),
+        Some(path.as_str())
+    );
     app.toggle_channel_window(row);
     assert!(!app.state.shown(Win::Plugin), "no information window");
-    assert_eq!(app.state.session.pending_open, Some(row), "Haze Sampler's window opens");
+    assert_eq!(
+        app.state.session.pending_open,
+        Some(row),
+        "Haze Sampler's window opens"
+    );
 }
 
 /// An M4A (AAC or ALAC) dropped on the playlist becomes an audio clip there, as a WAV does.
@@ -261,17 +365,26 @@ fn dropped_m4a_becomes_an_audio_clip() {
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut c, None);
     let g = app.pl_grid.expect("playlist shown");
-    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data");
+    let data =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data");
     for name in ["sine_aac_itunes.m4a", "sine_alac.m4a"] {
         let channels = app.state.session.project.channels.len();
         app.mouse_move(g.x + 40.0, g.y + 10.0);
         app.drop_file(data.join(name));
         let message = app.state.message.clone().unwrap_or_default();
         assert!(message.starts_with("Added audio clip"), "{name}: {message}");
-        assert_eq!(app.state.session.project.channels.len(), channels + 1, "{name}");
+        assert_eq!(
+            app.state.session.project.channels.len(),
+            channels + 1,
+            "{name}"
+        );
         let ch = app.state.session.project.channels.last().unwrap();
         assert_eq!(ch.kind, ChannelKind::AudioClip, "{name}");
-        assert_eq!(ch.sample_path.as_deref().map(|p| p.ends_with(name)), Some(true), "{name}");
+        assert_eq!(
+            ch.sample_path.as_deref().map(|p| p.ends_with(name)),
+            Some(true),
+            "{name}"
+        );
     }
 }
 
@@ -283,22 +396,41 @@ fn external_audio_drag_preview_matches_the_committed_clip_position() {
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut c, None);
     let grid = app.pl_grid.expect("Playlist grid");
-    let path = std::env::temp_dir().join(format!("haze-external-drop-preview-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 9600]).unwrap();
+    let path = std::env::temp_dir().join(format!(
+        "haze-external-drop-preview-{}.wav",
+        std::process::id()
+    ));
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&path).unwrap(),
+        48000,
+        &[0.25; 9600],
+    )
+    .unwrap();
 
     let (x, y) = (grid.x + 83.0, grid.y + app.state.playlist.row_h * 2.25);
     app.hover_file(path.clone());
     app.external_drop_move(x, y);
-    let preview = app.external_drop_preview.clone().expect("audio drag should show a Playlist ghost");
+    let preview = app
+        .external_drop_preview
+        .clone()
+        .expect("audio drag should show a Playlist ghost");
     let geom = crate::playlist::PGeom::new(&app.state, grid);
     assert_eq!(preview.track, geom.track_at(y));
-    assert_eq!(preview.tick, crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt));
+    assert_eq!(
+        preview.tick,
+        crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt)
+    );
 
     app.drop_file(path.clone());
-    let clip = crate::playlist::clips(&app.state.session).last().expect("drop should create an audio clip");
+    let clip = crate::playlist::clips(&app.state.session)
+        .last()
+        .expect("drop should create an audio clip");
     assert_eq!(clip.track, preview.track);
     assert_eq!(clip.position, preview.tick);
-    assert!(app.external_drop_preview.is_none(), "the ghost must disappear on release");
+    assert!(
+        app.external_drop_preview.is_none(),
+        "the ghost must disappear on release"
+    );
     let _ = std::fs::remove_file(path);
 }
 
@@ -318,7 +450,12 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
         std::env::temp_dir().join(format!("haze-dnd-{}-音 second.wav", std::process::id())),
     ];
     for path in &paths {
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48000, &[0.25; 9600]).unwrap();
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(path).unwrap(),
+            48000,
+            &[0.25; 9600],
+        )
+        .unwrap();
     }
     let payload = paths
         .iter()
@@ -336,7 +473,8 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
         })
         .collect::<Vec<_>>()
         .join("\r\n");
-    let decoded = shell::file_transfer::decode_uri_list(payload.as_bytes()).expect("Wayland URI-list payload");
+    let decoded = shell::file_transfer::decode_uri_list(payload.as_bytes())
+        .expect("Wayland URI-list payload");
     assert_eq!(decoded, paths);
 
     let (x, y) = (grid.x + 83.0, grid.y + app.state.playlist.row_h * 2.25);
@@ -345,7 +483,10 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
     let first_tick = crate::playlist::snap_place(&app.state, &geom, geom.tick_at(x), app.alt);
     app.hover_file(decoded[0].clone());
     app.external_drop_move(x, y);
-    assert!(app.external_drop_preview.is_some(), "audio payload shows the Playlist placement preview");
+    assert!(
+        app.external_drop_preview.is_some(),
+        "audio payload shows the Playlist placement preview"
+    );
     let preview_sample = crate::file_drop::validate_audio(&paths[0]).unwrap();
     let preview_wave = crate::file_drop::waveform_shared(&preview_sample);
     app.complete_audio_preview(crate::file_drop::PreviewReady {
@@ -353,16 +494,36 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
         generation: app.external_preview_generation,
         result: Ok((preview_sample, preview_wave)),
     });
-    let preview = app.external_drop_preview.as_ref().expect("decoded Audio Clip preview");
-    assert!(preview.len_ticks.is_some(), "the preview uses the decoded file duration");
-    assert!(preview.wave.as_ref().is_some_and(|wave| !wave.peaks.is_empty()), "the preview includes waveform peaks");
+    let preview = app
+        .external_drop_preview
+        .as_ref()
+        .expect("decoded Audio Clip preview");
+    assert!(
+        preview.len_ticks.is_some(),
+        "the preview uses the decoded file duration"
+    );
+    assert!(
+        preview
+            .wave
+            .as_ref()
+            .is_some_and(|wave| !wave.peaks.is_empty()),
+        "the preview includes waveform peaks"
+    );
     frame(&mut app, &mut canvas, None);
     app.drop_files_at(decoded, Some((x, y)));
 
     let clips = crate::playlist::clips(&app.state.session);
-    assert_eq!(clips.len(), 2, "every URI in the compositor payload imports");
+    assert_eq!(
+        clips.len(),
+        2,
+        "every URI in the compositor payload imports"
+    );
     assert_eq!(clips[0].track, first_track);
-    assert_eq!(clips[1].track, first_track + 1, "multiple files fan out onto adjacent Playlist tracks");
+    assert_eq!(
+        clips[1].track,
+        first_track + 1,
+        "multiple files fan out onto adjacent Playlist tracks"
+    );
     assert_eq!(clips[0].position, first_tick);
     assert_eq!(clips[1].position, first_tick);
     for (clip, path) in clips.iter().zip(&paths) {
@@ -375,7 +536,10 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
             .find(|channel| channel.sample_path.as_deref() == path.to_str())
             .expect("the imported sample channel");
         assert_eq!(clip.source, model::ClipSource::Channel(channel.index));
-        assert!(clip.end() > clip.position, "the decoded sample has a playable duration");
+        assert!(
+            clip.end() > clip.position,
+            "the decoded sample has a playable duration"
+        );
         assert!(
             app.state
                 .session
@@ -386,7 +550,10 @@ fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
                 .is_some_and(Option::is_some)
         );
     }
-    assert!(app.external_drop_preview.is_none(), "release clears drag feedback");
+    assert!(
+        app.external_drop_preview.is_none(),
+        "release clears drag feedback"
+    );
     for path in paths {
         let _ = std::fs::remove_file(path);
     }
@@ -417,16 +584,34 @@ fn a_long_audio_clip_exports_once() {
     let riff = (bytes.len() - 8) as u32;
     bytes[4..8].copy_from_slice(&riff.to_le_bytes());
     std::fs::write(&wav, &bytes).unwrap();
-    crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
-    let ch = a.state.session.project.project_mut_for_test().channels.last_mut().unwrap();
-    assert_eq!(ch.sound.sampler_flags, Some(model::ChannelSound::AUDIO_CLIP_FLAGS), "FL's clip channel flags");
+    crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+        .expect("audio clip added");
+    let ch = a
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .channels
+        .last_mut()
+        .unwrap();
+    assert_eq!(
+        ch.sound.sampler_flags,
+        Some(model::ChannelSound::AUDIO_CLIP_FLAGS),
+        "FL's clip channel flags"
+    );
     ch.sound.sampler_flags = None;
     a.plugin_tick();
-    a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
+    a.state
+        .session
+        .transport
+        .set_instruments(a.state.session.plugins.instruments());
     let p = crate::rack::play_project(&a.state);
     let out = std::env::temp_dir().join(format!("app-long-clip-{}-export.wav", std::process::id()));
     a.state.session.plugins.set_offline(true);
-    a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
+    a.state
+        .session
+        .transport
+        .export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
     let t0 = std::time::Instant::now();
     loop {
         match a.state.session.transport.export_status() {
@@ -438,8 +623,12 @@ fn a_long_audio_clip_exports_once() {
     let bytes = std::fs::read(&out).expect("file written");
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&wav);
-    let left: Vec<f32> =
-        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let left: Vec<f32> = bytes[44..]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
     // Every quarter second: the sample's level while it plays, silence after it.
     let wrong: Vec<(f32, f32, f32)> = (0..left.len())
         .step_by(12000)
@@ -454,7 +643,13 @@ fn a_long_audio_clip_exports_once() {
             ((left[f] - want).abs() > 0.01).then_some((f as f32 / 48000.0, left[f], want))
         })
         .collect();
-    assert!(wrong.is_empty(), "{} of {} frames: {:?}", wrong.len(), left.len(), &wrong[..wrong.len().min(8)]);
+    assert!(
+        wrong.is_empty(),
+        "{} of {} frames: {:?}",
+        wrong.len(),
+        left.len(),
+        &wrong[..wrong.len().min(8)]
+    );
 }
 
 /// One sample on one playlist track twice, the copy starting half way through the first, with Project â–¸ Automatic
@@ -469,15 +664,35 @@ fn overlapping_clips_of_one_sample_export_flat() {
     a.state.session.plugins.available = crate::plugins::builtin();
     a.state.session.plugins.set_rate(48000);
     let wav = std::env::temp_dir().join(format!("app-crossfade-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
-    crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
+    crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+        .expect("audio clip added");
     let row = a.state.session.project.channels.len() - 1;
     a.plugin_tick();
-    assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
-    a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
-    let first = *crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().unwrap();
-    let second = model::Clip { position: first.position + first.length / 2, ..first };
-    crate::edit::playlist::arr_mut(&mut a.state.session).clips.push(second);
+    assert!(
+        a.state.session.hosted_rows.contains(&row),
+        "Haze Sampler hosts the audio clip channel"
+    );
+    a.state
+        .session
+        .transport
+        .set_instruments(a.state.session.plugins.instruments());
+    let first = *crate::edit::playlist::arr_mut(&mut a.state.session)
+        .clips
+        .last()
+        .unwrap();
+    let second = model::Clip {
+        position: first.position + first.length / 2,
+        ..first
+    };
+    crate::edit::playlist::arr_mut(&mut a.state.session)
+        .clips
+        .push(second);
     // On (a new project takes the switch from the preferences); the next tick sets the crossfades from the overlap.
     if !model::crossfade::on(&a.state.session.project) {
         a.toggle_auto_crossfades();
@@ -490,7 +705,10 @@ fn overlapping_clips_of_one_sample_export_flat() {
     let p = crate::rack::play_project(&a.state);
     let out = std::env::temp_dir().join(format!("app-crossfade-{}-export.wav", std::process::id()));
     a.state.session.plugins.set_offline(true);
-    a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
+    a.state
+        .session
+        .transport
+        .export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
     let t0 = std::time::Instant::now();
     loop {
         match a.state.session.transport.export_status() {
@@ -502,16 +720,25 @@ fn overlapping_clips_of_one_sample_export_flat() {
     let bytes = std::fs::read(&out).expect("file written");
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&wav);
-    let left: Vec<f32> =
-        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-    let at = |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, a.state.tempo(), u64::from(t)) as usize;
+    let left: Vec<f32> = bytes[44..]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let at =
+        |t: u32| engine::Clock::frame_of_tick(48000, p.ppq, a.state.tempo(), u64::from(t)) as usize;
     let level = left[at(first.length / 4)];
     assert!(level > 0.1, "the first clip sounds: {level}");
     // From the first clip's start to the second's end.
     let end = at(second.position + second.length);
-    let (worst, f) =
-        (0..end).map(|f| ((left[f] - level).abs(), f)).fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
-    assert!(worst < 1e-3 * level, "flat: off by {worst} at frame {f} of {end} (level {level})");
+    let (worst, f) = (0..end)
+        .map(|f| ((left[f] - level).abs(), f))
+        .fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
+    assert!(
+        worst < 1e-3 * level,
+        "flat: off by {worst} at frame {f} of {end} (level {level})"
+    );
 }
 
 /// With Snap PR notes to scale on, a note drawn on a row out of the scale lands on the scale (spec:
@@ -520,7 +747,10 @@ fn overlapping_clips_of_one_sample_export_flat() {
 fn snap_to_scale_puts_drawn_notes_on_the_scale() {
     let (mut app, mut c) = piano_with_note(100);
     piano::pattern_mut(&mut app.state.session).notes.clear();
-    crate::edit::notes::put_scale_highlight(&mut app.state.session, model::ScaleHighlight { mode: 0, root: 0 });
+    crate::edit::notes::put_scale_highlight(
+        &mut app.state.session,
+        model::ScaleHighlight { mode: 0, root: 0 },
+    );
     app.act(Action::PianoScaleSnap);
     assert!(app.state.piano.scale_snap.notes);
     frame(&mut app, &mut c, None);
@@ -528,7 +758,14 @@ fn snap_to_scale_puts_drawn_notes_on_the_scale() {
     let row = |hi: bool| {
         (0..800)
             .map(|d| 300.0 + d as f32 / 2.0)
-            .find(|&y| g.key_at(y).rem_euclid(12) == 1 && if hi { g.key_frac(y) > 0.8 } else { g.key_frac(y) < 0.2 })
+            .find(|&y| {
+                g.key_at(y).rem_euclid(12) == 1
+                    && if hi {
+                        g.key_frac(y) > 0.8
+                    } else {
+                        g.key_frac(y) < 0.2
+                    }
+            })
             .unwrap()
     };
     for (x, y, d) in [(500.0, row(true), 1), (800.0, row(false), -1)] {
@@ -537,7 +774,11 @@ fn snap_to_scale_puts_drawn_notes_on_the_scale() {
         app.mouse_down();
         app.mouse_up();
         let n = *piano::notes(&app.state.session).last().unwrap();
-        assert_eq!(i32::from(n.key), key + d, "the top of a C# row gives D, its bottom C");
+        assert_eq!(
+            i32::from(n.key),
+            key + d,
+            "the top of a C# row gives D, its bottom C"
+        );
     }
     // Without the grid's highlights (Alt+B) the scale still snaps.
     app.state.piano.highlights = false;
@@ -545,7 +786,10 @@ fn snap_to_scale_puts_drawn_notes_on_the_scale() {
     app.mouse_move(1100.0, y);
     app.mouse_down();
     app.mouse_up();
-    assert_eq!(i32::from(piano::notes(&app.state.session).last().unwrap().key), g.key_at(y) + 1);
+    assert_eq!(
+        i32::from(piano::notes(&app.state.session).last().unwrap().key),
+        g.key_at(y) + 1
+    );
 }
 
 /// SONG mode: a click in the piano roll's ruler moves the song position to where that tick of the pattern plays
@@ -566,12 +810,35 @@ fn piano_ruler_in_song_mode_seeks_the_song() {
     let mut whole = Clip::new(384, 384, 0, ClipSource::Pattern(1));
     whole.window = Some((0.0, 384.0));
     pl::arr_mut(&mut app.state.session).clips = vec![whole, cut];
-    assert_eq!(piano::song_tick_of(&app.state.session, 96, 0), Some(480), "before both clips: the first that shows it");
-    assert_eq!(piano::song_tick_of(&app.state.session, 96, 1000), Some(480), "only the first clip shows tick 96");
-    assert_eq!(piano::song_tick_of(&app.state.session, 240, 1600), Some(1584), "the clip under the position");
-    assert_eq!(piano::song_tick_of(&app.state.session, 240, 800), Some(1584), "the next clip after the position");
-    assert_eq!(piano::pattern_tick_in_song(&app.state.session, 1584.0), Some(240.0));
-    assert_eq!(piano::pattern_tick_in_song(&app.state.session, 1000.0), None, "between the clips");
+    assert_eq!(
+        piano::song_tick_of(&app.state.session, 96, 0),
+        Some(480),
+        "before both clips: the first that shows it"
+    );
+    assert_eq!(
+        piano::song_tick_of(&app.state.session, 96, 1000),
+        Some(480),
+        "only the first clip shows tick 96"
+    );
+    assert_eq!(
+        piano::song_tick_of(&app.state.session, 240, 1600),
+        Some(1584),
+        "the clip under the position"
+    );
+    assert_eq!(
+        piano::song_tick_of(&app.state.session, 240, 800),
+        Some(1584),
+        "the next clip after the position"
+    );
+    assert_eq!(
+        piano::pattern_tick_in_song(&app.state.session, 1584.0),
+        Some(240.0)
+    );
+    assert_eq!(
+        piano::pattern_tick_in_song(&app.state.session, 1000.0),
+        None,
+        "between the clips"
+    );
     // Stopped: the press moves the song position.
     assert!(app.piano_song_seek(96, true));
     assert_eq!(app.state.session.song_pos, 480);
@@ -591,7 +858,10 @@ fn a_resized_pattern_clip_plays_only_its_window() {
     pl::arr_mut(&mut app.state.session).clips = vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))];
     let i = 0;
     let orig = pl::clips(&app.state.session)[i];
-    assert_eq!(orig.window, None, "a new pattern clip plays its whole pattern");
+    assert_eq!(
+        orig.window, None,
+        "a new pattern clip plays its whole pattern"
+    );
     pl::resize_right(&mut app.state.session, i, &orig, 48);
     let c = pl::clips(&app.state.session)[i];
     assert_eq!((c.length, c.window), (48, Some((0.0, 48.0))));
@@ -609,31 +879,74 @@ fn mixer_knobs_and_master_pitch_create_automation_clips() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.project.project_mut_for_test().mixer[3].name = Some("Delay".into());
-    app.state.session.project.project_mut_for_test().mixer[3].slots[0] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
+    app.state.session.project.project_mut_for_test().mixer[3].slots[0] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "Test Delay".into(),
+        state: Vec::new(),
+    });
     app.state.session.project.project_mut_for_test().mixer[3].slot_mix[0] = 0.75;
     app.state.session.project.project_mut_for_test().mixer[3].stereo_separation = Some(-0.5);
-    app.state.session.project.project_mut_for_test().mixer[3].routes.push(5);
+    app.state.session.project.project_mut_for_test().mixer[3]
+        .routes
+        .push(5);
     app.state.session.project.project_mut_for_test().mixer[3].send_levels = vec![(5, 0.4)];
     app.state.session.project.project_mut_for_test().main_pitch = Some(600);
     app.state.selected_mixer = 3;
     app.state.z = vec![Win::Mixer];
     frame(&mut app, &mut c, None);
     let cases = [
-        (KnobId::SlotMix(3, 0), target::slot(3, 0, target::SLOT_MIX), "Test Delay (Delay) - Mix level", 0.75),
-        (KnobId::SlotMix(3, 1), target::slot(3, 1, target::SLOT_MIX), "Slot 2 (Delay) - Mix level", 1.0),
-        (KnobId::MixSep(3), target::mixer(3, target::MIXER_SEPARATION), "Delay - Stereo separation", 0.25),
-        (KnobId::Send(3, 5), target::send(3, 5), "Delay - To Bus 5", 0.4),
-        (KnobId::Send(3, 0), target::send(3, 0), "Delay - To Master", 0.8),
-        (KnobId::MasterPitch, target::MAIN_PITCH, "Master pitch", 0.75),
+        (
+            KnobId::SlotMix(3, 0),
+            target::slot(3, 0, target::SLOT_MIX),
+            "Test Delay (Delay) - Mix level",
+            0.75,
+        ),
+        (
+            KnobId::SlotMix(3, 1),
+            target::slot(3, 1, target::SLOT_MIX),
+            "Slot 2 (Delay) - Mix level",
+            1.0,
+        ),
+        (
+            KnobId::MixSep(3),
+            target::mixer(3, target::MIXER_SEPARATION),
+            "Delay - Stereo separation",
+            0.25,
+        ),
+        (
+            KnobId::Send(3, 5),
+            target::send(3, 5),
+            "Delay - To Bus 5",
+            0.4,
+        ),
+        (
+            KnobId::Send(3, 0),
+            target::send(3, 0),
+            "Delay - To Master",
+            0.8,
+        ),
+        (
+            KnobId::MasterPitch,
+            target::MAIN_PITCH,
+            "Master pitch",
+            0.75,
+        ),
     ];
     for (k, tgt, name, v) in cases {
-        let auto = app.automation_target(&Action::Knob(k)).unwrap_or_else(|| panic!("{k:?} has a target"));
+        let auto = app
+            .automation_target(&Action::Knob(k))
+            .unwrap_or_else(|| panic!("{k:?} has a target"));
         assert_eq!((auto.0, auto.1.as_str()), (tgt, name), "{k:?}");
         assert!((auto.2 - v).abs() < 1e-6, "{k:?}: {}", auto.2);
         let made = pl::create_automation(&mut app.state, tgt, &auto.1, auto.2);
         assert_eq!(
-            app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.as_deref()),
+            app.state
+                .session
+                .project
+                .channels
+                .iter()
+                .find(|c| c.index == made)
+                .and_then(|c| c.name.as_deref()),
             Some(name)
         );
         let clip = app.state.session.project.automation(made).unwrap();
@@ -641,7 +954,10 @@ fn mixer_knobs_and_master_pitch_create_automation_clips() {
         assert!((clip.points[0].value - v).abs() < 1e-6);
     }
     // The main volume has no automation (its menu: Reset, Copy value, Paste value, Type in value...).
-    assert!(app.automation_target(&Action::Knob(KnobId::MasterVol)).is_none());
+    assert!(
+        app.automation_target(&Action::Knob(KnobId::MasterVol))
+            .is_none()
+    );
     // A right click on the slot's mix knob in the mixer offers the entry.
     frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::Knob(KnobId::SlotMix(3, 0)));
@@ -649,7 +965,11 @@ fn mixer_knobs_and_master_pitch_create_automation_clips() {
     app.mouse_down_right();
     app.mouse_up();
     let menu = app.state.playlist.popup.clone().expect("knob menu");
-    let item = menu.items.iter().find(|i| i.label == "Create automation clip").expect("Create automation clip");
+    let item = menu
+        .items
+        .iter()
+        .find(|i| i.label == "Create automation clip")
+        .expect("Create automation clip");
     assert!(
         matches!(&item.cmd, Cmd::CreateAutomation(t, n, _) if *t == target::slot(3, 0, target::SLOT_MIX) && n == "Test Delay (Delay) - Mix level")
     );
@@ -675,12 +995,20 @@ fn alt_right_on_a_clip_keeps_it() {
     app.mouse_down_right();
     app.mouse_up();
     app.alt = false;
-    assert_eq!(crate::edit::playlist::clips(&app.state.session).len(), n, "Alt+right kept the clip");
+    assert_eq!(
+        crate::edit::playlist::clips(&app.state.session).len(),
+        n,
+        "Alt+right kept the clip"
+    );
     frame(&mut app, &mut c, None);
     app.mouse_move(x, y);
     app.mouse_down_right();
     app.mouse_up();
-    assert_eq!(crate::edit::playlist::clips(&app.state.session).len(), n - 1, "the plain right button deletes it");
+    assert_eq!(
+        crate::edit::playlist::clips(&app.state.session).len(),
+        n - 1,
+        "the plain right button deletes it"
+    );
 }
 
 /// Moving the song position in the playlist ruler switches to SONG mode without starting playback; a time
@@ -690,18 +1018,45 @@ fn ruler_click_switches_to_song_mode() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, ruler, g, bar) = ruler_app(&mut c);
     assert!(!app.state.song_mode());
-    ruler_press(&mut app, &mut c, g.x_of(bar as f32) + 1.0, g.x_of(3.0 * bar as f32), ruler.cy(), true);
+    ruler_press(
+        &mut app,
+        &mut c,
+        g.x_of(bar as f32) + 1.0,
+        g.x_of(3.0 * bar as f32),
+        ruler.cy(),
+        true,
+    );
     assert!(app.state.playlist.range.is_some(), "a time selection");
     assert!(!app.state.song_mode(), "a time selection keeps PAT");
     // The project's initial values follow the move (spec: ui/settings-choices.md "Advanced: Initialize controls
     // automatically").
-    app.state.session.project.project_mut_for_test().init_controls =
-        vec![model::InitControl { head: 0, target: model::target::TEMPO, value: 140_000 }];
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .init_controls = vec![model::InitControl {
+        head: 0,
+        target: model::target::TEMPO,
+        value: 140_000,
+    }];
     app.state.set_tempo(90.0);
-    ruler_press(&mut app, &mut c, g.x_of(4.0 * bar as f32) + 1.0, g.x_of(4.0 * bar as f32) + 1.0, ruler.cy(), false);
-    assert!(app.state.song_mode(), "a click on the ruler switches to SONG");
+    ruler_press(
+        &mut app,
+        &mut c,
+        g.x_of(4.0 * bar as f32) + 1.0,
+        g.x_of(4.0 * bar as f32) + 1.0,
+        ruler.cy(),
+        false,
+    );
+    assert!(
+        app.state.song_mode(),
+        "a click on the ruler switches to SONG"
+    );
     assert_eq!(app.state.session.song_pos, 4 * bar);
-    assert!(!app.state.session.transport.playing(), "and does not start playback");
+    assert!(
+        !app.state.session.transport.playing(),
+        "and does not start playback"
+    );
     assert_eq!(app.state.tempo(), 140.0, "the initial tempo");
 }
 
@@ -716,7 +1071,12 @@ fn playlist_stretch_mode() {
     app.state.playlist_bar_w = 200.0;
     app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::None);
     let wav = std::env::temp_dir().join(format!("app-stretch-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.5; 96000],
+    )
+    .unwrap();
     pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
     let ci = pl::clips(&app.state.session).len() - 1;
     let row = app.state.session.project.channels.len() - 1;
@@ -736,28 +1096,59 @@ fn playlist_stretch_mode() {
     let sound = app.state.session.project.channels[row].sound;
     let want = app.state.tempo() / 60.0 * 2.0;
     let beats = sound.stretch_time().expect("a stretch time");
-    assert!((beats - want).abs() < 0.02 * want, "time {beats} beats, want {want}");
-    assert_eq!((sound.stretch[2], sound.stretch_mode()), (0, 0), "multiplier 1, method kept");
-    assert!((f64::from(after.length) / f64::from(before.length) - 2.0).abs() < 0.02, "twice as long");
+    assert!(
+        (beats - want).abs() < 0.02 * want,
+        "time {beats} beats, want {want}"
+    );
+    assert_eq!(
+        (sound.stretch[2], sound.stretch_mode()),
+        (0, 0),
+        "multiplier 1, method kept"
+    );
+    assert!(
+        (f64::from(after.length) / f64::from(before.length) - 2.0).abs() < 0.02,
+        "twice as long"
+    );
     assert_eq!(after.window, before.window, "the same part of the sample");
     app.key(&crate::keys::Key::Character("z".into()), true, false);
-    assert_eq!(app.state.session.project.channels[row].sound.stretch, [0; 4], "undo restores the channel");
+    assert_eq!(
+        app.state.session.project.channels[row].sound.stretch, [0; 4],
+        "undo restores the channel"
+    );
     // Saved with a new project's audio clip channel.
     app.key(&crate::keys::Key::Character("y".into()), true, false);
-    app.state.session.project.project_mut_for_test().channels[row].sound.set_stretch_multiplier(2.0);
+    app.state.session.project.project_mut_for_test().channels[row]
+        .sound
+        .set_stretch_multiplier(2.0);
     let path = std::env::temp_dir().join(format!("app-stretch-{}.hz", std::process::id()));
     app.save_to(path.clone());
     let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
-    let ch = back.channels.iter().find(|c| c.kind == ChannelKind::AudioClip).expect("the audio clip channel");
+    let ch = back
+        .channels
+        .iter()
+        .find(|c| c.kind == ChannelKind::AudioClip)
+        .expect("the audio clip channel");
     assert_eq!(ch.sound.stretch, [0, 0, 10000, 0]);
     // And changed in that existing file (its event 215 patched).
     let mut app2 = App::new(None);
     app2.open_for_test(path.clone());
-    let row2 = app2.state.session.project.channels.iter().position(|c| c.kind == ChannelKind::AudioClip).unwrap();
-    app2.state.session.project.project_mut_for_test().channels[row2].sound.set_stretch_multiplier(0.5);
+    let row2 = app2
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.kind == ChannelKind::AudioClip)
+        .unwrap();
+    app2.state.session.project.project_mut_for_test().channels[row2]
+        .sound
+        .set_stretch_multiplier(0.5);
     app2.save_to(path.clone());
     let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
-    assert_eq!(back.channels[row2].sound.stretch, [0, 0, (-10000i32) as u32, 0]);
+    assert_eq!(
+        back.channels[row2].sound.stretch,
+        [0, 0, (-10000i32) as u32, 0]
+    );
     let _ = (std::fs::remove_file(&path), std::fs::remove_file(&wav));
 }
 
@@ -780,8 +1171,22 @@ fn playlist_colorful_waveforms() {
         .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &sine).unwrap();
     let path = wav.to_string_lossy().into_owned();
-    assert!(app.state.session.samples.wave(&app.state.session.settings, &path).is_some(), "prepare the waveform");
-    assert!(app.state.session.samples.tones(&app.state.session.settings, &path).is_some(), "prepare the colours");
+    assert!(
+        app.state
+            .session
+            .samples
+            .wave(&app.state.session.settings, &path)
+            .is_some(),
+        "prepare the waveform"
+    );
+    assert!(
+        app.state
+            .session
+            .samples
+            .tones(&app.state.session.settings, &path)
+            .is_some(),
+        "prepare the colours"
+    );
     pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
     let clip = *pl::clips(&app.state.session).last().unwrap();
     let (w, h) = (1920, 1080);
@@ -793,7 +1198,9 @@ fn playlist_colorful_waveforms() {
         c.copy_to_xrgb(&mut px);
         let (x0, x1) = (body.x.max(0.0) as usize, (body.right() as usize).min(w));
         let (y0, y1) = (body.y.max(0.0) as usize, (body.bottom() as usize).min(h));
-        (y0..y1).flat_map(|y| px[y * w + x0..y * w + x1].to_vec()).collect::<Vec<u32>>()
+        (y0..y1)
+            .flat_map(|y| px[y * w + x0..y * w + x1].to_vec())
+            .collect::<Vec<u32>>()
     };
     let orange = |px: &[u32]| {
         px.iter()
@@ -816,7 +1223,11 @@ fn playlist_colorful_waveforms() {
     );
     // The same shape: only the waveform's own pixels (a band through the middle, at this level) change colour.
     let changed = off.iter().zip(&multiband).filter(|(a, b)| a != b).count();
-    assert!(changed > 200 && changed < off.len() / 2, "{changed} of {} pixels", off.len());
+    assert!(
+        changed > 200 && changed < off.len() / 2,
+        "{changed} of {} pixels",
+        off.len()
+    );
     set_choice(&COLORFUL_WAVEFORMS, 1);
     let map = shot(&mut app, &mut c);
     assert_ne!(map, multiband, "Color map has colours of its own");

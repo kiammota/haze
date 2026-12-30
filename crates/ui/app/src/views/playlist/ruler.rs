@@ -14,12 +14,22 @@ pub(super) fn start_bar(bars: &pl::Bars, start: Option<u32>) -> i32 {
 pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     let t = ui.t;
     ui.c.fill_rect(ruler, t.ruler);
-    ui.hit(ruler, Action::PlRuler, "Song position (right-drag: time selection)");
+    ui.hit(
+        ruler,
+        Action::PlRuler,
+        "Song position (right-drag: time selection)",
+    );
     ui.c.push_clip(ruler);
     let scale = ui.c.scale();
     if let Some((a, b)) = s.playlist.range {
         ui.c.fill_rect(
-            pixel_rect(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom(), scale),
+            pixel_rect(
+                g.x_of(a as f32),
+                g.x_of(b as f32),
+                ruler.y,
+                ruler.bottom(),
+                scale,
+            ),
             t.playhead.with_alpha(60),
         );
     }
@@ -30,7 +40,10 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     let sb = start_bar(&bars, start);
     if let Some(p) = start {
         let x = g.x_of(p as f32).clamp(ruler.x, ruler.right());
-        ui.c.fill_rect(Rect::span(ruler.x, x, ruler.y, ruler.bottom()), offset(t.ruler, -8));
+        ui.c.fill_rect(
+            Rect::span(ruler.x, x, ruler.y, ruler.bottom()),
+            offset(t.ruler, -8),
+        );
     }
     // Labels by the project's bar width; the song's bars follow the time-signature markers (`pl::Bars`).
     let every = label_step(s.session.project.bar_ticks() as f32 * g.ppt);
@@ -42,7 +55,10 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     let beat_ticks = g.ppq;
     for (b, tick, len) in bars.lines(t0, t1) {
         let n = b - sb;
-        let x = pixel_snap(g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)), scale);
+        let x = pixel_snap(
+            g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
+            scale,
+        );
         if n >= 0 {
             let major = n % (every * 4) == 0;
             let tick_h = if major { 7.0 } else { 4.0 };
@@ -53,7 +69,10 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
             if bar_px >= 64.0 {
                 let mut q = beat_ticks;
                 while q < len {
-                    let bx = pixel_snap(g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)), scale);
+                    let bx = pixel_snap(
+                        g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
+                        scale,
+                    );
                     ui.c.fill_rect(
                         pixel_line(bx, ruler.bottom() - 3.0, ruler.bottom(), scale),
                         t.ruler_text.with_alpha(55),
@@ -67,16 +86,36 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
         }
         let major = n % (every * 4) == 0;
         let size = if major { 14.0 } else { 12.5 };
-        let ink = if major { t.ruler_text } else { t.ruler_text.with_alpha(200) };
-        ui.c.text(crate::views::fnt(size), x + 4.0, ruler.bottom() - 17.0 + (16.0 - size), ink, &format!("{}", n + 1));
+        let ink = if major {
+            t.ruler_text
+        } else {
+            t.ruler_text.with_alpha(200)
+        };
+        ui.c.text(
+            crate::views::fnt(size),
+            x + 4.0,
+            ruler.bottom() - 17.0 + (16.0 - size),
+            ink,
+            &format!("{}", n + 1),
+        );
     }
     ui.c.fill_rect(
-        pixel_rect(ruler.x, ruler.right(), ruler.bottom() - 1.0 / scale, ruler.bottom(), scale),
+        pixel_rect(
+            ruler.x,
+            ruler.right(),
+            ruler.bottom() - 1.0 / scale,
+            ruler.bottom(),
+            scale,
+        ),
         t.grid_gap.with_alpha(180),
     );
     // Song position: canonical playhead head on the active tick while playing, else on the start position (§7).
     let active = f.playing && f.song;
-    let tick = if active { f.tick as f32 } else { s.session.song_pos as f32 };
+    let tick = if active {
+        f.tick as f32
+    } else {
+        s.session.song_pos as f32
+    };
     let x = g.x_of(tick);
     ui::kit::playhead::draw_head(ui.c, t, x, ruler.y + 1.0 / scale, active);
     ui.c.pop_clip();
@@ -94,7 +133,11 @@ fn label_step(bar_w: f32) -> i32 {
 pub(super) fn markers_paint(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
     let t = ui.t;
     ui.c.fill_rect(lane, t.ruler.shade(0.03));
-    ui.hit(lane, Action::PlMarkers, "Time marker (click: song position, drag moves, right-click: menu)");
+    ui.hit(
+        lane,
+        Action::PlMarkers,
+        "Time marker (click: song position, drag moves, right-click: menu)",
+    );
     ui.c.push_clip(lane);
     // A tab per marker (§7a): flat left edge on its position, rounded top-right corner, slanted right edge; its action's
     // icon, then its name.
@@ -140,7 +183,9 @@ fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
     };
     match kind {
         // A "(" 5 x 13 px.
-        TimeMarker::START => ui.c.polyline(&arc(x + 9.5, cy, 8.0, 8.0, 125.0, 235.0, 10), 1.5, grey),
+        TimeMarker::START => {
+            ui.c.polyline(&arc(x + 9.5, cy, 8.0, 8.0, 125.0, 235.0, 10), 1.5, grey)
+        }
         // A thick arrow down, its tip on the tick: 3 px stem, 9 px head.
         TimeMarker::LOOP => {
             ui.c.fill_rect(Rect::new(x - 1.5, cy - 6.5, 3.0, 6.5), grey);
@@ -151,19 +196,30 @@ fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
             let mut pts = vec![(x + 6.0, cy + 6.5)];
             pts.extend(arc(x + 1.5, cy - 0.5, 4.5, 4.5, 0.0, -180.0, 12));
             ui.c.polyline(&pts, 1.5, grey);
-            ui.c.fill_polygon(&[(x - 5.5, cy - 1.0), (x - 0.5, cy - 1.0), (x - 3.0, cy + 3.5)], grey);
+            ui.c.fill_polygon(
+                &[
+                    (x - 5.5, cy - 1.0),
+                    (x - 0.5, cy - 1.0),
+                    (x - 3.0, cy + 3.5),
+                ],
+                grey,
+            );
         }
         // A filled ▶, 6 x 9 px.
-        TimeMarker::SKIP => ui.c.fill_polygon(&[(x + 3.0, cy - 4.5), (x + 9.0, cy), (x + 3.0, cy + 4.5)], grey),
+        TimeMarker::SKIP => ui.c.fill_polygon(
+            &[(x + 3.0, cy - 4.5), (x + 9.0, cy), (x + 3.0, cy + 4.5)],
+            grey,
+        ),
         // Two bars 2 x 7 px, 1 px apart.
         TimeMarker::PAUSE => {
             ui.c.fill_rect(Rect::new(x + 3.0, cy - 3.5, 2.0, 7.0), grey);
             ui.c.fill_rect(Rect::new(x + 6.0, cy - 3.5, 2.0, 7.0), grey);
         }
         // A red dot, 11 x 9 px.
-        TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT => {
-            ui.c.fill_polygon(&arc(x + 8.5, cy, 5.5, 4.5, 0.0, 360.0, 24), Color::rgb(0xf86159))
-        }
+        TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT => ui.c.fill_polygon(
+            &arc(x + 8.5, cy, 5.5, 4.5, 0.0, 360.0, 24),
+            Color::rgb(0xf86159),
+        ),
         // A clock outline, 11 px.
         TimeMarker::SIGNATURE => {
             let cx = x + 8.5;
@@ -175,7 +231,15 @@ fn marker_glyph(ui: &mut Ui, kind: u8, x: f32, cy: f32) {
         TimeMarker::KEY => {
             ui.c.fill_polygon(&arc(x + 5.5, cy + 3.5, 2.6, 2.0, 0.0, 360.0, 16), grey);
             ui.c.line(x + 7.6, cy + 3.5, x + 7.6, cy - 6.0, 1.2, grey);
-            ui.c.polyline(&[(x + 7.6, cy - 6.0), (x + 10.5, cy - 3.0), (x + 10.0, cy - 0.5)], 1.2, grey);
+            ui.c.polyline(
+                &[
+                    (x + 7.6, cy - 6.0),
+                    (x + 10.5, cy - 3.0),
+                    (x + 10.0, cy - 0.5),
+                ],
+                1.2,
+                grey,
+            );
         }
         _ => {}
     }
@@ -186,7 +250,11 @@ pub fn marker_label(m: &TimeMarker) -> String {
     if m.kind == TimeMarker::SIGNATURE {
         // FL names a new signature marker after its signature ("3/8", spec: ui/pattern-time-signature.md §4): shown once.
         let sig = format!("{}/{}", m.numerator, m.denominator);
-        if m.name.is_empty() || m.name == sig { sig } else { format!("{sig} {}", m.name) }
+        if m.name.is_empty() || m.name == sig {
+            sig
+        } else {
+            format!("{sig} {}", m.name)
+        }
     } else {
         m.name.clone()
     }
@@ -205,7 +273,8 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
     // Include lines whose centers round onto the viewport edge at device resolution.
     let edge = 0.5 / f64::from(scale);
     let t0 = ((f64::from(g.scroll_x) - edge) / f64::from(g.ppt)).max(0.0) as u32;
-    let t1 = (((f64::from(g.scroll_x + grid.w) + edge) / f64::from(g.ppt)).max(0.0) as u32).saturating_add(1);
+    let t1 = (((f64::from(g.scroll_x + grid.w) + edge) / f64::from(g.ppt)).max(0.0) as u32)
+        .saturating_add(1);
     let ppt = f64::from(g.ppt);
     let x_at = |tick: u32| pixel_snap(g.x64(f64::from(tick)) as f32, scale);
     // At very low zoom draw a subset of bars to keep the ruler legible.
@@ -226,7 +295,8 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
             let end = if bar_stride == 1 {
                 at.saturating_add(len)
             } else {
-                bars.floor(at.saturating_add(len.saturating_mul(bar_stride))).max(at.saturating_add(len))
+                bars.floor(at.saturating_add(len.saturating_mul(bar_stride)))
+                    .max(at.saturating_add(len))
             };
             ui.c.fill_rect(
                 pixel_rect(x, x_at(end).max(x + 1.0 / scale), top, bottom, scale),
@@ -239,11 +309,15 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
             // Only draw beat and sub-beat lines when zoomed in enough (logical px), keeping zoomed-out views clean.
             if beat_px >= 18.0 {
                 let lo = ((f64::from(g.scroll_x) - edge) / ppt - f64::from(at)).max(0.0);
-                let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at)).min(f64::from(len));
+                let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at))
+                    .min(f64::from(len));
                 // Sub-beat / step subdivisions appear only at closer zoom levels and must divide the beat evenly.
                 if beat_px >= 32.0 {
-                    let unit =
-                        if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
+                    let unit = if sn == pl::Snap::None {
+                        f64::from(beat)
+                    } else {
+                        pl::grid_interval(sn, beat, len, ppt)
+                    };
                     let beat_f = f64::from(beat);
                     let mut inc = unit;
                     while inc * ppt < 12.0 && inc < beat_f {
@@ -282,6 +356,13 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
             }
         }
         let major = (number - sb).rem_euclid(4) == 0;
-        ui.c.fill_rect(pixel_line(x, top, bottom, scale), if major { bar_color } else { bar_color.with_alpha(225) });
+        ui.c.fill_rect(
+            pixel_line(x, top, bottom, scale),
+            if major {
+                bar_color
+            } else {
+                bar_color.with_alpha(225)
+            },
+        );
     }
 }

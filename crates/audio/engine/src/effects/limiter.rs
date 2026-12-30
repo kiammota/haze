@@ -31,8 +31,16 @@ impl Limiter {
     pub fn from_state(state: &[u8], sample_rate: u32) -> Option<Self> {
         let version = field(state, 0)?;
         let p = ints::<PARAMS>(state, 1)?;
-        let key = if version >= 6 { field(state, SIDECHAIN_FIELD).unwrap_or(0).max(0) as usize } else { 0 };
-        let flags = if version >= 7 { state.get(FLAGS_BYTE).copied().unwrap_or(0) } else { 0 };
+        let key = if version >= 6 {
+            field(state, SIDECHAIN_FIELD).unwrap_or(0).max(0) as usize
+        } else {
+            0
+        };
+        let flags = if version >= 7 {
+            state.get(FLAGS_BYTE).copied().unwrap_or(0)
+        } else {
+            0
+        };
         Some(Limiter {
             d: Dynamics::new(f64::from(sample_rate), p, flags),
             key,
@@ -60,7 +68,12 @@ impl Limiter {
             (&self.kl[..], &self.kr[..])
         });
         self.d.process(&mut self.l, &mut self.r, key);
-        for (f, (l, r)) in buf.as_chunks_mut::<2>().0.iter_mut().zip(self.l.iter().zip(&self.r)) {
+        for (f, (l, r)) in buf
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(self.l.iter().zip(&self.r))
+        {
             f[0] = *l;
             f[1] = *r;
         }
@@ -191,7 +204,13 @@ mod tests {
         let quiet = run(Some(vec![0.0; 8192]));
         let loud = run(Some(sine(4096, 1.0)));
         assert!(own > 0.09, "a quiet input is under the threshold: {own}");
-        assert!((quiet - own).abs() < 1e-3, "a silent key lowers nothing: {quiet} {own}");
-        assert!(loud < own * 0.5, "a loud key lowers the input: {loud} {own}");
+        assert!(
+            (quiet - own).abs() < 1e-3,
+            "a silent key lowers nothing: {quiet} {own}"
+        );
+        assert!(
+            loud < own * 0.5,
+            "a loud key lowers the input: {loud} {own}"
+        );
     }
 }

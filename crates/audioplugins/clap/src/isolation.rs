@@ -55,7 +55,11 @@ pub struct IsolatedLibrary(Arc<host::isolation::IsolatedLibrary>);
 
 impl IsolatedLibrary {
     pub fn new(path: PathBuf, plugins: Vec<Descriptor>) -> Self {
-        Self(Arc::new(host::isolation::IsolatedLibrary::new(Format::Clap, path, plugins)))
+        Self(Arc::new(host::isolation::IsolatedLibrary::new(
+            Format::Clap,
+            path,
+            plugins,
+        )))
     }
 }
 

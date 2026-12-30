@@ -16,8 +16,11 @@ pub fn items(s: &State) -> Vec<PItem> {
     let now = minutes(&s.session.settings);
     let mut items = vec![PItem::head("Keep the last")];
     items.extend(MINUTES.iter().map(|&m| {
-        PItem::new(format!("{m} minute{}", if m == 1 { "" } else { "s" }), Cmd::Rec(RecCmd::AudioLog(m)))
-            .mark(Mark::Radio(m == now))
+        PItem::new(
+            format!("{m} minute{}", if m == 1 { "" } else { "s" }),
+            Cmd::Rec(RecCmd::AudioLog(m)),
+        )
+        .mark(Mark::Radio(m == now))
     }));
     items
 }
@@ -59,10 +62,17 @@ impl App {
             haze_wave::sample::Format::Float32,
         );
         let dir = crate::track_rec::folder(&self.state.session);
-        let name = format!("Audio log_{}.wav", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
+        let name = format!(
+            "Audio log_{}.wav",
+            chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
+        );
         let path = dir.join(name);
-        let wrote = std::fs::create_dir_all(&dir)
-            .and_then(|_| std::fs::write(&path, haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own)));
+        let wrote = std::fs::create_dir_all(&dir).and_then(|_| {
+            std::fs::write(
+                &path,
+                haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own),
+            )
+        });
         match wrote {
             Ok(()) => self.take_to_editor(&path),
             Err(e) => format!("{} could not be written: {e}", path.display()),
@@ -85,18 +95,36 @@ mod tests {
         assert!(app.dump_audio_log().contains("off"));
         crate::settings_file::set_flag(ON, true);
         assert!(app.dump_audio_log().contains("nothing"));
-        let tone: Vec<f32> = (0..9600).map(|i| if i % 2 == 0 { (i / 2) as f32 / 4800.0 } else { 0.5 }).collect();
+        let tone: Vec<f32> = (0..9600)
+            .map(|i| {
+                if i % 2 == 0 {
+                    (i / 2) as f32 / 4800.0
+                } else {
+                    0.5
+                }
+            })
+            .collect();
         app.audio_log.keep(&tone, 48000, 5);
         let msg = app.dump_audio_log();
-        assert!(msg.starts_with("Recorded Audio log_") && msg.ends_with(" into the audio editor"), "{msg}");
-        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned()
+        assert!(
+            msg.starts_with("Recorded Audio log_") && msg.ends_with(" into the audio editor"),
+            "{msg}"
+        );
+        let Some(FxReq::Create {
+            track: 0,
+            state: Some(st),
+            ..
+        }) = app.state.session.fx_requests.last().cloned()
         else {
             panic!("{:?}", app.state.session.fx_requests)
         };
         let saved = haze_wave::state::from_plugin_state(&st).unwrap();
         assert_eq!((saved.sample.frames(), saved.sample.rate), (4800, 48000));
         let path = std::path::PathBuf::from(&saved.path);
-        assert!(path.exists() && path.parent().unwrap().ends_with("Recorded"), "{path:?}");
+        assert!(
+            path.exists() && path.parent().unwrap().ends_with("Recorded"),
+            "{path:?}"
+        );
         let _ = std::fs::remove_file(path);
     }
 }

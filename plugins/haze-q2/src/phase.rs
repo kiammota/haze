@@ -66,12 +66,16 @@ impl Designer {
                         thread::park();
                         continue;
                     };
-                    let cancelled =
-                        || worker.stop.load(Ordering::Acquire) || worker.epoch.load(Ordering::Acquire) != request.epoch;
+                    let cancelled = || {
+                        worker.stop.load(Ordering::Acquire)
+                            || worker.epoch.load(Ordering::Acquire) != request.epoch
+                    };
                     if cancelled() {
                         continue;
                     }
-                    let Some(kernel) = LinearKernel::design_until(request.rate, &request.bands, cancelled) else {
+                    let Some(kernel) =
+                        LinearKernel::design_until(request.rate, &request.bands, cancelled)
+                    else {
                         continue;
                     };
                     if cancelled() {
@@ -87,8 +91,14 @@ impl Designer {
                     }
                     // Old kernels and phases are released here, on the worker.
                     let mut result = worker.result.lock().unwrap_or_else(|e| e.into_inner());
-                    *result = Some(Prepared { generation: request.generation, kernel: Box::new(kernel), phase });
-                    worker.published.store(request.generation, Ordering::Release);
+                    *result = Some(Prepared {
+                        generation: request.generation,
+                        kernel: Box::new(kernel),
+                        phase,
+                    });
+                    worker
+                        .published
+                        .store(request.generation, Ordering::Release);
                 }
             })
             .ok();
@@ -99,14 +109,27 @@ impl Designer {
         // Cancel work on a mode change or reinitialization. Parameter changes
         // only replace the queued request, allowing the current design to finish.
         self.shared.epoch.fetch_add(1, Ordering::AcqRel);
-        self.shared.latest.fetch_add(1, Ordering::AcqRel).wrapping_add(1)
+        self.shared
+            .latest
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1)
     }
 
     fn request(&self, rate: f64, bands: [Band; MAX_BANDS], create: bool) -> Option<u64> {
         let thread = self.thread.as_ref()?;
-        let generation = self.shared.latest.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+        let generation = self
+            .shared
+            .latest
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
         let epoch = self.shared.epoch.load(Ordering::Acquire);
-        self.shared.requests.force_push(Request { generation, epoch, rate, bands, create });
+        self.shared.requests.force_push(Request {
+            generation,
+            epoch,
+            rate,
+            bands,
+            create,
+        });
         thread.thread().unpark();
         Some(generation)
     }
@@ -200,7 +223,10 @@ impl PhaseControl {
             self.failed = false;
         }
         if wanted && self.bands.as_ref() != Some(&bands) {
-            let Some(generation) = self.designer.request(self.rate, bands, self.phase.is_none()) else {
+            let Some(generation) = self
+                .designer
+                .request(self.rate, bands, self.phase.is_none())
+            else {
                 self.failed = true;
                 self.wanted = false;
                 return;
@@ -213,8 +239,12 @@ impl PhaseControl {
             return;
         }
         // Never wait for the worker on the audio thread.
-        let Ok(mut result) = self.designer.shared.result.try_lock() else { return };
-        let Some(prepared) = result.as_mut().filter(|p| p.generation > self.applied) else { return };
+        let Ok(mut result) = self.designer.shared.result.try_lock() else {
+            return;
+        };
+        let Some(prepared) = result.as_mut().filter(|p| p.generation > self.applied) else {
+            return;
+        };
         if let Some(phase) = &mut self.phase {
             if !phase.swap_kernel(&mut prepared.kernel) {
                 return;
@@ -243,7 +273,11 @@ impl PhaseControl {
     }
 
     pub fn latency(&self) -> usize {
-        if self.active { self.phase.as_ref().map_or(0, |p| p.latency()) } else { 0 }
+        if self.active {
+            self.phase.as_ref().map_or(0, |p| p.latency())
+        } else {
+            0
+        }
     }
 
     pub fn has_phase(&self) -> bool {
@@ -282,8 +316,11 @@ impl PhaseControl {
             self.rendering = render;
             self.warm = self.warm.saturating_sub(1);
         }
-        let target =
-            if self.active { self.wanted } else { self.wanted && self.ready && self.phase.is_some() && self.warm == 0 };
+        let target = if self.active {
+            self.wanted
+        } else {
+            self.wanted && self.ready && self.phase.is_some() && self.warm == 0
+        };
         if target != self.active {
             self.gain = (self.gain - 1.0 / 128.0).max(0.0);
             if self.gain == 0.0 {
@@ -337,13 +374,20 @@ mod tests {
         let mut phase = PhaseControl::default();
         let mut bands = [Band::default(); MAX_BANDS];
         phase.initialize(48000.0, bands, false);
-        bands[0] = Band { enabled: true, gain_db: 12.0, ..Band::default() };
+        bands[0] = Band {
+            enabled: true,
+            gain_db: 12.0,
+            ..Band::default()
+        };
         phase.update(bands, true);
         bands[0].gain_db = -12.0;
         phase.update(bands, true);
         let deadline = Instant::now() + Duration::from_secs(10);
         while phase.applied != phase.generation {
-            assert!(Instant::now() < deadline, "latest FIR design did not complete");
+            assert!(
+                Instant::now() < deadline,
+                "latest FIR design did not complete"
+            );
             thread::sleep(Duration::from_millis(1));
             phase.update(bands, true);
         }
@@ -359,13 +403,19 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut n = 0;
         while !phase.ready {
-            assert!(Instant::now() < deadline, "continuous automation starved FIR design");
+            assert!(
+                Instant::now() < deadline,
+                "continuous automation starved FIR design"
+            );
             bands[0].gain_db = (n % 20) as f64;
             phase.update(bands, true);
             n += 1;
             thread::sleep(Duration::from_millis(1));
         }
-        assert!(phase.applied < phase.generation, "the active design must complete while newer requests are queued");
+        assert!(
+            phase.applied < phase.generation,
+            "the active design must complete while newer requests are queued"
+        );
         let frames = phase.warm + 256;
         for i in 0..frames {
             if i % 1024 == 0 {

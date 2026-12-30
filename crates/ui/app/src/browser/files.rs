@@ -14,7 +14,11 @@ impl App {
     pub(crate) fn drop_target_info(
         &self,
         item: &Item,
-    ) -> (Option<(Win, Rect)>, crate::views::drag_preview::DropStatus, Option<u16>) {
+    ) -> (
+        Option<(Win, Rect)>,
+        crate::views::drag_preview::DropStatus,
+        Option<u16>,
+    ) {
         use crate::views::drag_preview::DropStatus;
         let (x, y) = self.mouse;
         let Some(hit) = self.top_hit(x, y) else {
@@ -56,7 +60,8 @@ impl App {
             if win != Win::ChannelRack || !matches!(item, Item::Sample(_) | Item::Channel(_)) {
                 return None;
             }
-            let target = crate::views::rack::insertion::at(s, x, y, matches!(item, Item::Sample(_)))?;
+            let target =
+                crate::views::rack::insertion::at(s, x, y, matches!(item, Item::Sample(_)))?;
             let rect = crate::views::rack::insertion::indicator(s, target)?;
             let status = match target {
                 crate::views::rack::insertion::Drop::Replace(_) => DropStatus::Replace,
@@ -68,15 +73,28 @@ impl App {
             let n_slots = crate::edit::mixer::track(&s.session, s.selected_mixer)
                 .map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
             let k = match hit.action {
-                Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => k,
-                _ => (0..n_slots as u8)
-                    .find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
+                Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => {
+                    k
+                }
+                _ => (0..n_slots as u8).find(|&k| {
+                    crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none()
+                })?,
             };
-            let part = |a: Action| self.hits.iter().rev().find(|h| h.action == a).map(|h| h.rect);
+            let part = |a: Action| {
+                self.hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == a)
+                    .map(|h| h.rect)
+            };
             let name = part(Action::Mix(crate::mixer::MHit::SlotName(k)))?;
             let arrow = part(Action::Mix(crate::mixer::MHit::SlotArrow(k)))?;
             let occupied = crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_some();
-            let status = if occupied { DropStatus::Replace } else { DropStatus::Valid };
+            let status = if occupied {
+                DropStatus::Replace
+            } else {
+                DropStatus::Valid
+            };
             Some((arrow.union(&name), status))
         };
         let mixer_strip = || -> Option<Rect> {
@@ -101,7 +119,11 @@ impl App {
                         return (Some((win, r)), DropStatus::Valid, Some(t.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     return (None, status, track);
                 }
                 if win == Win::PianoRoll {
@@ -126,7 +148,11 @@ impl App {
                         return (None, DropStatus::Valid, Some(spot.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     return (None, status, track);
                 }
                 if win == Win::ChannelRack {
@@ -157,7 +183,11 @@ impl App {
                         return (Some((win, r)), DropStatus::Valid, Some(t.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     return (None, status, track);
                 }
                 if win == Win::ChannelRack {
@@ -179,7 +209,11 @@ impl App {
                         return (Some((win, grid)), DropStatus::Valid, Some(spot.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     return (None, status, track);
                 }
                 if win == Win::ChannelRack {
@@ -195,12 +229,17 @@ impl App {
                 if win == Win::Playlist {
                     if crate::params_ui::automation(s, *key, *index).is_some()
                         && let Some(t) = self.playlist_spot()
-                        && let Some(r) = clip_preview(t.track, f64::from(t.tick), pl::parameter_drop_len(s))
+                        && let Some(r) =
+                            clip_preview(t.track, f64::from(t.tick), pl::parameter_drop_len(s))
                     {
                         return (Some((win, r)), DropStatus::Valid, Some(t.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     return (None, status, track);
                 }
                 (None, DropStatus::Invalid, None)
@@ -217,15 +256,20 @@ impl App {
             Item::Container => match win {
                 Win::Mixer => {
                     if let Some((r, status)) = mixer_slot() {
-                        let status =
-                            if self.shift && status == DropStatus::Replace { DropStatus::Replace } else { status };
+                        let status = if self.shift && status == DropStatus::Replace {
+                            DropStatus::Replace
+                        } else {
+                            status
+                        };
                         return (Some((win, r)), status, None);
                     }
                     (None, DropStatus::Invalid, None)
                 }
-                Win::ChannelRack => {
-                    (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None)
-                }
+                Win::ChannelRack => (
+                    Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))),
+                    DropStatus::Valid,
+                    None,
+                ),
                 Win::Playlist => {
                     if let Some(spot) = self.playlist_spot()
                         && let Some(grid) = self.pl_grid()
@@ -233,7 +277,11 @@ impl App {
                         return (Some((win, grid)), DropStatus::Valid, Some(spot.track));
                     }
                     let track = hovered_pl_track();
-                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    let status = if track.is_some() {
+                        DropStatus::Invalid
+                    } else {
+                        DropStatus::Neutral
+                    };
                     (None, status, track)
                 }
                 _ => (None, DropStatus::Invalid, None),
@@ -252,8 +300,11 @@ impl App {
     /// Release: drop the dragged item on whatever is under the mouse (spec §3).
     pub fn browser_drop(&mut self, item: Item, started: bool) {
         let playlist_target = self.playlist_transfer_target(&item);
-        let playlist_spot =
-            if matches!(item, Item::Sample(_)) { self.audio_playlist_spot() } else { self.playlist_spot() };
+        let playlist_spot = if matches!(item, Item::Sample(_)) {
+            self.audio_playlist_spot()
+        } else {
+            self.playlist_spot()
+        };
         self.stop_playlist_drag_scroll();
         let release_target = self
             .state
@@ -272,7 +323,12 @@ impl App {
         self.state.drop_track = None;
         if started && let Some(ghost) = ghost {
             let cancel = release_target.is_none();
-            self.state.motion.get_mut().begin_drag_release(ghost, release_target, release_win, cancel);
+            self.state.motion.get_mut().begin_drag_release(
+                ghost,
+                release_target,
+                release_win,
+                cancel,
+            );
         } else {
             self.state.motion.get_mut().end_drag();
         }
@@ -288,11 +344,19 @@ impl App {
         }
         self.state.playlist.pick_drag_pending_solo = None;
         if let Some(target) = playlist_target {
-            if self.state.playlist.pick_sel.len() > 1 && self.state.playlist.pick_sel.contains(&target.source) {
+            if self.state.playlist.pick_sel.len() > 1
+                && self.state.playlist.pick_sel.contains(&target.source)
+            {
                 let items = crate::views::playlist::pick_items(&self.state);
-                let sources = self.state.playlist.pick_selected_ordered(&items, target.source);
-                let spot =
-                    pl::PlaylistSpot { track: target.track, tick: target.tick, precise_tick: target.precise_tick };
+                let sources = self
+                    .state
+                    .playlist
+                    .pick_selected_ordered(&items, target.source);
+                let spot = pl::PlaylistSpot {
+                    track: target.track,
+                    tick: target.tick,
+                    precise_tick: target.precise_tick,
+                };
                 pl::commit_transfer_many(&mut self.state, &sources, spot);
             } else {
                 pl::commit_transfer(&mut self.state, target);
@@ -335,14 +399,18 @@ impl App {
                 }
             }
             Item::Channel(c) => {
-                let Some(ch) = s.session.project.channels.get(c) else { return };
+                let Some(ch) = s.session.project.channels.get(c) else {
+                    return;
+                };
                 let kind = ch.kind;
                 if spot.is_some() {
-                    s.message = Some(if matches!(kind, ChannelKind::AudioClip | ChannelKind::Automation) {
-                        "This clip cannot be placed on the selected track".into()
-                    } else {
-                        "Only audio and automation channels go on the arranger; drop a pattern instead".into()
-                    });
+                    s.message = Some(
+                        if matches!(kind, ChannelKind::AudioClip | ChannelKind::Automation) {
+                            "This clip cannot be placed on the selected track".into()
+                        } else {
+                            "Only audio and automation channels go on the arranger; drop a pattern instead".into()
+                        },
+                    );
                 } else if win == Some(Win::ChannelRack) {
                     if let Some(crate::views::rack::insertion::Drop::Insert(pos)) =
                         crate::views::rack::insertion::at(s, x, y, false)
@@ -367,8 +435,11 @@ impl App {
                     let first = s.session.samples.wave(&s.session.settings, &path).is_some();
                     // All of them one undo step.
                     let mut files = vec![(path.as_str(), track)];
-                    files
-                        .extend(more.iter().enumerate().map(|(k, p)| (p.as_str(), track.saturating_add(k as u16 + 1))));
+                    files.extend(
+                        more.iter()
+                            .enumerate()
+                            .map(|(k, p)| (p.as_str(), track.saturating_add(k as u16 + 1))),
+                    );
                     pl::add_audio_clips(s, &files, tick);
                     s.message = Some(match first {
                         true if more.is_empty() => format!("Added audio clip {name}"),
@@ -410,9 +481,9 @@ impl App {
             Item::Effect(i) => {
                 if win == Some(Win::Mixer) {
                     let slot = match self.top_hit(x, y).map(|h| &h.action) {
-                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => {
-                            Some(*k)
-                        }
+                        Some(Action::Mix(
+                            crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k),
+                        )) => Some(*k),
                         _ => None,
                     };
                     if let Some(m) = crate::plugin_menu::add_effect(self, i, slot) {
@@ -433,9 +504,9 @@ impl App {
                 let shift = self.shift;
                 let msg = if win == Some(Win::Mixer) {
                     let slot = match self.top_hit(x, y).map(|h| &h.action) {
-                        Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => {
-                            Some(*k)
-                        }
+                        Some(Action::Mix(
+                            crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k),
+                        )) => Some(*k),
                         _ => None,
                     };
                     self.drop_container_on_slot(slot, shift)
@@ -475,9 +546,17 @@ impl App {
     /// Right click on row `i` (spec §8): selects it and opens its menu at the mouse; returns whether there was a row.
     pub fn browser_row_menu(&mut self, i: usize, x: f32, y: f32) -> bool {
         let s = &mut self.state;
-        let Some(row) = view::rows(s).into_iter().nth(i) else { return false };
+        let Some(row) = view::rows(s).into_iter().nth(i) else {
+            return false;
+        };
         select(s, &row.key);
-        s.playlist.popup = Some(Popup { x, y, items: row_menu(s, &row), sub: None, scroll: [0; 2] });
+        s.playlist.popup = Some(Popup {
+            x,
+            y,
+            items: row_menu(s, &row),
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
         true
     }
@@ -486,7 +565,9 @@ impl App {
     /// "Send to selected channel" sends it (§8). Returns whether there was a row.
     pub fn browser_row_middle(&mut self, i: usize) -> bool {
         let s = &mut self.state;
-        let Some(row) = view::rows(s).into_iter().nth(i) else { return false };
+        let Some(row) = view::rows(s).into_iter().nth(i) else {
+            return false;
+        };
         select(s, &row.key);
         if let Item::Sample(path) = &row.item {
             s.message = send_sample(s, path, &row.label);
@@ -501,7 +582,9 @@ impl App {
     /// A row menu command on the selected row (spec §8); returns a message.
     pub(super) fn browser_row_cmd(&mut self, c: RowCmd) -> Option<String> {
         let s = &mut self.state;
-        let row = view::rows(s).into_iter().find(|r| s.browser_sel.as_ref() == Some(&r.key))?;
+        let row = view::rows(s)
+            .into_iter()
+            .find(|r| s.browser_sel.as_ref() == Some(&r.key))?;
         let sample = match &row.item {
             Item::Sample(p) => Some(p.clone()),
             _ => None,
@@ -524,12 +607,16 @@ impl App {
                 _ => {}
             },
             RowCmd::Pattern(pc) => {
-                let Item::Pattern(n) = row.item else { return None };
+                let Item::Pattern(n) = row.item else {
+                    return None;
+                };
                 s.set_pattern(n);
                 return self.pattern_cmd(pc);
             }
             RowCmd::ChannelWindow => {
-                let Item::Channel(i) = row.item else { return None };
+                let Item::Channel(i) = row.item else {
+                    return None;
+                };
                 if s.session.hosted_rows.contains(&i) {
                     s.session.pending_open = Some(i);
                 } else {
@@ -543,7 +630,10 @@ impl App {
             RowCmd::ShowInFolder => crate::theme_library::show_in_folder(&row.path?),
             // File ▸ Browser extra search folders, the root's Browser name selected for typing.
             RowCmd::Rename => {
-                let i = s.browser_folders.iter().position(|f| Some(f) == row.path.as_ref())?;
+                let i = s
+                    .browser_folders
+                    .iter()
+                    .position(|f| Some(f) == row.path.as_ref())?;
                 self.open_settings(crate::views::settings::FILE);
                 self.search_folder_cell(i, crate::search_folders::Col::Name);
             }
@@ -593,6 +683,8 @@ pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
         .unwrap_or_default();
     crate::browser_pick::sort(s, &mut v);
     let v = Rc::new(v);
-    s.browser_dirs.borrow_mut().insert(dir.to_path_buf(), v.clone());
+    s.browser_dirs
+        .borrow_mut()
+        .insert(dir.to_path_buf(), v.clone());
     v
 }

@@ -15,12 +15,34 @@ mod tests {
     fn schemes_and_black_keys() {
         let keys = [60, 61, 58, 66, 70, 56, 71, 0, 131];
         let table = |scheme, flats| keys.map(|k| name_in(k, scheme, flats));
-        assert_eq!(table(0, false), ["C5", "C#5", "A#4", "F#5", "A#5", "G#4", "B5", "C0", "B10"]);
-        assert_eq!(table(0, true), ["C5", "D♭5", "B♭4", "G♭5", "B♭5", "A♭4", "B5", "C0", "B10"]);
-        assert_eq!(table(1, false), ["C5", "C#5", "A#4", "F#5", "A#5", "G#4", "H5", "C0", "H10"]);
-        assert_eq!(table(1, true), ["C5", "D♭5", "H♭4", "G♭5", "H♭5", "A♭4", "H5", "C0", "H10"]);
-        assert_eq!(table(2, false), ["Do5", "Do#5", "La#4", "Fa#5", "La#5", "Sol#4", "Si5", "Do0", "Si10"]);
-        assert_eq!(table(2, true), ["Do5", "R♭5", "S♭4", "S♭5", "S♭5", "L♭4", "Si5", "Do0", "Si10"]);
+        assert_eq!(
+            table(0, false),
+            ["C5", "C#5", "A#4", "F#5", "A#5", "G#4", "B5", "C0", "B10"]
+        );
+        assert_eq!(
+            table(0, true),
+            ["C5", "D♭5", "B♭4", "G♭5", "B♭5", "A♭4", "B5", "C0", "B10"]
+        );
+        assert_eq!(
+            table(1, false),
+            ["C5", "C#5", "A#4", "F#5", "A#5", "G#4", "H5", "C0", "H10"]
+        );
+        assert_eq!(
+            table(1, true),
+            ["C5", "D♭5", "H♭4", "G♭5", "H♭5", "A♭4", "H5", "C0", "H10"]
+        );
+        assert_eq!(
+            table(2, false),
+            [
+                "Do5", "Do#5", "La#4", "Fa#5", "La#5", "Sol#4", "Si5", "Do0", "Si10"
+            ]
+        );
+        assert_eq!(
+            table(2, true),
+            [
+                "Do5", "R♭5", "S♭4", "S♭5", "S♭5", "L♭4", "Si5", "Do0", "Si10"
+            ]
+        );
         assert_eq!(name_in(63, 2, true), "M♭5");
     }
 
@@ -38,7 +60,10 @@ mod tests {
         prefs::set_choice(&prefs::NOTE_NAMES, 2);
         prefs::set_choice(&prefs::BLACK_NOTES, 1);
         assert_eq!(
-            (note_name(&crate::settings_file::store(), 70), key_hint(&crate::settings_file::store(), 61)),
+            (
+                note_name(&crate::settings_file::store(), 70),
+                key_hint(&crate::settings_file::store(), 61)
+            ),
             ("S♭5".to_string(), "R♭5 / 61".to_string())
         );
         prefs::set_choice(&prefs::NOTE_NAMES, 0);
@@ -53,7 +78,13 @@ mod tests {
         let mut app = App::new(None);
         app.state.z = vec![Win::PianoRoll];
         app.paint(&mut c, None);
-        let keys = app.hits.iter().rev().find(|h| h.action == Action::PianoKeys).map(|h| h.rect).expect("the keyboard");
+        let keys = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::PianoKeys)
+            .map(|h| h.rect)
+            .expect("the keyboard");
         let g = crate::piano::Geom::new(&app.state, app.piano_grid.expect("the grid"));
         // A black key in view: its row's middle.
         let key = (0..=g.key_at(keys.y + 4.0))

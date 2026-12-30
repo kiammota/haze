@@ -50,7 +50,9 @@ pub fn set_song(s: &mut State, at: SongSig, num: u8, den: u8) {
             }),
         },
         SongSig::Marker(i) => {
-            let Some(m) = crate::edit::playlist::markers(&s.session).get(i) else { return };
+            let Some(m) = crate::edit::playlist::markers(&s.session).get(i) else {
+                return;
+            };
             if m.id.is_none() {
                 crate::control_ui::settle_ids(s);
             }
@@ -65,14 +67,21 @@ pub fn set_song(s: &mut State, at: SongSig, num: u8, den: u8) {
             }
         }
     };
-    if let Err(e) = crate::control_ui::command(s, crate::edit::playlist::ARRANGER_EDIT, None, vec![c]) {
+    if let Err(e) =
+        crate::control_ui::command(s, crate::edit::playlist::ARRANGER_EDIT, None, vec![c])
+    {
         s.message = Some(e);
     }
 }
 
 /// Index of pattern `n`'s time-signature marker at its start.
 pub fn start_marker(s: &State, n: u16) -> Option<usize> {
-    s.session.project.pattern(n)?.markers.iter().position(|m| m.kind == TimeMarker::SIGNATURE && m.position == 0)
+    s.session
+        .project
+        .pattern(n)?
+        .markers
+        .iter()
+        .position(|m| m.kind == TimeMarker::SIGNATURE && m.position == 0)
 }
 
 /// Accept: pattern `n` gets `num` / `den` at its start, first among its markers (they stay sorted by position), named
@@ -94,16 +103,28 @@ fn signature(s: &mut State, n: u16, num: u8, den: u8) {
             s,
             STEP,
             None,
-            vec![Command::SetPatternSignature { pattern, numerator: num, denominator: den }],
+            vec![Command::SetPatternSignature {
+                pattern,
+                numerator: num,
+                denominator: den,
+            }],
         ),
         None => crate::control_ui::command_then(
             s,
             STEP,
-            vec![Command::AddPattern { name: None, color: None, number: Some(n) }],
+            vec![Command::AddPattern {
+                name: None,
+                color: None,
+                number: Some(n),
+            }],
             |_, r| {
                 r.first()
                     .and_then(|v| v["pattern"].as_u64())
-                    .map(|p| Command::SetPatternSignature { pattern: p as u32, numerator: num, denominator: den })
+                    .map(|p| Command::SetPatternSignature {
+                        pattern: p as u32,
+                        numerator: num,
+                        denominator: den,
+                    })
                     .into_iter()
                     .collect()
             },
@@ -127,7 +148,9 @@ pub fn remove_start(s: &mut State, n: u16) {
 
 /// The time signature dialog is the top dialog.
 pub fn form_open(s: &State) -> bool {
-    s.dialogs.last().is_some_and(|m| matches!(m.body, Body::TimeSig(_)))
+    s.dialogs
+        .last()
+        .is_some_and(|m| matches!(m.body, Body::TimeSig(_)))
 }
 
 /// The value list open over the dialog: the denominator's (true) or the numerator's.
@@ -174,30 +197,56 @@ impl App {
     /// The dialog for pattern `n`, at 4 / 4 whatever the pattern had (§1).
     fn open_time_signature(&mut self, n: u16) {
         self.state.playlist.popup = None;
-        self.show_form(Body::TimeSig(SigForm { pattern: n, num: 4, den: 4, song: None }));
+        self.show_form(Body::TimeSig(SigForm {
+            pattern: n,
+            num: 4,
+            den: 4,
+            song: None,
+        }));
     }
 
     /// The dialog for a song time signature marker, at 4 / 4 (spec: ui/playlist.md §7a).
     pub fn open_song_signature(&mut self, at: SongSig) {
         self.state.playlist.popup = None;
         let n = self.state.pattern().max(1);
-        self.show_form(Body::TimeSig(SigForm { pattern: n, num: 4, den: 4, song: Some(at) }));
+        self.show_form(Body::TimeSig(SigForm {
+            pattern: n,
+            num: 4,
+            den: 4,
+            song: Some(at),
+        }));
     }
 
     /// A click on a value box: its list, the app's popup, under the box, the current value marked (§1).
     pub fn sig_list(&mut self, den: bool) {
-        let Some(f) = self.sig_form().copied() else { return };
-        let Some(r) = self.hits.iter().rev().find(|h| h.action == Action::Dlg(DHit::SigValue(den))).map(|h| h.rect)
+        let Some(f) = self.sig_form().copied() else {
+            return;
+        };
+        let Some(r) = self
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Dlg(DHit::SigValue(den)))
+            .map(|h| h.rect)
         else {
             return;
         };
-        let (cur, values): (u8, Vec<u8>) =
-            if den { (f.den, DENOMINATORS.to_vec()) } else { (f.num, NUMERATORS.collect()) };
+        let (cur, values): (u8, Vec<u8>) = if den {
+            (f.den, DENOMINATORS.to_vec())
+        } else {
+            (f.num, NUMERATORS.collect())
+        };
         let items = values
             .into_iter()
             .map(|v| PItem::new(v.to_string(), Cmd::TimeSig(den, v)).mark(Mark::Radio(v == cur)))
             .collect();
-        self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x: r.x,
+            y: r.bottom() + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 

@@ -47,7 +47,8 @@ impl App {
             ),
             // A filled effect slot's name opens its window; an empty one's opens the effect menu.
             Action::Mix(MHit::SlotName(i)) => {
-                crate::edit::mixer::slot_name(&self.state.session, self.state.selected_mixer, *i).is_some()
+                crate::edit::mixer::slot_name(&self.state.session, self.state.selected_mixer, *i)
+                    .is_some()
             }
             Action::Mix(h) => matches!(
                 h,
@@ -89,12 +90,17 @@ impl App {
             ),
             Action::Perf(p) => matches!(
                 p,
-                crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze
+                crate::perf::PerfAct::Sort(_)
+                    | crate::perf::PerfAct::ResetOnTransport
+                    | crate::perf::PerfAct::Freeze
             ),
-            Action::PluginInstall(_) | Action::NotifyDismiss(_) | Action::NotifyToggleDetails(_) => true,
-            Action::Palette(p) => {
-                !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List)
-            }
+            Action::PluginInstall(_)
+            | Action::NotifyDismiss(_)
+            | Action::NotifyToggleDetails(_) => true,
+            Action::Palette(p) => !matches!(
+                p,
+                crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List
+            ),
             Action::CmdPalette(p) => !matches!(p, crate::command_palette::PalCmd::Query),
             Action::Tapper(t) => *t == crate::tapper::TapAct::Apply,
             Action::Touch(t) => !matches!(t, crate::touch::TouchAct::Note(_)),
@@ -116,7 +122,10 @@ impl App {
                 )
             }
             Action::RackFill(h) => !matches!(h, crate::rack::FillHit::Inside),
-            Action::Bar(h) => matches!(h, crate::toolbar::BarHit::Rows(_) | crate::toolbar::BarHit::Done),
+            Action::Bar(h) => matches!(
+                h,
+                crate::toolbar::BarHit::Rows(_) | crate::toolbar::BarHit::Done
+            ),
             _ => matches!(
                 a,
                 Action::Placeholder(_)
@@ -170,7 +179,9 @@ impl App {
 
     pub fn mouse_down(&mut self) {
         if self.state.surface.is_none()
-            && self.project_save_cancel_rect().is_some_and(|r| r.contains(self.mouse.0, self.mouse.1))
+            && self
+                .project_save_cancel_rect()
+                .is_some_and(|r| r.contains(self.mouse.0, self.mouse.1))
             && self.cancel_project_save()
         {
             return;
@@ -181,12 +192,16 @@ impl App {
         self.hold = None;
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
-        if !matches!(action, Some(Action::Settings(views::settings::SAct::ResolveBinding(_)))) {
+        if !matches!(
+            action,
+            Some(Action::Settings(views::settings::SAct::ResolveBinding(_)))
+        ) {
             self.state.settings.bindings.pending = None;
         }
         self.state.settings.bindings.recording = None;
         if self.state.playlist.edit.as_ref().is_some_and(|e| {
-            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..)) && e.field_rect().contains(x, y)
+            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..))
+                && e.field_rect().contains(x, y)
         }) {
             return;
         }
@@ -211,7 +226,9 @@ impl App {
                 && matches!(
                     a,
                     Action::PluginInstall(_)
-                        | Action::Scrollbar(Scroll::PluginInstallLogs | Scroll::PluginInstallCandidates)
+                        | Action::Scrollbar(
+                            Scroll::PluginInstallLogs | Scroll::PluginInstallCandidates
+                        )
                 )
             {
                 if self.acts_on_release(&a) {
@@ -247,7 +264,11 @@ impl App {
         if crate::remote_ui::is_open(&self.state) {
             if let Some(Action::Remote(r)) = action {
                 if r.is_value() {
-                    self.drag = Some(Drag::LinkBox { part: r, y0: self.mouse.1, steps: 0 });
+                    self.drag = Some(Drag::LinkBox {
+                        part: r,
+                        y0: self.mouse.1,
+                        steps: 0,
+                    });
                 } else {
                     self.link_box_act(r);
                 }
@@ -265,7 +286,14 @@ impl App {
             }
             return;
         }
-        if action == Some(Action::PlToolMenu) && self.state.playlist.popup.as_ref().is_some_and(|p| p.is_tool_menu()) {
+        if action == Some(Action::PlToolMenu)
+            && self
+                .state
+                .playlist
+                .popup
+                .as_ref()
+                .is_some_and(|p| p.is_tool_menu())
+        {
             self.state.playlist.popup = None;
             return;
         }
@@ -274,7 +302,11 @@ impl App {
         if self.state.playlist.popup.is_some()
             && !matches!(
                 action,
-                Some(Action::PlPopup(_) | Action::PlPopupSub(_) | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub))
+                Some(
+                    Action::PlPopup(_)
+                        | Action::PlPopupSub(_)
+                        | Action::Scrollbar(Scroll::Popup | Scroll::PopupSub)
+                )
             )
         {
             self.state.playlist.popup = None;
@@ -282,7 +314,8 @@ impl App {
             // closes it.
             match self.state.menu_sub.take() {
                 Some(i)
-                    if self.state.menu_open.is_some() && !matches!(action, Some(Action::MenuSub(_, j)) if j == i) => {}
+                    if self.state.menu_open.is_some()
+                        && !matches!(action, Some(Action::MenuSub(_, j)) if j == i) => {}
                 _ => return,
             }
         }
@@ -295,11 +328,18 @@ impl App {
             }
             return;
         }
-        if let Some(Action::Pat(h @ (crate::patterns::Hit::ColorSv | crate::patterns::Hit::ColorHue))) = action {
+        if let Some(Action::Pat(
+            h @ (crate::patterns::Hit::ColorSv | crate::patterns::Hit::ColorHue),
+        )) = action
+        {
             if let Some(r) = self.top_hit(x, y).map(|hit| hit.rect) {
                 let hue = h == crate::patterns::Hit::ColorHue;
                 crate::patterns::drag_color(&mut self.state, r, x, y, hue);
-                self.drag = Some(if hue { Drag::ColorHue(r) } else { Drag::ColorSv(r) });
+                self.drag = Some(if hue {
+                    Drag::ColorHue(r)
+                } else {
+                    Drag::ColorSv(r)
+                });
             }
             return;
         }
@@ -332,7 +372,9 @@ impl App {
             )
         {
             self.state.menu_open = None;
-            if !(matches!(action, Some(Action::ToggleWin(_))) && self.overlays.iter().any(|r| r.contains(x, y))) {
+            if !(matches!(action, Some(Action::ToggleWin(_)))
+                && self.overlays.iter().any(|r| r.contains(x, y)))
+            {
                 return;
             }
         }
@@ -357,7 +399,11 @@ impl App {
             {
                 self.state.rack.select_only(row);
                 self.focus_channel(row);
-                self.drag = Some(Drag::RackChannel { from: row, start: self.mouse, started: false });
+                self.drag = Some(Drag::RackChannel {
+                    from: row,
+                    start: self.mouse,
+                    started: false,
+                });
                 return;
             }
             if self.acts_on_release(&a) {
@@ -375,7 +421,11 @@ impl App {
     pub(in crate::app) fn scrollbar_press(&mut self, t: Scroll, right: bool) {
         let Some(b) = self.bar(t) else { return };
         let (x, y) = self.mouse;
-        let along = if b.vertical { y - b.track.y } else { x - b.track.x };
+        let along = if b.vertical {
+            y - b.track.y
+        } else {
+            x - b.track.x
+        };
         let pos = self.scroll_get(t);
         let thumb0 = b.thumb_at(pos);
         if let (false, Some(end), Some(z)) = (right, b.edge_at(pos, along), self.zoom_get(t)) {
@@ -384,9 +434,16 @@ impl App {
             // Measured from the end's time rather than the drawn thumb, so the press itself does not zoom.
             let grab = along - moved / units * b.len();
             if t == Scroll::PianoX {
-                self.state.piano.bar_span = Some(units * f32::from(self.state.session.project.ppq.max(4)));
+                self.state.piano.bar_span =
+                    Some(units * f32::from(self.state.session.project.ppq.max(4)));
             }
-            self.drag = Some(Drag::BarEdge { t, right: end, fixed, units, grab });
+            self.drag = Some(Drag::BarEdge {
+                t,
+                right: end,
+                fixed,
+                units,
+                grab,
+            });
             return self.invalidate();
         }
         if !right && (along < thumb0 || along > thumb0 + b.thumb) {
@@ -394,12 +451,27 @@ impl App {
         }
         let p0 = self.scroll_get(t);
         self.drag = Some(if right && b.vertical {
-            Drag::BarRows { t, last: (x, y), row: self.rows_get(t) }
+            Drag::BarRows {
+                t,
+                last: (x, y),
+                row: self.rows_get(t),
+            }
         } else if right {
             let z0 = self.zoom_get(t).unwrap_or(1.0);
-            Drag::BarZoom { t, m0: (x, y), p0, ratio: b.ratio(), z0, center: p0 + b.view / 2.0, view: b.view }
+            Drag::BarZoom {
+                t,
+                m0: (x, y),
+                p0,
+                ratio: b.ratio(),
+                z0,
+                center: p0 + b.view / 2.0,
+                view: b.view,
+            }
         } else {
-            Drag::Scroll { m0: (x, y), axes: vec![(t, b.vertical, p0, b.ratio())] }
+            Drag::Scroll {
+                m0: (x, y),
+                axes: vec![(t, b.vertical, p0, b.ratio())],
+            }
         });
         self.invalidate();
     }
@@ -412,7 +484,10 @@ impl App {
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.close_song_info();
-        if crate::typein_ui::is_open(&self.state) || crate::remote_ui::is_open(&self.state) || self.modal_open() {
+        if crate::typein_ui::is_open(&self.state)
+            || crate::remote_ui::is_open(&self.state)
+            || self.modal_open()
+        {
             return;
         }
         self.smooth.stop();
@@ -420,7 +495,10 @@ impl App {
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
         if let Some(Action::InlinePlugin(row)) = action {
-            return self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Middle, false));
+            return self.inline_input(
+                row,
+                InlineInput::Down(haze_sampler::editor::Btn::Middle, false),
+            );
         }
         if let Some(Action::Mix(h)) = action
             && crate::mixer::middle(self, h)
@@ -436,9 +514,18 @@ impl App {
         if let Some(c) = action.as_ref().and_then(crate::knobs::Control::of) {
             return self.reset_control(c);
         }
-        if self.ctrl && matches!(action, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys)) {
+        if self.ctrl
+            && matches!(
+                action,
+                Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys)
+            )
+        {
             let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
-            self.drag = Some(Drag::PianoRowZoom { y0: y, row0, anchor_y: y });
+            self.drag = Some(Drag::PianoRowZoom {
+                y0: y,
+                row0,
+                anchor_y: y,
+            });
             return;
         }
         let targets: &[Scroll] = match action {
@@ -450,7 +537,14 @@ impl App {
         };
         let axes = targets
             .iter()
-            .map(|&t| (t, matches!(t, Scroll::PianoY | Scroll::PlaylistY), self.scroll_get(t), -1.0))
+            .map(|&t| {
+                (
+                    t,
+                    matches!(t, Scroll::PianoY | Scroll::PlaylistY),
+                    self.scroll_get(t),
+                    -1.0,
+                )
+            })
             .collect();
         self.drag = Some(Drag::Scroll { m0: (x, y), axes });
     }
@@ -464,19 +558,26 @@ impl App {
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.close_song_info();
-        if crate::typein_ui::is_open(&self.state) || crate::remote_ui::is_open(&self.state) || self.modal_open() {
+        if crate::typein_ui::is_open(&self.state)
+            || crate::remote_ui::is_open(&self.state)
+            || self.modal_open()
+        {
             return;
         }
         self.smooth.stop();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
         if self.state.playlist.edit.as_ref().is_some_and(|e| {
-            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..)) && e.field_rect().contains(x, y)
+            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..))
+                && e.field_rect().contains(x, y)
         }) {
             return;
         }
         if let Some(Action::InlinePlugin(row)) = action {
-            return self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Right, false));
+            return self.inline_input(
+                row,
+                InlineInput::Down(haze_sampler::editor::Btn::Right, false),
+            );
         }
         if self.state.menu_open.is_some() {
             self.state.menu_open = None;
@@ -492,9 +593,15 @@ impl App {
         }
         // Pattern selector (spec: ui/pattern-menu.md §1): box = menu at the mouse, "+" = find next empty.
         match &action {
-            Some(Action::Settings(views::settings::SAct::Preset(i))) => return self.theme_menu(*i, x, y),
+            Some(Action::Settings(views::settings::SAct::Preset(i))) => {
+                return self.theme_menu(*i, x, y);
+            }
             // The settings window's sliders and theme knobs: their default is all the menu offers.
-            Some(a @ Action::Settings(views::settings::SAct::Slider(..) | views::settings::SAct::ThemeKnob(_))) => {
+            Some(
+                a @ Action::Settings(
+                    views::settings::SAct::Slider(..) | views::settings::SAct::ThemeKnob(_),
+                ),
+            ) => {
                 if let Some(c) = crate::knobs::Control::of(a) {
                     self.state.playlist.popup = Some(crate::knobs::reset_menu(c, x, y));
                 }
@@ -502,12 +609,17 @@ impl App {
             }
             // Settings > Appearance smooth-tuning table: right-click resets that parameter to default live.
             Some(Action::Settings(
-                views::settings::SAct::MotionSlider(idx, ..) | views::settings::SAct::MotionEdit(idx),
+                views::settings::SAct::MotionSlider(idx, ..)
+                | views::settings::SAct::MotionEdit(idx),
             )) => {
                 if let Some(p) = crate::motion::TUNING_PARAMS.get(*idx) {
                     let v = crate::motion::tuning_set(*idx, p.default);
                     self.state.settings.motion_edit = None;
-                    let msg = format!("{}: reset to {}", p.label, crate::motion::tuning_format(*idx, v));
+                    let msg = format!(
+                        "{}: reset to {}",
+                        p.label,
+                        crate::motion::tuning_format(*idx, v)
+                    );
                     self.state.settings.feedback = Some(msg.clone());
                     self.hint = Cow::Owned(msg);
                     self.invalidate();
@@ -515,7 +627,9 @@ impl App {
                 return;
             }
             // Settings > MIDI's Port and offset boxes: right-click resets (spec: ui/midi-settings.md §1).
-            Some(Action::Settings(views::settings::SAct::Midi(m))) if m.is_value() => return self.midi_page_reset(*m),
+            Some(Action::Settings(views::settings::SAct::Midi(m))) if m.is_value() => {
+                return self.midi_page_reset(*m);
+            }
             Some(Action::PatternNext) => {
                 self.state.pat_ui.menu_at = Some((x, y));
                 self.state.menu_open = Some(views::menus::PROJECT_MENU);
@@ -526,9 +640,18 @@ impl App {
             Some(Action::PatternAdd) => {
                 let at = views::band_rect(
                     &self.state,
-                    Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0),
+                    Rect::new(
+                        crate::patterns::PLUS_BOX_AT.0,
+                        crate::patterns::PLUS_BOX_AT.1,
+                        0.0,
+                        0.0,
+                    ),
                 );
-                crate::patterns::run(&mut self.state, crate::patterns::Cmd::FindNext, (at.x, at.y));
+                crate::patterns::run(
+                    &mut self.state,
+                    crate::patterns::Cmd::FindNext,
+                    (at.x, at.y),
+                );
                 return self.invalidate();
             }
             Some(Action::CpuPanel) => {
@@ -552,7 +675,9 @@ impl App {
                 return self.piano_dlg_act(crate::piano_dlg::Act::Keys);
             }
             // The event editor's right button draws a line (spec: ui/event-editor.md §3).
-            Some(Action::Events(crate::events::EvAct::Graph)) => return self.events_press(true, false),
+            Some(Action::Events(crate::events::EvAct::Graph)) => {
+                return self.events_press(true, false);
+            }
             Some(Action::PianoTarget) => {
                 // spec: ui/piano-target-channel.md §4
                 let row = self.state.selected_channel;
@@ -563,7 +688,8 @@ impl App {
                 return self.invalidate();
             }
             Some(Action::PianoScaleSnap) => {
-                self.state.playlist.popup = Some(crate::piano_tools::scale_snap_menu(&self.state, x, y));
+                self.state.playlist.popup =
+                    Some(crate::piano_tools::scale_snap_menu(&self.state, x, y));
                 return self.invalidate();
             }
             Some(Action::PianoSnapMenu | Action::GlobalSnap) => {
@@ -582,7 +708,8 @@ impl App {
             }
             // The Toolbars menu: on the hint panel and on bare toolbar background (spec: ui/toolbar-menu.md §1).
             Some(
-                Action::DragWindow | Action::Bar(crate::toolbar::BarHit::Item(..) | crate::toolbar::BarHit::Grip(_)),
+                Action::DragWindow
+                | Action::Bar(crate::toolbar::BarHit::Item(..) | crate::toolbar::BarHit::Grip(_)),
             ) => {
                 self.state.bar.user = crate::toolbar::user_presets();
                 self.state.playlist.popup = Some(views::menus::hint_popup(&self.state, x, y));
@@ -594,12 +721,16 @@ impl App {
                 self.armed_right = toolbar_right(a).map(|run| (a.clone(), run));
                 return self.invalidate();
             }
-            Some(Action::BrowserRow(i)) if (self.params_browser_right(*i, x, y) || self.browser_row_menu(*i, x, y)) => {
+            Some(Action::BrowserRow(i))
+                if (self.params_browser_right(*i, x, y) || self.browser_row_menu(*i, x, y)) =>
+            {
                 return;
             }
             _ => {}
         }
-        if self.state.playlist.popup.is_some() && !matches!(action, Some(Action::PlPopup(_) | Action::PlPopupSub(_))) {
+        if self.state.playlist.popup.is_some()
+            && !matches!(action, Some(Action::PlPopup(_) | Action::PlPopupSub(_)))
+        {
             self.state.playlist.popup = None;
             self.invalidate();
             if !matches!(action, Some(Action::PlaylistArea)) {
@@ -639,7 +770,8 @@ impl App {
             };
             let auto = self.automation_target(a);
             if auto.is_some() || typein.is_some() {
-                self.state.playlist.popup = Some(crate::playlist::knob_menu(&self.state, auto, typein, x, y));
+                self.state.playlist.popup =
+                    Some(crate::playlist::knob_menu(&self.state, auto, typein, x, y));
                 return self.invalidate();
             }
             if self.playlist_act(a, true) {
@@ -658,7 +790,10 @@ impl App {
             return self.damage_rect(views::mondebug::PANEL);
         }
         if let Some(Action::CableDebug(crate::cable::DebugAct::Param(i))) = action {
-            self.state.cables.get_mut().set(i, crate::cable::PARAMS[i].default);
+            self.state
+                .cables
+                .get_mut()
+                .set(i, crate::cable::PARAMS[i].default);
             self.damage_rect(views::cabledebug::PANEL);
             return self.damage_win(Win::Mixer);
         }
@@ -747,7 +882,10 @@ impl App {
         let pressed = self.pressed.take();
         // A click without a drag did its work on the press (painted then): its release only lifts the pressed look.
         if self.drag.is_none() {
-            let rect = pressed.as_ref().and_then(|a| self.hits.iter().rev().find(|h| &h.action == a)).map(|h| h.rect);
+            let rect = pressed
+                .as_ref()
+                .and_then(|a| self.hits.iter().rev().find(|h| &h.action == a))
+                .map(|h| h.rect);
             match (pressed, rect) {
                 (None, _) => {}
                 (Some(_), Some(r)) => self.damage_rect(r.outset(3.0)),
@@ -774,9 +912,16 @@ impl App {
             {
                 crate::browser_pick::release(&mut self.state, true);
                 let on = self.state.drag_on.filter(|&w| self.state.is_detached(w));
-                let target = self.state.drop_on.map(|(_, r)| (r.cx(), r.cy())).or(Some(self.mouse));
+                let target = self
+                    .state
+                    .drop_on
+                    .map(|(_, r)| (r.cx(), r.cy()))
+                    .or(Some(self.mouse));
                 if let Some(ghost) = self.state.browser_drag.take() {
-                    self.state.motion.get_mut().begin_drag_release(ghost, target, on, false);
+                    self.state
+                        .motion
+                        .get_mut()
+                        .begin_drag_release(ghost, target, on, false);
                 } else {
                     self.state.motion.get_mut().end_drag();
                 }
@@ -804,7 +949,9 @@ impl App {
                 {
                     self.state.message = Some(e);
                 }
-            } else if self.top_hit(self.mouse.0, self.mouse.1).is_some_and(|h| h.action == Action::ChannelSelect(from))
+            } else if self
+                .top_hit(self.mouse.0, self.mouse.1)
+                .is_some_and(|h| h.action == Action::ChannelSelect(from))
             {
                 self.toggle_channel_window(from);
             }
@@ -833,7 +980,12 @@ impl App {
         match self.drag.clone() {
             Some(Drag::Slice { y0 }) => {
                 if let Some(g) = self.piano_geom() {
-                    let t = crate::piano_snap::place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+                    let t = crate::piano_snap::place(
+                        &self.state,
+                        &g,
+                        g.tick_at(self.mouse.0),
+                        self.alt,
+                    );
                     let k0 = g.key_at(y0).clamp(0, crate::piano::TOP_KEY);
                     let k1 = g.key_at(self.mouse.1).clamp(0, crate::piano::TOP_KEY);
                     if piano::slice_range(&mut self.state, t, k0.min(k1), k0.max(k1)) > 0 {
@@ -846,22 +998,27 @@ impl App {
             Some(Drag::Bar(d)) => self.bar_drop(d),
             Some(Drag::PianoSplit { .. }) => crate::piano_split::save(self.state.piano.split),
             Some(Drag::BrowserSplit { .. }) => crate::browser::save_width(self.state.browser_w),
-            Some(Drag::Marker) if self.state.session.transport.playing() && !self.state.session.transport.song() => {
+            Some(Drag::Marker)
+                if self.state.session.transport.playing()
+                    && !self.state.session.transport.song() =>
+            {
                 self.start_playback();
             }
             Some(Drag::SongRuler) => self.song_pos_release(),
             Some(Drag::Touch) => self.touch_hold(None),
             Some(Drag::Events(st)) => self.events_release(st),
             Some(Drag::BarEdge { .. }) => self.state.piano.bar_span = None,
-            Some(Drag::PlTrackResize { row, moved: false, .. }) => {
+            Some(Drag::PlTrackResize {
+                row, moved: false, ..
+            }) => {
                 if self.state.playlist.track_scales.remove(&row).is_none() {
                     self.state.playlist.track_scales.insert(row, 2.0);
                 }
                 self.damage_win(Win::Playlist);
             }
-            Some(Drag::ThemeKnob { .. } | Drag::PickSv(_) | Drag::PickHue(_) | Drag::WaveStop { .. }) => {
-                self.theme_store()
-            }
+            Some(
+                Drag::ThemeKnob { .. } | Drag::PickSv(_) | Drag::PickHue(_) | Drag::WaveStop { .. },
+            ) => self.theme_store(),
             _ => {}
         }
         if had_overlay {

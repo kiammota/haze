@@ -162,7 +162,10 @@ impl ControllerLink {
     /// A record read from event 227's bytes, if it is a controller link.
     pub fn from_bytes(b: &[u8]) -> Option<ControllerLink> {
         let bytes: [u8; Self::LEN] = b.get(..Self::LEN)?.try_into().ok()?;
-        (u16::from_le_bytes([bytes[0], bytes[1]]) & Self::FLAG != 0).then_some(ControllerLink { bytes, formula: None })
+        (u16::from_le_bytes([bytes[0], bytes[1]]) & Self::FLAG != 0).then_some(ControllerLink {
+            bytes,
+            formula: None,
+        })
     }
 
     /// A new link from output `output` of the controller at place `source` to `target`, with the fields the original
@@ -174,7 +177,10 @@ impl ControllerLink {
         bytes[8..12].copy_from_slice(&target.to_le_bytes());
         bytes[12..16].copy_from_slice(&8u32.to_le_bytes());
         bytes[16..20].copy_from_slice(&0x1D5u32.to_le_bytes());
-        ControllerLink { bytes, formula: None }
+        ControllerLink {
+            bytes,
+            formula: None,
+        }
     }
 
     /// The link's Smoothing option (bit 0x02 of bytes 12..15).
@@ -277,7 +283,11 @@ impl InitControl {
             Target::Tempo => 10000.0 + 512000.0 * v,
             _ => return None,
         };
-        Some(InitControl { head: 0, target: t, value: value.round() as i32 })
+        Some(InitControl {
+            head: 0,
+            target: t,
+            value: value.round() as i32,
+        })
     }
 
     /// The value as an automation clip hands it on (0..1), for the settings whose stored units are known: the inverse
@@ -290,7 +300,9 @@ impl InitControl {
         let unit = match target::decode(self.target) {
             Target::MainSwing => v / 128.0,
             Target::MainPitch => (v + 1200.0) / 2400.0,
-            Target::ChannelMixerTrack(_) => target::mixer_track_level(self.value.clamp(0, 500) as u16),
+            Target::ChannelMixerTrack(_) => {
+                target::mixer_track_level(self.value.clamp(0, 500) as u16)
+            }
             Target::ChannelOn(_) => f64::from(u8::from(self.value != 0)),
             Target::ChannelVolume(_) | Target::ChannelPan(_) | Target::SlotMix(..) => v / 12800.0,
             Target::ChannelPitch(_) => (v + 4800.0) / 9600.0,
@@ -330,7 +342,8 @@ impl Project {
 
     /// The bar: beats per bar and steps per beat, each at least 1 ([`Project::bar`] when set).
     pub fn bar(&self) -> (u16, u16) {
-        self.bar.map_or(Self::BAR_DEFAULT, |(b, s)| (b.max(1), s.max(1)))
+        self.bar
+            .map_or(Self::BAR_DEFAULT, |(b, s)| (b.max(1), s.max(1)))
     }
 
     /// Ticks in a bar: beats per bar × steps per beat sixteenths, `17 × 18 × PPQ / 4` (spec: audio/timing.md
@@ -405,7 +418,11 @@ pub fn rescale_tick(t: u32, from: u16, to: u16) -> u32 {
 
 /// A length in ticks at timebase `from` as one at `to` ([`rescale_tick`]); a length that was not 0 stays at least 1.
 pub fn rescale_length(t: u32, from: u16, to: u16) -> u32 {
-    if t == 0 { 0 } else { rescale_tick(t, from, to).max(1) }
+    if t == 0 {
+        0
+    } else {
+        rescale_tick(t, from, to).max(1)
+    }
 }
 
 /// The playlist view a project stores: scroll, time zoom and track height (event 242, 28 bytes; spec:
@@ -482,14 +499,19 @@ impl Project {
     /// The index the file gives channels in no group: the "Unsorted" entry of [`Project::groups`], or one past the end
     /// when the list has none.
     pub fn unsorted_group(&self) -> u32 {
-        self.groups.iter().position(|g| g == UNSORTED_GROUP).unwrap_or(self.groups.len()) as u32
+        self.groups
+            .iter()
+            .position(|g| g == UNSORTED_GROUP)
+            .unwrap_or(self.groups.len()) as u32
     }
 }
 
 impl Project {
     /// Index into `arrangements` of the current arrangement (the first when unset or not found).
     pub fn arrangement_index(&self) -> usize {
-        self.current_arrangement.and_then(|n| self.arrangements.iter().position(|a| a.number == n)).unwrap_or(0)
+        self.current_arrangement
+            .and_then(|n| self.arrangements.iter().position(|a| a.number == n))
+            .unwrap_or(0)
     }
 
     /// The arrangement the playlist shows and Song mode plays.
@@ -532,7 +554,10 @@ impl Project {
         // A bar that makes no signature (3 steps per beat) keeps its beats.
         let sig = self.signature().unwrap_or((self.bar().0, 4));
         let mut regions = vec![(0, self.bar_ticks(), sig)];
-        let mut marks: Vec<&TimeMarker> = markers.iter().filter(|m| m.kind == TimeMarker::SIGNATURE).collect();
+        let mut marks: Vec<&TimeMarker> = markers
+            .iter()
+            .filter(|m| m.kind == TimeMarker::SIGNATURE)
+            .collect();
         marks.sort_by_key(|m| m.position);
         for m in marks {
             let sig = (u16::from(m.numerator), u16::from(m.denominator));
@@ -569,8 +594,14 @@ impl Project {
         if let Some(l) = p.and_then(|p| p.length).filter(|&l| l > 0) {
             return l;
         }
-        let last =
-            p.and_then(|p| p.notes.iter().map(|n| n.position.saturating_add(n.length.max(1))).max()).unwrap_or(0);
+        let last = p
+            .and_then(|p| {
+                p.notes
+                    .iter()
+                    .map(|n| n.position.saturating_add(n.length.max(1)))
+                    .max()
+            })
+            .unwrap_or(0);
         self.pattern_bar_end(number, last)
     }
 
@@ -605,12 +636,15 @@ impl Project {
             })
             .collect();
         for p in &mut self.patterns {
-            p.notes.retain_mut(|x| m(x.channel).map(|c| x.channel = c).is_some());
+            p.notes
+                .retain_mut(|x| m(x.channel).map(|c| x.channel = c).is_some());
             // Only channel parameters (0 volume, 1 pan, 4 pitch, 7 switch, 8 mixer track) hold a channel; other targets
             // stay as read.
             p.controls.retain_mut(|x| {
                 !matches!(x.param(), 0 | 1 | 4 | 7 | 8)
-                    || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
+                    || m(x.channel())
+                        .map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value))
+                        .is_some()
             });
             p.loops.retain_mut(|l| m(l.0).map(|c| l.0 = c).is_some());
         }
@@ -620,8 +654,15 @@ impl Project {
             .enumerate()
             .filter(|&(new, &o)| map.get(o).copied().flatten() != Some(new as u16))
             .filter_map(|(new, &o)| {
-                let a = self.automations.iter().find(|a| usize::from(a.channel) == o)?;
-                Some(Automation { channel: new as u16, targets: Vec::new(), ..a.clone() })
+                let a = self
+                    .automations
+                    .iter()
+                    .find(|a| usize::from(a.channel) == o)?;
+                Some(Automation {
+                    channel: new as u16,
+                    targets: Vec::new(),
+                    ..a.clone()
+                })
             })
             .collect();
         self.automations.retain_mut(|a| {
@@ -632,7 +673,9 @@ impl Project {
                 if *t >> 16 >= 0x4000 {
                     return true;
                 }
-                m((*t >> 16) as u16).map(|c| *t = target::channel(c, *t as u16)).is_some()
+                m((*t >> 16) as u16)
+                    .map(|c| *t = target::channel(c, *t as u16))
+                    .is_some()
             });
             true
         });
@@ -749,7 +792,10 @@ impl Channel {
     pub fn clear_sample(&mut self) {
         self.sample_path = None;
         self.sound.loop_points = None;
-        self.sound.sampler_flags = self.sound.sampler_flags.map(|f| f & !ChannelSound::RESAMPLE);
+        self.sound.sampler_flags = self
+            .sound
+            .sampler_flags
+            .map(|f| f & !ChannelSound::RESAMPLE);
     }
 }
 
@@ -996,7 +1042,9 @@ impl ChannelSound {
         let idle = (factor - 1.0).abs() < 1e-4 && cents == 0.0;
         match self.stretch_mode() {
             stretch_mode::RESAMPLE if (factor - 1.0).abs() < 1e-9 => Stretching::None,
-            stretch_mode::RESAMPLE => Stretching::Resample { speed: 1.0 / factor },
+            stretch_mode::RESAMPLE => Stretching::Resample {
+                speed: 1.0 / factor,
+            },
             m if stretch_mode::realtime(m) => Stretching::Realtime { factor, cents },
             // Auto, the methods that stretch the sample first, and any value not known: nothing to do is plain playback.
             _ if idle => Stretching::None,
@@ -1084,7 +1132,10 @@ pub struct PluginCpu {
 
 impl Default for PluginCpu {
     fn default() -> Self {
-        PluginCpu { threaded: true, smart_disable: false }
+        PluginCpu {
+            threaded: true,
+            smart_disable: false,
+        }
     }
 }
 
@@ -1120,7 +1171,13 @@ impl Default for ChannelMisc {
             swing: 1.0,
             truncate_swing: false,
             full_porta: true,
-            tracking: [Tracking { mid: 100, ..Tracking::default() }, Tracking::default()],
+            tracking: [
+                Tracking {
+                    mid: 100,
+                    ..Tracking::default()
+                },
+                Tracking::default(),
+            ],
             cut: 0,
             cut_by: 0,
             arp: Arpeggio::default(),
@@ -1150,7 +1207,12 @@ pub struct Tracking {
 
 impl Default for Tracking {
     fn default() -> Self {
-        Tracking { mid: 60, pan: 0.0, mod_x: 0.0, mod_y: 0.0 }
+        Tracking {
+            mid: 60,
+            pan: 0.0,
+            mod_x: 0.0,
+            mod_y: 0.0,
+        }
     }
 }
 
@@ -1179,7 +1241,15 @@ impl Arpeggio {
 
 impl Default for Arpeggio {
     fn default() -> Self {
-        Arpeggio { direction: 0, time: Arpeggio::TIME_DEFAULT, gate: 1.0, range: 1, repeat: 1, slide: false, chord: -1 }
+        Arpeggio {
+            direction: 0,
+            time: Arpeggio::TIME_DEFAULT,
+            gate: 1.0,
+            range: 1,
+            repeat: 1,
+            slide: false,
+            chord: -1,
+        }
     }
 }
 
@@ -1391,7 +1461,12 @@ impl ControlPoint {
     pub const PITCH: u16 = 4;
 
     pub fn new(position: u32, channel: u16, param: u16, value: i32) -> Self {
-        ControlPoint { position, kind: u32::from(channel) << 16 | u32::from(param), value, id: Id::NONE }
+        ControlPoint {
+            position,
+            kind: u32::from(channel) << 16 | u32::from(param),
+            value,
+            id: Id::NONE,
+        }
     }
 
     pub fn channel(&self) -> u16 {
@@ -1721,7 +1796,13 @@ impl MixerTrack {
     /// the delay compensation counts in samples with them.
     pub fn latency(&self) -> (f32, f32) {
         let max = LATENCY_MAX_MS as f32;
-        let ok = |v: f32| if v.is_finite() { v.clamp(-max, max) } else { 0.0 };
+        let ok = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-max, max)
+            } else {
+                0.0
+            }
+        };
         (ok(self.latency_out), ok(self.latency_in))
     }
 
@@ -1830,7 +1911,8 @@ impl MixerTrack {
     /// The track's input is heard: one is chosen, and the monitor mode is On, or When armed with the track armed
     /// (spec: audio/track-io.md §2.2).
     pub fn monitored(&self) -> bool {
-        self.audio_in >= 0 && (self.monitor == MONITOR_ON || (self.monitor == MONITOR_ARMED && self.armed))
+        self.audio_in >= 0
+            && (self.monitor == MONITOR_ON || (self.monitor == MONITOR_ARMED && self.armed))
     }
 }
 
@@ -1975,7 +2057,10 @@ impl Clip {
     /// Start and end on the project timeline, including the audio clip's fractional ticks.
     pub fn precise_range(&self) -> (f64, f64) {
         let fraction = |v| f64::from(v) / 65536.0;
-        (f64::from(self.position) + fraction(self.subticks[0]), f64::from(self.end()) + fraction(self.subticks[1]))
+        (
+            f64::from(self.position) + fraction(self.subticks[0]),
+            f64::from(self.end()) + fraction(self.subticks[1]),
+        )
     }
 
     /// Set an audio clip's range on the 1/65536-tick timeline. Clips remain at least one tick long.
@@ -1983,7 +2068,11 @@ impl Clip {
         if !start.is_finite() || !end.is_finite() {
             return;
         }
-        let fixed = |v: f64| (v.max(0.0) * 65536.0).round().min(f64::from(u32::MAX) * 65536.0) as u64;
+        let fixed = |v: f64| {
+            (v.max(0.0) * 65536.0)
+                .round()
+                .min(f64::from(u32::MAX) * 65536.0) as u64
+        };
         let start = fixed(start).min(u64::from(u32::MAX - 1) << 16);
         let end = fixed(end).max(start + 65536).min(u64::from(u32::MAX) << 16);
         self.position = (start >> 16) as u32;
@@ -2027,7 +2116,12 @@ impl Clip {
     }
 
     fn f32_at(&self, o: usize) -> f32 {
-        f32::from_le_bytes([self.raw[o], self.raw[o + 1], self.raw[o + 2], self.raw[o + 3]])
+        f32::from_le_bytes([
+            self.raw[o],
+            self.raw[o + 1],
+            self.raw[o + 2],
+            self.raw[o + 3],
+        ])
     }
 
     fn set_f32(&mut self, o: usize, v: f32) {
@@ -2052,7 +2146,11 @@ impl Clip {
         let (ms, tension) = f.filter(|f| f.0 > 0.0).unwrap_or((0.0, self.f32_at(40)));
         self.set_f32(36, ms);
         self.set_f32(40, tension);
-        self.raw[56] = if ms > 0.0 { self.raw[56] | 1 } else { self.raw[56] & !1 };
+        self.raw[56] = if ms > 0.0 {
+            self.raw[56] | 1
+        } else {
+            self.raw[56] & !1
+        };
     }
 
     /// Sets (or removes) the fade-out.
@@ -2060,7 +2158,11 @@ impl Clip {
         let (ms, tension) = f.filter(|f| f.0 > 0.0).unwrap_or((0.0, self.f32_at(48)));
         self.set_f32(44, ms);
         self.set_f32(48, tension);
-        self.raw[56] = if ms > 0.0 { self.raw[56] | 2 } else { self.raw[56] & !2 };
+        self.raw[56] = if ms > 0.0 {
+            self.raw[56] | 2
+        } else {
+            self.raw[56] & !2
+        };
     }
 
     /// Whether the fade-in / fade-out was set with the clip's own handle (bits 0 and 1 of byte 56). A fade without
@@ -2187,7 +2289,11 @@ pub fn fade_curve(x: f64, tension: f64) -> f64 {
         return s;
     }
     let q = 1.0 + tension.abs();
-    if tension > 0.0 { (q - q.powf(1.0 - s)) / (q - 1.0) } else { (q.powf(s) - 1.0) / (q - 1.0) }
+    if tension > 0.0 {
+        (q - q.powf(1.0 - s)) / (q - 1.0)
+    } else {
+        (q.powf(s) - 1.0) / (q - 1.0)
+    }
 }
 
 /// A time marker (spec: flp/events/playlist.md "Time markers").
@@ -2265,7 +2371,10 @@ pub struct ScaleHighlight {
 
 impl Default for ScaleHighlight {
     fn default() -> Self {
-        ScaleHighlight { mode: Self::BLACK_NOTES, root: 0 }
+        ScaleHighlight {
+            mode: Self::BLACK_NOTES,
+            root: 0,
+        }
     }
 }
 
@@ -2296,7 +2405,11 @@ impl ScaleHighlight {
 
     /// The root the keyboard labels sit on: the scale's root, else C (spec: ui/piano-scale-highlighting.md §4).
     pub fn label_root(self) -> u8 {
-        if self.is_scale() { self.root.rem_euclid(12) as u8 } else { 0 }
+        if self.is_scale() {
+            self.root.rem_euclid(12) as u8
+        } else {
+            0
+        }
     }
 
     /// The light rows' pitch classes, bit `pc` (C = bit 0); `None` for Automatic, which depends on the notes. A mode
@@ -2325,7 +2438,9 @@ fn rotate_left_out(m: u16, root: u8) -> u16 {
 
 /// The kept notes of a left-out mask (bit 11 − pitch class), as bit `pc`.
 fn keys_of_left_out(m: u16) -> u16 {
-    (0..12).filter(|&pc| m & (1 << (11 - pc)) == 0).fold(0, |k, pc| k | 1 << pc)
+    (0..12)
+        .filter(|&pc| m & (1 << (11 - pc)) == 0)
+        .fold(0, |k, pc| k | 1 << pc)
 }
 
 /// The scale [`ScaleHighlight::AUTOMATIC`] shades for notes of the pitch classes in `used` (bit `pc`), as a place in
@@ -2342,11 +2457,17 @@ pub fn detect_scale(used: u16, first: u8) -> Option<(usize, u8)> {
         for index in [0usize, 10] {
             let hits = (scale_keys(index, root) & used).count_ones();
             // Prefer a root that is one of the notes, nearest above the first note.
-            let dist = if used & 1 << root != 0 { u32::from((root + 12 - first % 12) % 12) } else { 12 };
+            let dist = if used & 1 << root != 0 {
+                u32::from((root + 12 - first % 12) % 12)
+            } else {
+                12
+            };
             let key = (hits, 12 - dist, usize::from(index != 0), root);
             let better = match best {
                 None => true,
-                Some((h, d, i, _)) => (key.0, key.1, std::cmp::Reverse(key.2)) > (h, d, std::cmp::Reverse(i)),
+                Some((h, d, i, _)) => {
+                    (key.0, key.1, std::cmp::Reverse(key.2)) > (h, d, std::cmp::Reverse(i))
+                }
             };
             if better {
                 best = Some((key.0, key.1, key.2, root));
@@ -2357,7 +2478,9 @@ pub fn detect_scale(used: u16, first: u8) -> Option<(usize, u8)> {
 }
 
 /// Root note names as the key markers write them.
-pub const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub const NOTE_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
 
 impl TimeMarker {
     /// None: a plain marker.
@@ -2399,16 +2522,34 @@ impl TimeMarker {
             i => {
                 let (label, m) = SCALES[i.clamp(0, SCALES.len() as i32 - 1) as usize];
                 // A note n semitones up is bit 11 − n: turning the scale up rotates the bits down.
-                (format!("{} {label}", NOTE_NAMES[usize::from(root)]), root, rotate_left_out(m, root), 0)
+                (
+                    format!("{} {label}", NOTE_NAMES[usize::from(root)]),
+                    root,
+                    rotate_left_out(m, root),
+                    0,
+                )
             }
         };
-        TimeMarker { kind: Self::KEY, scale: mask, root, flag, scale_index: scale, ..TimeMarker::new(position, &name) }
+        TimeMarker {
+            kind: Self::KEY,
+            scale: mask,
+            root,
+            flag,
+            scale_index: scale,
+            ..TimeMarker::new(position, &name)
+        }
     }
 
     /// The rows a key marker shades light from its tick on, bit `pc` (C = bit 0; spec: ui/piano-scale-highlighting.md
     /// §6): a Default marker every row, else the notes its event 101 keeps. `None` for the other kinds.
     pub fn light_keys(&self) -> Option<u16> {
-        (self.kind == Self::KEY).then(|| if self.scale_index == -1 { 0xFFF } else { keys_of_left_out(self.scale) })
+        (self.kind == Self::KEY).then(|| {
+            if self.scale_index == -1 {
+                0xFFF
+            } else {
+                keys_of_left_out(self.scale)
+            }
+        })
     }
 
     /// The marker at timebase `to` instead of `from` ([`Project::set_ppq`]).
@@ -2482,14 +2623,26 @@ pub struct TrackLink {
 impl TrackLink {
     pub const AUDIO: u32 = 1;
     pub const INSTRUMENT: u32 = 3;
-    pub const NONE: TrackLink = TrackLink { kind: 0, mixer: None, channel: None };
+    pub const NONE: TrackLink = TrackLink {
+        kind: 0,
+        mixer: None,
+        channel: None,
+    };
 
     pub fn audio(mixer: u16) -> Self {
-        TrackLink { kind: Self::AUDIO, mixer: Some(mixer), channel: None }
+        TrackLink {
+            kind: Self::AUDIO,
+            mixer: Some(mixer),
+            channel: None,
+        }
     }
 
     pub fn instrument(channel: u16) -> Self {
-        TrackLink { kind: Self::INSTRUMENT, mixer: None, channel: Some(channel) }
+        TrackLink {
+            kind: Self::INSTRUMENT,
+            mixer: None,
+            channel: Some(channel),
+        }
     }
 
     pub fn is_none(&self) -> bool {
@@ -2511,7 +2664,11 @@ impl Project {
     /// Every track link's mixer track follows `m` (`None`: the track is gone, and a link to it goes with it), in every
     /// arrangement (mixer tracks deleted, moved or inserted).
     pub fn remap_link_mixers(&mut self, m: impl Fn(u16) -> Option<u16>) {
-        for t in self.arrangements.iter_mut().flat_map(|a| a.tracks.iter_mut()) {
+        for t in self
+            .arrangements
+            .iter_mut()
+            .flat_map(|a| a.tracks.iter_mut())
+        {
             if let Some(x) = t.link.mixer {
                 t.link.mixer = m(x);
                 if t.link.mixer.is_none() && t.link.kind == TrackLink::AUDIO {
@@ -2545,7 +2702,9 @@ impl Project {
             }
             l.set_target(t);
             match l.source_slot() {
-                Some((tr, k)) => slot(tr, k).map(|(tr, k)| l.set_source(target::slot_place(tr, k))).is_some(),
+                Some((tr, k)) => slot(tr, k)
+                    .map(|(tr, k)| l.set_source(target::slot_place(tr, k)))
+                    .is_some(),
                 None => true,
             }
         });
@@ -2560,7 +2719,11 @@ impl Project {
 
     /// Every track link's channel follows `m` (`None`: the channel is gone, and an instrument track's link with it).
     pub fn remap_link_channels(&mut self, m: impl Fn(u16) -> Option<u16>) {
-        for t in self.arrangements.iter_mut().flat_map(|a| a.tracks.iter_mut()) {
+        for t in self
+            .arrangements
+            .iter_mut()
+            .flat_map(|a| a.tracks.iter_mut())
+        {
             if let Some(c) = t.link.channel {
                 t.link.channel = m(c);
                 if t.link.channel.is_none() && t.link.kind == TrackLink::INSTRUMENT {
@@ -2590,15 +2753,31 @@ pub struct PerfSettings {
 impl Default for PerfSettings {
     /// A new project's tracks: Retrigger, Stay, Trigger sync 4 beats, Tolerant, Position sync Off.
     fn default() -> Self {
-        PerfSettings { motion: 0, press: 0, trigger_sync: 5, queue: false, tolerant: true, position_sync: 0 }
+        PerfSettings {
+            motion: 0,
+            press: 0,
+            trigger_sync: 5,
+            queue: false,
+            tolerant: true,
+            position_sync: 0,
+        }
     }
 }
 
 impl PerfSettings {
-    pub const MOTIONS: [&str; 7] =
-        ["Stay", "One shot", "March & wrap", "March & stay", "March & stop", "Random", "Exclusive random"];
+    pub const MOTIONS: [&str; 7] = [
+        "Stay",
+        "One shot",
+        "March & wrap",
+        "March & stay",
+        "March & stop",
+        "Random",
+        "Exclusive random",
+    ];
     pub const PRESSES: [&str; 4] = ["Retrigger", "Hold & stop", "Hold & motion", "Latch"];
-    pub const SYNCS: [&str; 7] = ["Off", "1/4 beat", "1/2 beat", "1 beat", "2 beats", "4 beats", "Auto"];
+    pub const SYNCS: [&str; 7] = [
+        "Off", "1/4 beat", "1/2 beat", "1 beat", "2 beats", "4 beats", "Auto",
+    ];
     pub const ONE_SHOT: u8 = 1;
     pub const AUTO: u8 = 6;
 
@@ -2655,7 +2834,14 @@ pub struct AutoPoint {
 
 impl AutoPoint {
     pub fn new(beat: f64, value: f64) -> Self {
-        AutoPoint { beat, value, tension: 0.0, mode: AutoMode::Single, flag: 2, id: Id::NONE }
+        AutoPoint {
+            beat,
+            value,
+            tension: 0.0,
+            mode: AutoMode::Single,
+            flag: 2,
+            id: Id::NONE,
+        }
     }
 }
 
@@ -2724,7 +2910,17 @@ impl AutoMode {
         use AutoMode::*;
         matches!(
             self,
-            Single | Double | Single2 | Double2 | Single3 | Double3 | HalfSine | Stairs | SmoothStairs | Pulse | Wave
+            Single
+                | Double
+                | Single2
+                | Double2
+                | Single3
+                | Double3
+                | HalfSine
+                | Stairs
+                | SmoothStairs
+                | Pulse
+                | Wave
         )
     }
 
@@ -2812,7 +3008,11 @@ pub mod target {
     /// Encodes a mixer `(track, slot)` into the 16-bit target place word (`0x7000..0x9000` for slots `0..64`,
     /// `0x9000..0xF000` for Haze's extended slots `64..=255`).
     pub fn slot_place(track: u16, slot: u8) -> u16 {
-        if slot < 64 { 0x7000 + track * 64 + u16::from(slot) } else { 0x9000 + track * 192 + u16::from(slot - 64) }
+        if slot < 64 {
+            0x7000 + track * 64 + u16::from(slot)
+        } else {
+            0x9000 + track * 192 + u16::from(slot - 64)
+        }
     }
 
     /// Decodes a 16-bit target place word back to `(track, slot)` for mixer slots `0..=255`.
@@ -2862,13 +3062,16 @@ pub mod target {
 
     /// The container slot parameter of item `item` of member `id` (`None`: an id or item out of range).
     pub fn member_item(id: u32, item: u16) -> Option<u16> {
-        ((1..=MEMBER_IDS).contains(&id) && item < MEMBER_ITEMS).then(|| id as u16 * MEMBER_ITEMS + item)
+        ((1..=MEMBER_IDS).contains(&id) && item < MEMBER_ITEMS)
+            .then(|| id as u16 * MEMBER_ITEMS + item)
     }
 
     /// The member's id and the item that container slot parameter `k` names (`None` below the first member's).
     pub fn member_of(k: u16) -> Option<(u32, u16)> {
         let id = u32::from(k / MEMBER_ITEMS);
-        (1..=MEMBER_IDS).contains(&id).then_some((id, k % MEMBER_ITEMS))
+        (1..=MEMBER_IDS)
+            .contains(&id)
+            .then_some((id, k % MEMBER_ITEMS))
     }
 
     /// A plugin parameter's control point holds the plain value as the plugin states its range when that range runs
@@ -2877,7 +3080,11 @@ pub mod target {
     /// other plugins is not measured). This is the level 0..1 such a value stands for.
     pub fn plugin_point_level(min: f64, max: f64, value: i32) -> f64 {
         let v = f64::from(value);
-        let level = if whole_range(min, max) { (v - min) / (max - min) } else { v / 65536.0 };
+        let level = if whole_range(min, max) {
+            (v - min) / (max - min)
+        } else {
+            v / 65536.0
+        };
         level.clamp(0.0, 1.0)
     }
 
@@ -2896,7 +3103,9 @@ pub mod target {
     /// plugin parameters (their range is the plugin's: `plugin_point_value`) and the targets no point drives.
     pub fn point_range(t: Target) -> Option<(f64, f64)> {
         Some(match t {
-            Target::ChannelVolume(_) | Target::ChannelPan(_) | Target::SlotMix(..) => (0.0, 12800.0),
+            Target::ChannelVolume(_) | Target::ChannelPan(_) | Target::SlotMix(..) => {
+                (0.0, 12800.0)
+            }
             Target::ChannelPitch(_) => (-4800.0, 4800.0),
             Target::MixerVolume(_) => (0.0, 16000.0),
             Target::MixerPan(_) => (-6400.0, 6400.0),
@@ -2947,7 +3156,11 @@ pub mod target {
     }
 
     fn whole_range(min: f64, max: f64) -> bool {
-        min.fract() == 0.0 && max.fract() == 0.0 && max - min >= 2.0 && max.abs() < 1e9 && min.abs() < 1e9
+        min.fract() == 0.0
+            && max.fract() == 0.0
+            && max - min >= 2.0
+            && max.abs() < 1e9
+            && min.abs() < 1e9
     }
 
     /// What a target id names.
@@ -3006,7 +3219,9 @@ pub mod target {
             return Target::ChannelParam(hi, lo - PLUGIN_PARAM);
         }
         // Mixer places from FL 24.2 on (spec: flp/layouts.md "Mixer places", "Parameter ids in an automation link").
-        if let Some((track, slot)) = decode_slot_place(hi).filter(|&(tr, _)| tr < 127 || hi >= 0x9000) {
+        if let Some((track, slot)) =
+            decode_slot_place(hi).filter(|&(tr, _)| tr < 127 || hi >= 0x9000)
+        {
             let id = lo as u8;
             return match lo >> 8 {
                 0x1F if id == SLOT_ON => Target::SlotOn(track, slot),
@@ -3034,8 +3249,8 @@ pub mod target {
                 CHANNEL_PITCH => Target::ChannelPitch(hi),
                 CHANNEL_ON => Target::ChannelOn(hi),
                 CHANNEL_MIXER_TRACK => Target::ChannelMixerTrack(hi),
-                CHANNEL_CUTOFF | CHANNEL_RESONANCE | CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT | CHANNEL_MOD_X
-                | CHANNEL_MOD_Y => Target::ChannelLevel(hi, lo),
+                CHANNEL_CUTOFF | CHANNEL_RESONANCE | CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT
+                | CHANNEL_MOD_X | CHANNEL_MOD_Y => Target::ChannelLevel(hi, lo),
                 _ => Target::Other(t),
             };
         }
@@ -3055,13 +3270,19 @@ pub mod target {
             Target::SlotParam(tr, k, p) => slot(tr, k).map(|(tr, k)| slot_param(tr, k, p))?,
             Target::SlotOn(tr, k) => slot(tr, k).map(|(tr, k)| self::slot(tr, k, SLOT_ON))?,
             Target::SlotMix(tr, k) => slot(tr, k).map(|(tr, k)| self::slot(tr, k, SLOT_MIX))?,
-            Target::MixerVolume(tr) | Target::MixerPan(tr) | Target::MixerSeparation(tr) | Target::MixerEq(tr, ..) => {
-                place(track(tr)?) | (t & 0xFFFF)
-            }
+            Target::MixerVolume(tr)
+            | Target::MixerPan(tr)
+            | Target::MixerSeparation(tr)
+            | Target::MixerEq(tr, ..) => place(track(tr)?) | (t & 0xFFFF),
             // Both forms of a send keep theirs: 0x2000 + d, or 0x1F00 + 64 + d.
             Target::MixerSend(tr, d) => {
                 let d = track(d)?;
-                place(track(tr)?) | u32::from(if (t >> 8) as u8 == 0x20 { SEND + d } else { 0x1F00 | (64 + d) })
+                place(track(tr)?)
+                    | u32::from(if (t >> 8) as u8 == 0x20 {
+                        SEND + d
+                    } else {
+                        0x1F00 | (64 + d)
+                    })
             }
             _ => t,
         })
@@ -3084,7 +3305,10 @@ pub mod target {
             decode(t),
             Target::ChannelPan(_)
                 | Target::ChannelPitch(_)
-                | Target::ChannelLevel(_, CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT | CHANNEL_MOD_X | CHANNEL_MOD_Y)
+                | Target::ChannelLevel(
+                    _,
+                    CHANNEL_PAN_OFFSET | CHANNEL_VOLUME_MULT | CHANNEL_MOD_X | CHANNEL_MOD_Y
+                )
                 | Target::MixerPan(_)
                 | Target::MixerSeparation(_)
                 | Target::MixerEq(_, _, 0)
@@ -3107,25 +3331,46 @@ pub mod target {
                 6 => None,
                 t => Some(t),
             };
-            let slot = |t: u16, k: u8| if (t, k) == (3, 2) { Some((4, 7)) } else { track(t).map(|t| (t, k)) };
+            let slot = |t: u16, k: u8| {
+                if (t, k) == (3, 2) {
+                    Some((4, 7))
+                } else {
+                    track(t).map(|t| (t, k))
+                }
+            };
             let m = |t: u32| moved(t, &track, &slot);
             assert_eq!(m(slot_param(3, 2, 40)), Some(slot_param(4, 7, 40)));
-            assert_eq!(m(self::slot(3, 2, SLOT_MIX)), Some(self::slot(4, 7, SLOT_MIX)));
+            assert_eq!(
+                m(self::slot(3, 2, SLOT_MIX)),
+                Some(self::slot(4, 7, SLOT_MIX))
+            );
             assert_eq!(
                 m(self::slot(3, 0, SLOT_ON)),
                 Some(self::slot(5, 0, SLOT_ON)),
                 "slot 0 is a slot, not the track"
             );
-            assert_eq!(m(self::slot(5, 9, SLOT_ON)), Some(self::slot(3, 9, SLOT_ON)));
+            assert_eq!(
+                m(self::slot(5, 9, SLOT_ON)),
+                Some(self::slot(3, 9, SLOT_ON))
+            );
             assert_eq!(m(mixer(3, MIXER_VOLUME)), Some(mixer(5, MIXER_VOLUME)));
             assert_eq!(m(mixer(5, EQ_FREQ + 1)), Some(mixer(3, EQ_FREQ + 1)));
-            assert_eq!(m(send(3, 5)), Some(send(5, 3)), "the send's destination too");
+            assert_eq!(
+                m(send(3, 5)),
+                Some(send(5, 3)),
+                "the send's destination too"
+            );
             let old_send = u32::from(0x7000 + 3 * 64u16) << 16 | 0x1F00 | (64 + 1);
             assert_eq!(decode(m(old_send).unwrap()), Target::MixerSend(5, 1));
             assert_eq!(m(mixer(6, MIXER_PAN)), None);
             assert_eq!(m(send(1, 6)), None);
             assert_eq!(m(slot_param(6, 1, 0)), None);
-            for t in [channel(3, CHANNEL_VOLUME), channel_param(5, 2), TEMPO, mixer(1, MIXER_VOLUME)] {
+            for t in [
+                channel(3, CHANNEL_VOLUME),
+                channel_param(5, 2),
+                TEMPO,
+                mixer(1, MIXER_VOLUME),
+            ] {
                 assert_eq!(m(t), Some(t));
             }
         }
@@ -3139,7 +3384,10 @@ pub mod target {
             assert_eq!(slot_param(1, 0, 13), 0x7040_800D);
             assert_eq!(decode(0x7040_800D), Target::SlotParam(1, 0, 13));
             assert_eq!(decode(slot_param(0, 9, 0)), Target::SlotParam(0, 9, 0));
-            assert_eq!(decode(slot_param(125, 3, 0x7FFF)), Target::SlotParam(125, 3, 0x7FFF));
+            assert_eq!(
+                decode(slot_param(125, 3, 0x7FFF)),
+                Target::SlotParam(125, 3, 0x7FFF)
+            );
             // A container's members (Haze's): id times 2048 plus the item.
             assert_eq!(member_item(1, 0), Some(2048));
             assert_eq!(member_item(15, MEMBER_DRY), Some(0x7FFF));
@@ -3161,15 +3409,26 @@ pub mod target {
         // spec: flp/events/automation.md "Targets"; flp/layouts.md "Parameter ids in an automation link"
         #[test]
         fn mixer_targets() {
-            assert_eq!(decode(0x7001_1F01), Target::SlotMix(0, 1), "master slot 1 mix");
+            assert_eq!(
+                decode(0x7001_1F01),
+                Target::SlotMix(0, 1),
+                "master slot 1 mix"
+            );
             assert_eq!(slot(0, 1, SLOT_MIX), 0x7001_1F01);
             assert_eq!(decode(slot(3, 9, SLOT_ON)), Target::SlotOn(3, 9));
             assert_eq!(decode(slot(3, 0, SLOT_ON)), Target::SlotOn(3, 0));
             assert_eq!(decode(slot(3, 29, SLOT_MIX)), Target::SlotMix(3, 29));
             assert_eq!(decode(slot(3, 75, SLOT_ON)), Target::SlotOn(3, 75));
             assert_eq!(decode(slot_param(3, 75, 42)), Target::SlotParam(3, 75, 42));
-            assert_eq!(decode(0x7280_1FC0), Target::MixerVolume(10), "Insert 10 volume");
-            assert_eq!(decode(mixer(4, MIXER_SEPARATION)), Target::MixerSeparation(4));
+            assert_eq!(
+                decode(0x7280_1FC0),
+                Target::MixerVolume(10),
+                "Insert 10 volume"
+            );
+            assert_eq!(
+                decode(mixer(4, MIXER_SEPARATION)),
+                Target::MixerSeparation(4)
+            );
             assert_eq!(decode(mixer(2, EQ_GAIN + 1)), Target::MixerEq(2, 1, 0));
             assert_eq!(decode(mixer(2, EQ_FREQ + 2)), Target::MixerEq(2, 2, 1));
             assert_eq!(decode(mixer(2, EQ_WIDTH)), Target::MixerEq(2, 0, 2));
@@ -3179,13 +3438,28 @@ pub mod target {
             assert_eq!(send(5, 85) & 0xFFFF, 0x2055);
             assert_eq!(decode(mixer(5, 64 + 126)), Target::MixerSend(5, 126));
             // Track settings at a slot's place are nothing.
-            assert_eq!(decode(slot(1, 2, MIXER_VOLUME)), Target::Other(slot(1, 2, MIXER_VOLUME)));
-            assert!(bipolar(mixer(1, MIXER_SEPARATION)) && bipolar(mixer(1, EQ_GAIN)) && !bipolar(mixer(1, EQ_FREQ)));
+            assert_eq!(
+                decode(slot(1, 2, MIXER_VOLUME)),
+                Target::Other(slot(1, 2, MIXER_VOLUME))
+            );
+            assert!(
+                bipolar(mixer(1, MIXER_SEPARATION))
+                    && bipolar(mixer(1, EQ_GAIN))
+                    && !bipolar(mixer(1, EQ_FREQ))
+            );
             // spec: audio/voice-levels.md "Values from automation"
-            assert_eq!(decode(channel(3, CHANNEL_CUTOFF)), Target::ChannelLevel(3, 2));
-            assert_eq!(decode(channel(3, CHANNEL_MOD_Y)), Target::ChannelLevel(3, 0x14));
+            assert_eq!(
+                decode(channel(3, CHANNEL_CUTOFF)),
+                Target::ChannelLevel(3, 2)
+            );
+            assert_eq!(
+                decode(channel(3, CHANNEL_MOD_Y)),
+                Target::ChannelLevel(3, 0x14)
+            );
             assert_eq!(decode(channel(3, 0x12)), Target::Other(0x0003_0012));
-            assert!(bipolar(channel(0, CHANNEL_VOLUME_MULT)) && !bipolar(channel(0, CHANNEL_CUTOFF)));
+            assert!(
+                bipolar(channel(0, CHANNEL_VOLUME_MULT)) && !bipolar(channel(0, CHANNEL_CUTOFF))
+            );
         }
 
         /// The channel rack's swing knob, mixer box and LED as targets (spec: flp/events/automation.md "Targets", measured
@@ -3201,31 +3475,62 @@ pub mod target {
             // Neighbours stay what they were.
             assert_eq!(decode(0x4000_0003), Target::Other(0x4000_0003));
             assert_eq!(decode(channel(2, 9)), Target::Other(0x0002_0009));
-            for t in [MAIN_SWING, channel(0, CHANNEL_ON), channel(0, CHANNEL_MIXER_TRACK)] {
+            for t in [
+                MAIN_SWING,
+                channel(0, CHANNEL_ON),
+                channel(0, CHANNEL_MIXER_TRACK),
+            ] {
                 assert!(!bipolar(t), "{t:#010x}");
             }
             assert_eq!(point_range(Target::MainSwing), Some((0.0, 128.0)));
             assert_eq!(point_range(Target::ChannelOn(0)), Some((0.0, 1.0)));
-            assert_eq!(point_range(Target::ChannelMixerTrack(0)), Some((0.0, 500.0)));
+            assert_eq!(
+                point_range(Target::ChannelMixerTrack(0)),
+                Some((0.0, 500.0))
+            );
 
             // Main swing: v × 128 to the nearest step.
-            for (v, swing) in [(0.25, 32), (0.333, 43), (0.01, 1), (1.0, 128), (0.0, 0), (0.5, 64)] {
+            for (v, swing) in [
+                (0.25, 32),
+                (0.333, 43),
+                (0.01, 1),
+                (1.0, 128),
+                (0.0, 0),
+                (0.5, 64),
+            ] {
                 assert_eq!(swing_of(v), swing, "{v}");
             }
             // The mixer track: v × 500 as a 32-bit float, half up, at most the last insert.
-            for (v, track) in
-                [(0.001, 1), (0.0029, 1), (0.0031, 2), (0.004, 2), (0.005, 2), (0.0051, 3), (0.01, 5), (0.0, 0)]
-            {
+            for (v, track) in [
+                (0.001, 1),
+                (0.0029, 1),
+                (0.0031, 2),
+                (0.004, 2),
+                (0.005, 2),
+                (0.0051, 3),
+                (0.01, 5),
+                (0.0, 0),
+            ] {
                 assert_eq!(mixer_track_of(v, 125), track, "{v}");
             }
-            assert_eq!(mixer_track_of(0.05, 16), 16, "0.05 and more: the last insert of a 16-insert project");
+            assert_eq!(
+                mixer_track_of(0.05, 16),
+                16,
+                "0.05 and more: the last insert of a 16-insert project"
+            );
             assert_eq!(mixer_track_of(1.0, 16), 16);
             assert_eq!(mixer_track_level(2), 0.004, "a new clip at Insert 2");
             for track in 0..=125 {
                 assert_eq!(mixer_track_of(mixer_track_level(track), 125), track);
             }
             // The switch: on from 0.5.
-            for (v, on) in [(0.5, true), (0.5001, true), (0.4999, false), (0.0, false), (1.0, true)] {
+            for (v, on) in [
+                (0.5, true),
+                (0.5001, true),
+                (0.4999, false),
+                (0.0, false),
+                (1.0, true),
+            ] {
                 assert_eq!(channel_on(v), on, "{v}");
             }
         }
@@ -3235,8 +3540,16 @@ pub mod target {
         #[test]
         fn initial_values_convert_to_and_from_automation_values() {
             use crate::InitControl;
-            let vol = InitControl::from_unit(channel(0, CHANNEL_VOLUME), 10000.0 / 12800.0).unwrap();
-            assert_eq!(vol, InitControl { head: 0, target: 0, value: 10000 });
+            let vol =
+                InitControl::from_unit(channel(0, CHANNEL_VOLUME), 10000.0 / 12800.0).unwrap();
+            assert_eq!(
+                vol,
+                InitControl {
+                    head: 0,
+                    target: 0,
+                    value: 10000
+                }
+            );
             let bytes = vol.to_bytes();
             assert_eq!(bytes, [0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x27, 0, 0]);
             assert_eq!(InitControl::from_bytes(&bytes), vol);
@@ -3253,7 +3566,11 @@ pub mod target {
                 (slot(1, 3, SLOT_MIX), 6400),
                 (TEMPO, 140000),
             ] {
-                let c = InitControl { head: 0, target: t, value: stored };
+                let c = InitControl {
+                    head: 0,
+                    target: t,
+                    value: stored,
+                };
                 let v = c.unit().unwrap();
                 assert_eq!(InitControl::from_unit(t, v), Some(c), "{t:#010x}");
             }
@@ -3262,11 +3579,24 @@ pub mod target {
             // 1 = on.
             assert_eq!(
                 InitControl::from_unit(InitControl::MAIN_SWING, 0.5),
-                Some(InitControl { head: 0, target: InitControl::MAIN_SWING, value: 64 })
+                Some(InitControl {
+                    head: 0,
+                    target: InitControl::MAIN_SWING,
+                    value: 64
+                })
             );
-            assert_eq!(InitControl::from_unit(channel(1, CHANNEL_MIXER_TRACK), 0.004).map(|c| c.value), Some(2));
-            assert_eq!(InitControl::from_unit(channel(1, CHANNEL_ON), 1.0).map(|c| c.value), Some(1));
-            assert_eq!(InitControl::from_unit(channel(1, CHANNEL_ON), 0.4999).map(|c| c.value), Some(0));
+            assert_eq!(
+                InitControl::from_unit(channel(1, CHANNEL_MIXER_TRACK), 0.004).map(|c| c.value),
+                Some(2)
+            );
+            assert_eq!(
+                InitControl::from_unit(channel(1, CHANNEL_ON), 1.0).map(|c| c.value),
+                Some(1)
+            );
+            assert_eq!(
+                InitControl::from_unit(channel(1, CHANNEL_ON), 0.4999).map(|c| c.value),
+                Some(0)
+            );
             for (t, stored) in [
                 (MAIN_SWING, 64),
                 (MAIN_SWING, 128),
@@ -3275,14 +3605,43 @@ pub mod target {
                 (channel(1, CHANNEL_ON), 1),
                 (channel(1, CHANNEL_ON), 0),
             ] {
-                let c = InitControl { head: 0, target: t, value: stored };
-                assert_eq!(InitControl::from_unit(t, c.unit().unwrap()), Some(c), "{t:#010x} {stored}");
+                let c = InitControl {
+                    head: 0,
+                    target: t,
+                    value: stored,
+                };
+                assert_eq!(
+                    InitControl::from_unit(t, c.unit().unwrap()),
+                    Some(c),
+                    "{t:#010x} {stored}"
+                );
             }
-            assert_eq!(InitControl { head: 0, target: channel(1, CHANNEL_MIXER_TRACK), value: 2 }.unit(), Some(0.004));
+            assert_eq!(
+                InitControl {
+                    head: 0,
+                    target: channel(1, CHANNEL_MIXER_TRACK),
+                    value: 2
+                }
+                .unit(),
+                Some(0.004)
+            );
             // Units not known: kept, not converted.
-            for t in [channel_param(0, 4), slot_param(1, 0, 2), InitControl::MAIN_VOLUME, channel(0, CHANNEL_CUTOFF)] {
+            for t in [
+                channel_param(0, 4),
+                slot_param(1, 0, 2),
+                InitControl::MAIN_VOLUME,
+                channel(0, CHANNEL_CUTOFF),
+            ] {
                 assert_eq!(InitControl::from_unit(t, 0.5), None);
-                assert_eq!(InitControl { head: 0, target: t, value: 7 }.unit(), None);
+                assert_eq!(
+                    InitControl {
+                        head: 0,
+                        target: t,
+                        value: 7
+                    }
+                    .unit(),
+                    None
+                );
             }
         }
     }
@@ -3307,7 +3666,11 @@ mod bar_tests {
     use super::Project;
 
     fn bar(ppq: u16, bar: Option<(u16, u16)>) -> Project {
-        Project { ppq, bar, ..Project::default() }
+        Project {
+            ppq,
+            bar,
+            ..Project::default()
+        }
     }
 
     #[test]
@@ -3315,7 +3678,11 @@ mod bar_tests {
         assert_eq!(bar(96, None).beat_ticks(), 96);
         assert_eq!(bar(96, Some((3, 2))).beat_ticks(), 48, "an eighth in 3/8");
         assert_eq!(bar(96, Some((3, 8))).beat_ticks(), 192, "a half in 3/2");
-        assert_eq!(bar(192, Some((5, 3))).beat_ticks(), 144, "3 steps make no signature");
+        assert_eq!(
+            bar(192, Some((5, 3))).beat_ticks(),
+            144,
+            "3 steps make no signature"
+        );
         assert_eq!(bar(96, Some((3, 2))).bar_ticks(), 3 * 48);
     }
 
@@ -3339,7 +3706,9 @@ mod bar_tests {
 mod fade_tests {
     use super::fade_curve;
 
-    const TENSIONS: [f64; 13] = [-64.0, -32.0, -8.0, -4.736, -1.0, -0.5, 0.0, 0.5, 1.0, 2.289, 3.36, 8.0, 64.0];
+    const TENSIONS: [f64; 13] = [
+        -64.0, -32.0, -8.0, -4.736, -1.0, -0.5, 0.0, 0.5, 1.0, 2.289, 3.36, 8.0, 64.0,
+    ];
 
     #[test]
     fn ends_and_rise() {
@@ -3347,9 +3716,14 @@ mod fade_tests {
             assert_eq!(fade_curve(0.0, t), 0.0, "t {t}");
             assert!((fade_curve(1.0, t) - 1.0).abs() < 1e-15, "t {t}");
             // Rises for any tension (and stays put outside 0..1).
-            let v: Vec<f64> = (0..=1000).map(|k| fade_curve(f64::from(k) / 1000.0, t)).collect();
+            let v: Vec<f64> = (0..=1000)
+                .map(|k| fade_curve(f64::from(k) / 1000.0, t))
+                .collect();
             assert!(v.windows(2).all(|w| w[1] > w[0]), "t {t}");
-            assert_eq!((fade_curve(-0.5, t), fade_curve(1.5, t)), (fade_curve(0.0, t), fade_curve(1.0, t)));
+            assert_eq!(
+                (fade_curve(-0.5, t), fade_curve(1.5, t)),
+                (fade_curve(0.0, t), fade_curve(1.0, t))
+            );
         }
     }
 
@@ -3360,7 +3734,9 @@ mod fade_tests {
             let s = 0.5 - 0.5 * (std::f64::consts::PI * x).cos();
             assert_eq!(fade_curve(x, 0.0), s);
             // The formula's limit near 0, and below 1e-6 the cosine itself.
-            assert!((fade_curve(x, 1e-5) - s).abs() < 1e-5 && (fade_curve(x, -1e-5) - s).abs() < 1e-5);
+            assert!(
+                (fade_curve(x, 1e-5) - s).abs() < 1e-5 && (fade_curve(x, -1e-5) - s).abs() < 1e-5
+            );
             assert_eq!((fade_curve(x, 9e-7), fade_curve(x, -9e-7)), (s, s));
         }
     }
@@ -3369,7 +3745,11 @@ mod fade_tests {
     fn the_middle() {
         for t in TENSIONS.into_iter().filter(|&t| t != 0.0) {
             let r = (1.0 + t.abs()).sqrt();
-            let want = if t > 0.0 { r / (1.0 + r) } else { 1.0 / (1.0 + r) };
+            let want = if t > 0.0 {
+                r / (1.0 + r)
+            } else {
+                1.0 / (1.0 + r)
+            };
             assert!((fade_curve(0.5, t) - want).abs() < 1e-12, "t {t}");
         }
         // The two values measured (spec): +3.36 gives 0.676, -4.83 gives 0.293.
@@ -3382,7 +3762,10 @@ mod fade_tests {
         for t in TENSIONS {
             for k in 0..=100 {
                 let x = f64::from(k) / 100.0;
-                assert!((fade_curve(x, -t) - (1.0 - fade_curve(1.0 - x, t))).abs() < 1e-12, "t {t} x {x}");
+                assert!(
+                    (fade_curve(x, -t) - (1.0 - fade_curve(1.0 - x, t))).abs() < 1e-12,
+                    "t {t} x {x}"
+                );
             }
         }
     }
@@ -3412,30 +3795,69 @@ mod scale_tests {
     /// The scales FL shaded (spec: ui/piano-scale-highlighting.md §2).
     #[test]
     fn scales_at_a_root_are_the_measured_rows() {
-        assert_eq!(scale_keys(0, 0), keys(&[0, 2, 4, 5, 7, 9, 11]), "C Major: the piano's white keys");
+        assert_eq!(
+            scale_keys(0, 0),
+            keys(&[0, 2, 4, 5, 7, 9, 11]),
+            "C Major: the piano's white keys"
+        );
         assert_eq!(scale_keys(0, 3), keys(&[3, 5, 7, 8, 10, 0, 2]), "D# Major");
         assert_eq!(scale_keys(0, 2), keys(&[2, 4, 6, 7, 9, 11, 1]), "D Major");
-        assert_eq!(scale_keys(9, 5), keys(&[5, 7, 8, 10, 0, 2, 4]), "F Minor Melodic");
-        assert_eq!(scale_keys(12, 9), keys(&[9, 0, 2, 4, 7]), "A Minor Pentatonic");
+        assert_eq!(
+            scale_keys(9, 5),
+            keys(&[5, 7, 8, 10, 0, 2, 4]),
+            "F Minor Melodic"
+        );
+        assert_eq!(
+            scale_keys(12, 9),
+            keys(&[9, 0, 2, 4, 7]),
+            "A Minor Pentatonic"
+        );
     }
 
     #[test]
     fn modes_and_their_rows_and_labels() {
         let h = |mode, root| ScaleHighlight { mode, root };
-        assert_eq!(ScaleHighlight::default(), h(ScaleHighlight::BLACK_NOTES, 0), "a project without event 243");
-        assert_eq!(h(-1, 0).light_keys(), Some(0xFFF), "Default: every row light");
-        assert_eq!(h(-2, 7).light_keys(), Some(scale_keys(0, 0)), "Black notes ignores the root");
-        assert_eq!(h(-3, 0).light_keys(), None, "Automatic depends on the notes");
-        assert_eq!(h(0, 2).light_keys(), Some(scale_keys(0, 2)));
-        assert_eq!(h(99, 4).light_keys(), Some(scale_keys(0, 0)), "an unknown mode shades as Black notes");
         assert_eq!(
-            (h(0, 2).label_root(), h(-2, 5).label_root(), h(-3, 5).label_root()),
+            ScaleHighlight::default(),
+            h(ScaleHighlight::BLACK_NOTES, 0),
+            "a project without event 243"
+        );
+        assert_eq!(
+            h(-1, 0).light_keys(),
+            Some(0xFFF),
+            "Default: every row light"
+        );
+        assert_eq!(
+            h(-2, 7).light_keys(),
+            Some(scale_keys(0, 0)),
+            "Black notes ignores the root"
+        );
+        assert_eq!(
+            h(-3, 0).light_keys(),
+            None,
+            "Automatic depends on the notes"
+        );
+        assert_eq!(h(0, 2).light_keys(), Some(scale_keys(0, 2)));
+        assert_eq!(
+            h(99, 4).light_keys(),
+            Some(scale_keys(0, 0)),
+            "an unknown mode shades as Black notes"
+        );
+        assert_eq!(
+            (
+                h(0, 2).label_root(),
+                h(-2, 5).label_root(),
+                h(-3, 5).label_root()
+            ),
             (2, 0, 0),
             "labels on a scale's root, else C"
         );
         let d = h(9, 5);
         assert_eq!(d.to_bytes(), [9, 0, 0, 0, 5, 0, 0, 0]);
-        assert_eq!(ScaleHighlight::from_bytes(&[0xfd, 0xff, 0xff, 0xff, 0, 0, 0, 0]), Some(h(-3, 0)));
+        assert_eq!(
+            ScaleHighlight::from_bytes(&[0xfd, 0xff, 0xff, 0xff, 0, 0, 0, 0]),
+            Some(h(-3, 0))
+        );
         assert_eq!(ScaleHighlight::from_bytes(&[1, 2, 3]), None);
     }
 
@@ -3444,15 +3866,29 @@ mod scale_tests {
     fn automatic_finds_d_major_from_d_e_f_sharp_a() {
         assert_eq!(detect_scale(keys(&[2, 4, 6, 9]), 2), Some((0, 2)));
         assert_eq!(detect_scale(0, 0), None, "no notes, no scale");
-        assert_eq!(detect_scale(keys(&[9, 0, 4]), 9), Some((10, 9)), "A C E from A: the minor on A beats C major");
-        assert_eq!(detect_scale(keys(&[0, 4, 7]), 0), Some((0, 0)), "C E G from C: C major");
+        assert_eq!(
+            detect_scale(keys(&[9, 0, 4]), 9),
+            Some((10, 9)),
+            "A C E from A: the minor on A beats C major"
+        );
+        assert_eq!(
+            detect_scale(keys(&[0, 4, 7]), 0),
+            Some((0, 0)),
+            "C E G from C: C major"
+        );
     }
 
     /// A key marker shades as its event 101 says; a Default marker shades nothing; other markers are not keys.
     #[test]
     fn key_markers_light_rows() {
-        assert_eq!(TimeMarker::key(0, 9, 12).light_keys(), Some(scale_keys(12, 9)));
-        assert_eq!(TimeMarker::key(0, 4, -2).light_keys(), Some(scale_keys(0, 0)));
+        assert_eq!(
+            TimeMarker::key(0, 9, 12).light_keys(),
+            Some(scale_keys(12, 9))
+        );
+        assert_eq!(
+            TimeMarker::key(0, 4, -2).light_keys(),
+            Some(scale_keys(0, 0))
+        );
         assert_eq!(TimeMarker::key(0, 4, -1).light_keys(), Some(0xFFF));
         assert_eq!(TimeMarker::new(0, "x").light_keys(), None);
     }
@@ -3468,8 +3904,15 @@ mod scale_tests {
         assert_eq!(t.slot_count(), 70);
         assert!(t.slot_on(69));
         assert_eq!(t.slot_mix(69), 1.0);
-        let link = ControllerLink::new(target::slot_place(2, 68), 0, target::slot(2, 68, target::SLOT_MIX));
+        let link = ControllerLink::new(
+            target::slot_place(2, 68),
+            0,
+            target::slot(2, 68, target::SLOT_MIX),
+        );
         assert_eq!(link.source_slot(), Some((2, 68)));
-        assert_eq!(target::decode(link.target()), target::Target::SlotMix(2, 68));
+        assert_eq!(
+            target::decode(link.target()),
+            target::Target::SlotMix(2, 68)
+        );
     }
 }

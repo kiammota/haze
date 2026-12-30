@@ -16,9 +16,19 @@ pub fn quantize_starts(s: &mut State) -> String {
         0 | 1 => p,
         u => u,
     };
-    let idx: Vec<usize> =
-        if s.playlist.sel.is_empty() { (0..clips(&s.session).len()).collect() } else { s.playlist.sel.clone() };
-    let moved = idx.iter().filter(|&&i| clips(&s.session).get(i).is_some_and(|c| c.position % unit != 0)).count();
+    let idx: Vec<usize> = if s.playlist.sel.is_empty() {
+        (0..clips(&s.session).len()).collect()
+    } else {
+        s.playlist.sel.clone()
+    };
+    let moved = idx
+        .iter()
+        .filter(|&&i| {
+            clips(&s.session)
+                .get(i)
+                .is_some_and(|c| c.position % unit != 0)
+        })
+        .count();
     if moved == 0 {
         return "Quick quantize: every clip already starts on the grid".into();
     }
@@ -30,7 +40,10 @@ pub fn quantize_starts(s: &mut State) -> String {
             }
         }
     });
-    format!("Quick quantize: moved {moved} clip start{}", if moved == 1 { "" } else { "s" })
+    format!(
+        "Quick quantize: moved {moved} clip start{}",
+        if moved == 1 { "" } else { "s" }
+    )
 }
 
 /// A playlist render under way on the audio thread (`App::playlist_render`): what to do with the file(s) once written.
@@ -39,10 +52,21 @@ pub fn quantize_starts(s: &mut State) -> String {
 pub enum Render {
     /// Consolidate: the clips `used` (arranger indices) over `a..b` render to `file` (claimed empty beforehand,
     /// `claim_consolidated`); they are muted and a clip of it goes on `track` at `a`.
-    Consolidate { a: u32, b: u32, used: Vec<usize>, track: u16, file: PathBuf },
+    Consolidate {
+        a: u32,
+        b: u32,
+        used: Vec<usize>,
+        track: u16,
+        file: PathBuf,
+    },
     /// Export all playlist tracks (and FILE ▸ Export all playlist track groups, `crate::group_export`): `todo` files
     /// are still to render, one at a time, from `audible` clips, into `dir`.
-    Tracks { todo: Vec<Part>, audible: Vec<Clip>, dir: PathBuf, written: usize },
+    Tracks {
+        todo: Vec<Part>,
+        audible: Vec<Clip>,
+        dir: PathBuf,
+        written: usize,
+    },
     /// Disk recording ▸ Render armed tracks: the files go on the playlist at `at` (`crate::disk_rec_menu::place`).
     Armed { at: u32 },
 }
@@ -60,12 +84,25 @@ pub struct Part {
 /// A render's job: one 32-bit float WAV, `name` in `dir`, ticks `0..ticks` exactly (the span fixes the length, so
 /// the files of a track export line up), or with `ring` on until the tail is quiet; insert and master effects as the
 /// engine plays them.
-pub(crate) fn render_job(s: &State, dir: &Path, name: &str, ticks: u32, ring: bool) -> crate::export::Job {
+pub(crate) fn render_job(
+    s: &State,
+    dir: &Path,
+    name: &str,
+    ticks: u32,
+    ring: bool,
+) -> crate::export::Job {
     let mut j = crate::pattern_render_ui::job(s, dir, name);
-    j.options.tail = if ring { crate::export::Tail::Ring } else { crate::export::Tail::Cut };
+    j.options.tail = if ring {
+        crate::export::Tail::Ring
+    } else {
+        crate::export::Tail::Cut
+    };
     j.options.master_fx = true;
     j.span = Some((0, u64::from(ticks.max(1))));
-    j.tempo = (s.session.project.tick_tempo(s.tempo()), f64::from(ticks) / f64::from(s.session.project.ppq.max(1)));
+    j.tempo = (
+        s.session.project.tick_tempo(s.tempo()),
+        f64::from(ticks) / f64::from(s.session.project.ppq.max(1)),
+    );
     j
 }
 
@@ -87,8 +124,11 @@ pub fn export_tracks(app: &mut App) -> String {
         return "Export tracks: another render is running".into();
     }
     let s = &app.state;
-    let audible: Vec<Clip> =
-        clips(&s.session).iter().filter(|c| !c.muted && track_on(&s.session, c.track)).copied().collect();
+    let audible: Vec<Clip> = clips(&s.session)
+        .iter()
+        .filter(|c| !c.muted && track_on(&s.session, c.track))
+        .copied()
+        .collect();
     let Some(end) = audible.iter().map(|c| c.end()).max() else {
         return "Export tracks: the arranger has no clips to play".into();
     };
@@ -99,7 +139,12 @@ pub fn export_tracks(app: &mut App) -> String {
         .into_iter()
         .map(|t| {
             let name = file_safe(&track_name(&s.session, t));
-            Part { tracks: vec![t], name: format!("{:02} {name}", t + 1), end, ring: false }
+            Part {
+                tracks: vec![t],
+                name: format!("{:02} {name}", t + 1),
+                end,
+                ring: false,
+            }
         })
         .collect();
     let stem = s
@@ -107,7 +152,10 @@ pub fn export_tracks(app: &mut App) -> String {
         .path
         .as_ref()
         .and_then(|p| p.file_stem())
-        .map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
+        .map_or_else(
+            || "Untitled".to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
     let dir = render_dir(s).join(format!("{stem} tracks"));
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Export tracks: {e}");
@@ -117,26 +165,51 @@ pub fn export_tracks(app: &mut App) -> String {
 
 /// `name` with the characters a file name can't hold as "_".
 pub fn file_safe(name: &str) -> String {
-    name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect()
+    name.chars()
+        .map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+        .collect()
 }
 
 /// Starts a track export of `todo` (in order) from the `audible` clips into `dir`.
 pub fn start_parts(app: &mut App, mut todo: Vec<Part>, audible: Vec<Clip>, dir: PathBuf) -> String {
     todo.reverse(); // popped from the end: the first part first
-    app.playlist_render = Some(Render::Tracks { todo, audible, dir, written: 0 });
+    app.playlist_render = Some(Render::Tracks {
+        todo,
+        audible,
+        dir,
+        written: 0,
+    });
     next_track(app)
 }
 
 /// Starts the next track of an Export all playlist tracks, or ends it.
 pub(super) fn next_track(app: &mut App) -> String {
-    let Some(Render::Tracks { todo, audible, dir, written }) = &mut app.playlist_render else { return String::new() };
+    let Some(Render::Tracks {
+        todo,
+        audible,
+        dir,
+        written,
+    }) = &mut app.playlist_render
+    else {
+        return String::new();
+    };
     let Some(part) = todo.pop() else {
-        let m = format!("Exported {written} track{} to {}", if *written == 1 { "" } else { "s" }, dir.display());
+        let m = format!(
+            "Exported {written} track{} to {}",
+            if *written == 1 { "" } else { "s" },
+            dir.display()
+        );
         app.playlist_render = None;
         return m;
     };
-    let (dir, mine): (PathBuf, Vec<Clip>) =
-        (dir.clone(), audible.iter().filter(|c| part.tracks.contains(&c.track)).copied().collect());
+    let (dir, mine): (PathBuf, Vec<Clip>) = (
+        dir.clone(),
+        audible
+            .iter()
+            .filter(|c| part.tracks.contains(&c.track))
+            .copied()
+            .collect(),
+    );
     if crate::init::apply(&mut app.state.session) {
         app.state.session.touched.repaint = true;
     }
@@ -162,10 +235,17 @@ pub fn consolidate(app: &mut App) -> String {
     consolidate_at(app, false, false)
 }
 
-pub(super) fn consolidation_span(range: Option<(u32, u32)>, selected: &[Clip], from_start: bool) -> Option<(u32, u32)> {
-    let (a, b) = range
-        .filter(|(a, b)| b > a)
-        .or_else(|| Some((selected.iter().map(|c| c.position).min()?, selected.iter().map(Clip::end).max()?)))?;
+pub(super) fn consolidation_span(
+    range: Option<(u32, u32)>,
+    selected: &[Clip],
+    from_start: bool,
+) -> Option<(u32, u32)> {
+    let (a, b) = range.filter(|(a, b)| b > a).or_else(|| {
+        Some((
+            selected.iter().map(|c| c.position).min()?,
+            selected.iter().map(Clip::end).max()?,
+        ))
+    })?;
     (b > a).then_some((if from_start { 0 } else { a }, b))
 }
 
@@ -175,8 +255,15 @@ pub(super) fn consolidate_at(app: &mut App, from_start: bool, selection_only: bo
     }
     let s = &mut app.state;
     let sel = s.playlist.sel.clone();
-    let selected: Vec<Clip> = sel.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
-    let range = if selection_only || !selected.is_empty() { None } else { s.playlist.range };
+    let selected: Vec<Clip> = sel
+        .iter()
+        .filter_map(|&i| clips(&s.session).get(i).copied())
+        .collect();
+    let range = if selection_only || !selected.is_empty() {
+        None
+    } else {
+        s.playlist.range
+    };
     let Some((a, b)) = consolidation_span(range, &selected, from_start) else {
         return "Consolidate: select clips or a time range first".into();
     };
@@ -184,7 +271,12 @@ pub(super) fn consolidate_at(app: &mut App, from_start: bool, selection_only: bo
         return "Consolidate: nothing to render".into();
     }
     let use_idx: Vec<usize> = if sel.is_empty() {
-        clips(&s.session).iter().enumerate().filter(|(_, c)| c.position < b && c.end() > a).map(|(i, _)| i).collect()
+        clips(&s.session)
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.position < b && c.end() > a)
+            .map(|(i, _)| i)
+            .collect()
     } else {
         sel.clone()
     };
@@ -196,7 +288,9 @@ pub(super) fn consolidate_at(app: &mut App, from_start: bool, selection_only: bo
     let mut p = crate::rack::play_project(s);
     let mut parts = Vec::new();
     for &i in &use_idx {
-        let Some(mut c) = clips(&s.session).get(i).copied() else { continue };
+        let Some(mut c) = clips(&s.session).get(i).copied() else {
+            continue;
+        };
         if c.position < a {
             let w = window(&s.session, &c);
             let d = a - c.position;
@@ -222,10 +316,18 @@ pub(super) fn consolidate_at(app: &mut App, from_start: bool, selection_only: bo
         Ok(f) => f,
         Err(e) => return format!("Consolidate: {e}"),
     };
-    let stem = file.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let stem = file
+        .file_stem()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let job = render_job(s, &dir, &stem, b - a, false);
     let track = free_track(s, track_after_used(s), a, b);
-    app.playlist_render = Some(Render::Consolidate { a, b, used: use_idx, track, file });
+    app.playlist_render = Some(Render::Consolidate {
+        a,
+        b,
+        used: use_idx,
+        track,
+        file,
+    });
     app.start_export_of(job, p, true);
     "Consolidating...".into()
 }
@@ -247,7 +349,14 @@ pub(super) fn claim_consolidated(dir: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Places a finished Consolidate's file: the source clips muted and a clip of the render on `track`, one undo step.
-pub(super) fn consolidate_place(s: &mut State, a: u32, b: u32, used: &[usize], track: u16, file: &Path) -> String {
+pub(super) fn consolidate_place(
+    s: &mut State,
+    a: u32,
+    b: u32,
+    used: &[usize],
+    track: u16,
+    file: &Path,
+) -> String {
     let path = file.to_string_lossy().into_owned();
     if s.session.samples.wave(&s.session.settings, &path).is_none() {
         return format!("Consolidate: could not read back {}", file.display());
@@ -266,7 +375,12 @@ pub(super) fn consolidate_place(s: &mut State, a: u32, b: u32, used: &[usize], t
             c
         })
         .collect();
-    let add = Command::AddAudioClip { path, track: track + 1, position: a, mixer: None };
+    let add = Command::AddAudioClip {
+        path,
+        track: track + 1,
+        position: a,
+        mixer: None,
+    };
     // The render's own length, exactly.
     let then = move |s: &State, r: &[serde_json::Value]| -> Vec<Command> {
         let clip = r.get(1).and_then(|v| v["clip"].as_u64()).unwrap_or(0) as u32;
@@ -283,7 +397,12 @@ pub(super) fn consolidate_place(s: &mut State, a: u32, b: u32, used: &[usize], t
             .collect();
         vec![Command::SetClips { clips: list }]
     };
-    match crate::control_ui::command_then(s, "Arranger edit", vec![Command::SetClips { clips: muted }, add], then) {
+    match crate::control_ui::command_then(
+        s,
+        "Arranger edit",
+        vec![Command::SetClips { clips: muted }, add],
+        then,
+    ) {
         Ok(_) => format!("Consolidated to {}", file.display()),
         Err(e) => format!("Consolidate: {e}"),
     }
@@ -293,7 +412,9 @@ pub(super) fn consolidate_place(s: &mut State, a: u32, b: u32, used: &[usize], t
 pub fn edit_key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
-    let Some(e) = app.state.playlist.edit.as_mut() else { return false };
+    let Some(e) = app.state.playlist.edit.as_mut() else {
+        return false;
+    };
     match key {
         Key::Named(NamedKey::Enter) => {
             commit_edit(&mut app.state);
@@ -312,10 +433,19 @@ pub fn edit_key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) ->
         e.cursor = len;
         e.anchor = (len > 0).then_some(0);
     }
-    let outcome = crate::line_edit::handle_key(&mut e.text, &mut e.cursor, &mut e.anchor, key, ctrl, alt, shift);
+    let outcome = crate::line_edit::handle_key(
+        &mut e.text,
+        &mut e.cursor,
+        &mut e.anchor,
+        key,
+        ctrl,
+        alt,
+        shift,
+    );
     if outcome.handled() {
         let len = crate::line_edit::char_len(&e.text);
-        e.sel = len > 0 && crate::line_edit::selection(&e.text, e.cursor, e.anchor) == Some((0, len));
+        e.sel =
+            len > 0 && crate::line_edit::selection(&e.text, e.cursor, e.anchor) == Some((0, len));
     }
     app.invalidate();
     true
@@ -327,7 +457,13 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
 }
 
 /// A bound command may use a plain-key action even with the typing keyboard on.
-pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool, bound: bool) -> bool {
+pub fn key_with_binding(
+    app: &mut App,
+    key: &crate::keys::Key,
+    ctrl: bool,
+    alt: bool,
+    bound: bool,
+) -> bool {
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
     // Inline text box first.
@@ -343,8 +479,12 @@ pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: 
         // Shift+4 and Shift+5 by the key, whatever the layout types with it (a Turkish Shift+4 is "+").
         _ if shift && !ctrl && !alt && app.shift_digit(key, 4) => Cmd::ZoomAll,
         _ if shift && !ctrl && !alt && app.shift_digit(key, 5) => Cmd::ZoomSelection,
-        Key::Character(c) if ctrl && alt && shift && c.eq_ignore_ascii_case("c") => Cmd::ConsolidateFromStart,
-        Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("c") => Cmd::Consolidate,
+        Key::Character(c) if ctrl && alt && shift && c.eq_ignore_ascii_case("c") => {
+            Cmd::ConsolidateFromStart
+        }
+        Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("c") => {
+            Cmd::Consolidate
+        }
         Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("c") => Cmd::MakeUnique,
         // Performance mode, also with Shift (spec: ui/playlist.md, ui/performance-mode.md §1).
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
@@ -353,25 +493,49 @@ pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: 
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") => Cmd::Copy,
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("x") => Cmd::Cut,
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") => Cmd::Paste,
-        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("b") => Cmd::CloneTracks,
-        Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("g") => Cmd::MergeAutomation,
+        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("b") => {
+            Cmd::CloneTracks
+        }
+        Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("g") => {
+            Cmd::MergeAutomation
+        }
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("g") => Cmd::MergeClips(shift),
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("b") => Cmd::Duplicate,
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("z") => Cmd::Undo,
         Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("m") => Cmd::Mute(!shift),
-        Key::Character(c) if alt && !ctrl && shift && c.eq_ignore_ascii_case("t") => Cmd::AddSignature,
-        Key::Character(c) if alt && !ctrl && !shift && app.typing_on() && PlTool::from_letter(c).is_some() => {
+        Key::Character(c) if alt && !ctrl && shift && c.eq_ignore_ascii_case("t") => {
+            Cmd::AddSignature
+        }
+        Key::Character(c)
+            if alt && !ctrl && !shift && app.typing_on() && PlTool::from_letter(c).is_some() =>
+        {
             Cmd::Tool(PlTool::from_letter(c).expect("checked"))
         }
         Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("t") => Cmd::AddMarker,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("t") => Cmd::PlaceLoop,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("z") => Cmd::ZoomSelection,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("m") => Cmd::StretchMode,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("i") => Cmd::InvertSelection,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("c") => Cmd::SelectSource,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("q") => Cmd::QuantizeStarts,
-        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("g") => Cmd::GroupClips,
-        Key::Character(c) if alt && !ctrl && (c.eq_ignore_ascii_case("g") || c.eq_ignore_ascii_case("u")) => {
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("t") => {
+            Cmd::PlaceLoop
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("z") => {
+            Cmd::ZoomSelection
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("m") => {
+            Cmd::StretchMode
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("i") => {
+            Cmd::InvertSelection
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("c") => {
+            Cmd::SelectSource
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("q") => {
+            Cmd::QuantizeStarts
+        }
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("g") => {
+            Cmd::GroupClips
+        }
+        Key::Character(c)
+            if alt && !ctrl && (c.eq_ignore_ascii_case("g") || c.eq_ignore_ascii_case("u")) =>
+        {
             Cmd::UngroupClips
         }
         Key::Named(NamedKey::End) if !ctrl && !alt => Cmd::ZoomSelection,
@@ -379,7 +543,10 @@ pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: 
         // ui/playlist-clip-properties.md §1).
         // By the key's place (the digit row), whatever the layout types there. Alt+7 / Alt+8 move by a cent.
         Key::Character(_)
-            if !ctrl && !shift && (bound || !app.typing_on()) && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) =>
+            if !ctrl
+                && !shift
+                && (bound || !app.typing_on())
+                && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) =>
         {
             match ([7, 8].into_iter().find(|&d| app.digit_key(key, d)), alt) {
                 (Some(7), false) => Cmd::PitchSelected(-1),
@@ -398,7 +565,9 @@ pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: 
             return true;
         }
         // The typing keyboard owns plain letters. Alt selects tools while it is enabled.
-        Key::Character(c) if !ctrl && !alt && (bound || !app.typing_on()) && PlTool::from_letter(c).is_some() => {
+        Key::Character(c)
+            if !ctrl && !alt && (bound || !app.typing_on()) && PlTool::from_letter(c).is_some() =>
+        {
             Cmd::Tool(PlTool::from_letter(c).expect("checked"))
         }
         Key::Named(NamedKey::Delete) if ctrl => Cmd::DeleteSpace,
@@ -446,7 +615,9 @@ pub fn rescale(s: &mut State, from: u16, to: u16) {
     use model::rescale_tick;
     s.session.song_pos = rescale_tick(s.session.song_pos, from, to);
     let pl = &mut s.playlist;
-    pl.range = pl.range.map(|(a, b)| (rescale_tick(a, from, to), rescale_tick(b, from, to)));
+    pl.range = pl
+        .range
+        .map(|(a, b)| (rescale_tick(a, from, to), rescale_tick(b, from, to)));
     pl.clipboard.iter_mut().for_each(|c| c.rescale(from, to));
     if let Some(c) = &mut pl.brush {
         c.rescale(from, to);

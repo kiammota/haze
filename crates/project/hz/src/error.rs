@@ -23,7 +23,9 @@ impl fmt::Display for HzError {
         match self {
             Self::Io(message) => write!(formatter, "{message}"),
             Self::InvalidContainer(message) => write!(formatter, "invalid HZ container: {message}"),
-            Self::UnsupportedVersion(version) => write!(formatter, "unsupported HZ format version {version}"),
+            Self::UnsupportedVersion(version) => {
+                write!(formatter, "unsupported HZ format version {version}")
+            }
             Self::UnsupportedCodec(codec) => write!(formatter, "unsupported HZ codec {codec}"),
             Self::UnsafeEntryName(name) => write!(formatter, "unsafe HZ entry name: {name}"),
             Self::LimitExceeded(message) => write!(formatter, "HZ limit exceeded: {message}"),

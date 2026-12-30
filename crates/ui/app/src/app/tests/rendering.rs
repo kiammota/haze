@@ -10,9 +10,15 @@ use super::*;
 /// The whole window at one scale, for looking at text: `OS_TEXT_SHOT=<file.png> OS_TEXT_SHOT_SCALE=1.25`.
 #[test]
 fn text_shot() {
-    let Some(out) = std::env::var_os("OS_TEXT_SHOT") else { return };
-    let scale: f32 = std::env::var("OS_TEXT_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    let mut c = Canvas::new((1600.0 * scale) as u32, (900.0 * scale) as u32, scale).expect("create test canvas");
+    let Some(out) = std::env::var_os("OS_TEXT_SHOT") else {
+        return;
+    };
+    let scale: f32 = std::env::var("OS_TEXT_SHOT_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let mut c = Canvas::new((1600.0 * scale) as u32, (900.0 * scale) as u32, scale)
+        .expect("create test canvas");
     let mut app = App::new(None);
     app.invalidate();
     frame(&mut app, &mut c, None);
@@ -21,7 +27,9 @@ fn text_shot() {
 
 #[test]
 fn monitor_shot() {
-    let Some(out) = std::env::var_os("OS_MONITOR_SHOT") else { return };
+    let Some(out) = std::env::var_os("OS_MONITOR_SHOT") else {
+        return;
+    };
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     for mode in [crate::monitor::Mode::Spectrum, crate::monitor::Mode::Scope] {
@@ -77,9 +85,17 @@ fn faint_text_is_warned_and_fixed() {
     click(&mut app, &mut c, r);
     assert!(app.state.settings.unreadable.is_none());
     let now = app.state.fl_text.clone().unwrap();
-    assert_eq!(theme::fl::remove_key(&now, "TextColor"), theme::fl::remove_key(&faint, "TextColor"));
+    assert_eq!(
+        theme::fl::remove_key(&now, "TextColor"),
+        theme::fl::remove_key(&faint, "TextColor")
+    );
     frame(&mut app, &mut c, None);
-    assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Button(FIX_TEXT))), "the warning is gone");
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| h.action == Action::Settings(SAct::Button(FIX_TEXT))),
+        "the warning is gone"
+    );
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -116,12 +132,21 @@ fn animations_combo_picks_a_level() {
             ["Playful", "Polished", "Subtle", "Off"]
         );
         let now = crate::anim::level().name();
-        assert!(p.items.iter().all(|it| it.mark == Mark::Radio(it.label == now)), "{now} is marked");
+        assert!(
+            p.items
+                .iter()
+                .all(|it| it.mark == Mark::Radio(it.label == now)),
+            "{now} is marked"
+        );
         let i = p.items.iter().position(|it| it.label == choice).unwrap();
         let r = hit_rect(&app, &Action::PlPopup(i));
         click(&mut app, &mut c, r);
         assert_eq!(crate::anim::level(), want);
-        assert_eq!(app.state.cables.borrow().animations(), swing, "{choice}: cables");
+        assert_eq!(
+            app.state.cables.borrow().animations(),
+            swing,
+            "{choice}: cables"
+        );
         frame(&mut app, &mut c, None);
     }
 }
@@ -140,11 +165,28 @@ fn partial_repaint_matches_full() {
     let old = views::rack::bounds(&app.state);
     (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (700.0, 400.0);
     let new = views::rack::bounds(&app.state);
-    if let Some(t) = app.state.session.project.project_mut_for_test().mixer.iter_mut().find(|t| t.index == 3) {
+    if let Some(t) = app
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .mixer
+        .iter_mut()
+        .find(|t| t.index == 3)
+    {
         t.volume = Some(0.35);
     }
-    let col = app.hits.iter().find(|h| h.action == Action::Fader(3)).map(|h| h.rect).unwrap();
-    frame(&mut app, &mut a, Some(old.union(&new).union(&col.outset(10.0))));
+    let col = app
+        .hits
+        .iter()
+        .find(|h| h.action == Action::Fader(3))
+        .map(|h| h.rect)
+        .unwrap();
+    frame(
+        &mut app,
+        &mut a,
+        Some(old.union(&new).union(&col.outset(10.0))),
+    );
 
     frame(&mut app, &mut b, None);
     let diffs: Vec<usize> = a
@@ -157,13 +199,26 @@ fn partial_repaint_matches_full() {
         .map(|(i, _)| i / 4)
         .collect();
     let w = 1920;
-    let bbox = diffs
-        .iter()
-        .fold((usize::MAX, usize::MAX, 0, 0), |m, &i| (m.0.min(i % w), m.1.min(i / w), m.2.max(i % w), m.3.max(i / w)));
+    let bbox = diffs.iter().fold((usize::MAX, usize::MAX, 0, 0), |m, &i| {
+        (
+            m.0.min(i % w),
+            m.1.min(i / w),
+            m.2.max(i % w),
+            m.3.max(i / w),
+        )
+    });
     if !diffs.is_empty() {
         dump(&a, &b);
     }
-    assert!(diffs.is_empty(), "{} differing pixels in x {}..{} y {}..{}", diffs.len(), bbox.0, bbox.2, bbox.1, bbox.3);
+    assert!(
+        diffs.is_empty(),
+        "{} differing pixels in x {}..{} y {}..{}",
+        diffs.len(),
+        bbox.0,
+        bbox.2,
+        bbox.1,
+        bbox.3
+    );
 }
 
 /// The ends of the Playlist's and Piano roll's horizontal thumbs zoom (spec: ui/scroll-bars.md Â§4): the dragged end
@@ -184,7 +239,11 @@ fn bar_ends_zoom() {
     let (a0, b0) = ends(&app, t);
     let (cy, z0) = (app.bar(t).unwrap().track.cy(), app.state.playlist_bar_w);
     app.mouse_move((a0 + b0) / 2.0, cy);
-    assert_eq!(app.cursor(), Cursor::Default, "the middle of the thumb scrolls");
+    assert_eq!(
+        app.cursor(),
+        Cursor::Default,
+        "the middle of the thumb scrolls"
+    );
     app.mouse_move(b0 - 1.0, cy);
     assert_eq!(app.cursor(), Cursor::EwResize);
     assert_eq!(app.hint, BAR_EDGE_HINT);
@@ -194,9 +253,17 @@ fn bar_ends_zoom() {
     app.mouse_up();
     frame(&mut app, &mut c, None);
     let (a1, b1) = ends(&app, t);
-    assert!(app.state.playlist_bar_w < z0, "zoomed out: {} -> {}", z0, app.state.playlist_bar_w);
+    assert!(
+        app.state.playlist_bar_w < z0,
+        "zoomed out: {} -> {}",
+        z0,
+        app.state.playlist_bar_w
+    );
     assert_eq!(app.scroll_get(t), 0.0);
-    assert!((a1 - a0).abs() < 0.5 && (b1 - (b0 + 60.0)).abs() < 1.0, "{a0}..{b0} -> {a1}..{b1}");
+    assert!(
+        (a1 - a0).abs() < 0.5 && (b1 - (b0 + 60.0)).abs() < 1.0,
+        "{a0}..{b0} -> {a1}..{b1}"
+    );
     // Left end, scrolled to the middle: dragged right it zooms in; the right end keeps its time.
     let b = app.bar(t).unwrap();
     app.scroll_set(t, b.max / 2.0);
@@ -211,8 +278,14 @@ fn bar_ends_zoom() {
     let z2 = app.state.playlist_bar_w;
     let (a3, b3) = ends(&app, t);
     assert!(z2 > z1, "zoomed in: {z1} -> {z2}");
-    assert!(((app.scroll_get(t) + b.view) / z2 - stop).abs() < 0.01, "the right end keeps its time");
-    assert!((a3 - (a2 + 40.0)).abs() < 1.0 && (b3 - b2).abs() < 1.0, "{a2}..{b2} -> {a3}..{b3}");
+    assert!(
+        ((app.scroll_get(t) + b.view) / z2 - stop).abs() < 0.01,
+        "the right end keeps its time"
+    );
+    assert!(
+        (a3 - (a2 + 40.0)).abs() < 1.0 && (b3 - b2).abs() < 1.0,
+        "{a2}..{b2} -> {a3}..{b3}"
+    );
     // The Piano roll's bar: while an end is dragged it keeps its length, so the end follows the mouse (with the
     // pattern inside the view the thumb is two thirds of the bar again after the release).
     app.state.z = vec![Win::PianoRoll];
@@ -227,11 +300,18 @@ fn bar_ends_zoom() {
     app.mouse_move(b4 - 41.0, cy);
     frame(&mut app, &mut c, None);
     let (a5, b5) = ends(&app, t);
-    assert!((a5 - a4).abs() < 0.5 && (b5 - (b4 - 40.0)).abs() < 1.0, "{a4}..{b4} -> {a5}..{b5}");
+    assert!(
+        (a5 - a4).abs() < 0.5 && (b5 - (b4 - 40.0)).abs() < 1.0,
+        "{a4}..{b4} -> {a5}..{b5}"
+    );
     app.mouse_up();
     assert_eq!(app.state.piano.bar_span, None);
     frame(&mut app, &mut c, None);
-    assert!(app.state.piano.px_per_beat > z4, "zoomed in: {z4} -> {}", app.state.piano.px_per_beat);
+    assert!(
+        app.state.piano.px_per_beat > z4,
+        "zoomed in: {z4} -> {}",
+        app.state.piano.px_per_beat
+    );
     assert_eq!(app.scroll_get(t), 0.0, "the start stays");
     // Its left end, scrolled in: the end of the view keeps its time.
     let b = app.bar(t).unwrap();
@@ -246,7 +326,10 @@ fn bar_ends_zoom() {
     app.mouse_up();
     frame(&mut app, &mut c, None);
     assert!(ppb(&app) < z6, "zoomed out: {z6} -> {}", ppb(&app));
-    assert!(((app.scroll_get(t) + b.view) / ppb(&app) - stop).abs() < 0.01, "the right end keeps its time");
+    assert!(
+        ((app.scroll_get(t) + b.view) / ppb(&app) - stop).abs() < 0.01,
+        "the right end keeps its time"
+    );
 }
 
 /// A paint for an input can come before the next tick (Windows paints it at once). What is moving elsewhere paints
@@ -292,7 +375,9 @@ fn a_paint_before_the_tick_keeps_what_moves() {
 #[ignore]
 fn dialog_shots() {
     use crate::dialog::{fake, spans, Answer, Kind, Msg, Then};
-    let Some(out) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(out) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let out = std::path::PathBuf::from(out);
     let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
     fake::live(true);
@@ -300,9 +385,12 @@ fn dialog_shots() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Drums")).unwrap();
     std::fs::create_dir_all(dir.join("Vocals")).unwrap();
-    for (n, len) in
-        [("Club mix.flp", 48_213), ("Demo.flp", 9_120), ("Night drive.flp", 131_072), ("Sketch 3.flp", 2_048)]
-    {
+    for (n, len) in [
+        ("Club mix.flp", 48_213),
+        ("Demo.flp", 9_120),
+        ("Night drive.flp", 131_072),
+        ("Sketch 3.flp", 2_048),
+    ] {
         std::fs::write(dir.join(n), vec![0u8; len]).unwrap();
     }
     for name in ["citrus"] {
@@ -319,11 +407,21 @@ fn dialog_shots() {
             (
                 Kind::Warning,
                 "Confirm save as",
-                spans(&["", "Demo.flp", " already exists.\nDo you want to replace it?"]),
+                spans(&[
+                    "",
+                    "Demo.flp",
+                    " already exists.\nDo you want to replace it?",
+                ]),
                 &[Answer::Yes, Answer::No][..],
                 "warning",
             ),
-            (Kind::Error, "Error", spans(&["The file doesn't exist or has been moved."]), &[Answer::Ok][..], "error"),
+            (
+                Kind::Error,
+                "Error",
+                spans(&["The file doesn't exist or has been moved."]),
+                &[Answer::Ok][..],
+                "error",
+            ),
             (
                 Kind::Info,
                 "Project not supported",
@@ -343,7 +441,9 @@ fn dialog_shots() {
             frame(&mut app, &mut c, None);
             app.mouse_move(-1.0, -1.0);
             frame(&mut app, &mut c, None);
-            c.pixmap.save_png(out.join(format!("dialog_{name}_{tag}.png"))).unwrap();
+            c.pixmap
+                .save_png(out.join(format!("dialog_{name}_{tag}.png")))
+                .unwrap();
             app.state.dialogs.clear();
             app.modal_changed();
         }
@@ -352,7 +452,9 @@ fn dialog_shots() {
         let row = hit_rect(&app, &Action::Dlg(crate::dialog::DHit::Row(3)));
         app.mouse_move(row.cx(), row.cy());
         frame(&mut app, &mut c, None);
-        c.pixmap.save_png(out.join(format!("dialog_{name}_save.png"))).unwrap();
+        c.pixmap
+            .save_png(out.join(format!("dialog_{name}_save.png")))
+            .unwrap();
         app.state.dialogs.clear();
         app.file_dialog(
             crate::filedlg::FileDlg::new(
@@ -364,7 +466,9 @@ fn dialog_shots() {
             .start(Some(&dir)),
         );
         frame(&mut app, &mut c, None);
-        c.pixmap.save_png(out.join(format!("dialog_{name}_folder.png"))).unwrap();
+        c.pixmap
+            .save_png(out.join(format!("dialog_{name}_folder.png")))
+            .unwrap();
         app.state.dialogs.clear();
         app.modal_changed();
     }
@@ -392,9 +496,12 @@ fn hint_bar_wraps_long_hints() {
             .collect::<Vec<_>>()
     };
     let empty = second(&mut app, &mut c, "Short");
-    let long =
-        "Click: plugin window, Shift+click: rename, right-click: channel menu, drag: move the channel to another row";
-    assert_ne!(second(&mut app, &mut c, long), empty, "the rest goes on the second line");
+    let long = "Click: plugin window, Shift+click: rename, right-click: channel menu, drag: move the channel to another row";
+    assert_ne!(
+        second(&mut app, &mut c, long),
+        empty,
+        "the rest goes on the second line"
+    );
 }
 
 /// A toolbar panel paints the same wherever the layout puts it in its row (spec: ui/toolbar-menu.md Â§8): the
@@ -415,7 +522,10 @@ fn moved_panels_paint_the_same() {
             .collect::<Vec<_>>()
     };
     let home = block(&c, 315);
-    let (play, tempo) = (hit_rect(&app, &Action::Play), hit_rect(&app, &Action::Tempo));
+    let (play, tempo) = (
+        hit_rect(&app, &Action::Play),
+        hit_rect(&app, &Action::Tempo),
+    );
     let digits = app.state.tempo_digits.get();
     let mut l = Layout::classic();
     l.rows[0].retain(|&p| p != Panel::Transport);
@@ -423,17 +533,36 @@ fn moved_panels_paint_the_same() {
     app.set_toolbar_layout(l);
     frame(&mut app, &mut c, None);
     assert!(block(&c, 4) == home, "the transport's pixels moved with it");
-    assert_eq!(hit_rect(&app, &Action::Play), Rect { x: play.x - 311.0, ..play });
-    assert_eq!(hit_rect(&app, &Action::Tempo), Rect { x: tempo.x - 311.0, ..tempo });
+    assert_eq!(
+        hit_rect(&app, &Action::Play),
+        Rect {
+            x: play.x - 311.0,
+            ..play
+        }
+    );
+    assert_eq!(
+        hit_rect(&app, &Action::Tempo),
+        Rect {
+            x: tempo.x - 311.0,
+            ..tempo
+        }
+    );
     assert_eq!(app.state.tempo_digits.get(), digits.map(|d| d - 311.0));
     // The hint panel went right by the transport's width (from x 0, home x 68): its repaints follow it.
     let _ = app.take_damage();
     app.damage_band(HINT_RECT);
     let panel = views::band_rect(&app.state, HINT_RECT);
-    assert_eq!(panel, Rect { x: HINT_RECT.x + 128.0, ..HINT_RECT });
+    assert_eq!(
+        panel,
+        Rect {
+            x: HINT_RECT.x + 128.0,
+            ..HINT_RECT
+        }
+    );
     let damage = app.take_damage().flatten().expect("rects");
     assert!(
-        damage.iter().any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
+        damage.iter().any(|r| r.contains(panel.x, panel.y)
+            && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
         "{damage:?}"
     );
 }
@@ -443,16 +572,27 @@ fn moved_panels_paint_the_same() {
 fn header_shot() {
     use crate::views::toolbar::Switch;
     use views::menus::{MENUS, PLUGINS_MENU, PROJECT_MENU, VIEW};
-    let Some(out) = std::env::var_os("OS_HEADER_SHOT") else { return };
+    let Some(out) = std::env::var_os("OS_HEADER_SHOT") else {
+        return;
+    };
     let out = std::path::PathBuf::from(out);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);
     // Kick on every beat, a clap on 2 and 4; two clips of the pattern.
-    let note = |ch: u16, at: u32| Note { length: 48, ..Note::step(ch, at) };
-    app.state.session.project.project_mut_for_test().patterns[0].notes =
-        vec![note(0, 0), note(1, 96), note(0, 192), note(1, 288), note(0, 384), note(1, 480)];
+    let note = |ch: u16, at: u32| Note {
+        length: 48,
+        ..Note::step(ch, at)
+    };
+    app.state.session.project.project_mut_for_test().patterns[0].notes = vec![
+        note(0, 0),
+        note(1, 96),
+        note(0, 192),
+        note(1, 288),
+        note(0, 384),
+        note(1, 480),
+    ];
     crate::edit::playlist::arr_mut(&mut app.state.session).clips = vec![
         model::Clip::new(0, 768, 0, model::ClipSource::Pattern(1)),
         model::Clip::new(1536, 768, 2, model::ClipSource::Pattern(1)),
@@ -463,7 +603,12 @@ fn header_shot() {
         c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
     };
     let entry = |m: usize, label: &str| {
-        MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+        MENUS[m]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == label)
+            .unwrap()
     };
     save(&mut app, &mut c, "01_default");
     // The Toolbars menu on the hint panel.
@@ -471,7 +616,11 @@ fn header_shot() {
     app.mouse_down_right();
     app.mouse_up();
     save(&mut app, &mut c, "02_toolbars_menu");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     // VIEW > Toolbars â–¸.
     frame(&mut app, &mut c, None);
     let view = hit_rect(&app, &Action::Menu(VIEW));
@@ -479,14 +628,27 @@ fn header_shot() {
     let row = hit_rect(&app, &Action::MenuSub(VIEW, entry(VIEW, "Toolbars")));
     click(&mut app, &mut c, row);
     save(&mut app, &mut c, "03_view_toolbars");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     // Flat buttons, no separators, the hint bar, a button hovered.
     app.toolbar_switch(Switch::Flat);
     app.toolbar_switch(Switch::Separators);
     app.toolbar_switch(Switch::HintBar);
     frame(&mut app, &mut c, None);
-    let save_btn = app.hits.iter().find(|h| h.hint.starts_with("Save")).map(|h| h.rect).unwrap();
+    let save_btn = app
+        .hits
+        .iter()
+        .find(|h| h.hint.starts_with("Save"))
+        .map(|h| h.rect)
+        .unwrap();
     app.mouse_move(save_btn.cx(), save_btn.cy());
     save(&mut app, &mut c, "04_flat_noseps_hintbar");
     app.toolbar_switch(Switch::Flat);
@@ -505,19 +667,31 @@ fn header_shot() {
     app.mouse_down_right();
     app.mouse_up();
     save(&mut app, &mut c, "07_clock_menu");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     app.state.clock = Default::default();
     // PLUGINS and PROJECT menus.
     frame(&mut app, &mut c, None);
     let add = hit_rect(&app, &Action::Menu(PLUGINS_MENU));
     click(&mut app, &mut c, add);
     save(&mut app, &mut c, "08_add_menu");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     frame(&mut app, &mut c, None);
     let pats = hit_rect(&app, &Action::Menu(PROJECT_MENU));
     click(&mut app, &mut c, pats);
     save(&mut app, &mut c, "09_patterns_menu");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     // The time signature dialog, then 3/8 in the piano roll.
     app.menu_item(PROJECT_MENU, entry(PROJECT_MENU, "Set time signature..."));
     save(&mut app, &mut c, "10_timesig_dialog");
@@ -546,7 +720,10 @@ fn header_shot() {
     };
     app.state.session.project.project_mut_for_test().patterns[0].markers = vec![sig];
     app.state.session.project.project_mut_for_test().patterns[0].length = None;
-    crate::rack::run(&mut app, crate::rack::RCmd::SetFilter(crate::rack::Filter::All));
+    crate::rack::run(
+        &mut app,
+        crate::rack::RCmd::SetFilter(crate::rack::Filter::All),
+    );
     app.state.wins[3].rect.w = views::rack::DEFAULT_SIZE.0 + 320.0;
     app.state.raise(Win::ChannelRack);
     save(&mut app, &mut c, "15_rack_38");

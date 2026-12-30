@@ -127,7 +127,13 @@ pub(crate) fn draw_highlighted_text(
         if ci == 0 {
             cur_hi = is_hi;
         } else if is_hi != cur_hi {
-            let w = c.text(font, cx, y, if cur_hi { highlight } else { color }, &text[seg_start..byte_i]);
+            let w = c.text(
+                font,
+                cx,
+                y,
+                if cur_hi { highlight } else { color },
+                &text[seg_start..byte_i],
+            );
             cx += w;
             seg_start = byte_i;
             cur_hi = is_hi;
@@ -137,7 +143,13 @@ pub(crate) fn draw_highlighted_text(
         }
     }
     if seg_start < text.len() && cx <= x + max_w {
-        c.text(font, cx, y, if cur_hi { highlight } else { color }, &text[seg_start..]);
+        c.text(
+            font,
+            cx,
+            y,
+            if cur_hi { highlight } else { color },
+            &text[seg_start..],
+        );
     }
     c.pop_clip();
 }
@@ -159,9 +171,21 @@ pub(super) fn action_button(
     let ink = if hov { t.tx(0xffffff) } else { t.text };
     match face {
         Ok(text) => {
-            ui.c.text_aligned(ui::Font::new(14), r.cx(), r.cy(), ui::TextAlign::Center, ink, text);
+            ui.c.text_aligned(
+                ui::Font::new(14),
+                r.cx(),
+                r.cy(),
+                ui::TextAlign::Center,
+                ink,
+                text,
+            );
         }
-        Err(icon) => icons::draw(ui.c, icon, Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0), ink),
+        Err(icon) => icons::draw(
+            ui.c,
+            icon,
+            Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0),
+            ink,
+        ),
     }
 }
 
@@ -178,7 +202,9 @@ pub fn light(size: f32) -> ui::Font {
 /// Display scale of popup menus and combo lists for a window at scale `main`: General ▸ Display ▸ Pop-ups scaling
 /// (Main = `main`). Their row heights follow it (`ui::kit::menu::metrics`). Spec: ui/ui-scaling.md §1–2.
 pub fn popup_scale(main: f32) -> f32 {
-    let pct = crate::prefs::choice(&crate::prefs::POPUPS_SCALING).strip_suffix('%').and_then(|p| p.parse::<f32>().ok());
+    let pct = crate::prefs::choice(&crate::prefs::POPUPS_SCALING)
+        .strip_suffix('%')
+        .and_then(|p| p.parse::<f32>().ok());
     pct.map_or(main, |p| p / 100.0)
 }
 
@@ -194,8 +220,9 @@ pub fn work_y(s: &State) -> f32 {
 /// Display scale of the main window's top band (the toolbar rows, `WORK_Y` tall in its own px for two rows) for a
 /// window at scale `main`: General ▸ Display ▸ Toolbars scaling (Main = `main`). Spec: ui/ui-scaling.md §1.
 pub fn toolbar_scale(main: f32) -> f32 {
-    let pct =
-        crate::prefs::choice(&crate::prefs::TOOLBARS_SCALING).strip_suffix('%').and_then(|p| p.parse::<f32>().ok());
+    let pct = crate::prefs::choice(&crate::prefs::TOOLBARS_SCALING)
+        .strip_suffix('%')
+        .and_then(|p| p.parse::<f32>().ok());
     pct.map_or(main, |p| p / 100.0)
 }
 
@@ -235,7 +262,10 @@ pub fn scale_rect(r: Rect, k: f32) -> Rect {
 /// Linux window managers own the main window controls. Keep the caption panel in the saved cross-platform layout,
 /// but omit it from normal Linux toolbar placement; the toolbar editor retains the slot so it can be removed.
 pub(super) fn hide_caption_controls(s: &State) -> bool {
-    matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11)
+    matches!(
+        s.viewport.system,
+        crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11
+    )
 }
 
 fn placed(s: &State) -> Vec<crate::toolbar::Placed> {
@@ -257,7 +287,9 @@ pub fn panel_at(s: &State, p: crate::toolbar::Panel) -> Option<crate::toolbar::A
 /// `app::HINT_RECT`, `patterns::PLUS_BOX_AT`...), in the window's px where that panel is drawn now. A panel that is not
 /// on the toolbar leaves `r` where it is (scaled).
 pub fn band_rect(s: &State, r: Rect) -> Rect {
-    let a = crate::toolbar::Panel::at_home(r.x, r.y).and_then(|p| panel_at(s, p)).unwrap_or_default();
+    let a = crate::toolbar::Panel::at_home(r.x, r.y)
+        .and_then(|p| panel_at(s, p))
+        .unwrap_or_default();
     scale_rect(a.r(r), band_k(s))
 }
 
@@ -270,7 +302,12 @@ pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
         .filter(|p| !p.panel.repeats())
         .filter_map(|p| {
             let (row, x0, x1) = p.panel.home();
-            let slot = Rect::new(x0, crate::toolbar::ROW_H * row as f32, x1 - x0, crate::toolbar::ROW_H + 1.0);
+            let slot = Rect::new(
+                x0,
+                crate::toolbar::ROW_H * row as f32,
+                x1 - x0,
+                crate::toolbar::ROW_H + 1.0,
+            );
             let part = slot.intersect(&r);
             (!part.is_empty()).then(|| scale_rect(p.at().r(part), k))
         })
@@ -280,7 +317,8 @@ pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
 /// The toolbar editor's palette in the window's px, while it is open (spec: ui/toolbar-menu.md §8).
 pub fn palette_rect(s: &State) -> Option<Rect> {
     let k = band_k(s);
-    (s.bar.editing && !s.toolbar.hidden).then(|| scale_rect(toolbar::palette(s, s.screen.0 / k).rect, k))
+    (s.bar.editing && !s.toolbar.hidden)
+        .then(|| scale_rect(toolbar::palette(s, s.screen.0 / k).rect, k))
 }
 /// Width of the docked browser incl. the splitter (§4): the default, and the least its splitter drags it to.
 pub const BROWSER_W: f32 = 209.0;
@@ -299,7 +337,10 @@ pub fn browser_w(s: &State) -> f32 {
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let (w, h) = ui.c.size();
     // A maximized Playlist or Piano roll paints all of its rect (`framed`): the workspace under it needs no clear.
-    let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll)).map(|w| s.win_rect(w));
+    let cover = s
+        .docked()
+        .filter(|w| matches!(w, Win::Playlist | Win::PianoRoll))
+        .map(|w| s.win_rect(w));
     ui.c.set_cover(cover);
     ui.c.clear(ui.t.workspace);
     ui.c.set_cover(None);
@@ -314,7 +355,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         let version = format!("Haze v{}", crate::version::staged());
         let vc = ui.t.version_text;
         let vw = ui.c.text_width(crate::views::fnt(16.0), &version);
-        ui.c.text(crate::views::fnt(16.0), work.cx() - vw / 2.0, h - 22.0, vc, &version);
+        ui.c.text(
+            crate::views::fnt(16.0),
+            work.cx() - vw / 2.0,
+            h - 22.0,
+            vc,
+            &version,
+        );
     }
 
     // One stacking order for all child windows (spec: ui/channel-rack.md §5). A maximized window
@@ -333,8 +380,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.c.push_clip(a);
         // Transparent windows: one that isn't the active one shows what is behind it (spec: ui/animations.md §4.9). A
         // maximized one has nothing behind it to show.
-        let inactive =
-            i + 1 != s.z.len() && !s.is_max(win) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
+        let inactive = i + 1 != s.z.len()
+            && !s.is_max(win)
+            && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
         let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
         let behind = (opacity < 1.0 && ui.c.visible(a)).then(|| ui.c.begin_layer(a, false));
         match win {
@@ -343,7 +391,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
                 // Timed while the cables swing: a mixer too slow to redraw them hangs them still. Not in tests: they
                 // paint while the rest of the suite runs, and on a busy machine the clock would hang the cables (and
                 // post their message) at random between two paints a test compares. `cable`'s tests give the costs.
-                let swinging = (!cfg!(test) && s.cables.borrow().moving()).then(std::time::Instant::now);
+                let swinging =
+                    (!cfg!(test) && s.cables.borrow().moving()).then(std::time::Instant::now);
                 mixer::paint(ui, s, r, f);
                 if let Some(t) = swinging {
                     s.cables.borrow_mut().paint_cost(t.elapsed());
@@ -351,25 +400,32 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             }),
             Win::PianoRoll => ui.part(Seg::Win(win), a, |ui| piano::paint(ui, s, r, f)),
             Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| rack::paint(ui, s, f)),
-            Win::Hosted(row) if s.editor_host.inline(row).is_some() => ui.part(Seg::Win(win), a, |ui| {
-                let editor = s.editor_host.inline(row).unwrap();
-                let title = s.session.plugins.hosted.get(&row).map_or("Plugin", |h| h.name.as_str());
-                let title = if editor.borrow().sampler().is_some() {
-                    crate::project_plugins::display_name(title)
-                } else {
-                    title.into()
-                };
-                window_body(ui, r);
-                let body = window_frame(ui, s, win, r, &title, 10.0, true);
-                if !editor.borrow().window().get().mini && body.h > 0.0 {
-                    editor.borrow_mut().paint(ui.c, body, ui.t);
-                    ui.hit(body, Action::InlinePlugin(row), "");
-                    if let Some(tab) = editor.borrow().sampler().map(|sp| sp.logic.view.tab) {
-                        sampler_route::paint(ui, s, row, body, tab);
+            Win::Hosted(row) if s.editor_host.inline(row).is_some() => {
+                ui.part(Seg::Win(win), a, |ui| {
+                    let editor = s.editor_host.inline(row).unwrap();
+                    let title = s
+                        .session
+                        .plugins
+                        .hosted
+                        .get(&row)
+                        .map_or("Plugin", |h| h.name.as_str());
+                    let title = if editor.borrow().sampler().is_some() {
+                        crate::project_plugins::display_name(title)
+                    } else {
+                        title.into()
+                    };
+                    window_body(ui, r);
+                    let body = window_frame(ui, s, win, r, &title, 10.0, true);
+                    if !editor.borrow().window().get().mini && body.h > 0.0 {
+                        editor.borrow_mut().paint(ui.c, body, ui.t);
+                        ui.hit(body, Action::InlinePlugin(row), "");
+                        if let Some(tab) = editor.borrow().sampler().map(|sp| sp.logic.view.tab) {
+                            sampler_route::paint(ui, s, row, body, tab);
+                        }
                     }
-                }
-                resize_zones(ui, s, win, r);
-            }),
+                    resize_zones(ui, s, win, r);
+                })
+            }
             Win::Plugin => ui.part(Seg::Win(win), a, |ui| channel_win::paint(ui, s, f)),
             Win::Perf => ui.part(Seg::Win(win), a, |ui| perf::paint(ui, s, f)),
             Win::Tapper => ui.part(Seg::Win(win), a, |ui| tapper::paint(ui, s, f)),
@@ -411,7 +467,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.scaled(scale, |ui, k| toolbar::paint_palette(ui, s, f, w / k));
     }
     if let Some(m) = s.menu_open {
-        ui.scaled(popup_scale(ui.c.scale), |ui, k| menus::paint_dropdown(ui, s, m, k));
+        ui.scaled(popup_scale(ui.c.scale), |ui, k| {
+            menus::paint_dropdown(ui, s, m, k)
+        });
     }
     // A menu opened from the settings window (Audio page combos) goes over it; a dropdown's submenu over the dropdown;
     // the time signature dialog's value lists over the dialog.
@@ -565,8 +623,8 @@ pub fn paint_area(s: &State, w: Win) -> Rect {
 }
 
 pub use crate::app::{
-    close_button, float_frame, frame_rects, framed, resize_zones, title_room, window_body, window_buttons,
-    window_frame, window_frame_ex,
+    close_button, float_frame, frame_rects, framed, resize_zones, title_room, window_body,
+    window_buttons, window_frame, window_frame_ex,
 };
 
 /// "Small scrollbars in editors" is on (General ▸ Miscellaneous; spec: ui/settings-choices.md "Miscellaneous"): the
@@ -581,13 +639,23 @@ pub const PICK_BAR_HINT: &str = "Drag to scroll - right-drag resizes the preview
 
 /// A scroll bar over `track`: thumb sized `view / total`, positioned by `pos` (content pixels).
 /// Registers the bar for dragging (see `App::scrollbar_press`).
-pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, target: Scroll) {
+pub fn scrollbar(
+    ui: &mut Ui,
+    track: Rect,
+    vertical: bool,
+    pos: f32,
+    view: f32,
+    total: f32,
+    target: Scroll,
+) {
     let len = if vertical { track.h } else { track.w };
     let total = total.max(view).max(1.0);
     let max = (total - view).max(0.0);
     let (_, thumb) = ui::kit::thumb(len, pos, view, total);
     let hint = match target {
-        Scroll::PianoX | Scroll::PlaylistX => "Drag to scroll - right-drag: left/right scrolls, up/down zooms",
+        Scroll::PianoX | Scroll::PlaylistX => {
+            "Drag to scroll - right-drag: left/right scrolls, up/down zooms"
+        }
         Scroll::PlPick => PICK_BAR_HINT,
         _ => "Drag to scroll",
     };
@@ -595,7 +663,14 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
     let hov = ui.hit(track, act.clone(), hint);
     let st = kit::State::new(hov, ui.down(track, &act), false);
     kit::scrollbar(ui.c, ui.t, track, vertical, pos, view, total, st);
-    ui.bars.push(Bar { target, track, vertical, max, view, thumb });
+    ui.bars.push(Bar {
+        target,
+        track,
+        vertical,
+        max,
+        view,
+        thumb,
+    });
 }
 
 /// Unified modern scroll-bar stepper arrow used by both the Piano Roll and Playlist.
@@ -677,16 +752,31 @@ pub fn vzoom_corner_button(ui: &mut Ui, b: Rect, act: Action, hint: &'static str
     let min_h = 2.0_f32;
     let max_h = (b.h - 6.0).max(min_h);
     let bar_h = (min_h + (max_h - min_h) * zoom_frac.clamp(0.0, 1.0)).round();
-    ui.c.fill_rrect(Rect::new(cx - 1.0, cy - (bar_h / 2.0).round(), 2.0, bar_h), 1.0, col);
+    ui.c.fill_rrect(
+        Rect::new(cx - 1.0, cy - (bar_h / 2.0).round(), 2.0, bar_h),
+        1.0,
+        col,
+    );
 }
 
 /// Canonical shared "+" button with theme-colored hover highlight and luminous click flash.
 pub fn plus_button(ui: &mut Ui, r: Rect, act: Action, hint: &'static str) -> bool {
     let hov = ui.hit(r, act.clone(), hint);
     let pressed = ui.down(r, &act);
-    let key = crate::motion::key(("plus_btn", std::mem::discriminant(&act), r.x.round() as i32, r.y.round() as i32));
+    let key = crate::motion::key((
+        "plus_btn",
+        std::mem::discriminant(&act),
+        r.x.round() as i32,
+        r.y.round() as i32,
+    ));
     let hover_t = ui.hover_fade(key, hov, r, crate::motion::SLOT_HOVER);
-    ui::kit::plus_button(ui.c, ui.t, r, ui::kit::State::new(hov, pressed, false), hover_t);
+    ui::kit::plus_button(
+        ui.c,
+        ui.t,
+        r,
+        ui::kit::State::new(hov, pressed, false),
+        hover_t,
+    );
     hov
 }
 
@@ -765,7 +855,12 @@ pub fn tool_button(
             kit::button(ui.c, ui.t, r, st);
         }
         let sz = (r.w.min(r.h) - 10.0).clamp(14.0, 20.0);
-        let place = Rect::new((r.cx() - sz * 0.5).round(), (r.cy() - sz * 0.5).round(), sz, sz);
+        let place = Rect::new(
+            (r.cx() - sz * 0.5).round(),
+            (r.cy() - sz * 0.5).round(),
+            sz,
+            sz,
+        );
         icons::draw(ui.c, icon, place, kit::ink(ui.t, st));
         return;
     }
@@ -795,7 +890,11 @@ pub fn toolbar_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
     } else {
         t.button
     };
-    let border = if active { t.toolbar_line.mix(t.accent, 0.45) } else { t.toolbar_line };
+    let border = if active {
+        t.toolbar_line.mix(t.accent, 0.45)
+    } else {
+        t.toolbar_line
+    };
     kit::bordered(ui.c, r, kit::METRICS.radius_small, border, fill);
     if active {
         t.accent
@@ -809,7 +908,12 @@ pub fn toolbar_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
 /// A toolbar button in `look`; from rest, the look `hover` comes and goes over that as `lit` says.
 pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit: bool) {
     let sz = (r.w.min(r.h) - 10.0).clamp(14.0, 20.0);
-    let place = Rect::new((r.cx() - sz * 0.5).round(), (r.cy() - sz * 0.5).round(), sz, sz);
+    let place = Rect::new(
+        (r.cx() - sz * 0.5).round(),
+        (r.cy() - sz * 0.5).round(),
+        sz,
+        sz,
+    );
     let c = toolbar_face(ui, r, look);
     icons::draw(ui.c, icon, place, c);
     let glow = button_glow(ui, r, lit);
@@ -832,7 +936,11 @@ pub fn toolbar_icon_button(
 ) {
     if on || down {
         // Selected tools use the neutral hover face while they remain active.
-        let state = if down { kit::State::new(false, true, false) } else { kit::State::hover(true) };
+        let state = if down {
+            kit::State::new(false, true, false)
+        } else {
+            kit::State::hover(true)
+        };
         kit::button(ui.c, ui.t, r, state);
     }
     let ink = if down {
@@ -864,7 +972,8 @@ fn button_hover_layer(ui: &mut Ui, r: Rect, glow: f32, draw: impl FnOnce(&mut Ui
 /// How lit a toolbar button in `r` shows: its times and its curve are FL's, measured (spec: ui/animations.md §2.2, §4.6).
 pub fn button_glow(ui: &mut Ui, r: Rect, lit: bool) -> f32 {
     let key = crate::motion::key((r.x.to_bits(), r.y.to_bits()));
-    ui.hover_linear(key, lit, r, crate::motion::button_hover()).powf(1.5)
+    ui.hover_linear(key, lit, r, crate::motion::button_hover())
+        .powf(1.5)
 }
 
 /// A sunken panel (hint bar, monitors): flat fill inside a 1 px dark border.
@@ -874,18 +983,28 @@ pub fn sunken(ui: &mut Ui, r: Rect, fill: Color) {
 
 /// A ring knob (toolbar style): arc from the minimum; bipolar knobs pass `center = true`.
 pub fn knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32, center: bool) {
-    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| {
-        kit::knob(c, t, cx, cy, r, value, center, kit::KnobLook::Ring, st)
-    });
+    hover_look(
+        ui,
+        Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
+        |c, t, st| kit::knob(c, t, cx, cy, r, value, center, kit::KnobLook::Ring, st),
+    );
 }
 
 /// A control in `area` drawn as `draw` says, its hover look coming and going over its look at rest (spec:
 /// ui/animations.md §4.6).
-pub fn hover_look(ui: &mut Ui, area: Rect, draw: impl Fn(&mut ui::Canvas, &theme::Palette, kit::State)) {
+pub fn hover_look(
+    ui: &mut Ui,
+    area: Rect,
+    draw: impl Fn(&mut ui::Canvas, &theme::Palette, kit::State),
+) {
     let hov = ui.hovering(area);
     let k = ui.k;
     let up = Rect::new(area.x * k, area.y * k, area.w * k, area.h * k);
-    let lit = ui.motion.borrow_mut().hover_knob(crate::motion::key((area.x.to_bits(), area.y.to_bits())), hov, up);
+    let lit = ui.motion.borrow_mut().hover_knob(
+        crate::motion::key((area.x.to_bits(), area.y.to_bits())),
+        hov,
+        up,
+    );
     if lit >= 1.0 {
         return draw(ui.c, ui.t, kit::State::hover(true));
     }
@@ -899,9 +1018,11 @@ pub fn hover_look(ui: &mut Ui, area: Rect, draw: impl Fn(&mut ui::Canvas, &theme
 
 /// A dark glossy ball knob (mixer, rack, slots) with a pointer.
 pub fn ball_knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, value: f32) {
-    hover_look(ui, Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), |c, t, st| {
-        kit::knob(c, t, cx, cy, r, value, false, kit::KnobLook::Ball, st)
-    });
+    hover_look(
+        ui,
+        Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r),
+        |c, t, st| kit::knob(c, t, cx, cy, r, value, false, kit::KnobLook::Ball, st),
+    );
 }
 
 /// A round LED (spec §7: grey ring, green ball with a bright core when lit).
@@ -937,7 +1058,13 @@ pub fn remember_check(ui: &mut Ui, x: f32, cy: f32, on: bool, action: Action) {
         kit::tick(ui.c, b, t.glyph);
     }
     let lh = ui.c.line_height(f);
-    ui.c.text(f, x + 20.0, (cy - lh / 2.0).round(), if hov { t.glyph } else { t.text }, REMEMBER);
+    ui.c.text(
+        f,
+        x + 20.0,
+        (cy - lh / 2.0).round(),
+        if hov { t.glyph } else { t.text },
+        REMEMBER,
+    );
 }
 
 /// Paints any floating menu, combo dropdown, or popover with Haze's standard smooth menu open/close
@@ -951,7 +1078,10 @@ pub fn animated_menu<R>(
     k: f32,
     paint: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    let draw = s.motion.borrow_mut().menu_begin(ui.c, crate::motion::Slot::Floating, key, r, anchor, k);
+    let draw =
+        s.motion
+            .borrow_mut()
+            .menu_begin(ui.c, crate::motion::Slot::Floating, key, r, anchor, k);
     let out = paint(ui);
     crate::motion::Motion::menu_end(ui.c, draw);
     out
@@ -959,5 +1089,10 @@ pub fn animated_menu<R>(
 
 /// Channel / clip colors from the model.
 pub fn rgb(c: model::Rgb) -> Color {
-    Color { r: c.r, g: c.g, b: c.b, a: 255 }
+    Color {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: 255,
+    }
 }

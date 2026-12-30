@@ -69,7 +69,11 @@ impl Quiet {
 
     /// A block of `n` frames ran: silent in and out (`quiet`), or not, which starts the count again.
     pub fn note(&mut self, quiet: bool, n: usize) {
-        self.frames = if quiet { self.frames.saturating_add(n as u64) } else { 0 };
+        self.frames = if quiet {
+            self.frames.saturating_add(n as u64)
+        } else {
+            0
+        };
     }
 
     /// Frames counted so far.

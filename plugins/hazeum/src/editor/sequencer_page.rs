@@ -14,7 +14,12 @@ use crate::sequencer::{Mode, DIRECTIONS, DIVISIONS, MODES, STEPS};
 
 macro_rules! step_ids {
     ($prefix:literal) => {
-        [concat!($prefix, "_on"), concat!($prefix, "_pitch"), concat!($prefix, "_velocity"), concat!($prefix, "_gate")]
+        [
+            concat!($prefix, "_on"),
+            concat!($prefix, "_pitch"),
+            concat!($prefix, "_velocity"),
+            concat!($prefix, "_gate"),
+        ]
     };
 }
 
@@ -44,7 +49,12 @@ pub(super) struct State {
 
 fn row(b: Rect, index: usize, count: usize, y: f32, height: f32) -> Rect {
     let width = b.w / count as f32;
-    Rect::new(b.x + index as f32 * width + 2.0, b.y + y, width - 4.0, height)
+    Rect::new(
+        b.x + index as f32 * width + 2.0,
+        b.y + y,
+        width - 4.0,
+        height,
+    )
 }
 
 type Spec = (&'static str, &'static str, ControlKind);
@@ -61,7 +71,10 @@ fn settings_controls(mode: Mode) -> Vec<Spec> {
         return controls;
     }
     if mode == Mode::Arpeggiator {
-        controls.extend([("seq_direction", "Direction", Choice(DIRECTIONS)), ("seq_octaves", "Octaves", Knob)]);
+        controls.extend([
+            ("seq_direction", "Direction", Choice(DIRECTIONS)),
+            ("seq_octaves", "Octaves", Knob),
+        ]);
     }
     controls.extend([
         ("seq_division", "Division", Choice(DIVISIONS)),
@@ -82,15 +95,31 @@ impl State {
         let count = if mode == Mode::Off { 7 } else { specs.len() };
         let mut controls = Vec::with_capacity(specs.len() + usize::from(mode == Mode::Clip) * 4);
         for (i, (id, label, kind)) in specs.into_iter().enumerate() {
-            controls.push(Control { id, label, kind, rect: row(b, i, count, 33.0, 86.0) });
+            controls.push(Control {
+                id,
+                label,
+                kind,
+                rect: row(b, i, count, 33.0, 86.0),
+            });
         }
         if mode != Mode::Clip {
             return controls;
         }
-        for (i, (label, kind)) in
-            [("Enabled", Toggle), ("Transpose", Knob), ("Velocity", Knob), ("Gate", Knob)].into_iter().enumerate()
+        for (i, (label, kind)) in [
+            ("Enabled", Toggle),
+            ("Transpose", Knob),
+            ("Velocity", Knob),
+            ("Gate", Knob),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            controls.push(Control { id: STEP_IDS[self.step][i], label, kind, rect: row(b, i, 4, 385.0, 112.0) });
+            controls.push(Control {
+                id: STEP_IDS[self.step][i],
+                label,
+                kind,
+                rect: row(b, i, 4, 385.0, 112.0),
+            });
         }
         controls
     }
@@ -119,12 +148,24 @@ impl State {
             let panel = Rect::new(b.x, b.y + 143.0, b.w, 110.0);
             c.fill_rrect(panel, 5.0, t.sunken_dark);
             let (heading, description) = if mode == Mode::Arpeggiator {
-                ("ARPEGGIATOR", "Hold notes to arpeggiate them. Direction and octaves control the note order.")
+                (
+                    "ARPEGGIATOR",
+                    "Hold notes to arpeggiate them. Direction and octaves control the note order.",
+                )
             } else {
-                ("DIRECT PLAYBACK", "Choose Arpeggiator or Clip to enable the sequencer.")
+                (
+                    "DIRECT PLAYBACK",
+                    "Choose Arpeggiator or Clip to enable the sequencer.",
+                )
             };
             c.text(title, panel.x + 12.0, panel.y + 12.0, t.text, heading);
-            c.text(Font::new(11), panel.x + 12.0, panel.y + 37.0, t.text_dim, description);
+            c.text(
+                Font::new(11),
+                panel.x + 12.0,
+                panel.y + 37.0,
+                t.text_dim,
+                description,
+            );
             return;
         }
         c.text(small, b.x + 4.0, b.y + 143.0, t.text_dim, "CLIP STEPS");
@@ -133,14 +174,40 @@ impl State {
             let r = Self::step_rect(b, i);
             let on = vals.plain(ids[0]) >= 0.5;
             let active = i == self.step;
-            c.fill_rrect(r, 2.0, if active { t.accent.with_alpha(32) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(24) });
-            c.text_center(small, Rect::new(r.x, r.y + 4.0, r.w, 19.0), t.text, &format!("{:02}", i + 1));
+            c.fill_rrect(
+                r,
+                2.0,
+                if active {
+                    t.accent.with_alpha(32)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if active {
+                    t.accent
+                } else {
+                    t.text.with_alpha(24)
+                },
+            );
+            c.text_center(
+                small,
+                Rect::new(r.x, r.y + 4.0, r.w, 19.0),
+                t.text,
+                &format!("{:02}", i + 1),
+            );
             let bar = Rect::new(r.x + r.w * 0.28, r.y + 28.0, r.w * 0.44, 87.0);
             c.fill_rrect(bar, 3.0, t.window_body);
             let height = bar.h * vals.plain(ids[2]).clamp(0.0, 1.0);
             if on && i < length && height > 0.0 {
-                c.fill_rrect(Rect::new(bar.x, bar.bottom() - height, bar.w, height), 3.0, t.accent);
+                c.fill_rrect(
+                    Rect::new(bar.x, bar.bottom() - height, bar.w, height),
+                    3.0,
+                    t.accent,
+                );
             }
             c.text_center(
                 small,
@@ -149,7 +216,13 @@ impl State {
                 &format!("{:+.0}", vals.plain(ids[1])),
             );
         }
-        c.text(title, b.x + 4.0, b.y + 351.0, t.text, &format!("STEP {:02}", self.step + 1));
+        c.text(
+            title,
+            b.x + 4.0,
+            b.y + 351.0,
+            t.text,
+            &format!("STEP {:02}", self.step + 1),
+        );
     }
 }
 
@@ -189,21 +262,35 @@ mod tests {
         let b = super::super::BODY;
         let mut state = State::default();
         let step = State::step_rect(b, 0);
-        assert_eq!(state.controls(b, &vals).iter().map(|c| c.id).collect::<Vec<_>>(), ["seq_mode"]);
+        assert_eq!(
+            state
+                .controls(b, &vals)
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            ["seq_mode"]
+        );
         assert!(!state.click(step.cx(), step.cy(), b, &vals));
 
         vals.edit_plain("seq_mode", 1.0);
         let arp = state.controls(b, &vals);
         assert!(arp.iter().any(|c| c.id == "seq_direction"));
         assert!(arp.iter().any(|c| c.id == "seq_octaves"));
-        assert!(!arp.iter().any(|c| c.id == "seq_length" || c.id.starts_with("seq_s01_")));
+        assert!(
+            !arp.iter()
+                .any(|c| c.id == "seq_length" || c.id.starts_with("seq_s01_"))
+        );
         assert!(!state.click(step.cx(), step.cy(), b, &vals));
 
         vals.edit_plain("seq_mode", 2.0);
         let clip = state.controls(b, &vals);
         assert!(clip.iter().any(|c| c.id == "seq_length"));
         assert!(clip.iter().any(|c| c.id == "seq_s01_pitch"));
-        assert!(!clip.iter().any(|c| c.id == "seq_direction" || c.id == "seq_octaves"));
+        assert!(
+            !clip
+                .iter()
+                .any(|c| c.id == "seq_direction" || c.id == "seq_octaves")
+        );
         assert!(state.click(step.cx(), step.cy(), b, &vals));
     }
 }

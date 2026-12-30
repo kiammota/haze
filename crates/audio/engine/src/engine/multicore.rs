@@ -50,7 +50,8 @@ pub(super) struct Outbox {
 impl Outbox {
     /// Reserve one stereo buffer per possible send, slot output and device output.
     fn prepare(&mut self, destinations: usize, samples: usize) {
-        self.items.reserve(destinations.saturating_sub(self.items.len()));
+        self.items
+            .reserve(destinations.saturating_sub(self.items.len()));
         self.bufs.resize_with(destinations, Vec::new);
         for buf in &mut self.bufs {
             buf.reserve(samples.saturating_sub(buf.len()));
@@ -87,7 +88,10 @@ impl Outbox {
 
     /// Adds a device output pair's buffer into the device's interleaved channels (`width` of them).
     fn deliver_pair(b: &[f32], p: usize, direct: &mut [f32], width: usize) {
-        for (d, s) in direct.chunks_exact_mut(width).zip(b.as_chunks::<2>().0.iter()) {
+        for (d, s) in direct
+            .chunks_exact_mut(width)
+            .zip(b.as_chunks::<2>().0.iter())
+        {
             d[2 * p] += s[0];
             d[2 * p + 1] += s[1];
         }
@@ -131,7 +135,10 @@ pub(super) struct Keys {
 
 impl Keys {
     pub fn of(v: &mut [Option<Vec<f32>>]) -> Keys {
-        Keys { ptr: v.as_mut_ptr(), len: v.len() }
+        Keys {
+            ptr: v.as_mut_ptr(),
+            len: v.len(),
+        }
     }
 
     /// Track `s`'s output, when a slot listens to it.
@@ -139,7 +146,9 @@ impl Keys {
     /// # Safety
     /// No one writes track `s`'s output meanwhile.
     pub unsafe fn get<'a>(self, s: usize) -> Option<&'a [f32]> {
-        (s < self.len).then(|| unsafe { (*self.ptr.add(s)).as_deref() }).flatten()
+        (s < self.len)
+            .then(|| unsafe { (*self.ptr.add(s)).as_deref() })
+            .flatten()
     }
 
     /// Track `t`'s output to write, when a slot listens to it.
@@ -147,7 +156,9 @@ impl Keys {
     /// # Safety
     /// Only track `t`'s own turn writes it, and no one reads it meanwhile.
     pub unsafe fn slot<'a>(self, t: usize) -> Option<&'a mut Vec<f32>> {
-        (t < self.len).then(|| unsafe { (*self.ptr.add(t)).as_mut() }).flatten()
+        (t < self.len)
+            .then(|| unsafe { (*self.ptr.add(t)).as_mut() })
+            .flatten()
     }
 }
 
@@ -280,16 +291,24 @@ impl LoadGate {
         self.load += (spent / length - self.load) / 64.0;
         if !self.open {
             self.wait = (self.wait - length).max(0.0);
-            self.over = if self.wait == 0.0 && self.load > Self::OPEN_AT { self.over + length } else { 0.0 };
+            self.over = if self.wait == 0.0 && self.load > Self::OPEN_AT {
+                self.over + length
+            } else {
+                0.0
+            };
             if self.over >= Self::SUSTAIN {
-                (self.open, self.calm, self.trial, self.before, self.over) = (true, 0.0, Some(0.0), self.load, 0.0);
+                (self.open, self.calm, self.trial, self.before, self.over) =
+                    (true, 0.0, Some(0.0), self.load, 0.0);
             }
             return;
         }
         if let Some(t) = self.trial {
             let t = t + length;
             self.trial = (t < Self::TRIAL).then_some(t);
-            if self.trial.is_none() && self.load > self.before * Self::GAIN && self.load < Self::STILL_HEAVY {
+            if self.trial.is_none()
+                && self.load > self.before * Self::GAIN
+                && self.load < Self::STILL_HEAVY
+            {
                 (self.open, self.wait) = (false, Self::RETRY);
                 return;
             }
@@ -338,7 +357,8 @@ impl Multicore {
     pub fn set_pool(&mut self, pool: Option<Arc<Pool>>, follow: bool) {
         let lanes = 1 + pool.as_ref().map_or(0, |p| p.workers());
         let old = self.lanes.len();
-        self.lanes.resize_with(lanes.max(self.lanes.len()), MixScratch::default);
+        self.lanes
+            .resize_with(lanes.max(self.lanes.len()), MixScratch::default);
         for lane in &mut self.lanes[old..] {
             lane.prepare(self.max_frames);
         }
@@ -352,7 +372,13 @@ impl Multicore {
     /// Reserve the rendering thread's scratch and the project's routing buffers
     /// while the engine is built. The graph and its two signature buffers are
     /// also built here so the first tick does not grow them.
-    pub fn prepare(&mut self, channels: usize, tracks: &[MixTrack], order: &[usize], frames: usize) {
+    pub fn prepare(
+        &mut self,
+        channels: usize,
+        tracks: &[MixTrack],
+        order: &[usize],
+        frames: usize,
+    ) {
         self.max_frames = frames;
         let samples = frames.saturating_mul(2);
         for lane in &mut self.lanes {
@@ -360,7 +386,14 @@ impl Multicore {
         }
         self.outbox.resize_with(tracks.len(), Outbox::default);
         for (out, track) in self.outbox.iter_mut().zip(tracks) {
-            out.prepare(track.routes.len().saturating_add(track.effects.len()).saturating_add(1), samples);
+            out.prepare(
+                track
+                    .routes
+                    .len()
+                    .saturating_add(track.effects.len())
+                    .saturating_add(1),
+                samples,
+            );
         }
         self.inst_out.resize_with(channels, InstOut::default);
         for out in &mut self.inst_out {
@@ -380,7 +413,12 @@ impl Multicore {
         let routes = tracks.iter().map(|t| t.routes.len()).sum::<usize>();
         // Each slot may listen to two other tracks. Its selected input can
         // change during playback, even if the number of slots stays fixed.
-        let edges = routes.saturating_add(tracks.iter().map(|t| t.effects.len().saturating_mul(2)).sum());
+        let edges = routes.saturating_add(
+            tracks
+                .iter()
+                .map(|t| t.effects.len().saturating_mul(2))
+                .sum(),
+        );
         self.edges.reserve(edges.saturating_sub(self.edges.len()));
         self.pairs.reserve(routes.saturating_sub(self.pairs.len()));
         self.feeds.reserve(routes.saturating_sub(self.feeds.len()));
@@ -392,7 +430,9 @@ impl Multicore {
     /// Prepare a hosted channel's additional output buses on the control thread
     /// when its routing is changed. The main output is already reserved.
     pub fn prepare_outputs(&mut self, channel: usize, count: usize) {
-        let Some(out) = self.inst_out.get_mut(channel) else { return };
+        let Some(out) = self.inst_out.get_mut(channel) else {
+            return;
+        };
         let stereo = self.max_frames.saturating_mul(2);
         let planar = stereo.saturating_mul(count);
         out.planar.reserve(planar.saturating_sub(out.planar.len()));
@@ -409,18 +449,22 @@ impl Multicore {
         const VOICE_MEMORY: usize = 16 * 1024 * 1024;
         let samples = self.max_frames.saturating_mul(2);
         let voices = if self.pool.is_some() && samples != 0 {
-            VOICE_BUFFERS.min(VOICE_MEMORY / samples.saturating_mul(std::mem::size_of::<f32>()).max(1))
+            VOICE_BUFFERS
+                .min(VOICE_MEMORY / samples.saturating_mul(std::mem::size_of::<f32>()).max(1))
         } else {
             0
         };
-        self.voice_buf.resize_with(voices, || Vec::with_capacity(samples));
+        self.voice_buf
+            .resize_with(voices, || Vec::with_capacity(samples));
         self.keep.reserve(voices.saturating_sub(self.keep.len()));
         // Reserve the graph's maximum number of jobs and predecessor edges.
         // Sharing an instrument can add at most one edge per channel.
         let channels = self.inst_out.len();
         self.gen_edges.clear();
-        self.gen_edges.extend((1..channels).map(|i| ((i - 1) as u32, i as u32)));
-        self.gen_graph.set(channels.saturating_add(voices), &mut self.gen_edges);
+        self.gen_edges
+            .extend((1..channels).map(|i| ((i - 1) as u32, i as u32)));
+        self.gen_graph
+            .set(channels.saturating_add(voices), &mut self.gen_edges);
         self.gen_edges.clear();
     }
 
@@ -452,21 +496,22 @@ impl Multicore {
 
     /// The pool, while the mixer is to use it.
     fn mixer_pool(&self) -> Option<Arc<Pool>> {
-        self.pool
-            .clone()
-            .filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::mixer_on() && self.wanted())))
+        self.pool.clone().filter(|p| {
+            p.workers() > 0 && (!self.follow || (crate::parallel::mixer_on() && self.wanted()))
+        })
     }
 
     /// The pool, while the generators are to use it.
     fn generator_pool(&self) -> Option<Arc<Pool>> {
-        self.pool
-            .clone()
-            .filter(|p| p.workers() > 0 && (!self.follow || (crate::parallel::generators_on() && self.wanted())))
+        self.pool.clone().filter(|p| {
+            p.workers() > 0 && (!self.follow || (crate::parallel::generators_on() && self.wanted()))
+        })
     }
 
     /// An engine taking over from `old` goes on from the gains its channels' instruments ended on.
     pub fn keep_gains(&mut self, old: &Multicore) {
-        self.inst_out.resize_with(old.inst_out.len(), InstOut::default);
+        self.inst_out
+            .resize_with(old.inst_out.len(), InstOut::default);
         for (new, o) in self.inst_out.iter_mut().zip(&old.inst_out) {
             new.gain = o.gain;
         }
@@ -494,11 +539,17 @@ impl Multicore {
         }
         // A poisoned instance (it panicked while held) stays silent.
         self.gen_jobs.clear();
-        self.gen_jobs
-            .extend((0..nc).filter(|&c| cx.channels[c].instrument.0.as_ref().is_some_and(|i| !i.is_poisoned())));
+        self.gen_jobs.extend((0..nc).filter(|&c| {
+            cx.channels[c]
+                .instrument
+                .0
+                .as_ref()
+                .is_some_and(|i| !i.is_poisoned())
+        }));
         let voices = p.voices.as_ref().map_or(0, |v| v.0.len());
-        let pool =
-            self.generator_pool().filter(|_| self.gen_jobs.len() + voices.min(2) > 1 && voices <= self.voice_buf.len());
+        let pool = self
+            .generator_pool()
+            .filter(|_| self.gen_jobs.len() + voices.min(2) > 1 && voices <= self.voice_buf.len());
         if let Some(pool) = pool {
             // The voices in a few jobs, after the instruments (which take longer).
             let lanes = pool.workers() + 1;
@@ -509,12 +560,18 @@ impl Multicore {
             self.shared_inst.clear();
             for (j, &c) in self.gen_jobs.iter().enumerate() {
                 if let Some(i) = cx.channels[c].instrument.0.as_ref() {
-                    self.shared_inst.push((Arc::as_ptr(i) as *const () as usize, j as u32));
+                    self.shared_inst
+                        .push((Arc::as_ptr(i) as *const () as usize, j as u32));
                 }
             }
             self.shared_inst.sort_unstable();
             self.gen_edges.clear();
-            self.gen_edges.extend(self.shared_inst.windows(2).filter(|w| w[0].0 == w[1].0).map(|w| (w[0].1, w[1].1)));
+            self.gen_edges.extend(
+                self.shared_inst
+                    .windows(2)
+                    .filter(|w| w[0].0 == w[1].0)
+                    .map(|w| (w[0].1, w[1].1)),
+            );
             self.gen_graph.set(n, &mut self.gen_edges);
             if let Some((v, _)) = &p.voices {
                 self.keep.clear();
@@ -532,7 +589,16 @@ impl Multicore {
     }
 
     fn generators_serial(&mut self, cx: &InstCx, p: GenParts) {
-        let GenParts { tuning, owed, pads, until, voices, bus, channel_peaks, playlist_peaks } = p;
+        let GenParts {
+            tuning,
+            owed,
+            pads,
+            until,
+            voices,
+            bus,
+            channel_peaks,
+            playlist_peaks,
+        } = p;
         if let Some((voices, w)) = voices {
             let (channels, len) = (cx.channels, cx.n);
             voices.retain_mut(|v| {
@@ -591,7 +657,8 @@ impl Multicore {
         // The voices into their tracks, in voice order, then the ones that ended go.
         if let Some((v, _)) = p.voices {
             for (i, voice) in v.iter().enumerate() {
-                VoiceOutput::routed(p.bus, &cx.channels[voice.channel]).add_buffer(&self.voice_buf[i]);
+                VoiceOutput::routed(p.bus, &cx.channels[voice.channel])
+                    .add_buffer(&self.voice_buf[i]);
                 record_voice_peak(voice, p.channel_peaks, p.playlist_peaks);
             }
             let mut i = 0;
@@ -624,7 +691,16 @@ impl Multicore {
     /// One track after the other; what each puts out reaches its destinations right after it.
     fn mix_serial(&mut self, p: MixParts, cx: &MixCx) -> bool {
         let mut moved = false;
-        let MixParts { order, tracks, bus, mut capture, cap_skip, mut direct, until, missed } = p;
+        let MixParts {
+            order,
+            tracks,
+            bus,
+            mut capture,
+            cap_skip,
+            mut direct,
+            until,
+            missed,
+        } = p;
         let scratch = &mut self.lanes[0];
         for &t in order {
             let mut buf = std::mem::take(&mut bus[t]);
@@ -675,9 +751,12 @@ impl Multicore {
             sig.push(m.routes.len() as u32);
             sig.extend(m.routes.iter().map(|r| r.dest as u32));
             sig.push(m.effects.len() as u32);
-            sig.extend(
-                m.effects.iter().flat_map(|f| [f.key.map_or(none, |k| k as u32), f.main.map_or(none, |k| k as u32)]),
-            );
+            sig.extend(m.effects.iter().flat_map(|f| {
+                [
+                    f.key.map_or(none, |k| k as u32),
+                    f.main.map_or(none, |k| k as u32),
+                ]
+            }));
         }
         if *sig == self.sig {
             return;
@@ -700,7 +779,11 @@ impl Multicore {
                 }
             }
             for f in &m.effects {
-                for k in [f.key, f.main].into_iter().flatten().filter(|&k| k != s && k < n) {
+                for k in [f.key, f.main]
+                    .into_iter()
+                    .flatten()
+                    .filter(|&k| k != s && k < n)
+                {
                     self.edges.push((pos[k].min(pos[s]), pos[k].max(pos[s])));
                 }
             }
@@ -725,7 +808,12 @@ impl Multicore {
     }
 
     /// The tracks on the pool. `Err` gives the parts back untouched when the pool is busy.
-    fn mix_on<'a>(&mut self, pool: &Pool, mut p: MixParts<'a>, cx: &MixCx) -> Result<bool, MixParts<'a>> {
+    fn mix_on<'a>(
+        &mut self,
+        pool: &Pool,
+        mut p: MixParts<'a>,
+        cx: &MixCx,
+    ) -> Result<bool, MixParts<'a>> {
         let n = p.order.len();
         // One wait for hosted plugins busy elsewhere, for the whole tick, from its first wait or from now.
         let deadline = p.until.unwrap_or_else(|| Instant::now() + cx.wait);
@@ -736,7 +824,10 @@ impl Multicore {
             feeds: &self.feeds,
             tracks: p.tracks.as_mut_ptr(),
             bus: p.bus.as_mut_ptr(),
-            capture: p.capture.as_deref_mut().map_or((std::ptr::null_mut(), 0), |c| (c.as_mut_ptr(), c.len())),
+            capture: p
+                .capture
+                .as_deref_mut()
+                .map_or((std::ptr::null_mut(), 0), |c| (c.as_mut_ptr(), c.len())),
             skip: (p.cap_skip.as_mut_ptr(), p.cap_skip.len()),
             outbox: self.outbox.as_mut_ptr(),
             lanes: self.lanes.as_mut_ptr(),
@@ -749,7 +840,13 @@ impl Multicore {
         }
         self.ran += 1;
         // Sends to earlier tracks, then the direct outputs, in processing order.
-        let MixParts { order, bus, mut direct, missed, .. } = p;
+        let MixParts {
+            order,
+            bus,
+            mut direct,
+            missed,
+            ..
+        } = p;
         let mut moved = false;
         for (j, &t) in order.iter().enumerate().take(n) {
             let out = &self.outbox[t];
@@ -815,7 +912,10 @@ pub(super) struct Shapes<'a> {
 impl<'a> Shapes<'a> {
     pub fn of(v: &'a mut [InstClip], channels: &'a [usize]) -> Shapes<'a> {
         debug_assert_eq!(v.len(), channels.len());
-        Shapes { ptr: v.as_mut_ptr(), channels: &channels[..v.len().min(channels.len())] }
+        Shapes {
+            ptr: v.as_mut_ptr(),
+            channels: &channels[..v.len().min(channels.len())],
+        }
     }
 
     /// True when channel `c` has at least one clip shape this tick.
@@ -854,7 +954,10 @@ fn record_voice_peak(voice: &Voice, peaks: &mut [f32], playlist_peaks: &mut [f32
     if let Some(peak) = peaks.get_mut(voice.channel) {
         *peak = peak.max(voice.activity_peak);
     }
-    if let Some(peak) = voice.playlist_track.and_then(|t| playlist_peaks.get_mut(usize::from(t))) {
+    if let Some(peak) = voice
+        .playlist_track
+        .and_then(|t| playlist_peaks.get_mut(usize::from(t)))
+    {
         *peak = peak.max(voice.activity_peak);
     }
 }
@@ -985,7 +1088,10 @@ pub(super) mod tests {
 
     impl Lcg {
         pub fn next(&mut self) -> u32 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (self.0 >> 33) as u32
         }
 
@@ -1019,7 +1125,11 @@ pub(super) mod tests {
     }
 
     fn slot(name: &str, state: Vec<u8>) -> SlotPlugin {
-        SlotPlugin { id: model::Id::NONE, name: name.into(), state }
+        SlotPlugin {
+            id: model::Id::NONE,
+            name: name.into(),
+            state,
+        }
     }
 
     /// A Fruity Limiter (its look-ahead delays the track) keyed from the track's input `key` (0: its own audio).
@@ -1038,12 +1148,33 @@ pub(super) mod tests {
     fn effect(k: u32) -> SlotPlugin {
         use effects::*;
         match k % 4 {
-            0 => {
-                slot("Fruity Reeverb 2", reverb::Settings { knobs: reverb::DEFAULTS, ..Default::default() }.to_state())
-            }
-            1 => slot("Fruity Delay 3", delay::Settings { v: delay::DEFAULTS }.to_state()),
-            2 => slot("Fruity Filter", filter::Settings { v: filter::DEFAULTS, ..Default::default() }.to_state()),
-            _ => slot("Fruity Soft Clipper", soft_clipper::Settings { v: soft_clipper::DEFAULTS }.to_state()),
+            0 => slot(
+                "Fruity Reeverb 2",
+                reverb::Settings {
+                    knobs: reverb::DEFAULTS,
+                    ..Default::default()
+                }
+                .to_state(),
+            ),
+            1 => slot(
+                "Fruity Delay 3",
+                delay::Settings { v: delay::DEFAULTS }.to_state(),
+            ),
+            2 => slot(
+                "Fruity Filter",
+                filter::Settings {
+                    v: filter::DEFAULTS,
+                    ..Default::default()
+                }
+                .to_state(),
+            ),
+            _ => slot(
+                "Fruity Soft Clipper",
+                soft_clipper::Settings {
+                    v: soft_clipper::DEFAULTS,
+                }
+                .to_state(),
+            ),
         }
     }
 
@@ -1060,9 +1191,19 @@ pub(super) mod tests {
             }
         }
 
-        fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+        fn process_fx_keyed(
+            &mut self,
+            rate: u32,
+            left: &mut [f32],
+            right: &mut [f32],
+            key: (&[f32], &[f32]),
+        ) {
             self.process_fx(rate, left, right);
-            for (x, k) in left.iter_mut().zip(key.0).chain(right.iter_mut().zip(key.1)) {
+            for (x, k) in left
+                .iter_mut()
+                .zip(key.0)
+                .chain(right.iter_mut().zip(key.1))
+            {
                 *x += 0.25 * k;
             }
         }
@@ -1172,7 +1313,11 @@ pub(super) mod tests {
             tempo: Some(130.0),
             channels: chans,
             mixer,
-            patterns: vec![Pattern { number: 1, notes, ..Pattern::default() }],
+            patterns: vec![Pattern {
+                number: 1,
+                notes,
+                ..Pattern::default()
+            }],
             ..Project::default()
         }
     }
@@ -1180,7 +1325,12 @@ pub(super) mod tests {
     /// The first `TICKS` ticks an engine for `p` renders (and its tracks' captured audio), on `pool` or on one thread;
     /// `hosted` puts hosted effects on some tracks, `device` plays on two output pairs with three inputs. On a pool,
     /// every tick runs on it.
-    pub fn render(p: &Project, pool: Option<Arc<Pool>>, hosted: bool, device: bool) -> (Vec<f32>, Vec<Vec<f32>>) {
+    pub fn render(
+        p: &Project,
+        pool: Option<Arc<Pool>>,
+        hosted: bool,
+        device: bool,
+    ) -> (Vec<f32>, Vec<Vec<f32>>) {
         const TICKS: usize = 2 * 96 + 40;
         let on = pool.is_some();
         let mut lib = SampleLibrary::new(None);
@@ -1192,7 +1342,11 @@ pub(super) mod tests {
         }
         if hosted {
             for t in (1..p.mixer.len()).step_by(5) {
-                e.set_effect(t, 8, Arc::new(Mutex::new(Smooth(0.05 + t as f32 / 1000.0, [0.0; 2]))));
+                e.set_effect(
+                    t,
+                    8,
+                    Arc::new(Mutex::new(Smooth(0.05 + t as f32 / 1000.0, [0.0; 2]))),
+                );
                 // Every other one hears its track's first input on its sidechain bus.
                 if t % 2 == 1 {
                     e.set_effect_ports(t, 8, 0, 1);
@@ -1201,10 +1355,18 @@ pub(super) mod tests {
         }
         let mut out = Vec::new();
         e.render_ticks(TICKS, &mut out);
-        assert_eq!(e.multicore.ran, if on { TICKS as u64 } else { 0 }, "mixer ticks on the pool");
+        assert_eq!(
+            e.multicore.ran,
+            if on { TICKS as u64 } else { 0 },
+            "mixer ticks on the pool"
+        );
         // The generators of a tick with nothing playing stay on the rendering thread.
         assert!(
-            if on { e.multicore.gen_ran > TICKS as u64 / 2 } else { e.multicore.gen_ran == 0 },
+            if on {
+                e.multicore.gen_ran > TICKS as u64 / 2
+            } else {
+                e.multicore.gen_ran == 0
+            },
             "generator ticks on the pool"
         );
         (out, e.take_track_audio())
@@ -1215,18 +1377,31 @@ pub(super) mod tests {
         if a.len() != b.len() {
             return Some(a.len().min(b.len()));
         }
-        a.iter().zip(b).position(|(x, y)| x.to_bits() != y.to_bits())
+        a.iter()
+            .zip(b)
+            .position(|(x, y)| x.to_bits() != y.to_bits())
     }
 
     fn check(p: &Project, pool: &Arc<Pool>, hosted: bool, device: bool, what: &str) {
         let (one, one_tracks) = render(p, None, hosted, device);
-        assert!(one.iter().any(|s| s.abs() > 1e-3), "{what}: the project sounds");
+        assert!(
+            one.iter().any(|s| s.abs() > 1e-3),
+            "{what}: the project sounds"
+        );
         for run in 0..2 {
             let (many, many_tracks) = render(p, Some(pool.clone()), hosted, device);
-            assert_eq!(first_difference(&one, &many), None, "{what} (run {run}): the master differs");
+            assert_eq!(
+                first_difference(&one, &many),
+                None,
+                "{what} (run {run}): the master differs"
+            );
             assert_eq!(one_tracks.len(), many_tracks.len());
             for (t, (a, b)) in one_tracks.iter().zip(&many_tracks).enumerate() {
-                assert_eq!(first_difference(a, b), None, "{what} (run {run}): track {t} differs");
+                assert_eq!(
+                    first_difference(a, b),
+                    None,
+                    "{what} (run {run}): track {t} differs"
+                );
             }
         }
     }
@@ -1250,7 +1425,10 @@ pub(super) mod tests {
         run(&mut g, 0.7, 1.0);
         assert!(g.is_open(), "70 %: the workers are wanted");
         run(&mut g, 0.25, 30.0);
-        assert!(g.is_open(), "25 % with the workers is what they brought it down to");
+        assert!(
+            g.is_open(),
+            "25 % with the workers is what they brought it down to"
+        );
         run(&mut g, 0.1, 4.0);
         assert!(g.is_open(), "calm, but not for long enough");
         run(&mut g, 0.3, 0.5);
@@ -1339,7 +1517,9 @@ pub(super) mod tests {
             for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                 let mut x = 0.0;
                 for (key, phase, vel) in &mut self.keys {
-                    *phase = (*phase + 440.0 * 2f32.powf((f32::from(*key) - 69.0) / 12.0) / rate as f32).fract();
+                    *phase = (*phase
+                        + 440.0 * 2f32.powf((f32::from(*key) - 69.0) / 12.0) / rate as f32)
+                        .fract();
                     x += (*phase - 0.5) * *vel * 0.2;
                 }
                 (*l, *r) = (x, x * 0.5 + self.calls as f32 * 1e-6);
@@ -1361,11 +1541,19 @@ pub(super) mod tests {
             let mut lib = SampleLibrary::new(None);
             let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
             e.set_threads(pool);
-            let shared: SharedInstrument = Arc::new(Mutex::new(Synth { keys: vec![], calls: 0, delay: 0 }));
+            let shared: SharedInstrument = Arc::new(Mutex::new(Synth {
+                keys: vec![],
+                calls: 0,
+                delay: 0,
+            }));
             for c in 0..10 {
                 let inst: SharedInstrument = match c {
                     3 | 6 | 9 => shared.clone(),
-                    _ => Arc::new(Mutex::new(Synth { keys: vec![], calls: 0, delay: c as u32 * 3 })),
+                    _ => Arc::new(Mutex::new(Synth {
+                        keys: vec![],
+                        calls: 0,
+                        delay: c as u32 * 3,
+                    })),
                 };
                 e.set_instrument(c, inst);
             }
@@ -1397,14 +1585,21 @@ pub(super) mod tests {
                 let m = &mut p.mixer[s as usize];
                 if s != d && !m.routes.contains(&(d as u16)) {
                     m.routes.push(d as u16);
-                    m.send_levels.push((d as u16, f64::from(rng.below(3)) / 2.0));
+                    m.send_levels
+                        .push((d as u16, f64::from(rng.below(3)) / 2.0));
                 }
             }
             for _ in 0..20 {
                 let t = 1 + rng.below(n - 1) as usize;
                 p.mixer[t].slots[9] = Some(limiter(1 + rng.below(4) as i32));
             }
-            check(&p, &pool, seed % 2 == 0, seed % 3 == 0, &format!("seed {seed}"));
+            check(
+                &p,
+                &pool,
+                seed % 2 == 0,
+                seed % 3 == 0,
+                &format!("seed {seed}"),
+            );
         }
     }
 
@@ -1414,7 +1609,10 @@ pub(super) mod tests {
     #[test]
     #[ignore]
     fn multicore_bench() {
-        let ticks: usize = std::env::var("OS_BENCH_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(8 * 96);
+        let ticks: usize = std::env::var("OS_BENCH_TICKS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8 * 96);
         let heavy = |seed: u64, inserts: u16, channels: u16| {
             let mut p = dense(seed, inserts, channels);
             let mut rng = Lcg(seed + 99);
@@ -1427,8 +1625,14 @@ pub(super) mod tests {
             p
         };
         let projects = [
-            ("mixer-heavy: 96 inserts with 4-5 effects each, 24 channels", heavy(5, 96, 24)),
-            ("dense: 48 inserts with 4-5 effects each, 48 channels", heavy(6, 48, 48)),
+            (
+                "mixer-heavy: 96 inserts with 4-5 effects each, 24 channels",
+                heavy(5, 96, 24),
+            ),
+            (
+                "dense: 48 inserts with 4-5 effects each, 48 channels",
+                heavy(6, 48, 48),
+            ),
             ("generator-heavy: 12 inserts, 96 channels", dense(7, 12, 96)),
         ];
         let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -1457,8 +1661,17 @@ pub(super) mod tests {
             for &w in &sizes {
                 let pool = Pool::new(w, None);
                 let (t, out) = run(Some(pool));
-                assert_eq!(first_difference(&reference, &out), None, "{what}: {w} workers");
-                println!("  {} threads: {t:.3} s ({:.1}x real time), {:.2}x faster", w + 1, secs / t, one / t);
+                assert_eq!(
+                    first_difference(&reference, &out),
+                    None,
+                    "{what}: {w} workers"
+                );
+                println!(
+                    "  {} threads: {t:.3} s ({:.1}x real time), {:.2}x faster",
+                    w + 1,
+                    secs / t,
+                    one / t
+                );
             }
         }
     }

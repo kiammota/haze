@@ -41,7 +41,11 @@ impl Default for GranularSettings {
 }
 
 fn bounded(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if value.is_finite() { value.clamp(min, max) } else { fallback }
+    if value.is_finite() {
+        value.clamp(min, max)
+    } else {
+        fallback
+    }
 }
 
 /// A Hann-windowed grain. The oscillator recurrence avoids trigonometry per frame.
@@ -136,14 +140,19 @@ impl GranularVoice {
     /// Change the output rate without restarting grains or changing their
     /// duration in seconds. Call this when the host changes its sample rate.
     pub fn set_output_rate(&mut self, output_rate: f64) {
-        if !output_rate.is_finite() || !(1.0..=768_000.0).contains(&output_rate) || self.output_rate == output_rate {
+        if !output_rate.is_finite()
+            || !(1.0..=768_000.0).contains(&output_rate)
+            || self.output_rate == output_rate
+        {
             return;
         }
         if self.output_rate > 0.0 {
             let ratio = output_rate / self.output_rate;
             self.until_spawn *= ratio;
             for grain in self.grains.iter_mut().filter(|grain| grain.remaining > 0) {
-                grain.remaining = (f64::from(grain.remaining) * ratio).round().clamp(1.0, u32::MAX as f64) as u32;
+                grain.remaining = (f64::from(grain.remaining) * ratio)
+                    .round()
+                    .clamp(1.0, u32::MAX as f64) as u32;
                 let angle = grain.step_sine.atan2(grain.step_cosine) / ratio;
                 (grain.step_sine, grain.step_cosine) = angle.sin_cos();
             }
@@ -152,7 +161,12 @@ impl GranularVoice {
     }
 
     /// Render using a semitone offset relative to the played key.
-    pub fn next(&mut self, bank: &SampleBank, pitch_semitones: f64, settings: GranularSettings) -> [f32; 2] {
+    pub fn next(
+        &mut self,
+        bank: &SampleBank,
+        pitch_semitones: f64,
+        settings: GranularSettings,
+    ) -> [f32; 2] {
         let pitch = if pitch_semitones.is_finite() {
             pitch_semitones.clamp(-MAX_PITCH_SEMITONES, MAX_PITCH_SEMITONES)
         } else {
@@ -166,8 +180,17 @@ impl GranularVoice {
     }
 
     /// Render with a prepared pitch ratio relative to the played key.
-    pub fn next_ratio(&mut self, bank: &SampleBank, pitch_ratio: f64, settings: GranularSettings) -> [f32; 2] {
-        let ratio = if pitch_ratio.is_finite() { pitch_ratio.clamp(1.0 / 65_536.0, 65_536.0) } else { 1.0 };
+    pub fn next_ratio(
+        &mut self,
+        bank: &SampleBank,
+        pitch_ratio: f64,
+        settings: GranularSettings,
+    ) -> [f32; 2] {
+        let ratio = if pitch_ratio.is_finite() {
+            pitch_ratio.clamp(1.0 / 65_536.0, 65_536.0)
+        } else {
+            1.0
+        };
         // The next semitone call must recalculate even if its offset is zero.
         self.last_pitch = f64::NAN;
         self.render(bank, ratio, settings)
@@ -186,7 +209,12 @@ impl GranularVoice {
         (x as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32
     }
 
-    fn render(&mut self, bank: &SampleBank, pitch_ratio: f64, settings: GranularSettings) -> [f32; 2] {
+    fn render(
+        &mut self,
+        bank: &SampleBank,
+        pitch_ratio: f64,
+        settings: GranularSettings,
+    ) -> [f32; 2] {
         if !self.active {
             return [0.0; 2];
         }
@@ -196,7 +224,11 @@ impl GranularVoice {
         };
         let frames = zone.frame_count();
         let source_step = zone.sample_rate() / self.output_rate;
-        let loop_range = if settings.looping { zone.spec().loop_range.clone().unwrap_or(0..frames) } else { 0..frames };
+        let loop_range = if settings.looping {
+            zone.spec().loop_range.clone().unwrap_or(0..frames)
+        } else {
+            0..frames
+        };
         let range_start = loop_range.start as f64;
         let range_end = loop_range.end as f64;
         let range_length = range_end - range_start;
@@ -208,9 +240,13 @@ impl GranularVoice {
         if self.until_spawn <= 0.0 {
             self.until_spawn += interval;
             let position = range_start
-                + f64::from(bounded(settings.position, 0.0, 1.0, 0.0)) * (range_length - 1.0).max(0.0)
+                + f64::from(bounded(settings.position, 0.0, 1.0, 0.0))
+                    * (range_length - 1.0).max(0.0)
                 + self.scan_frames;
-            let jitter = f64::from(bounded(settings.jitter, 0.0, 1.0, 0.0)) * size * zone.sample_rate() * 2.0;
+            let jitter = f64::from(bounded(settings.jitter, 0.0, 1.0, 0.0))
+                * size
+                * zone.sample_rate()
+                * 2.0;
             let offset = f64::from(self.random_bipolar()) * jitter;
             let pan = self.random_bipolar() * bounded(settings.spread, 0.0, 1.0, 0.0);
             let position = if settings.looping {
@@ -223,7 +259,9 @@ impl GranularVoice {
             if (range_start..range_end).contains(&position)
                 && let Some(grain) = self.grains.iter_mut().find(|grain| grain.remaining == 0)
             {
-                let duration = (size * self.output_rate).round().clamp(2.0, u32::MAX as f64) as u32;
+                let duration = (size * self.output_rate)
+                    .round()
+                    .clamp(2.0, u32::MAX as f64) as u32;
                 *grain = Grain::new(position, duration, pan);
             }
         }
@@ -237,7 +275,8 @@ impl GranularVoice {
                 continue;
             }
             if settings.looping && (grain.position < range_start || grain.position >= range_end) {
-                grain.position = range_start + (grain.position - range_start).rem_euclid(range_length);
+                grain.position =
+                    range_start + (grain.position - range_start).rem_euclid(range_length);
             }
             if !(range_start..range_end).contains(&grain.position) {
                 grain.remaining = 0;

@@ -9,7 +9,11 @@ use super::*;
 
 /// "Bus 3" / "Master", as the title bar names the target.
 pub fn track_name(t: u16) -> String {
-    if t == 0 { "Master".into() } else { format!("Bus {t}") }
+    if t == 0 {
+        "Master".into()
+    } else {
+        format!("Bus {t}")
+    }
 }
 
 /// The RANGE box's live part and the TRACK box (window coordinates). Classic: FL's measured places, the PITCH knob
@@ -33,7 +37,10 @@ pub fn strip_off(st: &State, w: f32) -> Vec<(Rect, &'static str)> {
         v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), "Effect on / off"));
         v.push((Rect::new(383.0 + dx - 14.0, 33.0, 28.0, 28.0), "Panning"));
         v.push((Rect::new(417.0 + dx - 14.0, 33.0, 28.0, 28.0), "Volume"));
-        v.push((Rect::new(455.0 + dx - 14.0, 33.0, 28.0, 28.0), "Channel pitch"));
+        v.push((
+            Rect::new(455.0 + dx - 14.0, 33.0, 28.0, 28.0),
+            "Channel pitch",
+        ));
         v.push((range_rect(dx), "Pitch range"));
         v.push((track_rect(dx), "Mixer track number"));
     }
@@ -52,17 +59,44 @@ pub fn parts(st: &State) -> Vec<(Rect, Part)> {
     }
     if st.resizable() {
         // The corner first (it overlaps both edges); below the title bar, so the close button stays a button.
-        v.push((Rect::new(w - CORNER, h - CORNER, CORNER, CORNER), Part::Edge { right: true, bottom: true }));
-        v.push((Rect::new(w - BORDER, TITLE_H, BORDER, h - TITLE_H), Part::Edge { right: true, bottom: false }));
-        v.push((Rect::new(0.0, h - BORDER, w, BORDER), Part::Edge { right: false, bottom: true }));
+        v.push((
+            Rect::new(w - CORNER, h - CORNER, CORNER, CORNER),
+            Part::Edge {
+                right: true,
+                bottom: true,
+            },
+        ));
+        v.push((
+            Rect::new(w - BORDER, TITLE_H, BORDER, h - TITLE_H),
+            Part::Edge {
+                right: true,
+                bottom: false,
+            },
+        ));
+        v.push((
+            Rect::new(0.0, h - BORDER, w, BORDER),
+            Part::Edge {
+                right: false,
+                bottom: true,
+            },
+        ));
     }
     v.extend([
         (Rect::new(w - 23.0, 7.0, 17.0, 17.0), Part::Close),
-        (Rect::new(w - 42.0 - max_w(st), 7.0, 17.0, 17.0), Part::Minimize),
+        (
+            Rect::new(w - 42.0 - max_w(st), 7.0, 17.0, 17.0),
+            Part::Minimize,
+        ),
         (MENU_RECT, Part::Menu),
         (GEAR_RECT, Part::Gear),
-        (Rect::new(p.right() - 33.0, p.y, 17.0, p.h), Part::PresetPrev),
-        (Rect::new(p.right() - 16.0, p.y, 16.0, p.h), Part::PresetNext),
+        (
+            Rect::new(p.right() - 33.0, p.y, 17.0, p.h),
+            Part::PresetPrev,
+        ),
+        (
+            Rect::new(p.right() - 16.0, p.y, 16.0, p.h),
+            Part::PresetNext,
+        ),
         (p, Part::Presets),
     ]);
     if st.strip {
@@ -70,11 +104,18 @@ pub fn parts(st: &State) -> Vec<(Rect, Part)> {
         for i in 0..=st.pages.len() {
             v.push((tab_rect(i), Part::Tab(i)));
         }
-        v.extend(strip_off(st, w).into_iter().map(|(r, name)| (r, Part::Off(name))));
+        v.extend(
+            strip_off(st, w)
+                .into_iter()
+                .map(|(r, name)| (r, Part::Off(name))),
+        );
         if st.channel() {
             v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), Part::On));
             for (i, x) in [383.0, 417.0, 455.0].into_iter().enumerate() {
-                v.push((Rect::new(x + dx - 14.0, 33.0, 28.0, 28.0), Part::Knob(i as u8)));
+                v.push((
+                    Rect::new(x + dx - 14.0, 33.0, 28.0, 28.0),
+                    Part::Knob(i as u8),
+                ));
             }
             v.push((range_rect(dx), Part::Range));
             v.push((track_rect(dx), Part::Track));
@@ -85,7 +126,10 @@ pub fn parts(st: &State) -> Vec<(Rect, Part)> {
 }
 
 pub fn part_at(st: &State, x: f32, y: f32) -> Option<Part> {
-    parts(st).into_iter().find(|(r, _)| r.contains(x, y)).map(|(_, p)| p)
+    parts(st)
+        .into_iter()
+        .find(|(r, _)| r.contains(x, y))
+        .map(|(_, p)| p)
 }
 
 /// A resizable frame's edges (right, bottom) and where they are, for the resize cursors.
@@ -111,12 +155,27 @@ pub fn tab_rect(i: usize) -> Rect {
 pub const STRIP_RIGHT: f32 = 570.0;
 
 /// The title bar's menu arrow and gear (always in the title bar, whether the strip is shown or not).
-pub const MENU_RECT: Rect = Rect { x: 8.0, y: 5.0, w: 14.0, h: 21.0 };
-pub const GEAR_RECT: Rect = Rect { x: 24.0, y: 5.0, w: 21.0, h: 21.0 };
+pub const MENU_RECT: Rect = Rect {
+    x: 8.0,
+    y: 5.0,
+    w: 14.0,
+    h: 21.0,
+};
+pub const GEAR_RECT: Rect = Rect {
+    x: 24.0,
+    y: 5.0,
+    w: 21.0,
+    h: 21.0,
+};
 
 /// The Presets box: right side of the title bar, left of minimize.
 pub fn presets_rect(st: &State) -> Rect {
-    Rect::new(st.size().0 - 49.0 - max_w(st) - PRESETS_W, 6.0, PRESETS_W, 19.0)
+    Rect::new(
+        st.size().0 - 49.0 - max_w(st) - PRESETS_W,
+        6.0,
+        PRESETS_W,
+        19.0,
+    )
 }
 
 /// The room the maximize button takes in the title bar: a resizable editor's frame has one.

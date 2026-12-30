@@ -80,13 +80,20 @@ pub fn snap_size(s: &State, w: f32, h: f32) -> (f32, f32) {
 /// Whether every note of channel `ch` in the pattern is a plain step (§6: otherwise the row shows
 /// the mini piano roll even in step mode).
 fn plain_steps(notes: &[model::Note], ch: u16) -> bool {
-    notes.iter().filter(|n| n.channel == ch).all(|n| n.length == 0 && n.key == 60)
+    notes
+        .iter()
+        .filter(|n| n.channel == ch)
+        .all(|n| n.length == 0 && n.key == 60)
 }
 
 /// The window's outer rectangle (clamped on drag and resize through `win_clamp`, like the other floating windows).
 pub fn rect(s: &State) -> Rect {
     // A detached rack is positioned within its native surface by `on_surface`.
-    if s.is_detached(Win::ChannelRack) { s.wins[3].rect } else { s.win_rect(Win::ChannelRack) }
+    if s.is_detached(Win::ChannelRack) {
+        s.wins[3].rect
+    } else {
+        s.win_rect(Win::ChannelRack)
+    }
 }
 
 /// Where the window paints: its rect and the graph editor, which hangs below it (§14).
@@ -109,7 +116,12 @@ pub fn bounds(s: &State) -> Rect {
 
 /// Inside of the rows panel (§1: border at x 4 and W−6, y 29 and H−30).
 pub fn panel(win: Rect) -> Rect {
-    Rect::span(win.x + 8.0, win.right() - 8.0, win.y + 30.0, win.bottom() - 30.0)
+    Rect::span(
+        win.x + 8.0,
+        win.right() - 8.0,
+        win.y + 30.0,
+        win.bottom() - 30.0,
+    )
 }
 
 /// Steps that fit the visible window width (§3: 16 at the default width, 36 at 819 px).
@@ -136,8 +148,17 @@ pub fn layout(s: &State) -> Vec<RowPos> {
     rk::shown(&s.session)
         .into_iter()
         .map(|row| {
-            let zipped = s.session.project.channels.get(row).is_some_and(|c| c.rack.zipped);
-            let p = RowPos { row, top: y, zipped };
+            let zipped = s
+                .session
+                .project
+                .channels
+                .get(row)
+                .is_some_and(|c| c.rack.zipped);
+            let p = RowPos {
+                row,
+                top: y,
+                zipped,
+            };
             y += p.pitch();
             p
         })
@@ -198,7 +219,8 @@ pub fn step_at(s: &State, x: f32) -> Option<u32> {
 fn sx(s: &State) -> f32 {
     let shown = visible_steps(s);
     let total = rk::pattern_steps(&s.session).max(shown) + 256;
-    s.rack_scroll_x.clamp(0.0, ((total - shown) as f32 * STEP_W).max(0.0))
+    s.rack_scroll_x
+        .clamp(0.0, ((total - shown) as f32 * STEP_W).max(0.0))
 }
 
 /// Name width that fits the longest channel name (Options > Channel button width > Size to fit).
@@ -219,7 +241,9 @@ pub fn graph_rect(s: &State) -> Option<Rect> {
     if !s.rack.graph_open || !s.shown(Win::ChannelRack) || s.wins[3].mini {
         return None;
     }
-    let p = layout(s).into_iter().find(|p| p.row == s.selected_channel && !p.zipped)?;
+    let p = layout(s)
+        .into_iter()
+        .find(|p| p.row == s.selected_channel && !p.zipped)?;
     let c = cols(s);
     let x = rect(s).x + c.step_x - 2.0;
     let w = visible_steps(s) as f32 * STEP_W + 3.0;
@@ -242,7 +266,14 @@ pub fn step_columns(s: &State, a: f64, b: f64) -> Vec<Rect> {
     let bottom = win.bottom() - 22.0;
     [ka, kb]
         .into_iter()
-        .map(|k| Rect::new(x0 + STEP_W * k as f32 - 2.0, inner.y, STEP_W + 1.0, bottom - inner.y))
+        .map(|k| {
+            Rect::new(
+                x0 + STEP_W * k as f32 - 2.0,
+                inner.y,
+                STEP_W + 1.0,
+                bottom - inner.y,
+            )
+        })
         .collect()
 }
 

@@ -18,13 +18,18 @@ pub const VOCODEX_FILE_NAME: &str = "Vocodex";
 /// slot (played by Lemon Vocoder) feeds its sidechain bus the input its carrier selector names, or else its modulator
 /// selector's (spec: plugins/lemon-vocoder.md §1).
 pub fn slot_ports(project: &Project, track: usize, slot: usize) -> (usize, usize) {
-    let Some(s) =
-        project.mixer.iter().find(|m| usize::from(m.index) == track).and_then(|m| m.slots.get(slot)?.as_ref())
+    let Some(s) = project
+        .mixer
+        .iter()
+        .find(|m| usize::from(m.index) == track)
+        .and_then(|m| m.slots.get(slot)?.as_ref())
     else {
         return (0, 0);
     };
     if s.name.eq_ignore_ascii_case(VOCODEX_FILE_NAME) {
-        let routing = engine::effects::vocoder::Settings::from_state(&s.state).unwrap_or_default().routing();
+        let routing = engine::effects::vocoder::Settings::from_state(&s.state)
+            .unwrap_or_default()
+            .routing();
         return (0, routing.key_input());
     }
     if s.name != WRAPPER {
@@ -42,8 +47,16 @@ pub fn channel_outputs(ch: &model::Channel) -> Vec<usize> {
     if ch.kind != model::ChannelKind::Plugin || ch.plugin.as_deref() != Some(WRAPPER) {
         return Vec::new();
     }
-    let ports = ch.plugin_state.as_deref().map(wrapper::output_ports).unwrap_or_default();
-    let mut out: Vec<usize> = ports.iter().skip(1).map(|&p| usize::try_from(p).unwrap_or(0)).collect();
+    let ports = ch
+        .plugin_state
+        .as_deref()
+        .map(wrapper::output_ports)
+        .unwrap_or_default();
+    let mut out: Vec<usize> = ports
+        .iter()
+        .skip(1)
+        .map(|&p| usize::try_from(p).unwrap_or(0))
+        .collect();
     while out.last() == Some(&0) {
         out.pop();
     }

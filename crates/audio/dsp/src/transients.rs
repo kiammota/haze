@@ -23,7 +23,9 @@ fn levels(left: &[f32], right: &[f32], rate: u32) -> (Vec<f32>, usize) {
     let db = (0..n.div_ceil(hop))
         .map(|f| {
             let (a, b) = (f * hop, ((f + 1) * hop).min(n));
-            let e: f64 = (a..b).map(|i| f64::from(left[i]).powi(2) + f64::from(right[i]).powi(2)).sum::<f64>()
+            let e: f64 = (a..b)
+                .map(|i| f64::from(left[i]).powi(2) + f64::from(right[i]).powi(2))
+                .sum::<f64>()
                 / (2 * (b - a)).max(1) as f64;
             (10.0 * (e + 1e-12).log10()) as f32
         })
@@ -66,9 +68,11 @@ pub fn zero_cross(starts: &mut [usize], left: &[f32], right: &[f32], rate: u32) 
     let crosses = |i: usize| i > 0 && i < n && (s(i - 1) <= 0.0) != (s(i) <= 0.0);
     for st in starts.iter_mut() {
         let at = (*st).min(n - 1);
-        if let Some(i) =
-            (0..=reach).find_map(|d| [at + d, at.wrapping_sub(d)].into_iter().find(|&i| i <= at + reach && crosses(i)))
-        {
+        if let Some(i) = (0..=reach).find_map(|d| {
+            [at + d, at.wrapping_sub(d)]
+                .into_iter()
+                .find(|&i| i <= at + reach && crosses(i))
+        }) {
             *st = i;
         }
     }
@@ -155,8 +159,16 @@ pub fn find_beats(left: &[f32], right: &[f32], rate: u32) -> Option<Beats> {
     let (db, hop) = levels(&left[..m], &right[..m], rate);
     let o: Vec<f32> = (0..db.len())
         .map(|f| {
-            let prev = if f > 0 { db[f - 1].max(FLOOR_DB) } else { FLOOR_DB };
-            if db[f] > FLOOR_DB { (db[f] - prev).max(0.0) } else { 0.0 }
+            let prev = if f > 0 {
+                db[f - 1].max(FLOOR_DB)
+            } else {
+                FLOOR_DB
+            };
+            if db[f] > FLOOR_DB {
+                (db[f] - prev).max(0.0)
+            } else {
+                0.0
+            }
         })
         .collect();
     let hits = detect(left, right, rate, AUTO_DB[1]);
@@ -207,7 +219,11 @@ pub fn find_beats(left: &[f32], right: &[f32], rate: u32) -> Option<Beats> {
     }
     let mut first = phase.0 * hop;
     let near = (0.02 * f64::from(rate)) as usize;
-    if let Some(&h) = hits.iter().filter(|&&h| h.abs_diff(first) <= near).min_by_key(|&&h| h.abs_diff(first)) {
+    if let Some(&h) = hits
+        .iter()
+        .filter(|&&h| h.abs_diff(first) <= near)
+        .min_by_key(|&&h| h.abs_diff(first))
+    {
         first = h;
     }
     let period = 60.0 / bpm * f64::from(rate);
@@ -217,7 +233,11 @@ pub fn find_beats(left: &[f32], right: &[f32], rate: u32) -> Option<Beats> {
     let whole = len_beats.round();
     if first as f64 <= 0.03 * f64::from(rate) && whole >= 1.0 && (len_beats - whole).abs() <= 0.03 {
         let period = n as f64 / whole;
-        beats = Beats { bpm: 60.0 * f64::from(rate) / period, first: 0, period };
+        beats = Beats {
+            bpm: 60.0 * f64::from(rate) / period,
+            first: 0,
+            period,
+        };
     }
     Some(beats)
 }
@@ -268,7 +288,9 @@ mod tests {
         let rate = 44100;
         let period = 60.0 / 128.0 * rate as f64;
         let start = (0.1 * rate as f64) as usize;
-        let at: Vec<usize> = (0..17).map(|k| start + (k as f64 * period).round() as usize).collect();
+        let at: Vec<usize> = (0..17)
+            .map(|k| start + (k as f64 * period).round() as usize)
+            .collect();
         let x = hits(at[16] + 5000, &at, rate);
         let b = find_beats(&x, &x, rate).expect("beats");
         assert!((b.bpm - 128.0).abs() < 0.3, "{b:?}");
@@ -288,7 +310,9 @@ mod tests {
         // Two bars at 100 BPM: 8 beats in 4.8 s, hits on every beat and some off-beats.
         let n = (4.8 * rate as f64) as usize;
         let period = n as f64 / 8.0;
-        let mut at: Vec<usize> = (0..8).map(|k| (k as f64 * period).round() as usize).collect();
+        let mut at: Vec<usize> = (0..8)
+            .map(|k| (k as f64 * period).round() as usize)
+            .collect();
         at.extend([(1.5 * period) as usize, (5.5 * period) as usize]);
         let x = hits(n, &at, rate);
         let b = find_beats(&x, &x, rate).expect("beats");

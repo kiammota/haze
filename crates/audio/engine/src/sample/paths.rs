@@ -17,7 +17,9 @@ pub fn expand_env(path: &str) -> String {
     let mut out = String::new();
     let mut rest = path;
     while let Some(a) = rest.find('%') {
-        let Some(b) = rest[a + 1..].find('%') else { break };
+        let Some(b) = rest[a + 1..].find('%') else {
+            break;
+        };
         let name = &rest[a + 1..a + 1 + b];
         match std::env::var(name) {
             Ok(v) if !name.is_empty() && !v.is_empty() => {
@@ -38,7 +40,8 @@ pub(super) const DATA: &str = "%FLStudioData%";
 /// `text` without `prefix`, compared without regard to ASCII case.
 pub(super) fn strip_prefix_ignoring_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     let head = text.get(..prefix.len())?;
-    head.eq_ignore_ascii_case(prefix).then(|| &text[prefix.len()..])
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &text[prefix.len()..])
 }
 
 /// `path` as it is on disk when its parts match existing ones without regard to case (an exact match first): `None`
@@ -53,7 +56,11 @@ pub(super) fn match_case(path: &Path) -> Option<PathBuf> {
         };
         let want = name.to_string_lossy().to_lowercase();
         let mut found = None;
-        let dir = if out.as_os_str().is_empty() { Path::new(".") } else { &out };
+        let dir = if out.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            &out
+        };
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let n = e.file_name();
             if n == name {
@@ -108,17 +115,22 @@ pub fn search_folders() -> Vec<PathBuf> {
 /// The file of `path`'s name in the first search folder that has one (its name matched without regard to case). A
 /// Windows path's name is found off Windows too, where `\` does not separate folders.
 pub(super) fn by_name(path: &Path) -> Option<PathBuf> {
-    let name = path.to_str().map_or(path.file_name(), |p| p.rsplit(['\\', '/']).next().map(std::ffi::OsStr::new))?;
+    let name = path.to_str().map_or(path.file_name(), |p| {
+        p.rsplit(['\\', '/']).next().map(std::ffi::OsStr::new)
+    })?;
     if name.is_empty() {
         return None;
     }
-    search_folders().iter().filter(|d| reachable(d)).find_map(|d| {
-        let p = d.join(name);
-        if p.is_file() {
-            return Some(p);
-        }
-        match_case(&p).filter(|p| p.is_file())
-    })
+    search_folders()
+        .iter()
+        .filter(|d| reachable(d))
+        .find_map(|d| {
+            let p = d.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+            match_case(&p).filter(|p| p.is_file())
+        })
 }
 
 /// How long the first look at a drive or network share may take before its samples count as missing.
@@ -149,7 +161,9 @@ pub fn reachable(path: &Path) -> bool {
     /// A root's last look: when, and whether it answered (`None`: still looking).
     type Roots = HashMap<PathBuf, (Instant, Option<bool>)>;
     static ROOTS: OnceLock<std::sync::Mutex<Roots>> = OnceLock::new();
-    let Some(root) = root_of(path) else { return true };
+    let Some(root) = root_of(path) else {
+        return true;
+    };
     let roots = ROOTS.get_or_init(Default::default);
     if let Some(&(at, answer)) = roots.lock().ok().as_ref().and_then(|r| r.get(&root)) {
         match answer {
@@ -162,7 +176,11 @@ pub fn reachable(path: &Path) -> bool {
     }
     let (tx, rx) = mpsc::channel();
     let probe = root.clone();
-    if std::thread::Builder::new().name("sample-root".into()).spawn(move || tx.send(probe.exists()).ok()).is_err() {
+    if std::thread::Builder::new()
+        .name("sample-root".into())
+        .spawn(move || tx.send(probe.exists()).ok())
+        .is_err()
+    {
         return true;
     }
     if let Ok(mut r) = roots.lock() {

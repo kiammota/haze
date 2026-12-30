@@ -58,8 +58,11 @@ impl FrameMetrics {
         self.last_paint_ms = paint_ms;
         self.last_present_ms = present_ms;
         self.last_frame_ms = total_ms;
-        self.avg_frame_ms =
-            if self.rendered_frames == 1 { total_ms } else { self.avg_frame_ms * 0.85 + total_ms * 0.15 };
+        self.avg_frame_ms = if self.rendered_frames == 1 {
+            total_ms
+        } else {
+            self.avg_frame_ms * 0.85 + total_ms * 0.15
+        };
         self.last_damage_rects = damage_rects;
         self.last_damage_pixels = damage_pixels;
 
@@ -73,7 +76,12 @@ impl FrameMetrics {
         }
     }
 
-    pub fn snapshot(&self, refresh_hz: f32, missed_frames: u64, surface_bytes: usize) -> MetricsSnapshot {
+    pub fn snapshot(
+        &self,
+        refresh_hz: f32,
+        missed_frames: u64,
+        surface_bytes: usize,
+    ) -> MetricsSnapshot {
         MetricsSnapshot {
             fps: self.fps,
             frame_ms: self.last_frame_ms,
@@ -98,8 +106,20 @@ mod tests {
     fn records_rolling_frame_times_and_fps() {
         let mut m = FrameMetrics::new();
         let t0 = Instant::now();
-        m.record_frame(Duration::from_millis(2), Duration::from_millis(1), t0, 2, 1024);
-        m.record_frame(Duration::from_millis(2), Duration::from_millis(1), t0 + Duration::from_millis(600), 1, 512);
+        m.record_frame(
+            Duration::from_millis(2),
+            Duration::from_millis(1),
+            t0,
+            2,
+            1024,
+        );
+        m.record_frame(
+            Duration::from_millis(2),
+            Duration::from_millis(1),
+            t0 + Duration::from_millis(600),
+            1,
+            512,
+        );
         let snap = m.snapshot(144.0, 0, 1024 * 4);
         assert_eq!(snap.rendered_frames, 2);
         assert_eq!(snap.damage_rects, 1);

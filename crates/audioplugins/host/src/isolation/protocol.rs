@@ -58,9 +58,12 @@ pub fn write_frame(out: &mut impl Write, kind: u16, payload: &[u8]) -> Result<()
         return Err("plugin control payload exceeds the protocol limit".into());
     }
     out.write_all(&CONTROL_MAGIC).map_err(|e| e.to_string())?;
-    out.write_all(&CONTROL_VERSION.to_le_bytes()).map_err(|e| e.to_string())?;
-    out.write_all(&kind.to_le_bytes()).map_err(|e| e.to_string())?;
-    out.write_all(&(payload.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+    out.write_all(&CONTROL_VERSION.to_le_bytes())
+        .map_err(|e| e.to_string())?;
+    out.write_all(&kind.to_le_bytes())
+        .map_err(|e| e.to_string())?;
+    out.write_all(&(payload.len() as u32).to_le_bytes())
+        .map_err(|e| e.to_string())?;
     out.write_all(payload).map_err(|e| e.to_string())?;
     out.flush().map_err(|e| e.to_string())
 }
@@ -68,11 +71,16 @@ pub fn write_frame(out: &mut impl Write, kind: u16, payload: &[u8]) -> Result<()
 pub fn read_frame(input: &mut impl Read) -> Result<(u16, Vec<u8>), String> {
     let mut header = [0u8; 12];
     input.read_exact(&mut header).map_err(|e| e.to_string())?;
-    if header[..4] != CONTROL_MAGIC || u16::from_le_bytes([header[4], header[5]]) != CONTROL_VERSION {
+    if header[..4] != CONTROL_MAGIC || u16::from_le_bytes([header[4], header[5]]) != CONTROL_VERSION
+    {
         return Err("invalid plugin control protocol header".into());
     }
     let kind = u16::from_le_bytes([header[6], header[7]]);
-    let len = u32::from_le_bytes(header[8..12].try_into().map_err(|_| "invalid control frame length")?) as usize;
+    let len = u32::from_le_bytes(
+        header[8..12]
+            .try_into()
+            .map_err(|_| "invalid control frame length")?,
+    ) as usize;
     if len > MAX_CONTROL_BYTES {
         return Err("plugin control payload exceeds the protocol limit".into());
     }
@@ -120,7 +128,9 @@ pub fn take_u32(input: &mut &[u8]) -> Result<u32, String> {
     }
     let (head, rest) = input.split_at(4);
     *input = rest;
-    Ok(u32::from_le_bytes(head.try_into().map_err(|_| "invalid integer")?))
+    Ok(u32::from_le_bytes(
+        head.try_into().map_err(|_| "invalid integer")?,
+    ))
 }
 
 pub fn take_i32(input: &mut &[u8]) -> Result<i32, String> {
@@ -129,7 +139,9 @@ pub fn take_i32(input: &mut &[u8]) -> Result<i32, String> {
     }
     let (head, rest) = input.split_at(4);
     *input = rest;
-    Ok(i32::from_le_bytes(head.try_into().map_err(|_| "invalid signed integer")?))
+    Ok(i32::from_le_bytes(
+        head.try_into().map_err(|_| "invalid signed integer")?,
+    ))
 }
 
 pub fn take_u64(input: &mut &[u8]) -> Result<u64, String> {
@@ -138,7 +150,9 @@ pub fn take_u64(input: &mut &[u8]) -> Result<u64, String> {
     }
     let (head, rest) = input.split_at(8);
     *input = rest;
-    Ok(u64::from_le_bytes(head.try_into().map_err(|_| "invalid u64")?))
+    Ok(u64::from_le_bytes(
+        head.try_into().map_err(|_| "invalid u64")?,
+    ))
 }
 
 pub fn take_f32(input: &mut &[u8]) -> Result<f32, String> {
@@ -147,7 +161,9 @@ pub fn take_f32(input: &mut &[u8]) -> Result<f32, String> {
     }
     let (head, rest) = input.split_at(4);
     *input = rest;
-    Ok(f32::from_le_bytes(head.try_into().map_err(|_| "invalid f32")?))
+    Ok(f32::from_le_bytes(
+        head.try_into().map_err(|_| "invalid f32")?,
+    ))
 }
 
 pub fn take_f64(input: &mut &[u8]) -> Result<f64, String> {
@@ -156,7 +172,9 @@ pub fn take_f64(input: &mut &[u8]) -> Result<f64, String> {
     }
     let (head, rest) = input.split_at(8);
     *input = rest;
-    Ok(f64::from_le_bytes(head.try_into().map_err(|_| "invalid number")?))
+    Ok(f64::from_le_bytes(
+        head.try_into().map_err(|_| "invalid number")?,
+    ))
 }
 
 pub fn take_string(input: &mut &[u8]) -> Result<String, String> {
@@ -242,7 +260,11 @@ pub fn decode_metadata(bytes: &[u8], max_extras: usize) -> Result<MetadataPayloa
     let tail = take_u32(&mut input)?;
     let puts_out_notes = take_u8(&mut input)? != 0;
     let has_help = take_u8(&mut input)? != 0;
-    let help_url = if has_help { Some(take_string(&mut input)?) } else { None };
+    let help_url = if has_help {
+        Some(take_string(&mut input)?)
+    } else {
+        None
+    };
     let extras = take_u32(&mut input)? as usize;
     let count = take_u32(&mut input)? as usize;
     if count > MAX_PARAMS {
@@ -288,7 +310,15 @@ pub fn decode_metadata(bytes: &[u8], max_extras: usize) -> Result<MetadataPayloa
     if !input.is_empty() {
         return Err("plugin worker metadata has trailing bytes".into());
     }
-    Ok(MetadataPayload { latency, tail, puts_out_notes, help_url, params, values, extra_names })
+    Ok(MetadataPayload {
+        latency,
+        tail,
+        puts_out_notes,
+        help_url,
+        params,
+        values,
+        extra_names,
+    })
 }
 
 pub fn encode_descriptors(descs: &[Descriptor]) -> Result<Vec<u8>, String> {
@@ -327,7 +357,8 @@ pub fn decode_descriptors(bytes: &[u8]) -> Result<Vec<Descriptor>, String> {
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
         let fmt_str = take_string(&mut input)?;
-        let format = Format::parse(&fmt_str).ok_or_else(|| format!("unknown plugin format {fmt_str}"))?;
+        let format =
+            Format::parse(&fmt_str).ok_or_else(|| format!("unknown plugin format {fmt_str}"))?;
         let id = take_string(&mut input)?;
         let name = take_string(&mut input)?;
         let vendor = take_string(&mut input)?;
@@ -346,7 +377,16 @@ pub fn decode_descriptors(bytes: &[u8]) -> Result<Vec<Descriptor>, String> {
             features.push(take_string(&mut input)?);
         }
         let path = PathBuf::from(take_string(&mut input)?);
-        out.push(Descriptor { format, id, name, vendor, version, features, kind, path });
+        out.push(Descriptor {
+            format,
+            id,
+            name,
+            vendor,
+            version,
+            features,
+            kind,
+            path,
+        });
     }
     if !input.is_empty() {
         return Err("scanner result has trailing bytes".into());
@@ -375,7 +415,13 @@ pub fn decode_notes_out(bytes: &[u8]) -> Result<Vec<NoteOut>, String> {
         let channel = take_u8(&mut input)?;
         let velocity = take_f32(&mut input)?;
         let on = take_u8(&mut input)? != 0;
-        out.push(NoteOut { offset, key, channel, velocity, on });
+        out.push(NoteOut {
+            offset,
+            key,
+            channel,
+            velocity,
+            on,
+        });
     }
     Ok(out)
 }
@@ -416,7 +462,12 @@ fn encode_menu_items(out: &mut Vec<u8>, items: &[MenuItem], depth: usize) -> Res
     put_u32(out, items.len() as u32);
     for item in items {
         match item {
-            MenuItem::Entry { label, pick, enabled, checked } => {
+            MenuItem::Entry {
+                label,
+                pick,
+                enabled,
+                checked,
+            } => {
                 out.push(0);
                 put_string(out, label)?;
                 put_u32(out, *pick as u32);
@@ -442,7 +493,11 @@ pub fn decode_menu(bytes: &[u8]) -> Result<Menu, String> {
     if !input.is_empty() {
         return Err("plugin menu payload has trailing bytes".into());
     }
-    Ok(Menu { id, at: (x, y), items })
+    Ok(Menu {
+        id,
+        at: (x, y),
+        items,
+    })
 }
 
 fn decode_menu_items(input: &mut &[u8], depth: usize) -> Result<Vec<MenuItem>, String> {
@@ -460,7 +515,12 @@ fn decode_menu_items(input: &mut &[u8], depth: usize) -> Result<Vec<MenuItem>, S
                 let label = take_string(input)?;
                 let pick = take_u32(input)? as usize;
                 let flags = take_u8(input)?;
-                items.push(MenuItem::Entry { label, pick, enabled: flags & 1 != 0, checked: flags & 2 != 0 });
+                items.push(MenuItem::Entry {
+                    label,
+                    pick,
+                    enabled: flags & 1 != 0,
+                    checked: flags & 2 != 0,
+                });
             }
             1 => items.push(MenuItem::Separator),
             2 => {

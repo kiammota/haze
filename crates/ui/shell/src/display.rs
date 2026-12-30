@@ -48,19 +48,27 @@ impl PlatformCapabilities {
             cursor_capture: crate::platform::has_cursor_capture(backend),
             plugin_embedding: crate::platform::has_plugin_embedding(backend),
             native_decorations: known_backend,
-            fractional_scaling: scale.fract().abs() > f64::EPSILON || crate::platform::fractional_scaling(backend),
+            fractional_scaling: scale.fract().abs() > f64::EPSILON
+                || crate::platform::fractional_scaling(backend),
             multiple_monitors,
         }
     }
 
     /// Capabilities determined by a backend alone, for policy and contract tests.
-    pub const fn for_backend(backend: Backend, multiple_monitors: bool, fractional_scaling: bool) -> Self {
+    pub const fn for_backend(
+        backend: Backend,
+        multiple_monitors: bool,
+        fractional_scaling: bool,
+    ) -> Self {
         let wayland = matches!(backend, Backend::Wayland);
         let known = !matches!(backend, Backend::Unknown);
         Self {
             backend,
             global_window_position: known && !wayland,
-            global_cursor_position: matches!(backend, Backend::Windows | Backend::MacOS | Backend::X11),
+            global_cursor_position: matches!(
+                backend,
+                Backend::Windows | Backend::MacOS | Backend::X11
+            ),
             cursor_reposition: matches!(backend, Backend::Windows | Backend::MacOS | Backend::X11),
             cursor_capture: matches!(backend, Backend::Windows | Backend::MacOS | Backend::X11),
             plugin_embedding: matches!(backend, Backend::Windows | Backend::MacOS | Backend::X11),
@@ -83,11 +91,18 @@ pub fn frame(window: &Window, point_scale: f64) -> Option<((i32, i32), (u32, u32
     let scale = if point_scale > 0.0 { point_scale } else { 1.0 };
     let at = |v: i32| (f64::from(v) / scale).round() as i32;
     let len = |v: u32| (f64::from(v) / scale).round() as u32;
-    Some(((at(position.x), at(position.y)), (len(size.width), len(size.height))))
+    Some((
+        (at(position.x), at(position.y)),
+        (len(size.width), len(size.height)),
+    ))
 }
 
 pub fn placement_scale(scale: f64) -> f64 {
-    if cfg!(target_os = "macos") { scale } else { 1.0 }
+    if cfg!(target_os = "macos") {
+        scale
+    } else {
+        1.0
+    }
 }
 
 /// Screen rectangles in platform placement units.
@@ -95,11 +110,19 @@ pub fn screens(event_loop: &ActiveEventLoop, point_scale: impl Fn(f64) -> f64) -
     event_loop
         .available_monitors()
         .map(|monitor| {
-            let (position, size, scale) =
-                (monitor.position(), monitor.size(), point_scale(monitor.scale_factor()).max(0.01));
+            let (position, size, scale) = (
+                monitor.position(),
+                monitor.size(),
+                point_scale(monitor.scale_factor()).max(0.01),
+            );
             let at = |v: f64| (v / scale).round() as i32;
             let (x, y) = (at(f64::from(position.x)), at(f64::from(position.y)));
-            [x, y, x + at(f64::from(size.width)), y + at(f64::from(size.height))]
+            [
+                x,
+                y,
+                x + at(f64::from(size.width)),
+                y + at(f64::from(size.height)),
+            ]
         })
         .collect()
 }

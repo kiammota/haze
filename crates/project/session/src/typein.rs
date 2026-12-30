@@ -108,8 +108,11 @@ pub fn unit(t: Target) -> Unit {
         Target::Knob(KnobId::MixSep(_)) => Unit::Sep,
         Target::Knob(KnobId::ChanVol(_)) => Unit::Db(Law::Channel),
         Target::Knob(KnobId::MasterVol) => Unit::Db(Law::Main),
-        Target::Knob(KnobId::Send(..) | KnobId::MixVol(_)) | Target::Fader(_) => Unit::Db(Law::Fader),
-        Target::Knob(KnobId::Swing | KnobId::SlotMix(..) | KnobId::Member(..)) | Target::Member(..) => Unit::Percent,
+        Target::Knob(KnobId::Send(..) | KnobId::MixVol(_)) | Target::Fader(_) => {
+            Unit::Db(Law::Fader)
+        }
+        Target::Knob(KnobId::Swing | KnobId::SlotMix(..) | KnobId::Member(..))
+        | Target::Member(..) => Unit::Percent,
         Target::Knob(KnobId::MasterPitch) => Unit::Hz,
         // The equaliser's settings take the plain 0..1 position for now.
         Target::Param(..)
@@ -138,7 +141,13 @@ pub fn mode_button(t: Target) -> Option<(&'static str, &'static str)> {
         Unit::Pan | Unit::Sep => Some(("C", "Centered")),
         Unit::Db(_) => Some(("dB", "dB")),
         Unit::Percent => Some(("%", "%")),
-        Unit::Hz | Unit::Plain | Unit::Latency | Unit::Track | Unit::Cents | Unit::Switch | Unit::Bpm => None,
+        Unit::Hz
+        | Unit::Plain
+        | Unit::Latency
+        | Unit::Track
+        | Unit::Cents
+        | Unit::Switch
+        | Unit::Bpm => None,
     }
 }
 
@@ -183,7 +192,11 @@ pub fn position_for_gain(k: Law, g: f64) -> f64 {
 /// `v` with at most `places` decimals and no trailing zeros ("0.5", "1", "466.16376151809").
 pub fn short(v: f64, places: usize) -> String {
     let t = format!("{v:.places$}");
-    let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.') } else { &t };
+    let t = if t.contains('.') {
+        t.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &t
+    };
     if t == "-0" { "0".into() } else { t.to_string() }
 }
 

@@ -25,7 +25,10 @@ impl Default for PreviewKey {
 
 impl PreviewKey {
     pub fn set(&self, key: Option<u8>) {
-        self.0.store(key.filter(|key| *key < RELEASED).unwrap_or(RELEASED), Ordering::Release);
+        self.0.store(
+            key.filter(|key| *key < RELEASED).unwrap_or(RELEASED),
+            Ordering::Release,
+        );
     }
 
     fn get(&self) -> Option<u8> {
@@ -53,7 +56,8 @@ impl ActiveNotes {
     }
 
     pub fn snapshot(&self) -> u128 {
-        u128::from(self.lo.load(Ordering::Relaxed)) | (u128::from(self.hi.load(Ordering::Relaxed)) << 64)
+        u128::from(self.lo.load(Ordering::Relaxed))
+            | (u128::from(self.hi.load(Ordering::Relaxed)) << 64)
     }
 }
 
@@ -109,7 +113,11 @@ impl PreviewRenderer {
             self.mode = settings.mode;
             self.held = None;
         }
-        let note = |key| Note { channel: 0, key, id: None };
+        let note = |key| Note {
+            channel: 0,
+            key,
+            id: None,
+        };
         if self.held != desired {
             if let Some(previous) = self.held {
                 self.sequence.note_off(note(previous), false, |action| {
@@ -126,8 +134,13 @@ impl PreviewRenderer {
         if !self.active() {
             return;
         }
-        for (index, (left, right)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
-            let (mut l, mut r, mut dl, mut dr) = ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
+        for (index, (left, right)) in left
+            .chunks_mut(BLOCK)
+            .zip(right.chunks_mut(BLOCK))
+            .enumerate()
+        {
+            let (mut l, mut r, mut dl, mut dr) =
+                ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
             let n = left.len();
             self.sequence.render_routed(
                 &mut self.renderer,

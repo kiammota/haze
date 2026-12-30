@@ -57,7 +57,11 @@ pub struct Bar {
 
 impl Bar {
     pub(in crate::app) fn len(&self) -> f32 {
-        if self.vertical { self.track.h } else { self.track.w }
+        if self.vertical {
+            self.track.h
+        } else {
+            self.track.w
+        }
     }
 
     /// Content pixels per pixel of thumb travel.
@@ -68,7 +72,11 @@ impl Bar {
 
     /// Where the thumb starts along the track at scroll `pos`.
     pub(in crate::app) fn thumb_at(&self, pos: f32) -> f32 {
-        if self.max > 0.0 { pos / self.max * (self.len() - self.thumb) } else { 0.0 }
+        if self.max > 0.0 {
+            pos / self.max * (self.len() - self.thumb)
+        } else {
+            0.0
+        }
     }
 
     /// The thumb end under `along` (pixels along the track) on a bar whose thumb ends zoom (spec: ui/scroll-bars.md
@@ -190,7 +198,8 @@ impl Ui<'_> {
                     reveal: None,
                 };
                 let prev = &mut self.keep.prev;
-                self.hits.extend(hits.map(|k| std::mem::replace(&mut prev[k], dummy())));
+                self.hits
+                    .extend(hits.map(|k| std::mem::replace(&mut prev[k], dummy())));
                 self.bars.extend_from_slice(&self.keep.prev_bars[bars]);
                 self.live.extend_from_slice(&self.keep.prev_live[live]);
                 area
@@ -229,7 +238,12 @@ impl Ui<'_> {
         if !k.is_finite() || k <= 0.0 || (k - 1.0).abs() < 1e-4 {
             return paint(self, 1.0);
         }
-        let (h0, b0, l0, mouse) = (self.hits.len(), self.bars.len(), self.live.len(), self.mouse);
+        let (h0, b0, l0, mouse) = (
+            self.hits.len(),
+            self.bars.len(),
+            self.live.len(),
+            self.mouse,
+        );
         self.mouse = (mouse.0 / k, mouse.1 / k);
         let old = self.c.rescale(scale);
         self.k = k;
@@ -275,7 +289,9 @@ pub struct Ui<'a> {
 impl Ui<'_> {
     /// Whether the popup belongs to this control, including dropdowns anchored just below it.
     pub fn menu_open_at(&self, r: Rect) -> bool {
-        let Some((x, y)) = self.menu_at else { return false };
+        let Some((x, y)) = self.menu_at else {
+            return false;
+        };
         let (x, y) = (x / self.k, y / self.k);
         r.contains(x, y) || ((x - r.x).abs() <= 3.0 && y >= r.bottom() && y <= r.bottom() + 12.0)
     }
@@ -297,15 +313,31 @@ impl Ui<'_> {
     }
 
     /// Draw the toolbar's original caret with the shared menu rotation.
-    pub fn menu_caret(&mut self, icon: Rect, area: Rect, hover: bool, open: bool, color: ui::Color) {
+    pub fn menu_caret(
+        &mut self,
+        icon: Rect,
+        area: Rect,
+        hover: bool,
+        open: bool,
+        color: ui::Color,
+    ) {
         let angle = self.menu_turn(icon.cx(), icon.cy(), area, hover, open);
         ui::kit::menu_caret(self.c, icon, angle, color);
     }
 
     fn menu_turn(&self, x: f32, y: f32, area: Rect, hover: bool, open: bool) -> f32 {
-        let key = crate::motion::key(("menu arrow", (x * self.k).to_bits(), (y * self.k).to_bits()));
-        let damage = Rect::new(area.x * self.k, area.y * self.k, area.w * self.k, area.h * self.k);
-        let turn = self.motion.borrow_mut().menu_arrow(key, hover, open, damage);
+        let key =
+            crate::motion::key(("menu arrow", (x * self.k).to_bits(), (y * self.k).to_bits()));
+        let damage = Rect::new(
+            area.x * self.k,
+            area.y * self.k,
+            area.w * self.k,
+            area.h * self.k,
+        );
+        let turn = self
+            .motion
+            .borrow_mut()
+            .menu_arrow(key, hover, open, damage);
         turn * std::f32::consts::FRAC_PI_2
     }
     /// Whether `action` is held down by the left button with the cursor still over `rect`.
@@ -322,13 +354,23 @@ impl Ui<'_> {
     /// over `times.1` s (spec: ui/animations.md §4.6), at once at Off.
     pub fn hover_fade(&self, key: u64, on: bool, r: Rect, times: (f64, f64)) -> f32 {
         let k = self.k;
-        self.motion.borrow_mut().hover_timed(key, on, Rect::new(r.x * k, r.y * k, r.w * k, r.h * k), times)
+        self.motion.borrow_mut().hover_timed(
+            key,
+            on,
+            Rect::new(r.x * k, r.y * k, r.w * k, r.h * k),
+            times,
+        )
     }
 
     /// As `hover_fade`, going at an even pace.
     pub fn hover_linear(&self, key: u64, on: bool, r: Rect, times: (f64, f64)) -> f32 {
         let k = self.k;
-        self.motion.borrow_mut().hover_linear(key, on, Rect::new(r.x * k, r.y * k, r.w * k, r.h * k), times)
+        self.motion.borrow_mut().hover_linear(
+            key,
+            on,
+            Rect::new(r.x * k, r.y * k, r.w * k, r.h * k),
+            times,
+        )
     }
 
     /// A small button's ink: `off`, going to `on` while the mouse is over it and fading back as a hover helper does
@@ -371,14 +413,28 @@ impl Ui<'_> {
 
     /// Register a hit region; returns whether it is hovered (topmost last frame).
     pub fn hit(&mut self, rect: Rect, action: Action, hint: impl Into<Cow<'static, str>>) -> bool {
-        let hovered = self.hover.as_ref() == Some(&action) && rect.contains(self.mouse.0, self.mouse.1);
-        self.hits.push(Hit { rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
+        let hovered =
+            self.hover.as_ref() == Some(&action) && rect.contains(self.mouse.0, self.mouse.1);
+        self.hits.push(Hit {
+            rect,
+            action,
+            hint: hint.into(),
+            win: self.win,
+            menu: 0,
+            reveal: None,
+        });
         hovered
     }
 
     /// `hit` for a control in a scrolled area `view` (a track header, a list item): only its part inside `view` takes
     /// the pointer, so a row scrolled part way out of view leaves what is drawn over its hidden part clickable.
-    pub fn hit_in(&mut self, view: Rect, rect: Rect, action: Action, hint: impl Into<Cow<'static, str>>) -> bool {
+    pub fn hit_in(
+        &mut self,
+        view: Rect,
+        rect: Rect,
+        action: Action,
+        hint: impl Into<Cow<'static, str>>,
+    ) -> bool {
         self.hit(rect.intersect(&view), action, hint)
     }
 
@@ -407,7 +463,14 @@ impl Ui<'_> {
     /// it at `rect`. Its hit has no height, so the pointer never finds it.
     pub fn hidden_menu_row(&mut self, rect: Rect, action: Action, menu: u8, reveal: usize) {
         let rect = Rect::new(rect.x, rect.cy(), rect.w, 0.0);
-        self.hits.push(Hit { rect, action, hint: Cow::Borrowed(""), win: self.win, menu, reveal: Some(reveal) });
+        self.hits.push(Hit {
+            rect,
+            action,
+            hint: Cow::Borrowed(""),
+            win: self.win,
+            menu,
+            reveal: Some(reveal),
+        });
     }
 
     /// A control that is drawn but does nothing yet: its hit only explains that (hint and click message), so it never
@@ -467,7 +530,11 @@ pub(in crate::app) fn hover_is_visible(a: &Action) -> bool {
         Action::DragWindow
             | Action::PlaylistArea
             | Action::MixerArea
-            | Action::Mix(crate::mixer::MHit::Strip(_) | crate::mixer::MHit::Scale | crate::mixer::MHit::SlotsArea)
+            | Action::Mix(
+                crate::mixer::MHit::Strip(_)
+                    | crate::mixer::MHit::Scale
+                    | crate::mixer::MHit::SlotsArea
+            )
             | Action::Swallow
             | Action::PianoGrid
             | Action::PianoNote(_)

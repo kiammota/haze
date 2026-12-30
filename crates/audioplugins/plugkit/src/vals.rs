@@ -26,11 +26,26 @@ pub struct Vals {
 
 impl Vals {
     /// `live` = the edits list of the instance `params` belongs to.
-    pub fn new(params: &dyn Params, live: Arc<LiveEdits>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
-        let ptrs: HashMap<String, ParamPtr> = params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect();
-        let mut sorted: Vec<(String, ParamPtr)> = ptrs.iter().map(|(id, &p)| (id.clone(), p)).collect();
+    pub fn new(
+        params: &dyn Params,
+        live: Arc<LiveEdits>,
+        ctx: Option<Arc<dyn GuiContext>>,
+    ) -> Self {
+        let ptrs: HashMap<String, ParamPtr> = params
+            .param_map()
+            .into_iter()
+            .map(|(id, p, _)| (id, p))
+            .collect();
+        let mut sorted: Vec<(String, ParamPtr)> =
+            ptrs.iter().map(|(id, &p)| (id.clone(), p)).collect();
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
-        Vals { ptrs, sorted, overlay: HashMap::new(), live, ctx }
+        Vals {
+            ptrs,
+            sorted,
+            overlay: HashMap::new(),
+            live,
+            ctx,
+        }
     }
 
     /// The host's value (normalised).
@@ -49,7 +64,9 @@ impl Vals {
     pub fn plain(&self, id: &str) -> f32 {
         let n = self.norm(id);
         // SAFETY: the pointers come from the params object, which outlives the editor.
-        self.ptrs.get(id).map_or(0.0, |p| unsafe { p.preview_plain(n) })
+        self.ptrs
+            .get(id)
+            .map_or(0.0, |p| unsafe { p.preview_plain(n) })
     }
 
     pub fn text(&self, id: &str) -> String {
@@ -57,20 +74,28 @@ impl Vals {
     }
 
     pub fn text_of(&self, id: &str, norm: f32) -> String {
-        self.ptrs.get(id).map_or_else(String::new, |p| unsafe { p.normalized_value_to_string(norm, true) })
+        self.ptrs.get(id).map_or_else(String::new, |p| unsafe {
+            p.normalized_value_to_string(norm, true)
+        })
     }
 
     pub fn default_norm(&self, id: &str) -> f32 {
-        self.ptrs.get(id).map_or(0.0, |p| unsafe { p.default_normalized_value() })
+        self.ptrs
+            .get(id)
+            .map_or(0.0, |p| unsafe { p.default_normalized_value() })
     }
 
     pub fn plain_to_norm(&self, id: &str, plain: f32) -> f32 {
-        self.ptrs.get(id).map_or(0.0, |p| unsafe { p.preview_normalized(plain) })
+        self.ptrs
+            .get(id)
+            .map_or(0.0, |p| unsafe { p.preview_normalized(plain) })
     }
 
     /// Parses a typed value with the parameter's own parser.
     pub fn parse(&self, id: &str, text: &str) -> Option<f32> {
-        self.ptrs.get(id).and_then(|p| unsafe { p.string_to_normalized_value(text) })
+        self.ptrs
+            .get(id)
+            .and_then(|p| unsafe { p.string_to_normalized_value(text) })
     }
 
     /// Drops overlay entries the host has confirmed (or ignored for a second). True when one went.
@@ -157,16 +182,28 @@ mod tests {
 
     unsafe impl Params for ManyParams {
         fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-            self.0.iter().map(|(id, p)| (id.clone(), p.as_ptr(), String::new())).collect()
+            self.0
+                .iter()
+                .map(|(id, p)| (id.clone(), p.as_ptr(), String::new()))
+                .collect()
         }
     }
 
     #[test]
     fn signature_matches_sorted_hash_with_and_without_overlay() {
         let params = ManyParams(vec![
-            ("zeta".into(), FloatParam::new("zeta", 0.25, FloatRange::Linear { min: 0.0, max: 1.0 })),
-            ("alpha".into(), FloatParam::new("alpha", 0.75, FloatRange::Linear { min: 0.0, max: 1.0 })),
-            ("mid".into(), FloatParam::new("mid", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })),
+            (
+                "zeta".into(),
+                FloatParam::new("zeta", 0.25, FloatRange::Linear { min: 0.0, max: 1.0 }),
+            ),
+            (
+                "alpha".into(),
+                FloatParam::new("alpha", 0.75, FloatRange::Linear { min: 0.0, max: 1.0 }),
+            ),
+            (
+                "mid".into(),
+                FloatParam::new("mid", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 }),
+            ),
         ]);
         let live = Arc::new(LiveEdits::default());
         let mut vals = Vals::new(&params, live, None);

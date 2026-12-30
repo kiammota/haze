@@ -53,11 +53,15 @@ pub struct Recovery {
 fn valid_component(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 96
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 fn valid_snapshot_dir(value: &str) -> bool {
-    value.strip_prefix(".snapshot-").is_some_and(valid_component)
+    value
+        .strip_prefix(".snapshot-")
+        .is_some_and(valid_component)
 }
 
 fn is_regular(path: &Path) -> bool {
@@ -70,7 +74,9 @@ fn is_directory(path: &Path) -> bool {
 
 fn sync_directory(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
-    File::open(path).and_then(|file| file.sync_all()).map_err(|error| error.to_string())?;
+    File::open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(|error| error.to_string())?;
     #[cfg(not(unix))]
     let _ = path;
     Ok(())
@@ -85,7 +91,9 @@ fn read_record(path: &Path) -> Option<Record> {
         return None;
     }
     let mut bytes = Vec::new();
-    file.take(MAX_RECORD_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    file.take(MAX_RECORD_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
     if bytes.len() as u64 > MAX_RECORD_BYTES {
         return None;
     }
@@ -105,9 +113,14 @@ pub fn validate_snapshot(path: &Path) -> Result<(), String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
     for entry in index.chunks {
-        let stored = archive.by_name(&entry.name).map_err(|error| error.to_string())?;
+        let stored = archive
+            .by_name(&entry.name)
+            .map_err(|error| error.to_string())?;
         if stored.size() != entry.compressed_size || stored.crc32() != entry.crc32 {
-            return Err(format!("Recovery chunk {} size or CRC mismatch", entry.name));
+            return Err(format!(
+                "Recovery chunk {} size or CRC mismatch",
+                entry.name
+            ));
         }
         // The ZIP header is untrusted. Bound the ZIP decoder as well as the HZ decoder.
         let mut stored = stored.take(entry.compressed_size.saturating_add(1));
@@ -115,14 +128,16 @@ pub fn validate_snapshot(path: &Path) -> Result<(), String> {
             "stored" | "deflate" => validate_decoded(&mut stored, &entry)?,
             "zstd" => {
                 {
-                    let mut decoder =
-                        zstd::stream::read::Decoder::new(&mut stored).map_err(|error| error.to_string())?;
+                    let mut decoder = zstd::stream::read::Decoder::new(&mut stored)
+                        .map_err(|error| error.to_string())?;
                     validate_decoded(&mut decoder, &entry)?;
                 }
-                std::io::copy(&mut stored, &mut std::io::sink()).map_err(|error| error.to_string())?;
+                std::io::copy(&mut stored, &mut std::io::sink())
+                    .map_err(|error| error.to_string())?;
             }
             _ => {
-                std::io::copy(&mut stored, &mut std::io::sink()).map_err(|error| error.to_string())?;
+                std::io::copy(&mut stored, &mut std::io::sink())
+                    .map_err(|error| error.to_string())?;
             }
         }
         if stored.limit() != 1 {
@@ -137,13 +152,20 @@ fn validate_decoded(reader: &mut impl Read, entry: &crate::ChunkEntry) -> Result
     let mut total = 0u64;
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        let count = reader.read(&mut buffer).map_err(|error| error.to_string())?;
+        let count = reader
+            .read(&mut buffer)
+            .map_err(|error| error.to_string())?;
         if count == 0 {
             break;
         }
-        total = total.checked_add(count as u64).ok_or_else(|| "Recovery chunk size overflow".to_string())?;
+        total = total
+            .checked_add(count as u64)
+            .ok_or_else(|| "Recovery chunk size overflow".to_string())?;
         if total > entry.uncompressed_size {
-            return Err(format!("Recovery chunk {} exceeds its declared size", entry.name));
+            return Err(format!(
+                "Recovery chunk {} exceeds its declared size",
+                entry.name
+            ));
         }
         hash.update(&buffer[..count]);
     }
@@ -154,7 +176,10 @@ fn validate_decoded(reader: &mut impl Read, entry: &crate::ChunkEntry) -> Result
             None => total != 0,
         }
     {
-        return Err(format!("Recovery chunk {} size or SHA-256 mismatch", entry.name));
+        return Err(format!(
+            "Recovery chunk {} size or SHA-256 mismatch",
+            entry.name
+        ));
     }
     Ok(())
 }
@@ -163,8 +188,10 @@ impl RecoveryStore {
     /// Creates a distinct, locked session below the application's recovery directory.
     pub fn open(root: &Path) -> Result<Self, String> {
         fs::create_dir_all(root).map_err(|error| error.to_string())?;
-        let directory =
-            tempfile::Builder::new().prefix("session-").tempdir_in(root).map_err(|error| error.to_string())?;
+        let directory = tempfile::Builder::new()
+            .prefix("session-")
+            .tempdir_in(root)
+            .map_err(|error| error.to_string())?;
         let lock = OpenOptions::new()
             .read(true)
             .write(true)
@@ -176,7 +203,11 @@ impl RecoveryStore {
         sync_directory(directory.path())?;
         let directory = directory.keep();
         sync_directory(root)?;
-        Ok(Self { directory, lock, operations: Mutex::new(()) })
+        Ok(Self {
+            directory,
+            lock,
+            operations: Mutex::new(()),
+        })
     }
 
     /// Writes a new validated snapshot for a stable, application-assigned project key.
@@ -190,7 +221,10 @@ impl RecoveryStore {
         if !valid_component(key) {
             return Err("Invalid recovery project key".into());
         }
-        let _guard = self.operations.lock().map_err(|_| "Recovery lock poisoned".to_string())?;
+        let _guard = self
+            .operations
+            .lock()
+            .map_err(|_| "Recovery lock poisoned".to_string())?;
         let path = record_path(&self.directory, key);
         let previous = read_record(&path);
         let directory = tempfile::Builder::new()
@@ -222,14 +256,25 @@ impl RecoveryStore {
             .as_millis()
             .try_into()
             .unwrap_or(u64::MAX);
-        let record = Record { version: 1, snapshot_dir, source: source.map(Path::to_path_buf), updated_ms };
+        let record = Record {
+            version: 1,
+            snapshot_dir,
+            source: source.map(Path::to_path_buf),
+            updated_ms,
+        };
         let bytes = serde_json::to_vec(&record).map_err(|error| error.to_string())?;
         if bytes.len() as u64 > MAX_RECORD_BYTES {
             return Err("Recovery record exceeds size limit".into());
         }
-        let mut temporary = tempfile::NamedTempFile::new_in(&self.directory).map_err(|error| error.to_string())?;
-        temporary.write_all(&bytes).map_err(|error| error.to_string())?;
-        temporary.as_file().sync_all().map_err(|error| error.to_string())?;
+        let mut temporary =
+            tempfile::NamedTempFile::new_in(&self.directory).map_err(|error| error.to_string())?;
+        temporary
+            .write_all(&bytes)
+            .map_err(|error| error.to_string())?;
+        temporary
+            .as_file()
+            .sync_all()
+            .map_err(|error| error.to_string())?;
         // Keep the snapshot before publishing its record. If publication fails,
         // remove only the newly created directory and retain the old record.
         let directory = directory.keep();
@@ -252,13 +297,18 @@ impl RecoveryStore {
         if !valid_component(key) {
             return Err("Invalid recovery project key".into());
         }
-        let _guard = self.operations.lock().map_err(|_| "Recovery lock poisoned".to_string())?;
+        let _guard = self
+            .operations
+            .lock()
+            .map_err(|_| "Recovery lock poisoned".to_string())?;
         remove_record(&self.directory, key, None)
     }
 
     /// Marks this session clean and removes its data. Other sessions are untouched.
     pub fn finish_clean(self) -> Result<(), String> {
-        let Self { directory, lock, .. } = self;
+        let Self {
+            directory, lock, ..
+        } = self;
         let marker = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -296,8 +346,11 @@ fn acquire_session(directory: &Path) -> Result<Option<File>, String> {
     if !is_directory(directory) || !is_regular(&directory.join(LOCK)) {
         return Ok(None);
     }
-    let file =
-        OpenOptions::new().read(true).write(true).open(directory.join(LOCK)).map_err(|error| error.to_string())?;
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(directory.join(LOCK))
+        .map_err(|error| error.to_string())?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),
@@ -317,27 +370,42 @@ pub fn discover(root: &Path) -> Result<Vec<Recovery>, String> {
     for entry in entries {
         let Ok(entry) = entry else { continue };
         let name = entry.file_name();
-        if !name.to_str().and_then(|name| name.strip_prefix("session-")).is_some_and(valid_component) {
+        if !name
+            .to_str()
+            .and_then(|name| name.strip_prefix("session-"))
+            .is_some_and(valid_component)
+        {
             continue;
         }
         let directory = entry.path();
-        let Ok(Some(_lock)) = acquire_session(&directory) else { continue };
+        let Ok(Some(_lock)) = acquire_session(&directory) else {
+            continue;
+        };
         if directory.join(CLEAN).exists() {
             continue;
         }
-        let Ok(entries) = fs::read_dir(&directory) else { continue };
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
         for entry in entries {
             let Ok(entry) = entry else { continue };
             let name = entry.file_name();
-            let Some(key) =
-                name.to_str().and_then(|name| name.strip_suffix(".json")).filter(|key| valid_component(key))
+            let Some(key) = name
+                .to_str()
+                .and_then(|name| name.strip_suffix(".json"))
+                .filter(|key| valid_component(key))
             else {
                 continue;
             };
-            let Some(record) = read_record(&entry.path()) else { continue };
+            let Some(record) = read_record(&entry.path()) else {
+                continue;
+            };
             let snapshot_dir = directory.join(&record.snapshot_dir);
             let snapshot = snapshot_dir.join(SNAPSHOT);
-            if !is_directory(&snapshot_dir) || !is_regular(&snapshot) || validate_snapshot(&snapshot).is_err() {
+            if !is_directory(&snapshot_dir)
+                || !is_regular(&snapshot)
+                || validate_snapshot(&snapshot).is_err()
+            {
                 continue;
             }
             recoveries.push(Recovery {
@@ -350,16 +418,20 @@ pub fn discover(root: &Path) -> Result<Vec<Recovery>, String> {
             });
         }
     }
-    recoveries
-        .sort_by(|left, right| right.updated_ms.cmp(&left.updated_ms).then_with(|| left.snapshot.cmp(&right.snapshot)));
+    recoveries.sort_by(|left, right| {
+        right
+            .updated_ms
+            .cmp(&left.updated_ms)
+            .then_with(|| left.snapshot.cmp(&right.snapshot))
+    });
     Ok(recoveries)
 }
 
 impl Recovery {
     /// Discards only this recovery snapshot. The original project is never modified.
     pub fn discard(self) -> Result<(), String> {
-        let _lock =
-            acquire_session(&self.directory)?.ok_or_else(|| "Recovery session is active or unavailable".to_string())?;
+        let _lock = acquire_session(&self.directory)?
+            .ok_or_else(|| "Recovery session is active or unavailable".to_string())?;
         remove_record(&self.directory, &self.key, Some(&self.snapshot_dir))
     }
 }
@@ -379,18 +451,36 @@ mod tests {
         std::fs::write(&original, b"original project").unwrap();
         let recovery_root = root.path().join("recovery");
         let store = RecoveryStore::open(&recovery_root).unwrap();
-        store.save("saved", Some(&original), |path| snapshot(path, b"saved changes")).unwrap();
-        store.save("untitled", None, |path| snapshot(path, b"untitled changes")).unwrap();
+        store
+            .save("saved", Some(&original), |path| {
+                snapshot(path, b"saved changes")
+            })
+            .unwrap();
+        store
+            .save("untitled", None, |path| snapshot(path, b"untitled changes"))
+            .unwrap();
         assert!(discover(&recovery_root).unwrap().is_empty());
 
         // Dropping without finish_clean models a process that exited unexpectedly.
         drop(store);
         let recoveries = discover(&recovery_root).unwrap();
         assert_eq!(recoveries.len(), 2);
-        let saved = recoveries.iter().find(|entry| entry.source.as_ref() == Some(&original)).unwrap();
-        assert_eq!(crate::read_project(&saved.snapshot).unwrap(), b"saved changes");
-        let untitled = recoveries.iter().find(|entry| entry.source.is_none()).unwrap();
-        assert_eq!(crate::read_project(&untitled.snapshot).unwrap(), b"untitled changes");
+        let saved = recoveries
+            .iter()
+            .find(|entry| entry.source.as_ref() == Some(&original))
+            .unwrap();
+        assert_eq!(
+            crate::read_project(&saved.snapshot).unwrap(),
+            b"saved changes"
+        );
+        let untitled = recoveries
+            .iter()
+            .find(|entry| entry.source.is_none())
+            .unwrap();
+        assert_eq!(
+            crate::read_project(&untitled.snapshot).unwrap(),
+            b"untitled changes"
+        );
         assert_eq!(std::fs::read(original).unwrap(), b"original project");
     }
 
@@ -398,7 +488,9 @@ mod tests {
     fn failed_replacement_keeps_previous_snapshot_and_clean_shutdown_hides_it() {
         let root = tempfile::tempdir().unwrap();
         let store = RecoveryStore::open(root.path()).unwrap();
-        store.save("project", None, |path| snapshot(path, b"previous")).unwrap();
+        store
+            .save("project", None, |path| snapshot(path, b"previous"))
+            .unwrap();
         let result = store.save("project", None, |path| {
             std::fs::write(path, b"incomplete").map_err(|error| error.to_string())?;
             Err("cancelled".into())
@@ -427,12 +519,19 @@ mod tests {
         std::fs::write(&original, b"unchanged").unwrap();
         let first = RecoveryStore::open(root.path()).unwrap();
         let second = RecoveryStore::open(root.path()).unwrap();
-        first.save("one", Some(&original), |path| snapshot(path, b"one")).unwrap();
-        second.save("two", None, |path| snapshot(path, b"two")).unwrap();
+        first
+            .save("one", Some(&original), |path| snapshot(path, b"one"))
+            .unwrap();
+        second
+            .save("two", None, |path| snapshot(path, b"two"))
+            .unwrap();
         drop(first);
         drop(second);
         let mut recoveries = discover(root.path()).unwrap();
-        let index = recoveries.iter().position(|entry| entry.source.is_some()).unwrap();
+        let index = recoveries
+            .iter()
+            .position(|entry| entry.source.is_some())
+            .unwrap();
         recoveries.remove(index).discard().unwrap();
         let remaining = discover(root.path()).unwrap();
         assert_eq!(remaining.len(), 1);
@@ -444,10 +543,18 @@ mod tests {
     fn corrupt_snapshots_and_unsafe_records_are_skipped() {
         let root = tempfile::tempdir().unwrap();
         let store = RecoveryStore::open(root.path()).unwrap();
-        store.save("good", None, |path| snapshot(path, b"good")).unwrap();
-        store.save("bad", None, |path| snapshot(path, b"bad")).unwrap();
+        store
+            .save("good", None, |path| snapshot(path, b"good"))
+            .unwrap();
+        store
+            .save("bad", None, |path| snapshot(path, b"bad"))
+            .unwrap();
         let bad = read_record(&record_path(&store.directory, "bad")).unwrap();
-        std::fs::write(store.directory.join(bad.snapshot_dir).join(SNAPSHOT), b"truncated").unwrap();
+        std::fs::write(
+            store.directory.join(bad.snapshot_dir).join(SNAPSHOT),
+            b"truncated",
+        )
+        .unwrap();
         std::fs::write(
             record_path(&store.directory, "unsafe"),
             br#"{"version":1,"snapshot_dir":"../outside","source":null,"updated_ms":0}"#,
@@ -457,30 +564,46 @@ mod tests {
         drop(store);
         let recoveries = discover(root.path()).unwrap();
         assert_eq!(recoveries.len(), 1);
-        assert_eq!(crate::read_project(&recoveries[0].snapshot).unwrap(), b"good");
+        assert_eq!(
+            crate::read_project(&recoveries[0].snapshot).unwrap(),
+            b"good"
+        );
     }
 
     #[test]
     fn replacement_and_clear_affect_only_current_project() {
         let root = tempfile::tempdir().unwrap();
         let store = RecoveryStore::open(root.path()).unwrap();
-        store.save("one", None, |path| snapshot(path, b"old")).unwrap();
-        let old = read_record(&record_path(&store.directory, "one")).unwrap().snapshot_dir;
-        store.save("one", None, |path| snapshot(path, b"new")).unwrap();
+        store
+            .save("one", None, |path| snapshot(path, b"old"))
+            .unwrap();
+        let old = read_record(&record_path(&store.directory, "one"))
+            .unwrap()
+            .snapshot_dir;
+        store
+            .save("one", None, |path| snapshot(path, b"new"))
+            .unwrap();
         assert!(!store.directory.join(old).exists());
-        store.save("two", None, |path| snapshot(path, b"two")).unwrap();
+        store
+            .save("two", None, |path| snapshot(path, b"two"))
+            .unwrap();
         store.clear("one").unwrap();
         drop(store);
         let recoveries = discover(root.path()).unwrap();
         assert_eq!(recoveries.len(), 1);
-        assert_eq!(crate::read_project(&recoveries[0].snapshot).unwrap(), b"two");
+        assert_eq!(
+            crate::read_project(&recoveries[0].snapshot).unwrap(),
+            b"two"
+        );
     }
 
     #[test]
     fn clean_marker_suppresses_recovery_even_if_cleanup_was_interrupted() {
         let root = tempfile::tempdir().unwrap();
         let store = RecoveryStore::open(root.path()).unwrap();
-        store.save("one", None, |path| snapshot(path, b"data")).unwrap();
+        store
+            .save("one", None, |path| snapshot(path, b"data"))
+            .unwrap();
         std::fs::write(store.directory.join(CLEAN), b"").unwrap();
         drop(store);
         assert!(discover(root.path()).unwrap().is_empty());
@@ -500,7 +623,11 @@ mod tests {
             96,
             None,
             b"project",
-            &[crate::PluginState { plugin_id: "test".into(), data: vec![7; 4096], ..Default::default() }],
+            &[crate::PluginState {
+                plugin_id: "test".into(),
+                data: vec![7; 4096],
+                ..Default::default()
+            }],
             &[],
         )
         .unwrap();
@@ -513,12 +640,19 @@ mod tests {
             entry.read_to_end(&mut bytes).unwrap();
             if name == crate::INDEX {
                 let mut parsed: crate::Index = serde_json::from_slice(&bytes).unwrap();
-                let state = parsed.chunks.iter_mut().find(|chunk| chunk.kind == "plugin-state").unwrap();
+                let state = parsed
+                    .chunks
+                    .iter_mut()
+                    .find(|chunk| chunk.kind == "plugin-state")
+                    .unwrap();
                 state.sha256 = Some("0".repeat(64));
                 bytes = serde_json::to_vec(&parsed).unwrap();
             }
             output
-                .start_file(name, SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored))
+                .start_file(
+                    name,
+                    SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+                )
                 .unwrap();
             output.write_all(&bytes).unwrap();
         }

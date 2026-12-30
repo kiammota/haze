@@ -117,7 +117,8 @@ fn chunks(b: &[u8]) -> Option<Vec<(u32, &[u8])>> {
     let mut at = 0;
     while at < b.len() {
         let id = u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?);
-        let size = usize::try_from(u64::from_le_bytes(b.get(at + 4..at + 12)?.try_into().ok()?)).ok()?;
+        let size =
+            usize::try_from(u64::from_le_bytes(b.get(at + 4..at + 12)?.try_into().ok()?)).ok()?;
         let body = b.get(at + 12..at.checked_add(12)?.checked_add(size)?)?;
         out.push((id, body));
         at += 12 + size;
@@ -131,8 +132,13 @@ fn word(b: &[u8], at: usize) -> Option<u32> {
 
 /// UTF-16 text with its terminator.
 fn text(b: &[u8]) -> String {
-    let units: Vec<u16> =
-        b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let units: Vec<u16> = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&u| u != 0)
+        .collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -144,7 +150,10 @@ pub fn parse(b: &[u8]) -> Option<Patch> {
     }
     let top = chunks(b.get(4..)?)?;
     // Every state ends with chunk 1001, empty (spec §1): bytes cut at a chunk's end are not taken for a whole patch.
-    if top.last().is_none_or(|&(cid, body)| cid != id::END || !body.is_empty()) {
+    if top
+        .last()
+        .is_none_or(|&(cid, body)| cid != id::END || !body.is_empty())
+    {
         return None;
     }
     let mut patch = Patch::default();
@@ -171,7 +180,10 @@ pub fn parse(b: &[u8]) -> Option<Patch> {
                         .collect::<Option<_>>()?,
                 });
             }
-            id::PORT => patch.fl_ports.push((word(get(id::PORT)?, 0)?, text(get(id::PORT_NAME).unwrap_or_default()))),
+            id::PORT => patch.fl_ports.push((
+                word(get(id::PORT)?, 0)?,
+                text(get(id::PORT_NAME).unwrap_or_default()),
+            )),
             id::LINK => {
                 let d = get(id::LINK)?;
                 patch.links.push(Link {
@@ -191,7 +203,10 @@ impl Patch {
     /// What a port belongs to: its node's id, or the port itself for one of the original's own ports (ids are one space,
     /// spec §2).
     fn owner(&self, port: u32) -> u32 {
-        self.nodes.iter().find(|n| n.ports.iter().any(|p| p.0 == port)).map_or(port, |n| n.id)
+        self.nodes
+            .iter()
+            .find(|n| n.ports.iter().any(|p| p.0 == port))
+            .map_or(port, |n| n.id)
     }
 
     /// Keeps the links the original plays (spec §5): a second link between the same two ports goes, and so does a link
@@ -224,12 +239,18 @@ impl Patch {
     }
 
     fn fl_port(&self, name: &str) -> Option<u32> {
-        self.fl_ports.iter().find(|(_, n)| n == name).map(|&(id, _)| id)
+        self.fl_ports
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|&(id, _)| id)
     }
 
     /// The node owning port `port`, and the port's type.
     fn node_port(&self, port: u32) -> Option<(usize, u32)> {
-        self.nodes.iter().enumerate().find_map(|(i, n)| n.ports.iter().find(|p| p.0 == port).map(|p| (i, p.1)))
+        self.nodes
+            .iter()
+            .enumerate()
+            .find_map(|(i, n)| n.ports.iter().find(|p| p.0 == port).map(|p| (i, p.1)))
     }
 
     /// The nodes in the order the signal passes them, when the patch is one plain serial chain of effects: Audio input
@@ -260,7 +281,11 @@ impl Patch {
                     }
                     None if port == fl => {}
                     // Another of the original's ports ("7 Sidechain"), or Audio output used as a source.
-                    None if self.fl_ports.iter().any(|p| p.0 == port && p.1 != FL_AUDIO_IN && p.1 != FL_AUDIO_OUT) => {
+                    None if self
+                        .fl_ports
+                        .iter()
+                        .any(|p| p.0 == port && p.1 != FL_AUDIO_IN && p.1 != FL_AUDIO_OUT) =>
+                    {
                         return Err(NotChain::Sidechain);
                     }
                     None => return Err(NotChain::Parallel),
@@ -271,9 +296,14 @@ impl Patch {
             return Err(NotChain::Level);
         }
         if self.links.len() != linked.len() + 1 {
-            return Err(if self.links.is_empty() { NotChain::NoPath } else { NotChain::Parallel });
+            return Err(if self.links.is_empty() {
+                NotChain::NoPath
+            } else {
+                NotChain::Parallel
+            });
         }
-        let from = |port: u32| -> Vec<&Link> { self.links.iter().filter(|l| l.from == port).collect() };
+        let from =
+            |port: u32| -> Vec<&Link> { self.links.iter().filter(|l| l.from == port).collect() };
         let mut order = Vec::new();
         let mut source = fl_in;
         loop {
@@ -291,10 +321,18 @@ impl Patch {
             }
             order.push(i);
             // The node's one linked audio output leads on.
-            let outs: Vec<u32> =
-                self.nodes[i].ports.iter().filter(|p| p.1 == AUDIO_OUT && !from(p.0).is_empty()).map(|p| p.0).collect();
+            let outs: Vec<u32> = self.nodes[i]
+                .ports
+                .iter()
+                .filter(|p| p.1 == AUDIO_OUT && !from(p.0).is_empty())
+                .map(|p| p.0)
+                .collect();
             let [out] = outs[..] else {
-                return Err(if outs.is_empty() { NotChain::NoPath } else { NotChain::Parallel });
+                return Err(if outs.is_empty() {
+                    NotChain::NoPath
+                } else {
+                    NotChain::Parallel
+                });
             };
             source = out;
         }
@@ -317,7 +355,10 @@ mod tests {
     }
 
     fn utf16(s: &str) -> Vec<u8> {
-        s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
+        s.encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect()
     }
 
     fn words(w: &[u32]) -> Vec<u8> {
@@ -325,7 +366,14 @@ mod tests {
     }
 
     /// A node group as the original saves one (spec §3): header (kind `kind`), names, state, ports (in, then out), end.
-    fn node_of(kind: u32, id: u32, plugin: &str, name: &str, state: &[u8], ports: &[(u32, u32)]) -> Vec<u8> {
+    fn node_of(
+        kind: u32,
+        id: u32,
+        plugin: &str,
+        name: &str,
+        state: &[u8],
+        ports: &[(u32, u32)],
+    ) -> Vec<u8> {
         let mut g = chunk(id::NODE, &words(&[kind, id, 0, 0, 1, 5, 0, 0, 0, 0]));
         g.extend(chunk(id::NODE_PLUGIN, &utf16(plugin)));
         g.extend(chunk(id::NODE_DISPLAY, &utf16(plugin)));
@@ -333,7 +381,10 @@ mod tests {
         g.extend(chunk(id::NODE_STATE, state));
         g.extend(chunk(5007, &[0; 40]));
         for (k, &(port, kind)) in ports.iter().enumerate() {
-            g.extend(chunk(id::NODE_PORT, &words(&[0, k as u32, port, 0, kind, 0, 0])));
+            g.extend(chunk(
+                id::NODE_PORT,
+                &words(&[0, k as u32, port, 0, kind, 0, 0]),
+            ));
         }
         g.extend(chunk(5001, &[]));
         chunk(id::GROUP, &g)
@@ -378,10 +429,26 @@ mod tests {
     /// Audio output, with `extra` groups after the links.
     fn serial(levels: [f32; 3], extra: &[Vec<u8>]) -> Vec<u8> {
         let nodes = [
-            node(1004, "Fruity Limiter", "Limiter", &[7, 0, 0, 0], &[(1005, AUDIO_IN), (1006, AUDIO_OUT), (1010, 0)]),
-            node(1007, "Fruity Chorus", "Fruity Chorus", &[1, 2, 3], &[(1008, AUDIO_IN), (1009, AUDIO_OUT)]),
+            node(
+                1004,
+                "Fruity Limiter",
+                "Limiter",
+                &[7, 0, 0, 0],
+                &[(1005, AUDIO_IN), (1006, AUDIO_OUT), (1010, 0)],
+            ),
+            node(
+                1007,
+                "Fruity Chorus",
+                "Fruity Chorus",
+                &[1, 2, 3],
+                &[(1008, AUDIO_IN), (1009, AUDIO_OUT)],
+            ),
         ];
-        let mut links = vec![link(1005, 1000, levels[0]), link(1008, 1006, levels[1]), link(1001, 1009, levels[2])];
+        let mut links = vec![
+            link(1005, 1000, levels[0]),
+            link(1008, 1006, levels[1]),
+            link(1001, 1009, levels[2]),
+        ];
         links.extend_from_slice(extra);
         state(&nodes, &links)
     }
@@ -390,14 +457,22 @@ mod tests {
     /// plain chain give every linked node once.
     #[test]
     fn corpus_patcher_states_read() {
-        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else { return };
+        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else {
+            return;
+        };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut states, mut chains) = (0, 0);
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let file = crate::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
             let project = crate::project::load(&file).unwrap();
-            for slot in project.mixer.iter().flat_map(|m| m.slots.iter().flatten()).filter(|s| s.name == PATCHER) {
-                let p = parse(&slot.state).unwrap_or_else(|| panic!("{path}: a Patcher state reads"));
+            for slot in project
+                .mixer
+                .iter()
+                .flat_map(|m| m.slots.iter().flatten())
+                .filter(|s| s.name == PATCHER)
+            {
+                let p =
+                    parse(&slot.state).unwrap_or_else(|| panic!("{path}: a Patcher state reads"));
                 states += 1;
                 if let Ok(order) = p.serial_chain() {
                     assert!(order.len() <= p.nodes.len(), "{path}");
@@ -415,19 +490,46 @@ mod tests {
         assert_eq!(p.nodes.len(), 2);
         let n = &p.nodes[0];
         assert_eq!(
-            (n.id, n.kind, n.plugin.as_str(), n.name.as_str(), n.state.as_slice()),
+            (
+                n.id,
+                n.kind,
+                n.plugin.as_str(),
+                n.name.as_str(),
+                n.state.as_slice()
+            ),
             (1004, 2, "Fruity Limiter", "Limiter", &[7, 0, 0, 0][..])
         );
         assert_eq!(p.nodes[1].ports, [(1008, AUDIO_IN), (1009, AUDIO_OUT)]);
-        assert_eq!(p.fl_ports, [(1000, FL_AUDIO_IN.to_string()), (1001, FL_AUDIO_OUT.to_string())]);
-        assert_eq!(p.links[1], Link { to: 1008, from: 1006, level: 1.0 });
+        assert_eq!(
+            p.fl_ports,
+            [
+                (1000, FL_AUDIO_IN.to_string()),
+                (1001, FL_AUDIO_OUT.to_string())
+            ]
+        );
+        assert_eq!(
+            p.links[1],
+            Link {
+                to: 1008,
+                from: 1006,
+                level: 1.0
+            }
+        );
         assert_eq!(p.serial_chain(), Ok(vec![0, 1]));
         // The links in another order give the same chain.
         let nodes = [
             node(1004, "A", "A", &[], &[(1005, AUDIO_IN), (1006, AUDIO_OUT)]),
             node(1007, "B", "B", &[], &[(1008, AUDIO_IN), (1009, AUDIO_OUT)]),
         ];
-        let p = parse(&state(&nodes, &[link(1001, 1006, 1.0), link(1005, 1009, 1.0), link(1008, 1000, 1.0)])).unwrap();
+        let p = parse(&state(
+            &nodes,
+            &[
+                link(1001, 1006, 1.0),
+                link(1005, 1009, 1.0),
+                link(1008, 1000, 1.0),
+            ],
+        ))
+        .unwrap();
         assert_eq!(p.serial_chain(), Ok(vec![1, 0]), "B, then A");
     }
 
@@ -437,8 +539,18 @@ mod tests {
     #[test]
     fn unlinked_nodes_are_left_out() {
         let surface = node(1002, "Control Surface", "Surface", &[], &[(1003, 11)]);
-        let limiter = node(1004, "Fruity Limiter", "Limiter", &[1], &[(1005, AUDIO_IN), (1006, AUDIO_OUT)]);
-        let p = parse(&state(&[surface.clone(), limiter], &[link(1005, 1000, 1.0), link(1001, 1006, 1.0)])).unwrap();
+        let limiter = node(
+            1004,
+            "Fruity Limiter",
+            "Limiter",
+            &[1],
+            &[(1005, AUDIO_IN), (1006, AUDIO_OUT)],
+        );
+        let p = parse(&state(
+            &[surface.clone(), limiter],
+            &[link(1005, 1000, 1.0), link(1001, 1006, 1.0)],
+        ))
+        .unwrap();
         assert_eq!(p.serial_chain(), Ok(vec![1]));
         let p = parse(&state(&[surface], &[link(1001, 1000, 1.0)])).unwrap();
         assert_eq!(p.serial_chain(), Ok(vec![]));
@@ -466,41 +578,99 @@ mod tests {
     #[test]
     fn other_patches_are_not_a_chain() {
         let not = |b: Vec<u8>| parse(&b).unwrap().serial_chain().unwrap_err();
-        assert_eq!(not(serial([1.0, 0.5, 1.0], &[])), NotChain::Level, "a link level");
+        assert_eq!(
+            not(serial([1.0, 0.5, 1.0], &[])),
+            NotChain::Level,
+            "a link level"
+        );
         // Patcherize of a slot at mix 50 %: a wet and a dry link (spec §8).
         let lim = || {
-            node(1004, "Fruity Limiter", "Limiter", &[], &[(1005, AUDIO_IN), (1006, AUDIO_OUT), (1007, SIDECHAIN_IN)])
+            node(
+                1004,
+                "Fruity Limiter",
+                "Limiter",
+                &[],
+                &[(1005, AUDIO_IN), (1006, AUDIO_OUT), (1007, SIDECHAIN_IN)],
+            )
         };
         assert_eq!(
-            not(state(&[lim()], &[link(1005, 1000, 1.0), link(1001, 1006, 0.5), link(1001, 1000, 0.5)])),
+            not(state(
+                &[lim()],
+                &[
+                    link(1005, 1000, 1.0),
+                    link(1001, 1006, 0.5),
+                    link(1001, 1000, 0.5)
+                ]
+            )),
             NotChain::Level,
             "a mix"
         );
         // The limiter's output also goes straight to Audio output: a parallel path.
-        assert_eq!(not(serial([1.0; 3], &[link(1001, 1006, 1.0)])), NotChain::Parallel, "a second path");
+        assert_eq!(
+            not(serial([1.0; 3], &[link(1001, 1006, 1.0)])),
+            NotChain::Parallel,
+            "a second path"
+        );
         // Audio input also feeds the chorus.
-        assert_eq!(not(serial([1.0; 3], &[link(1008, 1000, 1.0)])), NotChain::Parallel, "two links into one input");
+        assert_eq!(
+            not(serial([1.0; 3], &[link(1008, 1000, 1.0)])),
+            NotChain::Parallel,
+            "two links into one input"
+        );
         // The original's "7 Sidechain" into the limiter's sidechain input (spec §4).
-        let mut sc = state(&[lim()], &[link(1005, 1000, 1.0), link(1001, 1006, 1.0), link(1007, 1018, 1.0)]);
+        let mut sc = state(
+            &[lim()],
+            &[
+                link(1005, 1000, 1.0),
+                link(1001, 1006, 1.0),
+                link(1007, 1018, 1.0),
+            ],
+        );
         let at = sc.len() - 12 * 3 - 40;
         sc.splice(at..at, fl_port(1018, "7 Sidechain"));
         assert_eq!(not(sc), NotChain::Sidechain, "a sidechain");
         // A controller's parameter output linked to the limiter.
-        let ctrl = node(1010, "Fruity Formula Controller", "Formula", &[], &[(1011, 10)]);
+        let ctrl = node(
+            1010,
+            "Fruity Formula Controller",
+            "Formula",
+            &[],
+            &[(1011, 10)],
+        );
         assert_eq!(
-            not(state(&[lim(), ctrl], &[link(1005, 1000, 1.0), link(1001, 1006, 1.0), link(1007, 1011, 1.0)])),
+            not(state(
+                &[lim(), ctrl],
+                &[
+                    link(1005, 1000, 1.0),
+                    link(1001, 1006, 1.0),
+                    link(1007, 1011, 1.0)
+                ]
+            )),
             NotChain::Controls,
             "a controller"
         );
         // An instrument node in an effect patch, and a channel's patch (Notes, no Audio input).
-        let synth = node_of(INSTRUMENT_NODE, 1004, "3x Osc", "3x Osc", &[], &[(1005, AUDIO_IN), (1006, AUDIO_OUT)]);
+        let synth = node_of(
+            INSTRUMENT_NODE,
+            1004,
+            "3x Osc",
+            "3x Osc",
+            &[],
+            &[(1005, AUDIO_IN), (1006, AUDIO_OUT)],
+        );
         assert_eq!(
-            not(state(&[synth], &[link(1005, 1000, 1.0), link(1001, 1006, 1.0)])),
+            not(state(
+                &[synth],
+                &[link(1005, 1000, 1.0), link(1001, 1006, 1.0)]
+            )),
             NotChain::Instrument,
             "an instrument node"
         );
         let mut inst = serial([1.0; 3], &[]);
-        let at = inst.windows(utf16(FL_AUDIO_IN).len()).position(|w| w == utf16(FL_AUDIO_IN)).unwrap();
+        let at = inst
+            .windows(utf16(FL_AUDIO_IN).len())
+            .position(|w| w == utf16(FL_AUDIO_IN))
+            .unwrap();
         inst.splice(at..at + utf16(FL_AUDIO_IN).len(), utf16("Notes______"));
         assert_eq!(not(inst), NotChain::Instrument, "no Audio input");
         // A patch with no links at all.
@@ -513,7 +683,11 @@ mod tests {
         let b = serial([1.0; 3], &[]);
         assert!(parse(&b).is_some());
         assert_eq!(parse(&b[..b.len() - 5]), None, "cut short");
-        assert_eq!(parse(&b[..b.len() - 12]), None, "cut at a chunk's end, without the end chunk");
+        assert_eq!(
+            parse(&b[..b.len() - 12]),
+            None,
+            "cut at a chunk's end, without the end chunk"
+        );
         let mut v3 = b.clone();
         v3[0] = 3;
         assert_eq!(parse(&v3), None, "another version");

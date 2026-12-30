@@ -10,9 +10,16 @@ use super::*;
 pub(super) fn separator(ui: &mut Ui, x: f32, row: usize, _lemon: bool) {
     let t = ui.t;
     let top = ROW_H * row as f32;
-    let (y, h) = if row == 0 { (2.0, 37.0) } else { (top + 3.0, 35.0) };
+    let (y, h) = if row == 0 {
+        (2.0, 37.0)
+    } else {
+        (top + 3.0, 35.0)
+    };
     ui.c.fill_rect(Rect::new(x, y, 1.0, h), t.toolbar_line);
-    ui.c.fill_rect(Rect::new(x + 1.0, y, 1.0, h), t.toolbar_edge.with_alpha(110));
+    ui.c.fill_rect(
+        Rect::new(x + 1.0, y, 1.0, h),
+        t.toolbar_edge.with_alpha(110),
+    );
 }
 
 /// Paints panel `p`; false when one of its buttons did not fit (its row ends there).

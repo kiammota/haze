@@ -32,8 +32,11 @@ pub const NAME: &str = "Name";
 pub const LOCATION: &str = "Location";
 pub const AUTO: &str = "Auto";
 /// The checks, by their places (`FHit::Check`): Create new project folder, Copy used samples, Don't show.
-pub const CHECKS: [&str; 3] =
-    ["Create new project folder", "Copy used samples to the project folder", "Don't show this in the future"];
+pub const CHECKS: [&str; 3] = [
+    "Create new project folder",
+    "Copy used samples to the project folder",
+    "Don't show this in the future",
+];
 /// What to do with the files created for the project, and the words after the combo.
 pub const FILES: [&str; 3] = ["Move", "Copy", "Don't move or copy"];
 pub const FILES_TEXT: &str = "files created for this project to the folder";
@@ -42,8 +45,11 @@ pub const INFO: &str = "Information...";
 pub const INFO_FIELDS: [&str; 4] = ["Title", "Author", "Web link", "Genre"];
 pub const TIME: &str = "Time settings";
 /// The time settings' boxes, by their places after the Move combo (`FHit::Combo(1..=3)`): the Project page's.
-pub const TIME_LABELS: [&str; 3] =
-    [crate::views::settings::TIMEBASE, crate::views::settings::NUMERATOR, crate::views::settings::DENOMINATOR];
+pub const TIME_LABELS: [&str; 3] = [
+    crate::views::settings::TIMEBASE,
+    crate::views::settings::NUMERATOR,
+    crate::views::settings::DENOMINATOR,
+];
 pub const SKIP: &str = "Skip";
 pub const SAVE: &str = "Save";
 pub const CREATE: &str = "Create";
@@ -106,9 +112,14 @@ pub fn free_name(root: &Path) -> String {
         !root.as_os_str().is_empty()
             && (root.join(n).exists()
                 || root.join(format!("{n}.flp")).exists()
-                || root.join(format!("{n}.{}", crate::project_files::EXT)).exists())
+                || root
+                    .join(format!("{n}.{}", crate::project_files::EXT))
+                    .exists())
     };
-    (1u32..).map(|n| format!("Project_{n}")).find(|n| !taken(n)).expect("a free name")
+    (1u32..)
+        .map(|n| format!("Project_{n}"))
+        .find(|n| !taken(n))
+        .expect("a free name")
 }
 
 /// Save as or New project, as filled in so far.
@@ -144,7 +155,10 @@ impl SaveForm {
     /// `Project_N` selected, Create new project folder ticked, Copy and Move as last left, the project's information and
     /// time settings.
     pub fn new(new: bool, s: &State, next: Option<Next>) -> SaveForm {
-        let root = prefs::text(ROOT_KEY).map(PathBuf::from).or_else(default_root).unwrap_or_default();
+        let root = prefs::text(ROOT_KEY)
+            .map(PathBuf::from)
+            .or_else(default_root)
+            .unwrap_or_default();
         let mut name = Field::default();
         name.set(&free_name(&root));
         name.select_all();
@@ -162,12 +176,18 @@ impl SaveForm {
             root,
             new_folder: true,
             copy: prefs::text(COPY_KEY).as_deref() == Some("1"),
-            files: prefs::text(FILES_KEY).and_then(|t| FILES.iter().position(|f| *f == t)).unwrap_or(0) as u8,
+            files: prefs::text(FILES_KEY)
+                .and_then(|t| FILES.iter().position(|f| *f == t))
+                .unwrap_or(0) as u8,
             info,
             info_open: false,
             ppq: p.ppq,
             num: beats.clamp(1, 16),
-            den: if 16 % steps.max(1) == 0 && DENOMINATORS.contains(&den) { den } else { 4 },
+            den: if 16 % steps.max(1) == 0 && DENOMINATORS.contains(&den) {
+                den
+            } else {
+                4
+            },
             dont_show: false,
             focus: 0,
             list: None,
@@ -186,12 +206,20 @@ impl SaveForm {
 
     /// The folder the project goes to: the root plus the name with Create new project folder ticked, else the root.
     pub fn folder(&self) -> PathBuf {
-        if self.new_folder { self.root.join(self.name.text.trim()) } else { self.root.clone() }
+        if self.new_folder {
+            self.root.join(self.name.text.trim())
+        } else {
+            self.root.clone()
+        }
     }
 
     /// The project's file: `<folder>/<name>.hz`.
     pub fn file(&self) -> PathBuf {
-        self.folder().join(format!("{}.{}", self.name.text.trim(), crate::project_files::EXT))
+        self.folder().join(format!(
+            "{}.{}",
+            self.name.text.trim(),
+            crate::project_files::EXT
+        ))
     }
 
     /// Location's text: the folder with a trailing separator (nothing without a root).
@@ -199,7 +227,14 @@ impl SaveForm {
         if self.root.as_os_str().is_empty() {
             return String::new();
         }
-        format!("{}{}", self.folder().display().to_string().trim_end_matches(['\\', '/']), std::path::MAIN_SEPARATOR)
+        format!(
+            "{}{}",
+            self.folder()
+                .display()
+                .to_string()
+                .trim_end_matches(['\\', '/']),
+            std::path::MAIN_SEPARATOR
+        )
     }
 
     /// The field that takes the keys.
@@ -220,7 +255,8 @@ impl SaveForm {
             return Some("Choose a folder for the project (the folder button).".into());
         }
         let file = self.file();
-        file.exists().then(|| format!("{} already exists.", file.display()))
+        file.exists()
+            .then(|| format!("{} already exists.", file.display()))
     }
 
     /// Combo `k`'s list: its entries and the chosen one.
@@ -228,7 +264,10 @@ impl SaveForm {
         let pos = |v: &[u16], now: u16| v.iter().position(|&x| x == now).unwrap_or(usize::MAX);
         let texts = |v: &[u16]| v.iter().map(u16::to_string).collect();
         match k {
-            0 => (FILES.iter().map(|f| f.to_string()).collect(), usize::from(self.files)),
+            0 => (
+                FILES.iter().map(|f| f.to_string()).collect(),
+                usize::from(self.files),
+            ),
             1 => (texts(TIMEBASES), pos(TIMEBASES, self.ppq)),
             2 => (texts(NUMERATORS), pos(NUMERATORS, self.num)),
             _ => (texts(DENOMINATORS), pos(DENOMINATORS, self.den)),
@@ -375,8 +414,13 @@ impl App {
     fn form_root_pick(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
         let start = top(self).map(|f| f.root.clone()).filter(|d| d.is_dir());
-        let dlg = FileDlg::new(Mode::Folder, PICK_TITLE, "project folder", Then::DataFolder(df::DThen::FormRoot))
-            .start(start.as_deref());
+        let dlg = FileDlg::new(
+            Mode::Folder,
+            PICK_TITLE,
+            "project folder",
+            Then::DataFolder(df::DThen::FormRoot),
+        )
+        .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
@@ -415,17 +459,26 @@ impl App {
             self.tell(
                 Kind::Error,
                 f.title(),
-                spans(&["", &dir.display().to_string(), &format!(" could not be made: {e}")]),
+                spans(&[
+                    "",
+                    &dir.display().to_string(),
+                    &format!(" could not be made: {e}"),
+                ]),
             );
             return self.dialog_done(Then::SaveProject(f.next), Reply::File(None));
         }
         // One undo step when the text changed.
         use crate::views::settings::InfoField;
-        let fields: Vec<_> = [InfoField::Title, InfoField::Author, InfoField::Url, InfoField::Genre]
-            .into_iter()
-            .zip(&f.info)
-            .map(|(k, field)| (k, field.text.trim()))
-            .collect();
+        let fields: Vec<_> = [
+            InfoField::Title,
+            InfoField::Author,
+            InfoField::Url,
+            InfoField::Genre,
+        ]
+        .into_iter()
+        .zip(&f.info)
+        .map(|(k, field)| (k, field.text.trim()))
+        .collect();
         crate::project_info_ui::set_info(&mut self.state, &fields);
         if f.new {
             self.set_timebase(f.ppq);
@@ -516,13 +569,30 @@ mod tests {
         app.open_save_form(None);
         let f = form(&app).expect("the Save as form").clone();
         assert_eq!(
-            (f.title(), f.name.text.as_str(), f.name.all, f.new_folder, f.copy, f.files),
+            (
+                f.title(),
+                f.name.text.as_str(),
+                f.name.all,
+                f.new_folder,
+                f.copy,
+                f.files
+            ),
             (SAVE_TITLE, "Project_1", true, true, false, 0)
         );
-        assert_eq!(f.location(), format!("{}{}", root.join("Project_1").display(), std::path::MAIN_SEPARATOR));
+        assert_eq!(
+            f.location(),
+            format!(
+                "{}{}",
+                root.join("Project_1").display(),
+                std::path::MAIN_SEPARATOR
+            )
+        );
         // Unticked, the root itself; ticked again.
         click(&mut app, FHit::Check(0));
-        assert_eq!(form(&app).unwrap().location(), format!("{}{}", root.display(), std::path::MAIN_SEPARATOR));
+        assert_eq!(
+            form(&app).unwrap().location(),
+            format!("{}{}", root.display(), std::path::MAIN_SEPARATOR)
+        );
         click(&mut app, FHit::Check(0));
         click(&mut app, FHit::Check(1));
         click(&mut app, FHit::Main);
@@ -534,19 +604,27 @@ mod tests {
         assert!(file.is_file() && copy.is_file());
         let opened = App::new(Some(file.clone()));
         assert_eq!(
-            opened.state.session.project.channels[0].sample_path.as_deref(),
+            opened.state.session.project.channels[0]
+                .sample_path
+                .as_deref(),
             Some(copy.to_string_lossy().as_ref())
         );
         assert_eq!(
             opened.state.session.project.data_folder,
-            Some(DataFolder { choice: DataFolder::NONE, folder: df::folder_text(&folder) })
+            Some(DataFolder {
+                choice: DataFolder::NONE,
+                folder: df::folder_text(&folder)
+            })
         );
         // A new project: the form remembers the root and Copy, and offers the next free name.
         let mut other = App::new(None);
         crate::dialog::fake::answer(None);
         other.act(Action::MenuItem(0, crate::views::menus::FILE_SAVE_AS));
         assert!(other.state.dialogs.is_empty());
-        assert!(other.state.dialogs.is_empty() && other.state.session.path.is_none(), "Cancel saves nothing");
+        assert!(
+            other.state.dialogs.is_empty() && other.state.session.path.is_none(),
+            "Cancel saves nothing"
+        );
         // Save as on a saved project: the file dialog (answered at once in tests: cancelled).
         let saves = crate::dialog::fake::shown().1;
         app.act(Action::MenuItem(0, crate::views::menus::FILE_SAVE_AS));
@@ -568,7 +646,11 @@ mod tests {
         app.open_save_form(None);
         type_text(&mut app, "a/b");
         click(&mut app, FHit::Main);
-        assert_eq!(app.top_message().map(|m| m.0), Some(SAVE_TITLE.to_string()), "an invalid name");
+        assert_eq!(
+            app.top_message().map(|m| m.0),
+            Some(SAVE_TITLE.to_string()),
+            "an invalid name"
+        );
         app.dialog_click(DHit::Button(0));
         for _ in 0..3 {
             app.dialog_key(&Key::Named(NamedKey::Backspace), false, false);
@@ -576,7 +658,10 @@ mod tests {
         type_text(&mut app, "Taken");
         click(&mut app, FHit::Check(0));
         click(&mut app, FHit::Main);
-        assert!(app.top_message().is_some_and(|m| m.1.contains("Taken.hz already exists")));
+        assert!(
+            app.top_message()
+                .is_some_and(|m| m.1.contains("Taken.hz already exists"))
+        );
         app.dialog_click(DHit::Button(0));
         // The Information group: folded, its fields do not take the keys; unfolded, Tab goes through them.
         click(&mut app, FHit::Field(1));
@@ -594,10 +679,19 @@ mod tests {
         type_text(&mut app, "Song");
         app.dialog_key(&Key::Named(NamedKey::Enter), false, false);
         assert!(app.state.dialogs.is_empty());
-        assert_eq!(app.state.session.path, Some(root.join("Song.hz")), "into the root");
+        assert_eq!(
+            app.state.session.path,
+            Some(root.join("Song.hz")),
+            "into the root"
+        );
         let info = &app.state.session.project.info;
         assert_eq!(
-            (info.title.as_deref(), info.author.as_deref(), info.url.as_deref(), info.genre.as_deref()),
+            (
+                info.title.as_deref(),
+                info.author.as_deref(),
+                info.url.as_deref(),
+                info.genre.as_deref()
+            ),
             (Some("My song"), Some("Me"), None, Some("Lo-fi"))
         );
         done(&dir);
@@ -674,7 +768,13 @@ mod tests {
         assert_eq!((f.list, f.ppq, f.num, f.den), (None, 192, 3, 8));
         click(&mut app, FHit::Main);
         assert!(app.state.dialogs.is_empty());
-        assert_eq!((app.state.session.project.ppq, app.state.session.project.bar()), (192, (3, 2)));
+        assert_eq!(
+            (
+                app.state.session.project.ppq,
+                app.state.session.project.bar()
+            ),
+            (192, (3, 2))
+        );
         let file = dir.join("Projects").join("Project_1").join("Project_1.hz");
         assert_eq!(app.state.session.path, Some(file.clone()));
         assert!(!app.unsaved());
@@ -687,7 +787,10 @@ mod tests {
     fn the_form_on_startup() {
         let mut app = App::new(None);
         app.startup_form();
-        assert!(app.state.dialogs.is_empty(), "the default does not ask on startup");
+        assert!(
+            app.state.dialogs.is_empty(),
+            "the default does not ask on startup"
+        );
         prefs::set_choice(&prefs::ASK_DATA_FOLDER, 0);
         app.startup_form();
         assert_eq!(form(&app).map(SaveForm::title), Some(NEW_TITLE));
@@ -704,25 +807,39 @@ mod tests {
         app.open_save_form(None);
         app.paint(&mut c, None);
         let hint = |app: &App, h: FHit| {
-            app.hits.iter().rev().find(|x| x.action == Action::Dlg(DHit::Form(h))).map(|x| x.hint.to_string())
+            app.hits
+                .iter()
+                .rev()
+                .find(|x| x.action == Action::Dlg(DHit::Form(h)))
+                .map(|x| x.hint.to_string())
         };
         assert_eq!(hint(&app, FHit::Field(0)).as_deref(), Some(NAME_HINT));
         assert_eq!(hint(&app, FHit::Auto).as_deref(), Some(AUTO_HINT));
         assert_eq!(hint(&app, FHit::Folder).as_deref(), Some(FOLDER_HINT));
         for k in 0..3u8 {
-            assert_eq!(hint(&app, FHit::Check(k)).as_deref(), Some(CHECK_HINTS[usize::from(k)]));
+            assert_eq!(
+                hint(&app, FHit::Check(k)).as_deref(),
+                Some(CHECK_HINTS[usize::from(k)])
+            );
         }
         assert_eq!(hint(&app, FHit::Combo(0)).as_deref(), Some(FILES_HINT));
         assert_eq!(hint(&app, FHit::Skip).as_deref(), Some(SKIP_HINT));
         assert_eq!(hint(&app, FHit::Main).as_deref(), Some(MAIN_HINT));
-        assert!(hint(&app, FHit::Field(1)).is_none(), "Information is folded");
+        assert!(
+            hint(&app, FHit::Field(1)).is_none(),
+            "Information is folded"
+        );
         let r = app.state.dialogs.last().unwrap().rect.get();
         assert_eq!((r.w, r.h), (485.0, 404.0));
         click(&mut app, FHit::Fold);
         click(&mut app, FHit::Combo(0));
         app.paint(&mut c, None);
         assert!(hint(&app, FHit::Field(4)).is_some(), "unfolded");
-        assert!(app.hits.iter().any(|x| x.action == Action::Dlg(DHit::Form(FHit::Item(2)))));
+        assert!(
+            app.hits
+                .iter()
+                .any(|x| x.action == Action::Dlg(DHit::Form(FHit::Item(2))))
+        );
         app.dialog_click(DHit::Cancel);
         app.open_new_form();
         app.paint(&mut c, None);

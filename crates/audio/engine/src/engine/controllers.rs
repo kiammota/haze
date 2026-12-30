@@ -46,7 +46,11 @@ pub(super) fn links(project: &model::Project) -> Vec<CtlLink> {
                 return None;
             }
             // An unreadable formula hands the value on as it is.
-            let formula = c.formula.as_deref().and_then(Formula::parse).filter(|f| !f.is_identity());
+            let formula = c
+                .formula
+                .as_deref()
+                .and_then(Formula::parse)
+                .filter(|f| !f.is_identity());
             Some(CtlLink {
                 track: usize::from(track),
                 slot: usize::from(slot),
@@ -72,7 +76,11 @@ fn read(tracks: &[MixTrack], track: usize, slot: usize, k: usize) -> Option<f32>
 impl CtlLink {
     /// The value for the target (`Round(v * 2^30)`) from the controller's output `v`.
     fn value(&mut self, v: f64) -> i64 {
-        let mut v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        let mut v = if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if let Some(s) = self.smooth.as_mut() {
             let st = s.get_or_insert([v, v]);
             st[0] += (v - st[0]) * SMOOTH;
@@ -93,10 +101,16 @@ impl Engine {
         if self.ctl_links.is_empty() {
             return;
         }
-        let len = if self.tick == self.auto_from { 0 } else { len.max(1) as u32 };
+        let len = if self.tick == self.auto_from {
+            0
+        } else {
+            len.max(1) as u32
+        };
         let mut links = std::mem::take(&mut self.ctl_links);
         for link in &mut links {
-            let Some(v) = read(&self.tracks, link.track, link.slot, link.output) else { continue };
+            let Some(v) = read(&self.tracks, link.track, link.slot, link.output) else {
+                continue;
+            };
             let n = link.value(f64::from(v));
             if param_auto::is_param(link.target) {
                 // Per-tick plugins take it as a clip's value; the others as an event at the tick's start.
@@ -105,7 +119,9 @@ impl Engine {
                     link.last = Some(n);
                     let (dest, index) = match link.target {
                         Target::ChannelParam(c, k) => (Dest::Channel(usize::from(c)), k),
-                        Target::SlotParam(t, s, k) => (Dest::Slot(usize::from(t), usize::from(s)), k),
+                        Target::SlotParam(t, s, k) => {
+                            (Dest::Slot(usize::from(t), usize::from(s)), k)
+                        }
                         _ => continue,
                     };
                     self.params.events.push(ParamEvent {
@@ -137,9 +153,18 @@ mod tests {
     /// the links given; nothing plays.
     fn project(settings: Settings, links: Vec<ControllerLink>) -> Project {
         let mut mixer: Vec<MixerTrack> = (0..4).map(MixerTrack::new).collect();
-        mixer[1].slots[0] =
-            Some(SlotPlugin { id: Id::NONE, name: "Fruity Peak Controller".into(), state: settings.to_state() });
-        Project { ppq: 96, tempo: Some(130.0), mixer, controller_links: links, ..Project::default() }
+        mixer[1].slots[0] = Some(SlotPlugin {
+            id: Id::NONE,
+            name: "Fruity Peak Controller".into(),
+            state: settings.to_state(),
+        });
+        Project {
+            ppq: 96,
+            tempo: Some(130.0),
+            mixer,
+            controller_links: links,
+            ..Project::default()
+        }
     }
 
     fn pc_link(output: u16, target: u32) -> ControllerLink {
@@ -154,7 +179,11 @@ mod tests {
     /// an inverted formula turns it over; a link from a slot without a controller or to an unknown target does nothing.
     #[test]
     fn links_drive_mixer_volumes() {
-        let s = Settings { base: 32768, amount: 0, ..Settings::default() };
+        let s = Settings {
+            base: 32768,
+            amount: 0,
+            ..Settings::default()
+        };
         let mut inverted = pc_link(1, mixer(3, MIXER_VOLUME));
         inverted.formula = Some("1-Input*0.5".into());
         let links = vec![
@@ -201,7 +230,11 @@ mod tests {
     #[test]
     fn hosted_controllers_drive_plugin_parameters() {
         let mut p = project(Settings::default(), vec![pc_link(2, slot_param(1, 1, 7))]);
-        p.mixer[1].slots[1] = Some(SlotPlugin { id: Id::NONE, name: "Something".into(), state: vec![] });
+        p.mixer[1].slots[1] = Some(SlotPlugin {
+            id: Id::NONE,
+            name: "Something".into(),
+            state: vec![],
+        });
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 44100, PlayMode::Song);
         e.set_looping(true);
         let stub = Arc::new(Mutex::new(Stub::default()));
@@ -221,7 +254,10 @@ mod tests {
     /// decay per tick once the input is quiet.
     #[test]
     fn the_peak_follower_pumps_a_track() {
-        let p = project(Settings::default(), vec![pc_link(1, mixer(2, MIXER_VOLUME))]);
+        let p = project(
+            Settings::default(),
+            vec![pc_link(1, mixer(2, MIXER_VOLUME))],
+        );
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 44100, PlayMode::Song);
         // Drive the controller directly: a tick with a peak of 0.5, then quiet ticks.
         let mut vols = Vec::new();
@@ -233,8 +269,10 @@ mod tests {
             e.run_controllers(212);
             vols.push(vol(&e, 2));
         }
-        let want =
-            |ticks: f64| (16000.0 * (0.5 - decay_per_tick(66) * ticks).max(0.0) * amount_factor(179)).round() as i32;
+        let want = |ticks: f64| {
+            (16000.0 * (0.5 - decay_per_tick(66) * ticks).max(0.0) * amount_factor(179)).round()
+                as i32
+        };
         assert_eq!(vols, (0..6).map(|k| want(k as f64)).collect::<Vec<_>>());
     }
 
@@ -242,12 +280,23 @@ mod tests {
     #[test]
     fn removed_formula_controller_slots_leave_targets_unchanged() {
         let with_formula_controller = || {
-            let mut p = project(Settings::default(), vec![pc_link(0, mixer(2, MIXER_VOLUME))]);
-            p.mixer[1].slots[0] =
-                Some(SlotPlugin { id: Id::NONE, name: "Fruity Formula Controller".into(), state: Vec::new() });
+            let mut p = project(
+                Settings::default(),
+                vec![pc_link(0, mixer(2, MIXER_VOLUME))],
+            );
+            p.mixer[1].slots[0] = Some(SlotPlugin {
+                id: Id::NONE,
+                name: "Fruity Formula Controller".into(),
+                state: Vec::new(),
+            });
             p
         };
-        let mut e = Engine::new(&with_formula_controller(), &mut SampleLibrary::new(None), 44100, PlayMode::Song);
+        let mut e = Engine::new(
+            &with_formula_controller(),
+            &mut SampleLibrary::new(None),
+            44100,
+            PlayMode::Song,
+        );
         e.set_looping(true);
         let mut out = vec![0.0f32; 2 * 212];
         let before = vol(&e, 2);

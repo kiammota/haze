@@ -18,7 +18,10 @@ pub fn bundled_resources() -> Option<PathBuf> {
 fn resources_for(executable: &Path) -> Option<PathBuf> {
     let directory = executable.parent()?;
     let resources = if directory.file_name().is_some_and(|name| name == "MacOS")
-        && directory.parent()?.file_name().is_some_and(|name| name == "Contents")
+        && directory
+            .parent()?
+            .file_name()
+            .is_some_and(|name| name == "Contents")
     {
         directory.parent()?.join("Resources")
     } else if directory.file_name().is_some_and(|name| name == "bin") {
@@ -63,7 +66,10 @@ mod tests {
         for (executable, resources) in [
             ("AppDir/usr/bin/haze", "AppDir/usr/share/haze"),
             ("Haze/bin/haze", "Haze/share/haze"),
-            ("Haze.app/Contents/MacOS/haze", "Haze.app/Contents/Resources"),
+            (
+                "Haze.app/Contents/MacOS/haze",
+                "Haze.app/Contents/Resources",
+            ),
             ("Haze/Haze.exe", "Haze/share/haze"),
         ] {
             let directory = root.0.join(resources);
@@ -73,7 +79,10 @@ mod tests {
             fs::write(&sample, b"sample").unwrap();
             let found = resources_for(&root.0.join(executable)).unwrap();
             assert_eq!(found, directory);
-            assert_eq!(fs::read(found.join("Samples/Kick profundo [001].wav")).unwrap(), b"sample");
+            assert_eq!(
+                fs::read(found.join("Samples/Kick profundo [001].wav")).unwrap(),
+                b"sample"
+            );
         }
     }
 

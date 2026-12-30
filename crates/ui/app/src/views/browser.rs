@@ -33,7 +33,10 @@ pub fn list_h(s: &State) -> f32 {
 /// The selected disk entry, shown in the info panel (spec §6), unless it is a sample (its waveform panel, §7b).
 fn info_path(rows: &[Row], s: &State) -> Option<PathBuf> {
     let k = s.browser_sel.as_deref()?;
-    rows.iter().find(|r| r.key == k && !matches!(r.item, Item::Sample(_)))?.path.clone()
+    rows.iter()
+        .find(|r| r.key == k && !matches!(r.item, Item::Sample(_)))?
+        .path
+        .clone()
 }
 
 /// The selected sample, whose waveform panel shows above the footer (spec §7b).
@@ -89,14 +92,22 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let looped = facts.sample_loop.is_some();
     ui.c.fill_rect(outer, t.s(0x0b1419));
     ui.c.fill_rect(inner, if looped { t.s(0x261c21) } else { t.s(0x131c21) });
-    let hov = ui.hit(inner, Action::BrowserWave, "Click to play the sample from its start");
+    let hov = ui.hit(
+        inner,
+        Action::BrowserWave,
+        "Click to play the sample from its start",
+    );
     let wave = s.session.samples.display_wave(&s.session.settings, sample);
     let frames = wave.as_ref().map_or(0, |w| w.frames);
     let x_of = |frame: f64| inner.x + (frame / frames.max(1) as f64 * f64::from(inner.w)) as f32;
     if let Some(w) = &wave {
         // Shared multiresolution waveform painter: sample this overview at the canvas's device pixel density.
         let base = if looped { t.h(0xd68863) } else { t.h(0xb8856b) };
-        let col = if hov { base.mix(t.s(0x131c21), 0.3) } else { base };
+        let col = if hov {
+            base.mix(t.s(0x131c21), 0.3)
+        } else {
+            base
+        };
         let pcm = w.pcm();
         ui::kit::waveform::draw(
             ui.c,
@@ -151,9 +162,21 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     }
     // The button: ▶, or a square while the preview sounds.
     let b = Rect::new(outer.x + 4.0, outer.bottom() - 16.0, 24.0, 14.0);
-    let bhov = ui.hit(b, Action::BrowserWavePlay, if at.is_some() { "Stop the preview" } else { "Play the sample" });
+    let bhov = ui.hit(
+        b,
+        Action::BrowserWavePlay,
+        if at.is_some() {
+            "Stop the preview"
+        } else {
+            "Play the sample"
+        },
+    );
     ui.c.fill_rrect(b, 2.0, t.s(0x0f1519));
-    let face = if at.is_some() { t.h(0xda833a) } else { t.s(0x878787) };
+    let face = if at.is_some() {
+        t.h(0xda833a)
+    } else {
+        t.s(0x878787)
+    };
     ui.c.fill_rrect(
         Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0),
         2.0,
@@ -163,7 +186,10 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     if at.is_some() {
         ui.c.fill_rect(Rect::new(cx - 3.0, cy - 2.5, 6.0, 5.0), t.s(0x000000));
     } else {
-        ui.c.fill_polygon(&[(cx - 2.5, cy - 3.0), (cx + 2.5, cy), (cx - 2.5, cy + 3.0)], t.s(0x000000));
+        ui.c.fill_polygon(
+            &[(cx - 2.5, cy - 3.0), (cx + 2.5, cy), (cx - 2.5, cy + 3.0)],
+            t.s(0x000000),
+        );
     }
     // Duration, sample rate, channels, BPM (when `acid` provides it), and bit depth, bottom right.
     if let Some(w) = &wave {
@@ -176,12 +202,21 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
             parts.push(crate::wav_facts::channels_text(ch));
         }
         if let Some(beats) = facts.beats.filter(|_| w.secs() > 0.0) {
-            parts.push(format!("{} BPM", (f64::from(beats) * 60.0 / w.secs()).round()));
+            parts.push(format!(
+                "{} BPM",
+                (f64::from(beats) * 60.0 / w.secs()).round()
+            ));
         }
         parts.push(format!("{}bit", facts.pcm_bits.unwrap_or(32)));
         let info = parts.join(" · ");
         let f = ui::Font::new(12);
-        ui.c.text_right(f, inner.right() - 5.0, outer.bottom() - 16.0, t.text_dim, &info);
+        ui.c.text_right(
+            f,
+            inner.right() - 5.0,
+            outer.bottom() - 16.0,
+            t.text_dim,
+            &info,
+        );
     }
 }
 
@@ -201,7 +236,9 @@ pub fn size_text(n: u64) -> String {
 
 /// Local `M/D/YYYY h:mm:ss AM` (spec §6).
 pub fn date_text(t: std::time::SystemTime) -> String {
-    let Some((y, mo, d, h, mi, se)) = local_time(t) else { return String::new() };
+    let Some((y, mo, d, h, mi, se)) = local_time(t) else {
+        return String::new();
+    };
     let (h12, ap) = match h {
         0 => (12, "AM"),
         1..=11 => (h, "AM"),
@@ -216,7 +253,14 @@ fn local_time(t: std::time::SystemTime) -> Option<(u16, u16, u16, u16, u16, u16)
     use chrono::{Datelike, Timelike};
     let l = chrono::DateTime::<chrono::Local>::from(t);
     let n = |v: u32| u16::try_from(v).ok();
-    Some((u16::try_from(l.year()).ok()?, n(l.month())?, n(l.day())?, n(l.hour())?, n(l.minute())?, n(l.second())?))
+    Some((
+        u16::try_from(l.year()).ok()?,
+        n(l.month())?,
+        n(l.day())?,
+        n(l.hour())?,
+        n(l.minute())?,
+        n(l.second())?,
+    ))
 }
 
 /// The info panel above the footer: title, date, size, path of the selected disk entry (spec §6).
@@ -232,17 +276,26 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
     let md = std::fs::metadata(path).ok();
     let dir = md.as_ref().is_some_and(|m| m.is_dir());
     let size = if dir {
-        list_dir(s, path).iter().filter(|e| !e.dir).map(|e| e.size).sum()
+        list_dir(s, path)
+            .iter()
+            .filter(|e| !e.dir)
+            .map(|e| e.size)
+            .sum()
     } else {
         md.as_ref().map_or(0, |m| m.len())
     };
-    let date = md.and_then(|m| m.modified().ok()).map(date_text).unwrap_or_default();
+    let date = md
+        .and_then(|m| m.modified().ok())
+        .map(date_text)
+        .unwrap_or_default();
     let f = ui::Font::new(13);
     let (lx, vx, lh) = (r.x + 5.0, r.x + 40.0, 15.0);
     let vw = r.right() - vx - 4.0;
     let mut y = r.y + 3.0;
-    let title =
-        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+    let title = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
     for (k, v) in [("Title", title), ("Date", date), ("Size", size_text(size))] {
         ui.c.text(f, lx, y, t.text_dim, k);
         ui.c.text_clip(f, vx, y, vw, t.text, &v);
@@ -277,7 +330,8 @@ const SEARCH_ROW: f32 = 38.0;
 pub fn max_scroll(s: &State) -> f32 {
     {
         let r = rows_cached(s);
-        (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0)).max(0.0)
+        (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0))
+            .max(0.0)
     }
 }
 
@@ -309,13 +363,32 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let title_bar = Rect::new(0.0, 83.0 + dy, (bw - 1.0).max(0.0), 22.0);
     ui.c.fill_rect(title_bar, t.toolbar.mix(t.window_body, 0.35));
     let at = menu_at(s);
-    let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
+    let menu_open = s
+        .playlist
+        .popup
+        .as_ref()
+        .is_some_and(|p| p.x == at.0 && p.y == at.1);
     let btn_size = 18.0;
     let btn_y = (title_bar.cy() - btn_size * 0.5).round();
     let title_btns = [
-        (Icon::ArrowRight, Action::BrowserMenu, "Browser options", menu_open),
-        (Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)", false),
-        (Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)", false),
+        (
+            Icon::ArrowRight,
+            Action::BrowserMenu,
+            "Browser options",
+            menu_open,
+        ),
+        (
+            Icon::ArrowUp,
+            Action::BrowserCollapse,
+            "Collapse structure (Ctrl+Up)",
+            false,
+        ),
+        (
+            Icon::Back,
+            Action::BrowserReread,
+            "Reread structure (Ctrl+R)",
+            false,
+        ),
     ];
     let mut bx = title_bar.x + 4.0;
     for (icon, action, hint, forced_on) in title_btns {
@@ -327,7 +400,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.stroke_rrect(br.inset(1.0), 3.0, 1.0, t.browser_tab_outline);
         }
         let icon_r = Rect::new((br.cx() - 6.0).round(), (br.cy() - 6.0).round(), 12.0, 12.0);
-        let ink = if hov || forced_on { t.glyph } else { t.text_dim };
+        let ink = if hov || forced_on {
+            t.glyph
+        } else {
+            t.text_dim
+        };
         if is_menu {
             ui.menu_caret(icon_r, br, hov, forced_on, ink);
         } else {
@@ -348,14 +425,24 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let tab_font = ui::Font::new(13);
     let tab_pad_x = 4.0;
     let tab_w = ((tabs_bar.w - tab_pad_x * 2.0) / 4.0).max(16.0);
-    let fits = TIPS.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w);
+    let fits = TIPS
+        .iter()
+        .all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w);
     let names = match tabs_mode(s) {
         1 => false,
         2 => true,
         _ => fits,
     };
-    for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
-        let cell = Rect::new(tabs_bar.x + tab_pad_x + tab_w * i as f32, tabs_bar.y + 3.0, tab_w, tabs_bar.h - 6.0);
+    for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star]
+        .into_iter()
+        .enumerate()
+    {
+        let cell = Rect::new(
+            tabs_bar.x + tab_pad_x + tab_w * i as f32,
+            tabs_bar.y + 3.0,
+            tab_w,
+            tabs_bar.h - 6.0,
+        );
         let rr = if names {
             cell.inset(1.0)
         } else {
@@ -370,7 +457,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         } else if hov {
             ui.c.fill_rrect(rr, 4.0, t.window_border.with_alpha(46));
         }
-        let c = if hov || selected { t.glyph } else { t.glyph.shade(-0.1) };
+        let c = if hov || selected {
+            t.glyph
+        } else {
+            t.glyph.shade(-0.1)
+        };
         if names {
             ui.c.push_clip(rr.inset(2.0));
             ui.c.text_center(tab_font, rr, c, TIPS[i]);
@@ -399,9 +490,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     }
     .paint(ui);
     let folders = Rect::new(search.right() + 4.0, search_y + 2.0, 24.0, 24.0);
-    let hov = ui.hit(folders, Action::BrowserConfigure, "Configure browser extra search folders");
+    let hov = ui.hit(
+        folders,
+        Action::BrowserConfigure,
+        "Configure browser extra search folders",
+    );
     ui::kit::button(ui.c, t, folders, ui::kit::State::hover(hov));
-    icons::draw(ui.c, Icon::FolderPlus, folders.inset(5.0), if hov { t.glyph } else { t.text_dim });
+    icons::draw(
+        ui.c,
+        Icon::FolderPlus,
+        folders.inset(5.0),
+        if hov { t.glyph } else { t.text_dim },
+    );
     let rows = rows_cached(s);
     let info = info_path(&rows, s);
     let wave = wave_of(&rows, s);
@@ -411,14 +511,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.fill_rect(list, t.window_body);
     ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
-    let scroll = s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0);
+    let scroll = s
+        .browser_scroll
+        .min((rows.len() as f32 * ROW_H - list.h).max(0.0))
+        .max(0.0);
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
-    let search_pq = (!s.browser_search.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
+    let search_pq = (!s.browser_search.trim().is_empty())
+        .then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
     let start = ((scroll / ROW_H).floor().max(0.0) as usize).min(rows.len());
     let end = (((scroll + list.h) / ROW_H).ceil().max(0.0) as usize + 1).min(rows.len());
-    let mut root_group = rows[..start].iter().rev().find(|row| row.depth == 0).map(|row| row.cat);
-    for (i, row) in rows[start..end].iter().enumerate().map(|(k, r)| (start + k, r)) {
+    let mut root_group = rows[..start]
+        .iter()
+        .rev()
+        .find(|row| row.depth == 0)
+        .map(|row| row.cat);
+    for (i, row) in rows[start..end]
+        .iter()
+        .enumerate()
+        .map(|(k, r)| (start + k, r))
+    {
         let y = top + ROW_H * i as f32 - scroll;
         if y + ROW_H < list.y || y > list.bottom() {
             continue;
@@ -427,7 +539,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let rect = Rect::new(13.0, y, bw - 13.0, ROW_H);
         // A parameter row's hint carries its value (spec: plugins/plugin-parameters.md §6); read for the hovered row only.
         let hint = match row.item {
-            Item::Param(key, index) if ui.hovering(rect) => crate::params_ui::row_hint(s, key, index),
+            Item::Param(key, index) if ui.hovering(rect) => {
+                crate::params_ui::row_hint(s, key, index)
+            }
             _ => row.label.clone(),
         };
         let hov = ui.hit(Rect::new(0.0, y, bw, ROW_H), Action::BrowserRow(i), hint);
@@ -439,15 +553,28 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rrect(rect.inset(1.0), 4.0, t.window_border.with_alpha(46));
         }
         if row.depth == 0 {
-            if root_group.is_some_and(|group| group != row.cat) && s.browser_search.trim().is_empty() {
-                ui.c.fill_rect(Rect::new(16.0, y, (bw - 24.0).max(0.0), 1.0), t.window_border.mix(t.window_body, 0.55));
+            if root_group.is_some_and(|group| group != row.cat)
+                && s.browser_search.trim().is_empty()
+            {
+                ui.c.fill_rect(
+                    Rect::new(16.0, y, (bw - 24.0).max(0.0), 1.0),
+                    t.window_border.mix(t.window_body, 0.55),
+                );
             }
             root_group = Some(row.cat);
         }
-        let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { t.text };
+        let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) {
+            t.text_faint
+        } else {
+            t.text
+        };
         if let Some(open) = row.open {
             let bounds = Rect::new(x - 12.0, y + ROW_H / 2.0 - 6.0, 12.0, 12.0);
-            let angle = if open { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+            let angle = if open {
+                std::f32::consts::FRAC_PI_2
+            } else {
+                0.0
+            };
             ui::kit::menu_caret(ui.c, bounds, angle, t.text_dim);
         }
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), c);
@@ -464,10 +591,23 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         // A favorite's star at the row's right end (§10); the label stops before it.
         let fav = is_favorite(s, row);
         if fav {
-            let sc = if hov || sel == Some(row.key.as_str()) { t.glyph } else { t.text_dim };
-            icons::draw(ui.c, Icon::Star, Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0), sc);
+            let sc = if hov || sel == Some(row.key.as_str()) {
+                t.glyph
+            } else {
+                t.text_dim
+            };
+            icons::draw(
+                ui.c,
+                Icon::Star,
+                Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0),
+                sc,
+            );
         }
-        let indicator_w = if matches!(row.item, Item::Sample(_)) { 14.0 } else { 0.0 };
+        let indicator_w = if matches!(row.item, Item::Sample(_)) {
+            14.0
+        } else {
+            0.0
+        };
         let font = ui::Font::new(14);
         let f = if row.bright { font.bold() } else { font };
         let w = bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w;
@@ -477,13 +617,24 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         // Hovered, a label that does not fit scrolls (§9) rather than being cut.
         if hov && over > 0.0 {
             let now = crate::anim::now();
-            let since = s.browser_marquee.borrow().as_ref().filter(|m| m.key == row.key).map_or(now, |m| m.since);
+            let since = s
+                .browser_marquee
+                .borrow()
+                .as_ref()
+                .filter(|m| m.key == row.key)
+                .map_or(now, |m| m.since);
             let off = marquee_offset(now.duration_since(since).as_secs_f32(), over);
             let lr = Rect::new(x + 25.0, y, w, ROW_H);
             ui.c.push_clip(lr);
             ui.c.text(f, lr.x - off, ty, c, &row.label);
             ui.c.pop_clip();
-            marquee = Some(Marquee { key: row.key.clone(), since, rect: lr, over, off });
+            marquee = Some(Marquee {
+                key: row.key.clone(),
+                since,
+                rect: lr,
+                over,
+                off,
+            });
             continue;
         }
         let label: std::borrow::Cow<'_, str> = if over > 0.0 && row.path.is_some() {
@@ -494,7 +645,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if let Some(ref pq) = search_pq
             && label.as_ref() == row.label.as_str()
         {
-            let hi = crate::fuzzy::match_query(pq, &label, "").map_or_else(Vec::new, |m| m.title_indices);
+            let hi = crate::fuzzy::match_query(pq, &label, "")
+                .map_or_else(Vec::new, |m| m.title_indices);
             super::draw_highlighted_text(ui.c, f, x + 25.0, ty, w, c, t.accent, &label, &hi);
         } else {
             ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
@@ -503,7 +655,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     *s.browser_marquee.borrow_mut() = marquee;
     let indexing = opt(s, OPT_INDEX) && s.browser_index.building();
     let empty: &[&str] = if s.browser_search.is_empty() {
-        &["No favorites yet: right-click a", "file or a plugin, tick Favorite"]
+        &[
+            "No favorites yet: right-click a",
+            "file or a plugin, tick Favorite",
+        ]
     } else if indexing {
         &["No matches yet (indexing folders)"]
     } else {
@@ -511,7 +666,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     };
     if rows.is_empty() && (s.browser_tab == FAV_TAB || !s.browser_search.is_empty()) {
         for (k, line) in empty.iter().enumerate() {
-            ui.c.text(ui::Font::new(14).italic(), 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line);
+            ui.c.text(
+                ui::Font::new(14).italic(),
+                22.0,
+                top + 6.0 + 18.0 * k as f32,
+                t.text_faint,
+                line,
+            );
         }
     }
     ui.c.pop_clip();
@@ -544,7 +705,11 @@ fn middle_cut(ui: &mut Ui, f: ui::Font, text: &str, w: f32) -> String {
     let ch: Vec<char> = text.chars().collect();
     for keep in (1..ch.len()).rev() {
         let head = keep.div_ceil(2);
-        let s: String = ch[..head].iter().chain([&'.', &'.']).chain(&ch[ch.len() - (keep - head)..]).collect();
+        let s: String = ch[..head]
+            .iter()
+            .chain([&'.', &'.'])
+            .chain(&ch[ch.len() - (keep - head)..])
+            .collect();
         if ui.c.text_width(f, &s) <= w {
             return s;
         }
@@ -598,7 +763,10 @@ mod tests {
         crate::save_form::TEST_ROOT.with(|d| *d.borrow_mut() = Some(dir.clone()));
         let mut app = crate::app::App::new(None);
         let key = format!("0:{MY_PROJECTS}");
-        assert!(rows(&app.state).iter().any(|r| r.key == key), "a root of the All tab");
+        assert!(
+            rows(&app.state).iter().any(|r| r.key == key),
+            "a root of the All tab"
+        );
         app.state.browser_open.insert(key.clone());
         app.state.browser_open.insert(format!("{key}/Song"));
         let labels: Vec<String> = rows(&app.state).into_iter().map(|r| r.label).collect();
@@ -614,7 +782,10 @@ mod tests {
     fn dates_are_local_and_twelve_hour() {
         let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000); // 2023-11-14 22:13:20 UTC
         let text = date_text(t);
-        assert!(text.contains("/2023 ") && (text.starts_with("11/14/") || text.starts_with("11/15/")), "{text}");
+        assert!(
+            text.contains("/2023 ") && (text.starts_with("11/14/") || text.starts_with("11/15/")),
+            "{text}"
+        );
         assert!(text.ends_with(" AM") || text.ends_with(" PM"), "{text}");
         assert_eq!(size_text(1536), "1.50 KB");
     }
@@ -624,7 +795,10 @@ mod tests {
     fn long_labels_scroll_to_the_end_and_back() {
         let over = 60.0;
         let at = |t: f32| marquee_offset(t, over);
-        assert_eq!([at(0.5), at(2.0), at(3.5), at(5.0), at(6.0), at(8.0)], [0.0, 30.0, 60.0, 30.0, 0.0, 30.0]);
+        assert_eq!(
+            [at(0.5), at(2.0), at(3.5), at(5.0), at(6.0), at(8.0)],
+            [0.0, 30.0, 60.0, 30.0, 0.0, 30.0]
+        );
         assert_eq!(marquee_offset(3.0, 0.0), 0.0, "a label that fits stays");
     }
 }

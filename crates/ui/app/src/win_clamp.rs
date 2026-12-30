@@ -35,7 +35,10 @@ pub const KEEP_TOP: f32 = 15.0;
 /// Top-left for a window `w` wide wanted at (`x`, `y`): moved as little as it takes to keep `KEEP_W` px of it inside
 /// `work` at either side, its top `KEEP_TOP` px above the bottom and not above the top.
 pub fn keep(x: f32, y: f32, w: f32, work: Rect) -> (f32, f32) {
-    (x.min(work.right() - KEEP_W).max(work.x + KEEP_W - w), y.min(work.bottom() - KEEP_TOP).max(work.y))
+    (
+        x.min(work.right() - KEEP_W).max(work.x + KEEP_W - w),
+        y.min(work.bottom() - KEEP_TOP).max(work.y),
+    )
 }
 
 /// `keep` in physical px at display scale `k`: top-left `p` of a window `w` wide in `work` ([left, top, right,
@@ -43,7 +46,10 @@ pub fn keep(x: f32, y: f32, w: f32, work: Rect) -> (f32, f32) {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn keep_px(p: (i32, i32), w: i32, work: [i32; 4], k: f32) -> (i32, i32) {
     let (kw, kt) = ((KEEP_W * k).round() as i32, (KEEP_TOP * k).round() as i32);
-    (p.0.min(work[2] - kw).max(work[0] + kw - w), p.1.min(work[3] - kt).max(work[1]))
+    (
+        p.0.min(work[2] - kw).max(work[0] + kw - w),
+        p.1.min(work[3] - kt).max(work[1]),
+    )
 }
 
 /// `r` moved fully into `work`, as little as it takes; too wide or too tall, it shrinks to the workspace, though not
@@ -51,14 +57,22 @@ pub fn keep_px(p: (i32, i32), w: i32, work: [i32; 4], k: f32) -> (i32, i32) {
 pub fn inside(r: Rect, work: Rect, min: (f32, f32)) -> Rect {
     let w = r.w.min(work.w).max(min.0);
     let h = r.h.min(work.h).max(min.1);
-    Rect::new(r.x.min(work.right() - w).max(work.x), r.y.min(work.bottom() - h).max(work.y), w, h)
+    Rect::new(
+        r.x.min(work.right() - w).max(work.x),
+        r.y.min(work.bottom() - h).max(work.y),
+        w,
+        h,
+    )
 }
 
 /// `inside` in physical px for a window that keeps its size: the new top-left of `r` ([left, top, right, bottom]).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn inside_px(r: [i32; 4], work: [i32; 4]) -> (i32, i32) {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
-    (r[0].min(work[2] - w).max(work[0]), r[1].min(work[3] - h).max(work[1]))
+    (
+        r[0].min(work[2] - w).max(work[0]),
+        r[1].min(work[3] - h).max(work[1]),
+    )
 }
 
 /// Where a detached window's title bar `bar` ([left, top, right, bottom], screen px) may be with "Don't limit windows
@@ -73,24 +87,37 @@ pub fn bar_on_screens(bar: [i32; 4], screens: &[[i32; 4]]) -> (i32, i32) {
     let gap = |a0: i32, a1: i32, b0: i32, b1: i32| i64::from((b0 - a1).max(a0 - b1).max(0));
     let best = screens.iter().max_by_key(|s| {
         let overlap = span(bar[0], bar[2], s[0], s[2]) * span(bar[1], bar[3], s[1], s[3]);
-        let (dx, dy) = (gap(bar[0], bar[2], s[0], s[2]), gap(bar[1], bar[3], s[1], s[3]));
+        let (dx, dy) = (
+            gap(bar[0], bar[2], s[0], s[2]),
+            gap(bar[1], bar[3], s[1], s[3]),
+        );
         (overlap, -(dx * dx + dy * dy))
     });
     let s = best.expect("screens is not empty");
     let (w, h) = (bar[2] - bar[0], bar[3] - bar[1]);
-    (bar[0].min(s[2] - w).max(s[0]), bar[1].min(s[3] - h).max(s[1]))
+    (
+        bar[0].min(s[2] - w).max(s[0]),
+        bar[1].min(s[3] - h).max(s[1]),
+    )
 }
 
 /// Whether every point of `r` is on one of `screens` (all [left, top, right, bottom]).
 fn covered(r: [i32; 4], screens: &[[i32; 4]]) -> bool {
     // Column by column between the screens' left and right edges: the screens spanning a column cover its height.
-    let mut xs: Vec<i32> = screens.iter().flat_map(|s| [s[0], s[2]]).filter(|&x| x > r[0] && x < r[2]).collect();
+    let mut xs: Vec<i32> = screens
+        .iter()
+        .flat_map(|s| [s[0], s[2]])
+        .filter(|&x| x > r[0] && x < r[2])
+        .collect();
     xs.extend([r[0], r[2]]);
     xs.sort_unstable();
     xs.dedup();
     xs.windows(2).all(|c| {
-        let mut ys: Vec<(i32, i32)> =
-            screens.iter().filter(|s| s[0] <= c[0] && s[2] >= c[1]).map(|s| (s[1], s[3])).collect();
+        let mut ys: Vec<(i32, i32)> = screens
+            .iter()
+            .filter(|s| s[0] <= c[0] && s[2] >= c[1])
+            .map(|s| (s[1], s[3]))
+            .collect();
         ys.sort_unstable();
         let mut y = r[1];
         for (t, b) in ys {
@@ -169,7 +196,11 @@ impl App {
         }
         // The rack's side that doesn't fit, in whole steps or rows (`snap_size` rounds to the nearest: half one less).
         let r = s.wins[3].rect;
-        let fit = views::rack::snap_size(s, work.w - views::rack::STEP_W / 2.0, work.h - views::rack::ROW_H / 2.0);
+        let fit = views::rack::snap_size(
+            s,
+            work.w - views::rack::STEP_W / 2.0,
+            work.h - views::rack::ROW_H / 2.0,
+        );
         if r.w > work.w {
             s.wins[3].rect.w = fit.0;
         }
@@ -212,7 +243,10 @@ mod tests {
         app.paint(&mut c, None);
         // The title also contains the arrangement selector. Start on its empty right-hand side.
         let start = (950.0, 120.0);
-        assert_eq!(app.top_hit(start.0, start.1).map(|h| &h.action), Some(&Action::WinDrag(Win::Playlist)));
+        assert_eq!(
+            app.top_hit(start.0, start.1).map(|h| &h.action),
+            Some(&Action::WinDrag(Win::Playlist))
+        );
         app.mouse_move(start.0, start.1);
         app.mouse_down();
         for k in 1..30 {
@@ -226,7 +260,12 @@ mod tests {
         assert_ne!(app.state.wins[i].rect.x, 230.0, "it moved");
     }
 
-    const WORK: Rect = Rect { x: 209.0, y: 83.0, w: 1711.0, h: 997.0 };
+    const WORK: Rect = Rect {
+        x: 209.0,
+        y: 83.0,
+        w: 1711.0,
+        h: 997.0,
+    };
 
     /// Spec "Haze": at least 31 px of the width stays inside the workspace at the left and at the right, the
     /// top at least 15 px above the workspace's bottom, the title bar never above the workspace's top.
@@ -245,11 +284,20 @@ mod tests {
         // Up: never above the workspace's top.
         assert_eq!(keep(400.0, -50.0, w, WORK).1, WORK.y);
         // Partly out, past the limits nowhere: unchanged (only the title bar inside at the right was kept by FL too).
-        assert_eq!(keep(WORK.right() - 106.0, 300.0, w, WORK), (WORK.right() - 106.0, 300.0));
+        assert_eq!(
+            keep(WORK.right() - 106.0, 300.0, w, WORK),
+            (WORK.right() - 106.0, 300.0)
+        );
         // The same in physical px at 150 %: 47 and 23 px.
         let work = [314, 125, 2880, 1620];
-        assert_eq!(keep_px((-9000, -9000), 750, work, 1.5), (314 + 47 - 750, 125));
-        assert_eq!(keep_px((9000, 9000), 750, work, 1.5), (2880 - 47, 1620 - 23));
+        assert_eq!(
+            keep_px((-9000, -9000), 750, work, 1.5),
+            (314 + 47 - 750, 125)
+        );
+        assert_eq!(
+            keep_px((9000, 9000), 750, work, 1.5),
+            (2880 - 47, 1620 - 23)
+        );
     }
 
     /// Spec "Haze": Into workspace moves a window fully back in, keeping its size where it fits.
@@ -262,14 +310,28 @@ mod tests {
             "off the left: at the left edge"
         );
         let r = Rect::new(1700.0, 900.0, 500.0, 400.0);
-        assert_eq!(inside(r, WORK, (0.0, 0.0)), Rect::new(WORK.right() - 500.0, WORK.bottom() - 400.0, 500.0, 400.0));
-        let big = Rect::new(100.0, 100.0, 3000.0, 2000.0);
-        assert_eq!(inside(big, WORK, (520.0, 220.0)), WORK, "too big: as big as the workspace");
         assert_eq!(
-            inside(Rect::new(0.0, 0.0, 600.0, 300.0), Rect::new(10.0, 20.0, 400.0, 200.0), (520.0, 220.0)),
+            inside(r, WORK, (0.0, 0.0)),
+            Rect::new(WORK.right() - 500.0, WORK.bottom() - 400.0, 500.0, 400.0)
+        );
+        let big = Rect::new(100.0, 100.0, 3000.0, 2000.0);
+        assert_eq!(
+            inside(big, WORK, (520.0, 220.0)),
+            WORK,
+            "too big: as big as the workspace"
+        );
+        assert_eq!(
+            inside(
+                Rect::new(0.0, 0.0, 600.0, 300.0),
+                Rect::new(10.0, 20.0, 400.0, 200.0),
+                (520.0, 220.0)
+            ),
             Rect::new(10.0, 20.0, 520.0, 220.0)
         );
-        assert_eq!(inside_px([-100, 50, 400, 450], [0, 100, 1000, 800]), (0, 100));
+        assert_eq!(
+            inside_px([-100, 50, 400, 450], [0, 100, 1000, 800]),
+            (0, 100)
+        );
     }
 
     /// Spec "Haze", detached windows with the check off: the title bar stays on the screens. Two side-by-side
@@ -289,7 +351,10 @@ mod tests {
         // Under the shorter screen's bottom, mostly on it: onto it.
         assert_eq!(bar_on_screens(bar(2400, 990), &screens), (2400, 1000 - 27));
         // Off every screen: onto the nearest.
-        assert_eq!(bar_on_screens(bar(5000, 5000), &screens), (3840 - 600, 1000 - 27));
+        assert_eq!(
+            bar_on_screens(bar(5000, 5000), &screens),
+            (3840 - 600, 1000 - 27)
+        );
         assert_eq!(bar_on_screens(bar(5000, 5000), &[]), (5000, 5000));
     }
 
@@ -305,7 +370,13 @@ mod tests {
             win.maxed = false;
             win.mini = false;
         }
-        for w in [Win::Playlist, Win::PianoRoll, Win::Mixer, Win::ChannelRack, Win::Plugin] {
+        for w in [
+            Win::Playlist,
+            Win::PianoRoll,
+            Win::Mixer,
+            Win::ChannelRack,
+            Win::Plugin,
+        ] {
             app.state.raise(w);
         }
         app.act(Action::ToggleWin(Win::Perf));
@@ -314,16 +385,34 @@ mod tests {
         app
     }
 
-    const WINDOWS: [Win; 7] =
-        [Win::Playlist, Win::PianoRoll, Win::Mixer, Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper];
+    const WINDOWS: [Win; 7] = [
+        Win::Playlist,
+        Win::PianoRoll,
+        Win::Mixer,
+        Win::ChannelRack,
+        Win::Plugin,
+        Win::Perf,
+        Win::Tapper,
+    ];
 
     /// The pixels (centres) of `w`'s title bar within `area`: those its move hits cover, whatever is on top.
     fn bar_points(app: &App, w: Win, area: Rect) -> Vec<(f32, f32)> {
-        let bars: Vec<Rect> = app.hits.iter().filter(|h| h.action == Action::WinDrag(w)).map(|h| h.rect).collect();
+        let bars: Vec<Rect> = app
+            .hits
+            .iter()
+            .filter(|h| h.action == Action::WinDrag(w))
+            .map(|h| h.rect)
+            .collect();
         let mut out = Vec::new();
         for b in &bars {
-            let (x0, x1) = (b.x.max(area.x).floor() as i32, b.right().min(area.right()).ceil() as i32);
-            let (y0, y1) = (b.y.max(area.y).floor() as i32, b.bottom().min(area.bottom()).ceil() as i32);
+            let (x0, x1) = (
+                b.x.max(area.x).floor() as i32,
+                b.right().min(area.right()).ceil() as i32,
+            );
+            let (y0, y1) = (
+                b.y.max(area.y).floor() as i32,
+                b.bottom().min(area.bottom()).ceil() as i32,
+            );
             for y in y0..y1 {
                 for x in x0..x1 {
                     let p = (x as f32 + 0.5, y as f32 + 0.5);
@@ -338,17 +427,18 @@ mod tests {
 
     /// A point of `w`'s title bar within `area` that starts a move (the top hit there).
     fn grip(app: &App, w: Win, area: Rect) -> Option<(f32, f32)> {
-        bar_points(app, w, area)
-            .into_iter()
-            .find(|&(x, y)| app.top_hit(x, y).is_some_and(|h| h.action == Action::WinDrag(w)))
+        bar_points(app, w, area).into_iter().find(|&(x, y)| {
+            app.top_hit(x, y)
+                .is_some_and(|h| h.action == Action::WinDrag(w))
+        })
     }
 
     /// Brings `w` to the front, then drags its title bar by (`dx`, `dy`) from a point of it within `area`.
     fn drag(app: &mut App, c: &mut Canvas, w: Win, area: Rect, d: (f32, f32)) {
         app.state.raise(w);
         app.paint(c, None);
-        let (x, y) =
-            grip(app, w, area).unwrap_or_else(|| panic!("{w:?}: no part of the title bar in {area:?} moves it"));
+        let (x, y) = grip(app, w, area)
+            .unwrap_or_else(|| panic!("{w:?}: no part of the title bar in {area:?} moves it"));
         app.mouse_move(x, y);
         app.mouse_down();
         app.mouse_move(x + d.0 / 2.0, y + d.1 / 2.0);
@@ -373,11 +463,23 @@ mod tests {
         for w in WINDOWS {
             let work = app.state.work_rect();
             drag(&mut app, &mut c, w, all, (-5000.0, 0.0));
-            assert_eq!(rect(&app, w).right(), work.x + KEEP_W, "{w:?} past the left");
+            assert_eq!(
+                rect(&app, w).right(),
+                work.x + KEEP_W,
+                "{w:?} past the left"
+            );
             drag(&mut app, &mut c, w, all, (9000.0, 0.0));
-            assert_eq!(rect(&app, w).x, work.right() - KEEP_W, "{w:?} past the right");
+            assert_eq!(
+                rect(&app, w).x,
+                work.right() - KEEP_W,
+                "{w:?} past the right"
+            );
             drag(&mut app, &mut c, w, all, (-6000.0, 5000.0));
-            assert_eq!(rect(&app, w).y, work.bottom() - KEEP_TOP, "{w:?} past the bottom");
+            assert_eq!(
+                rect(&app, w).y,
+                work.bottom() - KEEP_TOP,
+                "{w:?} past the bottom"
+            );
             drag(&mut app, &mut c, w, all, (0.0, -5000.0));
             assert_eq!(rect(&app, w).y, work.y, "{w:?} past the top");
         }
@@ -400,9 +502,21 @@ mod tests {
         for w in WINDOWS {
             let work = app.state.work_rect();
             for (out, strip, back) in [
-                ((-5000.0, 0.0), Rect::new(work.x, work.y, KEEP_W, work.h), (400.0, 0.0)),
-                ((9000.0, 0.0), Rect::new(work.right() - KEEP_W, work.y, KEEP_W, work.h), (-400.0, 0.0)),
-                ((0.0, 5000.0), Rect::new(work.x, work.bottom() - KEEP_TOP, work.w, KEEP_TOP), (0.0, -300.0)),
+                (
+                    (-5000.0, 0.0),
+                    Rect::new(work.x, work.y, KEEP_W, work.h),
+                    (400.0, 0.0),
+                ),
+                (
+                    (9000.0, 0.0),
+                    Rect::new(work.right() - KEEP_W, work.y, KEEP_W, work.h),
+                    (-400.0, 0.0),
+                ),
+                (
+                    (0.0, 5000.0),
+                    Rect::new(work.x, work.bottom() - KEEP_TOP, work.w, KEEP_TOP),
+                    (0.0, -300.0),
+                ),
             ] {
                 drag(&mut app, &mut c, w, all, out);
                 // In the strip, the title bar's hits are the move and the controls.
@@ -411,14 +525,19 @@ mod tests {
                 for (x, y) in points {
                     let h = app.top_hit(x, y).map(|h| (h.action.clone(), h.rect));
                     assert!(
-                        h.as_ref().is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)),
+                        h.as_ref()
+                            .is_some_and(|(a, r)| *a == Action::WinDrag(w) || control(a, *r)),
                         "{w:?} at ({x}, {y}): {h:?}"
                     );
                 }
                 let before = rect(&app, w);
                 drag(&mut app, &mut c, w, strip, back);
                 let after = rect(&app, w);
-                assert_eq!((after.x - before.x, after.y - before.y), back, "{w:?} dragged back from {strip:?}");
+                assert_eq!(
+                    (after.x - before.x, after.y - before.y),
+                    back,
+                    "{w:?} dragged back from {strip:?}"
+                );
             }
         }
     }
@@ -449,17 +568,32 @@ mod tests {
         for (w, b) in WINDOWS.iter().zip(before) {
             let r = rect(&app, *w);
             assert!(
-                r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(),
+                r.x >= work.x
+                    && r.right() <= work.right()
+                    && r.y >= work.y
+                    && r.bottom() <= work.bottom(),
                 "{w:?} {r:?} in {work:?}"
             );
             if *w == Win::Mixer {
-                assert_eq!((r.x, r.w, r.y, r.h), (work.x, work.w, b.y, b.h), "too wide: as wide as the workspace");
+                assert_eq!(
+                    (r.x, r.w, r.y, r.h),
+                    (work.x, work.w, b.y, b.h),
+                    "too wide: as wide as the workspace"
+                );
             } else {
                 assert_eq!((r.w, r.h), (b.w, b.h), "{w:?} keeps its size");
             }
         }
-        assert_eq!(rect(&app, Win::Playlist).x, work.x, "off the left: at the workspace's left edge");
-        assert_eq!(rect(&app, Win::PianoRoll), Rect::new(600.0, 200.0, 700.0, 400.0), "inside: left alone");
+        assert_eq!(
+            rect(&app, Win::Playlist).x,
+            work.x,
+            "off the left: at the workspace's left edge"
+        );
+        assert_eq!(
+            rect(&app, Win::PianoRoll),
+            Rect::new(600.0, 200.0, 700.0, 400.0),
+            "inside: left alone"
+        );
         // A channel rack bigger than a small workspace shrinks to it in whole steps and rows.
         let mut small = canvas(1000, 600);
         (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = (1500.0, 900.0);
@@ -467,7 +601,10 @@ mod tests {
         app.menu_item(VIEW, i);
         let (work, r) = (app.state.work_rect(), rect(&app, Win::ChannelRack));
         assert!(
-            r.x >= work.x && r.right() <= work.right() && r.y >= work.y && r.bottom() <= work.bottom(),
+            r.x >= work.x
+                && r.right() <= work.right()
+                && r.y >= work.y
+                && r.bottom() <= work.bottom(),
             "{r:?} in {work:?}"
         );
         assert!(
@@ -524,13 +661,23 @@ mod tests {
         assert_eq!(work.right(), 1200.0);
         for w in WINDOWS {
             let r = rect(&app, w);
-            assert_eq!((r.x, r.y), (work.right() - KEEP_W, work.bottom() - KEEP_TOP), "{w:?}");
+            assert_eq!(
+                (r.x, r.y),
+                (work.right() - KEEP_W, work.bottom() - KEEP_TOP),
+                "{w:?}"
+            );
         }
         // Off the left with the browser hidden; the browser comes back.
         app.state.show_browser = false;
         app.paint(&mut small, None);
         for w in WINDOWS {
-            drag(&mut app, &mut small, w, Rect::new(0.0, 0.0, 1200.0, 700.0), (-9000.0, 0.0));
+            drag(
+                &mut app,
+                &mut small,
+                w,
+                Rect::new(0.0, 0.0, 1200.0, 700.0),
+                (-9000.0, 0.0),
+            );
         }
         app.state.show_browser = true;
         app.paint(&mut small, None);

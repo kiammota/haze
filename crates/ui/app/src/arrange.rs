@@ -43,11 +43,28 @@ const KEY: &str = "window_layout";
 /// The windows of a new install in `State::wins` order. The rack opens floating.
 pub fn default_wins() -> [WinState; 4] {
     [
-        WinState { rect: Rect::new(693.0, 101.0, 1126.0, 378.0), maxed: true, mini: false },
-        WinState { rect: Rect::new(231.0, 565.0, 1552.0, 435.0), maxed: true, mini: false },
-        WinState { rect: Rect::new(480.0, 140.0, 1000.0, 640.0), maxed: true, mini: false },
         WinState {
-            rect: Rect::new(RACK_POS.0, RACK_POS.1, views::rack::DEFAULT_SIZE.0, views::rack::DEFAULT_SIZE.1),
+            rect: Rect::new(693.0, 101.0, 1126.0, 378.0),
+            maxed: true,
+            mini: false,
+        },
+        WinState {
+            rect: Rect::new(231.0, 565.0, 1552.0, 435.0),
+            maxed: true,
+            mini: false,
+        },
+        WinState {
+            rect: Rect::new(480.0, 140.0, 1000.0, 640.0),
+            maxed: true,
+            mini: false,
+        },
+        WinState {
+            rect: Rect::new(
+                RACK_POS.0,
+                RACK_POS.1,
+                views::rack::DEFAULT_SIZE.0,
+                views::rack::DEFAULT_SIZE.1,
+            ),
             maxed: false,
             mini: false,
         },
@@ -62,13 +79,20 @@ pub fn items(_: &State) -> Vec<PItem> {
     let custom = PItem::new("Custom", Cmd::Arrange(Layout::Custom));
     vec![
         PItem::new("Realign", Cmd::Arrange(Layout::Realign)).key("Shift+Ctrl+H"),
-        PItem::new(views::menus::INTO_WORKSPACE_LABEL, Cmd::Arrange(Layout::Into)),
+        PItem::new(
+            views::menus::INTO_WORKSPACE_LABEL,
+            Cmd::Arrange(Layout::Into),
+        ),
         PItem::head("Layouts"),
         PItem::new("Desktop (default)", Cmd::Arrange(Layout::Default)),
         PItem::new("Desktop (alternate)", Cmd::Arrange(Layout::Alternate)),
         PItem::new("Tablet (default)", Cmd::Nothing).off(),
         PItem::new("Tablet (alternate)", Cmd::Nothing).off(),
-        if saved().is_some() { custom } else { custom.off() },
+        if saved().is_some() {
+            custom
+        } else {
+            custom.off()
+        },
         PItem::new("Save custom layout", Cmd::Arrange(Layout::SaveCustom)),
     ]
 }
@@ -76,8 +100,14 @@ pub fn items(_: &State) -> Vec<PItem> {
 /// Read both current layouts and older layouts with a rack rect without title-bar states.
 fn saved() -> Option<[WinState; 4]> {
     let text = crate::prefs::text(KEY)?;
-    let parts: Vec<Vec<f32>> =
-        text.split(';').map(|p| p.split_whitespace().filter_map(|v| v.parse().ok()).collect()).collect();
+    let parts: Vec<Vec<f32>> = text
+        .split(';')
+        .map(|p| {
+            p.split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect()
+        })
+        .collect();
     let win = |v: &Vec<f32>| {
         (v.len() == 6).then(|| WinState {
             rect: Rect::new(v[0], v[1], v[2], v[3]),
@@ -90,7 +120,11 @@ fn saved() -> Option<[WinState; 4]> {
             win(a)?,
             win(b)?,
             win(c)?,
-            WinState { rect: Rect::new(r[0], r[1], r[2], r[3]), maxed: false, mini: false },
+            WinState {
+                rect: Rect::new(r[0], r[1], r[2], r[3]),
+                maxed: false,
+                mini: false,
+            },
         ]),
         [a, b, c, r] => Some([win(a)?, win(b)?, win(c)?, win(r)?]),
         _ => None,
@@ -152,7 +186,10 @@ impl App {
 /// Where the channel window first opens: right of the Channel rack, level with its top.
 pub fn channel_home(s: &State) -> (f32, f32) {
     let r = views::rack::rect(s);
-    ((r.right() + 8.0).min(1920.0 - 440.0), r.y.min(1080.0 - 210.0))
+    (
+        (r.right() + 8.0).min(1920.0 - 440.0),
+        r.y.min(1080.0 - 210.0),
+    )
 }
 
 impl App {
@@ -172,12 +209,22 @@ impl App {
             let (ox, oy) = self.canvas_off;
             let rows: Vec<usize> =
                 s.z.iter()
-                    .filter_map(|w| if let Win::Hosted(r) = *w { Some(r) } else { None })
+                    .filter_map(|w| {
+                        if let Win::Hosted(r) = *w {
+                            Some(r)
+                        } else {
+                            None
+                        }
+                    })
                     .filter(|&r| r < crate::plugins::FX_KEY)
                     .collect();
             for (i, r) in rows.into_iter().enumerate() {
                 let d = (first + i) as f32 * crate::app::TITLE_H;
-                s.editor_host.move_docked(r, ((x + d) * k).round() as i32 + ox, ((y + d) * k).round() as i32 + oy);
+                s.editor_host.move_docked(
+                    r,
+                    ((x + d) * k).round() as i32 + ox,
+                    ((y + d) * k).round() as i32 + oy,
+                );
             }
         }
         self.invalidate();
@@ -193,15 +240,26 @@ mod tests {
     #[test]
     fn arrange_windows_layouts() {
         let mut app = App::new(None);
-        let enabled = |label: &str| items(&App::new(None).state).iter().find(|i| i.label == label).unwrap().enabled;
-        assert!(!enabled("Custom") && !enabled("Tablet (default)") && enabled("Desktop (alternate)"));
+        let enabled = |label: &str| {
+            items(&App::new(None).state)
+                .iter()
+                .find(|i| i.label == label)
+                .unwrap()
+                .enabled
+        };
+        assert!(
+            !enabled("Custom") && !enabled("Tablet (default)") && enabled("Desktop (alternate)")
+        );
         app.arrange(Layout::Alternate);
         let s = &app.state;
         let work = s.work_rect();
         let [pl, mx, pr] = [Win::Playlist, Win::Mixer, Win::PianoRoll].map(|w| s.win_rect(w));
         assert!(s.wins.iter().all(|w| !w.maxed && !w.mini));
         assert_eq!((pl.x, pl.y, pl.w), (work.x, work.y, work.w));
-        assert_eq!((pr.y, pr.right(), mx.x, mx.right()), (pl.bottom(), mx.x, pr.right(), work.right()));
+        assert_eq!(
+            (pr.y, pr.right(), mx.x, mx.right()),
+            (pl.bottom(), mx.x, pr.right(), work.right())
+        );
         assert_eq!(mx.bottom(), work.bottom());
         app.state.wins[0].rect.h -= 40.0;
         (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (400.0, 300.0);
@@ -212,11 +270,17 @@ mod tests {
         assert!(app.state.wins[..3].iter().all(|w| w.maxed));
         assert!(!app.state.wins[3].maxed);
         assert_eq!(app.state.wins[0].rect, default_wins()[0].rect);
-        assert_eq!((app.state.wins[3].rect.x, app.state.wins[3].rect.y), RACK_POS);
+        assert_eq!(
+            (app.state.wins[3].rect.x, app.state.wins[3].rect.y),
+            RACK_POS
+        );
         app.arrange(Layout::Custom);
         assert_eq!(app.state.wins[0].rect, kept);
         assert!(!app.state.wins[0].maxed);
-        assert_eq!((app.state.wins[3].rect.x, app.state.wins[3].rect.y), (400.0, 300.0));
+        assert_eq!(
+            (app.state.wins[3].rect.x, app.state.wins[3].rect.y),
+            (400.0, 300.0)
+        );
     }
 
     /// Align all channel editors (VIEW and Shift+F12) puts a moved channel window back right of the rack.

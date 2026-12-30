@@ -26,7 +26,14 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sep(),
         PItem::head("Edit & Selection"),
         item("Glue", Glue).key("Ctrl+G"),
-        item("Quick quantize", Quantize { strength: 100, starts_only: false }).key("Ctrl+Q"),
+        item(
+            "Quick quantize",
+            Quantize {
+                strength: 100,
+                starts_only: false,
+            },
+        )
+        .key("Ctrl+Q"),
         item("Quick legato", Legato).key("Ctrl+L"),
         item("Quick chop", QuickChop).key("Ctrl+U"),
         item("Group", Group).key("Shift+G"),
@@ -49,11 +56,23 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 item("LFO…", Dialog(Tool::Lfo)).key("Alt+O"),
             ],
         ),
-        PItem { children: flat_scale_items(s), ..item("Scale highlighting", ScaleMenu) },
+        PItem {
+            children: flat_scale_items(s),
+            ..item("Scale highlighting", ScaleMenu)
+        },
         PItem::sep(),
-        PItem::new("Piano roll appearance & settings…", Cmd::SettingsGroup(APPEARANCE, crate::editor_settings::PIANO)),
+        PItem::new(
+            "Piano roll appearance & settings…",
+            Cmd::SettingsGroup(APPEARANCE, crate::editor_settings::PIANO),
+        ),
     ];
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The options menu allows one submenu level, so show incoming MIDI switches inline.
@@ -75,8 +94,12 @@ pub fn select_all(s: &mut State) -> String {
     let Some(ch) = piano::channel(s) else {
         return "Piano roll: no target channel".into();
     };
-    let all: Vec<usize> =
-        piano::notes(&s.session).iter().enumerate().filter(|(_, n)| n.channel == ch).map(|(i, _)| i).collect();
+    let all: Vec<usize> = piano::notes(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.channel == ch)
+        .map(|(i, _)| i)
+        .collect();
     let count = all.len();
     s.piano.select(s.pattern(), ch, all);
     format!("Piano roll: selected {count} notes")
@@ -111,7 +134,9 @@ pub fn transpose(s: &mut State, semitones: i32) -> String {
 
 /// Zoom horizontally and vertically to fit the channel's notes inside the grid.
 pub fn zoom_fit(app: &mut App) -> String {
-    let grid = app.piano_grid.unwrap_or_else(|| crate::views::piano::grid_rect(&app.state));
+    let grid = app
+        .piano_grid
+        .unwrap_or_else(|| crate::views::piano::grid_rect(&app.state));
     if grid.w >= 1.0 && grid.h >= 1.0 {
         piano::auto_zoom(&mut app.state, grid);
         app.invalidate();
@@ -121,7 +146,9 @@ pub fn zoom_fit(app: &mut App) -> String {
 
 /// Shift+5 / End: zoom horizontally to the active time selection (or selected notes' span; falls back to fit all).
 pub fn zoom_selection(app: &mut App) -> String {
-    let grid = app.piano_grid.unwrap_or_else(|| crate::views::piano::grid_rect(&app.state));
+    let grid = app
+        .piano_grid
+        .unwrap_or_else(|| crate::views::piano::grid_rect(&app.state));
     if grid.w < 1.0 || grid.h < 1.0 {
         return "Piano roll: zoom selection".into();
     }
@@ -130,8 +157,17 @@ pub fn zoom_selection(app: &mut App) -> String {
         let ch = piano::channel(s);
         let sel = s.piano.selection(s.pattern(), ch);
         let all = piano::notes(&s.session);
-        let lo = sel.iter().filter_map(|&i| all.get(i).map(|n| n.position)).min()?;
-        let hi = sel.iter().filter_map(|&i| all.get(i).map(|n| n.position + piano::shown_len(&s.session, n))).max()?;
+        let lo = sel
+            .iter()
+            .filter_map(|&i| all.get(i).map(|n| n.position))
+            .min()?;
+        let hi = sel
+            .iter()
+            .filter_map(|&i| {
+                all.get(i)
+                    .map(|n| n.position + piano::shown_len(&s.session, n))
+            })
+            .max()?;
         (hi > lo).then_some((lo, hi))
     });
     if let Some((a, b)) = span {

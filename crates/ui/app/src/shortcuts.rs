@@ -30,32 +30,68 @@ pub const MIDI_MODS: &[&str] = &["(none)", "Alt", "Shift"];
 pub const CLIP_MODS: &[&str] = &["(disabled)", "(none)", "Alt"];
 
 /// Browser and pickers: shows or hides the browser.
-pub const TOGGLE_BROWSER: Combo =
-    Combo { key: "shortcut_toggle_browser", label: "Toggle browser", choices: F8_KEYS, default: 3 };
+pub const TOGGLE_BROWSER: Combo = Combo {
+    key: "shortcut_toggle_browser",
+    label: "Toggle browser",
+    choices: F8_KEYS,
+    default: 3,
+};
 /// Opens or closes the plugin palette (`App::toggle_plugin_palette`).
-pub const TOGGLE_PLUGIN_PICKER: Combo =
-    Combo { key: "shortcut_toggle_plugin_picker", label: "Toggle plugin picker", choices: F8_KEYS, default: 0 };
+pub const TOGGLE_PLUGIN_PICKER: Combo = Combo {
+    key: "shortcut_toggle_plugin_picker",
+    label: "Toggle plugin picker",
+    choices: F8_KEYS,
+    default: 0,
+};
 /// Opens or closes the project picker (`App::toggle_project_picker`).
-pub const TOGGLE_PROJECT_PICKER: Combo =
-    Combo { key: "shortcut_toggle_project_picker", label: "Toggle project picker", choices: F8_KEYS, default: 2 };
+pub const TOGGLE_PROJECT_PICKER: Combo = Combo {
+    key: "shortcut_toggle_project_picker",
+    label: "Toggle project picker",
+    choices: F8_KEYS,
+    default: 2,
+};
 /// Shows the plugin database: the browser on its Plugin database tab (`App::show_plugin_database`).
-pub const SHOW_PLUGIN_DATABASE: Combo =
-    Combo { key: "shortcut_show_plugin_database", label: "Show plugin library", choices: F8_KEYS, default: 1 };
+pub const SHOW_PLUGIN_DATABASE: Combo = Combo {
+    key: "shortcut_show_plugin_database",
+    label: "Show plugin library",
+    choices: F8_KEYS,
+    default: 1,
+};
 /// MIDI import window: the modifier held while a MIDI file is chosen or dropped picks the row whose behaviour applies
 /// (`midi_file::show_for`; spec: ui/midi-files.md §10.5).
-pub const MIDI_WHEN_NECESSARY: Combo =
-    Combo { key: "midi_import_window_when_necessary", label: "Show when necessary", choices: MIDI_MODS, default: 0 };
-pub const MIDI_EVERY_TIME: Combo =
-    Combo { key: "midi_import_window_every_time", label: "Show every time", choices: MIDI_MODS, default: 1 };
-pub const MIDI_NEVER: Combo =
-    Combo { key: "midi_import_window_never", label: "Don't show", choices: MIDI_MODS, default: 2 };
+pub const MIDI_WHEN_NECESSARY: Combo = Combo {
+    key: "midi_import_window_when_necessary",
+    label: "Show when necessary",
+    choices: MIDI_MODS,
+    default: 0,
+};
+pub const MIDI_EVERY_TIME: Combo = Combo {
+    key: "midi_import_window_every_time",
+    label: "Show every time",
+    choices: MIDI_MODS,
+    default: 1,
+};
+pub const MIDI_NEVER: Combo = Combo {
+    key: "midi_import_window_never",
+    label: "Don't show",
+    choices: MIDI_MODS,
+    default: 2,
+};
 /// Double-click on audio clips: the clip's properties. Haze has no clip properties window yet, so a
 /// double-click with this row's modifier does nothing.
-pub const CLIP_PROPERTIES: Combo =
-    Combo { key: "audio_clip_double_click_properties", label: "Show clip properties", choices: CLIP_MODS, default: 2 };
+pub const CLIP_PROPERTIES: Combo = Combo {
+    key: "audio_clip_double_click_properties",
+    label: "Show clip properties",
+    choices: CLIP_MODS,
+    default: 2,
+};
 /// The clip's channel settings: its channel selected in the rack and its sampler window opened.
-pub const CLIP_CHANNEL: Combo =
-    Combo { key: "audio_clip_double_click_channel", label: "Show channel settings", choices: CLIP_MODS, default: 1 };
+pub const CLIP_CHANNEL: Combo = Combo {
+    key: "audio_clip_double_click_channel",
+    label: "Show channel settings",
+    choices: CLIP_MODS,
+    default: 1,
+};
 
 /// The window's rows, top to bottom; `GROUPS` splits them.
 pub const ROWS: [&Combo; 9] = [
@@ -71,8 +107,12 @@ pub const ROWS: [&Combo; 9] = [
 ];
 
 /// Commands corresponding to the first four rows of the shortcut picker.
-pub const PICKER_COMMANDS: [&str; 4] =
-    ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"];
+pub const PICKER_COMMANDS: [&str; 4] = [
+    "global_browser",
+    "global_plugin_picker",
+    "global_project_picker",
+    "global_plugin_database",
+];
 
 /// The declared combos no settings page shows (a window of their own does): General ▸ Input ▸ Manage shortcuts' rows.
 /// Read by the declaration tests.
@@ -80,8 +120,11 @@ pub const PICKER_COMMANDS: [&str; 4] =
 pub const OFF_PAGE_COMBOS: &[&Combo] = &ROWS;
 
 /// The window's groups: title and how many of `ROWS` it takes, in order.
-pub const GROUPS: [(&str, usize); 3] =
-    [("Browser and pickers", 4), ("MIDI import window", 3), ("Double-click on audio clips", 2)];
+pub const GROUPS: [(&str, usize); 3] = [
+    ("Browser and pickers", 4),
+    ("MIDI import window", 3),
+    ("Double-click on audio clips", 2),
+];
 
 /// The rows of row `row`'s group (indices in `ROWS`).
 fn group_of(row: usize) -> std::ops::Range<usize> {
@@ -120,7 +163,9 @@ impl Form {
     /// Row `row` takes choice `v`. Each value is used once per group, "(disabled)" included: the row of the group that
     /// held `v` takes `row`'s old value (a swap).
     pub fn pick(&mut self, row: usize, v: usize) {
-        let Some(&old) = self.vals.get(row) else { return };
+        let Some(&old) = self.vals.get(row) else {
+            return;
+        };
         if v == old || v >= ROWS[row].choices.len() {
             return;
         }
@@ -191,10 +236,13 @@ pub enum ClipOpen {
 /// modifier ("(none)" without Alt). A row set to "(disabled)" never does; with neither row, nothing.
 pub fn clip_double_click(alt: bool) -> Option<ClipOpen> {
     let held = if alt { "Alt" } else { "(none)" };
-    [(&CLIP_PROPERTIES, ClipOpen::Properties), (&CLIP_CHANNEL, ClipOpen::Channel)]
-        .into_iter()
-        .find(|(c, _)| prefs::choice(c) == held)
-        .map(|(_, a)| a)
+    [
+        (&CLIP_PROPERTIES, ClipOpen::Properties),
+        (&CLIP_CHANNEL, ClipOpen::Channel),
+    ]
+    .into_iter()
+    .find(|(c, _)| prefs::choice(c) == held)
+    .map(|(_, a)| a)
 }
 
 /// The key a menu shows beside an entry, its `shortcut` as written: the F8 keys of the browser and the pickers follow
@@ -207,7 +255,11 @@ pub fn menu_key(label: &str, shortcut: &'static str) -> &'static str {
         "Plugin library" => &SHOW_PLUGIN_DATABASE,
         _ => return shortcut,
     };
-    if shortcut.ends_with("F8") { prefs::choice(c) } else { shortcut }
+    if shortcut.ends_with("F8") {
+        prefs::choice(c)
+    } else {
+        shortcut
+    }
 }
 
 impl App {
@@ -216,7 +268,9 @@ impl App {
     pub fn open_shortcuts(&mut self) {
         crate::project_info_ui::accept_info(&mut self.state);
         self.state.settings.open = false;
-        self.state.dialogs.push(Modal::new(Body::Shortcuts(Form::applied())));
+        self.state
+            .dialogs
+            .push(Modal::new(Body::Shortcuts(Form::applied())));
         self.modal_changed();
     }
 
@@ -231,7 +285,11 @@ impl App {
                     && let Some(command) = bindings::COMMANDS.iter().position(|c| c.id == id)
                 {
                     let slot = bindings::Slot { command, index: 0 };
-                    self.state.settings.bindings.set(&store, slot, bindings::Chord::parse(form.text(row)));
+                    self.state.settings.bindings.set(
+                        &store,
+                        slot,
+                        bindings::Chord::parse(form.text(row)),
+                    );
                 }
             }
             for (combo, &value) in ROWS[4..].iter().zip(&form.vals[4..]) {
@@ -284,7 +342,12 @@ mod tests {
     #[test]
     fn the_rows_and_their_defaults() {
         let f = Form::applied();
-        assert_eq!(texts(&f), ["Alt+F8", "F8", "Ctrl+F8", "Shift+F8", "(none)", "Alt", "Shift", "Alt", "(none)"]);
+        assert_eq!(
+            texts(&f),
+            [
+                "Alt+F8", "F8", "Ctrl+F8", "Shift+F8", "(none)", "Alt", "Shift", "Alt", "(none)"
+            ]
+        );
         let labels: Vec<&str> = ROWS.iter().map(|c| c.label).collect();
         assert_eq!(
             labels,
@@ -306,7 +369,11 @@ mod tests {
         assert_eq!(CLIP_MODS, ["(disabled)", "(none)", "Alt"]);
         // They are program settings, not on a settings page.
         for c in ROWS {
-            assert!(OFF_PAGE_COMBOS.iter().any(|o| o.key == c.key), "{} is declared", c.label);
+            assert!(
+                OFF_PAGE_COMBOS.iter().any(|o| o.key == c.key),
+                "{} is declared",
+                c.label
+            );
         }
     }
 
@@ -316,10 +383,16 @@ mod tests {
         let mut f = Form::applied();
         // Toggle browser Alt+F8 to F8: Toggle plugin picker becomes Alt+F8.
         f.pick(row(&TOGGLE_BROWSER), 0);
-        assert_eq!((f.text(0), f.text(1), f.text(2), f.text(3)), ("F8", "Alt+F8", "Ctrl+F8", "Shift+F8"));
+        assert_eq!(
+            (f.text(0), f.text(1), f.text(2), f.text(3)),
+            ("F8", "Alt+F8", "Ctrl+F8", "Shift+F8")
+        );
         // Show every time Alt to Shift: Don't show becomes Alt.
         f.pick(row(&MIDI_EVERY_TIME), 2);
-        assert_eq!((f.text(4), f.text(5), f.text(6)), ("(none)", "Shift", "Alt"));
+        assert_eq!(
+            (f.text(4), f.text(5), f.text(6)),
+            ("(none)", "Shift", "Alt")
+        );
         // Show clip properties Alt to (disabled): nothing else changes.
         let before = f.clone();
         f.pick(row(&CLIP_PROPERTIES), 0);
@@ -341,7 +414,12 @@ mod tests {
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn click(app: &mut App, c: &mut Canvas, r: Rect) {
@@ -376,36 +454,66 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(settings::SHORTCUTS);
         app.paint(&mut c, None);
-        let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
+        let button = hit_rect(
+            &app,
+            &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)),
+        );
         click(&mut app, &mut c, button);
         assert!(!app.state.settings.open, "the settings window closes");
         assert_eq!(form(&app), &Form::applied());
         // Toggle browser to F8 (a swap), then Apply: kept, the window closes, settings come back.
         pick(&mut app, &mut c, 0, 0);
         assert_eq!((form(&app).text(0), form(&app).text(1)), ("F8", "Alt+F8"));
-        assert_eq!(prefs::choice(&TOGGLE_BROWSER), "Alt+F8", "nothing applied yet");
+        assert_eq!(
+            prefs::choice(&TOGGLE_BROWSER),
+            "Alt+F8",
+            "nothing applied yet"
+        );
         let apply = hit_rect(&app, &Action::Dlg(DHit::Apply));
         click(&mut app, &mut c, apply);
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
-        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("F8", "Alt+F8"));
+        assert_eq!(
+            (Form::applied().text(0), Form::applied().text(1)),
+            ("F8", "Alt+F8")
+        );
         // Again: Reset all puts the defaults in the form only; the × drops it, the applied keys stay.
         app.paint(&mut c, None);
-        let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
+        let button = hit_rect(
+            &app,
+            &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)),
+        );
         click(&mut app, &mut c, button);
-        assert_eq!(form(&app).text(0), "F8", "the window shows the applied keys");
+        assert_eq!(
+            form(&app).text(0),
+            "F8",
+            "the window shows the applied keys"
+        );
         let reset = hit_rect(&app, &Action::Dlg(DHit::ResetAll));
         click(&mut app, &mut c, reset);
-        assert_eq!(texts(form(&app)), texts(&Form { vals: ROWS.map(|c| c.default), open: None }));
+        assert_eq!(
+            texts(form(&app)),
+            texts(&Form {
+                vals: ROWS.map(|c| c.default),
+                open: None
+            })
+        );
         assert_eq!(Form::applied().text(0), "F8", "Reset all applies nothing");
         let x = hit_rect(&app, &Action::Dlg(DHit::Close));
         click(&mut app, &mut c, x);
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
-        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("F8", "Alt+F8"));
+        assert_eq!(
+            (Form::applied().text(0), Form::applied().text(1)),
+            ("F8", "Alt+F8")
+        );
         // Esc closes it without applying too; Reset all and Apply puts the defaults back.
         app.open_shortcuts();
         app.paint(&mut c, None);
         pick(&mut app, &mut c, 7, 0);
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+            false,
+            false,
+        );
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
         assert_eq!(prefs::choice(&CLIP_PROPERTIES), "Alt");
         app.open_shortcuts();
@@ -414,14 +522,20 @@ mod tests {
         click(&mut app, &mut c, reset);
         let apply = hit_rect(&app, &Action::Dlg(DHit::Apply));
         click(&mut app, &mut c, apply);
-        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("Alt+F8", "F8"));
+        assert_eq!(
+            (Form::applied().text(0), Form::applied().text(1)),
+            ("Alt+F8", "F8")
+        );
         // MIDI import rows are kept (nothing reads them yet).
         app.open_shortcuts();
         app.paint(&mut c, None);
         pick(&mut app, &mut c, row(&MIDI_EVERY_TIME), 2);
         let apply = hit_rect(&app, &Action::Dlg(DHit::Apply));
         click(&mut app, &mut c, apply);
-        assert_eq!((prefs::choice(&MIDI_EVERY_TIME), prefs::choice(&MIDI_NEVER)), ("Shift", "Alt"));
+        assert_eq!(
+            (prefs::choice(&MIDI_EVERY_TIME), prefs::choice(&MIDI_NEVER)),
+            ("Shift", "Alt")
+        );
     }
 
     /// F8, Alt+F8 and Shift+F8 follow the applied keys at once: after the swap, F8 toggles the browser and Alt+F8 opens
@@ -477,17 +591,36 @@ mod tests {
     /// The menus show the applied keys beside the browser and the pickers.
     #[test]
     fn menus_show_the_applied_keys() {
-        assert_eq!((menu_key("Browser", "Alt+F8"), menu_key("Plugin palette", "F8")), ("Alt+F8", "F8"));
+        assert_eq!(
+            (
+                menu_key("Browser", "Alt+F8"),
+                menu_key("Plugin palette", "F8")
+            ),
+            ("Alt+F8", "F8")
+        );
         let mut f = Form::applied();
         f.pick(0, 0);
         f.pick(3, 2);
         f.apply();
-        assert_eq!((menu_key("Browser", "Alt+F8"), menu_key("Plugin palette", "F8")), ("F8", "Alt+F8"));
         assert_eq!(
-            (menu_key("Plugin library", "Shift+F8"), menu_key("Clip palette", "Ctrl+F8")),
+            (
+                menu_key("Browser", "Alt+F8"),
+                menu_key("Plugin palette", "F8")
+            ),
+            ("F8", "Alt+F8")
+        );
+        assert_eq!(
+            (
+                menu_key("Plugin library", "Shift+F8"),
+                menu_key("Clip palette", "Ctrl+F8")
+            ),
             ("Ctrl+F8", "Shift+F8")
         );
-        assert_eq!(menu_key("Browser", ""), "", "an entry without a key keeps none");
+        assert_eq!(
+            menu_key("Browser", ""),
+            "",
+            "an entry without a key keeps none"
+        );
         assert_eq!(menu_key("Mixer", "F9"), "F9");
     }
 
@@ -503,7 +636,10 @@ mod tests {
         f.pick(7, 1);
         f.apply();
         assert_eq!(texts(&f)[7..], ["(none)", "(disabled)"]);
-        assert_eq!((clip_double_click(false), clip_double_click(true)), (Some(ClipOpen::Properties), None));
+        assert_eq!(
+            (clip_double_click(false), clip_double_click(true)),
+            (Some(ClipOpen::Properties), None)
+        );
         f.pick(8, 2);
         f.apply();
         assert_eq!(

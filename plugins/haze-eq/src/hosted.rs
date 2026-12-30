@@ -19,18 +19,32 @@ mod tests {
     fn hosted_options_save_state_and_refresh_the_spectrum() {
         let (plugin, captured) = plugkit::inline::capture(crate::HazEQ::default);
         let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();
-        let mut layout = crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone(), None);
+        let mut layout =
+            crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone(), None);
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
         layout.paint_hosted(&mut canvas, &plugkit::palette());
-        let hit = layout.hits.iter().find(|h| h.t == crate::view::Target::Options).unwrap();
+        let hit = layout
+            .hits
+            .iter()
+            .find(|h| h.t == crate::view::Target::Options)
+            .unwrap();
         let (x, y) = (hit.r.cx(), hit.r.cy());
         let mut editor = (factory.0)();
         editor.paint(&mut canvas, &plugkit::palette());
-        let out = editor.input(Input::Down { x, y, button: Button::Left, mods: Mods::default(), double: false });
+        let out = editor.input(Input::Down {
+            x,
+            y,
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        });
         let id = out
             .iter()
             .find_map(|o| match o {
-                Output::Menu { items, .. } => items.iter().find(|i| i.label == "Phase rotation").map(|i| i.id),
+                Output::Menu { items, .. } => items
+                    .iter()
+                    .find(|i| i.label == "Phase rotation")
+                    .map(|i| i.id),
                 _ => None,
             })
             .unwrap();
@@ -48,6 +62,10 @@ mod tests {
         editor.paint(&mut canvas, &plugkit::palette());
         let revision = editor.revision();
         plugin.shared.scope.lock().unwrap().written += 2048;
-        assert_ne!(editor.revision(), revision, "new audio refreshes the spectrum");
+        assert_ne!(
+            editor.revision(),
+            revision,
+            "new audio refreshes the spectrum"
+        );
     }
 }

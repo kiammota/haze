@@ -14,9 +14,10 @@ use crate::typein::*;
 /// A member's parameter as the hosted instance's (`Target::Param`), while its effect is loaded.
 fn resolved(s: &State, t: Target) -> Option<Target> {
     match t {
-        Target::MemberParam(m, k, id, i) => {
-            Some(Target::Param(crate::container::member_key(&s.session, crate::container::place_key(m, k), id)?, i))
-        }
+        Target::MemberParam(m, k, id, i) => Some(Target::Param(
+            crate::container::member_key(&s.session, crate::container::place_key(m, k), id)?,
+            i,
+        )),
         t => Some(t),
     }
 }
@@ -35,14 +36,17 @@ pub fn caption(s: &State, t: Target) -> String {
 pub fn target_name(s: &State, t: Target) -> String {
     match t {
         Target::Knob(k @ (KnobId::MixPan(m) | KnobId::MixSep(m) | KnobId::SlotMix(m, _))) => {
-            let label = if let KnobId::MixSep(_) = k { "Stereo separation".to_string() } else { knob_label(s, k) };
+            let label = if let KnobId::MixSep(_) = k {
+                "Stereo separation".to_string()
+            } else {
+                knob_label(s, k)
+            };
             format!("{} - {label}", crate::mixer::name(&s.session, m))
         }
         Target::Knob(k) => knob_label(s, k),
         Target::Fader(m) => format!("{} - Volume", crate::mixer::name(&s.session, m)),
-        Target::Param(key, index) => {
-            crate::params_ui::param_name(s, key, index).unwrap_or_else(|| format!("Parameter {}", index + 1))
-        }
+        Target::Param(key, index) => crate::params_ui::param_name(s, key, index)
+            .unwrap_or_else(|| format!("Parameter {}", index + 1)),
         Target::Latency(m, input, u) => format!(
             "{} - {} latency ({})",
             crate::mixer::name(&s.session, m),
@@ -64,7 +68,8 @@ pub fn target_name(s: &State, t: Target) -> String {
 /// The knob's hint text up to its colon ("Channel volume").
 fn knob_label(s: &State, k: KnobId) -> String {
     let text = s.knob_text(k);
-    text.split_once(':').map_or(text.clone(), |(a, _)| a.to_string())
+    text.split_once(':')
+        .map_or(text.clone(), |(a, _)| a.to_string())
 }
 
 pub fn get(s: &State, t: Target) -> Option<f64> {
@@ -72,14 +77,30 @@ pub fn get(s: &State, t: Target) -> Option<f64> {
         Target::Knob(k) => Some(f64::from(s.knob(k))),
         Target::Fader(m) => Some(crate::mixer::track(&s.session, m)?.volume.unwrap_or(0.8)),
         Target::Param(key, index) => crate::params_ui::param_value(s, key, index),
-        Target::Latency(m, input, _) => {
-            crate::mixer::track(&s.session, m).map(|t| f64::from(if input { t.latency_in } else { t.latency_out }))
-        }
-        Target::RackTrack(r) => s.session.project.channels.get(r).map(|c| f64::from(c.mixer_track)),
-        Target::RackPitch(r) => s.session.project.channels.get(r).map(|c| f64::from(c.pitch_cents)),
-        Target::RackLed(r) => s.session.project.channels.get(r).map(|c| if c.enabled { 1.0 } else { 0.0 }),
+        Target::Latency(m, input, _) => crate::mixer::track(&s.session, m)
+            .map(|t| f64::from(if input { t.latency_in } else { t.latency_out })),
+        Target::RackTrack(r) => s
+            .session
+            .project
+            .channels
+            .get(r)
+            .map(|c| f64::from(c.mixer_track)),
+        Target::RackPitch(r) => s
+            .session
+            .project
+            .channels
+            .get(r)
+            .map(|c| f64::from(c.pitch_cents)),
+        Target::RackLed(r) => s
+            .session
+            .project
+            .channels
+            .get(r)
+            .map(|c| if c.enabled { 1.0 } else { 0.0 }),
         Target::Tempo => Some(s.tempo()),
-        Target::Member(m, k, id, wet) => crate::container::level(&s.session, m, k, id, wet).map(f64::from),
+        Target::Member(m, k, id, wet) => {
+            crate::container::level(&s.session, m, k, id, wet).map(f64::from)
+        }
         Target::MemberParam(..) => match resolved(s, t)? {
             p @ Target::Param(..) => get(s, p),
             _ => None,
@@ -95,12 +116,16 @@ fn set(s: &mut State, t: Target, v: f64) {
         }
         Target::Fader(m) => {
             crate::mixer::track_ids(s);
-            let Some(track) = crate::mixer::track(&s.session, m).map(|t| t.id.0) else { return };
+            let Some(track) = crate::mixer::track(&s.session, m).map(|t| t.id.0) else {
+                return;
+            };
             let mut c = crate::control::command::Command::set_track(track);
             if let crate::control::command::Command::SetTrack { volume, .. } = &mut c {
                 *volume = Some(v.clamp(0.0, 1.0));
             }
-            if let Err(e) = crate::control_ui::knob_command(s, crate::history::MIXER_VOLUME, None, vec![c]) {
+            if let Err(e) =
+                crate::control_ui::knob_command(s, crate::history::MIXER_VOLUME, None, vec![c])
+            {
                 s.message = Some(e);
             }
         }
@@ -110,20 +135,32 @@ fn set(s: &mut State, t: Target, v: f64) {
             }
         }
         // `v` is in the box's unit.
-        Target::Latency(m, input, u) => {
-            crate::mixer::set_latency(s, m, input, (v * u.ms(s.tempo())).clamp(-LATENCY_MAX_MS, LATENCY_MAX_MS) as f32)
-        }
+        Target::Latency(m, input, u) => crate::mixer::set_latency(
+            s,
+            m,
+            input,
+            (v * u.ms(s.tempo())).clamp(-LATENCY_MAX_MS, LATENCY_MAX_MS) as f32,
+        ),
         // One undo step, as the box's own menu commands; none with Undo knob tweaks off, as the box's drag.
         Target::RackTrack(r) => {
-            let track = v.round().clamp(0.0, f64::from(crate::mixer::max_insert(&s.session.project))) as u16;
-            if s.session.project.channels.get(r).is_some_and(|c| c.mixer_track != track)
+            let track = v
+                .round()
+                .clamp(0.0, f64::from(crate::mixer::max_insert(&s.session.project)))
+                as u16;
+            if s.session
+                .project
+                .channels
+                .get(r)
+                .is_some_and(|c| c.mixer_track != track)
                 && let Some(e) = crate::rack::set_mixer_track(s, r, track, None)
             {
                 s.message = Some(e);
             }
         }
         Target::RackPitch(r) => {
-            let Some(ch) = s.session.project.channels.get(r) else { return };
+            let Some(ch) = s.session.project.channels.get(r) else {
+                return;
+            };
             let range = i32::from(ch.misc.pitch_range.max(1)) * 100;
             let pitch = (v.round() as i32).clamp(-range, range);
             if ch.pitch_cents != pitch {
@@ -137,11 +174,18 @@ fn set(s: &mut State, t: Target, v: f64) {
             }
         }
         Target::RackLed(r) => {
-            if s.session.project.channels.get(r).is_some_and(|c| c.enabled != (v >= 0.5)) {
+            if s.session
+                .project
+                .channels
+                .get(r)
+                .is_some_and(|c| c.enabled != (v >= 0.5))
+            {
                 crate::rack::toggle_mute(s, r);
             }
         }
-        Target::Member(m, k, id, wet) => crate::container_ui::set_level(s, m, k, id, wet, v.clamp(0.0, 1.0) as f32),
+        Target::Member(m, k, id, wet) => {
+            crate::container_ui::set_level(s, m, k, id, wet, v.clamp(0.0, 1.0) as f32)
+        }
         Target::MemberParam(..) => match resolved(s, t) {
             Some(p @ Target::Param(..)) => set(s, p, v),
             _ => s.message = Some("This effect is not loaded (its plugin was not found)".into()),
@@ -168,7 +212,8 @@ pub(crate) fn set_tempo_in(s: &mut State, bpm: f64, run: Option<crate::history::
     let t = (bpm.clamp(TEMPO_MIN, TEMPO_MAX) * 1000.0).round() / 1000.0;
     if s.tempo() != t {
         let c = crate::control::command::Command::SetTempo { bpm: t };
-        if let Err(e) = crate::control_ui::command(s, crate::control::command::TEMPO, run, vec![c]) {
+        if let Err(e) = crate::control_ui::command(s, crate::control::command::TEMPO, run, vec![c])
+        {
             s.message = Some(e);
         }
     }
@@ -179,9 +224,12 @@ pub(crate) fn set_tempo_in(s: &mut State, bpm: f64, run: Option<crate::history::
 pub fn position(s: &State, t: Target) -> Option<f64> {
     let v = get(s, t)?;
     match t {
-        Target::RackTrack(_) => Some(v / f64::from(crate::mixer::max_insert(&s.session.project).max(1))),
+        Target::RackTrack(_) => {
+            Some(v / f64::from(crate::mixer::max_insert(&s.session.project).max(1)))
+        }
         Target::RackPitch(r) => {
-            let range = f64::from(s.session.project.channels.get(r)?.misc.pitch_range.max(1)) * 100.0;
+            let range =
+                f64::from(s.session.project.channels.get(r)?.misc.pitch_range.max(1)) * 100.0;
             Some(0.5 + v / (2.0 * range))
         }
         Target::RackLed(_) => Some(v),
@@ -196,10 +244,16 @@ pub fn position(s: &State, t: Target) -> Option<f64> {
 pub fn at_position(s: &State, t: Target, p: f64) -> f64 {
     let p = p.clamp(0.0, 1.0);
     match t {
-        Target::RackTrack(_) => (p * f64::from(crate::mixer::max_insert(&s.session.project))).round(),
+        Target::RackTrack(_) => {
+            (p * f64::from(crate::mixer::max_insert(&s.session.project))).round()
+        }
         Target::RackPitch(r) => {
-            let range =
-                s.session.project.channels.get(r).map_or(100.0, |c| f64::from(c.misc.pitch_range.max(1)) * 100.0);
+            let range = s
+                .session
+                .project
+                .channels
+                .get(r)
+                .map_or(100.0, |c| f64::from(c.misc.pitch_range.max(1)) * 100.0);
             (p * 2.0 - 1.0) * range
         }
         Target::Tempo => TEMPO_MIN + p * (TEMPO_MAX - TEMPO_MIN),
@@ -230,10 +284,16 @@ pub fn text(s: &State, t: Target, norm: bool) -> String {
     let bipolar = (n - 0.5) * 2.0;
     match unit(t) {
         Unit::Pan => crate::knobs::pan_text(bipolar as f32),
-        Unit::Sep => crate::mixer::sep_text(bipolar).trim_start_matches("Stereo separation: ").to_string(),
+        Unit::Sep => crate::mixer::sep_text(bipolar)
+            .trim_start_matches("Stereo separation: ")
+            .to_string(),
         Unit::Db(k) => {
             let g = gain(k, n);
-            if g > 0.0 { format!("{:.1}dB", 20.0 * g.log10()) } else { "-INFdB".into() }
+            if g > 0.0 {
+                format!("{:.1}dB", 20.0 * g.log10())
+            } else {
+                "-INFdB".into()
+            }
         }
         Unit::Percent => format!("{:.0}%", n * 100.0),
         Unit::Hz => short(440.0 * 2f64.powf(bipolar), 11),
@@ -255,7 +315,9 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
     let u = unit(t);
     // A latency in its unit, with or without the unit's name after it.
     if let Target::Latency(_, _, lu) = t {
-        return number(strip_suffix_ci(text, lu.name())).filter(|(_, pct)| !pct).map(|(v, _)| v);
+        return number(strip_suffix_ci(text, lu.name()))
+            .filter(|(_, pct)| !pct)
+            .map(|(v, _)| v);
     }
     if norm || u == Unit::Plain {
         // spec §5: up to 1 = the position, above 1 or with "%" = a percent.
@@ -275,7 +337,11 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
                 return Some(0.5);
             }
             let (v, _) = number(first)?;
-            let v = if words.any(|w| w.eq_ignore_ascii_case(negative)) { -v.abs() } else { v };
+            let v = if words.any(|w| w.eq_ignore_ascii_case(negative)) {
+                -v.abs()
+            } else {
+                v
+            };
             Some(0.5 + (v / 100.0).clamp(-1.0, 1.0) / 2.0)
         }
         Unit::Db(k) => {
@@ -293,7 +359,9 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
             let (hz, _) = number(strip_suffix_ci(text, "hz"))?;
             (hz > 0.0).then(|| 0.5 + (1200.0 * (hz / 440.0).log2()).clamp(-1200.0, 1200.0) / 2400.0)
         }
-        Unit::Cents => number(strip_suffix_ci(text, "c")).filter(|(_, pct)| !pct).map(|(v, _)| v),
+        Unit::Cents => number(strip_suffix_ci(text, "c"))
+            .filter(|(_, pct)| !pct)
+            .map(|(v, _)| v),
         // A track number, with or without "Bus" (or the original's "Insert") before it; "Master" or "M" is 0. Above the
         // last bus: the last.
         Unit::Track => {
@@ -301,7 +369,9 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
                 return Some(0.0);
             }
             let prefixed = |p: &str| {
-                text.len() >= p.len() && text.is_char_boundary(p.len()) && text[..p.len()].eq_ignore_ascii_case(p)
+                text.len() >= p.len()
+                    && text.is_char_boundary(p.len())
+                    && text[..p.len()].eq_ignore_ascii_case(p)
             };
             let t = if prefixed("insert") {
                 &text[6..]
@@ -321,7 +391,13 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
             match w.as_str() {
                 "on" | "unmute" | "unmuted" => Some(1.0),
                 "off" | "mute" | "muted" => Some(0.0),
-                _ => number(&w).map(|(v, pct)| if (if pct { v / 100.0 } else { v }) >= 0.5 { 1.0 } else { 0.0 }),
+                _ => number(&w).map(|(v, pct)| {
+                    if (if pct { v / 100.0 } else { v }) >= 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }),
             }
         }
         // A number of BPM, with or without "BPM" after it; out of the range: its nearest end.
@@ -366,7 +442,10 @@ pub fn click(s: &mut State, a: TiAct) {
     match a {
         TiAct::Field => {}
         TiAct::Mode(norm) => {
-            let Some(EditTarget::TypeIn(t, cur)) = s.playlist.edit.as_ref().map(|e| e.target) else { return };
+            let Some(EditTarget::TypeIn(t, cur)) = s.playlist.edit.as_ref().map(|e| e.target)
+            else {
+                return;
+            };
             if cur != norm && mode_button(t).is_some() {
                 let text = text(s, t, norm);
                 if let Some(e) = s.playlist.edit.as_mut() {
@@ -383,7 +462,10 @@ pub fn click(s: &mut State, a: TiAct) {
 
 /// Whether the open inline text box is a value box (it is modal, spec §1).
 pub fn is_open(s: &State) -> bool {
-    matches!(s.playlist.edit.as_ref().map(|e| e.target), Some(EditTarget::TypeIn(..)))
+    matches!(
+        s.playlist.edit.as_ref().map(|e| e.target),
+        Some(EditTarget::TypeIn(..))
+    )
 }
 
 #[cfg(test)]

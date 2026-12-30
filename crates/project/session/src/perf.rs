@@ -173,12 +173,21 @@ impl Perf {
     pub fn read(&mut self, now: Instant, sources: Vec<Source>) -> bool {
         let secs = self.at.map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.at = Some(now);
-        self.stats.retain(|k, _| sources.iter().any(|s| s.key == *k));
+        self.stats
+            .retain(|k, _| sources.iter().any(|s| s.key == *k));
         let mut rows = Vec::with_capacity(sources.len());
         for s in sources {
             let busy = s.meter.as_ref().map_or(0, |m| m.busy_ns());
-            let st = self.stats.entry(s.key).or_insert_with(|| Stat { last: busy, base: busy, ..Stat::default() });
-            st.time = if secs > 0.0 { busy.saturating_sub(st.last) as f64 / 1000.0 / secs } else { 0.0 };
+            let st = self.stats.entry(s.key).or_insert_with(|| Stat {
+                last: busy,
+                base: busy,
+                ..Stat::default()
+            });
+            st.time = if secs > 0.0 {
+                busy.saturating_sub(st.last) as f64 / 1000.0 / secs
+            } else {
+                0.0
+            };
             st.last = busy;
             st.peak = st.peak.max(st.time);
             rows.push(Row {
@@ -252,7 +261,10 @@ impl Perf {
     /// The rows Find leaves, in order.
     pub fn shown(&self) -> Vec<&Row> {
         let f = self.find.to_lowercase();
-        self.rows.iter().filter(|r| f.is_empty() || r.text().contains(&f)).collect()
+        self.rows
+            .iter()
+            .filter(|r| f.is_empty() || r.text().contains(&f))
+            .collect()
     }
 }
 
@@ -295,10 +307,17 @@ mod tests {
         let (a, b) = (Arc::new(Meter::default()), Arc::new(Meter::default()));
         let t0 = Instant::now();
         let mut p = Perf::default();
-        let list =
-            |a: &Arc<Meter>, b: &Arc<Meter>| vec![src(0, "Haze Sampler", a, true), src(1 << 24, "HazEQ", b, false)];
+        let list = |a: &Arc<Meter>, b: &Arc<Meter>| {
+            vec![
+                src(0, "Haze Sampler", a, true),
+                src(1 << 24, "HazEQ", b, false),
+            ]
+        };
         p.read(t0, list(&a, &b));
-        assert!(p.rows.iter().all(|r| r.time == 0.0), "no time over the first reading");
+        assert!(
+            p.rows.iter().all(|r| r.time == 0.0),
+            "no time over the first reading"
+        );
         // 5 ms and 1 ms of processing over half a second: 10 000 and 2 000 µs per second.
         a.add(Duration::from_millis(5));
         b.add(Duration::from_millis(1));
@@ -309,7 +328,10 @@ mod tests {
         assert_eq!((p.rows[0].voices, p.rows[1].voices), (Some(3), None));
         // Quieter now: Time falls, Peak and Total stay.
         p.read(t0 + Duration::from_millis(1000), list(&a, &b));
-        assert_eq!((p.rows[0].time, p.rows[0].peak, p.rows[0].total), (0.0, 10_000.0, 5_000.0));
+        assert_eq!(
+            (p.rows[0].time, p.rows[0].peak, p.rows[0].total),
+            (0.0, 10_000.0, 5_000.0)
+        );
         p.reset_peaks();
         assert_eq!(p.rows[0].peak, 0.0);
         // Text sorts A to Z; a second click reverses.
@@ -320,7 +342,11 @@ mod tests {
         p.find = "EQ".into();
         assert_eq!(p.shown().len(), 1);
         p.find = "channel 0".into();
-        assert_eq!(p.shown()[0].name, "Haze Sampler", "the place is searched too");
+        assert_eq!(
+            p.shown()[0].name,
+            "Haze Sampler",
+            "the place is searched too"
+        );
         // Frozen: the list stays.
         p.freeze = true;
         a.add(Duration::from_millis(50));

@@ -42,7 +42,9 @@ impl App {
                 self.start_scan(Mode::Changed);
             }
             Plug::Remove(i) => {
-                let Some(d) = dir(self, i).filter(|d| d.kind == DirKind::Added) else { return };
+                let Some(d) = dir(self, i).filter(|d| d.kind == DirKind::Added) else {
+                    return;
+                };
                 self.state.plugdb.prefs.remove_folder(&d.path);
                 self.prefs_changed();
                 self.start_scan(Mode::Changed);
@@ -54,7 +56,11 @@ impl App {
             }
             Plug::Sort(c) => {
                 let d = &mut self.state.plugdb;
-                d.sort = if d.sort.0 == c { (c, !d.sort.1) } else { (c, false) };
+                d.sort = if d.sort.0 == c {
+                    (c, !d.sort.1)
+                } else {
+                    (c, false)
+                };
                 d.refilter();
             }
             Plug::Filter(f) => {
@@ -71,7 +77,9 @@ impl App {
             }
             Plug::Star(i) | Plug::Show(i) => {
                 let d = &mut self.state.plugdb;
-                let Some(uid) = d.rows.get(i).filter(|r| r.toggles).map(|r| r.uid.clone()) else { return };
+                let Some(uid) = d.rows.get(i).filter(|r| r.toggles).map(|r| r.uid.clone()) else {
+                    return;
+                };
                 if matches!(a, Plug::Star(_)) {
                     d.prefs.toggle_favorite(&uid);
                 } else {
@@ -118,7 +126,10 @@ impl App {
         self.state.message = Some(if self.state.plugdb.prefs.add_folder(&path) {
             self.prefs_changed();
             self.start_scan(Mode::Changed);
-            format!("Added search folder {}: looking for plugins", path.display())
+            format!(
+                "Added search folder {}: looking for plugins",
+                path.display()
+            )
         } else {
             format!("{} is searched already", path.display())
         });
@@ -136,9 +147,15 @@ impl App {
             )
             .filter(
                 "Supported plugins & archives",
-                &["clap", "vst3", "vst", "so", "dll", "dylib", "zip", "tar", "gz", "tgz", "zst", "tzst"],
+                &[
+                    "clap", "vst3", "vst", "so", "dll", "dylib", "zip", "tar", "gz", "tgz", "zst",
+                    "tzst",
+                ],
             )
-            .filter("Plugin archives", &["zip", "tar", "gz", "tgz", "zst", "tzst"])
+            .filter(
+                "Plugin archives",
+                &["zip", "tar", "gz", "tgz", "zst", "tzst"],
+            )
             .filter("CLAP plugins", &["clap"])
             .filter("VST3 plugins", &["vst3"])
             .filter("VST2 plugins", &["so", "dll", "dylib", "vst"]),
@@ -165,7 +182,10 @@ impl App {
                 let msg = format!(
                     "Installed {} plugin '{}' ({}) to {}",
                     db::format_label(installed.format),
-                    installed.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    installed
+                        .path
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
                     arch,
                     installed.path.display()
                 );
@@ -188,12 +208,21 @@ impl App {
     }
 
     fn rescan_selected_plugin(&mut self) {
-        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        let Some(row) = self.state.plugdb.selected_row().cloned() else {
+            return;
+        };
         if row.path.is_empty() {
             self.state.message = Some("Built-in Haze plugins do not require rescanning".into());
             return;
         }
-        let cache_idx = row.cache_idx.or_else(|| self.state.plugdb.cache.files.iter().position(|f| f.path == row.path));
+        let cache_idx = row.cache_idx.or_else(|| {
+            self.state
+                .plugdb
+                .cache
+                .files
+                .iter()
+                .position(|f| f.path == row.path)
+        });
         if let Some(idx) = cache_idx {
             self.state.message = Some(format!("Rescanning {}...", row.name));
             self.start_scan(Mode::One(idx));
@@ -204,16 +233,24 @@ impl App {
     }
 
     fn toggle_selected_quarantine(&mut self) {
-        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        let Some(row) = self.state.plugdb.selected_row().cloned() else {
+            return;
+        };
         if row.path.is_empty() {
             self.state.message = Some("Built-in Haze plugins cannot be quarantined".into());
             return;
         }
         let now_q = self.state.plugdb.prefs.toggle_quarantine(&row.path);
         let msg = if now_q {
-            format!("Quarantined '{}' — skipped in scans and hidden from menus", row.name)
+            format!(
+                "Quarantined '{}' — skipped in scans and hidden from menus",
+                row.name
+            )
         } else {
-            format!("Restored '{}' from quarantine — click Rescan to re-probe", row.name)
+            format!(
+                "Restored '{}' from quarantine — click Rescan to re-probe",
+                row.name
+            )
         };
         self.state.message = Some(msg.clone());
         if self.state.settings.open {
@@ -223,7 +260,9 @@ impl App {
     }
 
     fn remove_selected_plugin(&mut self) {
-        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        let Some(row) = self.state.plugdb.selected_row().cloned() else {
+            return;
+        };
         if row.path.is_empty() {
             self.state.message = Some("Built-in Haze plugins cannot be removed".into());
             return;
@@ -237,17 +276,34 @@ impl App {
             Ok(out) => {
                 self.state.plugdb.cache.save();
                 let same = |a: &Path, b: &Path| {
-                    std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).map_or(a == b, |(x, y)| x == y)
+                    std::fs::canonicalize(a)
+                        .ok()
+                        .zip(std::fs::canonicalize(b).ok())
+                        .map_or(a == b, |(x, y)| x == y)
                 };
-                self.state.session.plugins.available.retain(|a| !same(&a.desc.path, path));
-                self.state.session.plugins.effects.retain(|a| !same(&a.desc.path, path));
+                self.state
+                    .session
+                    .plugins
+                    .available
+                    .retain(|a| !same(&a.desc.path, path));
+                self.state
+                    .session
+                    .plugins
+                    .effects
+                    .retain(|a| !same(&a.desc.path, path));
                 self.prefs_changed();
                 let msg = match out {
                     RemoveOutcome::DeletedManaged => {
-                        format!("Uninstalled Haze-managed plugin '{}' ({})", row.name, row.path)
+                        format!(
+                            "Uninstalled Haze-managed plugin '{}' ({})",
+                            row.name, row.path
+                        )
                     }
                     RemoveOutcome::UnlistedExternal => {
-                        format!("Removed '{}' from Haze's index (external file preserved at {})", row.name, row.path)
+                        format!(
+                            "Removed '{}' from Haze's index (external file preserved at {})",
+                            row.name, row.path
+                        )
                     }
                 };
                 self.state.message = Some(msg.clone());

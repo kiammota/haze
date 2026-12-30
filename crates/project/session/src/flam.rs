@@ -28,7 +28,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { time: 1.0 / 3.0, absolute: true, before: false, vel: 85.0 / 128.0, group: true }
+        Settings {
+            time: 1.0 / 3.0,
+            absolute: true,
+            before: false,
+            vel: 85.0 / 128.0,
+            group: true,
+        }
     }
 }
 
@@ -42,7 +48,12 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 4] = [Preset::Flam, Preset::EarlyFlam, Preset::DoubleStroke, Preset::EarlyDoubleStroke];
+    pub const ALL: [Preset; 4] = [
+        Preset::Flam,
+        Preset::EarlyFlam,
+        Preset::DoubleStroke,
+        Preset::EarlyDoubleStroke,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -89,11 +100,18 @@ impl Settings {
         let step = i64::from((ppq / 4).max(1));
         let d = (self.value() * step as f64).round() as i64;
         let sign = if d < 0 { "-" } else { "" };
-        format!("Time offset: {sign}{}:{:02}", d.abs() / step, d.abs() % step)
+        format!(
+            "Time offset: {sign}{}:{:02}",
+            d.abs() / step,
+            d.abs() % step
+        )
     }
 
     pub fn vel_text(&self) -> String {
-        format!("Velocity offset: {}%", (f64::from(self.vel) * 100.0).round() as i64)
+        format!(
+            "Velocity offset: {}%",
+            (f64::from(self.vel) * 100.0).round() as i64
+        )
     }
 }
 
@@ -113,20 +131,46 @@ pub fn flam(notes: Vec<Note>, set: &Settings, d: i64, used: &[u16]) -> Vec<Note>
             0
         };
         let main = Note { unk14: group, ..n };
-        let flam = Note { velocity: (f32::from(n.velocity) * set.vel).floor() as u8, unk14: group, ..n };
+        let flam = Note {
+            velocity: (f32::from(n.velocity) * set.vel).floor() as u8,
+            unk14: group,
+            ..n
+        };
         let p = n.position;
         match (d.signum(), set.before) {
             (0, _) => out.push(main),
-            (-1, false) => out.extend([Note { length: t, ..flam }, Note { position: p + t, ..main }]),
+            (-1, false) => out.extend([
+                Note { length: t, ..flam },
+                Note {
+                    position: p + t,
+                    ..main
+                },
+            ]),
             (-1, true) => {
                 let at = p.saturating_sub(t);
                 if at < p {
-                    out.push(Note { position: at, length: p - at, ..flam });
+                    out.push(Note {
+                        position: at,
+                        length: p - at,
+                        ..flam
+                    });
                 }
                 out.push(main);
             }
-            (_, false) => out.extend([main, Note { position: p + t, ..flam }]),
-            (_, true) => out.extend([Note { position: p.saturating_sub(t), ..main }, flam]),
+            (_, false) => out.extend([
+                main,
+                Note {
+                    position: p + t,
+                    ..flam
+                },
+            ]),
+            (_, true) => out.extend([
+                Note {
+                    position: p.saturating_sub(t),
+                    ..main
+                },
+                flam,
+            ]),
         }
     }
     out
@@ -137,7 +181,12 @@ mod tests {
     use super::*;
 
     pub fn note(pos: u32, len: u32, key: u16, vel: u8) -> Note {
-        Note { length: len, key, velocity: vel, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            key,
+            velocity: vel,
+            ..Note::step(0, pos)
+        }
     }
 
     /// The FL test project (PPQ 96, 130 BPM), in its list order.
@@ -153,9 +202,15 @@ mod tests {
 
     /// start:length:key:velocity:group, sorted as the spec's tables.
     fn show(ns: &[Note]) -> String {
-        let mut v: Vec<_> = ns.iter().map(|n| (n.position, n.key, n.length, n.velocity, n.unk14)).collect();
+        let mut v: Vec<_> = ns
+            .iter()
+            .map(|n| (n.position, n.key, n.length, n.velocity, n.unk14))
+            .collect();
         v.sort_unstable();
-        v.iter().map(|&(p, k, l, vel, g)| format!("{p}:{l}:{k}:{vel}:{g}")).collect::<Vec<_>>().join(" ")
+        v.iter()
+            .map(|&(p, k, l, vel, g)| format!("{p}:{l}:{k}:{vel}:{g}"))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     fn run(f: impl FnOnce(&mut Settings)) -> String {
@@ -171,15 +226,34 @@ mod tests {
     #[test]
     fn offsets_match_fl() {
         let d = |n: i32, absolute: bool| {
-            let mut s = Settings { absolute, ..Settings::default() };
+            let mut s = Settings {
+                absolute,
+                ..Settings::default()
+            };
             notches(&mut s, n);
             s.offset(96, 130.0)
         };
         assert_eq!(
-            [d(0, true), d(-4, true), d(-8, true), d(4, true), d(8, true), d(16, true)],
+            [
+                d(0, true),
+                d(-4, true),
+                d(-8, true),
+                d(4, true),
+                d(8, true),
+                d(16, true)
+            ],
             [-7, -14, -21, 0, 7, 21]
         );
-        assert_eq!([d(0, false), d(-8, false), d(8, false), d(6, false), d(16, false)], [-8, -24, 8, 4, 24]);
+        assert_eq!(
+            [
+                d(0, false),
+                d(-8, false),
+                d(8, false),
+                d(6, false),
+                d(16, false)
+            ],
+            [-8, -24, 8, 4, 24]
+        );
     }
 
     #[test]
@@ -205,11 +279,22 @@ mod tests {
             "0:96:60:100:1 96:48:64:80:2 192:96:67:110:3 384:96:64:127:5 384:192:72:60:4",
             "time 0: grouped, no flams"
         );
-        let plain = flam(proj(), &Settings { group: false, ..Settings::default() }, -7, &[]);
+        let plain = flam(
+            proj(),
+            &Settings {
+                group: false,
+                ..Settings::default()
+            },
+            -7,
+            &[],
+        );
         let grouped = flam(proj(), &Settings::default(), -7, &[]);
         assert_eq!(
             plain,
-            grouped.into_iter().map(|n| Note { unk14: 0, ..n }).collect::<Vec<_>>(),
+            grouped
+                .into_iter()
+                .map(|n| Note { unk14: 0, ..n })
+                .collect::<Vec<_>>(),
             "Group notes off: as Reset, every group 0"
         );
     }
@@ -220,9 +305,15 @@ mod tests {
             let mut s = Settings::default();
             f(&mut s);
             let out = flam(proj(), &s, -7, &[]);
-            out.iter().filter(|n| n.length == 7).map(|n| (n.key, n.velocity)).collect::<Vec<_>>()
+            out.iter()
+                .filter(|n| n.length == 7)
+                .map(|n| (n.key, n.velocity))
+                .collect::<Vec<_>>()
         };
-        assert_eq!(vels(|s| s.vel -= 11.0 * VEL_NOTCH), [(60, 32), (64, 25), (67, 35), (72, 19), (64, 40)]);
+        assert_eq!(
+            vels(|s| s.vel -= 11.0 * VEL_NOTCH),
+            [(60, 32), (64, 25), (67, 35), (72, 19), (64, 40)]
+        );
         assert_eq!(
             vels(|s| s.vel = (s.vel + 11.0 * VEL_NOTCH).min(1.0)),
             [(60, 100), (64, 80), (67, 110), (72, 60), (64, 127)]
@@ -232,8 +323,15 @@ mod tests {
 
     #[test]
     fn edges_and_presets_match_fl() {
-        let edge = vec![note(3, 96, 60, 100), note(96, 48, 64, 80), note(100, 20, 67, 90)];
-        let before = Settings { before: true, ..Settings::default() };
+        let edge = vec![
+            note(3, 96, 60, 100),
+            note(96, 48, 64, 80),
+            note(100, 20, 67, 90),
+        ];
+        let before = Settings {
+            before: true,
+            ..Settings::default()
+        };
         assert_eq!(
             show(&flam(edge.clone(), &before, -7, &[])),
             "0:3:60:66:1 3:96:60:100:1 89:7:64:53:2 93:7:67:59:3 96:48:64:80:2 100:20:67:90:3"
@@ -262,7 +360,10 @@ mod tests {
     #[test]
     fn groups_skip_used_numbers_and_texts() {
         let out = flam(proj()[..2].to_vec(), &Settings::default(), -7, &[1, 3]);
-        assert_eq!(out.iter().map(|n| n.unk14).collect::<Vec<_>>(), [2, 2, 4, 4]);
+        assert_eq!(
+            out.iter().map(|n| n.unk14).collect::<Vec<_>>(),
+            [2, 2, 4, 4]
+        );
         let mut s = Settings::default();
         assert_eq!(s.time_text(96), "Time offset: -33ms");
         assert_eq!(s.vel_text(), "Velocity offset: 66%");

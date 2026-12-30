@@ -28,7 +28,11 @@ pub(super) fn source(mut file: File, length: u64) -> io::Result<Box<dyn MediaSou
     let header = compatible_header(&mut file, length);
     file.rewind()?;
     Ok(match header {
-        Some(header) => Box::new(WaveView { file, header, position: 0 }),
+        Some(header) => Box::new(WaveView {
+            file,
+            header,
+            position: 0,
+        }),
         None => Box::new(file),
     })
 }
@@ -75,14 +79,19 @@ fn compatible_header(file: &mut File, length: u64) -> Option<Header> {
                 return None;
             }
             let removed = end.checked_sub(prefix_len)?;
-            let canonical_riff_size = u32::try_from(u64::from(riff_size).checked_sub(removed)?).ok()?;
+            let canonical_riff_size =
+                u32::try_from(u64::from(riff_size).checked_sub(removed)?).ok()?;
             let mut prefix = vec![0; usize::try_from(prefix_len).ok()?];
             file.rewind().ok()?;
             file.read_exact(&mut prefix).ok()?;
             prefix[4..8].copy_from_slice(&canonical_riff_size.to_le_bytes());
             let size_offset = usize::try_from(offset.checked_add(4)?).ok()?;
             prefix[size_offset..size_offset + 4].copy_from_slice(&16u32.to_le_bytes());
-            return Some(Header { prefix, tail_start: end, length: length.checked_sub(removed)? });
+            return Some(Header {
+                prefix,
+                tail_start: end,
+                length: length.checked_sub(removed)?,
+            });
         }
         offset = end;
     }
@@ -109,7 +118,9 @@ impl Read for WaveView {
         } else {
             let offset = self.header.tail_start + (self.position - prefix_len);
             self.file.seek(SeekFrom::Start(offset))?;
-            let count = usize::try_from(self.header.length - self.position).unwrap_or(usize::MAX).min(buf.len());
+            let count = usize::try_from(self.header.length - self.position)
+                .unwrap_or(usize::MAX)
+                .min(buf.len());
             self.file.read(&mut buf[..count])?
         };
         self.position += count as u64;
@@ -124,8 +135,9 @@ impl Seek for WaveView {
             SeekFrom::Current(delta) => i128::from(self.position) + i128::from(delta),
             SeekFrom::End(delta) => i128::from(self.header.length) + i128::from(delta),
         };
-        self.position = u64::try_from(position)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid WAV view position"))?;
+        self.position = u64::try_from(position).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "invalid WAV view position")
+        })?;
         Ok(self.position)
     }
 }

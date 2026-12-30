@@ -20,7 +20,11 @@ pub fn track(s: &crate::session::Session, n: u16) -> Option<&MixerTrack> {
 }
 
 pub fn track_mut(s: &mut crate::session::Session, n: u16) -> Option<&mut MixerTrack> {
-    s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|m| m.index == n)
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .mixer
+        .iter_mut()
+        .find(|m| m.index == n)
 }
 
 /// "Master", "Bus 3", or the track's own name.
@@ -28,7 +32,13 @@ pub fn name(s: &crate::session::Session, n: u16) -> String {
     track(s, n)
         .and_then(|m| m.name.clone())
         .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") })
+        .unwrap_or_else(|| {
+            if n == 0 {
+                "Master".into()
+            } else {
+                format!("Bus {n}")
+            }
+        })
 }
 
 /// A fader's value (unity when the track has none stored).
@@ -39,12 +49,20 @@ pub fn volume(s: &crate::session::Session, t: u16) -> f64 {
 /// Whether track `src` sends to `dst` (route present), and at what level (fader scale, 0.8 = unity).
 pub fn send(s: &crate::session::Session, src: u16, dst: u16) -> Option<f64> {
     let t = track(s, src)?;
-    t.routes.contains(&dst).then(|| t.send_levels.iter().find(|(d, _)| *d == dst).map_or(0.8, |&(_, l)| l))
+    t.routes.contains(&dst).then(|| {
+        t.send_levels
+            .iter()
+            .find(|(d, _)| *d == dst)
+            .map_or(0.8, |&(_, l)| l)
+    })
 }
 
 /// Whether any track routes into `n`.
 pub fn receives(s: &crate::session::Session, n: u16) -> bool {
-    s.project.mixer.iter().any(|m| m.index != n && m.routes.contains(&n))
+    s.project
+        .mixer
+        .iter()
+        .any(|m| m.index != n && m.routes.contains(&n))
 }
 
 /// The slot's shown name (renamed, else the plugin's name).
@@ -70,19 +88,24 @@ pub fn follow_places(
 ) {
     let view = crate::session::View::places(&s.project, track, slot);
     s.touched.views.push(view);
-    s.project.for_edit(&super::EDIT_WRITE).follow_mixer_places(track, slot);
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .follow_mixer_places(track, slot);
     crate::remote::follow(s, |l| moved_link(l, track, slot));
 }
 
 /// Forgets slot `k` of track `t`'s name, colour and icon (a new or removed plugin).
 pub fn forget_slot_ui(s: &mut crate::session::Session, t: u16, k: u8) {
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
-        let Some(m) = p.mixer.iter_mut().find(|m| m.index == t) else { return false };
+        let Some(m) = p.mixer.iter_mut().find(|m| m.index == t) else {
+            return false;
+        };
         let k = usize::from(k);
         if k >= m.slots.len() {
             return false;
         }
-        let had = m.slot_names[k].is_some() || m.slot_colors[k].is_some() || m.slot_icons[k].is_some();
+        let had =
+            m.slot_names[k].is_some() || m.slot_colors[k].is_some() || m.slot_icons[k].is_some();
         (m.slot_names[k], m.slot_colors[k], m.slot_icons[k]) = (None, None, None);
         had
     });
@@ -136,7 +159,8 @@ pub fn swap_slots(s: &mut crate::session::Session, t: u16, a: u8, b: u8) {
         ))
     };
     follow_places(s, &Some, &swap);
-    s.fx_requests.push(FxReq::Remap(vec![((t, a), (t, b)), ((t, b), (t, a))]));
+    s.fx_requests
+        .push(FxReq::Remap(vec![((t, a), (t, b)), ((t, b), (t, a))]));
     changed(s);
 }
 
@@ -229,11 +253,18 @@ pub fn auto_bypass_switch(s: &crate::session::Session) -> Option<bool> {
     let mut members = Vec::new();
     crate::container::each_member_cpu_of(&s.project, |c| members.push(c.smart_disable));
     let p = &s.project;
-    let slots = p
-        .mixer
+    let slots = p.mixer.iter().flat_map(|m| {
+        m.slot_cpu
+            .iter()
+            .zip(&m.slots)
+            .filter(|(_, p)| p.is_some())
+            .map(|(c, _)| c.smart_disable)
+    });
+    let channels = p
+        .channels
         .iter()
-        .flat_map(|m| m.slot_cpu.iter().zip(&m.slots).filter(|(_, p)| p.is_some()).map(|(c, _)| c.smart_disable));
-    let channels = p.channels.iter().filter(|c| c.kind == model::ChannelKind::Plugin).map(|c| c.misc.cpu.smart_disable);
+        .filter(|c| c.kind == model::ChannelKind::Plugin)
+        .map(|c| c.misc.cpu.smart_disable);
     let all: Vec<bool> = slots.chain(channels).chain(members).collect();
     (!all.is_empty()).then(|| all.iter().any(|&on| !on))
 }
@@ -248,10 +279,16 @@ pub fn set_auto_bypass(s: &mut crate::session::Session, on: bool) {
             }
         }
     }
-    for c in p.channels.iter_mut().filter(|c| c.kind == model::ChannelKind::Plugin) {
+    for c in p
+        .channels
+        .iter_mut()
+        .filter(|c| c.kind == model::ChannelKind::Plugin)
+    {
         c.misc.cpu.smart_disable = on;
     }
-    crate::container::each_member_cpu(s.project.for_edit(&super::EDIT_WRITE), |c| c.smart_disable = on);
+    crate::container::each_member_cpu(s.project.for_edit(&super::EDIT_WRITE), |c| {
+        c.smart_disable = on
+    });
     changed(s);
 }
 
@@ -291,7 +328,12 @@ pub fn reach(s: &crate::session::Session, n: u16, down: bool) -> Vec<u16> {
         let next: Vec<u16> = if down {
             track(s, t).map(|m| m.routes.clone()).unwrap_or_default()
         } else {
-            s.project.mixer.iter().filter(|m| m.routes.contains(&t)).map(|m| m.index).collect()
+            s.project
+                .mixer
+                .iter()
+                .filter(|m| m.routes.contains(&t))
+                .map(|m| m.index)
+                .collect()
         };
         for r in next {
             if !seen.contains(&r) {
@@ -316,7 +358,10 @@ pub fn trim_list(s: &crate::session::Session, non_empty: bool) -> Vec<u16> {
             .iter()
             .copied()
             .filter(|&t| {
-                s.project.mixer.iter().any(|m| !gone.contains(&m.index) && m.index != t && m.routes.contains(&t))
+                s.project
+                    .mixer
+                    .iter()
+                    .any(|m| !gone.contains(&m.index) && m.index != t && m.routes.contains(&t))
             })
             .collect();
         if fed.is_empty() {
@@ -337,7 +382,10 @@ pub fn add_track_in(s: &mut crate::session::Session, at: Option<u16>) -> u16 {
     let n = at.unwrap_or(last).clamp(1, last);
     // The new track takes number n; n.. move one up (the hidden last track stays last).
     let len = s.project.mixer.len() as u16;
-    s.project.for_edit(&super::EDIT_WRITE).mixer.push(MixerTrack::new(len));
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .mixer
+        .push(MixerTrack::new(len));
     // The hidden last track moves too, keeping what it had (spec: flp/events/mixer.md "Adding tracks").
     shift_tracks(s, n, len, 1);
     let fresh = MixerTrack::new(n);
@@ -352,7 +400,13 @@ pub fn add_track_in(s: &mut crate::session::Session, at: Option<u16>) -> u16 {
 /// Moves tracks `from..to` (exclusive) by `d` places (+1 = right): contents, routes into them, channel targets and
 /// hosted slot instances. The track at the destination end is overwritten; callers make room first.
 pub fn shift_tracks(s: &mut crate::session::Session, from: u16, to: u16, d: i32) {
-    let m = |t: u16| if t >= from && t < to { (i32::from(t) + d) as u16 } else { t };
+    let m = |t: u16| {
+        if t >= from && t < to {
+            (i32::from(t) + d) as u16
+        } else {
+            t
+        }
+    };
     renumber(s, &m, from, to);
 }
 
@@ -362,8 +416,17 @@ pub fn renumber(s: &mut crate::session::Session, m: &dyn Fn(u16) -> u16, from: u
     for t in &old {
         if t.index >= from && t.index < to {
             let n = m(t.index);
-            if let Some(dst) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == n) {
-                *dst = MixerTrack { index: n, ..t.clone() };
+            if let Some(dst) = s
+                .project
+                .for_edit(&super::EDIT_WRITE)
+                .mixer
+                .iter_mut()
+                .find(|x| x.index == n)
+            {
+                *dst = MixerTrack {
+                    index: n,
+                    ..t.clone()
+                };
             }
         }
     }
@@ -379,7 +442,9 @@ pub fn renumber(s: &mut crate::session::Session, m: &dyn Fn(u16) -> u16, from: u
     for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track);
     }
-    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| Some(m(t)));
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .remap_link_mixers(|t| Some(m(t)));
     follow_places(s, &|t| Some(m(t)), &|t, k| Some((m(t), k)));
     let mut map = Vec::new();
     for t in &old {
@@ -403,10 +468,18 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
         t.routes.retain(|&r| r != n);
         t.send_levels.retain(|&(d, _)| d != n);
     }
-    for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().filter(|c| c.mixer_track == n) {
+    for c in s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .channels
+        .iter_mut()
+        .filter(|c| c.mixer_track == n)
+    {
         c.mixer_track = 0;
     }
-    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| (t != n).then_some(t));
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .remap_link_mixers(|t| (t != n).then_some(t));
     let n_slots = track(s, n).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
     for k in 0..n_slots.min(model::MAX_MIXER_SLOTS) as u8 {
         s.fx_requests.push(FxReq::Delete { track: n, slot: k });
@@ -418,12 +491,26 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
     for t in &old {
         if t.index > n
             && t.index < hidden
-            && let Some(dst) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == t.index - 1)
+            && let Some(dst) = s
+                .project
+                .for_edit(&super::EDIT_WRITE)
+                .mixer
+                .iter_mut()
+                .find(|x| x.index == t.index - 1)
         {
-            *dst = MixerTrack { index: t.index - 1, ..t.clone() };
+            *dst = MixerTrack {
+                index: t.index - 1,
+                ..t.clone()
+            };
         }
     }
-    if let Some(last) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == hidden - 1) {
+    if let Some(last) = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .mixer
+        .iter_mut()
+        .find(|x| x.index == hidden - 1)
+    {
         *last = MixerTrack::new(hidden - 1);
     }
     for t in s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut() {
@@ -437,25 +524,37 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
     for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track);
     }
-    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| Some(m(t)));
-    follow_places(s, &|t| (t != n).then(|| m(t)), &|t, k| (t != n).then(|| (m(t), k)));
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .remap_link_mixers(|t| Some(m(t)));
+    follow_places(s, &|t| (t != n).then(|| m(t)), &|t, k| {
+        (t != n).then(|| (m(t), k))
+    });
     let mut map = Vec::new();
     for t in n + 1..hidden {
-        let t_slots = old.iter().find(|x| x.index == t).map_or(model::DEFAULT_MIXER_SLOTS, |x| x.slots.len());
+        let t_slots = old
+            .iter()
+            .find(|x| x.index == t)
+            .map_or(model::DEFAULT_MIXER_SLOTS, |x| x.slots.len());
         for k in 0..t_slots.min(model::MAX_MIXER_SLOTS) as u8 {
             map.push(((t, k), (t - 1, k)));
         }
     }
     s.fx_requests.push(FxReq::Remap(map));
     let current = n.min(inserts(s)).max(1);
-    s.touched.views.push(crate::session::View::MixerSelect(current));
+    s.touched
+        .views
+        .push(crate::session::View::MixerSelect(current));
     changed(s);
     Some(format!("Deleted {label}"))
 }
 
 /// Deletes the tracks in `gone` (Trim unused tracks): the others close up in order, channels and sends follow them, the
 /// mixer gets shorter (spec: ui/mixer-track-commands.md §4). Returns the map of old track numbers to new ones.
-pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::collections::HashMap<u16, u16> {
+pub fn remove_tracks_in(
+    s: &mut crate::session::Session,
+    gone: &[u16],
+) -> std::collections::HashMap<u16, u16> {
     s.touched.routing = true;
     let mut new_of = std::collections::HashMap::new();
     let mut k = 0u16;
@@ -476,7 +575,9 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
     for (&o, &n) in &new_of {
         if o != n {
             let o_slots = track(s, o).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
-            map.extend((0..o_slots.min(model::MAX_MIXER_SLOTS) as u8).map(|slot| ((o, slot), (n, slot))));
+            map.extend(
+                (0..o_slots.min(model::MAX_MIXER_SLOTS) as u8).map(|slot| ((o, slot), (n, slot))),
+            );
         }
     }
     s.fx_requests.push(FxReq::Remap(map));
@@ -486,11 +587,23 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
         .filter_map(|t| {
             let index = m(t.index)?;
             let routes = t.routes.iter().filter_map(|&r| m(r)).collect();
-            let send_levels = t.send_levels.iter().filter_map(|&(d, l)| m(d).map(|d| (d, l))).collect();
-            Some(MixerTrack { index, routes, send_levels, ..t })
+            let send_levels = t
+                .send_levels
+                .iter()
+                .filter_map(|&(d, l)| m(d).map(|d| (d, l)))
+                .collect();
+            Some(MixerTrack {
+                index,
+                routes,
+                send_levels,
+                ..t
+            })
         })
         .collect();
-    s.project.for_edit(&super::EDIT_WRITE).mixer.sort_by_key(|t| t.index);
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .mixer
+        .sort_by_key(|t| t.index);
     for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track).unwrap_or(0);
     }
@@ -506,16 +619,29 @@ pub fn reset_track(s: &mut crate::session::Session, n: u16) {
     s.touched.routing = true;
     if let Some(m) = track_mut(s, n) {
         let (id, slots, origin) = (m.id, m.slots.clone(), m.origin);
-        *m = MixerTrack { id, slots, origin, ..MixerTrack::new(n) };
+        *m = MixerTrack {
+            id,
+            slots,
+            origin,
+            ..MixerTrack::new(n)
+        };
     }
     crate::edit::playlist::put_icon(s, crate::edit::playlist::IconOwner::Track(n), None);
     changed(s);
 }
 
 /// Puts the saved state in `path` on track `n` (`named`: with its name and colour); the track's old effects go.
-pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Path, named: bool) -> Option<String> {
+pub fn open_state(
+    s: &mut crate::session::Session,
+    n: u16,
+    path: &std::path::Path,
+    named: bool,
+) -> Option<String> {
     let Some(st) = crate::mixer_state::load(path) else {
-        return Some(format!("Couldn't read the mixer track state {}", path.display()));
+        return Some(format!(
+            "Couldn't read the mixer track state {}",
+            path.display()
+        ));
     };
     let n_slots = track(s, n).map_or(0, |m| m.slots.len());
     for k in 0..n_slots.min(model::MAX_MIXER_SLOTS) as u8 {
@@ -528,8 +654,14 @@ pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Pat
     }
     s.touched.routing = true;
     changed(s);
-    let file = path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    Some(format!("{} takes the mixer track state \"{file}\"", name(s, n)))
+    let file = path
+        .file_stem()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Some(format!(
+        "{} takes the mixer track state \"{file}\"",
+        name(s, n)
+    ))
 }
 
 /// The tracks routed into track `n`, in track order: its inputs, numbered from 1 (spec: audio/sidechain.md "Settings").
@@ -617,11 +749,14 @@ pub fn moved_link(
 pub type InputChoices = (Vec<(i32, String)>, Vec<(i32, String)>);
 
 pub fn input_choices(d: Option<&crate::device::InputSource>) -> InputChoices {
-    let Some(d) = d.filter(|d| !d.names.is_empty()) else { return (Vec::new(), Vec::new()) };
+    let Some(d) = d.filter(|d| !d.names.is_empty()) else {
+        return (Vec::new(), Vec::new());
+    };
     let n = d.names.len();
     let name = |c: usize| d.names[c].clone();
-    let pairs: Vec<(i32, String)> =
-        (0..n / 2).map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1)))).collect();
+    let pairs: Vec<(i32, String)> = (0..n / 2)
+        .map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1))))
+        .collect();
     let p = pairs.len() as i32;
     (pairs, (0..n).map(|c| (p + c as i32, name(c))).collect())
 }
@@ -631,11 +766,18 @@ pub fn input_choices(d: Option<&crate::device::InputSource>) -> InputChoices {
 pub fn output_choices(d: Option<&crate::device::DeviceInfo>) -> Vec<(i32, String)> {
     match d {
         Some(d) if d.host == crate::device::ASIO => {
-            let name = |c: usize| d.out_names.get(c).cloned().unwrap_or_else(|| format!("Out {}", c + 1));
+            let name = |c: usize| {
+                d.out_names
+                    .get(c)
+                    .cloned()
+                    .unwrap_or_else(|| format!("Out {}", c + 1))
+            };
             if d.channels == 1 {
                 return vec![(0, name(0))];
             }
-            (0..d.pairs()).map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1)))).collect()
+            (0..d.pairs())
+                .map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1))))
+                .collect()
         }
         Some(d) => vec![(0, d.name.clone())],
         None => vec![(0, "Audio output".into())],
@@ -648,7 +790,10 @@ pub fn choice_label(v: i32, choices: &[(i32, String)]) -> String {
     if v < 0 {
         return "(none)".into();
     }
-    choices.iter().find(|c| c.0 == v).map_or_else(|| "(not available)".into(), |c| c.1.clone())
+    choices
+        .iter()
+        .find(|c| c.0 == v)
+        .map_or_else(|| "(not available)".into(), |c| c.1.clone())
 }
 
 /// Highest insert a channel can target (at least 1).
@@ -661,7 +806,10 @@ pub fn max_insert(p: &model::Project) -> u16 {
 /// replaces a waiting one.
 pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
     let reqs = std::mem::take(&mut ses.fx_requests);
-    let mut out = FxDone { windows: Vec::new(), trying: None };
+    let mut out = FxDone {
+        windows: Vec::new(),
+        trying: None,
+    };
     let mut relink = false;
     let mut waiting: Vec<FxReq> = Vec::new();
     for r in reqs {
@@ -677,10 +825,19 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
         }
         ses.touched.repaint = true;
         match r {
-            FxReq::Create { track, slot, index, state } => {
-                match ses.plugins.create_effect(track, slot, index, state.as_deref()) {
+            FxReq::Create {
+                track,
+                slot,
+                index,
+                state,
+            } => {
+                match ses
+                    .plugins
+                    .create_effect(track, slot, index, state.as_deref())
+                {
                     Ok(_) => {
-                        ses.plugins.added(&ses.settings, crate::plugins::fx_key(track, slot));
+                        ses.plugins
+                            .added(&ses.settings, crate::plugins::fx_key(track, slot));
                         relink = true;
                         out.windows.push((track, slot, false));
                     }
@@ -688,7 +845,9 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
                         if let Some(m) = track_mut(ses, track) {
                             m.slots[usize::from(slot)] = None;
                         }
-                        ses.touched.views.push(crate::session::View::Message(format!("Effect: {e}")));
+                        ses.touched
+                            .views
+                            .push(crate::session::View::Message(format!("Effect: {e}")));
                     }
                 }
             }
@@ -708,7 +867,13 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
                 let track_permutation = !map.is_empty()
                     && map.iter().all(|((_, a), (_, b))| a == b)
                     && map.iter().all(|(a, _)| map.iter().any(|(_, b)| a == b));
-                ses.plugins.remap_fx(&|t, k| Some(map.iter().find(|(a, _)| *a == (t, k)).map_or((t, k), |&(_, b)| b)));
+                ses.plugins.remap_fx(&|t, k| {
+                    Some(
+                        map.iter()
+                            .find(|(a, _)| *a == (t, k))
+                            .map_or((t, k), |&(_, b)| b),
+                    )
+                });
                 relink |= !track_permutation;
             }
         }

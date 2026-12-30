@@ -39,7 +39,12 @@ fn shared_editor_scratch() -> Rc<EditorScratch> {
 
 /// Translate host key events without changing the established shortcut keys.
 /// A text field receives original Unicode characters, including their case.
-fn hosted_editor_keys(key: &crate::keys::Key, ctrl: bool, alt: bool, text_input: bool) -> Option<Vec<api::EditorKey>> {
+fn hosted_editor_keys(
+    key: &crate::keys::Key,
+    ctrl: bool,
+    alt: bool,
+    text_input: bool,
+) -> Option<Vec<api::EditorKey>> {
     use crate::keys::{Key, NamedKey};
     use api::EditorKey as K;
     let key = match key {
@@ -80,11 +85,20 @@ fn hosted_editor_keys(key: &crate::keys::Key, ctrl: bool, alt: bool, text_input:
     Some(vec![key])
 }
 
-fn with_editor_scratch(scratch: &EditorScratch, w: u32, h: u32, draw: impl FnOnce(&mut Canvas, &mut [u32])) {
-    let Some(len) = (w as usize).checked_mul(h as usize) else { return };
+fn with_editor_scratch(
+    scratch: &EditorScratch,
+    w: u32,
+    h: u32,
+    draw: impl FnOnce(&mut Canvas, &mut [u32]),
+) {
+    let Some(len) = (w as usize).checked_mul(h as usize) else {
+        return;
+    };
     let mut slot = scratch.borrow_mut();
     if slot.is_none() {
-        let Ok(canvas) = Canvas::new(w, h, 1.0) else { return };
+        let Ok(canvas) = Canvas::new(w, h, 1.0) else {
+            return;
+        };
         *slot = Some((canvas, Vec::new()));
     }
     let (canvas, pixels) = slot.as_mut().unwrap();
@@ -110,8 +124,13 @@ pub(crate) enum InlineEditor {
 impl InlineEditor {
     /// Refresh host-owned controls after automation or another editor changes a parameter.
     pub(crate) fn sync_host_parameters(&mut self, list: &session::params::List) -> bool {
-        let Self::Plugin(editor) = self else { return false };
-        if !editor.view.wants_parameter_sync() || !editor.gestures.is_empty() || editor.values == list.values {
+        let Self::Plugin(editor) = self else {
+            return false;
+        };
+        if !editor.view.wants_parameter_sync()
+            || !editor.gestures.is_empty()
+            || editor.values == list.values
+        {
             return false;
         }
         editor.values.clone_from(&list.values);
@@ -126,10 +145,16 @@ impl InlineEditor {
         shared: std::sync::Arc<haze_sampler::Shared>,
         offset: f32,
     ) -> Self {
-        Self::Sampler(Box::new(super::plugin::InlineSampler::new(params, shared, offset)))
+        Self::Sampler(Box::new(super::plugin::InlineSampler::new(
+            params, shared, offset,
+        )))
     }
 
-    pub(crate) fn plugin_editor(factory: &api::EditorFactory, hosted: &session::plugins::Hosted, offset: f32) -> Self {
+    pub(crate) fn plugin_editor(
+        factory: &api::EditorFactory,
+        hosted: &session::plugins::Hosted,
+        offset: f32,
+    ) -> Self {
         Self::Plugin(Box::new(HostedEditor::new(factory, hosted, offset)))
     }
 
@@ -157,7 +182,9 @@ impl InlineEditor {
     pub(crate) fn set_editor_size(&mut self, size: (u32, u32)) -> Option<(u32, u32)> {
         match self {
             Self::Sampler(_) => None,
-            Self::Plugin(e) if e.view.resize_capabilities().is_some() => Some(e.view.set_size(size)),
+            Self::Plugin(e) if e.view.resize_capabilities().is_some() => {
+                Some(e.view.set_size(size))
+            }
             Self::Plugin(_) => None,
         }
     }
@@ -202,22 +229,39 @@ impl InlineEditor {
     }
 
     pub(crate) fn sampler(&self) -> Option<&super::plugin::InlineSampler> {
-        if let Self::Sampler(e) = self { Some(e) } else { None }
+        if let Self::Sampler(e) = self {
+            Some(e)
+        } else {
+            None
+        }
     }
 
     pub(crate) fn sampler_mut(&mut self) -> Option<&mut super::plugin::InlineSampler> {
-        if let Self::Sampler(e) = self { Some(e) } else { None }
+        if let Self::Sampler(e) = self {
+            Some(e)
+        } else {
+            None
+        }
     }
 
     pub(crate) fn commit_text(s: &mut crate::app::State, row: usize, value: &str) {
-        let Some(editor) = s.editor_host.inline(row) else { return };
+        let Some(editor) = s.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let Self::Plugin(e) = &mut *editor else { return };
-        let Some((id, initial)) = e.text_target.take() else { return };
+        let Self::Plugin(e) = &mut *editor else {
+            return;
+        };
+        let Some((id, initial)) = e.text_target.take() else {
+            return;
+        };
         if value == initial {
             return;
         }
-        let out = e.input(api::Input::TextNamed { id, value: value.to_owned() });
+        let out = e.input(api::Input::TextNamed {
+            id,
+            value: value.to_owned(),
+        });
         drop(editor);
         if out.iter().any(|o| matches!(o, api::Output::Edited)) {
             edited(s, row);
@@ -247,7 +291,11 @@ impl HostedEditor {
         self.view.capturing() || !self.notes.is_empty() || !self.gestures.is_empty()
     }
 
-    pub(crate) fn new(factory: &api::EditorFactory, hosted: &session::plugins::Hosted, offset: f32) -> Self {
+    pub(crate) fn new(
+        factory: &api::EditorFactory,
+        hosted: &session::plugins::Hosted,
+        offset: f32,
+    ) -> Self {
         let mut view = (factory.0)();
         let (w, h) = view.size();
         let mut values = BTreeMap::new();
@@ -271,7 +319,12 @@ impl HostedEditor {
         }
         Self {
             window: Cell::new(WinState {
-                rect: Rect::new(240.0 + offset, 120.0 + offset, w.max(1) as f32 + 14.0, h.max(1) as f32 + 35.0),
+                rect: Rect::new(
+                    240.0 + offset,
+                    120.0 + offset,
+                    w.max(1) as f32 + 14.0,
+                    h.max(1) as f32 + 35.0,
+                ),
                 maxed: false,
                 mini: false,
             }),
@@ -297,7 +350,12 @@ impl HostedEditor {
             return;
         }
         let scale = (body.w / w as f32).min(body.h / h as f32).clamp(0.0, 1.0);
-        self.viewport = Rect::new(body.cx() - w as f32 * scale / 2.0, body.y, w as f32 * scale, h as f32 * scale);
+        self.viewport = Rect::new(
+            body.cx() - w as f32 * scale / 2.0,
+            body.y,
+            w as f32 * scale,
+            h as f32 * scale,
+        );
         self.last_revision = Some(self.view.revision());
         if scale <= 0.0 {
             return;
@@ -320,7 +378,12 @@ impl HostedEditor {
                 scratch.clear(palette.window_title);
                 self.view.paint(scratch, palette);
             });
-            scratch.copy_region_to_xrgb_at(pixels, w as usize, (0, 0, w as usize, h as usize), (0, 0));
+            scratch.copy_region_to_xrgb_at(
+                pixels,
+                w as usize,
+                (0, 0, w as usize, h as usize),
+                (0, 0),
+            );
             self.raster.update(w, h, pixels);
             self.raster.draw(canvas, self.viewport);
         });
@@ -329,7 +392,11 @@ impl HostedEditor {
 
     fn local(&self, (x, y): (f32, f32)) -> (f32, f32, f32) {
         let (w, _) = self.view.size();
-        let k = if self.viewport.w > 0.0 { w as f32 / self.viewport.w } else { 1.0 };
+        let k = if self.viewport.w > 0.0 {
+            w as f32 / self.viewport.w
+        } else {
+            1.0
+        };
         ((x - self.viewport.x) * k, (y - self.viewport.y) * k, k)
     }
 
@@ -340,7 +407,11 @@ impl HostedEditor {
     }
 
     /// Start a gesture from the current host values, including automation changes.
-    fn refresh_values(&mut self, hosted: &session::plugins::Hosted, list: Option<&session::params::List>) {
+    fn refresh_values(
+        &mut self,
+        hosted: &session::plugins::Hosted,
+        list: Option<&session::params::List>,
+    ) {
         if !self.gestures.is_empty() {
             return;
         }
@@ -394,20 +465,35 @@ impl HostedEditor {
             self.locked = false;
         }
         if released {
-            out.extend(std::mem::take(&mut self.notes).into_iter().map(|key| api::Output::Note {
-                key,
-                velocity: 0,
-                on: false,
-            }));
+            out.extend(
+                std::mem::take(&mut self.notes)
+                    .into_iter()
+                    .map(|key| api::Output::Note {
+                        key,
+                        velocity: 0,
+                        on: false,
+                    }),
+            );
             let ended: BTreeSet<_> = out
                 .iter()
                 .filter_map(|o| match o {
-                    api::Output::Gesture { id, phase: api::Gesture::End } => Some(id.as_str()),
+                    api::Output::Gesture {
+                        id,
+                        phase: api::Gesture::End,
+                    } => Some(id.as_str()),
                     _ => None,
                 })
                 .collect();
-            let pending: Vec<_> = self.gestures.keys().filter(|id| !ended.contains(id.as_str())).cloned().collect();
-            out.extend(pending.into_iter().map(|id| api::Output::Gesture { id, phase: api::Gesture::End }));
+            let pending: Vec<_> = self
+                .gestures
+                .keys()
+                .filter(|id| !ended.contains(id.as_str()))
+                .cloned()
+                .collect();
+            out.extend(pending.into_iter().map(|id| api::Output::Gesture {
+                id,
+                phase: api::Gesture::End,
+            }));
         }
         out
     }
@@ -415,7 +501,9 @@ impl HostedEditor {
     fn double_click(&mut self, at: (f32, f32)) -> bool {
         let now = std::time::Instant::now();
         let double = self.last_press.is_some_and(|(t, p)| {
-            now.duration_since(t).as_millis() < 400 && (p.0 - at.0).abs() < 4.0 && (p.1 - at.1).abs() < 4.0
+            now.duration_since(t).as_millis() < 400
+                && (p.0 - at.0).abs() < 4.0
+                && (p.1 - at.1).abs() < 4.0
         });
         self.last_press = (!double).then_some((now, at));
         double
@@ -433,21 +521,31 @@ fn button(btn: sampler::Btn) -> api::Button {
 impl crate::app::App {
     /// Whether the inline hosted editor for `row` accepts dropped audio files.
     pub(crate) fn hosted_accepts_file_drop(&self, row: usize) -> bool {
-        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return false;
+        };
         let editor = editor.borrow();
-        let InlineEditor::Plugin(plugin) = &*editor else { return false };
+        let InlineEditor::Plugin(plugin) = &*editor else {
+            return false;
+        };
         plugin.view.accepts_file_drop()
     }
 
     /// Deliver a dropped file to an editor under the pointer if it accepts files.
     pub(crate) fn hosted_drop_file(&mut self, path: &std::path::Path) -> bool {
-        let Some(crate::app::Win::Hosted(row)) = self.top_hit(self.mouse.0, self.mouse.1).and_then(|h| h.win) else {
+        let Some(crate::app::Win::Hosted(row)) =
+            self.top_hit(self.mouse.0, self.mouse.1).and_then(|h| h.win)
+        else {
             return false;
         };
-        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return false;
+        };
         let out = {
             let mut editor = editor.borrow_mut();
-            let InlineEditor::Plugin(editor) = &mut *editor else { return false };
+            let InlineEditor::Plugin(editor) = &mut *editor else {
+                return false;
+            };
             if !editor.view.accepts_file_drop() {
                 return false;
             }
@@ -479,7 +577,9 @@ impl crate::app::App {
         {
             return None;
         }
-        let crate::app::Win::Hosted(row) = self.keyboard_window()? else { return None };
+        let crate::app::Win::Hosted(row) = self.keyboard_window()? else {
+            return None;
+        };
         let editor = self.state.editor_host.inline(row)?;
         let editor = editor.borrow();
         let mini = match &*editor {
@@ -498,16 +598,26 @@ impl crate::app::App {
     }
 
     pub(crate) fn focused_hosted_text(&self) -> bool {
-        let Some(row) = self.focused_hosted_window() else { return false };
-        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let Some(row) = self.focused_hosted_window() else {
+            return false;
+        };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return false;
+        };
         matches!(&*editor.borrow(), InlineEditor::Plugin(editor) if editor.view.text_input_active())
     }
 
     /// Give the workspace its keyboard back while leaving the editor visible.
     pub(crate) fn release_hosted_keyboard(&mut self) -> bool {
-        let Some(row) = self.focused_hosted_window() else { return false };
+        let Some(row) = self.focused_hosted_window() else {
+            return false;
+        };
         if self.focused_hosted_text() {
-            self.hosted_key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+            self.hosted_key(
+                &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+                false,
+                false,
+            );
         } else if let Some(editor) = self.state.editor_host.inline(row) {
             let output = match &mut *editor.borrow_mut() {
                 InlineEditor::Plugin(editor) => editor.input(api::Input::Cancel),
@@ -522,18 +632,30 @@ impl crate::app::App {
     }
 
     pub(crate) fn hosted_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
-        let Some(row) = self.focused_hosted_keyboard() else { return false };
-        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let Some(row) = self.focused_hosted_keyboard() else {
+            return false;
+        };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return false;
+        };
         let text_input = match &*editor.borrow() {
             InlineEditor::Plugin(editor) => editor.view.text_input_active(),
             InlineEditor::Sampler(_) => false,
         };
-        let Some(keys) = hosted_editor_keys(key, ctrl, alt, text_input) else { return false };
+        let Some(keys) = hosted_editor_keys(key, ctrl, alt, text_input) else {
+            return false;
+        };
         let mut out = Vec::new();
         {
             let mut editor = editor.borrow_mut();
-            let InlineEditor::Plugin(editor) = &mut *editor else { return false };
-            let mods = api::Mods { ctrl, alt, shift: self.shift };
+            let InlineEditor::Plugin(editor) = &mut *editor else {
+                return false;
+            };
+            let mods = api::Mods {
+                ctrl,
+                alt,
+                shift: self.shift,
+            };
             for key in keys {
                 out.extend(editor.input(api::Input::Key { key, mods }));
             }
@@ -548,18 +670,32 @@ impl crate::app::App {
 
     /// Keep non-parameter undo snapshots aligned after a parameter gesture.
     fn hosted_refresh_known(&mut self, row: usize) {
-        if self.state.session.plugins.hosted.get(&row).is_some_and(|h| h.mailbox.is_some()) {
+        if self
+            .state
+            .session
+            .plugins
+            .hosted
+            .get(&row)
+            .is_some_and(|h| h.mailbox.is_some())
+        {
             if let Some(editor) = self.state.editor_host.inline(row)
                 && let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut()
             {
-                editor.known = editor
-                    .known
-                    .as_deref()
-                    .and_then(|base| self.state.session.plugins.editor_state_with_values(row, base, &editor.values));
+                editor.known = editor.known.as_deref().and_then(|base| {
+                    self.state
+                        .session
+                        .plugins
+                        .editor_state_with_values(row, base, &editor.values)
+                });
             }
             return;
         }
-        let now = self.state.session.plugins.state(row).filter(|s| s.len() <= 1 << 20);
+        let now = self
+            .state
+            .session
+            .plugins
+            .state(row)
+            .filter(|s| s.len() <= 1 << 20);
         if let Some(editor) = self.state.editor_host.inline(row)
             && let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut()
         {
@@ -569,9 +705,13 @@ impl crate::app::App {
 
     /// Deliver background completions once per published revision.
     pub(crate) fn hosted_tick(&mut self, row: usize) {
-        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let InlineEditor::Plugin(e) = &mut *editor else {
+            return;
+        };
         let revision = e.view.revision();
         if e.notified_revision == Some(revision) && !e.view.animating() {
             return;
@@ -583,9 +723,13 @@ impl crate::app::App {
     }
 
     pub(crate) fn hosted_file(&mut self, row: usize, id: u32, path: std::path::PathBuf) {
-        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let InlineEditor::Plugin(e) = &mut *editor else {
+            return;
+        };
         let out = e.input(api::Input::File { id, path });
         drop(editor);
         self.hosted_outputs(row, out);
@@ -594,51 +738,101 @@ impl crate::app::App {
 
     /// Send pointer events to a linked editor, using its own coordinate system.
     pub(crate) fn hosted_input(&mut self, row: usize, input: Option<InlineInput>) {
-        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let InlineEditor::Plugin(e) = &mut *editor else {
+            return;
+        };
         if matches!(input, Some(InlineInput::Down(..) | InlineInput::Wheel(..)))
             && let Some(plugin) = self.state.session.plugins.hosted.get(&row)
         {
             e.refresh_values(plugin, self.state.session.params.lists.get(&row));
         }
         let (x, y, k) = e.local(self.mouse);
-        let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
+        let mods = api::Mods {
+            ctrl: self.ctrl,
+            shift: self.shift,
+            alt: self.alt,
+        };
         let event = match input {
             Some(InlineInput::Down(b, double)) => {
                 let double = double || (b == sampler::Btn::Left && e.double_click(self.mouse));
-                api::Input::Down { x, y, button: button(b), mods, double }
+                api::Input::Down {
+                    x,
+                    y,
+                    button: button(b),
+                    mods,
+                    double,
+                }
             }
-            Some(InlineInput::Move(dx, dy)) => api::Input::Move { x, y, dx: dx * k, dy: dy * k, mods },
+            Some(InlineInput::Move(dx, dy)) => api::Input::Move {
+                x,
+                y,
+                dx: dx * k,
+                dy: dy * k,
+                mods,
+            },
             Some(InlineInput::Up(b)) => api::Input::Up(button(b)),
             Some(InlineInput::Wheel(delta)) => api::Input::Wheel { x, y, delta, mods },
             None => api::Input::Cancel,
         };
-        let down = matches!(event, api::Input::Down { button: api::Button::Left, .. });
+        let down = matches!(
+            event,
+            api::Input::Down {
+                button: api::Button::Left,
+                ..
+            }
+        );
         let out = e.input(event);
         let dragging = e.active()
             || out.iter().any(|o| {
                 matches!(
                     o,
-                    api::Output::Gesture { phase: api::Gesture::Begin, .. } | api::Output::Note { on: true, .. }
+                    api::Output::Gesture {
+                        phase: api::Gesture::Begin,
+                        ..
+                    } | api::Output::Note { on: true, .. }
                 )
             });
         drop(editor);
         if down && dragging {
-            self.drag = Some(crate::app::Drag::InlinePlugin { row, last: self.mouse });
+            self.drag = Some(crate::app::Drag::InlinePlugin {
+                row,
+                last: self.mouse,
+            });
         }
         self.hosted_outputs(row, out);
         self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
     }
 
     pub(crate) fn hosted_hover(&mut self, row: usize, leave: bool) {
-        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let InlineEditor::Plugin(e) = &mut *editor else { return };
-        let (x, y, _) = if leave { (-1.0, -1.0, 1.0) } else { e.local(self.mouse) };
-        let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
+        let InlineEditor::Plugin(e) = &mut *editor else {
+            return;
+        };
+        let (x, y, _) = if leave {
+            (-1.0, -1.0, 1.0)
+        } else {
+            e.local(self.mouse)
+        };
+        let mods = api::Mods {
+            ctrl: self.ctrl,
+            shift: self.shift,
+            alt: self.alt,
+        };
         let revision = e.view.revision();
-        let out = e.input(api::Input::Move { x, y, dx: 0.0, dy: 0.0, mods });
+        let out = e.input(api::Input::Move {
+            x,
+            y,
+            dx: 0.0,
+            dy: 0.0,
+            mods,
+        });
         let repaint = !out.is_empty() || revision != e.view.revision();
         drop(editor);
         self.hosted_outputs(row, out);
@@ -648,9 +842,13 @@ impl crate::app::App {
     }
 
     pub(crate) fn hosted_pick(&mut self, row: usize, id: u32) {
-        let Some(editor) = self.state.editor_host.inline(row) else { return };
+        let Some(editor) = self.state.editor_host.inline(row) else {
+            return;
+        };
         let mut editor = editor.borrow_mut();
-        let InlineEditor::Plugin(e) = &mut *editor else { return };
+        let InlineEditor::Plugin(e) = &mut *editor else {
+            return;
+        };
         if let Some(plugin) = self.state.session.plugins.hosted.get(&row) {
             e.refresh_values(plugin, self.state.session.params.lists.get(&row));
         }
@@ -676,28 +874,49 @@ impl crate::app::App {
                             midi: 0,
                         });
                     } else {
-                        self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
+                        self.state.session.live(crate::session::Live::NoteOff {
+                            row,
+                            key: u16::from(key),
+                        });
                     }
                 }
                 Output::Notes(notes) => self.notes_from_plugin(row, &notes),
                 Output::Gesture { id, phase } => {
-                    let Some(index) = param_index(&self.state, row, &id) else { continue };
-                    let Some(hash) =
-                        self.state.session.params.lists.get(&row).and_then(|l| l.params.get(index)).map(|p| p.id)
+                    let Some(index) = param_index(&self.state, row, &id) else {
+                        continue;
+                    };
+                    let Some(hash) = self
+                        .state
+                        .session
+                        .params
+                        .lists
+                        .get(&row)
+                        .and_then(|l| l.params.get(index))
+                        .map(|p| p.id)
                     else {
                         continue;
                     };
                     let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
-                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
+                    let InlineEditor::Plugin(e) = &mut *editor else {
+                        continue;
+                    };
                     match phase {
                         Gesture::Begin => {
-                            e.gestures.entry(id).or_insert(*e.values.get(&hash).unwrap_or(&0.0));
+                            e.gestures
+                                .entry(id)
+                                .or_insert(*e.values.get(&hash).unwrap_or(&0.0));
                         }
                         Gesture::End => {
                             if let Some(from) = e.gestures.remove(&id) {
                                 let to = *e.values.get(&hash).unwrap_or(&from);
                                 drop(editor);
-                                crate::control_ui::param_set(&mut self.state, row, index, Some(from), to);
+                                crate::control_ui::param_set(
+                                    &mut self.state,
+                                    row,
+                                    index,
+                                    Some(from),
+                                    to,
+                                );
                                 self.hosted_refresh_known(row);
                             }
                         }
@@ -707,20 +926,32 @@ impl crate::app::App {
                     if !self.state.session.params.lists.contains_key(&row) {
                         self.params_tick();
                     }
-                    let Some(index) = param_index(&self.state, row, &id) else { continue };
+                    let Some(index) = param_index(&self.state, row, &id) else {
+                        continue;
+                    };
                     let Some(hosted) = self.state.session.plugins.hosted.get(&row) else {
                         continue;
                     };
                     let value = f64::from(value.clamp(0.0, 1.0));
-                    let Some(hash) =
-                        self.state.session.params.lists.get(&row).and_then(|l| l.params.get(index)).map(|p| p.id)
+                    let Some(hash) = self
+                        .state
+                        .session
+                        .params
+                        .lists
+                        .get(&row)
+                        .and_then(|l| l.params.get(index))
+                        .map(|p| p.id)
                     else {
                         continue;
                     };
                     let queued = self.state.session.transport.playing()
                         && hosted.mailbox.as_ref().is_some_and(|m| m.send(hash, value));
                     let old = if queued {
-                        self.state.session.params.lists[&row].values.get(&hash).copied().unwrap_or(value)
+                        self.state.session.params.lists[&row]
+                            .values
+                            .get(&hash)
+                            .copied()
+                            .unwrap_or(value)
                     } else if let Some(old) = hosted.plugin.lock().ok().and_then(|mut p| {
                         let old = p.param_value(hash)?;
                         p.set_param(hash, value).then_some(old)
@@ -730,7 +961,9 @@ impl crate::app::App {
                         continue;
                     };
                     let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
-                    let InlineEditor::Plugin(e) = &mut *editor else { continue };
+                    let InlineEditor::Plugin(e) = &mut *editor else {
+                        continue;
+                    };
                     let before = e.values.insert(hash, value).unwrap_or(old);
                     let gesturing = e.gestures.contains_key(&id);
                     drop(editor);
@@ -744,15 +977,25 @@ impl crate::app::App {
                     }
                     self.record_plugin_param(row, index, value);
                     if !gesturing {
-                        crate::control_ui::param_set(&mut self.state, row, index, Some(before), value);
+                        crate::control_ui::param_set(
+                            &mut self.state,
+                            row,
+                            index,
+                            Some(before),
+                            value,
+                        );
                         self.hosted_refresh_known(row);
                     }
                 }
                 Output::Menu { x, y, items } => {
-                    let at = self.state.editor_host.inline(row).and_then(|e| match &*e.borrow() {
-                        InlineEditor::Plugin(e) => Some(e.screen(x, y)),
-                        _ => None,
-                    });
+                    let at = self
+                        .state
+                        .editor_host
+                        .inline(row)
+                        .and_then(|e| match &*e.borrow() {
+                            InlineEditor::Plugin(e) => Some(e.screen(x, y)),
+                            _ => None,
+                        });
                     if let Some((x, y)) = at {
                         self.state.playlist.popup = Some(crate::playlist::Popup {
                             x,
@@ -765,13 +1008,21 @@ impl crate::app::App {
                     }
                 }
                 Output::TypeIn { id, x, y } => {
-                    let at = self.state.editor_host.inline(row).and_then(|e| match &*e.borrow() {
-                        InlineEditor::Plugin(e) => Some(e.screen(x, y)),
-                        _ => None,
-                    });
+                    let at = self
+                        .state
+                        .editor_host
+                        .inline(row)
+                        .and_then(|e| match &*e.borrow() {
+                            InlineEditor::Plugin(e) => Some(e.screen(x, y)),
+                            _ => None,
+                        });
                     if let Some(at) = at {
                         if let Some(index) = param_index(&self.state, row, &id) {
-                            crate::typein_ui::open(&mut self.state, crate::typein::Target::Param(row, index), at);
+                            crate::typein_ui::open(
+                                &mut self.state,
+                                crate::typein::Target::Param(row, index),
+                                at,
+                            );
                         } else if let Some(editor) = self.state.editor_host.inline(row) {
                             let mut editor = editor.borrow_mut();
                             if let InlineEditor::Plugin(e) = &mut *editor
@@ -807,7 +1058,11 @@ impl crate::app::App {
                     .start(None);
                     self.file_dialog(dlg);
                 }
-                Output::SaveFile { id, extensions, name } => {
+                Output::SaveFile {
+                    id,
+                    extensions,
+                    name,
+                } => {
                     let exts: Vec<_> = extensions.iter().map(String::as_str).collect();
                     let dlg = crate::filedlg::FileDlg::new(
                         crate::filedlg::Mode::Save,
@@ -827,18 +1082,28 @@ impl crate::app::App {
                 }
                 Output::PasteAudio { id } => {
                     let bytes = crate::audio_clipboard::wav();
-                    let Some(editor) = self.state.editor_host.inline(row) else { continue };
+                    let Some(editor) = self.state.editor_host.inline(row) else {
+                        continue;
+                    };
                     let out = {
                         let mut editor = editor.borrow_mut();
-                        let InlineEditor::Plugin(editor) = &mut *editor else { continue };
+                        let InlineEditor::Plugin(editor) = &mut *editor else {
+                            continue;
+                        };
                         editor.input(api::Input::Clipboard { id, bytes })
                     };
                     self.hosted_outputs(row, out);
                 }
-                Output::SendAudio { path, to } => self.sample_from_plugin(path.to_string_lossy().into_owned(), to),
+                Output::SendAudio { path, to } => {
+                    self.sample_from_plugin(path.to_string_lossy().into_owned(), to)
+                }
                 Output::DragFile(path) => {
-                    let label = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                    let item = crate::views::browser::Item::Sample(path.to_string_lossy().into_owned());
+                    let label = path
+                        .file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let item =
+                        crate::views::browser::Item::Sample(path.to_string_lossy().into_owned());
                     self.drag = Some(crate::app::Drag::Transfer {
                         item: item.clone(),
                         label: label.clone(),
@@ -863,11 +1128,18 @@ impl crate::app::App {
 
 fn edited(s: &mut crate::app::State, row: usize) {
     let now = s.session.plugins.state(row);
-    let Some(editor) = s.editor_host.inline(row) else { return };
+    let Some(editor) = s.editor_host.inline(row) else {
+        return;
+    };
     let mut editor = editor.borrow_mut();
-    let InlineEditor::Plugin(e) = &mut *editor else { return };
+    let InlineEditor::Plugin(e) = &mut *editor else {
+        return;
+    };
     let before = std::mem::replace(&mut e.known, now.filter(|s| s.len() <= 1 << 20));
-    let edit = before.map_or(session::presets::WindowEdit::Unknown, session::presets::WindowEdit::From);
+    let edit = before.map_or(
+        session::presets::WindowEdit::Unknown,
+        session::presets::WindowEdit::From,
+    );
     session::presets::window_edit_in(&mut s.session, row, edit);
 }
 
@@ -972,8 +1244,12 @@ mod tests {
             let events = events.clone();
             move || Box::new(KeyboardEditor(events.clone(), true))
         }));
-        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
-        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline =
+            Some(std::sync::Arc::new(factory));
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, 0)
+            .unwrap();
         app.state.raise(Win::Hosted(0));
         if !app.typing_on() {
             app.toggle_typing();
@@ -982,11 +1258,22 @@ mod tests {
         app.key(&crate::keys::Key::Character("c".into()), true, false);
         assert!(events.lock().unwrap().iter().any(|e| matches!(
             e,
-            api::Input::Key { key: api::EditorKey::Char('C'), mods: api::Mods { ctrl: true, .. } }
+            api::Input::Key {
+                key: api::EditorKey::Char('C'),
+                mods: api::Mods { ctrl: true, .. }
+            }
         )));
         let playing = app.state.session.transport.playing();
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Enter), false, false);
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Backspace), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Enter),
+            false,
+            false,
+        );
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Backspace),
+            false,
+            false,
+        );
         app.key(&crate::keys::Key::Character("éß".into()), false, false);
         assert_eq!(app.state.session.transport.playing(), playing);
         let received = events.lock().unwrap();
@@ -1045,8 +1332,12 @@ mod tests {
             .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
-        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
-        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline =
+            Some(std::sync::Arc::new(factory));
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, 0)
+            .unwrap();
         app.state.raise(Win::Hosted(0));
         app
     }
@@ -1067,23 +1358,50 @@ mod tests {
 
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
         assert_eq!(app.typing_held.len(), 1);
-        assert_eq!(app.typing_held[0].1, 0, "the focused instrument receives the note");
+        assert_eq!(
+            app.typing_held[0].1, 0,
+            "the focused instrument receives the note"
+        );
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
-        assert_eq!(app.typing_held.len(), 1, "repeats do not retrigger the note");
+        assert_eq!(
+            app.typing_held.len(),
+            1,
+            "repeats do not retrigger the note"
+        );
 
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+            false,
+            false,
+        );
         assert!(app.state.shown(Win::Hosted(0)));
         assert!(app.focused_hosted_keyboard().is_none());
         assert!(app.state.no_focus);
         assert_eq!(app.typing_held.len(), 1, "Escape keeps the sustained note");
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
-        assert_eq!(app.typing_held.len(), 1, "a held key cannot retrigger after focus changes");
+        assert_eq!(
+            app.typing_held.len(),
+            1,
+            "a held key cannot retrigger after focus changes"
+        );
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, false, false, false));
-        assert!(app.typing_held.is_empty(), "key-up survives the focus change");
+        assert!(
+            app.typing_held.is_empty(),
+            "key-up survives the focus change"
+        );
         assert!(app.typing_key(crate::keys::KeyCode::KeyX, true, false, false));
-        assert_eq!(app.typing_held[0].1, 1, "the rack selection resumes after Escape");
+        assert_eq!(
+            app.typing_held[0].1, 1,
+            "the rack selection resumes after Escape"
+        );
         assert!(app.typing_key(crate::keys::KeyCode::KeyX, false, false, false));
-        assert!(events.lock().unwrap().iter().any(|event| matches!(event, api::Input::Cancel)));
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|event| matches!(event, api::Input::Cancel))
+        );
 
         app.state.raise(Win::Hosted(0));
         assert_eq!(app.focused_hosted_keyboard(), Some(0));
@@ -1101,24 +1419,34 @@ mod tests {
             app.toggle_typing();
         }
         assert!(!app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+            false,
+            false,
+        );
         assert!(app.state.shown(Win::Hosted(0)));
         assert!(app.focused_hosted_keyboard().is_none());
-        assert!(
-            events
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|event| matches!(event, api::Input::Key { key: api::EditorKey::Escape, .. }))
-        );
+        assert!(events.lock().unwrap().iter().any(|event| matches!(
+            event,
+            api::Input::Key {
+                key: api::EditorKey::Escape,
+                ..
+            }
+        )));
     }
 
     #[test]
     fn escape_releases_an_editor_without_keyboard_shortcuts() {
-        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let factory = api::EditorFactory(std::sync::Arc::new(|| {
+            Box::new(ResizableEditor(Cell::new((300, 200))))
+        }));
         let mut app = hosted_test_app(factory);
         assert!(app.focused_hosted_keyboard().is_none());
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+            false,
+            false,
+        );
         assert!(app.state.shown(Win::Hosted(0)));
         assert!(app.state.no_focus);
     }
@@ -1127,7 +1455,10 @@ mod tests {
     fn fixed_editor_keeps_its_content_geometry_and_has_no_resize_or_maximize_controls() {
         use crate::app::{Action, EDGE_B, EDGE_R};
         let factory = api::EditorFactory(std::sync::Arc::new(|| {
-            Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), true))
+            Box::new(KeyboardEditor(
+                std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+                true,
+            ))
         }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
@@ -1138,7 +1469,11 @@ mod tests {
 
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
-        assert!(!app.hits.iter().any(|h| h.action == Action::WinResize(win, EDGE_R | EDGE_B)));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::WinResize(win, EDGE_R | EDGE_B))
+        );
         app.act(Action::WinResize(win, EDGE_R | EDGE_B));
         app.act(Action::MaxWin(win));
         assert!(!app.state.is_max(win));
@@ -1151,27 +1486,51 @@ mod tests {
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         let mut rows = Vec::new();
-        for (row, name) in [crate::plugins::HAZEUM, crate::osc3::LEMON_TRIO].into_iter().enumerate() {
-            let index = app.state.session.plugins.available.iter().position(|p| p.desc.name == name).unwrap();
+        for (row, name) in [crate::plugins::HAZEUM, crate::osc3::LEMON_TRIO]
+            .into_iter()
+            .enumerate()
+        {
+            let index = app
+                .state
+                .session
+                .plugins
+                .available
+                .iter()
+                .position(|p| p.desc.name == name)
+                .unwrap();
             app.state.session.plugins.create(row, index).unwrap();
             rows.push(row);
         }
         for name in [crate::plugins::HAZE_VERB, crate::plugins::HAZE_EQ] {
             let index = app.state.session.plugins.effect_index(name).unwrap();
             let slot = rows.len() as u8;
-            app.state.session.plugins.create_effect(0, slot, index, None).unwrap();
+            app.state
+                .session
+                .plugins
+                .create_effect(0, slot, index, None)
+                .unwrap();
             rows.push(crate::plugins::fx_key(0, slot));
         }
 
         for row in rows {
-            app.state.editor_host.open_inline(&app.state.session.plugins, row).unwrap();
+            app.state
+                .editor_host
+                .open_inline(&app.state.session.plugins, row)
+                .unwrap();
             let win = Win::Hosted(row);
             let editor = app.state.editor_host.inline(row).unwrap().borrow();
             let content = editor.size();
-            assert!(editor.resize_capabilities().is_none(), "{row} keeps its fixed editor size");
+            assert!(
+                editor.resize_capabilities().is_none(),
+                "{row} keeps its fixed editor size"
+            );
             drop(editor);
             let frame = app.state.float_rect(win);
-            assert_eq!((frame.w, frame.h), (content.0 as f32 + 14.0, content.1 as f32 + 35.0), "{row}");
+            assert_eq!(
+                (frame.w, frame.h),
+                (content.0 as f32 + 14.0, content.1 as f32 + 35.0),
+                "{row}"
+            );
             assert!(!app.state.window_can_maximize(win), "{row}");
         }
     }
@@ -1183,9 +1542,17 @@ mod tests {
 
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
-        let index = app.state.session.plugins.index_of(crate::plugins::HAZEUM).unwrap();
+        let index = app
+            .state
+            .session
+            .plugins
+            .index_of(crate::plugins::HAZEUM)
+            .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
-        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, 0)
+            .unwrap();
         let updates = app.state.session.transport.updates_for_tests();
         for n in 0..1000 {
             let row = n % 2;
@@ -1202,38 +1569,65 @@ mod tests {
         use crate::app::Action;
         use std::time::{Duration, Instant};
 
-        let _exclusive = crate::app::SIM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _exclusive = crate::app::SIM_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         struct Sim;
         impl Drop for Sim {
             fn drop(&mut self) {
                 session::device::sim::set(None);
             }
         }
-        session::device::sim::set(Some(session::device::sim::Config { block: 512, rate: 48_000 }));
+        session::device::sim::set(Some(session::device::sim::Config {
+            block: 512,
+            rate: 48_000,
+        }));
         let _sim = Sim;
         let mut app = App::new(None);
         let project = app.state.session.project.project_mut_for_test();
         let row = session::projects::add_plugin_channel(project, crate::plugins::HAZEUM);
         let channel = project.channels[row].index;
         project.patterns[0].length = Some(96 * 32);
-        project.patterns[0].notes =
-            vec![model::Note { length: 96 * 32, key: 60, velocity: 100, ..model::Note::step(channel, 0) }];
+        project.patterns[0].notes = vec![model::Note {
+            length: 96 * 32,
+            key: 60,
+            velocity: 100,
+            ..model::Note::step(channel, 0)
+        }];
         project.arrangements = vec![model::Arrangement {
             clips: (0..2000)
-                .map(|i| model::Clip::new((i / 32) * 384, 384, (i % 32) as u16, model::ClipSource::Pattern(1)))
+                .map(|i| {
+                    model::Clip::new(
+                        (i / 32) * 384,
+                        384,
+                        (i % 32) as u16,
+                        model::ClipSource::Pattern(1),
+                    )
+                })
                 .collect(),
             ..Default::default()
         }];
         app.state.session.plugins = crate::plugins::Plugins::builtins();
-        let index = app.state.session.plugins.index_of(crate::plugins::HAZEUM).unwrap();
+        let index = app
+            .state
+            .session
+            .plugins
+            .index_of(crate::plugins::HAZEUM)
+            .unwrap();
         app.state.session.plugins.create(row, index).unwrap();
         app.state.session.hosted_rows.push(row);
-        app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
+        app.state
+            .session
+            .transport
+            .set_instruments(app.state.session.plugins.instruments());
         for _ in 0..5 {
             app.tick();
         }
         let play = crate::rack::play_project_in(&app.state.session);
-        app.state.session.transport.play(&play, engine::PlayMode::Pattern(1), 0.0);
+        app.state
+            .session
+            .transport
+            .play(&play, engine::PlayMode::Pattern(1), 0.0);
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut peak = 0.0f32;
         while peak <= 0.01 && Instant::now() < deadline {
@@ -1254,49 +1648,97 @@ mod tests {
         let drops_before = app.state.session.transport.drops().plugin;
         let mut canvas = Canvas::new(960, 540, 1.0).unwrap();
         app.state.session.transport.start_signal_check();
-        app.state.editor_host.open_inline(&app.state.session.plugins, row).unwrap();
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, row)
+            .unwrap();
         app.state.raise(Win::Hosted(row));
         assert!(app.state.session.plugins.hosted[&row].mailbox.is_some());
         let cutoff = super::super::plugin::param_index(&app.state, row, "cutoff").unwrap();
         let cutoff_id = app.state.session.params.lists[&row].params[cutoff].id;
-        app.hosted_outputs(row, vec![api::Output::Gesture { id: "cutoff".into(), phase: api::Gesture::Begin }]);
+        app.hosted_outputs(
+            row,
+            vec![api::Output::Gesture {
+                id: "cutoff".into(),
+                phase: api::Gesture::Begin,
+            }],
+        );
         for frame in 0..40 {
             assert!(app.rack_act(&Action::RackSelect(if frame % 2 == 0 { 0 } else { row })));
             app.hosted_outputs(
                 row,
-                vec![api::Output::Param { id: "cutoff".into(), value: 0.5 + (frame % 10) as f32 * 0.001 }],
+                vec![api::Output::Param {
+                    id: "cutoff".into(),
+                    value: 0.5 + (frame % 10) as f32 * 0.001,
+                }],
             );
-            app.state.playlist_bar_w = crate::playlist::BAR_W * if frame % 2 == 0 { 0.8 } else { 1.2 };
+            app.state.playlist_bar_w =
+                crate::playlist::BAR_W * if frame % 2 == 0 { 0.8 } else { 1.2 };
             app.state.playlist_scroll.0 = (frame * 32) as f32;
             app.tick();
             app.paint(&mut canvas, None);
             std::thread::sleep(Duration::from_millis(5));
         }
-        app.hosted_outputs(row, vec![api::Output::Gesture { id: "cutoff".into(), phase: api::Gesture::End }]);
+        app.hosted_outputs(
+            row,
+            vec![api::Output::Gesture {
+                id: "cutoff".into(),
+                phase: api::Gesture::End,
+            }],
+        );
         let (blocks, silent) = app.state.session.transport.finish_signal_check();
         assert!(blocks >= 8, "observed {blocks} sustained output blocks");
-        assert_eq!(silent, 0, "the sustained note has no silent output blocks during selection");
-        assert_eq!(app.state.session.transport.updates_for_tests(), updates, "visual changes kept the graph");
-        assert_eq!(app.state.session.transport.drops().plugin, drops_before, "UI polling did not interrupt Hazeum");
+        assert_eq!(
+            silent, 0,
+            "the sustained note has no silent output blocks during selection"
+        );
+        assert_eq!(
+            app.state.session.transport.updates_for_tests(),
+            updates,
+            "visual changes kept the graph"
+        );
+        assert_eq!(
+            app.state.session.transport.drops().plugin,
+            drops_before,
+            "UI polling did not interrupt Hazeum"
+        );
         app.state.session.transport.stop();
         let hosted = &app.state.session.plugins.hosted[&row];
         let mut plugin = hosted.plugin.lock().unwrap();
         plugin.flush_pending();
-        assert!((plugin.param_value(cutoff_id).unwrap() - 0.509).abs() < 0.001, "the last edit reached the DSP");
+        assert!(
+            (plugin.param_value(cutoff_id).unwrap() - 0.509).abs() < 0.001,
+            "the last edit reached the DSP"
+        );
         drop(plugin);
         let editor = app.state.editor_host.inline(row).unwrap().borrow();
-        let InlineEditor::Plugin(editor) = &*editor else { panic!("Hazeum editor") };
-        let snapshot = editor.known.as_deref().expect("gesture kept an undo snapshot");
+        let InlineEditor::Plugin(editor) = &*editor else {
+            panic!("Hazeum editor")
+        };
+        let snapshot = editor
+            .known
+            .as_deref()
+            .expect("gesture kept an undo snapshot");
         let mut copy = crate::plugins::Plugins::builtins();
         let index = copy.index_of(crate::plugins::HAZEUM).unwrap();
         copy.create_with(0, index, Some(snapshot)).unwrap();
-        let copied = copy.hosted[&0].plugin.lock().unwrap().param_value(cutoff_id).unwrap();
-        assert!((copied - 0.509).abs() < 0.001, "undo snapshot kept the final edit");
+        let copied = copy.hosted[&0]
+            .plugin
+            .lock()
+            .unwrap()
+            .param_value(cutoff_id)
+            .unwrap();
+        assert!(
+            (copied - 0.509).abs() < 0.001,
+            "undo snapshot kept the final edit"
+        );
     }
 
     #[test]
     fn declared_variable_editor_respects_its_minimum_and_accepts_maximize_size() {
-        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let factory = api::EditorFactory(std::sync::Arc::new(|| {
+            Box::new(ResizableEditor(Cell::new((300, 200))))
+        }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         assert!(app.state.window_can_resize(win));
@@ -1312,7 +1754,9 @@ mod tests {
 
     #[test]
     fn maximized_hosted_editor_tracks_main_window_resizes() {
-        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let factory = api::EditorFactory(std::sync::Arc::new(|| {
+            Box::new(ResizableEditor(Cell::new((300, 200))))
+        }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         app.act(crate::app::Action::MaxWin(win));
@@ -1328,7 +1772,13 @@ mod tests {
         let editor = app.state.editor_host.inline(0).unwrap();
         let work = app.state.work_rect();
         assert!(app.state.is_max(win));
-        assert_eq!(editor.borrow().size(), ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32));
+        assert_eq!(
+            editor.borrow().size(),
+            (
+                (work.w - 14.0).round() as u32,
+                (work.h - 35.0).round() as u32
+            )
+        );
     }
 
     struct FixedResponseEditor;
@@ -1365,7 +1815,10 @@ mod tests {
         assert!(!app.state.is_max(win));
         let frame = app.state.float_rect(win);
         assert_eq!((frame.w, frame.h), (314.0, 235.0));
-        assert_eq!(app.state.editor_host.inline(0).unwrap().borrow().size(), (300, 200));
+        assert_eq!(
+            app.state.editor_host.inline(0).unwrap().borrow().size(),
+            (300, 200)
+        );
     }
 
     struct BoundedEditor(Cell<(u32, u32)>, api::ResizeCapabilities);
@@ -1378,8 +1831,12 @@ mod tests {
             Some(self.1)
         }
         fn set_size(&mut self, size: (u32, u32)) -> (u32, u32) {
-            let width = size.0.clamp(self.1.min.0, self.1.max.map_or(u32::MAX, |max| max.0));
-            let height = size.1.clamp(self.1.min.1, self.1.max.map_or(u32::MAX, |max| max.1));
+            let width = size
+                .0
+                .clamp(self.1.min.0, self.1.max.map_or(u32::MAX, |max| max.0));
+            let height = size
+                .1
+                .clamp(self.1.min.1, self.1.max.map_or(u32::MAX, |max| max.1));
             self.0.set((width, height));
             (width, height)
         }
@@ -1398,24 +1855,38 @@ mod tests {
     #[test]
     fn finite_maximum_limits_the_frame_and_disables_maximize() {
         use crate::app::{Action, EDGE_B, EDGE_R};
-        let caps = api::ResizeCapabilities { min: (100, 80), max: Some((500, 300)), aspect_ratio: None };
-        let factory =
-            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let caps = api::ResizeCapabilities {
+            min: (100, 80),
+            max: Some((500, 300)),
+            aspect_ratio: None,
+        };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || {
+            Box::new(BoundedEditor(Cell::new((300, 200)), caps))
+        }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         assert!(app.state.window_can_resize(win));
         assert!(!app.state.window_can_maximize(win));
         assert_eq!(app.state.window_max_size(win), Some((514.0, 335.0)));
-        assert_eq!(app.state.constrain_window_size(win, (900.0, 900.0), EDGE_R | EDGE_B), (514.0, 335.0));
+        assert_eq!(
+            app.state
+                .constrain_window_size(win, (900.0, 900.0), EDGE_R | EDGE_B),
+            (514.0, 335.0)
+        );
         app.act(Action::MaxWin(win));
         assert!(!app.state.is_max(win));
     }
 
     #[test]
     fn finite_maximum_that_covers_the_workspace_allows_maximize() {
-        let caps = api::ResizeCapabilities { min: (100, 80), max: Some((2400, 1600)), aspect_ratio: None };
-        let factory =
-            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let caps = api::ResizeCapabilities {
+            min: (100, 80),
+            max: Some((2400, 1600)),
+            aspect_ratio: None,
+        };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || {
+            Box::new(BoundedEditor(Cell::new((300, 200)), caps))
+        }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         let work = app.state.work_rect();
@@ -1424,15 +1895,26 @@ mod tests {
 
         assert!(app.state.is_max(win));
         let size = app.state.editor_host.inline(0).unwrap().borrow().size();
-        assert_eq!(size, ((work.w - 14.0).round() as u32, (work.h - 35.0).round() as u32));
+        assert_eq!(
+            size,
+            (
+                (work.w - 14.0).round() as u32,
+                (work.h - 35.0).round() as u32
+            )
+        );
     }
 
     #[test]
     fn aspect_ratio_is_preserved_during_frame_resize() {
         use crate::app::{EDGE_R};
-        let caps = api::ResizeCapabilities { min: (100, 80), max: None, aspect_ratio: Some(2.0) };
-        let factory =
-            api::EditorFactory(std::sync::Arc::new(move || Box::new(BoundedEditor(Cell::new((300, 200)), caps))));
+        let caps = api::ResizeCapabilities {
+            min: (100, 80),
+            max: None,
+            aspect_ratio: Some(2.0),
+        };
+        let factory = api::EditorFactory(std::sync::Arc::new(move || {
+            Box::new(BoundedEditor(Cell::new((300, 200)), caps))
+        }));
         let app = hosted_test_app(factory);
         let win = Win::Hosted(0);
         let constrained = app.state.constrain_window_size(win, (414.0, 300.0), EDGE_R);
@@ -1462,15 +1944,28 @@ mod tests {
                     self.revision += 1;
                     self.capturing = true;
                     vec![
-                        Output::Gesture { id: "loop_use".into(), phase: Gesture::Begin },
-                        Output::Param { id: "loop_use".into(), value: 1.0 },
-                        Output::Note { key: 60, velocity: 100, on: true },
+                        Output::Gesture {
+                            id: "loop_use".into(),
+                            phase: Gesture::Begin,
+                        },
+                        Output::Param {
+                            id: "loop_use".into(),
+                            value: 1.0,
+                        },
+                        Output::Note {
+                            key: 60,
+                            velocity: 100,
+                            on: true,
+                        },
                     ]
                 }
                 api::Input::Cancel | api::Input::Up(_) => {
                     self.revision += 1;
                     self.capturing = false;
-                    vec![Output::Gesture { id: "loop_use".into(), phase: Gesture::End }]
+                    vec![Output::Gesture {
+                        id: "loop_use".into(),
+                        phase: Gesture::End,
+                    }]
                 }
                 api::Input::Tick => {
                     self.ticks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1525,8 +2020,12 @@ mod tests {
                 })
             }
         }));
-        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
-        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state.session.plugins.hosted.get_mut(&0).unwrap().inline =
+            Some(std::sync::Arc::new(factory));
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, 0)
+            .unwrap();
         app.state.raise(Win::Hosted(0));
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
@@ -1534,7 +2033,14 @@ mod tests {
         app.hosted_tick(0);
         assert_eq!(ticks.load(Ordering::SeqCst), 1);
         published.store(1, Ordering::SeqCst);
-        assert!(app.state.editor_host.inline(0).unwrap().borrow().needs_paint());
+        assert!(
+            app.state
+                .editor_host
+                .inline(0)
+                .unwrap()
+                .borrow()
+                .needs_paint()
+        );
         app.hosted_tick(0);
         assert_eq!(ticks.load(Ordering::SeqCst), 2);
         let index = super::super::plugin::param_index(&app.state, 0, "loop_use").unwrap();
@@ -1543,7 +2049,9 @@ mod tests {
         {
             let editor = app.state.editor_host.inline(0).unwrap();
             let mut editor = editor.borrow_mut();
-            let InlineEditor::Plugin(editor) = &mut *editor else { panic!("expected linked editor") };
+            let InlineEditor::Plugin(editor) = &mut *editor else {
+                panic!("expected linked editor")
+            };
             editor.input(api::Input::Down {
                 x: 0.0,
                 y: 0.0,
@@ -1552,7 +2060,14 @@ mod tests {
                 double: false,
             });
             let canceled = editor.input(api::Input::Cancel);
-            assert!(canceled.iter().any(|o| matches!(o, api::Output::Note { key: 60, on: false, .. })));
+            assert!(canceled.iter().any(|o| matches!(
+                o,
+                api::Output::Note {
+                    key: 60,
+                    on: false,
+                    ..
+                }
+            )));
         }
         app.inline_input(0, InlineInput::Down(sampler::Btn::Left, false));
         assert!((plugin.lock().unwrap().param_value(id).unwrap() - 1.0).abs() < 1e-6);
@@ -1561,11 +2076,21 @@ mod tests {
         app.cancel_inline_previews();
         assert!(!app.state.editor_host.inline(0).unwrap().borrow().dragging());
         assert!(app.drag.is_none());
-        app.hosted_outputs(0, vec![api::Output::TypeIn { id: "formula".into(), x: 10.0, y: 20.0 }]);
+        app.hosted_outputs(
+            0,
+            vec![api::Output::TypeIn {
+                id: "formula".into(),
+                x: 10.0,
+                y: 20.0,
+            }],
+        );
         let edit = app.state.playlist.edit.as_mut().unwrap();
         assert_eq!(edit.text, "a+b");
         edit.text = "a*b".into();
         crate::playlist::commit_edit(&mut app.state);
-        assert_eq!(*texts.lock().unwrap(), vec![("formula".into(), "a*b".into())]);
+        assert_eq!(
+            *texts.lock().unwrap(),
+            vec![("formula".into(), "a*b".into())]
+        );
     }
 }

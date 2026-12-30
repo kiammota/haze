@@ -30,7 +30,12 @@ fn chain_links(n: u32, level: f32) -> Vec<(u32, u32, f32)> {
 
 /// The command of entry `label` of a menu's items.
 fn cmd_of(items: &[PItem], label: &str) -> Cmd {
-    items.iter().find(|i| i.label == label).unwrap_or_else(|| panic!("no {label:?}")).cmd.clone()
+    items
+        .iter()
+        .find(|i| i.label == label)
+        .unwrap_or_else(|| panic!("no {label:?}"))
+        .cmd
+        .clone()
 }
 
 /// The original's Patcher state built by hand (spec: plugins/patcher/state.md §1 to §5): `nodes` as (plugin, the
@@ -38,9 +43,19 @@ fn cmd_of(items: &[PItem], label: &str) -> Cmd {
 /// input 1000 and Audio output 1001; then `links` as (to, from, level).
 fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Vec<u8> {
     let chunk = |id: u32, body: &[u8]| -> Vec<u8> {
-        [&id.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), body].concat()
+        [
+            &id.to_le_bytes()[..],
+            &(body.len() as u64).to_le_bytes(),
+            body,
+        ]
+        .concat()
     };
-    let utf16 = |s: &str| -> Vec<u8> { s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect() };
+    let utf16 = |s: &str| -> Vec<u8> {
+        s.encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
     let words = |w: &[u32]| -> Vec<u8> { w.iter().flat_map(|x| x.to_le_bytes()).collect() };
     let mut b = 4u32.to_le_bytes().to_vec();
     b.extend(chunk(1000, &[0; 64]));
@@ -51,19 +66,35 @@ fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Ve
         g.extend(chunk(5008, &utf16(plugin)));
         g.extend(chunk(5010, &utf16(name)));
         g.extend(chunk(5005, state));
-        g.extend(chunk(5009, &words(&[0, 0, id + 1, 0, flp::patcher::AUDIO_IN, 0, 0])));
-        g.extend(chunk(5009, &words(&[0, 0, id + 2, 0, flp::patcher::AUDIO_OUT, 0, 0])));
+        g.extend(chunk(
+            5009,
+            &words(&[0, 0, id + 1, 0, flp::patcher::AUDIO_IN, 0, 0]),
+        ));
+        g.extend(chunk(
+            5009,
+            &words(&[0, 0, id + 2, 0, flp::patcher::AUDIO_OUT, 0, 0]),
+        ));
         g.extend(chunk(5001, &[]));
         b.extend(chunk(0, &g));
     }
     for (id, name) in [(1000, "Audio input"), (1001, "Audio output")] {
         b.extend(chunk(
             0,
-            &[chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])), chunk(1402, &utf16(name)), chunk(1401, &[])].concat(),
+            &[
+                chunk(1400, &words(&[id, 0, 0, 7, 2, 0, 0])),
+                chunk(1402, &utf16(name)),
+                chunk(1401, &[]),
+            ]
+            .concat(),
         ));
     }
     for &(to, from, level) in links {
-        let d = [words(&[to, 0, from, 0]), level.to_le_bytes().to_vec(), words(&[2, 0, 0])].concat();
+        let d = [
+            words(&[to, 0, from, 0]),
+            level.to_le_bytes().to_vec(),
+            words(&[2, 0, 0]),
+        ]
+        .concat();
         b.extend(chunk(0, &[chunk(1300, &d), chunk(1301, &[])].concat()));
     }
     b.extend(chunk(1001, &[]));
@@ -72,7 +103,10 @@ fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Ve
 
 /// A tick as the program runs it for the mixer: ids for new slots, the mixer's requests, instances following ids.
 fn tick(a: &mut App) {
-    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
+    a.state
+        .session
+        .control
+        .settle(a.state.session.project.project_mut_for_test());
     a.mixer_tick();
     a.follow_ids(false, true);
 }
@@ -84,7 +118,15 @@ fn two_effects() -> (App, String, String) {
     a.reset_hosted();
     a.state.session.plugins.effects = crate::plugins::builtin_effects();
     a.state.plugdb.rebuild(&a.state.session.plugins);
-    let find = |a: &App, n: &str| a.state.session.plugins.effects.iter().position(|e| e.desc.name.contains(n)).unwrap();
+    let find = |a: &App, n: &str| {
+        a.state
+            .session
+            .plugins
+            .effects
+            .iter()
+            .position(|e| e.desc.name.contains(n))
+            .unwrap()
+    };
     let (lim, del) = (find(&a, "HazeComp"), find(&a, "HazeLay"));
     let names = (
         a.state.session.plugins.effects[lim].desc.name.clone(),
@@ -98,14 +140,23 @@ fn two_effects() -> (App, String, String) {
 }
 
 fn names(a: &App, slot: u8) -> Vec<String> {
-    members(&a.state.session, 2, slot).unwrap_or_default().into_iter().map(|m| m.name).collect()
+    members(&a.state.session, 2, slot)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| m.name)
+        .collect()
 }
 
 /// The container window's menu of member `i`, the window showing the container in slot 1 of track 2.
 fn menu_of(a: &mut App, i: usize) -> Vec<PItem> {
     show(&mut a.state, 2, 0);
     a.container_act(CAct::Menu(i));
-    a.state.playlist.popup.take().expect("the member's menu").items
+    a.state
+        .playlist
+        .popup
+        .take()
+        .expect("the member's menu")
+        .items
 }
 
 /// An app with Haze's instruments and effects, rack row 0 played by Lemon Trio; its ticks.
@@ -118,7 +169,12 @@ fn trio_channel() -> App {
     a.state.plugdb.rebuild(&a.state.session.plugins);
     a.plugin_tick();
     a.plugin_tick();
-    let trio = a.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
+    let trio = a
+        .state
+        .session
+        .plugins
+        .index_of(crate::osc3::LEMON_TRIO)
+        .unwrap();
     crate::plugin_menu::replace_generator(&mut a, trio, 0);
     ticks(&mut a);
     a

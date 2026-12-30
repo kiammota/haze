@@ -60,7 +60,12 @@ fn title(w: Win) -> &'static str {
 
 /// The window system's resize for an app window edge mask (`app::EDGE_L` ...).
 pub(crate) fn resize_direction(edges: u8) -> Option<ResizeDirection> {
-    let (l, r, t, b) = (edges & EDGE_L != 0, edges & EDGE_R != 0, edges & EDGE_T != 0, edges & EDGE_B != 0);
+    let (l, r, t, b) = (
+        edges & EDGE_L != 0,
+        edges & EDGE_R != 0,
+        edges & EDGE_T != 0,
+        edges & EDGE_B != 0,
+    );
     Some(match (l, r, t, b) {
         (true, false, true, false) => ResizeDirection::NorthWest,
         (false, true, true, false) => ResizeDirection::NorthEast,
@@ -77,7 +82,10 @@ pub(crate) fn resize_direction(edges: u8) -> Option<ResizeDirection> {
 /// The surface under screen point `p` (physical px): the first of the detached windows' client rects `rects` (x, y, w,
 /// h; topmost first) that holds it, else the main window's (`None`): the detached windows are above the main window.
 pub(crate) fn surface_at(p: (i32, i32), rects: &[(Win, [i32; 4])]) -> Option<Win> {
-    rects.iter().find(|(_, [x, y, w, h])| p.0 >= *x && p.0 < x + w && p.1 >= *y && p.1 < y + h).map(|d| d.0)
+    rects
+        .iter()
+        .find(|(_, [x, y, w, h])| p.0 >= *x && p.0 < x + w && p.1 >= *y && p.1 < y + h)
+        .map(|d| d.0)
 }
 
 /// Opens `w`'s native window: where it was last (`App::detached_frame`), else over the place it had in the main window,
@@ -89,7 +97,10 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     let attrs = Window::default_attributes()
         .with_title(title(w))
         .with_decorations(false)
-        .with_min_inner_size(PhysicalSize::new((f64::from(mw) * k).round() as u32, (f64::from(mh) * k).round() as u32));
+        .with_min_inner_size(PhysicalSize::new(
+            (f64::from(mw) * k).round() as u32,
+            (f64::from(mh) * k).round() as u32,
+        ));
     let attrs = match app.detached_frame(w) {
         Some([x, y, fw, fh]) => {
             let p = place_k(main.scale_factor());
@@ -104,7 +115,10 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
                 ))
         }
         None => {
-            let size = PhysicalSize::new((f64::from(lw) * k).round() as u32, (f64::from(lh) * k).round() as u32);
+            let size = PhysicalSize::new(
+                (f64::from(lw) * k).round() as u32,
+                (f64::from(lh) * k).round() as u32,
+            );
             let attrs = attrs.with_inner_size(size);
             match (main.inner_position(), app.detached_origin(w)) {
                 (Ok(p), Some(r)) => attrs.with_position(PhysicalPosition::new(
@@ -138,7 +152,9 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
     let attrs = {
         use winit::platform::x11::{WindowAttributesExtX11, WindowType};
         if app.state.session.plugins.owner != 0 {
-            attrs.with_x11_window_type(vec![WindowType::Utility]).with_visible(false)
+            attrs
+                .with_x11_window_type(vec![WindowType::Utility])
+                .with_visible(false)
         } else {
             attrs
         }
@@ -176,7 +192,9 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
 
 impl Runtime {
     pub(crate) fn detached_needs_idle_trim(&self) -> bool {
-        self.detached.iter().any(|d| d.canvas.as_ref().is_some_and(Canvas::needs_idle_trim))
+        self.detached
+            .iter()
+            .any(|d| d.canvas.as_ref().is_some_and(Canvas::needs_idle_trim))
     }
 
     pub(crate) fn trim_detached_idle_caches(&mut self) {
@@ -197,21 +215,29 @@ impl Runtime {
         let mut surface_bytes = 0usize;
         for d in &self.detached {
             if let Some(c) = &d.canvas {
-                canvas_bytes = canvas_bytes.saturating_add(rgba_bytes(c.pixmap.width(), c.pixmap.height()));
+                canvas_bytes =
+                    canvas_bytes.saturating_add(rgba_bytes(c.pixmap.width(), c.pixmap.height()));
             }
             let sz = d.window.inner_size();
             surface_bytes = surface_bytes.saturating_add(rgba_bytes(sz.width, sz.height));
         }
-        self.gfx.resources.record_detached_bytes(canvas_bytes, surface_bytes);
+        self.gfx
+            .resources
+            .record_detached_bytes(canvas_bytes, surface_bytes);
     }
 
     /// Opens and drops the detached windows' native windows to match the app (`App::detached_windows`), and asks those
     /// with something new to show for a frame. A window that cannot be opened goes back into the main window.
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
-        let Some(main) = self.window.clone() else { return };
+        let Some(main) = self.window.clone() else {
+            return;
+        };
         let want = self.app.detached_windows();
         let before_count = self.detached.len();
-        if let Some(win) = self.lock_on.filter(|win| self.lock.is_some() && !want.contains(win)) {
+        if let Some(win) = self
+            .lock_on
+            .filter(|win| self.lock.is_some() && !want.contains(win))
+        {
             // Release the native capture while the window still exists.
             self.unlock_cursor();
             if self.app.drag.is_some() {
@@ -234,7 +260,8 @@ impl Runtime {
                     #[cfg(target_os = "linux")]
                     let d = {
                         let mut d = d;
-                        d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), wake_ui);
+                        d.transfer =
+                            shell::file_transfer::FileTransfer::attach(d.window.clone(), wake_ui);
                         d
                     };
                     self.detached.push(d);
@@ -258,12 +285,18 @@ impl Runtime {
             }
             // The Channel rack's window follows its size (the graph editor opened below it, a column added).
             let k = ui_scale(&d.window);
-            if let (Some((w, h)), size) = (self.app.state.detached_size(d.win), d.window.inner_size()) {
-                let have = ((f64::from(size.width) / k) as f32, (f64::from(size.height) / k) as f32);
+            if let (Some((w, h)), size) =
+                (self.app.state.detached_size(d.win), d.window.inner_size())
+            {
+                let have = (
+                    (f64::from(size.width) / k) as f32,
+                    (f64::from(size.height) / k) as f32,
+                );
                 if (have.0 - w).abs() > 1.0 || (have.1 - h).abs() > 1.0 {
                     let (mw, mh) = self.app.state.detached_min(d.win);
                     let px = |v: f32| (f64::from(v) * k).round() as u32;
-                    d.window.set_min_inner_size(Some(PhysicalSize::new(px(mw), px(mh))));
+                    d.window
+                        .set_min_inner_size(Some(PhysicalSize::new(px(mw), px(mh))));
                     let _ = d.window.request_inner_size(PhysicalSize::new(px(w), px(h)));
                 }
             }
@@ -293,7 +326,11 @@ impl Runtime {
     ) {
         let Some((x, y)) = warp else { return };
         let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
-        if shell::input::reposition_cursor(window, PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k), delta) {
+        if shell::input::reposition_cursor(
+            window,
+            PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
+            delta,
+        ) {
             self.app.state.mixer.add_scroll_fallback = None;
             self.app.on_surface(win, |a| a.mouse_move(x, y));
         } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
@@ -351,7 +388,10 @@ impl Runtime {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 match (state, button) {
-                    (ElementState::Released, MouseButton::Left | MouseButton::Right | MouseButton::Middle) => {
+                    (
+                        ElementState::Released,
+                        MouseButton::Left | MouseButton::Right | MouseButton::Middle,
+                    ) => {
                         self.unlock_cursor();
                         self.app.right_down &= button != MouseButton::Right;
                         let (from, warp) = self.app.on_surface(win, |a| {
@@ -363,7 +403,10 @@ impl Runtime {
                         let c = self.app.on_surface(win, |a| a.cursor());
                         self.cursor.apply(&window, c);
                     }
-                    (ElementState::Pressed, MouseButton::Left | MouseButton::Right | MouseButton::Middle) => {
+                    (
+                        ElementState::Pressed,
+                        MouseButton::Left | MouseButton::Right | MouseButton::Middle,
+                    ) => {
                         let (mouse, warp) = self.app.on_surface(win, |a| {
                             let from = a.mouse;
                             match button {
@@ -376,7 +419,11 @@ impl Runtime {
                         self.apply_detached_warp(&window, win, k, mouse, warp);
                         // A knob or a scroll-bar right-drag holds the cursor in this window, as in the main one.
                         if self.app.cursor_locked() && button != MouseButton::Middle {
-                            self.lock_cursor(&window, (f64::from(mouse.0) * k, f64::from(mouse.1) * k), mouse);
+                            self.lock_cursor(
+                                &window,
+                                (f64::from(mouse.0) * k, f64::from(mouse.1) * k),
+                                mouse,
+                            );
                             self.lock_on = Some(win);
                         }
                         let c = self.app.on_surface(win, |a| a.cursor());
@@ -413,7 +460,8 @@ impl Runtime {
             }
             WindowEvent::DroppedFile(path) => {
                 let position = detached_drop_position(&window, k);
-                self.app.on_surface(win, |a| a.drop_files_at(std::iter::once(path), position));
+                self.app
+                    .on_surface(win, |a| a.drop_files_at(std::iter::once(path), position));
                 window.request_redraw();
             }
             WindowEvent::Occluded(occluded) => {
@@ -442,8 +490,13 @@ impl Runtime {
                 }
             }
             WindowEvent::Resized(size) => {
-                self.app
-                    .set_detached_size(win, ((f64::from(size.width) / k) as f32, (f64::from(size.height) / k) as f32));
+                self.app.set_detached_size(
+                    win,
+                    (
+                        (f64::from(size.width) / k) as f32,
+                        (f64::from(size.height) / k) as f32,
+                    ),
+                );
                 self.follow_detached(i);
                 window.request_redraw();
             }
@@ -467,7 +520,9 @@ impl Runtime {
     /// The moves, resizes, minimizing and maximizing the detached windows' own frames asked for (`App::native`).
     fn native_requests(&mut self) {
         for (w, n) in std::mem::take(&mut self.app.native) {
-            let Some(d) = self.detached.iter().find(|d| d.win == w) else { continue };
+            let Some(d) = self.detached.iter().find(|d| d.win == w) else {
+                continue;
+            };
             let window = d.window.clone();
             match n {
                 Native::Move => {
@@ -490,7 +545,9 @@ impl Runtime {
     /// routes the move to the topmost surface under the screen cursor, reusing `cross_drag_rects` to avoid
     /// per-mouse-move heap allocations.
     pub(crate) fn cross_move(&mut self, from: Option<Win>, pos: (f64, f64)) -> bool {
-        let Some(main) = self.window.clone() else { return false };
+        let Some(main) = self.window.clone() else {
+            return false;
+        };
         let origin = match from {
             None => main.inner_position(),
             Some(w) => match self.detached.iter().find(|d| d.win == w) {
@@ -508,23 +565,37 @@ impl Runtime {
             }
             if let Ok(at) = d.window.inner_position() {
                 let size = d.window.inner_size();
-                self.cross_drag_rects.push((d.win, [at.x, at.y, size.width as i32, size.height as i32]));
+                self.cross_drag_rects
+                    .push((d.win, [at.x, at.y, size.width as i32, size.height as i32]));
             }
         }
         let z = &self.app.state.z;
-        self.cross_drag_rects.sort_by_key(|r| std::cmp::Reverse(z.iter().position(|w| *w == r.0)));
+        self.cross_drag_rects
+            .sort_by_key(|r| std::cmp::Reverse(z.iter().position(|w| *w == r.0)));
 
         match surface_at(p, &self.cross_drag_rects) {
             Some(w) => {
-                let Some(window) = self.detached.iter().find(|d| d.win == w).map(|d| d.window.clone()) else {
+                let Some(window) = self
+                    .detached
+                    .iter()
+                    .find(|d| d.win == w)
+                    .map(|d| d.window.clone())
+                else {
                     return false;
                 };
-                let (Ok(at), k) = (window.inner_position(), ui_scale(&window)) else { return false };
-                let (x, y) = ((f64::from(p.0 - at.x) / k) as f32, (f64::from(p.1 - at.y) / k) as f32);
+                let (Ok(at), k) = (window.inner_position(), ui_scale(&window)) else {
+                    return false;
+                };
+                let (x, y) = (
+                    (f64::from(p.0 - at.x) / k) as f32,
+                    (f64::from(p.1 - at.y) / k) as f32,
+                );
                 self.app.on_surface(w, |a| a.mouse_move(x, y));
             }
             None => {
-                let Ok(at) = main.inner_position() else { return false };
+                let Ok(at) = main.inner_position() else {
+                    return false;
+                };
                 let (x, y) = self.to_app(&main, f64::from(p.0 - at.x), f64::from(p.1 - at.y));
                 self.app.mouse_move(x, y);
             }
@@ -551,7 +622,8 @@ impl Runtime {
             return;
         }
         if let Some(((x, y), (w, h))) = frame_of(&d.window) {
-            self.app.set_detached_frame(d.win, [x, y, w as i32, h as i32]);
+            self.app
+                .set_detached_frame(d.win, [x, y, w as i32, h as i32]);
         }
     }
 
@@ -566,14 +638,22 @@ impl Runtime {
             }
             d.deferred_redraw = false;
             let size = d.window.inner_size();
-            let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+            let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
+            else {
+                return;
+            };
             let k = ui_scale(&d.window) as f32;
             if d.canvas.is_none() {
                 d.canvas = Canvas::new(size.width, size.height, k).ok();
                 resized = true;
             }
-            let Some(canvas) = d.canvas.as_mut() else { return };
-            if canvas.pixmap.width() != size.width || canvas.pixmap.height() != size.height || canvas.scale != k {
+            let Some(canvas) = d.canvas.as_mut() else {
+                return;
+            };
+            if canvas.pixmap.width() != size.width
+                || canvas.pixmap.height() != size.height
+                || canvas.scale != k
+            {
                 canvas.resize(size.width, size.height, k);
                 resized = true;
             }
@@ -600,17 +680,23 @@ impl Runtime {
 fn detached_drop_position(window: &Window, scale: f64) -> Option<(f32, f32)> {
     let (x, y) = shell::input::global_cursor_position(window)?;
     let origin = window.inner_position().ok()?;
-    Some(((f64::from(x - origin.x) / scale) as f32, (f64::from(y - origin.y) / scale) as f32))
+    Some((
+        (f64::from(x - origin.x) / scale) as f32,
+        (f64::from(y - origin.y) / scale) as f32,
+    ))
 }
 
 /// Shows a native window at `opacity` over what is behind it (Windows only; Linux and macOS stay opaque).
 #[cfg(windows)]
 fn set_opacity(window: &Window, opacity: f32) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+        GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA,
+        WS_EX_LAYERED,
     };
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else { return };
+    let Ok(RawWindowHandle::Win32(h)) = window.window_handle().map(|h| h.as_raw()) else {
+        return;
+    };
     let hwnd = h.hwnd.get() as windows_sys::Win32::Foundation::HWND;
     let layered = WS_EX_LAYERED as isize;
     // SAFETY: `hwnd` is this live window's handle, on the thread that owns it.
@@ -637,12 +723,23 @@ fn set_transient(window: u32, owner: isize) {
     if window == 0 || owner == 0 {
         return;
     }
-    let Ok((connection, _)) = x11rb::connect(None) else { return };
+    let Ok((connection, _)) = x11rb::connect(None) else {
+        return;
+    };
     if connection
-        .change_property32(PropMode::REPLACE, window, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[owner as u32])
+        .change_property32(
+            PropMode::REPLACE,
+            window,
+            AtomEnum::WM_TRANSIENT_FOR,
+            AtomEnum::WINDOW,
+            &[owner as u32],
+        )
         .is_ok()
     {
-        let _ = connection.get_input_focus().ok().and_then(|reply| reply.reply().ok());
+        let _ = connection
+            .get_input_focus()
+            .ok()
+            .and_then(|reply| reply.reply().ok());
     }
 }
 
@@ -654,20 +751,41 @@ mod tests {
     #[test]
     fn edges_resize_the_native_window() {
         assert_eq!(resize_direction(EDGE_L), Some(ResizeDirection::West));
-        assert_eq!(resize_direction(EDGE_R | EDGE_B), Some(ResizeDirection::SouthEast));
+        assert_eq!(
+            resize_direction(EDGE_R | EDGE_B),
+            Some(ResizeDirection::SouthEast)
+        );
         assert_eq!(resize_direction(EDGE_T), Some(ResizeDirection::North));
-        assert_eq!(resize_direction(EDGE_L | EDGE_T), Some(ResizeDirection::NorthWest));
+        assert_eq!(
+            resize_direction(EDGE_L | EDGE_T),
+            Some(ResizeDirection::NorthWest)
+        );
         assert_eq!(resize_direction(0), None);
     }
 
     /// A drag between windows goes to the topmost detached window under the cursor, else to the main window.
     #[test]
     fn a_cross_window_drag_finds_the_window_under_the_cursor() {
-        let rects = [(Win::Mixer, [100, 100, 400, 300]), (Win::ChannelRack, [300, 200, 400, 300])];
-        assert_eq!(surface_at((350, 250), &rects), Some(Win::Mixer), "the topmost of two");
+        let rects = [
+            (Win::Mixer, [100, 100, 400, 300]),
+            (Win::ChannelRack, [300, 200, 400, 300]),
+        ];
+        assert_eq!(
+            surface_at((350, 250), &rects),
+            Some(Win::Mixer),
+            "the topmost of two"
+        );
         assert_eq!(surface_at((650, 450), &rects), Some(Win::ChannelRack));
-        assert_eq!(surface_at((100, 100), &rects), Some(Win::Mixer), "its top-left pixel");
-        assert_eq!(surface_at((500, 150), &rects), None, "right of the Mixer: the main window");
+        assert_eq!(
+            surface_at((100, 100), &rects),
+            Some(Win::Mixer),
+            "its top-left pixel"
+        );
+        assert_eq!(
+            surface_at((500, 150), &rects),
+            None,
+            "right of the Mixer: the main window"
+        );
         assert_eq!(surface_at((50, 50), &[]), None);
     }
 }

@@ -18,8 +18,10 @@ use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::Arc;
 
 const QUEUE_CAPACITY: usize = 32;
-const AUDIO_EXTENSIONS: &[&str] =
-    &["wav", "wave", "flac", "mp3", "ogg", "oga", "opus", "wv", "aif", "aiff", "aifc", "m4a", "mp4", "aac"];
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "wav", "wave", "flac", "mp3", "ogg", "oga", "opus", "wv", "aif", "aiff", "aifc", "m4a", "mp4",
+    "aac",
+];
 
 /// Destination captured at the moment the operating-system drag is released. Later mouse movement cannot redirect an
 /// import that is still being decoded.
@@ -160,35 +162,40 @@ impl Imports {
         #[cfg(not(test))]
         let sender = {
             let (tx, rx_jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
-            let worker = std::thread::Builder::new().name("haze-file-import".into()).spawn(move || {
-                while let Ok(job) = rx_jobs.recv() {
-                    // A malformed media container must not kill the sole worker and strand every queued import.
-                    let imported = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let result = validate_audio(&job.path);
-                        let wave = match (&result, job.target) {
-                            (Ok(sample), Target::Playlist { .. } | Target::PlaylistReplace { .. }) => {
-                                Some(waveform_shared(sample))
-                            }
-                            _ => None,
+            let worker = std::thread::Builder::new()
+                .name("haze-file-import".into())
+                .spawn(move || {
+                    while let Ok(job) = rx_jobs.recv() {
+                        // A malformed media container must not kill the sole worker and strand every queued import.
+                        let imported =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                let result = validate_audio(&job.path);
+                                let wave = match (&result, job.target) {
+                                    (
+                                        Ok(sample),
+                                        Target::Playlist { .. } | Target::PlaylistReplace { .. },
+                                    ) => Some(waveform_shared(sample)),
+                                    _ => None,
+                                };
+                                (result, wave)
+                            }));
+                        let (result, wave) = imported.unwrap_or_else(|_| {
+                            (Err("The audio decoder failed unexpectedly".into()), None)
+                        });
+                        let done = Completed {
+                            path: job.path,
+                            target: job.target,
+                            generation: job.generation,
+                            key: job.key,
+                            result,
+                            wave,
                         };
-                        (result, wave)
-                    }));
-                    let (result, wave) =
-                        imported.unwrap_or_else(|_| (Err("The audio decoder failed unexpectedly".into()), None));
-                    let done = Completed {
-                        path: job.path,
-                        target: job.target,
-                        generation: job.generation,
-                        key: job.key,
-                        result,
-                        wave,
-                    };
-                    if tx_done.send(done).is_err() {
-                        break;
+                        if tx_done.send(done).is_err() {
+                            break;
+                        }
+                        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
                     }
-                    crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
-                }
-            });
+                });
             worker.ok().map(|_| tx)
         };
 
@@ -205,9 +212,15 @@ impl Imports {
                                 (sample, wave)
                             })
                         }))
-                        .unwrap_or_else(|_| Err("The audio preview decoder failed unexpectedly".into()));
+                        .unwrap_or_else(|_| {
+                            Err("The audio preview decoder failed unexpectedly".into())
+                        });
                         if preview_done_tx
-                            .send(PreviewReady { path: job.path, generation: job.generation, result })
+                            .send(PreviewReady {
+                                path: job.path,
+                                generation: job.generation,
+                                result,
+                            })
                             .is_err()
                         {
                             break;
@@ -232,25 +245,41 @@ impl Imports {
 
     /// Queues a path without blocking. Duplicate notifications for the same path, target and project are coalesced.
     #[cfg(not(test))]
-    pub(crate) fn submit(&mut self, path: PathBuf, target: Target, generation: u64) -> Result<(), &'static str> {
+    pub(crate) fn submit(
+        &mut self,
+        path: PathBuf,
+        target: Target,
+        generation: u64,
+    ) -> Result<(), &'static str> {
         let key = import_key(&path, target, generation);
         if self.pending.contains(&key) {
             return Err("This file is already being checked");
         }
         if self.pending.len() >= QUEUE_CAPACITY {
-            return Err("Too many file imports are pending; wait for the current imports to finish");
+            return Err(
+                "Too many file imports are pending; wait for the current imports to finish",
+            );
         }
         let Some(tx) = &self.tx else {
             return Err("The background file-import worker is unavailable");
         };
-        let job = Job { path, target, generation, key: key.clone() };
+        let job = Job {
+            path,
+            target,
+            generation,
+            key: key.clone(),
+        };
         match tx.try_send(job) {
             Ok(()) => {
                 self.pending.insert(key);
                 Ok(())
             }
-            Err(TrySendError::Full(_)) => Err("The file-import queue is full; wait for the current imports to finish"),
-            Err(TrySendError::Disconnected(_)) => Err("The background file-import worker has stopped"),
+            Err(TrySendError::Full(_)) => {
+                Err("The file-import queue is full; wait for the current imports to finish")
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                Err("The background file-import worker has stopped")
+            }
         }
     }
 
@@ -275,10 +304,11 @@ impl Imports {
         let Some(tx) = &self.preview_tx else {
             return Err("The background preview worker is unavailable");
         };
-        tx.try_send(PreviewJob { path, generation }).map_err(|error| match error {
-            TrySendError::Full(_) => "The background preview worker is busy",
-            TrySendError::Disconnected(_) => "The background preview worker has stopped",
-        })
+        tx.try_send(PreviewJob { path, generation })
+            .map_err(|error| match error {
+                TrySendError::Full(_) => "The background preview worker is busy",
+                TrySendError::Disconnected(_) => "The background preview worker has stopped",
+            })
     }
 
     #[cfg(test)]
@@ -325,7 +355,10 @@ pub(crate) fn classify(path: &Path) -> Kind {
 
     // Preserve established project/plugin/theme handling before probing generic media headers. A file with a special
     // Haze/FL project or preset extension must not be redirected merely because its first bytes resemble audio.
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
     if crate::project_files::is_project(path) {
         return Kind::Project;
     }
@@ -361,9 +394,15 @@ pub(crate) fn classify(path: &Path) -> Kind {
 
     if is_audio_header(b) {
         Kind::Audio
-    } else if b.starts_with(b"MThd") || ext.eq_ignore_ascii_case("mid") || ext.eq_ignore_ascii_case("midi") {
+    } else if b.starts_with(b"MThd")
+        || ext.eq_ignore_ascii_case("mid")
+        || ext.eq_ignore_ascii_case("midi")
+    {
         Kind::Midi
-    } else if b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06") || b.starts_with(b"PK\x07\x08") {
+    } else if b.starts_with(b"PK\x03\x04")
+        || b.starts_with(b"PK\x05\x06")
+        || b.starts_with(b"PK\x07\x08")
+    {
         Kind::Archive
     } else if has_audio_extension(path) {
         // An extension makes this a candidate only; `validate_audio` must still decode it successfully.
@@ -378,11 +417,17 @@ pub(crate) fn classify(path: &Path) -> Kind {
 pub(crate) fn has_audio_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| AUDIO_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
+        .is_some_and(|ext| {
+            AUDIO_EXTENSIONS
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        })
 }
 
 fn is_audio_header(b: &[u8]) -> bool {
-    (b.len() >= 12 && (&b[..4] == b"RIFF" || &b[..4] == b"RF64" || &b[..4] == b"BW64") && &b[8..12] == b"WAVE")
+    (b.len() >= 12
+        && (&b[..4] == b"RIFF" || &b[..4] == b"RF64" || &b[..4] == b"BW64")
+        && &b[8..12] == b"WAVE")
         || (b.len() >= 12 && &b[..4] == b"FORM" && (&b[8..12] == b"AIFF" || &b[8..12] == b"AIFC"))
         || b.starts_with(b"fLaC")
         || b.starts_with(b"OggS")
@@ -435,8 +480,9 @@ pub(crate) fn validate_audio(path: &Path) -> Result<Arc<engine::Sample>, String>
             Err(error) => {
                 // A file copied into place while being dropped can be temporarily incomplete. Retry once only when
                 // the metadata proves that the file changed during the failed decode; preserve genuine decoder errors.
-                let changed =
-                    std::fs::metadata(path).ok().is_some_and(|after| (after.len(), after.modified().ok()) != stamp);
+                let changed = std::fs::metadata(path)
+                    .ok()
+                    .is_some_and(|after| (after.len(), after.modified().ok()) != stamp);
                 if changed && attempt == 0 {
                     continue;
                 }
@@ -446,7 +492,12 @@ pub(crate) fn validate_audio(path: &Path) -> Result<Arc<engine::Sample>, String>
         if sample.rate == 0 || sample.frames() == 0 || sample.left.len() != sample.right.len() {
             return Err("The file contains no valid stereo audio frames".into());
         }
-        if sample.left.iter().chain(&sample.right).any(|v| !v.is_finite()) {
+        if sample
+            .left
+            .iter()
+            .chain(&sample.right)
+            .any(|v| !v.is_finite())
+        {
             return Err("The audio contains invalid non-finite sample values".into());
         }
 
@@ -455,7 +506,10 @@ pub(crate) fn validate_audio(path: &Path) -> Result<Arc<engine::Sample>, String>
             return Ok(sample);
         }
         if attempt == 1 {
-            return Err("The file changed while it was being read; drop it again after the copy finishes".into());
+            return Err(
+                "The file changed while it was being read; drop it again after the copy finishes"
+                    .into(),
+            );
         }
     }
     Err("Could not validate the audio file".into())
@@ -472,11 +526,21 @@ mod tests {
     #[test]
     fn recognizes_audio_by_content_even_when_extension_is_wrong() {
         let path = temp_path("audio-renamed.bin");
-        let sample =
-            haze_wave::sample::Sample::from_channels(44100, vec![vec![0.25; 441]], haze_wave::sample::Format::Int16);
-        std::fs::write(&path, haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own)).unwrap();
+        let sample = haze_wave::sample::Sample::from_channels(
+            44100,
+            vec![vec![0.25; 441]],
+            haze_wave::sample::Format::Int16,
+        );
+        std::fs::write(
+            &path,
+            haze_wave::wav::write(&sample, haze_wave::wav::Depth::Own),
+        )
+        .unwrap();
         assert_eq!(classify(&path), Kind::Audio);
-        assert!(validate_audio(&path).is_ok(), "a genuine WAV must pass the engine decoder");
+        assert!(
+            validate_audio(&path).is_ok(),
+            "a genuine WAV must pass the engine decoder"
+        );
         let _ = std::fs::remove_file(path);
     }
 
@@ -500,8 +564,18 @@ mod tests {
     #[test]
     fn duplicate_suppression_does_not_merge_distinct_drop_positions() {
         let path = temp_path("same-sample.wav");
-        let first = Target::Playlist { track_id: Some(4), fallback_track: 0, ppq: 96, tick: 0 };
-        let second = Target::Playlist { track_id: Some(4), fallback_track: 0, ppq: 96, tick: 96 };
+        let first = Target::Playlist {
+            track_id: Some(4),
+            fallback_track: 0,
+            ppq: 96,
+            tick: 0,
+        };
+        let second = Target::Playlist {
+            track_id: Some(4),
+            fallback_track: 0,
+            ppq: 96,
+            tick: 96,
+        };
         assert_eq!(import_key(&path, first, 2), import_key(&path, first, 2));
         assert_ne!(import_key(&path, first, 2), import_key(&path, second, 2));
         assert_ne!(import_key(&path, first, 2), import_key(&path, first, 3));

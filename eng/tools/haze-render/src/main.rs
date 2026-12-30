@@ -20,7 +20,11 @@ use engine::{Engine, PlayMode, SampleLibrary};
 
 fn main() -> ExitCode {
     let worker = clap_host::isolation::is_worker();
-    let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
+    let log_result = if worker {
+        hazelog::init_process("clap-worker")
+    } else {
+        hazelog::init()
+    };
     if let Err(error) = log_result {
         eprintln!("HazeLog initialization failed: {error}");
     }
@@ -51,11 +55,23 @@ fn run() -> Result<(), String> {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match a.as_str() {
             "--pattern" => {
-                mode = PlayMode::Pattern(value("--pattern")?.parse().map_err(|e| format!("--pattern: {e}"))?)
+                mode = PlayMode::Pattern(
+                    value("--pattern")?
+                        .parse()
+                        .map_err(|e| format!("--pattern: {e}"))?,
+                )
             }
-            "--rate" => rate = value("--rate")?.parse().map_err(|e| format!("--rate: {e}"))?,
+            "--rate" => {
+                rate = value("--rate")?
+                    .parse()
+                    .map_err(|e| format!("--rate: {e}"))?
+            }
             "--factory" => factory = Some(PathBuf::from(value("--factory")?)),
-            "--threads" => threads = value("--threads")?.parse().map_err(|e| format!("--threads: {e}"))?,
+            "--threads" => {
+                threads = value("--threads")?
+                    .parse()
+                    .map_err(|e| format!("--threads: {e}"))?
+            }
             _ => positional.push(a),
         }
     }
@@ -85,7 +101,9 @@ fn run() -> Result<(), String> {
     let audio = engine.render_all(512);
     let secs = audio.len() as f64 / 2.0 / f64::from(rate);
 
-    let mut out = std::io::BufWriter::new(std::fs::File::create(output).map_err(|e| format!("{output}: {e}"))?);
+    let mut out = std::io::BufWriter::new(
+        std::fs::File::create(output).map_err(|e| format!("{output}: {e}"))?,
+    );
     engine::wav::write_f32_stereo(&mut out, rate, &audio).map_err(|e| format!("{output}: {e}"))?;
 
     let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
@@ -99,7 +117,10 @@ fn run() -> Result<(), String> {
     if r.plugin_channels_silent + r.effects_bypassed + r.automation_clips_ignored > 0 {
         eprintln!(
             "{} effects active; not yet supported: {} plugin channels silent, {} effects bypassed, {} automation clips ignored",
-            r.effects_active, r.plugin_channels_silent, r.effects_bypassed, r.automation_clips_ignored
+            r.effects_active,
+            r.plugin_channels_silent,
+            r.effects_bypassed,
+            r.automation_clips_ignored
         );
     }
     for (path, why) in &library.failures {

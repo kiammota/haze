@@ -25,9 +25,16 @@ impl CategoryMenu {
     pub fn new(categories: BTreeSet<String>, selected: Option<&str>) -> Self {
         let mut entries = vec![None];
         entries.extend(categories.into_iter().map(Some));
-        let focus = entries.iter().position(|entry| entry.as_deref() == selected).unwrap_or(0);
+        let focus = entries
+            .iter()
+            .position(|entry| entry.as_deref() == selected)
+            .unwrap_or(0);
         let offset = focus.saturating_sub(VISIBLE_ROWS - 1);
-        Self { entries, focus, offset }
+        Self {
+            entries,
+            focus,
+            offset,
+        }
     }
 
     fn row(bounds: Rect, index: usize) -> Rect {
@@ -56,7 +63,12 @@ impl CategoryMenu {
     fn scrollbar_track(&self, bounds: Rect) -> Rect {
         let first = Self::row(bounds, 0);
         let last = Self::row(bounds, self.visible_count() - 1);
-        Rect::new(first.right() - 12.0, first.y + 3.0, 10.0, last.bottom() - first.y - 6.0)
+        Rect::new(
+            first.right() - 12.0,
+            first.y + 3.0,
+            10.0,
+            last.bottom() - first.y - 6.0,
+        )
     }
 
     /// Clicking the scrollbar lets pointer users reach every category without a wheel.
@@ -86,7 +98,9 @@ impl CategoryMenu {
             EditorKey::Down => self.focus = (self.focus + 1).min(self.entries.len() - 1),
             EditorKey::Home => self.focus = 0,
             EditorKey::End => self.focus = self.entries.len() - 1,
-            EditorKey::Char('\n' | '\r') | EditorKey::Space => return Some(self.entries[self.focus].clone()),
+            EditorKey::Char('\n' | '\r') | EditorKey::Space => {
+                return Some(self.entries[self.focus].clone());
+            }
             _ => return None,
         }
         self.reveal_focus();
@@ -106,10 +120,20 @@ impl CategoryMenu {
                 canvas.fill_rrect(r, 3.0, palette.accent_dim);
             }
             let label = self.entries[index].as_deref().unwrap_or("All categories");
-            let reserved = if self.entries.len() > VISIBLE_ROWS { 22.0 } else { 8.0 };
+            let reserved = if self.entries.len() > VISIBLE_ROWS {
+                22.0
+            } else {
+                8.0
+            };
             let font = canvas.fit_font(Font::new(13), label, (r.w - reserved).max(1.0));
             canvas.push_clip(r);
-            canvas.text(font, r.x + 7.0, r.y + (r.h - 14.0).max(0.0) * 0.5, palette.text, label);
+            canvas.text(
+                font,
+                r.x + 7.0,
+                r.y + (r.h - 14.0).max(0.0) * 0.5,
+                palette.text,
+                label,
+            );
             canvas.pop_clip();
         }
         let max_offset = self.entries.len().saturating_sub(VISIBLE_ROWS);
@@ -118,8 +142,16 @@ impl CategoryMenu {
             let thumb_height = (track.h * VISIBLE_ROWS as f32 / self.entries.len() as f32).max(8.0);
             let travel = (track.h - thumb_height).max(0.0);
             let thumb_y = track.y + travel * self.offset as f32 / max_offset as f32;
-            canvas.fill_rrect(Rect::new(track.x + 3.0, track.y, 4.0, track.h), 2.0, palette.sunken_dark);
-            canvas.fill_rrect(Rect::new(track.x + 3.0, thumb_y, 4.0, thumb_height), 2.0, palette.text_dim);
+            canvas.fill_rrect(
+                Rect::new(track.x + 3.0, track.y, 4.0, track.h),
+                2.0,
+                palette.sunken_dark,
+            );
+            canvas.fill_rrect(
+                Rect::new(track.x + 3.0, thumb_y, 4.0, thumb_height),
+                2.0,
+                palette.text_dim,
+            );
         }
     }
 }
@@ -136,12 +168,18 @@ mod tests {
         let mut menu = CategoryMenu::new(categories, None);
         menu.wheel(-1.0);
         let first_row = CategoryMenu::row(BOUNDS, 0);
-        assert_eq!(menu.click(first_row.cx(), first_row.cy(), BOUNDS), Some(Some("Category 02".into())));
+        assert_eq!(
+            menu.click(first_row.cx(), first_row.cy(), BOUNDS),
+            Some(Some("Category 02".into()))
+        );
         let track = menu.scrollbar_track(BOUNDS);
         assert!(menu.click_scrollbar(track.cx(), track.bottom() - 1.0, BOUNDS));
         assert_eq!(menu.offset, 19);
         menu.key(EditorKey::End);
-        assert_eq!(menu.key(EditorKey::Char('\n')), Some(Some("Category 29".into())));
+        assert_eq!(
+            menu.key(EditorKey::Char('\n')),
+            Some(Some("Category 29".into()))
+        );
         menu.key(EditorKey::Home);
         assert_eq!(menu.key(EditorKey::Space), Some(None));
     }

@@ -27,8 +27,14 @@ pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
         PItem::not_yet("Copy to B"),
         PItem::not_yet("Swap A / B"),
         PItem::head("Parameters"),
-        PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkAll(row))),
-        PItem::new("Show all parameters", Cmd::Param(crate::params::PCmd::Browse(row))),
+        PItem::new(
+            "Link all parameters...",
+            Cmd::Remote(crate::remote::RCmd::LinkAll(row)),
+        ),
+        PItem::new(
+            "Show all parameters",
+            Cmd::Param(crate::params::PCmd::Browse(row)),
+        ),
         PItem::head("CPU"),
         PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
         PItem::not_yet("Auto-bypass when silent").mark(Mark::Check(false)),
@@ -38,13 +44,26 @@ pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
         PItem::not_yet("Random color"),
         PItem::not_yet("Change icon..."),
         // Named for what it does, not checked as in FL: Detach while docked, Attach while detached (owner, 2026-10-18).
-        PItem::new(if detached { "Attach" } else { "Detach" }, Cmd::PluginDetach(row, !detached)),
+        PItem::new(
+            if detached { "Attach" } else { "Detach" },
+            Cmd::PluginDetach(row, !detached),
+        ),
         PItem::col(),
         PItem::head("Channel"),
-        PItem::new("Save channel state as...", Cmd::ChannelState(crate::channel_states::CsCmd::Save(row))),
-        PItem::new("Browse channel states", Cmd::ChannelState(crate::channel_states::CsCmd::Browse)),
+        PItem::new(
+            "Save channel state as...",
+            Cmd::ChannelState(crate::channel_states::CsCmd::Save(row)),
+        ),
+        PItem::new(
+            "Browse channel states",
+            Cmd::ChannelState(crate::channel_states::CsCmd::Browse),
+        ),
         PItem::sep(),
-        PItem::new("Route to free mixer track", Cmd::Rack(crate::rack::RCmd::AssignFree(row))).key("Ctrl+L"),
+        PItem::new(
+            "Route to free mixer track",
+            Cmd::Rack(crate::rack::RCmd::AssignFree(row)),
+        )
+        .key("Ctrl+L"),
     ];
     if slot {
         items.remove(0);
@@ -52,7 +71,13 @@ pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
             items.truncate(c);
         }
     }
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Plugin window menu > CPU (spec: ui/plugin-window.md "CPU"): flips Smart disable (`smart`) or Allow threaded processing
@@ -62,10 +87,18 @@ pub fn flip_plugin_cpu(s: &mut State, key: usize, smart: bool) {
         return;
     }
     let flip = |c: &mut model::PluginCpu| {
-        let b = if smart { &mut c.smart_disable } else { &mut c.threaded };
+        let b = if smart {
+            &mut c.smart_disable
+        } else {
+            &mut c.threaded
+        };
         *b = !*b;
     };
-    let name = if smart { "Auto-bypass when silent" } else { "Threaded processing" };
+    let name = if smart {
+        "Auto-bypass when silent"
+    } else {
+        "Threaded processing"
+    };
     if let Some((t, k, id)) = crate::edit::container::of_key(&s.session, key) {
         crate::container_ui::edit_own(s, t, k, id, name, |m| flip(&mut m.cpu));
         return;
@@ -91,7 +124,12 @@ pub fn flip_plugin_cpu(s: &mut State, key: usize, smart: bool) {
             let mut cpu = ch.misc.cpu;
             flip(&mut cpu);
             let mut c = Command::set_channel(ch.id.0);
-            if let Command::SetChannel { auto_bypass, threaded, .. } = &mut c {
+            if let Command::SetChannel {
+                auto_bypass,
+                threaded,
+                ..
+            } = &mut c
+            {
                 (*auto_bypass, *threaded) = (Some(cpu.smart_disable), Some(cpu.threaded));
             }
             c
@@ -128,8 +166,12 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
     // removes it from the container. Its own name, colour, icon and CPU switches are a slot's entries on the member
     // (Haze's design, spec: plugins/patcher/README.md §4.5), each one undo step, saved with the container.
     if let Some(&(t, k, id)) = s.session.plugin_members.get(&key) {
-        let Some(list) = crate::edit::container::members(&s.session, t, k) else { return };
-        let Some(i) = list.iter().position(|m| m.id == id) else { return };
+        let Some(list) = crate::edit::container::members(&s.session, t, k) else {
+            return;
+        };
+        let Some(i) = list.iter().position(|m| m.id == id) else {
+            return;
+        };
         let target = if list[i].instrument {
             crate::plugin_menu::Target::MemberInst(k, i)
         } else {
@@ -149,16 +191,27 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
                     )
                     .mark(Mark::Icon(crate::icons::Icon::Search));
                 }
-                "Delete..." => {
-                    set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::Member(k, i, crate::container::Op::Remove)))))
-                }
-                "Rename, color and icon..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::MemberRename(k, i))))),
+                "Delete..." => set(
+                    it,
+                    Cmd::SlotWin(
+                        t,
+                        Box::new(Cmd::Mixer(MCmd::Member(k, i, crate::container::Op::Remove))),
+                    ),
+                ),
+                "Rename, color and icon..." => set(
+                    it,
+                    Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::MemberRename(k, i)))),
+                ),
                 "Change color..." => {
-                    let mut colors = crate::mixer::color_items(|c| Cmd::Mixer(MCmd::MemberColor(k, i, c)));
+                    let mut colors =
+                        crate::mixer::color_items(|c| Cmd::Mixer(MCmd::MemberColor(k, i, c)));
                     on_track(t, &mut colors);
                     *it = PItem::sub("Change color...", colors);
                 }
-                "Random color" => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::MemberRandomColor(k, i))))),
+                "Random color" => set(
+                    it,
+                    Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::MemberRandomColor(k, i)))),
+                ),
                 "Change icon..." => *it = PItem::sub("Change icon...", icon_items(&s.session, key)),
                 _ => {}
             }
@@ -181,14 +234,24 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
                     )
                     .mark(Mark::Icon(crate::icons::Icon::Search));
                 }
-                "Delete..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotDelete(k))))),
-                "Rename, color and icon..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotRename(k))))),
+                "Delete..." => set(
+                    it,
+                    Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotDelete(k)))),
+                ),
+                "Rename, color and icon..." => set(
+                    it,
+                    Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotRename(k)))),
+                ),
                 "Change color..." => {
-                    let mut colors = crate::mixer::color_items(|c| Cmd::Mixer(MCmd::SlotColor(k, c)));
+                    let mut colors =
+                        crate::mixer::color_items(|c| Cmd::Mixer(MCmd::SlotColor(k, c)));
                     on_track(t, &mut colors);
                     *it = PItem::sub("Change color...", colors);
                 }
-                "Random color" => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotRandomColor(k))))),
+                "Random color" => set(
+                    it,
+                    Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotRandomColor(k)))),
+                ),
                 "Change icon..." => *it = PItem::sub("Change icon...", icon_items(&s.session, key)),
                 _ => {}
             }
@@ -196,7 +259,9 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
         fill_cpu(&s.session, key, menu);
         return;
     }
-    let Some(ch) = s.session.project.channels.get(key).map(|c| c.index) else { return };
+    let Some(ch) = s.session.project.channels.get(key).map(|c| c.index) else {
+        return;
+    };
     for it in menu.items.iter_mut() {
         match &*it.label {
             "Piano roll" => set(it, Cmd::Rack(RCmd::PianoRoll(key))),

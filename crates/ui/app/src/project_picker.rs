@@ -25,13 +25,22 @@ pub enum ProjCmd {
 
 /// The entries (spec §2 Content): Patterns, a column break, Channels.
 pub fn items(s: &State) -> Vec<PItem> {
-    let mut nums: Vec<u16> = s.session.project.patterns.iter().map(|p| p.number).collect();
+    let mut nums: Vec<u16> = s
+        .session
+        .project
+        .patterns
+        .iter()
+        .map(|p| p.number)
+        .collect();
     nums.sort_unstable();
     nums.dedup();
     let mut v = vec![PItem::head("Patterns")];
     v.extend(nums.into_iter().map(|n| {
-        PItem::new(crate::edit::patterns::name_of(&s.session, n), Cmd::Project(ProjCmd::Pattern(n)))
-            .mark(Mark::Radio(n == s.pattern()))
+        PItem::new(
+            crate::edit::patterns::name_of(&s.session, n),
+            Cmd::Project(ProjCmd::Pattern(n)),
+        )
+        .mark(Mark::Radio(n == s.pattern()))
     }));
     v.push(PItem::sep());
     v.push(PItem::new("New pattern", Cmd::Project(ProjCmd::NewPattern)));
@@ -45,23 +54,35 @@ pub fn items(s: &State) -> Vec<PItem> {
         v.push(PItem::new("(no channels)", Cmd::Nothing).off());
     }
     v.extend(rows.into_iter().map(|r| {
-        PItem::new(crate::edit::rack::channel_name(&s.session, r), Cmd::Project(ProjCmd::Channel(r)))
-            .mark(Mark::Radio(r == s.selected_channel))
+        PItem::new(
+            crate::edit::rack::channel_name(&s.session, r),
+            Cmd::Project(ProjCmd::Channel(r)),
+        )
+        .mark(Mark::Radio(r == s.selected_channel))
     }));
     v
 }
 
 /// Whether the open popup is the project picker (its key closes it).
 pub fn is_open(s: &State) -> bool {
-    s.playlist.popup.as_ref().is_some_and(|p| p.items.iter().any(|i| i.cmd == Cmd::Project(ProjCmd::NewPattern)))
+    s.playlist.popup.as_ref().is_some_and(|p| {
+        p.items
+            .iter()
+            .any(|i| i.cmd == Cmd::Project(ProjCmd::NewPattern))
+    })
 }
 
 impl App {
     /// Opens the project picker at (x, y).
     pub fn open_project_picker(&mut self, at: (f32, f32)) {
         self.state.menu_open = None;
-        self.state.playlist.popup =
-            Some(Popup { x: at.0, y: at.1, items: items(&self.state), sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x: at.0,
+            y: at.1,
+            items: items(&self.state),
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -105,23 +126,37 @@ mod tests {
     use crate::keys::{Key, NamedKey};
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
-        app.state.session.project.project_mut_for_test().patterns.push(Pattern {
-            number: 3,
-            name: Some("Drop".into()),
-            ..Pattern::default()
-        });
+        app.state
+            .session
+            .project
+            .project_mut_for_test()
+            .patterns
+            .push(Pattern {
+                number: 3,
+                name: Some("Drop".into()),
+                ..Pattern::default()
+            });
         app.state.set_pattern(1);
         app
     }
 
     fn labels(items: &[PItem]) -> Vec<String> {
-        items.iter().filter(|i| !i.sep && !i.col).map(|i| i.label.to_string()).collect()
+        items
+            .iter()
+            .filter(|i| !i.sep && !i.col)
+            .map(|i| i.label.to_string())
+            .collect()
     }
 
     /// Patterns in number order with the current one marked, New pattern, a column break, the channels in rack order
@@ -133,15 +168,37 @@ mod tests {
         let v = items(&app.state);
         assert_eq!(
             labels(&v),
-            ["Patterns", "Pattern 1", "Drop", "New pattern", "Channels", "Kick", "Clap", "Hat", "Snare", "Pluck"]
+            [
+                "Patterns",
+                "Pattern 1",
+                "Drop",
+                "New pattern",
+                "Channels",
+                "Kick",
+                "Clap",
+                "Hat",
+                "Snare",
+                "Pluck"
+            ]
         );
         assert!(v[0].head && v.iter().any(|i| i.col));
-        let marked: Vec<String> =
-            v.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.to_string()).collect();
+        let marked: Vec<String> = v
+            .iter()
+            .filter(|i| i.mark == Mark::Radio(true))
+            .map(|i| i.label.to_string())
+            .collect();
         assert_eq!(marked, ["Pattern 1", "Hat"]);
         app.state.session.project.project_mut_for_test().channels[4].kind = ChannelKind::Automation;
-        assert!(!labels(&items(&app.state)).contains(&"Pluck".to_string()), "automation clip channels are left out");
-        app.state.session.project.project_mut_for_test().channels.clear();
+        assert!(
+            !labels(&items(&app.state)).contains(&"Pluck".to_string()),
+            "automation clip channels are left out"
+        );
+        app.state
+            .session
+            .project
+            .project_mut_for_test()
+            .channels
+            .clear();
         let v = items(&app.state);
         assert!(v.iter().any(|i| i.label == "(no channels)" && !i.enabled));
     }
@@ -155,7 +212,11 @@ mod tests {
         run(&mut app, ProjCmd::Channel(3));
         assert_eq!(app.state.selected_channel, 3);
         assert_eq!(app.state.rack.sel.iter().copied().collect::<Vec<_>>(), [3]);
-        assert_eq!(app.state.session.pending_open, Some(3), "a sampler channel's window opens once hosted");
+        assert_eq!(
+            app.state.session.pending_open,
+            Some(3),
+            "a sampler channel's window opens once hosted"
+        );
     }
 
     /// Ctrl+F8 opens and closes it; the VIEW entry and the toolbar button open it; the button's right click is the
@@ -171,8 +232,10 @@ mod tests {
         app.key(&f8, true, false);
         assert!(!is_open(&app.state), "and closes it");
 
-        let i =
-            (0..).map_while(|i| menus::item_at(VIEW, i)).position(|it| it.label == "Clip palette").expect("VIEW entry");
+        let i = (0..)
+            .map_while(|i| menus::item_at(VIEW, i))
+            .position(|it| it.label == "Clip palette")
+            .expect("VIEW entry");
         assert!(menus::works(VIEW, menus::item_at(VIEW, i).unwrap()));
         app.menu_item(VIEW, i);
         assert!(is_open(&app.state));
@@ -184,12 +247,18 @@ mod tests {
         app.mouse_down();
         app.mouse_up();
         let p = app.state.playlist.popup.as_ref().expect("open");
-        assert!(is_open(&app.state) && (p.x, p.y) == (b.x, b.bottom() + 2.0), "under the button");
+        assert!(
+            is_open(&app.state) && (p.x, p.y) == (b.x, b.bottom() + 2.0),
+            "under the button"
+        );
         app.state.playlist.popup = None;
         app.paint(&mut c, None);
         app.mouse_move(b.cx(), b.cy());
         app.mouse_down_right();
         app.mouse_up();
-        assert!(crate::plugin_palette::is_open(&app.state), "right click: the plugin menu");
+        assert!(
+            crate::plugin_palette::is_open(&app.state),
+            "right click: the plugin menu"
+        );
     }
 }

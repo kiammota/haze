@@ -30,7 +30,10 @@ pub fn install() {
 
 fn entry(info: &std::panic::PanicHookInfo) -> String {
     let thread = std::thread::current();
-    let at = info.location().map_or_else(|| "an unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
+    let at = info.location().map_or_else(
+        || "an unknown place".to_string(),
+        |l| format!("{}:{}", l.file(), l.line()),
+    );
     format!(
         "{} Haze {} panicked on thread {} at {}: {}\n{}\n\n",
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
@@ -59,7 +62,11 @@ fn append(p: &Path, text: &str) -> std::io::Result<()> {
     if std::fs::metadata(p).is_ok_and(|m| m.len() > MAX_BYTES) {
         std::fs::rename(p, p.with_extension("log.1"))?;
     }
-    std::fs::OpenOptions::new().create(true).append(true).open(p)?.write_all(text.as_bytes())
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p)?
+        .write_all(text.as_bytes())
 }
 
 #[cfg(test)]
@@ -84,7 +91,11 @@ mod tests {
         append(&p, &"x".repeat(MAX_BYTES as usize)).unwrap();
         append(&p, "after\n").unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "after\n");
-        assert!(std::fs::read_to_string(p.with_extension("log.1")).unwrap().starts_with("first\nsecond\n"));
+        assert!(
+            std::fs::read_to_string(p.with_extension("log.1"))
+                .unwrap()
+                .starts_with("first\nsecond\n")
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

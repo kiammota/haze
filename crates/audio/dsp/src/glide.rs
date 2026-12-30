@@ -36,7 +36,10 @@ pub struct Ramp {
 impl Ramp {
     /// The gain for the next sample.
     #[inline]
-    #[expect(clippy::should_implement_trait, reason = "The public ramp API returns a sample on every call")]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "The public ramp API returns a sample on every call"
+    )]
     pub fn next(&mut self) -> f32 {
         let v = self.value;
         self.value += self.step;
@@ -71,7 +74,10 @@ impl Glide {
     pub fn block(&mut self, target: f32, n: usize, limit: f32) -> Ramp {
         let start = self.current;
         if start == target {
-            return Ramp { value: start, step: 0.0 };
+            return Ramp {
+                value: start,
+                step: 0.0,
+            };
         }
         let nf = n.max(1) as f32;
         let mut step = (target - start) / nf;

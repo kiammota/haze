@@ -95,7 +95,11 @@ impl Timebase {
     /// The project's timebase and ticks now.
     pub fn now(s: &crate::session::Session) -> Timebase {
         let p = &s.project;
-        Timebase { ppq: p.ppq, patterns: p.patterns.clone(), arrangements: p.arrangements.clone() }
+        Timebase {
+            ppq: p.ppq,
+            patterns: p.patterns.clone(),
+            arrangements: p.arrangements.clone(),
+        }
     }
 }
 
@@ -220,7 +224,14 @@ impl History {
     pub fn end_gesture_run(&mut self) {
         if matches!(
             self.run,
-            Some(Run::Wheel(_) | Run::Bar | Run::Channel(..) | Run::Steps | Run::Loop(_) | Run::Graph)
+            Some(
+                Run::Wheel(_)
+                    | Run::Bar
+                    | Run::Channel(..)
+                    | Run::Steps
+                    | Run::Loop(_)
+                    | Run::Graph
+            )
         ) {
             self.run = None;
         }
@@ -257,7 +268,9 @@ impl History {
 
     /// Whether the newest done step is made of commands (`Snap::Commands`).
     pub fn newest_is_commands(&self) -> bool {
-        self.done.checked_sub(1).is_some_and(|i| matches!(self.steps[i].snap, Snap::Commands(_)))
+        self.done
+            .checked_sub(1)
+            .is_some_and(|i| matches!(self.steps[i].snap, Snap::Commands(_)))
     }
 
     /// Forgets every step: the project was opened or made ("Last reset").
@@ -283,8 +296,10 @@ impl History {
     /// The list as the browser's History folder shows it: (entry, name), oldest first from "Last reset", or newest
     /// first with Show recent changes at the top.
     pub fn entries(&self, st: &crate::settings_file::SettingsStore) -> Vec<(usize, &str)> {
-        let mut v: Vec<(usize, &str)> =
-            std::iter::once(LAST_RESET).chain(self.steps.iter().map(|st| &*st.name)).enumerate().collect();
+        let mut v: Vec<(usize, &str)> = std::iter::once(LAST_RESET)
+            .chain(self.steps.iter().map(|st| &*st.name))
+            .enumerate()
+            .collect();
         if st.check(&prefs::RECENT_CHANGES_TOP) {
             v.reverse();
         }
@@ -328,7 +343,11 @@ pub fn record_named(s: &mut crate::session::Session, name: Cow<'static, str>, sn
     let h = &mut s.history;
     h.steps.truncate(h.done);
     h.next_id += 1;
-    h.steps.push(Step { name, snap, id: h.next_id });
+    h.steps.push(Step {
+        name,
+        snap,
+        id: h.next_id,
+    });
     h.done = h.steps.len();
     h.undid = false;
     h.run = None;
@@ -339,7 +358,10 @@ pub fn record_named(s: &mut crate::session::Session, name: Cow<'static, str>, sn
 
 /// Adds to the newest step's commands (a plugin's values joining its step, `control::param_edit`), when it is done
 /// and holds commands.
-pub fn extend_newest(s: &mut crate::session::Session, f: impl FnOnce(&mut Vec<crate::control::Command>)) {
+pub fn extend_newest(
+    s: &mut crate::session::Session,
+    f: impl FnOnce(&mut Vec<crate::control::Command>),
+) {
     let h = &mut s.history;
     h.changes += 1;
     if h.done > 0
@@ -352,10 +374,17 @@ pub fn extend_newest(s: &mut crate::session::Session, f: impl FnOnce(&mut Vec<cr
 
 /// The plugin state side numbered `fill` (`PluginSide::fill`), in whichever step holds it, takes the state and preset
 /// the app found in the plugin as it put the other side in (`App::host_commands`).
-pub fn fill_plugin_side(s: &mut crate::session::Session, fill: u64, state: &[u8], preset: Option<&std::path::Path>) {
+pub fn fill_plugin_side(
+    s: &mut crate::session::Session,
+    fill: u64,
+    state: &[u8],
+    preset: Option<&std::path::Path>,
+) {
     use crate::control::command::Taken;
     for st in &mut s.history.steps {
-        let Snap::Commands(v) = &mut st.snap else { continue };
+        let Snap::Commands(v) = &mut st.snap else {
+            continue;
+        };
         for c in v {
             if let crate::control::Command::Put(t) = c
                 && let Taken::Plugin(_, side) = &mut **t
@@ -413,21 +442,49 @@ pub fn settle(s: &mut crate::session::Session) {
 /// their undo. Left as it is when a note or a loop names a channel the rack has not.
 fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
     use crate::control::command::{Command, NoteIn};
-    let Snap::Pattern { number, notes, controls, length, loops } = &s.history.steps[i].snap else { return };
-    let Some(p) = s.project.pattern(*number) else { return };
-    let ids: std::collections::HashMap<u16, u32> = s.project.channels.iter().map(|c| (c.index, c.id.0)).collect();
-    if p.id.is_none() || p.notes.iter().any(|n| ids.get(&n.channel).is_none_or(|&id| id == 0)) {
+    let Snap::Pattern {
+        number,
+        notes,
+        controls,
+        length,
+        loops,
+    } = &s.history.steps[i].snap
+    else {
+        return;
+    };
+    let Some(p) = s.project.pattern(*number) else {
+        return;
+    };
+    let ids: std::collections::HashMap<u16, u32> = s
+        .project
+        .channels
+        .iter()
+        .map(|c| (c.index, c.id.0))
+        .collect();
+    if p.id.is_none()
+        || p.notes
+            .iter()
+            .any(|n| ids.get(&n.channel).is_none_or(|&id| id == 0))
+    {
         return;
     }
     // Loops name channels by index: each one's id, before and after.
-    let loop_channels: std::collections::BTreeSet<u16> = loops.0.iter().chain(&p.loops).map(|l| l.0).collect();
-    if loop_channels.iter().any(|ch| ids.get(ch).is_none_or(|&id| id == 0)) {
+    let loop_channels: std::collections::BTreeSet<u16> =
+        loops.0.iter().chain(&p.loops).map(|l| l.0).collect();
+    if loop_channels
+        .iter()
+        .any(|ch| ids.get(ch).is_none_or(|&id| id == 0))
+    {
         return;
     }
     let after = p.clone();
     let mut commands = Vec::new();
     let same_controls = after.controls.len() == controls.len()
-        && after.controls.iter().zip(controls).all(|(a, b)| a == b && a.id.0 == b.id.0);
+        && after
+            .controls
+            .iter()
+            .zip(controls)
+            .all(|(a, b)| a == b && a.id.0 == b.id.0);
     if !same_controls {
         let list = after
             .controls
@@ -441,13 +498,19 @@ fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
                 id: (c.id.0 != 0).then_some(c.id.0),
             })
             .collect();
-        commands.push(Command::SetControls { pattern: after.id.0, controls: list });
+        commands.push(Command::SetControls {
+            pattern: after.id.0,
+            controls: list,
+        });
     }
     if (after.loops.clone(), after.loop_mode) != *loops {
         let value = |ch: u16| after.loops.iter().find(|l| l.0 == ch).map(|l| l.1);
         let list = loop_channels
             .iter()
-            .map(|&ch| crate::control::command::LoopIn { channel: ids[&ch], value: value(ch) })
+            .map(|&ch| crate::control::command::LoopIn {
+                channel: ids[&ch],
+                value: value(ch),
+            })
             .collect();
         commands.push(Command::SetLoops {
             pattern: after.id.0,
@@ -455,13 +518,21 @@ fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
             loops: list,
         });
     }
-    let same_notes =
-        after.notes.len() == notes.len() && after.notes.iter().zip(notes).all(|(a, b)| a == b && a.id.0 == b.id.0);
+    let same_notes = after.notes.len() == notes.len()
+        && after
+            .notes
+            .iter()
+            .zip(notes)
+            .all(|(a, b)| a == b && a.id.0 == b.id.0);
     if !same_notes {
         commands.push(Command::SetNotes {
             pattern: after.id.0,
             channel: None,
-            notes: after.notes.iter().map(|n| NoteIn::of(n, ids[&n.channel])).collect(),
+            notes: after
+                .notes
+                .iter()
+                .map(|n| NoteIn::of(n, ids[&n.channel]))
+                .collect(),
         });
     }
     if after.length != *length {
@@ -500,7 +571,12 @@ pub const WHEEL_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// A mixer track's input, output, record source and monitor mode.
 pub fn track_io_of(m: &model::MixerTrack) -> [i32; 4] {
-    [m.audio_in, m.audio_out, i32::from(m.rec_source), i32::from(m.monitor)]
+    [
+        m.audio_in,
+        m.audio_out,
+        i32::from(m.rec_source),
+        i32::from(m.monitor),
+    ]
 }
 
 /// Before knob `id` turns: a step unless Undo knob tweaks is off. `wheel`: a mouse-wheel notch, which joins the step
@@ -508,7 +584,10 @@ pub fn track_io_of(m: &model::MixerTrack) -> [i32; 4] {
 pub fn knob(s: &mut crate::session::Session, id: KnobId, wheel: bool) {
     // The piano roll tool dialogs' knobs only preview; their Accept is the step (spec: ui/piano-strum.md §1).
     if !s.settings.check(&prefs::UNDO_KNOB_TWEAKS)
-        || matches!(id, KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::NoteProp(_))
+        || matches!(
+            id,
+            KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::NoteProp(_)
+        )
     {
         return;
     }
@@ -518,7 +597,9 @@ pub fn knob(s: &mut crate::session::Session, id: KnobId, wheel: bool) {
     }
     // What the knob's command changes, as it is before the drag (`KnobId::command`); none when what it names is gone.
     crate::control::settle_in(s);
-    let Some(undo) = id.command(s, 0.0).and_then(|c| c.undo_now(s).ok()) else { return };
+    let Some(undo) = id.command(s, 0.0).and_then(|c| c.undo_now(s).ok()) else {
+        return;
+    };
     record(s, knob_name(id), Snap::Commands(vec![undo]));
     if wheel {
         s.history.run = Some(Run::Wheel(id));
@@ -532,7 +613,9 @@ fn swap_step(s: &mut crate::session::Session, i: usize) -> bool {
             Ok(other) => other,
             Err(error) => {
                 s.history.steps[i].snap = Snap::Commands(v);
-                s.touched.views.push(crate::session::View::Message(format!("Undo history: {error}")));
+                s.touched.views.push(crate::session::View::Message(format!(
+                    "Undo history: {error}"
+                )));
                 return false;
             }
         };
@@ -577,7 +660,9 @@ pub fn redo_in(s: &mut crate::session::Session) -> Option<String> {
 /// "Step seq edit" as a menu entry writes it after Undo / Redo: "step seq edit".
 pub fn lower(name: &str) -> String {
     let mut c = name.chars();
-    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// The EDIT menu's entries (spec: ui/menus.md "EDIT"): the first says what Ctrl+Z does next ("Undo step seq edit",
@@ -600,7 +685,11 @@ pub fn edit_label(s: &crate::session::Session, redo_entry: bool) -> String {
 /// Whether EDIT's entry has a step to act on.
 pub fn edit_enabled(s: &crate::session::Session, redo_entry: bool) -> bool {
     let h = &s.history;
-    if redo_entry || h.ctrl_z_redoes(&s.settings) { h.done < h.steps.len() } else { h.done > 0 }
+    if redo_entry || h.ctrl_z_redoes(&s.settings) {
+        h.done < h.steps.len()
+    } else {
+        h.done > 0
+    }
 }
 
 /// Whether EDIT shows its Redo entry: Alternate undo mode on and a history to act on (only Undo while it is empty).
@@ -673,7 +762,12 @@ impl Snap {
     /// `rescale` for this.
     fn rescale(&mut self, from: u16, to: u16) {
         match self {
-            Snap::Pattern { notes, controls, length, .. } => {
+            Snap::Pattern {
+                notes,
+                controls,
+                length,
+                ..
+            } => {
                 notes.iter_mut().for_each(|n| n.rescale(from, to));
                 controls.iter_mut().for_each(|c| c.rescale(from, to));
                 *length = length.map(|l| model::rescale_length(l, from, to));
@@ -693,7 +787,13 @@ impl Snap {
     /// step sequencer and a piano roll edit in one pattern, undone and redone while another was shown, kept that one).
     fn put(self, s: &mut crate::session::Session) {
         match self {
-            Snap::Pattern { number, notes, controls, length, loops } => {
+            Snap::Pattern {
+                number,
+                notes,
+                controls,
+                length,
+                loops,
+            } => {
                 let p = crate::edit::patterns::pat_mut(s, number);
                 (p.notes, p.controls, p.length) = (notes, controls, length);
                 (p.loops, p.loop_mode) = loops;
@@ -705,7 +805,11 @@ impl Snap {
                 crate::control::take_back_in(s, v);
             }
             Snap::Timebase(t) => {
-                let Timebase { ppq, patterns, arrangements } = *t;
+                let Timebase {
+                    ppq,
+                    patterns,
+                    arrangements,
+                } = *t;
                 let from = s.project.ppq.max(1);
                 crate::projects::retime_in(s, from, ppq.max(1));
                 crate::edit::patterns::restore_timebase_content(s, patterns, arrangements);
@@ -764,8 +868,13 @@ mod tests {
             delay_output: None,
             adjust_recorded: None,
         };
-        control::apply_in(&mut s, &By::User, Some("Compound"), vec![Command::SetTempo { bpm: 145.0 }, change(0.3)])
-            .unwrap();
+        control::apply_in(
+            &mut s,
+            &By::User,
+            Some("Compound"),
+            vec![Command::SetTempo { bpm: 145.0 }, change(0.3)],
+        )
+        .unwrap();
         assert_eq!(s.history.done(), 1);
         assert_eq!(s.tempo(), 145.0);
         assert_eq!(s.project.mixer[0].volume, Some(0.3));
@@ -776,7 +885,13 @@ mod tests {
         assert_eq!(s.tempo(), 145.0);
         assert_eq!(s.project.mixer[0].volume, Some(0.3));
         assert!(undo_in(&mut s).is_some());
-        control::apply_in(&mut s, &By::User, None, vec![Command::SetTempo { bpm: 130.0 }]).unwrap();
+        control::apply_in(
+            &mut s,
+            &By::User,
+            None,
+            vec![Command::SetTempo { bpm: 130.0 }],
+        )
+        .unwrap();
         assert!(redo_in(&mut s).is_none());
         assert_eq!(s.tempo(), 130.0);
     }
@@ -785,15 +900,34 @@ mod tests {
     fn failed_history_step_restores_already_applied_commands_and_cursor() {
         use crate::control::{self, command::Taken, By, Command};
         let mut s = session();
-        control::apply_in(&mut s, &By::User, None, vec![Command::SetTempo { bpm: 145.0 }]).unwrap();
-        let Snap::Commands(commands) = &mut s.history.steps[0].snap else { panic!("expected commands") };
-        commands.push(Command::Put(Box::new(Taken::Param(u32::MAX, u32::MAX, 0.5))));
+        control::apply_in(
+            &mut s,
+            &By::User,
+            None,
+            vec![Command::SetTempo { bpm: 145.0 }],
+        )
+        .unwrap();
+        let Snap::Commands(commands) = &mut s.history.steps[0].snap else {
+            panic!("expected commands")
+        };
+        commands.push(Command::Put(Box::new(Taken::Param(
+            u32::MAX,
+            u32::MAX,
+            0.5,
+        ))));
         assert!(undo_in(&mut s).is_none());
         assert_eq!(s.tempo(), 145.0);
         assert_eq!(s.history.done(), 1);
-        assert!(s.touched.views.iter().any(|v| matches!(v, crate::session::View::Message(_))));
+        assert!(
+            s.touched
+                .views
+                .iter()
+                .any(|v| matches!(v, crate::session::View::Message(_)))
+        );
         // The original step remains intact and can be retried once the invalid entry is removed.
-        let Snap::Commands(commands) = &mut s.history.steps[0].snap else { panic!("expected commands") };
+        let Snap::Commands(commands) = &mut s.history.steps[0].snap else {
+            panic!("expected commands")
+        };
         commands.pop();
         assert!(undo_in(&mut s).is_some());
         assert!(redo_in(&mut s).is_some());
@@ -807,9 +941,27 @@ mod tests {
         let tempo = s.tempo();
         let swing = s.project.swing;
         let gesture = control::begin_in(&mut s, Some("Adjust"));
-        control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetTempo { bpm: 140.0 }]).unwrap();
-        control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetSwing { swing: 0.5 }]).unwrap();
-        control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetTempo { bpm: 150.0 }]).unwrap();
+        control::apply_run_in(
+            &mut s,
+            &By::User,
+            gesture,
+            vec![Command::SetTempo { bpm: 140.0 }],
+        )
+        .unwrap();
+        control::apply_run_in(
+            &mut s,
+            &By::User,
+            gesture,
+            vec![Command::SetSwing { swing: 0.5 }],
+        )
+        .unwrap();
+        control::apply_run_in(
+            &mut s,
+            &By::User,
+            gesture,
+            vec![Command::SetTempo { bpm: 150.0 }],
+        )
+        .unwrap();
         control::end_in(&mut s, gesture).unwrap();
         let pdc_off = !s.project.pdc_off;
         s.project.project_mut_for_test().pdc_off = pdc_off;
@@ -830,22 +982,49 @@ mod tests {
         let mut s = session();
         let from = s.project.mixer[1].id.0;
         let to = s.project.mixer[2].id.0;
-        let before = (s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone());
+        let before = (
+            s.project.mixer[1].routes.clone(),
+            s.project.mixer[1].send_levels.clone(),
+        );
         let gesture = control::begin_in(&mut s, Some("Adjust send"));
         for level in [0.2, 0.4, 0.6] {
-            control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetSend { from, to, level: Some(level) }])
-                .unwrap();
+            control::apply_run_in(
+                &mut s,
+                &By::User,
+                gesture,
+                vec![Command::SetSend {
+                    from,
+                    to,
+                    level: Some(level),
+                }],
+            )
+            .unwrap();
         }
         control::end_in(&mut s, gesture).unwrap();
-        let after = (s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone());
+        let after = (
+            s.project.mixer[1].routes.clone(),
+            s.project.mixer[1].send_levels.clone(),
+        );
         assert_ne!(before, after);
         assert_eq!(s.history.done(), 1);
         assert!(undo_in(&mut s).is_some());
         assert_eq!(s.project.mixer[1].id.0, from);
-        assert_eq!((s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone()), before);
+        assert_eq!(
+            (
+                s.project.mixer[1].routes.clone(),
+                s.project.mixer[1].send_levels.clone()
+            ),
+            before
+        );
         assert!(redo_in(&mut s).is_some());
         assert_eq!(s.project.mixer[1].id.0, from);
-        assert_eq!((s.project.mixer[1].routes.clone(), s.project.mixer[1].send_levels.clone()), after);
+        assert_eq!(
+            (
+                s.project.mixer[1].routes.clone(),
+                s.project.mixer[1].send_levels.clone()
+            ),
+            after
+        );
     }
 
     #[test]
@@ -882,7 +1061,10 @@ mod tests {
                 &mut s,
                 &By::User,
                 gesture,
-                vec![Command::SetPoints { channel, points: points.clone() }],
+                vec![Command::SetPoints {
+                    channel,
+                    points: points.clone(),
+                }],
             )
             .unwrap();
         }

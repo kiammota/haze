@@ -16,7 +16,11 @@ pub(crate) fn clip_ids(s: &mut State) {
 
 /// A playlist edit made of `commands`: one undo step named `name` (none when nothing changed); the error as the
 /// message.
-pub(super) fn arr_apply(s: &mut State, name: &'static str, commands: Vec<Command>) -> Option<String> {
+pub(super) fn arr_apply(
+    s: &mut State,
+    name: &'static str,
+    commands: Vec<Command>,
+) -> Option<String> {
     if commands.is_empty() {
         return None;
     }
@@ -53,7 +57,11 @@ pub fn arr_begin(s: &mut State, name: &'static str) {
     if markers(&s.session).iter().any(|m| m.id.is_none()) {
         crate::control_ui::settle_ids(s);
     }
-    s.playlist.arr_before = Some((name, clips(&s.session).to_vec(), markers(&s.session).to_vec()));
+    s.playlist.arr_before = Some((
+        name,
+        clips(&s.session).to_vec(),
+        markers(&s.session).to_vec(),
+    ));
 }
 
 /// `arr_commit` with `first` applied before the clips' and markers' commands.
@@ -72,7 +80,9 @@ pub fn arr_commit(s: &mut State, extra: Vec<Command>) -> bool {
         return false;
     };
     let (clips1, markers1) = (clips(&s.session).to_vec(), markers(&s.session).to_vec());
-    let same = |a: &[Clip], b: &[Clip]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y && x.id.0 == y.id.0);
+    let same = |a: &[Clip], b: &[Clip]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x == y && x.id.0 == y.id.0)
+    };
     let clips_changed = !same(&clips0, &clips1);
     let markers_changed = markers0 != markers1;
     if !clips_changed && !markers_changed {
@@ -84,12 +94,18 @@ pub fn arr_commit(s: &mut State, extra: Vec<Command>) -> bool {
     let mut commands = std::mem::take(&mut s.playlist.arr_first);
     if clips_changed {
         commands.push(Command::SetClips {
-            clips: clips1.iter().map(|c| crate::control::command::ClipIn::of(c, p)).collect(),
+            clips: clips1
+                .iter()
+                .map(|c| crate::control::command::ClipIn::of(c, p))
+                .collect(),
         });
     }
     if markers_changed {
         commands.push(Command::SetMarkers {
-            markers: markers1.iter().map(crate::control::command::MarkerIn::of).collect(),
+            markers: markers1
+                .iter()
+                .map(crate::control::command::MarkerIn::of)
+                .collect(),
         });
     }
     commands.extend(extra);
@@ -106,26 +122,56 @@ pub fn arr_commit(s: &mut State, extra: Vec<Command>) -> bool {
 
 /// The points of automation channel `ch` (its index) as an edit or a drag of them starts (`auto_commit`).
 pub fn auto_begin(s: &mut State, ch: u16, name: &'static str) {
-    if s.session.project.automation(ch).is_some_and(|a| a.points.iter().any(|p| p.id.is_none()))
+    if s.session
+        .project
+        .automation(ch)
+        .is_some_and(|a| a.points.iter().any(|p| p.id.is_none()))
         || s.session.project.channels.iter().any(|c| c.id.is_none())
     {
         crate::control_ui::settle_ids(s);
     }
-    s.playlist.auto_before = s.session.project.automation(ch).map(|a| (name, ch, a.points.clone()));
+    s.playlist.auto_before = s
+        .session
+        .project
+        .automation(ch)
+        .map(|a| (name, ch, a.points.clone()));
 }
 
 /// The edit begun by `auto_begin` applied as `set_points`, one undo step (the points put back first, so the step holds
 /// its undo). False when nothing changed (no step).
 pub fn auto_commit(s: &mut State) -> bool {
-    let Some((name, ch, before)) = s.playlist.auto_before.take() else { return false };
-    let Some(after) = s.session.project.automation(ch).map(|a| a.points.clone()) else { return false };
-    let same = before.len() == after.len() && before.iter().zip(&after).all(|(a, b)| a == b && a.id.0 == b.id.0);
-    let Some(channel) = s.session.project.channels.iter().find(|c| c.index == ch).map(|c| c.id.0) else { return false };
+    let Some((name, ch, before)) = s.playlist.auto_before.take() else {
+        return false;
+    };
+    let Some(after) = s.session.project.automation(ch).map(|a| a.points.clone()) else {
+        return false;
+    };
+    let same = before.len() == after.len()
+        && before
+            .iter()
+            .zip(&after)
+            .all(|(a, b)| a == b && a.id.0 == b.id.0);
+    let Some(channel) = s
+        .session
+        .project
+        .channels
+        .iter()
+        .find(|c| c.index == ch)
+        .map(|c| c.id.0)
+    else {
+        return false;
+    };
     if same {
         return false;
     }
     crate::edit::playlist::put_points(&mut s.session, ch, before);
-    let c = Command::SetPoints { channel, points: after.iter().map(crate::control::command::PointIn::of).collect() };
+    let c = Command::SetPoints {
+        channel,
+        points: after
+            .iter()
+            .map(crate::control::command::PointIn::of)
+            .collect(),
+    };
     if let Err(e) = crate::control_ui::command(s, name, None, vec![c]) {
         s.message = Some(e);
     }
@@ -146,10 +192,10 @@ pub fn track_cmd(t: u16) -> Command {
 
 /// Every track's mute state now (a project without an arrangement yet: a new one's, every track on).
 pub(super) fn tracks_on(s: &State) -> Vec<bool> {
-    s.session
-        .project
-        .arrangement()
-        .map_or_else(|| vec![true; usize::from(TRACKS)], |a| a.tracks.iter().map(|t| t.enabled).collect())
+    s.session.project.arrangement().map_or_else(
+        || vec![true; usize::from(TRACKS)],
+        |a| a.tracks.iter().map(|t| t.enabled).collect(),
+    )
 }
 
 /// The tracks on or off as `on` says, one step (the tracks whose state changes).

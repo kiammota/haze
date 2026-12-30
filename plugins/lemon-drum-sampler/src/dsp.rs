@@ -110,7 +110,12 @@ type SampleOpener<'a> = dyn FnMut(usize, usize, &str) -> Option<Arc<Sample>> + '
 impl Kit {
     /// The kit of a saved state; `open(pad, layer, stored path)` gives a layer's sample (`None`: silent).
     pub fn new(st: &State, open: &mut SampleOpener<'_>) -> Kit {
-        let pads: Vec<PadKit> = st.pads().iter().enumerate().map(|(i, p)| pad_kit(i, p, open)).collect();
+        let pads: Vec<PadKit> = st
+            .pads()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| pad_kit(i, p, open))
+            .collect();
         let solo = pads.iter().any(|p| p.solo);
         let mut by_key = vec![Vec::new(); 128];
         for (i, p) in pads.iter().enumerate() {
@@ -127,7 +132,9 @@ impl Kit {
 
     /// Pads that sound on `key`.
     pub fn pads_on(&self, key: u8) -> &[u16] {
-        self.by_key.get(usize::from(key)).map_or(&[], |v| v.as_slice())
+        self.by_key
+            .get(usize::from(key))
+            .map_or(&[], |v| v.as_slice())
     }
 }
 
@@ -137,7 +144,11 @@ fn pad_kit(i: usize, p: &Pad, open: &mut SampleOpener<'_>) -> PadKit {
         .iter()
         .enumerate()
         .map(|(j, l)| LayerKit {
-            sample: if l.path.is_empty() { None } else { open(i, j, &l.path) },
+            sample: if l.path.is_empty() {
+                None
+            } else {
+                open(i, j, &l.path)
+            },
             lo: l.vel_lo,
             hi: l.vel_hi,
             gain: layer_gain(l.volume),
@@ -240,8 +251,14 @@ impl Engine {
                         }
                     }
                 }
-                self.blocks[i] =
-                    p.layers.iter().map(|l| Block { cents: p.cents + l.cents, ..Block::default() }).collect();
+                self.blocks[i] = p
+                    .layers
+                    .iter()
+                    .map(|l| Block {
+                        cents: p.cents + l.cents,
+                        ..Block::default()
+                    })
+                    .collect();
             }
         }
         self.kit = kit;
@@ -311,7 +328,12 @@ impl Engine {
         if left == 0 {
             self.ended.push((key, host));
         } else {
-            self.live.push(Live { id, key, host, left });
+            self.live.push(Live {
+                id,
+                key,
+                host,
+                left,
+            });
         }
     }
 
@@ -351,13 +373,19 @@ mod tests {
 
     fn tone(rate: u32, frames: usize, amp: f32) -> Arc<Sample> {
         let v: Vec<f32> = (0..frames).map(|i| (i as f32 * 0.07).sin() * amp).collect();
-        Arc::new(Sample { rate, left: v.clone(), right: v })
+        Arc::new(Sample {
+            rate,
+            left: v.clone(),
+            right: v,
+        })
     }
 
     /// A kit whose layers are tones: the kick pad (key 36) one, pad 1 (key 37) a soft and a hard one.
     fn kit() -> Arc<Kit> {
         let st = state::tests::kit("kick.wav", "soft.wav", "hard.wav");
-        Arc::new(Kit::new(&st, &mut |_, _, p| Some(tone(44100, 4410, if p == "soft.wav" { 0.1 } else { 0.5 }))))
+        Arc::new(Kit::new(&st, &mut |_, _, p| {
+            Some(tone(44100, 4410, if p == "soft.wav" { 0.1 } else { 0.5 }))
+        }))
     }
 
     fn peak(e: &mut Engine, n: usize) -> f32 {
@@ -371,7 +399,11 @@ mod tests {
         let mut e = Engine::new(44100.0);
         e.set_kit(Some(kit()));
         e.note_on(60, 1.0, Some(7));
-        assert_eq!(e.take_ended(), [(60, Some(7))], "no pad on C5: the note ends at once");
+        assert_eq!(
+            e.take_ended(),
+            [(60, Some(7))],
+            "no pad on C5: the note ends at once"
+        );
         assert!(peak(&mut e, 512) == 0.0);
         e.note_on(36, 100.0 / 127.0, Some(8));
         let p = peak(&mut e, 512);
@@ -436,7 +468,9 @@ mod tests {
             kids.insert(at, state::new_layer("b.wav"));
         }
         st.set_pad(1, state::PAD_SWITCHES, SW_TAKE_TURNS);
-        let kit = Arc::new(Kit::new(&st, &mut |_, j, _| Some(tone(44100, 4410, if j == 0 { 0.1 } else { 0.5 }))));
+        let kit = Arc::new(Kit::new(&st, &mut |_, j, _| {
+            Some(tone(44100, 4410, if j == 0 { 0.1 } else { 0.5 }))
+        }));
         let mut e = Engine::new(44100.0);
         e.set_kit(Some(kit));
         let mut peaks = Vec::new();
@@ -445,7 +479,10 @@ mod tests {
             peaks.push(peak(&mut e, 256));
             e.reset();
         }
-        assert!(peaks[0] < 0.2 && peaks[1] > 0.3 && peaks[2] < 0.2, "{peaks:?}");
+        assert!(
+            peaks[0] < 0.2 && peaks[1] > 0.3 && peaks[2] < 0.2,
+            "{peaks:?}"
+        );
     }
 
     /// The measured laws: volumes on the shared curve at value × 1.28 / 127, pans multiplied, ±128 = ±1 octave.
@@ -454,16 +491,27 @@ mod tests {
         let db = |g: f32| 20.0 * g.log10();
         // Pad volume 25 / 50 / 75 / 200 and layer volume 32 / 64 / 96 / 200 (dB against the defaults).
         for (v, m) in [(25, -21.57), (50, -12.54), (75, -5.75), (200, 21.96)] {
-            assert!((db(pad_gain(v)) - m).abs() < 0.03, "pad {v}: {}", db(pad_gain(v)));
+            assert!(
+                (db(pad_gain(v)) - m).abs() < 0.03,
+                "pad {v}: {}",
+                db(pad_gain(v))
+            );
         }
         for (v, m) in [(32, -24.90), (64, -14.89), (96, -6.99), (200, 15.67)] {
-            assert!((db(layer_gain(v)) - m).abs() < 0.03, "layer {v}: {}", db(layer_gain(v)));
+            assert!(
+                (db(layer_gain(v)) - m).abs() < 0.03,
+                "layer {v}: {}",
+                db(layer_gain(v))
+            );
         }
         assert_eq!(pad_gain(0), 0.0);
         // Pad and layer both at half right: L −10.67 dB, R +4.65 dB.
         let (pan, g) = pan_pair(pan_of(64), pan_of(64));
         let (l, r) = split(f64::from(pan));
-        assert!((db(l as f32 * g) + 10.67).abs() < 0.02 && (db(r as f32 * g) - 4.65).abs() < 0.02, "{pan} {g}");
+        assert!(
+            (db(l as f32 * g) + 10.67).abs() < 0.02 && (db(r as f32 * g) - 4.65).abs() < 0.02,
+            "{pan} {g}"
+        );
         let (pan, g) = pan_pair(0.0, 0.0);
         assert!(pan.abs() < 1e-6 && (g - 1.0).abs() < 1e-6, "{pan} {g}");
         assert!((tune_cents(100) - 937.5).abs() < 1e-9 && tune_cents(-128) == -1200.0);

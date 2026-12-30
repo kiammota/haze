@@ -12,31 +12,66 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use model::{
-    target, AutoMode, AutoPoint, Arrangement, Automation, Channel, ChannelKind, Clip, ClipSource, PlaylistTrack, Rgb,
-    TimeMarker,
+    target, AutoMode, AutoPoint, Arrangement, Automation, Channel, ChannelKind, Clip, ClipSource,
+    PlaylistTrack, Rgb, TimeMarker,
 };
 
 /// The icon `owner` shows: the project's (the channel's, the track's or the slot's `lemon_icon` / `slot_icons`, by
 /// name; kept in `.lemon`).
 pub fn icon_of(p: &model::Project, owner: IconOwner) -> Option<crate::icon::Icon> {
     let name = match owner {
-        IconOwner::Channel(id) => p.channels.iter().find(|c| c.id.0 == id)?.lemon_icon.as_deref()?,
-        IconOwner::Track(t) => p.mixer.iter().find(|m| m.index == t)?.lemon_icon.as_deref()?,
-        IconOwner::Slot(t, k) => p.mixer.iter().find(|m| m.index == t)?.slot_icons.get(usize::from(k))?.as_deref()?,
+        IconOwner::Channel(id) => p
+            .channels
+            .iter()
+            .find(|c| c.id.0 == id)?
+            .lemon_icon
+            .as_deref()?,
+        IconOwner::Track(t) => p
+            .mixer
+            .iter()
+            .find(|m| m.index == t)?
+            .lemon_icon
+            .as_deref()?,
+        IconOwner::Slot(t, k) => p
+            .mixer
+            .iter()
+            .find(|m| m.index == t)?
+            .slot_icons
+            .get(usize::from(k))?
+            .as_deref()?,
     };
-    crate::icon::ICONS.iter().find(|(n, _)| *n == name).map(|&(_, i)| i)
+    crate::icon::ICONS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|&(_, i)| i)
 }
 
 /// Sets (`None`: clears) the icon `owner` shows; the project is written only when it changes.
-pub fn put_icon(s: &mut crate::session::Session, owner: IconOwner, icon: Option<crate::icon::Icon>) {
-    let name = icon.and_then(|i| ICONS.iter().find(|(_, x)| *x == i)).map(|&(n, _)| n.to_string());
+pub fn put_icon(
+    s: &mut crate::session::Session,
+    owner: IconOwner,
+    icon: Option<crate::icon::Icon>,
+) {
+    let name = icon
+        .and_then(|i| ICONS.iter().find(|(_, x)| *x == i))
+        .map(|&(n, _)| n.to_string());
     s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         let slot = match owner {
-            IconOwner::Channel(id) => p.channels.iter_mut().find(|c| c.id.0 == id).map(|c| &mut c.lemon_icon),
-            IconOwner::Track(t) => p.mixer.iter_mut().find(|m| m.index == t).map(|m| &mut m.lemon_icon),
-            IconOwner::Slot(t, k) => {
-                p.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_icons.get_mut(usize::from(k)))
-            }
+            IconOwner::Channel(id) => p
+                .channels
+                .iter_mut()
+                .find(|c| c.id.0 == id)
+                .map(|c| &mut c.lemon_icon),
+            IconOwner::Track(t) => p
+                .mixer
+                .iter_mut()
+                .find(|m| m.index == t)
+                .map(|m| &mut m.lemon_icon),
+            IconOwner::Slot(t, k) => p
+                .mixer
+                .iter_mut()
+                .find(|m| m.index == t)
+                .and_then(|m| m.slot_icons.get_mut(usize::from(k))),
         };
         slot.is_some_and(|v| std::mem::replace(v, name) != *v)
     });
@@ -45,9 +80,16 @@ pub fn put_icon(s: &mut crate::session::Session, owner: IconOwner, icon: Option<
 /// The arrangement being edited, created (with FL's 500 default tracks) when the project has none.
 pub fn arr_mut(s: &mut crate::session::Session) -> &mut Arrangement {
     if s.project.arrangements.is_empty() {
-        s.project.for_edit(&super::EDIT_WRITE).arrangements.push(flp::project::default_arrangement());
+        s.project
+            .for_edit(&super::EDIT_WRITE)
+            .arrangements
+            .push(flp::project::default_arrangement());
     }
-    let a = s.project.for_edit(&super::EDIT_WRITE).arrangement_mut().expect("not empty");
+    let a = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .arrangement_mut()
+        .expect("not empty");
     while a.tracks.len() < usize::from(TRACKS) {
         let n = a.tracks.len() as u32 + 1;
         a.tracks.push(PlaylistTrack::new(n));
@@ -56,11 +98,17 @@ pub fn arr_mut(s: &mut crate::session::Session) -> &mut Arrangement {
 }
 
 pub fn clips(s: &crate::session::Session) -> &[Clip] {
-    s.project.arrangement().map(|a| a.clips.as_slice()).unwrap_or(&[])
+    s.project
+        .arrangement()
+        .map(|a| a.clips.as_slice())
+        .unwrap_or(&[])
 }
 
 pub fn markers(s: &crate::session::Session) -> &[TimeMarker] {
-    s.project.arrangement().map(|a| a.markers.as_slice()).unwrap_or(&[])
+    s.project
+        .arrangement()
+        .map(|a| a.markers.as_slice())
+        .unwrap_or(&[])
 }
 
 /// Adds a marker among the others, which stay in position order as FL saves them (spec: flp/events/playlist.md
@@ -83,7 +131,11 @@ pub fn sort_markers(s: &mut crate::session::Session) {
 
 /// The Start marker's tick, the later one of two (§7a; spec: audio/transport.md "Time markers in SONG mode").
 pub fn start_marker(s: &crate::session::Session) -> Option<u32> {
-    markers(s).iter().filter(|m| m.kind == TimeMarker::START).map(|m| m.position).max()
+    markers(s)
+        .iter()
+        .filter(|m| m.kind == TimeMarker::START)
+        .map(|m| m.position)
+        .max()
 }
 
 /// Move content right / left (§7a): marker `i`'s section (from it to the next marker) trades places with the section
@@ -91,7 +143,9 @@ pub fn start_marker(s: &crate::session::Session) -> Option<u32> {
 /// clips that start in the two sections move, automation clips too, and so do the markers at their starts. False
 /// when there is no section to trade with.
 pub fn move_content(s: &mut crate::session::Session, i: usize, right: bool) -> bool {
-    let Some(here) = markers(s).get(i).map(|m| m.position) else { return false };
+    let Some(here) = markers(s).get(i).map(|m| m.position) else {
+        return false;
+    };
     let mut cuts: Vec<u32> = markers(s).iter().map(|m| m.position).collect();
     cuts.sort_unstable();
     cuts.dedup();
@@ -100,10 +154,14 @@ pub fn move_content(s: &mut crate::session::Session, i: usize, right: bool) -> b
     // Where the section from cut j ends: the next cut, else the song's end.
     let after = |j: usize| cuts.get(j + 1).copied().unwrap_or(end);
     let (a, b, c) = if right {
-        let Some(&b) = cuts.get(k + 1) else { return false };
+        let Some(&b) = cuts.get(k + 1) else {
+            return false;
+        };
         (here, b, after(k + 1))
     } else {
-        let Some(&a) = k.checked_sub(1).and_then(|j| cuts.get(j)) else { return false };
+        let Some(&a) = k.checked_sub(1).and_then(|j| cuts.get(j)) else {
+            return false;
+        };
         (a, here, after(k))
     };
     if !(a < b && b < c) {
@@ -136,7 +194,9 @@ pub fn group_track(s: &crate::session::Session, t: u16) -> Option<u16> {
     if t == 0 || !track_info(s, t).is_some_and(|x| x.grouped) {
         return None;
     }
-    (0..t).rev().find(|&k| !track_info(s, k).is_some_and(|x| x.grouped))
+    (0..t)
+        .rev()
+        .find(|&k| !track_info(s, k).is_some_and(|x| x.grouped))
 }
 
 /// Track `t` leads a group: it is not grouped and the track below it is.
@@ -145,7 +205,9 @@ pub fn is_group_track(s: &crate::session::Session, t: u16) -> bool {
 }
 
 pub fn track_info(s: &crate::session::Session, t: u16) -> Option<&PlaylistTrack> {
-    s.project.arrangement().and_then(|a| a.tracks.get(usize::from(t)))
+    s.project
+        .arrangement()
+        .and_then(|a| a.tracks.get(usize::from(t)))
 }
 
 pub fn track_on(s: &crate::session::Session, t: u16) -> bool {
@@ -213,7 +275,9 @@ impl Bars {
     }
 
     fn seg(&self, t: u32) -> usize {
-        self.segs.partition_point(|&(st, _)| st <= t).saturating_sub(1)
+        self.segs
+            .partition_point(|&(st, _)| st <= t)
+            .saturating_sub(1)
     }
 
     /// How many bars segment `i` holds (the last one cut short counts), `None` for the open-ended last segment.
@@ -240,7 +304,11 @@ impl Bars {
         let i = self.seg(f);
         let (_, len) = self.segs[i];
         let next = self.segs.get(i + 1).map_or(f + len, |n| (f + len).min(n.0));
-        if t - f as f32 >= (next - f) as f32 / 2.0 { next } else { f }
+        if t - f as f32 >= (next - f) as f32 / 2.0 {
+            next
+        } else {
+            f
+        }
     }
 
     /// The number of the bar `t` is in.
@@ -267,7 +335,11 @@ impl Bars {
                 if at >= t1 || end.is_some_and(|e| at >= e) {
                     break;
                 }
-                out.push(((before + k) as i32, at, end.map_or(len, |e| len.min(e - at))));
+                out.push((
+                    (before + k) as i32,
+                    at,
+                    end.map_or(len, |e| len.min(e - at)),
+                ));
                 k += 1;
             }
             before += self.count(i).unwrap_or(0);
@@ -282,18 +354,25 @@ pub fn channel_of(s: &crate::session::Session, ch: u16) -> Option<&Channel> {
 
 /// The rack row of the channel an audio clip plays (`None` for pattern and automation clips).
 pub fn audio_clip_row(s: &crate::session::Session, c: &Clip) -> Option<usize> {
-    let ClipSource::Channel(ch) = c.source else { return None };
-    s.project.channels.iter().position(|x| x.index == ch && x.kind.is_sampler())
+    let ClipSource::Channel(ch) = c.source else {
+        return None;
+    };
+    s.project
+        .channels
+        .iter()
+        .position(|x| x.index == ch && x.kind.is_sampler())
 }
 
 pub fn source_name(s: &crate::session::Session, src: ClipSource) -> String {
     match src {
-        ClipSource::Pattern(n) => {
-            s.project.pattern(n).and_then(|p| p.name.clone()).unwrap_or_else(|| format!("Pattern {n}"))
-        }
-        ClipSource::Channel(c) => {
-            channel_of(s, c).and_then(|ch| ch.name.clone()).unwrap_or_else(|| format!("Channel {}", c + 1))
-        }
+        ClipSource::Pattern(n) => s
+            .project
+            .pattern(n)
+            .and_then(|p| p.name.clone())
+            .unwrap_or_else(|| format!("Pattern {n}")),
+        ClipSource::Channel(c) => channel_of(s, c)
+            .and_then(|ch| ch.name.clone())
+            .unwrap_or_else(|| format!("Channel {}", c + 1)),
     }
 }
 
@@ -308,11 +387,18 @@ pub fn source_color(s: &crate::session::Session, src: ClipSource) -> Option<Rgb>
 /// it (custom or not), else a pastel picked from the channel's name (spec: ui/playlist.md §2, "Channel-colour rule").
 /// `None` for pattern clips (neutral titles).
 pub fn clip_tint(s: &crate::session::Session, src: ClipSource) -> Option<Rgb> {
-    let ClipSource::Channel(c) = src else { return None };
+    let ClipSource::Channel(c) = src else {
+        return None;
+    };
     let ch = channel_of(s, c)?;
-    ch.color
-        .or(ch.rack.stored_color)
-        .or_else(|| Some(pastel(ch.name.as_deref().or(ch.sample_path.as_deref()).unwrap_or(""))))
+    ch.color.or(ch.rack.stored_color).or_else(|| {
+        Some(pastel(
+            ch.name
+                .as_deref()
+                .or(ch.sample_path.as_deref())
+                .unwrap_or(""),
+        ))
+    })
 }
 
 pub fn source_kind(s: &crate::session::Session, src: ClipSource) -> PickKind {
@@ -329,22 +415,37 @@ pub fn source_kind(s: &crate::session::Session, src: ClipSource) -> PickKind {
 /// times the channel's pitch where it changes playback speed (no fitted time or Resample, not a realtime method), as
 /// the engine plays it (audio/audio-clips.md "Length for the song").
 pub fn audio_speed(s: &crate::session::Session, src: ClipSource) -> f64 {
-    let ClipSource::Channel(c) = src else { return 1.0 };
-    let Some(ch) = channel_of(s, c) else { return 1.0 };
+    let ClipSource::Channel(c) = src else {
+        return 1.0;
+    };
+    let Some(ch) = channel_of(s, c) else {
+        return 1.0;
+    };
     let sound = &ch.sound;
     let stretch = if sound.stretch == [0; 4] {
         1.0
     } else {
         // A fitted time needs the sample's duration (the multiplier alone does not).
-        let duration = if sound.stretch_time().is_some() { sample_secs(s, ch) } else { 0.0 };
+        let duration = if sound.stretch_time().is_some() {
+            sample_secs(s, ch)
+        } else {
+            0.0
+        };
         1.0 / sound.stretch_factor(duration, s.project.tick_tempo(s.tempo()))
     };
     if !pitch_moves_speed(sound) {
         return stretch;
     }
-    let main = ch.misc.main_pitch.then(|| i32::from(s.project.main_pitch.unwrap_or(0)));
-    let cents =
-        f64::from(engine::laws::channel_pitch(f64::from(ch.pitch_cents), ch.misc.fine, ch.misc.root, main)) + 6000.0;
+    let main = ch
+        .misc
+        .main_pitch
+        .then(|| i32::from(s.project.main_pitch.unwrap_or(0)));
+    let cents = f64::from(engine::laws::channel_pitch(
+        f64::from(ch.pitch_cents),
+        ch.misc.fine,
+        ch.misc.root,
+        main,
+    )) + 6000.0;
     stretch * engine::laws::cents_rate(cents)
 }
 
@@ -357,7 +458,9 @@ fn pitch_moves_speed(sound: &model::ChannelSound) -> bool {
 /// How much faster audio clip `c` plays its sample for its own pitch: `2^(cents / 1200)` where a pitch moves the
 /// speed, 1 where the channel keeps the length (spec: ui/audio-clip-pitch-reverse.md "How it plays").
 pub fn clip_pitch_speed(s: &crate::session::Session, c: &Clip) -> f64 {
-    let ClipSource::Channel(ch) = c.source else { return 1.0 };
+    let ClipSource::Channel(ch) = c.source else {
+        return 1.0;
+    };
     match channel_of(s, ch) {
         Some(ch) if c.pitch_cents() != 0 && pitch_moves_speed(&ch.sound) => {
             engine::laws::cents_rate(f64::from(c.pitch_cents()))
@@ -372,7 +475,12 @@ pub fn clip_pitch_speed(s: &crate::session::Session, c: &Clip) -> f64 {
 /// loaded keep their length. Returns whether a length changed. (The app's tick uses `audio_fits` + `fit_clips`.)
 #[cfg(any(test, feature = "test-util"))]
 pub fn fit_audio(s: &mut crate::session::Session) -> bool {
-    audio_fits(s).is_some_and(|fits| fit_clips(&mut s.project.for_edit(&super::EDIT_WRITE).arrangements, &fits))
+    audio_fits(s).is_some_and(|fits| {
+        fit_clips(
+            &mut s.project.for_edit(&super::EDIT_WRITE).arrangements,
+            &fits,
+        )
+    })
 }
 
 /// The fits of every channel with clips (`fit_audio`); `None` while waveforms are loading.
@@ -383,7 +491,9 @@ pub fn audio_fits(s: &crate::session::Session) -> Option<Fits> {
     let mut per = Fits::new();
     for a in &s.project.arrangements {
         for c in &a.clips {
-            let ClipSource::Channel(ch) = c.source else { continue };
+            let ClipSource::Channel(ch) = c.source else {
+                continue;
+            };
             if per.contains_key(&ch) {
                 continue;
             }
@@ -429,15 +539,25 @@ pub fn audio_ticks_for_secs(s: &crate::session::Session, ch: &model::Channel, se
     if !sound.channel_pitch_applies() || model::stretch_mode::realtime(sound.stretch_mode()) {
         return ticks;
     }
-    let main = ch.misc.main_pitch.then(|| i32::from(s.project.main_pitch.unwrap_or(0)));
-    let cents =
-        f64::from(engine::laws::channel_pitch(f64::from(ch.pitch_cents), ch.misc.fine, ch.misc.root, main)) + 6000.0;
+    let main = ch
+        .misc
+        .main_pitch
+        .then(|| i32::from(s.project.main_pitch.unwrap_or(0)));
+    let cents = f64::from(engine::laws::channel_pitch(
+        f64::from(ch.pitch_cents),
+        ch.misc.fine,
+        ch.misc.root,
+        main,
+    )) + 6000.0;
     ticks / engine::laws::cents_rate(cents)
 }
 
 /// Seconds the channel's sample lasts (0 while its waveform is not loaded).
 pub fn sample_secs(s: &crate::session::Session, ch: &model::Channel) -> f64 {
-    ch.sample_path.as_deref().and_then(|p| s.samples.wave(&s.settings, p)).map_or(0.0, |w| w.secs())
+    ch.sample_path
+        .as_deref()
+        .and_then(|p| s.samples.wave(&s.settings, p))
+        .map_or(0.0, |w| w.secs())
 }
 
 /// Seconds per tick at the project tempo (the ticks run at `Project::tick_tempo`).
@@ -458,7 +578,11 @@ pub fn source_len(s: &crate::session::Session, src: ClipSource) -> u32 {
             }
             // The whole sample at the channel's speed (`fit_audio`).
             let t = channel_of(s, c).map_or(0.0, |ch| audio_ticks(s, ch));
-            if t > 0.0 && t.is_finite() { (t.round() as u32).max(1) } else { bar }
+            if t > 0.0 && t.is_finite() {
+                (t.round() as u32).max(1)
+            } else {
+                bar
+            }
         }
     }
 }
@@ -468,8 +592,10 @@ pub fn source_len(s: &crate::session::Session, src: ClipSource) -> u32 {
 pub fn refit_pattern_clips(s: &mut crate::session::Session, n: u16, old: u32) {
     let new = s.project.pattern_length(n);
     for a in &mut s.project.for_edit(&super::EDIT_WRITE).arrangements {
-        for c in
-            a.clips.iter_mut().filter(|c| c.source == ClipSource::Pattern(n) && c.window.is_none() && c.length == old)
+        for c in a
+            .clips
+            .iter_mut()
+            .filter(|c| c.source == ClipSource::Pattern(n) && c.window.is_none() && c.length == old)
         {
             c.length = new;
         }
@@ -533,10 +659,24 @@ pub fn snapshot_as(s: &mut crate::session::Session, name: &'static str) {
 
 /// The playlist's undo state now (`snapshot`).
 pub fn capture(s: &crate::session::Session) -> Snapshot {
-    let (clips, markers, tracks) =
-        s.project.arrangement().map(|a| (a.clips.clone(), a.markers.clone(), a.tracks.clone())).unwrap_or_default();
-    let stretch = s.project.channels.iter().map(|c| (c.sound.stretch, c.mixer_track)).collect();
-    (clips, markers, tracks, s.project.automations.clone(), stretch)
+    let (clips, markers, tracks) = s
+        .project
+        .arrangement()
+        .map(|a| (a.clips.clone(), a.markers.clone(), a.tracks.clone()))
+        .unwrap_or_default();
+    let stretch = s
+        .project
+        .channels
+        .iter()
+        .map(|c| (c.sound.stretch, c.mixer_track))
+        .collect();
+    (
+        clips,
+        markers,
+        tracks,
+        s.project.automations.clone(),
+        stretch,
+    )
 }
 
 /// Puts an undo state back (undo and redo, `crate::history`).
@@ -546,7 +686,13 @@ pub fn restore(s: &mut crate::session::Session, (c, m, t, a, st): Snapshot) {
     arr.markers = m;
     arr.tracks = t;
     s.project.for_edit(&super::EDIT_WRITE).automations = a;
-    for (ch, (v, m)) in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().zip(st) {
+    for (ch, (v, m)) in s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .channels
+        .iter_mut()
+        .zip(st)
+    {
         ch.sound.stretch = v;
         ch.mixer_track = m;
     }
@@ -560,7 +706,12 @@ pub fn with_groups(s: &crate::session::Session, mut idx: Vec<usize>) -> Vec<usiz
     if !crate::enable_groups::on() {
         return idx;
     }
-    let groups: Vec<u16> = idx.iter().filter_map(|&i| clips(s).get(i)).map(Clip::group).filter(|&g| g != 0).collect();
+    let groups: Vec<u16> = idx
+        .iter()
+        .filter_map(|&i| clips(s).get(i))
+        .map(Clip::group)
+        .filter(|&g| g != 0)
+        .collect();
     if groups.is_empty() {
         return idx;
     }
@@ -576,7 +727,10 @@ pub fn with_groups(s: &crate::session::Session, mut idx: Vec<usize>) -> Vec<usiz
 /// a new group (§3a).
 pub fn regroup_copies(s: &mut crate::session::Session, from: usize) {
     let arr = arr_mut(s);
-    let mut used: Vec<u16> = arr.clips[..from.min(arr.clips.len())].iter().map(Clip::group).collect();
+    let mut used: Vec<u16> = arr.clips[..from.min(arr.clips.len())]
+        .iter()
+        .map(Clip::group)
+        .collect();
     let mut map: HashMap<u16, u16> = HashMap::new();
     for c in arr.clips.iter_mut().skip(from) {
         let g = c.group();
@@ -612,7 +766,12 @@ pub fn clone_clips(s: &mut crate::session::Session, orig: &[(usize, Clip)]) -> V
     }
     regroup_copies(s, first);
     s.dirty = true;
-    clips(s).iter().enumerate().skip(first).map(|(i, c)| (i, *c)).collect()
+    clips(s)
+        .iter()
+        .enumerate()
+        .skip(first)
+        .map(|(i, c)| (i, *c))
+        .collect()
 }
 
 /// Split clip `i` at `tick` (inside it); the right part keeps the content in place. Returns the new clip's index.
@@ -667,21 +826,28 @@ pub fn clip_rate(s: &crate::session::Session, c: &Clip) -> (f64, bool) {
     if source_kind(s, c.source) != PickKind::Audio {
         return (to_src(s, c.source, 1.0), false);
     }
-    (to_src(s, c.source, 1.0) * clip_pitch_speed(s, c), c.reversed())
+    (
+        to_src(s, c.source, 1.0) * clip_pitch_speed(s, c),
+        c.reversed(),
+    )
 }
 
 /// `window`, but a reversed audio clip without trims ends at its sample's end (when loaded): that is where it starts
 /// playing, whatever its length.
 pub fn play_window(s: &crate::session::Session, c: &Clip) -> (f64, f64) {
     match (c.window, sample_ms(s, c)) {
-        (None, Some(end)) if c.reversed() && source_kind(s, c.source) == PickKind::Audio => (0.0, end),
+        (None, Some(end)) if c.reversed() && source_kind(s, c.source) == PickKind::Audio => {
+            (0.0, end)
+        }
         _ => window(s, c),
     }
 }
 
 /// The sample's length in window units (ms) for an audio clip, when its waveform is loaded.
 fn sample_ms(s: &crate::session::Session, c: &Clip) -> Option<f64> {
-    let ClipSource::Channel(ch) = c.source else { return None };
+    let ClipSource::Channel(ch) = c.source else {
+        return None;
+    };
     let ms = channel_of(s, ch).map_or(0.0, |ch| sample_secs(s, ch)) * 1000.0;
     (ms > 0.0).then_some(ms)
 }
@@ -715,7 +881,11 @@ pub fn resize_right(s: &mut crate::session::Session, i: usize, orig: &Clip, len:
     let (rate, rev) = clip_rate(s, orig);
     let span = rate * f64::from(len);
     // A reversed clip's right edge is its window's start.
-    let w = if rev { ((w1 - span).max(0.0), w1) } else { (w0, w0 + span) };
+    let w = if rev {
+        ((w1 - span).max(0.0), w1)
+    } else {
+        (w0, w0 + span)
+    };
     // An audio clip without trims plays its whole sample (`fit_audio`), and an uncut pattern clip its whole pattern
     // whatever its length (spec: audio/song-structure.md): resized, either gets a window and plays only that. An
     // unset automation window already means "from the start for the clip's length".
@@ -739,7 +909,11 @@ pub fn resize_right_precise(s: &mut crate::session::Session, i: usize, orig: &Cl
     let (w0, w1) = play_window(s, orig);
     let (rate, rev) = clip_rate(s, orig);
     let span = rate * (end - start);
-    let w = if rev { ((w1 - span).max(0.0), w1) } else { (w0, w0 + span) };
+    let w = if rev {
+        ((w1 - span).max(0.0), w1)
+    } else {
+        (w0, w0 + span)
+    };
     if let Some(c) = arr_mut(s).clips.get_mut(i) {
         c.set_precise_range(start, end);
         c.window = Some(w);
@@ -752,10 +926,18 @@ pub fn resize_left_precise(s: &mut crate::session::Session, i: usize, orig: &Cli
     let (old_start, end) = orig.precise_range();
     let (w0, w1) = play_window(s, orig);
     let (rate, rev) = clip_rate(s, orig);
-    let room = if rev { sample_ms(s, orig).map_or(f64::INFINITY, |n| (n - w1).max(0.0)) } else { w0 };
+    let room = if rev {
+        sample_ms(s, orig).map_or(f64::INFINITY, |n| (n - w1).max(0.0))
+    } else {
+        w0
+    };
     let start = start.max(0.0).max(old_start - room / rate).min(end - 1.0);
     let d = rate * (start - old_start);
-    let w = if rev { (w0, (w1 - d).max(w0)) } else { ((w0 + d).max(0.0), w1) };
+    let w = if rev {
+        (w0, (w1 - d).max(w0))
+    } else {
+        ((w0 + d).max(0.0), w1)
+    };
     if let Some(c) = arr_mut(s).clips.get_mut(i) {
         c.set_precise_range(start, end);
         c.window = Some(w);
@@ -769,11 +951,26 @@ pub fn resize_left(s: &mut crate::session::Session, i: usize, orig: &Clip, dt: i
     let (rate, rev) = clip_rate(s, orig);
     // The window start may not go below the source start; a reversed clip's left edge is its window's end, which
     // may not go past the sample's end (when its length is known).
-    let room = if rev { sample_ms(s, orig).map_or(f64::INFINITY, |end| (end - w1).max(0.0)) } else { w0 };
-    let min_dt = if room.is_finite() { -(room / rate).floor() as i64 } else { i64::MIN };
-    let dt = dt.max(min_dt).max(-i64::from(orig.position)).min(i64::from(orig.length) - 1);
+    let room = if rev {
+        sample_ms(s, orig).map_or(f64::INFINITY, |end| (end - w1).max(0.0))
+    } else {
+        w0
+    };
+    let min_dt = if room.is_finite() {
+        -(room / rate).floor() as i64
+    } else {
+        i64::MIN
+    };
+    let dt = dt
+        .max(min_dt)
+        .max(-i64::from(orig.position))
+        .min(i64::from(orig.length) - 1);
     let d = rate * dt as f64;
-    let w = if rev { (w0, (w1 - d).max(w0)) } else { ((w0 + d).max(0.0), w1) };
+    let w = if rev {
+        (w0, (w1 - d).max(w0))
+    } else {
+        ((w0 + d).max(0.0), w1)
+    };
     if let Some(c) = arr_mut(s).clips.get_mut(i) {
         c.position = (i64::from(orig.position) + dt) as u32;
         c.length = (i64::from(orig.length) - dt) as u32;
@@ -785,9 +982,18 @@ pub fn resize_left(s: &mut crate::session::Session, i: usize, orig: &Clip, dt: i
 /// Swap two tracks with their clips.
 pub fn swap_tracks(s: &mut crate::session::Session, a: u16, b: u16) {
     let arr = arr_mut(s);
-    let (ta, tb) = (arr.tracks[usize::from(a)].clone(), arr.tracks[usize::from(b)].clone());
-    arr.tracks[usize::from(a)] = PlaylistTrack { number: ta.number, ..tb };
-    arr.tracks[usize::from(b)] = PlaylistTrack { number: tb.number, ..ta };
+    let (ta, tb) = (
+        arr.tracks[usize::from(a)].clone(),
+        arr.tracks[usize::from(b)].clone(),
+    );
+    arr.tracks[usize::from(a)] = PlaylistTrack {
+        number: ta.number,
+        ..tb
+    };
+    arr.tracks[usize::from(b)] = PlaylistTrack {
+        number: tb.number,
+        ..ta
+    };
     for c in &mut arr.clips {
         if c.track == a {
             c.track = b;
@@ -810,7 +1016,10 @@ pub fn delete_track_in(s: &mut crate::session::Session, t: u16) {
     let n = arr.tracks.len();
     for k in usize::from(t)..n - 1 {
         let next = arr.tracks[k + 1].clone();
-        arr.tracks[k] = PlaylistTrack { number: arr.tracks[k].number, ..next };
+        arr.tracks[k] = PlaylistTrack {
+            number: arr.tracks[k].number,
+            ..next
+        };
     }
     arr.tracks[n - 1] = PlaylistTrack::new(n as u32);
     s.dirty = true;
@@ -827,7 +1036,10 @@ pub fn insert_track(s: &mut crate::session::Session, t: u16) {
     let n = arr.tracks.len();
     for k in (usize::from(t) + 1..n).rev() {
         let prev = arr.tracks[k - 1].clone();
-        arr.tracks[k] = PlaylistTrack { number: arr.tracks[k].number, ..prev };
+        arr.tracks[k] = PlaylistTrack {
+            number: arr.tracks[k].number,
+            ..prev
+        };
     }
     arr.tracks[usize::from(t)] = PlaylistTrack::new(u32::from(t) + 1);
     s.dirty = true;
@@ -835,21 +1047,40 @@ pub fn insert_track(s: &mut crate::session::Session, t: u16) {
 
 /// First track at or below `from` with no clips overlapping `[a, b)`.
 pub fn free_track(s: &crate::session::Session, from: u16, a: u32, b: u32) -> u16 {
-    (from..TRACKS).find(|&t| !clips(s).iter().any(|c| c.track == t && c.position < b && c.end() > a)).unwrap_or(from)
+    (from..TRACKS)
+        .find(|&t| {
+            !clips(s)
+                .iter()
+                .any(|c| c.track == t && c.position < b && c.end() > a)
+        })
+        .unwrap_or(from)
 }
 
 /// The track below the last one that has clips.
 pub fn track_after_used(s: &crate::session::Session) -> u16 {
-    clips(s).iter().map(|c| c.track + 1).max().unwrap_or(0).min(TRACKS - 1)
+    clips(s)
+        .iter()
+        .map(|c| c.track + 1)
+        .max()
+        .unwrap_or(0)
+        .min(TRACKS - 1)
 }
 
 /// `name`, or `name #2`, `name #3`... when a channel already has it (spec: plugins/plugin-parameters.md §4).
 pub fn unique_channel_name(s: &crate::session::Session, name: &str) -> String {
-    let taken = |n: &str| s.project.channels.iter().any(|c| c.name.as_deref() == Some(n));
+    let taken = |n: &str| {
+        s.project
+            .channels
+            .iter()
+            .any(|c| c.name.as_deref() == Some(n))
+    };
     if !taken(name) {
         return name.to_string();
     }
-    (2..).map(|k| format!("{name} #{k}")).find(|n| !taken(n)).unwrap_or_default()
+    (2..)
+        .map(|k| format!("{name} #{k}"))
+        .find(|n| !taken(n))
+        .unwrap_or_default()
 }
 
 /// Add a point to automation channel `ch` at `beat` with `value`; returns its index.
@@ -857,11 +1088,21 @@ pub fn add_point(s: &mut crate::session::Session, ch: u16, beat: f64, value: f64
     let a = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch)?;
     let i = a.points.partition_point(|p| p.beat <= beat);
     // A new point takes the mode / tension of the segment it splits ("new segments use the last tension").
-    let (mode, tension) = a.points.get(i).map_or((AutoMode::Single, 0.0), |q| (q.mode, q.tension));
+    let (mode, tension) = a
+        .points
+        .get(i)
+        .map_or((AutoMode::Single, 0.0), |q| (q.mode, q.tension));
     let flag = if mode.has_tension() { 2 } else { 0 };
     a.points.insert(
         i,
-        AutoPoint { id: model::Id::NONE, beat: beat.max(0.0), value: value.clamp(0.0, 1.0), tension, mode, flag },
+        AutoPoint {
+            id: model::Id::NONE,
+            beat: beat.max(0.0),
+            value: value.clamp(0.0, 1.0),
+            tension,
+            mode,
+            flag,
+        },
     );
     s.dirty = true;
     Some(i)
@@ -869,13 +1110,19 @@ pub fn add_point(s: &mut crate::session::Session, ch: u16, beat: f64, value: f64
 
 /// Move point `i` to (beat, value), kept between its neighbours; the first point stays at beat 0.
 pub fn move_point(s: &mut crate::session::Session, ch: u16, i: usize, beat: f64, value: f64) {
-    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else { return };
+    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else {
+        return;
+    };
     let n = a.points.len();
     if i >= n {
         return;
     }
     let lo = if i == 0 { 0.0 } else { a.points[i - 1].beat };
-    let hi = if i + 1 < n { a.points[i + 1].beat } else { f64::MAX };
+    let hi = if i + 1 < n {
+        a.points[i + 1].beat
+    } else {
+        f64::MAX
+    };
     a.points[i].beat = if i == 0 { 0.0 } else { beat.clamp(lo, hi) };
     a.points[i].value = value.clamp(0.0, 1.0);
     s.dirty = true;
@@ -883,7 +1130,12 @@ pub fn move_point(s: &mut crate::session::Session, ch: u16, i: usize, beat: f64,
 
 /// Point `i`'s tension, -1..1 (a drag's live change; the drag's end applies `set_points`).
 pub fn set_point_tension(s: &mut crate::session::Session, ch: u16, i: usize, t: f32) {
-    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
+    if let Some(p) = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .automation_mut(ch)
+        .and_then(|a| a.points.get_mut(i))
+    {
         p.tension = t.clamp(-1.0, 1.0);
         s.dirty = true;
     }
@@ -891,11 +1143,18 @@ pub fn set_point_tension(s: &mut crate::session::Session, ch: u16, i: usize, t: 
 
 /// Point `i`'s mode, its tension flag following (inside an edit `set_points` applies).
 pub fn set_point_mode(s: &mut crate::session::Session, ch: u16, i: usize, m: AutoMode) {
-    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
+    if let Some(p) = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .automation_mut(ch)
+        .and_then(|a| a.points.get_mut(i))
+    {
         p.mode = m;
         p.flag = if m.has_tension()
-            && !matches!(m, AutoMode::Stairs | AutoMode::SmoothStairs | AutoMode::Pulse | AutoMode::Wave)
-        {
+            && !matches!(
+                m,
+                AutoMode::Stairs | AutoMode::SmoothStairs | AutoMode::Pulse | AutoMode::Wave
+            ) {
             2
         } else {
             0
@@ -912,13 +1171,21 @@ pub fn put_points(s: &mut crate::session::Session, ch: u16, points: Vec<AutoPoin
 
 /// Channel `ch`'s time stretch length in beats (a stretch-mode resize's live change).
 pub fn set_stretch_time(s: &mut crate::session::Session, ch: u16, beats: f64) {
-    if let Some(c) = s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().find(|c| c.index == ch) {
+    if let Some(c) = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .channels
+        .iter_mut()
+        .find(|c| c.index == ch)
+    {
         c.sound.set_stretch_time(beats);
     }
 }
 
 pub fn delete_point(s: &mut crate::session::Session, ch: u16, i: usize) {
-    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else { return };
+    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else {
+        return;
+    };
     // The first and a lone second point stay (a clip needs a curve).
     if a.points.len() > 2 && i > 0 && i < a.points.len() {
         a.points.remove(i);
@@ -928,9 +1195,17 @@ pub fn delete_point(s: &mut crate::session::Session, ch: u16, i: usize) {
 
 /// Parse a typed value (percent, BPM or 0..1) back to 0..1.
 pub fn parse_value(s: &crate::session::Session, ch: u16, text: &str) -> Option<f64> {
-    let t = text.trim().trim_end_matches('%').trim_end_matches("BPM").trim();
+    let t = text
+        .trim()
+        .trim_end_matches('%')
+        .trim_end_matches("BPM")
+        .trim();
     let v: f64 = t.parse().ok()?;
-    let tgt = s.project.automation(ch).and_then(|a| a.target()).map(target::decode);
+    let tgt = s
+        .project
+        .automation(ch)
+        .and_then(|a| a.target())
+        .map(target::decode);
     Some(match tgt {
         Some(target::Target::Tempo) => tempo_value(v),
         _ if v > 1.0 || text.contains('%') => v / 100.0,
@@ -948,18 +1223,28 @@ pub fn fade_ms_per_tick(s: &crate::session::Session) -> f64 {
 /// edge's bit is clear. Its length follows the overlaps, and a fade-out's tension too (spec: audio/audio-clips.md
 /// "Automatic crossfades"), so it has no tension handle of its own.
 pub fn managed(s: &crate::session::Session, c: &Clip, out: bool) -> bool {
-    model::crossfade::on(&s.project) && !if out { c.fade_out_set() } else { c.fade_in_set() }
+    model::crossfade::on(&s.project)
+        && !if out {
+            c.fade_out_set()
+        } else {
+            c.fade_in_set()
+        }
 }
 
 /// The current arrangement's name.
 pub fn arrangement_name(s: &crate::session::Session) -> String {
-    s.project.arrangement().and_then(|a| a.name.clone()).unwrap_or_else(|| "Arrangement".into())
+    s.project
+        .arrangement()
+        .and_then(|a| a.name.clone())
+        .unwrap_or_else(|| "Arrangement".into())
 }
 
 /// Collapses or expands the group led by track `t` or by `t`'s group track (§6a); no-op for an ungrouped track
 /// without members.
 pub fn toggle_collapse(s: &mut crate::session::Session, t: u16) {
-    let Some(g) = group_track(s, t).or_else(|| is_group_track(s, t).then_some(t)) else { return };
+    let Some(g) = group_track(s, t).or_else(|| is_group_track(s, t).then_some(t)) else {
+        return;
+    };
     snapshot(s);
     let tr = &mut arr_mut(s).tracks[usize::from(g)];
     tr.collapsed = !tr.collapsed;
@@ -975,9 +1260,17 @@ pub fn plugin_cpu(s: &crate::session::Session, key: usize) -> Option<model::Plug
     match crate::plugins::fx_of(key) {
         Some((t, k)) => {
             let m = s.project.mixer.iter().find(|m| m.index == t)?;
-            m.slots.get(usize::from(k))?.as_ref().map(|_| m.slot_cpu[usize::from(k)])
+            m.slots
+                .get(usize::from(k))?
+                .as_ref()
+                .map(|_| m.slot_cpu[usize::from(k)])
         }
-        None => s.project.channels.get(key).filter(|c| c.kind == model::ChannelKind::Plugin).map(|c| c.misc.cpu),
+        None => s
+            .project
+            .channels
+            .get(key)
+            .filter(|c| c.kind == model::ChannelKind::Plugin)
+            .map(|c| c.misc.cpu),
     }
 }
 
@@ -1023,7 +1316,11 @@ impl Samples {
             .filter(|wave| seen.insert(wave.peaks.as_ptr()))
             .map(|wave| wave.storage_bytes())
             .sum();
-        let tone_bytes = tones.values().flatten().map(|t| t.blocks.capacity() * size_of::<dsp::tone::Tone>()).sum();
+        let tone_bytes = tones
+            .values()
+            .flatten()
+            .map(|t| t.blocks.capacity() * size_of::<dsp::tone::Tone>())
+            .sum();
         (waves.len(), wave_bytes, tones.len(), tone_bytes)
     }
 
@@ -1039,9 +1336,13 @@ impl Samples {
         let file = crate::plugins::resolve_sample(st, path);
         let file = std::path::Path::new(&file);
         let wave = if engine::sample::held(file) {
-            engine::sample::load_shared(file).ok().map(|sample| Wave::from_shared_sample(&sample))
+            engine::sample::load_shared(file)
+                .ok()
+                .map(|sample| Wave::from_shared_sample(&sample))
         } else {
-            engine::sample::peaks(file).ok().map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
+            engine::sample::peaks(file)
+                .ok()
+                .map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
         };
         let w = wave.map(Rc::new);
         self.waves.borrow_mut().insert(path.to_string(), w.clone());
@@ -1050,7 +1351,11 @@ impl Samples {
 
     /// The tones of a sample path, block by block (spec: ui/settings-choices.md "Display: Colorful waveforms
     /// (2026-10-16)"): analysed once, the first time a waveform is drawn in colour, and kept with the peaks.
-    pub fn tones(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<dsp::tone::Tones>> {
+    pub fn tones(
+        &self,
+        st: &crate::settings_file::SettingsStore,
+        path: &str,
+    ) -> Option<Rc<dsp::tone::Tones>> {
         if let Some(t) = self.tones.borrow().get(path) {
             return t.clone();
         }
@@ -1122,15 +1427,23 @@ impl Samples {
                 && entry.stamp == snap.stamp
             {
                 if need_tones && entry.tones.is_none() && !sample.left.is_empty() {
-                    entry.tones =
-                        Some(Rc::new(dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate)));
+                    entry.tones = Some(Rc::new(dsp::tone::Tones::analyse_stereo(
+                        &sample.left,
+                        &sample.right,
+                        sample.rate,
+                    )));
                 }
                 return Some(entry.clone());
             }
         }
         let wave = Rc::new(Wave::from_shared_sample(&sample));
-        let tones = (need_tones && !sample.left.is_empty())
-            .then(|| Rc::new(dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate)));
+        let tones = (need_tones && !sample.left.is_empty()).then(|| {
+            Rc::new(dsp::tone::Tones::analyse_stereo(
+                &sample.left,
+                &sample.right,
+                sample.rate,
+            ))
+        });
         let entry = ChannelWave {
             stamp: snap.stamp,
             wave,
@@ -1138,13 +1451,19 @@ impl Samples {
             start_offset: snap.start_offset,
             tones,
         };
-        self.channel_waves.borrow_mut().insert(channel, entry.clone());
+        self.channel_waves
+            .borrow_mut()
+            .insert(channel, entry.clone());
         Some(entry)
     }
 
     /// Polls every hosted Lemon Sampler's waveform stamp and returns the channel rows whose
     /// processed waveform changed since the last tick, invalidating their cached entries.
-    pub fn sync_sampler_waveforms(&self, plugins: &crate::plugins::Plugins, channels: &[model::Channel]) -> Vec<usize> {
+    pub fn sync_sampler_waveforms(
+        &self,
+        plugins: &crate::plugins::Plugins,
+        channels: &[model::Channel],
+    ) -> Vec<usize> {
         let mut changed = Vec::new();
         let mut stamps = self.channel_stamps.borrow_mut();
         let mut cache = self.channel_waves.borrow_mut();
@@ -1201,12 +1520,20 @@ impl Wave {
         let mut range_levels = Vec::new();
         let mut level: Vec<_> = peaks
             .chunks(1 << Self::FIRST_LEVEL)
-            .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+            .map(|pair| {
+                pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| {
+                    (lo.min(a), hi.max(b))
+                })
+            })
             .collect();
         while !level.is_empty() {
             let next: Vec<_> = level
                 .chunks(2)
-                .map(|pair| pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+                .map(|pair| {
+                    pair.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| {
+                        (lo.min(a), hi.max(b))
+                    })
+                })
                 .collect();
             let done = level.len() == 1;
             range_levels.push(level);
@@ -1215,7 +1542,14 @@ impl Wave {
             }
             level = next;
         }
-        Self { rate, frames, per, peaks: peaks.into(), range_levels: range_levels.into(), pcm: None }
+        Self {
+            rate,
+            frames,
+            per,
+            peaks: peaks.into(),
+            range_levels: range_levels.into(),
+            pcm: None,
+        }
     }
 
     pub fn storage_bytes(&self) -> usize {
@@ -1270,7 +1604,11 @@ impl Wave {
         }
         if end - start <= 8 {
             return Some(
-                self.peaks[start..end].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
+                self.peaks[start..end]
+                    .iter()
+                    .fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| {
+                        (lo.min(a), hi.max(b))
+                    }),
             );
         }
 
@@ -1280,12 +1618,21 @@ impl Wave {
         while at < end {
             let remaining = end - at;
             let largest = (usize::BITS - 1 - remaining.leading_zeros()) as usize;
-            let aligned = if at == 0 { usize::BITS as usize } else { at.trailing_zeros() as usize };
-            let level = largest.min(aligned).min(Self::FIRST_LEVEL + self.range_levels.len() - 1);
+            let aligned = if at == 0 {
+                usize::BITS as usize
+            } else {
+                at.trailing_zeros() as usize
+            };
+            let level = largest
+                .min(aligned)
+                .min(Self::FIRST_LEVEL + self.range_levels.len() - 1);
             let ((a, b), width) = if level < Self::FIRST_LEVEL {
                 (self.peaks[at], 1)
             } else {
-                (self.range_levels[level - Self::FIRST_LEVEL][at >> level], 1 << level)
+                (
+                    self.range_levels[level - Self::FIRST_LEVEL][at >> level],
+                    1 << level,
+                )
             };
             lo = lo.min(a);
             hi = hi.max(b);
@@ -1315,7 +1662,11 @@ mod wave_range_tests {
                     None
                 } else {
                     Some(
-                        peaks[start..end].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))),
+                        peaks[start..end]
+                            .iter()
+                            .fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| {
+                                (lo.min(a), hi.max(b))
+                            }),
                     )
                 };
                 assert_eq!(wave.range(start, end), expected, "{start}..{end}");
@@ -1335,16 +1686,31 @@ mod wave_range_tests {
         let wave = Wave::from_shared_sample(&sample);
         assert!(wave.pcm().is_some());
         drop(sample);
-        assert!(weak.upgrade().is_none(), "waveform keeps only the multiresolution summary");
-        assert!(wave.pcm().is_none(), "raw PCM is available only while an audio owner holds it");
-        assert!(wave.storage_bytes() < 2_000_000, "one minute of audio retains a bounded peak pyramid");
+        assert!(
+            weak.upgrade().is_none(),
+            "waveform keeps only the multiresolution summary"
+        );
+        assert!(
+            wave.pcm().is_none(),
+            "raw PCM is available only while an audio owner holds it"
+        );
+        assert!(
+            wave.storage_bytes() < 2_000_000,
+            "one minute of audio retains a bounded peak pyramid"
+        );
     }
 }
 
 /// What a playlist undo step keeps (`crate::history`): the shown arrangement's clips, markers and tracks, the
 /// automation data and the channels' stretch settings and mixer tracks (an audio clip placed on an audio track moves
 /// its channel to the track's mixer track, `track_links::route_clips`).
-pub type Snapshot = (Vec<Clip>, Vec<TimeMarker>, Vec<PlaylistTrack>, Vec<Automation>, Vec<([u32; 4], u16)>);
+pub type Snapshot = (
+    Vec<Clip>,
+    Vec<TimeMarker>,
+    Vec<PlaylistTrack>,
+    Vec<Automation>,
+    Vec<([u32; 4], u16)>,
+);
 
 /// Whose icon: a channel (by id, so it follows the channel when rows move), a mixer slot (track, slot) or a mixer track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1357,7 +1723,9 @@ pub enum IconOwner {
 /// A pastel of FL's audio-clip family (one component 0x68, one 0x7e, the third between), its hue from a hash of
 /// `seed` (a Haze choice for clips whose file has no colour).
 pub fn pastel(seed: &str) -> Rgb {
-    let h = seed.bytes().fold(2_166_136_261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16_777_619));
+    let h = seed.bytes().fold(2_166_136_261u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(16_777_619)
+    });
     let hue = (h % 360) as f32 / 60.0;
     let (lo, hi) = (f32::from(0x68u8), f32::from(0x7eu8));
     let mid = lo + (hi - lo) * (1.0 - (hue % 2.0 - 1.0).abs());
@@ -1369,7 +1737,11 @@ pub fn pastel(seed: &str) -> Rgb {
         4 => (mid, lo, hi),
         _ => (hi, lo, mid),
     };
-    Rgb { r: r.round() as u8, g: g.round() as u8, b: b.round() as u8 }
+    Rgb {
+        r: r.round() as u8,
+        g: g.round() as u8,
+        b: b.round() as u8,
+    }
 }
 
 /// Per audio channel, the whole sample in ticks and in ms; `None` for a channel whose sample is not loaded.
@@ -1377,7 +1749,9 @@ pub type Fits = HashMap<u16, Option<(f64, f64)>>;
 
 /// The number a new group gets: the lowest from 1 up that none of `used` holds (§3a, checked in FL).
 pub fn free_group(used: &[u16]) -> u16 {
-    (1..=u16::MAX).find(|g| !used.contains(g)).unwrap_or(u16::MAX)
+    (1..=u16::MAX)
+        .find(|g| !used.contains(g))
+        .unwrap_or(u16::MAX)
 }
 
 /// The automation value of a tempo (the inverse of [`auto_tempo`]).
@@ -1402,8 +1776,12 @@ pub fn show_arrangement_in(s: &mut crate::session::Session, n: u16) {
 /// The audio clips fitted now (Restretch all), in the project and in its saved copy alike: lengths worked out, not
 /// edited, so no unsaved change. Whether any changed.
 pub fn fit_all(s: &mut crate::session::Session) -> bool {
-    let Some(fits) = audio_fits(s) else { return false };
-    if !s.project.write_for_edit(&super::EDIT_WRITE, |p| fit_clips(&mut p.arrangements, &fits)) {
+    let Some(fits) = audio_fits(s) else {
+        return false;
+    };
+    if !s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        fit_clips(&mut p.arrangements, &fits)
+    }) {
         return false;
     }
     fit_clips(&mut s.saved.0.arrangements, &fits);
@@ -1414,8 +1792,12 @@ pub fn fit_clips(arrangements: &mut [model::Arrangement], fits: &Fits) -> bool {
     let mut changed = false;
     for a in arrangements {
         for c in &mut a.clips {
-            let ClipSource::Channel(ch) = c.source else { continue };
-            let Some(&Some((t, ms))) = fits.get(&ch) else { continue };
+            let ClipSource::Channel(ch) = c.source else {
+                continue;
+            };
+            let Some(&Some((t, ms))) = fits.get(&ch) else {
+                continue;
+            };
             let (w0, w1) = c.window.unwrap_or((0.0, ms));
             if c.subticks != [0; 2] {
                 let (start, end) = c.precise_range();
@@ -1449,7 +1831,9 @@ pub fn flp_icon(n: u32) -> Option<crate::icon::Icon> {
 pub fn follow_audio(s: &mut crate::session::Session) -> bool {
     let mut changed = false;
     if let Some(fits) = audio_fits(s)
-        && s.project.write_for_edit(&super::EDIT_WRITE, |p| fit_clips(&mut p.arrangements, &fits))
+        && s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+            fit_clips(&mut p.arrangements, &fits)
+        })
     {
         fit_clips(&mut s.saved.0.arrangements, &fits);
         s.dirty = true;
@@ -1478,7 +1862,10 @@ pub fn audio_clip_channel() -> Channel {
         envelopes: Default::default(),
         rack: Default::default(),
         misc: Default::default(),
-        sound: model::ChannelSound { sampler_flags: Some(model::ChannelSound::AUDIO_CLIP_FLAGS), ..Default::default() },
+        sound: model::ChannelSound {
+            sampler_flags: Some(model::ChannelSound::AUDIO_CLIP_FLAGS),
+            ..Default::default()
+        },
         lemon_icon: None,
     }
 }
@@ -1497,28 +1884,48 @@ pub fn add_audio_clip_on(
     // Not on an instrument track: the next free track below it (§6c); on an audio track, through its mixer track.
     let track = crate::track_links::audio_drop_track(s, track, tick, tick + 1);
     let mixer = mixer.or_else(|| crate::track_links::audio_mixer(s, track));
-    let index = s.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
+    let index = s
+        .project
+        .channels
+        .iter()
+        .map(|c| c.index + 1)
+        .max()
+        .unwrap_or(0);
     let display_path = crate::plugins::resolve_sample(&s.settings, path);
     let name = std::path::Path::new(&display_path)
         .file_stem()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Audio".into());
     let mixer_track = mixer.unwrap_or_else(|| {
-        (s.project.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1)
-            .min(crate::edit::mixer::max_insert(&s.project))
+        (s.project
+            .channels
+            .iter()
+            .map(|c| c.mixer_track)
+            .max()
+            .unwrap_or(0)
+            + 1)
+        .min(crate::edit::mixer::max_insert(&s.project))
     });
-    s.project.for_edit(&super::EDIT_WRITE).channels.push(Channel {
-        index,
-        name: Some(name),
-        // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
-        color: Some(s.clip_colors.new_channel(index)),
-        mixer_track,
-        sample_path: Some(crate::haze_kits::reference(path)),
-        ..audio_clip_channel()
-    });
-    let src = track_info(s, track).and_then(|t| t.clip_lock).unwrap_or(ClipSource::Channel(index));
+    s.project
+        .for_edit(&super::EDIT_WRITE)
+        .channels
+        .push(Channel {
+            index,
+            name: Some(name),
+            // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
+            color: Some(s.clip_colors.new_channel(index)),
+            mixer_track,
+            sample_path: Some(crate::haze_kits::reference(path)),
+            ..audio_clip_channel()
+        });
+    let src = track_info(s, track)
+        .and_then(|t| t.clip_lock)
+        .unwrap_or(ClipSource::Channel(index));
     let i = place_in(s, src, track, tick, brush);
-    s.touched.views.push(crate::session::View::AudioClipAdded { channel: index, clip: i });
+    s.touched.views.push(crate::session::View::AudioClipAdded {
+        channel: index,
+        clip: i,
+    });
     Some(i)
 }
 
@@ -1550,7 +1957,9 @@ pub const FLP_ICONS: &[(u32, crate::icon::Icon)] = {
 pub fn follow_crossfades(s: &mut crate::session::Session) -> bool {
     let tempo = s.tempo();
     if !(s.dirty || s.project.written_at().is_some())
-        || !s.project.write_for_edit(&super::EDIT_WRITE, |p| model::crossfade::derive(p, tempo))
+        || !s
+            .project
+            .write_for_edit(&super::EDIT_WRITE, |p| model::crossfade::derive(p, tempo))
     {
         return false;
     }

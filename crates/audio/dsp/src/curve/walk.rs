@@ -49,8 +49,19 @@ pub struct Walk {
 
 impl Walk {
     pub fn new(c: &Curve, step: f64, centre: f64, limit: bool) -> Walk {
-        let scales = if c.kind == ENVELOPE { c.scales.map(|v| v as f32 / 128.0) } else { [1.0, 1.0, 0.0, 1.0] };
-        let mut w = Walk { step, centre, limit, scales, step_pos: -1, ..Walk::default() };
+        let scales = if c.kind == ENVELOPE {
+            c.scales.map(|v| v as f32 / 128.0)
+        } else {
+            [1.0, 1.0, 0.0, 1.0]
+        };
+        let mut w = Walk {
+            step,
+            centre,
+            limit,
+            scales,
+            step_pos: -1,
+            ..Walk::default()
+        };
         w.reset(c, 0.0);
         w
     }
@@ -58,7 +69,14 @@ impl Walk {
     /// A walk with the scales attack 1, decay 1, sustain offset 0, release 1 whatever the curve stores (Love Philter's
     /// patterns).
     pub fn unscaled(c: &Curve, step: f64, centre: f64) -> Walk {
-        let mut w = Walk { step, centre, limit: true, scales: [1.0, 1.0, 0.0, 1.0], step_pos: -1, ..Walk::default() };
+        let mut w = Walk {
+            step,
+            centre,
+            limit: true,
+            scales: [1.0, 1.0, 0.0, 1.0],
+            step_pos: -1,
+            ..Walk::default()
+        };
         w.reset(c, 0.0);
         w
     }
@@ -108,7 +126,8 @@ impl Walk {
         self.passed_step = false;
         self.step_pos = -1;
         if !c.enabled {
-            (self.stage, self.from, self.by, self.out, self.p, self.r) = (FINISHED, 0.0, 0.0, 0.0, 0.0, 0.0);
+            (self.stage, self.from, self.by, self.out, self.p, self.r) =
+                (FINISHED, 0.0, 0.0, 0.0, 0.0, 0.0);
             return;
         }
         self.i = 0;
@@ -149,7 +168,11 @@ impl Walk {
         self.p += dt * self.r;
         let last = c.points.len() - 1;
         while self.p >= 1.0 {
-            self.p = if self.r == 0.0 { dt } else { (self.p - 1.0) / self.r };
+            self.p = if self.r == 0.0 {
+                dt
+            } else {
+                (self.p - 1.0) / self.r
+            };
             self.from = s(self.lvl(c, self.i));
             if c.has_steps && c.points[self.i].step != 0 && self.stage < RELEASED {
                 self.passed_step = true;
@@ -157,7 +180,8 @@ impl Walk {
                     self.release_now(c);
                     self.from = s(self.lvl(c, self.i));
                 } else if self.count > 0 {
-                    let pos = self.step_pos.max(0) - 2 + i32::from(c.points[self.i].step) + self.count;
+                    let pos =
+                        self.step_pos.max(0) - 2 + i32::from(c.points[self.i].step) + self.count;
                     self.step_pos = pos.rem_euclid(self.count);
                     self.holding = self.step_pos != self.rank;
                     if self.holding {
@@ -285,6 +309,10 @@ impl Walk {
 
     /// Velocity skip (switch 9 bit 1): one step of `dt` so that the walk skips into its attack.
     pub fn time_to_decay(&self, c: &Curve) -> f64 {
-        if c.decay < 0 { 0.0 } else { c.time_to(c.decay as usize) }
+        if c.decay < 0 {
+            0.0
+        } else {
+            c.time_to(c.decay as usize)
+        }
     }
 }

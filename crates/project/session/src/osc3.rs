@@ -38,7 +38,11 @@ pub fn channel_voicing(ch: &Channel, fl: &[u8]) -> Vec<u8> {
             (k != model::Envelope::VOLUME || *e != model::Envelope::default()).then(|| e.fields())
         });
         let s = &ch.sound;
-        lemon_3x_osc::params::with_channel_voicing(fl, &records, [s.cutoff, s.resonance, s.filter_type])
+        lemon_3x_osc::params::with_channel_voicing(
+            fl,
+            &records,
+            [s.cutoff, s.resonance, s.filter_type],
+        )
     }
     #[cfg(not(feature = "stock-trio"))]
     {
@@ -98,7 +102,11 @@ impl Plugins {
     /// something else, or the instance is busy and `wait` is false.
     pub fn osc3_sample(&self, row: usize, wait: bool) -> Option<String> {
         let h = self.hosted.get(&row)?;
-        let p = if wait { h.plugin.lock().ok()? } else { h.plugin.try_lock().ok()? };
+        let p = if wait {
+            h.plugin.lock().ok()?
+        } else {
+            h.plugin.try_lock().ok()?
+        };
         if p.desc().name != LEMON_TRIO || !crate::project_plugins::is_builtin(p.desc()) {
             return None;
         }
@@ -108,10 +116,25 @@ impl Plugins {
 
 /// Before a save: every hosted Lemon Trio writes its settings into its channel as the file's 3x Osc, and its custom
 /// shape's sample as the channel's.
-pub fn store(settings: &crate::settings_file::SettingsStore, proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.osc3_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+pub fn store(
+    settings: &crate::settings_file::SettingsStore,
+    proj: &mut Project,
+    plugins: &Plugins,
+) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.osc3_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             ch.plugin = Some(FILE_NAME.into());
             ch.plugin_state = Some(st);
         }
@@ -130,7 +153,9 @@ pub fn follow_sample_in(s: &mut crate::session::Session, row: usize, wait: bool)
     if !s.project.channels.get(row).is_some_and(is_osc3) {
         return false;
     }
-    let Some(path) = s.plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else { return false };
+    let Some(path) = s.plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else {
+        return false;
+    };
     crate::edit::rack::set_sample_path_in(s, row, &path)
 }
 
@@ -144,7 +169,9 @@ pub fn follow_sample(
     if !proj.channels.get(row).is_some_and(is_osc3) {
         return false;
     }
-    let Some(p) = plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else { return false };
+    let Some(p) = plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else {
+        return false;
+    };
     crate::edit::rack::set_sample_path(st, &mut proj.channels[row], &p)
 }
 
@@ -158,11 +185,17 @@ pub fn sync_osc3(s: &mut crate::session::Session) {
         if crate::project_plugins::native_first() {
             return;
         }
-        let Some(index) = s.plugins.index_of(LEMON_TRIO) else { return };
+        let Some(index) = s.plugins.index_of(LEMON_TRIO) else {
+            return;
+        };
         let pending = s.pending_plugin.map(|(r, _)| r);
         let rows: Vec<usize> = (0..s.project.channels.len())
             .filter(|&r| is_osc3(&s.project.channels[r]))
-            .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+            .filter(|&r| {
+                !s.hosted_rows.contains(&r)
+                    && !s.plugins.wrap_failed.contains(&r)
+                    && Some(r) != pending
+            })
             .collect();
         if rows.is_empty() {
             return;
@@ -173,11 +206,17 @@ pub fn sync_osc3(s: &mut crate::session::Session) {
                 break;
             }
             let ch = &s.project.channels[row];
-            let fl = ch.plugin_state.clone().unwrap_or_else(lemon_3x_osc::params::default_state);
+            let fl = ch
+                .plugin_state
+                .clone()
+                .unwrap_or_else(lemon_3x_osc::params::default_state);
             let mut st = lemon_3x_osc::params::plugin_state_from_fl(&channel_voicing(ch, &fl));
             // The channel's sample is the custom shape's (spec: plugins/3x-osc.md §1); the plugin opens the file
             // directly, so factory placeholders become real paths.
-            let sample = crate::plugins::resolve_sample(&s.settings, ch.sample_path.as_deref().unwrap_or(""));
+            let sample = crate::plugins::resolve_sample(
+                &s.settings,
+                ch.sample_path.as_deref().unwrap_or(""),
+            );
             if !sample.is_empty()
                 && let Some(b) = crate::plugins::with_sample_path(&st, &sample)
             {
@@ -190,7 +229,9 @@ pub fn sync_osc3(s: &mut crate::session::Session) {
                 }
                 Err(e) => {
                     s.plugins.wrap_failed.push(row);
-                    s.touched.views.push(crate::session::View::Message(format!("{LEMON_TRIO}: {e}")));
+                    s.touched
+                        .views
+                        .push(crate::session::View::Message(format!("{LEMON_TRIO}: {e}")));
                 }
             }
         }
@@ -224,13 +265,16 @@ mod tests {
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
         let index = pl.index_of(LEMON_TRIO).expect("built-in Lemon Trio");
-        assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
+        assert!(crate::project_plugins::is_builtin(
+            &pl.available[index].desc
+        ));
         let mut fl = default_state();
         set_field(&mut fl, op::osc(0) + op::SHAPE + 1, 3); // osc 1: saw
         set_field(&mut fl, op::MIX2 + 1, 0); // osc 2 and 3 silent
         set_field(&mut fl, op::MIX3 + 1, 0);
         set_field(&mut fl, 109, 77); // a field nothing uses: kept
-        pl.create_with(2, index, Some(&op::plugin_state_from_fl(&fl))).unwrap();
+        pl.create_with(2, index, Some(&op::plugin_state_from_fl(&fl)))
+            .unwrap();
         assert_eq!(pl.osc3_file_state(2), Some(fl.clone()));
         // It sounds: a saw at 880 Hz (pitch formula of 3x-osc.md: key 69 with coarse 0), counted at 48 kHz.
         let inst = instance(&pl, 2);
@@ -240,8 +284,14 @@ mod tests {
         i.process(48000, &mut l, &mut r);
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.3 && peak < 1.0, "peak {peak}");
-        let crossings = l[480..].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
-        assert!((77..=89).contains(&crossings), "{crossings} rising crossings in 4320 samples");
+        let crossings = l[480..]
+            .windows(2)
+            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+            .count();
+        assert!(
+            (77..=89).contains(&crossings),
+            "{crossings} rising crossings in 4320 samples"
+        );
         i.note_off(0, 69);
         drop(i);
         // An instance whose plugin is not the built-in gives no file state.

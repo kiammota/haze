@@ -52,7 +52,10 @@ fn atomic_new_creates_once_and_cleans_up_on_conflict() {
     write_atomic_new(&path, &bank).unwrap();
     let original = std::fs::read(&path).unwrap();
     bank.meta.name = "Replacement".into();
-    assert_eq!(write_atomic_new(&path, &bank).unwrap_err().code, "already_exists");
+    assert_eq!(
+        write_atomic_new(&path, &bank).unwrap_err().code,
+        "already_exists"
+    );
     assert_eq!(std::fs::read(&path).unwrap(), original);
     assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
 }
@@ -75,10 +78,18 @@ fn concurrent_atomic_new_writers_have_exactly_one_winner() {
                 })
             })
             .collect();
-        handles.into_iter().map(|handle| handle.join().unwrap()).collect::<Vec<_>>()
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect::<Vec<_>>()
     });
     assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
-    assert!(results.iter().filter_map(|r| r.as_ref().err()).all(|e| e.code == "already_exists"));
+    assert!(
+        results
+            .iter()
+            .filter_map(|r| r.as_ref().err())
+            .all(|e| e.code == "already_exists")
+    );
     assert!(read(&path).unwrap().meta.name.starts_with("Writer "));
     assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
 }

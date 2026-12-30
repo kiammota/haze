@@ -49,7 +49,14 @@ struct Path {
 
 impl Path {
     fn new(factor: Factor, synth: Synth) -> Self {
-        Self { synth, factor, stages: [[HalfBand::default(); 2]; 4], delay: [[0.0; LATENCY]; 4], delay_pos: 0, tail: 0 }
+        Self {
+            synth,
+            factor,
+            stages: [[HalfBand::default(); 2]; 4],
+            delay: [[0.0; LATENCY]; 4],
+            delay_pos: 0,
+            tail: 0,
+        }
     }
 
     fn reset(&mut self, factor: Factor) {
@@ -100,7 +107,11 @@ impl Path {
             (&mut direct_l[..n * ratio], &mut direct_r[..n * ratio]),
             ended,
         );
-        self.tail = if was_active || self.synth.active() { TAIL } else { self.tail.saturating_sub(n) };
+        self.tail = if was_active || self.synth.active() {
+            TAIL
+        } else {
+            self.tail.saturating_sub(n)
+        };
         let padding = match self.factor {
             Factor::X1 => LATENCY,
             Factor::X2 => LATENCY - 16,
@@ -115,7 +126,8 @@ impl Path {
                     Factor::X2 => self.stages[ch][0].down(kernel, [input[2 * i], input[2 * i + 1]]),
                     Factor::X4 => {
                         let a = self.stages[ch][1].down(kernel, [input[4 * i], input[4 * i + 1]]);
-                        let b = self.stages[ch][1].down(kernel, [input[4 * i + 2], input[4 * i + 3]]);
+                        let b =
+                            self.stages[ch][1].down(kernel, [input[4 * i + 2], input[4 * i + 3]]);
                         self.stages[ch][0].down(kernel, [a, b])
                     }
                 };
@@ -190,7 +202,13 @@ impl Renderer {
         });
     }
 
-    pub fn note_on(&mut self, note: Note, velocity: f32, settings: &Settings, mut ended: impl FnMut(Note)) {
+    pub fn note_on(
+        &mut self,
+        note: Note,
+        velocity: f32,
+        settings: &Settings,
+        mut ended: impl FnMut(Note),
+    ) {
         self.each_synth(|synth, current| {
             synth.note_on(note, velocity, settings, |note| {
                 if current {
@@ -200,7 +218,13 @@ impl Renderer {
         });
     }
 
-    pub fn note_off(&mut self, note: Note, choke: bool, settings: &Settings, mut ended: impl FnMut(Note)) {
+    pub fn note_off(
+        &mut self,
+        note: Note,
+        choke: bool,
+        settings: &Settings,
+        mut ended: impl FnMut(Note),
+    ) {
         self.each_synth(|synth, current| {
             synth.note_off(note, choke, settings, |note| {
                 if current {
@@ -210,7 +234,13 @@ impl Renderer {
         });
     }
 
-    pub fn all_off(&mut self, channel: u8, choke: bool, settings: &Settings, mut ended: impl FnMut(Note)) {
+    pub fn all_off(
+        &mut self,
+        channel: u8,
+        choke: bool,
+        settings: &Settings,
+        mut ended: impl FnMut(Note),
+    ) {
         self.each_synth(|synth, current| {
             synth.all_off(channel, choke, settings, |note| {
                 if current {
@@ -241,7 +271,9 @@ impl Renderer {
     }
 
     pub fn active(&self) -> bool {
-        self.paths[self.current].synth.active() || self.paths[self.current].tail != 0 || self.remaining != 0
+        self.paths[self.current].synth.active()
+            || self.paths[self.current].tail != 0
+            || self.remaining != 0
     }
 
     pub fn active_note_mask(&self) -> u128 {
@@ -260,7 +292,12 @@ impl Renderer {
         for (left, right) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
             let n = left.len();
             let (mut dl, mut dr) = ([0.0; BLOCK], [0.0; BLOCK]);
-            self.render_routed(context, (left, right), (&mut dl[..n], &mut dr[..n]), &mut ended);
+            self.render_routed(
+                context,
+                (left, right),
+                (&mut dl[..n], &mut dr[..n]),
+                &mut ended,
+            );
             for i in 0..n {
                 left[i] += dl[i];
                 right[i] += dr[i];
@@ -281,14 +318,25 @@ impl Renderer {
         debug_assert_eq!(left.len(), right.len());
         debug_assert_eq!(left.len(), direct_left.len());
         debug_assert_eq!(left.len(), direct_right.len());
-        for (block_index, (left, right)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
+        for (block_index, (left, right)) in left
+            .chunks_mut(BLOCK)
+            .zip(right.chunks_mut(BLOCK))
+            .enumerate()
+        {
             let n = left.len();
             let offset = block_index * BLOCK;
             let dl = &mut direct_left[offset..offset + n];
             let dr = &mut direct_right[offset..offset + n];
-            self.paths[self.current].render(&self.kernel, context, (left, right), (dl, dr), &mut ended);
+            self.paths[self.current].render(
+                &self.kernel,
+                context,
+                (left, right),
+                (dl, dr),
+                &mut ended,
+            );
             if self.remaining != 0 {
-                let (mut l, mut r, mut old_dl, mut old_dr) = ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
+                let (mut l, mut r, mut old_dl, mut old_dr) =
+                    ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
                 self.paths[1 - self.current].render(
                     &self.kernel,
                     context,
@@ -297,7 +345,9 @@ impl Renderer {
                     |_| {},
                 );
                 for i in 0..n {
-                    let weight = (FADE.saturating_sub(self.remaining.saturating_sub(LATENCY))) as f32 / FADE as f32;
+                    let weight = (FADE.saturating_sub(self.remaining.saturating_sub(LATENCY)))
+                        as f32
+                        / FADE as f32;
                     left[i] = l[i] + (left[i] - l[i]) * weight;
                     right[i] = r[i] + (right[i] - r[i]) * weight;
                     dl[i] = old_dl[i] + (dl[i] - old_dl[i]) * weight;
@@ -326,7 +376,10 @@ mod tests {
         settings
     }
 
-    fn context<'a>(table: &'a dsp::wavetable::Wavetable, settings: &'a Settings) -> RenderContext<'a> {
+    fn context<'a>(
+        table: &'a dsp::wavetable::Wavetable,
+        settings: &'a Settings,
+    ) -> RenderContext<'a> {
         RenderContext {
             spectra: [None; 3],
             sources: None,
@@ -339,7 +392,11 @@ mod tests {
     }
 
     fn note(key: u8) -> Note {
-        Note { channel: 0, key, id: Some(i32::from(key)) }
+        Note {
+            channel: 0,
+            key,
+            id: Some(i32::from(key)),
+        }
     }
 
     fn tone(factor: Factor, key: u8, settings: Settings) -> Vec<f32> {
@@ -357,10 +414,22 @@ mod tests {
         let reference = tone(Factor::X1, 69, settings());
         for factor in [Factor::X2, Factor::X4] {
             let other = tone(factor, 69, settings());
-            let error =
-                reference[512..].iter().zip(&other[512..]).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>().sqrt();
-            let energy = reference[512..].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
-            assert!(error < energy * 0.005, "{factor:?}: relative error {}", error / energy);
+            let error = reference[512..]
+                .iter()
+                .zip(&other[512..])
+                .map(|(a, b)| f64::from(a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            let energy = reference[512..]
+                .iter()
+                .map(|v| f64::from(*v).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            assert!(
+                error < energy * 0.005,
+                "{factor:?}: relative error {}",
+                error / energy
+            );
         }
     }
 
@@ -375,7 +444,9 @@ mod tests {
             },
             ..settings()
         };
-        let rms = |v: &[f32]| (v.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+        let rms = |v: &[f32]| {
+            (v.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
+        };
         let plain = tone(Factor::X1, 108, s);
         let high = tone(Factor::X4, 108, s);
         let (a, b) = (rms(&plain[1024..]), rms(&high[1024..]));
@@ -390,11 +461,22 @@ mod tests {
         let mut renderer = Renderer::new(Factor::X1);
         renderer.note_on(n, 1.0, &s, |_| {});
         let (mut left, mut right) = ([0.0; 1024], [0.0; 1024]);
-        renderer.render(context(&table, &s), (&mut left[..512], &mut right[..512]), |_| {});
+        renderer.render(
+            context(&table, &s),
+            (&mut left[..512], &mut right[..512]),
+            |_| {},
+        );
         renderer.set_factor(Factor::X4);
-        renderer.render(context(&table, &s), (&mut left[512..], &mut right[512..]), |_| {});
+        renderer.render(
+            context(&table, &s),
+            (&mut left[512..], &mut right[512..]),
+            |_| {},
+        );
         assert!(left.iter().all(|x| x.is_finite()));
-        let max_step = left[512..].windows(2).map(|p| (p[1] - p[0]).abs()).fold(0.0f32, f32::max);
+        let max_step = left[512..]
+            .windows(2)
+            .map(|p| (p[1] - p[0]).abs())
+            .fold(0.0f32, f32::max);
         assert!(max_step < 0.04, "step {max_step}");
         renderer.set_factor(Factor::X2);
         renderer.note_off(n, false, &s, |_| {});

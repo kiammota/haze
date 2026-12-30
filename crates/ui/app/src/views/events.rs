@@ -31,7 +31,10 @@ fn rect_of(e: &EventsUi) -> Rect {
 /// What the window draws: the editor in front and the one behind it, if any.
 pub fn bounds(s: &State) -> Rect {
     let r = rect(s);
-    s.events_back.as_ref().map_or(r, |b| r.union(&rect_of(b))).outset(1.0)
+    s.events_back
+        .as_ref()
+        .map_or(r, |b| r.union(&rect_of(b)))
+        .outset(1.0)
 }
 
 /// The front editor's graph on screen.
@@ -87,12 +90,24 @@ fn y_of(g: Rect, level: f64) -> f32 {
 
 /// Text vertically centred on `cy` from `x` (or right-aligned to `x` when `right`).
 fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, right: bool, col: Color, s: &str) {
-    let align = if right { ui::TextAlign::Right } else { ui::TextAlign::Left };
+    let align = if right {
+        ui::TextAlign::Right
+    } else {
+        ui::TextAlign::Left
+    };
     ui.c.text_aligned(f, x, cy, align, col, s);
 }
 
 /// A toolbar button; `live`: of the editor in front (the one behind takes no clicks).
-fn button(ui: &mut Ui, live: bool, r: Rect, a: Action, hint: &'static str, face: Result<&str, Icon>, on: bool) {
+fn button(
+    ui: &mut Ui,
+    live: bool,
+    r: Rect,
+    a: Action,
+    hint: &'static str,
+    face: Result<&str, Icon>,
+    on: bool,
+) {
     super::action_button(ui, live, r, a, hint, face, on);
 }
 
@@ -116,24 +131,67 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let close = at(SIZE.0 - 20.0, 10.0, 10.0, 10.0);
     let hov = if front {
         ui.hit(win, Action::Swallow, "");
-        ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Events), "");
-        super::close_button(ui, close.outset(3.0), close.outset(3.0), Action::CloseWin(Win::Events), "Close")
+        ui.hit(
+            at(1.0, 1.0, SIZE.0 - 2.0, 29.0),
+            Action::WinDrag(Win::Events),
+            "",
+        );
+        super::close_button(
+            ui,
+            close.outset(3.0),
+            close.outset(3.0),
+            Action::CloseWin(Win::Events),
+            "Close",
+        )
     } else {
-        ui.hit(win, Action::Events(EvAct::Front), "Event editor: click to bring it in front");
+        ui.hit(
+            win,
+            Action::Events(EvAct::Front),
+            "Event editor: click to bring it in front",
+        );
         false
     };
-    label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, if front { t.text } else { t.text_dim }, &title_of(e));
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    label(
+        ui,
+        Font::new(17),
+        x0 + 9.0,
+        y0 + 15.0,
+        false,
+        if front { t.text } else { t.text_dim },
+        &title_of(e),
+    );
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.outset(1.0),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
 
     // The toolbar: the menu, then the tools.
-    button(ui, front, at(8.0, 34.0, 60.0, 24.0), Action::Events(EvAct::Menu), "Event editor menu", Ok("Edit"), false);
+    button(
+        ui,
+        front,
+        at(8.0, 34.0, 60.0, 24.0),
+        Action::Events(EvAct::Menu),
+        "Event editor menu",
+        Ok("Edit"),
+        false,
+    );
     let tools = [
         (Tool::Draw, "Draw", "Draw (left: freehand, right: line)"),
         (Tool::Paint, "Paint", "Paint (draw ignoring the snap)"),
         (Tool::Erase, "Erase", "Erase events"),
-        (Tool::Interpolate, "Interp.", "Interpolate (left: straight, right: smooth)"),
+        (
+            Tool::Interpolate,
+            "Interp.",
+            "Interpolate (left: straight, right: smooth)",
+        ),
         (Tool::Select, "Select", "Select a stretch of time"),
-        (Tool::Zoom, "Zoom", "Zoom (Z; click: in, drag: on the stretch, right-click: out)"),
+        (
+            Tool::Zoom,
+            "Zoom",
+            "Zoom (Z; click: in, drag: on the stretch, right-click: out)",
+        ),
     ];
     for (i, (tool, text, hint)) in tools.into_iter().enumerate() {
         button(
@@ -156,7 +214,11 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
 
     // The ruler: bar numbers.
     if front {
-        ui.hit(r, Action::Events(EvAct::Ruler), "Event editor: drag to select a stretch of time");
+        ui.hit(
+            r,
+            Action::Events(EvAct::Ruler),
+            "Event editor: drag to select a stretch of time",
+        );
     }
     ui.c.fill_rect(r, t.s(0x2a2e30));
     ui.c.push_clip(r);
@@ -168,20 +230,35 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
             break;
         }
         ui.c.fill_rect(Rect::new(x.floor(), r.y + 9.0, 1.0, 9.0), t.text_dim);
-        label(ui, Font::new(12), x.floor() + 3.0, r.y + 6.0, false, t.text_dim, &(b + 1).to_string());
+        label(
+            ui,
+            Font::new(12),
+            x.floor() + 3.0,
+            r.y + 6.0,
+            false,
+            t.text_dim,
+            &(b + 1).to_string(),
+        );
         b += 1;
     }
     ui.c.pop_clip();
 
     // The graph: background, past the pattern's end darker, beat and bar lines.
     if front {
-        ui.hit(g, Action::Events(EvAct::Graph), "Event editor: left drag draws, right drag draws a line");
+        ui.hit(
+            g,
+            Action::Events(EvAct::Graph),
+            "Event editor: left drag draws, right drag draws a line",
+        );
     }
     ui.c.fill_rect(g, t.s(0x34393b));
     ui.c.push_clip(g);
     let end_x = x_in(s, e, len);
     if end_x < g.right() {
-        ui.c.fill_rect(Rect::new(end_x.max(g.x), g.y, g.right() - end_x.max(g.x), g.h), t.s(0x2b2f31));
+        ui.c.fill_rect(
+            Rect::new(end_x.max(g.x), g.y, g.right() - end_x.max(g.x), g.h),
+            t.s(0x2b2f31),
+        );
     }
     let px_beat = f64::from(e.px_per_beat);
     let beat_step = if px_beat >= 12.0 { ppq } else { bar };
@@ -192,7 +269,11 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         if x > g.right() {
             break;
         }
-        let col = if (tick / bar).fract() == 0.0 { t.s(0x4a5053) } else { t.s(0x3c4144) };
+        let col = if (tick / bar).fract() == 0.0 {
+            t.s(0x4a5053)
+        } else {
+            t.s(0x3c4144)
+        };
         ui.c.fill_rect(Rect::new(x, g.y, 1.0, g.h), col);
         k += 1.0;
     }
@@ -205,7 +286,10 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     if let Some((a, b)) = e.sel {
         let (xa, xb) = (x_in(s, e, f64::from(a)), x_in(s, e, f64::from(b)));
         ui.c.fill_rect(Rect::new(xa, g.y, (xb - xa).max(1.0), g.h), t.s(0x46525a));
-        ui.c.fill_rect(Rect::new(xa, r.y, (xb - xa).max(1.0), r.h), accent.mix(t.s(0x2a2e30), 0.5));
+        ui.c.fill_rect(
+            Rect::new(xa, r.y, (xb - xa).max(1.0), r.h),
+            accent.mix(t.s(0x2a2e30), 0.5),
+        );
     }
 
     // The events: each one's level held until the next.
@@ -213,13 +297,18 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let fill = accent.mix(t.s(0x34393b), 0.55);
     for (i, &(tick, v)) in points.iter().enumerate() {
         let xa = x_in(s, e, f64::from(tick)).floor();
-        let xb = points.get(i + 1).map_or(g.right(), |n| x_in(s, e, f64::from(n.0)).floor());
+        let xb = points
+            .get(i + 1)
+            .map_or(g.right(), |n| x_in(s, e, f64::from(n.0)).floor());
         if xb < g.x || xa > g.right() {
             continue;
         }
         let y = y_of(g, events::level(e.range, v)).round();
         let top = y.min(base);
-        ui.c.fill_rect(Rect::new(xa, top, (xb - xa).max(1.0), (base - y).abs().max(1.0)), fill);
+        ui.c.fill_rect(
+            Rect::new(xa, top, (xb - xa).max(1.0), (base - y).abs().max(1.0)),
+            fill,
+        );
         ui.c.fill_rect(Rect::new(xa, y - 1.0, (xb - xa).max(1.0), 2.0), accent);
         ui.c.fill_rect(Rect::new(xa, top, 1.0, (base - y).abs().max(1.0)), accent);
     }
@@ -233,11 +322,27 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     // The levels at the top, the middle and the bottom, in the setting's own stored unit.
     for lv in [1.0, 0.5, 0.0] {
         let text = events::value(e.range, lv).to_string();
-        label(ui, Font::new(12), g.x - 6.0, y_of(g, lv).clamp(g.y + 6.0, g.bottom() - 6.0), true, t.text_dim, &text);
+        label(
+            ui,
+            Font::new(12),
+            g.x - 6.0,
+            y_of(g, lv).clamp(g.y + 6.0, g.bottom() - 6.0),
+            true,
+            t.text_dim,
+            &text,
+        );
     }
     if points.is_empty() {
         let msg = "No events for this control in this pattern: draw some";
         let w = ui.c.text_width(Font::new(14), msg);
-        label(ui, Font::new(14), (g.cx() - w / 2.0).round(), g.cy(), false, t.text_dim, msg);
+        label(
+            ui,
+            Font::new(14),
+            (g.cx() - w / 2.0).round(),
+            g.cy(),
+            false,
+            t.text_dim,
+            msg,
+        );
     }
 }

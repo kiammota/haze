@@ -30,7 +30,12 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
     let active = s.piano.tool;
     let ox = r.x - 209.0 + shift;
     let items: [(f32, Icon, &'static str, Option<Action>); 15] = [
-        (222.0, Icon::ArrowRight, "Piano roll options", Some(Action::PianoOptionsMenu)),
+        (
+            222.0,
+            Icon::ArrowRight,
+            "Piano roll options",
+            Some(Action::PianoOptionsMenu),
+        ),
         (
             242.0,
             Icon::MidiControl,
@@ -38,8 +43,18 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
             Some(Action::PianoToolsMenu),
         ),
         (263.0, Icon::Magnet, "", Some(Action::PianoSnapMenu)),
-        (283.0, Icon::Note, "Snap to scale (right-click: scale and options)", Some(Action::PianoScaleSnap)),
-        (305.0, Icon::Blend, "Stamp: chords and scales", Some(Action::PianoStampMenu)),
+        (
+            283.0,
+            Icon::Note,
+            "Snap to scale (right-click: scale and options)",
+            Some(Action::PianoScaleSnap),
+        ),
+        (
+            305.0,
+            Icon::Blend,
+            "Stamp: chords and scales",
+            Some(Action::PianoStampMenu),
+        ),
         (327.0, Icon::Undo, "Undo (Ctrl+Z)", Some(Action::PianoUndo)),
         (
             360.0,
@@ -147,7 +162,10 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
                 Tool::Zoom => "Z",
                 Tool::Playback => "Y",
             };
-            s.settings.bindings.scoped_hint(crate::shortcuts::bindings::Scope::Piano, key, hint).into()
+            s.settings
+                .bindings
+                .scoped_hint(crate::shortcuts::bindings::Scope::Piano, key, hint)
+                .into()
         } else if action == Action::PianoUndo {
             s.settings.bindings.hint("global_undo", hint).into()
         } else {
@@ -164,5 +182,10 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
             }
         });
     }
-    icons::draw(ui.c, Icon::Speaker, Rect::new(ox + 547.0, r.y + 3.0, 15.0, 15.0), t.text);
+    icons::draw(
+        ui.c,
+        Icon::Speaker,
+        Rect::new(ox + 547.0, r.y + 3.0, 15.0, 15.0),
+        t.text,
+    );
 }

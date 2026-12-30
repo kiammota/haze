@@ -22,7 +22,14 @@ impl App {
     /// Name button click (spec: ui/channel-rack.md §13): opens the channel's plugin window, or closes it when open.
     pub(in crate::app) fn toggle_channel_window(&mut self, i: usize) {
         // A channel's container: its window (spec: plugins/patcher/README.md §4.4).
-        if self.state.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
+        if self
+            .state
+            .session
+            .project
+            .channels
+            .get(i)
+            .is_some_and(crate::container::is_container_channel)
+        {
             let place = (i as u16, crate::container::CHANNEL);
             if self.state.shown(Win::Container) && self.state.container.at == place {
                 self.state.hide(Win::Container);
@@ -33,13 +40,22 @@ impl App {
         }
         if self.state.session.hosted_rows.contains(&i) {
             self.cancel_inline_editor(i);
-            if !self.state.editor_host.close_if_open(&mut self.state.session.plugins, i) {
+            if !self
+                .state
+                .editor_host
+                .close_if_open(&mut self.state.session.plugins, i)
+            {
                 self.state.session.pending_open = Some(i);
             }
             return;
         }
         let s = &mut self.state;
-        let sampler = s.session.project.channels.get(i).is_some_and(|c| c.kind.is_sampler());
+        let sampler = s
+            .session
+            .project
+            .channels
+            .get(i)
+            .is_some_and(|c| c.kind.is_sampler());
         if !sampler && s.shown(Win::Plugin) && s.plugin_channel == i {
             s.hide(Win::Plugin);
         } else {
@@ -50,12 +66,27 @@ impl App {
     /// Open rack row `i`'s window (not hosted: Haze Sampler's for a sampler or audio clip, else the channel window).
     pub fn open_channel_window(&mut self, i: usize) {
         let s = &mut self.state;
-        if s.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
+        if s.session
+            .project
+            .channels
+            .get(i)
+            .is_some_and(crate::container::is_container_channel)
+        {
             crate::container_ui::show(s, i as u16, crate::container::CHANNEL);
-        } else if s.session.project.channels.get(i).is_some_and(|c| c.kind.is_sampler()) {
+        } else if s
+            .session
+            .project
+            .channels
+            .get(i)
+            .is_some_and(|c| c.kind.is_sampler())
+        {
             // Not hosted yet (just added): Haze Sampler starts on the next tick and its window opens then.
             s.session.pending_open = Some(i);
-            self.state.session.plugins.sampler_failed.retain(|&r| r != i);
+            self.state
+                .session
+                .plugins
+                .sampler_failed
+                .retain(|&r| r != i);
         } else {
             if !s.shown(Win::Plugin) && !s.plugin_moved {
                 s.plugin_pos = crate::arrange::channel_home(s);
@@ -94,14 +125,22 @@ impl App {
         } else {
             crate::rack::toggle_step(s, i, k);
         }
-        self.drag = Some(Drag::RackPaint { row: i, on: !right, last: k });
+        self.drag = Some(Drag::RackPaint {
+            row: i,
+            on: !right,
+            last: k,
+        });
     }
 
     /// Speaker (spec: ui/channel-rack.md §7): plays the current pattern; while it plays, pauses / resumes.
     pub(in crate::app) fn rack_speaker(&mut self) {
         match self.state.session.transport.state() {
-            TransportState::Playing if !self.state.song_mode() => self.state.session.transport.pause(),
-            TransportState::Paused if !self.state.song_mode() => self.state.session.transport.resume(),
+            TransportState::Playing if !self.state.song_mode() => {
+                self.state.session.transport.pause()
+            }
+            TransportState::Paused if !self.state.song_mode() => {
+                self.state.session.transport.resume()
+            }
             _ => {
                 if self.state.session.transport.playing() {
                     self.state.session.transport.stop();
@@ -115,8 +154,12 @@ impl App {
 
     /// Graph editor click / drag at a screen point (spec: ui/channel-rack.md §14).
     pub(in crate::app) fn rack_graph_at(&mut self, (x, y): (f32, f32)) {
-        let Some(b) = views::rack::graph_bars(&self.state) else { return };
-        let Some(k) = views::rack::step_at(&self.state, x) else { return };
+        let Some(b) = views::rack::graph_bars(&self.state) else {
+            return;
+        };
+        let Some(k) = views::rack::step_at(&self.state, x) else {
+            return;
+        };
         let v = ((b.bottom() - y) / b.h).clamp(0.0, 1.0);
         if let Some(t) = crate::rack::graph_set(&mut self.state, k, v) {
             self.hint = Cow::Owned(t);
@@ -130,25 +173,59 @@ impl App {
         let (shift, ctrl, alt) = (self.shift, self.ctrl, self.alt);
         let now = crate::anim::now();
         let double = matches!(&self.rack_click, Some((p, t)) if p == a && now.duration_since(*t).as_millis() < 400);
-        if matches!(a, Action::RackSelect(_) | Action::RackMixer(_) | Action::SamplerRoute(_) | Action::SamplerPitch(_))
-        {
+        if matches!(
+            a,
+            Action::RackSelect(_)
+                | Action::RackMixer(_)
+                | Action::SamplerRoute(_)
+                | Action::SamplerPitch(_)
+        ) {
             self.rack_click = if double { None } else { Some((a.clone(), now)) };
         }
         let mouse = self.mouse;
         match *a {
             Action::SamplerRoute(i) => {
                 if double {
-                    crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(i), mouse);
+                    crate::typein_ui::open(
+                        &mut self.state,
+                        crate::typein::Target::RackTrack(i),
+                        mouse,
+                    );
                 } else {
-                    let v0 = self.state.session.project.channels.get(i).map_or(0, |c| c.mixer_track);
-                    self.drag = Some(Drag::RackMixer { ch: i, y0: mouse.1, v0 });
+                    let v0 = self
+                        .state
+                        .session
+                        .project
+                        .channels
+                        .get(i)
+                        .map_or(0, |c| c.mixer_track);
+                    self.drag = Some(Drag::RackMixer {
+                        ch: i,
+                        y0: mouse.1,
+                        v0,
+                    });
                 }
             }
             Action::SamplerPitch(row) => {
                 if double {
-                    crate::typein_ui::open(&mut self.state, crate::typein::Target::RackPitch(row), mouse);
-                } else if let Some(v0) = self.state.session.project.channels.get(row).map(|c| c.pitch_cents) {
-                    self.drag = Some(Drag::SamplerPitch { row, y0: mouse.1, v0 });
+                    crate::typein_ui::open(
+                        &mut self.state,
+                        crate::typein::Target::RackPitch(row),
+                        mouse,
+                    );
+                } else if let Some(v0) = self
+                    .state
+                    .session
+                    .project
+                    .channels
+                    .get(row)
+                    .map(|c| c.pitch_cents)
+                {
+                    self.drag = Some(Drag::SamplerPitch {
+                        row,
+                        y0: mouse.1,
+                        v0,
+                    });
                 }
             }
             Action::RackSelect(i) => {
@@ -194,8 +271,17 @@ impl App {
                         s.raise(Win::Mixer);
                     }
                 } else {
-                    let v0 = s.session.project.channels.get(i).map_or(0, |c| c.mixer_track);
-                    self.drag = Some(Drag::RackMixer { ch: i, y0: mouse.1, v0 });
+                    let v0 = s
+                        .session
+                        .project
+                        .channels
+                        .get(i)
+                        .map_or(0, |c| c.mixer_track);
+                    self.drag = Some(Drag::RackMixer {
+                        ch: i,
+                        y0: mouse.1,
+                        v0,
+                    });
                 }
             }
             Action::RackOptions => {
@@ -208,22 +294,40 @@ impl App {
                 let p = rk::filter_menu(&self.state.session, mouse.0, mouse.1 + 8.0);
                 self.state.playlist.popup = Some(p);
             }
-            Action::RackDots => self.drag = Some(Drag::RackDots { x0: mouse.0, p0: self.state.rack.name_pct }),
+            Action::RackDots => {
+                self.drag = Some(Drag::RackDots {
+                    x0: mouse.0,
+                    p0: self.state.rack.name_pct,
+                })
+            }
             Action::RackSpeaker => self.rack_speaker(),
-            Action::RackLen => self.drag = Some(Drag::RackLen { y0: mouse.1, v0: rk::len_value(&self.state.session) }),
+            Action::RackLen => {
+                self.drag = Some(Drag::RackLen {
+                    y0: mouse.1,
+                    v0: rk::len_value(&self.state.session),
+                })
+            }
             Action::RackLoop => rk::toggle_loop_mode(&mut self.state),
             Action::RackGraph => self.state.rack.graph_open = !self.state.rack.graph_open,
             Action::RackLoopBox(i) => {
-                self.state.session.history.end_run_of(crate::history::Run::Loop(i));
-                self.drag =
-                    Some(Drag::RackLoopLen { row: i, y0: mouse.1, v0: rk::loop_box_value(&self.state.session, i) });
+                self.state
+                    .session
+                    .history
+                    .end_run_of(crate::history::Run::Loop(i));
+                self.drag = Some(Drag::RackLoopLen {
+                    row: i,
+                    y0: mouse.1,
+                    v0: rk::loop_box_value(&self.state.session, i),
+                });
             }
             Action::RackGraphArea => {
                 crate::rack::graph_step(&mut self.state);
                 self.rack_graph_at(mouse);
                 self.drag = Some(Drag::RackGraph);
             }
-            Action::RackGraphTab(i) => self.state.rack.graph_tab = rk::Tab::ALL[i.min(rk::Tab::ALL.len() - 1)],
+            Action::RackGraphTab(i) => {
+                self.state.rack.graph_tab = rk::Tab::ALL[i.min(rk::Tab::ALL.len() - 1)]
+            }
             Action::RackFill(h) => rk::fill_hit(&mut self.state, h),
             _ => return false,
         }
@@ -237,12 +341,20 @@ impl App {
         use crate::rack as rk;
         let (x, y) = self.mouse;
         if let Action::SamplerRoute(row) = *a {
-            crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(row), (x, y));
+            crate::typein_ui::open(
+                &mut self.state,
+                crate::typein::Target::RackTrack(row),
+                (x, y),
+            );
             self.invalidate();
             return true;
         }
         if let Action::SamplerPitch(row) = *a {
-            crate::typein_ui::open(&mut self.state, crate::typein::Target::RackPitch(row), (x, y));
+            crate::typein_ui::open(
+                &mut self.state,
+                crate::typein::Target::RackPitch(row),
+                (x, y),
+            );
             self.invalidate();
             return true;
         }
@@ -298,7 +410,9 @@ impl App {
     pub fn plugin_copy(&self, r: usize) -> Option<(usize, Vec<u8>)> {
         let ch = self.state.session.project.channels.get(r)?;
         let name = match ch.kind {
-            ChannelKind::Sampler | ChannelKind::AudioClip => crate::plugins::HAZE_SAMPLER.to_string(),
+            ChannelKind::Sampler | ChannelKind::AudioClip => {
+                crate::plugins::HAZE_SAMPLER.to_string()
+            }
             // A hosted plugin is found by its identity (a wrapped channel's plugin name is the wrapper's).
             ChannelKind::Plugin => {
                 let d = self.state.session.plugins.descriptor(r)?;

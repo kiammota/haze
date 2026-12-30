@@ -12,27 +12,42 @@ use super::*;
 use ::host::Library as _;
 
 fn complete_bundle(path: &Path) -> bool {
-    module_file(path).metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
+    module_file(path)
+        .metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
 /// `<target>/bundled/<name>.vst3` in the configured, build, or usual workspace target folders.
 fn bundle(name: &str) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("HAZE_TEST_BUNDLE_DIR") {
         let path = PathBuf::from(dir).join(format!("{name}.vst3"));
-        assert!(complete_bundle(&path), "required VST3 module missing in {}", path.display());
+        assert!(
+            complete_bundle(&path),
+            "required VST3 module missing in {}",
+            path.display()
+        );
         return Some(path);
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
-    let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
-        let p = PathBuf::from(p);
-        if p.is_absolute() {
-            p
-        } else {
-            root.join(p)
-        }
-    });
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(3)
+        .expect("workspace root");
+    let configured = std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let p = PathBuf::from(p);
+            if p.is_absolute() {
+                p
+            } else {
+                root.join(p)
+            }
+        });
     let exe = std::env::current_exe().ok();
-    let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
+    let ancestors = exe
+        .as_deref()
+        .into_iter()
+        .flat_map(|p| p.ancestors().skip(1))
+        .map(Path::to_path_buf);
     configured
         .into_iter()
         .chain(ancestors)
@@ -76,7 +91,10 @@ fn metadata_only_bundles_are_incomplete_and_invalid_modules_do_not_load() {
     std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
     std::fs::write(&binary, b"not a plugin").unwrap();
     assert!(complete_bundle(&bundle));
-    assert!(Module::load(&bundle).is_err(), "an invalid module must fail to load");
+    assert!(
+        Module::load(&bundle).is_err(),
+        "an invalid module must fail to load"
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -90,7 +108,10 @@ fn sampler() -> Option<(Arc<Module>, ::host::SharedPlugin)> {
 fn sampler_state(wav: &Path, params: &str) -> Vec<u8> {
     let inner = format!("\"{}\"", wav.to_string_lossy().replace('\\', "\\\\"));
     let path = format!("\"{}\"", inner.replace('\\', "\\\\").replace('"', "\\\""));
-    format!("{{\"version\":\"0.0.1\",\"params\":{{{params}}},\"fields\":{{\"sample-path\":{path}}}}}").into_bytes()
+    format!(
+        "{{\"version\":\"0.0.1\",\"params\":{{{params}}},\"fields\":{{\"sample-path\":{path}}}}}"
+    )
+    .into_bytes()
 }
 
 fn tone(name: &str, frames: usize) -> PathBuf {
@@ -112,9 +133,15 @@ fn peak(v: &[f32]) -> f32 {
 
 #[test]
 fn fuid_strings_follow_the_documented_layout() {
-    let id = IID { data: *b"OpenStudioSamplr" };
-    let other =
-        IID { data: [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5, 0x06, 0x17] };
+    let id = IID {
+        data: *b"OpenStudioSamplr",
+    };
+    let other = IID {
+        data: [
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5,
+            0x06, 0x17,
+        ],
+    };
     if cfg!(windows) {
         // In memory (COM GUID layout) Data1 / Data2 / Data3 are little-endian numbers.
         assert_eq!(fuid_string(&id), "6E65704F74536475696F53616D706C72");
@@ -135,7 +162,13 @@ fn finds_bundles_and_single_file_modules() {
     std::fs::write(d.join("Vendor").join("Sub").join("B.vst3"), b"").unwrap();
     std::fs::write(d.join("notes.txt"), b"").unwrap();
     let found = find_bundles(std::slice::from_ref(&d));
-    assert_eq!(found, vec![d.join("A.vst3"), d.join("Vendor").join("Sub").join("B.vst3")]);
+    assert_eq!(
+        found,
+        vec![
+            d.join("A.vst3"),
+            d.join("Vendor").join("Sub").join("B.vst3")
+        ]
+    );
     let module = if cfg!(windows) {
         "A.vst3"
     } else if cfg!(target_os = "macos") {
@@ -143,15 +176,26 @@ fn finds_bundles_and_single_file_modules() {
     } else {
         "A.so"
     };
-    assert_eq!(module_file(&found[0]), d.join("A.vst3").join("Contents").join(BUNDLE_ARCH).join(module));
+    assert_eq!(
+        module_file(&found[0]),
+        d.join("A.vst3")
+            .join("Contents")
+            .join(BUNDLE_ARCH)
+            .join(module)
+    );
     assert_eq!(module_file(&found[1]), found[1]);
-    assert!(Module::load(&found[0]).is_err(), "an empty bundle is not a plug-in");
+    assert!(
+        Module::load(&found[0]).is_err(),
+        "an empty bundle is not a plug-in"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
 fn lists_instrument_and_effect_classes() {
-    let Some(m) = module("Haze Sampler") else { return };
+    let Some(m) = module("Haze Sampler") else {
+        return;
+    };
     let d = &m.plugins()[0];
     assert_eq!(m.plugins().len(), 1);
     assert_eq!(d.name, "Haze Sampler");
@@ -161,7 +205,11 @@ fn lists_instrument_and_effect_classes() {
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
     assert_eq!(d.path, bundle("Haze Sampler").unwrap());
     let Some(eq) = module("HazEQ") else { return };
-    assert!(eq.plugins()[0].is_effect(), "{:?}", eq.plugins()[0].features);
+    assert!(
+        eq.plugins()[0].is_effect(),
+        "{:?}",
+        eq.plugins()[0].features
+    );
 }
 
 /// An instrument plays notes, saves its state in FL Studio's wrapper layout and loads it into a second instance.
@@ -170,7 +218,10 @@ fn hosts_haze_sampler() {
     let Some((m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
     let wav = tone("vst3-test.wav", 4800);
-    assert!(p.load_state(&sampler_state(&wav, "")), "a bare component state loads");
+    assert!(
+        p.load_state(&sampler_state(&wav, "")),
+        "a bare component state loads"
+    );
     // As FL Studio writes it for most plugins: no controller chunk, parameter ids the instance does not need.
     let unused = tone("vst3-unused.wav", 4800);
     let fl = fl_state::FlState {
@@ -181,7 +232,10 @@ fn hosts_haze_sampler() {
     };
     assert!(p.load_state(&fl.to_bytes()), "FL Studio's layout loads");
     let back = fl_state::FlState::parse(&p.save_state().unwrap()).unwrap();
-    assert!(String::from_utf8_lossy(&back.component).contains("vst3-unused.wav"), "the component got FL's state");
+    assert!(
+        String::from_utf8_lossy(&back.component).contains("vst3-unused.wav"),
+        "the component got FL's state"
+    );
     assert!(p.load_state(&sampler_state(&wav, "")));
     p.set_render_offline(true);
     assert!(p.activate(48000));
@@ -202,16 +256,26 @@ fn hosts_haze_sampler() {
     assert!(q.load_state(&saved));
     let again = fl_state::FlState::parse(&q.save_state().unwrap()).unwrap();
     assert!(String::from_utf8_lossy(&again.component).contains("vst3-test.wav"));
-    let preset = preset::Preset { class_id: p.desc().id.clone(), component: st.component, controller: Vec::new() };
+    let preset = preset::Preset {
+        class_id: p.desc().id.clone(),
+        component: st.component,
+        controller: Vec::new(),
+    };
     assert!(q.load_state(&preset.to_bytes()));
-    let other = preset::Preset { class_id: "0".repeat(32), ..preset }.to_bytes();
+    let other = preset::Preset {
+        class_id: "0".repeat(32),
+        ..preset
+    }
+    .to_bytes();
     assert!(!q.load_state(&other));
 }
 
 /// Stop: queued notes are dropped and the voices end at once.
 #[test]
 fn reset_silences_the_instrument() {
-    let Some((_m, shared)) = sampler() else { return };
+    let Some((_m, shared)) = sampler() else {
+        return;
+    };
     let mut p = shared.lock().unwrap();
     p.set_render_offline(true);
     let wav = tone("vst3-reset.wav", 48000);
@@ -233,19 +297,30 @@ fn reset_silences_the_instrument() {
 /// and the plug-in's own edits (component handler) coming back as gesture events.
 #[test]
 fn parameters_through_the_hosting_layer() {
-    let Some((_m, shared)) = sampler() else { return };
+    let Some((_m, shared)) = sampler() else {
+        return;
+    };
     let mut p = shared.lock().unwrap();
     assert!(p.param_count() > 20);
-    let infos: Vec<::host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
+    let infos: Vec<::host::ParamInfo> = (0..p.param_count())
+        .filter_map(|i| p.param_info(i))
+        .collect();
     assert_eq!(infos.len(), p.param_count());
-    let start = infos.iter().find(|i| i.name == "Sample start offset").expect("start offset parameter");
+    let start = infos
+        .iter()
+        .find(|i| i.name == "Sample start offset")
+        .expect("start offset parameter");
     assert!(start.automatable && start.steps == 0 && !start.read_only);
     assert!((p.param_value(start.id).unwrap() - start.default).abs() < 1e-6);
     assert!(p.set_param(start.id, 0.25));
     assert!(!p.set_param(0xdead_beef, 0.5), "unknown ids are refused");
     assert!(p.activate(48000));
     p.idle();
-    assert!((p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3, "{:?}", p.param_value(start.id));
+    assert!(
+        (p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3,
+        "{:?}",
+        p.param_value(start.id)
+    );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let text = loop {
         if let Some(text) = p.param_text(start.id, 0.25) {
@@ -263,7 +338,10 @@ fn parameters_through_the_hosting_layer() {
     let saved = fl_state::FlState::parse(&p.save_state().unwrap()).unwrap();
     let json = String::from_utf8_lossy(&saved.component).into_owned();
     assert!(json.contains("\"start_offset\":{\"f32\":0.25"), "{json}");
-    assert!(infos.iter().any(|i| i.enumerated || i.steps > 0), "stepped parameters are reported");
+    assert!(
+        infos.iter().any(|i| i.enumerated || i.steps > 0),
+        "stepped parameters are reported"
+    );
 }
 
 /// The component handler as a plug-in sees it: gestures are reported to the app and values go to the processor.
@@ -295,8 +373,14 @@ fn component_handler_reports_gestures() {
     let changes = ParamChanges::create();
     shared.apply_values(changes.get());
     let mut values = Vec::new();
-    changes.get().for_each_last(|id, value| values.push((id, value)));
-    assert_eq!(values, vec![(7, 0.75)], "the processor gets the newest value once");
+    changes
+        .get()
+        .for_each_last(|id, value| values.push((id, value)));
+    assert_eq!(
+        values,
+        vec![(7, 0.75)],
+        "the processor gets the newest value once"
+    );
     assert_eq!(shared.restart.load(Ordering::Acquire), LATENCY_CHANGED);
 }
 
@@ -308,7 +392,8 @@ fn host_objects_follow_the_interfaces() {
     let s = Stream::create(Vec::new());
     unsafe {
         let mut n = 0;
-        s.get().write(b"abcdef".as_ptr() as *const c_void, 6, &mut n);
+        s.get()
+            .write(b"abcdef".as_ptr() as *const c_void, 6, &mut n);
         assert_eq!(n, 6);
         let mut pos = 0i64;
         s.get().seek(-2, 2, &mut pos);
@@ -319,13 +404,34 @@ fn host_objects_follow_the_interfaces() {
         s.get().tell(&mut pos);
         assert_eq!(pos, 6);
         // Overflowing seek, negative counts, null buffers, and writes past the stream cap return errors.
-        assert_eq!(s.get().seek(i64::MAX, 1, &mut pos), vst3_sys::base::kInvalidArgument);
-        assert_eq!(s.get().read(std::ptr::null_mut(), 4, &mut n), vst3_sys::base::kInvalidArgument);
-        assert_eq!(s.get().write(std::ptr::null(), 4, &mut n), vst3_sys::base::kInvalidArgument);
-        assert_eq!(s.get().read(std::ptr::null_mut(), 0, &mut n), vst3_sys::base::kResultOk);
-        assert_eq!(s.get().write(std::ptr::null(), 0, &mut n), vst3_sys::base::kResultOk);
-        assert_eq!(s.get().seek(i64::MAX, 0, &mut pos), vst3_sys::base::kResultOk);
-        assert_eq!(s.get().write(b"x".as_ptr() as *const c_void, 1, &mut n), vst3_sys::base::kInvalidArgument);
+        assert_eq!(
+            s.get().seek(i64::MAX, 1, &mut pos),
+            vst3_sys::base::kInvalidArgument
+        );
+        assert_eq!(
+            s.get().read(std::ptr::null_mut(), 4, &mut n),
+            vst3_sys::base::kInvalidArgument
+        );
+        assert_eq!(
+            s.get().write(std::ptr::null(), 4, &mut n),
+            vst3_sys::base::kInvalidArgument
+        );
+        assert_eq!(
+            s.get().read(std::ptr::null_mut(), 0, &mut n),
+            vst3_sys::base::kResultOk
+        );
+        assert_eq!(
+            s.get().write(std::ptr::null(), 0, &mut n),
+            vst3_sys::base::kResultOk
+        );
+        assert_eq!(
+            s.get().seek(i64::MAX, 0, &mut pos),
+            vst3_sys::base::kResultOk
+        );
+        assert_eq!(
+            s.get().write(b"x".as_ptr() as *const c_void, 1, &mut n),
+            vst3_sys::base::kInvalidArgument
+        );
     }
     let pc = ParamChanges::create();
     pc.get().add(3, 0, 0.1);
@@ -365,12 +471,20 @@ fn hosts_an_effect() {
         peak(&l[1024..])
     };
     let flat = run(&mut *p);
-    assert!((flat - 0.25).abs() < 0.03, "passes the input through (peak {flat})");
-    let main =
-        (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.name == "Main level").expect("main level");
+    assert!(
+        (flat - 0.25).abs() < 0.03,
+        "passes the input through (peak {flat})"
+    );
+    let main = (0..p.param_count())
+        .filter_map(|i| p.param_info(i))
+        .find(|i| i.name == "Main level")
+        .expect("main level");
     assert!(p.set_param(main.id, 1.0));
     let loud = run(&mut *p);
-    assert!(loud > flat * 4.0, "+18 dB main level (peak {loud} vs {flat})");
+    assert!(
+        loud > flat * 4.0,
+        "+18 dB main level (peak {loud} vs {flat})"
+    );
     assert_eq!(p.latency(), 0);
     eprintln!("HAZE_TEST_PASS case=hosts_an_effect");
 }
@@ -383,7 +497,9 @@ fn automation_is_sample_accurate() {
     use ::host::Plugin as _;
     use vst3_sys::vst::{IParamValueQueue, IParameterChanges};
     let _fixture = native_fixture_lock();
-    let Some(m) = module_in_process("HazEQ") else { return };
+    let Some(m) = module_in_process("HazEQ") else {
+        return;
+    };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.activate(48000));
     let index = (0..p.param_count())
@@ -411,7 +527,10 @@ fn automation_is_sample_accurate() {
     assert_eq!(points, vec![(id, 1024, 1.0)]);
     assert!(peak(&l[1100..]) > 1.0, "+18 dB ({})", peak(&l[1100..]));
     p.idle();
-    assert!((p.param_value(id).unwrap() - 1.0).abs() < 1e-6, "the controller follows the automation");
+    assert!(
+        (p.param_value(id).unwrap() - 1.0).abs() < 1e-6,
+        "the controller follows the automation"
+    );
     // No stream: the value is flushed by idle after a short wait.
     p.param_fx(0, index, 0.5);
     p.idle();
@@ -422,13 +541,19 @@ fn automation_is_sample_accurate() {
     r.copy_from_slice(&src);
     p.process_fx(48000, &mut l, &mut r);
     // (The plug-in glides to a new level within the block.)
-    assert!((peak(&l[1800..]) - 0.25).abs() < 0.03, "0 dB after the flushed automation ({})", peak(&l[1800..]));
+    assert!(
+        (peak(&l[1800..]) - 0.25).abs() < 0.03,
+        "0 dB after the flushed automation ({})",
+        peak(&l[1800..])
+    );
 }
 
 /// The whole path Haze uses: a pattern on a plug-in channel, played by the engine through the hosted .vst3.
 #[test]
 fn engine_plays_a_pattern() {
-    let Some((_m, shared)) = sampler() else { return };
+    let Some((_m, shared)) = sampler() else {
+        return;
+    };
     {
         let mut p = shared.lock().unwrap();
         p.set_render_offline(true);
@@ -456,12 +581,19 @@ fn engine_plays_a_pattern() {
         sound: Default::default(),
         lemon_icon: None,
     };
-    let note = model::Note { length: 24, ..model::Note::step(0, 0) };
+    let note = model::Note {
+        length: 24,
+        ..model::Note::step(0, 0)
+    };
     let project = model::Project {
         ppq: 96,
         tempo: Some(130.0),
         channels: vec![ch],
-        patterns: vec![model::Pattern { number: 1, notes: vec![note], ..Default::default() }],
+        patterns: vec![model::Pattern {
+            number: 1,
+            notes: vec![note],
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let mut lib = engine::SampleLibrary::default();
@@ -469,14 +601,20 @@ fn engine_plays_a_pattern() {
     e.set_instrument(0, shared.clone() as engine::SharedInstrument);
     let mut out = vec![0.0f32; 1024];
     e.process(&mut out);
-    assert!(peak(&out) > 0.05, "engine output through the VST 3 (peak {})", peak(&out));
+    assert!(
+        peak(&out) > 0.05,
+        "engine output through the VST 3 (peak {})",
+        peak(&out)
+    );
 }
 
 /// Mono portamento on a VST 3 channel: the second key glides the sounding note through its tuning note expression
 /// (spec §5) instead of restarting it.
 #[test]
 fn mono_portamento_glides_through_the_tuning_expression() {
-    let Some((_m, shared)) = sampler() else { return };
+    let Some((_m, shared)) = sampler() else {
+        return;
+    };
     // 4 s of a 441 Hz sine at 48 kHz.
     let wav = std::env::temp_dir().join(format!("vst3-porta-{}.wav", std::process::id()));
     let sine: Vec<f32> = (0..48000 * 4)
@@ -492,7 +630,12 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         assert!(p.load_state(&sampler_state(&wav, "")));
         assert!(p.activate(48000));
     }
-    let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
+    let misc = model::ChannelMisc {
+        mono: true,
+        porta: true,
+        slide: 1.0,
+        ..Default::default()
+    };
     let ch = model::Channel {
         id: model::Id::NONE,
         index: 0,
@@ -514,7 +657,12 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         sound: Default::default(),
         lemon_icon: None,
     };
-    let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
+    let project = model::Project {
+        ppq: 96,
+        tempo: Some(130.0),
+        channels: vec![ch],
+        ..Default::default()
+    };
     let mut lib = engine::SampleLibrary::default();
     let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
     e.clear_schedule();
@@ -532,9 +680,12 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         e.process(&mut buf);
         out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
     }
-    let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
-    let crossings =
-        |w: &[f32]| w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (w.len() as f32 / 48000.0);
+    let window =
+        |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
+    let crossings = |w: &[f32]| {
+        w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32
+            / (w.len() as f32 / 48000.0)
+    };
     // One step per tick, n + 1 ticks at 130 BPM and 96 PPQ.
     let glide_s = (engine::laws::glide_ticks(1.0, 96) + 1) as f32 * 60.0 / (130.0 * 96.0);
     let (before, mid, after) = (
@@ -542,10 +693,15 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         crossings(window(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6)),
         crossings(window(1.0 + glide_s + 0.05, 2.0)),
     );
-    eprintln!("before {before:.1} Hz, mid-glide {mid:.1} Hz, after {after:.1} Hz (glide {glide_s:.3} s)");
+    eprintln!(
+        "before {before:.1} Hz, mid-glide {mid:.1} Hz, after {after:.1} Hz (glide {glide_s:.3} s)"
+    );
     assert!((before - 441.0).abs() < 4.0, "first note in tune: {before}");
     assert!((after - 882.0).abs() < 8.0, "glides to the octave: {after}");
-    assert!(mid > 500.0 && mid < 800.0, "between the two keys mid-glide: {mid}");
+    assert!(
+        mid > 500.0 && mid < 800.0,
+        "between the two keys mid-glide: {mid}"
+    );
     // Legato: the note keeps sounding through the glide (no restart at 1 s).
     let (p0, p1) = (peak(window(0.9, 0.99)), peak(window(1.0, 1.05)));
     assert!(p1 > p0 * 0.8, "no retrigger gap: {p0} -> {p1}");
@@ -556,7 +712,9 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 fn rate_changes_reactivate_on_idle() {
     use engine::Instrument as _;
     let _fixture = native_fixture_lock();
-    let Some(m) = module_in_process("Haze Sampler") else { return };
+    let Some(m) = module_in_process("Haze Sampler") else {
+        return;
+    };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.load_state(&sampler_state(&tone("vst3-rate.wav", 4800), "")));
     assert!(p.activate(48000));
@@ -566,7 +724,10 @@ fn rate_changes_reactivate_on_idle() {
     assert_eq!(peak(&l), 0.0);
     p.idle();
     p.process(44100, &mut l, &mut r);
-    assert!(peak(&l) > 0.05, "plays at 44.1 kHz after the idle reactivation");
+    assert!(
+        peak(&l) > 0.05,
+        "plays at 44.1 kHz after the idle reactivation"
+    );
 }
 
 /// `OS_VST3_PLUGIN=<path>`: any VST 3 plug-in loads, activates, processes a block and saves its state.
@@ -579,7 +740,14 @@ fn hosts_a_plugin_from_env() {
     let m = Module::load(Path::new(&path)).expect("load");
     assert!(!m.plugins().is_empty(), "a plugin");
     for d in m.plugins() {
-        eprintln!("{} | {} | {} | {:?} | {:?}", d.uid(), d.name, d.vendor, d.kind, d.features);
+        eprintln!(
+            "{} | {} | {} | {:?} | {:?}",
+            d.uid(),
+            d.name,
+            d.vendor,
+            d.kind,
+            d.features
+        );
         let shared = m.clone().create(&d.id).expect("create");
         let mut p = shared.lock().unwrap();
         p.set_render_offline(true);
@@ -616,8 +784,14 @@ mod separate {
     use ::host::Plugin as _;
 
     fn test_module(probe: &Arc<Probe>) -> Arc<Module> {
-        unsafe { Module::from_factory(Path::new("Test Gain.vst3"), mock::Factory::create(probe), None) }
-            .expect("module")
+        unsafe {
+            Module::from_factory(
+                Path::new("Test Gain.vst3"),
+                mock::Factory::create(probe),
+                None,
+            )
+        }
+        .expect("module")
     }
 
     fn instance(probe: &Arc<Probe>) -> (Arc<Module>, Plugin) {
@@ -635,9 +809,16 @@ mod separate {
     fn lists_only_audio_classes() {
         let probe = Arc::new(Probe::default());
         let m = test_module(&probe);
-        assert_eq!(m.plugins().len(), 1, "the controller class is not a plug-in");
+        assert_eq!(
+            m.plugins().len(),
+            1,
+            "the controller class is not a plug-in"
+        );
         let d = &m.plugins()[0];
-        assert_eq!((d.name.as_str(), d.vendor.as_str(), d.version.as_str()), ("Test Gain", "Test Vendor", "1.2.3"));
+        assert_eq!(
+            (d.name.as_str(), d.vendor.as_str(), d.version.as_str()),
+            ("Test Gain", "Test Vendor", "1.2.3")
+        );
         assert!(d.is_effect(), "{:?}", d.features);
         assert_eq!(d.id, fuid_string(&mock::COMPONENT_CID));
         assert_eq!(d.uid(), format!("vst3:{}", d.id));
@@ -650,7 +831,11 @@ mod separate {
         probe.latency.store(64, Ordering::Release);
         let (_m, mut p) = instance(&probe);
         let log = probe.log.lock().unwrap().clone();
-        let at = |s: &str| log.iter().position(|l| l == s).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+        let at = |s: &str| {
+            log.iter()
+                .position(|l| l == s)
+                .unwrap_or_else(|| panic!("{s} missing in {log:?}"))
+        };
         // Spec §4: both initialised with the host context, connected both ways, the handler, then the component's state.
         assert!(at("comp.initialize host=true") < at("ctrl.initialize host=true"));
         assert!(at("ctrl.initialize host=true") < at("comp.connect").min(at("ctrl.connect")));
@@ -663,7 +848,14 @@ mod separate {
         assert_eq!(p.param_count(), 3);
         let g = p.param_info(0).unwrap();
         assert_eq!(
-            (g.id, g.name.as_str(), g.unit.as_str(), g.min, g.max, g.default),
+            (
+                g.id,
+                g.name.as_str(),
+                g.unit.as_str(),
+                g.min,
+                g.max,
+                g.default
+            ),
             (GAIN, "Gain", "dB", -24.0, 24.0, 0.5)
         );
         assert!(g.automatable && !g.enumerated && !g.read_only);
@@ -675,7 +867,10 @@ mod separate {
         // Activation: the component tells its controller through a message the host created.
         assert!(p.activate(48000));
         assert_eq!(p.latency(), 64);
-        assert_eq!(probe.logged("comp.setup_processing"), ["comp.setup_processing 48000 4096 0"]);
+        assert_eq!(
+            probe.logged("comp.setup_processing"),
+            ["comp.setup_processing 48000 4096 0"]
+        );
         assert_eq!(probe.logged("ctrl.notify"), ["ctrl.notify activated 64"]);
     }
 
@@ -695,7 +890,10 @@ mod separate {
         assert_eq!(probe.controller().value(PEAK), 1.0);
         // An edit in the plug-in's editor: the gesture for the app, the value for the processor.
         probe.controller().user_edit(GAIN, 0.25);
-        assert_eq!(p.take_param_events(), [Begin(GAIN), Value(GAIN, 0.25), End(GAIN)]);
+        assert_eq!(
+            p.take_param_events(),
+            [Begin(GAIN), Value(GAIN, 0.25), End(GAIN)]
+        );
         let (mut l, mut r) = ones(64);
         p.process_fx(48000, &mut l, &mut r);
         assert_eq!(l[0], 0.5);
@@ -725,10 +923,20 @@ mod separate {
         assert_eq!((l[99], l[100], r[255]), (1.0, 0.5, 0.5));
         assert_eq!(*probe.gain_points.lock().unwrap(), [(100, 0.25)]);
         p.idle();
-        assert_eq!((probe.controller().value(GAIN), probe.controller().value(MODE)), (0.25, 0.5));
+        assert_eq!(
+            (
+                probe.controller().value(GAIN),
+                probe.controller().value(MODE)
+            ),
+            (0.25, 0.5)
+        );
         let (mut l, mut r) = ones(256);
         p.process_fx(48000, &mut l, &mut r);
-        assert_eq!((l[43], l[44]), (0.5, 0.25), "the later point lands 300 - 256 frames into the second block");
+        assert_eq!(
+            (l[43], l[44]),
+            (0.5, 0.25),
+            "the later point lands 300 - 256 frames into the second block"
+        );
         // Unknown indexes are ignored.
         p.param_fx(0, 99, 1.0);
         p.process_fx(48000, &mut l, &mut r);
@@ -747,7 +955,11 @@ mod separate {
         let st = fl_state::FlState::parse(&saved).unwrap();
         assert_eq!(st.component, 0.25f64.to_le_bytes());
         assert_eq!(&st.controller.as_deref().unwrap()[..4], b"MODE");
-        assert_eq!(st.params.len(), p.param_count(), "every parameter's id, in the plugin's order");
+        assert_eq!(
+            st.params.len(),
+            p.param_count(),
+            "every parameter's id, in the plugin's order"
+        );
         assert_eq!(st.params.first(), Some(&GAIN));
         // Change both, then restore.
         p.set_param(GAIN, 0.9);
@@ -756,11 +968,20 @@ mod separate {
         assert!(p.load_state(&saved));
         assert_eq!(probe.logged("comp.set_state"), ["comp.set_state 0.25"]);
         assert_eq!(
-            probe.logged("ctrl.set_component_state").last().map(String::as_str),
+            probe
+                .logged("ctrl.set_component_state")
+                .last()
+                .map(String::as_str),
             Some("ctrl.set_component_state 0.25")
         );
         assert_eq!(probe.logged("ctrl.set_state"), ["ctrl.set_state 1"]);
-        assert_eq!((probe.controller().value(GAIN), probe.controller().value(MODE)), (0.25, 1.0));
+        assert_eq!(
+            (
+                probe.controller().value(GAIN),
+                probe.controller().value(MODE)
+            ),
+            (0.25, 1.0)
+        );
         let (mut l, mut r) = ones(32);
         p.process_fx(48000, &mut l, &mut r);
         assert_eq!(l[0], 0.5);
@@ -770,7 +991,10 @@ mod separate {
             component: st.component,
             controller: st.controller.unwrap(),
         };
-        let other = preset::Preset { class_id: "0".repeat(32), ..preset };
+        let other = preset::Preset {
+            class_id: "0".repeat(32),
+            ..preset
+        };
         assert!(!p.load_state(&other.to_bytes()));
         assert!(p.load_state(&0.5f64.to_le_bytes()));
         assert_eq!(probe.controller().value(GAIN), 0.5);
@@ -786,14 +1010,23 @@ mod separate {
             let state = fl_state::FlState::parse(&state).unwrap();
             assert_eq!(state.params, [GAIN, MODE, PEAK]);
         }
-        assert_eq!(probe.parameter_info_reads.load(Ordering::Relaxed), initial_reads);
+        assert_eq!(
+            probe.parameter_info_reads.load(Ordering::Relaxed),
+            initial_reads
+        );
 
         probe.extra.store(true, Ordering::Release);
         probe.controller().restart(PARAM_TITLES_CHANGED);
         plugin.idle();
         let state = plugin.save_state().unwrap();
-        assert_eq!(fl_state::FlState::parse(&state).unwrap().params, [GAIN, MODE, PEAK, EXTRA]);
-        assert_eq!(probe.parameter_info_reads.load(Ordering::Relaxed), initial_reads + 4);
+        assert_eq!(
+            fl_state::FlState::parse(&state).unwrap().params,
+            [GAIN, MODE, PEAK, EXTRA]
+        );
+        assert_eq!(
+            probe.parameter_info_reads.load(Ordering::Relaxed),
+            initial_reads + 4
+        );
     }
 
     /// A state reaches a plug-in already set up and active (issue #458): `setState` after `setupProcessing` and
@@ -806,19 +1039,34 @@ mod separate {
         let saved = p.save_state().unwrap();
         assert!(p.load_state(&saved));
         let log = probe.log.lock().unwrap().clone();
-        let at =
-            |s: &str| log.iter().rposition(|l| l.starts_with(s)).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+        let at = |s: &str| {
+            log.iter()
+                .rposition(|l| l.starts_with(s))
+                .unwrap_or_else(|| panic!("{s} missing in {log:?}"))
+        };
         assert!(
-            at("comp.setup_processing") < at("comp.set_active 1") && at("comp.set_active 1") < at("comp.set_state"),
+            at("comp.setup_processing") < at("comp.set_active 1")
+                && at("comp.set_active 1") < at("comp.set_state"),
             "{log:?}"
         );
         p.idle();
-        assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1"], "same latency: nothing to restart");
+        assert_eq!(
+            probe.logged("comp.set_active"),
+            ["comp.set_active 1"],
+            "same latency: nothing to restart"
+        );
         probe.latency.store(32, Ordering::Release);
         assert!(p.load_state(&saved));
         p.idle();
         assert_eq!(p.latency(), 32);
-        assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1", "comp.set_active 0", "comp.set_active 1"]);
+        assert_eq!(
+            probe.logged("comp.set_active"),
+            [
+                "comp.set_active 1",
+                "comp.set_active 0",
+                "comp.set_active 1"
+            ]
+        );
     }
 
     #[test]
@@ -832,8 +1080,18 @@ mod separate {
         assert_eq!(p.latency(), 0, "not before idle");
         p.idle();
         assert_eq!(p.latency(), 128);
-        assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1", "comp.set_active 0", "comp.set_active 1"]);
-        assert_eq!(probe.logged("ctrl.notify").last().map(String::as_str), Some("ctrl.notify activated 128"));
+        assert_eq!(
+            probe.logged("comp.set_active"),
+            [
+                "comp.set_active 1",
+                "comp.set_active 0",
+                "comp.set_active 1"
+            ]
+        );
+        assert_eq!(
+            probe.logged("ctrl.notify").last().map(String::as_str),
+            Some("ctrl.notify activated 128")
+        );
         // Parameter list change: the automation indexes follow.
         probe.extra.store(true, Ordering::Release);
         assert_eq!(p.param_value(EXTRA), None);
@@ -850,7 +1108,10 @@ mod separate {
         p.reset();
         p.process_fx(48000, &mut l, &mut r);
         let processing = probe.logged("comp.set_processing");
-        assert_eq!(processing[processing.len() - 2..], ["comp.set_processing 0", "comp.set_processing 1"]);
+        assert_eq!(
+            processing[processing.len() - 2..],
+            ["comp.set_processing 0", "comp.set_processing 1"]
+        );
     }
 
     /// The engine's transport becomes the process context: playing, tempo, musical position (per chunk of a long
@@ -880,14 +1141,30 @@ mod separate {
         p.process_fx(48000, &mut l, &mut r);
         let c = probe.contexts.lock().unwrap().clone();
         assert_eq!(c.len(), 4, "{c:?}");
-        let valid = CONT_TIME_VALID | TEMPO_VALID | TIME_SIG_VALID | PROJECT_TIME_MUSIC_VALID | BAR_POSITION_VALID;
-        assert_eq!(c[0].0 & (PLAYING | TEMPO_VALID), 0, "no transport yet: {:#x}", c[0].0);
+        let valid = CONT_TIME_VALID
+            | TEMPO_VALID
+            | TIME_SIG_VALID
+            | PROJECT_TIME_MUSIC_VALID
+            | BAR_POSITION_VALID;
+        assert_eq!(
+            c[0].0 & (PLAYING | TEMPO_VALID),
+            0,
+            "no transport yet: {:#x}",
+            c[0].0
+        );
         assert_eq!(c[1].0, valid | PLAYING | CYCLE_ACTIVE | CYCLE_VALID);
-        assert_eq!((c[1].1, c[1].2, c[1].3, c[1].4, c[1].5), (150.0, 5.0, 96000, 4.0, 8.0));
+        assert_eq!(
+            (c[1].1, c[1].2, c[1].3, c[1].4, c[1].5),
+            (150.0, 5.0, 96000, 4.0, 8.0)
+        );
         // The second chunk of the 5000-frame block starts 4096 frames (2.133 beats at 150 BPM) later, in the next bar.
         let beats = 5.0 + 4096.0 / (48000.0 * 60.0 / 150.0);
         assert_eq!(c[2].3, 96000 + 4096);
-        assert!((c[2].2 - beats).abs() < 1e-9 && c[2].4 == 4.0 * (beats / 4.0).floor(), "{:?}", c[2]);
+        assert!(
+            (c[2].2 - beats).abs() < 1e-9 && c[2].4 == 4.0 * (beats / 4.0).floor(),
+            "{:?}",
+            c[2]
+        );
         // The next block has no transport: stopped where it was, tempo still known.
         assert_eq!(c[3].0 & (PLAYING | CYCLE_ACTIVE), 0);
         assert_eq!(c[3].0 & TEMPO_VALID, TEMPO_VALID);
@@ -905,7 +1182,11 @@ mod separate {
             probe.log.lock().unwrap().clear();
         }
         let log = probe.log.lock().unwrap().clone();
-        let at = |s: &str| log.iter().position(|l| l == s).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+        let at = |s: &str| {
+            log.iter()
+                .position(|l| l == s)
+                .unwrap_or_else(|| panic!("{s} missing in {log:?}"))
+        };
         // Spec §4.7: stop processing, deactivate, disconnect, the controller lets go of the handler and terminates, then
         // the component terminates.
         assert!(at("comp.set_processing 0") < at("comp.set_active 0"));
@@ -913,7 +1194,11 @@ mod separate {
         assert!(at("ctrl.disconnect") < at("ctrl.set_component_handler false"));
         assert!(at("ctrl.set_component_handler false") < at("ctrl.terminate"));
         assert!(at("ctrl.terminate") < at("comp.terminate"));
-        assert_eq!(probe.live.load(Ordering::Acquire), 0, "every plug-in object was released");
+        assert_eq!(
+            probe.live.load(Ordering::Acquire),
+            0,
+            "every plug-in object was released"
+        );
     }
 
     /// Stop resets the instrument and Play resets it again before any block has run: the note offs Stop queued for
@@ -931,9 +1216,17 @@ mod separate {
         Instrument::note_on(&mut p, 0, 64, 0.8);
         Instrument::reset(&mut p);
         Instrument::reset(&mut p);
-        let mut queued: Vec<(bool, u8)> = p.queue.iter().map(|n| (matches!(n.kind, NoteKind::Off), n.key)).collect();
+        let mut queued: Vec<(bool, u8)> = p
+            .queue
+            .iter()
+            .map(|n| (matches!(n.kind, NoteKind::Off), n.key))
+            .collect();
         queued.sort();
-        assert_eq!(queued, [(true, 60), (true, 62)], "only the note offs are kept, each once");
+        assert_eq!(
+            queued,
+            [(true, 60), (true, 62)],
+            "only the note offs are kept, each once"
+        );
         assert!(p.queue.iter().all(|n| n.time == 0));
     }
 
@@ -961,17 +1254,33 @@ mod separate {
         let (_m, mut p) = instance(&probe);
         assert!(p.activate(48000));
         // As when blocks delivered two notes on 60 (the mock takes no notes).
-        let on = |key| Note { order: 0, time: 0, kind: NoteKind::On, key, velocity: 1.0, ch: 0 };
-        let ids: Vec<i32> =
-            (0..2).map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id }).collect();
+        let on = |key| Note {
+            order: 0,
+            time: 0,
+            kind: NoteKind::On,
+            key,
+            velocity: 1.0,
+            ch: 0,
+        };
+        let ids: Vec<i32> = (0..2)
+            .map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id })
+            .collect();
         p.ledger.start(60, -1);
         p.ledger.start(60, -1);
         Instrument::reset(&mut p);
         Instrument::reset(&mut p);
-        assert_eq!(p.queue.iter().filter(|n| n.kind == NoteKind::Off && n.key == 60).count(), 2);
+        assert_eq!(
+            p.queue
+                .iter()
+                .filter(|n| n.kind == NoteKind::Off && n.key == 60)
+                .count(),
+            2
+        );
         let queue = std::mem::take(&mut p.queue);
-        let sent: Vec<i32> =
-            queue.into_iter().map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id }).collect();
+        let sent: Vec<i32> = queue
+            .into_iter()
+            .map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id })
+            .collect();
         assert_eq!(sent, ids);
     }
 
@@ -1001,7 +1310,11 @@ mod separate {
         }
 
         fn item(name: &str, tag: i32, flags: i32) -> IContextMenuItem {
-            let mut it = IContextMenuItem { name: [0; 128], tag, flags };
+            let mut it = IContextMenuItem {
+                name: [0; 128],
+                tag,
+                flags,
+            };
             unsafe { host::write_str128(it.name.as_mut_ptr() as *mut u16, name) };
             it
         }
@@ -1017,7 +1330,10 @@ mod separate {
             flags: i32,
             t: Option<&VstPtr<dyn IContextMenuTarget>>,
         ) {
-            assert_eq!(unsafe { menu.add_item(&mut item(name, tag, flags), ptr(t)) }, kResultOk);
+            assert_eq!(
+                unsafe { menu.add_item(&mut item(name, tag, flags), ptr(t)) },
+                kResultOk
+            );
         }
 
         /// Every entry: name, tag, flags, its target.
@@ -1033,7 +1349,12 @@ mod separate {
         }
 
         fn entry(label: &str, pick: usize) -> MenuItem {
-            MenuItem::Entry { label: label.into(), pick, enabled: true, checked: false }
+            MenuItem::Entry {
+                label: label.into(),
+                pick,
+                enabled: true,
+                checked: false,
+            }
         }
 
         /// The plug-in pops `menu` up at (x, y) and lets go of it, as plug-ins do; the app takes what it asked for.
@@ -1053,34 +1374,59 @@ mod separate {
             let (_m, mut p) = instance(&probe);
             let live = probe.live.load(Ordering::Acquire);
             let ctrl = probe.controller();
-            let h3 = ctrl.handler3().expect("the component handler is an IComponentHandler3");
+            let h3 = ctrl
+                .handler3()
+                .expect("the component handler is an IComponentHandler3");
             assert!(h3.cast::<dyn IContextMenu>().is_none());
             let menu = ctrl.context_menu(Some(GAIN));
             assert_eq!(refs(&menu), 1, "the plug-in's reference only");
             let e = entries(&menu);
             assert_eq!(
-                e.iter().map(|e| (e.0.as_str(), e.1, e.2)).collect::<Vec<_>>(),
+                e.iter()
+                    .map(|e| (e.0.as_str(), e.1, e.2))
+                    .collect::<Vec<_>>(),
                 [("", 0, SEPARATOR), ("Create automation clip", 1, 0)]
             );
-            assert!(!e[1].3.is_null() && e[0].3 == e[1].3, "the host's own target");
+            assert!(
+                !e[1].3.is_null() && e[0].3 == e[1].3,
+                "the host's own target"
+            );
             // The plug-in shows the host entries in a menu of its own: a pick calls their target.
-            let target = unsafe { VstPtr::<dyn IContextMenuTarget>::shared(e[1].3 as *mut *mut _) }.unwrap();
-            assert_eq!(refs(&target), 3, "the menu's two entries and the pointer just taken");
+            let target =
+                unsafe { VstPtr::<dyn IContextMenuTarget>::shared(e[1].3 as *mut *mut _) }.unwrap();
+            assert_eq!(
+                refs(&target),
+                3,
+                "the menu's two entries and the pointer just taken"
+            );
             let attention = ::host::Plugin::attention(&p).unwrap();
             let before = attention.count();
             assert_eq!(unsafe { target.execute_menu_item(e[1].1) }, kResultOk);
             assert_eq!(unsafe { target.execute_menu_item(99) }, kResultFalse);
-            assert!(attention.count() > before, "the pick reaches the UI without it polling");
+            assert!(
+                attention.count() > before,
+                "the pick reaches the UI without it polling"
+            );
             assert_eq!(p.take_automation_requests(), [GAIN]);
             assert!(p.take_automation_requests().is_empty());
             drop(target);
             // No parameter, one that cannot be automated (the read-only peak), an unknown one: no host entries.
             for id in [None, Some(PEAK), Some(999)] {
-                assert_eq!(unsafe { ctrl.context_menu(id).get_item_count() }, 0, "{id:?}");
+                assert_eq!(
+                    unsafe { ctrl.context_menu(id).get_item_count() },
+                    0,
+                    "{id:?}"
+                );
             }
             let mut it = item("", 0, 0);
-            assert_eq!(unsafe { menu.get_item(2, &mut it, std::ptr::null_mut()) }, kInvalidArgument);
-            assert_eq!(unsafe { menu.get_item(-1, &mut it, std::ptr::null_mut()) }, kInvalidArgument);
+            assert_eq!(
+                unsafe { menu.get_item(2, &mut it, std::ptr::null_mut()) },
+                kInvalidArgument
+            );
+            assert_eq!(
+                unsafe { menu.get_item(-1, &mut it, std::ptr::null_mut()) },
+                kInvalidArgument
+            );
             assert_eq!(refs(&menu), 1, "getItem took no reference");
             drop(menu);
             assert_eq!(probe.live.load(Ordering::Acquire), live);
@@ -1103,20 +1449,45 @@ mod separate {
             assert_eq!(refs(&t), 3);
             let e = entries(&menu);
             assert_eq!(e.len(), 5, "after the host's two");
-            assert_eq!((e[2].0.as_str(), e[2].1, e[2].2, e[2].3), ("Soft", 11, CHECKED, ptr(Some(&t))));
+            assert_eq!(
+                (e[2].0.as_str(), e[2].1, e[2].2, e[2].3),
+                ("Soft", 11, CHECKED, ptr(Some(&t)))
+            );
             assert!(e[4].3.is_null());
-            assert_eq!(refs(&t), 3, "getItem hands the target out without a reference");
+            assert_eq!(
+                refs(&t),
+                3,
+                "getItem hands the target out without a reference"
+            );
             // Removed by tag and target.
-            assert_eq!(unsafe { menu.remove_item(&mut item("", 12, 0), ptr(None)) }, kResultFalse);
-            assert_eq!(unsafe { menu.remove_item(&mut item("Hard", 12, 0), ptr(Some(&t))) }, kResultOk);
+            assert_eq!(
+                unsafe { menu.remove_item(&mut item("", 12, 0), ptr(None)) },
+                kResultFalse
+            );
+            assert_eq!(
+                unsafe { menu.remove_item(&mut item("Hard", 12, 0), ptr(Some(&t))) },
+                kResultOk
+            );
             assert_eq!(refs(&t), 2);
-            assert_eq!(entries(&menu).iter().map(|e| e.1).collect::<Vec<_>>(), [0, 1, 11, 0]);
-            assert_eq!(unsafe { menu.remove_item(&mut item("Hard", 12, 0), ptr(Some(&t))) }, kResultFalse);
-            assert_eq!(unsafe { menu.add_item(std::ptr::null_mut(), ptr(Some(&t))) }, kInvalidArgument);
+            assert_eq!(
+                entries(&menu).iter().map(|e| e.1).collect::<Vec<_>>(),
+                [0, 1, 11, 0]
+            );
+            assert_eq!(
+                unsafe { menu.remove_item(&mut item("Hard", 12, 0), ptr(Some(&t))) },
+                kResultFalse
+            );
+            assert_eq!(
+                unsafe { menu.add_item(std::ptr::null_mut(), ptr(Some(&t))) },
+                kInvalidArgument
+            );
             assert_eq!(refs(&t), 2);
             // The host's entries can go too.
             let host = entries(&menu)[1].3;
-            assert_eq!(unsafe { menu.remove_item(&mut item("", 1, 0), host) }, kResultOk);
+            assert_eq!(
+                unsafe { menu.remove_item(&mut item("", 1, 0), host) },
+                kResultOk
+            );
             drop(menu);
             assert_eq!(refs(&t), 1, "the menu let go of its references");
             drop(t);
@@ -1147,17 +1518,40 @@ mod separate {
             add(&menu, "Off", 14, DISABLED, Some(&t));
             assert!(p.take_menu().is_none(), "nothing before popup");
             let m = pop(&mut p, menu, 10, 20);
-            assert!(probe.logged("target.execute").is_empty(), "popup returns without a pick");
-            assert_eq!(refs(&t), 9, "the host keeps a reference per entry until the menu closes");
+            assert!(
+                probe.logged("target.execute").is_empty(),
+                "popup returns without a pick"
+            );
+            assert_eq!(
+                refs(&t),
+                9,
+                "the host keeps a reference per entry until the menu closes"
+            );
             assert_eq!(m.at, (10, 20));
-            let sub = |label: &str, items: Vec<MenuItem>| MenuItem::Sub { label: label.into(), items };
+            let sub = |label: &str, items: Vec<MenuItem>| MenuItem::Sub {
+                label: label.into(),
+                items,
+            };
             assert_eq!(
                 m.items,
                 [
-                    MenuItem::Entry { label: "Soft".into(), pick: 0, enabled: true, checked: true },
-                    sub("More", vec![entry("Deep", 2), sub("Deeper", vec![entry("Deepest", 4)])]),
+                    MenuItem::Entry {
+                        label: "Soft".into(),
+                        pick: 0,
+                        enabled: true,
+                        checked: true
+                    },
+                    sub(
+                        "More",
+                        vec![entry("Deep", 2), sub("Deeper", vec![entry("Deepest", 4)])]
+                    ),
                     MenuItem::Separator,
-                    MenuItem::Entry { label: "Off".into(), pick: 8, enabled: false, checked: false },
+                    MenuItem::Entry {
+                        label: "Off".into(),
+                        pick: 8,
+                        enabled: false,
+                        checked: false
+                    },
                     MenuItem::Separator,
                     entry("Create automation clip", 10),
                 ]
@@ -1173,12 +1567,22 @@ mod separate {
             assert!(probe.logged("target.execute").is_empty());
             assert_eq!(refs(&t), 1, "newer popups replaced the first, and closed");
             p.menu_done(m.id, Some(4));
-            assert!(probe.logged("target.execute").is_empty(), "a replaced menu is not picked from");
+            assert!(
+                probe.logged("target.execute").is_empty(),
+                "a replaced menu is not picked from"
+            );
             // A pick: the entry's target with its tag, now, on this thread.
             let menu = ctrl.context_menu(Some(GAIN));
             add(&menu, "Deep", 12, 0, Some(&t));
             let m = pop(&mut p, menu, 0, 0);
-            assert_eq!(m.items, [entry("Deep", 0), MenuItem::Separator, entry("Create automation clip", 2)]);
+            assert_eq!(
+                m.items,
+                [
+                    entry("Deep", 0),
+                    MenuItem::Separator,
+                    entry("Create automation clip", 2)
+                ]
+            );
             p.menu_done(m.id, Some(0));
             assert_eq!(probe.logged("target.execute"), ["target.execute 12"]);
             assert_eq!(refs(&t), 1, "the host's references went with the pick");
@@ -1186,7 +1590,11 @@ mod separate {
             assert_eq!(probe.logged("target.execute").len(), 1, "once");
             // The host's own entry from the popup: an automation request for the parameter.
             let m = pop(&mut p, ctrl.context_menu(Some(GAIN)), 0, 0);
-            assert_eq!(m.items, [entry("Create automation clip", 1)], "no separator before the first row");
+            assert_eq!(
+                m.items,
+                [entry("Create automation clip", 1)],
+                "no separator before the first row"
+            );
             p.menu_done(m.id, Some(1));
             assert_eq!(p.take_automation_requests(), [GAIN]);
             // Closed without a pick: nothing is called, the references go.
@@ -1208,7 +1616,10 @@ mod separate {
             let probe = Arc::new(Probe::default());
             let (_m, mut p) = instance(&probe);
             let ctrl = probe.controller();
-            let (a, b) = (MenuTarget::create(&probe, "a.free"), MenuTarget::create(&probe, "b.free"));
+            let (a, b) = (
+                MenuTarget::create(&probe, "a.free"),
+                MenuTarget::create(&probe, "b.free"),
+            );
             let menu = ctrl.context_menu(None);
             add(&menu, "A", 1, 0, Some(&a));
             let shown = pop(&mut p, menu, 0, 0);
@@ -1216,7 +1627,11 @@ mod separate {
             add(&menu, "B", 2, 0, Some(&b));
             assert_eq!(unsafe { menu.popup(5, 5) }, kResultOk);
             drop(menu);
-            assert_eq!((refs(&a), refs(&b)), (1, 2), "the shown menu's references went");
+            assert_eq!(
+                (refs(&a), refs(&b)),
+                (1, 2),
+                "the shown menu's references went"
+            );
             let menu = ctrl.context_menu(None);
             add(&menu, "A", 3, 0, Some(&a));
             assert_eq!(unsafe { menu.popup(7, 7) }, kResultOk);
@@ -1243,14 +1658,25 @@ mod separate {
                 assert_eq!(unsafe { menu.popup(0, 0) }, kResultOk);
                 drop(menu);
                 drop(t);
-                assert!(probe.logged("target.free").is_empty(), "the host still holds it");
+                assert!(
+                    probe.logged("target.free").is_empty(),
+                    "the host still holds it"
+                );
             }
             let log = probe.log.lock().unwrap().clone();
-            let at = |s: &str| log.iter().position(|l| l == s).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+            let at = |s: &str| {
+                log.iter()
+                    .position(|l| l == s)
+                    .unwrap_or_else(|| panic!("{s} missing in {log:?}"))
+            };
             assert!(at("target.free") < at("comp.set_active 0"));
             assert!(at("comp.set_active 0") < at("ctrl.terminate"));
             assert!(probe.logged("target.execute").is_empty());
-            assert_eq!(probe.live.load(Ordering::Acquire), 0, "every plug-in object was released");
+            assert_eq!(
+                probe.live.load(Ordering::Acquire),
+                0,
+                "every plug-in object was released"
+            );
         }
 
         /// View coordinates become editor pixels (on macOS editors measure in points); closing the editor closes its
@@ -1265,7 +1691,10 @@ mod separate {
             p.close_editor();
             assert!(p.take_menu().is_none());
             p.menu_done(m.id, Some(1));
-            assert!(p.take_automation_requests().is_empty(), "the menu closed with the editor");
+            assert!(
+                p.take_automation_requests().is_empty(),
+                "the menu closed with the editor"
+            );
         }
     }
 }
@@ -1351,7 +1780,8 @@ mod window {
                 ..std::mem::zeroed()
             };
             let mut bits: *mut c_void = std::ptr::null_mut();
-            let bmp = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            let bmp =
+                CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
             let old = SelectObject(mem, bmp);
             PrintWindow(hwnd, mem, 2);
             let px = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize).to_vec();
@@ -1396,7 +1826,9 @@ mod window {
         // This test checks the VST3 view's synchronous HWND attachment. Isolated
         // editors open asynchronously and report their size on a later update.
         let _fixture = native_fixture_lock();
-        let Some(m) = module_in_process("Haze Sampler") else { return };
+        let Some(m) = module_in_process("Haze Sampler") else {
+            return;
+        };
         let shared = m.clone().create(&m.plugins()[0].id).unwrap();
         let mut p = shared.lock().unwrap();
         assert!(p.has_editor());
@@ -1405,11 +1837,17 @@ mod window {
         assert!(w > 200 && h > 100, "{w} x {h}");
         assert!(p.editor_open());
         assert_eq!(p.editor_size(), Some((w, h)));
-        assert!(!unsafe { GetWindow(hwnd, GW_CHILD) }.is_null(), "the editor is a child of the host window");
+        assert!(
+            !unsafe { GetWindow(hwnd, GW_CHILD) }.is_null(),
+            "the editor is a child of the host window"
+        );
         pump(&mut *p, 100);
         p.close_editor();
         assert!(!p.editor_open() && p.editor_size().is_none());
-        assert!(unsafe { GetWindow(hwnd, GW_CHILD) }.is_null(), "the editor window is gone");
+        assert!(
+            unsafe { GetWindow(hwnd, GW_CHILD) }.is_null(),
+            "the editor window is gone"
+        );
         // A second open works (the view is created anew).
         p.open_editor(hwnd, 1.0).expect("editor again");
         p.close_editor();
@@ -1422,7 +1860,9 @@ mod window {
     fn editor_shots() {
         let _fixture = native_fixture_lock();
         for (name, setup) in [("Haze Sampler", true), ("HazEQ", false)] {
-            let Some(m) = module_in_process(name) else { continue };
+            let Some(m) = module_in_process(name) else {
+                continue;
+            };
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
             let mut p = shared.lock().unwrap();
             if setup {
@@ -1449,9 +1889,18 @@ mod window {
             capture(hwnd, w as i32, h as i32);
             pump(&mut *p, 100);
             let px = capture(hwnd, w as i32, h as i32);
-            let colours: std::collections::HashSet<[u8; 3]> =
-                px.as_chunks::<4>().0.iter().map(|c| [c[0], c[1], c[2]]).collect();
-            eprintln!("{name}: editor {w} x {h}, client {} x {}, {} colours", rc.right, rc.bottom, colours.len());
+            let colours: std::collections::HashSet<[u8; 3]> = px
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| [c[0], c[1], c[2]])
+                .collect();
+            eprintln!(
+                "{name}: editor {w} x {h}, client {} x {}, {} colours",
+                rc.right,
+                rc.bottom,
+                colours.len()
+            );
             if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
                 write_bmp(
                     &Path::new(&dir).join(format!("vst3-{}.bmp", name.replace(' ', "-"))),
@@ -1460,7 +1909,11 @@ mod window {
                     &px,
                 );
             }
-            assert!(colours.len() > 20, "{name} paints its editor ({} colours)", colours.len());
+            assert!(
+                colours.len() > 20,
+                "{name} paints its editor ({} colours)",
+                colours.len()
+            );
             p.close_editor();
             unsafe { DestroyWindow(hwnd) };
         }
@@ -1472,11 +1925,45 @@ mod window {
 #[test]
 fn notes_go_on_their_midi_channel() {
     let mut ids = NoteIds::new();
-    let on = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 60, velocity: 1.0, ch: 3 }).expect("on");
-    let off = ids.event(Note { order: 0, time: 0, kind: NoteKind::Off, key: 60, velocity: 0.0, ch: 0 }).expect("off");
-    let plain = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 62, velocity: 1.0, ch: 0 }).expect("on");
+    let on = ids
+        .event(Note {
+            order: 0,
+            time: 0,
+            kind: NoteKind::On,
+            key: 60,
+            velocity: 1.0,
+            ch: 3,
+        })
+        .expect("on");
+    let off = ids
+        .event(Note {
+            order: 0,
+            time: 0,
+            kind: NoteKind::Off,
+            key: 60,
+            velocity: 0.0,
+            ch: 0,
+        })
+        .expect("off");
+    let plain = ids
+        .event(Note {
+            order: 0,
+            time: 0,
+            kind: NoteKind::On,
+            key: 62,
+            velocity: 1.0,
+            ch: 0,
+        })
+        .expect("on");
     unsafe {
-        assert_eq!((on.event.note_on.channel, off.event.note_off.channel, plain.event.note_on.channel), (3, 3, 0));
+        assert_eq!(
+            (
+                on.event.note_on.channel,
+                off.event.note_off.channel,
+                plain.event.note_on.channel
+            ),
+            (3, 3, 0)
+        );
     }
 }
 
@@ -1490,20 +1977,49 @@ fn notes_among_output_events() {
         ppq_position: 0.0,
         flags: 0,
         type_: NOTE_ON_EVENT,
-        event: EventData { note_on: NoteOnEvent { channel: 3, pitch, tuning: 0.0, velocity, length: 0, note_id: -1 } },
+        event: EventData {
+            note_on: NoteOnEvent {
+                channel: 3,
+                pitch,
+                tuning: 0.0,
+                velocity,
+                length: 0,
+                note_id: -1,
+            },
+        },
     };
     let off = Event {
         type_: NOTE_OFF_EVENT,
-        event: EventData { note_off: NoteOffEvent { channel: 3, pitch: 60, velocity: 0.0, note_id: -1, tuning: 0.0 } },
+        event: EventData {
+            note_off: NoteOffEvent {
+                channel: 3,
+                pitch: 60,
+                velocity: 0.0,
+                note_id: -1,
+                tuning: 0.0,
+            },
+        },
         ..on(9, 0, 0.0)
     };
-    let other = Event { type_: 4, ..on(5, 61, 1.0) };
+    let other = Event {
+        type_: 4,
+        ..on(5, 61, 1.0)
+    };
     let list = EventList::create();
     for e in [on(2, 60, 0.5), other, on(6, 64, 0.0), off] {
         list.get().push(e);
     }
-    let got: Vec<_> = notes_of(&list.get().take()).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity)).collect();
-    assert_eq!(got, [(2, 60, 3, true, 0.5), (6, 64, 3, false, 0.0), (9, 60, 3, false, 0.0)]);
+    let got: Vec<_> = notes_of(&list.get().take())
+        .map(|n| (n.offset, n.key, n.channel, n.on, n.velocity))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (2, 60, 3, true, 0.5),
+            (6, 64, 3, false, 0.0),
+            (9, 60, 3, false, 0.0)
+        ]
+    );
     assert!(list.get().take().is_empty());
 }
 
@@ -1514,8 +2030,15 @@ fn notes_among_output_events() {
 fn note_offs_carry_their_note_ons_id() {
     let mut ids = NoteIds::new();
     let mut ev = |kind, key, ch| {
-        ids.event(Note { order: 0, time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch })
-            .expect("event")
+        ids.event(Note {
+            order: 0,
+            time: 0,
+            kind,
+            key,
+            velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 },
+            ch,
+        })
+        .expect("event")
     };
     let on_id = |e: Event| unsafe { e.event.note_on.note_id };
     let off = |e: Event| unsafe { (e.event.note_off.note_id, e.event.note_off.channel) };
@@ -1524,28 +2047,70 @@ fn note_offs_carry_their_note_ons_id() {
     let c = on_id(ev(NoteKind::On, 64, 0));
     assert!(a != b && b != c && a >= 0);
     assert_eq!(off(ev(NoteKind::Off, 64, 0)), (c, 0));
-    assert_eq!(off(ev(NoteKind::Off, 60, 0)), (a, 2), "the oldest of the key, on its own channel");
+    assert_eq!(
+        off(ev(NoteKind::Off, 60, 0)),
+        (a, 2),
+        "the oldest of the key, on its own channel"
+    );
     let t = ev(NoteKind::Tune, 60, 0);
     assert_eq!(unsafe { t.event.note_expression_value.note_id }, b);
     assert_eq!(off(ev(NoteKind::Off, 60, 0)), (b, 5));
-    assert_eq!(off(ev(NoteKind::Off, 60, 0)), (-1, 5), "nothing held: the pitch");
+    assert_eq!(
+        off(ev(NoteKind::Off, 60, 0)),
+        (-1, 5),
+        "nothing held: the pitch"
+    );
     let t = ev(NoteKind::Tune, 60, 0);
-    assert_eq!(unsafe { t.event.note_expression_value.note_id }, b, "the latest note in its release");
+    assert_eq!(
+        unsafe { t.event.note_expression_value.note_id },
+        b,
+        "the latest note in its release"
+    );
 }
 
 #[test]
 fn named_voices_release_and_tune_their_own_note_on_the_same_key() {
     let mut ids = NoteIds::new();
-    let mut event = |kind, ch| ids.event(Note { order: 0, time: 0, kind, key: 60, velocity: 1.0, ch });
-    let first = unsafe { event(NoteKind::VoiceOn(10), 2).unwrap().event.note_on.note_id };
-    let second = unsafe { event(NoteKind::VoiceOn(20), 5).unwrap().event.note_on.note_id };
+    let mut event = |kind, ch| {
+        ids.event(Note {
+            order: 0,
+            time: 0,
+            kind,
+            key: 60,
+            velocity: 1.0,
+            ch,
+        })
+    };
+    let first = unsafe {
+        event(NoteKind::VoiceOn(10), 2)
+            .unwrap()
+            .event
+            .note_on
+            .note_id
+    };
+    let second = unsafe {
+        event(NoteKind::VoiceOn(20), 5)
+            .unwrap()
+            .event
+            .note_on
+            .note_id
+    };
     let tune = event(NoteKind::VoiceTune(10), 0).unwrap();
     assert_eq!(unsafe { tune.event.note_expression_value.note_id }, first);
     let off = event(NoteKind::VoiceOff(20), 0).unwrap();
-    assert_eq!(unsafe { (off.event.note_off.note_id, off.event.note_off.channel) }, (second, 5));
-    assert!(event(NoteKind::VoiceOff(20), 0).is_none(), "a stale off cannot release the other voice");
+    assert_eq!(
+        unsafe { (off.event.note_off.note_id, off.event.note_off.channel) },
+        (second, 5)
+    );
+    assert!(
+        event(NoteKind::VoiceOff(20), 0).is_none(),
+        "a stale off cannot release the other voice"
+    );
     let off = event(NoteKind::VoiceOff(10), 0).unwrap();
-    assert_eq!(unsafe { (off.event.note_off.note_id, off.event.note_off.channel) }, (first, 2));
+    assert_eq!(
+        unsafe { (off.event.note_off.note_id, off.event.note_off.channel) },
+        (first, 2)
+    );
 }
 
 /// Past the notes kept per key the oldest is forgotten: its note off ends the pitch, the others keep their ids.
@@ -1554,17 +2119,33 @@ fn note_ids_past_the_per_key_store() {
     let mut ids = NoteIds::new();
     let mut ons = Vec::new();
     for _ in 0..HELD_PER_KEY + 1 {
-        let e = ids.event(Note { order: 0, time: 0, kind: NoteKind::On, key: 50, velocity: 1.0, ch: 0 }).unwrap();
+        let e = ids
+            .event(Note {
+                order: 0,
+                time: 0,
+                kind: NoteKind::On,
+                key: 50,
+                velocity: 1.0,
+                ch: 0,
+            })
+            .unwrap();
         ons.push(unsafe { e.event.note_on.note_id });
     }
     assert_eq!(ids.held(50), HELD_PER_KEY);
     let mut offs: Vec<i32> = (0..HELD_PER_KEY + 1)
         .map(|_| unsafe {
-            ids.event(Note { order: 0, time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 })
-                .unwrap()
-                .event
-                .note_off
-                .note_id
+            ids.event(Note {
+                order: 0,
+                time: 0,
+                kind: NoteKind::Off,
+                key: 50,
+                velocity: 0.0,
+                ch: 0,
+            })
+            .unwrap()
+            .event
+            .note_off
+            .note_id
         })
         .collect();
     assert_eq!(offs.pop(), Some(-1));

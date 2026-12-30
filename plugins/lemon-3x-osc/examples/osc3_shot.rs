@@ -18,9 +18,17 @@ use lemon_3x_osc::Shared;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let arg = |i: usize| args.get(i).map(String::as_str).filter(|a| !a.is_empty() && *a != "-");
+    let arg = |i: usize| {
+        args.get(i)
+            .map(String::as_str)
+            .filter(|a| !a.is_empty() && *a != "-")
+    };
     let out = arg(1).unwrap_or("lemon-3x-osc.png");
-    let mut l = Logic::new(Arc::new(Osc3Params::default()), Arc::new(Shared::default()), None);
+    let mut l = Logic::new(
+        Arc::new(Osc3Params::default()),
+        Arc::new(Shared::default()),
+        None,
+    );
     match arg(2) {
         Some("env") => {
             l.view.tab = 1;
@@ -62,8 +70,11 @@ fn main() {
     }
     let theme = plugkit::palette();
     // `OS_SHOT_SCALE=3` renders at that display scale (the picker's high-resolution tiles).
-    let k: f32 =
-        std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
+    let k: f32 = std::env::var("OS_SHOT_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|k: &f32| *k > 0.0)
+        .unwrap_or(1.0);
     let s = |v: u32| (v as f32 * k).round() as u32;
     let mut c = ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
     let paint = |l: &mut Logic, c: &mut ui::Canvas| {
@@ -71,8 +82,9 @@ fn main() {
         l.hits = view::paint(c, &theme, &l.vals, &l.view, &hint, false);
     };
     paint(&mut l, &mut c);
-    if let Some((x, y)) =
-        arg(3).and_then(|m| m.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
+    if let Some((x, y)) = arg(3)
+        .and_then(|m| m.split_once(','))
+        .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
     {
         l.moved(x, y, Mods::default());
         if std::env::var_os("OS_PRESS").is_some() {
@@ -100,7 +112,13 @@ fn main() {
     for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
         let (x, y) = (i as u32 % w + ox, i as u32 / w + oy);
         let v = buf[(y * s(view::W) + x) as usize];
-        *px = tiny_skia::PremultipliedColorU8::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255).unwrap();
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(
+            (v >> 16) as u8,
+            (v >> 8) as u8,
+            v as u8,
+            255,
+        )
+        .unwrap();
     }
     pm.save_png(out).unwrap();
 }

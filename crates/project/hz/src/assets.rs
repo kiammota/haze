@@ -69,8 +69,13 @@ impl AssetReader {
         }
         let file = File::open(path).map_err(|error| error.to_string())?;
         let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
-        let mut references = if let Some(entry) = index.chunks.iter().find(|entry| entry.name == "assets/index.json") {
-            let bytes = read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(&cancelled))?;
+        let mut references = if let Some(entry) = index
+            .chunks
+            .iter()
+            .find(|entry| entry.name == "assets/index.json")
+        {
+            let bytes =
+                read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(&cancelled))?;
             serde_json::from_slice::<Vec<EmbeddedAsset>>(&bytes)
                 .map_err(|error| format!("invalid HZ asset index: {error}"))?
         } else {
@@ -83,25 +88,42 @@ impl AssetReader {
             // V1 always embedded the original bytes and stored only source_path and sha256.
             for reference in &mut references {
                 reference.embedded = true;
-                reference.original_sha256.get_or_insert_with(|| reference.sha256.clone());
+                reference
+                    .original_sha256
+                    .get_or_insert_with(|| reference.sha256.clone());
             }
         }
         let mut chunks = HashMap::new();
-        for entry in index.chunks.into_iter().filter(|entry| entry.kind == "asset") {
+        for entry in index
+            .chunks
+            .into_iter()
+            .filter(|entry| entry.kind == "asset")
+        {
             if cancelled() {
                 return Err("Project opening cancelled".into());
             }
-            let Some(hash) = entry.sha256.as_deref() else { continue };
+            let Some(hash) = entry.sha256.as_deref() else {
+                continue;
+            };
             // The entry name uses the original sample hash. Its indexed hash describes the stored
             // payload, which can differ when a PCM WAV has been losslessly converted to FLAC.
-            let valid_name = entry.name.strip_prefix("assets/").and_then(|name| name.split_once('.')).is_some_and(
-                |(original, extension)| valid_hash(original) && matches!(extension, "flac" | "wav" | "raw" | "bin"),
-            );
+            let valid_name = entry
+                .name
+                .strip_prefix("assets/")
+                .and_then(|name| name.split_once('.'))
+                .is_some_and(|(original, extension)| {
+                    valid_hash(original) && matches!(extension, "flac" | "wav" | "raw" | "bin")
+                });
             if valid_hash(hash) && valid_name {
                 chunks.insert(hash.to_owned(), entry);
             }
         }
-        Ok(Self { zip, chunks, references, spool: Default::default() })
+        Ok(Self {
+            zip,
+            chunks,
+            references,
+            spool: Default::default(),
+        })
     }
 
     pub fn references(&self) -> &[EmbeddedAsset] {
@@ -113,16 +135,26 @@ impl AssetReader {
         if !valid_hash(hash) {
             return Err("invalid HZ asset hash".into());
         }
-        let entry = self.chunks.get(hash).ok_or_else(|| format!("missing HZ asset {hash}"))?;
+        let entry = self
+            .chunks
+            .get(hash)
+            .ok_or_else(|| format!("missing HZ asset {hash}"))?;
         read_chunk_limited(&mut self.zip, entry, MAX_CHUNK_BYTES)
     }
 
     /// Reads and verifies a payload while allowing long reads and hashes to be cancelled.
-    pub fn read_cancelled(&mut self, hash: &str, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
+    pub fn read_cancelled(
+        &mut self,
+        hash: &str,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<u8>, String> {
         if !valid_hash(hash) {
             return Err("invalid HZ asset hash".into());
         }
-        let entry = self.chunks.get(hash).ok_or_else(|| format!("missing HZ asset {hash}"))?;
+        let entry = self
+            .chunks
+            .get(hash)
+            .ok_or_else(|| format!("missing HZ asset {hash}"))?;
         read_chunk_limited_cancelled(&mut self.zip, entry, MAX_CHUNK_BYTES, Some(cancelled))
     }
 
@@ -132,13 +164,20 @@ impl AssetReader {
         hash: &str,
         cancelled: &impl Fn() -> bool,
     ) -> Result<Option<crate::OpaqueChunk>, String> {
-        let Some(entry) = self.chunks.get(hash) else { return Ok(None) };
-        self.spool.read_asset(&mut self.zip, entry, cancelled).map(Some)
+        let Some(entry) = self.chunks.get(hash) else {
+            return Ok(None);
+        };
+        self.spool
+            .read_asset(&mut self.zip, entry, cancelled)
+            .map(Some)
     }
 }
 
 fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
 /// Checks a cached file without loading the entire sample into memory.
@@ -147,13 +186,25 @@ pub fn asset_file_matches(path: &Path, hash: &str) -> bool {
 }
 
 /// Checks a cached file in bounded blocks, allowing long hashes to be cancelled.
-pub fn asset_file_matches_cancelled(path: &Path, hash: &str, cancelled: impl Fn() -> bool) -> Result<bool, String> {
-    let check = || if cancelled() { Err("Asset check cancelled".to_string()) } else { Ok(()) };
+pub fn asset_file_matches_cancelled(
+    path: &Path,
+    hash: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<bool, String> {
+    let check = || {
+        if cancelled() {
+            Err("Asset check cancelled".to_string())
+        } else {
+            Ok(())
+        }
+    };
     check()?;
     if !valid_hash(hash) {
         return Ok(false);
     }
-    let Ok(mut file) = File::open(path) else { return Ok(false) };
+    let Ok(mut file) = File::open(path) else {
+        return Ok(false);
+    };
     let mut digest = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
     let mut size = 0u64;
@@ -195,6 +246,9 @@ mod tests {
             checks.get() >= 4
         });
         assert_eq!(result.unwrap_err(), "Asset check cancelled");
-        assert!(asset_file_matches(&path, &hash), "checking must not alter the source");
+        assert!(
+            asset_file_matches(&path, &hash),
+            "checking must not alter the source"
+        );
     }
 }

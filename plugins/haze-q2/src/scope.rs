@@ -47,7 +47,10 @@ impl Scope {
         let n = self.position.load(Ordering::Relaxed);
         let frame = &self.frames[n as usize % SIZE];
         for (dst, signal) in frame.iter().zip([input, output]) {
-            dst.store((u64::from(signal[0].to_bits()) << 32) | u64::from(signal[1].to_bits()), Ordering::Relaxed);
+            dst.store(
+                (u64::from(signal[0].to_bits()) << 32) | u64::from(signal[1].to_bits()),
+                Ordering::Relaxed,
+            );
         }
         self.position.store(n.wrapping_add(1), Ordering::Release);
     }
@@ -56,8 +59,12 @@ impl Scope {
         let end = self.position.load(Ordering::Acquire);
         let mut out = [[0.0; SIZE]; 4];
         let [left, right, out_left, out_right] = &mut out;
-        for (i, (((left, right), out_left), out_right)) in
-            left.iter_mut().zip(right.iter_mut()).zip(out_left.iter_mut()).zip(out_right.iter_mut()).enumerate()
+        for (i, (((left, right), out_left), out_right)) in left
+            .iter_mut()
+            .zip(right.iter_mut())
+            .zip(out_left.iter_mut())
+            .zip(out_right.iter_mut())
+            .enumerate()
         {
             let distance = (SIZE - i) as u64;
             if end < distance {

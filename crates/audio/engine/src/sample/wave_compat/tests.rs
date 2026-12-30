@@ -16,7 +16,8 @@ impl TempWave {
     fn new(bytes: &[u8]) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("haze-wave-compat-{}-{id}.wav", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("haze-wave-compat-{}-{id}.wav", std::process::id()));
         fs::write(&path, bytes).unwrap();
         Self(path)
     }
@@ -83,9 +84,19 @@ fn empty_extended_pcm_headers_decode_like_canonical_files() {
         for size in [19, 20, 24, 32] {
             let original = wave(tag, bits, size, 0);
             let extended = TempWave::new(&original);
-            assert_eq!(load(&extended.0).unwrap(), expected, "tag {tag}, fmt {size}");
-            assert_eq!(load_bounded(&extended.0, expected.frames()).unwrap(), expected);
-            assert_eq!(length_from_header(&extended.0), Some((expected.frames() as u64, expected.rate)));
+            assert_eq!(
+                load(&extended.0).unwrap(),
+                expected,
+                "tag {tag}, fmt {size}"
+            );
+            assert_eq!(
+                load_bounded(&extended.0, expected.frames()).unwrap(),
+                expected
+            );
+            assert_eq!(
+                length_from_header(&extended.0),
+                Some((expected.frames() as u64, expected.rate))
+            );
             assert_eq!(peaks(&extended.0).unwrap(), peaks(&canonical.0).unwrap());
             for start in [0, 37, 1023, expected.frames() - 3, expected.frames()] {
                 let end = (start + 53).min(expected.frames());
@@ -93,7 +104,11 @@ fn empty_extended_pcm_headers_decode_like_canonical_files() {
                 assert_eq!(window.left, expected.left[start..end]);
                 assert_eq!(window.right, expected.right[start..end]);
             }
-            assert_eq!(fs::read(&extended.0).unwrap(), original, "source is unchanged");
+            assert_eq!(
+                fs::read(&extended.0).unwrap(),
+                original,
+                "source is unchanged"
+            );
         }
     }
 }

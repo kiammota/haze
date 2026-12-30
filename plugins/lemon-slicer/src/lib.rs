@@ -53,7 +53,10 @@ impl Shared {
     }
 
     pub fn loaded_path(&self) -> String {
-        self.loaded_path.lock().map(|p| p.clone()).unwrap_or_default()
+        self.loaded_path
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 
     /// The host's tempo, if it gave one.
@@ -63,7 +66,9 @@ impl Shared {
 
     /// Rebuilds what the voices play from the sample and the saved state's slices.
     pub fn rebuild(&self, params: &SlicerParams) {
-        let kit = self.sample().map(|s| Arc::new(dsp::Kit::new(s, &params.state())));
+        let kit = self
+            .sample()
+            .map(|s| Arc::new(dsp::Kit::new(s, &params.state())));
         if let Ok(mut k) = self.kit.lock() {
             *k = kit;
         }
@@ -82,7 +87,9 @@ impl Shared {
         let s = if path.is_empty() {
             Ok(None)
         } else {
-            engine::sample::load_shared(Path::new(path)).map(Some).map_err(|e| e.to_string())
+            engine::sample::load_shared(Path::new(path))
+                .map(Some)
+                .map_err(|e| e.to_string())
         };
         if let Ok(mut l) = self.loaded_path.lock() {
             *l = path.to_string();
@@ -92,7 +99,11 @@ impl Shared {
             *cur = s.clone().unwrap_or(None);
         }
         self.rebuild(params);
-        if ok { Ok(()) } else { Err(s.err().unwrap_or_default()) }
+        if ok {
+            Ok(())
+        } else {
+            Err(s.err().unwrap_or_default())
+        }
     }
 
     /// Loads a new loop from file `path` (the editor's Load): its beats and tempo from its `acid` chunk (else guessed),
@@ -120,12 +131,17 @@ impl Shared {
 /// "Sending slices to Lemon Slicer"). The error names the path (once: the decoder's own error starts with it) and why.
 pub fn file_state(path: &str, mut st: State) -> Result<(State, Arc<Sample>), String> {
     let s = engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
-    let info = std::fs::read(path).map(|b| slicing::wav_info(&b)).unwrap_or_default();
+    let info = std::fs::read(path)
+        .map(|b| slicing::wav_info(&b))
+        .unwrap_or_default();
     st.set_path(path);
     let (gb, gt) = slicing::guess_tempo(s.frames(), s.rate);
     let (beats, bpm) = match (info.beats, info.bpm) {
         (Some(b), Some(t)) => (b, t),
-        (Some(b), None) => (b, (f64::from(b) * 60.0 / (s.frames() as f64 / f64::from(s.rate.max(1)))) as f32),
+        (Some(b), None) => (
+            b,
+            (f64::from(b) * 60.0 / (s.frames() as f64 / f64::from(s.rate.max(1)))) as f32,
+        ),
         _ => (gb, gt),
     };
     st.set_f32(H_BEATS, beats);
@@ -140,7 +156,11 @@ pub fn file_state(path: &str, mut st: State) -> Result<(State, Arc<Sample>), Str
 /// The file a state's sample is opened from: the host's resolved path, else the stored one (FL's placeholders made
 /// real where the factory data is found).
 pub fn sample_file(params: &SlicerParams) -> String {
-    let given = params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
+    let given = params
+        .sample_path
+        .read()
+        .map(|p| p.clone())
+        .unwrap_or_default();
     if !given.is_empty() {
         return given;
     }
@@ -224,7 +244,10 @@ impl Plugin for LemonSlicer {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::SlicerEditor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::SlicerEditor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -285,28 +308,56 @@ impl Plugin for LemonSlicer {
             let t = (ev.timing() as usize).min(len);
             if t > at {
                 let (left, right) = out.split_at_mut(1);
-                self.engine.render(kit.as_deref(), &mut left[0][at..t], &mut right[0][at..t], &blk);
+                self.engine.render(
+                    kit.as_deref(),
+                    &mut left[0][at..t],
+                    &mut right[0][at..t],
+                    &blk,
+                );
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => {
-                    self.engine.note_on(kit.as_deref(), note, velocity, voice_id)
+                NoteEvent::NoteOn {
+                    note,
+                    velocity,
+                    voice_id,
+                    ..
+                } => self
+                    .engine
+                    .note_on(kit.as_deref(), note, velocity, voice_id),
+                NoteEvent::NoteOff { note, voice_id, .. } => {
+                    self.engine.note_off(note, voice_id, &blk)
                 }
-                NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off(note, voice_id, &blk),
-                NoteEvent::Choke { .. } | NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
+                NoteEvent::Choke { .. } | NoteEvent::MidiCC { cc: 120 | 123, .. } => {
+                    self.engine.all_off()
+                }
                 _ => {}
             }
         }
         if at < len {
             let (left, right) = out.split_at_mut(1);
-            self.engine.render(kit.as_deref(), &mut left[0][at..len], &mut right[0][at..len], &blk);
+            self.engine.render(
+                kit.as_deref(),
+                &mut left[0][at..len],
+                &mut right[0][at..len],
+                &blk,
+            );
         }
         // Voice ends go back to the host, at the end of the block (spec: audio/voices.md §4).
         let last = (len as u32).saturating_sub(1);
         for (note, voice_id) in self.engine.take_ended() {
-            ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
+            ctx.send_event(NoteEvent::VoiceTerminated {
+                timing: last,
+                voice_id,
+                channel: 0,
+                note,
+            });
         }
-        if self.engine.has_voices() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if self.engine.has_voices() {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -315,12 +366,17 @@ impl ClapPlugin for LemonSlicer {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's loop slicer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Sampler, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Sampler,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for LemonSlicer {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Slicr";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -340,7 +396,11 @@ pub(crate) mod tests {
         let frames = 88200usize;
         let mut data = Vec::with_capacity(frames * 4);
         for i in 0..frames {
-            let v: i16 = if i % 22050 < 200 { if i % 2 == 0 { 20000 } else { -20000 } } else { 0 };
+            let v: i16 = if i % 22050 < 200 {
+                if i % 2 == 0 { 20000 } else { -20000 }
+            } else {
+                0
+            };
             data.extend(v.to_le_bytes());
             data.extend(v.to_le_bytes());
         }
@@ -363,7 +423,8 @@ pub(crate) mod tests {
         let mut file = b"RIFF".to_vec();
         file.extend((body.len() as u32).to_le_bytes());
         file.extend(body);
-        let p = std::env::temp_dir().join(format!("lemon-slicer-{}-{name}.wav", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("lemon-slicer-{}-{name}.wav", std::process::id()));
         std::fs::write(&p, file).unwrap();
         p
     }
@@ -401,7 +462,10 @@ pub(crate) mod tests {
         sh.load(&p.to_string_lossy(), &params).unwrap();
         let st = params.state();
         assert_eq!((st.beats(), st.bpm()), (8.0, 240.0));
-        assert_eq!(st.slices.iter().map(|s| s.name()).collect::<Vec<_>>(), ["Kick", "Snare"]);
+        assert_eq!(
+            st.slices.iter().map(|s| s.name()).collect::<Vec<_>>(),
+            ["Kick", "Snare"]
+        );
         // A restored state opens its sample and keeps its slices.
         let q = SlicerParams::default();
         q.set_raw(params.raw_copy());

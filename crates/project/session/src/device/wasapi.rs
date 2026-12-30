@@ -21,20 +21,23 @@ use windows::core::{w, Interface};
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{
-    eConsole, eRender, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator,
-    MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_INVALIDATED,
-    AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED, AUDCLNT_SHAREMODE_EXCLUSIVE,
-    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
-    WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
+    eConsole, eRender, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice,
+    IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT,
+    AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_DEVICE_IN_USE,
+    AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED, AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_SHAREMODE_SHARED,
+    AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+    WAVEFORMATEXTENSIBLE_0,
 };
 use windows::Win32::Media::KernelStreaming::{KSDATAFORMAT_SUBTYPE_PCM, WAVE_FORMAT_EXTENSIBLE};
 use windows::Win32::Media::Multimedia::{KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, WAVE_FORMAT_IEEE_FLOAT};
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+    COINIT_MULTITHREADED, STGM_READ,
 };
 use windows::Win32::System::Threading::{
-    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent, WaitForMultipleObjects,
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent,
+    WaitForMultipleObjects,
 };
 
 use super::{Errors, Mix, Periods};
@@ -96,7 +99,11 @@ impl Refused {
 fn text(e: &windows::core::Error) -> String {
     let m = e.message();
     let m = m.trim().trim_end_matches('.');
-    if m.is_empty() { format!("error {:#010x}", e.code().0 as u32) } else { m.to_string() }
+    if m.is_empty() {
+        format!("error {:#010x}", e.code().0 as u32)
+    } else {
+        m.to_string()
+    }
 }
 
 /// How the device takes its samples (little-endian).
@@ -113,7 +120,13 @@ enum Format {
 
 impl Format {
     /// The formats tried in exclusive mode, in this order (the first the device takes).
-    const ALL: [Format; 5] = [Format::F32, Format::I32, Format::I24In32, Format::I24, Format::I16];
+    const ALL: [Format; 5] = [
+        Format::F32,
+        Format::I32,
+        Format::I24In32,
+        Format::I24,
+        Format::I16,
+    ];
 
     fn bytes(self) -> usize {
         match self {
@@ -142,7 +155,10 @@ impl Format {
             if sub != KSDATAFORMAT_SUBTYPE_IEEE_FLOAT && sub != KSDATAFORMAT_SUBTYPE_PCM {
                 return None;
             }
-            (sub == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, if valid == 0 { bits } else { valid })
+            (
+                sub == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
+                if valid == 0 { bits } else { valid },
+            )
         } else {
             (tag == WAVE_FORMAT_IEEE_FLOAT, bits)
         };
@@ -170,9 +186,15 @@ fn wave(format: Format, rate: u32, channels: u16, mask: u32) -> WAVEFORMATEXTENS
             wBitsPerSample: format.bytes() as u16 * 8,
             cbSize: 22,
         },
-        Samples: WAVEFORMATEXTENSIBLE_0 { wValidBitsPerSample: format.bits() },
+        Samples: WAVEFORMATEXTENSIBLE_0 {
+            wValidBitsPerSample: format.bits(),
+        },
         dwChannelMask: mask,
-        SubFormat: if format == Format::F32 { KSDATAFORMAT_SUBTYPE_IEEE_FLOAT } else { KSDATAFORMAT_SUBTYPE_PCM },
+        SubFormat: if format == Format::F32 {
+            KSDATAFORMAT_SUBTYPE_IEEE_FLOAT
+        } else {
+            KSDATAFORMAT_SUBTYPE_PCM
+        },
     }
 }
 
@@ -193,7 +215,10 @@ fn encode(x: f32, format: Format, out: &mut [u8]) {
 /// mono device gets the left), silence on the others.
 fn write(out: &mut [u8], mix: &[f32], channels: usize, format: Format) {
     let n = format.bytes();
-    for (frame, s) in out.chunks_exact_mut(n * channels).zip(mix.as_chunks::<2>().0) {
+    for (frame, s) in out
+        .chunks_exact_mut(n * channels)
+        .zip(mix.as_chunks::<2>().0)
+    {
         for (c, slot) in frame.chunks_exact_mut(n).enumerate() {
             encode(if c < 2 { s[c] } else { 0.0 }, format, slot);
         }
@@ -236,7 +261,9 @@ unsafe impl Sync for Event {}
 
 impl Event {
     fn new(manual: bool) -> Result<Event, Refused> {
-        unsafe { CreateEventW(None, manual, false, None) }.map(Event).map_err(|e| Refused::Other(text(&e)))
+        unsafe { CreateEventW(None, manual, false, None) }
+            .map(Event)
+            .map_err(|e| Refused::Other(text(&e)))
     }
 }
 
@@ -249,14 +276,18 @@ impl Drop for Event {
 /// The output device named `name` (`None`: the system's default, for music and games), and its name.
 fn device(name: Option<&str>) -> Result<(IMMDevice, String), Refused> {
     unsafe {
-        let all: IMMDeviceEnumerator =
-            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| Refused::Other(text(&e)))?;
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+            .map_err(|e| Refused::Other(text(&e)))?;
         let Some(want) = name else {
-            let d = all.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|_| Refused::Missing)?;
+            let d = all
+                .GetDefaultAudioEndpoint(eRender, eConsole)
+                .map_err(|_| Refused::Missing)?;
             let n = friendly(&d).unwrap_or_default();
             return Ok((d, n));
         };
-        let list = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).map_err(|e| Refused::Other(text(&e)))?;
+        let list = all
+            .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)
+            .map_err(|e| Refused::Other(text(&e)))?;
         for i in 0..list.GetCount().unwrap_or(0) {
             if let Ok(d) = list.Item(i)
                 && friendly(&d).as_deref() == Some(want)
@@ -272,7 +303,10 @@ fn device(name: Option<&str>) -> Result<(IMMDevice, String), Refused> {
 fn friendly(d: &IMMDevice) -> Option<String> {
     unsafe {
         let store = d.OpenPropertyStore(STGM_READ).ok()?;
-        let key = PROPERTYKEY { fmtid: DEVPKEY_Device_FriendlyName.fmtid, pid: DEVPKEY_Device_FriendlyName.pid };
+        let key = PROPERTYKEY {
+            fmtid: DEVPKEY_Device_FriendlyName.fmtid,
+            pid: DEVPKEY_Device_FriendlyName.pid,
+        };
         let mut v = store.GetValue(&key).ok()?;
         let s = PropVariantToStringAlloc(&v).ok();
         let _ = PropVariantClear(&mut v);
@@ -305,8 +339,18 @@ fn mix_format(c: &IAudioClient) -> Result<MixFormat, Refused> {
         }
         CoTaskMemFree(Some(p as *const _));
         // Without a mask: the first channels as Windows places them (front left, front right, ...).
-        let mask = if extensible { wave.dwChannelMask } else { (1u32 << f.nChannels.min(31)) - 1 };
-        Ok(MixFormat { format: Format::of(&wave), rate: f.nSamplesPerSec, channels: f.nChannels, mask, wave })
+        let mask = if extensible {
+            wave.dwChannelMask
+        } else {
+            (1u32 << f.nChannels.min(31)) - 1
+        };
+        Ok(MixFormat {
+            format: Format::of(&wave),
+            rate: f.nSamplesPerSec,
+            channels: f.nChannels,
+            mask,
+            wave,
+        })
     }
 }
 
@@ -329,22 +373,47 @@ fn ask(name: Option<&str>) -> Option<Periods> {
         let c: IAudioClient = d.Activate(CLSCTX_ALL, None).ok()?;
         let m = mix_format(&c).ok()?;
         // The buffer a plain shared stream gets when it asks for no length (as cpal opens it).
-        let plain = d.Activate::<IAudioClient>(CLSCTX_ALL, None).ok().and_then(|p| {
-            p.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0, &m.wave.Format, None)
+        let plain = d
+            .Activate::<IAudioClient>(CLSCTX_ALL, None)
+            .ok()
+            .and_then(|p| {
+                p.Initialize(
+                    AUDCLNT_SHAREMODE_SHARED,
+                    AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+                    0,
+                    0,
+                    &m.wave.Format,
+                    None,
+                )
                 .ok()?;
-            p.GetBufferSize().ok()
-        });
-        let shared = d.Activate::<IAudioClient3>(CLSCTX_ALL, None).ok().and_then(|c3| {
-            let (mut def, mut fundamental, mut min, mut max) = (0, 0, 0, 0);
-            c3.GetSharedModeEnginePeriod(&m.wave.Format, &mut def, &mut fundamental, &mut min, &mut max).ok()?;
-            Some((def, fundamental, min, max))
-        });
+                p.GetBufferSize().ok()
+            });
+        let shared = d
+            .Activate::<IAudioClient3>(CLSCTX_ALL, None)
+            .ok()
+            .and_then(|c3| {
+                let (mut def, mut fundamental, mut min, mut max) = (0, 0, 0, 0);
+                c3.GetSharedModeEnginePeriod(
+                    &m.wave.Format,
+                    &mut def,
+                    &mut fundamental,
+                    &mut min,
+                    &mut max,
+                )
+                .ok()?;
+                Some((def, fundamental, min, max))
+            });
         let (mut def, mut min) = (0i64, 0i64);
         c.GetDevicePeriod(Some(&mut def), Some(&mut min)).ok()?;
         // The rates it takes in exclusive mode in some format (none while exclusive mode is refused).
         let takes = |r: u32| {
             Format::ALL.iter().any(|&f| {
-                c.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None).0 == 0
+                c.IsFormatSupported(
+                    AUDCLNT_SHAREMODE_EXCLUSIVE,
+                    &wave(f, r, m.channels, m.mask).Format,
+                    None,
+                )
+                .0 == 0
             })
         };
         let exclusive_rates = RATES.into_iter().filter(|&r| takes(r)).collect();
@@ -420,7 +489,13 @@ pub fn open(
         })
         .map_err(|e| Refused::Other(e.to_string()))?;
     match rx.recv() {
-        Ok(Ok(info)) => Ok(Opened { out: WasapiOut { stop, thread: Some(thread) }, info }),
+        Ok(Ok(info)) => Ok(Opened {
+            out: WasapiOut {
+                stop,
+                thread: Some(thread),
+            },
+            info,
+        }),
         Ok(Err(r)) => {
             let _ = thread.join();
             Err(r)
@@ -461,7 +536,8 @@ fn render(
     let mmcss = unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task) }.ok();
     let _ = tx.send(Ok(s.info.clone()));
     // A wake this long after the one before is a lost block (WASAPI reports none for output).
-    let late = Duration::from_secs_f64(1.5 * f64::from(s.info.period) / f64::from(s.info.rate.max(1)));
+    let late =
+        Duration::from_secs_f64(1.5 * f64::from(s.info.period) / f64::from(s.info.rate.max(1)));
     let mut last = Instant::now();
     loop {
         let woke = unsafe { WaitForMultipleObjects(&[s.event.0, stop.0], false, 2000) };
@@ -523,7 +599,10 @@ impl Started {
             }
             let p = self.render.GetBuffer(frames)?;
             // Safety: Windows lends `frames` frames of the stream's format at `p` until `ReleaseBuffer`.
-            let out = std::slice::from_raw_parts_mut(p, frames as usize * self.channels * self.format.bytes());
+            let out = std::slice::from_raw_parts_mut(
+                p,
+                frames as usize * self.channels * self.format.bytes(),
+            );
             let stride = self.channels * self.format.bytes();
             mix.render(frames as usize, |offset, samples| {
                 let start = offset * stride;
@@ -535,9 +614,15 @@ impl Started {
     }
 }
 
-fn start(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u32>) -> Result<Started, Refused> {
+fn start(
+    name: Option<&str>,
+    mode: Mode,
+    rate: Option<u32>,
+    buffer: Option<u32>,
+) -> Result<Started, Refused> {
     let (d, name) = device(name)?;
-    let activate = || unsafe { d.Activate::<IAudioClient>(CLSCTX_ALL, None) }.map_err(|e| Refused::of(&e));
+    let activate =
+        || unsafe { d.Activate::<IAudioClient>(CLSCTX_ALL, None) }.map_err(|e| Refused::of(&e));
     let first = activate()?;
     let m = mix_format(&first)?;
     let (client, format, rate, range) = match mode {
@@ -546,17 +631,45 @@ fn start(name: Option<&str>, mode: Mode, rate: Option<u32>, buffer: Option<u32>)
     };
     unsafe {
         let event = Event::new(false)?;
-        client.SetEventHandle(event.0).map_err(|e| Refused::of(&e))?;
+        client
+            .SetEventHandle(event.0)
+            .map_err(|e| Refused::of(&e))?;
         let render: IAudioRenderClient = client.GetService().map_err(|e| Refused::of(&e))?;
         let size = client.GetBufferSize().map_err(|e| Refused::of(&e))?;
         // Silence until the first wake (exclusive mode asks for a full buffer before it starts).
         render.GetBuffer(size).map_err(|e| Refused::of(&e))?;
-        render.ReleaseBuffer(size, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32).map_err(|e| Refused::of(&e))?;
-        let latency = client.GetStreamLatency().ok().filter(|&l| l > 0).map(|l| frames(l, rate));
+        render
+            .ReleaseBuffer(size, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32)
+            .map_err(|e| Refused::of(&e))?;
+        let latency = client
+            .GetStreamLatency()
+            .ok()
+            .filter(|&l| l > 0)
+            .map(|l| frames(l, rate));
         let exclusive = mode == Mode::Exclusive;
-        let period = if exclusive { size } else { buffer.unwrap_or(size) };
-        let info = Info { name, rate, period, buffer: size, channels: m.channels, range, latency };
-        Ok(Started { client, render, event, format, channels: usize::from(m.channels), exclusive, info })
+        let period = if exclusive {
+            size
+        } else {
+            buffer.unwrap_or(size)
+        };
+        let info = Info {
+            name,
+            rate,
+            period,
+            buffer: size,
+            channels: m.channels,
+            range,
+            latency,
+        };
+        Ok(Started {
+            client,
+            render,
+            event,
+            format,
+            channels: usize::from(m.channels),
+            exclusive,
+            info,
+        })
     }
 }
 
@@ -572,7 +685,11 @@ fn exclusive(
     let pick = |r: u32| -> Result<Option<Format>, Refused> {
         for f in Format::ALL {
             let hr = unsafe {
-                client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &wave(f, r, m.channels, m.mask).Format, None)
+                client.IsFormatSupported(
+                    AUDCLNT_SHAREMODE_EXCLUSIVE,
+                    &wave(f, r, m.channels, m.mask).Format,
+                    None,
+                )
             };
             if hr.0 == 0 {
                 return Ok(Some(f));
@@ -590,19 +707,31 @@ fn exclusive(
         // A rate the device does not run at itself: its own.
         None => match pick(m.rate)? {
             Some(f) => (m.rate, f),
-            None => return Err(Refused::Other("it takes none of the sample formats Haze writes".into())),
+            None => {
+                return Err(Refused::Other(
+                    "it takes none of the sample formats Haze writes".into(),
+                ));
+            }
         },
     };
     let w = wave(format, rate, m.channels, m.mask);
     let (mut def, mut min) = (0i64, 0i64);
-    unsafe { client.GetDevicePeriod(Some(&mut def), Some(&mut min)) }.map_err(|e| Refused::of(&e))?;
+    unsafe { client.GetDevicePeriod(Some(&mut def), Some(&mut min)) }
+        .map_err(|e| Refused::of(&e))?;
     let period = match buffer {
         None => def,
         Some(SMALLEST) => min,
         Some(b) => hns(b, rate).max(min),
     };
     let init = |c: &IAudioClient, p: i64| unsafe {
-        c.Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, p, p, &w.Format, None)
+        c.Initialize(
+            AUDCLNT_SHAREMODE_EXCLUSIVE,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            p,
+            p,
+            &w.Format,
+            None,
+        )
     };
     let client = match init(&client, period) {
         Ok(()) => client,
@@ -617,7 +746,12 @@ fn exclusive(
         Err(e) => return Err(Refused::of(&e)),
     };
     let largest = *crate::audio_cfg::BUFFERS.last().expect("buffer lengths");
-    Ok((client, format, rate, (frames(min, rate), largest.max(frames(def, rate)))))
+    Ok((
+        client,
+        format,
+        rate,
+        (frames(min, rate), largest.max(frames(def, rate))),
+    ))
 }
 
 /// Low-latency shared mode: the period `buffer` when the device offers it, at its own rate.
@@ -630,17 +764,35 @@ fn small(
     unsafe {
         let c3: IAudioClient3 = d.Activate(CLSCTX_ALL, None).map_err(|e| Refused::of(&e))?;
         let (mut def, mut fundamental, mut min, mut max) = (0, 0, 0, 0);
-        c3.GetSharedModeEnginePeriod(&m.wave.Format, &mut def, &mut fundamental, &mut min, &mut max)
-            .map_err(|_| Refused::NotOffered)?;
-        let offered = Periods { shared: Some((def, fundamental, min, max)), ..Default::default() }.small();
-        let period = buffer.filter(|b| offered.contains(b)).ok_or(Refused::NotOffered)?;
+        c3.GetSharedModeEnginePeriod(
+            &m.wave.Format,
+            &mut def,
+            &mut fundamental,
+            &mut min,
+            &mut max,
+        )
+        .map_err(|_| Refused::NotOffered)?;
+        let offered = Periods {
+            shared: Some((def, fundamental, min, max)),
+            ..Default::default()
+        }
+        .small();
+        let period = buffer
+            .filter(|b| offered.contains(b))
+            .ok_or(Refused::NotOffered)?;
         if rate.is_some_and(|r| r != m.rate) {
             return Err(Refused::OwnRate(m.rate));
         }
-        let format =
-            m.format.ok_or_else(|| Refused::Other("the system mixer's sample format is not one Haze writes".into()))?;
-        c3.InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, period, &m.wave.Format, None)
-            .map_err(|e| Refused::of(&e))?;
+        let format = m.format.ok_or_else(|| {
+            Refused::Other("the system mixer's sample format is not one Haze writes".into())
+        })?;
+        c3.InitializeSharedAudioStream(
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            period,
+            &m.wave.Format,
+            None,
+        )
+        .map_err(|e| Refused::of(&e))?;
         let client: IAudioClient = c3.cast().map_err(|e| Refused::Other(text(&e)))?;
         Ok((client, format, m.rate, (min, def)))
     }
@@ -663,8 +815,14 @@ mod tests {
         assert_eq!(bytes(2.0, Format::F32), 1.0f32.to_le_bytes(), "clipped");
         assert_eq!(bytes(1.0, Format::I32), i32::MAX.to_le_bytes());
         assert_eq!(bytes(-1.0, Format::I32), (-i32::MAX).to_le_bytes());
-        assert_eq!(bytes(1.0, Format::I24In32), (0x7f_ffff_i32 << 8).to_le_bytes());
-        assert_eq!(bytes(-1.0, Format::I24In32), (-0x7f_ffff_i32 << 8).to_le_bytes());
+        assert_eq!(
+            bytes(1.0, Format::I24In32),
+            (0x7f_ffff_i32 << 8).to_le_bytes()
+        );
+        assert_eq!(
+            bytes(-1.0, Format::I24In32),
+            (-0x7f_ffff_i32 << 8).to_le_bytes()
+        );
         assert_eq!(bytes(0.5, Format::I24), [0x00, 0x00, 0x40]);
         assert_eq!(bytes(-1.0, Format::I24), [0x01, 0x00, 0x80]);
         assert_eq!(bytes(1.0, Format::I16), [0xff, 0x7f]);
@@ -678,7 +836,10 @@ mod tests {
         let mut out = [0u8; 2 * 4 * 4];
         write(&mut out, &mix, 4, Format::F32);
         let at = |i: usize| f32::from_le_bytes(out[4 * i..4 * i + 4].try_into().unwrap());
-        assert_eq!((0..8).map(at).collect::<Vec<_>>(), [0.5, -0.5, 0.0, 0.0, 0.25, 0.75, 0.0, 0.0]);
+        assert_eq!(
+            (0..8).map(at).collect::<Vec<_>>(),
+            [0.5, -0.5, 0.0, 0.0, 0.25, 0.75, 0.0, 0.0]
+        );
         let mut mono = [0u8; 2 * 2];
         write(&mut mono, &mix, 1, Format::I16);
         assert_eq!(mono, [0x00, 0x40, 0x00, 0x20]);
@@ -691,7 +852,10 @@ mod tests {
             let w = wave(f, 48000, 2, 3);
             assert_eq!(Format::of(&w), Some(f));
             let (block, avg) = (w.Format.nBlockAlign, w.Format.nAvgBytesPerSec);
-            assert_eq!((usize::from(block), avg), (2 * f.bytes(), 48000 * 2 * f.bytes() as u32));
+            assert_eq!(
+                (usize::from(block), avg),
+                (2 * f.bytes(), 48000 * 2 * f.bytes() as u32)
+            );
         }
         let mut odd = wave(Format::I16, 48000, 2, 3);
         odd.Format.wBitsPerSample = 8;
@@ -704,7 +868,11 @@ mod tests {
             },
             ..Default::default()
         };
-        assert_eq!(Format::of(&plain), Some(Format::F32), "a plain float format");
+        assert_eq!(
+            Format::of(&plain),
+            Some(Format::F32),
+            "a plain float format"
+        );
     }
 
     /// Durations as WASAPI counts them, in frames and back.
@@ -719,10 +887,22 @@ mod tests {
     /// What the status says when a device does not open.
     #[test]
     fn refusals_say_why() {
-        assert_eq!(Refused::of(&AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED.into()), Refused::NotAllowed);
+        assert_eq!(
+            Refused::of(&AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED.into()),
+            Refused::NotAllowed
+        );
         assert_eq!(Refused::of(&AUDCLNT_E_DEVICE_IN_USE.into()), Refused::InUse);
-        assert_eq!(Refused::NotAllowed.why(), "Windows' sound settings don't allow it for this device");
-        assert_eq!(Refused::OwnRate(48000).why(), "small buffers need its own rate (48000 Hz)");
-        assert!(matches!(Refused::of(&AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED.into()), Refused::Other(_)));
+        assert_eq!(
+            Refused::NotAllowed.why(),
+            "Windows' sound settings don't allow it for this device"
+        );
+        assert_eq!(
+            Refused::OwnRate(48000).why(),
+            "small buffers need its own rate (48000 Hz)"
+        );
+        assert!(matches!(
+            Refused::of(&AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED.into()),
+            Refused::Other(_)
+        ));
     }
 }

@@ -17,15 +17,26 @@ pub(in crate::app) struct PluginReload {
 impl App {
     /// Offer recovery again when a stopped plugin is opened after dismissing the warning.
     pub(crate) fn offer_plugin_reload(&mut self, row: usize) -> bool {
-        let recoverable = self.state.session.plugins.hosted.get(&row).is_some_and(|hosted| {
-            hosted.plugin.try_lock().is_ok_and(|plugin| plugin.can_recover() && plugin.stopped().is_some())
-        });
+        let recoverable = self
+            .state
+            .session
+            .plugins
+            .hosted
+            .get(&row)
+            .is_some_and(|hosted| {
+                hosted
+                    .plugin
+                    .try_lock()
+                    .is_ok_and(|plugin| plugin.can_recover() && plugin.stopped().is_some())
+            });
         if recoverable {
             self.show_msg(
                 crate::dialog::Msg::new(
                     crate::dialog::Kind::Warning,
                     "Plugin stopped",
-                    crate::dialog::spans(&["The isolated plugin stopped. Reload its last captured state?"]),
+                    crate::dialog::spans(&[
+                        "The isolated plugin stopped. Reload its last captured state?",
+                    ]),
                     &[crate::dialog::Answer::Yes, crate::dialog::Answer::No],
                     crate::dialog::Then::ReloadPlugin(row),
                 )
@@ -41,7 +52,9 @@ impl App {
         if self.plugin_reloads.iter().any(|reload| reload.row == row) {
             return;
         }
-        let Some(hosted) = self.state.session.plugins.hosted.get(&row) else { return };
+        let Some(hosted) = self.state.session.plugins.hosted.get(&row) else {
+            return;
+        };
         let plugin = hosted.plugin.clone();
         let task = match plugin.try_lock() {
             Ok(p) if p.can_recover() && p.stopped().is_some() => p.prepare_recovery(),
@@ -50,17 +63,28 @@ impl App {
         let task = match task {
             Ok(task) => task,
             Err(error) => {
-                self.state.notifications.error("Plugin reload failed", error);
+                self.state
+                    .notifications
+                    .error("Plugin reload failed", error);
                 return;
             }
         };
         let (send, result) = std::sync::mpsc::sync_channel(1);
-        match std::thread::Builder::new().name("plugin-reload".into()).spawn(move || {
-            let _ = send.send(task());
-        }) {
-            Ok(_) => self.plugin_reloads.push(PluginReload { row, plugin, result, prepared: None }),
+        match std::thread::Builder::new()
+            .name("plugin-reload".into())
+            .spawn(move || {
+                let _ = send.send(task());
+            }) {
+            Ok(_) => self.plugin_reloads.push(PluginReload {
+                row,
+                plugin,
+                result,
+                prepared: None,
+            }),
             Err(error) => {
-                self.state.notifications.error("Plugin reload failed", error.to_string());
+                self.state
+                    .notifications
+                    .error("Plugin reload failed", error.to_string());
             }
         }
     }
@@ -81,15 +105,22 @@ impl App {
                             Ok(Err(error)) => error,
                             _ => "Reload worker stopped".into(),
                         };
-                        self.state.notifications.error("Plugin reload failed", error);
+                        self.state
+                            .notifications
+                            .error("Plugin reload failed", error);
                         continue;
                     }
                 }
             }
             let row = self.plugin_reloads[index].row;
             let plugin = self.plugin_reloads[index].plugin.clone();
-            let Some(hosted) =
-                self.state.session.plugins.hosted.get_mut(&row).filter(|h| std::sync::Arc::ptr_eq(&h.plugin, &plugin))
+            let Some(hosted) = self
+                .state
+                .session
+                .plugins
+                .hosted
+                .get_mut(&row)
+                .filter(|h| std::sync::Arc::ptr_eq(&h.plugin, &plugin))
             else {
                 self.plugin_reloads.swap_remove(index);
                 continue;
@@ -105,7 +136,9 @@ impl App {
                     self.state.message = Some("Plugin reloaded".into());
                 }
                 Err(error) => {
-                    self.state.notifications.error("Plugin reload failed", error);
+                    self.state
+                        .notifications
+                        .error("Plugin reload failed", error);
                 }
             }
             self.invalidate();
@@ -144,7 +177,13 @@ impl App {
         s.rack_scroll_x = 0.0;
         s.mixer_scroll = 0.0;
         s.rack.reset();
-        for w in [Win::Plugin, Win::Events, Win::Container, Win::PluginPalette, Win::NoteProps] {
+        for w in [
+            Win::Plugin,
+            Win::Events,
+            Win::Container,
+            Win::PluginPalette,
+            Win::NoteProps,
+        ] {
             s.hide(w);
         }
         crate::note_props::close(s);
@@ -166,7 +205,8 @@ impl App {
     pub fn empty_project(&mut self) {
         self.leave_project();
         let s = &mut self.state;
-        s.session.project = crate::locked::Locked::new(default_project(&crate::settings_file::store()));
+        s.session.project =
+            crate::locked::Locked::new(default_project(&crate::settings_file::store()));
         crate::project_info_ui::created(s);
         s.session.file = None;
         s.session.path = None;
@@ -174,7 +214,12 @@ impl App {
         s.set_pattern(1);
         // FL's default template is saved in pattern mode.
         s.set_song_mode(false);
-        s.session.control.event(&crate::control::By::User, "opened", "New project", Vec::new());
+        s.session.control.event(
+            &crate::control::By::User,
+            "opened",
+            "New project",
+            Vec::new(),
+        );
         crate::playlist::load_view(s);
         s.session.dirty = true;
         s.message = Some("New project".into());
@@ -204,7 +249,9 @@ impl App {
     pub fn host<R>(&mut self, f: impl FnOnce(&mut crate::session::Session) -> R) -> R {
         let b = crate::follow::before(&self.state);
         let r = f(&mut self.state.session);
-        if crate::follow::after(&mut self.state, b) | std::mem::take(&mut self.state.session.touched.repaint) {
+        if crate::follow::after(&mut self.state, b)
+            | std::mem::take(&mut self.state.session.touched.repaint)
+        {
             self.invalidate();
         }
         r
@@ -228,7 +275,15 @@ impl App {
         }
         // Rows gone without the app (an undone drop that made a channel, `rack::remove_last`): their instruments go.
         let len = self.state.session.project.channels.len();
-        if self.state.session.plugins.hosted.range(len..crate::plugins::FX_KEY).next().is_some() {
+        if self
+            .state
+            .session
+            .plugins
+            .hosted
+            .range(len..crate::plugins::FX_KEY)
+            .next()
+            .is_some()
+        {
             self.remap_rows(&|r| (r < len).then_some(r));
         }
         self.scan_tick();
@@ -260,7 +315,14 @@ impl App {
         self.host(crate::control::host::sample_loads);
         // A native generator waits for its first check in a child process (`Plugins::instrument_ready`).
         if let Some(index) = self.host(crate::control::host::pending_plugin) {
-            let name = self.state.session.plugins.available.get(index).map(|a| a.desc.name.clone()).unwrap_or_default();
+            let name = self
+                .state
+                .session
+                .plugins
+                .available
+                .get(index)
+                .map(|a| a.desc.name.clone())
+                .unwrap_or_default();
             let msg = format!("Trying {name} before its first load...");
             if self.state.message.as_deref() != Some(msg.as_str()) {
                 self.state.message = Some(msg);
@@ -269,20 +331,35 @@ impl App {
         }
         // Without plugin windows opening one says so.
         #[cfg(not(plugin_windows))]
-        if self.state.session.pending_open.as_ref().is_some_and(|&r| self.state.session.hosted_rows.contains(&r)) {
+        if self
+            .state
+            .session
+            .pending_open
+            .as_ref()
+            .is_some_and(|&r| self.state.session.hosted_rows.contains(&r))
+        {
             self.state.session.pending_open = None;
             self.state.message = Some(plugin_windows_off());
             self.invalidate();
         }
         #[cfg(plugin_windows)]
-        if let Some(row) =
-            self.state.session.pending_open.as_ref().copied().filter(|&r| self.state.session.hosted_rows.contains(&r))
+        if let Some(row) = self
+            .state
+            .session
+            .pending_open
+            .as_ref()
+            .copied()
+            .filter(|&r| self.state.session.hosted_rows.contains(&r))
         {
             self.state.session.pending_open = None;
             if !self.offer_plugin_reload(row)
                 && let Some(info) = channel_info(&self.state.session.project, row)
             {
-                match self.state.editor_host.open_window(&mut self.state.session.plugins, row, info) {
+                match self
+                    .state
+                    .editor_host
+                    .open_window(&mut self.state.session.plugins, row, info)
+                {
                     Ok(()) => {
                         self.state.raise(Win::Hosted(row));
                         self.select_window_track(row);
@@ -303,25 +380,29 @@ impl App {
             }
             let members = self.member_infos();
             let project = &self.state.session.project;
-            self.state.editor_host.idle(&mut self.state.session.plugins, |row| {
-                // A container's member (`crate::container`): its name over its slot's title.
-                if row >= crate::plugins::MEMBER_KEY {
-                    return members.get(&row).cloned();
-                }
-                let info = if row >= crate::plugins::FX_KEY {
-                    crate::mixer::fx_info(project, row)
-                } else {
-                    channel_info(project, row)
-                };
-                info.map(|i| crate::plugin_window::ChannelInfo {
-                    icon: crate::playlist::window_icon(project, row),
-                    ..i
+            self.state
+                .editor_host
+                .idle(&mut self.state.session.plugins, |row| {
+                    // A container's member (`crate::container`): its name over its slot's title.
+                    if row >= crate::plugins::MEMBER_KEY {
+                        return members.get(&row).cloned();
+                    }
+                    let info = if row >= crate::plugins::FX_KEY {
+                        crate::mixer::fx_info(project, row)
+                    } else {
+                        channel_info(project, row)
+                    };
+                    info.map(|i| crate::plugin_window::ChannelInfo {
+                        icon: crate::playlist::window_icon(project, row),
+                        ..i
+                    })
                 })
-            })
         };
         // No plugin windows here, so no requests.
         #[cfg(not(plugin_windows))]
-        self.state.editor_host.idle(&mut self.state.session.plugins, |_| None);
+        self.state
+            .editor_host
+            .idle(&mut self.state.session.plugins, |_| None);
         // What was hosted on this tick takes the id of its channel or slot now, before anything moves rows.
         self.follow_ids(false, false);
         // Open plugin editors are processed while nothing plays: notes from an instrument's own keyboard sound, and an
@@ -330,10 +411,21 @@ impl App {
         // The system's input device opens with the output only while a track with an input chosen hears it or is
         // armed, so the microphone is not held (and shown in use) the rest of the time.
         crate::device::want_inputs(
-            self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)),
+            self.state
+                .session
+                .project
+                .mixer
+                .iter()
+                .any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)),
         );
-        let monitoring =
-            self.state.session.project.mixer.iter().any(|m| m.monitored()) && crate::device::input_source().is_some();
+        let monitoring = self
+            .state
+            .session
+            .project
+            .mixer
+            .iter()
+            .any(|m| m.monitored())
+            && crate::device::input_source().is_some();
         let listen = self.state.editor_host.editor_open() || monitoring;
         if listen {
             self.sync_live();
@@ -359,13 +451,19 @@ impl App {
                     && code == crate::keys::KeyCode::Space
                     && !crate::plugin_window::editor_keys()
                 {
-                    self.key(&crate::keys::Key::Named(crate::keys::NamedKey::Space), k.ctrl, k.alt);
+                    self.key(
+                        &crate::keys::Key::Named(crate::keys::NamedKey::Space),
+                        k.ctrl,
+                        k.alt,
+                    );
                 }
             }
         }
         // X11 gives a key let go of over a docked editor to the editor: its typed note ends once the key is up.
         #[cfg(all(plugin_windows, target_os = "linux"))]
-        if (!self.typing_held.is_empty() || !self.perf_typed.is_empty() || !self.typing_blocked.is_empty())
+        if (!self.typing_held.is_empty()
+            || !self.perf_typed.is_empty()
+            || !self.typing_blocked.is_empty())
             && let Some(map) = self.state.editor_host.frames.keys_down()
         {
             let frames = &self.state.editor_host.frames;
@@ -392,12 +490,16 @@ impl App {
                             && !self.state.cmd_palette.open
                             && !self.state.plugin_install.as_ref().is_some_and(|p| p.open)
                         {
-                            self.set_pointer_focus(crate::focus::PointerFocus::Window(Win::Hosted(row)));
+                            self.set_pointer_focus(crate::focus::PointerFocus::Window(
+                                Win::Hosted(row),
+                            ));
                         }
                         continue;
                     }
                     Request::PointerLeft(row) => {
-                        if self.state.pointer_focus == Some(crate::focus::PointerFocus::Window(Win::Hosted(row))) {
+                        if self.state.pointer_focus
+                            == Some(crate::focus::PointerFocus::Window(Win::Hosted(row)))
+                        {
                             self.state.pointer_focus = None;
                             self.state.keyboard_follows_pointer = false;
                             self.invalidate();
@@ -417,7 +519,10 @@ impl App {
                     }
                     // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.
                     #[cfg(not(windows))]
-                    Request::Menu(..) | Request::Presets(..) | Request::MiscMenu(..) | Request::KnobMenu(..)
+                    Request::Menu(..)
+                    | Request::Presets(..)
+                    | Request::MiscMenu(..)
+                    | Request::KnobMenu(..)
                         if self.state.session.plugins.owner == 0 =>
                     {
                         self.state.message = Some(off_text(PLUGIN_POPUPS));
@@ -434,7 +539,11 @@ impl App {
                     Request::PluginMenu(row, m, (x, y)) => {
                         // The plugin's own menu (VST 3 context menu) as the app's popup, over its window docked or
                         // detached (spec: plugins/vst3-hosting.md Ã‚Â§9).
-                        let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                        let detached = self
+                            .state
+                            .editor_host
+                            .window_of(row)
+                            .is_some_and(|(_, d)| d);
                         let at = self.screen_to_canvas(x, y);
                         if self.show_plugin_menu(row, &m, at) {
                             self.popup_lift = detached.then_some(row);
@@ -443,7 +552,9 @@ impl App {
                         continue;
                     }
                     Request::Menu(row, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
+                        let Some((_, detached)) = self.state.editor_host.window_of(row) else {
+                            continue;
+                        };
                         let (lx, ly) = self.screen_to_canvas(x, y);
                         let mut menu = crate::playlist::plugin_window_menu(row, detached, lx, ly);
                         // A container's member has its presets too (plugins/patcher/README.md Ã‚Â§4.2).
@@ -476,15 +587,19 @@ impl App {
                         continue;
                     }
                     Request::Presets(row, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
+                        let Some((_, detached)) = self.state.editor_host.window_of(row) else {
+                            continue;
+                        };
                         let (lx, ly) = self.screen_to_canvas(x, y);
-                        self.state.playlist.popup = Some(crate::presets_ui::popup(self, row, lx, ly));
+                        self.state.playlist.popup =
+                            Some(crate::presets_ui::popup(self, row, lx, ly));
                         self.popup_lift = detached.then_some(row);
                         self.invalidate();
                         continue;
                     }
                     Request::PresetStep(row, d) => {
-                        self.state.message = crate::presets_ui::run(self, crate::presets::PCmd::Step(row, d));
+                        self.state.message =
+                            crate::presets_ui::run(self, crate::presets::PCmd::Step(row, d));
                         continue;
                     }
                     Request::DropFile(row, path) => {
@@ -496,21 +611,30 @@ impl App {
                         continue;
                     }
                     Request::MiscMenu(row, m, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
+                        let Some((_, detached)) = self.state.editor_host.window_of(row) else {
+                            continue;
+                        };
                         let (lx, ly) = self.screen_to_canvas(x, y);
-                        self.state.playlist.popup = Some(crate::misc_ui::menu(self, row, m, lx, ly));
+                        self.state.playlist.popup =
+                            Some(crate::misc_ui::menu(self, row, m, lx, ly));
                         self.popup_lift = detached.then_some(row);
                         self.invalidate();
                         continue;
                     }
                     Request::KnobMenu(row, c, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
+                        let Some((_, detached)) = self.state.editor_host.window_of(row) else {
+                            continue;
+                        };
                         let (lx, ly) = self.screen_to_canvas(x, y);
                         self.state.playlist.popup = Some(match c {
                             // The channel's volume and pan: the rack's knob menu (spec: ui/channel-rack.md Ã‚Â§19).
-                            crate::knobs::Control::Knob(k) => {
-                                crate::rack::knob_menu(&self.state, k, self.automation_target(&Action::Knob(k)), lx, ly)
-                            }
+                            crate::knobs::Control::Knob(k) => crate::rack::knob_menu(
+                                &self.state,
+                                k,
+                                self.automation_target(&Action::Knob(k)),
+                                lx,
+                                ly,
+                            ),
                             c => crate::knobs::reset_menu(c, lx, ly),
                         });
                         self.popup_lift = detached.then_some(row);
@@ -520,35 +644,57 @@ impl App {
                     // The channel's controls in a plugin window's strip or card: undo steps, a drag or a run of wheel
                     // notches of one knob one step (`control::run_edit`).
                     Request::ToggleOn(row) => crate::rack::toggle_on(&mut self.state, row),
-                    Request::Volume(row, v) => self.channel_control(row, ChannelControl::Volume, |c| c.volume = v),
-                    Request::Pan(row, v) => self.channel_control(row, ChannelControl::Pan, |c| c.pan = v),
+                    Request::Volume(row, v) => {
+                        self.channel_control(row, ChannelControl::Volume, |c| c.volume = v)
+                    }
+                    Request::Pan(row, v) => {
+                        self.channel_control(row, ChannelControl::Pan, |c| c.pan = v)
+                    }
                     Request::PitchCents(row, v) => {
                         self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v)
                     }
                     Request::PitchRange(row, r) => {
                         crate::mixer::track_ids(&mut self.state);
-                        if let Some(id) = self.state.session.project.channels.get(row).map(|c| c.id.0) {
+                        if let Some(id) =
+                            self.state.session.project.channels.get(row).map(|c| c.id.0)
+                        {
                             let mut c = crate::control::command::Command::set_channel(id);
-                            if let crate::control::command::Command::SetChannel { pitch_range, .. } = &mut c {
+                            if let crate::control::command::Command::SetChannel {
+                                pitch_range,
+                                ..
+                            } = &mut c
+                            {
                                 *pitch_range = Some(r.clamp(1, 48) as u8);
                             }
-                            if let Err(e) =
-                                crate::control_ui::command(&mut self.state, "Channel pitch range", None, vec![c])
-                            {
+                            if let Err(e) = crate::control_ui::command(
+                                &mut self.state,
+                                "Channel pitch range",
+                                None,
+                                vec![c],
+                            ) {
                                 self.state.message = Some(e);
                             }
                         }
                     }
                     Request::Track(row, t) => {
                         let max = crate::mixer::max_insert(&self.state.session.project);
-                        self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
+                        self.channel_control(row, ChannelControl::Track, |c| {
+                            c.mixer_track = t.min(max)
+                        });
                     }
                     Request::RunEnd => self.state.session.history.end_gesture_run(),
                     Request::EditTrack(row, x, y) => {
                         let at = self.screen_to_canvas(x, y);
-                        crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(row), at);
-                        self.popup_lift =
-                            self.state.editor_host.window_of(row).and_then(|(_, detached)| detached.then_some(row));
+                        crate::typein_ui::open(
+                            &mut self.state,
+                            crate::typein::Target::RackTrack(row),
+                            at,
+                        );
+                        self.popup_lift = self
+                            .state
+                            .editor_host
+                            .window_of(row)
+                            .and_then(|(_, detached)| detached.then_some(row));
                         self.invalidate();
                         continue;
                     }
@@ -573,7 +719,10 @@ impl App {
                                 midi: 0,
                             });
                         } else {
-                            self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
+                            self.state.session.live(crate::session::Live::NoteOff {
+                                row,
+                                key: u16::from(key),
+                            });
                         }
                         continue;
                     }
@@ -601,7 +750,9 @@ impl App {
                         continue;
                     }
                     Request::Stopped(row, text) => {
-                        self.state.notifications.error("Plugin stopped", text.clone());
+                        self.state
+                            .notifications
+                            .error("Plugin stopped", text.clone());
                         self.state.message = Some(text);
                         self.offer_plugin_reload(row);
                         self.invalidate();
@@ -614,7 +765,10 @@ impl App {
             self.clip_docked();
             // What the linked editors' instances hold now, for their next edit's undo.
             #[cfg(plugin_windows)]
-            self.state.editor_host.refresh_known(&self.state.session.plugins, self.state.session.history.changes());
+            self.state.editor_host.refresh_known(
+                &self.state.session.plugins,
+                self.state.session.history.changes(),
+            );
         }
     }
 }

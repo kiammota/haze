@@ -33,12 +33,20 @@ impl Default for Locked {
 
 impl Locked {
     pub fn new(project: Project) -> Self {
-        Locked(project, WriteMark { location: None, revision: next_revision() })
+        Locked(
+            project,
+            WriteMark {
+                location: None,
+                revision: next_revision(),
+            },
+        )
     }
 
     #[track_caller]
     fn mark_written(&mut self) {
-        self.1.location.get_or_insert(std::panic::Location::caller());
+        self.1
+            .location
+            .get_or_insert(std::panic::Location::caller());
         self.1.revision = next_revision();
     }
 
@@ -91,7 +99,10 @@ impl Locked {
 
     /// Access for the control plane's command implementation. The permit can only be constructed there.
     #[track_caller]
-    pub(crate) fn for_command(&mut self, _: &crate::control::command::CommandWrite) -> &mut Project {
+    pub(crate) fn for_command(
+        &mut self,
+        _: &crate::control::command::CommandWrite,
+    ) -> &mut Project {
         self.mark_written();
         &mut self.0
     }
@@ -115,7 +126,11 @@ impl Locked {
 
     /// Runs a low-level edit and marks the project only when it changes.
     #[track_caller]
-    pub(crate) fn write_for_edit(&mut self, _: &crate::edit::EditWrite, f: impl FnOnce(&mut Project) -> bool) -> bool {
+    pub(crate) fn write_for_edit(
+        &mut self,
+        _: &crate::edit::EditWrite,
+        f: impl FnOnce(&mut Project) -> bool,
+    ) -> bool {
         self.write_if_internal(f)
     }
 
@@ -162,7 +177,11 @@ impl Locked {
 
     /// Mark an initialized-control operation only if it changed the project.
     #[track_caller]
-    pub(crate) fn write_for_init(&mut self, _: &crate::init::InitWrite, f: impl FnOnce(&mut Project) -> bool) -> bool {
+    pub(crate) fn write_for_init(
+        &mut self,
+        _: &crate::init::InitWrite,
+        f: impl FnOnce(&mut Project) -> bool,
+    ) -> bool {
         self.write_if_internal(f)
     }
 
@@ -251,8 +270,16 @@ mod tests {
         project.take_written();
         assert_eq!(project.revision(), edited);
         project.set_tempo(140.0);
-        assert_eq!(project.revision(), edited, "unchanged values do not create revisions");
-        assert_ne!(Locked::default().revision(), initial, "opening a project gets a fresh revision");
+        assert_eq!(
+            project.revision(),
+            edited,
+            "unchanged values do not create revisions"
+        );
+        assert_ne!(
+            Locked::default().revision(),
+            initial,
+            "opening a project gets a fresh revision"
+        );
     }
 
     #[test]

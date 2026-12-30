@@ -12,7 +12,11 @@ use super::*;
 fn tiny_windows_do_not_panic() {
     for (w, h) in [(1, 1), (120, 28), (400, 120), (800, 300), (1920, 140)] {
         let mut c = Canvas::new(w, h, 1.0).expect("create test canvas");
-        for z in [vec![Win::Mixer, Win::ChannelRack], vec![Win::Playlist], vec![Win::PianoRoll, Win::Plugin]] {
+        for z in [
+            vec![Win::Mixer, Win::ChannelRack],
+            vec![Win::Playlist],
+            vec![Win::PianoRoll, Win::Plugin],
+        ] {
             let mut app = App::new(None);
             app.state.z = z;
             frame(&mut app, &mut c, None);
@@ -33,7 +37,11 @@ fn event_panel_splitter() {
     frame(&mut app, &mut c, None);
     let band = hit_rect(&app, &Action::PianoSplitter);
     let (grid, panel) = (app.piano_grid.unwrap(), app.piano_panel.unwrap());
-    assert_eq!((panel.h, band.y), (177.0, panel.y - 8.0), "the default layout");
+    assert_eq!(
+        (panel.h, band.y),
+        (177.0, panel.y - 8.0),
+        "the default layout"
+    );
     let h = panel.bottom() - grid.y - 8.0;
     app.mouse_move(band.cx(), band.y + 3.0);
     frame(&mut app, &mut c, None);
@@ -60,7 +68,11 @@ fn event_panel_splitter() {
     assert_eq!(drag_to(&mut app, &mut c, 30.0), 45.0);
     assert_eq!(drag_to(&mut app, &mut c, 20.0), 0.0);
     assert!(app.state.piano.split.panel_collapsed());
-    assert_eq!(hit_rect(&app, &Action::PianoSplitter).bottom(), panel.bottom(), "the band at the bottom");
+    assert_eq!(
+        hit_rect(&app, &Action::PianoSplitter).bottom(),
+        panel.bottom(),
+        "the band at the bottom"
+    );
     // Open again at 200 px, then a double click collapses it and another brings back 200 px.
     assert_eq!(drag_to(&mut app, &mut c, 200.0), 200.0);
     let b = hit_rect(&app, &Action::PianoSplitter);
@@ -93,18 +105,38 @@ fn browser_title_icons() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.browser_tab = 2;
-    app.state.browser_open.insert("2:Plugin library/Effects".into());
+    app.state
+        .browser_open
+        .insert("2:Plugin library/Effects".into());
     frame(&mut app, &mut c, None);
-    let hint =
-        |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
-    assert_eq!(hint(&app, Action::BrowserReread), "Reread structure (Ctrl+R)");
-    assert_eq!(hint(&app, Action::BrowserCollapse), "Collapse structure (Ctrl+Up)");
+    let hint = |app: &App, a: Action| {
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| h.action == a)
+            .map(|h| h.hint.to_string())
+            .unwrap()
+    };
+    assert_eq!(
+        hint(&app, Action::BrowserReread),
+        "Reread structure (Ctrl+R)"
+    );
+    assert_eq!(
+        hint(&app, Action::BrowserCollapse),
+        "Collapse structure (Ctrl+Up)"
+    );
     let r = hit_rect(&app, &Action::BrowserReread);
     click(&mut app, &mut c, r);
-    assert!(app.state.browser_open.contains("2:Plugin library/Effects"), "Reread keeps open nodes");
+    assert!(
+        app.state.browser_open.contains("2:Plugin library/Effects"),
+        "Reread keeps open nodes"
+    );
     let r = hit_rect(&app, &Action::BrowserCollapse);
     click(&mut app, &mut c, r);
-    assert!(!app.state.browser_open.iter().any(|k| k.starts_with("2:")), "Collapse closes the tab's nodes");
+    assert!(
+        !app.state.browser_open.iter().any(|k| k.starts_with("2:")),
+        "Collapse closes the tab's nodes"
+    );
 }
 
 /// VIEW > Close all windows / unfocused / plugin windows and F12, Ctrl+F12, Alt+F12 (spec: ui/close-windows.md):
@@ -115,14 +147,33 @@ fn close_all_windows() {
     use crate::keys::{Key, NamedKey};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
-    let all = vec![Win::Playlist, Win::Mixer, Win::Plugin, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll];
+    let all = vec![
+        Win::Playlist,
+        Win::Mixer,
+        Win::Plugin,
+        Win::ChannelRack,
+        Win::Perf,
+        Win::Tapper,
+        Win::PianoRoll,
+    ];
     let f12 = Key::Named(NamedKey::F12);
     let view = |label: &str| {
-        (0..60).find(|&i| views::menus::item_at(views::menus::VIEW, i).is_some_and(|it| it.label == label)).unwrap()
+        (0..60)
+            .find(|&i| {
+                views::menus::item_at(views::menus::VIEW, i).is_some_and(|it| it.label == label)
+            })
+            .unwrap()
     };
-    for label in ["Close all windows", "Close all plugin windows", "Close all unfocused windows"] {
+    for label in [
+        "Close all windows",
+        "Close all plugin windows",
+        "Close all unfocused windows",
+    ] {
         let it = views::menus::item_at(views::menus::VIEW, view(label)).unwrap();
-        assert!(views::menus::works(views::menus::VIEW, it), "{label} is not greyed out");
+        assert!(
+            views::menus::works(views::menus::VIEW, it),
+            "{label} is not greyed out"
+        );
     }
 
     // F12 and the menu entry: everything but the browser.
@@ -139,7 +190,14 @@ fn close_all_windows() {
     app.key(&f12, false, true);
     assert_eq!(
         app.state.z,
-        vec![Win::Playlist, Win::Mixer, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll],
+        vec![
+            Win::Playlist,
+            Win::Mixer,
+            Win::ChannelRack,
+            Win::Perf,
+            Win::Tapper,
+            Win::PianoRoll
+        ],
         "the Tempo tapper stays too"
     );
     app.state.z = all.clone();
@@ -190,10 +248,18 @@ fn browser_commands_jump_into_the_browser() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     let index = |m: usize, label: &str| {
-        MENUS[m].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+        MENUS[m]
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .position(|it| it.label == label)
+            .unwrap()
     };
-    let (gens, pats, fx) =
-        (section_key("Generators").unwrap(), section_key("Patterns").unwrap(), section_key("Effects").unwrap());
+    let (gens, pats, fx) = (
+        section_key("Generators").unwrap(),
+        section_key("Patterns").unwrap(),
+        section_key("Effects").unwrap(),
+    );
     let s = &mut app.state;
     s.show_browser = false;
     s.browser_tab = 0;
@@ -205,11 +271,16 @@ fn browser_commands_jump_into_the_browser() {
     assert!(s.show_browser && s.browser_tab == PROJECT_TAB && s.browser_search.is_empty());
     assert_eq!(s.browser_sel.as_ref(), Some(&pats));
     assert!(
-        s.browser_open.contains(&project_root()) && s.browser_open.contains(&pats) && !s.browser_open.contains(&gens)
+        s.browser_open.contains(&project_root())
+            && s.browser_open.contains(&pats)
+            && !s.browser_open.contains(&gens)
     );
     app.menu_item(VIEW, index(VIEW, "Effects in use"));
-    let open: Vec<(String, Option<bool>)> =
-        rows(&app.state).into_iter().filter(|r| r.depth == 1).map(|r| (r.label, r.open)).collect();
+    let open: Vec<(String, Option<bool>)> = rows(&app.state)
+        .into_iter()
+        .filter(|r| r.depth == 1)
+        .map(|r| (r.label, r.open))
+        .collect();
     assert_eq!(
         open,
         [
@@ -255,9 +326,14 @@ fn browser_commands_jump_into_the_browser() {
     frame(&mut app, &mut c, None);
     let view = hit_rect(&app, &Action::Menu(VIEW));
     click(&mut app, &mut c, view);
-    let find = hit_rect(&app, &Action::MenuItem(VIEW, index(VIEW, "Browser find...")));
+    let find = hit_rect(
+        &app,
+        &Action::MenuItem(VIEW, index(VIEW, "Browser find...")),
+    );
     click(&mut app, &mut c, find);
-    assert!(app.state.show_browser && app.state.browser_search_focus && app.state.menu_open.is_none());
+    assert!(
+        app.state.show_browser && app.state.browser_search_focus && app.state.menu_open.is_none()
+    );
     app.key(&Key::Character("k".into()), false, false);
     assert_eq!(app.state.browser_search, "k");
     // Ctrl+F does the same; a name box keeps the keys.
@@ -270,11 +346,17 @@ fn browser_commands_jump_into_the_browser() {
     app.key(&Key::Character("f".into()), true, false);
     assert!(!app.state.browser_search_focus);
     // Undo history works: the tree lists History.
-    assert!(works(VIEW, item_at(VIEW, index(VIEW, "Undo history")).unwrap()));
+    assert!(works(
+        VIEW,
+        item_at(VIEW, index(VIEW, "Undo history")).unwrap()
+    ));
     // PLUGINS > Browse all installed plugins: the Plugin database's Installed opened and selected; Browse presets:
     // the All tab's Plugin presets.
     app.state.show_browser = false;
-    app.menu_item(PLUGINS_MENU, index(PLUGINS_MENU, "Browse all installed plugins"));
+    app.menu_item(
+        PLUGINS_MENU,
+        index(PLUGINS_MENU, "Browse all installed plugins"),
+    );
     let installed = format!("{PLUGIN_TAB}:Plugin library/Installed");
     let s = &app.state;
     assert!(
@@ -286,7 +368,11 @@ fn browser_commands_jump_into_the_browser() {
     app.menu_item(PLUGINS_MENU, index(PLUGINS_MENU, "Browse presets"));
     let presets = crate::views::browser::presets_key();
     let s = &app.state;
-    assert!(s.browser_tab == 0 && s.browser_open.contains(&presets) && s.browser_sel.as_ref() == Some(&presets));
+    assert!(
+        s.browser_tab == 0
+            && s.browser_open.contains(&presets)
+            && s.browser_sel.as_ref() == Some(&presets)
+    );
 }
 
 /// Toolbar window buttons: hints with the key; the playlist and piano roll shown maximized
@@ -304,14 +390,32 @@ fn toolbar_buttons_left_and_right() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     frame(&mut app, &mut c, None);
-    let hint =
-        |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
+    let hint = |app: &App, a: &Action| {
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.hint.to_string())
+            .unwrap()
+    };
     for (a, h) in [
-        (Action::ToggleWin(Win::Playlist), "Arranger / Maximize arranger (F5)"),
-        (Action::ToggleWin(Win::PianoRoll), "Piano roll / Maximize Piano roll (F7)"),
-        (Action::ToggleWin(Win::Browser), "Browser / Plugin palette (Alt+F8)"),
+        (
+            Action::ToggleWin(Win::Playlist),
+            "Arranger / Maximize arranger (F5)",
+        ),
+        (
+            Action::ToggleWin(Win::PianoRoll),
+            "Piano roll / Maximize Piano roll (F7)",
+        ),
+        (
+            Action::ToggleWin(Win::Browser),
+            "Browser / Plugin palette (Alt+F8)",
+        ),
         (Action::PickerOpen, "Plugin palette (F8)"),
-        (Action::ProjectPicker, "Clip palette / Plugin palette (Ctrl+F8)"),
+        (
+            Action::ProjectPicker,
+            "Clip palette / Plugin palette (Ctrl+F8)",
+        ),
         (Action::ToggleWin(Win::Touch), "Touch controller (Alt+F7)"),
     ] {
         assert_eq!(hint(&app, &a), h);
@@ -326,7 +430,10 @@ fn toolbar_buttons_left_and_right() {
         for _ in 0..2 {
             right(&mut app, &mut c, b, (b.cx(), b.cy()));
             assert!(
-                app.state.shown(w) && app.state.in_front(w) && app.state.wins[slot].maxed && !app.state.wins[slot].mini,
+                app.state.shown(w)
+                    && app.state.in_front(w)
+                    && app.state.wins[slot].maxed
+                    && !app.state.wins[slot].mini,
                 "{w:?}"
             );
         }
@@ -352,14 +459,26 @@ fn menu_entries_fit_their_columns() {
     for (menu, m) in MENUS.iter().enumerate() {
         app.state.menu_open = Some(menu);
         frame(&mut app, &mut c, None);
-        for it in m.cols.iter().flat_map(|(_, items)| items.iter()).filter(|it| matches!(it.kind, Kind::Item)) {
-            let Some(h) =
-                app.hits.iter().rev().find(|h| h.hint == it.label || h.action == Action::Placeholder(it.label))
+        for it in m
+            .cols
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .filter(|it| matches!(it.kind, Kind::Item))
+        {
+            let Some(h) = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.hint == it.label || h.action == Action::Placeholder(it.label))
             else {
                 continue;
             };
             let label = c.text_width(f, &label_now(&app.state, menu, it));
-            let key = if it.shortcut.is_empty() { 0.0 } else { c.text_width(f.italic(), shortcut_now(it)) + 4.0 };
+            let key = if it.shortcut.is_empty() {
+                0.0
+            } else {
+                c.text_width(f.italic(), shortcut_now(it)) + 4.0
+            };
             let end = h.rect.right() - if it.sub { 13.0 } else { 8.0 } - key;
             assert!(
                 h.rect.x + 20.0 + label <= end,
@@ -391,17 +510,32 @@ fn the_settings_window_moves_by_its_title_bar() {
         frame(app, c, None);
     };
     let grip = (r0.x + 80.0, r0.y + 16.0);
-    assert_eq!(app.top_hit(grip.0, grip.1).map(|h| &h.action), Some(&Action::Settings(SAct::Caption)));
+    assert_eq!(
+        app.top_hit(grip.0, grip.1).map(|h| &h.action),
+        Some(&Action::Settings(SAct::Caption))
+    );
     drag(&mut app, &mut c, grip, (grip.0 - 500.0, grip.1 + 100.0));
     let r = views::settings::rect(&app.state);
-    assert_eq!((r.x, r.y), (r0.x - 500.0, r0.y + 100.0), "the window followed the title bar");
-    for a in [Action::Settings(SAct::Close), Action::Settings(SAct::Tab(views::settings::THEME))] {
+    assert_eq!(
+        (r.x, r.y),
+        (r0.x - 500.0, r0.y + 100.0),
+        "the window followed the title bar"
+    );
+    for a in [
+        Action::Settings(SAct::Close),
+        Action::Settings(SAct::Tab(views::settings::THEME)),
+    ] {
         let h = hit_rect(&app, &a);
         assert!(r.contains(h.cx(), h.cy()), "{a:?} moved with the window");
         assert_eq!(app.top_hit(h.cx(), h.cy()).map(|h| &h.action), Some(&a));
     }
     // Dragged far off to the top-left: its title bar's top stays on the screen with a piece of it to take hold of.
-    drag(&mut app, &mut c, (r.x + 80.0, r.y + 16.0), (-5000.0, -5000.0));
+    drag(
+        &mut app,
+        &mut c,
+        (r.x + 80.0, r.y + 16.0),
+        (-5000.0, -5000.0),
+    );
     let r = views::settings::rect(&app.state);
     assert_eq!((r.right(), r.y), (120.0, 0.0));
 }
@@ -423,7 +557,13 @@ fn toolbars_menu() {
     frame(&mut app, &mut c, None);
     assert_eq!(
         app.state.toolbar,
-        Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false }
+        Opts {
+            separators: true,
+            flat: false,
+            hint_bar: false,
+            hidden: false,
+            chords: false
+        }
     );
     // The menu, from the hint panel and from bare background.
     let open = |app: &mut App, c: &mut Canvas, (x, y): (f32, f32)| {
@@ -434,35 +574,63 @@ fn toolbars_menu() {
         app.state.playlist.popup.clone().expect("the Toolbars menu")
     };
     let bare = (1490.0, 20.0);
-    assert_eq!(app.top_hit(bare.0, bare.1).map(|h| h.action.clone()), Some(Action::DragWindow));
+    assert_eq!(
+        app.top_hit(bare.0, bare.1).map(|h| h.action.clone()),
+        Some(Action::DragWindow)
+    );
     for at in [(200.0, 20.0), bare] {
         let p = open(&mut app, &mut c, at);
         assert_eq!(p.items, toolbar_items(&app.state));
         app.key(&Key::Named(NamedKey::Escape), false, false);
     }
     let items = toolbar_items(&app.state);
-    let row = |label: &str| items.iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"));
+    let row = |label: &str| {
+        items
+            .iter()
+            .find(|i| i.label == label)
+            .unwrap_or_else(|| panic!("{label}"))
+    };
     for (label, enabled, mark) in [
         ("Edit", true, Mark::Check(false)),
         ("Separators", true, Mark::Check(true)),
         ("Flat buttons", true, Mark::Check(false)),
-        ("Show detected MIDI chords near the status bar", true, Mark::Check(false)),
+        (
+            "Show detected MIDI chords near the status bar",
+            true,
+            Mark::Check(false),
+        ),
         ("Status bar", true, Mark::Check(false)),
         ("Hide", true, Mark::Check(false)),
     ] {
-        assert_eq!((row(label).enabled, row(label).mark), (enabled, mark), "{label}");
+        assert_eq!(
+            (row(label).enabled, row(label).mark),
+            (enabled, mark),
+            "{label}"
+        );
     }
     assert_eq!(row("Hide").key, "Ctrl+F11");
     // The factory presets (no user ones here), the classic layout's checked.
-    let presets: Vec<_> = items.iter().skip_while(|i| i.label != "Presets").skip(1).collect();
+    let presets: Vec<_> = items
+        .iter()
+        .skip_while(|i| i.label != "Presets")
+        .skip(1)
+        .collect();
     assert!(presets.len() == crate::toolbar::PRESETS.len() && presets.iter().all(|i| i.enabled));
     assert_eq!(
-        presets.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| i.label.as_ref()).collect::<Vec<&str>>(),
+        presets
+            .iter()
+            .filter(|i| i.mark == Mark::Radio(true))
+            .map(|i| i.label.as_ref())
+            .collect::<Vec<&str>>(),
         ["Classic"]
     );
     // VIEW > Toolbars â–¸ is the same menu.
-    let entry =
-        MENUS[VIEW].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Toolbars").unwrap();
+    let entry = MENUS[VIEW]
+        .cols
+        .iter()
+        .flat_map(|(_, items)| items.iter())
+        .position(|it| it.label == "Toolbars")
+        .unwrap();
     assert!(works(VIEW, item_at(VIEW, entry).unwrap()));
     assert_eq!(submenu(VIEW, "Toolbars").unwrap()(&app.state), items);
     let pick = |app: &mut App, c: &mut Canvas, label: &str| {
@@ -494,7 +662,9 @@ fn toolbars_menu() {
     // The separator is only 1â€“2 band px wide. Compare a small area around its transformed edge so
     // fractional toolbar scaling and rasterization at the edge cannot make the pixel sample miss it.
     let separator_area = |c: &Canvas, x: u32, y: u32| {
-        (0..5).flat_map(|dx| (0..40).map(move |dy| px(c, x + dx, y + dy))).collect::<Vec<_>>()
+        (0..5)
+            .flat_map(|dx| (0..40).map(move |dy| px(c, x + dx, y + dy)))
+            .collect::<Vec<_>>()
     };
     let (line_x, line_y) = band_point(&app.state, 379.0, 2.0);
     let line = separator_area(&c, line_x.saturating_sub(2), line_y);
@@ -514,7 +684,10 @@ fn toolbars_menu() {
         "{d:?}"
     );
     frame_damage(&mut app, &mut c, d);
-    assert_eq!((column(&app.state, &c, 595.0), column(&app.state, &c, 990.0)), (s1, s2));
+    assert_eq!(
+        (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0)),
+        (s1, s2)
+    );
     pick(&mut app, &mut c, "Separators");
     assert!(app.state.toolbar.separators && column(&app.state, &c, 595.0) == r1);
     // Flat buttons: an unlit button is just its icon on the toolbar background.
@@ -527,9 +700,15 @@ fn toolbars_menu() {
     pick(&mut app, &mut c, "Status bar");
     let hb = hint_bar_rect(&app.state);
     assert_eq!(hb, Rect::new(0.0, 1080.0 - 84.0, 400.0, 82.0));
-    assert_eq!(app.top_hit(hb.cx(), hb.cy()).map(|h| h.action.clone()), Some(Action::Swallow));
+    assert_eq!(
+        app.top_hit(hb.cx(), hb.cy()).map(|h| h.action.clone()),
+        Some(Action::Swallow)
+    );
     let p = px(&c, 2, hb.y as u32 + 2);
-    assert!(p.red() < 0x20 && p.green() < 0x20 && p.blue() < 0x20, "{p:?}");
+    assert!(
+        p.red() < 0x20 && p.green() < 0x20 && p.blue() < 0x20,
+        "{p:?}"
+    );
     app.damage = Damage::None;
     app.damage_band(HINT_RECT);
     assert!(
@@ -548,14 +727,24 @@ fn toolbars_menu() {
     frame(&mut app, &mut c, None);
     assert!(app.state.toolbar.hidden && !app.state.settings.open);
     assert_eq!(app.state.work_rect().y, 0.0);
-    assert!(!app.hits.iter().any(|h| h.action == Action::Clock || h.action == Action::DragWindow));
-    assert_eq!(hit_rect(&app, &Action::BrowserTab(1)).y, tab.y - views::WORK_Y);
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| h.action == Action::Clock || h.action == Action::DragWindow)
+    );
+    assert_eq!(
+        hit_rect(&app, &Action::BrowserTab(1)).y,
+        tab.y - views::WORK_Y
+    );
     assert_eq!(app.state.win_rect(Win::Playlist).y, 200.0 - views::WORK_Y);
     // Ctrl+F11 again: everything as it was.
     app.key(&Key::Named(NamedKey::F11), true, false);
     frame(&mut app, &mut c, None);
     assert!(!app.state.toolbar.hidden && app.hits.iter().any(|h| h.action == Action::Clock));
-    assert_eq!((app.state.work_rect().y, app.state.win_rect(Win::Playlist).y), (views::WORK_Y, 200.0));
+    assert_eq!(
+        (app.state.work_rect().y, app.state.win_rect(Win::Playlist).y),
+        (views::WORK_Y, 200.0)
+    );
     assert_eq!(hit_rect(&app, &Action::BrowserTab(1)), tab);
     // From the menu too; F11 alone is still Project info.
     pick(&mut app, &mut c, "Hide");
@@ -583,23 +772,41 @@ fn toolbar_editor_moves_panels() {
     assert!(app.state.bar.editing);
     let pal = views::palette_rect(&app.state).expect("the palette");
     assert_eq!((pal.x, pal.y, pal.w), (0.0, 83.0, 1920.0));
-    assert_eq!(app.top_hit(600.0, pal.y + 2.0).map(|h| h.action.clone()), Some(Action::Bar(BarHit::Palette)));
+    assert_eq!(
+        app.top_hit(600.0, pal.y + 2.0).map(|h| h.action.clone()),
+        Some(Action::Bar(BarHit::Palette))
+    );
     // A panel's controls give way to the panel itself: no Play hit, the hint panel one thing to drag.
     assert!(!app.hits.iter().any(|h| h.action == Action::Play));
     let hint = hit_rect(&app, &Action::Bar(BarHit::Item(0, 0)));
     assert_eq!(
-        app.top_hit(hint.cx(), hint.cy()).map(|h| h.hint.to_string()).as_deref(),
+        app.top_hit(hint.cx(), hint.cy())
+            .map(|h| h.hint.to_string())
+            .as_deref(),
         Some("Hint panel - drag to move it, onto the palette to take it off")
     );
     // Dragged onto the palette: off the toolbar, which keeps the layout in settings.txt.
-    drag_to(&mut app, &mut c, (hint.cx(), hint.cy()), (600.0, pal.y + 40.0));
+    drag_to(
+        &mut app,
+        &mut c,
+        (hint.cx(), hint.cy()),
+        (600.0, pal.y + 40.0),
+    );
     assert!(!app.state.bar.layout.has(Panel::Hint));
-    assert!(!crate::settings_file::get("toolbar_layout").expect("kept").contains("hint"));
+    assert!(
+        !crate::settings_file::get("toolbar_layout")
+            .expect("kept")
+            .contains("hint")
+    );
     // Its tile, bright again, back at row 1's start; a tile of a panel on the toolbar is dimmed and does not drag.
     let tile = hit_rect(&app, &Action::Bar(BarHit::Tile(Tile::Panel(Panel::Hint))));
     drag_to(&mut app, &mut c, (tile.x + 5.0, tile.cy()), (14.0, 20.0));
     assert_eq!(app.state.bar.layout.rows[0][0], Panel::Hint);
-    assert!(!app.hits.iter().any(|h| h.action == Action::Bar(BarHit::Tile(Tile::Panel(Panel::Hint)))));
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| h.action == Action::Bar(BarHit::Tile(Tile::Panel(Panel::Hint))))
+    );
     // Row 1's grip dropped on row 2: the rows swap.
     let top = app.state.bar.layout.rows[0].clone();
     let grip = hit_rect(&app, &Action::Bar(BarHit::Grip(0)));
@@ -610,7 +817,11 @@ fn toolbar_editor_moves_panels() {
     click(&mut app, &mut c, r);
     assert_eq!(app.state.bar.layout.rows.len(), 1);
     assert_eq!(
-        (views::band_h(&app.state), app.state.work_rect().y, app.state.win_rect(Win::Playlist).y),
+        (
+            views::band_h(&app.state),
+            app.state.work_rect().y,
+            app.state.win_rect(Win::Playlist).y
+        ),
         (42.0, 42.0, 259.0)
     );
     assert_eq!(views::palette_rect(&app.state).map(|p| p.y), Some(42.0));
@@ -646,11 +857,20 @@ fn toolbar_presets() {
     toolbars_pick(&mut app, &mut c, "One row");
     let one = PRESETS.iter().position(|p| p.name == "One row").unwrap();
     assert_eq!(app.state.bar.layout, PRESETS[one].layout());
-    assert_eq!((views::band_h(&app.state), app.state.work_rect().y), (42.0, 42.0));
+    assert_eq!(
+        (views::band_h(&app.state), app.state.work_rect().y),
+        (42.0, 42.0)
+    );
     let file = hit_rect(&app, &Action::Menu(0));
     assert!(file.bottom() <= 40.0, "{file:?}");
     click(&mut app, &mut c, file);
-    assert_eq!(hit_rect(&app, &pick(0, FILE_SAVE)), Rect { y: save.y - 41.0, ..save });
+    assert_eq!(
+        hit_rect(&app, &pick(0, FILE_SAVE)),
+        Rect {
+            y: save.y - 41.0,
+            ..save
+        }
+    );
     app.state.menu_open = None;
     frame(&mut app, &mut c, None);
 
@@ -664,26 +884,55 @@ fn toolbar_presets() {
     crate::dialog::fake::answer(Some(path.clone()));
     let editor_pick = |app: &mut App, c: &mut Canvas, label: &str| {
         click(app, c, hit_rect(app, &Action::Bar(BarHit::Presets)));
-        let items = app.state.playlist.popup.as_ref().expect("the preset menu").items.clone();
-        let i = items.iter().position(|it| it.label == label).unwrap_or_else(|| panic!("{label}"));
+        let items = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("the preset menu")
+            .items
+            .clone();
+        let i = items
+            .iter()
+            .position(|it| it.label == label)
+            .unwrap_or_else(|| panic!("{label}"));
         assert!(items[i].enabled, "{label}");
         click(app, c, hit_rect(app, &Action::PlPopup(i)));
     };
     editor_pick(&mut app, &mut c, "Save preset as...");
-    assert_eq!(std::fs::read_to_string(&path).ok().and_then(|t| Layout::parse(&t)), Some(mine.clone()));
+    assert_eq!(
+        std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| Layout::parse(&t)),
+        Some(mine.clone())
+    );
     assert_eq!(app.state.bar.name(), "Mine");
     let items = views::menus::toolbar_items(&app.state);
-    let user: Vec<_> =
-        items.iter().skip_while(|i| i.label != "User presets").skip(1).map(|i| (i.label.to_string(), i.mark)).collect();
+    let user: Vec<_> = items
+        .iter()
+        .skip_while(|i| i.label != "User presets")
+        .skip(1)
+        .map(|i| (i.label.to_string(), i.mark))
+        .collect();
     assert_eq!(user, [("Mine".to_string(), Mark::Radio(true))]);
     assert!(items.iter().filter(|i| i.mark == Mark::Radio(true)).count() == 1);
     // Classic, then Mine again from its menu entry.
     editor_pick(&mut app, &mut c, "Classic");
-    assert_eq!((app.state.bar.layout.clone(), views::band_h(&app.state)), (Layout::classic(), 83.0));
+    assert_eq!(
+        (app.state.bar.layout.clone(), views::band_h(&app.state)),
+        (Layout::classic(), 83.0)
+    );
     let r = hit_rect(&app, &Action::Bar(BarHit::Presets));
     click(&mut app, &mut c, r);
     assert!(
-        !app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i| i.label == "Delete preset" && i.enabled),
+        !app.state
+            .playlist
+            .popup
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.label == "Delete preset" && i.enabled),
         "a factory preset stays"
     );
     app.state.playlist.popup = None;
@@ -695,7 +944,10 @@ fn toolbar_presets() {
     let r = hit_rect(&app, &Action::Dlg(DHit::Button(0)));
     click(&mut app, &mut c, r);
     assert!(!path.exists() && app.state.bar.user.is_empty());
-    assert_eq!((app.state.bar.layout.clone(), app.state.bar.name()), (mine, "Custom".to_string()));
+    assert_eq!(
+        (app.state.bar.layout.clone(), app.state.bar.name()),
+        (mine, "Custom".to_string())
+    );
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
 }

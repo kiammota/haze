@@ -40,7 +40,13 @@ pub struct Slice {
 
 impl Slice {
     pub fn at(start: u32) -> Self {
-        Slice { name: Vec::new(), start, root: -1, f: -1.0, flags: 0 }
+        Slice {
+            name: Vec::new(),
+            start,
+            root: -1,
+            f: -1.0,
+            flags: 0,
+        }
     }
     pub fn reversed(&self) -> bool {
         self.flags & 1 != 0
@@ -73,16 +79,37 @@ pub const DEFAULT_TAIL: [u8; 381] = default_tail();
 
 const fn default_tail() -> [u8; 381] {
     let mut t = [0u8; 381];
-    let head: [u8; 13] = [0x01, 0x3c, 0, 0, 0, 0x00, 0x44, 0xac, 0, 0, 0x01, 0x01, 0x01];
+    let head: [u8; 13] = [
+        0x01, 0x3c, 0, 0, 0, 0x00, 0x44, 0xac, 0, 0, 0x01, 0x01, 0x01,
+    ];
     let mut i = 0;
     while i < 13 {
         t[i] = head[i];
         i += 1;
     }
     // Five envelope records of 68 bytes from offset 17: the volume one (second) differs from the others.
-    let rec: [u32; 17] = [0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0];
-    let vol: [u32; 17] =
-        [4, 0xffff_ffff, 100, 100, 100, 100, 128, 6500, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0xffff_ff9b];
+    let rec: [u32; 17] = [
+        0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 0x80b6, 0, 0, 0, 0,
+    ];
+    let vol: [u32; 17] = [
+        4,
+        0xffff_ffff,
+        100,
+        100,
+        100,
+        100,
+        128,
+        6500,
+        0,
+        100,
+        20000,
+        0,
+        0x80b6,
+        0,
+        0,
+        0,
+        0xffff_ff9b,
+    ];
     let mut r = 0;
     while r < 5 {
         let vals = if r == 1 { vol } else { rec };
@@ -103,7 +130,8 @@ const fn default_tail() -> [u8; 381] {
 }
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
-    b.get(at..at + 4).map_or(0, |s| u32::from_le_bytes(s.try_into().unwrap()))
+    b.get(at..at + 4)
+        .map_or(0, |s| u32::from_le_bytes(s.try_into().unwrap()))
 }
 
 impl Default for State {
@@ -112,7 +140,12 @@ impl Default for State {
     fn default() -> Self {
         let mut header = [0u8; HEADER];
         header[0..4].copy_from_slice(&VERSION.to_le_bytes());
-        let mut s = State { header, path: Vec::new(), slices: Vec::new(), tail: DEFAULT_TAIL.to_vec() };
+        let mut s = State {
+            header,
+            path: Vec::new(),
+            slices: Vec::new(),
+            tail: DEFAULT_TAIL.to_vec(),
+        };
         s.set_i32(H_METHOD, 4);
         s.set_i32(H_DECAY, 4);
         s
@@ -145,7 +178,12 @@ impl State {
             });
             at += 13;
         }
-        Some(State { header, path, slices, tail: b[at..].to_vec() })
+        Some(State {
+            header,
+            path,
+            slices,
+            tail: b[at..].to_vec(),
+        })
     }
 
     /// The saved bytes.
@@ -192,7 +230,8 @@ impl State {
 
     /// The sample's path as text (FL writes UTF-8; older bytes that are not are read as Latin-1).
     pub fn path(&self) -> String {
-        String::from_utf8(self.path.clone()).unwrap_or_else(|_| self.path.iter().map(|&c| char::from(c)).collect())
+        String::from_utf8(self.path.clone())
+            .unwrap_or_else(|_| self.path.iter().map(|&c| char::from(c)).collect())
     }
     pub fn set_path(&mut self, p: &str) {
         self.path = p.as_bytes().to_vec();
@@ -208,7 +247,9 @@ impl State {
 
     /// The slice key `key` plays (the last one whose key it is).
     pub fn slice_for(&self, key: i32) -> Option<usize> {
-        (0..self.slices.len()).rev().find(|&i| self.key_of(i) == key)
+        (0..self.slices.len())
+            .rev()
+            .find(|&i| self.key_of(i) == key)
     }
 
     /// Switch `at` of the tail (`T_*`).
@@ -237,10 +278,17 @@ mod tests {
         s.set_f32(H_BEATS, 8.0);
         s.set_f32(H_BPM, 60.0);
         s.set_path("%FLStudioFactoryData%\\Data\\Patches\\Packs\\Loops\\DL Breaker.wav");
-        s.slices = [(b"Kick".to_vec(), 0), (b"Snare".to_vec(), 44100), (Vec::new(), 66150)]
-            .into_iter()
-            .map(|(name, start)| Slice { name, ..Slice::at(start) })
-            .collect();
+        s.slices = [
+            (b"Kick".to_vec(), 0),
+            (b"Snare".to_vec(), 44100),
+            (Vec::new(), 66150),
+        ]
+        .into_iter()
+        .map(|(name, start)| Slice {
+            name,
+            ..Slice::at(start)
+        })
+        .collect();
         s.to_bytes()
     }
 
@@ -251,7 +299,10 @@ mod tests {
         assert_eq!(s.to_bytes(), b);
         assert_eq!((s.beats(), s.bpm()), (8.0, 60.0));
         assert_eq!(s.slices.len(), 3);
-        assert_eq!((s.slices[1].name(), s.slices[1].start, s.slices[1].root), ("Snare".to_string(), 44100, -1));
+        assert_eq!(
+            (s.slices[1].name(), s.slices[1].start, s.slices[1].root),
+            ("Snare".to_string(), 44100, -1)
+        );
         assert!(s.path().ends_with("DL Breaker.wav"));
         assert_eq!(s.tail.len(), 381);
         assert!(s.switch(T_DECLICK) && s.switch(T_ANIMATE) && !s.switch(T_TO_END));
@@ -261,7 +312,10 @@ mod tests {
     #[test]
     fn a_new_instance_is_the_originals_new_channel() {
         let hex = "10000000000000000000000000000000000000000400000000000000040000000000000000013c0000000044ac000001010100000000000000000000000064000000204e0000204e00003075000032000000204e00000000000064000000204e000000000000b68000000000000000000000000000000000000004000000ffffffff6400000064000000640000006400000080000000641900000000000064000000204e000000000000b68000000000000000000000000000009bffffff000000000000000064000000204e0000204e00003075000032000000204e00000000000064000000204e000000000000b680000000000000000000000000000000000000000000000000000064000000204e0000204e00003075000032000000204e00000000000064000000204e000000000000b680000000000000000000000000000000000000000000000000000064000000204e0000204e00003075000032000000204e00000000000064000000204e000000000000b680000000000000000000000000000000000000000000000000000000010000000000000000000000000000";
-        let b: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        let b: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
         assert_eq!(b.len(), 418);
         assert_eq!(State::default().to_bytes(), b);
     }

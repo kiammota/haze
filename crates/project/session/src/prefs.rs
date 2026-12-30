@@ -83,11 +83,19 @@ pub struct Slider {
 
 /// General ▸ Rendering: enable GPU work only for rendering operations that benefit from it.
 /// The normal interface remains on the CPU/tiny-skia path.
-pub const GPU_ACCELERATION: Check = Check { key: "gpu_acceleration", label: "GPU Acceleration", default: false };
+pub const GPU_ACCELERATION: Check = Check {
+    key: "gpu_acceleration",
+    label: "GPU Acceleration",
+    default: false,
+};
 
 /// General ▽ Rendering: graphics backend. Auto uses the OS-appropriate compatible backend.
-pub const GRAPHICS_BACKEND: Combo =
-    Combo { key: "graphics_backend", label: "Graphics Backend", choices: &["Auto", "Vulkan", "OpenGL"], default: 0 };
+pub const GRAPHICS_BACKEND: Combo = Combo {
+    key: "graphics_backend",
+    label: "Graphics Backend",
+    choices: &["Auto", "Vulkan", "OpenGL"],
+    default: 0,
+};
 
 /// General ▸ Window Management: how Haze places its secondary windows.
 pub const WINDOW_MANAGEMENT: Combo = Combo {
@@ -103,7 +111,9 @@ pub const WINDOW_MANAGEMENT: Combo = Combo {
 pub const MAIN_GUI_SCALING: Combo = Combo {
     key: "main_gui_scaling",
     label: "Main GUI scaling",
-    choices: &["System", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
+    choices: &[
+        "System", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%",
+    ],
     default: 0,
 };
 
@@ -112,7 +122,9 @@ pub const MAIN_GUI_SCALING: Combo = Combo {
 pub const POPUPS_SCALING: Combo = Combo {
     key: "popups_scaling",
     label: "Pop-ups scaling",
-    choices: &["Main", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
+    choices: &[
+        "Main", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%",
+    ],
     default: 0,
 };
 
@@ -123,7 +135,9 @@ pub const POPUPS_SCALING: Combo = Combo {
 pub const TOOLBARS_SCALING: Combo = Combo {
     key: "toolbars_scaling",
     label: "Toolbars scaling",
-    choices: &["Main", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
+    choices: &[
+        "Main", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%",
+    ],
     default: 0,
 };
 
@@ -147,8 +161,12 @@ pub const NOTE_NAMES: Combo = Combo {
 };
 
 /// General ▸ Language: black keys as sharps of the key below or flats of the key above (`crate::note_names`).
-pub const BLACK_NOTES: Combo =
-    Combo { key: "black_notes", label: "Black notes", choices: &["Sharps - #", "Flats - \u{266d}"], default: 0 };
+pub const BLACK_NOTES: Combo = Combo {
+    key: "black_notes",
+    label: "Black notes",
+    choices: &["Sharps - #", "Flats - \u{266d}"],
+    default: 0,
+};
 
 /// File ▸ Backup: how often the project is backed up (`crate::backup`). Spec: ui/settings-choices.md "Backup files".
 pub const AUTOSAVE: Combo = Combo {
@@ -171,32 +189,56 @@ pub const AUTOSAVE: Combo = Combo {
 pub const BACKUP_LOCATION: Combo = Combo {
     key: "backup_location",
     label: "Location",
-    choices: &["Always save to the global folder", "Save to the project data folder if there is one"],
+    choices: &[
+        "Always save to the global folder",
+        "Save to the project data folder if there is one",
+    ],
     default: 1,
 };
 
 /// File ▸ Backup: the most autosaves kept per project name; after a backup the oldest beyond it are deleted
 /// (`crate::backup::prune`). Lowering it deletes nothing until the next backup. FL's range was not measured: Lemon
 /// Studio's is 1 to 999. Spec: ui/settings-choices.md "Backup files".
-pub const BACKUP_MAXIMUM: Number = Number { key: "backup_maximum", label: "Maximum", min: 1, max: 999, default: 100 };
+pub const BACKUP_MAXIMUM: Number = Number {
+    key: "backup_maximum",
+    label: "Maximum",
+    min: 1,
+    max: 999,
+    default: 100,
+};
 
 /// Appearance ▸ Activity indicators: peak threshold in dBFS, stored as its nonnegative magnitude.
-pub const ACTIVATION_WINDOW: Number =
-    Number { key: "activity_activation_window", label: "Activation window", min: 0, max: 60, default: 30 };
+pub const ACTIVATION_WINDOW: Number = Number {
+    key: "activity_activation_window",
+    label: "Activation window",
+    min: 0,
+    max: 60,
+    default: 30,
+};
 
 /// Apply the activation threshold to the shared activity indicators.
-pub const ACTIVITY_THRESHOLD: Check =
-    Check { key: "activity_threshold_enabled", label: "Enable activation window", default: true };
+pub const ACTIVITY_THRESHOLD: Check = Check {
+    key: "activity_threshold_enabled",
+    label: "Enable activation window",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: unsolo puts back the mute states from before the first solo (channel rack, playlist,
 /// mixer); off, unsolo turns everything on. Spec: ui/settings-choices.md "Miscellaneous: what four checks do".
-pub const RESTORE_AFTER_SOLO: Check =
-    Check { key: "restore_after_solo", label: "Restore previous state after solo", default: false };
+pub const RESTORE_AFTER_SOLO: Check = Check {
+    key: "restore_after_solo",
+    label: "Restore previous state after solo",
+    default: false,
+};
 
 /// Keep the signal path and its sources audible while a mixer track is soloed.
-pub const SOLO_KEEPS_ROUTING: Check =
-    Check { key: "solo_keeps_routing", label: "Solo keeps routing active", default: true };
-pub const SOLO_KEEPS_ROUTING_HINT: &str = "Buses and sends connected to the soloed track stay audible.";
+pub const SOLO_KEEPS_ROUTING: Check = Check {
+    key: "solo_keeps_routing",
+    label: "Solo keeps routing active",
+    default: true,
+};
+pub const SOLO_KEEPS_ROUTING_HINT: &str =
+    "Buses and sends connected to the soloed track stay audible.";
 
 /// General ▸ Miscellaneous: switching pattern selects the first channel with notes in it (`App::pattern_tick`).
 pub const SELECT_FIRST_CHANNEL: Check = Check {
@@ -206,46 +248,71 @@ pub const SELECT_FIRST_CHANNEL: Check = Check {
 };
 
 /// General ▸ Miscellaneous: opening the piano roll zooms on the pattern and the channel's notes (`crate::piano::auto_zoom`).
-pub const AUTO_ZOOM_PIANO: Check = Check { key: "auto_zoom_piano", label: "Auto zoom in piano roll", default: false };
+pub const AUTO_ZOOM_PIANO: Check = Check {
+    key: "auto_zoom_piano",
+    label: "Auto zoom in piano roll",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: thin editor scroll bars without arrow buttons (`crate::views::small_scrollbars`).
-pub const SMALL_SCROLLBARS: Check =
-    Check { key: "small_scrollbars", label: "Small scrollbars in editors", default: false };
+pub const SMALL_SCROLLBARS: Check = Check {
+    key: "small_scrollbars",
+    label: "Small scrollbars in editors",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: a pattern switch zips the channels with nothing in the new pattern (`App::pattern_tick`).
 /// Spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project".
-pub const AUTO_ZIP_EMPTY: Check =
-    Check { key: "auto_zip_empty_channels", label: "Auto-collapse empty channels", default: false };
+pub const AUTO_ZIP_EMPTY: Check = Check {
+    key: "auto_zip_empty_channels",
+    label: "Auto-collapse empty channels",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: a painted note deletes the notes of other keys under it (`crate::piano::paint_mono`).
 /// Spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project".
-pub const MONO_PAINTING: Check =
-    Check { key: "monophonic_painting", label: "Monophonic painting in piano roll", default: false };
+pub const MONO_PAINTING: Check = Check {
+    key: "monophonic_painting",
+    label: "Monophonic painting in piano roll",
+    default: false,
+};
 
 /// Project ▸ Playlist: a new project's "Automatic crossfades" (event 44) takes this value, whatever FL's template file
 /// holds (`app::default_project`); opening a file keeps the file's. A program setting, on by default. Spec:
 /// ui/settings-choices.md "Project" (the storage table).
-pub const AUTO_CROSSFADES_NEW: Check =
-    Check { key: "auto_crossfades_new_projects", label: "Enable automatic crossfades in new projects", default: true };
+pub const AUTO_CROSSFADES_NEW: Check = Check {
+    key: "auto_crossfades_new_projects",
+    label: "Enable automatic crossfades in new projects",
+    default: true,
+};
 
 /// Audio ▸ Mixer: Play, and a jump of the position while playing, start the notes that are under way at the new
 /// place, afresh and for what is left of them; off, those notes are skipped. Read at each start (`transport::Starts`).
 /// Spec: ui/settings-choices.md "Transport: Play truncated notes and Reset plugins".
-pub const PLAY_TRUNCATED_ON_TRANSPORT: Check =
-    Check { key: "play_truncated_on_transport", label: "Play truncated notes on transport", default: true };
+pub const PLAY_TRUNCATED_ON_TRANSPORT: Check = Check {
+    key: "play_truncated_on_transport",
+    label: "Play truncated notes on transport",
+    default: true,
+};
 
 /// Audio ▸ Mixer: Play, and a jump of the position while playing, reset every hosted plugin, the effects included
 /// (their tails stop); off, the hosted effects ring on through the start. Stop resets them either way
 /// (audio/transport.md). Read at each start (`transport::Starts`). Spec: ui/settings-choices.md "Transport: Play
 /// truncated notes and Reset plugins".
-pub const RESET_PLUGINS_ON_TRANSPORT: Check =
-    Check { key: "reset_plugins_on_transport", label: "Reset plugins on transport", default: false };
+pub const RESET_PLUGINS_ON_TRANSPORT: Check = Check {
+    key: "reset_plugins_on_transport",
+    label: "Reset plugins on transport",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: every meter that uses the mixer's level law, and the "C" scale with its hover read-out,
 /// go by a second dB scale with more room near 0 dB: marks 0 … 30, no +3 (`meters::alternate_db`). Spec:
 /// ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project".
-pub const ALTERNATE_METER_SCALE: Check =
-    Check { key: "alternate_meter_scale", label: "Alternate meter scale", default: false };
+pub const ALTERNATE_METER_SCALE: Check = Check {
+    key: "alternate_meter_scale",
+    label: "Alternate meter scale",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: without a time selection, "Create automation clip" starts the clip at the song position;
 /// off, at bar 1 (`playlist::automation_span`). Spec: ui/settings-choices.md "Miscellaneous: seven more checks,
@@ -259,70 +326,111 @@ pub const AUTOMATION_AT_PLAYBACK_POSITION: Check = Check {
 /// General ▸ Miscellaneous: opening or focusing a plugin window selects its mixer track
 /// (`App::select_window_track`). Spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and
 /// Startup project".
-pub const AUTO_SELECT_LINKED: Check =
-    Check { key: "auto_select_linked_modules", label: "Select linked controls automatically", default: true };
+pub const AUTO_SELECT_LINKED: Check = Check {
+    key: "auto_select_linked_modules",
+    label: "Select linked controls automatically",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: stored and shown only. FL showed no change on native plugin windows; it has no effect until
 /// hosted plugin windows get a toolbar (spec: ui/settings-choices.md, as above).
-pub const HIDE_PLUGIN_TOOLBAR: Check =
-    Check { key: "hide_plugin_window_toolbar", label: "Hide plugin window strip by default", default: true };
+pub const HIDE_PLUGIN_TOOLBAR: Check = Check {
+    key: "hide_plugin_window_toolbar",
+    label: "Hide plugin window strip by default",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: a sample or channel preset loaded into an existing channel renames the channel after the
 /// file (`rack::auto_name`); off, the channel keeps its name. Spec: ui/settings-choices.md "Miscellaneous: naming,
 /// detached plugins and startup".
-pub const AUTO_NAME_CHANNELS: Check =
-    Check { key: "auto_name_channels", label: "Name channels after their sample or plugin", default: true };
+pub const AUTO_NAME_CHANNELS: Check = Check {
+    key: "auto_name_channels",
+    label: "Name channels after their sample or plugin",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: a preset loaded into an effect renames its mixer slot after the preset
 /// (`presets::auto_name`); off, the slot keeps its name. Spec: ui/settings-choices.md, as above.
-pub const AUTO_NAME_EFFECT_SLOTS: Check =
-    Check { key: "auto_name_effect_slots", label: "Name effect slots after their plugin", default: false };
+pub const AUTO_NAME_EFFECT_SLOTS: Check = Check {
+    key: "auto_name_effect_slots",
+    label: "Name effect slots after their plugin",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: a plugin added from now on (a new channel's, a new effect in a slot) opens its window
 /// detached (`Plugins::added`); plugins that exist keep their own mode. Spec: ui/settings-choices.md "Miscellaneous:
 /// naming, detached plugins and startup".
-pub const DETACH_NEW: Check =
-    Check { key: "detach_new_plugins", label: "Open new plugin windows floating", default: false };
+pub const DETACH_NEW: Check = Check {
+    key: "detach_new_plugins",
+    label: "Open new plugin windows floating",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: a detached window opening for the first time goes on the main window's monitor; off, on
 /// the primary monitor (`plugin_window::first_position`, Windows only). A reopened one goes where it was either way.
 /// Spec: as above.
-pub const DETACHED_WITH_MAIN: Check =
-    Check { key: "detached_with_main_window", label: "Open detached plugins with the main window", default: false };
+pub const DETACHED_WITH_MAIN: Check = Check {
+    key: "detached_with_main_window",
+    label: "Open detached plugins with the main window",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: stored and shown only (native plugins have no typing keyboard option). Spec: as above.
-pub const TYPING_PRIORITY_OFF: Check =
-    Check { key: "disable_typing_priority", label: "Disable computer keyboard priority by default", default: false };
+pub const TYPING_PRIORITY_OFF: Check = Check {
+    key: "disable_typing_priority",
+    label: "Disable computer keyboard priority by default",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: at most `plugins::MAX_EDITORS` plugin editor windows open; opening another first closes the
 /// one opened earliest (`Plugins::open_window`). Spec: as above.
-pub const LIMIT_EDITORS: Check =
-    Check { key: "limit_plugin_editors", label: "Limit the number of open plugin editors", default: true };
+pub const LIMIT_EDITORS: Check = Check {
+    key: "limit_plugin_editors",
+    label: "Limit the number of open plugin editors",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: at start, a borderless window centred on the primary monitor shows the logo mark until the
 /// main window shows (`crate::splash`). A program setting, read at start. Spec: ui/settings-choices.md "Miscellaneous:
 /// naming, detached plugins and startup".
-pub const SHOW_SPLASH: Check = Check { key: "show_startup_splash", label: "Show startup splash screen", default: true };
+pub const SHOW_SPLASH: Check = Check {
+    key: "show_startup_splash",
+    label: "Show startup splash screen",
+    default: true,
+};
 
 /// General ▸ Miscellaneous: stored and shown only. Haze has no startup sound (and does not use FL's); if it ever
 /// gets one, this check silences it. Spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup".
-pub const SILENT_STARTUP: Check = Check { key: "silent_startup", label: "Silent startup", default: false };
+pub const SILENT_STARTUP: Check = Check {
+    key: "silent_startup",
+    label: "Silent startup",
+    default: false,
+};
 
 /// General ▸ Updates: at start, a release build checks its channel (nightly or stable) for a newer build
 /// (`crate::update`). A build from source never checks.
-pub const AUTO_CHECK_UPDATES: Check =
-    Check { key: "auto_check_updates", label: "Automatically check for updates", default: true };
+pub const AUTO_CHECK_UPDATES: Check = Check {
+    key: "auto_check_updates",
+    label: "Automatically check for updates",
+    default: true,
+};
 
 /// General ▸ Updates: a newer build found is downloaded right away, so Install and restart has nothing to wait
 /// for; off, it is downloaded once Install is chosen.
-pub const AUTO_DOWNLOAD_UPDATES: Check =
-    Check { key: "auto_download_updates", label: "Automatically download program updates", default: true };
+pub const AUTO_DOWNLOAD_UPDATES: Check = Check {
+    key: "auto_download_updates",
+    label: "Automatically download program updates",
+    default: true,
+};
 
 /// General ▸ Input: off, a left or a right click on a step of the step sequencer toggles it; on, the left button only
 /// sets steps and the right one only clears them. A drag sets (left) or clears (right) the steps it crosses either way
 /// (`App::rack_step`). Spec: ui/settings-choices.md "Input: Click-and-hold and both mouse buttons (2026-10-16)".
-pub const BOTH_MOUSE_BUTTONS: Check =
-    Check { key: "both_mouse_buttons_step_sequencer", label: "Right button clears steps", default: false };
+pub const BOTH_MOUSE_BUTTONS: Check = Check {
+    key: "both_mouse_buttons_step_sequencer",
+    label: "Right button clears steps",
+    default: false,
+};
 
 /// General ▸ Miscellaneous: the project Haze starts with when no project file is passed to it
 /// (`App::startup_project`). Spec: ui/settings-choices.md, as above.
@@ -336,27 +444,46 @@ pub const STARTUP_PROJECT: Combo = Combo {
 /// General ▸ Input: a held click that doesn't move does more: in the piano roll the Draw tool's new note cycles plain,
 /// slide, porta, and a note held on is cloned; in the playlist a clip held on is cloned (`crate::hold`). Spec:
 /// ui/settings-choices.md "Input: Click-and-hold and both mouse buttons (2026-10-16)".
-pub const CLICK_AND_HOLD: Check =
-    Check { key: "click_and_hold_gestures", label: "Click-and-hold gestures", default: false };
+pub const CLICK_AND_HOLD: Check = Check {
+    key: "click_and_hold_gestures",
+    label: "Click-and-hold gestures",
+    default: false,
+};
 
 /// General ▸ Undo history: the most steps the project's undo history keeps; past it the oldest step goes
 /// (`crate::history`). FL's range was not measured: Haze's is 1 to 999. Spec: ui/settings-choices.md "Undo
 /// history: the four checks (2026-10-16)".
-pub const MAX_UNDO_LEVELS: Number =
-    Number { key: "max_undo_levels", label: "Maximum undo levels", min: 1, max: 999, default: 100 };
+pub const MAX_UNDO_LEVELS: Number = Number {
+    key: "max_undo_levels",
+    label: "Maximum undo levels",
+    min: 1,
+    max: 999,
+    default: 100,
+};
 
 /// General ▸ Undo history: knob turns are undo steps; off, they make none (`history::knob`). Spec: as above.
-pub const UNDO_KNOB_TWEAKS: Check = Check { key: "undo_knob_tweaks", label: "Undo knob tweaks", default: true };
+pub const UNDO_KNOB_TWEAKS: Check = Check {
+    key: "undo_knob_tweaks",
+    label: "Undo knob tweaks",
+    default: true,
+};
 
 /// General ▸ Undo history: on (classic), Ctrl+Z steps back once more per press and Ctrl+Alt+Z redoes; off, Ctrl+Z
 /// toggles the last move and Ctrl+Alt+Z steps back further (`history::ctrl_z`). EDIT follows. Spec: as above.
-pub const ALTERNATE_UNDO: Check = Check { key: "alternate_undo_mode", label: "Alternate undo mode", default: true };
+pub const ALTERNATE_UNDO: Check = Check {
+    key: "alternate_undo_mode",
+    label: "Alternate undo mode",
+    default: true,
+};
 
 /// General ▸ Undo history: stored and shown only. Undoing a recording ("Recorded items") keeps its files in the
 /// Recorded folder for now, since a redo puts its clips back; nothing moves them to the trash yet. Spec: as above (not
 /// measured).
-pub const UNDONE_RECORDINGS_TO_BIN: Check =
-    Check { key: "undone_recordings_to_recycle_bin", label: "Move undone recordings to the trash", default: true };
+pub const UNDONE_RECORDINGS_TO_BIN: Check = Check {
+    key: "undone_recordings_to_recycle_bin",
+    label: "Move undone recordings to the trash",
+    default: true,
+};
 
 /// General ▸ Undo history: Ctrl+Z also shows the browser's Current project ▸ History, opened
 /// (`browser::show_history`). Spec: as above.
@@ -368,18 +495,29 @@ pub const UNDO_HISTORY_IN_BROWSER: Check = Check {
 
 /// General ▸ Undo history: the browser's History lists the newest step first, "Last reset" last (`History::entries`).
 /// Spec: as above.
-pub const RECENT_CHANGES_TOP: Check =
-    Check { key: "undo_history_newest_first", label: "Show recent changes at the top", default: false };
+pub const RECENT_CHANGES_TOP: Check = Check {
+    key: "undo_history_newest_first",
+    label: "Show recent changes at the top",
+    default: false,
+};
 
 /// General ▸ Advanced: a WAV loaded into a sampler channel sets its root note to the file's `smpl` unity note, C5 (60)
 /// without one; off, the root note stays (`rack::read_tags`). Spec: ui/settings-choices.md "Advanced: Read sample root
 /// note and Read sample tempo information (2026-10-16)".
-pub const READ_ROOT_NOTE: Check = Check { key: "read_sample_root_note", label: "Read sample root note", default: true };
+pub const READ_ROOT_NOTE: Check = Check {
+    key: "read_sample_root_note",
+    label: "Read sample root note",
+    default: true,
+};
 
 /// General ▸ Advanced: a WAV with an `acid` beat count loaded into a sampler channel is fitted to those beats (stretch
 /// method Auto, TIME the beat count); without one, or off, the time stretching stays (`rack::read_tags`). Spec: as
 /// above.
-pub const READ_TEMPO: Check = Check { key: "read_sample_tempo", label: "Read sample tempo information", default: true };
+pub const READ_TEMPO: Check = Check {
+    key: "read_sample_tempo",
+    label: "Read sample tempo information",
+    default: true,
+};
 
 /// General ▸ Display: the configured animation frame cap (`smooth::frame_cap`): display rate (Ultrasmooth), 60 (Smooth)
 /// or 40 (Less smooth); the scheduler floors active animation pacing at 60 Hz when the monitor supports it. Spec:
@@ -396,30 +534,45 @@ pub const ANIMATION_REFRESH_RATE: Combo = Combo {
 /// and macOS detached windows are not limited either way yet). Windows inside the main window keep their part in the
 /// workspace whatever this says (`crate::win_clamp`). Spec: ui/settings-choices.md "Advanced: Don't limit windows to
 /// screen (2026-10-16)".
-pub const DONT_LIMIT_WINDOWS: Check =
-    Check { key: "dont_limit_windows_to_screen", label: "Don't limit windows to screen", default: false };
+pub const DONT_LIMIT_WINDOWS: Check = Check {
+    key: "dont_limit_windows_to_screen",
+    label: "Don't limit windows to screen",
+    default: false,
+};
 
 /// General ▸ Advanced: "Create automation clip" also puts the control in the project's initial values with its value at
 /// that moment, replacing an earlier one, in the same undo step (`playlist::create_automation`, `crate::init`). Spec:
 /// ui/settings-choices.md "Advanced: Initialize controls automatically (2026-10-16)".
-pub const INIT_CONTROLS: Check =
-    Check { key: "init_controls_automatically", label: "Set start values automatically", default: true };
+pub const INIT_CONTROLS: Check = Check {
+    key: "init_controls_automatically",
+    label: "Set start values automatically",
+    default: true,
+};
 
 /// General ▸ Advanced: stored and shown only. Haze's browser preview already starts as soon as the start of
 /// the file is decoded (ui/browser.md §7), and FL showed no difference either. Spec: ui/settings-choices.md "Advanced:
 /// Fast sample preview, Auto keep long audio on disk, Threaded project sample loading (2026-10-16)".
-pub const FAST_SAMPLE_PREVIEW: Check =
-    Check { key: "fast_sample_preview", label: "Fast sample preview", default: true };
+pub const FAST_SAMPLE_PREVIEW: Check = Check {
+    key: "fast_sample_preview",
+    label: "Fast sample preview",
+    default: true,
+};
 
 /// General ▸ Advanced: a file of 30 s or more loaded into a sampler channel turns its Keep on disk on; nothing turns it
 /// off (`crate::keep_on_disk`). Spec: as above.
-pub const AUTO_KEEP_ON_DISK: Check =
-    Check { key: "auto_keep_long_audio_on_disk", label: "Auto keep long audio on disk", default: true };
+pub const AUTO_KEEP_ON_DISK: Check = Check {
+    key: "auto_keep_long_audio_on_disk",
+    label: "Auto keep long audio on disk",
+    default: true,
+};
 
 /// General ▸ Advanced: an opened project's samples are decoded on up to 4 worker threads by default; off, one file at a
 /// time on one (`loading::workers`, read when a project starts loading). Spec: as above.
-pub const THREADED_SAMPLE_LOADING: Check =
-    Check { key: "threaded_project_sample_loading", label: "Threaded project sample loading", default: true };
+pub const THREADED_SAMPLE_LOADING: Check = Check {
+    key: "threaded_project_sample_loading",
+    label: "Threaded project sample loading",
+    default: true,
+};
 
 /// General ▸ Advanced: stored and shown only (the choices of Main GUI scaling). Haze draws no cursors of its
 /// own yet: the system's follow the system's size. Spec: ui/settings-choices.md "Advanced: Cursors scaling and Legacy
@@ -427,7 +580,9 @@ pub const THREADED_SAMPLE_LOADING: Check =
 pub const CURSORS_SCALING: Combo = Combo {
     key: "cursors_scaling",
     label: "Cursors scaling",
-    choices: &["System", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
+    choices: &[
+        "System", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%",
+    ],
     default: 0,
 };
 
@@ -444,26 +599,46 @@ pub const LEGACY_SCALING: Combo = Combo {
 /// the rack's names, track numbers and overview toggle, every scroll bar and the playlist's horizontal one
 /// (`crate::high_visibility`). Spec: ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High
 /// visibility (2026-10-16)".
-pub const HIGH_VISIBILITY: Check = Check { key: "high_visibility", label: "High visibility", default: false };
+pub const HIGH_VISIBILITY: Check = Check {
+    key: "high_visibility",
+    label: "High visibility",
+    default: false,
+};
 
 /// General ▸ Display: stored and shown only. Haze redraws its whole window itself each frame, so there is
 /// nothing to force. Spec: ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility
 /// (2026-10-16)".
-pub const FORCE_REFRESHES: Check = Check { key: "force_refreshes", label: "Force refreshes", default: true };
+pub const FORCE_REFRESHES: Check = Check {
+    key: "force_refreshes",
+    label: "Force refreshes",
+    default: true,
+};
 
 /// General ▸ Display: stored and shown, greyed out while the effective UI scale is under 200 %
 /// (`views::settings::thick_lines_live`). Haze already draws its lines at the scale's width, so it changes
 /// nothing yet. Spec: as above.
-pub const THICK_LINES: Check = Check { key: "thick_lines", label: "Thick lines", default: false };
+pub const THICK_LINES: Check = Check {
+    key: "thick_lines",
+    label: "Thick lines",
+    default: false,
+};
 
 /// General ▸ Display: a menu goes see-through behind its open submenu (`Motion::menu_behind`). Spec: ui/animations.md
 /// §4.2.
-pub const TRANSPARENT_MENUS: Check = Check { key: "transparent_menus", label: "Transparent menus", default: true };
+pub const TRANSPARENT_MENUS: Check = Check {
+    key: "transparent_menus",
+    label: "Transparent menus",
+    default: true,
+};
 
 /// General ▸ Display: a window that isn't the active one shows what is behind it (`Motion::window_opacity`). Spec:
 /// ui/animations.md §4.9.
-pub const TRANSPARENT_WINDOWS: Combo =
-    Combo { key: "transparent_windows", label: "Transparent windows", choices: &["Off", "On"], default: 0 };
+pub const TRANSPARENT_WINDOWS: Combo = Combo {
+    key: "transparent_windows",
+    label: "Transparent windows",
+    choices: &["Off", "On"],
+    default: 0,
+};
 
 /// General ▸ Input: stored and shown only. Haze has no pen or touch input yet; when it does, these choices are
 /// where it starts. Spec: ui/settings-choices.md "Input: Optimize for (2026-10-16)".
@@ -478,31 +653,55 @@ pub const OPTIMIZE_FOR: Combo = Combo {
 /// mouse's left and right buttons, so there is nothing to swap yet; when Haze reads pen input, on swaps what the
 /// tip and the barrel button do. Spec: ui/settings-choices.md "Input: Optimize for (2026-10-16)" (Invert pencil
 /// buttons).
-pub const INVERT_PENCIL_BUTTONS: Check =
-    Check { key: "invert_pencil_buttons", label: "Swap mouse buttons for drawing", default: false };
+pub const INVERT_PENCIL_BUTTONS: Check = Check {
+    key: "invert_pencil_buttons",
+    label: "Swap mouse buttons for drawing",
+    default: false,
+};
 
 /// Audio ▸ Input / output: while another program is in front, the audio output closes and a playing transport pauses;
 /// both come back with the focus (`crate::auto_close`). Spec: ui/settings-choices.md "Input / output: Auto close; CPU
 /// and Mixer: Smart disable, Align tick lengths, Resampling quality (2026-10-16)".
-pub const AUTO_CLOSE: Check = Check { key: "auto_close", label: "Auto close", default: false };
+pub const AUTO_CLOSE: Check = Check {
+    key: "auto_close",
+    label: "Auto close",
+    default: false,
+};
 
 /// Audio ▸ CPU: Auto-bypass when silent for every effect slot whose own switch is on (`engine::engine::auto_bypass`;
 /// spec: audio/auto-bypass.md).
-pub const SMART_DISABLE: Check = Check { key: "smart_disable", label: "Auto-bypass when silent", default: true };
+pub const SMART_DISABLE: Check = Check {
+    key: "smart_disable",
+    label: "Auto-bypass when silent",
+    default: true,
+};
 
 /// Audio ▸ CPU: stored and shown only. Haze's ticks follow audio/timing.md whatever it says. Spec: as above.
-pub const ALIGN_TICK_LENGTHS: Check = Check { key: "align_tick_lengths", label: "Align tick lengths", default: false };
+pub const ALIGN_TICK_LENGTHS: Check = Check {
+    key: "align_tick_lengths",
+    label: "Align tick lengths",
+    default: false,
+};
 
 /// Audio ▸ CPU: the mixer's tracks, and the generator channels with the sampler's voices, render on several cores
 /// (`crate::mix_threads`). Spec: audio/multicore.md "Settings".
-pub const MULTITHREADED_MIXER: Check =
-    Check { key: "multithreaded_mixer", label: "Multithreaded mixer processing", default: true };
-pub const MULTITHREADED_GENERATORS: Check =
-    Check { key: "multithreaded_generators", label: "Multithreaded instrument processing", default: true };
+pub const MULTITHREADED_MIXER: Check = Check {
+    key: "multithreaded_mixer",
+    label: "Multithreaded mixer processing",
+    default: true,
+};
+pub const MULTITHREADED_GENERATORS: Check = Check {
+    key: "multithreaded_generators",
+    label: "Multithreaded instrument processing",
+    default: true,
+};
 /// Audio ▸ CPU: live, the two above take the extra cores only when one thread would not keep up comfortably. Spec:
 /// audio/multicore.md "Only when needed".
-pub const MULTITHREADED_AUTO: Check =
-    Check { key: "multithreaded_auto", label: "Extra cores only when needed", default: true };
+pub const MULTITHREADED_AUTO: Check = Check {
+    key: "multithreaded_auto",
+    label: "Extra cores only when needed",
+    default: true,
+};
 
 /// Audio ▸ Mixer: stored and shown only. The sampler keeps the one kernel audio/sampler.md gives, whatever is chosen;
 /// when the live kernels are measured, the choice will pick among them. Its menu groups the choices under grey
@@ -530,7 +729,15 @@ pub const RESAMPLING_QUALITY: Combo = Combo {
 pub const PROJECT_DATA_SIZE_WARNING: Combo = Combo {
     key: "project_data_size_warning",
     label: "Project data size warning",
-    choices: &["50MB", "100MB (default)", "250MB", "500MB", "1GB", "1.5GB", "Don't warn me"],
+    choices: &[
+        "50MB",
+        "100MB (default)",
+        "250MB",
+        "500MB",
+        "1GB",
+        "1.5GB",
+        "Don't warn me",
+    ],
     default: 1,
 };
 
@@ -553,25 +760,42 @@ pub const ASK_DATA_FOLDER: Combo = Combo {
 /// Project ▸ Data folder: the samples a project uses are copied into `<data folder>/Samples` (`crate::data_folder`):
 /// all of them when it is ticked (after a question), then each sample loaded while it is ticked. A program setting,
 /// not the project's. Spec: ui/data-folder.md §4.
-pub const COPY_USED_SAMPLES: Check =
-    Check { key: "copy_used_samples", label: "Copy used samples to the project folder", default: false };
+pub const COPY_USED_SAMPLES: Check = Check {
+    key: "copy_used_samples",
+    label: "Copy used samples to the project folder",
+    default: false,
+};
 
 /// MIDI ▸ Input: a linked controller does nothing after its knob changed another way until its value reaches or
 /// crosses the knob's (`crate::remote`). Spec: ui/remote-control.md §5.
-pub const PICKUP: Check = Check { key: "midi_pickup", label: "Soft takeover", default: false };
+pub const PICKUP: Check = Check {
+    key: "midi_pickup",
+    label: "Soft takeover",
+    default: false,
+};
 
 /// MIDI ▸ Input: the Remote control settings box accepts the first controller it detects and closes (`crate::remote`).
 /// Spec: ui/remote-control.md §2.
-pub const AUTO_ACCEPT: Check =
-    Check { key: "midi_auto_accept", label: "Auto accept detected controller", default: true };
+pub const AUTO_ACCEPT: Check = Check {
+    key: "midi_auto_accept",
+    label: "Auto accept detected controller",
+    default: true,
+};
 
 /// MIDI ▸ Input: controller 64 holds released keys until the pedal comes up; off, it goes to the instrument
 /// (`crate::midi_play`). Spec: ui/midi-settings.md §3.
-pub const FOOT_PEDAL: Check = Check { key: "midi_foot_pedal", label: "Sustain pedal releases notes", default: true };
+pub const FOOT_PEDAL: Check = Check {
+    key: "midi_foot_pedal",
+    label: "Sustain pedal releases notes",
+    default: true,
+};
 
 /// MIDI ▸ Input: the generator muting keys mute while held (`crate::midi_play`). Spec: ui/midi-settings.md §3.
-pub const TOGGLE_ON_RELEASE: Check =
-    Check { key: "midi_toggle_on_release", label: "Toggle on release", default: false };
+pub const TOGGLE_ON_RELEASE: Check = Check {
+    key: "midi_toggle_on_release",
+    label: "Toggle on release",
+    default: false,
+};
 
 /// MIDI ▸ Input: what a note's velocity becomes (`crate::midi_play`). Spec: ui/midi-settings.md §3.
 pub const VELOCITY_LINK: Combo = Combo {
@@ -582,13 +806,21 @@ pub const VELOCITY_LINK: Combo = Combo {
 };
 
 /// MIDI ▸ Input: what a note's release velocity becomes. Spec: as above.
-pub const RELEASE_LINK: Combo =
-    Combo { key: "midi_release_link", label: "Link release velocity to", choices: &["(none)", "Release"], default: 1 };
+pub const RELEASE_LINK: Combo = Combo {
+    key: "midi_release_link",
+    label: "Link release velocity to",
+    choices: &["(none)", "Release"],
+    default: 1,
+};
 
 /// MIDI ▸ Input: Haze runs no device scripts, so every device is a generic controller. Spec:
 /// ui/midi-settings.md §1.
-pub const CONTROLLER_TYPE: Combo =
-    Combo { key: "midi_controller_type", label: "Controller type", choices: &["(generic controller)"], default: 0 };
+pub const CONTROLLER_TYPE: Combo = Combo {
+    key: "midi_controller_type",
+    label: "Controller type",
+    choices: &["(generic controller)"],
+    default: 0,
+};
 
 /// MIDI ▸ Output: what master sync sends (`crate::midi_out::SyncKind::of`, by index). Spec: ui/midi-settings.md §7.
 pub const SYNC_TYPE: Combo = Combo {
@@ -608,64 +840,163 @@ pub const SYNC_TYPE: Combo = Combo {
 
 /// MIDI ▸ Input: the MIDI channels (1..16; 0, "---", none) whose white keys preview rack channels, jump to the song's
 /// markers and mute rack channels (`crate::midi_play`). Spec: ui/midi-settings.md §3.
-pub const OMNI_CHANNEL: Number =
-    Number { key: "midi_omni_channel", label: "Omni preview MIDI channel", min: 0, max: 16, default: 0 };
-pub const MARKER_CHANNEL: Number =
-    Number { key: "midi_marker_channel", label: "Song marker jump MIDI channel", min: 0, max: 16, default: 0 };
-pub const MUTING_CHANNEL: Number =
-    Number { key: "midi_muting_channel", label: "Instrument muting MIDI channel", min: 0, max: 16, default: 0 };
+pub const OMNI_CHANNEL: Number = Number {
+    key: "midi_omni_channel",
+    label: "Omni preview MIDI channel",
+    min: 0,
+    max: 16,
+    default: 0,
+};
+pub const MARKER_CHANNEL: Number = Number {
+    key: "midi_marker_channel",
+    label: "Song marker jump MIDI channel",
+    min: 0,
+    max: 16,
+    default: 0,
+};
+pub const MUTING_CHANNEL: Number = Number {
+    key: "midi_muting_channel",
+    label: "Instrument muting MIDI channel",
+    min: 0,
+    max: 16,
+    default: 0,
+};
 /// Its notes launch the arranger's performance zone (spec: ui/performance-mode.md §3).
-pub const PERFORMANCE_CHANNEL: Number =
-    Number { key: "midi_performance_channel", label: "Performance mode MIDI channel", min: 0, max: 16, default: 0 };
+pub const PERFORMANCE_CHANNEL: Number = Number {
+    key: "midi_performance_channel",
+    label: "Performance mode MIDI channel",
+    min: 0,
+    max: 16,
+    default: 0,
+};
 
 // Recording (Haze's own page, spec: ui/settings.md "Recording"): the same settings the Record button's
 // right-click menu, the toolbar's option buttons and the mixer's Disk recording menu set (`crate::record::Opt` reads
 // them through these), so the page and those menus always agree.
 
 /// Recording ▸ Recording filter: notes played while recording are written into the pattern. Spec: ui/recording.md §2.
-pub const REC_NOTES: Check = Check { key: "rec_notes", label: "Notes", default: true };
+pub const REC_NOTES: Check = Check {
+    key: "rec_notes",
+    label: "Notes",
+    default: true,
+};
 /// Recording ▸ Recording filter: control moves are written into the pattern as its control points.
-pub const REC_AUTOMATION: Check = Check { key: "rec_automation", label: "Automation", default: true };
+pub const REC_AUTOMATION: Check = Check {
+    key: "rec_automation",
+    label: "Automation",
+    default: true,
+};
 /// Recording ▸ Recording filter: the armed mixer tracks record (spec: audio/track-io.md §2.5).
-pub const REC_AUDIO: Check = Check { key: "rec_audio", label: "Audio (armed mixer tracks)", default: false };
+pub const REC_AUDIO: Check = Check {
+    key: "rec_audio",
+    label: "Audio (armed mixer tracks)",
+    default: false,
+};
 /// Recording ▸ Options: a click or R on the disarmed Record button asks what to record.
-pub const REC_ASK: Check = Check { key: "rec_ask", label: "Ask what to record", default: true };
+pub const REC_ASK: Check = Check {
+    key: "rec_ask",
+    label: "Ask what to record",
+    default: true,
+};
 /// Recording ▸ Options: arming while stopped also starts playback.
-pub const REC_STARTS_PLAYBACK: Check =
-    Check { key: "rec_starts_play", label: "Recording starts playback", default: false };
+pub const REC_STARTS_PLAYBACK: Check = Check {
+    key: "rec_starts_play",
+    label: "Recording starts playback",
+    default: false,
+};
 /// Recording ▸ Options: Stop disarms Record.
-pub const REC_DISARM_ON_STOP: Check = Check { key: "rec_disarm_stop", label: "Disarm on stop", default: false };
+pub const REC_DISARM_ON_STOP: Check = Check {
+    key: "rec_disarm_stop",
+    label: "Disarm on stop",
+    default: false,
+};
 /// Recording ▸ Options: the toolbar's Loop record (spec: ui/recording.md §4); off, playback runs on past the end while
 /// recording (`record::run_on`, kept up to date by `App::record_tick`).
-pub const REC_LOOP: Check = Check { key: "rec_loop", label: "Loop record", default: false };
+pub const REC_LOOP: Check = Check {
+    key: "rec_loop",
+    label: "Loop record",
+    default: false,
+};
 /// Recording ▸ Options: the toolbar's Blend (spec: ui/recording.md §3): a take keeps the pattern's earlier notes.
-pub const REC_BLEND: Check = Check { key: "rec_blend", label: "Blend recorded notes", default: false };
+pub const REC_BLEND: Check = Check {
+    key: "rec_blend",
+    label: "Blend recorded notes",
+    default: false,
+};
 /// Recording ▸ Quantize: recorded note starts and ends snap to the main snap.
-pub const REC_QUANTIZE_START: Check = Check { key: "rec_q_start", label: "Note start time", default: true };
-pub const REC_QUANTIZE_END: Check = Check { key: "rec_q_end", label: "Note end time", default: true };
+pub const REC_QUANTIZE_START: Check = Check {
+    key: "rec_q_start",
+    label: "Note start time",
+    default: true,
+};
+pub const REC_QUANTIZE_END: Check = Check {
+    key: "rec_q_end",
+    label: "Note end time",
+    default: true,
+};
 /// Recording ▸ Start on input: the toolbar's Start on input and its right-click checks (spec: ui/recording.md §3).
 /// Turning it off ends a wait for input (`App::pref_toggle`).
-pub const REC_WAIT: Check = Check { key: "rec_wait", label: "Start on input", default: false };
-pub const REC_WAIT_FILTER: Check = Check { key: "rec_wait_filter", label: "Respect recording filter", default: true };
-pub const REC_WAIT_ARMED: Check = Check { key: "rec_wait_armed", label: "Only when recording", default: false };
+pub const REC_WAIT: Check = Check {
+    key: "rec_wait",
+    label: "Start on input",
+    default: false,
+};
+pub const REC_WAIT_FILTER: Check = Check {
+    key: "rec_wait_filter",
+    label: "Respect recording filter",
+    default: true,
+};
+pub const REC_WAIT_ARMED: Check = Check {
+    key: "rec_wait_armed",
+    label: "Only when recording",
+    default: false,
+};
 /// Recording ▸ Count-in: the toolbar's Count-in and its length (spec: ui/recording.md §3).
-pub const REC_COUNT_IN: Check = Check { key: "rec_precount", label: "Count-in", default: false };
-pub const COUNT_IN_LENGTH: Combo =
-    Combo { key: "rec_precount_bars", label: "Count-in length", choices: &["1 bar", "2 bars"], default: 0 };
+pub const REC_COUNT_IN: Check = Check {
+    key: "rec_precount",
+    label: "Count-in",
+    default: false,
+};
+pub const COUNT_IN_LENGTH: Combo = Combo {
+    key: "rec_precount_bars",
+    label: "Count-in length",
+    choices: &["1 bar", "2 bars"],
+    default: 0,
+};
 /// Recording ▸ Audio recording: a take recorded into mixer tracks becomes audio clips (`crate::track_rec`; the mixer
 /// menu's Disk recording ▸ Auto-create audio clips). Spec: audio/track-io.md §2.5.
-pub const AUTO_AUDIO_CLIPS: Check = Check { key: "rec_auto_clips", label: "Auto-create audio clips", default: true };
+pub const AUTO_AUDIO_CLIPS: Check = Check {
+    key: "rec_auto_clips",
+    label: "Auto-create audio clips",
+    default: true,
+};
 /// Disk recording ▸ Group loop recorded takes: loop record passes go on tracks grouped under the mixer track's audio
 /// track (or the first pass's track; spec: audio/disk-recording.md §1).
-pub const GROUP_LOOP_TAKES: Check = Check { key: "rec_group_takes", label: "Group loop recorded takes", default: true };
+pub const GROUP_LOOP_TAKES: Check = Check {
+    key: "rec_group_takes",
+    label: "Group loop recorded takes",
+    default: true,
+};
 /// Disk recording ▸ Auto-unarm: Stop disarms the armed mixer tracks (spec: audio/disk-recording.md §2).
-pub const AUTO_UNARM: Check = Check { key: "rec_auto_unarm", label: "Auto-unarm", default: false };
+pub const AUTO_UNARM: Check = Check {
+    key: "rec_auto_unarm",
+    label: "Auto-unarm",
+    default: false,
+};
 /// Disk recording ▸ Latency compensation: the input's delay is left out of the front of a take (spec:
 /// audio/disk-recording.md §2); off, the take starts with what came in first.
-pub const REC_LATENCY_COMP: Check = Check { key: "rec_latency_comp", label: "Latency compensation", default: true };
+pub const REC_LATENCY_COMP: Check = Check {
+    key: "rec_latency_comp",
+    label: "Latency compensation",
+    default: true,
+};
 /// Disk recording ▸ Auto name playlist tracks: an unnamed playlist track a take goes on is named after its mixer track
 /// (spec: audio/disk-recording.md §2).
-pub const AUTO_NAME_TRACKS: Check = Check { key: "rec_auto_name", label: "Auto name playlist tracks", default: true };
+pub const AUTO_NAME_TRACKS: Check = Check {
+    key: "rec_auto_name",
+    label: "Auto name playlist tracks",
+    default: true,
+};
 /// Disk recording ▸ 16Bit int / 24Bit int / 32Bit float: the recordings' sample format (spec: audio/disk-recording.md §2).
 pub const REC_DEPTH: Combo = Combo {
     key: "rec_depth",
@@ -678,7 +1009,11 @@ pub const REC_DEPTH: Combo = Combo {
 pub const EXTERNAL_INPUT: Combo = Combo {
     key: "ext_input_answer",
     label: "External input question",
-    choices: &["Ask", "Switch to External input only", "Keep the record source"],
+    choices: &[
+        "Ask",
+        "Switch to External input only",
+        "Keep the record source",
+    ],
     default: 0,
 };
 
@@ -762,8 +1097,12 @@ pub const CHECKS: &[&Check] = &[
 ];
 /// The declared combos.
 /// Interface Borders (Settings ▸ Theme ▸ Options): Borderless (default) or Bordered.
-pub const INTERFACE_BORDERS: Combo =
-    Combo { key: "interface_borders", label: "Interface Borders", choices: &["Borderless", "Bordered"], default: 0 };
+pub const INTERFACE_BORDERS: Combo = Combo {
+    key: "interface_borders",
+    label: "Interface Borders",
+    choices: &["Borderless", "Bordered"],
+    default: 0,
+};
 
 pub const COMBOS: &[&Combo] = &[
     &GRAPHICS_BACKEND,
@@ -809,33 +1148,63 @@ pub const NUMBERS: &[&Number] = &[
 
 /// General ▸ Input: the editors scroll by the vertical wheel's steps times value / 256 (`crate::scroll_speed`);
 /// Shift+wheel keeps its own step. Spec: ui/settings-choices.md "Input: Vertical and Horizontal scrolling speed".
-pub const VERTICAL_SCROLLING_SPEED: Slider =
-    Slider { key: "vertical_scrolling_speed", label: "Vertical scrolling speed", max: 512, default: 256, step: 32 };
+pub const VERTICAL_SCROLLING_SPEED: Slider = Slider {
+    key: "vertical_scrolling_speed",
+    label: "Vertical scrolling speed",
+    max: 512,
+    default: 256,
+    step: 32,
+};
 
 /// General ▸ Input: the same for the sideways wheel (a tilt wheel, a touchpad's sideways swipe).
-pub const HORIZONTAL_SCROLLING_SPEED: Slider =
-    Slider { key: "horizontal_scrolling_speed", label: "Horizontal scrolling speed", max: 512, default: 256, step: 32 };
+pub const HORIZONTAL_SCROLLING_SPEED: Slider = Slider {
+    key: "horizontal_scrolling_speed",
+    label: "Horizontal scrolling speed",
+    max: 512,
+    default: 256,
+    step: 32,
+};
 
 /// General ▸ Display: how slowly the editors' scrolls ease to where the wheel or a scroll arrow sends them, 0 (they
 /// jump) to 512 (`crate::smooth`). Spec: ui/settings-choices.md "Display: Smoothing, Animation refresh rate,
 /// Transparent menus and windows (2026-10-16)".
-pub const SMOOTHING: Slider = Slider { key: "smoothing", label: "Smoothing", max: 512, default: 128, step: 16 };
+pub const SMOOTHING: Slider = Slider {
+    key: "smoothing",
+    label: "Smoothing",
+    max: 512,
+    default: 128,
+    step: 16,
+};
 
 /// The declared sliders.
-pub const SLIDERS: &[&Slider] = &[&SMOOTHING, &VERTICAL_SCROLLING_SPEED, &HORIZONTAL_SCROLLING_SPEED];
+pub const SLIDERS: &[&Slider] = &[
+    &SMOOTHING,
+    &VERTICAL_SCROLLING_SPEED,
+    &HORIZONTAL_SCROLLING_SPEED,
+];
 
 /// Audio ▸ Mixer: the insert track the browser's previews enter the mixer at; 0, shown "---", plays them straight into
 /// the master (`crate::preview_track`). The wheel offers the open project's insert tracks (`App::settings_number`), up
 /// to 125, the most a project file shows (spec: ui/mixer.md §1). Spec: ui/settings-choices.md "Mixer: Browser preview
 /// track".
-pub const BROWSER_PREVIEW_TRACK: Number =
-    Number { key: "browser_preview_track", label: "Browser preview track", min: 0, max: 125, default: 0 };
+pub const BROWSER_PREVIEW_TRACK: Number = Number {
+    key: "browser_preview_track",
+    label: "Browser preview track",
+    min: 0,
+    max: 125,
+    default: 0,
+};
 
 /// Audio ▸ Mixer: the insert track the metronome's clicks (and the count-in's and the Tempo tapper's) enter; 0, shown
 /// "---", the master (`crate::metronome::switch`). The wheel offers the open project's insert tracks, as for Browser
 /// preview track; one the playing project does not have is the master. Spec: ui/metronome.md §4.
-pub const METRONOME_TRACK: Number =
-    Number { key: "metronome_track", label: "Metronome track", min: 0, max: 125, default: 0 };
+pub const METRONOME_TRACK: Number = Number {
+    key: "metronome_track",
+    label: "Metronome track",
+    min: 0,
+    max: 125,
+    default: 0,
+};
 
 /// The declared slider its page labels `label`.
 pub fn find_slider(label: &str) -> Option<&'static Slider> {
@@ -859,7 +1228,11 @@ impl SettingsStore {
     pub fn number_text(&self, n: &Number) -> String {
         if n.key == ACTIVATION_WINDOW.key {
             let magnitude = self.number(n);
-            return if magnitude == 0 { "0".into() } else { format!("-{magnitude}") };
+            return if magnitude == 0 {
+                "0".into()
+            } else {
+                format!("-{magnitude}")
+            };
         }
         match self.number(n) {
             0 if n.min == 0 => "---".into(),
@@ -924,13 +1297,19 @@ impl SettingsStore {
 }
 
 fn slider_in(st: &Store, s: &Slider) -> u16 {
-    st.get(s.key).and_then(|v| v.parse::<u16>().ok()).map_or(s.default, |v| v.min(s.max))
+    st.get(s.key)
+        .and_then(|v| v.parse::<u16>().ok())
+        .map_or(s.default, |v| v.min(s.max))
 }
 
 /// Tests only: a check that exercises the settings page, on a control that stays greyed for real (General ▸ Advanced;
 /// ui/options-coverage.md §4).
 #[cfg(any(test, feature = "test-util"))]
-pub const TEST_CHECK: Check = Check { key: "test_check", label: "Use the high-performance power plan", default: true };
+pub const TEST_CHECK: Check = Check {
+    key: "test_check",
+    label: "Use the high-performance power plan",
+    default: true,
+};
 
 pub fn checks() -> impl Iterator<Item = &'static Check> {
     #[cfg(any(test, feature = "test-util"))]
@@ -964,11 +1343,16 @@ pub fn check_in(s: &Store, c: &Check) -> bool {
 }
 
 fn number_in(s: &Store, n: &Number) -> u16 {
-    s.get(n.key).and_then(|v| v.parse().ok()).filter(|v| (n.min..=n.max).contains(v)).unwrap_or(n.default)
+    s.get(n.key)
+        .and_then(|v| v.parse().ok())
+        .filter(|v| (n.min..=n.max).contains(v))
+        .unwrap_or(n.default)
 }
 
 pub fn index_in(s: &Store, c: &Combo) -> usize {
-    s.get(c.key).and_then(|v| c.choices.iter().position(|ch| *ch == v)).unwrap_or(c.default)
+    s.get(c.key)
+        .and_then(|v| c.choices.iter().position(|ch| *ch == v))
+        .unwrap_or(c.default)
 }
 
 #[cfg(test)]
@@ -996,14 +1380,23 @@ main_gui_scaling = 200%
         );
         assert!(check_in(&s, &TEST_CHECK));
         assert_eq!(index_in(&s, &MAIN_GUI_SCALING), 5, "the last line counts");
-        assert_eq!(index_in(&Store::parse("main_gui_scaling=90%"), &MAIN_GUI_SCALING), 0);
+        assert_eq!(
+            index_in(&Store::parse("main_gui_scaling=90%"), &MAIN_GUI_SCALING),
+            0
+        );
     }
 
     #[test]
     fn reading_and_changing_settings() {
         let st = SettingsStore::memory();
-        assert_eq!((st.check(&TEST_CHECK), st.choice(&MAIN_GUI_SCALING)), (true, "System"));
-        assert!(!st.check(&GPU_ACCELERATION), "GPU acceleration is opt-in for heavy GPU-specific work");
+        assert_eq!(
+            (st.check(&TEST_CHECK), st.choice(&MAIN_GUI_SCALING)),
+            (true, "System")
+        );
+        assert!(
+            !st.check(&GPU_ACCELERATION),
+            "GPU acceleration is opt-in for heavy GPU-specific work"
+        );
         assert_eq!(st.choice(&GRAPHICS_BACKEND), "Auto");
         st.set_check(&GPU_ACCELERATION, false);
         assert!(!st.check(&GPU_ACCELERATION));
@@ -1013,12 +1406,25 @@ main_gui_scaling = 200%
         st.set_check(&TEST_CHECK, true);
         assert!(st.check(&TEST_CHECK));
         st.set_choice(&MAIN_GUI_SCALING, 2);
-        assert_eq!((st.index(&MAIN_GUI_SCALING), st.choice(&MAIN_GUI_SCALING)), (2, "125%"));
+        assert_eq!(
+            (st.index(&MAIN_GUI_SCALING), st.choice(&MAIN_GUI_SCALING)),
+            (2, "125%")
+        );
         st.set_choice(&MAIN_GUI_SCALING, 99);
         assert_eq!(st.choice(&MAIN_GUI_SCALING), "125%");
         assert_eq!(find_combo("Main GUI scaling"), Some(&MAIN_GUI_SCALING));
-        assert_eq!(find_check("Use the high-performance power plan"), Some(&TEST_CHECK));
-        assert_eq!((find_check("Main GUI scaling"), find_combo("Language"), find_check("")), (None, None, None));
+        assert_eq!(
+            find_check("Use the high-performance power plan"),
+            Some(&TEST_CHECK)
+        );
+        assert_eq!(
+            (
+                find_check("Main GUI scaling"),
+                find_combo("Language"),
+                find_check("")
+            ),
+            (None, None, None)
+        );
     }
 
     /// A slider is stored as a number: unreadable is the default, past the range its end. A value box whose range
@@ -1027,22 +1433,63 @@ main_gui_scaling = 200%
     fn slider_values_and_the_preview_track() {
         let st = SettingsStore::memory();
         let s = Store::parse("vertical_scrolling_speed=96\nhorizontal_scrolling_speed=fast\n");
-        assert_eq!((slider_in(&s, &VERTICAL_SCROLLING_SPEED), slider_in(&s, &HORIZONTAL_SCROLLING_SPEED)), (96, 256));
-        assert_eq!(slider_in(&Store::parse("vertical_scrolling_speed=9000"), &VERTICAL_SCROLLING_SPEED), 512);
-        assert_eq!(st.slider(&VERTICAL_SCROLLING_SPEED), 256, "unset: the middle");
+        assert_eq!(
+            (
+                slider_in(&s, &VERTICAL_SCROLLING_SPEED),
+                slider_in(&s, &HORIZONTAL_SCROLLING_SPEED)
+            ),
+            (96, 256)
+        );
+        assert_eq!(
+            slider_in(
+                &Store::parse("vertical_scrolling_speed=9000"),
+                &VERTICAL_SCROLLING_SPEED
+            ),
+            512
+        );
+        assert_eq!(
+            st.slider(&VERTICAL_SCROLLING_SPEED),
+            256,
+            "unset: the middle"
+        );
         st.set_slider(&VERTICAL_SCROLLING_SPEED, 600);
         assert_eq!(st.slider(&VERTICAL_SCROLLING_SPEED), 512);
         st.set_slider(&VERTICAL_SCROLLING_SPEED, 0);
         assert_eq!(st.slider(&VERTICAL_SCROLLING_SPEED), 0);
         st.set_slider(&VERTICAL_SCROLLING_SPEED, 256);
-        assert_eq!(find_slider("Vertical scrolling speed"), Some(&VERTICAL_SCROLLING_SPEED));
-        assert_eq!((find_slider(""), find_slider("Smoothing")), (None, Some(&SMOOTHING)));
-        assert_eq!((st.number(&BROWSER_PREVIEW_TRACK), st.number_text(&BROWSER_PREVIEW_TRACK).as_str()), (0, "---"));
+        assert_eq!(
+            find_slider("Vertical scrolling speed"),
+            Some(&VERTICAL_SCROLLING_SPEED)
+        );
+        assert_eq!(
+            (find_slider(""), find_slider("Smoothing")),
+            (None, Some(&SMOOTHING))
+        );
+        assert_eq!(
+            (
+                st.number(&BROWSER_PREVIEW_TRACK),
+                st.number_text(&BROWSER_PREVIEW_TRACK).as_str()
+            ),
+            (0, "---")
+        );
         st.set_number(&BROWSER_PREVIEW_TRACK, 5);
-        assert_eq!((st.number(&BROWSER_PREVIEW_TRACK), st.number_text(&BROWSER_PREVIEW_TRACK).as_str()), (5, "5"));
+        assert_eq!(
+            (
+                st.number(&BROWSER_PREVIEW_TRACK),
+                st.number_text(&BROWSER_PREVIEW_TRACK).as_str()
+            ),
+            (5, "5")
+        );
         st.set_number(&BROWSER_PREVIEW_TRACK, 0);
-        assert_eq!(st.number_text(&MAX_UNDO_LEVELS), "100", "a box from 1 shows its number");
-        assert_eq!(find_number("Browser preview track"), Some(&BROWSER_PREVIEW_TRACK));
+        assert_eq!(
+            st.number_text(&MAX_UNDO_LEVELS),
+            "100",
+            "a box from 1 shows its number"
+        );
+        assert_eq!(
+            find_number("Browser preview track"),
+            Some(&BROWSER_PREVIEW_TRACK)
+        );
     }
 
     #[test]

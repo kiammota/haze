@@ -33,14 +33,44 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
                 p.y.to_bits(),
                 p.items.iter().map(|it| &*it.label).collect::<Vec<_>>(),
             ));
-            let fx = MenuFx { s, slot: crate::motion::Slot::Popup, key, anchor: (p.x / k, p.y / k), k };
-            let (_, rows) = popup_list(ui, &p.items, p.x / k, p.y / k, (w, h), p.sub, fx, p.scroll[0]);
+            let fx = MenuFx {
+                s,
+                slot: crate::motion::Slot::Popup,
+                key,
+                anchor: (p.x / k, p.y / k),
+                k,
+            };
+            let (_, rows) = popup_list(
+                ui,
+                &p.items,
+                p.x / k,
+                p.y / k,
+                (w, h),
+                p.sub,
+                fx,
+                p.scroll[0],
+            );
             if let Some(i) = p.sub
                 && let (Some(item), Some(rr)) = (p.items.get(i), rows.get(i))
             {
                 let key = crate::motion::key((key, i));
-                let fx = MenuFx { s, slot: crate::motion::Slot::Sub, key, anchor: (rr.right(), rr.y), k };
-                popup_list(ui, &item.children, rr.right(), rr.y - 2.0, (w, h), None, fx, p.scroll[1]);
+                let fx = MenuFx {
+                    s,
+                    slot: crate::motion::Slot::Sub,
+                    key,
+                    anchor: (rr.right(), rr.y),
+                    k,
+                };
+                popup_list(
+                    ui,
+                    &item.children,
+                    rr.right(),
+                    rr.y - 2.0,
+                    (w, h),
+                    None,
+                    fx,
+                    p.scroll[1],
+                );
             }
         });
     }
@@ -55,7 +85,9 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
             pl::EditTarget::MixerInsert(_) => {
                 "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels"
             }
-            pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
+            pl::EditTarget::MixerGroup(_) => {
+                "Group name: type, Enter creates the group, Esc cancels"
+            }
             pl::EditTarget::MixerSubmix(_) => {
                 "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names"
             }
@@ -68,7 +100,11 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
         let len = crate::line_edit::char_len(&e.text);
-        let (cursor, anchor) = if e.sel { (len, (len > 0).then_some(0)) } else { (e.cursor, e.anchor) };
+        let (cursor, anchor) = if e.sel {
+            (len, (len > 0).then_some(0))
+        } else {
+            (e.cursor, e.anchor)
+        };
         let style = crate::line_edit::Style {
             font: Font::new(14),
             text: t.text,
@@ -81,7 +117,17 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
             caret_inset_y: 2.0,
         };
         let clip = Rect::new(r.x + 4.0, r.y + 1.0, (r.w - 8.0).max(0.0), r.h - 2.0);
-        crate::line_edit::draw(ui, style, clip, r.y + 2.0, &e.text, cursor, anchor, true, None);
+        crate::line_edit::draw(
+            ui,
+            style,
+            clip,
+            r.y + 2.0,
+            &e.text,
+            cursor,
+            anchor,
+            true,
+            None,
+        );
     }
 }
 
@@ -100,7 +146,11 @@ fn item_h(m: &ui::kit::menu::Metrics, it: &pl::PItem) -> f32 {
 
 /// Column and y offset of each item: a new column starts at a column break or when the next item would pass
 /// `max_h` (long menus such as the channel rack's options wrap, spec: ui/channel-rack.md §17-18).
-fn popup_layout(m: &ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32) -> (Vec<(usize, f32)>, usize, f32) {
+fn popup_layout(
+    m: &ui::kit::menu::Metrics,
+    items: &[pl::PItem],
+    max_h: f32,
+) -> (Vec<(usize, f32)>, usize, f32) {
     let (mut col, mut y, mut h) = (0usize, 0.0f32, 0.0f32);
     let mut out = Vec::with_capacity(items.len());
     for it in items {
@@ -118,9 +168,13 @@ fn popup_layout(m: &ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32) -> 
 
 /// Whether any entry of a submenu (or of its own submenus) does something.
 fn any_enabled(items: &[pl::PItem]) -> bool {
-    items
-        .iter()
-        .any(|c| !c.head && !c.sep && !c.col && c.enabled && (c.children.is_empty() || any_enabled(&c.children)))
+    items.iter().any(|c| {
+        !c.head
+            && !c.sep
+            && !c.col
+            && c.enabled
+            && (c.children.is_empty() || any_enabled(&c.children))
+    })
 }
 
 /// Which menu a popup list is and how it moves (`crate::motion`): opened from `anchor`, painted at `k` times the
@@ -147,11 +201,21 @@ pub fn menu_panel(ui: &mut Ui, r: Rect, m: &ui::kit::menu::Metrics) {
     let t = ui.t;
     if crate::anim::level() == crate::anim::Level::Off {
         ui.c.fill_rect(r, t.menu_pop);
-        ui.c.stroke_rrect(Rect::new(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0), 0.0, 1.0, t.menu_pop_dim);
+        ui.c.stroke_rrect(
+            Rect::new(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0),
+            0.0,
+            1.0,
+            t.menu_pop_dim,
+        );
     } else {
         ui.c.fill_rect(r, t.menu_pop);
         ui.c.stroke_rrect(
-            Rect::new(r.x + m.line, r.y + m.line, r.w - 2.0 * m.line, r.h - 2.0 * m.line),
+            Rect::new(
+                r.x + m.line,
+                r.y + m.line,
+                r.w - 2.0 * m.line,
+                r.h - 2.0 * m.line,
+            ),
             0.0,
             m.border,
             t.menu_pop_border,
@@ -190,7 +254,11 @@ fn popup_list(
             kw = kw.max(ui.c.text_width(font.italic(), &key));
         }
     }
-    let icon_space = if items.iter().any(|item| item.icon.is_some()) { 16.0 } else { 0.0 };
+    let icon_space = if items.iter().any(|item| item.icon.is_some()) {
+        16.0
+    } else {
+        0.0
+    };
     let cw = 20.0 + icon_space + lw + if kw > 0.0 { kw + 24.0 } else { 12.0 } + 14.0;
     let m = ui::kit::menu::metrics(ui.c.scale);
     // Text sits where it does at 100 %, moved by half of what the row lost.
@@ -199,35 +267,72 @@ fn popup_list(
     let (mut layout, mut cols, mut body_h) = popup_layout(&m, items, max_h);
     // Wider than the screen: the columns wrap a scroll bar's height sooner, and as many as fit are shown.
     let room = screen.0 - 2.0;
-    let bar_h = if cols > 1 && cw * cols as f32 > room { ui::kit::METRICS.scrollbar + 4.0 } else { 0.0 };
+    let bar_h = if cols > 1 && cw * cols as f32 > room {
+        ui::kit::METRICS.scrollbar + 4.0
+    } else {
+        0.0
+    };
     if bar_h > 0.0 {
         (layout, cols, body_h) = popup_layout(&m, items, (max_h - bar_h).max(m.row));
     }
-    let shown = if bar_h > 0.0 { ((room / cw) as usize).clamp(1, cols) } else { cols };
+    let shown = if bar_h > 0.0 {
+        ((room / cw) as usize).clamp(1, cols)
+    } else {
+        cols
+    };
     let first = scroll.min(cols - shown);
     let (w, h) = (cw * shown as f32, body_h + 2.0 * m.border + bar_h);
     let x = x.min(screen.0 - w - 2.0).max(0.0);
     let y = y.min(screen.1 - h - 2.0).max(0.0);
     let r = Rect::new(x, y, w, h);
-    let menu = if sub { crate::app::MENU_SUB } else { crate::app::MENU_POPUP };
+    let menu = if sub {
+        crate::app::MENU_SUB
+    } else {
+        crate::app::MENU_POPUP
+    };
     let mut rows = Vec::with_capacity(items.len());
-    let mut draw = fx.s.motion.borrow_mut().menu_begin(ui.c, fx.slot, fx.key, r, fx.anchor, fx.k);
-    fx.s.motion.borrow_mut().menu_behind(ui.c, &mut draw, fx.slot, open.is_some(), r, fx.k);
+    let mut draw =
+        fx.s.motion
+            .borrow_mut()
+            .menu_begin(ui.c, fx.slot, fx.key, r, fx.anchor, fx.k);
+    fx.s.motion
+        .borrow_mut()
+        .menu_behind(ui.c, &mut draw, fx.slot, open.is_some(), r, fx.k);
     fx.s.motion.borrow_mut().captions_live(fx.slot, r, fx.k);
     menu_panel(ui, r, &m);
     ui.hit(r, Action::Swallow, "");
     // A column out of view is placed beside the shown ones.
     let at = |col: usize| r.x + m.border + (col as f32 - first as f32) * cw;
-    let row_rect =
-        |i: usize| Rect::new(at(layout[i].0), r.y + m.border + layout[i].1, cw - 2.0 * m.border, item_h(&m, &items[i]));
-    let action_of = |i: usize| if sub { Action::PlPopupSub(i) } else { Action::PlPopup(i) };
+    let row_rect = |i: usize| {
+        Rect::new(
+            at(layout[i].0),
+            r.y + m.border + layout[i].1,
+            cw - 2.0 * m.border,
+            item_h(&m, &items[i]),
+        )
+    };
+    let action_of = |i: usize| {
+        if sub {
+            Action::PlPopupSub(i)
+        } else {
+            Action::PlPopup(i)
+        }
+    };
     let shows = |i: usize| layout[i].0 >= first && layout[i].0 < first + shown;
     // The highlight bar goes to the row under the mouse, gliding there from Polished up.
     let hot = (0..items.len()).find(|&i| {
         let it = &items[i];
-        it.enabled && !it.head && !it.sep && !it.col && shows(i) && ui.hovers(row_rect(i), &action_of(i))
+        it.enabled
+            && !it.head
+            && !it.sep
+            && !it.col
+            && shows(i)
+            && ui.hovers(row_rect(i), &action_of(i))
     });
-    let bar = fx.s.motion.borrow_mut().glide(fx.slot, fx.key, hot.map(row_rect), fx.up(r));
+    let bar =
+        fx.s.motion
+            .borrow_mut()
+            .glide(fx.slot, fx.key, hot.map(row_rect), fx.up(r));
     if let Some(b) = bar {
         menu_highlight(ui, b, false);
     }
@@ -241,13 +346,26 @@ fn popup_list(
             // The wheel still steps to its rows: where the scroll that shows the column puts them.
             if it.enabled && !it.head && !it.sep && !it.col {
                 let reveal = if col < first { col } else { col + 1 - shown };
-                ui.hidden_menu_row(Rect { x: at(col + first - reveal), ..rr }, action, menu, reveal);
+                ui.hidden_menu_row(
+                    Rect {
+                        x: at(col + first - reveal),
+                        ..rr
+                    },
+                    action,
+                    menu,
+                    reveal,
+                );
             }
             continue;
         }
         if col > first && (i == 0 || layout[i - 1].0 != col) {
             ui.c.fill_rect(
-                Rect::new(rr.x - m.border, r.y + m.border, 1.0, r.h - 2.0 * m.border - bar_h),
+                Rect::new(
+                    rr.x - m.border,
+                    r.y + m.border,
+                    1.0,
+                    r.h - 2.0 * m.border - bar_h,
+                ),
                 t.menu_pop_head,
             );
         }
@@ -255,7 +373,10 @@ fn popup_list(
             continue;
         }
         if it.sep {
-            ui.c.fill_rect(Rect::new(rr.x, rr.y + m.sep_line, rr.w, m.line), t.menu_pop_head);
+            ui.c.fill_rect(
+                Rect::new(rr.x, rr.y + m.sep_line, rr.w, m.line),
+                t.menu_pop_head,
+            );
             continue;
         }
         if it.head {
@@ -273,7 +394,11 @@ fn popup_list(
         // planned). Disabled entries never light up.
         let live = it.enabled && (it.children.is_empty() || any_enabled(&it.children));
         if it.enabled {
-            let hint = if it.hint.is_empty() { &it.label } else { it.hint };
+            let hint = if it.hint.is_empty() {
+                &it.label
+            } else {
+                it.hint
+            };
             ui.hit(rr, action, hint.to_string());
             ui.menu_row(menu);
             // The row whose submenu is open stays lit (the bar is on the row under the mouse).
@@ -288,7 +413,11 @@ fn popup_list(
         }
         // A working entry drawn dim: a Manage messages entry that is off (spec: ui/settings-choices.md "Hints and
         // warnings: Manage messages and Project data size warning (2026-10-16)").
-        let color = if live && !it.dim { t.menu_pop_text } else { t.menu_pop_dim };
+        let color = if live && !it.dim {
+            t.menu_pop_text
+        } else {
+            t.menu_pop_dim
+        };
         let (mx, my) = (rr.x + 10.0, rr.y + m.row / 2.0);
         match it.mark {
             Mark::Check(true) => {
@@ -297,8 +426,22 @@ fn popup_list(
             }
             // Unticked checks show a faint tick (FL browser options menu, spec ui/browser.md §4).
             Mark::Check(false) => {
-                ui.c.line(mx - 4.0, my, mx - 1.0, my + 3.0, 1.5, t.menu_pop_dim.shade(-0.15));
-                ui.c.line(mx - 1.0, my + 3.0, mx + 4.0, my - 3.0, 1.5, t.menu_pop_dim.shade(-0.15));
+                ui.c.line(
+                    mx - 4.0,
+                    my,
+                    mx - 1.0,
+                    my + 3.0,
+                    1.5,
+                    t.menu_pop_dim.shade(-0.15),
+                );
+                ui.c.line(
+                    mx - 1.0,
+                    my + 3.0,
+                    mx + 4.0,
+                    my - 3.0,
+                    1.5,
+                    t.menu_pop_dim.shade(-0.15),
+                );
             }
             Mark::Radio(true) => ui.c.fill_circle(mx, my, 3.0, color),
             Mark::Radio(false) => ui.c.stroke_circle(mx, my, 3.5, 1.0, t.menu_pop_dim),
@@ -308,16 +451,32 @@ fn popup_list(
             _ => {}
         }
         if let Some(icon) = it.icon {
-            crate::icons::draw(ui.c, icon, Rect::new(rr.x + 20.0, my - 6.0, 12.0, 12.0), color);
+            crate::icons::draw(
+                ui.c,
+                icon,
+                Rect::new(rr.x + 20.0, my - 6.0, 12.0, 12.0),
+                color,
+            );
         }
         // At Playful the captions enter one after another; the rest of a row is there at once.
         let (left, shows) = fx.s.motion.borrow().caption(fx.slot, i);
         let color = color.with_alpha((f32::from(color.a) * shows) as u8);
-        ui.c.text_clip(font, rr.x + 20.0 + icon_space - left, rr.y + 2.0 + dy, lw + 4.0, color, &it.label);
+        ui.c.text_clip(
+            font,
+            rr.x + 20.0 + icon_space - left,
+            rr.y + 2.0 + dy,
+            lw + 4.0,
+            color,
+            &it.label,
+        );
         let right = rr.right() - if it.children.is_empty() { 8.0 } else { 16.0 };
         let key = popup_key(fx.s, it);
         if !key.is_empty() {
-            let sc = if live { t.menu_pop_shortcut } else { t.menu_pop_dim.mix(t.menu_pop, 0.35) };
+            let sc = if live {
+                t.menu_pop_shortcut
+            } else {
+                t.menu_pop_dim.mix(t.menu_pop, 0.35)
+            };
             ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, &key);
         }
         if !it.children.is_empty() {
@@ -333,8 +492,20 @@ fn popup_list(
             r.w - 2.0 * m.border - 4.0,
             bar_h - 4.0,
         );
-        let target = if sub { crate::app::Scroll::PopupSub } else { crate::app::Scroll::Popup };
-        crate::views::scrollbar(ui, track, false, first as f32, shown as f32, cols as f32, target);
+        let target = if sub {
+            crate::app::Scroll::PopupSub
+        } else {
+            crate::app::Scroll::Popup
+        };
+        crate::views::scrollbar(
+            ui,
+            track,
+            false,
+            first as f32,
+            shown as f32,
+            cols as f32,
+            target,
+        );
     }
     crate::motion::Motion::menu_end(ui.c, draw);
     (r, rows)
@@ -358,8 +529,14 @@ mod tests {
             AutoPoint::new(2.0, 0.5),
             AutoPoint::new(4.0, 0.5),
         ];
-        let a =
-            Automation { channel: 0, targets: vec![], points, header: vec![], tail: vec![], lfo: Default::default() };
+        let a = Automation {
+            channel: 0,
+            targets: vec![],
+            points,
+            header: vec![],
+            tail: vec![],
+            lfo: Default::default(),
+        };
         let y = |v: f64| 100.0 - 100.0 * v as f32;
         for step in 0..40 {
             // From about 20 to 60 px a beat, as an eased zoom passes through.
@@ -375,8 +552,15 @@ mod tests {
             let top = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min);
             assert_eq!(top, y(1.0), "the spike's top at {px} px a beat");
             assert!(pts.windows(2).all(|w| w[0].0 <= w[1].0), "in x order");
-            let jump: Vec<f32> = pts.iter().filter(|p| p.0 == x_of(2.0)).map(|p| p.1).collect();
-            assert!(jump.contains(&y(0.0)) && jump.contains(&y(0.5)), "both sides of the jump at its x: {jump:?}");
+            let jump: Vec<f32> = pts
+                .iter()
+                .filter(|p| p.0 == x_of(2.0))
+                .map(|p| p.1)
+                .collect();
+            assert!(
+                jump.contains(&y(0.0)) && jump.contains(&y(0.5)),
+                "both sides of the jump at its x: {jump:?}"
+            );
         }
     }
 }

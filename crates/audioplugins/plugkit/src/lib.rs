@@ -55,7 +55,13 @@ pub struct MenuDef<C> {
 
 impl<C: Clone> MenuDef<C> {
     pub fn new(style: MenuStyle) -> Self {
-        MenuDef { items: Vec::new(), cmds: Vec::new(), subs: Vec::new(), style, current: None }
+        MenuDef {
+            items: Vec::new(),
+            cmds: Vec::new(),
+            subs: Vec::new(),
+            style,
+            current: None,
+        }
     }
 
     pub fn add(&mut self, it: MenuItem, c: C) -> usize {
@@ -107,7 +113,10 @@ impl Opener {
     pub fn new(menu: [i32; 4], row: Rect, scale: f32) -> Self {
         let top = menu[1] + (row.y * scale).floor() as i32;
         let bottom = menu[1] + ((row.y + row.h) * scale).ceil() as i32;
-        Opener { menu, row: [menu[0], top, menu[2], bottom] }
+        Opener {
+            menu,
+            row: [menu[0], top, menu[2], bottom],
+        }
     }
 
     /// Whether the pointer at screen `at` leaves the submenu at `rect` for the parent: it is over the parent, off the
@@ -128,7 +137,8 @@ pub fn debug() -> bool {
 /// Tests that click at random set `HAZE_PLUGIN_NO_MODAL` (or Lemon Sampler's `LEMONSAMPLER_NO_MODAL`): menus and
 /// type-in boxes then return nothing instead of running a modal loop.
 pub fn no_modal() -> bool {
-    std::env::var_os("HAZE_PLUGIN_NO_MODAL").is_some() || std::env::var_os("LEMONSAMPLER_NO_MODAL").is_some()
+    std::env::var_os("HAZE_PLUGIN_NO_MODAL").is_some()
+        || std::env::var_os("LEMONSAMPLER_NO_MODAL").is_some()
 }
 
 #[cfg(test)]
@@ -149,9 +159,16 @@ mod tests {
             let (o, sub) = menus(left);
             assert_eq!(o.row, [100, 140, 300, 160], "the row's band spans the menu");
             // From the middle of the row, one pixel at a time into the submenu (across the menu's padding too).
-            let path: Vec<i32> = if left { (60..=200).rev().collect() } else { (200..=320).collect() };
+            let path: Vec<i32> = if left {
+                (60..=200).rev().collect()
+            } else {
+                (200..=320).collect()
+            };
             for x in path {
-                assert!(!o.takes_back(sub, (x, 150)), "left {left}: at x {x} the submenu stays");
+                assert!(
+                    !o.takes_back(sub, (x, 150)),
+                    "left {left}: at x {x} the submenu stays"
+                );
             }
         }
     }
@@ -162,7 +179,10 @@ mod tests {
         assert!(o.takes_back(sub, (200, 170)), "the row below");
         assert!(o.takes_back(sub, (200, 139)), "just above the row");
         assert!(o.takes_back(sub, (200, 101)), "the menu's top padding");
-        assert!(!o.takes_back(sub, (296, 200)), "the submenu covers the menu's edge");
+        assert!(
+            !o.takes_back(sub, (296, 200)),
+            "the submenu covers the menu's edge"
+        );
         assert!(!o.takes_back(sub, (500, 150)), "off both menus");
         assert!(!o.takes_back(sub, (200, 320)), "below the menu");
     }

@@ -14,7 +14,10 @@ pub const EXT_COUNT: usize = 5;
 pub const EXT_ORDER_COUNT: i32 = 120;
 
 // Preserve the existing filter coefficient to keep the sound of saved projects unchanged.
-#[expect(clippy::approx_constant, reason = "The established coefficient is intentionally rounded")]
+#[expect(
+    clippy::approx_constant,
+    reason = "The established coefficient is intentionally rounded"
+)]
 const FILTER_DAMPING: f64 = 1.4142;
 
 /// Stable identifiers for the extended effects rack.
@@ -29,8 +32,13 @@ pub enum ExtKind {
 }
 
 impl ExtKind {
-    pub const ALL: [Self; EXT_COUNT] =
-        [Self::Flanger, Self::Bitcrusher, Self::StereoEnhancer, Self::MultibandCompressor, Self::FxFilter];
+    pub const ALL: [Self; EXT_COUNT] = [
+        Self::Flanger,
+        Self::Bitcrusher,
+        Self::StereoEnhancer,
+        Self::MultibandCompressor,
+        Self::FxFilter,
+    ];
 }
 
 /// Decode a lexicographic permutation rank for the 5 extended effects.
@@ -147,7 +155,12 @@ impl ExtendedRack {
         }
     }
 
-    pub(crate) fn process(&mut self, mut input: [f32; 2], s: Settings, order: [ExtKind; EXT_COUNT]) -> [f32; 2] {
+    pub(crate) fn process(
+        &mut self,
+        mut input: [f32; 2],
+        s: Settings,
+        order: [ExtKind; EXT_COUNT],
+    ) -> [f32; 2] {
         for kind in order {
             let amount = match kind {
                 ExtKind::Flanger => s.flanger_mix,
@@ -181,11 +194,23 @@ impl ExtendedRack {
         let d_l = (0.0007 + 0.0055 * s.flanger_depth * lfo_l) * self.rate;
         let d_r = (0.0007 + 0.0055 * s.flanger_depth * lfo_r) * self.rate;
         let wet = [self.flanger.read(0, d_l), self.flanger.read(1, d_r)];
-        let push = [(input[0] + s.flanger_feedback * wet[0]).tanh(), (input[1] + s.flanger_feedback * wet[1]).tanh()];
+        let push = [
+            (input[0] + s.flanger_feedback * wet[0]).tanh(),
+            (input[1] + s.flanger_feedback * wet[1]).tanh(),
+        ];
         self.flanger.push(push);
         self.flanger_fb = wet;
-        self.touch(ExtKind::Flanger, input, wet, (self.rate * 0.025).ceil() as usize);
-        mix(input, [0.5 * (input[0] + wet[0]), 0.5 * (input[1] + wet[1])], s.flanger_mix)
+        self.touch(
+            ExtKind::Flanger,
+            input,
+            wet,
+            (self.rate * 0.025).ceil() as usize,
+        );
+        mix(
+            input,
+            [0.5 * (input[0] + wet[0]), 0.5 * (input[1] + wet[1])],
+            s.flanger_mix,
+        )
     }
 
     fn bitcrusher(&mut self, input: [f32; 2], s: Settings) -> [f32; 2] {
@@ -207,7 +232,11 @@ impl ExtendedRack {
         // Optional Haas micro-delay on right channel for perceived width.
         let haas_samples = (s.stereo_haas * 0.001 * self.rate).max(0.0);
         self.haas.push(input);
-        let right = if haas_samples >= 1.0 { self.haas.read(1, haas_samples) } else { input[1] };
+        let right = if haas_samples >= 1.0 {
+            self.haas.read(1, haas_samples)
+        } else {
+            input[1]
+        };
         let sig = [input[0], right];
 
         // Split low end (< 150 Hz) so mono-bass keeps sub frequencies centered.
@@ -224,7 +253,12 @@ impl ExtendedRack {
             ((low_mid + low_side) + (high_mid + high_side)) as f32,
             ((low_mid - low_side) + (high_mid - high_side)) as f32,
         ];
-        self.touch(ExtKind::StereoEnhancer, input, wet, (self.rate * 0.025).ceil() as usize);
+        self.touch(
+            ExtKind::StereoEnhancer,
+            input,
+            wet,
+            (self.rate * 0.025).ceil() as usize,
+        );
         mix(input, wet, s.stereo_mix)
     }
 
@@ -245,7 +279,11 @@ impl ExtendedRack {
 
         let atk = 1.0 - (-1.0 / (0.008 * self.rate)).exp();
         let rel = 1.0 - (-1.0 / (0.12 * self.rate)).exp();
-        let gains = [db_to_gain(s.mbcomp_low), db_to_gain(s.mbcomp_mid), db_to_gain(s.mbcomp_high)];
+        let gains = [
+            db_to_gain(s.mbcomp_low),
+            db_to_gain(s.mbcomp_mid),
+            db_to_gain(s.mbcomp_high),
+        ];
         let hi_thresh = 0.20_f32;
         let lo_thresh = 0.09_f32;
         let noise_gate = 1.5e-4_f32;
@@ -273,7 +311,12 @@ impl ExtendedRack {
             wet[1] += bands[b][1] * g;
         }
         let wet = [wet[0].tanh(), wet[1].tanh()];
-        self.touch(ExtKind::MultibandCompressor, input, wet, (self.rate * 0.02) as usize);
+        self.touch(
+            ExtKind::MultibandCompressor,
+            input,
+            wet,
+            (self.rate * 0.02) as usize,
+        );
         mix(input, wet, s.mbcomp_mix)
     }
 

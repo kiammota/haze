@@ -74,7 +74,10 @@ struct Scratch {
 
 impl Scratch {
     fn new(n: usize) -> Self {
-        Self { re: vec![0.0; n], im: vec![0.0; n] }
+        Self {
+            re: vec![0.0; n],
+            im: vec![0.0; n],
+        }
     }
 
     fn analyze(&mut self, fft: &Fft, ring: &[f32], window: &[f32], start: usize) {
@@ -117,10 +120,16 @@ pub struct Spectral {
 impl Spectral {
     pub fn new(rate: f32, size: usize) -> Self {
         assert!(size >= 64 && size.is_power_of_two());
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 48000.0 };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            48000.0
+        };
         // Square-root periodic Hann, with a quarter-window hop. The squared
         // windows sum to two for each sample of the steady-state stream.
-        let window: Vec<f32> = (0..size).map(|i| (PI * (i as f64 + 0.5) / size as f64).sin() as f32).collect();
+        let window: Vec<f32> = (0..size)
+            .map(|i| (PI * (i as f64 + 0.5) / size as f64).sin() as f32)
+            .collect();
         let window_sum = window.iter().sum();
         let bins = size / 2 + 1;
         Self {
@@ -163,7 +172,12 @@ impl Spectral {
         self.elapsed = 0;
         self.bypassed = false;
         self.warm = 0;
-        for ring in self.input.iter_mut().chain(&mut self.side).chain(&mut self.output) {
+        for ring in self
+            .input
+            .iter_mut()
+            .chain(&mut self.side)
+            .chain(&mut self.output)
+        {
             ring.fill(0.0);
         }
         self.gain_db.fill(0.0);
@@ -184,7 +198,11 @@ impl Spectral {
         let out = if self.warm == 0 {
             wet
         } else {
-            let mix = if self.warm > 128 { 0.0 } else { 1.0 - self.warm as f32 / 128.0 };
+            let mix = if self.warm > 128 {
+                0.0
+            } else {
+                1.0 - self.warm as f32 / 128.0
+            };
             self.warm -= 1;
             std::array::from_fn(|ch| dry[ch] + mix * (wet[ch] - dry[ch]))
         };
@@ -216,7 +234,11 @@ impl Spectral {
         let side = sidechain.unwrap_or(input);
         for ch in 0..2 {
             self.output[ch][p] = 0.0;
-            self.input[ch][p] = if input[ch].is_finite() { input[ch] } else { 0.0 };
+            self.input[ch][p] = if input[ch].is_finite() {
+                input[ch]
+            } else {
+                0.0
+            };
             self.side[ch][p] = if side[ch].is_finite() { side[ch] } else { 0.0 };
         }
         self.position = (p + 1) & (self.n - 1);
@@ -239,18 +261,22 @@ impl Spectral {
         for k in 0..bins {
             let hz = k as f32 * self.rate / self.n as f32;
             let amount = if settings.enabled && hz >= settings.low_hz && hz <= settings.high_hz {
-                let detector = if external { &self.side_fft } else { &self.main_fft };
+                let detector = if external {
+                    &self.side_fft
+                } else {
+                    &self.main_fft
+                };
                 let scale = (if k == 0 || k == self.n / 2 { 1.0 } else { 2.0 }) / self.window_sum;
                 let power = (detector[0].power(k) + detector[1].power(k)) * 0.5 * scale * scale;
                 let db = 10.0 * power.max(1e-20).log10();
                 match settings.mode {
-                    Mode::Downward => {
-                        -((db - settings.threshold_db).max(0.0) * (1.0 - 1.0 / settings.ratio)).min(settings.range_db)
-                    }
+                    Mode::Downward => -((db - settings.threshold_db).max(0.0)
+                        * (1.0 - 1.0 / settings.ratio))
+                        .min(settings.range_db),
                     // Do not raise the noise floor or an empty signal.
-                    Mode::Upward if db > -100.0 => {
-                        ((settings.threshold_db - db).max(0.0) * (1.0 - 1.0 / settings.ratio)).min(settings.range_db)
-                    }
+                    Mode::Upward if db > -100.0 => ((settings.threshold_db - db).max(0.0)
+                        * (1.0 - 1.0 / settings.ratio))
+                        .min(settings.range_db),
                     Mode::Upward => 0.0,
                 }
             } else {
@@ -265,7 +291,11 @@ impl Spectral {
             let a = k.saturating_sub(radius);
             let b = (k + radius + 1).min(bins);
             let target = ((self.prefix[b] - self.prefix[a]) / (b - a) as f64) as f32;
-            let coefficient = if target.abs() > self.gain_db[k].abs() { attack } else { release };
+            let coefficient = if target.abs() > self.gain_db[k].abs() {
+                attack
+            } else {
+                release
+            };
             self.gain_db[k] += coefficient * (target - self.gain_db[k]);
             if self.gain_db[k].abs() < 1e-6 {
                 self.gain_db[k] = 0.0;
@@ -322,13 +352,22 @@ mod tests {
     fn unity_reconstructs_with_exact_latency_and_reset_clears_tails() {
         for n in [256, 1024, 2048] {
             let mut p = Spectral::new(RATE, n);
-            let input: Vec<_> = (0..20_000).map(|i| [0.3 * tone(731.0, i), 0.5 * tone(3211.0, i)]).collect();
+            let input: Vec<_> = (0..20_000)
+                .map(|i| [0.3 * tone(731.0, i), 0.5 * tone(3211.0, i)])
+                .collect();
             for i in 0..input.len() + n {
                 let frame = input.get(i).copied().unwrap_or([0.0; 2]);
                 let out = p.process(frame, None);
-                let expected = i.checked_sub(p.latency()).and_then(|k| input.get(k)).copied().unwrap_or([0.0; 2]);
+                let expected = i
+                    .checked_sub(p.latency())
+                    .and_then(|k| input.get(k))
+                    .copied()
+                    .unwrap_or([0.0; 2]);
                 for ch in 0..2 {
-                    assert!((out[ch] - expected[ch]).abs() < 2e-5, "n={n} i={i} {out:?} {expected:?}");
+                    assert!(
+                        (out[ch] - expected[ch]).abs() < 2e-5,
+                        "n={n} i={i} {out:?} {expected:?}"
+                    );
                 }
             }
             p.process([1.0, 1.0], None);
@@ -449,10 +488,16 @@ mod tests {
                 p.capture(x, None);
             } else {
                 let out = p.process(x, None);
-                let expected =
-                    if i < 1024 { [0.0; 2] } else { [tone(713.0, i - 1024) * 0.4, tone(2131.0, i - 1024) * 0.3] };
+                let expected = if i < 1024 {
+                    [0.0; 2]
+                } else {
+                    [tone(713.0, i - 1024) * 0.4, tone(2131.0, i - 1024) * 0.3]
+                };
                 for ch in 0..2 {
-                    assert!((out[ch] - expected[ch]).abs() < 2e-5, "{i} {out:?} {expected:?}");
+                    assert!(
+                        (out[ch] - expected[ch]).abs() < 2e-5,
+                        "{i} {out:?} {expected:?}"
+                    );
                 }
             }
         }

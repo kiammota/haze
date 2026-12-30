@@ -9,8 +9,12 @@ use nih_plug::prelude::*;
 
 use crate::dsp::{self, Settings};
 
-pub const NOTES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-pub const NOTE_IDS: [&str; 12] = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
+pub const NOTES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+pub const NOTE_IDS: [&str; 12] = [
+    "c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b",
+];
 pub const SCALES: [&str; 8] = [
     "Chromatic",
     "Major",
@@ -63,7 +67,9 @@ impl Graph {
         if bin == u32::MAX {
             return false;
         }
-        let pitch = note.filter(|n| n.is_finite()).map_or(0, |n| (n.clamp(1.0, 127.0) * 100.0).round() as u64);
+        let pitch = note
+            .filter(|n| n.is_finite())
+            .map_or(0, |n| (n.clamp(1.0, 127.0) * 100.0).round() as u64);
         for cell in self.cells(bin) {
             let old = cell.load(Ordering::Relaxed);
             if old == 0 && pitch == 0 {
@@ -71,7 +77,9 @@ impl Graph {
             }
             let value = (u64::from(bin + 1) << 32) | pitch;
             if (old == 0 || old >> 32 == u64::from(bin + 1))
-                && cell.compare_exchange(old, value, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+                && cell
+                    .compare_exchange(old, value, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_ok()
             {
                 return old != value;
             }
@@ -169,21 +177,37 @@ pub struct NoteParams([BoolParam; 12]);
 // SAFETY: the immutable array owns each parameter for the lifetime of the parameter object.
 unsafe impl Params for NoteParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.0.iter().zip(NOTE_IDS).map(|(p, id)| (id.into(), p.as_ptr(), "Notes".into())).collect()
+        self.0
+            .iter()
+            .zip(NOTE_IDS)
+            .map(|(p, id)| (id.into(), p.as_ptr(), "Notes".into()))
+            .collect()
     }
 }
 
 impl Default for TuneParams {
     fn default() -> Self {
         fn choices(name: &str, names: &'static [&'static str]) -> IntParam {
-            IntParam::new(name, 0, IntRange::Linear { min: 0, max: names.len() as i32 - 1 })
-                .with_value_to_string(std::sync::Arc::new(move |n| names[n as usize].to_string()))
-                .with_string_to_value(std::sync::Arc::new(move |s| {
-                    names.iter().position(|name| name.eq_ignore_ascii_case(s)).map(|i| i as i32)
-                }))
+            IntParam::new(
+                name,
+                0,
+                IntRange::Linear {
+                    min: 0,
+                    max: names.len() as i32 - 1,
+                },
+            )
+            .with_value_to_string(std::sync::Arc::new(move |n| names[n as usize].to_string()))
+            .with_string_to_value(std::sync::Arc::new(move |s| {
+                names
+                    .iter()
+                    .position(|name| name.eq_ignore_ascii_case(s))
+                    .map(|i| i as i32)
+            }))
         }
         let float = |name, default, min, max, step, unit| {
-            FloatParam::new(name, default, FloatRange::Linear { min, max }).with_step_size(step).with_unit(unit)
+            FloatParam::new(name, default, FloatRange::Linear { min, max })
+                .with_step_size(step)
+                .with_unit(unit)
         };
         let percent = |name, default| float(name, default, 0.0, 100.0, 0.1, " %");
         Self {
@@ -193,7 +217,10 @@ impl Default for TuneParams {
             speed: FloatParam::new(
                 "Retune Speed",
                 35.0,
-                FloatRange::Reversed(&FloatRange::Linear { min: 0.0, max: MAX_RETUNE_MS }),
+                FloatRange::Reversed(&FloatRange::Linear {
+                    min: 0.0,
+                    max: MAX_RETUNE_MS,
+                }),
             )
             .with_step_size(0.1)
             .with_unit(" ms"),
@@ -208,13 +235,22 @@ impl Default for TuneParams {
             mix: percent("Mix", 100.0),
             reference: float("Reference Pitch", 440.0, 400.0, 480.0, 0.01, " Hz"),
             midi: choices("MIDI Target", &MIDI_MODES),
-            channel: IntParam::new("MIDI Channel (0 = Omni)", 0, IntRange::Linear { min: 0, max: 16 }),
-            port: IntParam::new("MIDI Port", 0, IntRange::Linear { min: 0, max: 255 }).non_automatable(),
+            channel: IntParam::new(
+                "MIDI Channel (0 = Omni)",
+                0,
+                IntRange::Linear { min: 0, max: 16 },
+            ),
+            port: IntParam::new("MIDI Port", 0, IntRange::Linear { min: 0, max: 255 })
+                .non_automatable(),
             minimum_hz: float("Minimum F0", 55.0, 55.0, 250.0, 1.0, " Hz"),
             graph_mode: BoolParam::new("Graph Mode", false),
             notes: NoteParams(std::array::from_fn(|n| BoolParam::new(NOTES[n], true))),
-            note_bypass: IntParam::new("Note Bypass Mask", 0, IntRange::Linear { min: 0, max: 4095 })
-                .hide_in_generic_ui(),
+            note_bypass: IntParam::new(
+                "Note Bypass Mask",
+                0,
+                IntRange::Linear { min: 0, max: 4095 },
+            )
+            .hide_in_generic_ui(),
             graph: Graph::default(),
             pitcher_source: Default::default(),
         }
@@ -223,7 +259,12 @@ impl Default for TuneParams {
 
 impl TuneParams {
     pub fn settings(&self) -> Settings {
-        let notes = self.notes.0.iter().enumerate().fold(0, |mask, (i, p)| mask | (u16::from(p.value()) << i));
+        let notes = self
+            .notes
+            .0
+            .iter()
+            .enumerate()
+            .fold(0, |mask, (i, p)| mask | (u16::from(p.value()) << i));
         Settings {
             aggressive: self.correction_mode.value() != 0,
             mask: dsp::note_mask(self.key.value(), self.scale.value(), notes),

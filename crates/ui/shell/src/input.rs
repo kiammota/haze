@@ -12,7 +12,10 @@ pub fn set_cursor_grab(window: &Window, mode: CursorGrabMode) -> Result<(), Exte
     window.set_cursor_grab(mode)
 }
 
-pub fn set_cursor_position(window: &Window, position: PhysicalPosition<f64>) -> Result<(), ExternalError> {
+pub fn set_cursor_position(
+    window: &Window,
+    position: PhysicalPosition<f64>,
+) -> Result<(), ExternalError> {
     window.set_cursor_position(position)
 }
 
@@ -32,21 +35,30 @@ pub fn prepare_cursor_reposition(window: &Window) {
 pub fn can_reposition_cursor(window: &Window) -> bool {
     let supported = crate::display::PlatformCapabilities::for_window(window).cursor_reposition;
     #[cfg(target_os = "linux")]
-    let supported = supported || crate::platform::backend(window) == crate::display::Backend::Wayland;
+    let supported =
+        supported || crate::platform::backend(window) == crate::display::Backend::Wayland;
     supported
 }
 
 /// Repositions the cursor within `window` to `position` (physical window coordinates), or moves by `delta`
 /// (physical pixels) on compositors without `wp_pointer_warp_v1` where global pointer warping uses relative offsets.
 /// Returns `true` if the OS/compositor cursor was moved.
-pub fn reposition_cursor(window: &Window, position: PhysicalPosition<f64>, delta: (f64, f64)) -> bool {
+pub fn reposition_cursor(
+    window: &Window,
+    position: PhysicalPosition<f64>,
+    delta: (f64, f64),
+) -> bool {
     if crate::display::PlatformCapabilities::for_window(window).cursor_reposition {
         return window.set_cursor_position(position).is_ok();
     }
     #[cfg(target_os = "linux")]
     if crate::platform::backend(window) == crate::display::Backend::Wayland {
         let scale = window.scale_factor().max(1e-6);
-        if crate::platform::linux::wayland_warp_pointer(window, position.x / scale, position.y / scale) {
+        if crate::platform::linux::wayland_warp_pointer(
+            window,
+            position.x / scale,
+            position.y / scale,
+        ) {
             return true;
         }
         if crate::platform::linux::hyprland_move_cursor_by(delta.0 / scale, delta.1 / scale) {

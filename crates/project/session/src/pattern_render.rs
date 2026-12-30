@@ -31,13 +31,28 @@ pub struct Pending {
 /// cannot hold as `_`, `Pattern` for an empty one; ` #2`, ` #3`... when the WAV is already there (a render never
 /// overwrites a file a channel may be playing).
 pub fn file_stem(dir: &Path, name: &str) -> String {
-    let safe: String =
-        name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
     let safe = safe.trim().trim_end_matches('.').trim_end().to_string();
-    let safe = if safe.is_empty() { "Pattern".to_string() } else { safe };
+    let safe = if safe.is_empty() {
+        "Pattern".to_string()
+    } else {
+        safe
+    };
     let free = |stem: &str| !dir.join(format!("{stem}.wav")).exists();
     if free(&safe) {
         return safe;
     }
-    (2..).map(|k| format!("{safe} #{k}")).find(|n| free(n)).unwrap_or(safe)
+    (2..)
+        .map(|k| format!("{safe} #{k}"))
+        .find(|n| free(n))
+        .unwrap_or(safe)
 }

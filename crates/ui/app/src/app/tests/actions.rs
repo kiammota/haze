@@ -20,7 +20,12 @@ fn shift_g_groups_and_alt_g_ungroups() {
     app.shift = true;
     app.key(&Key::Character("G".into()), false, false);
     app.shift = false;
-    let groups = |app: &App| piano::notes(&app.state.session).iter().map(|n| n.unk14).collect::<Vec<_>>();
+    let groups = |app: &App| {
+        piano::notes(&app.state.session)
+            .iter()
+            .map(|n| n.unk14)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(groups(&app), [1, 1]);
     app.key(&Key::Character("g".into()), false, true);
     assert_eq!(groups(&app), [0, 0]);
@@ -49,7 +54,10 @@ fn shift_digits_go_by_the_key_on_any_layout() {
     assert!(app.shift_digit(&plus, 4));
     assert!(!app.shift_digit(&plus, 5));
     app.code = Some(KeyCode::Equal);
-    assert!(!app.shift_digit(&plus, 4), "the US layout's Shift+= is not Shift+4");
+    assert!(
+        !app.shift_digit(&plus, 4),
+        "the US layout's Shift+= is not Shift+4"
+    );
     app.code = None;
     assert!(app.shift_digit(&Key::Character("$".into()), 4));
     assert!(app.shift_digit(&Key::Character("%".into()), 5));
@@ -75,7 +83,10 @@ fn stop_keeps_the_start_position() {
     assert_eq!(app.state.session.song_pos, 768);
     app.state.playlist.range = Some((384, 1152));
     app.act(Action::Stop);
-    assert_eq!(app.state.session.song_pos, 384, "the time selection's start");
+    assert_eq!(
+        app.state.session.song_pos, 384,
+        "the time selection's start"
+    );
     app.state.set_song_mode(false);
     app.state.session.pat_pos = 48;
     app.act(Action::Stop);
@@ -98,7 +109,10 @@ fn l_flips_pat_and_song() {
     app.key(&Key::Character("l".into()), true, false);
     assert_eq!(app.state.song_mode(), song, "Ctrl+L is not the switch");
     app.toggle_typing();
-    assert!(app.typing_key(KeyCode::KeyL, true, false, false), "the typing keyboard takes L");
+    assert!(
+        app.typing_key(KeyCode::KeyL, true, false, false),
+        "the typing keyboard takes L"
+    );
 }
 
 /// The piano roll title's target channel (spec: ui/piano-target-channel.md): hint, the channel menu and a pick,
@@ -118,7 +132,11 @@ fn type_in_value() {
     frame(&mut app, &mut c, None);
     let typ = |app: &mut App, text: &str| {
         for ch in text.chars() {
-            let k = if ch == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(ch.to_string()) };
+            let k = if ch == ' ' {
+                Key::Named(NamedKey::Space)
+            } else {
+                Key::Character(ch.to_string())
+            };
             app.key(&k, false, false);
         }
     };
@@ -130,7 +148,11 @@ fn type_in_value() {
         app.mouse_down_right();
         app.mouse_up();
         let menu = app.state.playlist.popup.clone().expect("knob menu");
-        let i = menu.items.iter().position(|i| i.label == "Enter value...").expect("item");
+        let i = menu
+            .items
+            .iter()
+            .position(|i| i.label == "Enter value...")
+            .expect("item");
         assert!(menu.items[i].enabled);
         app.mouse_move(r.cx() + 40.0, r.cy() + 300.0);
         app.act(Action::PlPopup(i));
@@ -141,18 +163,31 @@ fn type_in_value() {
     let e = app.state.playlist.edit.clone().expect("value box");
     assert_eq!(e.target, EditTarget::TypeIn(Target::Knob(vol), false));
     assert!(e.sel, "the field opens selected");
-    assert_eq!(e.text, crate::typein_ui::text(&app.state, Target::Knob(vol), false));
+    assert_eq!(
+        e.text,
+        crate::typein_ui::text(&app.state, Target::Knob(vol), false)
+    );
     assert!(e.text.ends_with("dB"), "{}", e.text);
     // Bottom-right corner 10 px right of / below the mouse (Â§1).
     let (mx, my) = app.mouse;
-    assert_eq!((e.at.0 + crate::typein::W, e.at.1 + crate::typein::H), (mx + 10.0, my + 10.0));
-    assert_eq!(crate::typein_ui::caption(&app.state, Target::Knob(vol)), "Value for Channel volume");
+    assert_eq!(
+        (e.at.0 + crate::typein::W, e.at.1 + crate::typein::H),
+        (mx + 10.0, my + 10.0)
+    );
+    assert_eq!(
+        crate::typein_ui::caption(&app.state, Target::Knob(vol)),
+        "Value for Channel volume"
+    );
     // Typing replaces the selected text; Enter sets -6 dB.
     typ(&mut app, "-6 dB");
     assert_eq!(app.state.playlist.edit.as_ref().unwrap().text, "-6 dB");
     enter(&mut app);
     assert!(app.state.playlist.edit.is_none());
-    assert!(app.state.knob_text(vol).contains("-6.0dB"), "{}", app.state.knob_text(vol));
+    assert!(
+        app.state.knob_text(vol).contains("-6.0dB"),
+        "{}",
+        app.state.knob_text(vol)
+    );
     // Esc leaves the value; unreadable text too (OS).
     frame(&mut app, &mut c, None);
     let before = app.state.knob(vol);
@@ -226,18 +261,34 @@ fn global_snap() {
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
     let ch = piano::channel(&app.state).unwrap();
-    piano::pattern_mut(&mut app.state.session).notes.retain(|n| n.channel != ch);
+    piano::pattern_mut(&mut app.state.session)
+        .notes
+        .retain(|n| n.channel != ch);
     frame(&mut app, &mut c, None);
-    let hint =
-        |app: &App, a: Action| app.hits.iter().rev().find(|h| h.action == a).map(|h| h.hint.to_string()).unwrap();
+    let hint = |app: &App, a: Action| {
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| h.action == a)
+            .map(|h| h.hint.to_string())
+            .unwrap()
+    };
     let now = |app: &App| app.state.global_snap.now;
     let mine = |app: &App| -> Vec<(u32, u32)> {
-        piano::notes(&app.state.session).iter().filter(|n| n.channel == ch).map(|n| (n.position, n.length)).collect()
+        piano::notes(&app.state.session)
+            .iter()
+            .filter(|n| n.channel == ch)
+            .map(|n| (n.position, n.length))
+            .collect()
     };
     let put = |app: &mut App, pos: u32, length: u32| {
         let p = piano::pattern_mut(&mut app.state.session);
         p.notes.retain(|n| n.channel != ch);
-        p.notes.push(Note { length, key: 60, ..Note::step(ch, pos) });
+        p.notes.push(Note {
+            length,
+            key: 60,
+            ..Note::step(ch, pos)
+        });
         app.state.piano.clear_selection();
     };
     // A Draw click at tick `t` on C5's empty row; returns where the new note starts (and removes it).
@@ -247,7 +298,11 @@ fn global_snap() {
         click(app, c, Rect::new(g.x_of(t), g.y_of(60) + 8.0, 0.0, 0.0));
         frame(app, c, None);
         let p = piano::pattern_mut(&mut app.state.session);
-        let i = p.notes.iter().position(|n| n.channel == ch && n.key == 60).expect("a note was drawn");
+        let i = p
+            .notes
+            .iter()
+            .position(|n| n.channel == ch && n.key == 60)
+            .expect("a note was drawn");
         p.notes.remove(i).position
     };
     let backspace = |app: &mut App| app.key(&Key::Named(NamedKey::Backspace), false, false);
@@ -259,29 +314,57 @@ fn global_snap() {
     assert_eq!(now(&app), Snap::Line);
     assert!(magnet.right() <= combo.x && magnet.cy() == combo.cy());
     assert_eq!(hint(&app, Action::GlobalSnap), crate::snap::HINT);
-    assert_eq!(hint(&app, Action::GlobalSnapToggle), crate::snap::MAGNET_HINT);
+    assert_eq!(
+        hint(&app, Action::GlobalSnapToggle),
+        crate::snap::MAGNET_HINT
+    );
 
     // A click opens the Snap menu under the combo, Line marked (Â§2); Beat is picked from it.
     click(&mut app, &mut c, combo);
-    let pop = app.state.playlist.popup.take().expect("the Snap menu opens");
+    let pop = app
+        .state
+        .playlist
+        .popup
+        .take()
+        .expect("the Snap menu opens");
     assert_eq!((pop.x, pop.y), (combo.x, combo.bottom()));
     assert_eq!(pop.items.iter().filter(|i| !i.sep).count(), 14);
-    assert_eq!((pop.items[0].label.as_ref(), pop.items[0].mark), ("Line", Mark::Radio(true)));
-    assert!(pop.items.iter().any(|i| i.label == "Beat" && i.cmd == Cmd::GlobalSnap(Snap::Beat)));
-    assert_eq!(pl::run(&mut app, Cmd::GlobalSnap(Snap::Beat)).as_deref(), Some("Main snap: Beat"));
+    assert_eq!(
+        (pop.items[0].label.as_ref(), pop.items[0].mark),
+        ("Line", Mark::Radio(true))
+    );
+    assert!(
+        pop.items
+            .iter()
+            .any(|i| i.label == "Beat" && i.cmd == Cmd::GlobalSnap(Snap::Beat))
+    );
+    assert_eq!(
+        pl::run(&mut app, Cmd::GlobalSnap(Snap::Beat)).as_deref(),
+        Some("Main snap: Beat")
+    );
 
     // The piano roll's Main follows it: Draw clicks at ticks 40 and 60 land on the nearest beat (Â§3).
     assert_eq!(app.state.piano.snap, EditorSnap::Main);
-    assert_eq!((place(&mut app, &mut c, 40.0), place(&mut app, &mut c, 60.0)), (0, 96));
+    assert_eq!(
+        (place(&mut app, &mut c, 40.0), place(&mut app, &mut c, 60.0)),
+        (0, 96)
+    );
 
     // Quick quantize uses the piano roll's snap: Main reads the global Beat, Step its own unit (Â§3).
     put(&mut app, 40, 48);
     quantize(&mut app);
     assert_eq!(mine(&app), vec![(0, 96)]);
-    pl::run(&mut app, Cmd::Piano(NCmd::Snap(EditorSnap::Grid(Snap::Step))));
+    pl::run(
+        &mut app,
+        Cmd::Piano(NCmd::Snap(EditorSnap::Grid(Snap::Step))),
+    );
     put(&mut app, 40, 48);
     quantize(&mut app);
-    assert_eq!(mine(&app), vec![(48, 48)], "the piano roll's Step, not the global Beat");
+    assert_eq!(
+        mine(&app),
+        vec![(48, 48)],
+        "the piano roll's Step, not the global Beat"
+    );
     pl::run(&mut app, Cmd::Piano(NCmd::Snap(EditorSnap::Main)));
 
     // The magnet turns snapping off: Main places at the tick, Quick quantize changes nothing (Â§1, Â§6).
@@ -305,11 +388,19 @@ fn global_snap() {
     app.wheel(0.0, -1.0, false, false);
     assert_eq!(now(&app), Snap::Line);
     app.wheel(0.0, 1.0, false, false);
-    assert_eq!((now(&app), app.state.message.as_deref()), (Snap::Bar, Some("Main snap: Bar")));
+    assert_eq!(
+        (now(&app), app.state.message.as_deref()),
+        (Snap::Bar, Some("Main snap: Bar"))
+    );
     // Right-click: Stock note lengths at the mouse; the snap stays (Â§4).
     app.mouse_down_right();
     app.mouse_up();
-    let pop = app.state.playlist.popup.take().expect("Stock note lengths opens");
+    let pop = app
+        .state
+        .playlist
+        .popup
+        .take()
+        .expect("Stock note lengths opens");
     assert_eq!((pop.x, pop.y), (combo.cx(), combo.cy()));
     assert!(pop.items[0].head && pop.items[0].label == "Stock note lengths");
     assert_eq!(now(&app), Snap::Bar);
@@ -324,8 +415,21 @@ fn global_snap() {
     let ppq = u32::from(app.state.session.project.ppq);
     assert_eq!(app.state.playlist.snap, EditorSnap::Main);
     let draw = |app: &mut App, c: &mut Canvas, bars: f32, track: u16| -> u32 {
-        click(app, c, Rect::new(g.x_of(bars * (4 * ppq) as f32), g.y_of(track) + 30.0, 0.0, 0.0));
-        pl::clips(&app.state.session).iter().find(|c| c.track == track).expect("a clip was placed").position
+        click(
+            app,
+            c,
+            Rect::new(
+                g.x_of(bars * (4 * ppq) as f32),
+                g.y_of(track) + 30.0,
+                0.0,
+                0.0,
+            ),
+        );
+        pl::clips(&app.state.session)
+            .iter()
+            .find(|c| c.track == track)
+            .expect("a clip was placed")
+            .position
     };
     assert_eq!(draw(&mut app, &mut c, 2.78, 0), 3 * 4 * ppq);
     assert_eq!(draw(&mut app, &mut c, 4.67, 1), 5 * 4 * ppq);
@@ -334,11 +438,20 @@ fn global_snap() {
     assert_eq!(draw(&mut app, &mut c, 2.78, 3), 11 * ppq);
     // Its own menu: Main first and marked; Events and Markers last, radios that work.
     let m = pl::snap_menu(&app.state, 0.0, 0.0);
-    assert_eq!((m.items[0].label.as_ref(), m.items[0].mark), ("Main", Mark::Radio(true)));
+    assert_eq!(
+        (m.items[0].label.as_ref(), m.items[0].mark),
+        ("Main", Mark::Radio(true))
+    );
     let n = m.items.len();
     assert_eq!(
-        m.items[n - 2..].iter().map(|i| (i.label.as_ref(), i.enabled, i.cmd.clone())).collect::<Vec<_>>(),
-        [("Events", true, pl::Cmd::Snap(EditorSnap::Events)), ("Markers", true, pl::Cmd::Snap(EditorSnap::Markers))]
+        m.items[n - 2..]
+            .iter()
+            .map(|i| (i.label.as_ref(), i.enabled, i.cmd.clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("Events", true, pl::Cmd::Snap(EditorSnap::Events)),
+            ("Markers", true, pl::Cmd::Snap(EditorSnap::Markers))
+        ]
     );
     // Markers: a click within 7 px of a time marker lands on it (FL: 6.4 px did, 7.6 px did not), farther off on
     // the tick under the pointer; Events: on a clip's start or end the same way. The song position on the ruler
@@ -346,9 +459,14 @@ fn global_snap() {
     pl::arr_mut(&mut app.state.session).clips.clear();
     pl::arr_mut(&mut app.state.session).markers = vec![model::TimeMarker::new(1000, "M")];
     app.state.playlist.snap = EditorSnap::Markers;
-    let at = |app: &App, px: f32| pl::snap_place(&app.state, &g, g.tick_at(g.x_of(1000.0) + px), false);
+    let at =
+        |app: &App, px: f32| pl::snap_place(&app.state, &g, g.tick_at(g.x_of(1000.0) + px), false);
     assert_eq!((at(&app, 4.0), at(&app, -5.0)), (1000, 1000));
-    assert_eq!(at(&app, 8.0), g.tick_at(g.x_of(1000.0) + 8.0) as u32, "farther off: no snapping");
+    assert_eq!(
+        at(&app, 8.0),
+        g.tick_at(g.x_of(1000.0) + 8.0) as u32,
+        "farther off: no snapping"
+    );
     assert_eq!(
         pl::snap_place(&app.state, &g, 1000.0 + 3.0 / g.ppt, true),
         (1000.0 + 3.0 / g.ppt) as u32,
@@ -356,9 +474,19 @@ fn global_snap() {
     );
     assert_eq!(pl::grid_snap(&app.state), Snap::None);
     app.state.playlist.snap = EditorSnap::Events;
-    assert_eq!(at(&app, 3.0), g.tick_at(g.x_of(1000.0) + 3.0) as u32, "markers are not events");
-    pl::arr_mut(&mut app.state.session).clips.push(model::Clip::new(500, 500, 9, model::ClipSource::Pattern(1)));
-    assert_eq!((at(&app, 3.0), at(&app, -4.0)), (1000, 1000), "the clip's end");
+    assert_eq!(
+        at(&app, 3.0),
+        g.tick_at(g.x_of(1000.0) + 3.0) as u32,
+        "markers are not events"
+    );
+    pl::arr_mut(&mut app.state.session)
+        .clips
+        .push(model::Clip::new(500, 500, 9, model::ClipSource::Pattern(1)));
+    assert_eq!(
+        (at(&app, 3.0), at(&app, -4.0)),
+        (1000, 1000),
+        "the clip's end"
+    );
     app.state.playlist.snap = EditorSnap::Main;
     pl::arr_mut(&mut app.state.session).clips.clear();
     pl::arr_mut(&mut app.state.session).markers.clear();
@@ -412,11 +540,20 @@ fn enable_groups_switch() {
         frame(app, c, None);
     };
     let pos = |app: &App, t: u16| {
-        pl::clips(&app.state.session).iter().find(|c| c.track == t).map(|c| (c.position, c.group())).unwrap()
+        pl::clips(&app.state.session)
+            .iter()
+            .find(|c| c.track == t)
+            .map(|c| (c.position, c.group()))
+            .unwrap()
     };
     // Clips on tracks 0 and 1 grouped; a loose clip on track 2.
     for t in 0..3 {
-        drag(&mut app, &mut c, at(t as u32 * bar, t), at(t as u32 * bar, t));
+        drag(
+            &mut app,
+            &mut c,
+            at(t as u32 * bar, t),
+            at(t as u32 * bar, t),
+        );
     }
     app.state.playlist.sel = vec![0, 1];
     app.shift = true;
@@ -429,15 +566,28 @@ fn enable_groups_switch() {
     assert_eq!((r.x, r.y), (679.0, 45.0));
     click(&mut app, &mut c, r);
     assert!(!crate::enable_groups::on());
-    assert!(app.state.playlist.sel.is_empty(), "toggling deselects, as in FL");
+    assert!(
+        app.state.playlist.sel.is_empty(),
+        "toggling deselects, as in FL"
+    );
     // Off: the grouped clip moves alone; the group is kept.
     drag(&mut app, &mut c, at(0, 0), at(bar, 0));
-    assert_eq!((pos(&app, 0).0, pos(&app, 1).0), (bar, bar), "only the dragged clip moved");
+    assert_eq!(
+        (pos(&app, 0).0, pos(&app, 1).0),
+        (bar, bar),
+        "only the dragged clip moved"
+    );
     assert_eq!(app.state.playlist.sel.len(), 1);
     assert!(pos(&app, 0).1 != 0 && pos(&app, 0).1 == pos(&app, 1).1);
     // Off: Shift+G groups just the selection (track 0 and the loose clip), leaving its old mate behind.
-    let i0 = pl::clips(&app.state.session).iter().position(|c| c.track == 0).unwrap();
-    let i2 = pl::clips(&app.state.session).iter().position(|c| c.track == 2).unwrap();
+    let i0 = pl::clips(&app.state.session)
+        .iter()
+        .position(|c| c.track == 0)
+        .unwrap();
+    let i2 = pl::clips(&app.state.session)
+        .iter()
+        .position(|c| c.track == 2)
+        .unwrap();
     app.state.playlist.sel = vec![i0, i2];
     app.shift = true;
     app.key(&Key::Character("G".into()), false, false);
@@ -461,7 +611,11 @@ fn enable_groups_switch() {
     app.menu_item(views::menus::EDIT_MENU, opt);
     assert!(crate::enable_groups::on());
     drag(&mut app, &mut c, at(2 * bar, 2), at(3 * bar, 2));
-    assert_eq!((pos(&app, 0).0, pos(&app, 2).0), (2 * bar, 3 * bar), "the group moved together");
+    assert_eq!(
+        (pos(&app, 0).0, pos(&app, 2).0),
+        (2 * bar, 3 * bar),
+        "the group moved together"
+    );
     assert_eq!(app.state.playlist.sel.len(), 2);
 }
 
@@ -475,7 +629,11 @@ fn song_position_slider() {
     use crate::song_pos_ui::handle_x;
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
-    app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .arrangements = vec![model::Arrangement {
         number: 1,
         clips: vec![model::Clip::new(0, 3168, 0, model::ClipSource::Pattern(1))],
         ..Default::default()
@@ -503,7 +661,10 @@ fn song_position_slider() {
     assert_eq!(pos(&app), 1584, "stopped under the pointer");
     assert!(app.animating(), "the hold ticks at animation rate");
     app.mouse_up();
-    assert!(!matches!(app.drag, Some(Drag::SongPos { .. } | Drag::SongPosHold { .. })));
+    assert!(!matches!(
+        app.drag,
+        Some(Drag::SongPos { .. } | Drag::SongPosHold { .. })
+    ));
     // The handle drags (keeping the grab offset).
     frame(&mut app, &mut c, None);
     assert_eq!(handle_x(1584, 3168), 480.0);
@@ -533,7 +694,13 @@ fn song_position_slider() {
 
     // SONG mode with an empty playlist: disabled.
     app.state.set_song_mode(true);
-    app.state.session.project.project_mut_for_test().arrangements[0].clips.clear();
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .arrangements[0]
+        .clips
+        .clear();
     frame(&mut app, &mut c, None);
     assert!(app.hits.iter().all(|h| h.action != Action::SongPos));
     app.mouse_down_right();
@@ -551,7 +718,9 @@ fn quarter_notches_step_once_a_notch() {
     app.state.set_pattern(1);
     app.state.z = vec![Win::ChannelRack];
     frame(&mut app, &mut c, None);
-    let turns = [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25];
+    let turns = [
+        0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25,
+    ];
     let seen = |app: &mut App, a: Action, read: &dyn Fn(&App) -> f32| {
         let r = hit_rect(app, &a);
         app.mouse_move(r.cx(), r.cy());
@@ -564,15 +733,32 @@ fn quarter_notches_step_once_a_notch() {
             })
             .collect::<Vec<f32>>()
     };
-    let steps = |one: f32| [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 1.0].map(|n| n * one).to_vec();
-    assert_eq!(seen(&mut app, Action::PatternNext, &|a| f32::from(a.state.pattern())), steps(1.0), "pattern picker");
+    let steps = |one: f32| {
+        [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 1.0]
+            .map(|n| n * one)
+            .to_vec()
+    };
+    assert_eq!(
+        seen(&mut app, Action::PatternNext, &|a| f32::from(
+            a.state.pattern()
+        )),
+        steps(1.0),
+        "pattern picker"
+    );
     let track = |a: &App| f32::from(a.state.session.project.channels[0].mixer_track);
-    assert_eq!(seen(&mut app, Action::RackMixer(0), &track), steps(1.0), "mixer track box");
+    assert_eq!(
+        seen(&mut app, Action::RackMixer(0), &track),
+        steps(1.0),
+        "mixer track box"
+    );
     let id = crate::knobs::KnobId::MasterVol;
     if app.hits.iter().any(|h| h.action == Action::Knob(id)) {
         app.state.set_knob(id, 0.5);
         let got = seen(&mut app, Action::Knob(id), &|a| a.state.knob(id));
         let want = steps(id.notch());
-        assert!(got.iter().zip(&want).all(|(g, w)| (g - w).abs() < 1e-4), "main volume knob: {got:?}");
+        assert!(
+            got.iter().zip(&want).all(|(g, w)| (g - w).abs() < 1e-4),
+            "main volume knob: {got:?}"
+        );
     }
 }

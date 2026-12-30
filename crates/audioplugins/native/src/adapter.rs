@@ -18,7 +18,9 @@
 use std::ffi::c_void;
 use std::sync::Arc;
 
-use engine::instrument::{ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, TransportInfo};
+use engine::instrument::{
+    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, TransportInfo,
+};
 use host::{Descriptor, ParamInfo};
 
 use crate::abi::{dispatch, flags, rec, IntPtr, LevelParams};
@@ -176,7 +178,8 @@ impl NativePlugin {
     pub fn new(plugin: Plugin, desc: Descriptor) -> Self {
         let wants_tick = plugin.info.flags & flags::WANT_NEW_TICK != 0;
         let voice_render = plugin.info.uses_voice_render();
-        let renders = !plugin.info.no_process() && (desc.is_instrument() || !plugin.info.is_generator());
+        let renders =
+            !plugin.info.no_process() && (desc.is_instrument() || !plugin.info.is_generator());
         let render_lock = plugin.render_lock();
         let params = plugin.param_count();
         NativePlugin {
@@ -226,7 +229,8 @@ impl NativePlugin {
 
     /// While an editor owns the render lock, discard missed starts and keep releases and parameter changes.
     fn missed_block(&mut self) {
-        self.events.retain(|(_, _, ev)| matches!(ev, Ev::Off(..) | Ev::Choke(..) | Ev::Param(..)));
+        self.events
+            .retain(|(_, _, ev)| matches!(ev, Ev::Off(..) | Ev::Choke(..) | Ev::Param(..)));
         for (offset, _, _) in &mut self.events {
             *offset = 0;
         }
@@ -308,7 +312,9 @@ impl NativePlugin {
 
     /// Frames per tick of the channel's envelopes and LFOs (the project's ticks).
     fn art_spt(&self) -> f64 {
-        self.shaping.as_ref().map_or(self.spt, |s| s.frames_per_tick(self.rate.max(1)))
+        self.shaping
+            .as_ref()
+            .map_or(self.spt, |s| s.frames_per_tick(self.rate.max(1)))
     }
 
     /// A voice's final levels: its own, times the channel's volume, plus the channel's pan, mod X / Y and the voice's
@@ -339,7 +345,9 @@ impl NativePlugin {
     /// "Voices", the channel's envelopes, LFOs and filter; a host-specific choice: the plugin hears its levels at 0 for a
     /// tick before the voice goes).
     fn art_tick(&mut self) {
-        let Some(mut sh) = self.shaping.take() else { return };
+        let Some(mut sh) = self.shaping.take() else {
+            return;
+        };
         let nominal = sh.frames_per_tick(self.rate.max(1));
         let channel = self.channel;
         sh.tick();
@@ -382,9 +390,15 @@ impl NativePlugin {
                 let init = note_levels(key, velocity, own);
                 // The channel's envelopes and LFOs take the voice's first tick at once; a plugin that renders voice by
                 // voice gets the channel filter (spec: "Voices").
-                let (channel, nominal, filter) =
-                    (self.channel, self.art_spt(), self.voice_render.then_some(self.rate.max(1)));
-                let shape = self.shaping.as_mut().map(|s| s.start(&init, &channel, filter, nominal));
+                let (channel, nominal, filter) = (
+                    self.channel,
+                    self.art_spt(),
+                    self.voice_render.then_some(self.rate.max(1)),
+                );
+                let shape = self
+                    .shaping
+                    .as_mut()
+                    .map(|s| s.start(&init, &channel, filter, nominal));
                 let mut fin = self.final_levels(init, 0.0);
                 if let Some(s) = &shape {
                     fin = s.levels(fin);
@@ -403,10 +417,11 @@ impl NativePlugin {
                 }
             }
             Ev::Off(key, id) => {
-                let held = self
-                    .voices
-                    .iter()
-                    .position(|v| id.map_or(v.key == key, |id| v.id == Some(id)) && v.released.is_none() && !v.ending);
+                let held = self.voices.iter().position(|v| {
+                    id.map_or(v.key == key, |id| v.id == Some(id))
+                        && v.released.is_none()
+                        && !v.ending
+                });
                 if let Some(i) = held {
                     // The envelopes go into their release; with the volume envelope on the plugin's own release waits
                     // for its end.
@@ -425,14 +440,19 @@ impl NativePlugin {
                 }
             }
             Ev::Choke(key, id) => {
-                let first = self.voices.iter().position(|v| id.map_or(v.key == key, |id| v.id == Some(id)));
+                let first = self
+                    .voices
+                    .iter()
+                    .position(|v| id.map_or(v.key == key, |id| v.id == Some(id)));
                 if let Some(i) = first {
                     self.kill_at(i);
                 }
             }
             Ev::Tune(key, semitones, id) => {
                 for i in 0..self.voices.len() {
-                    if id.map_or(self.voices[i].key == key, |id| self.voices[i].id == Some(id)) {
+                    if id.map_or(self.voices[i].key == key, |id| {
+                        self.voices[i].id == Some(id)
+                    }) {
                         self.voices[i].tune = semitones;
                         self.refresh(i);
                     }
@@ -444,11 +464,16 @@ impl NativePlugin {
 
     /// Answers what the plugin asked of its voices during the last call: releases, then kills (spec: "Voices").
     fn answer_requests(&mut self) {
-        self.plugin.take_voice_requests_into(&mut self.kills, &mut self.releases);
+        self.plugin
+            .take_voice_requests_into(&mut self.kills, &mut self.releases);
         let mut kill = std::mem::take(&mut self.kills);
         let mut release = std::mem::take(&mut self.releases);
         for tag in release.drain(..) {
-            if let Some(i) = self.voices.iter().position(|v| v.voice.tag == tag && v.released.is_none()) {
+            if let Some(i) = self
+                .voices
+                .iter()
+                .position(|v| v.voice.tag == tag && v.released.is_none())
+            {
                 let live = &mut self.voices[i];
                 if let (Some(sh), Some(s), false) = (&self.shaping, &mut live.shape, live.ending) {
                     sh.release(s);
@@ -479,12 +504,17 @@ impl NativePlugin {
             let mut done = [false; MAX_VOICES];
             for (i, live) in self.voices.iter_mut().enumerate() {
                 self.voice_buf[..len * 2].fill(0.0);
-                let (got, more) = self.plugin.voice_render(&live.voice, &mut self.voice_buf[..len * 2]);
+                let (got, more) = self
+                    .plugin
+                    .voice_render(&live.voice, &mut self.voice_buf[..len * 2]);
                 // The channel filter, on the host's side (spec: "Voices").
                 if let Some(s) = &mut live.shape {
                     s.filter(&mut self.voice_buf[..got.min(len) * 2]);
                 }
-                for (o, s) in self.inter[..got.min(len) * 2].iter_mut().zip(&self.voice_buf) {
+                for (o, s) in self.inter[..got.min(len) * 2]
+                    .iter_mut()
+                    .zip(&self.voice_buf)
+                {
                     *o += *s;
                 }
                 if !more {
@@ -514,7 +544,11 @@ impl NativePlugin {
             }
         }
         let limit = u64::from(self.rate) * RELEASE_LIMIT_SECONDS;
-        while let Some(i) = self.voices.iter().position(|v| v.released.is_some_and(|r| r > limit)) {
+        while let Some(i) = self
+            .voices
+            .iter()
+            .position(|v| v.released.is_some_and(|r| r > limit))
+        {
             self.kill_at(i);
         }
     }
@@ -663,7 +697,11 @@ impl Instrument for NativePlugin {
                 self.plugin.new_tick();
                 self.to_tick += self.spt;
             }
-            let mut end = events.get(next).map_or(n, |e| e.0 as usize).min(n).min(pos + MAX_BLOCK);
+            let mut end = events
+                .get(next)
+                .map_or(n, |e| e.0 as usize)
+                .min(n)
+                .min(pos + MAX_BLOCK);
             if self.wants_tick {
                 end = end.min(pos + self.to_tick.ceil() as usize);
             }
@@ -675,8 +713,16 @@ impl Instrument for NativePlugin {
             self.render(len);
             for i in 0..len {
                 let (l, r) = (self.inter[2 * i], self.inter[2 * i + 1]);
-                left[pos + i] = if l.is_finite() { l.clamp(-OUTPUT_LIMIT, OUTPUT_LIMIT) } else { 0.0 };
-                right[pos + i] = if r.is_finite() { r.clamp(-OUTPUT_LIMIT, OUTPUT_LIMIT) } else { 0.0 };
+                left[pos + i] = if l.is_finite() {
+                    l.clamp(-OUTPUT_LIMIT, OUTPUT_LIMIT)
+                } else {
+                    0.0
+                };
+                right[pos + i] = if r.is_finite() {
+                    r.clamp(-OUTPUT_LIMIT, OUTPUT_LIMIT)
+                } else {
+                    0.0
+                };
             }
             if self.wants_tick {
                 self.to_tick -= len as f64;
@@ -859,7 +905,8 @@ impl host::Plugin for NativePlugin {
         if !self.has_editor() {
             return Err("the plugin has no editor".into());
         }
-        self.plugin.dispatch(dispatch::SHOW_EDITOR, 0, parent as IntPtr);
+        self.plugin
+            .dispatch(dispatch::SHOW_EDITOR, 0, parent as IntPtr);
         if let Some(why) = self.plugin.stop_reason() {
             return Err(format!("the plugin stopped ({why})"));
         }
@@ -872,7 +919,11 @@ impl host::Plugin for NativePlugin {
         win::size(h).ok_or_else(|| "the plugin's editor window is gone".into())
     }
     fn editor_size(&self) -> Option<(u32, u32)> {
-        if self.editor { win::size(self.plugin.editor_handle()) } else { None }
+        if self.editor {
+            win::size(self.plugin.editor_handle())
+        } else {
+            None
+        }
     }
     fn close_editor(&mut self) {
         if self.editor {
@@ -920,7 +971,10 @@ impl host::Plugin for NativePlugin {
     /// The value the host last gave the parameter; `None` before it gave one (a native plugin's own value comes in its
     /// own units, not normalized).
     fn param_value(&self, id: u32) -> Option<f64> {
-        self.sent.iter().find(|e| e.0 == id).map(|e| f64::from(e.1) / rec::MIDI_FULL)
+        self.sent
+            .iter()
+            .find(|e| e.0 == id)
+            .map(|e| f64::from(e.1) / rec::MIDI_FULL)
     }
 
     /// The plugin's text for the parameter's current value; it gives no text for other values, so only the value the
@@ -978,14 +1032,29 @@ mod win {
         if unsafe { GetWindowRect(h, &mut r) } == 0 {
             return None;
         }
-        Some(((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32))
+        Some((
+            (r.right - r.left).max(1) as u32,
+            (r.bottom - r.top).max(1) as u32,
+        ))
     }
 
     /// The editor fills the host's area from its top-left corner.
     #[cfg(windows)]
     pub fn place_at_origin(h: isize) {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
-        unsafe { SetWindowPos(h as _, std::ptr::null_mut(), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+        };
+        unsafe {
+            SetWindowPos(
+                h as _,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
     }
 
     #[cfg(not(windows))]
@@ -1031,10 +1100,20 @@ mod tests {
         assert_eq!(i64::from(midi_value(n as f64 / 1_073_741_824.0)), n);
         assert_eq!(shown_name("^b^aCutoff"), "Cutoff");
         // A note's own pan and mod X / Y are its voice's own levels (spec: "Voices").
-        let own = NoteLevels { pan: -0.5, mod_x: 0.25, mod_y: -1.0, channel: 0, reverse: false };
+        let own = NoteLevels {
+            pan: -0.5,
+            mod_x: 0.25,
+            mod_y: -1.0,
+            channel: 0,
+            reverse: false,
+        };
         let l = note_levels(64, 100.0 / 128.0, own);
         assert_eq!((l.pan, l.fcut, l.fres, l.pitch), (-0.5, 0.25, -1.0, 400.0));
-        assert!((l.vol - 1.0).abs() < 1e-6, "velocity 100 gives 1: {}", l.vol);
+        assert!(
+            (l.vol - 1.0).abs() < 1e-6,
+            "velocity 100 gives 1: {}",
+            l.vol
+        );
         assert_eq!(shown_name("Plain"), "Plain");
         assert_eq!(shown_name("^"), "^");
     }

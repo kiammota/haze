@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use flp::project::new_automation;
 use model::target;
 use model::{
-    Arrangement, AutoPoint, Channel, ChannelKind, Clip, ClipSource, Id, InitControl, MixerTrack, Note, Pattern,
-    Project, SlotPlugin,
+    Arrangement, AutoPoint, Channel, ChannelKind, Clip, ClipSource, Id, InitControl, MixerTrack,
+    Note, Pattern, Project, SlotPlugin,
 };
 use session::export::{Options, Tail};
 use session::parity_diag::{diagnose_project_file, diagnose_project_file_in_mode};
@@ -103,7 +103,9 @@ fn build_complex_project(dir: &Path) -> Project {
             let t = i as f64 / f64::from(rate);
             let tone = (TAU * 195.0 * t).sin() * (-t * 14.0).exp();
             let env = (-t * 11.0).exp();
-            ((tone * 0.6 + (((i.wrapping_mul(2654435761)) % 1000) as f64 / 500.0 - 1.0) * 0.4) * env * 0.85) as f32
+            ((tone * 0.6 + (((i.wrapping_mul(2654435761)) % 1000) as f64 / 500.0 - 1.0) * 0.4)
+                * env
+                * 0.85) as f32
         })
         .collect();
     let clip: Vec<f32> = (0..44_100)
@@ -174,17 +176,47 @@ fn build_complex_project(dir: &Path) -> Project {
     mixer[7].routes = vec![0];
 
     // Add real effects using FL recreation IDs: Parametric EQ 2 + Limiter + Soft Clipper + Reeverb 2
-    mixer[1].slots[0] = Some(SlotPlugin { id: Id(101), name: "Fruity Parametric EQ 2".into(), state: vec![] });
-    mixer[6].slots[0] = Some(SlotPlugin { id: Id(102), name: "Fruity Limiter".into(), state: vec![] });
-    mixer[7].slots[0] = Some(SlotPlugin { id: Id(103), name: "Fruity Reeverb 2".into(), state: vec![] });
-    mixer[0].slots[0] = Some(SlotPlugin { id: Id(104), name: "Fruity Soft Clipper".into(), state: vec![] });
+    mixer[1].slots[0] = Some(SlotPlugin {
+        id: Id(101),
+        name: "Fruity Parametric EQ 2".into(),
+        state: vec![],
+    });
+    mixer[6].slots[0] = Some(SlotPlugin {
+        id: Id(102),
+        name: "Fruity Limiter".into(),
+        state: vec![],
+    });
+    mixer[7].slots[0] = Some(SlotPlugin {
+        id: Id(103),
+        name: "Fruity Reeverb 2".into(),
+        state: vec![],
+    });
+    mixer[0].slots[0] = Some(SlotPlugin {
+        id: Id(104),
+        name: "Fruity Soft Clipper".into(),
+        state: vec![],
+    });
 
     let mut notes = Vec::new();
     for beat in 0..8u32 {
         let pos = beat * u32::from(ppq);
-        notes.push(Note { position: pos, length: 48, channel: 0, key: 60, velocity: 108, ..Note::step(0, pos) });
+        notes.push(Note {
+            position: pos,
+            length: 48,
+            channel: 0,
+            key: 60,
+            velocity: 108,
+            ..Note::step(0, pos)
+        });
         if beat % 2 == 1 {
-            notes.push(Note { position: pos, length: 48, channel: 1, key: 60, velocity: 100, ..Note::step(1, pos) });
+            notes.push(Note {
+                position: pos,
+                length: 48,
+                channel: 1,
+                key: 60,
+                velocity: 100,
+                ..Note::step(1, pos)
+            });
         }
         notes.push(Note {
             position: pos,
@@ -195,18 +227,41 @@ fn build_complex_project(dir: &Path) -> Project {
             ..Note::step(3, pos)
         });
         if beat % 2 == 0 {
-            notes.push(Note { position: pos, length: 144, channel: 4, key: 45, velocity: 90, ..Note::step(4, pos) });
-            notes.push(Note { position: pos, length: 96, channel: 5, key: 69, velocity: 85, ..Note::step(5, pos) });
+            notes.push(Note {
+                position: pos,
+                length: 144,
+                channel: 4,
+                key: 45,
+                velocity: 90,
+                ..Note::step(4, pos)
+            });
+            notes.push(Note {
+                position: pos,
+                length: 96,
+                channel: 5,
+                key: 69,
+                velocity: 85,
+                ..Note::step(5, pos)
+            });
         }
     }
 
-    let mut pat = Pattern { id: Id(200), number: 1, length: Some(u32::from(ppq) * 8), ..Pattern::default() };
+    let mut pat = Pattern {
+        id: Id(200),
+        number: 1,
+        length: Some(u32::from(ppq) * 8),
+        ..Pattern::default()
+    };
     pat.notes = notes;
 
     // Automation clip modulating bus 6 volume
     let bus6_vol = target::mixer(6, target::MIXER_VOLUME);
     let mut auto = new_automation(6, bus6_vol, 0.7, 8.0);
-    auto.points = vec![AutoPoint::new(0.0, 0.72), AutoPoint::new(4.0, 0.88), AutoPoint::new(8.0, 0.65)];
+    auto.points = vec![
+        AutoPoint::new(0.0, 0.72),
+        AutoPoint::new(4.0, 0.88),
+        AutoPoint::new(8.0, 0.65),
+    ];
 
     let auto_ch = ch(6, 7, "Bus Vol", ChannelKind::Automation, 0);
 
@@ -217,7 +272,11 @@ fn build_complex_project(dir: &Path) -> Project {
 
     let arr = Arrangement {
         number: 1,
-        clips: vec![Clip::new(0, u32::from(ppq) * 8, 0, ClipSource::Pattern(1)), audio_clip, auto_clip],
+        clips: vec![
+            Clip::new(0, u32::from(ppq) * 8, 0, ClipSource::Pattern(1)),
+            audio_clip,
+            auto_clip,
+        ],
         ..Default::default()
     };
 
@@ -235,12 +294,20 @@ fn build_complex_project(dir: &Path) -> Project {
         arrangements: vec![arr],
         current_arrangement: Some(0),
         automations: vec![auto],
-        init_controls: vec![InitControl { head: 0, target: bus6_vol, value: 9200 }],
+        init_controls: vec![InitControl {
+            head: 0,
+            target: bus6_vol,
+            value: 9200,
+        }],
         ..Default::default()
     }
 }
 
-fn assert_stage_parity(report: &session::parity_diag::ParityReport, context: &str, max_db_diff: f64) {
+fn assert_stage_parity(
+    report: &session::parity_diag::ParityReport,
+    context: &str,
+    max_db_diff: f64,
+) {
     println!("\n{}", report.text);
     let lp = &report.live.device_pre_clamp;
     let ep = &report.export.stages.master_post_gain;
@@ -302,7 +369,8 @@ fn real_flp_and_hz_projects_stage_by_stage_parity_diag() {
                 tail: Tail::Cut,
                 ..Options::default()
             };
-            let report = diagnose_project_file(path, 48_000, Some((0, 96 * 8)), opts, false).unwrap();
+            let report =
+                diagnose_project_file(path, 48_000, Some((0, 96 * 8)), opts, false).unwrap();
             assert_stage_parity(&report, &format!("{label} hq={hq}"), 0.25);
         }
     }
@@ -375,19 +443,75 @@ fn wrapped_plugins_all_fx_stretch_resampling_and_main_volume_diag() {
     }
     mixer[6].volume = Some(0.8);
     mixer[6].routes = vec![0];
-    mixer[1].slots[0] = Some(SlotPlugin { id: Id(201), name: "Fruity Filter".into(), state: vec![] });
-    mixer[2].slots[0] = Some(SlotPlugin { id: Id(202), name: "Fruity Delay 3".into(), state: vec![] });
-    mixer[3].slots[0] = Some(SlotPlugin { id: Id(203), name: HAZE_SATURATE.into(), state: vec![] });
-    mixer[4].slots[0] = Some(SlotPlugin { id: Id(204), name: HAZE_Q2.into(), state: vec![] });
+    mixer[1].slots[0] = Some(SlotPlugin {
+        id: Id(201),
+        name: "Fruity Filter".into(),
+        state: vec![],
+    });
+    mixer[2].slots[0] = Some(SlotPlugin {
+        id: Id(202),
+        name: "Fruity Delay 3".into(),
+        state: vec![],
+    });
+    mixer[3].slots[0] = Some(SlotPlugin {
+        id: Id(203),
+        name: HAZE_SATURATE.into(),
+        state: vec![],
+    });
+    mixer[4].slots[0] = Some(SlotPlugin {
+        id: Id(204),
+        name: HAZE_Q2.into(),
+        state: vec![],
+    });
 
-    let mut pat = Pattern { id: Id(300), number: 1, length: Some(u32::from(ppq) * 4), ..Pattern::default() };
+    let mut pat = Pattern {
+        id: Id(300),
+        number: 1,
+        length: Some(u32::from(ppq) * 4),
+        ..Pattern::default()
+    };
     for beat in 0..4u32 {
         let pos = beat * u32::from(ppq);
-        pat.notes.push(Note { position: pos, length: 72, channel: 0, key: 60, velocity: 100, ..Note::step(0, pos) });
-        pat.notes.push(Note { position: pos, length: 72, channel: 1, key: 55, velocity: 95, ..Note::step(1, pos) });
-        pat.notes.push(Note { position: pos, length: 72, channel: 2, key: 60, velocity: 105, ..Note::step(2, pos) });
-        pat.notes.push(Note { position: pos, length: 48, channel: 3, key: 60, velocity: 100, ..Note::step(3, pos) });
-        pat.notes.push(Note { position: pos, length: 96, channel: 4, key: 48, velocity: 90, ..Note::step(4, pos) });
+        pat.notes.push(Note {
+            position: pos,
+            length: 72,
+            channel: 0,
+            key: 60,
+            velocity: 100,
+            ..Note::step(0, pos)
+        });
+        pat.notes.push(Note {
+            position: pos,
+            length: 72,
+            channel: 1,
+            key: 55,
+            velocity: 95,
+            ..Note::step(1, pos)
+        });
+        pat.notes.push(Note {
+            position: pos,
+            length: 72,
+            channel: 2,
+            key: 60,
+            velocity: 105,
+            ..Note::step(2, pos)
+        });
+        pat.notes.push(Note {
+            position: pos,
+            length: 48,
+            channel: 3,
+            key: 60,
+            velocity: 100,
+            ..Note::step(3, pos)
+        });
+        pat.notes.push(Note {
+            position: pos,
+            length: 96,
+            channel: 4,
+            key: 48,
+            velocity: 90,
+            ..Note::step(4, pos)
+        });
     }
 
     let arr = Arrangement {
@@ -447,8 +571,12 @@ fn wrapped_plugins_all_fx_stretch_resampling_and_main_volume_diag() {
             tail: Tail::Cut,
             ..Options::default()
         };
-        let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts, false).unwrap();
-        println!("\n=== WRAPPED/FX/RESAMPLE/MAINVOL hq={hq} ===\n{}", report.text);
+        let report =
+            diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts, false).unwrap();
+        println!(
+            "\n=== WRAPPED/FX/RESAMPLE/MAINVOL hq={hq} ===\n{}",
+            report.text
+        );
         assert_stage_parity(&report, &format!("wrapped_all_fx hq={hq}"), 0.5);
     }
 }
@@ -474,7 +602,8 @@ fn multicore_citrus_hq_oversample_sampler_fx_and_pattern_mode_diag() {
     let mut c0 = ch(0, 1, "BoostedSampler", ChannelKind::Sampler, 1);
     c0.sample_path = Some(wav.to_string_lossy().into_owned());
     c0.volume = 9600.0 / 12800.0;
-    c0.sound.sampler_flags = Some(model::ChannelSound::RESAMPLE | model::ChannelSound::KEEP_ON_DISK);
+    c0.sound.sampler_flags =
+        Some(model::ChannelSound::RESAMPLE | model::ChannelSound::KEEP_ON_DISK);
     c0.sound.fx.flags = model::SampleFx::FADE_STEREO;
     c0.sound.fx.boost = 180;
 
@@ -482,11 +611,30 @@ fn multicore_citrus_hq_oversample_sampler_fx_and_pattern_mode_diag() {
     c1.plugin = Some("Sytrus".into());
     c1.volume = 9000.0 / 12800.0;
 
-    let mut pat = Pattern { id: Id(10), number: 1, length: Some(u32::from(ppq) * 4), ..Pattern::default() };
+    let mut pat = Pattern {
+        id: Id(10),
+        number: 1,
+        length: Some(u32::from(ppq) * 4),
+        ..Pattern::default()
+    };
     for b in 0..4u32 {
         let pos = b * u32::from(ppq);
-        pat.notes.push(Note { position: pos, length: 72, channel: 0, key: 60, velocity: 100, ..Note::step(0, pos) });
-        pat.notes.push(Note { position: pos, length: 96, channel: 1, key: 48, velocity: 95, ..Note::step(1, pos) });
+        pat.notes.push(Note {
+            position: pos,
+            length: 72,
+            channel: 0,
+            key: 60,
+            velocity: 100,
+            ..Note::step(0, pos)
+        });
+        pat.notes.push(Note {
+            position: pos,
+            length: 96,
+            channel: 1,
+            key: 48,
+            velocity: 95,
+            ..Note::step(1, pos)
+        });
     }
     let arr = Arrangement {
         number: 1,
@@ -502,7 +650,11 @@ fn multicore_citrus_hq_oversample_sampler_fx_and_pattern_mode_diag() {
     // Boosted HazEQ in HQ+ mode
     let mut eq_st = vec![0u8; 320];
     eq_st[292..296].copy_from_slice(&3i32.to_le_bytes()); // HQ+
-    mixer[3].slots[0] = Some(SlotPlugin { id: Id(20), name: "Fruity Parametric EQ 2".into(), state: eq_st });
+    mixer[3].slots[0] = Some(SlotPlugin {
+        id: Id(20),
+        name: "Fruity Parametric EQ 2".into(),
+        state: eq_st,
+    });
 
     let proj = Project {
         ppq,
@@ -551,16 +703,26 @@ fn multicore_citrus_hq_oversample_sampler_fx_and_pattern_mode_diag() {
         session::project_io::save(&mut ses, &hz_path).0.unwrap();
     }
 
-    let opts =
-        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Options::default() };
+    let opts = Options {
+        hq: true,
+        formats: [true, false, false, false],
+        wav_depth: 2,
+        tail: Tail::Cut,
+        ..Options::default()
+    };
     let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts, false).unwrap();
-    println!("\n=== MULTICORE CITRUS OVERSAMPLE (1x vs 8x) + SAMPLER FX + HAZEQ HQ+ ===\n{}", report.text);
+    println!(
+        "\n=== MULTICORE CITRUS OVERSAMPLE (1x vs 8x) + SAMPLER FX + HAZEQ HQ+ ===\n{}",
+        report.text
+    );
     assert_stage_parity(&report, "multicore_citrus_hq", 0.35);
 }
 
 #[test]
 fn remaining_fx_synths_direct_outputs_and_pattern_mode_diag() {
-    use session::plugins::{HAZE_CLIP, HAZE_COMP, HAZE_FILTER, HAZE_LAY, HAZE_PEAK, HAZE_TUNE, HAZE_VERB};
+    use session::plugins::{
+        HAZE_CLIP, HAZE_COMP, HAZE_FILTER, HAZE_LAY, HAZE_PEAK, HAZE_TUNE, HAZE_VERB,
+    };
 
     let dir = TempDir::new("remaining-vectors");
     let kick_wav = dir.0.join("kick.wav");
@@ -588,18 +750,58 @@ fn remaining_fx_synths_direct_outputs_and_pattern_mode_diag() {
     mixer[3].routes = vec![0];
     mixer[4].routes = vec![0];
 
-    mixer[1].slots[0] = Some(SlotPlugin { id: Id(101), name: HAZE_FILTER.into(), state: vec![] });
-    mixer[1].slots[1] = Some(SlotPlugin { id: Id(102), name: HAZE_COMP.into(), state: vec![] });
-    mixer[2].slots[0] = Some(SlotPlugin { id: Id(103), name: HAZE_VERB.into(), state: vec![] });
-    mixer[2].slots[1] = Some(SlotPlugin { id: Id(104), name: HAZE_LAY.into(), state: vec![] });
-    mixer[3].slots[0] = Some(SlotPlugin { id: Id(105), name: HAZE_CLIP.into(), state: vec![] });
-    mixer[3].slots[1] = Some(SlotPlugin { id: Id(106), name: HAZE_PEAK.into(), state: vec![] });
-    mixer[4].slots[0] = Some(SlotPlugin { id: Id(107), name: HAZE_TUNE.into(), state: vec![] });
+    mixer[1].slots[0] = Some(SlotPlugin {
+        id: Id(101),
+        name: HAZE_FILTER.into(),
+        state: vec![],
+    });
+    mixer[1].slots[1] = Some(SlotPlugin {
+        id: Id(102),
+        name: HAZE_COMP.into(),
+        state: vec![],
+    });
+    mixer[2].slots[0] = Some(SlotPlugin {
+        id: Id(103),
+        name: HAZE_VERB.into(),
+        state: vec![],
+    });
+    mixer[2].slots[1] = Some(SlotPlugin {
+        id: Id(104),
+        name: HAZE_LAY.into(),
+        state: vec![],
+    });
+    mixer[3].slots[0] = Some(SlotPlugin {
+        id: Id(105),
+        name: HAZE_CLIP.into(),
+        state: vec![],
+    });
+    mixer[3].slots[1] = Some(SlotPlugin {
+        id: Id(106),
+        name: HAZE_PEAK.into(),
+        state: vec![],
+    });
+    mixer[4].slots[0] = Some(SlotPlugin {
+        id: Id(107),
+        name: HAZE_TUNE.into(),
+        state: vec![],
+    });
 
-    let mut pat = Pattern { id: Id(200), number: 1, length: Some(u32::from(ppq) * 4), ..Pattern::default() };
+    let mut pat = Pattern {
+        id: Id(200),
+        number: 1,
+        length: Some(u32::from(ppq) * 4),
+        ..Pattern::default()
+    };
     for b in 0..4u32 {
         let pos = b * u32::from(ppq);
-        pat.notes.push(Note { position: pos, length: 48, channel: 0, key: 60, velocity: 110, ..Note::step(0, pos) });
+        pat.notes.push(Note {
+            position: pos,
+            length: 48,
+            channel: 0,
+            key: 60,
+            velocity: 110,
+            ..Note::step(0, pos)
+        });
         pat.notes.push(Note {
             position: pos + 48,
             length: 48,
@@ -643,13 +845,24 @@ fn remaining_fx_synths_direct_outputs_and_pattern_mode_diag() {
         session::project_io::save(&mut ses, &hz_path).0.unwrap();
     }
 
-    let opts =
-        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Options::default() };
-    let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts.clone(), false).unwrap();
+    let opts = Options {
+        hq: true,
+        formats: [true, false, false, false],
+        wav_depth: 2,
+        tail: Tail::Cut,
+        ..Options::default()
+    };
+    let report =
+        diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts.clone(), false).unwrap();
     println!("\n=== REMAINING FX/SYNTHS (SONG MODE) ===\n{}", report.text);
     assert_stage_parity(&report, "remaining_fx_synths_song", 0.35);
 
-    let pat_report = diagnose_project_file_in_mode(&hz_path, 48_000, Some((0, 96 * 4)), opts, false, false).unwrap();
-    println!("\n=== REMAINING FX/SYNTHS (PATTERN MODE) ===\n{}", pat_report.text);
+    let pat_report =
+        diagnose_project_file_in_mode(&hz_path, 48_000, Some((0, 96 * 4)), opts, false, false)
+            .unwrap();
+    println!(
+        "\n=== REMAINING FX/SYNTHS (PATTERN MODE) ===\n{}",
+        pat_report.text
+    );
     assert_stage_parity(&pat_report, "remaining_fx_synths_pattern", 0.35);
 }

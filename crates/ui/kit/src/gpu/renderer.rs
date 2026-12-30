@@ -30,11 +30,21 @@ fn recover_surface_acquisition<T>(
 }
 
 fn color_rgba(color: theme::Color) -> [f32; 4] {
-    [color.r as f32 / 255.0, color.g as f32 / 255.0, color.b as f32 / 255.0, color.a as f32 / 255.0]
+    [
+        color.r as f32 / 255.0,
+        color.g as f32 / 255.0,
+        color.b as f32 / 255.0,
+        color.a as f32 / 255.0,
+    ]
 }
 
 fn device_rect(rect: Rect, scale: f32) -> [f32; 4] {
-    [rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale]
+    [
+        rect.x * scale,
+        rect.y * scale,
+        rect.w * scale,
+        rect.h * scale,
+    ]
 }
 
 fn device_scissor(rect: Rect, scale: f32) -> [u32; 4] {
@@ -48,8 +58,15 @@ fn device_scissor(rect: Rect, scale: f32) -> [u32; 4] {
 /// A scissor-clipped batch submitted inside a single render pass.
 #[derive(Debug, Clone)]
 pub enum DrawBatch {
-    Rects { scissor: [u32; 4], range: Range<u32> },
-    Tex { scissor: [u32; 4], texture_id: u64, range: Range<u32> },
+    Rects {
+        scissor: [u32; 4],
+        range: Range<u32>,
+    },
+    Tex {
+        scissor: [u32; 4],
+        texture_id: u64,
+        range: Range<u32>,
+    },
 }
 
 /// Statistics collected during a single GPU render submission.
@@ -77,7 +94,12 @@ pub struct GpuRenderer {
 }
 
 impl GpuRenderer {
-    pub fn new(ctx: GpuContext, raw_surface: wgpu::Surface<'static>, width: u32, height: u32) -> Self {
+    pub fn new(
+        ctx: GpuContext,
+        raw_surface: wgpu::Surface<'static>,
+        width: u32,
+        height: u32,
+    ) -> Self {
         let surface = SurfaceManager::new(raw_surface, &ctx.adapter, &ctx.device, width, height);
         let shaders = ShaderManager::new(&ctx.device);
         let pipelines = PipelineManager::new(&ctx.device, &shaders, surface.format);
@@ -86,7 +108,10 @@ impl GpuRenderer {
         let globals_bind_group = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("haze-globals-bg"),
             layout: &pipelines.globals_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffers.globals_buffer.as_entire_binding() }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffers.globals_buffer.as_entire_binding(),
+            }],
         });
 
         Self {
@@ -129,7 +154,8 @@ impl GpuRenderer {
             })
             .sum::<usize>();
         self.rects.reserve(list.len());
-        self.tex_quads.reserve(list.len().saturating_add(text_glyphs));
+        self.tex_quads
+            .reserve(list.len().saturating_add(text_glyphs));
         self.batches.reserve(list.len().saturating_add(text_glyphs));
         let scale = list.frame().scale();
         for command in list.commands() {
@@ -139,18 +165,26 @@ impl GpuRenderer {
                     let scissor = device_scissor(command.clip, scale);
                     let border = command
                         .border
-                        .map_or((0.0, [0.0, 0.0, 0.0, 0.0]), |border| (border.width * scale, color_rgba(border.color)));
+                        .map_or((0.0, [0.0, 0.0, 0.0, 0.0]), |border| {
+                            (border.width * scale, color_rgba(border.color))
+                        });
                     self.push_rect(
                         RectInstance {
                             rect,
                             fill: color_rgba(command.fill),
                             border_color: border.1,
-                            gradient_bottom: command.gradient_bottom.map_or([0.0, 0.0, 0.0, 0.0], color_rgba),
+                            gradient_bottom: command
+                                .gradient_bottom
+                                .map_or([0.0, 0.0, 0.0, 0.0], color_rgba),
                             params: [
                                 command.radius * scale,
                                 border.0,
                                 command.opacity,
-                                if command.gradient_bottom.is_some() { 1.0 } else { 0.0 },
+                                if command.gradient_bottom.is_some() {
+                                    1.0
+                                } else {
+                                    0.0
+                                },
                             ],
                         },
                         scissor,
@@ -161,7 +195,11 @@ impl GpuRenderer {
                     let scissor = device_scissor(command.clip, scale);
                     self.push_tex(
                         command.texture.raw(),
-                        TexInstance { rect, uv: command.uv, tint: color_rgba(command.tint) },
+                        TexInstance {
+                            rect,
+                            uv: command.uv,
+                            tint: color_rgba(command.tint),
+                        },
                         scissor,
                     );
                 }
@@ -187,7 +225,11 @@ impl GpuRenderer {
                         // is full or the device cannot represent this texture.
                         let dx = command.rect.w / command.width as f32;
                         let dy = command.rect.h / command.height as f32;
-                        for (y, row) in command.pixels.chunks_exact(command.width as usize).enumerate() {
+                        for (y, row) in command
+                            .pixels
+                            .chunks_exact(command.width as usize)
+                            .enumerate()
+                        {
                             let mut x = 0;
                             while x < row.len() {
                                 let color = row[x];
@@ -232,7 +274,8 @@ impl GpuRenderer {
                             continue;
                         };
                         let gx = pen.round() + glyph.xmin as f32;
-                        let gy = command.run.ascent as f32 - glyph.ymin as f32 - glyph.height as f32;
+                        let gy =
+                            command.run.ascent as f32 - glyph.ymin as f32 - glyph.height as f32;
                         let (logical_x, logical_y, width, height) = if command.vertical {
                             (
                                 command.x + gy / scale,
@@ -248,8 +291,21 @@ impl GpuRenderer {
                                 glyph.height as f32 / scale,
                             )
                         };
-                        let rect = [logical_x * scale, logical_y * scale, width * scale, height * scale];
-                        self.push_tex(texture_id, TexInstance { rect, uv, tint: color_rgba(command.color) }, scissor);
+                        let rect = [
+                            logical_x * scale,
+                            logical_y * scale,
+                            width * scale,
+                            height * scale,
+                        ];
+                        self.push_tex(
+                            texture_id,
+                            TexInstance {
+                                rect,
+                                uv,
+                                tint: color_rgba(command.color),
+                            },
+                            scissor,
+                        );
                         pen += glyph.advance;
                     }
                 }
@@ -267,21 +323,32 @@ impl GpuRenderer {
             range.end = idx + 1;
             return;
         }
-        self.batches.push(DrawBatch::Rects { scissor, range: idx..(idx + 1) });
+        self.batches.push(DrawBatch::Rects {
+            scissor,
+            range: idx..(idx + 1),
+        });
     }
 
     /// Queues a textured quad instance, merging with the previous batch when texture & scissor match.
     pub fn push_tex(&mut self, texture_id: u64, inst: TexInstance, scissor: [u32; 4]) {
         let idx = self.tex_quads.len() as u32;
         self.tex_quads.push(inst);
-        if let Some(DrawBatch::Tex { scissor: s, texture_id: tid, range }) = self.batches.last_mut()
+        if let Some(DrawBatch::Tex {
+            scissor: s,
+            texture_id: tid,
+            range,
+        }) = self.batches.last_mut()
             && *s == scissor
             && *tid == texture_id
         {
             range.end = idx + 1;
             return;
         }
-        self.batches.push(DrawBatch::Tex { scissor, texture_id, range: idx..(idx + 1) });
+        self.batches.push(DrawBatch::Tex {
+            scissor,
+            texture_id,
+            range: idx..(idx + 1),
+        });
     }
 
     /// Uploads batched instance buffers and renders them in a single render pass.
@@ -291,18 +358,25 @@ impl GpuRenderer {
             || self.surface.reconfigure(&self.ctx.device),
             || self.surface.surface.get_current_texture(),
         )?;
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
 
         let w = self.surface.config.width;
         let h = self.surface.config.height;
-        self.buffers.write_globals(&self.ctx.queue, w as f32, h as f32);
-        self.buffers.upload_rects(&self.ctx.device, &self.ctx.queue, &self.rects);
-        self.buffers.upload_tex(&self.ctx.device, &self.ctx.queue, &self.tex_quads);
+        self.buffers
+            .write_globals(&self.ctx.queue, w as f32, h as f32);
+        self.buffers
+            .upload_rects(&self.ctx.device, &self.ctx.queue, &self.rects);
+        self.buffers
+            .upload_tex(&self.ctx.device, &self.ctx.queue, &self.tex_quads);
 
         let mut encoder = self
             .ctx
             .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("haze-frame-encoder") });
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("haze-frame-encoder"),
+            });
 
         let mut draw_calls = 0u32;
         {
@@ -311,7 +385,10 @@ impl GpuRenderer {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(clear),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -321,7 +398,10 @@ impl GpuRenderer {
 
             for batch in &self.batches {
                 match batch {
-                    DrawBatch::Rects { scissor: [x, y, sw, sh], range } => {
+                    DrawBatch::Rects {
+                        scissor: [x, y, sw, sh],
+                        range,
+                    } => {
                         pass.set_scissor_rect(
                             (*x).min(w),
                             (*y).min(h),
@@ -333,7 +413,11 @@ impl GpuRenderer {
                         pass.draw(0..6, range.clone());
                         draw_calls += 1;
                     }
-                    DrawBatch::Tex { scissor: [x, y, sw, sh], texture_id, range } => {
+                    DrawBatch::Tex {
+                        scissor: [x, y, sw, sh],
+                        texture_id,
+                        range,
+                    } => {
                         if let Some(tex) = self.textures.get(*texture_id) {
                             pass.set_scissor_rect(
                                 (*x).min(w),
@@ -366,7 +450,9 @@ impl GpuRenderer {
     }
 
     pub fn estimated_vram_bytes(&self) -> usize {
-        self.surface.estimated_bytes() + self.buffers.estimated_bytes() + self.textures.estimated_bytes()
+        self.surface.estimated_bytes()
+            + self.buffers.estimated_bytes()
+            + self.textures.estimated_bytes()
     }
 }
 

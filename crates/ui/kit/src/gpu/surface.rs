@@ -20,7 +20,12 @@ impl SurfaceManager {
         height: u32,
     ) -> Self {
         let caps = surface.get_capabilities(adapter);
-        let format = caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0]);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(caps.formats[0]);
 
         let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::AutoVsync) {
             wgpu::PresentMode::AutoVsync
@@ -40,7 +45,11 @@ impl SurfaceManager {
             desired_maximum_frame_latency: 2,
         };
         surface.configure(device, &config);
-        Self { surface, config, format }
+        Self {
+            surface,
+            config,
+            format,
+        }
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, width: u32, height: u32) {
@@ -59,6 +68,8 @@ impl SurfaceManager {
 
     pub fn estimated_bytes(&self) -> usize {
         // Double-buffered estimate (4 bytes/pixel * 2 swapchain images).
-        (self.config.width as usize).saturating_mul(self.config.height as usize).saturating_mul(8)
+        (self.config.width as usize)
+            .saturating_mul(self.config.height as usize)
+            .saturating_mul(8)
     }
 }

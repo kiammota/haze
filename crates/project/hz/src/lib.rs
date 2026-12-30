@@ -23,7 +23,8 @@ use zip_layout::validate_zip_layout_cancelled;
 
 pub use error::HzError;
 pub use assets::{
-    AssetProvenance, AssetReader, EmbeddedAsset, asset_cache_key, asset_file_matches, asset_file_matches_cancelled,
+    AssetProvenance, AssetReader, EmbeddedAsset, asset_cache_key, asset_file_matches,
+    asset_file_matches_cancelled,
 };
 pub use opaque::OpaqueChunk;
 pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
@@ -167,24 +168,40 @@ impl Default for ProjectIdentity {
 impl ProjectIdentity {
     /// Creates an independent project with a random, lowercase UUIDv4.
     pub fn new() -> Self {
-        Self { project_id: uuid::Uuid::new_v4().to_string(), revision: 1, derived_from: None }
+        Self {
+            project_id: uuid::Uuid::new_v4().to_string(),
+            revision: 1,
+            derived_from: None,
+        }
     }
 
     /// Advances an ordinary save while retaining the project and its ancestry.
     pub fn next_revision(&self) -> Result<Self, String> {
-        let revision = self.revision.checked_add(1).ok_or_else(|| "HZ project revision overflow".to_string())?;
-        Ok(Self { revision, ..self.clone() })
+        let revision = self
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| "HZ project revision overflow".to_string())?;
+        Ok(Self {
+            revision,
+            ..self.clone()
+        })
     }
 
     /// Creates an independent copy whose parent is this project.
     pub fn derived(&self) -> Self {
-        Self { derived_from: Some(self.project_id.clone()), ..Self::new() }
+        Self {
+            derived_from: Some(self.project_id.clone()),
+            ..Self::new()
+        }
     }
 
     fn validate(&self) -> Result<(), String> {
         if !valid_project_id(&self.project_id)
             || self.revision == 0
-            || self.derived_from.as_ref().is_some_and(|id| !valid_project_id(id) || id == &self.project_id)
+            || self
+                .derived_from
+                .as_ref()
+                .is_some_and(|id| !valid_project_id(id) || id == &self.project_id)
         {
             return Err("Invalid HZ project identity".into());
         }
@@ -234,7 +251,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn merge_json_updates(value: &mut serde_json::Value, updates: &serde_json::Value) {
     if let (Some(value), Some(updates)) = (value.as_object_mut(), updates.as_object()) {
         for (key, update) in updates {
-            merge_json_updates(value.entry(key.clone()).or_insert(serde_json::Value::Null), update);
+            merge_json_updates(
+                value.entry(key.clone()).or_insert(serde_json::Value::Null),
+                update,
+            );
         }
     } else {
         *value = updates.clone();
@@ -244,24 +264,40 @@ fn merge_json_updates(value: &mut serde_json::Value, updates: &serde_json::Value
 fn valid_project_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
 fn migrate_project_id(id: &str) -> String {
-    if valid_project_id(id) { id.to_owned() } else { format!("legacy-{}", &sha256_hex(id.as_bytes())[..32]) }
+    if valid_project_id(id) {
+        id.to_owned()
+    } else {
+        format!("legacy-{}", &sha256_hex(id.as_bytes())[..32])
+    }
 }
 
-fn identity_from_manifest(manifest: &Manifest, metadata: Option<&serde_json::Value>) -> ProjectIdentity {
+fn identity_from_manifest(
+    manifest: &Manifest,
+    metadata: Option<&serde_json::Value>,
+) -> ProjectIdentity {
     let project_id = migrate_project_id(&manifest.project_id);
-    let revision =
-        metadata.and_then(|value| value.get("revision")).and_then(|value| value.as_u64()).unwrap_or(1).max(1);
+    let revision = metadata
+        .and_then(|value| value.get("revision"))
+        .and_then(|value| value.as_u64())
+        .unwrap_or(1)
+        .max(1);
     let derived_from = metadata
         .and_then(|value| value.get("lineage"))
         .and_then(|value| value.get("derived_from"))
         .and_then(|value| value.as_str())
         .filter(|id| valid_project_id(id) && *id != project_id)
         .map(str::to_owned);
-    ProjectIdentity { project_id, revision, derived_from }
+    ProjectIdentity {
+        project_id,
+        revision,
+        derived_from,
+    }
 }
 
 // Compatibility writers take an ID directly. Only advance a destination's revision when it
@@ -275,13 +311,25 @@ fn compatibility_identity(
     let Some((manifest, index)) =
         existing.filter(|(manifest, _)| migrate_project_id(&manifest.project_id) == project_id)
     else {
-        return Ok(ProjectIdentity { project_id, revision: 1, derived_from: None });
+        return Ok(ProjectIdentity {
+            project_id,
+            revision: 1,
+            derived_from: None,
+        });
     };
-    let value = if let Some(entry) = index.chunks.iter().find(|entry| entry.name == "meta/project.json") {
+    let value = if let Some(entry) = index
+        .chunks
+        .iter()
+        .find(|entry| entry.name == "meta/project.json")
+    {
         let file = File::open(target).map_err(|error| error.to_string())?;
         let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
-        let bytes = read_chunk_limited(&mut archive, entry, limits::LIMITS.max_metadata_json_bytes)?;
-        Some(serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|error| error.to_string())?)
+        let bytes =
+            read_chunk_limited(&mut archive, entry, limits::LIMITS.max_metadata_json_bytes)?;
+        Some(
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .map_err(|error| error.to_string())?,
+        )
     } else {
         None
     };
@@ -308,8 +356,10 @@ fn safe_name(name: &str) -> bool {
             let upper = text.to_uppercase();
             let stem = upper.split('.').next().unwrap_or(&upper);
             !(matches!(stem, "CON" | "PRN" | "AUX" | "NUL")
-                || stem.starts_with("COM") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
-                || stem.starts_with("LPT") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit))
+                || stem.starts_with("COM")
+                    && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
+                || stem.starts_with("LPT")
+                    && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit))
         }
         _ => false,
     })
@@ -367,7 +417,10 @@ fn encode_compact_patterns(patterns: &[CompactPattern]) -> Vec<u8> {
         varint_u64(&mut out, notes.len() as u64);
         let mut previous_position = 0i64;
         for note in notes {
-            varint_u64(&mut out, zigzag_i64(note.position as i64 - previous_position));
+            varint_u64(
+                &mut out,
+                zigzag_i64(note.position as i64 - previous_position),
+            );
             previous_position = note.position as i64;
             varint_u64(&mut out, zigzag_i64(note.length as i64));
             varint_u64(&mut out, zigzag_i64(note.channel as i64));
@@ -432,7 +485,11 @@ fn validate_compact_patterns(bytes: &[u8]) -> Result<(), String> {
             return Err("duplicate HZ pattern number".into());
         }
         let name_len = decode_varint_u64(bytes, &mut offset)? as usize;
-        if name_len > 1024 || offset.checked_add(name_len).is_none_or(|end| end > bytes.len()) {
+        if name_len > 1024
+            || offset
+                .checked_add(name_len)
+                .is_none_or(|end| end > bytes.len())
+        {
             return Err("invalid HZ pattern name".into());
         }
         let name = &bytes[offset..offset + name_len];
@@ -476,7 +533,10 @@ fn validate_compact_automations(bytes: &[u8]) -> Result<(), String> {
         if target_count > bytes.len().saturating_sub(offset) / 4 {
             return Err("invalid HZ automation target count".into());
         }
-        if offset.checked_add(target_count.saturating_mul(4)).is_none_or(|end| end > bytes.len()) {
+        if offset
+            .checked_add(target_count.saturating_mul(4))
+            .is_none_or(|end| end > bytes.len())
+        {
             return Err("truncated HZ automation targets".into());
         }
         offset += target_count * 4;
@@ -488,9 +548,12 @@ fn validate_compact_automations(bytes: &[u8]) -> Result<(), String> {
             if offset.checked_add(22).is_none_or(|end| end > bytes.len()) {
                 return Err("truncated HZ automation point".into());
             }
-            let beat = read_f64_le(bytes, offset).ok_or_else(|| "invalid HZ automation beat".to_string())?;
-            let value = read_f64_le(bytes, offset + 8).ok_or_else(|| "invalid HZ automation value".to_string())?;
-            let tension = read_f32_le(bytes, offset + 16).ok_or_else(|| "invalid HZ automation tension".to_string())?;
+            let beat = read_f64_le(bytes, offset)
+                .ok_or_else(|| "invalid HZ automation beat".to_string())?;
+            let value = read_f64_le(bytes, offset + 8)
+                .ok_or_else(|| "invalid HZ automation value".to_string())?;
+            let tension = read_f32_le(bytes, offset + 16)
+                .ok_or_else(|| "invalid HZ automation tension".to_string())?;
             if !beat.is_finite() || !value.is_finite() || !tension.is_finite() {
                 return Err("non-finite HZ automation value".into());
             }
@@ -522,7 +585,10 @@ fn prepare_asset(asset: &Asset, cancelled: &dyn Fn() -> bool) -> Result<Prepared
     let fallback = || -> Result<PreparedAsset, String> {
         let mut data = Vec::with_capacity(asset.data.len());
         copy_cancelled(&mut asset.data.as_slice(), &mut data, cancelled)?;
-        Ok(PreparedAsset { data, metadata: None })
+        Ok(PreparedAsset {
+            data,
+            metadata: None,
+        })
     };
     if std::path::Path::new(&asset.source_path)
         .extension()
@@ -545,7 +611,9 @@ fn prepare_asset(asset: &Asset, cancelled: &dyn Fn() -> bool) -> Result<Prepared
         if index.is_multiple_of(65536) {
             check_cancelled(cancelled)?;
         }
-        let Ok(sample) = sample else { return fallback() };
+        let Ok(sample) = sample else {
+            return fallback();
+        };
         samples.push(sample);
     }
     use flacenc::component::BitRepr;
@@ -588,12 +656,17 @@ fn prepare_asset(asset: &Asset, cancelled: &dyn Fn() -> bool) -> Result<Prepared
             dest: &mut F,
         ) -> Result<usize, flacenc::error::SourceError> {
             if (self.cancelled)() {
-                return Err(flacenc::error::SourceError::from_io_error(std::io::Error::new(
-                    std::io::ErrorKind::Interrupted,
-                    "Project saving cancelled",
-                )));
+                return Err(flacenc::error::SourceError::from_io_error(
+                    std::io::Error::new(
+                        std::io::ErrorKind::Interrupted,
+                        "Project saving cancelled",
+                    ),
+                ));
             }
-            let end = self.position.saturating_add(block_size.saturating_mul(self.channels)).min(self.samples.len());
+            let end = self
+                .position
+                .saturating_add(block_size.saturating_mul(self.channels))
+                .min(self.samples.len());
             dest.fill_interleaved(&self.samples[self.position..end])?;
             let frames = (end - self.position) / self.channels;
             self.position = end;
@@ -610,7 +683,9 @@ fn prepare_asset(asset: &Asset, cancelled: &dyn Fn() -> bool) -> Result<Prepared
     };
     let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size);
     check_cancelled(cancelled)?;
-    let Ok(stream) = stream else { return fallback() };
+    let Ok(stream) = stream else {
+        return fallback();
+    };
     let mut sink = flacenc::bitsink::ByteSink::new();
     if stream.write(&mut sink).is_err() {
         return fallback();
@@ -872,7 +947,11 @@ pub fn write_atomic_complete_with_identity_checked(
 }
 
 fn check_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), String> {
-    if cancelled() { Err("Project saving cancelled".into()) } else { Ok(()) }
+    if cancelled() {
+        Err("Project saving cancelled".into())
+    } else {
+        Ok(())
+    }
 }
 
 /// Detect another writer replacing or editing the destination while this save is being prepared.
@@ -915,11 +994,15 @@ fn copy_cancelled(
     let mut copied = 0u64;
     loop {
         check_cancelled(cancelled)?;
-        let count = reader.read(&mut buffer).map_err(|error| error.to_string())?;
+        let count = reader
+            .read(&mut buffer)
+            .map_err(|error| error.to_string())?;
         if count == 0 {
             return Ok(copied);
         }
-        writer.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+        writer
+            .write_all(&buffer[..count])
+            .map_err(|error| error.to_string())?;
         copied += count as u64;
     }
 }
@@ -951,24 +1034,30 @@ fn write_atomic_impl(
     let mut metrics = WriteMetrics::default();
     // An unreadable or newer project must never be treated as a new file. In particular,
     // doing so would replace it without preserving its format-specific migration backup.
-    let old_manifest_and_index = if incremental && original_identity.is_some() {
-        Some(
-            read_manifest_and_index(target)
-                .map_err(|error| format!("Cannot safely overwrite the existing HZ project: {error}"))?,
-        )
-    } else {
-        None
-    };
+    let old_manifest_and_index =
+        if incremental && original_identity.is_some() {
+            Some(read_manifest_and_index(target).map_err(|error| {
+                format!("Cannot safely overwrite the existing HZ project: {error}")
+            })?)
+        } else {
+            None
+        };
     // Version 1 used ZIP-level compression, whereas version 2 stores its own
     // encoded payloads. Re-encode legacy chunks instead of reusing their index.
-    let old_index =
-        old_manifest_and_index.as_ref().map(|(_, index)| index).filter(|index| index.format_version == FORMAT_VERSION);
-    let old_entries: BTreeMap<_, _> =
-        old_index.into_iter().flat_map(|index| &index.chunks).map(|entry| (entry.name.as_str(), entry)).collect();
+    let old_index = old_manifest_and_index
+        .as_ref()
+        .map(|(_, index)| index)
+        .filter(|index| index.format_version == FORMAT_VERSION);
+    let old_entries: BTreeMap<_, _> = old_index
+        .into_iter()
+        .flat_map(|index| &index.chunks)
+        .map(|entry| (entry.name.as_str(), entry))
+        .collect();
     // Keep the previous archive open and copy only the chunks actually reused. Loading every
     // payload here can consume the size of the entire project on each incremental save.
-    let mut reused_archive =
-        old_index.and_then(|_| File::open(target).ok()).and_then(|file| ZipArchive::new(file).ok());
+    let mut reused_archive = old_index
+        .and_then(|_| File::open(target).ok())
+        .and_then(|file| ZipArchive::new(file).ok());
     let identity = match explicit_identity {
         Some(identity) => identity.clone(),
         None => compatibility_identity(target, project_id, old_manifest_and_index.as_ref())?,
@@ -982,9 +1071,18 @@ fn write_atomic_impl(
     });
     // The project metadata carries the revision and lineage. Do not silently
     // discard an unparseable or unsupported version of this core entry.
-    if metadata.opaque_entries.iter().any(|entry| entry.name == "meta/project.json")
-        || metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == "meta/project.json")
-        || metadata.entries.iter().any(|entry| entry.name == "meta/project.json" && !entry.value.is_object())
+    if metadata
+        .opaque_entries
+        .iter()
+        .any(|entry| entry.name == "meta/project.json")
+        || metadata
+            .opaque_chunks
+            .iter()
+            .any(|chunk| chunk.entry.name == "meta/project.json")
+        || metadata
+            .entries
+            .iter()
+            .any(|entry| entry.name == "meta/project.json" && !entry.value.is_object())
     {
         return Err("Cannot safely update unreadable HZ project identity metadata".into());
     }
@@ -992,7 +1090,9 @@ fn write_atomic_impl(
         return Err("HZ project chunk exceeds the safe size limit".into());
     }
     if plugin_states.len().saturating_add(assets.len())
-        > limits::LIMITS.max_plugin_states.saturating_add(limits::LIMITS.max_assets)
+        > limits::LIMITS
+            .max_plugin_states
+            .saturating_add(limits::LIMITS.max_assets)
     {
         return Err("HZ holds too many plugin or asset chunks".into());
     }
@@ -1001,23 +1101,34 @@ fn write_atomic_impl(
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     // The guard owns only a file created by this save. In particular, a name
     // collision must never cause another process's temporary file to be removed.
-    let temp_file =
-        tempfile::Builder::new().prefix(".haze-").suffix(".part").tempfile_in(parent).map_err(|e| e.to_string())?;
+    let temp_file = tempfile::Builder::new()
+        .prefix(".haze-")
+        .suffix(".part")
+        .tempfile_in(parent)
+        .map_err(|e| e.to_string())?;
     let (file, temp) = temp_file.into_parts();
     let result = (|| {
         check_cancelled(cancelled)?;
         if let Ok(metadata) = std::fs::metadata(target) {
-            file.set_permissions(metadata.permissions()).map_err(|error| error.to_string())?;
+            file.set_permissions(metadata.permissions())
+                .map_err(|error| error.to_string())?;
         }
         let mut zip = ZipWriter::new(file);
         let mut chunks = Vec::new();
 
-        let mut optional_features =
-            vec!["zstd".to_string(), "flac-assets".into(), "compact-patterns".into(), "compact-automations".into()];
-        let mut known_features: std::collections::BTreeSet<_> = optional_features.iter().cloned().collect();
+        let mut optional_features = vec![
+            "zstd".to_string(),
+            "flac-assets".into(),
+            "compact-patterns".into(),
+            "compact-automations".into(),
+        ];
+        let mut known_features: std::collections::BTreeSet<_> =
+            optional_features.iter().cloned().collect();
         if metadata.profile == ExportProfile::Full {
             for feature in &metadata.optional_features {
-                if feature.len() > limits::LIMITS.max_string_bytes || optional_features.len() >= MAX_ENTRIES {
+                if feature.len() > limits::LIMITS.max_string_bytes
+                    || optional_features.len() >= MAX_ENTRIES
+                {
                     return Err("Invalid HZ optional feature list".into());
                 }
                 if known_features.insert(feature.clone()) {
@@ -1041,7 +1152,15 @@ fn write_atomic_impl(
         if manifest_bytes.len() > 4 * 1024 * 1024 {
             return Err("HZ manifest exceeds the safe size limit".into());
         }
-        write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1, cancelled)?;
+        write_entry(
+            &mut zip,
+            MANIFEST,
+            &manifest_bytes,
+            &mut chunks,
+            "manifest",
+            1,
+            cancelled,
+        )?;
         let mut project_metadata = serde_json::json!({
             "schema": "haze.meta.project", "schema_version": 1, "revision": identity.revision,
             "lineage": {"derived_from": identity.derived_from}
@@ -1149,7 +1268,10 @@ fn write_atomic_impl(
             check_cancelled(cancelled)?;
             // A newer version may use an unknown encoding even for a standard metadata chunk.
             if metadata.profile == ExportProfile::Full
-                && metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == *name)
+                && metadata
+                    .opaque_chunks
+                    .iter()
+                    .any(|chunk| chunk.entry.name == *name)
             {
                 continue;
             }
@@ -1161,7 +1283,10 @@ fn write_atomic_impl(
                         // These fields describe the newly written file and must reflect this save.
                         if matches!(
                             *name,
-                            "meta/project.json" | "meta/content.json" | "meta/privacy.json" | "meta/software.json"
+                            "meta/project.json"
+                                | "meta/content.json"
+                                | "meta/privacy.json"
+                                | "meta/software.json"
                         ) {
                             merge_json_updates(&mut existing, generated);
                         }
@@ -1178,14 +1303,28 @@ fn write_atomic_impl(
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }
-            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1, cancelled)?;
+            write_entry(
+                &mut zip,
+                name,
+                &bytes,
+                &mut chunks,
+                "metadata",
+                1,
+                cancelled,
+            )?;
         }
         let remaining = supplied_metadata
             .into_iter()
             .map(|(name, value)| {
-                serde_json::to_vec_pretty(&value).map(|bytes| (name, bytes)).map_err(|e| e.to_string())
+                serde_json::to_vec_pretty(&value)
+                    .map(|bytes| (name, bytes))
+                    .map_err(|e| e.to_string())
             })
-            .chain(supplied_opaque.into_iter().map(|(name, bytes)| Ok((name, bytes.to_vec()))));
+            .chain(
+                supplied_opaque
+                    .into_iter()
+                    .map(|(name, bytes)| Ok((name, bytes.to_vec()))),
+            );
         for entry in remaining {
             check_cancelled(cancelled)?;
             let (name, bytes) = entry?;
@@ -1196,7 +1335,15 @@ fn write_atomic_impl(
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }
-            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1, cancelled)?;
+            write_entry(
+                &mut zip,
+                name,
+                &bytes,
+                &mut chunks,
+                "metadata",
+                1,
+                cancelled,
+            )?;
         }
         write_entry_incremental(
             &mut zip,
@@ -1212,7 +1359,10 @@ fn write_atomic_impl(
         )?;
         let preserved_cache = |name: &str| {
             metadata.profile == ExportProfile::Full
-                && metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == name)
+                && metadata
+                    .opaque_chunks
+                    .iter()
+                    .any(|chunk| chunk.entry.name == name)
         };
         if !patterns.is_empty() && !preserved_cache("model/patterns.hzn") {
             let compact = encode_compact_patterns(patterns);
@@ -1290,8 +1440,17 @@ fn write_atomic_impl(
                 "sha256": checksum::sha256_hex_cancelled(&state.data, cancelled)?
             }));
         }
-        let plugin_index_bytes = serde_json::to_vec_pretty(&plugin_index).map_err(|e| e.to_string())?;
-        write_entry(&mut zip, "plugins/index.json", &plugin_index_bytes, &mut chunks, "plugin-index", 1, cancelled)?;
+        let plugin_index_bytes =
+            serde_json::to_vec_pretty(&plugin_index).map_err(|e| e.to_string())?;
+        write_entry(
+            &mut zip,
+            "plugins/index.json",
+            &plugin_index_bytes,
+            &mut chunks,
+            "plugin-index",
+            1,
+            cancelled,
+        )?;
 
         let mut asset_dedup = BTreeMap::<String, (PreparedAsset, String, &str)>::new();
         let mut asset_hashes = Vec::with_capacity(assets.len());
@@ -1306,9 +1465,16 @@ fn write_atomic_impl(
                 if prepared.data.len() as u64 > MAX_CHUNK_BYTES {
                     return Err("HZ asset exceeds the safe size limit".into());
                 }
-                let extension = if prepared.metadata.as_ref().is_some_and(|metadata| metadata.codec == "flac") {
+                let extension = if prepared
+                    .metadata
+                    .as_ref()
+                    .is_some_and(|metadata| metadata.codec == "flac")
+                {
                     "flac"
-                } else if Path::new(&asset.source_path).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+                } else if Path::new(&asset.source_path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"))
+                {
                     "wav"
                 } else {
                     "raw"
@@ -1353,18 +1519,33 @@ fn write_atomic_impl(
                 if metadata.profile == ExportProfile::Full {
                     row.as_object_mut().unwrap().insert(
                         "source_path".into(),
-                        serde_json::json!(asset.private_source_path.as_deref().unwrap_or(&asset.source_path)),
+                        serde_json::json!(
+                            asset
+                                .private_source_path
+                                .as_deref()
+                                .unwrap_or(&asset.source_path)
+                        ),
                     );
                 }
                 if let Some(metadata) = prepared.metadata.as_ref() {
-                    row.as_object_mut().unwrap().insert("codec".into(), serde_json::json!(metadata.codec));
-                    row.as_object_mut().unwrap().insert("sample_rate".into(), serde_json::json!(metadata.sample_rate));
-                    row.as_object_mut().unwrap().insert("channels".into(), serde_json::json!(metadata.channels));
                     row.as_object_mut()
                         .unwrap()
-                        .insert("bits_per_sample".into(), serde_json::json!(metadata.bits_per_sample));
+                        .insert("codec".into(), serde_json::json!(metadata.codec));
+                    row.as_object_mut().unwrap().insert(
+                        "sample_rate".into(),
+                        serde_json::json!(metadata.sample_rate),
+                    );
+                    row.as_object_mut()
+                        .unwrap()
+                        .insert("channels".into(), serde_json::json!(metadata.channels));
+                    row.as_object_mut().unwrap().insert(
+                        "bits_per_sample".into(),
+                        serde_json::json!(metadata.bits_per_sample),
+                    );
                 } else {
-                    row.as_object_mut().unwrap().insert("codec".into(), serde_json::json!("original"));
+                    row.as_object_mut()
+                        .unwrap()
+                        .insert("codec".into(), serde_json::json!("original"));
                 }
                 row
             })
@@ -1374,7 +1555,10 @@ fn write_atomic_impl(
         for provenance in &metadata.asset_provenance {
             check_cancelled(cancelled)?;
             if let Some(error) = &provenance.preservation_error {
-                return Err(format!("Could not preserve HZ asset {}: {error}", provenance.source_path));
+                return Err(format!(
+                    "Could not preserve HZ asset {}: {error}",
+                    provenance.source_path
+                ));
             }
             if let Some(chunk) = &provenance.chunk {
                 if let Some(existing) = chunks.iter().find(|entry| entry.name == chunk.entry.name) {
@@ -1385,7 +1569,8 @@ fn write_atomic_impl(
                     opaque::write_asset(&mut zip, chunk, &mut chunks, cancelled)?;
                 }
             }
-            let mut row = serde_json::to_value(&provenance.reference).map_err(|error| error.to_string())?;
+            let mut row =
+                serde_json::to_value(&provenance.reference).map_err(|error| error.to_string())?;
             if metadata.profile != ExportProfile::Full
                 && let Some(object) = row.as_object_mut()
             {
@@ -1393,11 +1578,21 @@ fn write_atomic_impl(
             }
             asset_index.push(row);
         }
-        let asset_index_bytes = serde_json::to_vec_pretty(&asset_index).map_err(|e| e.to_string())?;
-        write_entry(&mut zip, "assets/index.json", &asset_index_bytes, &mut chunks, "asset-index", 1, cancelled)?;
+        let asset_index_bytes =
+            serde_json::to_vec_pretty(&asset_index).map_err(|e| e.to_string())?;
+        write_entry(
+            &mut zip,
+            "assets/index.json",
+            &asset_index_bytes,
+            &mut chunks,
+            "asset-index",
+            1,
+            cancelled,
+        )?;
 
         if metadata.profile == ExportProfile::Full {
-            let mut names: std::collections::BTreeSet<_> = chunks.iter().map(|entry| entry.name.clone()).collect();
+            let mut names: std::collections::BTreeSet<_> =
+                chunks.iter().map(|entry| entry.name.clone()).collect();
             for chunk in &metadata.opaque_chunks {
                 check_cancelled(cancelled)?;
                 if !names.insert(chunk.entry.name.clone()) {
@@ -1409,20 +1604,33 @@ fn write_atomic_impl(
         if chunks.len().saturating_add(1) > MAX_ENTRIES
             || chunks
                 .iter()
-                .try_fold(0u64, |total, entry| total.checked_add(entry.uncompressed_size))
+                .try_fold(0u64, |total, entry| {
+                    total.checked_add(entry.uncompressed_size)
+                })
                 .is_none_or(|total| total > limits::LIMITS.max_total_uncompressed_bytes)
         {
             return Err("HZ container exceeds the safe size limit".into());
         }
 
-        let index = Index { format_version: FORMAT_VERSION, chunks };
+        let index = Index {
+            format_version: FORMAT_VERSION,
+            chunks,
+        };
         let index_bytes = serde_json::to_vec_pretty(&index).map_err(|e| e.to_string())?;
         check_cancelled(cancelled)?;
         if index_bytes.len() > 16 * 1024 * 1024 {
             return Err("HZ index exceeds the safe size limit".into());
         }
         let mut index_chunks = Vec::new();
-        write_entry(&mut zip, INDEX, &index_bytes, &mut index_chunks, "index", 1, cancelled)?;
+        write_entry(
+            &mut zip,
+            INDEX,
+            &index_bytes,
+            &mut index_chunks,
+            "index",
+            1,
+            cancelled,
+        )?;
         let file = zip.finish().map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
         Ok(metrics)
@@ -1440,12 +1648,16 @@ fn write_atomic_impl(
     if target_identity(target)? != original_identity {
         return Err("Project destination changed externally while saving".into());
     }
-    if old_manifest_and_index.as_ref().is_some_and(|(manifest, _)| manifest.format_version < FORMAT_VERSION) {
+    if old_manifest_and_index
+        .as_ref()
+        .is_some_and(|(manifest, _)| manifest.format_version < FORMAT_VERSION)
+    {
         preserve_migration_source(target)?;
     }
     // Capture the completed temporary file's identity before the rename. A later
     // writer may replace the destination immediately after our commit.
-    metrics.target_identity = Some(target_identity(&temp)?.ok_or_else(|| "Missing completed HZ file".to_string())?);
+    metrics.target_identity =
+        Some(target_identity(&temp)?.ok_or_else(|| "Missing completed HZ file".to_string())?);
     crate_replace(target, &temp, original_identity)?;
     metrics.elapsed_ms = started.elapsed().as_millis();
     Ok(metrics)
@@ -1466,20 +1678,22 @@ fn write_entry(
     }
     let must_stay_structured =
         name == MANIFEST || name == INDEX || name.ends_with("/index.json") || name == "index.json";
-    let (payload, codec): (std::borrow::Cow<'_, [u8]>, _) = if bytes.len() >= 256 && !must_stay_structured {
-        let encoded = compression::encode_zstd(bytes, 3, cancelled)?;
-        // Readers reject non-asset chunks with excessive expansion. Never write a chunk
-        // that our own safety limits would later refuse to open.
-        let within_ratio = kind == "asset"
-            || bytes.len() as u64 / (encoded.len() as u64).max(1) <= limits::LIMITS.max_decompression_ratio;
-        if encoded.len() + 16 < bytes.len() && within_ratio {
-            (std::borrow::Cow::Owned(encoded), "zstd")
+    let (payload, codec): (std::borrow::Cow<'_, [u8]>, _) =
+        if bytes.len() >= 256 && !must_stay_structured {
+            let encoded = compression::encode_zstd(bytes, 3, cancelled)?;
+            // Readers reject non-asset chunks with excessive expansion. Never write a chunk
+            // that our own safety limits would later refuse to open.
+            let within_ratio = kind == "asset"
+                || bytes.len() as u64 / (encoded.len() as u64).max(1)
+                    <= limits::LIMITS.max_decompression_ratio;
+            if encoded.len() + 16 < bytes.len() && within_ratio {
+                (std::borrow::Cow::Owned(encoded), "zstd")
+            } else {
+                (std::borrow::Cow::Borrowed(bytes), "stored")
+            }
         } else {
             (std::borrow::Cow::Borrowed(bytes), "stored")
-        }
-    } else {
-        (std::borrow::Cow::Borrowed(bytes), "stored")
-    };
+        };
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
         .large_file(payload.len() as u64 >= u32::MAX as u64)
@@ -1524,9 +1738,13 @@ fn write_entry_incremental(
     });
     if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut()) {
         let can_reuse = match archive.by_name(name) {
-            Ok(mut old) if old.size() == old_entry.compressed_size && old.crc32() == old_entry.crc32 => {
+            Ok(mut old)
+                if old.size() == old_entry.compressed_size && old.crc32() == old_entry.crc32 =>
+            {
                 // The index and ZIP CRC can both be forged. Verify the decoded data before reusing it.
-                if let Err(error) = verify_reused_payload(&mut old, &old_entry.codec, bytes, cancelled) {
+                if let Err(error) =
+                    verify_reused_payload(&mut old, &old_entry.codec, bytes, cancelled)
+                {
                     check_cancelled(cancelled)?;
                     return Err(format!("Invalid reused HZ chunk {name}: {error}"));
                 }
@@ -1543,11 +1761,18 @@ fn write_entry_incremental(
                 .compression_method(CompressionMethod::Stored)
                 .large_file(old_entry.compressed_size >= u32::MAX as u64)
                 .unix_permissions(0o600)
-                .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
-            zip.start_file(name, options).map_err(|error| error.to_string())?;
+                .last_modified_time(
+                    DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default(),
+                );
+            zip.start_file(name, options)
+                .map_err(|error| error.to_string())?;
             // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
             // project is discarded, leaving the original intact.
-            let copied = copy_cancelled(&mut (&mut old).take(old_entry.compressed_size + 1), zip, cancelled)?;
+            let copied = copy_cancelled(
+                &mut (&mut old).take(old_entry.compressed_size + 1),
+                zip,
+                cancelled,
+            )?;
             if copied != old_entry.compressed_size {
                 return Err(format!("unexpected size for reused HZ entry: {name}"));
             }
@@ -1579,17 +1804,27 @@ fn verify_reused_payload(
     expected: &[u8],
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    fn compare(mut decoded: impl Read, expected: &[u8], cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    fn compare(
+        mut decoded: impl Read,
+        expected: &[u8],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
         let mut buffer = [0u8; 64 * 1024];
         for part in expected.chunks(buffer.len()) {
             check_cancelled(cancelled)?;
-            decoded.read_exact(&mut buffer[..part.len()]).map_err(|error| error.to_string())?;
+            decoded
+                .read_exact(&mut buffer[..part.len()])
+                .map_err(|error| error.to_string())?;
             if buffer[..part.len()] != *part {
                 return Err("payload differs from current data".into());
             }
         }
         check_cancelled(cancelled)?;
-        if decoded.read(&mut buffer[..1]).map_err(|error| error.to_string())? != 0 {
+        if decoded
+            .read(&mut buffer[..1])
+            .map_err(|error| error.to_string())?
+            != 0
+        {
             return Err("payload is longer than the current data".into());
         }
         Ok(())
@@ -1597,7 +1832,8 @@ fn verify_reused_payload(
     match codec {
         "stored" | "deflate" => compare(stored, expected, cancelled),
         "zstd" => {
-            let decoder = zstd::stream::read::Decoder::new(stored).map_err(|error| error.to_string())?;
+            let decoder =
+                zstd::stream::read::Decoder::new(stored).map_err(|error| error.to_string())?;
             compare(decoder, expected, cancelled)
         }
         other => Err(format!("unsupported codec {other}")),
@@ -1613,11 +1849,18 @@ fn crc32(bytes: &[u8]) -> u32 {
 // pre-migration file so subsequent saves cannot destroy the original format.
 fn preserve_migration_source(target: &Path) -> Result<(), String> {
     let preserve = || -> std::io::Result<()> {
-        let parent = target.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        let parent = target
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
         let mut source = File::open(target)?;
-        let mut backup = tempfile::Builder::new().prefix(".haze-backup-").tempfile_in(parent)?;
+        let mut backup = tempfile::Builder::new()
+            .prefix(".haze-backup-")
+            .tempfile_in(parent)?;
         std::io::copy(&mut source, &mut backup)?;
-        backup.as_file().set_permissions(source.metadata()?.permissions())?;
+        backup
+            .as_file()
+            .set_permissions(source.metadata()?.permissions())?;
         backup.as_file().sync_all()?;
         for number in 1..=10_000 {
             let mut name = target.file_name().unwrap_or_default().to_os_string();
@@ -1632,16 +1875,27 @@ fn preserve_migration_source(target: &Path) -> Result<(), String> {
                     File::open(parent)?.sync_all()?;
                     return Ok(());
                 }
-                Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => backup = error.file,
+                Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    backup = error.file
+                }
                 Err(error) => return Err(error.error),
             }
         }
-        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "too many migration backups"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "too many migration backups",
+        ))
     };
-    preserve().map_err(|error| format!("Could not preserve the original HZ project before migration: {error}"))
+    preserve().map_err(|error| {
+        format!("Could not preserve the original HZ project before migration: {error}")
+    })
 }
 
-fn crate_replace(target: &Path, temp: &Path, expected: Option<TargetIdentity>) -> Result<(), String> {
+fn crate_replace(
+    target: &Path,
+    temp: &Path,
+    expected: Option<TargetIdentity>,
+) -> Result<(), String> {
     let check = || {
         if target_identity(target)? != expected {
             Err("Project destination changed externally while saving".to_string())
@@ -1661,7 +1915,10 @@ fn crate_replace(target: &Path, temp: &Path, expected: Option<TargetIdentity>) -
                 created_backup_temp = true;
             } else {
                 let mut source = File::open(target)?;
-                let mut dest = OpenOptions::new().create_new(true).write(true).open(&backup_temp)?;
+                let mut dest = OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(&backup_temp)?;
                 created_backup_temp = true;
                 std::io::copy(&mut source, &mut dest)?;
                 dest.set_permissions(source.metadata()?.permissions())?;
@@ -1702,23 +1959,39 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         || manifest.project_id.contains('\0')
         || manifest.haze_version.contains('\0')
         || manifest.ppq == 0
-        || manifest.bpm.is_some_and(|bpm| !bpm.is_finite() || bpm <= 0.0)
+        || manifest
+            .bpm
+            .is_some_and(|bpm| !bpm.is_finite() || bpm <= 0.0)
     {
         return Err("invalid HZ manifest fields".into());
     }
-    if manifest.min_reader_version.is_some_and(|version| version > FORMAT_VERSION) {
-        return Err(format!("HZ requires a newer reader version {}", manifest.min_reader_version.unwrap_or_default()));
+    if manifest
+        .min_reader_version
+        .is_some_and(|version| version > FORMAT_VERSION)
+    {
+        return Err(format!(
+            "HZ requires a newer reader version {}",
+            manifest.min_reader_version.unwrap_or_default()
+        ));
     }
     for feature in manifest.required_features.iter().flatten() {
         if !matches!(
             feature.as_str(),
-            "crc32" | "sha256" | "zstd" | "flac-assets" | "compact-patterns" | "compact-automations"
+            "crc32"
+                | "sha256"
+                | "zstd"
+                | "flac-assets"
+                | "compact-patterns"
+                | "compact-automations"
         ) {
             return Err(format!("HZ requires unsupported feature {feature}"));
         }
     }
     if manifest.magic != MAGIC || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
-        return Err(format!("unsupported HZ container: magic={} version={}", manifest.magic, manifest.format_version));
+        return Err(format!(
+            "unsupported HZ container: magic={} version={}",
+            manifest.magic, manifest.format_version
+        ));
     }
     Ok(())
 }
@@ -1728,7 +2001,10 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Reads and validates the project, checking cancellation between bounded reads and hashes.
-pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+pub fn read_project_cancelled(
+    target: &Path,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<u8>, String> {
     let cancelled: &dyn Fn() -> bool = &cancelled;
     check_open_cancelled(cancelled)?;
     validate_zip_layout_cancelled(target, cancelled)?;
@@ -1736,15 +2012,24 @@ pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Re
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
-        return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
+        return Err(format!(
+            "HZ holds too many chunks (more than {MAX_ENTRIES})"
+        ));
     }
     let manifest = read_entry_limited_cancelled(&mut zip, MANIFEST, 4 * 1024 * 1024, cancelled)?;
-    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    let manifest: Manifest =
+        serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
     validate_manifest(&manifest)?;
     let index = read_entry_limited_cancelled(&mut zip, INDEX, 16 * 1024 * 1024, cancelled)?;
-    let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
-    if index.format_version != manifest.format_version || !matches!(index.format_version, 1 | FORMAT_VERSION) {
-        return Err(format!("unsupported HZ index version {}", index.format_version));
+    let index: Index =
+        serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
+    if index.format_version != manifest.format_version
+        || !matches!(index.format_version, 1 | FORMAT_VERSION)
+    {
+        return Err(format!(
+            "unsupported HZ index version {}",
+            index.format_version
+        ));
     }
     let mut total = 0u64;
     let mut meta_total = 0u64;
@@ -1758,36 +2043,71 @@ pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Re
         if !safe_name(&entry.name) {
             return Err(format!("unsafe HZ entry name: {}", entry.name));
         }
-        if entry.name == PROJECT_CHUNK && entry.uncompressed_size > limits::LIMITS.max_project_chunk_bytes {
-            return Err(format!("HZ project chunk {} exceeds the safe size limit", entry.name));
+        if entry.name == PROJECT_CHUNK
+            && entry.uncompressed_size > limits::LIMITS.max_project_chunk_bytes
+        {
+            return Err(format!(
+                "HZ project chunk {} exceeds the safe size limit",
+                entry.name
+            ));
         }
         if entry.kind == "asset" && entry.uncompressed_size > limits::LIMITS.max_asset_bytes {
-            return Err(format!("HZ asset {} exceeds the safe size limit", entry.name));
+            return Err(format!(
+                "HZ asset {} exceeds the safe size limit",
+                entry.name
+            ));
         }
-        if entry.kind == "metadata" && entry.uncompressed_size > limits::LIMITS.max_metadata_json_bytes {
-            return Err(format!("HZ metadata {} exceeds the safe size limit", entry.name));
+        if entry.kind == "metadata"
+            && entry.uncompressed_size > limits::LIMITS.max_metadata_json_bytes
+        {
+            return Err(format!(
+                "HZ metadata {} exceeds the safe size limit",
+                entry.name
+            ));
         }
-        if entry.name != PROJECT_CHUNK && entry.kind != "asset" && entry.uncompressed_size > MAX_CHUNK_BYTES {
-            return Err(format!("HZ chunk {} exceeds the safe size limit", entry.name));
+        if entry.name != PROJECT_CHUNK
+            && entry.kind != "asset"
+            && entry.uncompressed_size > MAX_CHUNK_BYTES
+        {
+            return Err(format!(
+                "HZ chunk {} exceeds the safe size limit",
+                entry.name
+            ));
         }
-        if entry.compressed_size > MAX_CHUNK_BYTES || entry.compressed_size == 0 && entry.uncompressed_size != 0 {
+        if entry.compressed_size > MAX_CHUNK_BYTES
+            || entry.compressed_size == 0 && entry.uncompressed_size != 0
+        {
             return Err(format!("invalid HZ sizes for chunk {}", entry.name));
         }
         if entry.kind != "asset"
             && matches!(entry.codec.as_str(), "zstd" | "deflate")
             && entry.compressed_size > 0
-            && entry.uncompressed_size / entry.compressed_size > limits::LIMITS.max_decompression_ratio
+            && entry.uncompressed_size / entry.compressed_size
+                > limits::LIMITS.max_decompression_ratio
         {
-            return Err(format!("HZ chunk {} has excessive decompression expansion", entry.name));
+            return Err(format!(
+                "HZ chunk {} has excessive decompression expansion",
+                entry.name
+            ));
         }
-        if !matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate") && opaque::is_managed(entry) {
-            return Err(format!("unsupported HZ codec {} for {}", entry.codec, entry.name));
+        if !matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate")
+            && opaque::is_managed(entry)
+        {
+            return Err(format!(
+                "unsupported HZ codec {} for {}",
+                entry.codec, entry.name
+            ));
         }
-        if entry.sha256.as_ref().is_some_and(|sha| sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        if entry
+            .sha256
+            .as_ref()
+            .is_some_and(|sha| sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
         {
             return Err(format!("invalid HZ SHA-256 for chunk {}", entry.name));
         }
-        total = total.checked_add(entry.uncompressed_size).ok_or_else(|| "HZ size overflow".to_string())?;
+        total = total
+            .checked_add(entry.uncompressed_size)
+            .ok_or_else(|| "HZ size overflow".to_string())?;
         if total > limits::LIMITS.max_total_uncompressed_bytes {
             return Err("HZ container exceeds the decompressed safe size limit".into());
         }
@@ -1806,8 +2126,10 @@ pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Re
             project_entry = Some(entry.clone());
         }
     }
-    let actual_names: std::collections::BTreeSet<String> =
-        zip.file_names().filter_map(|name| name.ok().map(|name| name.into_owned())).collect();
+    let actual_names: std::collections::BTreeSet<String> = zip
+        .file_names()
+        .filter_map(|name| name.ok().map(|name| name.into_owned()))
+        .collect();
     if actual_names.len() != zip.len() {
         return Err("HZ container contains duplicate entry names".into());
     }
@@ -1834,14 +2156,22 @@ pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Re
         return Err("HZ project chunk size mismatch".into());
     }
     // The chunk reader already verified the hash. The project must have one even when empty.
-    let project_hash = project_entry.sha256.as_deref().ok_or_else(|| "HZ project chunk has no SHA-256".to_string())?;
+    let project_hash = project_entry
+        .sha256
+        .as_deref()
+        .ok_or_else(|| "HZ project chunk has no SHA-256".to_string())?;
     for entry in &index.chunks {
         check_open_cancelled(cancelled)?;
-        if matches!(entry.name.as_str(), "model/patterns.hzn" | "model/automations.hza") {
+        if matches!(
+            entry.name.as_str(),
+            "model/patterns.hzn" | "model/automations.hza"
+        ) {
             if entry.source_sha256.as_deref() != Some(project_hash) {
                 continue;
             }
-            if let Ok(cache) = read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(cancelled)) {
+            if let Ok(cache) =
+                read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(cancelled))
+            {
                 let valid = if entry.name == "model/patterns.hzn" {
                     validate_compact_patterns(&cache)
                 } else {
@@ -1874,14 +2204,20 @@ pub fn read_manifest_and_index_cancelled(
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
-        return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
+        return Err(format!(
+            "HZ holds too many chunks (more than {MAX_ENTRIES})"
+        ));
     }
     let manifest = read_entry_limited_cancelled(&mut zip, MANIFEST, 4 * 1024 * 1024, cancelled)?;
-    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
+    let manifest: Manifest =
+        serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
     validate_manifest(&manifest)?;
     let index = read_entry_limited_cancelled(&mut zip, INDEX, 16 * 1024 * 1024, cancelled)?;
-    let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
-    if index.format_version != manifest.format_version || index.chunks.len() > limits::LIMITS.max_entries {
+    let index: Index =
+        serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
+    if index.format_version != manifest.format_version
+        || index.chunks.len() > limits::LIMITS.max_entries
+    {
         return Err("invalid HZ index".into());
     }
     for entry in &index.chunks {
@@ -1902,7 +2238,10 @@ pub fn read_metadata(target: &Path) -> Result<HazeMetadata, String> {
     read_metadata_cancelled(target, || false)
 }
 
-pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Result<HazeMetadata, String> {
+pub fn read_metadata_cancelled(
+    target: &Path,
+    cancelled: impl Fn() -> bool,
+) -> Result<HazeMetadata, String> {
     let (manifest, index) = read_manifest_and_index_cancelled(target, &cancelled)?;
     let file = File::open(target).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
@@ -1922,8 +2261,9 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
         if !names.insert(entry.name.as_str()) {
             return Err(format!("Duplicate HZ chunk: {}", entry.name));
         }
-        uncompressed_total =
-            uncompressed_total.checked_add(entry.uncompressed_size).ok_or_else(|| "HZ size overflow".to_string())?;
+        uncompressed_total = uncompressed_total
+            .checked_add(entry.uncompressed_size)
+            .ok_or_else(|| "HZ size overflow".to_string())?;
         if uncompressed_total > limits::LIMITS.max_total_uncompressed_bytes {
             return Err("HZ container exceeds the decompressed safe size limit".into());
         }
@@ -1936,7 +2276,9 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
             }
         }
         if !opaque::is_managed(entry) {
-            metadata.opaque_chunks.push(spool.read_opaque(&mut archive, entry, &cancelled)?);
+            metadata
+                .opaque_chunks
+                .push(spool.read_opaque(&mut archive, entry, &cancelled)?);
         }
     }
     for entry in index.chunks.iter().filter(|entry| {
@@ -1961,14 +2303,27 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
             Some(&cancelled),
         )?;
         match serde_json::from_slice(&bytes) {
-            Ok(value) => metadata.entries.push(MetadataEntry { name: entry.name.clone(), value }),
-            Err(_) => metadata.opaque_entries.push(OpaqueMetadataEntry { name: entry.name.clone(), bytes }),
+            Ok(value) => metadata.entries.push(MetadataEntry {
+                name: entry.name.clone(),
+                value,
+            }),
+            Err(_) => metadata.opaque_entries.push(OpaqueMetadataEntry {
+                name: entry.name.clone(),
+                bytes,
+            }),
         }
     }
     if manifest.format_version == 1 && !valid_project_id(&manifest.project_id) {
-        if let Some(entry) = metadata.entries.iter_mut().find(|entry| entry.name == "meta/project.json") {
+        if let Some(entry) = metadata
+            .entries
+            .iter_mut()
+            .find(|entry| entry.name == "meta/project.json")
+        {
             if let Some(value) = entry.value.as_object_mut() {
-                value.insert("legacy_project_id".into(), manifest.project_id.clone().into());
+                value.insert(
+                    "legacy_project_id".into(),
+                    manifest.project_id.clone().into(),
+                );
             }
         } else {
             metadata.entries.push(MetadataEntry {
@@ -1980,8 +2335,11 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
             });
         }
     }
-    let project_metadata =
-        metadata.entries.iter().find(|entry| entry.name == "meta/project.json").map(|entry| &entry.value);
+    let project_metadata = metadata
+        .entries
+        .iter()
+        .find(|entry| entry.name == "meta/project.json")
+        .map(|entry| &entry.value);
     metadata.project_identity = Some(identity_from_manifest(&manifest, project_metadata));
     check_open_cancelled(&cancelled)?;
     Ok(metadata)
@@ -2015,7 +2373,11 @@ fn read_chunk_limited<R: Read + Seek>(
 }
 
 fn check_open_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), String> {
-    if cancelled() { Err("Project opening cancelled".into()) } else { Ok(()) }
+    if cancelled() {
+        Err("Project opening cancelled".into())
+    } else {
+        Ok(())
+    }
 }
 
 /// Reads bounded blocks so cancellation also interrupts decompression of a large chunk.
@@ -2039,7 +2401,9 @@ fn read_blocks_cancelled(
         if (bytes.len() as u64).saturating_add(count as u64) > limit {
             return Err(format!("HZ chunk {name} exceeds the safe size limit"));
         }
-        bytes.try_reserve(count).map_err(|error| format!("Could not allocate HZ chunk {name}: {error}"))?;
+        bytes
+            .try_reserve(count)
+            .map_err(|error| format!("Could not allocate HZ chunk {name}: {error}"))?;
         bytes.extend_from_slice(&buffer[..count]);
     }
     check_open_cancelled(cancelled)?;
@@ -2053,7 +2417,12 @@ fn read_chunk_limited_cancelled<R: Read + Seek>(
     cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<Vec<u8>, String> {
     let stored = match cancelled {
-        Some(cancelled) => read_entry_limited_cancelled(zip, &entry.name, limit.max(entry.compressed_size), cancelled)?,
+        Some(cancelled) => read_entry_limited_cancelled(
+            zip,
+            &entry.name,
+            limit.max(entry.compressed_size),
+            cancelled,
+        )?,
         None => read_entry_limited(zip, &entry.name, limit.max(entry.compressed_size))?,
     };
     let decoded = match entry.codec.as_str() {
@@ -2064,7 +2433,8 @@ fn read_chunk_limited_cancelled<R: Read + Seek>(
                     .map_err(|error| format!("invalid Zstandard chunk {}: {error}", entry.name))?;
                 read_blocks_cancelled(decoder, limit, &entry.name, cancelled)?
             }
-            None => compression::decode_zstd(&stored, limit, &entry.name).map_err(|error| error.to_string())?,
+            None => compression::decode_zstd(&stored, limit, &entry.name)
+                .map_err(|error| error.to_string())?,
         },
         "deflate" => stored,
         other => return Err(format!("unsupported HZ codec {other} for {}", entry.name)),
@@ -2101,20 +2471,31 @@ fn read_entry_limited_cancelled<R: Read + Seek>(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
     check_open_cancelled(cancelled)?;
-    let entry = zip.by_name(name).map_err(|error| format!("missing HZ chunk {name}: {error}"))?;
+    let entry = zip
+        .by_name(name)
+        .map_err(|error| format!("missing HZ chunk {name}: {error}"))?;
     if entry.size() > limit {
         return Err(format!("HZ chunk {name} exceeds the safe size limit"));
     }
     read_blocks_cancelled(entry, limit, name, cancelled)
 }
 
-fn read_entry_limited<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let entry = zip.by_name(name).map_err(|e| format!("missing HZ chunk {name}: {e}"))?;
+fn read_entry_limited<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, String> {
+    let entry = zip
+        .by_name(name)
+        .map_err(|e| format!("missing HZ chunk {name}: {e}"))?;
     if entry.size() > limit {
         return Err(format!("HZ chunk {name} exceeds the safe size limit"));
     }
     let mut out = Vec::new();
-    entry.take(limit.saturating_add(1)).read_to_end(&mut out).map_err(|e| e.to_string())?;
+    entry
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut out)
+        .map_err(|e| e.to_string())?;
     if out.len() as u64 > limit {
         return Err(format!("HZ chunk {name} exceeds the safe size limit"));
     }
@@ -2174,15 +2555,24 @@ mod tests {
         let derived = second.derived();
         assert_ne!(derived.project_id, second.project_id);
         assert_ne!(derived.project_id, unrelated.project_id);
-        assert_eq!(derived.derived_from.as_deref(), Some(second.project_id.as_str()));
+        assert_eq!(
+            derived.derived_from.as_deref(),
+            Some(second.project_id.as_str())
+        );
         assert_eq!(derived.revision, 1);
         save(&copy, &derived, &metadata);
         let copy_metadata = read_metadata(&copy).unwrap();
         assert_eq!(copy_metadata.project_identity.as_ref(), Some(&derived));
         let next = derived.next_revision().unwrap();
         save(&copy, &next, &copy_metadata);
-        assert_eq!(read_metadata(&copy).unwrap().project_identity.as_ref(), Some(&next));
-        assert_eq!(read_metadata(&target).unwrap().project_identity.as_ref(), Some(&second));
+        assert_eq!(
+            read_metadata(&copy).unwrap().project_identity.as_ref(),
+            Some(&next)
+        );
+        assert_eq!(
+            read_metadata(&target).unwrap().project_identity.as_ref(),
+            Some(&second)
+        );
     }
 
     #[test]
@@ -2206,7 +2596,10 @@ mod tests {
         )
         .unwrap();
         let original = std::fs::read(&target).unwrap();
-        let invalid = ProjectIdentity { revision: 0, ..identity.clone() };
+        let invalid = ProjectIdentity {
+            revision: 0,
+            ..identity.clone()
+        };
         assert!(
             write_atomic_complete_with_identity_checked(
                 &target,
@@ -2226,7 +2619,10 @@ mod tests {
             .is_err()
         );
         assert_eq!(std::fs::read(&target).unwrap(), original);
-        let overflow = ProjectIdentity { revision: u64::MAX, ..identity };
+        let overflow = ProjectIdentity {
+            revision: u64::MAX,
+            ..identity
+        };
         assert!(overflow.next_revision().is_err());
     }
 
@@ -2288,7 +2684,10 @@ mod tests {
         let target = temp("required-features");
         write_atomic(&target, "test", "test", 96, None, b"project", &[], &[]).unwrap();
         for (field, value) in [
-            ("required_features", serde_json::json!(["future-required-feature"])),
+            (
+                "required_features",
+                serde_json::json!(["future-required-feature"]),
+            ),
             ("min_reader_version", serde_json::json!(FORMAT_VERSION + 1)),
         ] {
             let future = target.with_file_name(format!("{field}.hz"));
@@ -2301,12 +2700,17 @@ mod tests {
                     let mut bytes = Vec::new();
                     entry.read_to_end(&mut bytes).unwrap();
                     if name == MANIFEST {
-                        let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                        let mut manifest: serde_json::Value =
+                            serde_json::from_slice(&bytes).unwrap();
                         manifest[field] = value.clone();
                         bytes = serde_json::to_vec(&manifest).unwrap();
                     }
                     output
-                        .start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Stored))
+                        .start_file(
+                            name,
+                            SimpleFileOptions::default()
+                                .compression_method(CompressionMethod::Stored),
+                        )
                         .unwrap();
                     output.write_all(&bytes).unwrap();
                 }
@@ -2317,8 +2721,25 @@ mod tests {
             assert!(read_metadata(&future).is_err());
             assert!(AssetReader::open(&future).is_err());
             let original = std::fs::read(&future).unwrap();
-            assert!(write_atomic_v2(&future, "test", "test", 96, None, b"replacement", &[], &[], &[]).is_err());
-            assert_eq!(std::fs::read(&future).unwrap(), original, "future projects remain untouched");
+            assert!(
+                write_atomic_v2(
+                    &future,
+                    "test",
+                    "test",
+                    96,
+                    None,
+                    b"replacement",
+                    &[],
+                    &[],
+                    &[]
+                )
+                .is_err()
+            );
+            assert_eq!(
+                std::fs::read(&future).unwrap(),
+                original,
+                "future projects remain untouched"
+            );
             assert!(!future.with_extension("hz.bak").exists());
         }
     }
@@ -2348,7 +2769,11 @@ mod tests {
         .unwrap();
         let (manifest, index) = read_manifest_and_index(&target).unwrap();
         assert_eq!(manifest.format_version, FORMAT_VERSION);
-        let project_entry = index.chunks.iter().find(|c| c.name == PROJECT_CHUNK).unwrap();
+        let project_entry = index
+            .chunks
+            .iter()
+            .find(|c| c.name == PROJECT_CHUNK)
+            .unwrap();
         assert_eq!(project_entry.codec, "zstd");
         assert_eq!(read_chunk(&target, PROJECT_CHUNK).unwrap(), project);
     }
@@ -2378,12 +2803,20 @@ mod tests {
             Some(140.0),
             b"project",
             &[],
-            &[Asset { source_path: "tone.wav".into(), data: wav_bytes, ..Default::default() }],
+            &[Asset {
+                source_path: "tone.wav".into(),
+                data: wav_bytes,
+                ..Default::default()
+            }],
             &[],
         )
         .unwrap();
         let (_, index) = read_manifest_and_index(&target).unwrap();
-        let flac_entry = index.chunks.iter().find(|entry| entry.name.ends_with(".flac")).unwrap();
+        let flac_entry = index
+            .chunks
+            .iter()
+            .find(|entry| entry.name.ends_with(".flac"))
+            .unwrap();
         let flac = read_chunk(&target, &flac_entry.name).unwrap();
         assert_eq!(&flac[..4], b"fLaC");
         let asset_index = read_chunk(&target, "assets/index.json").unwrap();
@@ -2411,10 +2844,30 @@ mod tests {
         wav.finalize().unwrap();
         let bytes = std::fs::read(&wav_path).unwrap();
         let assets = [
-            Asset { source_path: "tone.wav".into(), data: bytes.clone(), embedded: true, ..Default::default() },
-            Asset { source_path: "copy.raw".into(), data: bytes, embedded: true, ..Default::default() },
+            Asset {
+                source_path: "tone.wav".into(),
+                data: bytes.clone(),
+                embedded: true,
+                ..Default::default()
+            },
+            Asset {
+                source_path: "copy.raw".into(),
+                data: bytes,
+                embedded: true,
+                ..Default::default()
+            },
         ];
-        write_atomic(&target, "Haze test", "duplicate-assets", 96, None, b"project", &[], &assets).unwrap();
+        write_atomic(
+            &target,
+            "Haze test",
+            "duplicate-assets",
+            96,
+            None,
+            b"project",
+            &[],
+            &assets,
+        )
+        .unwrap();
         let mut reader = AssetReader::open(&target).unwrap();
         let references = reader.references();
         assert_eq!(references.len(), 2);
@@ -2457,15 +2910,26 @@ mod tests {
                 data: state,
                 ..Default::default()
             }],
-            &[Asset { source_path: "sample.wav".into(), data: vec![0u8; 512], ..Default::default() }],
+            &[Asset {
+                source_path: "sample.wav".into(),
+                data: vec![0u8; 512],
+                ..Default::default()
+            }],
             &patterns,
         )
         .unwrap();
         assert!(first.rewritten_chunks >= 1);
         let (_, index) = read_manifest_and_index(&target).unwrap();
         let project_hash = sha256_hex(&project);
-        let compact = index.chunks.iter().find(|chunk| chunk.name == "model/patterns.hzn").unwrap();
-        assert_eq!(compact.source_sha256.as_deref(), Some(project_hash.as_str()));
+        let compact = index
+            .chunks
+            .iter()
+            .find(|chunk| chunk.name == "model/patterns.hzn")
+            .unwrap();
+        assert_eq!(
+            compact.source_sha256.as_deref(),
+            Some(project_hash.as_str())
+        );
         let second = write_atomic_v2(
             &target,
             "Haze test",
@@ -2481,7 +2945,11 @@ mod tests {
                 data: vec![22u8; 4096],
                 ..Default::default()
             }],
-            &[Asset { source_path: "sample.wav".into(), data: vec![0u8; 512], ..Default::default() }],
+            &[Asset {
+                source_path: "sample.wav".into(),
+                data: vec![0u8; 512],
+                ..Default::default()
+            }],
             &patterns,
         )
         .unwrap();
@@ -2494,7 +2962,18 @@ mod tests {
 
         let target = temp("corrupt-reuse");
         let project = vec![42u8; 4096];
-        write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).unwrap();
+        write_atomic_v2(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            &project,
+            &[],
+            &[],
+            &[],
+        )
+        .unwrap();
         let offset = {
             let mut archive = ZipArchive::new(File::open(&target).unwrap()).unwrap();
             let entry = archive.by_name(PROJECT_CHUNK).unwrap();
@@ -2506,7 +2985,20 @@ mod tests {
             file.write_all(&[0xff]).unwrap();
         }
         let corrupt = std::fs::read(&target).unwrap();
-        assert!(write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
+        assert!(
+            write_atomic_v2(
+                &target,
+                "test",
+                "project-id",
+                96,
+                None,
+                &project,
+                &[],
+                &[],
+                &[]
+            )
+            .is_err()
+        );
         assert_eq!(std::fs::read(&target).unwrap(), corrupt);
         assert!(!target.with_extension("hz.bak").exists());
     }
@@ -2514,15 +3006,42 @@ mod tests {
     #[test]
     fn hz_incremental_save_rejects_a_forged_index() {
         for compressed in [false, true] {
-            let original = temp(if compressed { "forged-zstd" } else { "forged-stored" });
-            let project = if compressed { vec![42; 1024] } else { b"original project".to_vec() };
-            write_atomic_v2(&original, "test", "project-id", 96, None, &project, &[], &[], &[]).unwrap();
+            let original = temp(if compressed {
+                "forged-zstd"
+            } else {
+                "forged-stored"
+            });
+            let project = if compressed {
+                vec![42; 1024]
+            } else {
+                b"original project".to_vec()
+            };
+            write_atomic_v2(
+                &original,
+                "test",
+                "project-id",
+                96,
+                None,
+                &project,
+                &[],
+                &[],
+                &[],
+            )
+            .unwrap();
             let forged = original.with_file_name("forged.hz");
             let (_, mut index) = read_manifest_and_index(&original).unwrap();
-            let chunk = index.chunks.iter_mut().find(|chunk| chunk.name == PROJECT_CHUNK).unwrap();
+            let chunk = index
+                .chunks
+                .iter_mut()
+                .find(|chunk| chunk.name == PROJECT_CHUNK)
+                .unwrap();
             assert_eq!(chunk.codec, if compressed { "zstd" } else { "stored" });
             let altered = vec![43; project.len()];
-            let payload = if compressed { compression::encode_zstd(&altered, 3, &|| false).unwrap() } else { altered };
+            let payload = if compressed {
+                compression::encode_zstd(&altered, 3, &|| false).unwrap()
+            } else {
+                altered
+            };
             // Keep the original SHA-256 in the index while matching the replacement payload's ZIP CRC.
             chunk.crc32 = crc32(&payload);
             chunk.compressed_size = payload.len() as u64;
@@ -2541,7 +3060,11 @@ mod tests {
                         _ => &bytes,
                     };
                     output
-                        .start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Stored))
+                        .start_file(
+                            name,
+                            SimpleFileOptions::default()
+                                .compression_method(CompressionMethod::Stored),
+                        )
                         .unwrap();
                     output.write_all(bytes).unwrap();
                 }
@@ -2549,7 +3072,20 @@ mod tests {
             }
             let before = std::fs::read(&forged).unwrap();
             assert!(read_project(&forged).is_err());
-            assert!(write_atomic_v2(&forged, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
+            assert!(
+                write_atomic_v2(
+                    &forged,
+                    "test",
+                    "project-id",
+                    96,
+                    None,
+                    &project,
+                    &[],
+                    &[],
+                    &[]
+                )
+                .is_err()
+            );
             assert_eq!(std::fs::read(&forged).unwrap(), before);
             assert!(!forged.with_extension("hz.bak").exists());
         }
@@ -2560,17 +3096,29 @@ mod tests {
         use std::cell::Cell;
 
         let target = temp("cancel-save");
-        write_atomic(&target, "test", "project-id", 96, None, b"original", &[], &[]).unwrap();
+        write_atomic(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            b"original",
+            &[],
+            &[],
+        )
+        .unwrap();
         let original = std::fs::read(&target).unwrap();
         let backup = target.with_extension("hz.bak");
         std::fs::write(&backup, b"previous backup").unwrap();
         let checks = Cell::new(0);
         let cancelled = || {
-            let writing = std::fs::read_dir(target.parent().unwrap()).unwrap().any(|entry| {
-                let name = entry.unwrap().file_name();
-                let name = name.to_string_lossy();
-                name.starts_with(".haze-") && name.ends_with(".part")
-            });
+            let writing = std::fs::read_dir(target.parent().unwrap())
+                .unwrap()
+                .any(|entry| {
+                    let name = entry.unwrap().file_name();
+                    let name = name.to_string_lossy();
+                    name.starts_with(".haze-") && name.ends_with(".part")
+                });
             if writing {
                 checks.set(checks.get() + 1);
             }
@@ -2597,7 +3145,13 @@ mod tests {
         assert!(
             !std::fs::read_dir(target.parent().unwrap())
                 .unwrap()
-                .any(|entry| { entry.unwrap().file_name().to_string_lossy().ends_with(".part") })
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".part")
+                })
         );
     }
 
@@ -2607,11 +3161,13 @@ mod tests {
         let created = std::cell::Cell::new(false);
         let cancelled = || {
             if !created.get()
-                && std::fs::read_dir(target.parent().unwrap()).unwrap().any(|entry| {
-                    let name = entry.unwrap().file_name();
-                    let name = name.to_string_lossy();
-                    name.starts_with(".haze-") && name.ends_with(".part")
-                })
+                && std::fs::read_dir(target.parent().unwrap())
+                    .unwrap()
+                    .any(|entry| {
+                        let name = entry.unwrap().file_name();
+                        let name = name.to_string_lossy();
+                        name.starts_with(".haze-") && name.ends_with(".part")
+                    })
             {
                 std::fs::write(&target, b"another process's project").unwrap();
                 created.set(true);
@@ -2635,7 +3191,10 @@ mod tests {
         .unwrap_err();
         assert!(created.get());
         assert!(error.contains("changed externally"), "{error}");
-        assert_eq!(std::fs::read(&target).unwrap(), b"another process's project");
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"another process's project"
+        );
         assert!(!target.with_extension("hz.bak").exists());
     }
 
@@ -2644,7 +3203,17 @@ mod tests {
         let target = temp("stale-snapshot");
         write_atomic(&target, "test", "project-id", 96, None, b"first", &[], &[]).unwrap();
         let expected = target_identity(&target).unwrap();
-        write_atomic(&target, "test", "project-id", 96, None, &[42; 4096], &[], &[]).unwrap();
+        write_atomic(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            &[42; 4096],
+            &[],
+            &[],
+        )
+        .unwrap();
         let current = std::fs::read(&target).unwrap();
         let backup = target.with_extension("hz.bak");
         let previous_backup = std::fs::read(&backup).unwrap();
@@ -2673,10 +3242,32 @@ mod tests {
     #[test]
     fn invalid_save_parameters_do_not_replace_a_valid_project() {
         let target = temp("invalid-save-parameters");
-        write_atomic(&target, "test", "project-id", 96, None, b"original", &[], &[]).unwrap();
+        write_atomic(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            b"original",
+            &[],
+            &[],
+        )
+        .unwrap();
         let original = std::fs::read(&target).unwrap();
         for (ppq, bpm) in [(0, None), (96, Some(-1.0)), (96, Some(f64::NAN))] {
-            assert!(write_atomic(&target, "test", "project-id", ppq, bpm, b"replacement", &[], &[]).is_err());
+            assert!(
+                write_atomic(
+                    &target,
+                    "test",
+                    "project-id",
+                    ppq,
+                    bpm,
+                    b"replacement",
+                    &[],
+                    &[]
+                )
+                .is_err()
+            );
             assert_eq!(std::fs::read(&target).unwrap(), original);
         }
         assert!(!target.with_extension("hz.bak").exists());
@@ -2691,7 +3282,10 @@ mod tests {
         };
         let mut input = std::io::Cursor::new(vec![7; 512 * 1024]);
         let mut output = Vec::new();
-        assert_eq!(copy_cancelled(&mut input, &mut output, &cancelled).unwrap_err(), "Project saving cancelled");
+        assert_eq!(
+            copy_cancelled(&mut input, &mut output, &cancelled).unwrap_err(),
+            "Project saving cancelled"
+        );
         assert_eq!(output.len(), 2 * 64 * 1024);
     }
 
@@ -2740,7 +3334,11 @@ mod tests {
                 } else {
                     (CompressionMethod::Deflated, "deflate")
                 };
-                zip.start_file(name, SimpleFileOptions::default().compression_method(method)).unwrap();
+                zip.start_file(
+                    name,
+                    SimpleFileOptions::default().compression_method(method),
+                )
+                .unwrap();
                 zip.write_all(bytes).unwrap();
                 index.push(serde_json::json!({
                     "name": name, "kind": kind, "version": 1, "compressed_size": bytes.len(),
@@ -2748,26 +3346,52 @@ mod tests {
                     "codec": codec
                 }));
             }
-            zip.start_file(INDEX, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated))
-                .unwrap();
-            zip.write_all(&serde_json::to_vec(&serde_json::json!({"format_version": 1, "chunks": index})).unwrap())
-                .unwrap();
+            zip.start_file(
+                INDEX,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+            )
+            .unwrap();
+            zip.write_all(
+                &serde_json::to_vec(&serde_json::json!({"format_version": 1, "chunks": index}))
+                    .unwrap(),
+            )
+            .unwrap();
             zip.finish().unwrap();
         }
         let original = std::fs::read(&target).unwrap();
         assert_eq!(read_project(&target).unwrap(), project);
         let metadata = read_metadata(&target).unwrap();
-        let project_metadata = metadata.entries.iter().find(|entry| entry.name == "meta/project.json").unwrap();
-        assert_eq!(project_metadata.value["legacy_project_id"], "Legacy Project é");
+        let project_metadata = metadata
+            .entries
+            .iter()
+            .find(|entry| entry.name == "meta/project.json")
+            .unwrap();
+        assert_eq!(
+            project_metadata.value["legacy_project_id"],
+            "Legacy Project é"
+        );
         {
             let mut assets = AssetReader::open(&target).unwrap();
             assert!(assets.references()[0].embedded);
-            assert_eq!(assets.references()[0].original_sha256.as_deref(), Some(sample_hash.as_str()));
+            assert_eq!(
+                assets.references()[0].original_sha256.as_deref(),
+                Some(sample_hash.as_str())
+            );
             assert_eq!(assets.read(&sample_hash).unwrap(), sample);
         }
         let migrated_id = migrate_project_id("Legacy Project é");
-        let metrics =
-            write_atomic_v2(&target, "current", &migrated_id, 96, Some(140.0), &project, &[], &[], &[]).unwrap();
+        let metrics = write_atomic_v2(
+            &target,
+            "current",
+            &migrated_id,
+            96,
+            Some(140.0),
+            &project,
+            &[],
+            &[],
+            &[],
+        )
+        .unwrap();
         assert_eq!(metrics.reused_chunks, 0);
         let (manifest, index) = read_manifest_and_index(&target).unwrap();
         assert_eq!(manifest.format_version, FORMAT_VERSION);
@@ -2786,11 +3410,28 @@ mod tests {
         );
         assert_eq!(index.format_version, FORMAT_VERSION);
         assert_eq!(read_project(&target).unwrap(), project);
-        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
+        assert_eq!(
+            std::fs::read(target.with_extension("hz.bak")).unwrap(),
+            original
+        );
         let migration_backup = target.with_file_name("project.hz.v1.bak");
         assert_eq!(std::fs::read(&migration_backup).unwrap(), original);
-        write_atomic_v2(&target, "current", &migrated_id, 96, None, b"edited", &[], &[], &[]).unwrap();
-        assert_ne!(std::fs::read(target.with_extension("hz.bak")).unwrap(), original);
+        write_atomic_v2(
+            &target,
+            "current",
+            &migrated_id,
+            96,
+            None,
+            b"edited",
+            &[],
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert_ne!(
+            std::fs::read(target.with_extension("hz.bak")).unwrap(),
+            original
+        );
         assert_eq!(std::fs::read(migration_backup).unwrap(), original);
     }
 
@@ -2802,7 +3443,10 @@ mod tests {
         std::fs::write(&first, b"older project").unwrap();
         preserve_migration_source(&target).unwrap();
         assert_eq!(std::fs::read(first).unwrap(), b"older project");
-        assert_eq!(std::fs::read(target.with_file_name("project.hz.v1.2.bak")).unwrap(), b"legacy project");
+        assert_eq!(
+            std::fs::read(target.with_file_name("project.hz.v1.2.bak")).unwrap(),
+            b"legacy project"
+        );
         assert_eq!(std::fs::read(target).unwrap(), b"legacy project");
     }
 
@@ -2818,12 +3462,27 @@ mod tests {
         let second_payload = b"opaque second payload";
         let vendor_rights = b"opaque future rights encoding";
         let future_cache = b"future cache layout";
-        let future_caches = [("model/patterns.hzn", "vendor-v9"), ("model/automations.hza", "stored")];
-        write_atomic_v2(&base, "test", "opaque-test", 96, None, project, &[], &[], &[]).unwrap();
+        let future_caches = [
+            ("model/patterns.hzn", "vendor-v9"),
+            ("model/automations.hza", "stored"),
+        ];
+        write_atomic_v2(
+            &base,
+            "test",
+            "opaque-test",
+            96,
+            None,
+            project,
+            &[],
+            &[],
+            &[],
+        )
+        .unwrap();
         {
             let mut original = ZipArchive::new(File::open(&base).unwrap()).unwrap();
             let mut archive = ZipWriter::new(File::create(&future).unwrap());
-            let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
             for i in 0..original.len() {
                 let mut entry = original.by_index(i).unwrap();
                 let entry_name = entry.name().unwrap().into_owned();
@@ -2831,7 +3490,10 @@ mod tests {
                 entry.read_to_end(&mut bytes).unwrap();
                 if entry_name == MANIFEST {
                     let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                    manifest["optional_features"].as_array_mut().unwrap().push("vendor-cache-v9".into());
+                    manifest["optional_features"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push("vendor-cache-v9".into());
                     bytes = serde_json::to_vec(&manifest).unwrap();
                 } else if entry_name == "meta/rights.json" {
                     bytes = vendor_rights.to_vec();
@@ -2874,7 +3536,12 @@ mod tests {
             }
             archive.start_file(name, options).unwrap();
             archive.write_all(&payload).unwrap();
-            archive.start_file(second_name, options.compression_method(CompressionMethod::Deflated)).unwrap();
+            archive
+                .start_file(
+                    second_name,
+                    options.compression_method(CompressionMethod::Deflated),
+                )
+                .unwrap();
             archive.write_all(second_payload).unwrap();
             for (cache_name, _) in future_caches {
                 archive.start_file(cache_name, options).unwrap();
@@ -2885,7 +3552,11 @@ mod tests {
         assert_eq!(read_project(&future).unwrap(), project);
         {
             let (_, index) = read_manifest_and_index(&future).unwrap();
-            let entry = index.chunks.iter().find(|entry| entry.name == name).unwrap();
+            let entry = index
+                .chunks
+                .iter()
+                .find(|entry| entry.name == name)
+                .unwrap();
             let mut archive = ZipArchive::new(File::open(&future).unwrap()).unwrap();
             let mut spool = opaque::Spool::default();
             let reads = std::cell::Cell::new(0);
@@ -2914,25 +3585,58 @@ mod tests {
         .unwrap();
         assert_eq!(read_project(&saved).unwrap(), project);
         let (manifest, index) = read_manifest_and_index(&saved).unwrap();
-        assert!(manifest.optional_features.unwrap().iter().any(|feature| feature == "vendor-cache-v9"));
-        let entry = index.chunks.iter().find(|entry| entry.name == name).unwrap();
+        assert!(
+            manifest
+                .optional_features
+                .unwrap()
+                .iter()
+                .any(|feature| feature == "vendor-cache-v9")
+        );
+        let entry = index
+            .chunks
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap();
         assert_eq!(entry.codec, "vendor-v9");
         assert_eq!(entry.extra["vendor_field"]["quality"], 3);
         let mut archive = ZipArchive::new(File::open(&saved).unwrap()).unwrap();
         let mut restored = Vec::new();
-        archive.by_name(name).unwrap().read_to_end(&mut restored).unwrap();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut restored)
+            .unwrap();
         assert_eq!(restored, payload);
         let mut second_restored = Vec::new();
-        archive.by_name(second_name).unwrap().read_to_end(&mut second_restored).unwrap();
+        archive
+            .by_name(second_name)
+            .unwrap()
+            .read_to_end(&mut second_restored)
+            .unwrap();
         assert_eq!(second_restored, second_payload);
         let mut restored_rights = Vec::new();
-        archive.by_name("meta/rights.json").unwrap().read_to_end(&mut restored_rights).unwrap();
+        archive
+            .by_name("meta/rights.json")
+            .unwrap()
+            .read_to_end(&mut restored_rights)
+            .unwrap();
         assert_eq!(restored_rights, vendor_rights);
         for (cache_name, _) in future_caches {
             let mut restored_cache = Vec::new();
-            archive.by_name(cache_name).unwrap().read_to_end(&mut restored_cache).unwrap();
+            archive
+                .by_name(cache_name)
+                .unwrap()
+                .read_to_end(&mut restored_cache)
+                .unwrap();
             assert_eq!(restored_cache, future_cache);
-            assert_eq!(index.chunks.iter().filter(|entry| entry.name == cache_name).count(), 1);
+            assert_eq!(
+                index
+                    .chunks
+                    .iter()
+                    .filter(|entry| entry.name == cache_name)
+                    .count(),
+                1
+            );
         }
     }
 
@@ -2942,8 +3646,22 @@ mod tests {
             number: 3,
             name: None,
             notes: vec![
-                CompactNote { position: 1, length: 96, channel: 2, key: 60, velocity: 100, ..Default::default() },
-                CompactNote { position: 97, length: 48, channel: 2, key: 62, velocity: 90, ..Default::default() },
+                CompactNote {
+                    position: 1,
+                    length: 96,
+                    channel: 2,
+                    key: 60,
+                    velocity: 100,
+                    ..Default::default()
+                },
+                CompactNote {
+                    position: 97,
+                    length: 48,
+                    channel: 2,
+                    key: 62,
+                    velocity: 90,
+                    ..Default::default()
+                },
             ],
         }]);
         assert_eq!(&encoded[..8], b"HZNOTES1");
@@ -2953,8 +3671,22 @@ mod tests {
             number: 3,
             name: None,
             notes: vec![
-                CompactNote { position: 97, length: 48, channel: 2, key: 62, velocity: 90, ..Default::default() },
-                CompactNote { position: 1, length: 96, channel: 2, key: 60, velocity: 100, ..Default::default() },
+                CompactNote {
+                    position: 97,
+                    length: 48,
+                    channel: 2,
+                    key: 62,
+                    velocity: 90,
+                    ..Default::default()
+                },
+                CompactNote {
+                    position: 1,
+                    length: 96,
+                    channel: 2,
+                    key: 60,
+                    velocity: 100,
+                    ..Default::default()
+                },
             ],
         };
         let order_preserved = encode_compact_patterns(&[later]);
@@ -2967,10 +3699,20 @@ mod tests {
         let encoded = encode_compact_automations(&[CompactAutomation {
             channel: 7,
             targets: vec![1234],
-            points: vec![CompactAutomationPoint { beat: 1.25, value: 0.75, tension: -0.125, mode: 10, flag: 3 }],
+            points: vec![CompactAutomationPoint {
+                beat: 1.25,
+                value: 0.75,
+                tension: -0.125,
+                mode: 10,
+                flag: 3,
+            }],
         }]);
         assert_eq!(&encoded[..8], b"HZAUTO01");
-        assert!(encoded.windows(8).any(|window| window == 1.25f64.to_le_bytes()));
+        assert!(
+            encoded
+                .windows(8)
+                .any(|window| window == 1.25f64.to_le_bytes())
+        );
         assert!(validate_compact_automations(&encoded).is_ok());
     }
 
@@ -2990,11 +3732,21 @@ mod tests {
     fn hz_save_is_byte_reproducible_and_creates_backup() {
         let target = temp("deterministic");
         let project = vec![42u8; 4096];
-        let identity = ProjectIdentity { project_id: "project-id".into(), revision: 1, derived_from: None };
+        let identity = ProjectIdentity {
+            project_id: "project-id".into(),
+            revision: 1,
+            derived_from: None,
+        };
         let patterns = vec![CompactPattern {
             number: 1,
             name: Some("One".into()),
-            notes: vec![CompactNote { position: 97, length: 48, key: 62, velocity: 90, ..Default::default() }],
+            notes: vec![CompactNote {
+                position: 97,
+                length: 48,
+                key: 62,
+                velocity: 90,
+                ..Default::default()
+            }],
         }];
         let save = |identity: &ProjectIdentity, project: &[u8]| {
             write_atomic_complete_with_identity_checked(
@@ -3022,7 +3774,10 @@ mod tests {
         assert!(target.with_extension("hz.bak").is_file());
         let changed = vec![55u8; 4096];
         save(&identity.next_revision().unwrap(), &changed);
-        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), second);
+        assert_eq!(
+            std::fs::read(target.with_extension("hz.bak")).unwrap(),
+            second
+        );
         assert_eq!(read_project(&target).unwrap(), changed);
     }
 
@@ -3030,7 +3785,17 @@ mod tests {
     fn highly_compressible_project_remains_readable() {
         let target = temp("compressible");
         let project = vec![55u8; 64 * 1024];
-        write_atomic(&target, "Haze test", "compressible", 96, None, &project, &[], &[]).unwrap();
+        write_atomic(
+            &target,
+            "Haze test",
+            "compressible",
+            96,
+            None,
+            &project,
+            &[],
+            &[],
+        )
+        .unwrap();
         assert_eq!(read_project(&target).unwrap(), project);
     }
 
@@ -3041,14 +3806,23 @@ mod tests {
         std::fs::write(&target, b"current project").unwrap();
         assert!(crate_replace(&target, &missing, target_identity(&target).unwrap()).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"current project");
-        assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), b"current project");
+        assert_eq!(
+            std::fs::read(target.with_extension("hz.bak")).unwrap(),
+            b"current project"
+        );
     }
 
     #[test]
     fn hz_portable_endian_fixture_values_are_explicit() {
         assert_eq!(endian::read_u16_le(&[0x34, 0x12], 0), Some(0x1234));
-        assert_eq!(endian::read_u32_le(&[0x78, 0x56, 0x34, 0x12], 0), Some(0x12345678));
-        assert_eq!(endian::read_u64_le(&[8, 7, 6, 5, 4, 3, 2, 1], 0), Some(0x0102030405060708));
+        assert_eq!(
+            endian::read_u32_le(&[0x78, 0x56, 0x34, 0x12], 0),
+            Some(0x12345678)
+        );
+        assert_eq!(
+            endian::read_u64_le(&[8, 7, 6, 5, 4, 3, 2, 1], 0),
+            Some(0x0102030405060708)
+        );
         assert_eq!(endian::read_f32_le(&1.25f32.to_le_bytes(), 0), Some(1.25));
         assert_eq!(endian::read_f64_le(&1.25f64.to_le_bytes(), 0), Some(1.25));
         assert!(endian::read_f64_le(&f64::NAN.to_le_bytes(), 0).is_none());
@@ -3083,7 +3857,13 @@ mod tests {
                 number: 1,
                 name: Some("Benchmark".into()),
                 notes: (0..100_000)
-                    .map(|i| CompactNote { position: i * 4, length: 96, key: 60, velocity: 100, ..Default::default() })
+                    .map(|i| CompactNote {
+                        position: i * 4,
+                        length: 96,
+                        key: 60,
+                        velocity: 100,
+                        ..Default::default()
+                    })
                     .collect(),
             }],
         )

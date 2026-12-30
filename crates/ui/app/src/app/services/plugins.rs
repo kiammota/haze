@@ -16,18 +16,34 @@ impl App {
         }
         let playing = self.state.session.transport.playing();
         let context = |a: &App| {
-            format!("{} ({})", a.title(), crate::audio_cfg::AudioCfg::current().text().replace('\n', " ").trim())
+            format!(
+                "{} ({})",
+                a.title(),
+                crate::audio_cfg::AudioCfg::current()
+                    .text()
+                    .replace('\n', " ")
+                    .trim()
+            )
         };
         if playing && !self.audio_playing {
             let delay = session::device::callback_timing()
                 .playback_delay_ns
-                .map_or_else(|| "unknown".to_string(), |ns| format!("{:.2} ms", ns as f64 / 1_000_000.0));
-            crate::dropout_log::write(&format!("play: {}; backend playback delay={delay}", context(self)));
+                .map_or_else(
+                    || "unknown".to_string(),
+                    |ns| format!("{:.2} ms", ns as f64 / 1_000_000.0),
+                );
+            crate::dropout_log::write(&format!(
+                "play: {}; backend playback delay={delay}",
+                context(self)
+            ));
         }
         self.audio_playing = playing;
         let (_, demoted) = crate::rt::counts();
         let drops = self.state.session.transport.drops().into();
-        if let Some(line) = self.audio_watch.check(drops, demoted, crate::rt::roles(), "") {
+        if let Some(line) = self
+            .audio_watch
+            .check(drops, demoted, crate::rt::roles(), "")
+        {
             crate::dropout_log::write(&format!("{line}{}", context(self)));
         }
     }
@@ -35,7 +51,12 @@ impl App {
     /// Control `which` of the channel on row `row` changed by `f` (a plugin window's strip or card, the rack's mixer
     /// box): an undo step, a run of changes of one control one step, none with Undo knob tweaks off (FL's "Knob tweak
     /// (channel volume)" ... "(target mixer track)", spec: ui/undo-steps.md).
-    pub fn channel_control(&mut self, row: usize, which: ChannelControl, f: impl FnOnce(&mut model::Channel)) {
+    pub fn channel_control(
+        &mut self,
+        row: usize,
+        which: ChannelControl,
+        f: impl FnOnce(&mut model::Channel),
+    ) {
         let name = match which {
             ChannelControl::Volume => "Channel volume",
             ChannelControl::Pan => "Channel panning",
@@ -45,15 +66,30 @@ impl App {
         let run = crate::history::Run::Channel(row, which);
         let s = &mut self.state;
         crate::mixer::track_ids(s);
-        let Some(mut ch) = s.session.project.channels.get(row).cloned() else { return };
+        let Some(mut ch) = s.session.project.channels.get(row).cloned() else {
+            return;
+        };
         f(&mut ch);
         let mut c = crate::control::command::Command::set_channel(ch.id.0);
-        if let crate::control::command::Command::SetChannel { volume, pan, pitch, track, .. } = &mut c {
+        if let crate::control::command::Command::SetChannel {
+            volume,
+            pan,
+            pitch,
+            track,
+            ..
+        } = &mut c
+        {
             match which {
                 ChannelControl::Volume => *volume = Some(ch.volume.clamp(0.0, 1.0)),
                 ChannelControl::Pan => *pan = Some(ch.pan.clamp(-1.0, 1.0)),
                 ChannelControl::Pitch => *pitch = Some(ch.pitch_cents),
-                ChannelControl::Track => match s.session.project.mixer.iter().find(|m| m.index == ch.mixer_track) {
+                ChannelControl::Track => match s
+                    .session
+                    .project
+                    .mixer
+                    .iter()
+                    .find(|m| m.index == ch.mixer_track)
+                {
                     Some(m) => *track = Some(m.id.0),
                     None => return,
                 },
@@ -70,8 +106,10 @@ impl App {
     pub fn set_tempo(&mut self, bpm: f64) -> f64 {
         let t = bpm.clamp(10.0, 522.0);
         if self.state.tempo() != t {
-            let _ =
-                crate::control_ui::run(&mut self.state, vec![crate::control::command::Command::SetTempo { bpm: t }]);
+            let _ = crate::control_ui::run(
+                &mut self.state,
+                vec![crate::control::command::Command::SetTempo { bpm: t }],
+            );
             self.state.session.dirty = true;
             self.damage_band(TEMPO_RECT);
         }
@@ -80,8 +118,15 @@ impl App {
 
     /// `set_tempo` as one undo step, "Tempo", or as part of the step of run `run` (the tapper's taps).
     pub(in crate::app) fn tempo_edit(&mut self, bpm: f64, run: Option<crate::history::Run>) {
-        let c = crate::control::command::Command::SetTempo { bpm: bpm.clamp(10.0, 522.0) };
-        let _ = crate::control_ui::command(&mut self.state, crate::control::command::TEMPO, run, vec![c]);
+        let c = crate::control::command::Command::SetTempo {
+            bpm: bpm.clamp(10.0, 522.0),
+        };
+        let _ = crate::control_ui::command(
+            &mut self.state,
+            crate::control::command::TEMPO,
+            run,
+            vec![c],
+        );
         self.damage_band(TEMPO_RECT);
     }
 
@@ -142,7 +187,9 @@ impl App {
             self.cables_at = None;
             return;
         }
-        let dt = self.cables_at.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
+        let dt = self
+            .cables_at
+            .map_or(0.0, |t| now.duration_since(t).as_secs_f32());
         let cables = self.state.cables.get_mut();
         let moved = cables.advance(dt);
         self.cables_at = cables.moving().then_some(now);
@@ -186,7 +233,8 @@ pub fn plugin_windows_off() -> String {
 /// The plugin window's menus, preset list and Misc lists are app popups painted in the main window: off Windows a
 /// detached window would cover them (Windows lifts them above it).
 #[cfg(all(plugin_windows, not(windows)))]
-pub(in crate::app) const PLUGIN_POPUPS: &str = "Menus of detached plugin windows on Linux (dock the window)";
+pub(in crate::app) const PLUGIN_POPUPS: &str =
+    "Menus of detached plugin windows on Linux (dock the window)";
 
 /// What a plugin window's strip shows for rack row `row` (spec: ui/plugin-window.md).
 #[cfg(plugin_windows)]
@@ -197,7 +245,11 @@ pub fn channel_info(p: &Project, row: usize) -> Option<crate::plugin_window::Cha
             .name
             .as_deref()
             .map(|n| {
-                if ch.kind.is_sampler() { crate::project_plugins::display_name(n).into_owned() } else { n.to_string() }
+                if ch.kind.is_sampler() {
+                    crate::project_plugins::display_name(n).into_owned()
+                } else {
+                    n.to_string()
+                }
             })
             .unwrap_or_else(|| format!("Channel {}", ch.index + 1)),
         // The mixer track's own name when it has one, else "Master" / "Insert N".

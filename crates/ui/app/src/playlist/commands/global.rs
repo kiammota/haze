@@ -33,7 +33,10 @@ pub(super) fn run_global(
                 let g = PGeom::new(&app.state, grid);
                 let tick = snap_round(&app.state, &g, g.tick_at(app.mouse.0), false);
                 let track = g.track_at(app.mouse.1);
-                if arr_edit(&mut app.state, ARRANGER_EDIT, |s| slice(&mut s.session, tick, track, track)) == 0 {
+                if arr_edit(&mut app.state, ARRANGER_EDIT, |s| {
+                    slice(&mut s.session, tick, track, track)
+                }) == 0
+                {
                     crate::history::unrecord(&mut app.state.session);
                 }
             }
@@ -49,7 +52,12 @@ pub(super) fn run_global(
             ControlFlow::Break(None)
         }
         Cmd::Plugin(c) => ControlFlow::Break(crate::plugin_menu::run(app, c)),
-        Cmd::PluginPalette { target, track, anchor, replacing } => {
+        Cmd::PluginPalette {
+            target,
+            track,
+            anchor,
+            replacing,
+        } => {
             let at = was.as_ref().map_or(app.mouse, |p| (p.x, p.y));
             app.open_plugin_palette_anchored(target, at, track, anchor, replacing);
             ControlFlow::Break(None)
@@ -68,7 +76,10 @@ pub(super) fn run_global(
                 return ControlFlow::Break(Some("Merge: select two or more clips".into()));
             }
             if kinds.iter().all(|k| matches!(k, PickKind::Pattern)) {
-                return ControlFlow::Break(crate::playlist_merge::merge_selected(&mut app.state, false));
+                return ControlFlow::Break(crate::playlist_merge::merge_selected(
+                    &mut app.state,
+                    false,
+                ));
             }
             if kinds.iter().all(|k| matches!(k, PickKind::Automation)) {
                 return ControlFlow::Break(crate::playlist_merge::merge_automation(app));
@@ -92,8 +103,12 @@ pub(super) fn run_global(
             ControlFlow::Break(m)
         }
         Cmd::Param(c) => ControlFlow::Break(app.params_cmd(c)),
-        Cmd::EditEvents(tgt, name, v, range) => ControlFlow::Break(app.edit_events(tgt, &name, v, range)),
-        Cmd::EditEventsWindow(tgt, name, v, range) => ControlFlow::Break(app.edit_events_window(tgt, &name, v, range)),
+        Cmd::EditEvents(tgt, name, v, range) => {
+            ControlFlow::Break(app.edit_events(tgt, &name, v, range))
+        }
+        Cmd::EditEventsWindow(tgt, name, v, range) => {
+            ControlFlow::Break(app.edit_events_window(tgt, &name, v, range))
+        }
         Cmd::Events(c) => ControlFlow::Break(app.events_cmd(c)),
         Cmd::Pattern(c) => {
             let m = app.pattern_cmd(c);
@@ -155,7 +170,11 @@ pub(super) fn run_global(
         }
         // Time signature markers ask for their signature (§7a).
         Cmd::AddSignature | Cmd::MarkerSigAt(_) => {
-            let pos = if let Cmd::MarkerSigAt(t) = cmd { t } else { app.state.session.song_pos };
+            let pos = if let Cmd::MarkerSigAt(t) = cmd {
+                t
+            } else {
+                app.state.session.song_pos
+            };
             app.open_song_signature(crate::timesig::SongSig::At(pos));
             ControlFlow::Break(None)
         }
@@ -165,7 +184,13 @@ pub(super) fn run_global(
         }
         Cmd::MarkerEveryMenu => {
             let (x, y) = app.mouse;
-            app.state.playlist.popup = Some(Popup { x, y, items: every_items(), sub: None, scroll: [0; 2] });
+            app.state.playlist.popup = Some(Popup {
+                x,
+                y,
+                items: every_items(),
+                sub: None,
+                scroll: [0; 2],
+            });
             app.invalidate();
             ControlFlow::Break(None)
         }
@@ -178,7 +203,13 @@ pub(super) fn run_global(
                 (Some(p), Cmd::KeyRoot(_)) if p.sub.is_none() => (p.x, p.y),
                 _ => app.mouse,
             };
-            app.state.playlist.popup = Some(Popup { x, y, items: key_items(&app.state), sub: None, scroll: [0; 2] });
+            app.state.playlist.popup = Some(Popup {
+                x,
+                y,
+                items: key_items(&app.state),
+                sub: None,
+                scroll: [0; 2],
+            });
             app.invalidate();
             ControlFlow::Break(None)
         }
@@ -198,7 +229,9 @@ pub(super) fn run_global(
             ControlFlow::Break(None)
         }
         Cmd::Preset(c) => ControlFlow::Break(crate::presets_ui::run(app, c)),
-        Cmd::Piano(c @ (crate::piano_tools::NCmd::ScaleMenu | crate::piano_tools::NCmd::ScaleRoot(_))) => {
+        Cmd::Piano(
+            c @ (crate::piano_tools::NCmd::ScaleMenu | crate::piano_tools::NCmd::ScaleRoot(_)),
+        ) => {
             crate::piano_tools::scale_menu(app, c, was.as_ref());
             app.invalidate();
             ControlFlow::Break(None)
@@ -313,7 +346,10 @@ pub(super) fn run_global(
         Cmd::MetronomeVolume(db) => {
             crate::metronome::set_volume(db);
             app.invalidate();
-            ControlFlow::Break(Some(format!("Metronome volume: {}", engine::metronome::volume_label(db))))
+            ControlFlow::Break(Some(format!(
+                "Metronome volume: {}",
+                engine::metronome::volume_label(db)
+            )))
         }
         Cmd::Bar(beats, steps) => ControlFlow::Break(app.set_bar(beats, steps)),
         Cmd::TimeMode(signature) => ControlFlow::Break(app.set_time_mode(signature)),
@@ -322,7 +358,14 @@ pub(super) fn run_global(
         Cmd::ContinuousScrolling => {
             let on = crate::autoscroll::toggle_continuous();
             app.invalidate();
-            ControlFlow::Break(Some(if on { "Continuous scrolling on" } else { "Continuous scrolling off" }.into()))
+            ControlFlow::Break(Some(
+                if on {
+                    "Continuous scrolling on"
+                } else {
+                    "Continuous scrolling off"
+                }
+                .into(),
+            ))
         }
         Cmd::Detach(w, on) => {
             app.set_detached(w, on);
@@ -330,7 +373,9 @@ pub(super) fn run_global(
         }
         #[cfg(plugin_windows)]
         Cmd::PluginDetach(row, on) => {
-            app.state.editor_host.set_detached(&mut app.state.session.plugins, row, on);
+            app.state
+                .editor_host
+                .set_detached(&mut app.state.session.plugins, row, on);
             app.state.raise(crate::app::Win::Hosted(row));
             app.invalidate();
             ControlFlow::Break(None)

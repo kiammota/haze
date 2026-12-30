@@ -25,9 +25,13 @@ pub fn keep_long(st: &crate::settings_file::SettingsStore, ch: &mut model::Chann
     if !ch.kind.is_sampler() || !st.check(&crate::prefs::AUTO_KEEP_ON_DISK) {
         return;
     }
-    let Some((frames, rate)) = engine::sample::length(path) else { return };
+    let Some((frames, rate)) = engine::sample::length(path) else {
+        return;
+    };
     if rate > 0 && frames >= LONG_SECS * u64::from(rate) {
         let s = &mut ch.sound;
-        s.sampler_flags = Some(s.sampler_flags.unwrap_or(ChannelSound::DEFAULT_FLAGS) | ChannelSound::KEEP_ON_DISK);
+        s.sampler_flags = Some(
+            s.sampler_flags.unwrap_or(ChannelSound::DEFAULT_FLAGS) | ChannelSound::KEEP_ON_DISK,
+        );
     }
 }

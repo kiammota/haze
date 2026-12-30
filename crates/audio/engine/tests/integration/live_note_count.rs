@@ -57,7 +57,10 @@ fn project() -> model::Project {
         ppq: 96,
         tempo: Some(130.0),
         channels: vec![channel()],
-        patterns: vec![model::Pattern { number: 1, ..Default::default() }],
+        patterns: vec![model::Pattern {
+            number: 1,
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

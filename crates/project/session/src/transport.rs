@@ -346,9 +346,18 @@ impl AheadStats {
     fn take(&self) -> Option<Ahead> {
         let blocks = self.blocks.swap(0, Ordering::Relaxed);
         let sum = self.sum.swap(0, Ordering::Relaxed);
-        let (min, max) = (self.min.swap(u64::MAX, Ordering::Relaxed), self.max.swap(0, Ordering::Relaxed));
+        let (min, max) = (
+            self.min.swap(u64::MAX, Ordering::Relaxed),
+            self.max.swap(0, Ordering::Relaxed),
+        );
         let gap = self.gap.swap(0, Ordering::Relaxed);
-        (blocks > 0).then(|| Ahead { min, max, mean: sum as f64 / blocks as f64, blocks, gap })
+        (blocks > 0).then(|| Ahead {
+            min,
+            max,
+            mean: sum as f64 / blocks as f64,
+            blocks,
+            gap,
+        })
     }
 }
 
@@ -386,7 +395,8 @@ pub fn run_on_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
     #[cfg(not(any(test, feature = "test-util")))]
     {
         static FLAG: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
-        FLAG.get_or_init(|| Arc::new(AtomicBool::new(false))).clone()
+        FLAG.get_or_init(|| Arc::new(AtomicBool::new(false)))
+            .clone()
     }
 }
 
@@ -426,7 +436,8 @@ pub fn half_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
     #[cfg(not(any(test, feature = "test-util")))]
     {
         static FLAG: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
-        FLAG.get_or_init(|| Arc::new(AtomicBool::new(false))).clone()
+        FLAG.get_or_init(|| Arc::new(AtomicBool::new(false)))
+            .clone()
     }
 }
 
@@ -460,7 +471,8 @@ impl Tap {
         let n = (stereo.len() / w) as u64;
         let same = block != 0 && block == self.block && n == self.frames;
         if !same {
-            (self.block, self.start, self.frames, self.at, self.rate) = (block, self.total, n, Some(at), rate);
+            (self.block, self.start, self.frames, self.at, self.rate) =
+                (block, self.total, n, Some(at), rate);
             self.total += n;
         }
         for (i, f) in stereo.chunks_exact(w).enumerate() {
@@ -477,7 +489,9 @@ impl Tap {
     /// The frames heard by `now`: into the last block as far as the time since the device took it (all of it once
     /// that is past).
     fn heard(&self, now: Instant) -> u64 {
-        let Some(at) = self.at.filter(|_| self.rate > 0) else { return self.total };
+        let Some(at) = self.at.filter(|_| self.rate > 0) else {
+            return self.total;
+        };
         let into = (now.saturating_duration_since(at).as_secs_f64() * f64::from(self.rate)) as u64;
         self.start + into.min(self.frames)
     }
@@ -522,7 +536,9 @@ impl ChannelPeaks {
     }
 
     fn release(&mut self) {
-        let Some((_, values)) = self.ticks.pop_front() else { return };
+        let Some((_, values)) = self.ticks.pop_front() else {
+            return;
+        };
         self.now.resize(self.now.len().max(values.len()), 0.0);
         for (peak, value) in self.now.iter_mut().zip(&values) {
             *peak = peak.max(*value);
@@ -531,7 +547,11 @@ impl ChannelPeaks {
     }
 
     fn take(&mut self, heard: Option<u64>) -> Vec<f32> {
-        while self.ticks.front().is_some_and(|(frame, _)| heard.is_none_or(|h| *frame <= h)) {
+        while self
+            .ticks
+            .front()
+            .is_some_and(|(frame, _)| heard.is_none_or(|h| *frame <= h))
+        {
             self.release();
         }
         let values = self.now.clone();
@@ -560,22 +580,35 @@ impl TrackPeaks {
 
     /// Moves the oldest waiting tick's peaks to `now`.
     fn release(&mut self) {
-        let Some((_, v)) = self.ticks.pop_front() else { return };
+        let Some((_, v)) = self.ticks.pop_front() else {
+            return;
+        };
         merge(&mut self.now, &v);
         self.spare.push(v);
     }
 
     fn release_volume(&mut self) {
-        let Some((_, values)) = self.volume_ticks.pop_front() else { return };
-        self.volume_spare.push(std::mem::replace(&mut self.volumes, values));
+        let Some((_, values)) = self.volume_ticks.pop_front() else {
+            return;
+        };
+        self.volume_spare
+            .push(std::mem::replace(&mut self.volumes, values));
     }
 
     /// The peaks heard up to output frame `heard` (`None`: all of them, nothing is playing) since the last call.
     fn take(&mut self, heard: Option<u64>) -> Vec<[f32; 2]> {
-        while self.ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
+        while self
+            .ticks
+            .front()
+            .is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h))
+        {
             self.release();
         }
-        while self.volume_ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
+        while self
+            .volume_ticks
+            .front()
+            .is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h))
+        {
             self.release_volume();
         }
         let out = self.now.clone();
@@ -632,11 +665,21 @@ struct DisplayClock {
 
 impl DisplayClock {
     fn new(now: Instant, tick: f64, block: Pace) -> Self {
-        Self { at: now, tick, block_at: block.at, block_end: block.to.1, block_moving: block.to.1 > block.from.1 }
+        Self {
+            at: now,
+            tick,
+            block_at: block.at,
+            block_end: block.to.1,
+            block_moving: block.to.1 > block.from.1,
+        }
     }
 
     fn position(&mut self, now: Instant, block: Pace) -> f64 {
-        let duration = if block.rate == 0 { 0.0 } else { block.frames as f64 / f64::from(block.rate) };
+        let duration = if block.rate == 0 {
+            0.0
+        } else {
+            block.frames as f64 / f64::from(block.rate)
+        };
         let distance = block.to.1 - block.from.1;
         let wrapped = block.at != self.block_at && block.to.1 < self.block_end;
         let resumed = block.at != self.block_at && !self.block_moving;
@@ -706,7 +749,13 @@ impl DisplayStart {
     const MAX_LEAD: Duration = Duration::from_millis(50);
 
     fn new(at: Instant, tick: f64, ticks_per_second: f64) -> Self {
-        Self { at, tick, ticks_per_second, last_at: at, last_tick: tick }
+        Self {
+            at,
+            tick,
+            ticks_per_second,
+            last_at: at,
+            last_tick: tick,
+        }
     }
 
     fn position(&mut self, now: Instant, first_at: Option<Instant>, audible: f64) -> (f64, bool) {
@@ -718,13 +767,21 @@ impl DisplayStart {
                 }
                 let lead = first.saturating_duration_since(self.at).min(Self::MAX_LEAD);
                 let visual_tick = self.tick + lead.as_secs_f64() * self.ticks_per_second;
-                DisplayResume { audio_tick: self.tick, visual_tick }.position(audible)
+                DisplayResume {
+                    audio_tick: self.tick,
+                    visual_tick,
+                }
+                .position(audible)
             }
             _ => {
-                let lead = first_at
-                    .map_or(Self::MAX_LEAD, |first| first.saturating_duration_since(self.at).min(Self::MAX_LEAD));
+                let lead = first_at.map_or(Self::MAX_LEAD, |first| {
+                    first.saturating_duration_since(self.at).min(Self::MAX_LEAD)
+                });
                 let elapsed = now.saturating_duration_since(self.at).min(lead);
-                (self.tick + elapsed.as_secs_f64() * self.ticks_per_second, false)
+                (
+                    self.tick + elapsed.as_secs_f64() * self.ticks_per_second,
+                    false,
+                )
             }
         };
 
@@ -779,8 +836,10 @@ impl PaceHistory {
 
     fn resume_display(&mut self, now: Instant, fallback: f64) {
         let audible = self.audible_position(now, fallback);
-        self.display_resume =
-            self.display_paused.take().map(|visual_tick| DisplayResume { audio_tick: audible, visual_tick });
+        self.display_resume = self.display_paused.take().map(|visual_tick| DisplayResume {
+            audio_tick: audible,
+            visual_tick,
+        });
         self.display_start = None;
         self.display_clock = None;
     }
@@ -835,7 +894,11 @@ impl Pace {
     fn at(&self, now: Instant) -> (u64, f64) {
         let s = self.share(now);
         let frame = self.from.0 + ((self.to.0.saturating_sub(self.from.0)) as f64 * s) as u64;
-        let tick = if self.to.1 >= self.from.1 { self.from.1 + (self.to.1 - self.from.1) * s } else { self.to.1 };
+        let tick = if self.to.1 >= self.from.1 {
+            self.from.1 + (self.to.1 - self.from.1) * s
+        } else {
+            self.to.1
+        };
         (frame, tick)
     }
 
@@ -1006,7 +1069,10 @@ struct Hosts {
 }
 
 fn same_instruments(a: &[(usize, SharedInstrument)], b: &[(usize, SharedInstrument)]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|((ra, a), (rb, b))| ra == rb && Arc::ptr_eq(a, b))
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|((ra, a), (rb, b))| ra == rb && Arc::ptr_eq(a, b))
 }
 
 type Instruments = Arc<Mutex<Hosts>>;
@@ -1031,7 +1097,10 @@ struct Sent {
 
 /// Keep the audio graph in its original track order when the UI moves tracks.
 /// All references in the incoming project are translated to that order.
-fn audio_track_order<'a>(project: &'a Project, previous: &Project) -> Option<(Cow<'a, Project>, Vec<usize>)> {
+fn audio_track_order<'a>(
+    project: &'a Project,
+    previous: &Project,
+) -> Option<(Cow<'a, Project>, Vec<usize>)> {
     if project.mixer.len() != previous.mixer.len() {
         return None;
     }
@@ -1086,10 +1155,18 @@ fn enqueue_update(
     project: &Arc<Project>,
 ) {
     if let Ok(mut sent) = sent.lock() {
-        if sent.project.as_ref().is_some_and(|s| Arc::ptr_eq(s, project)) {
+        if sent
+            .project
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(s, project))
+        {
             return;
         }
-        if let Some(edits) = sent.project.as_mut().and_then(|s| engine::live_edits(Arc::make_mut(s), project)) {
+        if let Some(edits) = sent
+            .project
+            .as_mut()
+            .and_then(|s| engine::live_edits(Arc::make_mut(s), project))
+        {
             let _ = tx.send(Cmd::LiveEdits(sent.rev, edits));
             return;
         }
@@ -1167,7 +1244,9 @@ impl Transport {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
         let heard = self.paced().map(|p| p.played(Instant::now()));
         let bins = &self.shared.wave_bins;
-        let Ok(mut next) = bins.next.lock() else { return (0, rate, Vec::new()) };
+        let Ok(mut next) = bins.next.lock() else {
+            return (0, rate, Vec::new());
+        };
         let cursor = heard.unwrap_or_else(|| self.shared.wave_clock.load(Ordering::Acquire));
         let mut ready = Vec::new();
         while let Some(batch) = next.take().or_else(|| bins.pending.pop()) {
@@ -1193,12 +1272,20 @@ impl Transport {
     /// Read and clear Playlist peaks heard so far without waiting for the feeder.
     pub fn take_playlist_peaks(&self) -> Vec<f32> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
-        self.shared.playlist_peaks.try_lock().map(|mut peaks| peaks.take(heard)).unwrap_or_default()
+        self.shared
+            .playlist_peaks
+            .try_lock()
+            .map(|mut peaks| peaks.take(heard))
+            .unwrap_or_default()
     }
     /// Read and clear the Channel Rack's peaks without blocking the audio feeder.
     pub fn take_channel_peaks(&self) -> Vec<f32> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
-        self.shared.channel_peaks.try_lock().map(|mut peaks| peaks.take(heard)).unwrap_or_default()
+        self.shared
+            .channel_peaks
+            .try_lock()
+            .map(|mut peaks| peaks.take(heard))
+            .unwrap_or_default()
     }
     /// Peak actually sent by the preview stream since the previous read.
     pub fn take_preview_peak(&self) -> f32 {
@@ -1208,7 +1295,10 @@ impl Transport {
         let (tx, rx) = mpsc::channel();
         let latest = Arc::new(Mutex::new(None));
         let instruments: Instruments = Arc::new(Mutex::new(Hosts::default()));
-        let shared = Arc::new(Shared { sounding: Mutex::new(Vec::with_capacity(256)), ..Shared::default() });
+        let shared = Arc::new(Shared {
+            sounding: Mutex::new(Vec::with_capacity(256)),
+            ..Shared::default()
+        });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
             .name("haze-audio".into())
@@ -1253,12 +1343,20 @@ impl Transport {
             let order = self.track_order.lock().ok();
             let mapped: Vec<_> = list
                 .into_iter()
-                .map(|(t, k, fx)| (order.as_ref().and_then(|m| m.get(t)).copied().unwrap_or(t), k, fx))
+                .map(|(t, k, fx)| {
+                    (
+                        order.as_ref().and_then(|m| m.get(t)).copied().unwrap_or(t),
+                        k,
+                        fx,
+                    )
+                })
                 .collect();
             let same = slot.fx.len() == mapped.len()
-                && mapped
-                    .iter()
-                    .all(|(t, k, fx)| slot.fx.iter().any(|(ot, ok, old)| t == ot && k == ok && Arc::ptr_eq(fx, old)));
+                && mapped.iter().all(|(t, k, fx)| {
+                    slot.fx
+                        .iter()
+                        .any(|(ot, ok, old)| t == ot && k == ok && Arc::ptr_eq(fx, old))
+                });
             if same {
                 return;
             }
@@ -1269,13 +1367,22 @@ impl Transport {
 
     /// The volume automation at the last frame released to the interface.
     pub fn volume_automation(&self) -> Vec<(model::target::Target, f32)> {
-        self.shared.tracks.lock().map(|t| t.volumes.clone()).unwrap_or_default()
+        self.shared
+            .tracks
+            .lock()
+            .map(|t| t.volumes.clone())
+            .unwrap_or_default()
     }
 
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
     pub fn take_track_peaks(&self) -> Vec<[f32; 2]> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
-        let mut out = self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default();
+        let mut out = self
+            .shared
+            .tracks
+            .lock()
+            .map(|mut t| t.take(heard))
+            .unwrap_or_default();
         let ml = f32::from_bits(self.shared.mixer_master_l.swap(0, Ordering::Relaxed));
         let mr = f32::from_bits(self.shared.mixer_master_r.swap(0, Ordering::Relaxed));
         if ml > 0.0 || mr > 0.0 {
@@ -1341,7 +1448,12 @@ impl Transport {
         self.shared.export_permille.store(0, Ordering::Relaxed);
         self.shared.export_abort.store(false, Ordering::Relaxed);
         self.shared.exporting.store(true, Ordering::Release);
-        let _ = self.tx.send(Cmd::Export(Box::new(project.clone()), mode, rate, Box::new(job)));
+        let _ = self.tx.send(Cmd::Export(
+            Box::new(project.clone()),
+            mode,
+            rate,
+            Box::new(job),
+        ));
     }
 
     /// Abort: the running export stops at its next block and writes what it rendered so far, under the names it was
@@ -1355,11 +1467,19 @@ impl Transport {
 
     /// The running export's progress, or its outcome once (then `Idle` again).
     pub fn export_status(&self) -> Export {
-        if let Some(r) = self.shared.export_result.lock().ok().and_then(|mut r| r.take()) {
+        if let Some(r) = self
+            .shared
+            .export_result
+            .lock()
+            .ok()
+            .and_then(|mut r| r.take())
+        {
             return Export::Done(r);
         }
         if self.shared.exporting.load(Ordering::Acquire) {
-            return Export::Running(self.shared.export_permille.load(Ordering::Relaxed) as f32 / 1000.0);
+            return Export::Running(
+                self.shared.export_permille.load(Ordering::Relaxed) as f32 / 1000.0,
+            );
         }
         Export::Idle
     }
@@ -1388,7 +1508,13 @@ impl Transport {
     }
 
     /// Starts an already expanded project without copying its notes on the input thread.
-    pub fn play_shared_counted(&self, project: Arc<Project>, mode: PlayMode, start_tick: f64, bars: u32) {
+    pub fn play_shared_counted(
+        &self,
+        project: Arc<Project>,
+        mode: PlayMode,
+        start_tick: f64,
+        bars: u32,
+    ) {
         let requested_at = Instant::now();
         let send = Span::new(Work::Send);
         self.forget_sent();
@@ -1402,20 +1528,37 @@ impl Transport {
         let generation = self.shared.generation.fetch_add(1, Ordering::AcqRel) + 1;
         self.shared.marker_hold.store(0, Ordering::Relaxed);
         self.shared.jump.store(0, Ordering::Relaxed);
-        self.shared.song.store(matches!(mode, PlayMode::Song), Ordering::Relaxed);
-        self.shared.pattern.store(if let PlayMode::Pattern(n) = mode { n } else { 0 }, Ordering::Relaxed);
+        self.shared
+            .song
+            .store(matches!(mode, PlayMode::Song), Ordering::Relaxed);
+        self.shared.pattern.store(
+            if let PlayMode::Pattern(n) = mode {
+                n
+            } else {
+                0
+            },
+            Ordering::Relaxed,
+        );
         self.shared.rewind(start_tick);
         if bars == 0
             && let Ok(mut pace) = self.shared.pace.lock()
         {
             let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-            pace.display_start =
-                Some(DisplayStart::new(requested_at, start_tick, tempo / 60.0 * f64::from(project.ppq)));
+            pace.display_start = Some(DisplayStart::new(
+                requested_at,
+                start_tick,
+                tempo / 60.0 * f64::from(project.ppq),
+            ));
         }
         self.shared.state.store(PLAYING, Ordering::Release);
-        let starts = Starts { count_in: bars, ..Starts::from_prefs(&self.settings) };
+        let starts = Starts {
+            count_in: bars,
+            ..Starts::from_prefs(&self.settings)
+        };
         trace::mark(Mark::Send);
-        let _ = self.tx.send(Cmd::Play(project, mode, start_tick, generation, starts));
+        let _ = self
+            .tx
+            .send(Cmd::Play(project, mode, start_tick, generation, starts));
         trace::mark(Mark::Sent);
         drop(send);
     }
@@ -1446,7 +1589,9 @@ impl Transport {
     /// The song's loop points (the playlist's time selection; `None` = the whole song). Song playback follows them
     /// from the next tick it renders, also while playing.
     pub fn set_loop(&self, range: Option<(u32, u32)>) {
-        let packed = range.filter(|&(a, b)| b > a).map_or(0, |(a, b)| u64::from(a) << 32 | u64::from(b));
+        let packed = range
+            .filter(|&(a, b)| b > a)
+            .map_or(0, |(a, b)| u64::from(a) << 32 | u64::from(b));
         self.shared.loop_range.store(packed, Ordering::Relaxed);
     }
 
@@ -1459,7 +1604,10 @@ impl Transport {
     /// The playing song jumps to tick `to` when it reaches the next multiple of `unit` ticks (the playlist's Quantize
     /// song jumps); a later call replaces one still waiting.
     pub fn jump_on(&self, unit: u32, to: u32) {
-        self.shared.jump.store(u64::from(unit.max(1)) << 32 | u64::from(to), Ordering::Relaxed);
+        self.shared.jump.store(
+            u64::from(unit.max(1)) << 32 | u64::from(to),
+            Ordering::Relaxed,
+        );
     }
 
     /// Replace the playing project, continuing from the current position.
@@ -1483,7 +1631,9 @@ impl Transport {
         let margin = (f64::from(rate) * MARGIN_MAX) as u64;
         let device = info
             .filter(|d| d.host == crate::device::ASIO)
-            .map_or(0, |d| u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0)));
+            .map_or(0, |d| {
+                u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0))
+            });
         device + 2 * block + margin + tick + block + margin
     }
 
@@ -1517,7 +1667,10 @@ impl Transport {
     /// Tests: the project the engine was last given whole, with the live edits since (the equivalence harness).
     #[cfg(any(test, feature = "test-util"))]
     pub fn sent_for_tests(&self) -> Option<Project> {
-        self.sent.lock().ok().and_then(|s| s.project.as_deref().cloned())
+        self.sent
+            .lock()
+            .ok()
+            .and_then(|s| s.project.as_deref().cloned())
     }
 
     /// Tests: how many times the engine was handed the project (`update`).
@@ -1529,15 +1682,18 @@ impl Transport {
     /// Whether playback holds `project` as it is (what `update` last sent, with its edits).
     pub fn holds(&self, project: &Project) -> bool {
         self.sent.lock().is_ok_and(|s| {
-            s.project
-                .as_ref()
-                .is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| p.as_ref() == old.as_ref()))
+            s.project.as_ref().is_some_and(|old| {
+                audio_track_order(project, old).is_some_and(|(p, _)| p.as_ref() == old.as_ref())
+            })
         })
     }
 
     pub fn holds_shared(&self, project: &Arc<Project>) -> bool {
-        self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| Arc::ptr_eq(old, project)))
-            || self.holds(project)
+        self.sent.lock().is_ok_and(|s| {
+            s.project
+                .as_ref()
+                .is_some_and(|old| Arc::ptr_eq(old, project))
+        }) || self.holds(project)
     }
 
     pub fn update(&self, project: &Project) {
@@ -1548,14 +1704,21 @@ impl Transport {
         self.updates.fetch_add(1, Ordering::Relaxed);
         // Levels alone reach the playing engines in place: a new engine at every move of a knob takes milliseconds of
         // building each time (up to some 70 in a large project). What was last sent says what changed.
-        let ordered =
-            self.sent.lock().ok().and_then(|s| s.project.as_ref().and_then(|old| audio_track_order(&project, old)));
+        let ordered = self.sent.lock().ok().and_then(|s| {
+            s.project
+                .as_ref()
+                .and_then(|old| audio_track_order(&project, old))
+        });
         if let Some((p, map)) = ordered {
             if let Ok(mut order) = self.track_order.lock() {
                 *order = map;
             }
             // A pure reorder changes no audio settings and needs no engine update.
-            if self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| old.as_ref() == p.as_ref())) {
+            if self.sent.lock().is_ok_and(|s| {
+                s.project
+                    .as_ref()
+                    .is_some_and(|old| old.as_ref() == p.as_ref())
+            }) {
                 return;
             }
             let p = match p {
@@ -1610,7 +1773,9 @@ impl Transport {
 
     /// Start a live voice with an input-specific token.
     pub fn note_on_tagged(&self, channel: usize, key: u16, velocity: u8, midi: u8, token: u64) {
-        let _ = self.tx.send(Cmd::NoteOnTagged(channel, key, velocity, midi, token));
+        let _ = self
+            .tx
+            .send(Cmd::NoteOnTagged(channel, key, velocity, midi, token));
     }
 
     /// Release only the live voice identified by `token`.
@@ -1628,7 +1793,9 @@ impl Transport {
     /// A tap on the Tempo tapper (spec: ui/tempo-tapper.md §8): the metronome's Tick, accented or not, where a live
     /// note would play (into the playback while playing, else into the live engine), at the metronome's volume.
     pub fn tap_click(&self, accent: bool) {
-        let _ = self.tx.send(Cmd::TapClick(accent, crate::metronome::volume()));
+        let _ = self
+            .tx
+            .send(Cmd::TapClick(accent, crate::metronome::volume()));
     }
 
     /// An instrument's editor is open (or the last one closed). Its own keyboard plays notes the host never sees, which
@@ -1643,9 +1810,17 @@ impl Transport {
     /// Hold playback where it is (Playing -> Paused); `resume` continues from the same place.
     pub fn pause(&self) {
         let mut pace = self.shared.pace.lock().ok();
-        if self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        if self
+            .shared
+            .state
+            .compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
             if let Some(pace) = pace.as_mut() {
-                pace.pause_display(Instant::now(), f64::from_bits(self.shared.tick.load(Ordering::Relaxed)));
+                pace.pause_display(
+                    Instant::now(),
+                    f64::from_bits(self.shared.tick.load(Ordering::Relaxed)),
+                );
             }
             drop(pace);
             if let Ok(mut v) = self.shared.sounding.lock() {
@@ -1658,9 +1833,17 @@ impl Transport {
 
     pub fn resume(&self) {
         let mut pace = self.shared.pace.lock().ok();
-        if self.shared.state.compare_exchange(PAUSED, PLAYING, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        if self
+            .shared
+            .state
+            .compare_exchange(PAUSED, PLAYING, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
             if let Some(pace) = pace.as_mut() {
-                pace.resume_display(Instant::now(), f64::from_bits(self.shared.tick.load(Ordering::Relaxed)));
+                pace.resume_display(
+                    Instant::now(),
+                    f64::from_bits(self.shared.tick.load(Ordering::Relaxed)),
+                );
             }
             drop(pace);
             // Resumed from a Marker pause: the playback now counts as started there.
@@ -1746,8 +1929,10 @@ impl Transport {
     /// Playback position in ticks of the running mode (a looping pattern wraps at its end): while playing, as far
     /// into the device's last block as it has played by now (`Pace`).
     pub fn tick(&self) -> f64 {
-        self.paced()
-            .map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(Instant::now()).1)
+        self.paced().map_or_else(
+            || f64::from_bits(self.shared.tick.load(Ordering::Relaxed)),
+            |p| p.at(Instant::now()).1,
+        )
     }
 
     /// Position for drawing only. Recording and MIDI continue to use the device clock in `tick`.
@@ -1757,10 +1942,14 @@ impl Transport {
             return self.tick();
         }
         let now = Instant::now();
-        let Ok(mut pace) = self.shared.pace.lock() else { return self.tick() };
+        let Ok(mut pace) = self.shared.pace.lock() else {
+            return self.tick();
+        };
         let fallback = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
         if state == PAUSED {
-            return pace.display_paused.unwrap_or_else(|| pace.audible_position(now, fallback));
+            return pace
+                .display_paused
+                .unwrap_or_else(|| pace.audible_position(now, fallback));
         }
         pace.display_position(now, fallback)
     }
@@ -1769,15 +1958,22 @@ impl Transport {
     /// at the tempo playing (`ppq` ticks a beat), at most `MAX_BACK` and never before 0. While stopped, the position.
     pub fn tick_at(&self, then: Instant, ppq: u16) -> f64 {
         let now = self.tick();
-        let Some(tempo) = self.tempo() else { return now };
-        let back = Instant::now().saturating_duration_since(then).min(MAX_BACK).as_secs_f64();
+        let Some(tempo) = self.tempo() else {
+            return now;
+        };
+        let back = Instant::now()
+            .saturating_duration_since(then)
+            .min(MAX_BACK)
+            .as_secs_f64();
         (now - back * tempo / 60.0 * f64::from(ppq.max(1))).max(0.0)
     }
 
     pub fn seconds(&self) -> f64 {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
-        let frame =
-            self.paced().map_or_else(|| self.shared.position.load(Ordering::Relaxed), |p| p.at(Instant::now()).0);
+        let frame = self.paced().map_or_else(
+            || self.shared.position.load(Ordering::Relaxed),
+            |p| p.at(Instant::now()).0,
+        );
         frame as f64 / f64::from(rate)
     }
 
@@ -1792,7 +1988,9 @@ impl Transport {
     /// Fills `out` with the output heard last (mono, oldest first, at most `MAX_FFT`) and returns the count
     /// of frames heard; an unchanged count means nothing was played since the last call (`Tap::heard`).
     pub fn tap(&self, out: &mut [f32]) -> u64 {
-        let Ok(t) = self.shared.tap.lock() else { return 0 };
+        let Ok(t) = self.shared.tap.lock() else {
+            return 0;
+        };
         let heard = t.total;
         let n = out.len().min(MAX_FFT).min(heard as usize);
         let skip = out.len() - n;
@@ -1828,7 +2026,9 @@ impl Transport {
                 f32::from_bits(self.shared.peak_r.load(Ordering::Relaxed)),
             );
         }
-        let Ok(mut t) = self.shared.tap.lock() else { return (0.0, 0.0) };
+        let Ok(mut t) = self.shared.tap.lock() else {
+            return (0.0, 0.0);
+        };
         let heard = t.heard(Instant::now());
         let from = t.metered.max(heard.saturating_sub(TAP_FRAMES as u64));
         t.metered = heard;
@@ -1906,7 +2106,11 @@ impl Transport {
 
     /// Notes playing now (pattern or song playback, not previews), as (channel index, key).
     pub fn sounding(&self) -> Vec<(u16, u16)> {
-        self.shared.sounding.lock().map(|v| v.clone()).unwrap_or_default()
+        self.shared
+            .sounding
+            .lock()
+            .map(|v| v.clone())
+            .unwrap_or_default()
     }
 
     pub fn take_error(&self) -> Option<String> {
@@ -1916,8 +2120,13 @@ impl Transport {
     /// The engine's own voices sounding on every stream (playback, previews, live notes), as of their last fill.
     /// Hosted instruments count theirs (spec: audio/voices.md §5).
     pub fn engine_voices(&self) -> usize {
-        let Ok(v) = self.shared.engine_voices.lock() else { return 0 };
-        v.iter().filter_map(Weak::upgrade).map(|n| n.load(Ordering::Relaxed) as usize).sum()
+        let Ok(v) = self.shared.engine_voices.lock() else {
+            return 0;
+        };
+        v.iter()
+            .filter_map(Weak::upgrade)
+            .map(|n| n.load(Ordering::Relaxed) as usize)
+            .sum()
     }
 
     /// Device blocks that could not be filled in time since the program started.
@@ -1944,7 +2153,12 @@ impl Transport {
     pub fn drops(&self) -> Drops {
         let s = &self.shared;
         let n = |a: &AtomicU64| a.load(Ordering::Relaxed);
-        Drops { feeder: n(&s.feeder_late), plugin: n(&s.plugin_late), device: n(&s.device_late), heard: n(&s.heard) }
+        Drops {
+            feeder: n(&s.feeder_late),
+            plugin: n(&s.plugin_late),
+            device: n(&s.device_late),
+            heard: n(&s.heard),
+        }
     }
 
     /// Readers of the dropout counters and the render time, for a simulated device to sample with every block
@@ -2001,7 +2215,10 @@ impl Transport {
     #[cfg(any(test, feature = "test-util"))]
     pub fn finish_signal_check(&self) -> (u64, u64) {
         self.shared.signal_check.store(false, Ordering::Release);
-        (self.shared.signal_blocks.load(Ordering::Acquire), self.shared.silent_blocks.load(Ordering::Acquire))
+        (
+            self.shared.signal_blocks.load(Ordering::Acquire),
+            self.shared.silent_blocks.load(Ordering::Acquire),
+        )
     }
 
     /// Frames in the device's last block (0 before any stream ran).
@@ -2047,7 +2264,10 @@ impl Transport {
     /// Streams open now (each feeder holds its voice counter in `Shared::engine_voices`).
     #[cfg(test)]
     fn streams(&self) -> usize {
-        self.shared.engine_voices.lock().map_or(0, |v| v.iter().filter(|w| w.strong_count() > 0).count())
+        self.shared
+            .engine_voices
+            .lock()
+            .map_or(0, |v| v.iter().filter(|w| w.strong_count() > 0).count())
     }
 
     /// Times this transport's device opened (`device::opens` counts every transport's, and tests run at once).
@@ -2093,7 +2313,10 @@ pub fn host_library(factory: Option<PathBuf>) -> SampleLibrary {
     library.length_reader = Some(|path| {
         haze_sampler::stream::length(path)
             .or_else(|| engine::sample::cached_length(path))
-            .or_else(|| engine::sample::length_from_header(path).map(|(frames, rate)| (frames as usize, rate)))
+            .or_else(|| {
+                engine::sample::length_from_header(path)
+                    .map(|(frames, rate)| (frames as usize, rate))
+            })
     });
     library.loop_reader = Some(haze_sampler::file_loops);
     library
@@ -2110,9 +2333,18 @@ fn engine(
     inst: &Instruments,
     plugins: bool,
 ) -> Engine {
-    let (list, fx) = inst.lock().ok().filter(|_| plugins).map(|l| (l.inst.clone(), l.fx.clone())).unwrap_or_default();
+    let (list, fx) = inst
+        .lock()
+        .ok()
+        .filter(|_| plugins)
+        .map(|l| (l.inst.clone(), l.fx.clone()))
+        .unwrap_or_default();
     if plugins && std::env::var_os("OS_DEBUG").is_some() {
-        eprintln!("[transport] attach {} instrument(s), {} effect(s)", list.len(), fx.len());
+        eprintln!(
+            "[transport] attach {} instrument(s), {} effect(s)",
+            list.len(),
+            fx.len()
+        );
     }
     // The engine hands its instruments one tick per call: Haze Sampler's voices step on those calls.
     haze_sampler::set_host_ticks(project.ppq);
@@ -2125,7 +2357,10 @@ fn engine(
 /// Where the bar holding `tick` starts on pattern `number`'s own grid (its time signatures, `Project::pattern_bars`).
 fn bar_start(project: &Project, number: u16, tick: u64) -> u64 {
     let regions = project.pattern_bars(number);
-    let i = regions.iter().rposition(|r| u64::from(r.0) <= tick).unwrap_or(0);
+    let i = regions
+        .iter()
+        .rposition(|r| u64::from(r.0) <= tick)
+        .unwrap_or(0);
     let (start, bar) = (u64::from(regions[i].0), u64::from(regions[i].1.max(1)));
     start + tick.saturating_sub(start) / bar * bar
 }
@@ -2158,8 +2393,19 @@ fn reset_some(inst: &Instruments, bits: u8) {
     let (list, fx): (Vec<SharedInstrument>, Vec<SharedEffect>) = inst
         .lock()
         .map(|l| {
-            let list = l.inst.iter().filter(|_| bits & RESET_INST != 0).map(|(_, i)| i.clone()).collect();
-            (list, l.fx.iter().filter(|_| bits & RESET_FX != 0).map(|(_, _, f)| f.clone()).collect())
+            let list = l
+                .inst
+                .iter()
+                .filter(|_| bits & RESET_INST != 0)
+                .map(|(_, i)| i.clone())
+                .collect();
+            (
+                list,
+                l.fx.iter()
+                    .filter(|_| bits & RESET_FX != 0)
+                    .map(|(_, _, f)| f.clone())
+                    .collect(),
+            )
         })
         .unwrap_or_default();
     for i in list {
@@ -2304,8 +2550,13 @@ fn audio_thread(
                 Some(Instant::now() + Duration::from_millis(10))
             } else {
                 [
-                    a.open_asio.filter(|_| !a.closed && a.lost.is_none()).map(|(at, _)| at),
-                    a.lost.as_ref().filter(|_| !a.closed).map(|device| device.next),
+                    a.open_asio
+                        .filter(|_| !a.closed && a.lost.is_none())
+                        .map(|(at, _)| at),
+                    a.lost
+                        .as_ref()
+                        .filter(|_| !a.closed)
+                        .map(|device| device.next),
                     a.closing.map(|at| at + CLOSE_AFTER),
                     a.preview_until,
                     a.rewind_at,
@@ -2334,7 +2585,10 @@ fn audio_thread(
             match cmd {
                 // Multiple instrument/effect updates queued during project load all read the same
                 // latest `self.inst` slot; skip superseded ones so we do not rebuild graphs repeatedly.
-                Cmd::Instruments if pending.iter().any(|c| matches!(c, Cmd::Instruments | Cmd::Update)) => {}
+                Cmd::Instruments
+                    if pending
+                        .iter()
+                        .any(|c| matches!(c, Cmd::Instruments | Cmd::Update)) => {}
                 // When Stop is immediately followed by Play (e.g. play_song_from), skip idle
                 // preparation so Play starts without an extra wasted graph build.
                 Cmd::Stop(ring) if pending.iter().any(|c| matches!(c, Cmd::Play(..))) => {
@@ -2363,19 +2617,25 @@ impl Audio {
         {
             return;
         }
-        let Some(project) = self.live_project.clone() else { return };
+        let Some(project) = self.live_project.clone() else {
+            return;
+        };
         if self.prepared.as_ref().is_none_or(|p| p.project != project) {
             self.prepared = None;
         }
-        let Ok((rate, pairs)) = self.stream().map(|s| (s.rate, s.pairs)) else { return };
+        let Ok((rate, pairs)) = self.stream().map(|s| (s.rate, s.pairs)) else {
+            return;
+        };
         let pattern = PlayMode::Pattern(project.current_pattern.unwrap_or(1));
         let modes = if self.shared.song.load(Ordering::Acquire) {
             [PlayMode::Song, pattern]
         } else {
             [pattern, PlayMode::Song]
         };
-        let mut prepared =
-            self.prepared.take().unwrap_or_else(|| Prepared { project: project.clone(), graphs: Vec::new() });
+        let mut prepared = self.prepared.take().unwrap_or_else(|| Prepared {
+            project: project.clone(),
+            graphs: Vec::new(),
+        });
         for (i, mode) in modes.into_iter().enumerate() {
             // Play may arrive while the first graph is being built. Hand it
             // the prepared graph without waiting for the other mode.
@@ -2384,7 +2644,8 @@ impl Audio {
             }
             if !prepared.graphs.iter().any(|(m, _)| *m == mode) {
                 if mode == PlayMode::Song {
-                    self.prefetch.schedule(&project, 0.0, self.library.factory_dir.as_ref());
+                    self.prefetch
+                        .schedule(&project, 0.0, self.library.factory_dir.as_ref());
                 }
                 let graph = self.build(&project, mode, Kind::Song, At::default(), rate, pairs);
                 prepared.graphs.push((mode, graph));
@@ -2403,46 +2664,82 @@ impl Audio {
 
     /// The stream that plays, opened (with the device) if it is not, or not on the device open now.
     fn stream(&mut self) -> Result<&Stream, String> {
-        if self
-            .main
-            .as_ref()
-            .is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current() || self.device.failure().is_some())
-        {
+        if self.main.as_ref().is_some_and(|s| {
+            s.settings != crate::audio_cfg::AudioCfg::current() || self.device.failure().is_some()
+        }) {
             self.main = None;
             self.prepared = None;
             self.role = Role::Idle;
         }
         if self.main.is_none() {
-            self.main = Some(Stream::open(&mut self.device, &self.shared, &self.inst, false)?);
+            self.main = Some(Stream::open(
+                &mut self.device,
+                &self.shared,
+                &self.inst,
+                false,
+            )?);
         }
         Ok(self.main.as_ref().expect("opened"))
     }
 
     /// The previews' stream, opened if it is not.
     fn preview_stream(&mut self) -> Result<&Stream, String> {
-        if self.pre.as_ref().is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current()) {
+        if self
+            .pre
+            .as_ref()
+            .is_some_and(|s| s.settings != crate::audio_cfg::AudioCfg::current())
+        {
             self.pre = None;
         }
         if self.pre.is_none() {
-            self.pre = Some(Stream::open(&mut self.device, &self.shared, &self.inst, true)?);
+            self.pre = Some(Stream::open(
+                &mut self.device,
+                &self.shared,
+                &self.inst,
+                true,
+            )?);
         }
         Ok(self.pre.as_ref().expect("opened"))
     }
 
     /// An engine for the stream `s` plays on: the playback of `project` from `at`, live notes, or a preview.
-    fn build(&mut self, project: &Project, mode: PlayMode, kind: Kind, at: At, rate: u32, pairs: usize) -> Engine {
+    fn build(
+        &mut self,
+        project: &Project,
+        mode: PlayMode,
+        kind: Kind,
+        at: At,
+        rate: u32,
+        pairs: usize,
+    ) -> Engine {
         let _build = Span::new(Work::Build);
         let song = kind == Kind::Song;
-        let mut e = engine(project, &mut self.library, rate, mode, &self.inst, kind != Kind::Preview);
+        let mut e = engine(
+            project,
+            &mut self.library,
+            rate,
+            mode,
+            &self.inst,
+            kind != Kind::Preview,
+        );
         if song
-            && let Some(probe) = self.shared.live_probe.lock().ok().and_then(|p| p.as_ref().map(|s| s.engine.clone()))
+            && let Some(probe) = self
+                .shared
+                .live_probe
+                .lock()
+                .ok()
+                .and_then(|p| p.as_ref().map(|s| s.engine.clone()))
         {
             e.set_signal_probe(Some(probe));
         }
         // The device's output pairs, and its inputs for the mixer tracks that hear them (a preview hears none; spec:
         // audio/track-io.md §2.2).
-        let input = (kind != Kind::Preview).then(|| crate::device::input_reader((f64::from(rate) * MARGIN_MAX) as u64));
-        e.set_device(pairs, input.map(|i| Box::new(i) as Box<dyn engine::DeviceInput>));
+        let input = (kind != Kind::Preview)
+            .then(|| crate::device::input_reader((f64::from(rate) * MARGIN_MAX) as u64));
+        e.set_device(
+            pairs,
+            input.map(|i| Box::new(i) as Box<dyn engine::DeviceInput>),
+        );
         // Playback loops: a pattern on its bar line, the song at its end (back to the start).
         e.set_looping(song);
         if kind == Kind::Live {
@@ -2459,9 +2756,10 @@ impl Audio {
             e.seek_tick(at.tick as u64);
             if song {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-                self.shared
-                    .position
-                    .store(engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate), Ordering::Relaxed);
+                self.shared.position.store(
+                    engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate),
+                    Ordering::Relaxed,
+                );
             }
         }
         if song && at.count_in > 0 {
@@ -2506,7 +2804,11 @@ impl Audio {
 
     /// The playback plays now (not paused in the engine).
     fn playing(&self) -> bool {
-        matches!(self.role, Role::Song(_)) && self.main.as_ref().is_some_and(|s| !s.ctl.held.load(Ordering::Relaxed))
+        matches!(self.role, Role::Song(_))
+            && self
+                .main
+                .as_ref()
+                .is_some_and(|s| !s.ctl.held.load(Ordering::Relaxed))
     }
 
     /// The live engine plays on the stream, built from `project`, when nothing holds it (`holds`): before any playback,
@@ -2524,7 +2826,14 @@ impl Audio {
                 return false;
             }
         };
-        let e = self.build(project, PlayMode::Pattern(1), Kind::Live, At::default(), rate, pairs);
+        let e = self.build(
+            project,
+            PlayMode::Pattern(1),
+            Kind::Live,
+            At::default(),
+            rate,
+            pairs,
+        );
         if let Some((p, _)) = self.parked.as_mut() {
             p.release_instruments();
         }
@@ -2549,7 +2858,10 @@ impl Audio {
             return true;
         }
         // A click needs no channel: it also starts the live engine before any project was sent.
-        let project = self.live_project.clone().or_else(|| tap.then(|| Arc::new(Project::default())));
+        let project = self
+            .live_project
+            .clone()
+            .or_else(|| tap.then(|| Arc::new(Project::default())));
         self.go_live(project.as_deref())
     }
 
@@ -2562,11 +2874,21 @@ impl Audio {
     /// `rebuild`; `from`: the pattern the playback played until now, when it switches to the one its mode now names
     /// (`Engine::pattern_switched`, on the grid of `from`).
     fn rebuild_from(&mut self, from: Option<u16>) {
-        let Audio { role, parked, main, library, inst, live_project, .. } = self;
+        let Audio {
+            role,
+            parked,
+            main,
+            library,
+            inst,
+            live_project,
+            ..
+        } = self;
         let Some(s) = main.as_ref() else { return };
         let spec = match role {
             Role::Song(p) | Role::Ringing(p, _) => Some((&p.project, p.mode, false)),
-            Role::Live => live_project.as_ref().map(|p| (p, PlayMode::Pattern(1), true)),
+            Role::Live => live_project
+                .as_ref()
+                .map(|p| (p, PlayMode::Pattern(1), true)),
             Role::Idle => None,
         };
         let switched = |e: &mut Engine, project: &Project| {
@@ -2606,7 +2928,10 @@ impl Audio {
             _ => None,
         };
         let mut from = None;
-        for p in [playing, self.parked.as_mut().map(|(_, p)| p)].into_iter().flatten() {
+        for p in [playing, self.parked.as_mut().map(|(_, p)| p)]
+            .into_iter()
+            .flatten()
+        {
             if let PlayMode::Pattern(old) = p.mode
                 && old != n
             {
@@ -2652,9 +2977,16 @@ impl Audio {
             self.shared.prepared_hits.fetch_add(1, Ordering::Release);
         }
         let was_ready = ready.is_some();
-        let mut e = ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
+        let mut e =
+            ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
         trace::mark(Mark::GraphReady);
-        if let Some(probe) = self.shared.live_probe.lock().ok().and_then(|p| p.as_ref().map(|s| s.engine.clone())) {
+        if let Some(probe) = self
+            .shared
+            .live_probe
+            .lock()
+            .ok()
+            .and_then(|p| p.as_ref().map(|s| s.engine.clone()))
+        {
             e.set_signal_probe(Some(probe));
         }
         // A prepared graph can be positioned before it is handed to the feeder. Rebuilding it for
@@ -2663,9 +2995,10 @@ impl Audio {
             e.set_truncated_on_transport(at.truncated);
             e.seek_tick(at.tick as u64);
             let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-            self.shared
-                .position
-                .store(engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate), Ordering::Relaxed);
+            self.shared.position.store(
+                engine::laws::tick_to_frame(at.tick, project.ppq.max(1), tempo, rate),
+                Ordering::Relaxed,
+            );
         }
         // Preferences and recording state may have changed since the graph was prepared.
         e.set_run_on(run_on_flag());
@@ -2675,7 +3008,12 @@ impl Audio {
         if let Some(gate) = self.shared.gate.lock().ok().and_then(|g| *g) {
             e.set_load_gate(gate);
         }
-        let p = Play { generation, project, mode, truncated: at.truncated };
+        let p = Play {
+            generation,
+            project,
+            mode,
+            truncated: at.truncated,
+        };
         if at.paused {
             self.parked = Some((e, p));
         } else if carry {
@@ -2690,10 +3028,18 @@ impl Audio {
             s.publish_position_for(generation);
             self.role = Role::Song(p);
         } else {
-            self.main.as_ref().expect("opened").ctl.held.store(false, Ordering::Relaxed);
+            self.main
+                .as_ref()
+                .expect("opened")
+                .ctl
+                .held
+                .store(false, Ordering::Relaxed);
             // Started in the middle of the song, it comes in from silence.
             self.hand(Some(e), at.tick > 0.0, 0, true);
-            self.main.as_ref().expect("opened").publish_position_for(generation);
+            self.main
+                .as_ref()
+                .expect("opened")
+                .publish_position_for(generation);
             self.role = Role::Song(p);
         }
         trace::mark(Mark::Handoff);
@@ -2704,8 +3050,16 @@ impl Audio {
     /// The playback, playing or paused, and where it is heard: what a new stream starts again from.
     fn take_playback(&mut self) -> Option<(Play, At)> {
         let tick = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
-        let at = |p: &Play, paused: bool| At { tick, paused, truncated: p.truncated, count_in: 0 };
-        let held = self.main.as_ref().is_some_and(|s| s.ctl.held.load(Ordering::Relaxed));
+        let at = |p: &Play, paused: bool| At {
+            tick,
+            paused,
+            truncated: p.truncated,
+            count_in: 0,
+        };
+        let held = self
+            .main
+            .as_ref()
+            .is_some_and(|s| s.ctl.held.load(Ordering::Relaxed));
         let song = match std::mem::replace(&mut self.role, Role::Idle) {
             Role::Song(p) => Some((at(&p, held), p)),
             _ => None,
@@ -2764,11 +3118,13 @@ impl Audio {
                 if let Some((rev, project)) = self.latest.lock().ok().and_then(|mut l| l.take()) {
                     self.applied_rev = rev;
                     if matches!(self.role, Role::Idle)
-                        && self.live_project.as_ref().is_some_and(|p| Arc::ptr_eq(p, &project) || **p == *project)
                         && self
-                            .prepared
+                            .live_project
                             .as_ref()
-                            .is_some_and(|p| Arc::ptr_eq(&p.project, &project) || p.project == project)
+                            .is_some_and(|p| Arc::ptr_eq(p, &project) || **p == *project)
+                        && self.prepared.as_ref().is_some_and(|p| {
+                            Arc::ptr_eq(&p.project, &project) || p.project == project
+                        })
                     {
                         return;
                     }
@@ -2815,7 +3171,9 @@ impl Audio {
                 {
                     s.with(|e| match cmd {
                         Cmd::NoteOn(ch, key, vel, midi) => e.note_on_midi(ch, key, vel, midi),
-                        Cmd::NoteOnTagged(ch, key, vel, midi, token) => e.note_on_tagged(ch, key, vel, midi, token),
+                        Cmd::NoteOnTagged(ch, key, vel, midi, token) => {
+                            e.note_on_tagged(ch, key, vel, midi, token)
+                        }
                         Cmd::Midi(ch, bytes, bend) => e.midi(ch, bytes, bend),
                         Cmd::TapClick(accent, db) => e.tap_click(accent, db),
                         _ => {}
@@ -2848,13 +3206,25 @@ impl Audio {
             Cmd::PreviewSong(project) => self.preview_clip(*project),
             Cmd::Preview(project) => {
                 // A plugin channel's preview plays as a timed live note on the engine that hosts the instrument.
-                let note = project.patterns.first().and_then(|p| p.notes.first()).copied();
-                let row = note.and_then(|n| project.channels.iter().position(|c| c.index == n.channel));
-                let hosted = row.is_some_and(|r| self.inst.lock().is_ok_and(|l| l.inst.iter().any(|(i, _)| *i == r)));
+                let note = project
+                    .patterns
+                    .first()
+                    .and_then(|p| p.notes.first())
+                    .copied();
+                let row =
+                    note.and_then(|n| project.channels.iter().position(|c| c.index == n.channel));
+                let hosted = row.is_some_and(|r| {
+                    self.inst
+                        .lock()
+                        .is_ok_and(|l| l.inst.iter().any(|(i, _)| *i == r))
+                });
                 match (hosted, note, row) {
                     (true, Some(n), Some(r)) => {
                         let ready = self.playing() || self.holds() || {
-                            let p = self.live_project.clone().unwrap_or_else(|| Arc::new((*project).clone()));
+                            let p = self
+                                .live_project
+                                .clone()
+                                .unwrap_or_else(|| Arc::new((*project).clone()));
                             self.go_live(Some(&p))
                         };
                         if let (true, Some(s)) = (ready, &self.main) {
@@ -2871,7 +3241,9 @@ impl Audio {
                     _ => self.preview(&project, PlayMode::Pattern(1), None),
                 }
             }
-            Cmd::Play(project, mode, start, generation, starts) => self.play(project, mode, start, generation, starts),
+            Cmd::Play(project, mode, start, generation, starts) => {
+                self.play(project, mode, start, generation, starts)
+            }
             Cmd::Reopen => self.reopen(),
             Cmd::Pause => {
                 // The engine holds its channels where they are and lets the mixer's effects ring out.
@@ -2904,7 +3276,9 @@ impl Audio {
                 self.rebuild();
                 self.prepare_playback();
             }
-            Cmd::AsioPanel if self.closed => self.report("the output is let go of (Auto close)".into()),
+            Cmd::AsioPanel if self.closed => {
+                self.report("the output is let go of (Auto close)".into())
+            }
             Cmd::AsioPanel => {
                 if let Err(e) = self.device.asio_panel() {
                     self.report(e);
@@ -2942,28 +3316,47 @@ impl Audio {
     /// A clip's Preview (spec: ui/playlist.md §10). The previews' stream hosts no plugins, so a pattern's notes on hosted
     /// instruments play as timed live notes on the engine that hosts them, and the rest on the previews' stream.
     fn preview_clip(&mut self, mut project: Project) {
-        let hosted: Vec<usize> = self.inst.lock().map(|l| l.inst.iter().map(|(i, _)| *i).collect()).unwrap_or_default();
-        let is_pattern = project
-            .arrangement()
-            .is_some_and(|a| a.clips.iter().all(|c| matches!(c.source, model::ClipSource::Pattern(_))));
+        let hosted: Vec<usize> = self
+            .inst
+            .lock()
+            .map(|l| l.inst.iter().map(|(i, _)| *i).collect())
+            .unwrap_or_default();
+        let is_pattern = project.arrangement().is_some_and(|a| {
+            a.clips
+                .iter()
+                .all(|c| matches!(c.source, model::ClipSource::Pattern(_)))
+        });
         let notes: Vec<_> = if is_pattern {
-            engine::scheduled_notes(&project, PlayMode::Song).into_iter().filter(|n| hosted.contains(&n.2)).collect()
+            engine::scheduled_notes(&project, PlayMode::Song)
+                .into_iter()
+                .filter(|n| hosted.contains(&n.2))
+                .collect()
         } else {
             Vec::new()
         };
         if !notes.is_empty() {
             let ready = self.playing() || self.holds() || {
-                let p = self.live_project.clone().unwrap_or_else(|| Arc::new(project.clone()));
+                let p = self
+                    .live_project
+                    .clone()
+                    .unwrap_or_else(|| Arc::new(project.clone()));
                 self.go_live(Some(&p))
             };
             if let (true, Some(s)) = (ready, &self.main) {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-                let frames = |ticks: u64| engine::laws::tick_to_frame(ticks as f64, project.ppq.max(1), tempo, s.rate);
-                let timed: Vec<_> =
-                    notes.iter().map(|&(at, len, ch, key, vel)| (frames(at), frames(len), ch, key, vel)).collect();
+                let frames = |ticks: u64| {
+                    engine::laws::tick_to_frame(ticks as f64, project.ppq.max(1), tempo, s.rate)
+                };
+                let timed: Vec<_> = notes
+                    .iter()
+                    .map(|&(at, len, ch, key, vel)| (frames(at), frames(len), ch, key, vel))
+                    .collect();
                 s.with(|e| e.notes_for(&timed));
             }
-            let rows: Vec<u16> = hosted.iter().filter_map(|&r| project.channels.get(r).map(|c| c.index)).collect();
+            let rows: Vec<u16> = hosted
+                .iter()
+                .filter_map(|&r| project.channels.get(r).map(|c| c.index))
+                .collect();
             for p in &mut project.patterns {
                 p.notes.retain(|n| !rows.contains(&n.channel));
             }
@@ -2971,7 +3364,14 @@ impl Audio {
         self.preview(&project, PlayMode::Song, None);
     }
 
-    fn play(&mut self, project: Arc<Project>, mode: PlayMode, start: f64, generation: u64, starts: Starts) {
+    fn play(
+        &mut self,
+        project: Arc<Project>,
+        mode: PlayMode,
+        start: f64,
+        generation: u64,
+        starts: Starts,
+    ) {
         trace::mark(Mark::Received);
         // A newer request (stop, another play) already superseded this one.
         if generation != self.shared.generation.load(Ordering::Acquire) {
@@ -3002,14 +3402,25 @@ impl Audio {
         self.live_project = Some(project.clone());
         self.prefetch.reset();
         if mode == PlayMode::Song {
-            self.prefetch.schedule(&project, start, self.library.factory_dir.as_ref());
+            self.prefetch
+                .schedule(&project, start, self.library.factory_dir.as_ref());
         }
         trace::mark(Mark::Prefetch);
-        let at = At { tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
+        let at = At {
+            tick: start,
+            paused: false,
+            truncated: starts.truncated,
+            count_in: starts.count_in,
+        };
         // The instruments are reset unless nothing has played them since they were, or they ring out what the Stop
         // before let go of (`reset_hosts`).
         let inst = self.dirty && !ringing;
-        self.pend |= if inst { RESET_INST } else { 0 } | if starts.reset { RESET_INST | RESET_FX } else { 0 };
+        self.pend |= if inst { RESET_INST } else { 0 }
+            | if starts.reset {
+                RESET_INST | RESET_FX
+            } else {
+                0
+            };
         let carry = ringing && self.pend & (RESET_INST | RESET_FX) == 0;
         // A stopped song can still own the stream for its tails. Reuse its graph
         // when restarting the same snapshot, including for large arrangements.
@@ -3025,11 +3436,17 @@ impl Audio {
             self.shared.ringing_reuses.fetch_add(1, Ordering::Relaxed);
             if start > 0.0 {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-                self.shared
-                    .position
-                    .store(engine::laws::tick_to_frame(start, project.ppq.max(1), tempo, s.rate), Ordering::Release);
+                self.shared.position.store(
+                    engine::laws::tick_to_frame(start, project.ppq.max(1), tempo, s.rate),
+                    Ordering::Release,
+                );
             }
-            self.role = Role::Song(Play { generation, project, mode, truncated: starts.truncated });
+            self.role = Role::Song(Play {
+                generation,
+                project,
+                mode,
+                truncated: starts.truncated,
+            });
             self.dirty = true;
             trace::mark(Mark::GraphReady);
             trace::mark(Mark::Handoff);
@@ -3037,7 +3454,12 @@ impl Audio {
         }
         if let Err(e) = self.start(project, mode, generation, at, carry) {
             self.report(e);
-            let _ = self.shared.state.compare_exchange(PLAYING, STOPPED, Ordering::AcqRel, Ordering::Acquire);
+            let _ = self.shared.state.compare_exchange(
+                PLAYING,
+                STOPPED,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
             self.shared.rewind(0.0);
         }
     }
@@ -3059,7 +3481,10 @@ impl Audio {
                 }
             }
             self.hand(Some(e), true, 0, true);
-            self.main.as_ref().expect("opened").publish_position_for(p.generation);
+            self.main
+                .as_ref()
+                .expect("opened")
+                .publish_position_for(p.generation);
             self.role = Role::Song(p);
             self.dirty = true;
             return;
@@ -3096,7 +3521,10 @@ impl Audio {
             *slot = Some(e.load_gate());
         }
         let parked = parked_engine.is_some();
-        let hosted = self.inst.lock().is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());
+        let hosted = self
+            .inst
+            .lock()
+            .is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());
         // Consolidate load-gate capture, tail-hold inspection, and pause/cancel into a single `SlotLock`
         // acquisition so Stop does not contend with the realtime audio feeder three times in a row.
         match std::mem::replace(&mut self.role, Role::Idle) {
@@ -3230,8 +3658,10 @@ impl Audio {
         self.open_asio = Some((Instant::now(), 0));
         // The held playback goes on at its place, unless a Stop or another Play came since; playing if the transport
         // was resumed meanwhile, else paused (`resume` follows).
-        if let Some((project, mode, generation, mut at)) =
-            self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
+        if let Some((project, mode, generation, mut at)) = self
+            .held
+            .take()
+            .filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
         {
             at.paused = self.shared.state.load(Ordering::Acquire) != PLAYING;
             if let Err(e) = self.start(project, mode, generation, at, false) {
@@ -3258,7 +3688,15 @@ impl Audio {
         reset_instruments(&self.inst);
         self.pend = 0;
         self.shared.rewind(0.0);
-        let result = export::export(project, mode, rate, job, &mut self.library, &self.inst, &self.shared);
+        let result = export::export(
+            project,
+            mode,
+            rate,
+            job,
+            &mut self.library,
+            &self.inst,
+            &self.shared,
+        );
         reset_instruments(&self.inst);
         self.dirty = false;
         if let Ok(mut slot) = self.shared.export_result.lock() {
@@ -3287,7 +3725,9 @@ impl Audio {
         // The block the callback was playing as Stop came may have published its position after the UI's rewind.
         if self.rewind_at.is_some_and(|t| Instant::now() >= t) {
             self.rewind_at = None;
-            if !matches!(self.role, Role::Song(_)) && self.shared.state.load(Ordering::Acquire) == STOPPED {
+            if !matches!(self.role, Role::Song(_))
+                && self.shared.state.load(Ordering::Acquire) == STOPPED
+            {
                 self.shared.rewind(0.0);
             }
         }
@@ -3296,7 +3736,8 @@ impl Audio {
             && self.playing()
         {
             let tick = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
-            self.prefetch.schedule(&playback.project, tick, self.library.factory_dir.as_ref());
+            self.prefetch
+                .schedule(&playback.project, tick, self.library.factory_dir.as_ref());
         }
         self.ring();
         let xruns = self.device.take_xruns();
@@ -3323,17 +3764,23 @@ impl Audio {
         if let Some(e) = self.device.sync_inputs() {
             self.report(e);
         }
-        if let Some((_, tries)) =
-            self.open_asio.filter(|&(at, _)| !self.closed && self.lost.is_none() && Instant::now() >= at)
+        if let Some((_, tries)) = self
+            .open_asio
+            .filter(|&(at, _)| !self.closed && self.lost.is_none() && Instant::now() >= at)
         {
             self.open_asio = None;
-            if crate::audio_cfg::AudioCfg::current().asio_driver().is_some() {
+            if crate::audio_cfg::AudioCfg::current()
+                .asio_driver()
+                .is_some()
+            {
                 self.device.wait = tries < ASIO_TRIES;
                 let opened = self.device.open().map(|o| o.info.clone());
                 self.device.wait = false;
                 match opened {
                     Ok(info) => publish(&self.shared, &info),
-                    Err(_) if tries < ASIO_TRIES => self.open_asio = Some((Instant::now() + ASIO_AGAIN, tries + 1)),
+                    Err(_) if tries < ASIO_TRIES => {
+                        self.open_asio = Some((Instant::now() + ASIO_AGAIN, tries + 1))
+                    }
                     Err(e) => self.report(e),
                 }
             }
@@ -3341,7 +3788,13 @@ impl Audio {
         // While an editor is open and nothing holds the stream, the live engine processes the instruments (a paused
         // playback, or tails ringing after Stop, process them themselves).
         let still = matches!(self.role, Role::Idle);
-        if self.listen && self.listen_retry && !self.closed && self.closing.is_none() && self.lost.is_none() && still {
+        if self.listen
+            && self.listen_retry
+            && !self.closed
+            && self.closing.is_none()
+            && self.lost.is_none()
+            && still
+        {
             self.listen_retry = false;
             let p = self.live_project.clone();
             if p.is_some() && !self.go_live(p.as_deref()) {
@@ -3369,7 +3822,9 @@ impl Audio {
     /// Tails ringing after Stop: the sampler voices the playback held go once its channels have faded out (they never
     /// sound again); the hosted plugins are reset when the tails are over, as the engine goes.
     fn ring(&mut self) {
-        let Role::Ringing(_, r) = &mut self.role else { return };
+        let Role::Ringing(_, r) = &mut self.role else {
+            return;
+        };
         let Some(s) = &self.main else { return };
         let check_forget = !r.forgot && r.since.elapsed() >= CLOSE_AFTER;
         // Combine live-note polling and deferred voice cleanup into a single `SlotLock` acquisition.
@@ -3384,7 +3839,10 @@ impl Audio {
         if live_held {
             (r.since, r.quiet) = (Instant::now(), None);
         }
-        let rung = r.over(f32::from_bits(s.ctl.level.swap(0, Ordering::Relaxed)), Instant::now());
+        let rung = r.over(
+            f32::from_bits(s.ctl.level.swap(0, Ordering::Relaxed)),
+            Instant::now(),
+        );
         if rung {
             self.role = Role::Idle;
             self.hand(None, false, RESET_INST | RESET_FX, false);
@@ -3412,7 +3870,9 @@ impl Audio {
         if self.lost.is_some() {
             return;
         }
-        let Some((name, why)) = self.device.failure() else { return };
+        let Some((name, why)) = self.device.failure() else {
+            return;
+        };
         if let Some((p, at)) = self.take_playback() {
             self.held = Some((p.project, p.mode, p.generation, at));
         }
@@ -3426,7 +3886,14 @@ impl Audio {
         reset_instruments(&self.inst);
         (self.pend, self.dirty) = (0, false);
         let now = Instant::now();
-        self.lost = Some(Lost { since: now, next: now, tries: 0, name, why, told: false });
+        self.lost = Some(Lost {
+            since: now,
+            next: now,
+            tries: 0,
+            name,
+            why,
+            told: false,
+        });
     }
 
     /// Tries to open a device that failed again (or the system's default one), and the held playback goes on there.
@@ -3436,7 +3903,11 @@ impl Audio {
         let mut over = self.held.is_none() && !self.listen;
         // Not back soon: the transport shows it paused, so the playback does not jump back in much later.
         if now.duration_since(l.since) >= LOST_PAUSES
-            && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+            && self
+                .shared
+                .state
+                .compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
             && let Ok(mut v) = self.shared.sounding.lock()
         {
             v.clear();
@@ -3445,7 +3916,10 @@ impl Audio {
             // The device chosen (an ASIO driver, a Windows device another program took) is tried again before the
             // system's default device (or shared mode) plays instead.
             self.device.wait = l.tries < ASIO_TRIES;
-            let opened = self.device.open().map(|o| (o.info.name.clone(), o.info.instead.is_some()));
+            let opened = self
+                .device
+                .open()
+                .map(|o| (o.info.name.clone(), o.info.instead.is_some()));
             self.device.wait = false;
             let l = self.lost.as_mut().expect("lost");
             match opened {
@@ -3456,8 +3930,10 @@ impl Audio {
                     if name != old && !instead {
                         self.report(format!("{old} stopped ({why}); playing on {name}"));
                     }
-                    if let Some((project, mode, generation, mut at)) =
-                        self.held.take().filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
+                    if let Some((project, mode, generation, mut at)) = self
+                        .held
+                        .take()
+                        .filter(|h| h.2 == self.shared.generation.load(Ordering::Acquire))
                     {
                         at.paused = self.shared.state.load(Ordering::Acquire) != PLAYING;
                         if let Err(e) = self.start(project, mode, generation, at, false) {
@@ -3473,10 +3949,14 @@ impl Audio {
                     // Told once the device chosen gives way to another (`OutputDevice::wait`) and that fails too; at
                     // once when there is none to give way to.
                     let cfg = crate::audio_cfg::AudioCfg::current();
-                    let waits = cfg.asio_driver().is_some() || cfg.exclusive() || cfg.device.is_some();
+                    let waits =
+                        cfg.asio_driver().is_some() || cfg.exclusive() || cfg.device.is_some();
                     if !(l.told || waits && l.tries < ASIO_TRIES) {
                         l.told = true;
-                        let msg = format!("{} stopped ({}), and no output device opens: {e}", l.name, l.why);
+                        let msg = format!(
+                            "{} stopped ({}), and no output device opens: {e}",
+                            l.name, l.why
+                        );
                         l.tries += 1;
                         l.next = now + RETRY[l.tries.min(RETRY.len() - 1)];
                         self.report(msg);
@@ -3603,7 +4083,8 @@ struct Ctl {
 impl Ctl {
     fn publish_position_for(&self, epoch: u64, generation: u64) {
         self.position_epoch.store(epoch, Ordering::Relaxed);
-        self.position_generation.store(generation, Ordering::Release);
+        self.position_generation
+            .store(generation, Ordering::Release);
     }
 
     fn position_is_current(&self, epoch: u64, generation: u64) -> bool {
@@ -3625,7 +4106,12 @@ struct Ringing {
 
 impl Ringing {
     fn new(since: Instant) -> Ringing {
-        Ringing { since, quiet: None, quiet_for: RING_QUIET, forgot: false }
+        Ringing {
+            since,
+            quiet: None,
+            quiet_for: RING_QUIET,
+            forgot: false,
+        }
     }
 
     /// Its output's peak since the last call, at `now`: true once the tails are over (quiet for `quiet_for`, or
@@ -3725,29 +4211,51 @@ impl Stream {
         queue.ended.store(true, Ordering::Relaxed);
         let ctl = Arc::new(Ctl::default());
         let slot = Arc::new(SlotLock::new(
-            Slot { engine: None, epoch: 0, fade_in: false, reset: 0 },
+            Slot {
+                engine: None,
+                epoch: 0,
+                fade_in: false,
+                reset: 0,
+            },
             shared.slot_timing.clone(),
         ));
         let preparation = preparation::Worker::new()?;
-        let mut feeder = Feeder::new(slot.clone(), queue.clone(), shared.clone(), ctl.clone(), rate, inst.clone());
+        let mut feeder = Feeder::new(
+            slot.clone(),
+            queue.clone(),
+            shared.clone(),
+            ctl.clone(),
+            rate,
+            inst.clone(),
+        );
         feeder.meters = !preview;
         let mut r = Renderer::new(queue, ctl.clone(), shared.clone(), rate);
         r.stats = !preview;
         r.preview = preview;
         r.tap = false;
-        let feed = if Self::inline_feeder(shared.inline_simulation.load(Ordering::Acquire), info.host) {
-            r.inline = Some(feeder);
-            None
-        } else {
-            let feed = FeedThread::spawn(feeder);
-            r.wake = feed.thread();
-            Some(feed)
-        };
+        let feed =
+            if Self::inline_feeder(shared.inline_simulation.load(Ordering::Acquire), info.host) {
+                r.inline = Some(feeder);
+                None
+            } else {
+                let feed = FeedThread::spawn(feeder);
+                r.wake = feed.thread();
+                Some(feed)
+            };
         r.gain = 0.0;
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
         publish(shared, &info);
-        Ok(Stream { _detach: detach, feed, preparation, slot, ctl, rate, pairs: info.pairs(), settings })
+        Ok(Stream {
+            _detach: detach,
+            feed,
+            preparation,
+            slot,
+            ctl,
+            rate,
+            pairs: info.pairs(),
+            settings,
+        })
     }
 
     /// Wake the feeder, unless the simulated device pulls it inline.
@@ -3760,7 +4268,13 @@ impl Stream {
     /// Hands the feeder `engine` (`None`: nothing, the stream goes silent) and returns the one it rendered. The callback
     /// fades out what that one left queued, then plays the new one (from silence with `fade_in`); the feeder resets the
     /// hosted plugins `reset` names before its first tick. `report`: it is the playback, which publishes its position.
-    fn swap(&self, engine: Option<Engine>, fade_in: bool, reset: u8, report: bool) -> Option<Engine> {
+    fn swap(
+        &self,
+        engine: Option<Engine>,
+        fade_in: bool,
+        reset: u8,
+        report: bool,
+    ) -> Option<Engine> {
         let preparation = engine.as_ref().map(Engine::plugin_preparation);
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
@@ -3815,7 +4329,11 @@ impl Stream {
 
     /// `f` on the engine the feeder renders (none: `None`); the feeder renders again at once.
     fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Option<R> {
-        let r = self.slot.lock().ok().and_then(|mut s| s.engine.as_mut().map(f));
+        let r = self
+            .slot
+            .lock()
+            .ok()
+            .and_then(|mut s| s.engine.as_mut().map(f));
         self.wake();
         r
     }

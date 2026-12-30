@@ -16,7 +16,10 @@ use std::sync::Arc;
 /// one thread).
 pub fn start(st: &crate::settings_file::SettingsStore) {
     apply(st);
-    let workers = match std::env::var("OS_MIX_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok()) {
+    let workers = match std::env::var("OS_MIX_THREADS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+    {
         Some(n) => n,
         None => parallel::default_workers(physical_cores()),
     };
@@ -30,7 +33,10 @@ pub fn start(st: &crate::settings_file::SettingsStore) {
 
 /// Applies the two switches as set (at startup, and when either is clicked).
 pub fn apply(st: &crate::settings_file::SettingsStore) {
-    parallel::configure(st.check(&MULTITHREADED_MIXER), st.check(&MULTITHREADED_GENERATORS));
+    parallel::configure(
+        st.check(&MULTITHREADED_MIXER),
+        st.check(&MULTITHREADED_GENERATORS),
+    );
     parallel::configure_auto(st.check(&MULTITHREADED_AUTO));
 }
 
@@ -48,12 +54,16 @@ pub fn physical_cores() -> Option<usize> {
         if len == 0 {
             return None;
         }
-        let mut list: Vec<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> = Vec::with_capacity(len as usize / size + 1);
+        let mut list: Vec<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> =
+            Vec::with_capacity(len as usize / size + 1);
         if GetLogicalProcessorInformation(list.as_mut_ptr(), &mut len) == 0 {
             return None;
         }
         list.set_len(len as usize / size);
-        let cores = list.iter().filter(|p| p.Relationship == RelationProcessorCore).count();
+        let cores = list
+            .iter()
+            .filter(|p| p.Relationship == RelationProcessorCore)
+            .count();
         (cores > 0).then_some(cores)
     }
 }
@@ -64,7 +74,13 @@ pub fn physical_cores() -> Option<usize> {
     let mut size = std::mem::size_of::<libc::c_int>();
     // SAFETY: reads one int into `n`.
     let ok = unsafe {
-        libc::sysctlbyname(c"hw.physicalcpu".as_ptr(), (&raw mut n).cast(), &mut size, std::ptr::null_mut(), 0)
+        libc::sysctlbyname(
+            c"hw.physicalcpu".as_ptr(),
+            (&raw mut n).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
     } == 0;
     (ok && n > 0).then_some(n as usize)
 }
@@ -76,7 +92,9 @@ pub fn physical_cores() -> Option<usize> {
     let mut cores = std::collections::BTreeSet::new();
     let mut package = "";
     for line in text.lines() {
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         match k.trim() {
             "physical id" => package = v.trim(),
             "core id" => {

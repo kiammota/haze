@@ -95,11 +95,19 @@ fn flag_of(st: &State, f: Flag) -> bool {
 
 /// Articulator `a`'s envelope (0) or LFO (1).
 pub fn part(st: &State, a: usize, p: usize) -> &Curve {
-    if p == 0 { &st.arts[a].env } else { &st.arts[a].lfo }
+    if p == 0 {
+        &st.arts[a].env
+    } else {
+        &st.arts[a].lfo
+    }
 }
 
 fn part_mut(st: &mut State, a: usize, p: usize) -> &mut Curve {
-    if p == 0 { &mut st.arts[a].env } else { &mut st.arts[a].lfo }
+    if p == 0 {
+        &mut st.arts[a].env
+    } else {
+        &mut st.arts[a].lfo
+    }
 }
 
 pub fn get(st: &State, f: Field) -> i32 {
@@ -134,7 +142,11 @@ pub fn set(st: &mut State, f: Field, v: i32) {
         Field::Part(a, p, k) => {
             let c = part_mut(st, a, p);
             let flag = |flags: &mut u8, bit: u8| {
-                if v != 0 { *flags |= bit } else { *flags &= !bit }
+                if v != 0 {
+                    *flags |= bit
+                } else {
+                    *flags &= !bit
+                }
             };
             match k {
                 0 => c.enabled = v != 0,
@@ -233,7 +245,10 @@ pub fn shown(st: &State, f: Field) -> i32 {
 /// Whether the knob's arc starts at its centre.
 pub fn is_bipolar(f: Field) -> bool {
     match f {
-        Field::Int(k) => matches!(k, COARSE | FINE | MOD_X | MOD_Y | FULL | 24 | 25 | 28 | 29 | 39 | 40..=42),
+        Field::Int(k) => matches!(
+            k,
+            COARSE | FINE | MOD_X | MOD_Y | FULL | 24 | 25 | 28 | 29 | 39 | 40..=42
+        ),
         // An envelope's attack, decay and release are scales: 1 stands in the middle of the knob.
         Field::Part(_, 0, 1..=4) | Field::Part(_, 1, 2..=4) => true,
         _ => false,
@@ -246,7 +261,14 @@ pub const COMB_NAMES: [&str; 8] = ["Off", "-2", "-3", "-4", "-5", "+3", "+4", "+
 pub const FILTER_TYPES: [&str; 4] = ["Low pass", "Band pass", "Band stop", "High pass"];
 pub const FILTER_MODES: [&str; 4] = ["Off", "x1", "x2", "x3"];
 pub const EQ_TYPES: [&str; 3] = ["Low shelf", "Peak", "High shelf"];
-pub const PORTA_LIMITS: [&str; 6] = ["None", "Octave wrap", "4 semitones", "3 semitones", "2 semitones", "1 semitone"];
+pub const PORTA_LIMITS: [&str; 6] = [
+    "None",
+    "Octave wrap",
+    "4 semitones",
+    "3 semitones",
+    "2 semitones",
+    "1 semitone",
+];
 
 /// The name the hint shows.
 pub fn name(f: Field) -> String {
@@ -329,9 +351,13 @@ pub fn name(f: Field) -> String {
         Field::Part(_, p, k) => match (p, k) {
             (0, 0) => "Enable envelope".into(),
             (_, 0) => "Enable LFO".into(),
-            (0, 1..=4) => {
-                ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into()
-            }
+            (0, 1..=4) => [
+                "Attack time scale",
+                "Decay time scale",
+                "Sustain level offset",
+                "Release time scale",
+            ][k - 1]
+                .into(),
             (_, 1..=4) => ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][k - 1].into(),
             (_, 5) => "Tempo-based time".into(),
             (0, _) => "Shared / retriggered envelope".into(),
@@ -354,7 +380,11 @@ fn sign(v: i32) -> &'static str {
 
 /// A time in seconds as the decay and release hints show it.
 fn seconds(t: f64) -> String {
-    if t < 1.0 { format!("{} ms", (t * 1000.0).round() as i32) } else { format!("{t:.2} s") }
+    if t < 1.0 {
+        format!("{} ms", (t * 1000.0).round() as i32)
+    } else {
+        format!("{t:.2} s")
+    }
 }
 
 /// The value as Citrus shows the same effect setting.
@@ -377,7 +407,9 @@ pub fn text(f: Field, v: i32) -> String {
             DEC | REL => seconds(time_of(f64::from(v) / 10000.0)),
             SEED1 | SEED2 if v == 0 => "----".into(),
             SEED1 | SEED2 | U_ORD | RICH => v.to_string(),
-            U_PAN | U_VOL | U_PHS | U_PITCH | CUT | RES => pct(v, if k == CUT || k == RES { 256.0 } else { 128.0 }),
+            U_PAN | U_VOL | U_PHS | U_PITCH | CUT | RES => {
+                pct(v, if k == CUT || k == RES { 256.0 } else { 128.0 })
+            }
             19 if v == 0 => "Off".into(),
             19 => v.to_string(),
             20 | 21 => pct(v, 1024.0),
@@ -412,8 +444,12 @@ pub fn hint(st: &State, f: Field) -> String {
     let v = get(st, f);
     match f {
         Field::Flag(_) | Field::Part(_, _, 0 | 5 | 6) | Field::Int(FLAT) => name(f),
-        Field::Int(27) if st.delay_tempo => format!("{}: {}", name(f), citrus::ctl::time_text(v, true)),
-        Field::Int(33) if st.reverb_tempo => format!("{}: {}", name(f), citrus::ctl::time_text(v, true)),
+        Field::Int(27) if st.delay_tempo => {
+            format!("{}: {}", name(f), citrus::ctl::time_text(v, true))
+        }
+        Field::Int(33) if st.reverb_tempo => {
+            format!("{}: {}", name(f), citrus::ctl::time_text(v, true))
+        }
         _ => format!("{}: {}", name(f), text(f, v)),
     }
 }
@@ -424,7 +460,11 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
     let t = s.trim().to_ascii_lowercase();
     let (lo, hi) = range(f);
     let number = |s: &str| -> Option<f64> {
-        let n: String = s.trim().chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+        let n: String = s
+            .trim()
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+            .collect();
         n.parse().ok()
     };
     let same = |v: i32| text(f, v).to_ascii_lowercase() == t;

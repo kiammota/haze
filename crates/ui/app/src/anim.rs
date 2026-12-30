@@ -46,7 +46,9 @@ impl Level {
     }
 
     pub fn from_name(s: &str) -> Option<Level> {
-        Level::MENU.into_iter().find(|l| l.name().eq_ignore_ascii_case(s.trim()))
+        Level::MENU
+            .into_iter()
+            .find(|l| l.name().eq_ignore_ascii_case(s.trim()))
     }
 
     fn from_u8(v: u8) -> Level {
@@ -107,7 +109,8 @@ pub fn load() -> Level {
     if cfg!(test) {
         return Level::Playful;
     }
-    if let Some(level) = crate::settings_file::get("animations").and_then(|t| Level::from_name(&t)) {
+    if let Some(level) = crate::settings_file::get("animations").and_then(|t| Level::from_name(&t))
+    {
         return level;
     }
     if let Some(level) = paths::user_file("animations.txt")
@@ -167,7 +170,8 @@ impl Tween {
         if self.dur.is_zero() {
             return 1.0;
         }
-        (now.saturating_duration_since(self.at).as_secs_f64() / self.dur.as_secs_f64()).clamp(0.0, 1.0)
+        (now.saturating_duration_since(self.at).as_secs_f64() / self.dur.as_secs_f64())
+            .clamp(0.0, 1.0)
     }
 
     /// `progress` through the ease-out curve.
@@ -183,7 +187,11 @@ impl Tween {
 /// One step of an exponential follow: `x` moves toward `target` by `1 - e^(-dt / tau)` of the way. At `tau` 0 it is
 /// there at once.
 pub fn follow(x: f64, target: f64, dt: f64, tau: f64) -> f64 {
-    if tau <= 0.0 { target } else { x + (target - x) * (1.0 - (-dt / tau).exp()) }
+    if tau <= 0.0 {
+        target
+    } else {
+        x + (target - x) * (1.0 - (-dt / tau).exp())
+    }
 }
 
 /// A damped spring pulling `x` toward `target`.
@@ -196,7 +204,11 @@ pub struct Spring {
 
 impl Spring {
     pub fn at(x: f64) -> Spring {
-        Spring { x, v: 0.0, target: x }
+        Spring {
+            x,
+            v: 0.0,
+            target: x,
+        }
     }
 
     /// Moves on by `dt` seconds at natural frequency `hz` and damping ratio `zeta` (1 = critically damped). Returns
@@ -231,16 +243,29 @@ mod tests {
 
     #[test]
     fn levels_order_and_names() {
-        assert!(Level::Off < Level::Subtle && Level::Subtle < Level::Polished && Level::Polished < Level::Playful);
+        assert!(
+            Level::Off < Level::Subtle
+                && Level::Subtle < Level::Polished
+                && Level::Polished < Level::Playful
+        );
         for l in Level::MENU {
             assert_eq!(Level::from_name(l.name()), Some(l));
         }
         // The old file's two values.
-        assert_eq!((Level::from_name("Playful\n"), Level::from_name("Off")), (Some(Level::Playful), Some(Level::Off)));
+        assert_eq!(
+            (Level::from_name("Playful\n"), Level::from_name("Off")),
+            (Some(Level::Playful), Some(Level::Off))
+        );
         assert_eq!(Level::from_name("Entertain me"), None);
         assert_eq!(Level::Off.dur(Duration::from_millis(120)), Duration::ZERO);
-        assert_eq!(Level::Subtle.dur(Duration::from_millis(100)), Duration::from_millis(60));
-        assert_eq!(Level::Playful.dur(Duration::from_millis(120)), Duration::from_millis(120));
+        assert_eq!(
+            Level::Subtle.dur(Duration::from_millis(100)),
+            Duration::from_millis(60)
+        );
+        assert_eq!(
+            Level::Playful.dur(Duration::from_millis(120)),
+            Duration::from_millis(120)
+        );
     }
 
     #[test]
@@ -248,10 +273,20 @@ mod tests {
         let t0 = Instant::now();
         let t = Tween::new(t0, Duration::from_millis(120));
         assert_eq!(t.progress(t0), 0.0);
-        assert!((t.eased(t0 + Duration::from_millis(40)) - (1.0 - (2.0f64 / 3.0).powi(3))).abs() < 1e-9);
-        assert!(t.eased(t0 + Duration::from_millis(40)) > 0.6, "ease-out: most of the way in the first third");
-        assert!(t.done(t0 + Duration::from_millis(120)) && !t.done(t0 + Duration::from_millis(119)));
-        assert!(Tween::new(t0, Duration::ZERO).done(t0), "no length: at the end at once");
+        assert!(
+            (t.eased(t0 + Duration::from_millis(40)) - (1.0 - (2.0f64 / 3.0).powi(3))).abs() < 1e-9
+        );
+        assert!(
+            t.eased(t0 + Duration::from_millis(40)) > 0.6,
+            "ease-out: most of the way in the first third"
+        );
+        assert!(
+            t.done(t0 + Duration::from_millis(120)) && !t.done(t0 + Duration::from_millis(119))
+        );
+        assert!(
+            Tween::new(t0, Duration::ZERO).done(t0),
+            "no length: at the end at once"
+        );
     }
 
     /// The same follow over the same time ends in the same place at any frame rate.
@@ -281,7 +316,10 @@ mod tests {
             s.step(1.0 / 60.0, 8.0, 1.0, 0.05);
             max = max.max(s.x);
         }
-        assert!(max <= 100.0 + 1e-6 && s.x == 100.0, "critically damped: {max}");
+        assert!(
+            max <= 100.0 + 1e-6 && s.x == 100.0,
+            "critically damped: {max}"
+        );
         let mut s = Spring::at(0.0);
         s.target = 100.0;
         let mut max: f64 = 0.0;

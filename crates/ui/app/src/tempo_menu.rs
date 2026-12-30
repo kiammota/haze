@@ -35,12 +35,23 @@ pub fn menu(s: &State, auto: Option<(u32, String, f64)>, x: f32, y: f32) -> Popu
     let mut items = crate::rack::value_groups(s, None, Some(Target::Tempo), auto);
     items.extend([
         PItem::col(),
-        PItem::new("Tap tempo", Cmd::Tempo(TCmd::Tapper)).key("Ctrl+F5").mark(Mark::Check(s.shown(Win::Tapper))),
+        PItem::new("Tap tempo", Cmd::Tempo(TCmd::Tapper))
+            .key("Ctrl+F5")
+            .mark(Mark::Check(s.shown(Win::Tapper))),
         PItem::sep(),
     ]);
     items.extend(PRESETS.map(|b| PItem::new(format!("{b} BPM"), Cmd::Tempo(TCmd::Preset(b)))));
-    items.extend([PItem::sep(), PItem::new("Half speed", Cmd::Tempo(TCmd::HalfSpeed)).mark(Mark::Check(half_speed()))]);
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    items.extend([
+        PItem::sep(),
+        PItem::new("Half speed", Cmd::Tempo(TCmd::HalfSpeed)).mark(Mark::Check(half_speed())),
+    ]);
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Runs a command of the menu.
@@ -57,7 +68,14 @@ pub fn run(app: &mut App, c: TCmd) -> Option<String> {
         TCmd::HalfSpeed => {
             let on = !half_speed();
             half_flag().store(on, Ordering::Relaxed);
-            Some(if on { "Half speed on: the song plays at half its tempo" } else { "Half speed off" }.into())
+            Some(
+                if on {
+                    "Half speed on: the song plays at half its tempo"
+                } else {
+                    "Half speed off"
+                }
+                .into(),
+            )
         }
     };
     app.invalidate();
@@ -83,25 +101,52 @@ mod tests {
     use crate::rack::RCmd;
 
     fn labels(p: &Popup) -> Vec<String> {
-        p.items.iter().map(|i| if i.col { "|".to_string() } else { i.label.to_string() }).collect()
+        p.items
+            .iter()
+            .map(|i| {
+                if i.col {
+                    "|".to_string()
+                } else {
+                    i.label.to_string()
+                }
+            })
+            .collect()
     }
 
     fn item<'a>(p: &'a Popup, label: &str) -> &'a PItem {
-        p.items.iter().find(|i| i.label == label).unwrap_or_else(|| panic!("no {label}"))
+        p.items
+            .iter()
+            .find(|i| i.label == label)
+            .unwrap_or_else(|| panic!("no {label}"))
     }
 
     // spec: ui/tempo-menu.md §1
     #[test]
     fn the_menu_has_two_columns() {
         let app = App::new(None);
-        let m = menu(&app.state, app.automation_target(&crate::app::Action::Tempo), 0.0, 0.0);
+        let m = menu(
+            &app.state,
+            app.automation_target(&crate::app::Action::Tempo),
+            0.0,
+            0.0,
+        );
         let l = labels(&m);
         let col = l.iter().position(|x| x == "|").expect("a second column");
-        for left in ["Create automation clip", "MIDI learn...", "Copy value", "Paste value", "Enter value...", "Set..."]
-        {
+        for left in [
+            "Create automation clip",
+            "MIDI learn...",
+            "Copy value",
+            "Paste value",
+            "Enter value...",
+            "Set...",
+        ] {
             assert!(l[..col].iter().any(|x| x == left), "{left} in {l:?}");
         }
-        let right: Vec<&str> = l[col + 1..].iter().map(String::as_str).filter(|x| !x.is_empty()).collect();
+        let right: Vec<&str> = l[col + 1..]
+            .iter()
+            .map(String::as_str)
+            .filter(|x| !x.is_empty())
+            .collect();
         assert_eq!(
             right,
             [
@@ -129,11 +174,17 @@ mod tests {
         app.state.set_tempo(97.25);
         let steps = app.state.session.history.at();
         pl_run(&mut app, Cmd::Tempo(TCmd::Preset(120)));
-        assert_eq!((app.state.tempo(), app.state.session.history.at()), (120.0, steps + 1));
+        assert_eq!(
+            (app.state.tempo(), app.state.session.history.at()),
+            (120.0, steps + 1)
+        );
         // The same tempo again: no step.
         pl_run(&mut app, Cmd::Tempo(TCmd::Preset(120)));
         assert_eq!(app.state.session.history.at(), steps + 1);
-        assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(TEMPO));
+        assert_eq!(
+            crate::history_ui::undo(&mut app.state).as_deref(),
+            Some(TEMPO)
+        );
         assert_eq!(app.state.tempo(), 97.25);
     }
 
@@ -144,8 +195,16 @@ mod tests {
         app.state.set_tempo(97.5);
         pl_run(&mut app, Cmd::Rack(RCmd::CopyBox(Target::Tempo)));
         let m = menu(&app.state, None, 0.0, 0.0);
-        let paste = m.items.iter().find(|i| i.label.starts_with("Paste value")).unwrap();
-        assert_eq!((paste.label.as_ref(), paste.enabled), ("Paste value (17%)", true), "(97.5 - 10) / 512");
+        let paste = m
+            .items
+            .iter()
+            .find(|i| i.label.starts_with("Paste value"))
+            .unwrap();
+        assert_eq!(
+            (paste.label.as_ref(), paste.enabled),
+            ("Paste value (17%)", true),
+            "(97.5 - 10) / 512"
+        );
         pl_run(&mut app, Cmd::Tempo(TCmd::Preset(140)));
         pl_run(&mut app, Cmd::Rack(RCmd::PasteBox(Target::Tempo)));
         assert_eq!(app.state.tempo(), 97.5);
@@ -158,7 +217,10 @@ mod tests {
         let mut app = App::new(None);
         app.state.set_tempo(160.0);
         assert_eq!(
-            (caption(&app.state, Target::Tempo), text(&app.state, Target::Tempo, false)),
+            (
+                caption(&app.state, Target::Tempo),
+                text(&app.state, Target::Tempo, false)
+            ),
             ("Tempo (BPM)".to_string(), "160".to_string())
         );
         assert_eq!(parse(Target::Tempo, false, "97.5"), Some(97.5));
@@ -168,7 +230,10 @@ mod tests {
         assert_eq!(parse(Target::Tempo, false, "fast"), None);
         let steps = app.state.session.history.at();
         accept(&mut app.state, Target::Tempo, false, "97.5");
-        assert_eq!((app.state.tempo(), app.state.session.history.at()), (97.5, steps + 1));
+        assert_eq!(
+            (app.state.tempo(), app.state.session.history.at()),
+            (97.5, steps + 1)
+        );
         assert_eq!(text(&app.state, Target::Tempo, false), "97.5");
     }
 
@@ -185,7 +250,10 @@ mod tests {
             .map(|i| (i.label.to_string(), i.mark))
             .collect();
         assert_eq!(set[0].0, "Default (130.000 BPM)");
-        assert_eq!((set[1].0.as_str(), set[1].1), ("Minimum (10.000 BPM)", Mark::Radio(true)));
+        assert_eq!(
+            (set[1].0.as_str(), set[1].1),
+            ("Minimum (10.000 BPM)", Mark::Radio(true))
+        );
         assert_eq!(set[3].0, "50% (266.000 BPM)");
         assert_eq!(set.last().unwrap().0, "Maximum (522.000 BPM)");
         pl_run(&mut app, Cmd::Rack(RCmd::SetBox(Target::Tempo, 266.0)));
@@ -199,13 +267,19 @@ mod tests {
         assert!(!app.state.shown(Win::Tapper));
         pl_run(&mut app, Cmd::Tempo(TCmd::Tapper));
         assert!(app.state.shown(Win::Tapper));
-        assert_eq!(item(&menu(&app.state, None, 0.0, 0.0), "Tap tempo").mark, Mark::Check(true));
+        assert_eq!(
+            item(&menu(&app.state, None, 0.0, 0.0), "Tap tempo").mark,
+            Mark::Check(true)
+        );
         pl_run(&mut app, Cmd::Tempo(TCmd::Tapper));
         assert!(!app.state.shown(Win::Tapper), "a second time closes it");
         let (tempo, steps) = (app.state.tempo(), app.state.session.history.at());
         pl_run(&mut app, Cmd::Tempo(TCmd::HalfSpeed));
         assert!(half_speed());
-        assert_eq!(item(&menu(&app.state, None, 0.0, 0.0), "Half speed").mark, Mark::Check(true));
+        assert_eq!(
+            item(&menu(&app.state, None, 0.0, 0.0), "Half speed").mark,
+            Mark::Check(true)
+        );
         assert_eq!(
             (app.state.tempo(), app.state.session.history.at()),
             (tempo, steps),

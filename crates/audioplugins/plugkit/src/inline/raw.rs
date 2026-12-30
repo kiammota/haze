@@ -50,7 +50,10 @@ macro_rules! linked_raw_editor {
                 if self.logic.dragging() {
                     self.logic.up(e::Btn::Left);
                 }
-                self.logic.shared.editor_open.store(false, std::sync::atomic::Ordering::Relaxed);
+                self.logic
+                    .shared
+                    .editor_open
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
             }
         }
 
@@ -79,12 +82,26 @@ macro_rules! linked_raw_editor {
                     api::Button::Right => e::Btn::Right,
                     api::Button::Middle => e::Btn::Middle,
                 };
-                let mods = |m: api::Mods| e::Mods { ctrl: m.ctrl, shift: m.shift, alt: m.alt };
+                let mods = |m: api::Mods| e::Mods {
+                    ctrl: m.ctrl,
+                    shift: m.shift,
+                    alt: m.alt,
+                };
                 let acts = match event {
-                    api::Input::Down { x, y, button: b, mods: m, double } => {
-                        self.logic.down(x, y, button(b), mods(m), double)
-                    }
-                    api::Input::Move { x, y, dx, dy, mods: m } => {
+                    api::Input::Down {
+                        x,
+                        y,
+                        button: b,
+                        mods: m,
+                        double,
+                    } => self.logic.down(x, y, button(b), mods(m), double),
+                    api::Input::Move {
+                        x,
+                        y,
+                        dx,
+                        dy,
+                        mods: m,
+                    } => {
                         let mut a = self.logic.moved(x, y, mods(m));
                         if self.logic.dragging() {
                             a.extend(self.logic.delta(dx, dy, mods(m)));
@@ -92,15 +109,28 @@ macro_rules! linked_raw_editor {
                         a
                     }
                     api::Input::Up(b) => self.logic.up(button(b)),
-                    api::Input::Wheel { x, y, delta, mods: m } => self.logic.wheel(x, y, delta, mods(m)),
+                    api::Input::Wheel {
+                        x,
+                        y,
+                        delta,
+                        mods: m,
+                    } => self.logic.wheel(x, y, delta, mods(m)),
                     api::Input::Cancel => {
-                        let mut a = if self.logic.dragging() { self.logic.up(e::Btn::Left) } else { Vec::new() };
+                        let mut a = if self.logic.dragging() {
+                            self.logic.up(e::Btn::Left)
+                        } else {
+                            Vec::new()
+                        };
                         a.extend(self.logic.leave());
                         a
                     }
                     api::Input::MenuPick(id) => {
-                        let Some((req, cmds, x, y)) = self.menu.take() else { return Vec::new() };
-                        let Some(cmd) = cmds.get(id as usize).cloned() else { return Vec::new() };
+                        let Some((req, cmds, x, y)) = self.menu.take() else {
+                            return Vec::new();
+                        };
+                        let Some(cmd) = cmds.get(id as usize).cloned() else {
+                            return Vec::new();
+                        };
                         self.logic.pick(&req, cmd, x, y)
                     }
                     api::Input::TextNamed { id, value } => {
@@ -128,8 +158,15 @@ macro_rules! linked_raw_editor {
             api::EditorFactory(Arc::new(move || {
                 let mut logic = e::Logic::new(params.clone(), shared.clone());
                 logic.hosted = true;
-                logic.shared.editor_open.store(true, std::sync::atomic::Ordering::Relaxed);
-                Box::new(Adapter { logic, menu: None, fields: BTreeMap::new() })
+                logic
+                    .shared
+                    .editor_open
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                Box::new(Adapter {
+                    logic,
+                    menu: None,
+                    fields: BTreeMap::new(),
+                })
             }))
         }
     };

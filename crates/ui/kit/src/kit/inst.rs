@@ -28,7 +28,11 @@ pub const LABEL: Font = Font::new(13);
 /// a full circle clockwise; bipolar dials have their centre value at the top, half a turn each way.
 pub fn dial_angle(value: f32, bipolar: bool) -> f32 {
     let v = value.clamp(0.0, 1.0);
-    if bipolar { -PI / 2.0 + (v - 0.5) * TAU } else { PI / 2.0 + v * TAU }
+    if bipolar {
+        -PI / 2.0 + (v - 0.5) * TAU
+    } else {
+        PI / 2.0 + v * TAU
+    }
 }
 
 /// Dial: socket ring, dark ball lit from the top, value ring in the socket's channel in `accent` and a pointer dot.
@@ -60,7 +64,11 @@ pub fn dial(
     c.arc(cx, by, r - 0.6, 1.15 * PI, 0.7 * PI, 1.0, t.s(0x505356));
     let v = value.clamp(0.0, 1.0);
     if !st.disabled {
-        let (start, sweep) = if bipolar { (-PI / 2.0, (v - 0.5) * TAU) } else { (PI / 2.0, v * TAU) };
+        let (start, sweep) = if bipolar {
+            (-PI / 2.0, (v - 0.5) * TAU)
+        } else {
+            (PI / 2.0, v * TAU)
+        };
         let w = if st.hover || st.pressed { 2.6 } else { 2.0 };
         if sweep.abs() > 0.02 {
             if sweep.abs() >= TAU - 0.01 {
@@ -73,11 +81,24 @@ pub fn dial(
     if r >= 9.0 {
         let a = dial_angle(v, bipolar);
         let d = r - 3.5;
-        let dot = if st.disabled { t.s(0x4a4d50) } else { accent.mix(Color::rgb(0x101010).with_alpha(accent.a), 0.3) };
+        let dot = if st.disabled {
+            t.s(0x4a4d50)
+        } else {
+            accent.mix(Color::rgb(0x101010).with_alpha(accent.a), 0.3)
+        };
         let (x, y) = (cx + d * a.cos(), by + d * a.sin());
-        c.fill_rect(Rect::new((x - 1.0).round(), (y - 1.0).round(), 2.0, 2.0), dot);
-        c.fill_rect(Rect::new((x - 1.0).round(), (y - 2.0).round(), 2.0, 1.0), dot.mix(t.s(0x26292c), 0.55));
-        c.fill_rect(Rect::new((x - 1.0).round(), (y + 1.0).round(), 2.0, 1.0), dot.mix(t.s(0x26292c), 0.55));
+        c.fill_rect(
+            Rect::new((x - 1.0).round(), (y - 1.0).round(), 2.0, 2.0),
+            dot,
+        );
+        c.fill_rect(
+            Rect::new((x - 1.0).round(), (y - 2.0).round(), 2.0, 1.0),
+            dot.mix(t.s(0x26292c), 0.55),
+        );
+        c.fill_rect(
+            Rect::new((x - 1.0).round(), (y + 1.0).round(), 2.0, 1.0),
+            dot.mix(t.s(0x26292c), 0.55),
+        );
     }
 }
 
@@ -93,25 +114,69 @@ pub fn big_dial(c: &mut Canvas, cx: f32, cy: f32, value: f32, dot: Color, st: St
     for k in [0, 1, 2, 3, 5, 6, 7] {
         let a = (k as f32 * 45.0).to_radians();
         let (s, co) = (a.sin(), -a.cos());
-        c.line(cx + 26.5 * s, cy + 26.5 * co, cx + 30.5 * s, cy + 30.5 * co, 1.2, plug::TICK);
+        c.line(
+            cx + 26.5 * s,
+            cy + 26.5 * co,
+            cx + 30.5 * s,
+            cy + 30.5 * co,
+            1.2,
+            plug::TICK,
+        );
     }
     let (start, sweep) = (big_dial_angle(0.0) - PI / 2.0, 300f32.to_radians());
     c.arc(cx, cy, 22.5, start, sweep, 3.0, plug::TRACK);
     let v = value.clamp(0.0, 1.0);
     if v > 0.004 {
-        c.arc(cx, cy, 22.5, start, sweep * v, 3.0, if hot { dot.mix(Color::rgb(0xffffff), 0.2) } else { dot });
+        c.arc(
+            cx,
+            cy,
+            22.5,
+            start,
+            sweep * v,
+            3.0,
+            if hot {
+                dot.mix(Color::rgb(0xffffff), 0.2)
+            } else {
+                dot
+            },
+        );
     }
-    let (top, bottom) = if hot { (0x5c5c5c, 0x404040) } else { (0x525252, 0x383838) };
-    c.fill_rect_gradient(Rect::new(cx - 19.0, cy - 19.0, 38.0, 38.0), Color::rgb(top), Color::rgb(bottom), 19.0);
+    let (top, bottom) = if hot {
+        (0x5c5c5c, 0x404040)
+    } else {
+        (0x525252, 0x383838)
+    };
+    c.fill_rect_gradient(
+        Rect::new(cx - 19.0, cy - 19.0, 38.0, 38.0),
+        Color::rgb(top),
+        Color::rgb(bottom),
+        19.0,
+    );
     let a = big_dial_angle(value);
     let (s, co) = (a.sin(), -a.cos());
-    c.line(cx + 6.0 * s, cy + 6.0 * co, cx + 16.0 * s, cy + 16.0 * co, 2.4, Color::rgb(0xe6e6e6));
+    c.line(
+        cx + 6.0 * s,
+        cy + 6.0 * co,
+        cx + 16.0 * s,
+        cy + 16.0 * co,
+        2.4,
+        Color::rgb(0xe6e6e6),
+    );
 }
 
 /// Round radio / toggle, 15 px: dark with a grey ring when off, glowing red-orange when on; a disabled option that is
 /// on shows a dim brown dot (it still toggles).
 pub fn radio(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, on: bool, st: State) {
-    c.fill_circle(cx, cy, 7.5, if st.hover && !st.disabled { t.s(0x6c6e6e) } else { t.s(0x606262) });
+    c.fill_circle(
+        cx,
+        cy,
+        7.5,
+        if st.hover && !st.disabled {
+            t.s(0x6c6e6e)
+        } else {
+            t.s(0x606262)
+        },
+    );
     if on && !st.disabled {
         c.fill_circle(cx, cy, 6.5, t.h(0x522f2f));
         c.fill_circle(cx, cy, 5.6, t.h(0x942b15));
@@ -140,7 +205,10 @@ pub fn panel(c: &mut Canvas, t: &Palette, r: Rect) {
 pub fn panel_tab(c: &mut Canvas, t: &Palette, panel: Rect, w: f32, title: &str) {
     let (top, bot) = (panel.y + 1.0, panel.y + 20.0);
     let (l, r) = (panel.x + 1.0, panel.x + w);
-    c.fill_polygon(&[(l, top), (r, top), (r - 9.0, bot), (l, bot)], t.s(0x1f2222));
+    c.fill_polygon(
+        &[(l, top), (r, top), (r - 9.0, bot), (l, bot)],
+        t.s(0x1f2222),
+    );
     c.line(r, top, r - 9.0, bot, 1.0, t.s(0x1a1d1d));
     c.fill_rect(Rect::new(l, bot, r - 9.0 - l, 1.0), t.s(0x1a1d1d));
     if !title.is_empty() {
@@ -194,26 +262,53 @@ pub fn caption(c: &mut Canvas, t: &Palette, cx: f32, y: f32, s: &str, disabled: 
 }
 
 /// Caption with its own letter spacing (the envelope page's TENSION labels are spread wider).
-pub fn caption_spaced(c: &mut Canvas, t: &Palette, cx: f32, y: f32, s: &str, disabled: bool, track: f32) {
+pub fn caption_spaced(
+    c: &mut Canvas,
+    t: &Palette,
+    cx: f32,
+    y: f32,
+    s: &str,
+    disabled: bool,
+    track: f32,
+) {
     let w = caption_width(c, s, track);
-    let col = if disabled { t.s(0x606364) } else { t.tx(0xb4bfc7) };
+    let col = if disabled {
+        t.s(0x606364)
+    } else {
+        t.tx(0xb4bfc7)
+    };
     caption_at(c, (cx - w / 2.0).round(), y, col, s, track);
 }
 
 /// Label left-aligned at `x`, vertically centred on `cy`; returns its width.
 pub fn label(c: &mut Canvas, t: &Palette, x: f32, cy: f32, s: &str, disabled: bool) -> f32 {
     let lh = c.line_height(LABEL);
-    let col = if disabled { t.s(0x606364) } else { t.tx(0xd2d8dc) };
+    let col = if disabled {
+        t.s(0x606364)
+    } else {
+        t.tx(0xd2d8dc)
+    };
     c.text(LABEL, x, (cy - lh / 2.0).round(), col, s)
 }
 
 /// Dark list box with the chosen entry and a ▸ arrow (declicking mode, stretch mode, filter type).
 pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
     c.fill_rect(r, t.s(0x1b1e1e));
-    c.fill_rect(r.inset(1.0), if st.hover { t.s(0x34363a) } else { t.s(0x2b2c2d) });
+    c.fill_rect(
+        r.inset(1.0),
+        if st.hover {
+            t.s(0x34363a)
+        } else {
+            t.s(0x2b2c2d)
+        },
+    );
     c.fill_rect(
         Rect::new(r.x + 1.0, r.y + 2.0, r.w - 2.0, r.h - 3.0),
-        if st.pressed { t.s(0x17181a) } else { t.s(0x1d1e1f) },
+        if st.pressed {
+            t.s(0x17181a)
+        } else {
+            t.s(0x1d1e1f)
+        },
     );
     let lh = c.line_height(LABEL);
     let col = if st.disabled {
@@ -223,8 +318,19 @@ pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
     } else {
         t.tx(0xd2d8dc)
     };
-    c.text_clip(LABEL, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 20.0, col, text);
-    let ac = if st.hover { t.tx(0xc8ccce) } else { t.s(0x686c6e) };
+    c.text_clip(
+        LABEL,
+        r.x + 5.0,
+        (r.cy() - lh / 2.0).round(),
+        r.w - 20.0,
+        col,
+        text,
+    );
+    let ac = if st.hover {
+        t.tx(0xc8ccce)
+    } else {
+        t.s(0x686c6e)
+    };
     let (x, y) = (r.right() - 9.0, r.cy());
     let mut g = Glyph::new();
     g.polygon(&[(x - 2.0, y - 4.0), (x + 2.5, y), (x - 2.0, y + 4.0)]);
@@ -256,29 +362,72 @@ pub fn text_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: State) {
 /// Vertical A / B switch (reverb type): a rounded slot with a lit square on the chosen side, letters to the right.
 pub fn ab_switch(c: &mut Canvas, t: &Palette, r: Rect, b: bool, st: State) {
     let slot = Rect::new(r.x, r.y, 12.0, r.h);
-    lemon::field(c, slot, State { pressed: false, ..st });
+    lemon::field(
+        c,
+        slot,
+        State {
+            pressed: false,
+            ..st
+        },
+    );
     let by = if b { slot.bottom() - 6.5 } else { slot.y + 6.5 };
-    lit(c, t, Rect::new(slot.x + 1.5, by - 4.5, 9.0, 9.0), 3.0, st.hover);
+    lit(
+        c,
+        t,
+        Rect::new(slot.x + 1.5, by - 4.5, 9.0, 9.0),
+        3.0,
+        st.hover,
+    );
     let f = Font::new(12).bold();
     let lh = c.line_height(f);
     let (on, off) = (t.text, t.text_faint);
-    c.text(f, slot.right() + 4.0, (slot.y + 6.5 - lh / 2.0).round(), if b { off } else { on }, "A");
-    c.text(f, slot.right() + 4.0, (slot.bottom() - 6.5 - lh / 2.0).round(), if b { on } else { off }, "B");
+    c.text(
+        f,
+        slot.right() + 4.0,
+        (slot.y + 6.5 - lh / 2.0).round(),
+        if b { off } else { on },
+        "A",
+    );
+    c.text(
+        f,
+        slot.right() + 4.0,
+        (slot.bottom() - 6.5 - lh / 2.0).round(),
+        if b { on } else { off },
+        "B",
+    );
 }
 
 /// Horizontal slider with ticks under the track and a round thumb with a red line; returns the track rect the value
 /// maps onto (`value` 0..1 = left..right).
-pub fn hslider(c: &mut Canvas, t: &Palette, x0: f32, x1: f32, cy: f32, value: f32, st: State) -> Rect {
+pub fn hslider(
+    c: &mut Canvas,
+    t: &Palette,
+    x0: f32,
+    x1: f32,
+    cy: f32,
+    value: f32,
+    st: State,
+) -> Rect {
     c.fill_rrect(Rect::new(x0, cy - 2.5, x1 - x0, 5.0), 2.0, t.s(0x161819));
     for i in 0..=8 {
         let x = (x0 + 6.0 + (x1 - x0 - 12.0) * i as f32 / 8.0).round() + 0.5;
-        c.line(x, cy + 5.0, x, cy + if i % 4 == 0 { 10.0 } else { 8.0 }, 1.0, t.s(0x3a3d3f));
+        c.line(
+            x,
+            cy + 5.0,
+            x,
+            cy + if i % 4 == 0 { 10.0 } else { 8.0 },
+            1.0,
+            t.s(0x3a3d3f),
+        );
     }
     let track = Rect::new(x0 + 6.0, cy - 9.0, x1 - x0 - 12.0, 18.0);
     let tx = track.x + track.w * value.clamp(0.0, 1.0);
     c.fill_circle(tx, cy, 8.0, t.s(0x0f1011));
-    let (top, bot) =
-        if st.hover || st.pressed { (t.s(0x66696c), t.s(0x24272a)) } else { (t.s(0x55585b), t.s(0x1b1d1f)) };
+    let (top, bot) = if st.hover || st.pressed {
+        (t.s(0x66696c), t.s(0x24272a))
+    } else {
+        (t.s(0x55585b), t.s(0x1b1d1f))
+    };
     c.fill_rect_gradient(Rect::new(tx - 7.0, cy - 7.0, 14.0, 14.0), top, bot, 7.0);
     c.line(tx, cy - 6.0, tx, cy + 6.0, 1.5, t.h(0xe03030));
     track
@@ -309,9 +458,35 @@ mod tests {
     fn paints() {
         let mut c = Canvas::new(200, 120, 1.0).unwrap();
         let t = Palette::default();
-        for st in [State::NORMAL, State::hover(true), State::NORMAL.with_disabled(true)] {
-            dial(&mut c, &t, 20.0, 20.0, 11.5, 13.5, 0.31, false, t.a(0x47f49a), st);
-            dial(&mut c, &t, 50.0, 20.0, 8.0, 10.0, 0.1, true, t.a(0x47f49a), st);
+        for st in [
+            State::NORMAL,
+            State::hover(true),
+            State::NORMAL.with_disabled(true),
+        ] {
+            dial(
+                &mut c,
+                &t,
+                20.0,
+                20.0,
+                11.5,
+                13.5,
+                0.31,
+                false,
+                t.a(0x47f49a),
+                st,
+            );
+            dial(
+                &mut c,
+                &t,
+                50.0,
+                20.0,
+                8.0,
+                10.0,
+                0.1,
+                true,
+                t.a(0x47f49a),
+                st,
+            );
             big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
             radio(&mut c, &t, 150.0, 20.0, true, st);
             list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
@@ -344,13 +519,22 @@ mod tests {
                     })
                     .collect();
                 let want = (CAPTION_TRACK * k).round();
-                assert!(gaps.iter().all(|&g| g == want), "{s} at {k}: device gaps {gaps:?}, want {want}");
+                assert!(
+                    gaps.iter().all(|&g| g == want),
+                    "{s} at {k}: device gaps {gaps:?}, want {want}"
+                );
                 for a in &xs {
-                    assert!(((a * k) - (a * k).round()).abs() < 1e-3, "{s} at {k}: letter at {a} is between device px");
+                    assert!(
+                        ((a * k) - (a * k).round()).abs() < 1e-3,
+                        "{s} at {k}: letter at {a} is between device px"
+                    );
                 }
                 let last = s.chars().last().unwrap();
                 let end = xs.last().unwrap() + c.text_width(CAPTION, last.encode_utf8(&mut [0; 4]));
-                assert!((end - xs[0] - w).abs() < 1e-3 && (caption_width(&mut c, s, CAPTION_TRACK) - w).abs() < 1e-3);
+                assert!(
+                    (end - xs[0] - w).abs() < 1e-3
+                        && (caption_width(&mut c, s, CAPTION_TRACK) - w).abs() < 1e-3
+                );
             }
         }
     }

@@ -33,7 +33,12 @@ pub struct Shape {
 impl Shaping {
     pub fn new(voicing: ChannelVoicing, tempo: f64) -> Shaping {
         let timing = Timing::all(&voicing.records, voicing.ppq.max(1), tempo);
-        Shaping { voicing, timing, shared: Shared::default(), tempo }
+        Shaping {
+            voicing,
+            timing,
+            shared: Shared::default(),
+            tempo,
+        }
     }
 
     /// The settings the engine gives with every tick; the times are worked out again when they changed.
@@ -69,11 +74,20 @@ impl Shaping {
     /// A note starts a voice with own levels `init` (the plugin's first note starts the global LFOs' phase; an
     /// Host-specific behavior: a note the plugin makes no voice for counts too). `filter`: the rate when the host runs the
     /// voice through the channel filter. The voice takes its first tick at once.
-    pub fn start(&mut self, init: &LevelParams, channel: &ChannelLevels, filter: Option<u32>, nominal: f64) -> Shape {
+    pub fn start(
+        &mut self,
+        init: &LevelParams,
+        channel: &ChannelLevels,
+        filter: Option<u32>,
+        nominal: f64,
+    ) -> Shape {
         self.shared.note();
         let art = Articulators::start(&self.voicing.records, &self.timing);
-        let mut shape =
-            Shape { art, parts: Parts::NONE, filter: filter.map(|rate| Filter::new(self.voicing.filter_type, rate)) };
+        let mut shape = Shape {
+            art,
+            parts: Parts::NONE,
+            filter: filter.map(|rate| Filter::new(self.voicing.filter_type, rate)),
+        };
         self.step(&mut shape, init, channel, nominal);
         shape
     }
@@ -83,13 +97,19 @@ impl Shaping {
     /// mod X / Y, then the envelope's and LFO's part). `nominal`: the tick's length in frames.
     pub fn step(&self, s: &mut Shape, init: &LevelParams, channel: &ChannelLevels, nominal: f64) {
         let records = &self.voicing.records;
-        s.art.step(records, &self.timing, &self.shared.phases(records));
+        s.art
+            .step(records, &self.timing, &self.shared.phases(records));
         s.parts = s.art.parts(records);
         if let Some(f) = &mut s.filter {
             let v = &self.voicing;
             let knob = |stored: i32, offset: f32| stored as f32 / 256.0 + offset;
-            let x = channel_filter::position(init.fcut, knob(v.cutoff, channel.mod_x), s.parts.mod_x);
-            let y = channel_filter::position(init.fres, knob(v.resonance, channel.mod_y), s.parts.mod_y);
+            let x =
+                channel_filter::position(init.fcut, knob(v.cutoff, channel.mod_x), s.parts.mod_x);
+            let y = channel_filter::position(
+                init.fres,
+                knob(v.resonance, channel.mod_y),
+                s.parts.mod_y,
+            );
             f.tick(v.filter_type, x, y, nominal);
         }
     }
@@ -148,7 +168,13 @@ mod tests {
     use super::*;
 
     fn init() -> LevelParams {
-        LevelParams { pan: 0.0, vol: 1.0, pitch: 0.0, fcut: 0.0, fres: 0.0 }
+        LevelParams {
+            pan: 0.0,
+            vol: 1.0,
+            pitch: 0.0,
+            fcut: 0.0,
+            fres: 0.0,
+        }
     }
 
     /// A new channel's settings leave a voice's levels and sound as they are.
@@ -157,14 +183,23 @@ mod tests {
         let mut sh = Shaping::new(ChannelVoicing::default(), 130.0);
         let (i, c) = (init(), ChannelLevels::default());
         let mut s = sh.start(&i, &c, Some(44100), 100.0);
-        let fin = LevelParams { pan: 0.25, vol: 0.5, pitch: 300.0, fcut: 0.1, fres: -0.2 };
+        let fin = LevelParams {
+            pan: 0.25,
+            vol: 0.5,
+            pitch: 300.0,
+            fcut: 0.1,
+            fres: -0.2,
+        };
         let mut buf: Vec<f32> = (0..200).map(|k| (k as f32 * 0.37).sin()).collect();
         let before = buf.clone();
         for _ in 0..30 {
             sh.tick();
             sh.step(&mut s, &i, &c, 100.0);
             let l = s.levels(fin);
-            assert_eq!((l.pan, l.vol, l.pitch, l.fcut, l.fres), (fin.pan, fin.vol, fin.pitch, fin.fcut, fin.fres));
+            assert_eq!(
+                (l.pan, l.vol, l.pitch, l.fcut, l.fres),
+                (fin.pan, fin.vol, fin.pitch, fin.fcut, fin.fres)
+            );
             s.filter(&mut buf);
         }
         assert_eq!(buf, before, "the open filter passes the voice unfiltered");
@@ -183,13 +218,21 @@ mod tests {
         let (i, c) = (init(), ChannelLevels::default());
         let mut s = sh.start(&i, &c, None, 100.0);
         let first = s.levels(i);
-        assert!(first.vol > 0.0 && first.vol < 0.5, "the attack starts low: {}", first.vol);
+        assert!(
+            first.vol > 0.0 && first.vol < 0.5,
+            "the attack starts low: {}",
+            first.vol
+        );
         assert_eq!(first.pitch, 700.0);
         for _ in 0..200 {
             sh.tick();
             sh.step(&mut s, &i, &c, 100.0);
         }
-        assert!(s.levels(i).vol > 0.3, "the decay is under way: {}", s.levels(i).vol);
+        assert!(
+            s.levels(i).vol > 0.3,
+            "the decay is under way: {}",
+            s.levels(i).vol
+        );
         assert!(!sh.volume_ended(&s));
         sh.release(&mut s);
         let mut n = 0;
@@ -207,7 +250,10 @@ mod tests {
     /// closed cutoff takes the highs out of a voice.
     #[test]
     fn the_filter_follows_the_knobs_and_the_note() {
-        let v = ChannelVoicing { cutoff: 64, ..ChannelVoicing::default() };
+        let v = ChannelVoicing {
+            cutoff: 64,
+            ..ChannelVoicing::default()
+        };
         let (i, c) = (init(), ChannelLevels::default());
         let mut sh = Shaping::new(v, 120.0);
         let mut s = sh.start(&i, &c, Some(44100), 100.0);

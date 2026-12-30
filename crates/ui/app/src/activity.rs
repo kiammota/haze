@@ -36,7 +36,10 @@ pub struct Levels {
 
 impl Levels {
     pub fn get(&self, index: usize) -> (f32, f32) {
-        (self.levels.get(index).copied().unwrap_or(0.0), self.peaks.get(index).copied().unwrap_or(0.0))
+        (
+            self.levels.get(index).copied().unwrap_or(0.0),
+            self.peaks.get(index).copied().unwrap_or(0.0),
+        )
     }
 
     pub fn fading(&self) -> bool {
@@ -45,13 +48,27 @@ impl Levels {
 
     /// Advance the visual envelope using rendered audio peaks. `threshold_db` is a dBFS
     /// opening threshold, or `None` to respond to every nonzero sample.
-    pub fn update(&mut self, peaks: &[f32], now: std::time::Instant, threshold_db: Option<f32>) -> bool {
+    pub fn update(
+        &mut self,
+        peaks: &[f32],
+        now: std::time::Instant,
+        threshold_db: Option<f32>,
+    ) -> bool {
         self.update_peaks(peaks.iter().copied(), now, threshold_db)
     }
 
     /// Advance from stereo track peaks without allocating a mono buffer.
-    pub fn update_stereo(&mut self, peaks: &[[f32; 2]], now: std::time::Instant, threshold_db: Option<f32>) -> bool {
-        self.update_peaks(peaks.iter().map(|p| p[0].abs().max(p[1].abs())), now, threshold_db)
+    pub fn update_stereo(
+        &mut self,
+        peaks: &[[f32; 2]],
+        now: std::time::Instant,
+        threshold_db: Option<f32>,
+    ) -> bool {
+        self.update_peaks(
+            peaks.iter().map(|p| p[0].abs().max(p[1].abs())),
+            now,
+            threshold_db,
+        )
     }
 
     fn update_peaks(
@@ -66,9 +83,15 @@ impl Levels {
         const HOLD_SECS: f32 = 0.65;
         // Exponential envelopes reach 95% of their target in the specified time.
         const SETTLE: f32 = 3.0;
-        let elapsed = self.at.map_or(1.0 / 60.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        let elapsed = self.at.map_or(1.0 / 60.0, |t| {
+            now.saturating_duration_since(t).as_secs_f32()
+        });
         // A dormant meter has not been processing frames. Start a new attack on the current frame.
-        let dt = if elapsed > 0.1 && !self.fading() { 1.0 / 60.0 } else { elapsed.min(0.25) };
+        let dt = if elapsed > 0.1 && !self.fading() {
+            1.0 / 60.0
+        } else {
+            elapsed.min(0.25)
+        };
         self.at = Some(now);
         let len = self.levels.len().max(peaks.len());
         self.levels.resize(len, 0.0);
@@ -83,21 +106,36 @@ impl Levels {
         let mut changed = false;
         for i in 0..len {
             let input = peaks.next().unwrap_or(0.0);
-            let input = if input.is_finite() { input.clamp(0.0, 2.0) } else { 0.0 };
+            let input = if input.is_finite() {
+                input.clamp(0.0, 2.0)
+            } else {
+                0.0
+            };
             let limit = threshold.map_or(0.0, |t| if self.open[i] { t * hysteresis } else { t });
             self.open[i] = input > 0.0 && input >= limit;
             let target = if self.open[i] { input } else { 0.0 };
-            self.quiet[i] = if self.open[i] { 0.0 } else { (self.quiet[i] + dt).min(RELEASE_SECS) };
+            self.quiet[i] = if self.open[i] {
+                0.0
+            } else {
+                (self.quiet[i] + dt).min(RELEASE_SECS)
+            };
             let prev = self.levels[i];
             let factor = if target > prev { attack } else { release };
-            let next =
-                if !self.open[i] && self.quiet[i] >= RELEASE_SECS { 0.0 } else { target + (prev - target) * factor };
+            let next = if !self.open[i] && self.quiet[i] >= RELEASE_SECS {
+                0.0
+            } else {
+                target + (prev - target) * factor
+            };
             changed |= (next - prev).abs() >= 0.0001 || (next == 0.0 && prev != 0.0);
             self.levels[i] = next;
             let prev_peak = self.peaks[i];
             let next_peak = if !self.open[i] {
                 self.hold[i] = 0.0;
-                if self.quiet[i] >= RELEASE_SECS { 0.0 } else { prev_peak * release }
+                if self.quiet[i] >= RELEASE_SECS {
+                    0.0
+                } else {
+                    prev_peak * release
+                }
             } else if target >= prev_peak {
                 self.hold[i] = HOLD_SECS;
                 target + (prev_peak - target) * attack
@@ -107,7 +145,8 @@ impl Levels {
             } else {
                 prev_peak * release
             };
-            changed |= (next_peak - prev_peak).abs() >= 0.0001 || (next_peak == 0.0 && prev_peak != 0.0);
+            changed |=
+                (next_peak - prev_peak).abs() >= 0.0001 || (next_peak == 0.0 && prev_peak != 0.0);
             self.peaks[i] = next_peak;
         }
         changed

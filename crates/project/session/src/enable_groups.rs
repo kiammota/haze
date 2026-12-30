@@ -27,7 +27,8 @@ pub fn on() -> bool {
     #[cfg(any(test, feature = "test-util"))]
     return TEST.with(std::cell::Cell::get);
     #[cfg(not(any(test, feature = "test-util")))]
-    ON.get_or_init(|| AtomicBool::new(load())).load(Ordering::Relaxed)
+    ON.get_or_init(|| AtomicBool::new(load()))
+        .load(Ordering::Relaxed)
 }
 
 /// Toggles the switch and keeps it; returns the new state.
@@ -37,7 +38,8 @@ pub fn toggle() -> bool {
     TEST.with(|c| c.set(on));
     #[cfg(not(any(test, feature = "test-util")))]
     {
-        ON.get_or_init(|| AtomicBool::new(on)).store(on, Ordering::Relaxed);
+        ON.get_or_init(|| AtomicBool::new(on))
+            .store(on, Ordering::Relaxed);
         save(on);
     }
     on
@@ -45,7 +47,10 @@ pub fn toggle() -> bool {
 
 /// `on=0|1`; anything else is ignored (missing: on).
 pub fn parse(text: &str) -> bool {
-    text.lines().filter_map(|l| l.split_once('=')).rfind(|(k, _)| k.trim() == "on").is_none_or(|(_, v)| v.trim() != "0")
+    text.lines()
+        .filter_map(|l| l.split_once('='))
+        .rfind(|(k, _)| k.trim() == "on")
+        .is_none_or(|(_, v)| v.trim() != "0")
 }
 
 pub fn text(on: bool) -> String {
@@ -54,7 +59,9 @@ pub fn text(on: bool) -> String {
 
 #[cfg(not(any(test, feature = "test-util")))]
 fn load() -> bool {
-    paths::user_file("groups.txt").and_then(|f| std::fs::read_to_string(f).ok()).is_none_or(|t| parse(&t))
+    paths::user_file("groups.txt")
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .is_none_or(|t| parse(&t))
 }
 
 #[cfg(not(any(test, feature = "test-util")))]

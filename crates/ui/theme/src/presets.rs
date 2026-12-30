@@ -20,7 +20,11 @@ presets!("Moos", "Citrus", "Salamander", "Cobalt", "Spearmint");
 /// Identify former bundled themes in saved preferences without retaining their palettes.
 /// User-created themes with different colours remain untouched.
 pub fn is_retired(text: &str) -> bool {
-    if crate::FlTheme::parse(text).colors.as_deref().is_some_and(|c| c.eq_ignore_ascii_case("lemon")) {
+    if crate::FlTheme::parse(text)
+        .colors
+        .as_deref()
+        .is_some_and(|c| c.eq_ignore_ascii_case("lemon"))
+    {
         return true;
     }
     let mut lines: Vec<_> = text
@@ -29,7 +33,9 @@ pub fn is_retired(text: &str) -> bool {
         .filter(|line| {
             !line.is_empty()
                 && !line.starts_with('#')
-                && !line.split_once('=').is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case("OverrideClips"))
+                && !line
+                    .split_once('=')
+                    .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case("OverrideClips"))
         })
         .collect();
     lines.sort_unstable();
@@ -70,7 +76,10 @@ mod tests {
 
     #[test]
     fn retired_and_custom_themes_are_distinguished() {
-        assert!(is_retired(&format!("{}HazeColors=Lemon\n", crate::fl::DARK_TEXT)));
+        assert!(is_retired(&format!(
+            "{}HazeColors=Lemon\n",
+            crate::fl::DARK_TEXT
+        )));
         let old = r#"Hue=0
 Saturation=0
 Lightness=-153
@@ -120,7 +129,10 @@ BackColor=-16382458
         );
         let themes: Vec<FlTheme> = PRESETS.iter().map(|(_, t)| FlTheme::parse(t)).collect();
         for (th, (name, _)) in themes.iter().zip(PRESETS) {
-            assert!(th.selected.is_some() && th.highlight.is_some() && th.text_color.is_some(), "{name}");
+            assert!(
+                th.selected.is_some() && th.highlight.is_some() && th.text_color.is_some(),
+                "{name}"
+            );
             assert!(!th.is_stock(), "{name}");
         }
         for i in 0..themes.len() {

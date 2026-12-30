@@ -17,7 +17,9 @@ pub fn window_body(ui: &mut Ui, r: Rect) {
 /// Resize edges of a floating window: thin strips along the sides and small corner squares,
 /// reaching 3 px outside the window. Not for maximized or collapsed windows.
 pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
-    let Some(ws) = s.window_state(win) else { return };
+    let Some(ws) = s.window_state(win) else {
+        return;
+    };
     if ws.maxed || ws.mini || !s.window_can_resize(win) {
         return;
     }
@@ -52,12 +54,24 @@ mod tests {
         app.state.wins[0].mini = false;
         let mut canvas = ui::Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
-        assert!(app.hits.iter().any(|h| h.action == Action::WinDrag(Win::Playlist)));
-        assert!(app.hits.iter().any(|h| matches!(h.action, Action::WinResize(Win::Playlist, _))));
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::WinDrag(Win::Playlist))
+        );
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| matches!(h.action, Action::WinResize(Win::Playlist, _)))
+        );
 
         app.state.wins[0].maxed = true;
         app.paint(&mut canvas, None);
-        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(Win::Playlist, _))));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| matches!(h.action, Action::WinResize(Win::Playlist, _)))
+        );
     }
 
     #[test]
@@ -88,16 +102,27 @@ mod tests {
         app.invalidate();
         app.paint(&mut canvas, None);
         assert_eq!(app.state.win_rect(win).h, crate::app::TITLE_H);
-        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(w, _) if w == win)));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| matches!(h.action, Action::WinResize(w, _) if w == win))
+        );
 
         app.act(Action::MinWin(win));
         app.act(Action::MaxWin(win));
         assert_eq!(app.state.win_rect(win), app.state.work_rect());
         app.invalidate();
         app.paint(&mut canvas, None);
-        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(w, _) if w == win)));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| matches!(h.action, Action::WinResize(w, _) if w == win))
+        );
         app.act(Action::MaxWin(win));
-        assert_eq!(app.state.win_rect(win), ui::Rect::new(400.0, 180.0, 700.0, 350.0));
+        assert_eq!(
+            app.state.win_rect(win),
+            ui::Rect::new(400.0, 180.0, 700.0, 350.0)
+        );
     }
 
     #[test]
@@ -116,6 +141,9 @@ mod tests {
         app.mouse_up();
         let resized = app.state.win_rect(win);
         assert_eq!((resized.right(), resized.bottom()), (r.right(), r.bottom()));
-        assert_eq!((resized.w, resized.h), crate::views::rack::snap_size(&app.state, r.w + 36.0, r.h + 28.0));
+        assert_eq!(
+            (resized.w, resized.h),
+            crate::views::rack::snap_size(&app.state, r.w + 36.0, r.h + 28.0)
+        );
     }
 }

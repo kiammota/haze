@@ -36,7 +36,12 @@ impl ApplicationHandler for Idle {
 }
 
 /// Runs the windows and the plugins' idle calls for `ms`.
-fn pump(el: &mut EventLoop<()>, host: &mut app::editor_host::EditorHost, pl: &mut Plugins, ms: u64) {
+fn pump(
+    el: &mut EventLoop<()>,
+    host: &mut app::editor_host::EditorHost,
+    pl: &mut Plugins,
+    ms: u64,
+) {
     let end = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < end {
         el.pump_app_events(Some(Duration::from_millis(10)), &mut Idle);
@@ -69,7 +74,11 @@ fn look(host: &app::editor_host::EditorHost) -> Option<Look> {
     // SAFETY: the frame's views live as long as its window, which `pl` holds.
     let (frame, area) = unsafe { (&*(w.hwnd() as *const NSView), &*(w.area() as *const NSView)) };
     let editor = area.subviews().firstObject().map(|v| frame_of(&v));
-    Some(Look { area: size_of(area), editor, window: frame.window().map(|win| win.windowNumber()) })
+    Some(Look {
+        area: size_of(area),
+        editor,
+        window: frame.window().map(|win| win.windowNumber()),
+    })
 }
 
 /// The window's picture (no shadow), with `screencapture`.
@@ -98,7 +107,12 @@ pub fn run(args: &[String]) -> i32 {
     let mut el = builder.build().expect("event loop");
     let mut failed = false;
     for file in files.iter().map(PathBuf::from) {
-        let format = match file.extension().and_then(|x| x.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        let format = match file
+            .extension()
+            .and_then(|x| x.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
             Some("vst") => host::Format::Vst2,
             Some("vst3") => host::Format::Vst3,
             Some("clap") => host::Format::Clap,
@@ -116,7 +130,9 @@ pub fn run(args: &[String]) -> i32 {
                 continue;
             }
         };
-        let Some(desc) = lib.plugins().first().cloned() else { continue };
+        let Some(desc) = lib.plugins().first().cloned() else {
+            continue;
+        };
         let name = desc.name.clone();
         let mut pl = Plugins::default();
         pl.available = vec![Available { lib, desc }];
@@ -151,13 +167,21 @@ pub fn run(args: &[String]) -> i32 {
         }
         pump(&mut el, &mut host, &mut pl, 900);
         let stem = name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-        let display = host.editors.get(&0).and_then(|e| e.window.as_ref()).map_or(2.0, |w| w.scale());
+        let display = host
+            .editors
+            .get(&0)
+            .and_then(|e| e.window.as_ref())
+            .map_or(2.0, |w| w.scale());
         for (k, tag) in [(display, "display"), (1.0, "1x"), (2.0, "2x")] {
             if tag != "display" {
                 host.rescale_window(&mut pl, 0, k);
                 pump(&mut el, &mut host, &mut pl, 700);
             }
-            let reported = pl.hosted[&0].plugin.lock().ok().and_then(|p| p.editor_size());
+            let reported = pl.hosted[&0]
+                .plugin
+                .lock()
+                .ok()
+                .and_then(|p| p.editor_size());
             let Some(l) = look(&host) else {
                 println!("{name} at {k}: the window is gone");
                 failed = true;
@@ -165,7 +189,10 @@ pub fn run(args: &[String]) -> i32 {
             };
             // The editor's view fills the area: its size, and at the area's origin (not left where a smaller area had it).
             let fits = l.editor.is_some_and(|(x, y, w, h)| {
-                x.abs() < 0.5 && y.abs() < 0.5 && (w - l.area.0).abs() < 0.5 && (h - l.area.1).abs() < 0.5
+                x.abs() < 0.5
+                    && y.abs() < 0.5
+                    && (w - l.area.0).abs() < 0.5
+                    && (h - l.area.1).abs() < 0.5
             });
             failed |= !fits;
             let shot = dir.join(format!("{stem}_{tag}.png"));
@@ -175,7 +202,11 @@ pub fn run(args: &[String]) -> i32 {
                 l.editor,
                 l.area,
                 if fits { "fits" } else { "DOES NOT FIT" },
-                if pictured { format!(", {}", shot.display()) } else { String::new() }
+                if pictured {
+                    format!(", {}", shot.display())
+                } else {
+                    String::new()
+                }
             );
         }
         pl.drop_key(0);

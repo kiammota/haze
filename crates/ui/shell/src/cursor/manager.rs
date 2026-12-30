@@ -30,8 +30,10 @@ impl CursorManager {
         hotspot: (u16, u16),
     ) -> Result<(), BadImage> {
         let source = CustomCursor::from_rgba(rgba, size.0, size.1, hotspot.0, hotspot.1)?;
-        self.tools.insert(tool, event_loop.create_custom_cursor(source));
-        self.applied.retain(|_, cursor| *cursor != Cursor::Tool(tool));
+        self.tools
+            .insert(tool, event_loop.create_custom_cursor(source));
+        self.applied
+            .retain(|_, cursor| *cursor != Cursor::Tool(tool));
         Ok(())
     }
 
@@ -50,8 +52,10 @@ impl CursorManager {
         hotspot: (u16, u16),
     ) -> Result<(), BadImage> {
         let source = CustomCursor::from_rgba(rgba, width, height, hotspot.0, hotspot.1)?;
-        self.custom.insert(id, event_loop.create_custom_cursor(source));
-        self.applied.retain(|_, cursor| *cursor != Cursor::Custom(id));
+        self.custom
+            .insert(id, event_loop.create_custom_cursor(source));
+        self.applied
+            .retain(|_, cursor| *cursor != Cursor::Custom(id));
         Ok(())
     }
 
@@ -154,6 +158,9 @@ mod tests {
         assert_eq!(icon(Cursor::Custom(12)), CursorIcon::Default);
         assert_eq!(icon(Cursor::Default), CursorIcon::Default);
         assert_eq!(icon(Cursor::Pointer), CursorIcon::Pointer);
-        assert_eq!(icon(Cursor::Tool(EditCursor::Playback)), CursorIcon::Crosshair);
+        assert_eq!(
+            icon(Cursor::Tool(EditCursor::Playback)),
+            CursorIcon::Crosshair
+        );
     }
 }

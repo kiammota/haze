@@ -25,13 +25,20 @@ impl Preset {
                 Value::Array(
                     shape.points[..usize::from(shape.len)]
                         .iter()
-                        .map(|p| Value::Array(vec![Value::F32(p.x), Value::F32(p.y), Value::F32(p.curve)]))
+                        .map(|p| {
+                            Value::Array(vec![
+                                Value::F32(p.x),
+                                Value::F32(p.y),
+                                Value::F32(p.curve),
+                            ])
+                        })
                         .collect(),
                 )
             })
             .collect();
         section.insert("lfos".into(), Value::Array(lfos));
-        self.sections.insert("lfo_shapes".into(), Value::Map(section));
+        self.sections
+            .insert("lfo_shapes".into(), Value::Map(section));
         Ok(())
     }
 }
@@ -57,7 +64,10 @@ pub(super) fn decode_shapes(value: &Value) -> Result<ShapeBank, ValidationIssue>
         if !(2..=MAX_POINTS).contains(&points.len()) {
             return Err(invalid("Expected 2 to 16 points"));
         }
-        *shape = LfoPoints { len: points.len() as u8, points: [Point::default(); MAX_POINTS] };
+        *shape = LfoPoints {
+            len: points.len() as u8,
+            points: [Point::default(); MAX_POINTS],
+        };
         for (point, value) in shape.points.iter_mut().zip(points) {
             let Value::Array(xyc) = value else {
                 return Err(invalid("Expected point coordinates"));
@@ -65,7 +75,11 @@ pub(super) fn decode_shapes(value: &Value) -> Result<ShapeBank, ValidationIssue>
             let [Value::F32(x), Value::F32(y), Value::F32(curve)] = xyc.as_slice() else {
                 return Err(invalid("Expected three float32 coordinates"));
             };
-            *point = Point { x: *x, y: *y, curve: *curve };
+            *point = Point {
+                x: *x,
+                y: *y,
+                curve: *curve,
+            };
         }
     }
     bank.validate().map_err(invalid)?;

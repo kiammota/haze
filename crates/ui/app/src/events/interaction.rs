@@ -10,7 +10,13 @@ use super::*;
 impl App {
     /// Edit automation on a control's menu: the editor shows that control's events in the current pattern, centred over
     /// the main window the first time (then where it was left), in front (§1).
-    pub fn edit_events(&mut self, target: u32, name: &str, value: f64, range: Option<(f64, f64)>) -> Option<String> {
+    pub fn edit_events(
+        &mut self,
+        target: u32,
+        name: &str,
+        value: f64,
+        range: Option<(f64, f64)>,
+    ) -> Option<String> {
         let s = &mut self.state;
         if !open(s, target, name, value, range) {
             return None;
@@ -23,7 +29,9 @@ impl App {
             let (w, h) = crate::views::events::SIZE;
             s.events.pos = (
                 ((s.screen.0 - w) / 2.0).max(0.0).round(),
-                ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+                ((s.screen.1 - h) / 2.0)
+                    .max(crate::views::work_y(s))
+                    .round(),
             );
             s.events.placed = true;
         }
@@ -69,7 +77,9 @@ impl App {
     /// A click on the editor behind (§3a): the two editors change places, the clipboard staying with the one in front.
     fn events_front(&mut self) {
         let s = &mut self.state;
-        let Some(back) = s.events_back.as_mut() else { return };
+        let Some(back) = s.events_back.as_mut() else {
+            return;
+        };
         std::mem::swap(&mut s.events, back);
         std::mem::swap(&mut s.events.clipboard, &mut back.clipboard);
         s.raise(Win::Events);
@@ -266,10 +276,20 @@ impl App {
             }
             EvCmd::Relocate => {
                 s.events.relocate = !s.events.relocate;
-                Some(format!("Relocate events {}", if s.events.relocate { "on" } else { "off" }))
+                Some(format!(
+                    "Relocate events {}",
+                    if s.events.relocate { "on" } else { "off" }
+                ))
             }
             EvCmd::ZoomIn | EvCmd::ZoomOut => {
-                zoom(s, if c == EvCmd::ZoomIn { ZOOM_STEP } else { 1.0 / ZOOM_STEP });
+                zoom(
+                    s,
+                    if c == EvCmd::ZoomIn {
+                        ZOOM_STEP
+                    } else {
+                        1.0 / ZOOM_STEP
+                    },
+                );
                 None
             }
             EvCmd::ZoomSelection => {
@@ -277,7 +297,11 @@ impl App {
                 None
             }
             EvCmd::ScaleLevels | EvCmd::Lfo => {
-                let tool = if c == EvCmd::Lfo { crate::piano_dlg::Tool::Lfo } else { crate::piano_dlg::Tool::Levels };
+                let tool = if c == EvCmd::Lfo {
+                    crate::piano_dlg::Tool::Lfo
+                } else {
+                    crate::piano_dlg::Tool::Levels
+                };
                 self.open_events_tool(tool);
                 None
             }
@@ -296,7 +320,9 @@ impl App {
             let (w, h) = crate::views::piano_dlg::size(&s.piano_dlg, tool);
             s.piano_dlg.pos[i] = (
                 ((s.screen.0 - w) / 2.0).max(0.0).round(),
-                ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+                ((s.screen.1 - h) / 2.0)
+                    .max(crate::views::work_y(s))
+                    .round(),
             );
             s.piano_dlg.placed[i] = true;
         }

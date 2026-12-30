@@ -52,7 +52,11 @@ impl Plugins {
     /// The state of the Lemon Slicer on rack row `row` with loop file `path` loaded as its own Load does (a file dropped
     /// on its window): the file's beats, tempo and slices, the settings kept. The state, in the plugin's own form, and
     /// the number of slices, or why the file was not taken; `None` when the row hosts no Lemon Slicer.
-    pub fn slicer_loop_state(&self, row: usize, path: &str) -> Option<Result<(Vec<u8>, usize), String>> {
+    pub fn slicer_loop_state(
+        &self,
+        row: usize,
+        path: &str,
+    ) -> Option<Result<(Vec<u8>, usize), String>> {
         #[cfg(feature = "stock-slicer")]
         {
             let st = lemon_slicer::state::State::parse(&self.slicer_file_state(row)?)?;
@@ -75,9 +79,20 @@ impl Plugins {
 /// Before a save: every hosted Lemon Slicer writes the state it plays into its channel as the file's Fruity Slicer
 /// (a channel keeps its own spelling of the id).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.slicer_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.slicer_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
@@ -92,7 +107,9 @@ pub fn plugin_state(settings: &crate::settings_file::SettingsStore, fl: &[u8]) -
     #[cfg(feature = "stock-slicer")]
     {
         let st = lemon_slicer::params::plugin_state_from_fl(fl);
-        let stored = lemon_slicer::state::State::parse(fl).map(|s| s.path()).unwrap_or_default();
+        let stored = lemon_slicer::state::State::parse(fl)
+            .map(|s| s.path())
+            .unwrap_or_default();
         let sample = crate::plugins::resolve_sample(settings, &stored);
         if sample.is_empty() {
             return st;
@@ -113,11 +130,15 @@ pub fn sync_slicer(s: &mut crate::session::Session) {
     if crate::project_plugins::native_first() {
         return;
     }
-    let Some(index) = s.plugins.index_of(LEMON_SLICER) else { return };
+    let Some(index) = s.plugins.index_of(LEMON_SLICER) else {
+        return;
+    };
     let pending = s.pending_plugin.map(|(r, _)| r);
     let rows: Vec<usize> = (0..s.project.channels.len())
         .filter(|&r| is_slicer(&s.project.channels[r]))
-        .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+        .filter(|&r| {
+            !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending
+        })
         .collect();
     if rows.is_empty() {
         return;
@@ -127,15 +148,23 @@ pub fn sync_slicer(s: &mut crate::session::Session) {
         if s.plugins.past_deadline() {
             break;
         }
-        let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
-        match s.plugins.create_with(row, index, Some(&plugin_state(&s.settings, &fl))) {
+        let fl = s.project.channels[row]
+            .plugin_state
+            .clone()
+            .unwrap_or_default();
+        match s
+            .plugins
+            .create_with(row, index, Some(&plugin_state(&s.settings, &fl)))
+        {
             Ok(_) => {
                 s.hosted_rows.push(row);
                 added = true;
             }
             Err(e) => {
                 s.plugins.wrap_failed.push(row);
-                s.touched.views.push(crate::session::View::Message(format!("{LEMON_SLICER}: {e}")));
+                s.touched.views.push(crate::session::View::Message(format!(
+                    "{LEMON_SLICER}: {e}"
+                )));
             }
         }
     }
@@ -157,7 +186,11 @@ mod tests {
         let frames = 44100usize;
         let mut data = Vec::new();
         for i in 0..frames {
-            let v = if i >= frames / 2 { ((i as f32 * 0.05).sin() * 16000.0) as i16 } else { 0 };
+            let v = if i >= frames / 2 {
+                ((i as f32 * 0.05).sin() * 16000.0) as i16
+            } else {
+                0
+            };
             data.extend(v.to_le_bytes());
             data.extend(v.to_le_bytes());
         }
@@ -189,7 +222,13 @@ mod tests {
         s.set_f32(H_BEATS, 2.0);
         s.set_f32(H_BPM, 120.0);
         s.set_path(&path.to_string_lossy());
-        s.slices = vec![Slice { name: b"Rest".to_vec(), ..Slice::at(0) }, Slice::at(22050)];
+        s.slices = vec![
+            Slice {
+                name: b"Rest".to_vec(),
+                ..Slice::at(0)
+            },
+            Slice::at(22050),
+        ];
         s.to_bytes()
     }
 
@@ -203,9 +242,12 @@ mod tests {
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
         let index = pl.index_of(LEMON_SLICER).expect("built-in Lemon Slicer");
-        assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
+        assert!(crate::project_plugins::is_builtin(
+            &pl.available[index].desc
+        ));
         let fl = state_for(&path);
-        pl.create_with(1, index, Some(&plugin_state(st, &fl))).unwrap();
+        pl.create_with(1, index, Some(&plugin_state(st, &fl)))
+            .unwrap();
         assert_eq!(pl.slicer_file_state(1), Some(fl.clone()));
         let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
         let mut i = inst.lock().unwrap();
@@ -232,16 +274,21 @@ mod tests {
     #[ignore]
     fn corpus_slicer_states_round_trip() {
         let _st = &crate::settings_file::SettingsStore::memory();
-        let Ok(list) = std::env::var("OS_SLICER_FLP") else { return };
+        let Ok(list) = std::env::var("OS_SLICER_FLP") else {
+            return;
+        };
         let mut seen = 0;
         for f in list.split(';').filter(|f| !f.is_empty()) {
-            let Ok(p) = flp::project::load(&flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap()) else {
+            let Ok(p) =
+                flp::project::load(&flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap())
+            else {
                 eprintln!("{f}: not read");
                 continue;
             };
             for ch in p.channels.iter().filter(|c| is_slicer(c)) {
                 let fl = ch.plugin_state.clone().unwrap_or_default();
-                let st = State::parse(&fl).unwrap_or_else(|| panic!("{f}: {:?} does not parse", ch.name));
+                let st = State::parse(&fl)
+                    .unwrap_or_else(|| panic!("{f}: {:?} does not parse", ch.name));
                 assert_eq!(st.to_bytes(), fl, "{f}: {:?}", ch.name);
                 assert_eq!(
                     lemon_slicer::params::fl_from_plugin_state(&plugin_state(
@@ -250,7 +297,10 @@ mod tests {
                     )),
                     Some(fl.clone())
                 );
-                let sample = crate::plugins::resolve_sample(&crate::settings_file::SettingsStore::memory(), &st.path());
+                let sample = crate::plugins::resolve_sample(
+                    &crate::settings_file::SettingsStore::memory(),
+                    &st.path(),
+                );
                 eprintln!(
                     "{f}: {:?} ({}), {} slices, {:.3} beats at {:.3} BPM, {sample} found: {}",
                     ch.name,

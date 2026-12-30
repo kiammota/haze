@@ -49,5 +49,9 @@ pub fn set_clock_at(t: Instant) {
 /// Tests: moves this thread's clock on by `ms`.
 #[cfg(any(test, feature = "test-util"))]
 pub fn advance(ms: u64) {
-    CLOCK.with(|c| c.set(Some(c.get().unwrap_or_else(Instant::now) + Duration::from_millis(ms))));
+    CLOCK.with(|c| {
+        c.set(Some(
+            c.get().unwrap_or_else(Instant::now) + Duration::from_millis(ms),
+        ))
+    });
 }

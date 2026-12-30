@@ -54,14 +54,41 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     let bx = g.x + 80.0;
     let name = Rect::new(bx, g.y + 26.0, 320.0, 24.0);
     label(ui, g.x + 12.0, (name.cy() - lh / 2.0).round(), "Name", true);
-    field(ui, name, &f.name, true, DHit::Form(FHit::Field(0)), "The files' name (each format adds its extension)");
+    field(
+        ui,
+        name,
+        &f.name,
+        true,
+        DHit::Form(FHit::Field(0)),
+        "The files' name (each format adds its extension)",
+    );
     let ext: Vec<&str> = f.o.ticked().map(|i| crate::export::EXTENSIONS[i]).collect();
-    ui.c.text(font, name.right() + 8.0, (name.cy() - lh / 2.0).round(), t.text_dim, &format!(".{}", ext.join(" .")));
+    ui.c.text(
+        font,
+        name.right() + 8.0,
+        (name.cy() - lh / 2.0).round(),
+        t.text_dim,
+        &format!(".{}", ext.join(" .")),
+    );
     let folder = Rect::new(g.right() - 12.0 - 26.0, g.y + 54.0, 26.0, 24.0);
     let fy = (folder.cy() - lh / 2.0).round();
     label(ui, g.x + 12.0, fy, "Folder", true);
-    ui.c.text_clip(font, bx, fy, folder.x - 8.0 - bx, t.text_dim, &f.folder.display().to_string());
-    tool(ui, folder, Icon::Folder, DHit::Form(FHit::Folder), "Choose the folder the files go to", true);
+    ui.c.text_clip(
+        font,
+        bx,
+        fy,
+        folder.x - 8.0 - bx,
+        t.text_dim,
+        &f.folder.display().to_string(),
+    );
+    tool(
+        ui,
+        folder,
+        Icon::Folder,
+        DHit::Form(FHit::Folder),
+        "Choose the folder the files go to",
+        true,
+    );
     // The columns.
     let cw = ((r.w - 16.0 - GAP) / 2.0).floor();
     let (lx, rx) = (r.x + 8.0, r.x + 8.0 + cw + GAP);
@@ -92,7 +119,12 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
         let sw = strip.w / segs.len() as f32;
         let chosen = f.seg(row as u8);
         for (i, seg) in segs.iter().enumerate() {
-            let b = Rect::new((strip.x + i as f32 * sw).round(), strip.y, sw.round(), strip.h);
+            let b = Rect::new(
+                (strip.x + i as f32 * sw).round(),
+                strip.y,
+                sw.round(),
+                strip.h,
+            );
             let (enabled, off) = match (row, i) {
                 (0, 0) => (f.song_ok, "The arranger is empty"),
                 (0, _) => (f.pat_ok, "The pattern has no notes"),
@@ -101,7 +133,14 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
             };
             let hint = if enabled { ef::SEG_HINTS[row] } else { off };
             let hov = enabled && hit(ui, b, DHit::Form(FHit::Seg(row as u8, i as u8)), hint);
-            kit::pill(ui.c, t, b, seg, font, kit::State::new(hov, false, i == chosen));
+            kit::pill(
+                ui.c,
+                t,
+                b,
+                seg,
+                font,
+                kit::State::new(hov, false, i == chosen),
+            );
             if !enabled {
                 ui.veil(b, t.sunken);
             }
@@ -115,8 +154,16 @@ fn quality(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
     section(ui, g, "Quality");
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
-    for (i, (text, k)) in [("Sample rate", 5u8), ("Channels", 6), ("Resampling", 7)].into_iter().enumerate() {
-        let b = Rect::new(g.x + 110.0, g.y + 28.0 + i as f32 * 26.0, g.right() - 12.0 - (g.x + 110.0), 22.0);
+    for (i, (text, k)) in [("Sample rate", 5u8), ("Channels", 6), ("Resampling", 7)]
+        .into_iter()
+        .enumerate()
+    {
+        let b = Rect::new(
+            g.x + 110.0,
+            g.y + 28.0 + i as f32 * 26.0,
+            g.right() - 12.0 - (g.x + 110.0),
+            22.0,
+        );
         label(ui, g.x + 12.0, (b.cy() - lh / 2.0).round(), text, true);
         combo(ui, f, b, k, boxes);
     }
@@ -130,7 +177,12 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
     section(ui, g, "Formats");
     let t = ui.t;
     let font = Font::new(13).bold();
-    let combos: [&[(u8, f32)]; 4] = [&[(0, 140.0)], &[(1, 90.0), (2, 90.0)], &[(3, 110.0)], &[(4, 110.0)]];
+    let combos: [&[(u8, f32)]; 4] = [
+        &[(0, 140.0)],
+        &[(1, 90.0), (2, 90.0)],
+        &[(3, 110.0)],
+        &[(4, 110.0)],
+    ];
     for (i, name) in FORMATS.iter().enumerate() {
         let y = g.y + 28.0 + i as f32 * 30.0;
         let tile = Rect::new(g.x + 12.0, y, 64.0, 24.0);
@@ -139,7 +191,12 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
         if !on {
             // An outline while off, so the tile still reads as a button.
             let rad = 12.0;
-            ui.c.stroke_rrect(tile.inset(0.5), rad, 1.0, if hov { t.glyph_dim } else { t.text_faint });
+            ui.c.stroke_rrect(
+                tile.inset(0.5),
+                rad,
+                1.0,
+                if hov { t.glyph_dim } else { t.text_faint },
+            );
         }
         kit::pill(ui.c, t, tile, name, font, kit::State::new(hov, false, on));
         let mut x = tile.right() + 10.0;
@@ -175,8 +232,18 @@ fn bottom(ui: &mut Ui, r: Rect, f: &ExportForm) {
     let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
     let mut x = r.right() - 12.0;
     for (text, h, main, hint) in [
-        ("Cancel", DHit::Cancel, false, "Close without exporting (Esc)"),
-        (ef::MAIN, DHit::Form(FHit::Main), true, "Render and write the files (Enter)"),
+        (
+            "Cancel",
+            DHit::Cancel,
+            false,
+            "Close without exporting (Esc)",
+        ),
+        (
+            ef::MAIN,
+            DHit::Form(FHit::Main),
+            true,
+            "Render and write the files (Enter)",
+        ),
     ] {
         let bw = width(ui, text);
         x -= bw;
@@ -192,15 +259,35 @@ fn bottom(ui: &mut Ui, r: Rect, f: &ExportForm) {
 /// Check `k` of the form at left edge `x`, centred on `cy`.
 fn check_k(ui: &mut Ui, f: &ExportForm, x: f32, cy: f32, k: u8) {
     let (on, enabled) = f.check(k);
-    check(ui, (x, cy), ef::CHECKS[usize::from(k)], on, enabled, FHit::Check(k), ef::CHECK_HINTS[usize::from(k)]);
+    check(
+        ui,
+        (x, cy),
+        ef::CHECKS[usize::from(k)],
+        on,
+        enabled,
+        FHit::Check(k),
+        ef::CHECK_HINTS[usize::from(k)],
+    );
 }
 
 /// Combo `k` in `b`, greyed while its format is off; remembered in `boxes` for its list.
 fn combo(ui: &mut Ui, f: &ExportForm, b: Rect, k: u8, boxes: &mut Vec<(u8, Rect)>) {
     let t = ui.t;
     let enabled = ExportForm::combo_format(k).is_none_or(|i| f.o.formats[i]);
-    let hov = enabled && hit(ui, b, DHit::Form(FHit::Combo(k)), ef::COMBO_HINTS[usize::from(k)]);
-    crate::views::menu_combo(ui, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    let hov = enabled
+        && hit(
+            ui,
+            b,
+            DHit::Form(FHit::Combo(k)),
+            ef::COMBO_HINTS[usize::from(k)],
+        );
+    crate::views::menu_combo(
+        ui,
+        b,
+        &f.combo_text(k),
+        Font::new(13),
+        kit::State::new(hov, f.list == Some(k), false),
+    );
     if !enabled {
         let bg = t.s(0x282c2d);
         ui.veil(b, bg);
@@ -212,7 +299,12 @@ fn combo(ui: &mut Ui, f: &ExportForm, b: Rect, k: u8, boxes: &mut Vec<(u8, Rect)
 /// A click anywhere else only closes it. The MIDI import form's combos use it too.
 pub(super) fn list<S: AsRef<str>>(ui: &mut Ui, s: &State, items: &[S], now: usize, b: Rect) {
     let t = ui.t;
-    hit(ui, Rect::new(0.0, 0.0, s.screen.0, s.screen.1), DHit::Form(FHit::Shut), "");
+    hit(
+        ui,
+        Rect::new(0.0, 0.0, s.screen.0, s.screen.1),
+        DHit::Form(FHit::Shut),
+        "",
+    );
     let h = items.len() as f32 * ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w.max(120.0), h);
     let p = if below.bottom() > s.screen.1 - 4.0 {
@@ -233,7 +325,14 @@ pub(super) fn list<S: AsRef<str>>(ui: &mut Ui, s: &State, items: &[S], now: usiz
                 ui.c.fill_rect(row, t.menu_pop_hi);
             }
             let col = if i == now { t.glyph } else { t.text };
-            ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text.as_ref());
+            ui.c.text_clip(
+                font,
+                row.x + 10.0,
+                (row.cy() - lh / 2.0).round(),
+                row.w - 16.0,
+                col,
+                text.as_ref(),
+            );
         }
     });
 }

@@ -24,15 +24,31 @@ impl App {
         // Per rack row: the channel has notes or steps in the new pattern.
         let s = &self.state;
         let used: Vec<bool> = match s.session.project.pattern(now) {
-            Some(p) => {
-                s.session.project.channels.iter().map(|c| p.notes.iter().any(|n| n.channel == c.index)).collect()
-            }
+            Some(p) => s
+                .session
+                .project
+                .channels
+                .iter()
+                .map(|c| p.notes.iter().any(|n| n.channel == c.index))
+                .collect(),
             None => vec![false; s.session.project.channels.len()],
         };
         if crate::prefs::check(&crate::prefs::AUTO_ZIP_EMPTY) {
             let s = &mut self.state;
-            let zipped: BTreeSet<usize> = used.iter().enumerate().filter(|&(_, &u)| !u).map(|(r, _)| r).collect();
-            zip_rows(s, &if zipped.len() == used.len() { BTreeSet::new() } else { zipped });
+            let zipped: BTreeSet<usize> = used
+                .iter()
+                .enumerate()
+                .filter(|&(_, &u)| !u)
+                .map(|(r, _)| r)
+                .collect();
+            zip_rows(
+                s,
+                &if zipped.len() == used.len() {
+                    BTreeSet::new()
+                } else {
+                    zipped
+                },
+            );
             autosize(s);
             self.invalidate();
         }

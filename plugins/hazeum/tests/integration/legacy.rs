@@ -66,10 +66,19 @@ fn legacy_automation_ids_defaults_and_current_ranges_are_stable() {
     for ((id, ptr, _), &(expected, default, low, high)) in map.iter().zip(LEGACY) {
         assert_eq!(id, expected, "legacy parameter order changed");
         // SAFETY: the parameter pointers belong to `params`, which remains alive throughout.
-        let actual = unsafe { [ptr.default_plain_value(), ptr.preview_plain(0.0), ptr.preview_plain(1.0)] };
+        let actual = unsafe {
+            [
+                ptr.default_plain_value(),
+                ptr.preview_plain(0.0),
+                ptr.preview_plain(1.0),
+            ]
+        };
         for (value, expected_value) in actual.into_iter().zip([default, low, high]) {
             let tolerance = 1e-5_f32.max(expected_value.abs() * 1e-5);
-            assert!((value - expected_value).abs() <= tolerance, "{id}: {value} != {expected_value}");
+            assert!(
+                (value - expected_value).abs() <= tolerance,
+                "{id}: {value} != {expected_value}"
+            );
         }
     }
 }
@@ -84,8 +93,14 @@ fn all_parameters_have_unique_ids_and_finite_normalized_mappings() {
         for normalized in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let plain = unsafe { ptr.preview_plain(normalized) };
             let round_trip = unsafe { ptr.preview_normalized(plain) };
-            assert!(plain.is_finite() && round_trip.is_finite(), "{id} has a non-finite mapping");
-            assert!((0.0..=1.0).contains(&round_trip), "{id} maps outside its normalized range");
+            assert!(
+                plain.is_finite() && round_trip.is_finite(),
+                "{id} has a non-finite mapping"
+            );
+            assert!(
+                (0.0..=1.0).contains(&round_trip),
+                "{id} maps outside its normalized range"
+            );
         }
     }
 }

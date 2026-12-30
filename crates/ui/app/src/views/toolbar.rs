@@ -27,7 +27,11 @@ pub const MORE_HINT: &str = "Widen the window or lower Toolbars scaling";
 /// the arrow. A narrower band leaves out the panels that don't fit, from the right of each row, and draws the ▶ arrow
 /// at its right end. Spec: ui/ui-scaling.md §1 "Toolbars scaling".
 pub fn room(width: f32, full: f32) -> f32 {
-    if width >= full { f32::INFINITY } else { width - MORE_W }
+    if width >= full {
+        f32::INFINITY
+    } else {
+        width - MORE_W
+    }
 }
 
 /// `room` for the band of `s`, `width` px wide.
@@ -74,7 +78,10 @@ pub fn hint_bar_rect(s: &State) -> Rect {
 
 /// The chord to name beside the hint: the keys held now, while Show detected MIDI chords near the status bar is on.
 fn chord_shown(s: &State) -> Option<&str> {
-    s.toolbar.chords.then_some(s.chord_held.as_deref()).flatten()
+    s.toolbar
+        .chords
+        .then_some(s.chord_held.as_deref())
+        .flatten()
 }
 
 /// The floating hint bar (§4): a near-black panel with the hint at its top left and a round grip at its right, over
@@ -88,7 +95,11 @@ pub fn paint_hint_bar(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let half = (r.h / 2.0).round();
     ui.c.fill_rect_gradient(Rect::new(r.x, r.y, r.w, half), edge, mid, 0.0);
     ui.c.fill_rect_gradient(Rect::new(r.x, r.y + half, r.w, r.h - half), mid, edge, 0.0);
-    let hint: &str = if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") };
+    let hint: &str = if !f.hint.is_empty() {
+        &f.hint
+    } else {
+        s.message.as_deref().unwrap_or("")
+    };
     let font = Font::new(14);
     let chord = chord_shown(s);
     let cw = chord.map_or(0.0, |c| ui.c.text_width(font, c) + 12.0);
@@ -134,8 +145,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let l = &s.bar.layout;
     let editing = s.bar.editing;
     let hide_caption = super::hide_caption_controls(s) && !editing;
-    let pin_caption = !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
-    let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
+    let pin_caption =
+        !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
+    let cap_w = if pin_caption {
+        Panel::Caption.width()
+    } else {
+        0.0
+    };
     let (placed, rows) = crate::toolbar::place_responsive(l, width, editing, hide_caption);
     let h = crate::toolbar::responsive_height(rows);
     // Separator lines: off from the Toolbars menu (spec: ui/toolbar-menu.md §2).
@@ -145,7 +161,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         let (top, bottom) = crate::toolbar::responsive_row_span(r, rows);
         ui.c.fill_rect(Rect::new(0.0, top, width, bottom - top), t.toolbar);
         if r > 0 {
-            let line = if seps { t.toolbar_line } else { t.toolbar.shade(-0.015) };
+            let line = if seps {
+                t.toolbar_line
+            } else {
+                t.toolbar.shade(-0.015)
+            };
             ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), line);
         }
     }
@@ -155,18 +175,36 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
 
     let mut any_overflow = false;
     for row in 0..rows {
-        let row_limit = if row == 0 && pin_caption { (width - cap_w).max(0.0) } else { width };
+        let row_limit = if row == 0 && pin_caption {
+            (width - cap_w).max(0.0)
+        } else {
+            width
+        };
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
             let is_pinned_caption = row == 0 && pin_caption && p.panel == Panel::Caption;
-            let row_fit = if is_pinned_caption { f32::INFINITY } else { row_limit };
+            let row_fit = if is_pinned_caption {
+                f32::INFINITY
+            } else {
+                row_limit
+            };
             // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
             // with, shown with that panel; none at a row's start.
             if seps && p.panel.separator() && p.idx > 0 && !is_pinned_caption {
                 separator(ui, p.x, p.row, false);
             }
             let mark = ui.mark();
-            let all = panel(ui, &Ctx { s, f, a, fit: row_fit, preview: false }, p.panel);
+            let all = panel(
+                ui,
+                &Ctx {
+                    s,
+                    f,
+                    a,
+                    fit: row_fit,
+                    preview: false,
+                },
+                p.panel,
+            );
             if editing {
                 ui.forget(mark);
                 item_frame(ui, l, p);
@@ -247,7 +285,12 @@ mod tests {
     const FULL_W: f32 = 1440.0;
 
     fn hit(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn has(app: &App, a: &Action) -> bool {
@@ -273,9 +316,16 @@ mod tests {
         app.state.show_browser = true;
         app.paint(&mut c, None);
         assert_eq!(choice(&TOOLBARS_SCALING), "Main");
-        assert_eq!((crate::views::band_h(&app.state), app.state.work_rect().y), (83.0, 83.0));
+        assert_eq!(
+            (crate::views::band_h(&app.state), app.state.work_rect().y),
+            (83.0, 83.0)
+        );
         let (clock, tab) = (hit(&app, &Action::Clock), hit(&app, &Action::BrowserTab(1)));
-        assert_eq!(app.state.win_rect(Win::Playlist).y, 83.0, "docked under the band");
+        assert_eq!(
+            app.state.win_rect(Win::Playlist).y,
+            83.0,
+            "docked under the band"
+        );
 
         app.open_settings(crate::views::settings::APPEARANCE);
         app.paint(&mut c, None);
@@ -287,31 +337,75 @@ mod tests {
             .map(|h| h.rect)
             .expect("the combo works");
         click(&mut app, &mut c, combo.cx(), combo.cy());
-        let labels: Vec<String> =
-            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("its menu")
+            .items
+            .iter()
+            .map(|it| it.label.to_string())
+            .collect();
         assert_eq!(labels, TOOLBARS_SCALING.choices);
         let item = hit(&app, &Action::PlPopup(5));
         click(&mut app, &mut c, item.cx(), item.cy());
-        assert_eq!((choice(&TOOLBARS_SCALING), app.state.message.as_deref()), ("200%", Some("Toolbars scaling: 200%")));
+        assert_eq!(
+            (choice(&TOOLBARS_SCALING), app.state.message.as_deref()),
+            ("200%", Some("Toolbars scaling: 200%"))
+        );
         app.state.settings.open = false;
         app.paint(&mut c, None);
 
         let band = crate::views::band_h(&app.state);
-        assert_eq!((crate::views::band_rows(&app.state), band, app.state.work_rect().y), (4, 330.0, 330.0));
+        assert_eq!(
+            (
+                crate::views::band_rows(&app.state),
+                band,
+                app.state.work_rect().y
+            ),
+            (4, 330.0, 330.0)
+        );
         let scaled_clock = hit(&app, &Action::Clock);
-        assert_eq!((scaled_clock.w, scaled_clock.h), (twice(clock).w, twice(clock).h));
-        let drag = app.hits.iter().find(|h| h.action == Action::DragWindow).map(|h| h.rect);
+        assert_eq!(
+            (scaled_clock.w, scaled_clock.h),
+            (twice(clock).w, twice(clock).h)
+        );
+        let drag = app
+            .hits
+            .iter()
+            .find(|h| h.action == Action::DragWindow)
+            .map(|h| h.rect);
         assert_eq!(drag, Some(Rect::new(0.0, 0.0, 1920.0, band - 4.0)));
-        assert_eq!(hit(&app, &Action::BrowserTab(1)), Rect { y: tab.y + band - 83.0, ..tab });
-        assert_eq!(app.state.win_rect(Win::Playlist).y, band, "docked under the band");
+        assert_eq!(
+            hit(&app, &Action::BrowserTab(1)),
+            Rect {
+                y: tab.y + band - 83.0,
+                ..tab
+            }
+        );
+        assert_eq!(
+            app.state.win_rect(Win::Playlist).y,
+            band,
+            "docked under the band"
+        );
         // A floating window keeps its distance to the band when the band shrinks back.
         app.state.wins[0].maxed = false;
         app.state.wins[0].rect = Rect::new(400.0, band + 200.0, 900.0, 500.0);
         app.state.raise(Win::Playlist);
         app.paint(&mut c, None);
-        assert_eq!(app.pref_choose(&TOOLBARS_SCALING, 0).as_deref(), Some("Toolbars scaling: Main"));
+        assert_eq!(
+            app.pref_choose(&TOOLBARS_SCALING, 0).as_deref(),
+            Some("Toolbars scaling: Main")
+        );
         app.paint(&mut c, None);
-        assert_eq!((crate::views::band_h(&app.state), app.state.win_rect(Win::Playlist).y), (83.0, 283.0));
+        assert_eq!(
+            (
+                crate::views::band_h(&app.state),
+                app.state.win_rect(Win::Playlist).y
+            ),
+            (83.0, 283.0)
+        );
         assert_eq!(hit(&app, &Action::Clock), clock);
     }
 
@@ -339,14 +433,20 @@ mod tests {
         assert!(file.y >= 90.0 && file.h > 50.0, "{file:?}");
         click(&mut app, &mut c, file.cx(), file.cy());
         assert_eq!(app.state.menu_open, Some(0));
-        let save = hit(&app, &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE));
+        let save = hit(
+            &app,
+            &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE),
+        );
         app.state.menu_open = None;
         // The menu follows its title when the toolbar wraps, while its own scale stays unchanged.
         set_choice(&TOOLBARS_SCALING, 0);
         app.paint(&mut c, None);
         let main = hit(&app, &Action::Menu(0));
         click(&mut app, &mut c, main.cx(), main.cy());
-        let save0 = hit(&app, &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE));
+        let save0 = hit(
+            &app,
+            &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE),
+        );
         assert_eq!((save.h, save0.h, save.w), (19.0, 19.0, save0.w));
         assert!(save.y >= file.bottom() && save0.y >= main.bottom() && save.y > save0.y);
         app.state.menu_open = None;
@@ -367,9 +467,8 @@ mod tests {
         let panel = crate::views::band_rect(&app.state, crate::app::HINT_RECT);
         let damage = app.take_damage().flatten().expect("rects");
         assert!(
-            damage
-                .iter()
-                .any(|r| r.contains(panel.x, panel.y) && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
+            damage.iter().any(|r| r.contains(panel.x, panel.y)
+                && r.contains(panel.right() - 1.0, panel.bottom() - 1.0)),
             "{damage:?}"
         );
         set_choice(&TOOLBARS_SCALING, 0);
@@ -378,8 +477,17 @@ mod tests {
     /// Panels wrap on narrow bands. The overflow indicator appears when a panel itself cannot fit.
     #[test]
     fn panels_that_do_not_fit_leave_an_arrow() {
-        assert_eq!((room(FULL_W, FULL_W), room(FULL_W - 1.0, FULL_W)), (f32::INFINITY, FULL_W - 1.0 - MORE_W));
-        let more = |app: &App| app.hits.iter().rev().find(|h| h.hint == MORE_HINT).map(|h| (h.rect, h.action.clone()));
+        assert_eq!(
+            (room(FULL_W, FULL_W), room(FULL_W - 1.0, FULL_W)),
+            (f32::INFINITY, FULL_W - 1.0 - MORE_W)
+        );
+        let more = |app: &App| {
+            app.hits
+                .iter()
+                .rev()
+                .find(|h| h.hint == MORE_HINT)
+                .map(|h| (h.rect, h.action.clone()))
+        };
         // The arrow sits immediately to the left of pinned native caption controls on platforms
         // where Haze draws them. Compute its expected rectangle in logical band coordinates,
         // then apply the same scale used by the real toolbar.
@@ -387,8 +495,18 @@ mod tests {
             let k = super::super::band_k(&app.state);
             let has_caption = !super::super::hide_caption_controls(&app.state)
                 && !app.state.bar.editing
-                && app.state.bar.layout.rows.first().is_some_and(|row| row.contains(&crate::toolbar::Panel::Caption));
-            let caption_w = if has_caption { crate::toolbar::Panel::Caption.width() } else { 0.0 };
+                && app
+                    .state
+                    .bar
+                    .layout
+                    .rows
+                    .first()
+                    .is_some_and(|row| row.contains(&crate::toolbar::Panel::Caption));
+            let caption_w = if has_caption {
+                crate::toolbar::Panel::Caption.width()
+            } else {
+                0.0
+            };
             super::super::scale_rect(
                 Rect::new(
                     (app.state.screen.0 / k - caption_w - MORE_W).max(0.0),
@@ -403,10 +521,18 @@ mod tests {
         let mut app = App::new(None);
         app.paint(&mut c, None);
         assert_eq!(more(&app), None);
-        assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
+        assert!(
+            has(&app, &Action::Monitor)
+                && has(&app, &Action::CpuPanel)
+                && has(&app, &Action::PatternPrev)
+        );
         assert!(super::super::panel_at(&app.state, crate::toolbar::Panel::Version).is_some());
         // No news panel: Haze has no online service.
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("News")));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("News"))
+        );
 
         // At 200 %, panels wrap and remain accessible.
         set_choice(&TOOLBARS_SCALING, 5);
@@ -414,7 +540,11 @@ mod tests {
         app.paint(&mut c, None);
         assert_eq!(more(&app), None);
         assert!(has(&app, &Action::Clock) && has(&app, &Action::GlobalSnap));
-        assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
+        assert!(
+            has(&app, &Action::Monitor)
+                && has(&app, &Action::CpuPanel)
+                && has(&app, &Action::PatternPrev)
+        );
         assert!(super::super::panel_at(&app.state, crate::toolbar::Panel::Version).is_some());
 
         // Editing retains the original panel positions, so a narrow band can overflow.
@@ -427,11 +557,19 @@ mod tests {
         assert_eq!((r, action), (expected_more(&app), Action::Swallow));
         app.mouse_move(r.cx(), r.cy());
         assert_eq!(app.hint, MORE_HINT);
-        let before = (app.state.message.clone(), app.state.menu_open, app.state.settings.open);
+        let before = (
+            app.state.message.clone(),
+            app.state.menu_open,
+            app.state.settings.open,
+        );
         app.mouse_down();
         app.mouse_up();
         assert_eq!(
-            (app.state.message.clone(), app.state.menu_open, app.state.settings.open),
+            (
+                app.state.message.clone(),
+                app.state.menu_open,
+                app.state.settings.open
+            ),
             before,
             "a click does nothing"
         );

@@ -22,7 +22,8 @@ fn compare_windows(path: &std::path::Path, frames: usize) {
             [left, right]
         })
         .collect();
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48_000, &samples).unwrap();
+    crate::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48_000, &samples)
+        .unwrap();
     let full = load(path).expect("full PCM decode");
     let windows: Vec<_> = [0, 1, 1023, 8191, 16_384, frames - 3, frames, frames + 5]
         .into_iter()

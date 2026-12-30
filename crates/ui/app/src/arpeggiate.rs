@@ -132,17 +132,28 @@ impl Settings {
     /// The hint-bar text (FL shows none; §9).
     pub fn text(&self, k: Knob) -> String {
         match k {
-            Knob::TimeMul => format!("Time multiplicator: {}", TIME_MUL_NAMES[usize::from(self.time_mul.min(6))]),
+            Knob::TimeMul => format!(
+                "Time multiplicator: {}",
+                TIME_MUL_NAMES[usize::from(self.time_mul.min(6))]
+            ),
             Knob::Range => format!("Range: {}", self.range_text()),
             Knob::Gate => format!("Gate: {:.0}%", self.gate * 100.0),
             Knob::Level(i) => {
-                format!("{}: {:.0}%", LEVELS[usize::from(i.min(5))].1, self.levels[usize::from(i.min(5))] * 100.0)
+                format!(
+                    "{}: {:.0}%",
+                    LEVELS[usize::from(i.min(5))].1,
+                    self.levels[usize::from(i.min(5))] * 100.0
+                )
             }
         }
     }
 
     pub fn range_text(&self) -> String {
-        if self.range == 0 { "---".into() } else { self.range.to_string() }
+        if self.range == 0 {
+            "---".into()
+        } else {
+            self.range.to_string()
+        }
     }
 }
 
@@ -201,11 +212,25 @@ const NO_RANGE: u8 = 8;
 
 impl Row {
     fn plain(pos: u32, len: u32, key: u16) -> Row {
-        Row { pos, len, key, colour: 0, slide: false, fine: 120, rel: 64, pan: 64, vel: 100, mod_x: 128, mod_y: 128 }
+        Row {
+            pos,
+            len,
+            key,
+            colour: 0,
+            slide: false,
+            fine: 120,
+            rel: 64,
+            pan: 64,
+            vel: 100,
+            mod_x: 128,
+            mod_y: 128,
+        }
     }
 
     pub fn level(&self, i: usize) -> u8 {
-        [self.pan, self.vel, self.rel, self.mod_x, self.mod_y, self.fine][i]
+        [
+            self.pan, self.vel, self.rel, self.mod_x, self.mod_y, self.fine,
+        ][i]
     }
 }
 
@@ -226,7 +251,11 @@ impl Default for Pattern {
             name: "Default".into(),
             path: None,
             ppq: 96,
-            rows: vec![Row::plain(0, 24, 60), Row::plain(24, 24, 61), Row::plain(48, 24, 62)],
+            rows: vec![
+                Row::plain(0, 24, 60),
+                Row::plain(24, 24, 61),
+                Row::plain(48, 24, 62),
+            ],
         }
     }
 }
@@ -297,15 +326,27 @@ pub fn parse(bytes: &[u8]) -> Option<(u32, Vec<Row>)> {
 /// Load a pattern file.
 pub fn load(path: &Path) -> Result<Pattern, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (ppq, rows) = parse(&bytes).ok_or_else(|| format!("{}: not a pattern file", path.display()))?;
-    let name = path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    Ok(Pattern { name, path: Some(path.to_path_buf()), ppq, rows })
+    let (ppq, rows) =
+        parse(&bytes).ok_or_else(|| format!("{}: not a pattern file", path.display()))?;
+    let name = path
+        .file_stem()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Ok(Pattern {
+        name,
+        path: Some(path.to_path_buf()),
+        ppq,
+        rows,
+    })
 }
 
 /// FL's Arpeggiator folder (read in place when FL Studio is installed; §9).
 pub fn folder() -> PathBuf {
-    let fl = crate::factory_folder::dir(&crate::settings_file::store()).unwrap_or_else(paths::default_fl_dir);
-    fl.join("Data").join("Patches").join("Scores").join("Arpeggiator")
+    let fl = crate::factory_folder::dir(&crate::settings_file::store())
+        .unwrap_or_else(paths::default_fl_dir);
+    fl.join("Data")
+        .join("Patches")
+        .join("Scores")
+        .join("Arpeggiator")
 }
 
 /// Names compared with their digit runs by value ("2 notes" before "10 notes").
@@ -354,7 +395,10 @@ pub fn listing(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
             files.push(p);
         }
     }
-    let key = |p: &PathBuf| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let key = |p: &PathBuf| {
+        p.file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
     files.sort_by(|a, b| natural(&key(a), &key(b)));
     dirs.sort_by(|a, b| natural(&key(a), &key(b)));
     (files, dirs)
@@ -367,17 +411,28 @@ pub fn pattern_menu(cur: &Pattern, root: &Path) -> Vec<PItem> {
         let on = cur.path == path;
         PItem::new(name, Cmd::Arp(ACmd::Pattern(path))).mark(Mark::Radio(on))
     };
-    let stem = |p: &Path| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let stem = |p: &Path| {
+        p.file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
     let mut items = vec![item("Default".into(), None)];
     let (files, dirs) = listing(root);
     items.extend(
-        files.into_iter().filter(|p| !stem(p).eq_ignore_ascii_case("Default")).map(|p| item(stem(&p), Some(p))),
+        files
+            .into_iter()
+            .filter(|p| !stem(p).eq_ignore_ascii_case("Default"))
+            .map(|p| item(stem(&p), Some(p))),
     );
     for d in dirs {
         let (files, _) = listing(&d);
         if !files.is_empty() {
-            let name = d.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            items.push(PItem::sub(name, files.into_iter().map(|p| item(stem(&p), Some(p))).collect()));
+            let name = d
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            items.push(PItem::sub(
+                name,
+                files.into_iter().map(|p| item(stem(&p), Some(p))).collect(),
+            ));
         }
     }
     items
@@ -388,15 +443,22 @@ pub fn option_menu(set: &Settings, m: Menu) -> Vec<PItem> {
     match m {
         Menu::Order => Order::ALL
             .iter()
-            .map(|&o| PItem::new(o.name(), Cmd::Arp(ACmd::Order(o))).mark(Mark::Radio(set.order == o)))
+            .map(|&o| {
+                PItem::new(o.name(), Cmd::Arp(ACmd::Order(o))).mark(Mark::Radio(set.order == o))
+            })
             .collect(),
         Menu::RangeOrder => Order::ALL
             .iter()
-            .map(|&o| PItem::new(o.name(), Cmd::Arp(ACmd::RangeOrder(o))).mark(Mark::Radio(set.range_order == o)))
+            .map(|&o| {
+                PItem::new(o.name(), Cmd::Arp(ACmd::RangeOrder(o)))
+                    .mark(Mark::Radio(set.range_order == o))
+            })
             .collect(),
         Menu::Sync => Sync::ALL
             .iter()
-            .map(|&o| PItem::new(o.name(), Cmd::Arp(ACmd::Sync(o))).mark(Mark::Radio(set.sync == o)))
+            .map(|&o| {
+                PItem::new(o.name(), Cmd::Arp(ACmd::Sync(o))).mark(Mark::Radio(set.sync == o))
+            })
             .collect(),
         Menu::Pattern => Vec::new(),
     }
@@ -435,7 +497,13 @@ fn range_octave(set: &Settings, j: i64) -> i64 {
 
 /// Arpeggiate `notes` (the targets) with pattern `pat`. `used` are note group numbers to leave alone. Returns the notes
 /// that replace the targets; the targets unchanged when the pattern has nothing to play.
-pub fn arpeggiate(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u16]) -> Vec<Note> {
+pub fn arpeggiate(
+    notes: Vec<Note>,
+    pat: &Pattern,
+    set: &Settings,
+    ppq: u32,
+    used: &[u16],
+) -> Vec<Note> {
     let (num, den) = TIME_MUL[usize::from(set.time_mul.min(6))];
     let scale = f64::from(ppq) / f64::from(pat.ppq.max(1)) * f64::from(num) / f64::from(den);
     let marks: Vec<&Row> = pat.rows.iter().filter(|r| r.colour == MARKER).collect();
@@ -445,7 +513,12 @@ pub fn arpeggiate(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, use
     } else {
         marks.iter().map(end_of).fold(0.0, f64::max)
     };
-    let body: Vec<(usize, &Row)> = pat.rows.iter().enumerate().filter(|(_, r)| r.colour != MARKER).collect();
+    let body: Vec<(usize, &Row)> = pat
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.colour != MARKER)
+        .collect();
     if notes.is_empty() || body.is_empty() || len <= 0.0 {
         return notes;
     }
@@ -497,13 +570,19 @@ pub fn arpeggiate(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, use
     let mut cands: Vec<Cand> = Vec::new();
     for (oi, &o) in origins.iter().enumerate() {
         let stop = origins.get(oi + 1).copied().unwrap_or(hi);
-        let mut j = if set.sync == Sync::Time { ((lo.max(o) - o) / len).floor() as i64 } else { 0 };
+        let mut j = if set.sync == Sync::Time {
+            ((lo.max(o) - o) / len).floor() as i64
+        } else {
+            0
+        };
         while o + j as f64 * len < stop {
             let base = o + j as f64 * len;
             let flip = set.order == Order::Flip || set.order == Order::Alternate && j % 2 == 1;
             for &(ri, p) in &body {
                 let s = base + f64::from(p.pos) * scale;
-                let gated = (f64::from(p.len) * scale * f64::from(set.gate)).round().max(floor);
+                let gated = (f64::from(p.len) * scale * f64::from(set.gate))
+                    .round()
+                    .max(floor);
                 let e = s + gated;
                 let (s2, e2) = (s.max(o).max(lo), e.min(stop));
                 let sus = p.pos == 0 && f64::from(p.len) * scale >= len;
@@ -573,7 +652,8 @@ pub fn arpeggiate(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, use
                     prev_kept = false;
                     continue;
                 }
-                if c.sus && p.sus && prev_kept && kept.len() > first && p.e == c.s && p.run == c.run {
+                if c.sus && p.sus && prev_kept && kept.len() > first && p.e == c.s && p.run == c.run
+                {
                     let last = kept.last_mut().unwrap();
                     last.e = c.e;
                     last.ue = c.ue;
@@ -627,8 +707,16 @@ fn levels(n: &mut Note, r: &Row, set: &Settings) {
     let mut v = [0u8; 6];
     for i in 0..6 {
         let (_, _, neutral, max) = LEVELS[i];
-        let (x, w, row) = (f64::from(src[i]), f64::from(set.levels[i]), f64::from(r.level(i)));
-        let y = if i == 1 { x * (1.0 + (row / 100.0 - 1.0) * w) } else { x + (row - f64::from(neutral)) * w };
+        let (x, w, row) = (
+            f64::from(src[i]),
+            f64::from(set.levels[i]),
+            f64::from(r.level(i)),
+        );
+        let y = if i == 1 {
+            x * (1.0 + (row / 100.0 - 1.0) * w)
+        } else {
+            x + (row - f64::from(neutral)) * w
+        };
         v[i] = y.round().clamp(0.0, f64::from(max)) as u8;
     }
     [n.pan, n.velocity, n.release, n.mod_x, n.mod_y, n.fine_pitch] = v;
@@ -669,8 +757,16 @@ pub fn open(s: &mut State) {
 
 /// Arpeggiate the targets with the dialog's settings; `step` names the undo step (none for a preview).
 fn run(s: &mut State, step: Option<&'static str>) -> bool {
-    let (set, pat, ppq) = (s.arp.set, s.arp.pattern.clone(), u32::from(s.session.project.ppq.max(4)));
-    let mut used: Vec<u16> = piano::notes(&s.session).iter().map(|n| n.unk14).filter(|&g| g != 0).collect();
+    let (set, pat, ppq) = (
+        s.arp.set,
+        s.arp.pattern.clone(),
+        u32::from(s.session.project.ppq.max(4)),
+    );
+    let mut used: Vec<u16> = piano::notes(&s.session)
+        .iter()
+        .map(|n| n.unk14)
+        .filter(|&g| g != 0)
+        .collect();
     used.sort_unstable();
     used.dedup();
     crate::piano_tools::apply_as(s, |_, ns| arpeggiate(ns, &pat, &set, ppq, &used), step)
@@ -688,7 +784,13 @@ pub fn preview(s: &mut State) {
     };
     if fresh {
         let base_sel = s.piano.selection(s.pattern(), Some(ch));
-        s.arp.session = Some(Session { pattern: s.pattern(), channel: ch, base: now, base_sel, last: Vec::new() });
+        s.arp.session = Some(Session {
+            pattern: s.pattern(),
+            channel: ch,
+            base: now,
+            base_sel,
+            last: Vec::new(),
+        });
     }
     restore(s);
     run(s, None);
@@ -700,8 +802,12 @@ pub fn preview(s: &mut State) {
 
 /// The session's notes and selection back, when the notes are still what its last preview left.
 fn restore(s: &mut State) -> bool {
-    let Some(se) = &s.arp.session else { return false };
-    if se.pattern != s.pattern() || piano::notes(&s.session) != se.last.as_slice() && !se.last.is_empty() {
+    let Some(se) = &s.arp.session else {
+        return false;
+    };
+    if se.pattern != s.pattern()
+        || piano::notes(&s.session) != se.last.as_slice() && !se.last.is_empty()
+    {
         return false;
     }
     let (base, sel, ch) = (se.base.clone(), se.base_sel.clone(), se.channel);
@@ -772,17 +878,30 @@ mod tests {
     use super::*;
 
     pub fn note(pos: u32, len: u32, key: u16) -> Note {
-        Note { length: len, key, velocity: 100, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            key,
+            velocity: 100,
+            ..Note::step(0, pos)
+        }
     }
 
     fn arp(notes: Vec<Note>, f: impl FnOnce(&mut Settings)) -> Vec<(u32, u32, u16)> {
         arp_with(notes, &Pattern::default(), 96, f)
     }
 
-    fn arp_with(notes: Vec<Note>, pat: &Pattern, ppq: u32, f: impl FnOnce(&mut Settings)) -> Vec<(u32, u32, u16)> {
+    fn arp_with(
+        notes: Vec<Note>,
+        pat: &Pattern,
+        ppq: u32,
+        f: impl FnOnce(&mut Settings),
+    ) -> Vec<(u32, u32, u16)> {
         let mut set = Settings::default();
         f(&mut set);
-        arpeggiate(notes, pat, &set, ppq, &[]).iter().map(|n| (n.position, n.length, n.key)).collect()
+        arpeggiate(notes, pat, &set, ppq, &[])
+            .iter()
+            .map(|n| (n.position, n.length, n.key))
+            .collect()
     }
 
     fn keys(v: &[(u32, u32, u16)]) -> Vec<u16> {
@@ -792,15 +911,29 @@ mod tests {
     /// `ui/piano-tools.md` §2 (Reset settings, the Default pattern, PPQ 96).
     #[test]
     fn default_pattern_matches_fl() {
-        let c = arp(vec![note(0, 384, 60), note(0, 384, 64), note(0, 384, 67)], |_| {});
+        let c = arp(
+            vec![note(0, 384, 60), note(0, 384, 64), note(0, 384, 67)],
+            |_| {},
+        );
         assert_eq!(c.len(), 16);
         assert!(c.iter().all(|n| n.1 == 24));
         assert_eq!(keys(&c[..6]), [60, 64, 67, 60, 64, 67]);
         // D F A C at 384: the pattern repeats from tick 0, so it starts on its second row; C is never reached.
-        let d = arp(vec![note(384, 192, 62), note(384, 192, 65), note(384, 192, 69), note(384, 192, 72)], |_| {});
+        let d = arp(
+            vec![
+                note(384, 192, 62),
+                note(384, 192, 65),
+                note(384, 192, 69),
+                note(384, 192, 72),
+            ],
+            |_| {},
+        );
         assert_eq!(keys(&d), [65, 69, 62, 65, 69, 62, 65, 69]);
         let s = arp(vec![note(768, 96, 50)], |_| {});
-        assert_eq!(s, [(768, 24, 50), (792, 24, 50), (816, 24, 50), (840, 24, 50)]);
+        assert_eq!(
+            s,
+            [(768, 24, 50), (792, 24, 50), (816, 24, 50), (840, 24, 50)]
+        );
         // C4 96 long + G4 192 long at 960.
         let u = arp(vec![note(960, 96, 48), note(960, 192, 55)], |_| {});
         assert_eq!(keys(&u), [55, 48, 48, 55, 55, 55, 55, 55]);
@@ -810,16 +943,38 @@ mod tests {
     #[test]
     fn order_and_range() {
         let ceg = || vec![note(0, 144, 60), note(0, 144, 64), note(0, 144, 67)];
-        assert_eq!(keys(&arp(ceg(), |s| s.order = Order::Flip)), [67, 64, 60, 67, 64, 60]);
-        assert_eq!(keys(&arp(ceg(), |s| s.order = Order::Alternate)), [60, 64, 67, 67, 64, 60]);
+        assert_eq!(
+            keys(&arp(ceg(), |s| s.order = Order::Flip)),
+            [67, 64, 60, 67, 64, 60]
+        );
+        assert_eq!(
+            keys(&arp(ceg(), |s| s.order = Order::Alternate)),
+            [60, 64, 67, 67, 64, 60]
+        );
         assert_eq!(keys(&arp(ceg(), |s| s.range = 2)), [60, 64, 67, 72, 76, 79]);
-        assert_eq!(keys(&arp(ceg(), |s| (s.range, s.range_order) = (2, Order::Flip))), [72, 76, 79, 60, 64, 67]);
+        assert_eq!(
+            keys(&arp(ceg(), |s| (s.range, s.range_order) = (2, Order::Flip))),
+            [72, 76, 79, 60, 64, 67]
+        );
         let long = || vec![note(0, 288, 60), note(0, 288, 64), note(0, 288, 67)];
         let alt = arp(long(), |s| (s.range, s.range_order) = (2, Order::Alternate));
-        assert_eq!(keys(&alt).chunks(3).map(|c| c[0]).collect::<Vec<_>>(), [60, 72, 72, 60]);
+        assert_eq!(
+            keys(&alt).chunks(3).map(|c| c[0]).collect::<Vec<_>>(),
+            [60, 72, 72, 60]
+        );
         // `---`: C, E + 12, G + 24.
         assert_eq!(keys(&arp(ceg(), |s| s.range = 0))[..3], [60, 76, 91]);
-        assert_eq!(range_octave(&Settings { range: 3, range_order: Order::Alternate, ..Settings::default() }, 4), 1);
+        assert_eq!(
+            range_octave(
+                &Settings {
+                    range: 3,
+                    range_order: Order::Alternate,
+                    ..Settings::default()
+                },
+                4
+            ),
+            1
+        );
     }
 
     /// §4: Block and Chord restart the pattern; Time keeps counting from tick 0.
@@ -827,13 +982,26 @@ mod tests {
     pub fn sync() {
         let ns = || vec![note(384, 192, 62), note(384, 192, 65), note(384, 192, 69)];
         assert_eq!(keys(&arp(ns(), |_| {}))[0], 65);
-        assert_eq!(keys(&arp(ns(), |s| s.sync = Sync::Block))[..3], [62, 65, 69]);
+        assert_eq!(
+            keys(&arp(ns(), |s| s.sync = Sync::Block))[..3],
+            [62, 65, 69]
+        );
         // Chord: a new note restarts at its start.
-        let chord = arp(vec![note(0, 96, 60), note(48, 48, 64)], |s| s.sync = Sync::Chord);
-        assert_eq!(chord, [(0, 24, 60), (24, 24, 60), (48, 24, 60), (72, 24, 64)]);
+        let chord = arp(vec![note(0, 96, 60), note(48, 48, 64)], |s| {
+            s.sync = Sync::Chord
+        });
+        assert_eq!(
+            chord,
+            [(0, 24, 60), (24, 24, 60), (48, 24, 60), (72, 24, 64)]
+        );
         // Block: touching notes are separate blocks, overlapping ones share one.
-        let block = arp(vec![note(0, 36, 60), note(36, 36, 62)], |s| s.sync = Sync::Block);
-        assert_eq!(block, [(0, 24, 60), (24, 12, 60), (36, 24, 62), (60, 12, 62)]);
+        let block = arp(vec![note(0, 36, 60), note(36, 36, 62)], |s| {
+            s.sync = Sync::Block
+        });
+        assert_eq!(
+            block,
+            [(0, 24, 60), (24, 12, 60), (36, 24, 62), (60, 12, 62)]
+        );
     }
 
     /// §7: Gate, its PPQ / 24 floor, Time mul.
@@ -843,11 +1011,20 @@ mod tests {
         for (g, want) in [(0.95, 23), (0.9, 22), (0.8, 19), (0.6, 14), (0.0, 4)] {
             assert_eq!(arp(one(), |s| s.gate = g)[0].1, want, "gate {g}");
         }
-        assert_eq!(arp_with(one(), &Pattern::default(), 192, |s| s.gate = 0.0)[0].1, 8);
+        assert_eq!(
+            arp_with(one(), &Pattern::default(), 192, |s| s.gate = 0.0)[0].1,
+            8
+        );
         let slow = arp(one(), |s| s.time_mul = 4);
-        assert_eq!(slow.iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(), [(0, 48), (48, 48)]);
+        assert_eq!(
+            slow.iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(),
+            [(0, 48), (48, 48)]
+        );
         let fast = arp(one(), |s| s.time_mul = 0);
-        assert_eq!(fast[..3].iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(), [(0, 4), (3, 4), (6, 4)]);
+        assert_eq!(
+            fast[..3].iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(),
+            [(0, 4), (3, 4), (6, 4)]
+        );
         // PPQ 192 doubles the pattern.
         assert_eq!(arp_with(one(), &Pattern::default(), 192, |_| {})[1].0, 48);
     }
@@ -855,16 +1032,53 @@ mod tests {
     /// §7: the measured Levels case.
     #[test]
     fn levels_match_fl() {
-        let src =
-            Note { velocity: 50, pan: 100, release: 20, mod_x: 60, mod_y: 200, fine_pitch: 150, ..note(0, 48, 60) };
-        let lo = Row { vel: 20, pan: 0, mod_x: 0, mod_y: 0, fine: 0, ..Row::plain(0, 24, 60) };
-        let hi = Row { vel: 127, pan: 128, mod_x: 255, mod_y: 255, fine: 240, pos: 24, ..Row::plain(0, 24, 60) };
-        let pat = Pattern { rows: vec![lo, hi], ..Pattern::default() };
+        let src = Note {
+            velocity: 50,
+            pan: 100,
+            release: 20,
+            mod_x: 60,
+            mod_y: 200,
+            fine_pitch: 150,
+            ..note(0, 48, 60)
+        };
+        let lo = Row {
+            vel: 20,
+            pan: 0,
+            mod_x: 0,
+            mod_y: 0,
+            fine: 0,
+            ..Row::plain(0, 24, 60)
+        };
+        let hi = Row {
+            vel: 127,
+            pan: 128,
+            mod_x: 255,
+            mod_y: 255,
+            fine: 240,
+            pos: 24,
+            ..Row::plain(0, 24, 60)
+        };
+        let pat = Pattern {
+            rows: vec![lo, hi],
+            ..Pattern::default()
+        };
         let out = arpeggiate(vec![src], &pat, &Settings::default(), 96, &[]);
         let v = |n: &Note| (n.velocity, n.pan, n.mod_x, n.mod_y, n.fine_pitch);
         assert_eq!(v(&out[0]), (10, 36, 0, 72, 30));
-        assert_eq!((out[1].pan, out[1].mod_x, out[1].mod_y, out[1].fine_pitch), (128, 187, 255, 240));
-        let off = arpeggiate(vec![src], &pat, &Settings { levels: [0.0; 6], ..Settings::default() }, 96, &[]);
+        assert_eq!(
+            (out[1].pan, out[1].mod_x, out[1].mod_y, out[1].fine_pitch),
+            (128, 187, 255, 240)
+        );
+        let off = arpeggiate(
+            vec![src],
+            &pat,
+            &Settings {
+                levels: [0.0; 6],
+                ..Settings::default()
+            },
+            96,
+            &[],
+        );
         assert_eq!(v(&off[0]), (50, 100, 60, 200, 150));
     }
 
@@ -873,19 +1087,52 @@ mod tests {
     fn row_colours() {
         let ceg = || vec![note(0, 192, 60), note(0, 192, 64), note(0, 192, 67)];
         let marked = Pattern {
-            rows: vec![Row::plain(0, 24, 60), Row { colour: MARKER, ..Row::plain(0, 48, 60) }],
+            rows: vec![
+                Row::plain(0, 24, 60),
+                Row {
+                    colour: MARKER,
+                    ..Row::plain(0, 48, 60)
+                },
+            ],
             ..Pattern::default()
         };
-        assert_eq!(arp_with(ceg(), &marked, 96, |_| {}).iter().map(|n| n.0).collect::<Vec<_>>(), [0, 48, 96, 144]);
+        assert_eq!(
+            arp_with(ceg(), &marked, 96, |_| {})
+                .iter()
+                .map(|n| n.0)
+                .collect::<Vec<_>>(),
+            [0, 48, 96, 144]
+        );
         let pink = Pattern {
-            rows: vec![Row { colour: NO_RANGE, ..Row::plain(0, 24, 60) }, Row::plain(24, 24, 61)],
+            rows: vec![
+                Row {
+                    colour: NO_RANGE,
+                    ..Row::plain(0, 24, 60)
+                },
+                Row::plain(24, 24, 61),
+            ],
             ..Pattern::default()
         };
-        assert_eq!(keys(&arp_with(ceg(), &pink, 96, |s| s.range = 2))[..4], [60, 64, 60, 76]);
-        let held = Pattern { rows: vec![Row::plain(0, 48, 60), Row::plain(0, 24, 62)], ..Pattern::default() };
-        assert_eq!(arp_with(ceg(), &held, 96, |_| {}).iter().filter(|n| n.2 == 60).count(), 1);
+        assert_eq!(
+            keys(&arp_with(ceg(), &pink, 96, |s| s.range = 2))[..4],
+            [60, 64, 60, 76]
+        );
+        let held = Pattern {
+            rows: vec![Row::plain(0, 48, 60), Row::plain(0, 24, 62)],
+            ..Pattern::default()
+        };
+        assert_eq!(
+            arp_with(ceg(), &held, 96, |_| {})
+                .iter()
+                .filter(|n| n.2 == 60)
+                .count(),
+            1
+        );
         // Below C5: the member an octave down.
-        let low = Pattern { rows: vec![Row::plain(0, 24, 59)], ..Pattern::default() };
+        let low = Pattern {
+            rows: vec![Row::plain(0, 24, 59)],
+            ..Pattern::default()
+        };
         assert_eq!(keys(&arp_with(ceg(), &low, 96, |_| {}))[0], 55);
     }
 
@@ -893,10 +1140,25 @@ mod tests {
     #[test]
     fn groups() {
         let ns = vec![note(0, 72, 60), note(0, 72, 64), note(0, 72, 67)];
-        let out = arpeggiate(ns.clone(), &Pattern::default(), &Settings::default(), 96, &[3]);
+        let out = arpeggiate(
+            ns.clone(),
+            &Pattern::default(),
+            &Settings::default(),
+            96,
+            &[3],
+        );
         let g = |k: u16| out.iter().find(|n| n.key == k).unwrap().unk14;
         assert_eq!((g(60), g(64), g(67)), (2, 4, 5));
-        let off = arpeggiate(ns, &Pattern::default(), &Settings { group: false, ..Settings::default() }, 96, &[]);
+        let off = arpeggiate(
+            ns,
+            &Pattern::default(),
+            &Settings {
+                group: false,
+                ..Settings::default()
+            },
+            96,
+            &[],
+        );
         assert!(off.iter().all(|n| n.unk14 == 0 && n.flags == 0x4000));
     }
 
@@ -919,9 +1181,21 @@ mod tests {
         let mut old = vec![0u8; 20];
         old[4] = 0x08;
         old[8] = 24;
-        (old[12], old[13], old[15], old[16], old[17], old[18], old[19]) = (61, 120, 0x13, 64, 90, 128, 128);
+        (
+            old[12], old[13], old[15], old[16], old[17], old[18], old[19],
+        ) = (61, 120, 0x13, 64, 90, 128, 128);
         let (ppq, rows) = parse(&file(b"4.5.2\0", &old)).unwrap();
-        assert_eq!((ppq, rows.len(), rows[0].key, rows[0].colour, rows[0].vel, rows[0].len), (96, 1, 61, 12, 90, 24));
+        assert_eq!(
+            (
+                ppq,
+                rows.len(),
+                rows[0].key,
+                rows[0].colour,
+                rows[0].vel,
+                rows[0].len
+            ),
+            (96, 1, 61, 12, 90, 24)
+        );
         assert!(rows[0].slide, "20-byte rows keep the slide flag too");
         let mut new = vec![0u8; 24];
         new[4] = 0x08;
@@ -930,7 +1204,10 @@ mod tests {
         new[19] = 8;
         new[21] = 100;
         let (_, rows) = parse(&file(b"8.1.0\0", &new)).unwrap();
-        assert_eq!((rows[0].key, rows[0].colour, rows[0].slide, rows[0].len), (72, 8, true, 48));
+        assert_eq!(
+            (rows[0].key, rows[0].colour, rows[0].slide, rows[0].len),
+            (72, 8, true, 48)
+        );
     }
 
     #[test]

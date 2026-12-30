@@ -17,7 +17,12 @@ impl App {
     /// or its text box is open.
     pub fn pl_focus(&self) -> bool {
         let s = &self.state;
-        if s.playlist.popup.as_ref().is_some_and(crate::playlist::Popup::is_tool_menu) && s.overlay_on == s.surface {
+        if s.playlist
+            .popup
+            .as_ref()
+            .is_some_and(crate::playlist::Popup::is_tool_menu)
+            && s.overlay_on == s.surface
+        {
             return true;
         }
         if self.pointer_keyboard_target().is_some() {
@@ -43,7 +48,10 @@ impl App {
                 if let Some(g) = grid {
                     if right && self.ctrl {
                         // Ctrl+right-drag zooms to a box (§3).
-                        self.drag = Some(Drag::Pl(pl::PlDrag::ZoomBox { x0: self.mouse.0, y0: self.mouse.1 }));
+                        self.drag = Some(Drag::Pl(pl::PlDrag::ZoomBox {
+                            x0: self.mouse.0,
+                            y0: self.mouse.1,
+                        }));
                     } else {
                         pl::press_grid(self, g, right);
                     }
@@ -60,7 +68,9 @@ impl App {
                 }
             }
             Action::PlHeader(t) => {
-                let at = self.top_hit(self.mouse.0, self.mouse.1).map_or(self.mouse, |h| (h.rect.x, h.rect.y));
+                let at = self
+                    .top_hit(self.mouse.0, self.mouse.1)
+                    .map_or(self.mouse, |h| (h.rect.x, h.rect.y));
                 pl::press_header(self, t, right, at);
             }
             Action::PlLed(t) => pl::press_led(self, t, right),
@@ -69,12 +79,10 @@ impl App {
                 self.invalidate();
             }
             Action::PlToolMenu if !right => {
-                let r = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect).unwrap_or(Rect::new(
-                    self.mouse.0,
-                    self.mouse.1,
-                    1.0,
-                    18.0,
-                ));
+                let r = self
+                    .top_hit(self.mouse.0, self.mouse.1)
+                    .map(|h| h.rect)
+                    .unwrap_or(Rect::new(self.mouse.0, self.mouse.1, 1.0, 18.0));
                 self.state.playlist.popup = Some(pl::tool_menu(&self.state, r.x, r.bottom() + 2.0));
             }
             Action::PlSnap => {
@@ -89,14 +97,13 @@ impl App {
                 self.state.message = pl::run(self, pl::Cmd::StretchMode);
             }
             Action::PlArrangement => {
-                let r = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect).unwrap_or(Rect::new(
-                    self.mouse.0,
-                    self.mouse.1,
-                    1.0,
-                    20.0,
-                ));
+                let r = self
+                    .top_hit(self.mouse.0, self.mouse.1)
+                    .map(|h| h.rect)
+                    .unwrap_or(Rect::new(self.mouse.0, self.mouse.1, 1.0, 20.0));
                 self.state.playlist.arr_anchor = (r.x - 4.0, r.y);
-                self.state.playlist.popup = Some(pl::arrangement_menu(&self.state, r.x, r.bottom() + 2.0));
+                self.state.playlist.popup =
+                    Some(pl::arrangement_menu(&self.state, r.x, r.bottom() + 2.0));
             }
             Action::PlPickTab(k) => {
                 if self.state.playlist.picker != k {
@@ -123,17 +130,29 @@ impl App {
                         // On an audio or automation clip: its channel's menu, the channel selected in the rack (spec:
                         // ui/playlist.md §10a).
                         model::ClipSource::Channel(ch) => {
-                            if let Some(row) = self.state.session.project.channels.iter().position(|c| c.index == ch) {
+                            if let Some(row) = self
+                                .state
+                                .session
+                                .project
+                                .channels
+                                .iter()
+                                .position(|c| c.index == ch)
+                            {
                                 self.state.rack.select_only(row);
                             }
-                            self.state.playlist.popup = Some(pl::pick_menu(&self.state.session, ch, x, y));
+                            self.state.playlist.popup =
+                                Some(pl::pick_menu(&self.state.session, ch, x, y));
                         }
                     }
                 }
             }
             Action::PlPopup(i) => {
-                let Some(p) = self.state.playlist.popup.as_mut() else { return true };
-                let Some(item) = p.items.get(i).cloned() else { return true };
+                let Some(p) = self.state.playlist.popup.as_mut() else {
+                    return true;
+                };
+                let Some(item) = p.items.get(i).cloned() else {
+                    return true;
+                };
                 if !item.children.is_empty() {
                     p.sub = if p.sub == Some(i) { None } else { Some(i) };
                     p.scroll[1] = 0;
@@ -161,7 +180,10 @@ impl App {
                             self.state.message = Some(m);
                         }
                     }
-                    Some(pl::PItem { cmd: pl::Cmd::NotYet(name), .. }) => self.state.message = Some(off_text(name)),
+                    Some(pl::PItem {
+                        cmd: pl::Cmd::NotYet(name),
+                        ..
+                    }) => self.state.message = Some(off_text(name)),
                     _ => {}
                 }
             }

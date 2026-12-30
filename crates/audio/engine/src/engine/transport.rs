@@ -5,8 +5,8 @@
 // This file is part of Haze.
 
 use super::{
-    laws, marks, notes, Engine, InstrumentRelease, ReleaseAction, Voice, VoiceSlide, NUDGE, PAUSE_FADE_SECONDS, QUIET,
-    RELEASE_SECONDS,
+    laws, marks, notes, Engine, InstrumentRelease, ReleaseAction, Voice, VoiceSlide, NUDGE,
+    PAUSE_FADE_SECONDS, QUIET, RELEASE_SECONDS,
 };
 use crate::clock::Clock;
 
@@ -119,10 +119,11 @@ impl Engine {
         self.held = false;
         if std::mem::take(&mut self.relaunch_clips) {
             let channels = &self.channels;
-            let clips = self
-                .clips_under_way(self.tick)
-                .into_iter()
-                .filter(|t| channels.get(t.channel).is_some_and(|c| c.instrument.0.is_some()));
+            let clips = self.clips_under_way(self.tick).into_iter().filter(|t| {
+                channels
+                    .get(t.channel)
+                    .is_some_and(|c| c.instrument.0.is_some())
+            });
             self.late.extend(clips);
         }
     }
@@ -159,7 +160,8 @@ impl Engine {
     fn release_instruments_with(&mut self, deferred: bool) {
         self.cancel_live_notes_with(deferred);
         // A note an instrument missed while busy would start after its note off: it never starts.
-        self.inst_missed.retain(|m| !matches!(m.1, notes::Note::On { .. }));
+        self.inst_missed
+            .retain(|m| !matches!(m.1, notes::Note::On { .. }));
         if deferred {
             self.queue_held_offs();
         } else {
@@ -170,7 +172,8 @@ impl Engine {
         self.inst_offs.clear();
         self.inst_later.clear();
         let channels = &self.channels;
-        self.sounding.retain(|&(c, _, _)| channels.get(c).is_none_or(|ch| ch.instrument.0.is_none()));
+        self.sounding
+            .retain(|&(c, _, _)| channels.get(c).is_none_or(|ch| ch.instrument.0.is_none()));
         for v in &mut self.note_voices {
             v.clear();
         }
@@ -187,7 +190,10 @@ impl Engine {
     /// A note played live is held: its key has not been let go of.
     pub fn live_notes_held(&self) -> bool {
         self.sounding.iter().any(|s| s.2 == u64::MAX)
-            || self.voices.iter().any(|v| v.live.is_some() && v.release.is_none() && v.off.is_none())
+            || self
+                .voices
+                .iter()
+                .any(|v| v.live.is_some() && v.release.is_none() && v.off.is_none())
     }
 
     /// End keyboard and timed preview voices without releasing scheduled project notes.
@@ -200,13 +206,22 @@ impl Engine {
         // it is choked, even after the physical key has been released.
         while let Some(v) = self.keyboard_voices.pop() {
             let id = v.id;
-            self.sounding.retain(|&(c, k, end)| !(c == v.channel && k == u16::from(v.key) && end == u64::MAX));
+            self.sounding.retain(|&(c, k, end)| {
+                !(c == v.channel && k == u16::from(v.key) && end == u64::MAX)
+            });
             self.inst_missed.retain(|&(_, note)| !matches!(note,
                 notes::Note::On { voice: Some(n), .. } | notes::Note::OffVoice(_, n) |
                 notes::Note::Choke(_, Some(n)) | notes::Note::KillVoice(_, n) | notes::Note::TuneVoice(_, _, n) if n == id));
-            let key = self.inst_tuning.get(v.channel).map_or(v.key, |t| t.sent(v.key));
+            let key = self
+                .inst_tuning
+                .get(v.channel)
+                .map_or(v.key, |t| t.sent(v.key));
             self.release_or_queue(
-                InstrumentRelease { channel: v.channel, key, action: ReleaseAction::VoiceKill(id) },
+                InstrumentRelease {
+                    channel: v.channel,
+                    key,
+                    action: ReleaseAction::VoiceKill(id),
+                },
                 deferred,
             );
         }
@@ -238,7 +253,11 @@ impl Engine {
                 }
             }
             for key in (0..128u8).filter(|&k| keys[usize::from(k)]) {
-                if self.sounding.iter().any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX) {
+                if self
+                    .sounding
+                    .iter()
+                    .any(|&(ch, k, end)| ch == c && k == u16::from(key) && end != u64::MAX)
+                {
                     continue;
                 }
                 // A busy instrument may still have this preview's start queued for retry.
@@ -259,7 +278,14 @@ impl Engine {
                 }
                 let key = self.inst_tuning.get(c).map_or(key, |t| t.sent(key));
                 // A one-shot sampler can ignore note-off. Choke the preview so it cannot continue on resume.
-                self.release_or_queue(InstrumentRelease { channel: c, key, action: ReleaseAction::Choke }, deferred);
+                self.release_or_queue(
+                    InstrumentRelease {
+                        channel: c,
+                        key,
+                        action: ReleaseAction::Choke,
+                    },
+                    deferred,
+                );
             }
         }
         self.voices.retain(|v| v.live.is_none());
@@ -289,19 +315,38 @@ impl Engine {
         self.start_live_note(channel, key, velocity, midi, Some(token));
     }
 
-    fn start_live_note(&mut self, channel: usize, key: u16, velocity: u8, midi: u8, token: Option<u64>) {
+    fn start_live_note(
+        &mut self,
+        channel: usize,
+        key: u16,
+        velocity: u8,
+        midi: u8,
+        token: Option<u64>,
+    ) {
         if channel >= self.channels.len() {
             return;
         }
-        let Some(ch) = self.channels.get(channel) else { return };
+        let Some(ch) = self.channels.get(channel) else {
+            return;
+        };
         self.tail_done = false;
         if ch.instrument.0.is_some() {
             let key = key.min(127) as u8;
             let id = self.next_voice;
             self.next_voice = self.next_voice.wrapping_add(1);
-            self.keyboard_voices.push(super::KeyboardVoice { channel, key, id, age: 0, held: true, token });
+            self.keyboard_voices.push(super::KeyboardVoice {
+                channel,
+                key,
+                id,
+                age: 0,
+                held: true,
+                token,
+            });
             self.keyboard_events.push(notes::Event {
-                levels: crate::NoteLevels { channel: midi & 15, ..Default::default() },
+                levels: crate::NoteLevels {
+                    channel: midi & 15,
+                    ..Default::default()
+                },
                 voice: Some(id),
                 ..notes::Event::on(channel, 0, key, f32::from(velocity) / 128.0)
             });
@@ -357,7 +402,10 @@ impl Engine {
     pub fn note_off(&mut self, channel: usize, key: u16) {
         self.release_live_note(channel, key, None);
         if self.has_instrument(channel)
-            && self.inst_offs.iter().any(|o| o.1 == channel && u16::from(o.2) == key && o.4.is_none())
+            && self
+                .inst_offs
+                .iter()
+                .any(|o| o.1 == channel && u16::from(o.2) == key && o.4.is_none())
         {
             self.inst_live.push((channel, key.min(127) as u8, -1.0, 0));
         }
@@ -370,17 +418,21 @@ impl Engine {
 
     fn release_live_note(&mut self, channel: usize, key: u16, token: Option<u64>) {
         let mut released = 0;
-        for v in self
-            .keyboard_voices
-            .iter_mut()
-            .filter(|v| v.channel == channel && u16::from(v.key) == key && v.held && v.token == token)
-        {
+        for v in self.keyboard_voices.iter_mut().filter(|v| {
+            v.channel == channel && u16::from(v.key) == key && v.held && v.token == token
+        }) {
             v.held = false;
             released += 1;
-            self.keyboard_events.push(notes::Event { voice: Some(v.id), ..notes::Event::off(channel, 0, v.key) });
+            self.keyboard_events.push(notes::Event {
+                voice: Some(v.id),
+                ..notes::Event::off(channel, 0, v.key)
+            });
         }
         let fade = (f64::from(self.rate) * RELEASE_SECONDS) as u32;
-        let vol_env = self.channels.get(channel).is_some_and(|c| c.vol_env.is_some());
+        let vol_env = self
+            .channels
+            .get(channel)
+            .is_some_and(|c| c.vol_env.is_some());
         for v in &mut self.voices {
             if v.channel == channel
                 && v.live == Some(key)
@@ -447,7 +499,13 @@ impl Engine {
         let ticks: u64 = spans
             .iter()
             .enumerate()
-            .map(|(i, &(a, b))| if i == 0 { b.saturating_sub(self.tick.max(a)) } else { b - a })
+            .map(|(i, &(a, b))| {
+                if i == 0 {
+                    b.saturating_sub(self.tick.max(a))
+                } else {
+                    b - a
+                }
+            })
             .sum();
         let mut c = self.clock;
         let from = c.next_start();
@@ -488,7 +546,9 @@ impl Engine {
                 return false;
             }
             // Quiet, not exact zeros: an effect's tail may never reach zero.
-            let rest_silent = self.out[self.out_pos.min(self.out.len())..].iter().all(|&s| s.abs() < QUIET);
+            let rest_silent = self.out[self.out_pos.min(self.out.len())..]
+                .iter()
+                .all(|&s| s.abs() < QUIET);
             return rest_silent
                 && self.voices.is_empty()
                 && self.inst_tail == 0

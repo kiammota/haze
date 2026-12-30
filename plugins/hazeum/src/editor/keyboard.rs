@@ -60,7 +60,9 @@ impl State {
     }
 
     pub(super) fn down(&mut self, x: f32, y: f32, preview: &PreviewKey) -> bool {
-        let Some(key) = key_at(x, y) else { return false };
+        let Some(key) = key_at(x, y) else {
+            return false;
+        };
         self.dragging = true;
         self.held = Some(key);
         preview.set(self.held);
@@ -90,13 +92,30 @@ impl State {
         self.paint_with_active(canvas, palette, 0);
     }
 
-    pub(super) fn paint_with_active(&self, canvas: &mut Canvas, palette: &Palette, active_mask: u128) {
-        canvas.text(Font::new(10).bold(), BOUNDS.x, BOUNDS.y - 17.0, palette.text_dim, "AUDITION KEYBOARD");
+    pub(super) fn paint_with_active(
+        &self,
+        canvas: &mut Canvas,
+        palette: &Palette,
+        active_mask: u128,
+    ) {
+        canvas.text(
+            Font::new(10).bold(),
+            BOUNDS.x,
+            BOUNDS.y - 17.0,
+            palette.text_dim,
+            "AUDITION KEYBOARD",
+        );
         let last_key = FIRST_KEY + (OCTAVES * 12) as u8;
         if active_mask != 0 {
             let dot = Rect::new(BOUNDS.x + 122.0, BOUNDS.y - 14.0, 6.0, 6.0);
             canvas.fill_rrect(dot, 3.0, palette.accent);
-            canvas.text(Font::new(9).bold(), BOUNDS.x + 132.0, BOUNDS.y - 16.0, palette.accent, "MIDI / PIANO ROLL");
+            canvas.text(
+                Font::new(9).bold(),
+                BOUNDS.x + 132.0,
+                BOUNDS.y - 16.0,
+                palette.accent,
+                "MIDI / PIANO ROLL",
+            );
             let low_mask = (1u128 << FIRST_KEY) - 1;
             if (active_mask & low_mask) != 0 {
                 let badge = Rect::new(BOUNDS.x + 244.0, BOUNDS.y - 18.0, 48.0, 14.0);
@@ -150,14 +169,20 @@ impl State {
 
 /// A held note is marked without changing the physical key's color.
 fn audition_marker(canvas: &mut Canvas, key: Rect, black: bool) {
-    canvas.fill_rect(Rect::new(key.x + 3.0, key.bottom() - 5.0, key.w - 6.0, 3.0), keys::marks(black).1);
+    canvas.fill_rect(
+        Rect::new(key.x + 3.0, key.bottom() - 5.0, key.w - 6.0, 3.0),
+        keys::marks(black).1,
+    );
 }
 
 /// Live Piano Roll / MIDI note highlight: translucent accent wash plus luminous tip bar.
 fn piano_roll_marker(canvas: &mut Canvas, key: Rect, palette: &Palette, black: bool) {
     let wash_alpha = if black { 85 } else { 52 };
     canvas.fill_rrect(key.inset(1.0), 2.0, palette.accent.with_alpha(wash_alpha));
-    canvas.fill_rect(Rect::new(key.x + 2.0, key.bottom() - 6.0, key.w - 4.0, 4.0), palette.accent);
+    canvas.fill_rect(
+        Rect::new(key.x + 2.0, key.bottom() - 6.0, key.w - 4.0, 4.0),
+        palette.accent,
+    );
 }
 
 #[cfg(test)]
@@ -185,11 +210,17 @@ mod tests {
         for octave in 0..OCTAVES {
             for (i, semitone) in WHITE.into_iter().enumerate() {
                 let r = white_rect(octave * WHITE.len() + i);
-                assert_eq!(key_at(r.cx(), r.bottom() - 2.0), Some(FIRST_KEY + octave as u8 * 12 + semitone));
+                assert_eq!(
+                    key_at(r.cx(), r.bottom() - 2.0),
+                    Some(FIRST_KEY + octave as u8 * 12 + semitone)
+                );
             }
             for (i, semitone) in BLACK.into_iter().enumerate() {
                 let r = black_rect(octave, i);
-                assert_eq!(key_at(r.cx(), r.cy()), Some(FIRST_KEY + octave as u8 * 12 + semitone));
+                assert_eq!(
+                    key_at(r.cx(), r.cy()),
+                    Some(FIRST_KEY + octave as u8 * 12 + semitone)
+                );
             }
         }
     }

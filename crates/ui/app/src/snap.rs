@@ -71,7 +71,10 @@ pub struct Global {
 
 impl Default for Global {
     fn default() -> Self {
-        Global { now: Snap::Line, last: Snap::Line }
+        Global {
+            now: Snap::Line,
+            last: Snap::Line,
+        }
     }
 }
 
@@ -85,24 +88,44 @@ impl Global {
 
     /// The magnet icon and Backspace: (none) and back to the last other setting (§1).
     pub fn toggle(&mut self) {
-        let to = if self.now == Snap::None { self.last } else { Snap::None };
+        let to = if self.now == Snap::None {
+            self.last
+        } else {
+            Snap::None
+        };
         self.set(to);
     }
 
     /// The wheel over the combo: the next menu item (`down`) or the previous one, wrapping (§1).
     pub fn step(&mut self, down: bool) {
         let n = Snap::MENU.len();
-        let i = Snap::MENU.iter().position(|&sn| sn == self.now).unwrap_or(0);
+        let i = Snap::MENU
+            .iter()
+            .position(|&sn| sn == self.now)
+            .unwrap_or(0);
         self.set(Snap::MENU[if down { (i + 1) % n } else { (i + n - 1) % n }]);
     }
 }
 
 /// The combo's Snap menu (§2), its top-left at (x, y): the editors' list without Main, Events and Markers.
 pub fn menu(s: &State, x: f32, y: f32) -> Popup {
-    let radio = |sn: Snap| PItem::new(sn.label(), Cmd::GlobalSnap(sn)).mark(Mark::Radio(s.global_snap.now == sn));
+    let radio = |sn: Snap| {
+        PItem::new(sn.label(), Cmd::GlobalSnap(sn)).mark(Mark::Radio(s.global_snap.now == sn))
+    };
     let mut items = vec![radio(Snap::Line), radio(Snap::Cell), PItem::sep()];
-    items.extend(Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(sn)));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    items.extend(
+        Snap::MENU
+            .iter()
+            .filter(|sn| !matches!(sn, Snap::Line | Snap::Cell))
+            .map(|&sn| radio(sn)),
+    );
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 fn changed(s: &State) -> String {
@@ -140,7 +163,11 @@ pub struct Saved {
 
 impl Saved {
     fn of(s: &State) -> Saved {
-        Saved { global: s.global_snap, piano: s.piano.snap, playlist: s.playlist.snap }
+        Saved {
+            global: s.global_snap,
+            piano: s.piano.snap,
+            playlist: s.playlist.snap,
+        }
     }
 }
 
@@ -149,7 +176,9 @@ impl Saved {
 pub fn parse(text: &str) -> Saved {
     let mut out = Saved::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let v = v.trim();
         match k.trim() {
             "global" => {
@@ -198,7 +227,9 @@ pub fn load() -> Saved {
         if !raw.is_empty() {
             return parse(&raw);
         }
-        if let Some(legacy) = paths::user_file("snap.txt").and_then(|f| std::fs::read_to_string(f).ok()) {
+        if let Some(legacy) =
+            paths::user_file("snap.txt").and_then(|f| std::fs::read_to_string(f).ok())
+        {
             let saved = parse(&legacy);
             crate::settings_file::write_all(&[
                 ("snap.global".into(), saved.global.now.label().into()),
@@ -262,17 +293,29 @@ mod tests {
     #[test]
     fn settings_file_round_trips() {
         assert_eq!(parse(""), Saved::default());
-        let mut s = Saved { piano: EditorSnap::Markers, playlist: EditorSnap::Grid(Snap::Cell), ..Saved::default() };
+        let mut s = Saved {
+            piano: EditorSnap::Markers,
+            playlist: EditorSnap::Grid(Snap::Cell),
+            ..Saved::default()
+        };
         s.global.set(Snap::HalfBeat);
         s.global.toggle();
         let t = text(&s);
-        assert_eq!(t, "global=(none)\nlast=1/2 beat\npiano=Markers\nplaylist=Cell\n");
+        assert_eq!(
+            t,
+            "global=(none)\nlast=1/2 beat\npiano=Markers\nplaylist=Cell\n"
+        );
         assert_eq!(parse(&t), s);
         // Junk keeps the defaults; the playlist keeps Events and Markers too.
-        let p = parse("global=Whole\nlast=(none)\npiano=1/3 step\nplaylist=Events\nother=1\njunk\n");
+        let p =
+            parse("global=Whole\nlast=(none)\npiano=1/3 step\nplaylist=Events\nother=1\njunk\n");
         assert_eq!(
             p,
-            Saved { piano: EditorSnap::Grid(Snap::ThirdStep), playlist: EditorSnap::Events, ..Saved::default() }
+            Saved {
+                piano: EditorSnap::Grid(Snap::ThirdStep),
+                playlist: EditorSnap::Events,
+                ..Saved::default()
+            }
         );
     }
 
@@ -283,7 +326,13 @@ mod tests {
         let labels = |p: &Popup| {
             p.items
                 .iter()
-                .map(|i| if i.sep { "-".to_string() } else { i.label.to_string() })
+                .map(|i| {
+                    if i.sep {
+                        "-".to_string()
+                    } else {
+                        i.label.to_string()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(",")
         };
@@ -295,7 +344,12 @@ mod tests {
         assert_eq!(m.items[0].mark, Mark::Radio(true));
         assert_eq!(set(s, Snap::Bar), "Main snap: Bar");
         let m = menu(s, 0.0, 0.0);
-        assert!(m.items.iter().filter(|i| i.mark == Mark::Radio(true)).all(|i| i.label == "Bar"));
+        assert!(
+            m.items
+                .iter()
+                .filter(|i| i.mark == Mark::Radio(true))
+                .all(|i| i.label == "Bar")
+        );
         assert_eq!(toggle(s), "Main snap: (none)");
         assert_eq!(wheel(s, 1), "Main snap: 1/6 step");
         assert_eq!(wheel(s, -3), "Main snap: Line");

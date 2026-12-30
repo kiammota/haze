@@ -15,13 +15,21 @@ use crate::typein::{self, Target, TiAct, H};
 pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
     let th = ui.t;
     let r = Rect::new(e.at.0, e.at.1, typein::width(t), H);
-    ui.hit(r, Action::TypeIn(TiAct::Field), "Type, Enter accepts, Esc cancels");
+    ui.hit(
+        r,
+        Action::TypeIn(TiAct::Field),
+        "Type, Enter accepts, Esc cancels",
+    );
     ui.c.fill_rect(r, th.s(0x1b1d1e));
     ui.c.stroke_rrect(r, 0.0, 1.0, th.s(0x607f8f));
 
     // The field: the text, its selection or the caret.
     let len = crate::line_edit::char_len(&e.text);
-    let (cursor, anchor) = if e.sel { (len, (len > 0).then_some(0)) } else { (e.cursor, e.anchor) };
+    let (cursor, anchor) = if e.sel {
+        (len, (len > 0).then_some(0))
+    } else {
+        (e.cursor, e.anchor)
+    };
     let style = crate::line_edit::Style {
         font: Font::new(17),
         text: th.text,
@@ -34,7 +42,17 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
         caret_inset_y: 4.0,
     };
     let clip = Rect::new(r.x + 6.0, r.y + 2.0, (r.w - 52.0).max(0.0), r.h - 4.0);
-    crate::line_edit::draw(ui, style, clip, r.y + 6.0, &e.text, cursor, anchor, true, None);
+    crate::line_edit::draw(
+        ui,
+        style,
+        clip,
+        r.y + 6.0,
+        &e.text,
+        cursor,
+        anchor,
+        true,
+        None,
+    );
 
     // Mode buttons: the knob's unit, then "A" (normalized).
     if let Some((label, name)) = typein::mode_button(t) {
@@ -48,7 +66,12 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
             let on = norm == is_norm;
             ui.c.fill_rect(b, th.s(if hov { 0x2a2d2e } else { 0x1b1d1e }));
             ui.c.stroke_rrect(b, 0.0, 1.0, th.s(if on { 0x4a4d4f } else { 0x2a2c2d }));
-            ui.c.text_center(Font::new(11).bold(), b, if on { th.text } else { th.text.shade(0.3) }, label);
+            ui.c.text_center(
+                Font::new(11).bold(),
+                b,
+                if on { th.text } else { th.text.shade(0.3) },
+                label,
+            );
         }
     }
 
@@ -64,7 +87,11 @@ pub fn paint(ui: &mut Ui, s: &State, e: &TextEdit, t: Target, norm: bool) {
     );
     let close = Rect::new(r.x + 23.0, r.y + 30.0, 16.0, 18.0);
     let close_hov = ui.hit(close, Action::TypeIn(TiAct::Close), "Close (Esc)");
-    let (cx, cy, c) = (close.cx(), close.cy(), if close_hov { th.text } else { dim });
+    let (cx, cy, c) = (
+        close.cx(),
+        close.cy(),
+        if close_hov { th.text } else { dim },
+    );
     ui.c.line(cx - 4.0, cy - 4.0, cx + 4.0, cy + 4.0, 1.5, c);
     ui.c.line(cx - 4.0, cy + 4.0, cx + 4.0, cy - 4.0, 1.5, c);
     let cap = crate::typein_ui::caption(s, t);

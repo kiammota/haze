@@ -44,8 +44,14 @@ pub fn select_find_match(s: &mut State) {
     let Some(n) = best else { return };
     select(s, n, false);
     let docks = crate::views::mixer::docks(s);
-    let Some((1, left)) = docks.place(n) else { return };
-    let (r, _) = crate::views::frame_rects(s, crate::app::Win::Mixer, s.win_rect(crate::app::Win::Mixer));
+    let Some((1, left)) = docks.place(n) else {
+        return;
+    };
+    let (r, _) = crate::views::frame_rects(
+        s,
+        crate::app::Win::Mixer,
+        s.win_rect(crate::app::Win::Mixer),
+    );
     let area = docks.area(crate::views::mixer::strips_rect(r));
     let scroll = s.mixer_scroll;
     if left < scroll {
@@ -60,8 +66,15 @@ pub fn find_key(app: &mut App, key: &Key, ctrl: bool, alt: bool, shift: bool) {
         app.state.mixer.finding = false;
     } else {
         let m = &mut app.state.mixer;
-        let outcome =
-            crate::line_edit::handle_key(&mut m.find, &mut m.find_cursor, &mut m.find_anchor, key, ctrl, alt, shift);
+        let outcome = crate::line_edit::handle_key(
+            &mut m.find,
+            &mut m.find_cursor,
+            &mut m.find_anchor,
+            key,
+            ctrl,
+            alt,
+            shift,
+        );
         if outcome == crate::line_edit::KeyOutcome::Changed {
             select_find_match(&mut app.state);
         }
@@ -76,9 +89,17 @@ mod tests {
     #[test]
     fn search_selects_by_name_and_number_and_keeps_selection_on_close() {
         let mut app = App::new(None);
-        crate::edit::mixer::track_mut(&mut app.state.session, 3).unwrap().name = Some("Snare room".into());
+        crate::edit::mixer::track_mut(&mut app.state.session, 3)
+            .unwrap()
+            .name = Some("Snare room".into());
         open_find(&mut app);
-        find_key(&mut app, &Key::Character("Snare room".into()), false, false, false);
+        find_key(
+            &mut app,
+            &Key::Character("Snare room".into()),
+            false,
+            false,
+            false,
+        );
         assert_eq!(app.state.selected_mixer, 3);
         find_key(&mut app, &Key::Character("a".into()), true, false, false);
         find_key(&mut app, &Key::Character("7".into()), false, false, false);

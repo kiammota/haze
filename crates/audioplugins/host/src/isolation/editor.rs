@@ -47,8 +47,13 @@ impl GenericWorkerEditor {
             return None;
         }
         let has_editor = plugin.lock().ok().is_some_and(|p| p.has_editor());
-        has_editor
-            .then(|| Box::new(GenericWorkerEditor { plugin, open: false, last_size: None }) as Box<dyn WorkerEditor>)
+        has_editor.then(|| {
+            Box::new(GenericWorkerEditor {
+                plugin,
+                open: false,
+                last_size: None,
+            }) as Box<dyn WorkerEditor>
+        })
     }
 }
 
@@ -128,7 +133,9 @@ pub const fn cross_process_editor_supported() -> bool {
 /// Pumps native GUI events on the worker's main thread.
 #[cfg(windows)]
 pub fn pump_events() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+    };
     unsafe {
         let mut message: MSG = std::mem::zeroed();
         while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {

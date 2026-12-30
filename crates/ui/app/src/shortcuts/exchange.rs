@@ -50,7 +50,9 @@ pub fn import_toml(store: &SettingsStore, text: &str) -> Result<(usize, Vec<Stri
     }
     // Older settings used separate F8 picker preferences. Prefer a binding when both are present.
     for (row, id) in ROWS.iter().zip(PICKER_COMMANDS) {
-        let Some(value) = source.get(row.key) else { continue };
+        let Some(value) = source.get(row.key) else {
+            continue;
+        };
         let key = bindings::setting_key(id, 0);
         if pairs.iter().any(|(existing, _)| *existing == key) {
             continue;
@@ -95,8 +97,9 @@ impl crate::app::App {
             (Mode::Open, "Import shortcuts (TOML)", Then::ShortcutsImport)
         };
         let dir = paths::user_dir();
-        let mut dialog =
-            FileDlg::new(mode, title, "shortcuts_toml", then).filter("TOML shortcuts", &["toml"]).start(dir.as_deref());
+        let mut dialog = FileDlg::new(mode, title, "shortcuts_toml", then)
+            .filter("TOML shortcuts", &["toml"])
+            .start(dir.as_deref());
         if save {
             dialog = dialog.name("haze-shortcuts.toml");
         }
@@ -112,19 +115,27 @@ impl crate::app::App {
     pub(crate) fn import_shortcuts_toml(&mut self, path: std::path::PathBuf) {
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(error) => return self.shortcut_exchange_message(format!("Could not read {}: {error}", path.display())),
+            Err(error) => {
+                return self.shortcut_exchange_message(format!(
+                    "Could not read {}: {error}",
+                    path.display()
+                ));
+            }
         };
         let store = crate::settings_file::store();
         match import_toml(&store, &text) {
             Ok((count, warnings)) => {
                 self.state.settings.bindings = bindings::Bindings::load(&store);
-                let mut message = format!("Imported {count} shortcut entries from {}", path.display());
+                let mut message =
+                    format!("Imported {count} shortcut entries from {}", path.display());
                 if let Some(warning) = warnings.first() {
                     message.push_str(&format!(" · {warning}"));
                 }
                 self.shortcut_exchange_message(message);
             }
-            Err(error) => self.shortcut_exchange_message(format!("Could not import shortcuts: {error}")),
+            Err(error) => {
+                self.shortcut_exchange_message(format!("Could not import shortcuts: {error}"))
+            }
         }
     }
 
@@ -132,7 +143,10 @@ impl crate::app::App {
         if path.extension().is_none() {
             path.set_extension("toml");
         }
-        let text = export_toml(&crate::settings_file::store(), &self.state.settings.bindings);
+        let text = export_toml(
+            &crate::settings_file::store(),
+            &self.state.settings.bindings,
+        );
         let message = match std::fs::write(&path, text) {
             Ok(()) => format!("Exported shortcuts to {}", path.display()),
             Err(error) => format!("Could not export {}: {error}", path.display()),
@@ -147,7 +161,13 @@ mod tests {
     use bindings::{Bindings, Chord, Slot, COMMANDS};
 
     fn slot(id: &str, index: usize) -> Slot {
-        Slot { command: COMMANDS.iter().position(|command| command.id == id).unwrap(), index }
+        Slot {
+            command: COMMANDS
+                .iter()
+                .position(|command| command.id == id)
+                .unwrap(),
+            index,
+        }
     }
 
     #[test]
@@ -213,7 +233,10 @@ mod tests {
         let store = SettingsStore::memory();
         let text = format!("{} = \"Ctrl+F8\"\n{} = \"Shift\"", ROWS[0].key, ROWS[4].key);
         import_toml(&store, &text).unwrap();
-        assert_eq!(Bindings::load(&store).chord(slot(PICKER_COMMANDS[0], 0)), Chord::parse("Ctrl+F8"));
+        assert_eq!(
+            Bindings::load(&store).chord(slot(PICKER_COMMANDS[0], 0)),
+            Chord::parse("Ctrl+F8")
+        );
         assert_eq!(store.choice(ROWS[4]), "Shift");
         assert!(store.get(ROWS[0].key).is_none());
     }
@@ -227,18 +250,27 @@ mod tests {
         let path = std::env::temp_dir().join(format!(
             "haze-shortcuts-{}-{}.toml",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         let mut app = App::new(None);
         app.open_settings(settings::SHORTCUTS);
         let store = crate::settings_file::store();
         let save = slot("global_save", 0);
-        app.state.settings.bindings.set(&store, save, Chord::parse("F13"));
+        app.state
+            .settings
+            .bindings
+            .set(&store, save, Chord::parse("F13"));
         fake::answer(Some(path.clone()));
         app.settings_act(SAct::Button("Export shortcuts..."));
         assert!(std::fs::read_to_string(&path).unwrap().contains("F13"));
 
-        app.state.settings.bindings.set(&store, save, Chord::parse("F14"));
+        app.state
+            .settings
+            .bindings
+            .set(&store, save, Chord::parse("F14"));
         fake::answer(Some(path.clone()));
         app.settings_act(SAct::Button("Import shortcuts..."));
         assert_eq!(app.state.settings.bindings.chord(save), Chord::parse("F13"));

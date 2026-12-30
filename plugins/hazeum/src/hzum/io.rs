@@ -14,7 +14,11 @@ fn io_error(path: &Path, e: impl std::fmt::Display) -> ValidationIssue {
 /// Reads common metadata only. Support for the header is not a validation or installation guarantee.
 pub fn inspect(bytes: &[u8]) -> Result<Inspection, ValidationIssue> {
     if bytes.len() > MAX_FILE_BYTES {
-        return Err(ValidationIssue::fatal("$", "file_limit", "HZUM exceeds 256 MiB"));
+        return Err(ValidationIssue::fatal(
+            "$",
+            "file_limit",
+            "HZUM exceeds 256 MiB",
+        ));
     }
     let header = wire::header(bytes)?;
     let supported = header.version.major == 1 && header.flags == 0;
@@ -33,17 +37,28 @@ pub fn inspect(bytes: &[u8]) -> Result<Inspection, ValidationIssue> {
         },
         _ => None,
     };
-    Ok(Inspection { header, supported, id, name })
+    Ok(Inspection {
+        header,
+        supported,
+        id,
+        name,
+    })
 }
 
 /// Reads a bounded file, accounting for a file growing between stat and read.
 pub fn read(path: &Path) -> Result<super::Decoded, ValidationIssue> {
     let file = File::open(path).map_err(|e| io_error(path, e))?;
     if file.metadata().map_err(|e| io_error(path, e))?.len() > MAX_FILE_BYTES as u64 {
-        return Err(ValidationIssue::fatal(path.display().to_string(), "file_limit", "HZUM exceeds 256 MiB"));
+        return Err(ValidationIssue::fatal(
+            path.display().to_string(),
+            "file_limit",
+            "HZUM exceeds 256 MiB",
+        ));
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|e| io_error(path, e))?;
+    file.take(MAX_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| io_error(path, e))?;
     wire::decode_owned(bytes)
 }
 
@@ -68,9 +83,16 @@ pub fn write_atomic_new(path: &Path, container: &super::Container) -> Result<(),
     write_atomic_impl(path, container, false)
 }
 
-fn write_atomic_impl(path: &Path, container: &super::Container, replace: bool) -> Result<(), ValidationIssue> {
+fn write_atomic_impl(
+    path: &Path,
+    container: &super::Container,
+    replace: bool,
+) -> Result<(), ValidationIssue> {
     let bytes = super::encode(container)?;
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let mut opened = None;
     for _ in 0..16 {
         let temp = parent.join(format!(".hazeum-{}.tmp", super::new_id()));
@@ -84,7 +106,11 @@ fn write_atomic_impl(path: &Path, container: &super::Container, replace: bool) -
         }
     }
     let (mut temp, mut file) = opened.ok_or_else(|| {
-        ValidationIssue::fatal(path.display().to_string(), "temp", "Cannot create unique temporary file")
+        ValidationIssue::fatal(
+            path.display().to_string(),
+            "temp",
+            "Cannot create unique temporary file",
+        )
     })?;
     let temp_path = temp.0.as_ref().expect("owned temporary file");
     let written = file.write_all(&bytes).and_then(|_| file.sync_all());
@@ -98,7 +124,11 @@ fn write_atomic_impl(path: &Path, container: &super::Container, replace: bool) -
         // existing name. A preflight existence check would race other writers.
         fs::hard_link(temp_path, path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
-                ValidationIssue::fatal(path.display().to_string(), "already_exists", "Destination already exists")
+                ValidationIssue::fatal(
+                    path.display().to_string(),
+                    "already_exists",
+                    "Destination already exists",
+                )
             } else {
                 io_error(path, e)
             }
@@ -138,11 +168,19 @@ pub struct BankIndex {
 /// decoding the `presets` payloads or `resources` binary blobs.
 pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
     if bytes.len() > MAX_FILE_BYTES {
-        return Err(ValidationIssue::fatal("$", "file_limit", "HZUM exceeds 256 MiB"));
+        return Err(ValidationIssue::fatal(
+            "$",
+            "file_limit",
+            "HZUM exceeds 256 MiB",
+        ));
     }
     let header = wire::header(bytes)?;
     if header.version.major != 1 || header.flags != 0 {
-        return Err(ValidationIssue::fatal("schema_version", "unsupported", "Unsupported HZUM header"));
+        return Err(ValidationIssue::fatal(
+            "schema_version",
+            "unsupported",
+            "Unsupported HZUM header",
+        ));
     }
     let body = value::decode(&bytes[HEADER_BYTES..], true)?;
     let Value::Map(body) = body else {
@@ -150,21 +188,40 @@ pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
     };
     let id = match body.get("id") {
         Some(Value::String(s)) => s.clone(),
-        _ => return Err(ValidationIssue::fatal("id", "missing_field", "Missing container id")),
+        _ => {
+            return Err(ValidationIssue::fatal(
+                "id",
+                "missing_field",
+                "Missing container id",
+            ));
+        }
     };
     let name = match body.get("meta") {
         Some(Value::Map(meta)) => match meta.get("name") {
             Some(Value::String(s)) => s.clone(),
-            _ => return Err(ValidationIssue::fatal("meta.name", "missing_field", "Missing container name")),
+            _ => {
+                return Err(ValidationIssue::fatal(
+                    "meta.name",
+                    "missing_field",
+                    "Missing container name",
+                ));
+            }
         },
-        _ => return Err(ValidationIssue::fatal("meta", "missing_field", "Missing container meta")),
+        _ => {
+            return Err(ValidationIssue::fatal(
+                "meta",
+                "missing_field",
+                "Missing container meta",
+            ));
+        }
     };
     let mut cat_map = std::collections::BTreeMap::<String, String>::new();
     let mut categories = Vec::new();
     if let Some(Value::Array(cats)) = body.get("categories") {
         for cat in cats {
             if let Value::Map(m) = cat
-                && let (Some(Value::String(cid)), Some(Value::String(cname))) = (m.get("id"), m.get("name"))
+                && let (Some(Value::String(cid)), Some(Value::String(cname))) =
+                    (m.get("id"), m.get("name"))
             {
                 cat_map.insert(cid.clone(), cname.clone());
                 categories.push(cname.clone());
@@ -181,13 +238,23 @@ pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
                 continue;
             };
             let category = match m.get("category_id") {
-                Some(Value::String(cid)) => cat_map.get(cid).cloned().unwrap_or_else(|| "Uncategorized".into()),
+                Some(Value::String(cid)) => cat_map
+                    .get(cid)
+                    .cloned()
+                    .unwrap_or_else(|| "Uncategorized".into()),
                 _ => "Uncategorized".into(),
             };
             let tags = match m.get("tags") {
-                Some(Value::Array(items)) => {
-                    items.iter().filter_map(|v| if let Value::String(s) = v { Some(s.clone()) } else { None }).collect()
-                }
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .filter_map(|v| {
+                        if let Value::String(s) = v {
+                            Some(s.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect(),
                 _ => Vec::new(),
             };
             presets.push(BankPresetSummary {
@@ -199,5 +266,10 @@ pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
             });
         }
     }
-    Ok(BankIndex { id, name, categories, presets })
+    Ok(BankIndex {
+        id,
+        name,
+        categories,
+        presets,
+    })
 }

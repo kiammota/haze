@@ -39,7 +39,9 @@ pub struct Moved {
 /// The smallest scroll step whose move is whole device pixels on the playlist's drawing grid (1/256 px) at `scale`:
 /// 1 px at 100 %, 2 at 150 %, 4 at 125 % and 175 %. None at a scale off that grid (no move is exact there).
 pub(in crate::app) fn blit_step(scale: f32) -> Option<f32> {
-    (0..=16).map(|e| 2f32.powi(e - 8)).find(|q| (f64::from(*q) * f64::from(scale)).fract() == 0.0)
+    (0..=16)
+        .map(|e| 2f32.powi(e - 8))
+        .find(|q| (f64::from(*q) * f64::from(scale)).fract() == 0.0)
 }
 
 /// `r` moved by (dx, dy).

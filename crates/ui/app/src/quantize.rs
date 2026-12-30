@@ -36,7 +36,12 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 4] = [Mode::LeaveDuration, Mode::LeaveEnd, Mode::QuantizeDuration, Mode::QuantizeEnd];
+    pub const ALL: [Mode; 4] = [
+        Mode::LeaveDuration,
+        Mode::LeaveEnd,
+        Mode::QuantizeDuration,
+        Mode::QuantizeEnd,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -74,7 +79,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { start: 0.5, sens: SENS_RESET, dur: 0.5, mode: Mode::QuantizeEnd, levels: [1.0; 6] }
+        Settings {
+            start: 0.5,
+            sens: SENS_RESET,
+            dur: 0.5,
+            mode: Mode::QuantizeEnd,
+            levels: [1.0; 6],
+        }
     }
 }
 
@@ -107,7 +118,11 @@ impl Settings {
     pub fn sens_text(&self, ppq: u32) -> String {
         let step = f64::from(ppq.max(4)) / 4.0;
         let t = self.sens_ticks(ppq).round();
-        format!("{}:{:02}", (t / step).floor(), t - (t / step).floor() * step)
+        format!(
+            "{}:{:02}",
+            (t / step).floor(),
+            t - (t / step).floor() * step
+        )
     }
 }
 
@@ -154,7 +169,12 @@ impl Template {
                 mod_y: 128,
             })
             .collect();
-        Template(Pattern { name: name.into(), path: None, ppq: 96, rows })
+        Template(Pattern {
+            name: name.into(),
+            path: None,
+            ppq: 96,
+            rows,
+        })
     }
 
     /// The Snap entry `i` of `SNAPS`.
@@ -166,7 +186,11 @@ impl Template {
 
 /// FL's Quantization folder (read in place when FL Studio is installed).
 pub fn folder() -> PathBuf {
-    paths::default_fl_dir().join("Data").join("Patches").join("Scores").join("Quantization")
+    paths::default_fl_dir()
+        .join("Data")
+        .join("Patches")
+        .join("Scores")
+        .join("Quantization")
 }
 
 /// A pick from the dialog's menus.
@@ -196,16 +220,29 @@ pub fn template_menu(cur: &Pattern, root: &Path) -> Vec<PItem> {
 /// A score folder as FL's Quantize and Chop menus list it (§2): its files, then each sub-folder under its name as a
 /// heading with its files, deeper folders as submenus. `pick` makes an entry's command (None: the built-in Default,
 /// listed first when the folder has no Default file). Entries named as the current pattern are ticked.
-pub fn score_items(cur: &Pattern, root: &Path, pick: impl Fn(Option<PathBuf>) -> Cmd) -> Vec<PItem> {
+pub fn score_items(
+    cur: &Pattern,
+    root: &Path,
+    pick: impl Fn(Option<PathBuf>) -> Cmd,
+) -> Vec<PItem> {
     let item = |name: String, path: Option<PathBuf>| {
         let on = cur.name == name;
         PItem::new(name, pick(path)).mark(Mark::Radio(on))
     };
-    let stem = |p: &Path| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let name = |p: &Path| p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let stem = |p: &Path| {
+        p.file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
+    let name = |p: &Path| {
+        p.file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
     let mut items = Vec::new();
     let (files, dirs) = arpeggiate::listing(root);
-    if !files.iter().any(|p| stem(p).eq_ignore_ascii_case("Default")) {
+    if !files
+        .iter()
+        .any(|p| stem(p).eq_ignore_ascii_case("Default"))
+    {
         items.push(item("Default".into(), None));
     }
     items.extend(files.into_iter().map(|p| item(stem(&p), Some(p))));
@@ -215,7 +252,10 @@ pub fn score_items(cur: &Pattern, root: &Path, pick: impl Fn(Option<PathBuf>) ->
         for sub in subs {
             let (inner, _) = arpeggiate::listing(&sub);
             if !inner.is_empty() {
-                part.push(PItem::sub(name(&sub), inner.into_iter().map(|p| item(stem(&p), Some(p))).collect()));
+                part.push(PItem::sub(
+                    name(&sub),
+                    inner.into_iter().map(|p| item(stem(&p), Some(p))).collect(),
+                ));
             }
         }
         if !part.is_empty() {
@@ -262,7 +302,12 @@ fn marks(tpl: &Pattern, ppq: u32) -> (Vec<TNote>, i64) {
     let ms: Vec<TNote> = tpl
         .rows
         .iter()
-        .map(|r| TNote { start: at(r.pos), end: at(r.pos + r.len), len: at(r.pos + r.len) - at(r.pos), row: *r })
+        .map(|r| TNote {
+            start: at(r.pos),
+            end: at(r.pos + r.len),
+            len: at(r.pos + r.len) - at(r.pos),
+            row: *r,
+        })
         .collect();
     let beat = i64::from(ppq.max(1));
     let last = ms.iter().map(|m| m.end).max().unwrap_or(0).max(1);
@@ -294,9 +339,20 @@ fn toward(x: i64, target: f64, k: f32) -> i64 {
 /// add the row's offset from its centre; the result is clamped to the level's range. Chop weighs its pieces the same
 /// way (piano-chop.md §5).
 pub fn level(x: u8, row: u8, i: usize, k: f32) -> u8 {
-    let (centre, top) = [(64.0, 128), (100.0, 128), (64.0, 128), (128.0, 255), (128.0, 255), (120.0, 240)][i];
+    let (centre, top) = [
+        (64.0, 128),
+        (100.0, 128),
+        (64.0, 128),
+        (128.0, 255),
+        (128.0, 255),
+        (120.0, 240),
+    ][i];
     let x64 = f64::from(x);
-    let target = if i == 1 { (x64 * f64::from(row) / 100.0).trunc() } else { x64 + f64::from(row) - centre };
+    let target = if i == 1 {
+        (x64 * f64::from(row) / 100.0).trunc()
+    } else {
+        x64 + f64::from(row) - centre
+    };
     toward(i64::from(x), target, k).clamp(0, top) as u8
 }
 
@@ -313,14 +369,22 @@ pub fn quantize(notes: Vec<Note>, tpl: &Pattern, set: &Settings, ppq: u32) -> Ve
         .map(|mut n| {
             let (s, len) = (i64::from(n.position), i64::from(n.length));
             let e = s + len;
-            let hit = nearest(s, ms.iter().map(|m| m.start), period).filter(|&(t, _)| ((t - s).abs() as f64) < sens);
+            let hit = nearest(s, ms.iter().map(|m| m.start), period)
+                .filter(|&(t, _)| ((t - s).abs() as f64) < sens);
             let mut s2 = s;
             if let Some((t, i)) = hit {
                 // Haze keeps starts at or after tick 0 (§7).
                 s2 = toward(s, t as f64, set.start).max(0);
                 let row = ms[i].row;
                 let levels = [row.pan, row.vel, row.rel, row.mod_x, row.mod_y, row.fine];
-                let mine = [&mut n.pan, &mut n.velocity, &mut n.release, &mut n.mod_x, &mut n.mod_y, &mut n.fine_pitch];
+                let mine = [
+                    &mut n.pan,
+                    &mut n.velocity,
+                    &mut n.release,
+                    &mut n.mod_x,
+                    &mut n.mod_y,
+                    &mut n.fine_pitch,
+                ];
                 for (j, x) in mine.into_iter().enumerate() {
                     *x = level(*x, levels[j], j, set.levels[j]);
                 }
@@ -328,7 +392,9 @@ pub fn quantize(notes: Vec<Note>, tpl: &Pattern, set: &Settings, ppq: u32) -> Ve
             let len2 = match set.mode {
                 Mode::LeaveDuration => len,
                 Mode::LeaveEnd => (e - s2).max(min),
-                Mode::QuantizeDuration => hit.map_or(len, |(_, i)| toward(len, ms[i].len as f64, set.dur)),
+                Mode::QuantizeDuration => {
+                    hit.map_or(len, |(_, i)| toward(len, ms[i].len as f64, set.dur))
+                }
                 Mode::QuantizeEnd => {
                     let e2 = nearest(e, ms.iter().map(|m| m.end), period)
                         .filter(|&(t, _)| ((t - e).abs() as f64) < sens)
@@ -348,7 +414,10 @@ mod tests {
     use super::*;
 
     pub fn note(pos: u32, len: u32) -> Note {
-        Note { length: len, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            ..Note::step(0, pos)
+        }
     }
 
     fn notes(v: &[(u32, u32)]) -> Vec<Note> {
@@ -359,15 +428,26 @@ mod tests {
     fn tpl(rows: &[(u32, u32)], ppq: u32) -> Pattern {
         let mut p = Template::default().0;
         let base = p.rows[0];
-        p.rows = rows.iter().map(|&(pos, len)| Row { pos, len, ..base }).collect();
+        p.rows = rows
+            .iter()
+            .map(|&(pos, len)| Row { pos, len, ..base })
+            .collect();
         p.ppq = ppq;
         p
     }
 
-    fn run(ns: Vec<Note>, tpl: &Pattern, ppq: u32, f: impl FnOnce(&mut Settings)) -> Vec<(u32, u32)> {
+    fn run(
+        ns: Vec<Note>,
+        tpl: &Pattern,
+        ppq: u32,
+        f: impl FnOnce(&mut Settings),
+    ) -> Vec<(u32, u32)> {
         let mut set = Settings::default();
         f(&mut set);
-        quantize(ns, tpl, &set, ppq).iter().map(|n| (n.position, n.length)).collect()
+        quantize(ns, tpl, &set, ppq)
+            .iter()
+            .map(|n| (n.position, n.length))
+            .collect()
     }
 
     /// The notes FL's batches start from (spec §8).
@@ -411,7 +491,9 @@ mod tests {
     #[test]
     fn duration_modes_match_fl() {
         let d = Template::default().0;
-        let leave_end = run(notes(&QN), &d, 96, |s| (s.start, s.mode) = (1.0, Mode::LeaveEnd));
+        let leave_end = run(notes(&QN), &d, 96, |s| {
+            (s.start, s.mode) = (1.0, Mode::LeaveEnd)
+        });
         assert_eq!(
             leave_end,
             [
@@ -429,12 +511,16 @@ mod tests {
                 (408, 48)
             ]
         );
-        let q_dur = run(notes(&QN), &d, 96, |s| (s.start, s.dur, s.mode) = (1.0, 1.0, Mode::QuantizeDuration));
+        let q_dur = run(notes(&QN), &d, 96, |s| {
+            (s.start, s.dur, s.mode) = (1.0, 1.0, Mode::QuantizeDuration)
+        });
         assert!(q_dur.iter().all(|n| n.1 == 24));
         // A start moved past the old end: both modes give the minimum.
         let back = notes(&[(20, 2), (70, 1), (118, 3), (141, 2)]);
         for mode in [Mode::LeaveEnd, Mode::QuantizeEnd] {
-            let got = run(back.clone(), &d, 96, |s| (s.start, s.dur, s.mode) = (1.0, 0.5, mode));
+            let got = run(back.clone(), &d, 96, |s| {
+                (s.start, s.dur, s.mode) = (1.0, 0.5, mode)
+            });
             assert_eq!(got, [(24, 4), (72, 4), (120, 4), (144, 4)]);
         }
     }
@@ -442,7 +528,9 @@ mod tests {
     /// §3: only notes nearer than Sensitivity move; at its least (0:06) most stay.
     #[test]
     fn sensitivity_matches_fl() {
-        let got = run(notes(&QN), &Template::default().0, 96, |s| (s.start, s.sens) = (1.0, SENS_MIN));
+        let got = run(notes(&QN), &Template::default().0, 96, |s| {
+            (s.start, s.sens) = (1.0, SENS_MIN)
+        });
         assert_eq!(
             got,
             [
@@ -468,18 +556,24 @@ mod tests {
     #[test]
     fn period_matches_fl() {
         let t = tpl(&[(0, 50), (100, 50), (200, 50)], 96);
-        let got = run(notes(&[(285, 10), (380, 10), (475, 10), (570, 10)]), &t, 96, |s| {
-            (s.start, s.mode) = (1.0, Mode::LeaveDuration)
-        });
+        let got = run(
+            notes(&[(285, 10), (380, 10), (475, 10), (570, 10)]),
+            &t,
+            96,
+            |s| (s.start, s.mode) = (1.0, Mode::LeaveDuration),
+        );
         assert_eq!(got, [(288, 10), (388, 10), (488, 10), (576, 10)]);
     }
 
     /// §3: on a tie the earlier template note wins.
     #[test]
     fn ties_go_to_the_earlier() {
-        let got = run(notes(&[(0, 36), (96, 60), (200, 16), (300, 2), (420, 1)]), &Template::default().0, 96, |s| {
-            (s.start, s.dur) = (1.0, 1.0)
-        });
+        let got = run(
+            notes(&[(0, 36), (96, 60), (200, 16), (300, 2), (420, 1)]),
+            &Template::default().0,
+            96,
+            |s| (s.start, s.dur) = (1.0, 1.0),
+        );
         assert_eq!(got, [(0, 24), (96, 48), (192, 24), (288, 24), (408, 24)]);
     }
 
@@ -487,15 +581,26 @@ mod tests {
     #[test]
     fn halves_round_to_even() {
         let t = tpl(&[(12, 400), (780, 396), (1548, 404), (2316, 400)], 768);
-        let starts = run(notes(&[(10, 10), (105, 10), (200, 10), (295, 10)]), &t, 96, |s| {
-            (s.start, s.mode) = (1.0, Mode::LeaveDuration)
-        });
+        let starts = run(
+            notes(&[(10, 10), (105, 10), (200, 10), (295, 10)]),
+            &t,
+            96,
+            |s| (s.start, s.mode) = (1.0, Mode::LeaveDuration),
+        );
         assert_eq!(starts, [(2, 10), (98, 10), (194, 10), (290, 10)]);
-        let ends = run(notes(&[(40, 20), (100, 40), (230, 20), (330, 15)]), &t, 96, |s| (s.start, s.dur) = (0.0, 1.0));
+        let ends = run(
+            notes(&[(40, 20), (100, 40), (230, 20), (330, 15)]),
+            &t,
+            96,
+            |s| (s.start, s.dur) = (0.0, 1.0),
+        );
         assert_eq!(ends, [(40, 12), (100, 47), (230, 14), (330, 10)]);
-        let lens = run(notes(&[(5, 20), (100, 20), (196, 20), (292, 20)]), &t, 96, |s| {
-            (s.start, s.dur, s.mode) = (0.0, 1.0, Mode::QuantizeDuration)
-        });
+        let lens = run(
+            notes(&[(5, 20), (100, 20), (196, 20), (292, 20)]),
+            &t,
+            96,
+            |s| (s.start, s.dur, s.mode) = (0.0, 1.0, Mode::QuantizeDuration),
+        );
         assert_eq!(lens, [(5, 50), (100, 49), (196, 50), (292, 50)]);
     }
 
@@ -511,11 +616,25 @@ mod tests {
         b.rows.swap(3, 4);
         let ns = notes(&[(5, 30), (100, 30), (190, 30), (380, 30)]);
         let go = |p: &Pattern| {
-            let set = Settings { start: 1.0, dur: 1.0, mode: Mode::QuantizeDuration, ..Settings::default() };
-            quantize(ns.clone(), p, &set, 96).iter().map(|n| (n.position, n.length, n.velocity)).collect::<Vec<_>>()
+            let set = Settings {
+                start: 1.0,
+                dur: 1.0,
+                mode: Mode::QuantizeDuration,
+                ..Settings::default()
+            };
+            quantize(ns.clone(), p, &set, 96)
+                .iter()
+                .map(|n| (n.position, n.length, n.velocity))
+                .collect::<Vec<_>>()
         };
-        assert_eq!(go(&a), [(0, 24, 20), (96, 24, 100), (192, 24, 20), (384, 24, 100)]);
-        assert_eq!(go(&b), [(0, 48, 120), (96, 24, 100), (192, 72, 120), (384, 24, 100)]);
+        assert_eq!(
+            go(&a),
+            [(0, 24, 20), (96, 24, 100), (192, 24, 20), (384, 24, 100)]
+        );
+        assert_eq!(
+            go(&b),
+            [(0, 48, 120), (96, 24, 100), (192, 72, 120), (384, 24, 100)]
+        );
     }
 
     /// §6: each level moves the knob's share toward the template note's, truncated; velocity scales by the row's / 100.
@@ -544,10 +663,24 @@ mod tests {
                 ..note(p, 20)
             })
             .collect();
-        let set = Settings { start: 1.0, levels: [31.0 / 64.0; 6], ..Settings::default() };
+        let set = Settings {
+            start: 1.0,
+            levels: [31.0 / 64.0; 6],
+            ..Settings::default()
+        };
         let got: Vec<_> = quantize(ns, &t, &set, 96)
             .iter()
-            .map(|n| (n.position, n.velocity, n.pan, n.release, n.mod_x, n.mod_y, n.fine_pitch))
+            .map(|n| {
+                (
+                    n.position,
+                    n.velocity,
+                    n.pan,
+                    n.release,
+                    n.mod_x,
+                    n.mod_y,
+                    n.fine_pitch,
+                )
+            })
             .collect();
         let fl = [
             (0, 49, 49, 24, 38, 211, 42),
@@ -566,17 +699,45 @@ mod tests {
     /// §2: the Snap entries are bars of notes on their grid, each a grid step long.
     #[test]
     fn snap_grids_match_fl() {
-        let probes = [5, 13, 20, 29, 37, 50, 70, 100, 130, 200, 250, 301, 347, 395, 420];
+        let probes = [
+            5, 13, 20, 29, 37, 50, 70, 100, 130, 200, 250, 301, 347, 395, 420,
+        ];
         let go = |i: usize| {
-            let set =
-                Settings { start: 1.0, dur: 1.0, sens: SENS_MAX, mode: Mode::QuantizeDuration, ..Settings::default() };
+            let set = Settings {
+                start: 1.0,
+                dur: 1.0,
+                sens: SENS_MAX,
+                mode: Mode::QuantizeDuration,
+                ..Settings::default()
+            };
             let ns = probes.iter().map(|&p| note(p, 10)).collect();
-            quantize(ns, &Template::snap(i).0, &set, 96).iter().map(|n| (n.position, n.length)).collect::<Vec<_>>()
+            quantize(ns, &Template::snap(i).0, &set, 96)
+                .iter()
+                .map(|n| (n.position, n.length))
+                .collect::<Vec<_>>()
         };
         let starts = |i: usize| go(i).iter().map(|n| n.0).collect::<Vec<_>>();
-        assert_eq!(starts(5), [0, 16, 16, 32, 32, 48, 64, 96, 128, 192, 256, 304, 352, 400, 416], "Sixth-beat");
-        assert_eq!(starts(4), [6, 12, 18, 30, 36, 48, 72, 102, 132, 198, 252, 300, 348, 396, 420], "Quarter-step");
-        assert_eq!(starts(7), [0, 0, 32, 32, 32, 64, 64, 96, 128, 192, 256, 288, 352, 384, 416], "Third-beat");
+        assert_eq!(
+            starts(5),
+            [
+                0, 16, 16, 32, 32, 48, 64, 96, 128, 192, 256, 304, 352, 400, 416
+            ],
+            "Sixth-beat"
+        );
+        assert_eq!(
+            starts(4),
+            [
+                6, 12, 18, 30, 36, 48, 72, 102, 132, 198, 252, 300, 348, 396, 420
+            ],
+            "Quarter-step"
+        );
+        assert_eq!(
+            starts(7),
+            [
+                0, 0, 32, 32, 32, 64, 64, 96, 128, 192, 256, 288, 352, 384, 416
+            ],
+            "Third-beat"
+        );
         // Bar: notes over a beat from a bar line stay where they were.
         assert_eq!(go(0)[6..10], [(0, 384), (100, 10), (130, 10), (200, 10)]);
         assert!(go(3).iter().all(|n| n.1 == 12));

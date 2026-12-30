@@ -8,10 +8,9 @@ use super::*;
 impl App {
     /// Whether the mouse is over the docked browser.
     pub fn over_browser(&self) -> bool {
-        if self
-            .pointer_keyboard_target()
-            .is_some_and(|target| target != crate::focus::PointerFocus::Window(crate::app::Win::Browser))
-        {
+        if self.pointer_keyboard_target().is_some_and(|target| {
+            target != crate::focus::PointerFocus::Window(crate::app::Win::Browser)
+        }) {
             return false;
         }
         self.browser_at(self.mouse.0, self.mouse.1)
@@ -23,12 +22,14 @@ impl App {
             && x < crate::views::browser_w(&self.state)
             && y >= crate::views::work_y(&self.state)
             && self.top_hit(x, y).and_then(|hit| hit.win).is_none()
-            && !(self.state.settings.open && crate::views::settings::rect(&self.state).contains(x, y))
+            && !(self.state.settings.open
+                && crate::views::settings::rect(&self.state).contains(x, y))
     }
 
     /// Whether typed letters belong to the browser search (the typing keyboard leaves them alone).
     pub fn browser_takes_typing(&self) -> bool {
-        self.state.browser_search_focus || (view::opt(&self.state, view::OPT_TYPE) && self.over_browser())
+        self.state.browser_search_focus
+            || (view::opt(&self.state, view::OPT_TYPE) && self.over_browser())
     }
 
     /// Browser keys (spec §4, §5); returns whether the key was used.
@@ -51,8 +52,12 @@ impl App {
                 return true;
             }
             let find_cmd = match key {
-                Key::Named(NamedKey::F2) if !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
-                Key::Named(NamedKey::F3) if !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
+                Key::Named(NamedKey::F2) if !self.state.browser_search.is_empty() => {
+                    Some(BCmd::Find(-1))
+                }
+                Key::Named(NamedKey::F3) if !self.state.browser_search.is_empty() => {
+                    Some(BCmd::Find(1))
+                }
                 _ => None,
             };
             if let Some(c) = find_cmd {
@@ -98,8 +103,12 @@ impl App {
             return true;
         }
         let over = self.over_browser();
-        if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::ArrowLeft | NamedKey::ArrowRight)) =
-            key
+        if let Key::Named(
+            k @ (NamedKey::ArrowUp
+            | NamedKey::ArrowDown
+            | NamedKey::ArrowLeft
+            | NamedKey::ArrowRight),
+        ) = key
             && over
             && !ctrl
             && !alt
@@ -109,8 +118,12 @@ impl App {
             return true;
         }
         let cmd = match key {
-            Key::Named(NamedKey::F2) if over && !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
-            Key::Named(NamedKey::F3) if over && !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
+            Key::Named(NamedKey::F2) if over && !self.state.browser_search.is_empty() => {
+                Some(BCmd::Find(-1))
+            }
+            Key::Named(NamedKey::F3) if over && !self.state.browser_search.is_empty() => {
+                Some(BCmd::Find(1))
+            }
             Key::Named(NamedKey::ArrowUp) if over && ctrl => Some(BCmd::Collapse),
             Key::Named(NamedKey::ArrowUp) if over && shift => Some(BCmd::Send(-1)),
             Key::Named(NamedKey::ArrowDown) if over && shift => Some(BCmd::Send(1)),
@@ -124,7 +137,12 @@ impl App {
             return true;
         }
         // Enter opens the selected project or MIDI file (spec §12).
-        if over && !ctrl && !alt && matches!(key, Key::Named(NamedKey::Enter)) && self.browser_enter() {
+        if over
+            && !ctrl
+            && !alt
+            && matches!(key, Key::Named(NamedKey::Enter))
+            && self.browser_enter()
+        {
             return true;
         }
         let s = &mut self.state;
@@ -164,7 +182,10 @@ impl App {
         // While searching every node shows open and stays so.
         let searching = !s.browser_search.is_empty();
         let mut play = None;
-        let to = match rows.iter().position(|r| Some(&r.key) == s.browser_sel.as_ref()) {
+        let to = match rows
+            .iter()
+            .position(|r| Some(&r.key) == s.browser_sel.as_ref())
+        {
             None => Some(if k == ArrowUp { rows.len() - 1 } else { 0 }),
             Some(i) => {
                 let row = &rows[i];
@@ -176,7 +197,8 @@ impl App {
                             s.browser_open.insert(row.key.clone());
                             None
                         }
-                        Some(_) => Some(i + 1).filter(|&j| rows.get(j).is_some_and(|r| r.depth > row.depth)),
+                        Some(_) => Some(i + 1)
+                            .filter(|&j| rows.get(j).is_some_and(|r| r.depth > row.depth)),
                         None => {
                             if let Item::Sample(path) = &row.item {
                                 play = Some(path.clone());
@@ -242,21 +264,28 @@ impl App {
     pub(super) fn browser_split_press(&mut self) {
         let now = crate::anim::now();
         let s = &mut self.state;
-        let double = s.browser_split_click.is_some_and(|t| now.duration_since(t).as_millis() < 400);
+        let double = s
+            .browser_split_click
+            .is_some_and(|t| now.duration_since(t).as_millis() < 400);
         s.browser_split_click = if double { None } else { Some(now) };
         if double {
             s.browser_w = crate::views::BROWSER_W;
             save_width(s.browser_w);
             return self.invalidate();
         }
-        self.drag = Some(Drag::BrowserSplit { dx: self.mouse.0 - crate::views::browser_w(&self.state) });
+        self.drag = Some(Drag::BrowserSplit {
+            dx: self.mouse.0 - crate::views::browser_w(&self.state),
+        });
     }
 
     /// The splitter dragged so that the browser (its splitter included) ends at `right`: whole px, from its default width
     /// to half the window. Everything right of it moves, so the whole frame is repainted.
     pub fn browser_split_drag(&mut self, right: f32) {
         let s = &mut self.state;
-        let w = right.min(s.screen.0 / 2.0).max(crate::views::BROWSER_W).round();
+        let w = right
+            .min(s.screen.0 / 2.0)
+            .max(crate::views::BROWSER_W)
+            .round();
         if w != s.browser_w {
             s.browser_w = w;
             self.invalidate();
@@ -265,7 +294,8 @@ impl App {
 
     /// A hovered row's scrolling label (spec §9): repainted whenever its offset moves; the scroll ends with the hover.
     pub fn marquee_tick(&mut self, now: std::time::Instant) {
-        let hovered = self.state.browser_shown() && matches!(self.hover, Some(Action::BrowserRow(_)));
+        let hovered =
+            self.state.browser_shown() && matches!(self.hover, Some(Action::BrowserRow(_)));
         let m = self.state.browser_marquee.get_mut();
         let Some(mq) = m.as_ref() else { return };
         if !hovered {
@@ -282,7 +312,8 @@ impl App {
     pub fn browser_wheel(&mut self, dy: f32) {
         let s = &mut self.state;
         let prev = s.browser_scroll;
-        s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::ROW_H).clamp(0.0, view::max_scroll(s));
+        s.browser_scroll =
+            (s.browser_scroll - dy * 3.0 * view::ROW_H).clamp(0.0, view::max_scroll(s));
         if (s.browser_scroll - prev).abs() > 0.01 {
             let bw = crate::views::browser_w(&self.state);
             let top = view::list_top(&self.state);
@@ -299,7 +330,12 @@ impl App {
             return;
         }
         if !started {
-            self.drag = Some(Drag::Transfer { item: item.clone(), label: label.clone(), m0, started: true });
+            self.drag = Some(Drag::Transfer {
+                item: item.clone(),
+                label: label.clone(),
+                m0,
+                started: true,
+            });
         }
         if let Item::Sample(path) = &item {
             self.transfer_sample_preview(path);
@@ -327,7 +363,13 @@ impl App {
 
         let wave_path = match &item {
             Item::Sample(path) => Some(path.clone()),
-            Item::Channel(row) => self.state.session.project.channels.get(*row).and_then(|c| c.sample_path.clone()),
+            Item::Channel(row) => self
+                .state
+                .session
+                .project
+                .channels
+                .get(*row)
+                .and_then(|c| c.sample_path.clone()),
             _ => None,
         };
         let mut ghost = if let Some(mut existing) = self.state.browser_drag.take() {
@@ -343,11 +385,19 @@ impl App {
             if let Some(preview_wave) = self.external_preview_data.as_ref().map(|d| &d.wave) {
                 ghost.attach_wave(Some(preview_wave));
             } else if let Some(ref wp) = wave_path {
-                let wave = self.state.session.samples.display_wave(&self.state.session.settings, wp);
+                let wave = self
+                    .state
+                    .session
+                    .samples
+                    .display_wave(&self.state.session.settings, wp);
                 ghost.attach_wave(wave.as_ref());
             }
         }
-        let dirty = self.state.motion.get_mut().drag_move(x, y, ghost.has_waveform, self.state.screen);
+        let dirty =
+            self.state
+                .motion
+                .get_mut()
+                .drag_move(x, y, ghost.has_waveform, self.state.screen);
         self.state.browser_drag = Some(ghost);
         if let Some(r) = dirty {
             self.damage_rect(r);

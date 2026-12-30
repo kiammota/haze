@@ -41,12 +41,22 @@ impl Canvas {
         let (w, h) = (w as usize, h as usize);
         let px = image.pixels();
         let k = self.scale;
-        let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+        let bounds = Rect::new(
+            0.0,
+            0.0,
+            self.pixmap.width() as f32 / k,
+            self.pixmap.height() as f32 / k,
+        );
         if self.gpu_draws.is_some() {
             for i in 0..self.clip_count() {
                 let (x0, y0, x1, y1) = self.clip_at(i);
-                let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
-                    .intersect(&bounds);
+                let clip = Rect::new(
+                    x0 as f32 / k,
+                    y0 as f32 / k,
+                    (x1 - x0) as f32 / k,
+                    (y1 - y0) as f32 / k,
+                )
+                .intersect(&bounds);
                 if let Some(draws) = &mut self.gpu_draws {
                     draws.push_raster(image, r, clip);
                 }
@@ -71,17 +81,35 @@ impl Canvas {
                 for x in x0..x1 {
                     let sx = (((x as f32 + 0.5 - ox) / rw * w as f32) as usize).min(w - 1);
                     let v = px[sy * w + sx];
-                    dest[y as usize * pixels + x as usize] =
-                        PremultipliedColorU8::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255).expect("opaque");
+                    dest[y as usize * pixels + x as usize] = PremultipliedColorU8::from_rgba(
+                        (v >> 16) as u8,
+                        (v >> 8) as u8,
+                        v as u8,
+                        255,
+                    )
+                    .expect("opaque");
                 }
             }
         }
     }
 
-    fn image_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), r: Rect, w: usize, h: usize, px: &[u32]) {
+    fn image_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        r: Rect,
+        w: usize,
+        h: usize,
+        px: &[u32],
+    ) {
         let k = self.scale;
-        let (x0, x1) = (((r.x * k).round() as i32).max(cx0), ((r.right() * k).round() as i32).min(cx1));
-        let (y0, y1) = (((r.y * k).round() as i32).max(cy0), ((r.bottom() * k).round() as i32).min(cy1));
+        let (x0, x1) = (
+            ((r.x * k).round() as i32).max(cx0),
+            ((r.right() * k).round() as i32).min(cx1),
+        );
+        let (y0, y1) = (
+            ((r.y * k).round() as i32).max(cy0),
+            ((r.bottom() * k).round() as i32).min(cy1),
+        );
         if x0 >= x1 || y0 >= y1 {
             return;
         }
@@ -98,16 +126,25 @@ impl Canvas {
                 let src = &px[(y - oy) as usize * w..][..w];
                 for x in x0..x1 {
                     let v = src[(x - ox) as usize];
-                    pixels[y as usize * pw + x as usize] =
-                        PremultipliedColorU8::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255).expect("opaque");
+                    pixels[y as usize * pw + x as usize] = PremultipliedColorU8::from_rgba(
+                        (v >> 16) as u8,
+                        (v >> 8) as u8,
+                        v as u8,
+                        255,
+                    )
+                    .expect("opaque");
                 }
             }
             return;
         }
         // Source pixels per device pixel, and the source span (start, weights) each device column / row reads.
         let (fx, fy) = (w as f32 / rw, h as f32 / rh);
-        let xs: Vec<Vec<(usize, f32)>> = (x0..x1).map(|x| taps(x as f32 + 0.5 - r.x * k, fx, w)).collect();
-        let ys: Vec<Vec<(usize, f32)>> = (y0..y1).map(|y| taps(y as f32 + 0.5 - r.y * k, fy, h)).collect();
+        let xs: Vec<Vec<(usize, f32)>> = (x0..x1)
+            .map(|x| taps(x as f32 + 0.5 - r.x * k, fx, w))
+            .collect();
+        let ys: Vec<Vec<(usize, f32)>> = (y0..y1)
+            .map(|y| taps(y as f32 + 0.5 - r.y * k, fy, h))
+            .collect();
         let pw = self.pixmap.width() as usize;
         let pixels = self.pixmap.pixels_mut();
         for (y, ty) in (y0..y1).zip(&ys) {
@@ -124,7 +161,8 @@ impl Canvas {
                 }
                 let ch = |a: f32| a.round().clamp(0.0, 255.0) as u8;
                 pixels[y as usize * pw + x as usize] =
-                    PremultipliedColorU8::from_rgba(ch(acc[0]), ch(acc[1]), ch(acc[2]), 255).expect("opaque");
+                    PremultipliedColorU8::from_rgba(ch(acc[0]), ch(acc[1]), ch(acc[2]), 255)
+                        .expect("opaque");
             }
         }
     }
@@ -149,16 +187,23 @@ impl Canvas {
         let (head, px, _) = unsafe { data.align_to::<u32>() };
         for row in y..y + h {
             let d = (row + oy) * out_stride + x + ox;
-            let Some(dst) = out.get_mut(d..d + w) else { return };
+            let Some(dst) = out.get_mut(d..d + w) else {
+                return;
+            };
             if head.is_empty() && cfg!(target_endian = "little") {
                 // Bytes R G B A read as a little-endian word: swap R and B, drop A (the compiler vectorizes this).
-                for (o, &v) in dst.iter_mut().zip(&px[row * stride + x..row * stride + x + w]) {
+                for (o, &v) in dst
+                    .iter_mut()
+                    .zip(&px[row * stride + x..row * stride + x + w])
+                {
                     *o = ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
                 }
             } else {
-                for (o, p) in
-                    dst.iter_mut().zip(data[(row * stride + x) * 4..(row * stride + x + w) * 4].as_chunks::<4>().0)
-                {
+                for (o, p) in dst.iter_mut().zip(
+                    data[(row * stride + x) * 4..(row * stride + x + w) * 4]
+                        .as_chunks::<4>()
+                        .0,
+                ) {
                     *o = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
                 }
             }
@@ -167,7 +212,10 @@ impl Canvas {
 
     /// Copy the frame into a `0x00RRGGBB` buffer (softbuffer's format).
     pub fn copy_to_xrgb(&self, out: &mut [u32]) {
-        for (o, p) in out.iter_mut().zip(self.pixmap.data().as_chunks::<4>().0.iter()) {
+        for (o, p) in out
+            .iter_mut()
+            .zip(self.pixmap.data().as_chunks::<4>().0.iter())
+        {
             *o = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
         }
     }
@@ -179,7 +227,9 @@ pub fn resample(w: usize, h: usize, px: &[u32], dw: usize, dh: usize) -> Vec<u32
     if w == 0 || h == 0 || px.len() < w * h || dw == 0 || dh == 0 {
         return vec![0; dw * dh];
     }
-    let xs: Vec<Vec<(usize, f32)>> = (0..dw).map(|x| taps(x as f32 + 0.5, w as f32 / dw as f32, w)).collect();
+    let xs: Vec<Vec<(usize, f32)>> = (0..dw)
+        .map(|x| taps(x as f32 + 0.5, w as f32 / dw as f32, w))
+        .collect();
     let mut out = Vec::with_capacity(dw * dh);
     for y in 0..dh {
         let ty = taps(y as f32 + 0.5, h as f32 / dh as f32, h);
@@ -207,7 +257,10 @@ fn taps(d: f32, f: f32, n: usize) -> Vec<(usize, f32)> {
     let last = n as f32;
     if f > 1.0 {
         // Shrinking: average the covered span [s0, s1), partial pixels by their coverage.
-        let (s0, s1) = (((d - 0.5) * f).clamp(0.0, last), ((d + 0.5) * f).clamp(0.0, last));
+        let (s0, s1) = (
+            ((d - 0.5) * f).clamp(0.0, last),
+            ((d + 0.5) * f).clamp(0.0, last),
+        );
         let mut out = Vec::with_capacity(f.ceil() as usize + 1);
         let mut i = s0.floor() as usize;
         while (i as f32) < s1 && i < n {
@@ -226,6 +279,10 @@ fn taps(d: f32, f: f32, n: usize) -> Vec<(usize, f32)> {
         let s = (d * f - 0.5).clamp(0.0, last - 1.0);
         let i = s.floor() as usize;
         let t = s - i as f32;
-        if t <= 1e-4 || i + 1 >= n { vec![(i.min(n - 1), 1.0)] } else { vec![(i, 1.0 - t), (i + 1, t)] }
+        if t <= 1e-4 || i + 1 >= n {
+            vec![(i.min(n - 1), 1.0)]
+        } else {
+            vec![(i, 1.0 - t), (i + 1, t)]
+        }
     }
 }

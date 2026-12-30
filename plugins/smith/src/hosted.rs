@@ -9,7 +9,11 @@ use crate::editor::Logic;
 plugkit::linked_state_editor!(
     crate::SmithParams,
     |logic: &Logic| {
-        let [a, b] = logic.params.playing.each_ref().map(|v| v.load(Ordering::Relaxed));
+        let [a, b] = logic
+            .params
+            .playing
+            .each_ref()
+            .map(|v| v.load(Ordering::Relaxed));
         logic.params.state_version.load(Ordering::Acquire) ^ a.rotate_left(11) ^ b.rotate_left(31)
     },
     |_: crate::editor::Act| unreachable!("handled by the state editor adapter"),
@@ -47,8 +51,16 @@ mod tests {
         let mut actual = expected.clone();
         local.copy_to_xrgb(&mut expected);
         assert!(expected != main_page, "the info page must open");
-        shared.copy_region_to_xrgb_at(&mut actual, w as usize, (0, 0, w as usize, h as usize), (0, 0));
-        assert!(actual == expected, "the info page must match its standalone rendering");
+        shared.copy_region_to_xrgb_at(
+            &mut actual,
+            w as usize,
+            (0, 0, w as usize, h as usize),
+            (0, 0),
+        );
+        assert!(
+            actual == expected,
+            "the info page must match its standalone rendering"
+        );
     }
 
     #[test]
@@ -58,12 +70,32 @@ mod tests {
         let mut editor = (factory.0)();
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
         editor.paint(&mut canvas, &plugkit::palette());
-        let down = |x, y| Input::Down { x, y, button: Button::Left, mods: Mods::default(), double: false };
+        let down = |x, y| Input::Down {
+            x,
+            y,
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        };
         let key = crate::view::key_rect(60);
         let out = editor.input(down(key.cx(), key.cy()));
-        assert!(out.iter().any(|o| matches!(o, Output::Note { key: 60, on: true, .. })));
+        assert!(out.iter().any(|o| matches!(
+            o,
+            Output::Note {
+                key: 60,
+                on: true,
+                ..
+            }
+        )));
         let out = editor.input(Input::Cancel);
-        assert!(out.iter().any(|o| matches!(o, Output::Note { key: 60, on: false, .. })));
+        assert!(out.iter().any(|o| matches!(
+            o,
+            Output::Note {
+                key: 60,
+                on: false,
+                ..
+            }
+        )));
         assert!(!editor.capturing());
         editor.input(down(543.5, crate::view::ROUND_Y[2]));
         assert_eq!(editor.size().1, crate::view::H_NO_KEYS);

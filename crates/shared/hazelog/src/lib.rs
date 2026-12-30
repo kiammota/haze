@@ -52,7 +52,10 @@ impl Level {
     }
 
     fn from_env() -> Level {
-        std::env::var(LEVEL_ENV).ok().and_then(|v| Level::parse(&v)).unwrap_or(Level::Info)
+        std::env::var(LEVEL_ENV)
+            .ok()
+            .and_then(|v| Level::parse(&v))
+            .unwrap_or(Level::Info)
     }
 
     fn label(self) -> &'static str {
@@ -106,7 +109,11 @@ pub struct Logger {
 }
 
 impl Logger {
-    fn start(path: Option<PathBuf>, level: Level, capacity: usize) -> Result<Logger, std::io::Error> {
+    fn start(
+        path: Option<PathBuf>,
+        level: Level,
+        capacity: usize,
+    ) -> Result<Logger, std::io::Error> {
         let _ = process_name();
         let shared = Arc::new(Shared {
             queue: ArrayQueue::new(capacity.max(1)),
@@ -116,10 +123,15 @@ impl Logger {
             output_failures: AtomicU64::new(0),
         });
         let worker_shared = shared.clone();
-        let worker = std::thread::Builder::new().name("haze-log-writer".into()).spawn(move || {
-            output_loop(worker_shared, path);
-        })?;
-        Ok(Logger { shared, worker: Mutex::new(Some(worker)) })
+        let worker = std::thread::Builder::new()
+            .name("haze-log-writer".into())
+            .spawn(move || {
+                output_loop(worker_shared, path);
+            })?;
+        Ok(Logger {
+            shared,
+            worker: Mutex::new(Some(worker)),
+        })
     }
 
     /// Changes the minimum severity without recompiling. The environment variable `HAZE_LOG` sets the startup level.
@@ -152,7 +164,10 @@ impl Logger {
             return;
         }
         let mut event = Event {
-            time_ns: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos(),
+            time_ns: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
             level,
             process_id: std::process::id(),
             thread_id: thread_id(),
@@ -167,7 +182,10 @@ impl Logger {
         };
         event.category_len = copy_str(context.category, &mut event.category) as u8;
         event.process_len = copy_str(process_name(), &mut event.process) as u8;
-        let mut writer = FixedWriter { bytes: &mut event.message, len: 0 };
+        let mut writer = FixedWriter {
+            bytes: &mut event.message,
+            len: 0,
+        };
         let _ = fmt::write(&mut writer, args);
         event.message_len = writer.len as u16;
         if self.shared.queue.push(event).is_err() {
@@ -193,7 +211,10 @@ pub fn init() -> Result<(), std::io::Error> {
 pub fn init_process(label: &str) -> Result<(), std::io::Error> {
     let path = configured_path().map(|path| {
         let filename = path.file_name().unwrap_or_default().to_string_lossy();
-        let label: String = label.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-').collect();
+        let label: String = label
+            .chars()
+            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-')
+            .collect();
         path.with_file_name(format!("{filename}.{label}-{}.log", std::process::id()))
     });
     init_at(path, Level::from_env())
@@ -233,7 +254,14 @@ pub fn shutdown() {
 /// Records a plain event in the `app` category. Before [`init`], events are intentionally dropped rather than
 /// initializing threads or doing I/O on an arbitrary caller.
 pub fn record(level: Level, args: fmt::Arguments<'_>) {
-    record_with(level, Context { category: "app", ..Context::default() }, args);
+    record_with(
+        level,
+        Context {
+            category: "app",
+            ..Context::default()
+        },
+        args,
+    );
 }
 
 /// Records an event with category and optional plugin/task identifiers.
@@ -342,13 +370,19 @@ fn output_loop(shared: Arc<Shared>, path: Option<PathBuf>) {
             if write_event(&mut output, &event).is_err() {
                 shared.output_failures.fetch_add(1, Ordering::Relaxed);
                 output = Box::new(std::io::stderr());
-                let _ = writeln!(output, "HazeLog: failed to write to the configured destination");
+                let _ = writeln!(
+                    output,
+                    "HazeLog: failed to write to the configured destination"
+                );
             }
         }
         if drained && output.flush().is_err() {
             shared.output_failures.fetch_add(1, Ordering::Relaxed);
             output = Box::new(std::io::stderr());
-            let _ = writeln!(output, "HazeLog: failed to flush the configured destination");
+            let _ = writeln!(
+                output,
+                "HazeLog: failed to flush the configured destination"
+            );
         }
         let dropped = shared.dropped.load(Ordering::Relaxed);
         if dropped != last_drop_count {
@@ -366,7 +400,9 @@ fn output_loop(shared: Arc<Shared>, path: Option<PathBuf>) {
     }
 }
 
-fn open_output(path: Option<&std::path::Path>) -> Result<Box<dyn std::io::Write + Send>, std::io::Error> {
+fn open_output(
+    path: Option<&std::path::Path>,
+) -> Result<Box<dyn std::io::Write + Send>, std::io::Error> {
     use std::io::Write as _;
     let Some(path) = path else {
         return Ok(Box::new(std::io::stderr()));
@@ -379,7 +415,10 @@ fn open_output(path: Option<&std::path::Path>) -> Result<Box<dyn std::io::Write 
         let _ = std::fs::remove_file(&rotated);
         std::fs::rename(path, rotated)?;
     }
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
     let mut writer = std::io::BufWriter::new(file);
     writer.flush()?;
     Ok(Box::new(writer))
@@ -459,7 +498,9 @@ mod tests {
         let mut output = Vec::new();
         write_event(&mut output, &event).unwrap();
         let line = String::from_utf8(output).unwrap();
-        assert!(line.starts_with("1.234000000Z level=ERROR pid=7 process=worker tid=9 category=plugin"));
+        assert!(
+            line.starts_with("1.234000000Z level=ERROR pid=7 process=worker tid=9 category=plugin")
+        );
         assert!(line.contains("plugin_instance=11 task=13 message=blocked\\ncallback"));
         logger.shutdown();
     }
@@ -501,7 +542,11 @@ mod tests {
                     for n in 0..100 {
                         logger.submit(
                             Level::Info,
-                            Context { category: "test", plugin_instance: Some(worker), task: None },
+                            Context {
+                                category: "test",
+                                plugin_instance: Some(worker),
+                                task: None,
+                            },
                             format_args!("event {n}"),
                         );
                     }
@@ -513,7 +558,12 @@ mod tests {
         }
         logger.shutdown();
         let text = std::fs::read_to_string(path).unwrap();
-        assert_eq!(text.lines().filter(|line| line.contains("category=test")).count(), 400);
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.contains("category=test"))
+                .count(),
+            400
+        );
         assert_eq!(logger.output_failures(), 0);
         let _ = std::fs::remove_dir_all(root);
     }
@@ -523,13 +573,24 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hazelog-live-{}", std::process::id()));
         let path = root.join("Logs").join("haze.log");
         let logger = Logger::start(Some(path.clone()), Level::Trace, 4).unwrap();
-        logger.submit(Level::Info, Context::default(), format_args!("visible immediately"));
+        logger.submit(
+            Level::Info,
+            Context::default(),
+            format_args!("visible immediately"),
+        );
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
         while std::fs::metadata(&path).map_or(true, |metadata| metadata.len() == 0) {
-            assert!(std::time::Instant::now() < deadline, "the event was not flushed");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the event was not flushed"
+            );
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert!(std::fs::read_to_string(&path).unwrap().contains("visible immediately"));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("visible immediately")
+        );
         logger.shutdown();
         let _ = std::fs::remove_dir_all(root);
     }
@@ -539,9 +600,17 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hazelog-bad-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let not_a_directory = root.join("regular-file");
-        std::fs::File::create(&not_a_directory).unwrap().write_all(b"x").unwrap();
-        let logger = Logger::start(Some(not_a_directory.join("haze.log")), Level::Trace, 4).unwrap();
-        logger.submit(Level::Error, Context::default(), format_args!("the sink is unavailable"));
+        std::fs::File::create(&not_a_directory)
+            .unwrap()
+            .write_all(b"x")
+            .unwrap();
+        let logger =
+            Logger::start(Some(not_a_directory.join("haze.log")), Level::Trace, 4).unwrap();
+        logger.submit(
+            Level::Error,
+            Context::default(),
+            format_args!("the sink is unavailable"),
+        );
         logger.shutdown();
         assert!(logger.output_failures() > 0);
         let _ = std::fs::remove_dir_all(root);

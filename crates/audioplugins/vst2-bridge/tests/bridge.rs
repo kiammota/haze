@@ -21,7 +21,8 @@ fn helper() -> PathBuf {
 }
 
 fn module() -> Arc<Module> {
-    Module::load_bridged(Path::new(":test:"), &helper()).expect("the test plugin through the bridge")
+    Module::load_bridged(Path::new(":test:"), &helper())
+        .expect("the test plugin through the bridge")
 }
 
 fn plugin(m: &Arc<Module>) -> Plugin {
@@ -46,7 +47,10 @@ fn transport(tempo: f64) -> engine::TransportInfo {
 fn the_bridged_plugin_is_listed_as_itself() {
     let m = module();
     let d = &m.plugins()[0];
-    assert_eq!((d.name.as_str(), d.vendor.as_str(), d.version.as_str()), ("Bridge Test", "Haze Tests", "1.2.3"));
+    assert_eq!(
+        (d.name.as_str(), d.vendor.as_str(), d.version.as_str()),
+        ("Bridge Test", "Haze Tests", "1.2.3")
+    );
     assert_eq!(d.kind, host::Kind::Instrument);
     assert_eq!(d.format, host::Format::Vst2);
     // Its instances are made through the module like any plugin's.
@@ -71,7 +75,12 @@ fn notes_parameters_and_the_transport_cross_the_bridge() {
     p.transport(&transport(140.0));
     p.note_on(0, 60, 1.0);
     p.process(48000, &mut l, &mut r);
-    assert!((l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6, "{} {}", l[100], r[100]);
+    assert!(
+        (l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6,
+        "{} {}",
+        l[100],
+        r[100]
+    );
     p.note_off(0, 60);
     p.process(48000, &mut l, &mut r);
     assert!((l[100] - 0.14).abs() < 1e-6, "the note ended: {}", l[100]);
@@ -80,7 +89,10 @@ fn notes_parameters_and_the_transport_cross_the_bridge() {
     l.fill(1.0);
     r.fill(1.0);
     p.process_fx(48000, &mut l, &mut r);
-    assert!((l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6, "the gain reached the plugin");
+    assert!(
+        (l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6,
+        "the gain reached the plugin"
+    );
 }
 
 #[test]
@@ -93,17 +105,28 @@ fn live_notes_parameters_and_transport_arrive_at_the_reported_latency() {
         l.fill(1.0);
         r.fill(1.0);
         p.process_fx(48000, l, r);
-        assert!(p.save_state().is_some(), "the helper answered the control fence");
+        assert!(
+            p.save_state().is_some(),
+            "the helper answered the control fence"
+        );
     }
     fn check(l: &[f32], r: &[f32], expected: f32) {
-        assert!(l.iter().chain(r).all(|v| (v - expected).abs() < 1e-6), "expected {expected}, got {} / {}", l[0], r[0]);
+        assert!(
+            l.iter().chain(r).all(|v| (v - expected).abs() < 1e-6),
+            "expected {expected}, got {} / {}",
+            l[0],
+            r[0]
+        );
     }
 
     let m = module();
     let mut p = plugin(&m);
     assert!(p.activate(48000));
     let latency = p.latency() as usize;
-    assert!(latency > 0 && latency.is_multiple_of(BLOCK), "live bridge latency: {latency}");
+    assert!(
+        latency > 0 && latency.is_multiple_of(BLOCK),
+        "live bridge latency: {latency}"
+    );
     let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
 
     p.transport(&transport(120.0));
@@ -147,7 +170,9 @@ fn the_state_crosses_the_bridge_both_ways() {
 /// own (not inside any host call) reaches the host.
 #[test]
 fn the_editor_opens_in_the_hosts_window() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, GetWindow, GW_CHILD, WS_POPUP};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetWindow, GW_CHILD, WS_POPUP,
+    };
     let m = module();
     let mut p = plugin(&m);
     p.activate(48000);
@@ -171,7 +196,10 @@ fn the_editor_opens_in_the_hosts_window() {
     assert!(!parent.is_null());
     let size = p.open_editor(parent.cast(), 1.0).expect("editor");
     assert_eq!(size, (200, 100));
-    assert!(!unsafe { GetWindow(parent, GW_CHILD) }.is_null(), "the plugin's window is the host window's child");
+    assert!(
+        !unsafe { GetWindow(parent, GW_CHILD) }.is_null(),
+        "the plugin's window is the host window's child"
+    );
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut events = Vec::new();
     while Instant::now() < deadline && events.is_empty() {
@@ -179,8 +207,17 @@ fn the_editor_opens_in_the_hosts_window() {
         events = p.take_param_events();
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(events.iter().any(|e| matches!(e, ParamEvent::Value(0, v) if (*v - 0.75).abs() < 1e-6)), "{events:?}");
-    assert_eq!(p.param_value(0), Some(0.75), "the plugin's own edit is the value read");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, ParamEvent::Value(0, v) if (*v - 0.75).abs() < 1e-6)),
+        "{events:?}"
+    );
+    assert_eq!(
+        p.param_value(0),
+        Some(0.75),
+        "the plugin's own edit is the value read"
+    );
     p.close_editor();
     unsafe { DestroyWindow(parent) };
 }
@@ -212,22 +249,33 @@ fn parameter_reads_are_answered_from_the_hosts_copy() {
 
 #[test]
 fn a_helper_that_cannot_load_its_plugin_says_why() {
-    let e = Module::load_bridged(Path::new("C:/nowhere/None.dll"), &helper()).err().expect("an error");
+    let e = Module::load_bridged(Path::new("C:/nowhere/None.dll"), &helper())
+        .err()
+        .expect("an error");
     assert!(e.contains("None.dll"), "{e}");
 }
 
 /// A real 32-bit plugin through the 32-bit helper: listed, activated, a note processed (its output finite).
 #[test]
 fn a_32_bit_plugin_runs() {
-    let (helper, file) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32"));
+    let (helper, file) = (
+        std::env::var_os("OS_VST2_BRIDGE32"),
+        std::env::var_os("OS_VST2_PLUGIN32"),
+    );
     if helper.is_none() && file.is_none() {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_VST2_BRIDGE32_and_OS_VST2_PLUGIN32_unset");
         return;
     }
-    let (helper, file) = (helper.expect("OS_VST2_BRIDGE32"), file.expect("OS_VST2_PLUGIN32"));
+    let (helper, file) = (
+        helper.expect("OS_VST2_BRIDGE32"),
+        file.expect("OS_VST2_PLUGIN32"),
+    );
     let m = Module::load_bridged(Path::new(&file), Path::new(&helper)).expect("load");
     let d = m.plugins()[0].clone();
-    eprintln!("{} by {} ({:?}, version {})", d.name, d.vendor, d.kind, d.version);
+    eprintln!(
+        "{} by {} ({:?}, version {})",
+        d.name, d.vendor, d.kind, d.version
+    );
     let mut p = Plugin::new(&m, &d.id).expect("create");
     assert!(p.activate(44100));
     let (mut l, mut r) = (vec![0.0f32; 4410], vec![0.0f32; 4410]);
@@ -238,6 +286,10 @@ fn a_32_bit_plugin_runs() {
         peak = l.iter().chain(&r).fold(peak, |a, v| a.max(v.abs()));
         assert!(l.iter().chain(&r).all(|v| v.is_finite()));
     }
-    eprintln!("peak {peak}, {} parameters, state {} bytes", p.param_count(), p.save_state().map_or(0, |s| s.len()));
+    eprintln!(
+        "peak {peak}, {} parameters, state {} bytes",
+        p.param_count(),
+        p.save_state().map_or(0, |s| s.len())
+    );
     assert!(peak > 0.0, "the note sounded");
 }

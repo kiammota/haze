@@ -8,7 +8,11 @@ use std::time::Duration;
 
 /// Application id on Linux: Wayland's app id and X11's `WM_CLASS`, matching `assets/haze.desktop`
 /// (and `haze-nightly.desktop` on nightly builds).
-pub(crate) const APP_ID: &str = if ::app::version::NIGHTLY { "haze-nightly" } else { "haze" };
+pub(crate) const APP_ID: &str = if ::app::version::NIGHTLY {
+    "haze-nightly"
+} else {
+    "haze"
+};
 
 /// Border of the restored main window (spec `ui/main-window.md` §12), logical px: left, top, right, bottom.
 pub(crate) const BORDER: (f32, f32, f32, f32) = (6.0, 2.0, 6.0, 6.0);
@@ -45,7 +49,8 @@ pub(crate) struct RuntimeConfig {
 
 impl RuntimeConfig {
     pub(crate) fn from_env() -> Self {
-        let diagnostics_stderr = std::env::var_os(ENV_DIAGNOSTICS).is_some_and(|v| !v.is_empty() && v != "0");
+        let diagnostics_stderr =
+            std::env::var_os(ENV_DIAGNOSTICS).is_some_and(|v| !v.is_empty() && v != "0");
         Self { diagnostics_stderr }
     }
 }

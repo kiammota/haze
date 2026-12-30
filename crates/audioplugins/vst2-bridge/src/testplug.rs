@@ -41,11 +41,25 @@ fn write(ptr: *mut c_void, s: &str) {
 /// The host callback must follow the VST 2 ABI and remain valid for the effect lifetime.
 pub unsafe extern "C" fn main(callback: HostCallback) -> *mut Effect {
     // A plugin asks the host's version while it starts, before it has an effect.
-    unsafe { callback(std::ptr::null_mut(), host_op::VERSION, 0, 0, std::ptr::null_mut(), 0.0) };
+    unsafe {
+        callback(
+            std::ptr::null_mut(),
+            host_op::VERSION,
+            0,
+            0,
+            std::ptr::null_mut(),
+            0.0,
+        )
+    };
     let mut t: Box<Test> = Box::new(unsafe { std::mem::zeroed() });
     t.callback = Some(callback);
     t.gain = 0.5;
-    t.rect = Rect { top: 0, left: 0, bottom: 100, right: 200 };
+    t.rect = Rect {
+        top: 0,
+        left: 0,
+        bottom: 100,
+        right: 200,
+    };
     let e = &mut t.effect;
     e.magic = abi::MAGIC;
     e.control = Some(control);
@@ -145,7 +159,16 @@ unsafe extern "C" fn control(
                 std::thread::sleep(std::time::Duration::from_millis(30));
                 // As a plugin does: the value stored, then reported.
                 this(addr as *mut Effect).gain = 0.75;
-                unsafe { cb(addr as *mut Effect, host_op::AUTOMATE, 0, 0, std::ptr::null_mut(), 0.75) };
+                unsafe {
+                    cb(
+                        addr as *mut Effect,
+                        host_op::AUTOMATE,
+                        0,
+                        0,
+                        std::ptr::null_mut(),
+                        0.75,
+                    )
+                };
             });
             1
         }
@@ -197,11 +220,21 @@ fn open_editor(_: *mut c_void) -> isize {
 #[cfg(not(windows))]
 fn close_editor(_: isize) {}
 
-unsafe extern "C" fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32) {
+unsafe extern "C" fn process(
+    e: *mut Effect,
+    inputs: *const *const f32,
+    outputs: *mut *mut f32,
+    frames: i32,
+) {
     let t = this(e);
-    let time = unsafe { (t.callback.expect("callback"))(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) }
-        as *const TimeInfo;
-    let tempo = if time.is_null() { 0.0 } else { (unsafe { (*time).tempo }) as f32 };
+    let time = unsafe {
+        (t.callback.expect("callback"))(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0)
+    } as *const TimeInfo;
+    let tempo = if time.is_null() {
+        0.0
+    } else {
+        (unsafe { (*time).tempo }) as f32
+    };
     let note = if t.held.iter().any(|&h| h) { 0.25 } else { 0.0 };
     for c in 0..2 {
         unsafe {

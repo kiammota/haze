@@ -43,8 +43,9 @@ pub const MAX_NAMES: [&str; 12] = [
     "1GB",
 ];
 /// The same, as the selector shows them.
-pub const MAX_SHORT: [&str; 12] =
-    ["\u{221e}", "1'", "3'", "5'", "10'", "30'", "60'", "50MB", "100MB", "200MB", "500MB", "1GB"];
+pub const MAX_SHORT: [&str; 12] = [
+    "\u{221e}", "1'", "3'", "5'", "10'", "30'", "60'", "50MB", "100MB", "200MB", "500MB", "1GB",
+];
 
 /// The limit of maximum time index `i`: seconds, or bytes of recorded audio as 32-bit float; `None` = forever.
 pub enum Limit {
@@ -87,7 +88,14 @@ pub struct Rec {
 impl Default for Rec {
     /// FL's default Edison instance: On input, 30 minutes, Append on, not slaved, not armed.
     fn default() -> Self {
-        Rec { when: WHEN_ON_INPUT, max: 5, append: true, slave: false, armed: false, mute: false }
+        Rec {
+            when: WHEN_ON_INPUT,
+            max: 5,
+            append: true,
+            slave: false,
+            armed: false,
+            mute: false,
+        }
     }
 }
 
@@ -216,7 +224,11 @@ pub fn to_json(s: &Saved) -> String {
 pub fn from_json(text: &str) -> Option<Saved> {
     let j: Json = serde_json::from_str(text).ok()?;
     let bytes = b64_decode(&j.wav)?;
-    let mut sample = if bytes.is_empty() { Sample::default() } else { wav::read(&bytes).ok()? };
+    let mut sample = if bytes.is_empty() {
+        Sample::default()
+    } else {
+        wav::read(&bytes).ok()?
+    };
     sample.downbeat = j.downbeat.min(sample.frames().saturating_sub(1));
     Some(Saved {
         sample,
@@ -267,14 +279,21 @@ fn i32_at(b: &[u8], i: usize) -> Option<i32> {
 pub fn from_edison(b: &[u8]) -> Option<Saved> {
     let version = u32_at(b, 0)?;
     let (head, armed, size): (usize, bool, usize) = match version {
-        EDISON_VERSION => (24, u32_at(b, 8)? != 0, u64::from_le_bytes(b.get(16..24)?.try_into().ok()?) as usize),
+        EDISON_VERSION => (
+            24,
+            u32_at(b, 8)? != 0,
+            u64::from_le_bytes(b.get(16..24)?.try_into().ok()?) as usize,
+        ),
         6 => (20, u32_at(b, 8)? != 0, u32_at(b, 16)? as usize),
         4 => (16, false, u32_at(b, 12)? as usize),
         _ => return None,
     };
     let wave = b.get(head..head.checked_add(size)?)?;
     let sample = wav::read(wave).ok()?;
-    let mut out = Saved { sample, ..Saved::default() };
+    let mut out = Saved {
+        sample,
+        ..Saved::default()
+    };
     out.rec.armed = armed;
     // The older tails (versions 4 and 6) aren't decoded: their settings stay at the defaults.
     if version == EDISON_VERSION {
@@ -282,7 +301,12 @@ pub fn from_edison(b: &[u8]) -> Option<Saved> {
         if let Some(&n) = tail.first() {
             let n = n as usize;
             if let Some(p) = tail.get(1..1 + 2 * n) {
-                let units: Vec<u16> = p.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
+                let units: Vec<u16> = p
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&c| u16::from_le_bytes(c))
+                    .collect();
                 out.path = String::from_utf16_lossy(&units);
             }
             let t = 1 + 2 * n;
@@ -351,7 +375,13 @@ pub fn to_edison(s: &Saved) -> Vec<u8> {
     } else {
         b.extend_from_slice(&default_env(len));
     }
-    for v in [i32::from(s.rec.when), i32::from(!s.rec.append), i32::from(s.rec.max), 3, i32::from(s.rec.slave)] {
+    for v in [
+        i32::from(s.rec.when),
+        i32::from(!s.rec.append),
+        i32::from(s.rec.max),
+        3,
+        i32::from(s.rec.slave),
+    ] {
         b.extend_from_slice(&v.to_le_bytes());
     }
     b
@@ -365,12 +395,21 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn b64_encode(b: &[u8]) -> String {
     let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
-        let n =
-            (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
         s.push(B64[(n >> 18) as usize & 63] as char);
         s.push(B64[(n >> 12) as usize & 63] as char);
-        s.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        s.push(if c.len() > 1 {
+            B64[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        s.push(if c.len() > 2 {
+            B64[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     s
 }
@@ -427,8 +466,11 @@ mod tests {
     }
 
     fn saved() -> Saved {
-        let mut s =
-            Sample::from_channels(48000, vec![vec![0.1, 0.2, -0.3, 0.4], vec![0.0, -0.1, 0.2, 0.3]], Format::Float32);
+        let mut s = Sample::from_channels(
+            48000,
+            vec![vec![0.1, 0.2, -0.3, 0.4], vec![0.0, -0.1, 0.2, 0.3]],
+            Format::Float32,
+        );
         s.add_cue("mk1", 1, None);
         s.add_cue("rg1", 1, Some(2));
         s.looped = Some((0, 3));
@@ -437,8 +479,19 @@ mod tests {
         Saved {
             sample: s,
             path: "C:\\samples\\dc.wav".into(),
-            rec: Rec { when: WHEN_ON_PLAY, max: 3, append: false, slave: true, armed: true, mute: true },
-            view: View { spectrum: true, mode: 2, ..View::default() },
+            rec: Rec {
+                when: WHEN_ON_PLAY,
+                max: 3,
+                append: false,
+                slave: true,
+                armed: true,
+                mute: true,
+            },
+            view: View {
+                spectrum: true,
+                mode: 2,
+                ..View::default()
+            },
             edison_env: Vec::new(),
             env,
         }
@@ -467,9 +520,19 @@ mod tests {
         assert_eq!(b.len(), 24 + wave + 1 + 2 * s.path.len() + 376);
         let t = &b[24 + wave..];
         let at = 1 + 2 * s.path.len();
-        assert_eq!(i32::from_le_bytes(t[at + 356..at + 360].try_into().unwrap()), 3);
-        assert_eq!(i32::from_le_bytes(t[at + 360..at + 364].try_into().unwrap()), 1, "Append is stored inverted");
-        assert_eq!(i32::from_le_bytes(t[at + 368..at + 372].try_into().unwrap()), 3);
+        assert_eq!(
+            i32::from_le_bytes(t[at + 356..at + 360].try_into().unwrap()),
+            3
+        );
+        assert_eq!(
+            i32::from_le_bytes(t[at + 360..at + 364].try_into().unwrap()),
+            1,
+            "Append is stored inverted"
+        );
+        assert_eq!(
+            i32::from_le_bytes(t[at + 368..at + 372].try_into().unwrap()),
+            3
+        );
         let r = from_edison(&b).unwrap();
         assert_eq!(r, s);
         // An empty Edison: an empty float stereo WAVE, defaults.

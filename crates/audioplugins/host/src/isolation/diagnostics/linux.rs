@@ -25,7 +25,10 @@ pub(super) fn thread_cpu_time(id: u32) -> Option<u64> {
 
 fn cpu_ticks(stat: &str) -> Option<u64> {
     // The command name is parenthesized and may itself contain spaces or ')'.
-    let fields = stat.get(stat.rfind(')')? + 1..)?.split_whitespace().collect::<Vec<_>>();
+    let fields = stat
+        .get(stat.rfind(')')? + 1..)?
+        .split_whitespace()
+        .collect::<Vec<_>>();
     let user = fields.get(11)?.parse::<u64>().ok()?;
     let system = fields.get(12)?.parse::<u64>().ok()?;
     Some(user.saturating_add(system))
@@ -43,12 +46,19 @@ fn thread_ids(pid: u32) -> io::Result<Vec<u32>> {
 fn bridge_children(pid: u32) -> Vec<u32> {
     let mut children = Vec::new();
     for tid in thread_ids(pid).unwrap_or_default() {
-        let Ok(list) = std::fs::read_to_string(format!("/proc/{pid}/task/{tid}/children")) else { continue };
-        for child in list.split_whitespace().filter_map(|s| s.parse::<u32>().ok()) {
+        let Ok(list) = std::fs::read_to_string(format!("/proc/{pid}/task/{tid}/children")) else {
+            continue;
+        };
+        for child in list
+            .split_whitespace()
+            .filter_map(|s| s.parse::<u32>().ok())
+        {
             let command = std::fs::read(format!("/proc/{child}/cmdline")).unwrap_or_default();
             let executable = command.split(|&byte| byte == 0).next().unwrap_or_default();
             let name = Path::new(OsStr::from_bytes(executable)).file_name();
-            if name.is_some_and(|name| name.as_bytes().starts_with(b"yabridge-host")) && !children.contains(&child) {
+            if name.is_some_and(|name| name.as_bytes().starts_with(b"yabridge-host"))
+                && !children.contains(&child)
+            {
                 children.push(child);
             }
         }
@@ -155,16 +165,28 @@ mod frame_pointers {
                 let _device = fields.next()?;
                 let _inode = fields.next()?;
                 let name = fields.collect::<Vec<_>>().join(" ");
-                Some((u64::from_str_radix(start, 16).ok()?, u64::from_str_radix(end, 16).ok()?, offset, name))
+                Some((
+                    u64::from_str_radix(start, 16).ok()?,
+                    u64::from_str_radix(end, 16).ok()?,
+                    offset,
+                    name,
+                ))
             })
             .collect()
     }
 
-    fn write_address(out: &mut File, maps: &[(u64, u64, u64, String)], address: u64) -> io::Result<()> {
-        let location = maps.iter().find(|(start, end, _, _)| address >= *start && address < *end).map_or_else(
-            || "unknown".into(),
-            |(start, _, offset, name)| format!("{name}+{:#x}", address - start + offset),
-        );
+    fn write_address(
+        out: &mut File,
+        maps: &[(u64, u64, u64, String)],
+        address: u64,
+    ) -> io::Result<()> {
+        let location = maps
+            .iter()
+            .find(|(start, end, _, _)| address >= *start && address < *end)
+            .map_or_else(
+                || "unknown".into(),
+                |(start, _, offset, name)| format!("{name}+{:#x}", address - start + offset),
+            );
         writeln!(out, "    {address:#018x} {location}")
     }
 
@@ -184,7 +206,8 @@ mod frame_pointers {
             let _attached = Attached(tid);
             let mut status = 0;
             loop {
-                let result = unsafe { libc::waitpid(tid, &mut status, libc::__WALL | libc::WNOHANG) };
+                let result =
+                    unsafe { libc::waitpid(tid, &mut status, libc::__WALL | libc::WNOHANG) };
                 if result == tid || result < 0 || Instant::now() >= deadline {
                     break;
                 }
@@ -196,18 +219,31 @@ mod frame_pointers {
             }
             let mut regs: libc::user_regs_struct = unsafe { std::mem::zeroed() };
             if unsafe { libc::ptrace(libc::PTRACE_GETREGS, tid, 0, &mut regs) } == -1 {
-                writeln!(out, "    register read failed: {}", io::Error::last_os_error())?;
+                writeln!(
+                    out,
+                    "    register read failed: {}",
+                    io::Error::last_os_error()
+                )?;
                 continue;
             }
             write_address(out, &maps, regs.rip)?;
             let mut frame = regs.rbp;
             for _ in 0..63 {
-                if frame < regs.rsp || frame - regs.rsp > 16 * 1024 * 1024 || !frame.is_multiple_of(8) {
+                if frame < regs.rsp
+                    || frame - regs.rsp > 16 * 1024 * 1024
+                    || !frame.is_multiple_of(8)
+                {
                     break;
                 }
                 let mut words = [0u64; 2];
-                let local = libc::iovec { iov_base: words.as_mut_ptr().cast(), iov_len: 16 };
-                let remote = libc::iovec { iov_base: frame as *mut libc::c_void, iov_len: 16 };
+                let local = libc::iovec {
+                    iov_base: words.as_mut_ptr().cast(),
+                    iov_len: 16,
+                };
+                let remote = libc::iovec {
+                    iov_base: frame as *mut libc::c_void,
+                    iov_len: 16,
+                };
                 let read = unsafe { libc::process_vm_readv(tid, &local, 1, &remote, 1, 0) };
                 if read != 16 || words[0] <= frame || words[1] == 0 {
                     break;
@@ -234,7 +270,10 @@ fn write_process(out: &mut File, pid: u32, label: &str, deadline: Instant) -> io
         #[cfg(target_arch = "x86_64")]
         frame_pointers::write(out, pid, deadline)?;
         #[cfg(not(target_arch = "x86_64"))]
-        writeln!(out, "  user-space stack unavailable without GDB on this architecture")?;
+        writeln!(
+            out,
+            "  user-space stack unavailable without GDB on this architecture"
+        )?;
     }
     out.flush()
 }
@@ -274,7 +313,11 @@ mod tests {
         let path = std::env::temp_dir().join(format!("haze-stack-test-{}.log", std::process::id()));
         let result = (|| -> io::Result<String> {
             let mut out = File::create(&path)?;
-            frame_pointers::write(&mut out, child.id(), Instant::now() + Duration::from_secs(2))?;
+            frame_pointers::write(
+                &mut out,
+                child.id(),
+                Instant::now() + Duration::from_secs(2),
+            )?;
             drop(out);
             std::fs::read_to_string(&path)
         })();
@@ -282,7 +325,10 @@ mod tests {
         let _ = child.wait();
         let _ = std::fs::remove_file(path);
         let output = result.unwrap();
-        assert!(output.contains("thread ") && output.contains("0x"), "{output}");
+        assert!(
+            output.contains("thread ") && output.contains("0x"),
+            "{output}"
+        );
     }
 
     // Run in separate processes to exercise the same ptrace permissions as the watchdog.
@@ -297,7 +343,10 @@ mod tests {
                 std::thread::sleep(Duration::from_secs(10));
             }
             Ok("helper") => {
-                let pid = std::env::var("HAZE_STACK_TEST_PID").unwrap().parse().unwrap();
+                let pid = std::env::var("HAZE_STACK_TEST_PID")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
                 let path = std::env::var_os("HAZE_STACK_TEST_PATH").unwrap();
                 write_stacks(PathBuf::from(path), pid, "test watchdog").unwrap();
             }
@@ -310,7 +359,8 @@ mod tests {
     fn captures_worker_from_a_separate_helper() {
         let executable = std::env::current_exe().unwrap();
         let fixture = "isolation::diagnostics::linux::tests::stack_capture_fixture";
-        let path = std::env::temp_dir().join(format!("haze-watchdog-test-{}.log", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("haze-watchdog-test-{}.log", std::process::id()));
         let mut worker = Command::new(&executable)
             .args(["--exact", fixture, "--nocapture"])
             .env("HAZE_STACK_CAPTURE_TEST_ROLE", "worker")
@@ -343,6 +393,9 @@ mod tests {
         let _ = worker.wait();
         let _ = std::fs::remove_file(path);
         let output = result.unwrap();
-        assert!(output.contains("test watchdog") && output.contains("thread ") && output.contains("0x"), "{output}");
+        assert!(
+            output.contains("test watchdog") && output.contains("thread ") && output.contains("0x"),
+            "{output}"
+        );
     }
 }

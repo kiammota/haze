@@ -52,14 +52,25 @@ pub struct TouchUi {
 
 impl Default for TouchUi {
     fn default() -> Self {
-        TouchUi { pos: (0.0, 0.0), placed: false, pads: true, pad_root: PAD_ROOT, keys_low: KEYS_LOW, held: None }
+        TouchUi {
+            pos: (0.0, 0.0),
+            placed: false,
+            pads: true,
+            pad_root: PAD_ROOT,
+            keys_low: KEYS_LOW,
+            held: None,
+        }
     }
 }
 
 impl TouchUi {
     /// The lowest note in view and how many notes the mode shows.
     pub fn range(&self) -> (u8, u8) {
-        if self.pads { (self.pad_root, PADS * PADS) } else { (self.keys_low, 12 * OCTAVES) }
+        if self.pads {
+            (self.pad_root, PADS * PADS)
+        } else {
+            (self.keys_low, 12 * OCTAVES)
+        }
     }
 
     /// Moves the range `d` octaves when every note stays within 0..=127; false at an end (spec §2 Window).
@@ -102,7 +113,9 @@ impl App {
                 let (w, h) = crate::views::touch::SIZE;
                 s.touch.pos = (
                     ((s.screen.0 - w) / 2.0).max(0.0).round(),
-                    ((s.screen.1 - h) / 2.0).max(crate::views::work_y(s)).round(),
+                    ((s.screen.1 - h) / 2.0)
+                        .max(crate::views::work_y(s))
+                        .round(),
                 );
                 s.touch.placed = true;
             }
@@ -139,11 +152,20 @@ impl App {
             return;
         }
         if let Some((k, row)) = self.state.touch.held.take() {
-            self.state.session.live(crate::session::Live::NoteOffTagged { row, key: u16::from(k), token: voice(k) });
+            self.state
+                .session
+                .live(crate::session::Live::NoteOffTagged {
+                    row,
+                    key: u16::from(k),
+                    token: voice(k),
+                });
             self.step_edit_up(crate::step_edit::Src::Touch(k));
         }
         // A channel locked to the Touch controller takes its notes (spec: ui/channel-rack.md §18 Receive notes from).
-        let row = self.state.rack.note_row(crate::rack::NoteSrc::Touch, self.state.selected_channel);
+        let row = self
+            .state
+            .rack
+            .note_row(crate::rack::NoteSrc::Touch, self.state.selected_channel);
         if let Some(k) = key.filter(|_| row < self.state.session.project.channels.len()) {
             self.locked_hint(crate::rack::NoteSrc::Touch, row);
             self.sync_live();
@@ -179,18 +201,33 @@ mod tests {
     use ui::{Canvas, Rect};
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn hint(app: &App, a: &Action) -> String {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap_or_default()
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.hint.to_string())
+            .unwrap_or_default()
     }
 
     /// Pads: G#4 at the bottom left, up a semitone to the right and a row up; octave steps stop inside 0..=127.
     #[test]
     fn layout_and_octaves() {
         assert_eq!(
-            (pad_note(PAD_ROOT, 0, 0), pad_note(PAD_ROOT, 3, 0), pad_note(PAD_ROOT, 0, 1), pad_note(PAD_ROOT, 3, 3)),
+            (
+                pad_note(PAD_ROOT, 0, 0),
+                pad_note(PAD_ROOT, 3, 0),
+                pad_note(PAD_ROOT, 0, 1),
+                pad_note(PAD_ROOT, 3, 3)
+            ),
             (56, 59, 60, 71)
         );
         let mut t = TouchUi::default();
@@ -215,7 +252,10 @@ mod tests {
         app.state.selected_channel = 1;
         app.paint(&mut c, None);
         let b = hit_rect(&app, &Action::ToggleWin(Win::Touch));
-        assert_eq!(hint(&app, &Action::ToggleWin(Win::Touch)), "Touch controller (Alt+F7)");
+        assert_eq!(
+            hint(&app, &Action::ToggleWin(Win::Touch)),
+            "Touch controller (Alt+F7)"
+        );
         app.mouse_move(b.cx(), b.cy());
         app.mouse_down();
         app.mouse_up();
@@ -227,7 +267,10 @@ mod tests {
         assert!(menus::works(VIEW, menus::item_at(VIEW, i).unwrap()));
         app.paint(&mut c, None);
 
-        let (g4s, a4) = (Action::Touch(TouchAct::Note(56)), Action::Touch(TouchAct::Note(57)));
+        let (g4s, a4) = (
+            Action::Touch(TouchAct::Note(56)),
+            Action::Touch(TouchAct::Note(57)),
+        );
         assert_eq!(hint(&app, &g4s), "Touch controller: G#4");
         let (p, q) = (hit_rect(&app, &g4s), hit_rect(&app, &a4));
         app.mouse_move(p.cx(), p.cy());
@@ -245,8 +288,10 @@ mod tests {
         app.mouse_up();
         app.paint(&mut c, None);
         assert!(!app.state.touch.pads);
-        let (c4, cs4) =
-            (hit_rect(&app, &Action::Touch(TouchAct::Note(48))), hit_rect(&app, &Action::Touch(TouchAct::Note(49))));
+        let (c4, cs4) = (
+            hit_rect(&app, &Action::Touch(TouchAct::Note(48))),
+            hit_rect(&app, &Action::Touch(TouchAct::Note(49))),
+        );
         app.mouse_move(cs4.cx(), cs4.cy());
         app.mouse_down();
         assert_eq!(app.state.touch.held.map(|h| h.0), Some(49));
@@ -262,7 +307,11 @@ mod tests {
         assert_eq!(app.state.touch.keys_low, 60);
 
         // Alt+F7 closes it while it is in front.
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::F7), false, true);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::F7),
+            false,
+            true,
+        );
         assert!(!app.state.shown(Win::Touch));
     }
 }

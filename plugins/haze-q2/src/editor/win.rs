@@ -37,7 +37,9 @@ struct Window {
 
 pub fn open(parent: HWND, scale: f32, view: View) -> Handle {
     let size = pixel_size(scale);
-    let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return Handle(0) };
+    let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+        return Handle(0);
+    };
     // The child borrows this storage until DestroyWindow finishes.
     let mut window = Some(Box::new(Window {
         view,
@@ -76,7 +78,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
         if message == WM_NCCREATE {
             let create = &*(l as *const CREATESTRUCTW);
             let window = &mut *create.lpCreateParams.cast::<Option<Box<Window>>>();
-            let Some(window) = window.take() else { return 0 };
+            let Some(window) = window.take() else {
+                return 0;
+            };
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(window) as isize);
             return DefWindowProcW(hwnd, message, w, l);
         }
@@ -130,11 +134,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                     return 0;
                 }
                 if right && let Some(action) = window.view.native_action(x, y) {
-                    let (sx, sy) = pw::to_screen(hwnd, (x * window.scale) as i32, (y * window.scale) as i32);
+                    let (sx, sy) =
+                        pw::to_screen(hwnd, (x * window.scale) as i32, (y * window.scale) as i32);
                     match action {
                         NativeAction::Menu(field) => {
                             let menu = window.view.menu_def(field);
-                            if let Some(choice) = pw::popup(hwnd, sx, sy, &menu, &theme::current(), window.scale) {
+                            if let Some(choice) =
+                                pw::popup(hwnd, sx, sy, &menu, &theme::current(), window.scale)
+                            {
                                 window.view.picked(choice);
                             }
                         }
@@ -148,7 +155,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                     InvalidateRect(hwnd, null(), 0);
                     return 0;
                 }
-                window.view.down(x, y, right, message == WM_LBUTTONDBLCLK, fine);
+                window
+                    .view
+                    .down(x, y, right, message == WM_LBUTTONDBLCLK, fine);
                 if window.view.drag.is_some() {
                     SetCapture(hwnd);
                 }

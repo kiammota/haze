@@ -69,7 +69,14 @@ pub struct Envs {
 /// The default envelope over `n` frames: flat at mid height, points at the start, the middle and the end.
 pub fn default_points(n: usize) -> Vec<Point> {
     let last = n.saturating_sub(1) as f64;
-    [0.0, (last / 2.0).round(), last].into_iter().map(|pos| Point { pos, v: MID, smooth: false }).collect()
+    [0.0, (last / 2.0).round(), last]
+        .into_iter()
+        .map(|pos| Point {
+            pos,
+            v: MID,
+            smooth: false,
+        })
+        .collect()
 }
 
 impl Envs {
@@ -80,8 +87,14 @@ impl Envs {
             return default_points(n);
         }
         let last = n.saturating_sub(1) as f64;
-        let mut p: Vec<Point> =
-            e.iter().map(|q| Point { pos: q.pos.clamp(0.0, last), v: q.v.clamp(0.0, 1.0), smooth: q.smooth }).collect();
+        let mut p: Vec<Point> = e
+            .iter()
+            .map(|q| Point {
+                pos: q.pos.clamp(0.0, last),
+                v: q.v.clamp(0.0, 1.0),
+                smooth: q.smooth,
+            })
+            .collect();
         p[0].pos = 0.0;
         let m = p.len() - 1;
         p[m].pos = last;
@@ -117,7 +130,14 @@ impl Envs {
         let i = e.iter().position(|p| p.pos > pos).unwrap_or(e.len());
         // A point added on a smooth line keeps the line smooth.
         let smooth = i > 0 && e[i - 1].smooth;
-        e.insert(i, Point { pos, v: v.clamp(0.0, 1.0), smooth });
+        e.insert(
+            i,
+            Point {
+                pos,
+                v: v.clamp(0.0, 1.0),
+                smooth,
+            },
+        );
         i
     }
 
@@ -182,7 +202,11 @@ impl Envs {
     /// Tools > Normalize levels: the points stretched about mid height until the farthest reaches the top or the
     /// bottom (Haze's design). False when the envelope is flat.
     pub fn normalize(&mut self, k: usize, n: usize) -> bool {
-        let far = self.points(k, n).iter().map(|p| (p.v - MID).abs()).fold(0.0f32, f32::max);
+        let far = self
+            .points(k, n)
+            .iter()
+            .map(|p| (p.v - MID).abs())
+            .fold(0.0f32, f32::max);
         if far == 0.0 {
             return false;
         }
@@ -205,8 +229,13 @@ pub enum EnvTool {
 }
 
 impl EnvTool {
-    pub const ALL: [EnvTool; 5] =
-        [EnvTool::Scale, EnvTool::Decimate, EnvTool::Filter, EnvTool::SmoothUp, EnvTool::Sequence];
+    pub const ALL: [EnvTool; 5] = [
+        EnvTool::Scale,
+        EnvTool::Decimate,
+        EnvTool::Filter,
+        EnvTool::SmoothUp,
+        EnvTool::Sequence,
+    ];
 
     /// The undo step's and the panel's name.
     pub fn name(self) -> &'static str {
@@ -274,12 +303,18 @@ impl EnvDlg {
 
     /// Smooth up: the points made (8 to 256) and the points on each side averaged (0 to 4).
     pub fn smooth_up(&self) -> (usize, usize) {
-        ((8.0 * 2f32.powf(Self::u(self.a) * 5.0)).round() as usize, (Self::u(self.b) * 4.0).round() as usize)
+        (
+            (8.0 * 2f32.powf(Self::u(self.a) * 5.0)).round() as usize,
+            (Self::u(self.b) * 4.0).round() as usize,
+        )
     }
 
     /// Create sequence: the steps (2 to 64) and the depth (0 to 1 of the height).
     pub fn sequence(&self) -> (usize, f32) {
-        (2f32.powf(1.0 + Self::u(self.a) * 5.0).round() as usize, Self::u(self.b))
+        (
+            2f32.powf(1.0 + Self::u(self.a) * 5.0).round() as usize,
+            Self::u(self.b),
+        )
     }
 
     /// The knobs' readings.
@@ -320,11 +355,16 @@ fn keep(p: &[Point], a: usize, b: usize, tol: f32, out: &mut Vec<bool>) {
         return;
     }
     let line = |i: usize| {
-        let t = if p[b].pos > p[a].pos { ((p[i].pos - p[a].pos) / (p[b].pos - p[a].pos)) as f32 } else { 0.0 };
+        let t = if p[b].pos > p[a].pos {
+            ((p[i].pos - p[a].pos) / (p[b].pos - p[a].pos)) as f32
+        } else {
+            0.0
+        };
         p[a].v + (p[b].v - p[a].v) * t
     };
-    let (far, err) =
-        (a + 1..b).map(|i| (i, (p[i].v - line(i)).abs())).fold((a, 0.0f32), |m, x| if x.1 > m.1 { x } else { m });
+    let (far, err) = (a + 1..b)
+        .map(|i| (i, (p[i].v - line(i)).abs()))
+        .fold((a, 0.0f32), |m, x| if x.1 > m.1 { x } else { m });
     if err > tol {
         out[far] = true;
         keep(p, a, far, tol, out);
@@ -341,50 +381,100 @@ impl Envs {
         let after: Vec<Point> = match dlg.tool {
             EnvTool::Scale => {
                 let (g, o) = dlg.scale();
-                before.iter().map(|p| Point { v: (MID + (p.v - MID) * g + o).clamp(0.0, 1.0), ..*p }).collect()
+                before
+                    .iter()
+                    .map(|p| Point {
+                        v: (MID + (p.v - MID) * g + o).clamp(0.0, 1.0),
+                        ..*p
+                    })
+                    .collect()
             }
             EnvTool::Decimate => {
                 let mut kept = vec![false; before.len()];
                 kept[0] = true;
                 kept[before.len() - 1] = true;
                 keep(&before, 0, before.len() - 1, dlg.tolerance(), &mut kept);
-                before.iter().zip(kept).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+                before
+                    .iter()
+                    .zip(kept)
+                    .filter(|(_, k)| *k)
+                    .map(|(p, _)| *p)
+                    .collect()
             }
             EnvTool::Filter => {
                 let v = average(&before.iter().map(|p| p.v).collect::<Vec<_>>(), dlg.reach());
-                before.iter().zip(v).map(|(p, v)| Point { v, ..*p }).collect()
+                before
+                    .iter()
+                    .zip(v)
+                    .map(|(p, v)| Point { v, ..*p })
+                    .collect()
             }
             EnvTool::SmoothUp => {
                 let (m, r) = dlg.smooth_up();
                 let m = m.max(2);
-                let pos: Vec<f64> = (0..m).map(|i| (last * i as f64 / (m - 1) as f64).round()).collect();
-                let v = average(&pos.iter().map(|&x| value(&before, x)).collect::<Vec<_>>(), r);
-                let mut p: Vec<Point> =
-                    pos.into_iter().zip(v).map(|(pos, v)| Point { pos, v, smooth: false }).collect();
+                let pos: Vec<f64> = (0..m)
+                    .map(|i| (last * i as f64 / (m - 1) as f64).round())
+                    .collect();
+                let v = average(
+                    &pos.iter().map(|&x| value(&before, x)).collect::<Vec<_>>(),
+                    r,
+                );
+                let mut p: Vec<Point> = pos
+                    .into_iter()
+                    .zip(v)
+                    .map(|(pos, v)| Point {
+                        pos,
+                        v,
+                        smooth: false,
+                    })
+                    .collect();
                 p.dedup_by(|b, a| b.pos == a.pos);
                 p
             }
             EnvTool::Sequence => {
                 let (steps, depth) = dlg.sequence();
-                let (a, b) = (range.0.min(range.1) as f64, (range.1.max(range.0) as f64).min(last));
+                let (a, b) = (
+                    range.0.min(range.1) as f64,
+                    (range.1.max(range.0) as f64).min(last),
+                );
                 let (hi, lo) = (MID + depth / 2.0, MID - depth / 2.0);
-                let mut p: Vec<Point> = before.iter().copied().filter(|q| q.pos < a || q.pos > b).collect();
+                let mut p: Vec<Point> = before
+                    .iter()
+                    .copied()
+                    .filter(|q| q.pos < a || q.pos > b)
+                    .collect();
                 let len = b + 1.0 - a;
                 for i in 0..steps {
                     let s0 = (a + len * i as f64 / steps as f64).round();
                     let s1 = ((a + len * (i + 1) as f64 / steps as f64).round() - 1.0).max(s0);
                     let v = if i % 2 == 0 { hi } else { lo };
-                    p.push(Point { pos: s0, v, smooth: false });
+                    p.push(Point {
+                        pos: s0,
+                        v,
+                        smooth: false,
+                    });
                     if s1 > s0 {
-                        p.push(Point { pos: s1, v, smooth: false });
+                        p.push(Point {
+                            pos: s1,
+                            v,
+                            smooth: false,
+                        });
                     }
                 }
                 // Past the range the envelope goes on where it was.
                 if b < last && !before.iter().any(|q| q.pos == b + 1.0) {
-                    p.push(Point { pos: b + 1.0, v: value(&before, b + 1.0), smooth: false });
+                    p.push(Point {
+                        pos: b + 1.0,
+                        v: value(&before, b + 1.0),
+                        smooth: false,
+                    });
                 }
                 if a > 0.0 && !before.iter().any(|q| q.pos == a - 1.0) {
-                    p.push(Point { pos: a - 1.0, v: value(&before, a - 1.0), smooth: false });
+                    p.push(Point {
+                        pos: a - 1.0,
+                        v: value(&before, a - 1.0),
+                        smooth: false,
+                    });
                 }
                 p.sort_by(|x, y| x.pos.total_cmp(&y.pos));
                 p.dedup_by(|b, a| b.pos == a.pos);
@@ -430,7 +520,9 @@ pub fn render(p: &[Point], n: usize) -> Vec<f32> {
             j += 1;
         }
         let v = match (p.get(j), p.get(j + 1)) {
-            (Some(a), Some(b)) if x >= a.pos && b.pos > a.pos => between(a, b, ((x - a.pos) / (b.pos - a.pos)) as f32),
+            (Some(a), Some(b)) if x >= a.pos && b.pos > a.pos => {
+                between(a, b, ((x - a.pos) / (b.pos - a.pos)) as f32)
+            }
             (Some(a), Some(b)) => {
                 if x < a.pos {
                     a.v
@@ -469,11 +561,19 @@ pub fn text(k: usize, v: f32) -> String {
         PAN => {
             let p = pan(v);
             let pc = (p.abs() * 100.0).round();
-            if pc == 0.0 { "Centred".into() } else { format!("{pc}% {}", if p < 0.0 { "left" } else { "right" }) }
+            if pc == 0.0 {
+                "Centred".into()
+            } else {
+                format!("{pc}% {}", if p < 0.0 { "left" } else { "right" })
+            }
         }
         VOLUME => {
             let g = gain(v);
-            if g <= 0.0 { "-inf dB".into() } else { format!("{:+.1} dB", 20.0 * g.log10()) }
+            if g <= 0.0 {
+                "-inf dB".into()
+            } else {
+                format!("{:+.1} dB", 20.0 * g.log10())
+            }
         }
         SEP => format!("Width {:.0}%", tools::width(sep(v)) * 100.0),
         _ => format!("{:.0}%", v * 100.0),
@@ -504,9 +604,15 @@ pub fn mixdown(s: &mut Sample, envs: &Envs) {
         let m = match last {
             Some((a, b, c, m)) if (a, b, c) == key => m,
             _ => {
-                let m =
-                    Amp { pan: pan(key.0), law: Law::Circular, left: 0.5, volume: key.1, right: 0.5, sep: sep(key.2) }
-                        .matrix();
+                let m = Amp {
+                    pan: pan(key.0),
+                    law: Law::Circular,
+                    left: 0.5,
+                    volume: key.1,
+                    right: 0.5,
+                    sep: sep(key.2),
+                }
+                .matrix();
                 last = Some((key.0, key.1, key.2, m));
                 m
             }
@@ -533,7 +639,10 @@ pub struct Playback {
 impl Playback {
     pub fn new(e: &Envs, n: usize, channels: usize) -> Playback {
         if n == 0 || e.amp_flat() {
-            return Playback { flat: true, ..Playback::default() };
+            return Playback {
+                flat: true,
+                ..Playback::default()
+            };
         }
         Playback {
             flat: false,
@@ -546,7 +655,11 @@ impl Playback {
 
     /// The three heights at frame `pos`.
     pub fn at(&self, pos: f64) -> (f32, f32, f32) {
-        (value(&self.pan, pos), value(&self.vol, pos), value(&self.sep, pos))
+        (
+            value(&self.pan, pos),
+            value(&self.vol, pos),
+            value(&self.sep, pos),
+        )
     }
 
     /// The Amp matrix for heights `k` (as the mixdown uses them; a mono sample takes only the volume).
@@ -555,7 +668,15 @@ impl Playback {
             let g = gain(k.1);
             return [[g, 0.0], [0.0, g]];
         }
-        Amp { pan: pan(k.0), law: Law::Circular, left: 0.5, volume: k.1, right: 0.5, sep: sep(k.2) }.matrix()
+        Amp {
+            pan: pan(k.0),
+            law: Law::Circular,
+            left: 0.5,
+            volume: k.1,
+            right: 0.5,
+            sep: sep(k.2),
+        }
+        .matrix()
     }
 }
 
@@ -595,7 +716,10 @@ mod tests {
     fn default_is_flat_with_three_points() {
         let e = Envs::default();
         let p = e.points(VOLUME, 101);
-        assert_eq!(p.iter().map(|p| (p.pos, p.v)).collect::<Vec<_>>(), vec![(0.0, 0.5), (50.0, 0.5), (100.0, 0.5)]);
+        assert_eq!(
+            p.iter().map(|p| (p.pos, p.v)).collect::<Vec<_>>(),
+            vec![(0.0, 0.5), (50.0, 0.5), (100.0, 0.5)]
+        );
         assert!(e.amp_flat());
         // A flat mixdown changes nothing.
         let mut s = st(100, 0.3, -0.2);
@@ -613,15 +737,23 @@ mod tests {
         assert!(e.smooth_all(VOLUME, 11));
         assert!(!e.smooth_all(VOLUME, 11), "already smooth");
         let p = e.points(VOLUME, 11);
-        assert_eq!((value(&p, 0.0), value(&p, 5.0), value(&p, 10.0)), (0.0, 0.5, 1.0));
+        assert_eq!(
+            (value(&p, 0.0), value(&p, 5.0), value(&p, 10.0)),
+            (0.0, 0.5, 1.0)
+        );
         assert!((value(&p, 1.0) - 0.028).abs() < 1e-3 && (value(&p, 9.0) - 0.972).abs() < 1e-3);
         assert_eq!(render(&p, 11)[1], value(&p, 1.0));
         assert_eq!(e.toggle_smooth(VOLUME, 11, 0), Some(false));
         assert_eq!(value(&e.points(VOLUME, 11), 1.0), 0.1);
         // Saved points: straight ones as before; files without curves load straight.
         let json = serde_json::to_string(&e).unwrap();
-        assert!(json.contains("\"smooth\":true") && json.matches("smooth").count() == 1, "{json}");
-        let old: Envs = serde_json::from_str(r#"{"e":[[],[{"pos":0.0,"v":0.2},{"pos":10.0,"v":0.8}],[],[]]}"#).unwrap();
+        assert!(
+            json.contains("\"smooth\":true") && json.matches("smooth").count() == 1,
+            "{json}"
+        );
+        let old: Envs =
+            serde_json::from_str(r#"{"e":[[],[{"pos":0.0,"v":0.2},{"pos":10.0,"v":0.8}],[],[]]}"#)
+                .unwrap();
         assert!(old.e[VOLUME].iter().all(|p| !p.smooth));
         // Playback: flat envelopes do nothing; otherwise each frame hears what the mixdown makes of it.
         assert!(Playback::new(&Envs::default(), 100, 2).flat);
@@ -635,11 +767,18 @@ mod tests {
             let m = pb.matrix(pb.at(i as f64));
             let l = m[0][0] * 0.25 + m[0][1] * -0.1;
             let r = m[1][0] * 0.25 + m[1][1] * -0.1;
-            assert!((s.ch[0][i] as f64 - l).abs() < 1e-6 && (s.ch[1][i] as f64 - r).abs() < 1e-6, "{i}");
+            assert!(
+                (s.ch[0][i] as f64 - l).abs() < 1e-6 && (s.ch[1][i] as f64 - r).abs() < 1e-6,
+                "{i}"
+            );
         }
         assert!(s.ch[0][100] > 0.5, "louder at the top");
         // Scratch: the height is the position. A line from the bottom to the top plays the range as it is.
-        let ramp = Sample::from_channels(44100, vec![(0..100).map(|i| i as f32).collect()], Format::Float32);
+        let ramp = Sample::from_channels(
+            44100,
+            vec![(0..100).map(|i| i as f32).collect()],
+            Format::Float32,
+        );
         let line = |v0: f32, v1: f32| {
             let mut e = Envs::default();
             for i in 0..3 {
@@ -650,16 +789,25 @@ mod tests {
         };
         let mut r = ramp.clone();
         scratch(&mut r, 0, 99, &line(0.0, 1.0));
-        assert!(r.ch[0].iter().zip(&ramp.ch[0]).all(|(a, b)| (a - b).abs() < 1e-3));
+        assert!(
+            r.ch[0]
+                .iter()
+                .zip(&ramp.ch[0])
+                .all(|(a, b)| (a - b).abs() < 1e-3)
+        );
         // Falling: backwards.
         let mut back = ramp.clone();
         scratch(&mut back, 0, 99, &line(1.0, 0.0));
         let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
-        assert!(near(back.ch[0][0], 99.0) && near(back.ch[0][99], 0.0) && near(back.ch[0][40], 59.0));
+        assert!(
+            near(back.ch[0][0], 99.0) && near(back.ch[0][99], 0.0) && near(back.ch[0][40], 59.0)
+        );
         // Level a quarter of the way up: holds the frame a quarter into the range; outside the range nothing moves.
         let mut h = ramp.clone();
         scratch(&mut h, 10, 50, &line(0.25, 0.25));
-        assert!(h.ch[0][10..=50].iter().all(|&x| x == 20.0) && h.ch[0][9] == 9.0 && h.ch[0][51] == 51.0);
+        assert!(
+            h.ch[0][10..=50].iter().all(|&x| x == 20.0) && h.ch[0][9] == 9.0 && h.ch[0][51] == 51.0
+        );
     }
 
     #[test]
@@ -720,21 +868,37 @@ mod tests {
         let mut e = Envs::default();
         e.move_point(VOLUME, n, 1, 500.0, 0.9);
         // Scale levels: x50 % about mid height, then +10 % up.
-        let dlg = EnvDlg { tool: EnvTool::Scale, a: -0.5, b: 0.2 };
+        let dlg = EnvDlg {
+            tool: EnvTool::Scale,
+            a: -0.5,
+            b: 0.2,
+        };
         assert_eq!(dlg.texts(), ("50%".to_string(), "+10%".to_string()));
         let mut s = e.clone();
         assert!(s.apply_tool(VOLUME, n, &dlg, (0, n - 1)));
         assert!((s.e[VOLUME][1].v - 0.8).abs() < 1e-6 && (s.e[VOLUME][0].v - 0.6).abs() < 1e-6);
         assert!(
-            !s.clone().apply_tool(VOLUME, n, &EnvDlg::new(EnvTool::Scale), (0, n - 1)),
+            !s.clone()
+                .apply_tool(VOLUME, n, &EnvDlg::new(EnvTool::Scale), (0, n - 1)),
             "the defaults change nothing"
         );
         // Smooth up: evenly spaced points on the old line, averaged.
         let mut u = e.clone();
-        assert!(u.apply_tool(VOLUME, n, &EnvDlg { tool: EnvTool::SmoothUp, a: -1.0, b: -1.0 }, (0, n - 1)));
+        assert!(u.apply_tool(
+            VOLUME,
+            n,
+            &EnvDlg {
+                tool: EnvTool::SmoothUp,
+                a: -1.0,
+                b: -1.0
+            },
+            (0, n - 1)
+        ));
         assert_eq!(u.e[VOLUME].len(), 8);
         assert!(
-            u.e[VOLUME].iter().all(|p| (p.v - value(&e.points(VOLUME, n), p.pos)).abs() < 1e-6),
+            u.e[VOLUME]
+                .iter()
+                .all(|p| (p.v - value(&e.points(VOLUME, n), p.pos)).abs() < 1e-6),
             "no smoothing: on the line"
         );
         let mut v = e.clone();
@@ -747,17 +911,43 @@ mod tests {
         assert!(u.e[VOLUME].len() <= 4, "{:?}", u.e[VOLUME]);
         // Filter: the corner averaged with its neighbours.
         let mut f = e.clone();
-        assert!(f.apply_tool(VOLUME, n, &EnvDlg { tool: EnvTool::Filter, a: -1.0, b: 0.0 }, (0, n - 1)));
+        assert!(f.apply_tool(
+            VOLUME,
+            n,
+            &EnvDlg {
+                tool: EnvTool::Filter,
+                a: -1.0,
+                b: 0.0
+            },
+            (0, n - 1)
+        ));
         assert!((f.e[VOLUME][1].v - (0.5 + 0.9 + 0.5) / 3.0).abs() < 1e-6);
         // Create sequence: 4 steps over frames 200 to 599, alternately up and down, the rest as it was.
         let mut q = Envs::default();
-        let dlg = EnvDlg { tool: EnvTool::Sequence, a: -0.6, b: 1.0 };
+        let dlg = EnvDlg {
+            tool: EnvTool::Sequence,
+            a: -0.6,
+            b: 1.0,
+        };
         assert_eq!(dlg.sequence(), (4, 1.0));
         assert!(q.apply_tool(PAN, n, &dlg, (200, 599)));
         let p = q.points(PAN, n);
         let at = |x: f64| value(&p, x);
-        assert_eq!((at(200.0), at(299.0), at(300.0), at(399.0), at(400.0), at(599.0)), (1.0, 1.0, 0.0, 0.0, 1.0, 0.0));
-        assert_eq!((at(100.0), at(199.0), at(600.0), at(1000.0)), (0.5, 0.5, 0.5, 0.5));
+        assert_eq!(
+            (
+                at(200.0),
+                at(299.0),
+                at(300.0),
+                at(399.0),
+                at(400.0),
+                at(599.0)
+            ),
+            (1.0, 1.0, 0.0, 0.0, 1.0, 0.0)
+        );
+        assert_eq!(
+            (at(100.0), at(199.0), at(600.0), at(1000.0)),
+            (0.5, 0.5, 0.5, 0.5)
+        );
     }
 
     #[test]

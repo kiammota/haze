@@ -19,13 +19,19 @@ const CATCH_PX: f32 = 5.0;
 /// Adaptive snap follows the same zoom-dependent intervals as the Playlist, down to the MIDI tick.
 pub fn line_unit(ppq: u32, px_per_beat: f32) -> u32 {
     let ppq = ppq.max(1);
-    adaptive(ppq, ppq.saturating_mul(4), f64::from(px_per_beat) / f64::from(ppq))
+    adaptive(
+        ppq,
+        ppq.saturating_mul(4),
+        f64::from(px_per_beat) / f64::from(ppq),
+    )
 }
 
 fn adaptive(beat: u32, bar: u32, ppt: f64) -> u32 {
     let beat = beat.max(1);
-    let mut unit =
-        [beat / 4, beat / 2, beat].into_iter().find(|&u| u > 0 && f64::from(u) * ppt >= 10.0).unwrap_or(bar.max(1));
+    let mut unit = [beat / 4, beat / 2, beat]
+        .into_iter()
+        .find(|&u| u > 0 && f64::from(u) * ppt >= 10.0)
+        .unwrap_or(bar.max(1));
     while unit > 1 && f64::from(unit) * ppt > 24.0 {
         unit = (unit / 2).max(1);
     }
@@ -67,13 +73,27 @@ pub fn interval(s: &State, g: &Geom, tick: u32) -> Option<f64> {
 fn grid_position(s: &State, g: &Geom, tick: f32, floor: bool) -> u32 {
     let t = tick.max(0.0);
     let (start, end, _) = g.bar_at(t as u32);
-    let Some(unit) = interval(s, g, start) else { return if floor { t.floor() as u32 } else { t.round() as u32 } };
+    let Some(unit) = interval(s, g, start) else {
+        return if floor {
+            t.floor() as u32
+        } else {
+            t.round() as u32
+        };
+    };
     let n = (f64::from(t) - f64::from(start)).max(0.0) / unit;
     let cell = floor || s.piano.snap.grid(s.global_snap.now) == Some(Snap::Cell);
     // Fixed subdivisions can fall between MIDI ticks. Match the rounded line shown on screen.
-    let n = if cell { ((f64::from(t.floor()) - f64::from(start) + 0.5).max(0.0) / unit).floor() } else { n.round() };
+    let n = if cell {
+        ((f64::from(t.floor()) - f64::from(start) + 0.5).max(0.0) / unit).floor()
+    } else {
+        n.round()
+    };
     let at = (f64::from(start) + n * unit).round().min(f64::from(end));
-    if !cell && f64::from(end) - f64::from(t) < (at - f64::from(t)).abs() { end } else { at as u32 }
+    if !cell && f64::from(end) - f64::from(t) < (at - f64::from(t)).abs() {
+        end
+    } else {
+        at as u32
+    }
 }
 
 /// Minimum logical pixel spacing between visual bar, beat, and subdivision lines.
@@ -178,10 +198,14 @@ pub fn lines(s: &State, g: &Geom, left: f32, right: f32, _scale: f32) -> Vec<(u3
                 }
                 b = b.saturating_add(beat);
             }
-            if let Some(step) = interval(s, g, at).and_then(|u| division_step(u, beat, f64::from(g.ppt))) {
+            if let Some(step) =
+                interval(s, g, at).and_then(|u| division_step(u, beat, f64::from(g.ppt)))
+            {
                 let first = ((f64::from(lo.saturating_sub(at)) / step).ceil() * step).max(step);
                 let mut rel = first;
-                while f64::from(at) + rel < f64::from(end) && f64::from(at) + rel <= f64::from(hi) + 0.5 {
+                while f64::from(at) + rel < f64::from(end)
+                    && f64::from(at) + rel <= f64::from(hi) + 0.5
+                {
                     let tick = (f64::from(at) + rel).round() as u32;
                     if tick > at && tick >= lo && !(tick - at).is_multiple_of(beat) {
                         out.push((tick, GridLine::Division));
@@ -219,7 +243,9 @@ fn targets(s: &State, skip: &[usize]) -> Vec<u32> {
             .session
             .project
             .pattern(s.pattern())
-            .map_or(Vec::new(), |p| p.markers.iter().map(|m| m.position).collect()),
+            .map_or(Vec::new(), |p| {
+                p.markers.iter().map(|m| m.position).collect()
+            }),
         _ => Vec::new(),
     }
 }
@@ -272,7 +298,9 @@ pub fn cell(s: &State, tick: f32) -> u32 {
 /// The Snap menu (§2). The caller opens it 11 px left of and below the button's centre (§1).
 pub fn snap_menu(s: &State, x: f32, y: f32) -> Popup {
     let now = s.piano.snap;
-    let radio = |p: EditorSnap| PItem::new(p.label(), Cmd::Piano(NCmd::Snap(p))).mark(Mark::Radio(now == p));
+    let radio = |p: EditorSnap| {
+        PItem::new(p.label(), Cmd::Piano(NCmd::Snap(p))).mark(Mark::Radio(now == p))
+    };
     let mut items = vec![
         radio(EditorSnap::Main),
         PItem::sep(),
@@ -281,10 +309,23 @@ pub fn snap_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sep(),
     ];
     items.extend(
-        Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))),
+        Snap::MENU
+            .iter()
+            .filter(|sn| !matches!(sn, Snap::Line | Snap::Cell))
+            .map(|&sn| radio(EditorSnap::Grid(sn))),
     );
-    items.extend([PItem::sep(), radio(EditorSnap::Events), radio(EditorSnap::Markers)]);
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    items.extend([
+        PItem::sep(),
+        radio(EditorSnap::Events),
+        radio(EditorSnap::Markers),
+    ]);
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The right-click menu (§7): the length of the next notes drawn.
@@ -296,7 +337,13 @@ pub fn lengths_menu(x: f32, y: f32) -> Popup {
             .filter(|sn| !matches!(sn, Snap::Line | Snap::Cell | Snap::None))
             .map(|&sn| PItem::new(sn.label(), Cmd::Piano(NCmd::StockLength(sn)))),
     );
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Pick a Snap menu entry (kept in the user folder, §8).
@@ -314,7 +361,10 @@ pub fn set_length(s: &mut State, sn: Snap) -> String {
 
 /// The button's hint (§8).
 pub fn hint(s: &State) -> String {
-    format!("Snap to grid: {} (right-click: stock note lengths)", s.piano.snap.label())
+    format!(
+        "Snap to grid: {} (right-click: stock note lengths)",
+        s.piano.snap.label()
+    )
 }
 
 #[cfg(test)]
@@ -380,7 +430,11 @@ mod tests {
         assert!(grid.contains(&(144, GridLine::Bar)));
         assert!(grid.contains(&(192, GridLine::Bar)));
         for &(tick, _) in &grid {
-            assert_eq!(place(s, &g, tick as f32, false), tick, "visible snap line at {tick}");
+            assert_eq!(
+                place(s, &g, tick as f32, false),
+                tick,
+                "visible snap line at {tick}"
+            );
         }
         assert_eq!(place(s, &g, 35.0, false), 24);
         assert_eq!(place(s, &g, 35.0, true), 35);
@@ -393,7 +447,11 @@ mod tests {
                 s.piano.px_per_beat = zoom;
                 let g = Geom::new(s, rect);
                 s.piano.snap = EditorSnap::Grid(Snap::HalfBeat);
-                assert_eq!(interval(s, &g, 0), Some(24.0), "fixed at {bpm} BPM, {zoom} px");
+                assert_eq!(
+                    interval(s, &g, 0),
+                    Some(24.0),
+                    "fixed at {bpm} BPM, {zoom} px"
+                );
                 s.piano.snap = EditorSnap::Grid(Snap::Line);
                 let adaptive = interval(s, &g, 0).unwrap();
                 assert!((1.0..=144.0).contains(&adaptive));
@@ -412,10 +470,30 @@ mod tests {
         app.state.selected_channel = 0;
         app.state.piano.snap = EditorSnap::Grid(Snap::Step);
         let ch = piano::channel(&app.state).unwrap();
-        let other = app.state.session.project.channels.iter().find(|c| c.index != ch).unwrap().index;
-        let first = model::Note { length: 24, key: 60, ..model::Note::step(ch, 24) };
-        let second = model::Note { length: 12, key: 64, ..model::Note::step(ch, 72) };
-        let ghost = model::Note { length: 24, key: 67, ..model::Note::step(other, 96) };
+        let other = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .find(|c| c.index != ch)
+            .unwrap()
+            .index;
+        let first = model::Note {
+            length: 24,
+            key: 60,
+            ..model::Note::step(ch, 24)
+        };
+        let second = model::Note {
+            length: 12,
+            key: 64,
+            ..model::Note::step(ch, 72)
+        };
+        let ghost = model::Note {
+            length: 24,
+            key: 67,
+            ..model::Note::step(other, 96)
+        };
         piano::pattern_mut(&mut app.state.session).notes = vec![first, second, ghost];
         app.state.piano.select(app.state.pattern(), ch, vec![0, 1]);
         let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
@@ -428,8 +506,14 @@ mod tests {
         app.mouse = (x + 18.0 * g.ppt, y);
         app.drag_notes(x, y, &[(0, first), (1, second)], None);
         let notes = piano::notes(&app.state.session);
-        assert_eq!((notes[0].position, notes[1].position, notes[2]), (48, 96, ghost));
-        assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)), [0, 1]);
+        assert_eq!(
+            (notes[0].position, notes[1].position, notes[2]),
+            (48, 96, ghost)
+        );
+        assert_eq!(
+            app.state.piano.selection(app.state.pattern(), Some(ch)),
+            [0, 1]
+        );
         piano::finish_edit(&mut app.state);
         assert!(crate::history_ui::undo(&mut app.state).is_some());
         assert_eq!(piano::notes(&app.state.session), [first, second, ghost]);
@@ -439,7 +523,12 @@ mod tests {
 
         piano::snapshot(&mut app.state.session);
         app.mouse = (x - 36.0 * g.ppt, y);
-        app.drag_notes(x, y, &[(0, first), (1, second)], Some(crate::piano::NoteEdge::Right));
+        app.drag_notes(
+            x,
+            y,
+            &[(0, first), (1, second)],
+            Some(crate::piano::NoteEdge::Right),
+        );
         let notes = piano::notes(&app.state.session);
         assert_eq!((notes[0].length, notes[1].length, notes[2]), (13, 1, ghost));
         assert!(crate::history_ui::undo(&mut app.state).is_some());
@@ -451,7 +540,11 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let s = &mut app.state;
         let ch = piano::channel(s).unwrap();
-        let note = model::Note { length: 37, key: 60, ..model::Note::step(ch, 53) };
+        let note = model::Note {
+            length: 37,
+            key: 60,
+            ..model::Note::step(ch, 53)
+        };
         piano::pattern_mut(&mut s.session).notes = vec![note];
         s.piano.snap = EditorSnap::Grid(Snap::Line);
         s.piano.scroll_x = 20.0;
@@ -474,7 +567,13 @@ mod tests {
         let labels = |p: &Popup| {
             p.items
                 .iter()
-                .map(|i| if i.sep { "-".to_string() } else { i.label.to_string() })
+                .map(|i| {
+                    if i.sep {
+                        "-".to_string()
+                    } else {
+                        i.label.to_string()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(",")
         };
@@ -496,13 +595,28 @@ mod tests {
         s.session.project.project_mut_for_test().ppq = 96;
         let ch = piano::channel(s).unwrap();
         let placed = [
-            model::Note { length: 37, key: 60, ..model::Note::step(ch, 53) },
-            model::Note { length: 71, key: 64, ..model::Note::step(ch, 199) },
+            model::Note {
+                length: 37,
+                key: 60,
+                ..model::Note::step(ch, 53)
+            },
+            model::Note {
+                length: 71,
+                key: 64,
+                ..model::Note::step(ch, 199)
+            },
         ];
         piano::pattern_mut(&mut s.session).notes = placed.to_vec();
         let rect = ui::Rect::new(0.0, 0.0, 1200.0, 400.0);
 
-        for snap in [Snap::Line, Snap::Step, Snap::SixthStep, Snap::QuarterStep, Snap::ThirdBeat, Snap::HalfBeat] {
+        for snap in [
+            Snap::Line,
+            Snap::Step,
+            Snap::SixthStep,
+            Snap::QuarterStep,
+            Snap::ThirdBeat,
+            Snap::HalfBeat,
+        ] {
             s.piano.snap = EditorSnap::Grid(snap);
             for zoom in [6.0, 12.0, 16.0, 24.0, 48.0, 96.0, 192.0, 384.0, 768.0] {
                 s.piano.px_per_beat = zoom;
@@ -515,7 +629,9 @@ mod tests {
                     let dx = (w[1].0 - w[0].0) as f64 * f64::from(g.ppt);
                     let min_gap = match (w[0].1, w[1].1) {
                         (GridLine::Bar, GridLine::Bar) => MIN_BAR_PX,
-                        (GridLine::Beat | GridLine::Bar, GridLine::Beat | GridLine::Bar) => MIN_BEAT_PX,
+                        (GridLine::Beat | GridLine::Bar, GridLine::Beat | GridLine::Bar) => {
+                            MIN_BEAT_PX
+                        }
                         _ => MIN_DIV_PX,
                     };
                     assert!(
@@ -531,7 +647,10 @@ mod tests {
                         "{snap:?} at zoom {zoom}: beat/division lines must be hidden"
                     );
                 } else {
-                    assert!(out.iter().any(|&(_, k)| k == GridLine::Beat), "{snap:?} at zoom {zoom}: beats visible");
+                    assert!(
+                        out.iter().any(|&(_, k)| k == GridLine::Beat),
+                        "{snap:?} at zoom {zoom}: beats visible"
+                    );
                 }
                 // Phrase-shading columns stay aligned to 4-bar (or coarser at low zoom) boundaries.
                 let spans = checker_spans(&g, rect.x, rect.right());

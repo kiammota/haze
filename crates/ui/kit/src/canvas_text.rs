@@ -57,8 +57,14 @@ impl Canvas {
                     (clip.2 - clip.0) as f32 / scale,
                     (clip.3 - clip.1) as f32 / scale,
                 );
-                let _ =
-                    draws.push_text_run((*run).clone(), xi as f32 / scale, yi as f32 / scale, color, false, logical);
+                let _ = draws.push_text_run(
+                    (*run).clone(),
+                    xi as f32 / scale,
+                    yi as f32 / scale,
+                    color,
+                    false,
+                    logical,
+                );
             }
         }
         Ok(run.advance / scale)
@@ -92,8 +98,14 @@ impl Canvas {
                 continue;
             }
             // Glyphs overhang their cell (italics, descenders, ClearType fringes): mark generously.
-            self.mark((xi - h).max(clip.0), (yi - h).max(clip.1), (xi + w + h).min(clip.2), (yi + 2 * h).min(clip.3));
-            self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, false);
+            self.mark(
+                (xi - h).max(clip.0),
+                (yi - h).max(clip.1),
+                (xi + w + h).min(clip.2),
+                (yi + 2 * h).min(clip.3),
+            );
+            self.text
+                .draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, false);
             let clip_logical = Rect::new(
                 clip.0 as f32 / k,
                 clip.1 as f32 / k,
@@ -111,7 +123,13 @@ impl Canvas {
     pub fn text_center(&mut self, f: Font, r: Rect, c: Color, s: &str) {
         let w = self.text_width(f, s);
         let h = self.line_height(f);
-        self.text(f, (r.cx() - w / 2.0).round(), (r.cy() - h / 2.0).round(), c, s);
+        self.text(
+            f,
+            (r.cx() - w / 2.0).round(),
+            (r.cy() - h / 2.0).round(),
+            c,
+            s,
+        );
     }
 
     /// Distance from a text cell's top to the middle of its capitals, in logical pixels: the label's visual centre.
@@ -139,7 +157,11 @@ impl Canvas {
         let mut w = natural.max(2);
         while w > 2 {
             w -= 1;
-            g = Font { width: w, natural: false, ..f };
+            g = Font {
+                width: w,
+                natural: false,
+                ..f
+            };
             if self.text_width(g, s) <= max_w {
                 return g;
             }
@@ -156,7 +178,15 @@ impl Canvas {
     }
 
     /// Text vertically centred on `cy` and aligned horizontally relative to `x`. Returns the advance width.
-    pub fn text_aligned(&mut self, f: Font, x: f32, cy: f32, align: TextAlign, c: Color, s: &str) -> f32 {
+    pub fn text_aligned(
+        &mut self,
+        f: Font,
+        x: f32,
+        cy: f32,
+        align: TextAlign,
+        c: Color,
+        s: &str,
+    ) -> f32 {
         let lh = self.line_height(f);
         let y = (cy - lh / 2.0).round();
         let x = match align {
@@ -191,8 +221,14 @@ impl Canvas {
             {
                 continue;
             }
-            self.mark((xi - h).max(clip.0), (yi - w - h).max(clip.1), (xi + 2 * h).min(clip.2), (yi + h).min(clip.3));
-            self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, true);
+            self.mark(
+                (xi - h).max(clip.0),
+                (yi - w - h).max(clip.1),
+                (xi + 2 * h).min(clip.2),
+                (yi + h).min(clip.3),
+            );
+            self.text
+                .draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, true);
             let clip_logical = Rect::new(
                 clip.0 as f32 / k,
                 clip.1 as f32 / k,
@@ -209,7 +245,11 @@ impl Canvas {
     /// Draw a Tabler icon (24-unit grid) centred in `r`, scaled to the shorter side, in color `c`.
     pub fn icon(&mut self, icon: &tabler::TablerIcon, r: Rect, c: Color) {
         let k = r.w.min(r.h) / 24.0;
-        let stroke = if icon.filled { None } else { Some((2.0 * k).max(1.1)) };
+        let stroke = if icon.filled {
+            None
+        } else {
+            Some((2.0 * k).max(1.1))
+        };
         self.tabler(icon, r, c, stroke);
     }
 
@@ -219,7 +259,11 @@ impl Canvas {
             return self.icon(icon, r, c);
         }
         let k = r.w.min(r.h) / 24.0;
-        let stroke = if icon.filled { None } else { Some((2.0 * k).max(1.1)) };
+        let stroke = if icon.filled {
+            None
+        } else {
+            Some((2.0 * k).max(1.1))
+        };
         let mut g = Glyph::new();
         g.round_caps = true;
         g.commands(icon.d, r.cx() - 12.0 * k, r.cy() - 12.0 * k, k, stroke);

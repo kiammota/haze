@@ -32,7 +32,10 @@ pub enum Shape {
 impl Shape {
     /// Only gain-bearing shapes can apply a dynamic gain contribution.
     pub fn supports_dynamics(self) -> bool {
-        matches!(self, Self::Bell | Self::LowShelf | Self::HighShelf | Self::TiltShelf)
+        matches!(
+            self,
+            Self::Bell | Self::LowShelf | Self::HighShelf | Self::TiltShelf
+        )
     }
 }
 
@@ -113,7 +116,10 @@ impl Band {
     /// Prepare coefficients once when sampling a curve at many frequencies.
     pub fn response(self, rate: f64) -> Response {
         let rate = valid_rate(rate);
-        Response { coefficients: design(self.sanitized(rate), rate), rate }
+        Response {
+            coefficients: design(self.sanitized(rate), rate),
+            rate,
+        }
     }
 }
 
@@ -126,14 +132,21 @@ impl Response {
     pub fn db(&self, frequency: f64) -> f64 {
         self.coefficients.values[..self.coefficients.len]
             .iter()
-            .map(|c| 10.0 * c.power(TAU * frequency.clamp(0.0, self.rate * 0.5) / self.rate).max(1e-30).log10())
+            .map(|c| {
+                10.0 * c
+                    .power(TAU * frequency.clamp(0.0, self.rate * 0.5) / self.rate)
+                    .max(1e-30)
+                    .log10()
+            })
             .sum()
     }
 
     /// The band as a stereo transfer matrix, including phase and routing.
     pub fn stereo(&self, frequency: f64, routing: Routing) -> StereoResponse {
         let w = TAU * frequency.clamp(0.0, self.rate * 0.5) / self.rate;
-        let h = self.coefficients.values[..self.coefficients.len].iter().fold(Complex::ONE, |h, c| h * c.transfer(w));
+        let h = self.coefficients.values[..self.coefficients.len]
+            .iter()
+            .fold(Complex::ONE, |h, c| h * c.transfer(w));
         let (one, zero) = (Complex::ONE, Complex::ZERO);
         let matrix = match routing {
             Routing::Stereo => [[h, zero], [zero, h]],
@@ -181,7 +194,10 @@ impl std::ops::Sub for Complex {
 impl std::ops::Mul for Complex {
     type Output = Self;
     fn mul(self, rhs: Self) -> Self {
-        Self(self.0 * rhs.0 - self.1 * rhs.1, self.0 * rhs.1 + self.1 * rhs.0)
+        Self(
+            self.0 * rhs.0 - self.1 * rhs.1,
+            self.0 * rhs.1 + self.1 * rhs.0,
+        )
     }
 }
 
@@ -197,7 +213,9 @@ impl StereoResponse {
     pub fn then(self, next: Self) -> Self {
         let a = self.0;
         let b = next.0;
-        Self(std::array::from_fn(|i| std::array::from_fn(|j| b[i][0] * a[0][j] + b[i][1] * a[1][j])))
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| b[i][0] * a[0][j] + b[i][1] * a[1][j])
+        }))
     }
 
     /// RMS response for uncorrelated input channels, or the selected channel
@@ -208,15 +226,25 @@ impl StereoResponse {
             Routing::Stereo => (a.power() + b.power() + c.power() + d.power()) * 0.5,
             Routing::Left => a.power() + b.power(),
             Routing::Right => c.power() + d.power(),
-            Routing::Mid => ((a + b + c + d) * Complex::HALF).power() + ((a - b + c - d) * Complex::HALF).power(),
-            Routing::Side => ((a + b - c - d) * Complex::HALF).power() + ((a - b - c + d) * Complex::HALF).power(),
+            Routing::Mid => {
+                ((a + b + c + d) * Complex::HALF).power()
+                    + ((a - b + c - d) * Complex::HALF).power()
+            }
+            Routing::Side => {
+                ((a + b - c - d) * Complex::HALF).power()
+                    + ((a - b - c + d) * Complex::HALF).power()
+            }
         };
         10.0 * power.max(1e-30).log10()
     }
 }
 
 fn valid_rate(rate: f64) -> f64 {
-    if rate.is_finite() { rate.clamp(1000.0, 768_000.0) } else { 48_000.0 }
+    if rate.is_finite() {
+        rate.clamp(1000.0, 768_000.0)
+    } else {
+        48_000.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -251,7 +279,9 @@ impl Coefs {
     }
 
     fn step_to(self, target: Self, count: u32) -> Self {
-        Self(std::array::from_fn(|i| (target.0[i] - self.0[i]) / f64::from(count)))
+        Self(std::array::from_fn(|i| {
+            (target.0[i] - self.0[i]) / f64::from(count)
+        }))
     }
 
     fn advance(&mut self, step: Self) {
@@ -266,17 +296,34 @@ fn section(shape: Shape, frequency: f64, gain: f64, q: f64, rate: f64) -> Coefs 
     let alpha = s / (2.0 * q);
     let a = 10.0_f64.powf(gain / 40.0);
     match shape {
-        Shape::Bell => {
-            Coefs::normalized(1.0 + alpha * a, -2.0 * c, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * c, 1.0 - alpha / a)
-        }
-        Shape::LowCut => {
-            Coefs::normalized((1.0 + c) * 0.5, -(1.0 + c), (1.0 + c) * 0.5, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
-        }
-        Shape::HighCut => {
-            Coefs::normalized((1.0 - c) * 0.5, 1.0 - c, (1.0 - c) * 0.5, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
-        }
+        Shape::Bell => Coefs::normalized(
+            1.0 + alpha * a,
+            -2.0 * c,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * c,
+            1.0 - alpha / a,
+        ),
+        Shape::LowCut => Coefs::normalized(
+            (1.0 + c) * 0.5,
+            -(1.0 + c),
+            (1.0 + c) * 0.5,
+            1.0 + alpha,
+            -2.0 * c,
+            1.0 - alpha,
+        ),
+        Shape::HighCut => Coefs::normalized(
+            (1.0 - c) * 0.5,
+            1.0 - c,
+            (1.0 - c) * 0.5,
+            1.0 + alpha,
+            -2.0 * c,
+            1.0 - alpha,
+        ),
         Shape::Notch => Coefs::normalized(1.0, -2.0 * c, 1.0, 1.0 + alpha, -2.0 * c, 1.0 - alpha),
-        Shape::BandPass => Coefs::normalized(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * c, 1.0 - alpha),
+        Shape::BandPass => {
+            Coefs::normalized(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
+        }
         Shape::LowShelf | Shape::HighShelf => {
             let beta = 2.0 * a.sqrt() * alpha;
             let p = a + 1.0;
@@ -312,12 +359,26 @@ struct Design {
 
 fn design(band: Band, rate: f64) -> Design {
     let n = band.slope.sections();
-    let mut d = Design { values: [Coefs::UNITY; MAX_SECTIONS], len: 0 };
+    let mut d = Design {
+        values: [Coefs::UNITY; MAX_SECTIONS],
+        len: 0,
+    };
     if band.shape == Shape::TiltShelf {
         for i in 0..n {
-            d.values[2 * i] = section(Shape::LowShelf, band.frequency, -band.gain_db / (2.0 * n as f64), band.q, rate);
-            d.values[2 * i + 1] =
-                section(Shape::HighShelf, band.frequency, band.gain_db / (2.0 * n as f64), band.q, rate);
+            d.values[2 * i] = section(
+                Shape::LowShelf,
+                band.frequency,
+                -band.gain_db / (2.0 * n as f64),
+                band.q,
+                rate,
+            );
+            d.values[2 * i + 1] = section(
+                Shape::HighShelf,
+                band.frequency,
+                band.gain_db / (2.0 * n as f64),
+                band.q,
+                rate,
+            );
         }
         d.len = 2 * n;
     } else {
@@ -326,7 +387,9 @@ fn design(band: Band, rate: f64) -> Design {
             let q = if cut && n > 1 {
                 // Butterworth pole pairs, scaled by the requested resonance.
                 let order = 2 * n;
-                band.q / std::f64::consts::FRAC_1_SQRT_2 / (2.0 * (FRAC_PI_2 * (2 * i + 1) as f64 / order as f64).cos())
+                band.q
+                    / std::f64::consts::FRAC_1_SQRT_2
+                    / (2.0 * (FRAC_PI_2 * (2 * i + 1) as f64 / order as f64).cos())
             } else {
                 band.q
             };
@@ -394,7 +457,8 @@ impl FilterPath {
             self.coefs = self.target;
             self.remaining = 0;
         } else {
-            self.step = std::array::from_fn(|i| self.coefs[i].step_to(self.target[i], RAMP_SAMPLES));
+            self.step =
+                std::array::from_fn(|i| self.coefs[i].step_to(self.target[i], RAMP_SAMPLES));
             self.remaining = RAMP_SAMPLES;
         }
     }
@@ -413,7 +477,9 @@ impl FilterPath {
             Routing::Stereo => input,
             Routing::Left => [input[0], 0.0],
             Routing::Right => [0.0, input[1]],
-            Routing::Mid | Routing::Side => [(input[0] + input[1]) * 0.5, (input[0] - input[1]) * 0.5],
+            Routing::Mid | Routing::Side => {
+                [(input[0] + input[1]) * 0.5, (input[0] - input[1]) * 0.5]
+            }
         };
         let channels = match self.routing {
             Routing::Stereo => [true, true],
@@ -479,7 +545,8 @@ impl BandProcessor {
         } else if structural {
             self.path.memory = [[Memory::default(); 2]; MAX_SECTIONS];
         }
-        self.path.configure(band, &design, structural || self.wet == 0.0);
+        self.path
+            .configure(band, &design, structural || self.wet == 0.0);
     }
 
     fn process(&mut self, input: [f64; 2]) -> [f64; 2] {
@@ -526,7 +593,10 @@ pub struct ParametricEq {
 
 impl ParametricEq {
     pub fn new(rate: f64) -> Self {
-        Self { rate: valid_rate(rate), bands: std::array::from_fn(|_| BandProcessor::default()) }
+        Self {
+            rate: valid_rate(rate),
+            bands: std::array::from_fn(|_| BandProcessor::default()),
+        }
     }
 
     pub fn band(&self, index: usize) -> Band {
@@ -541,7 +611,11 @@ impl ParametricEq {
         self.bands[index].configure(band, self.rate);
         let solo = self.bands.iter().any(|p| p.band.enabled && p.band.solo);
         for p in &mut self.bands {
-            p.wet_target = if p.band.enabled && (!solo || p.band.solo) { 1.0 } else { 0.0 };
+            p.wet_target = if p.band.enabled && (!solo || p.band.solo) {
+                1.0
+            } else {
+                0.0
+            };
         }
     }
 
@@ -577,7 +651,12 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     fn band(shape: Shape, gain_db: f64) -> Band {
-        Band { shape, gain_db, enabled: true, ..Band::default() }
+        Band {
+            shape,
+            gain_db,
+            enabled: true,
+            ..Band::default()
+        }
     }
 
     fn measured_gain(b: Band, frequency: f64) -> f64 {
@@ -610,7 +689,10 @@ mod tests {
             Shape::TiltShelf,
         ] {
             for slope in [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48] {
-                let b = Band { slope, ..band(shape, 12.0) };
+                let b = Band {
+                    slope,
+                    ..band(shape, 12.0)
+                };
                 for frequency in [125.0, 1000.0, 4000.0] {
                     // At the exact center a notch's ideal response is zero.
                     if shape == Shape::Notch && frequency == 1000.0 {
@@ -619,8 +701,15 @@ mod tests {
                     let expected = b.response_db(frequency, RATE);
                     let actual = measured_gain(b, frequency);
                     // A float input's quantization floor dominates very deep cuts.
-                    let matches = if expected < -110.0 { actual < -109.0 } else { (actual - expected).abs() < 0.15 };
-                    assert!(matches, "{shape:?} {slope:?} {frequency}: {actual} vs {expected}");
+                    let matches = if expected < -110.0 {
+                        actual < -109.0
+                    } else {
+                        (actual - expected).abs() < 0.15
+                    };
+                    assert!(
+                        matches,
+                        "{shape:?} {slope:?} {frequency}: {actual} vs {expected}"
+                    );
                 }
             }
         }
@@ -632,7 +721,10 @@ mod tests {
         assert!((band(Shape::LowShelf, -12.0).response_db(0.0, RATE) + 12.0).abs() < 1e-7);
         assert!((band(Shape::HighShelf, 12.0).response_db(RATE * 0.5, RATE) - 12.0).abs() < 1e-7);
         for slope in [Slope::Db12, Slope::Db24, Slope::Db36, Slope::Db48] {
-            let b = Band { slope, ..band(Shape::LowCut, 0.0) };
+            let b = Band {
+                slope,
+                ..band(Shape::LowCut, 0.0)
+            };
             assert!((b.response_db(1000.0, RATE) + 3.0103).abs() < 0.001);
             assert!(b.response_db(100.0, RATE) < -35.0 * slope.sections() as f64);
         }
@@ -642,7 +734,13 @@ mod tests {
     fn routing_preserves_unselected_channels_and_components() {
         for routing in [Routing::Left, Routing::Right, Routing::Mid, Routing::Side] {
             let mut eq = ParametricEq::new(RATE);
-            eq.set_band(0, Band { routing, ..band(Shape::Bell, 12.0) });
+            eq.set_band(
+                0,
+                Band {
+                    routing,
+                    ..band(Shape::Bell, 12.0)
+                },
+            );
             eq.snap();
             let mut delta = [0.0_f32; 2];
             for i in 0..4096 {
@@ -663,7 +761,9 @@ mod tests {
             match routing {
                 Routing::Left => assert!(delta[0] > 100.0 && delta[1] < 1e-5),
                 Routing::Right => assert!(delta[1] > 100.0 && delta[0] < 1e-5),
-                Routing::Mid | Routing::Side => assert!(delta[0] > 100.0 && (delta[0] - delta[1]).abs() < 1e-5),
+                Routing::Mid | Routing::Side => {
+                    assert!(delta[0] > 100.0 && (delta[0] - delta[1]).abs() < 1e-5)
+                }
                 Routing::Stereo => unreachable!(),
             }
         }
@@ -673,7 +773,11 @@ mod tests {
     fn solo_bypass_and_automation_are_bounded() {
         let mut eq = ParametricEq::new(RATE);
         let first = band(Shape::Bell, 18.0);
-        let second = Band { frequency: 4000.0, solo: true, ..band(Shape::Bell, -18.0) };
+        let second = Band {
+            frequency: 4000.0,
+            solo: true,
+            ..band(Shape::Bell, -18.0)
+        };
         eq.set_band(0, first);
         eq.set_band(1, second);
         eq.snap();
@@ -691,29 +795,56 @@ mod tests {
                         ..first
                     },
                 );
-                eq.set_band(1, Band { solo: false, enabled: i % 2 == 0, ..second });
+                eq.set_band(
+                    1,
+                    Band {
+                        solo: false,
+                        enabled: i % 2 == 0,
+                        ..second
+                    },
+                );
             }
             let x = (i as f32 * 0.17).sin() * 0.1;
             let out = eq.process([x, -x]);
-            assert!(out.iter().all(|x| x.is_finite() && x.abs() < 100.0), "{i}: {out:?}");
+            assert!(
+                out.iter().all(|x| x.is_finite() && x.abs() < 100.0),
+                "{i}: {out:?}"
+            );
         }
     }
 
     #[test]
     fn routing_and_slope_changes_crossfade_without_a_step() {
         let mut eq = ParametricEq::new(RATE);
-        let original = Band { routing: Routing::Left, ..band(Shape::LowShelf, 12.0) };
+        let original = Band {
+            routing: Routing::Left,
+            ..band(Shape::LowShelf, 12.0)
+        };
         eq.set_band(0, original);
         eq.snap();
         let mut last = [0.0; 2];
         for _ in 0..8192 {
             last = eq.process([0.1, 0.1]);
         }
-        eq.set_band(0, Band { routing: Routing::Right, slope: Slope::Db24, ..original });
+        eq.set_band(
+            0,
+            Band {
+                routing: Routing::Right,
+                slope: Slope::Db24,
+                ..original
+            },
+        );
         let first = eq.process([0.1, 0.1]);
         assert!((first[0] - last[0]).abs() < 1e-5 && (first[1] - last[1]).abs() < 1e-5);
         // A second structural change during the fade must not interrupt it.
-        eq.set_band(0, Band { routing: Routing::Mid, slope: Slope::Db36, ..original });
+        eq.set_band(
+            0,
+            Band {
+                routing: Routing::Mid,
+                slope: Slope::Db36,
+                ..original
+            },
+        );
         for _ in 0..8192 {
             let out = eq.process([0.1, 0.1]);
             assert!(out.iter().all(|x| x.is_finite() && x.abs() < 1.0));
@@ -725,13 +856,25 @@ mod tests {
     #[test]
     fn stereo_matrix_matches_rendered_mixed_routing() {
         let bands = [
-            Band { routing: Routing::Left, ..band(Shape::LowShelf, 9.0) },
-            Band { routing: Routing::Mid, frequency: 1800.0, ..band(Shape::Bell, -12.0) },
-            Band { routing: Routing::Side, frequency: 700.0, ..band(Shape::HighShelf, 6.0) },
+            Band {
+                routing: Routing::Left,
+                ..band(Shape::LowShelf, 9.0)
+            },
+            Band {
+                routing: Routing::Mid,
+                frequency: 1800.0,
+                ..band(Shape::Bell, -12.0)
+            },
+            Band {
+                routing: Routing::Side,
+                frequency: 700.0,
+                ..band(Shape::HighShelf, 6.0)
+            },
         ];
         let hz = 1200.0;
-        let response =
-            bands.iter().fold(StereoResponse::UNITY, |sum, b| sum.then(b.response(RATE).stereo(hz, b.routing)));
+        let response = bands.iter().fold(StereoResponse::UNITY, |sum, b| {
+            sum.then(b.response(RATE).stereo(hz, b.routing))
+        });
         for route in [Routing::Left, Routing::Right, Routing::Mid, Routing::Side] {
             let mut power = 0.0;
             let mut reference = 0.0;
@@ -766,7 +909,11 @@ mod tests {
                 }
             }
             let measured = 10.0 * (power / reference).log10();
-            assert!((measured - response.db(route)).abs() < 0.02, "{route:?}: {measured} vs {}", response.db(route));
+            assert!(
+                (measured - response.db(route)).abs() < 0.02,
+                "{route:?}: {measured} vs {}",
+                response.db(route)
+            );
         }
     }
 }

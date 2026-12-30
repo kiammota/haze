@@ -66,6 +66,9 @@ pub(super) struct Arm {
 impl Arm {
     /// An armed track records; one that is not, nothing.
     pub fn of(m: &MixerTrack) -> Option<Arm> {
-        m.armed.then(|| Arm { point: Point::of(m.rec_source), input: m.audio_in })
+        m.armed.then(|| Arm {
+            point: Point::of(m.rec_source),
+            input: m.audio_in,
+        })
     }
 }

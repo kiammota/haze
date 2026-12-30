@@ -59,7 +59,10 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
                 "audio",
                 crate::dialog::Then::RackSample(r),
             )
-            .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "m4a"])
+            .filter(
+                "Audio",
+                &["wav", "mp3", "flac", "ogg", "aif", "aiff", "m4a"],
+            )
             .start(dir.as_deref().and_then(std::path::Path::parent));
             app.file_dialog(dlg);
         }
@@ -81,8 +84,10 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         RCmd::DeclickSel(mode) => return set_declick(app, &sel, mode),
         RCmd::ReceiveFrom(r, src) => lock_notes(app, &[src], Some(r)),
         RCmd::Unlock(r) => {
-            let held: Vec<NoteSrc> =
-                NoteSrc::ALL.into_iter().filter(|&src| app.state.rack.note_lock[src as usize] == Some(r)).collect();
+            let held: Vec<NoteSrc> = NoteSrc::ALL
+                .into_iter()
+                .filter(|&src| app.state.rack.note_lock[src as usize] == Some(r))
+                .collect();
             lock_notes(app, &held, None);
         }
         RCmd::StretchClips(all, method) => ask_stretch(app, all, method, &sel),
@@ -94,7 +99,10 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         }
         // spec: ui/plugin-window.md "Docking and the window menu"
         #[cfg(plugin_windows)]
-        RCmd::DetachAll(on) => app.state.editor_host.set_all_detached(&mut app.state.session.plugins, on),
+        RCmd::DetachAll(on) => app
+            .state
+            .editor_host
+            .set_all_detached(&mut app.state.session.plugins, on),
         // spec: ui/channel-switches.md §6
         #[cfg(any(windows, target_os = "macos"))]
         RCmd::EditorKeys(on) => crate::plugin_window::set_editor_keys(on),
@@ -209,14 +217,23 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         // The default target: the insert the channel was made with (its own number).
         RCmd::MixerReset(r) => {
             let max = crate::mixer::max_insert_of(&s.session.project.mixer);
-            let t = s.session.project.channels.get(r).map(|c| (c.index + 1).min(max));
+            let t = s
+                .session
+                .project
+                .channels
+                .get(r)
+                .map(|c| (c.index + 1).min(max));
             t.and_then(|t| set_mixer_track(s, r, t, None))
         }
         // spec: ui/mixer-track-commands.md §1
         RCmd::AssignFree(r) => crate::mixer::route_free(s, &[r]),
         RCmd::AssignFreeSel => crate::mixer::route_free(s, &sel),
         RCmd::SelectMixerTracks => {
-            if let Some(t) = sel.first().and_then(|&r| s.session.project.channels.get(r)).map(|c| c.mixer_track) {
+            if let Some(t) = sel
+                .first()
+                .and_then(|&r| s.session.project.channels.get(r))
+                .map(|c| c.mixer_track)
+            {
                 s.selected_mixer = t;
                 s.raise(Win::Mixer);
             }
@@ -240,7 +257,11 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         }
         RCmd::RenameGroup => {
             if let Filter::Group(g) = filter(&s.session.project) {
-                open_box(s, RBox::RenameGroup(g), crate::patterns::box_at_mouse(mouse));
+                open_box(
+                    s,
+                    RBox::RenameGroup(g),
+                    crate::patterns::box_at_mouse(mouse),
+                );
             }
             None
         }
@@ -275,14 +296,29 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         }
         RCmd::SwingSel(Some(p)) => swing_selected(s, f32::from(p) / 100.0)
             .or_else(|| Some(format!("Swing mix {p}% for {} channel(s)", sel.len()))),
-        RCmd::TruncSel(on) => {
-            set_rows(s, SETTINGS, &sel, |s, r| set_channel!(s, r, truncate_swing: on)).or_else(|| {
-                Some(format!("Truncate swing notes {} for {} channel(s)", if on { "on" } else { "off" }, sel.len()))
-            })
-        }
+        RCmd::TruncSel(on) => set_rows(
+            s,
+            SETTINGS,
+            &sel,
+            |s, r| set_channel!(s, r, truncate_swing: on),
+        )
+        .or_else(|| {
+            Some(format!(
+                "Truncate swing notes {} for {} channel(s)",
+                if on { "on" } else { "off" },
+                sel.len()
+            ))
+        }),
         RCmd::CutItself(r) => {
             let group = cut_itself_group(&s.session, r);
-            group.and_then(|g| set_rows(s, SETTINGS, &[r], |s, r| set_channel!(s, r, cut: g, cut_by: g)))
+            group.and_then(|g| {
+                set_rows(
+                    s,
+                    SETTINGS,
+                    &[r],
+                    |s, r| set_channel!(s, r, cut: g, cut_by: g),
+                )
+            })
         }
         RCmd::SwingSel(None) => {
             open_box(s, RBox::SwingMix, crate::patterns::box_at_mouse(mouse));
@@ -306,8 +342,10 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             None
         }
         RCmd::ZipSel => {
-            let rows: BTreeSet<usize> =
-                zipped_rows(&s.session.project).into_iter().chain(sel.iter().copied()).collect();
+            let rows: BTreeSet<usize> = zipped_rows(&s.session.project)
+                .into_iter()
+                .chain(sel.iter().copied())
+                .collect();
             zip_rows(s, &rows);
             autosize(s);
             None
@@ -337,7 +375,9 @@ pub(super) fn run_now(app: &mut App, c: RCmd) -> Option<String> {
         }
         RCmd::SizeToFit => {
             let w = crate::views::rack::fit_name_w(s);
-            relayout(s, |s| s.rack.name_pct = ((w / NAME_W * 100.0).ceil() as u32).clamp(40, 400));
+            relayout(s, |s| {
+                s.rack.name_pct = ((w / NAME_W * 100.0).ceil() as u32).clamp(40, 400)
+            });
             None
         }
         RCmd::AlignLeft(l) => {

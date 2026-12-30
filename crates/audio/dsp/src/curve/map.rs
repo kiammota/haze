@@ -25,14 +25,27 @@ impl<'a> MapWalk<'a> {
         let d = f64::from(c.points[0].dist);
         let (p, r) = if d == 0.0 { (1.0, 1.0) } else { (0.0, 1.0 / d) };
         let from = s(c.level(0, 0.0, centre, true));
-        MapWalk { c, i: 0, p, r, from, by: 0.0, centre, out: from }
+        MapWalk {
+            c,
+            i: 0,
+            p,
+            r,
+            from,
+            by: 0.0,
+            centre,
+            out: from,
+        }
     }
 
     pub fn advance(&mut self, dt: f64) -> f32 {
         let c = self.c;
         self.p += dt * self.r;
         while self.p >= 1.0 {
-            self.p = if self.r == 0.0 { dt } else { (self.p - 1.0) / self.r };
+            self.p = if self.r == 0.0 {
+                dt
+            } else {
+                (self.p - 1.0) / self.r
+            };
             self.from = s(c.level(self.i, 0.0, self.centre, true));
             let moved = self.i + 1 < c.points.len();
             if moved {

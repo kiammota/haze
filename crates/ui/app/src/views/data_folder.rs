@@ -12,7 +12,9 @@ use ui::{Font, Rect};
 
 use super::settings::{grey, led, Row, SAct};
 use crate::app::{Action, State, Ui};
-use crate::data_folder::{self as df, ASK_HINT, COMBO, COMBO_HINT, COPY_HINT, RENAME, RENAME_HINT, SET_FOLDER};
+use crate::data_folder::{
+    self as df, ASK_HINT, COMBO, COMBO_HINT, COPY_HINT, RENAME, RENAME_HINT, SET_FOLDER,
+};
 use crate::prefs::COPY_USED_SAMPLES;
 
 /// The group's title: its rows are drawn here.
@@ -37,16 +39,36 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
         // The Data folder combo: the project's choice, no label beside it.
         Row::Combo(_, w, label) if *label == COMBO => {
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
-            let hov = ui.hit(b, Action::Settings(SAct::Combo(COMBO, b.x, b.bottom())), COMBO_HINT);
-            crate::views::menu_combo(ui, b, df::choice_text(&s.session.project), f, kit::State::hover(hov));
+            let hov = ui.hit(
+                b,
+                Action::Settings(SAct::Combo(COMBO, b.x, b.bottom())),
+                COMBO_HINT,
+            );
+            crate::views::menu_combo(
+                ui,
+                b,
+                df::choice_text(&s.session.project),
+                f,
+                kit::State::hover(hov),
+            );
         }
         // Ask for data folder: the program setting's choice, its label on the right.
         Row::Combo(_, w, label) => {
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
-            let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), ASK_HINT);
+            let hov = ui.hit(
+                b,
+                Action::Settings(SAct::Combo(label, b.x, b.bottom())),
+                ASK_HINT,
+            );
             let v = crate::prefs::find_combo(label).map_or("", crate::prefs::choice);
             crate::views::menu_combo(ui, b, v, f, kit::State::hover(hov));
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+            ui.c.text(
+                f,
+                b.right() + 8.0,
+                ty,
+                if hov { t.glyph } else { t.text },
+                label,
+            );
         }
         Row::DataFolder => {
             // Rename: greyed without a data folder or for a project never saved.
@@ -71,11 +93,27 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
             let pr = Rect::new(fb.right() + 8.0, y + 4.0, pw, 24.0);
             let hov_f = ui.hit(fb, Action::Settings(SAct::Button(SET_FOLDER)), SET_FOLDER);
             let pw = ui.c.text_width(f, &path).min(pr.w);
-            let hov_p = ui.hit(Rect::new(pr.x, pr.y, pw, pr.h), Action::Settings(SAct::Button(SET_FOLDER)), SET_FOLDER);
+            let hov_p = ui.hit(
+                Rect::new(pr.x, pr.y, pw, pr.h),
+                Action::Settings(SAct::Button(SET_FOLDER)),
+                SET_FOLDER,
+            );
             button_face(ui, fb, hov_f || hov_p);
             let icon = Rect::new(fb.cx() - 6.5, fb.cy() - 6.5, 13.0, 13.0);
-            crate::icons::draw(ui.c, crate::icons::Icon::Folder, icon, if hov_f || hov_p { t.glyph } else { t.text });
-            ui.c.text_clip(f, pr.x, ty, pr.w, if hov_f || hov_p { t.glyph } else { t.text }, &path);
+            crate::icons::draw(
+                ui.c,
+                crate::icons::Icon::Folder,
+                icon,
+                if hov_f || hov_p { t.glyph } else { t.text },
+            );
+            ui.c.text_clip(
+                f,
+                pr.x,
+                ty,
+                pr.w,
+                if hov_f || hov_p { t.glyph } else { t.text },
+                &path,
+            );
         }
         // Copy used samples to the project folder: greyed without a data folder.
         Row::Check(k, _) => {
@@ -84,7 +122,11 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
             let hr = Rect::new(x - 8.0, cy - 9.0, tw + 26.0, 18.0);
             let on = crate::data_folder_ui::folder(s).is_some();
             let hov = if on {
-                ui.hit(hr, Action::Settings(SAct::Check(COPY_USED_SAMPLES.label)), COPY_HINT)
+                ui.hit(
+                    hr,
+                    Action::Settings(SAct::Check(COPY_USED_SAMPLES.label)),
+                    COPY_HINT,
+                )
             } else {
                 ui.hit(hr, Action::Settings(SAct::Body), COPY_HINT);
                 false
@@ -102,5 +144,11 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
 /// A push button's face in `b` (the settings page's buttons).
 pub(super) fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
-    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+    kit::bordered(
+        ui.c,
+        b,
+        2.0,
+        t.s(0x161819),
+        kit::face(t.s(0x212425), kit::State::hover(hov)),
+    );
 }

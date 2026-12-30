@@ -14,8 +14,8 @@ fn read_for_open(
     progress: impl FnMut(&str, f32),
     cancelled: impl Fn() -> bool,
 ) -> ProjectOpenResult {
-    crate::project_io::read_with_metadata_cancelled(path, associated_hz, progress, &cancelled).map_err(
-        |(error, legacy)| {
+    crate::project_io::read_with_metadata_cancelled(path, associated_hz, progress, &cancelled)
+        .map_err(|(error, legacy)| {
             let backup = if !cancelled() && crate::project_files::is_hz(path) {
                 match session::recovery::validated_hz_backup(path) {
                     Ok(backup) if !cancelled() => backup,
@@ -29,8 +29,7 @@ fn read_for_open(
                 None
             };
             (error, legacy, backup)
-        },
-    )
+        })
 }
 
 impl App {
@@ -43,7 +42,10 @@ impl App {
         }
         // A MIDI file opened as a project (the command line, say) is imported as a dropped one is (spec:
         // ui/midi-files.md Ã‚Â§10.6).
-        let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
         if ext == "mid" || ext == "midi" {
             return self.midi_file_chosen(path, false);
         }
@@ -51,41 +53,52 @@ impl App {
         if ext == "zip" {
             return crate::zipped_ui::import(self, path);
         }
-        let associated_hz =
-            if crate::project_files::is_flp(&path) { crate::recent::associated_hz(&path) } else { None };
+        let associated_hz = if crate::project_files::is_flp(&path) {
+            crate::recent::associated_hz(&path)
+        } else {
+            None
+        };
         // Small projects finish quickly enough not to need a loading screen. Large files are read and parsed off the
         // UI thread so opening them does not freeze painting or input.
         const ASYNC_OPEN_BYTES: u64 = 2 * 1024 * 1024;
         let hz = crate::project_files::is_hz(&path);
         let backup_exists = hz && path.with_extension("hz.bak").is_file();
-        let background_hz =
-            cfg!(not(any(test, feature = "test-util"))) && (hz || crate::project_io::is_hz_backup(&path));
+        let background_hz = cfg!(not(any(test, feature = "test-util")))
+            && (hz || crate::project_io::is_hz_backup(&path));
         if associated_hz.is_some()
             || backup_exists
             || background_hz
             || std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES)
         {
             let (tx, result) = std::sync::mpsc::channel();
-            let progress = std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
+            let progress =
+                std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
             let worker_progress = progress.clone();
             let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let worker_cancelled = cancelled.clone();
             let worker_path = path.clone();
-            match std::thread::Builder::new().name("project-open".into()).spawn(move || {
-                let result = read_for_open(
-                    &worker_path,
-                    associated_hz.as_deref(),
-                    |stage, fraction| {
-                        if let Ok(mut current) = worker_progress.lock() {
-                            *current = (stage.to_string(), fraction);
-                        }
-                    },
-                    || worker_cancelled.load(std::sync::atomic::Ordering::Relaxed),
-                );
-                let _ = tx.send(result);
-            }) {
+            match std::thread::Builder::new()
+                .name("project-open".into())
+                .spawn(move || {
+                    let result = read_for_open(
+                        &worker_path,
+                        associated_hz.as_deref(),
+                        |stage, fraction| {
+                            if let Ok(mut current) = worker_progress.lock() {
+                                *current = (stage.to_string(), fraction);
+                            }
+                        },
+                        || worker_cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                    );
+                    let _ = tx.send(result);
+                }) {
                 Ok(_) => {
-                    self.opening = Some(ProjectOpening { path, result, progress, cancelled });
+                    self.opening = Some(ProjectOpening {
+                        path,
+                        result,
+                        progress,
+                        cancelled,
+                    });
                     self.invalidate();
                     return;
                 }
@@ -110,9 +123,14 @@ impl App {
             Err((e, legacy, backup)) => (Err(e), legacy, backup),
         };
         if let Some(v) = legacy {
-            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            let saved =
-                if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
+            let name = path
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let saved = if v.trim().is_empty() {
+                "an older version".to_string()
+            } else {
+                format!("version {}", v.trim())
+            };
             let rest = format!(
                 ".\n\nIt was saved by {saved}, in an older file layout that Haze could not convert.\n\nOpen the project in \
                  version 24.2 or later, save it again, then open the new copy here."
@@ -181,13 +199,19 @@ impl App {
                 }
                 // The original's Patcher slots that are a plain serial chain open as containers (README.md slice 5).
                 let effects = self.state.session.plugins.effects.clone();
-                if let Some(m) = crate::container::open_patchers(&mut self.state.session, &effects) {
-                    self.state.message = Some(format!("{}. {m}", self.state.message.take().unwrap_or_default()));
+                if let Some(m) = crate::container::open_patchers(&mut self.state.session, &effects)
+                {
+                    self.state.message = Some(format!(
+                        "{}. {m}",
+                        self.state.message.take().unwrap_or_default()
+                    ));
                 }
                 self.mark_saved();
                 if from_backup {
                     self.state.session.plugin_edited = true;
-                    self.state.message = Some("Opened backup as an untitled project. Use Save As to keep it.".into());
+                    self.state.message = Some(
+                        "Opened backup as an untitled project. Use Save As to keep it.".into(),
+                    );
                 }
                 if recovering {
                     self.finish_recovery_open(true);
@@ -225,7 +249,12 @@ impl App {
 
     /// FILE > Open: the open dialog, starting in the project's folder.
     pub(in crate::app) fn open_dialog(&mut self) {
-        let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let start = self
+            .state
+            .session
+            .path
+            .as_ref()
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let dlg = crate::filedlg::FileDlg::new(
             crate::filedlg::Mode::Open,
             "Open project",
@@ -249,12 +278,20 @@ impl App {
                 crate::missing_ui::loaded(self);
                 self.invalidate();
             }
-            Some(false) => self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0)),
+            Some(false) => {
+                self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0))
+            }
         }
     }
 
     pub(in crate::app) fn opening_tick(&mut self) {
-        let Some(result) = self.opening.as_ref().map(|opening| opening.result.try_recv()) else { return };
+        let Some(result) = self
+            .opening
+            .as_ref()
+            .map(|opening| opening.result.try_recv())
+        else {
+            return;
+        };
         self.damage_rect(crate::loading_ui::panel_rect(self.state.screen).outset(4.0));
         match result {
             Ok(result) => {
@@ -267,8 +304,10 @@ impl App {
                 if self.is_opening_recovery(&opening.path) {
                     self.finish_recovery_open(false);
                 }
-                self.state.message =
-                    Some(format!("Could not open {}: the project reader stopped unexpectedly", opening.path.display()));
+                self.state.message = Some(format!(
+                    "Could not open {}: the project reader stopped unexpectedly",
+                    opening.path.display()
+                ));
                 self.invalidate();
             }
         }
@@ -287,11 +326,22 @@ impl App {
     /// The opened project's loading, for the startup splash: its progress (0..=1) and step, while it loads.
     pub fn project_loading(&self) -> Option<(f32, String)> {
         if let Some(opening) = &self.opening {
-            let (stage, progress) = opening.progress.lock().map(|p| p.clone()).unwrap_or_default();
-            let name = opening.path.file_name().unwrap_or_default().to_string_lossy();
+            let (stage, progress) = opening
+                .progress
+                .lock()
+                .map(|p| p.clone())
+                .unwrap_or_default();
+            let name = opening
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
             return Some((progress, format!("{stage} {name} {:.0}%", progress * 100.0)));
         }
         let l = self.state.session.loading.as_ref()?;
-        Some((l.progress(), l.status().split_whitespace().collect::<Vec<_>>().join(" ")))
+        Some((
+            l.progress(),
+            l.status().split_whitespace().collect::<Vec<_>>().join(" "),
+        ))
     }
 }

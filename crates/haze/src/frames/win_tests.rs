@@ -26,9 +26,15 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 fn wait_for_sampler_precompute(pl: &Plugins, row: usize) {
     let deadline = Instant::now() + Duration::from_secs(10);
     // A settings change can leave the buffer stale until the UI requests it.
-    assert!(pl.sampler_waveform_stamp(row).is_some(), "linked sampler {row} is missing");
+    assert!(
+        pl.sampler_waveform_stamp(row).is_some(),
+        "linked sampler {row} is missing"
+    );
     while pl.has_pending_sampler_precompute() {
-        assert!(Instant::now() < deadline, "sampler {row} did not finish preprocessing");
+        assert!(
+            Instant::now() < deadline,
+            "sampler {row} did not finish preprocessing"
+        );
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -135,26 +141,50 @@ fn plugin_editors_follow_the_scale() {
     let (frame, area) = (w.hwnd(), w.area() as isize);
     let editor = || unsafe { GetWindow(area as HWND, GW_CHILD) } as isize;
     // Joined the strip: 560 x 390 logical (spec: plugins/host-link.md), drawn at 150 %.
-    assert_eq!(size(editor()), (840, 585), "the editor draws at the window's scale");
+    assert_eq!(
+        size(editor()),
+        (840, 585),
+        "the editor draws at the window's scale"
+    );
     assert_eq!(size(area), (840, 585), "the frame's editor area matches it");
     let page = 1;
-    host.editors.get_mut(&0).unwrap().link.as_mut().unwrap().set_page(page);
+    host.editors
+        .get_mut(&0)
+        .unwrap()
+        .link
+        .as_mut()
+        .unwrap()
+        .set_page(page);
     for (k, want) in [(1.0, (560, 390)), (2.0, (1120, 780))] {
         host.rescale_window(&mut pl, 0, k);
         pump(&mut host, &mut pl, 100);
         assert_eq!(size(editor()), want, "editor at scale {k}");
         assert_eq!(size(area), want, "editor area at scale {k}");
         let (fw, _) = size(frame);
-        assert_eq!(fw, want.0 + (2.0 * 7.0 * k) as i32, "frame width at scale {k}");
-        assert!(host.editors[&0].link.is_some(), "the reopened editor joins the strip again");
-        assert_eq!(host.editors[&0].link.as_ref().unwrap().page_now(), page, "the plugin's page is kept");
+        assert_eq!(
+            fw,
+            want.0 + (2.0 * 7.0 * k) as i32,
+            "frame width at scale {k}"
+        );
+        assert!(
+            host.editors[&0].link.is_some(),
+            "the reopened editor joins the strip again"
+        );
+        assert_eq!(
+            host.editors[&0].link.as_ref().unwrap().page_now(),
+            page,
+            "the plugin's page is kept"
+        );
     }
 }
 
 #[test]
 #[ignore]
 fn plugin_window_shots() {
-    let (Some(dir), Some(clap)) = (std::env::var_os("OS_SHOT_DIR"), std::env::var_os("OS_CLAP")) else { return };
+    let (Some(dir), Some(clap)) = (std::env::var_os("OS_SHOT_DIR"), std::env::var_os("OS_CLAP"))
+    else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
@@ -182,7 +212,10 @@ fn plugin_window_shots() {
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let hwnd = host.editors[&0].window.as_ref().unwrap().hwnd();
-    assert!(host.editors[&0].link.is_some(), "Haze Sampler should join the strip");
+    assert!(
+        host.editors[&0].link.is_some(),
+        "Haze Sampler should join the strip"
+    );
     capture(hwnd, &dir.join("win_sample.bmp"));
     click(hwnd, 68, 47); // second page tab
     pump(&mut host, &mut pl, 300);
@@ -201,7 +234,9 @@ fn plugin_window_shots() {
 #[test]
 #[ignore]
 fn eq_window_shots() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let mut pl = {
         let mut p = Plugins::default();
@@ -248,7 +283,9 @@ fn eq_window_shots() {
 #[cfg(feature = "stock-trio")]
 #[ignore]
 fn osc3_window_redraws() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let mut pl = {
         let mut p = Plugins::default();
@@ -258,7 +295,9 @@ fn osc3_window_redraws() {
         p
     };
     let mut host = native_host();
-    let index = pl.index_of(app::osc3::LEMON_TRIO).expect("built-in Lemon Trio");
+    let index = pl
+        .index_of(app::osc3::LEMON_TRIO)
+        .expect("built-in Lemon Trio");
     pl.create_with(0, index, None).unwrap();
     let info = ChannelInfo {
         name: app::osc3::LEMON_TRIO.into(),
@@ -292,7 +331,14 @@ fn osc3_window_redraws() {
             String::new()
         }
     }
-    let hits = lemon_3x_osc::view::paint(&mut c, &theme::design::palette(None), &Mid, &Default::default(), "", true);
+    let hits = lemon_3x_osc::view::paint(
+        &mut c,
+        &theme::design::palette(None),
+        &Mid,
+        &Default::default(),
+        "",
+        true,
+    );
     let t = lemon_3x_osc::view::Target::Knob("o2_coarse".into());
     let r = hits.iter().rev().find(|h| h.t == t).expect("coarse knob").r;
     let (cx, cy) = (
@@ -307,13 +353,24 @@ fn osc3_window_redraws() {
     let before = state(&pl);
     for _ in 0..6 {
         let (sx, sy) = (er.left + cx, er.top + cy);
-        unsafe { SendMessageW(editor as HWND, WM_MOUSEWHEEL, (120usize) << 16, ((sx & 0xffff) | (sy << 16)) as isize) };
+        unsafe {
+            SendMessageW(
+                editor as HWND,
+                WM_MOUSEWHEEL,
+                (120usize) << 16,
+                ((sx & 0xffff) | (sy << 16)) as isize,
+            )
+        };
         pump(&mut host, &mut pl, 60);
     }
     pump(&mut host, &mut pl, 300);
     capture(frame, &b);
     assert_ne!(state(&pl), before, "the knob moved the plugin value");
-    assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "the editor redrew");
+    assert_ne!(
+        std::fs::read(&a).unwrap(),
+        std::fs::read(&b).unwrap(),
+        "the editor redrew"
+    );
 }
 
 /// The built-in Citrus's editor in its window: the wheel on SOFTEN and a right click on a matrix cell edit the
@@ -323,7 +380,9 @@ fn osc3_window_redraws() {
 #[cfg(feature = "stock-citrus")]
 #[ignore]
 fn citrus_window_edits() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let mut pl = {
         let mut p = Plugins::default();
@@ -355,26 +414,58 @@ fn citrus_window_edits() {
     assert!(editor != 0, "the editor is a child of the frame");
     let mut er: RECT = unsafe { std::mem::zeroed() };
     unsafe { GetWindowRect(editor as HWND, &mut er) };
-    assert_eq!((er.right - er.left, er.bottom - er.top), (citrus::view::W as i32, citrus::view::H as i32));
+    assert_eq!(
+        (er.right - er.left, er.bottom - er.top),
+        (citrus::view::W as i32, citrus::view::H as i32)
+    );
     let (a, b) = (dir.join("citrus_before.bmp"), dir.join("citrus_after.bmp"));
     capture(frame, &a);
     // The default patch saves no state until it is edited.
     assert_eq!(pl.sytrus_file_state(0), Some(Vec::new()));
     for _ in 0..3 {
         let (sx, sy) = (er.left + 524, er.top + 261);
-        unsafe { SendMessageW(editor as HWND, WM_MOUSEWHEEL, (120usize) << 16, ((sx & 0xffff) | (sy << 16)) as isize) };
+        unsafe {
+            SendMessageW(
+                editor as HWND,
+                WM_MOUSEWHEEL,
+                (120usize) << 16,
+                ((sx & 0xffff) | (sy << 16)) as isize,
+            )
+        };
         pump(&mut host, &mut pl, 60);
     }
     let (cx, cy) = citrus::view::cell_centre(0, citrus::state::COL_OUT);
-    unsafe { SendMessageW(editor as HWND, WM_RBUTTONDOWN, 0, (cx as isize) | ((cy as isize) << 16)) };
-    unsafe { SendMessageW(editor as HWND, WM_RBUTTONUP, 0, (cx as isize) | ((cy as isize) << 16)) };
+    unsafe {
+        SendMessageW(
+            editor as HWND,
+            WM_RBUTTONDOWN,
+            0,
+            (cx as isize) | ((cy as isize) << 16),
+        )
+    };
+    unsafe {
+        SendMessageW(
+            editor as HWND,
+            WM_RBUTTONUP,
+            0,
+            (cx as isize) | ((cy as isize) << 16),
+        )
+    };
     pump(&mut host, &mut pl, 300);
     capture(frame, &b);
-    let st =
-        citrus::state::State::from_bytes(&pl.sytrus_file_state(0).expect("a Sytrus state")).expect("an edited state");
+    let st = citrus::state::State::from_bytes(&pl.sytrus_file_state(0).expect("a Sytrus state"))
+        .expect("an edited state");
     assert_eq!(st.soften, 12, "three wheel notches of 4");
-    assert_eq!(st.cell_off[citrus::state::COL_OUT], 1, "the output cell turned off");
-    assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "the editor redrew");
+    assert_eq!(
+        st.cell_off[citrus::state::COL_OUT],
+        1,
+        "the output cell turned off"
+    );
+    assert_ne!(
+        std::fs::read(&a).unwrap(),
+        std::fs::read(&b).unwrap(),
+        "the editor redrew"
+    );
 }
 
 /// The built-in Smith's editor in its window: the wheel on LEVEL and a click on the filter's HP edit the Ogun state
@@ -384,7 +475,9 @@ fn citrus_window_edits() {
 #[cfg(feature = "stock-smith")]
 #[ignore]
 fn smith_window_edits() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let mut pl = {
         let mut p = Plugins::default();
@@ -416,14 +509,24 @@ fn smith_window_edits() {
     assert!(editor != 0, "the editor is a child of the frame");
     let mut er: RECT = unsafe { std::mem::zeroed() };
     unsafe { GetWindowRect(editor as HWND, &mut er) };
-    assert_eq!((er.right - er.left, er.bottom - er.top), (smith::view::W as i32, smith::view::H as i32));
+    assert_eq!(
+        (er.right - er.left, er.bottom - er.top),
+        (smith::view::W as i32, smith::view::H as i32)
+    );
     let (a, b) = (dir.join("smith_before.bmp"), dir.join("smith_after.bmp"));
     capture(frame, &a);
     // The default patch saves no state until it is edited.
     assert_eq!(pl.ogun_file_state(0), Some(Vec::new()));
     for _ in 0..3 {
         let (sx, sy) = (er.left + 21, er.top + 38);
-        unsafe { SendMessageW(editor as HWND, WM_MOUSEWHEEL, (120usize) << 16, ((sx & 0xffff) | (sy << 16)) as isize) };
+        unsafe {
+            SendMessageW(
+                editor as HWND,
+                WM_MOUSEWHEEL,
+                (120usize) << 16,
+                ((sx & 0xffff) | (sy << 16)) as isize,
+            )
+        };
         pump(&mut host, &mut pl, 60);
     }
     let (cx, cy) = (541isize, 109isize);
@@ -431,10 +534,19 @@ fn smith_window_edits() {
     unsafe { SendMessageW(editor as HWND, WM_LBUTTONUP, 0, cx | (cy << 16)) };
     pump(&mut host, &mut pl, 300);
     capture(frame, &b);
-    let st = smith::state::State::from_bytes(&pl.ogun_file_state(0).expect("an Ogun state")).expect("an edited state");
-    assert_eq!(st.ints[smith::state::LEVEL], 160 + 3 * 8, "three wheel notches of 8");
+    let st = smith::state::State::from_bytes(&pl.ogun_file_state(0).expect("an Ogun state"))
+        .expect("an edited state");
+    assert_eq!(
+        st.ints[smith::state::LEVEL],
+        160 + 3 * 8,
+        "three wheel notches of 8"
+    );
     assert_eq!(st.ints[smith::state::F_TYPE], 3, "the high pass");
-    assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "the editor redrew");
+    assert_ne!(
+        std::fs::read(&a).unwrap(),
+        std::fs::read(&b).unwrap(),
+        "the editor redrew"
+    );
 }
 
 /// Random clicks, drags and wheel turns on the editor; a probe toggle must keep changing the plugin state.
@@ -442,7 +554,9 @@ fn smith_window_edits() {
 #[test]
 #[ignore]
 fn plugin_editor_stress() {
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let Some(clap) = std::env::var_os("OS_CLAP") else {
+        return;
+    };
     // Right clicks and list buttons open modal menus; the plugin skips them under this switch.
     unsafe { std::env::set_var("LEMONSAMPLER_NO_MODAL", "1") };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
@@ -486,7 +600,13 @@ fn plugin_editor_stress() {
     };
     // Probe on the sample page: the "Normalize" radio must change the plugin state, twice (on, off).
     let probe = |host: &mut app::editor_host::EditorHost, pl: &mut Plugins| -> bool {
-        host.editors.get_mut(&0).unwrap().link.as_mut().unwrap().set_page(0);
+        host.editors
+            .get_mut(&0)
+            .unwrap()
+            .link
+            .as_mut()
+            .unwrap()
+            .set_page(0);
         pump(host, pl, 40);
         let before = state(pl);
         send(WM_LBUTTONDOWN, 1, 298, 149);
@@ -498,7 +618,10 @@ fn plugin_editor_stress() {
         pump(host, pl, 40);
         changed
     };
-    assert!(probe(&mut host, &mut pl), "the probe does not work on a fresh editor");
+    assert!(
+        probe(&mut host, &mut pl),
+        "the probe does not work on a fresh editor"
+    );
     let mut failed = None;
     for i in 0..4000 {
         // Not the File row (y < 45): its open button pops a modal file dialog.
@@ -544,7 +667,11 @@ fn plugin_editor_stress() {
             failed = Some(i);
         }
     }
-    assert!(failed.is_none(), "the editor stopped responding after {:?} events", failed);
+    assert!(
+        failed.is_none(),
+        "the editor stopped responding after {:?} events",
+        failed
+    );
 }
 
 /// Real mouse input (moves the desktop cursor): dragging the START OFFSET knob hides the cursor and holds it at the
@@ -555,9 +682,12 @@ fn plugin_editor_stress() {
 fn plugin_knob_drag_holds_the_cursor() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEEVENTF_MOVE, MOUSEINPUT,
     };
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let Some(clap) = std::env::var_os("OS_CLAP") else {
+        return;
+    };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = {
@@ -587,8 +717,10 @@ fn plugin_knob_drag_holds_the_cursor() {
     let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
     unsafe { SetForegroundWindow(frame as HWND) };
     pump(&mut host, &mut pl, 200);
-    let state =
-        |pl: &Plugins| String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap()).to_string();
+    let state = |pl: &Plugins| {
+        String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap())
+            .to_string()
+    };
     let offset = |s: &str| -> f32 {
         let i = s.find("\"start_offset\"").expect("start_offset in state");
         let rest = &s[i + 14..];
@@ -608,7 +740,16 @@ fn plugin_knob_drag_holds_the_cursor() {
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
         let i = INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    mouseData: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
@@ -644,11 +785,21 @@ fn plugin_knob_drag_holds_the_cursor() {
     println!(
         "offset {before} -> {during}, worst cursor drift {worst} px, cursor hidden while dragging: {hidden}, 40 moves in {took:?}"
     );
-    assert!(during > before + 0.01, "the knob did not follow the drag ({before} -> {during})");
-    assert!(worst <= 3, "the cursor was not held in place (drift {worst} px)");
+    assert!(
+        during > before + 0.01,
+        "the knob did not follow the drag ({before} -> {during})"
+    );
+    assert!(
+        worst <= 3,
+        "the cursor was not held in place (drift {worst} px)"
+    );
     assert!(hidden, "the cursor should be hidden while dragging a knob");
     assert!(shown(), "the cursor should show again after the drag");
-    assert_eq!(after, (p.x, p.y), "the cursor should be back at the press point");
+    assert_eq!(
+        after,
+        (p.x, p.y),
+        "the cursor should be back at the press point"
+    );
 }
 
 /// Real mouse input on the hosted editor must change what the plugin plays: drag the filter's MOD X knob down with
@@ -659,9 +810,12 @@ fn plugin_knob_drag_holds_the_cursor() {
 fn plugin_knob_edit_changes_the_sound() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEEVENTF_MOVE, MOUSEINPUT,
     };
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let Some(clap) = std::env::var_os("OS_CLAP") else {
+        return;
+    };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = {
@@ -699,7 +853,8 @@ fn plugin_knob_edit_changes_the_sound() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
     // The persisted field is a JSON string holding JSON: forward slashes keep it free of escapes.
     let path = format!("\"\\\"{}\\\"\"", wav.to_string_lossy().replace('\\', "/"));
-    let st = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}");
+    let st =
+        format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}");
     let mut blob = (st.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(st.as_bytes());
     assert!(pl.hosted[&0].plugin.lock().unwrap().load_state(&blob));
@@ -727,7 +882,13 @@ fn plugin_knob_edit_changes_the_sound() {
     render(&mut pl);
     let before = render(&mut pl);
     assert!(before.iter().any(|v| v.abs() > 0.05), "the sample plays");
-    host.editors.get_mut(&0).unwrap().link.as_mut().unwrap().set_page(1);
+    host.editors
+        .get_mut(&0)
+        .unwrap()
+        .link
+        .as_mut()
+        .unwrap()
+        .set_page(1);
     pump(&mut host, &mut pl, 100);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
     let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
@@ -739,7 +900,16 @@ fn plugin_knob_edit_changes_the_sound() {
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
         let i = INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    mouseData: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
@@ -753,11 +923,17 @@ fn plugin_knob_edit_changes_the_sound() {
     }
     input(MOUSEEVENTF_LEFTUP, 0, 0);
     pump(&mut host, &mut pl, 200);
-    let state = String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap()).to_string();
+    let state =
+        String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap())
+            .to_string();
     let i = state.find("\"f_cut\"").unwrap_or(0);
     println!("state: {}", &state[i..(i + 40).min(state.len())]);
     let after = render(&mut pl);
-    let diff = before.iter().zip(&after).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    let diff = before
+        .iter()
+        .zip(&after)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
     let rms = |v: &[f32]| (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
     println!("max diff {diff}, rms {} -> {}", rms(&before), rms(&after));
     assert!(diff > 0.05, "the MOD X drag did not change the sound");
@@ -771,9 +947,12 @@ fn plugin_knob_edit_changes_the_sound() {
 fn app_hears_plugin_knob_edits() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEEVENTF_MOVE, MOUSEINPUT,
     };
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let Some(clap) = std::env::var_os("OS_CLAP") else {
+        return;
+    };
     let lib = clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = {
@@ -810,7 +989,8 @@ fn app_hears_plugin_knob_edits() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
     // The persisted field is a JSON string holding JSON: forward slashes keep it free of escapes.
     let path = format!("\"\\\"{}\\\"\"", wav.to_string_lossy().replace('\\', "/"));
-    let st = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}");
+    let st =
+        format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}");
     let mut blob = (st.len() as u64).to_le_bytes().to_vec();
     blob.extend_from_slice(st.as_bytes());
     assert!(pl.hosted[&0].plugin.lock().unwrap().load_state(&blob));
@@ -841,7 +1021,13 @@ fn app_hears_plugin_knob_edits() {
     let before = level(&mut host, &mut pl);
     println!("level before {before}");
     assert!(before > 0.05, "the note is heard");
-    host.editors.get_mut(&0).unwrap().link.as_mut().unwrap().set_page(1);
+    host.editors
+        .get_mut(&0)
+        .unwrap()
+        .link
+        .as_mut()
+        .unwrap()
+        .set_page(1);
     pump(&mut host, &mut pl, 100);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
     let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
@@ -853,7 +1039,16 @@ fn app_hears_plugin_knob_edits() {
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
         let i = INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    mouseData: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
@@ -867,12 +1062,17 @@ fn app_hears_plugin_knob_edits() {
     }
     input(MOUSEEVENTF_LEFTUP, 0, 0);
     pump(&mut host, &mut pl, 200);
-    let state = String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap()).to_string();
+    let state =
+        String::from_utf8_lossy(&pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap())
+            .to_string();
     let i = state.find("\"f_cut\"").unwrap_or(0);
     println!("state: {}", &state[i..(i + 40).min(state.len())]);
     let after = level(&mut host, &mut pl);
     println!("level after {after}");
-    assert!(after < before * 0.5, "MOD X down did not change what the app plays ({before} -> {after})");
+    assert!(
+        after < before * 0.5,
+        "MOD X down did not change what the app plays ({before} -> {after})"
+    );
 }
 
 /// Keys typed while the plugin window has the focus must reach the app (the typing keyboard keeps playing): a CLAP
@@ -930,7 +1130,11 @@ fn keys_in_a_plugin_window_reach_the_app() {
     let q = 0x10isize; // scancode of Q
     // Real key input (the hook sees what the system queue delivers; posted messages bypass it), only while our
     // frame is in front so the key cannot land in another program.
-    assert_eq!(unsafe { GetForegroundWindow() }, frame as HWND, "the plugin window must be in front");
+    assert_eq!(
+        unsafe { GetForegroundWindow() },
+        frame as HWND,
+        "the plugin window must be in front"
+    );
     unsafe {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
         keybd_event(0x51, q as u8, 0, 0);
@@ -953,12 +1157,16 @@ fn keys_in_a_plugin_window_reach_the_app() {
 fn vst2_editor_scales() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT,
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEEVENTF_MOVE, MOUSEINPUT,
     };
-    let Some(file) = std::env::var_os("OS_VST2") else { return };
+    let Some(file) = std::env::var_os("OS_VST2") else {
+        return;
+    };
     let dir = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from);
     let drag = std::env::var("OS_VST2_DRAG").ok().and_then(|s| {
-        s.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?)))
+        s.split_once(',')
+            .and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?)))
     });
     // Per-monitor DPI awareness, as winit gives the app: plugins see the monitor's own DPI, as they do there.
     #[link(name = "user32")]
@@ -1009,11 +1217,17 @@ fn vst2_editor_scales() {
     let shot = |host: &app::editor_host::EditorHost, pl: &Plugins, tag: &str| {
         if let Some(d) = &dir {
             let stem = name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-            capture(handles(host, pl).0 as isize, &d.join(format!("vst2_{stem}_{tag}.bmp")));
+            capture(
+                handles(host, pl).0 as isize,
+                &d.join(format!("vst2_{stem}_{tag}.bmp")),
+            );
         }
     };
     let (frame, _, editor) = handles(&host, &pl);
-    assert!(!editor.is_null(), "the editor is a child of the frame's editor area");
+    assert!(
+        !editor.is_null(),
+        "the editor is a child of the frame's editor area"
+    );
     // A drag at the monitor's scale: what the editor reports is what "last tweaked" and automation recording hear.
     let (ew, eh) = size(editor);
     let (x, y) = drag.unwrap_or((ew / 2, eh / 2));
@@ -1026,7 +1240,16 @@ fn vst2_editor_scales() {
     let input = |flags: u32, dx: i32, dy: i32| unsafe {
         let i = INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    mouseData: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         };
         SendInput(1, &i, std::mem::size_of::<INPUT>() as i32);
     };
@@ -1069,8 +1292,13 @@ fn vst2_editor_scales() {
 }
 
 fn fixture_mp3() -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../audio/engine/tests/data/click_sine.mp3");
-    p.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string()
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../audio/engine/tests/data/click_sine.mp3");
+    p.canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_string()
 }
 
 /// Main swing delays an off-beat step played by a hosted Haze Sampler (spec: flp/events/project-info.md "Swing timing").
@@ -1083,7 +1311,8 @@ fn swing_reaches_hosted_sampler() {
             [v, v]
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &click).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &click)
+        .unwrap();
     let onsets = |swing: u8| -> Vec<usize> {
         let mut pl = {
             let mut p = Plugins::default();
@@ -1101,7 +1330,12 @@ fn swing_reaches_hosted_sampler() {
             ..Default::default()
         }];
         p.swing = Some(swing);
-        pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &p.channels[0]))).unwrap();
+        pl.create_with(
+            0,
+            index,
+            Some(&sampler_state(&app::settings_file::store(), &p.channels[0])),
+        )
+        .unwrap();
         assert!(pl.load_sample(0, &wav.to_string_lossy()));
         wait_for_sampler_precompute(&pl, 0);
         let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
@@ -1154,7 +1388,12 @@ fn builtin_haze_sampler_takes_a_sample() {
     let mut ch = app::projects::test_project().channels.remove(0);
     ch.envelopes[1].enabled = true;
     ch.envelopes[1].attack = 65536 / 2;
-    pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
+    pl.create_with(
+        0,
+        index,
+        Some(&sampler_state(&app::settings_file::store(), &ch)),
+    )
+    .unwrap();
     assert_eq!(pl.sampler_path(0).as_deref(), Some(""));
     let mp3 = fixture_mp3();
     assert!(pl.load_sample(0, &mp3));
@@ -1162,7 +1401,11 @@ fn builtin_haze_sampler_takes_a_sample() {
     assert_eq!(pl.sampler_path(0).as_deref(), Some(mp3.as_str()));
     let st = pl.state(0).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&st[8..]).unwrap();
-    assert_eq!(v["params"]["envvol_on"], serde_json::json!({"bool": true}), "other settings kept");
+    assert_eq!(
+        v["params"]["envvol_on"],
+        serde_json::json!({"bool": true}),
+        "other settings kept"
+    );
     // And it sounds.
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
     let mut i = inst.lock().unwrap();
@@ -1174,7 +1417,10 @@ fn builtin_haze_sampler_takes_a_sample() {
         peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
     }
     // The 0.5 s volume attack kept from the channel still fades the click (0.9 at 0.1 s) in.
-    assert!(peak > 0.01 && peak < 0.3, "the mp3 plays through the kept envelope (peak {peak})");
+    assert!(
+        peak > 0.01 && peak < 0.3,
+        "the mp3 plays through the kept envelope (peak {peak})"
+    );
 }
 
 /// Portamento and slide notes reach the built-in synths through the CLAP host as a key's tuning (spec:
@@ -1213,8 +1459,14 @@ fn builtin_synths_follow_the_hosts_tuning() {
         rate(&mut *i);
         let back = rate(&mut *i);
         assert!(plain > 50.0, "{name} sounds ({plain} Hz)");
-        assert!((up / plain - 2.0).abs() < 0.1, "{name}: an octave up ({plain} -> {up})");
-        assert!((back / plain - 1.0).abs() < 0.05, "{name}: back ({plain} -> {back})");
+        assert!(
+            (up / plain - 2.0).abs() < 0.1,
+            "{name}: an octave up ({plain} -> {up})"
+        );
+        assert!(
+            (back / plain - 1.0).abs() < 0.05,
+            "{name}: back ({plain} -> {back})"
+        );
     }
 }
 
@@ -1230,13 +1482,28 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
         p.set_rate(48000);
         p
     };
-    pl.create_with(0, pl.index_of(app::osc3::LEMON_TRIO).unwrap(), None).unwrap();
+    pl.create_with(0, pl.index_of(app::osc3::LEMON_TRIO).unwrap(), None)
+        .unwrap();
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
-    let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
+    let misc = model::ChannelMisc {
+        mono: true,
+        porta: true,
+        slide: 1.0,
+        ..Default::default()
+    };
     let mut ch = app::projects::test_project().channels.remove(0);
-    (ch.kind, ch.plugin, ch.misc, ch.sample_path) =
-        (model::ChannelKind::Plugin, Some(app::osc3::FILE_NAME.into()), misc, None);
-    let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
+    (ch.kind, ch.plugin, ch.misc, ch.sample_path) = (
+        model::ChannelKind::Plugin,
+        Some(app::osc3::FILE_NAME.into()),
+        misc,
+        None,
+    );
+    let project = model::Project {
+        ppq: 96,
+        tempo: Some(130.0),
+        channels: vec![ch],
+        ..Default::default()
+    };
     let mut slib = engine::SampleLibrary::default();
     let mut e = engine::Engine::new(&project, &mut slib, 48000, engine::PlayMode::Pattern(1));
     e.clear_schedule();
@@ -1258,11 +1525,20 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
         w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (to - from)
     };
     let glide_s = (engine::laws::glide_ticks(1.0, 96) + 1) as f32 * 60.0 / (130.0 * 96.0);
-    let (before, mid, after) =
-        (rate(0.5, 0.95), rate(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6), rate(1.0 + glide_s + 0.05, 2.0));
+    let (before, mid, after) = (
+        rate(0.5, 0.95),
+        rate(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6),
+        rate(1.0 + glide_s + 0.05, 2.0),
+    );
     assert!(before > 50.0, "sounds: {before}");
-    assert!((after / before - 2.0).abs() < 0.05, "glides to the octave: {before} -> {after}");
-    assert!(mid / before > 1.15 && mid / before < 1.85, "between the keys mid-glide: {before} -> {mid}");
+    assert!(
+        (after / before - 2.0).abs() < 0.05,
+        "glides to the octave: {before} -> {after}"
+    );
+    assert!(
+        mid / before > 1.15 && mid / before < 1.85,
+        "between the keys mid-glide: {before} -> {mid}"
+    );
 }
 
 /// Hosted instruments' voices (spec: audio/voices.md §2-§5): Haze Sampler counts a voice until its sample ends (the
@@ -1282,7 +1558,8 @@ fn hosted_instrument_voices_follow_the_plugins() {
     // A tenth of a second of sound.
     let wav = std::env::temp_dir().join(format!("app-voices-{}.wav", std::process::id()));
     let frames: Vec<f32> = (0..4800).flat_map(|_| [0.25f32; 2]).collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames)
+        .unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     wait_for_sampler_precompute(&pl, 0);
     let osc = pl.index_of(app::osc3::LEMON_TRIO).unwrap();
@@ -1302,13 +1579,19 @@ fn hosted_instrument_voices_follow_the_plugins() {
     assert_eq!(pl.voices(), 0);
     // Three sampler notes and a chord on the synth.
     with(&pl, 0, &|i| (60..63).for_each(|k| i.note_on(0, k, 0.8)));
-    with(&pl, 1, &|i| [48, 52, 55].into_iter().for_each(|k| i.note_on(0, k, 0.8)));
+    with(&pl, 1, &|i| {
+        [48, 52, 55].into_iter().for_each(|k| i.note_on(0, k, 0.8))
+    });
     run(&pl, 0, 1);
     run(&pl, 1, 1);
     assert_eq!(pl.voices(), 6, "3 sampler voices + 3 synth voices");
     // The sample ends while the keys are still held: its voices end with it.
     run(&pl, 0, 20);
-    assert_eq!(pl.hosted[&0].meter.as_ref().unwrap().voices(), 0, "the sampler's voices ended with the sample");
+    assert_eq!(
+        pl.hosted[&0].meter.as_ref().unwrap().voices(),
+        0,
+        "the sampler's voices ended with the sample"
+    );
     assert_eq!(pl.voices(), 3);
     // Released: the synth's voices ring out, then end.
     with(&pl, 1, &|i| i.note_off(0, 48));
@@ -1348,7 +1631,12 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
     let mut ch = app::projects::test_project().channels.remove(0);
     // Stretch (a realtime method), twice as long, 300 cents up.
     ch.sound.stretch = [0, 300, 10000, (-1i32) as u32];
-    pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
+    pl.create_with(
+        0,
+        index,
+        Some(&sampler_state(&app::settings_file::store(), &ch)),
+    )
+    .unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     wait_for_sampler_precompute(&pl, 0);
     let params = |pl: &Plugins| {
@@ -1357,7 +1645,10 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
             if let Some(state) = pl.state(0) {
                 break state;
             }
-            assert!(Instant::now() < deadline, "sampler state remained busy after preprocessing");
+            assert!(
+                Instant::now() < deadline,
+                "sampler state remained busy after preprocessing"
+            );
             std::thread::sleep(Duration::from_millis(1));
         };
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()["params"].clone()
@@ -1379,9 +1670,17 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
         }
     }
     let mid = &out[24000..72000];
-    let ups: Vec<usize> =
-        mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
-    assert!(ups.len() > 2, "stretch output has {} rising zero crossings", ups.len());
+    let ups: Vec<usize> = mid
+        .windows(2)
+        .enumerate()
+        .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
+        .map(|(i, _)| i)
+        .collect();
+    assert!(
+        ups.len() > 2,
+        "stretch output has {} rising zero crossings",
+        ups.len()
+    );
     let hz = (ups.len() - 1) as f64 * 48000.0 / (ups[ups.len() - 1] - ups[0]) as f64;
     assert!((hz - 440.0 * 2f64.powf(0.25)).abs() < 4.0, "{hz} Hz");
     let late = &out[80000..92000];
@@ -1396,7 +1695,11 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
     let p = params(&pl);
     assert!((haze_sampler::params::time_steps(f(&p["ts_time"]) as f32) - 16.0).abs() < 1e-3);
     assert!((f(&p["ts_mul"]) - 0.5).abs() < 1e-6);
-    assert_eq!(p["ts_mode"], serde_json::json!({"i32": 1}), "the method kept");
+    assert_eq!(
+        p["ts_mode"],
+        serde_json::json!({"i32": 1}),
+        "the method kept"
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -1432,37 +1735,78 @@ fn builtin_haze_sampler_takes_the_sample_settings() {
         ..SampleFx::default()
     };
     ch.sound.fx = fx;
-    (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) =
-        (128, 64, 3, 2, Some(2));
-    pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
+    (
+        ch.sound.cutoff,
+        ch.sound.resonance,
+        ch.sound.filter_type,
+        ch.sound.declick,
+        ch.sound.sampler_flags,
+    ) = (128, 64, 3, 2, Some(2));
+    pl.create_with(
+        0,
+        index,
+        Some(&sampler_state(&app::settings_file::store(), &ch)),
+    )
+    .unwrap();
     let v = saved(&pl, 0);
     let p = &v["params"];
     assert_eq!(
         (&p["fx_reverse"], &p["fx_swap"], &p["fx_normalize"]),
-        (&serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}))
+        (
+            &serde_json::json!({"bool": true}),
+            &serde_json::json!({"bool": true}),
+            &serde_json::json!({"bool": true})
+        )
     );
     assert_eq!(
         (&p["fx_clip"], &p["fx_fade_stereo"]),
-        (&serde_json::json!({"bool": false}), &serde_json::json!({"bool": false}))
+        (
+            &serde_json::json!({"bool": false}),
+            &serde_json::json!({"bool": false})
+        )
     );
     assert!(
-        (f(&p["fx_boost"]) - 0.5).abs() < 1e-6 && (f(&p["fx_sdelay"]) + 0.5).abs() < 1e-6 && f(&p["fx_trim"]) == 1.0
+        (f(&p["fx_boost"]) - 0.5).abs() < 1e-6
+            && (f(&p["fx_sdelay"]) + 0.5).abs() < 1e-6
+            && f(&p["fx_trim"]) == 1.0
     );
     assert!((f(&p["fx_start"]) - 0.25).abs() < 1e-9 && f(&p["fx_length"]) == 1.0);
     assert!((f(&p["f_cut"]) - 0.5).abs() < 1e-9 && (f(&p["f_res"]) - 0.25).abs() < 1e-9);
-    assert_eq!((&p["f_type"], &p["declick"]), (&serde_json::json!({"i32": 3}), &serde_json::json!({"i32": 2})));
-    assert_eq!(p["loop_use"], serde_json::json!({"bool": false}), "sampler flags without 8");
+    assert_eq!(
+        (&p["f_type"], &p["declick"]),
+        (
+            &serde_json::json!({"i32": 3}),
+            &serde_json::json!({"i32": 2})
+        )
+    );
+    assert_eq!(
+        p["loop_use"],
+        serde_json::json!({"bool": false}),
+        "sampler flags without 8"
+    );
     // The file's values whole: the trim threshold beyond the knob's range is kept.
-    let field: String = serde_json::from_str(v["fields"]["file-settings"].as_str().unwrap()).unwrap();
+    let field: String =
+        serde_json::from_str(v["fields"]["file-settings"].as_str().unwrap()).unwrap();
     assert_eq!(fx_from_text(&field), Some(fx));
 
     // The sound: reversed and swapped, nothing else.
     let wav = std::env::temp_dir().join(format!("app-sampler-fx-{}.wav", std::process::id()));
-    let frames: Vec<f32> = (0..1000).flat_map(|i| [i as f32 / 1000.0, -(i as f32) / 2000.0]).collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
+    let frames: Vec<f32> = (0..1000)
+        .flat_map(|i| [i as f32 / 1000.0, -(i as f32) / 2000.0])
+        .collect();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames)
+        .unwrap();
     let mut ch = app::projects::test_project().channels.remove(0);
-    ch.sound.fx = SampleFx { flags: SampleFx::REVERSE | SampleFx::SWAP, ..SampleFx::default() };
-    pl.create_with(1, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
+    ch.sound.fx = SampleFx {
+        flags: SampleFx::REVERSE | SampleFx::SWAP,
+        ..SampleFx::default()
+    };
+    pl.create_with(
+        1,
+        index,
+        Some(&sampler_state(&app::settings_file::store(), &ch)),
+    )
+    .unwrap();
     assert!(pl.load_sample(1, &wav.to_string_lossy()));
     wait_for_sampler_precompute(&pl, 1);
     let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
@@ -1472,8 +1816,18 @@ fn builtin_haze_sampler_takes_the_sample_settings() {
     i.note_on(0, 60, 100.0 / 128.0);
     let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
     i.process(48000, &mut l, &mut r);
-    assert!((l[0] + 999.0 / 2000.0).abs() < 1e-6 && (r[0] - 0.999).abs() < 1e-6, "{} {}", l[0], r[0]);
-    assert!((l[10] + 989.0 / 2000.0).abs() < 1e-6 && (r[10] - 0.989).abs() < 1e-6, "{} {}", l[10], r[10]);
+    assert!(
+        (l[0] + 999.0 / 2000.0).abs() < 1e-6 && (r[0] - 0.999).abs() < 1e-6,
+        "{} {}",
+        l[0],
+        r[0]
+    );
+    assert!(
+        (l[10] + 989.0 / 2000.0).abs() < 1e-6 && (r[10] - 0.989).abs() < 1e-6,
+        "{} {}",
+        l[10],
+        r[10]
+    );
     drop(i);
     let _ = std::fs::remove_file(&wav);
 }
@@ -1488,7 +1842,10 @@ fn haze_sampler_root_page_edits_give_the_channel_settings() {
     assert!(misc_param("Add root note to key", 1.0, &mut m) && m.add_key);
     assert!(misc_param("Root note", 48.0 / f64::from(KEY_MAX), &mut m) && m.root == 48);
     assert!(misc_param("Fine tuning", 0.4, &mut m) && m.fine == -20);
-    assert!(misc_param("Zone low key", 37.0 / f64::from(KEY_MAX), &mut m) && misc_param("Zone high key", 1.0, &mut m));
+    assert!(
+        misc_param("Zone low key", 37.0 / f64::from(KEY_MAX), &mut m)
+            && misc_param("Zone high key", 1.0, &mut m)
+    );
     assert_eq!(m.key_range, [37, 256]);
     assert!(!misc_param("Pitch shift", 0.5, &mut m));
 }
@@ -1506,7 +1863,9 @@ fn haze_sampler_state_without_a_sample_plays_nothing() {
     };
     let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let wav = std::env::temp_dir().join(format!("app-sampler-cleared-{}.wav", std::process::id()));
-    let tone: Vec<f32> = (0..9600).flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2]).collect();
+    let tone: Vec<f32> = (0..9600)
+        .flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2])
+        .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
     pl.create_with(0, index, None).unwrap();
     // Sample changes restart the sampler. Offline initialization waits for its
@@ -1558,7 +1917,12 @@ fn haze_sampler_stretch_parameters_give_the_channel_settings() {
     };
     // Stretch, x2, +300 cents.
     ch.sound.stretch = [0, 300, 10000, (-1i32) as u32];
-    pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
+    pl.create_with(
+        0,
+        index,
+        Some(&sampler_state(&app::settings_file::store(), &ch)),
+    )
+    .unwrap();
     assert_eq!(read(&pl), ch.sound.stretch);
     // A time of 4 beats (768 / 192), the multiplier back at 1; e2 speech, -1200 cents.
     ch.sound.stretch = [768f32.to_bits(), (-1200i32) as u32, 0, 9];
@@ -1586,7 +1950,8 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
     // Band 4 (default frequency: the middle of the scale) at +12 dB.
     let mut fl = default_state();
     set_field(&mut fl, 4, 1200);
-    pl.create_effect(3, 2, index, Some(&plugin_state_from_fl(&fl))).unwrap();
+    pl.create_effect(3, 2, index, Some(&plugin_state_from_fl(&fl)))
+        .unwrap();
     let key = fx_key(3, 2);
     let back = pl.eq_file_state(key).expect("EQ state");
     assert_eq!(field(&back, 4), 1200);
@@ -1598,7 +1963,10 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
     let mut peak = 0.0f32;
     for block in 0..40 {
         let mut l: Vec<f32> = (0..480)
-            .map(|i| (0.1 * (std::f64::consts::TAU * hz * f64::from(block * 480 + i) / 48000.0).sin()) as f32)
+            .map(|i| {
+                (0.1 * (std::f64::consts::TAU * hz * f64::from(block * 480 + i) / 48000.0).sin())
+                    as f32
+            })
             .collect();
         let mut r = l.clone();
         f.process_fx(48000, &mut l, &mut r);
@@ -1606,7 +1974,10 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
             peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
         }
     }
-    assert!((peak - 0.398).abs() < 0.03, "+12 dB at the band (peak {peak})");
+    assert!(
+        (peak - 0.398).abs() < 0.03,
+        "+12 dB at the band (peak {peak})"
+    );
     assert_eq!(slot_label(EQ_FILE_NAME), HAZE_EQ);
     assert_eq!(new_slot(HAZE_EQ).name, EQ_FILE_NAME);
 }
@@ -1626,8 +1997,11 @@ fn haze_sampler_starts_late_and_chokes() {
     pl.create_with(0, index, None).unwrap();
     // One second: silent first half, 0.5 in the second.
     let wav = std::env::temp_dir().join(format!("app-start-late-{}.wav", std::process::id()));
-    let frames: Vec<f32> = (0..48000).flat_map(|i| if i < 24000 { [0.0; 2] } else { [0.5; 2] }).collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
+    let frames: Vec<f32> = (0..48000)
+        .flat_map(|i| if i < 24000 { [0.0; 2] } else { [0.5; 2] })
+        .collect();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames)
+        .unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     wait_for_sampler_precompute(&pl, 0);
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
@@ -1647,7 +2021,10 @@ fn haze_sampler_starts_late_and_chokes() {
     // Started halfway: sound at once (after the declick fade-in).
     i.note_on_from(0, 60, 0.78, 0.5);
     let first: Vec<f32> = (0..5).map(|_| block(&mut *i)).collect();
-    assert!(first.iter().any(|&p| p > 0.1), "starts in the loud half: {first:?}");
+    assert!(
+        first.iter().any(|&p| p > 0.1),
+        "starts in the loud half: {first:?}"
+    );
     // A choke silences it within the declick out time.
     i.choke(0, 60);
     let after: Vec<f32> = (0..10).map(|_| block(&mut *i)).collect();
@@ -1685,21 +2062,38 @@ fn drop_on_plugin_window_loads_the_sample() {
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
-    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
     unsafe {
         SetForegroundWindow(frame as HWND);
         GetWindowRect(frame as HWND, &mut r);
     }
     pump(&mut host, &mut pl, 100);
     let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-    assert_eq!(host.row_at_screen(x, y), Some(0), "the window is found under the point");
+    assert_eq!(
+        host.row_at_screen(x, y),
+        Some(0),
+        "the window is found under the point"
+    );
     let mp3 = fixture_mp3();
-    assert!(app::editor_host::post_drop(x, y, &mp3, frame), "the editor accepts files");
+    assert!(
+        app::editor_host::post_drop(x, y, &mp3, frame),
+        "the editor accepts files"
+    );
     pump(&mut host, &mut pl, 300);
     assert_eq!(pl.sampler_path(0).as_deref(), Some(mp3.as_str()));
     // The strip (no editor under the point): loaded through the state instead.
     let wav = std::env::temp_dir().join(format!("app-drop-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &[0.5; 2000]).unwrap();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        44100,
+        &[0.5; 2000],
+    )
+    .unwrap();
     let wav = wav.to_string_lossy().into_owned();
     assert!(host.drop_file(&mut pl, 0, r.left + 12, r.top + 40, &wav, true));
     pump(&mut host, &mut pl, 200);
@@ -1709,9 +2103,16 @@ fn drop_on_plugin_window_loads_the_sample() {
 /// `<target>/bundled/<file>` of this test's build folder (`cargo run -p bundle-plugins`), if built.
 fn bundled(file: &str) -> Option<PathBuf> {
     let required = std::env::var_os("HAZE_TEST_BUNDLE_DIR").map(PathBuf::from);
-    let dir = required
-        .clone()
-        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.parent()?.join("bundled")))?;
+    let dir = required.clone().or_else(|| {
+        Some(
+            std::env::current_exe()
+                .ok()?
+                .parent()?
+                .parent()?
+                .parent()?
+                .join("bundled"),
+        )
+    })?;
     let path = dir.join(file);
     let module = if path.extension().is_some_and(|ext| ext == "vst3") {
         vst3::module_file(&path)
@@ -1719,7 +2120,11 @@ fn bundled(file: &str) -> Option<PathBuf> {
         clap::module_file(&path)
     };
     let complete = module.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
-    assert!(required.is_none() || complete, "required plugin module missing in {}", path.display());
+    assert!(
+        required.is_none() || complete,
+        "required plugin module missing in {}",
+        path.display()
+    );
     if !complete {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=bundled_plugin_unavailable file={file}");
     }
@@ -1730,36 +2135,62 @@ fn bundled(file: &str) -> Option<PathBuf> {
 /// the same plugin in both formats gets format labels in the picker and each label finds its own entry.
 #[test]
 fn vst3_plugins_host_like_clap_ones() {
-    let (Some(clap), Some(vst3)) = (bundled("Haze Sampler.clap"), bundled("Haze Sampler.vst3")) else { return };
-    let available = |p: &std::path::Path, load: fn(&std::path::Path) -> Result<Arc<dyn Library>, String>| {
-        let lib = load(p).unwrap();
-        Available { desc: lib.plugins()[0].clone(), lib }
+    let (Some(clap), Some(vst3)) = (bundled("Haze Sampler.clap"), bundled("Haze Sampler.vst3"))
+    else {
+        return;
     };
+    let available =
+        |p: &std::path::Path, load: fn(&std::path::Path) -> Result<Arc<dyn Library>, String>| {
+            let lib = load(p).unwrap();
+            Available {
+                desc: lib.plugins()[0].clone(),
+                lib,
+            }
+        };
     let mut pl = {
         let mut p = Plugins::default();
         p.available = vec![
-            available(&clap, |p| clap::Library::load(p).map(|l| l as Arc<dyn Library>)),
-            available(&vst3, |p| vst3::Module::load(p).map(|l| l as Arc<dyn Library>)),
+            available(&clap, |p| {
+                clap::Library::load(p).map(|l| l as Arc<dyn Library>)
+            }),
+            available(&vst3, |p| {
+                vst3::Module::load(p).map(|l| l as Arc<dyn Library>)
+            }),
         ];
         p.scale = 1.0;
         p.set_rate(48000);
         p
     };
-    assert_eq!(pl.index_of("Haze Sampler"), Some(0), "a name finds the first");
+    assert_eq!(
+        pl.index_of("Haze Sampler"),
+        Some(0),
+        "a name finds the first"
+    );
     pl.create(0, 1).unwrap();
     let d = pl.descriptor(0).unwrap();
     assert_eq!(d.format, host::Format::Vst3);
     assert!(d.uid().starts_with("vst3:") && d.uid().len() == 5 + 32);
     let wav = std::env::temp_dir().join(format!("app-vst3-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.5; 9600],
+    )
+    .unwrap();
     // A VST3 instance takes a bare component state too (here Haze Sampler's JSON with the sample).
     let json = format!(
         "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
         json_text(&json_text(&wav.to_string_lossy()))
     );
-    assert!(pl.set_state(0, json.as_bytes()), "the sample reaches the VST3 instance");
+    assert!(
+        pl.set_state(0, json.as_bytes()),
+        "the sample reaches the VST3 instance"
+    );
     let state = pl.state(0).unwrap();
-    assert!(vst3::fl_state::FlState::parse(&state).is_some(), "state bytes are in FL Studio's wrapper layout");
+    assert!(
+        vst3::fl_state::FlState::parse(&state).is_some(),
+        "state bytes are in FL Studio's wrapper layout"
+    );
     assert!(pl.set_state(0, &state));
     let (_, inst) = pl.instruments().pop().unwrap();
     let mut i = inst.lock().unwrap();
@@ -1777,21 +2208,36 @@ fn vst3_plugins_host_like_clap_ones() {
 /// flp/events/plugins.md §4).
 #[test]
 fn vst3_plugins_save_and_reopen() {
-    let (Some(smp), Some(eq)) = (bundled("Haze Sampler.vst3"), bundled("HazEQ.vst3")) else { return };
+    let (Some(smp), Some(eq)) = (bundled("Haze Sampler.vst3"), bundled("HazEQ.vst3")) else {
+        return;
+    };
     let load = |p: &std::path::Path| {
-        let lib = vst3::Module::load(p).map(|l| l as Arc<dyn Library>).unwrap();
-        Available { desc: lib.plugins()[0].clone(), lib }
+        let lib = vst3::Module::load(p)
+            .map(|l| l as Arc<dyn Library>)
+            .unwrap();
+        Available {
+            desc: lib.plugins()[0].clone(),
+            lib,
+        }
     };
     let path = std::env::temp_dir().join(format!("haze-vst3-{}.flp", std::process::id()));
     let wav = std::env::temp_dir().join(format!("app-vst3-save-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.25; 4800]).unwrap();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.25; 4800],
+    )
+    .unwrap();
     let mut a = app::app::App::new(None);
     a.state.session.project = app::locked::Locked::new(app::projects::test_project());
     a.state.session.file = None;
     a.state.session.path = None;
     a.state.session.plugins.available = vec![load(&smp)];
     a.state.session.plugins.effects = vec![load(&eq)];
-    let row = app::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Haze Sampler");
+    let row = app::projects::add_plugin_channel(
+        a.state.session.project.project_mut_for_test(),
+        "Haze Sampler",
+    );
     a.state.session.plugins.create(row, 0).unwrap();
     a.state.session.hosted_rows.push(row);
     let json = format!(
@@ -1799,12 +2245,22 @@ fn vst3_plugins_save_and_reopen() {
         json_text(&json_text(&wav.to_string_lossy()))
     );
     assert!(a.state.session.plugins.set_state(row, json.as_bytes()));
-    a.state.session.project.project_mut_for_test().mixer[3].slots[2] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "HazEQ".into(), state: Vec::new() });
-    a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
+    a.state.session.project.project_mut_for_test().mixer[3].slots[2] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "HazEQ".into(),
+        state: Vec::new(),
+    });
+    a.state
+        .session
+        .plugins
+        .create_effect(3, 2, 0, None)
+        .unwrap();
     // An edit of the effect, through the hosting layer, flushed into its processor.
     {
-        let mut fx = a.state.session.plugins.hosted[&fx_key(3, 2)].plugin.lock().unwrap();
+        let mut fx = a.state.session.plugins.hosted[&fx_key(3, 2)]
+            .plugin
+            .lock()
+            .unwrap();
         let id = (0..fx.param_count())
             .filter_map(|i| fx.param_info(i))
             .find(|p| !p.read_only && !p.hidden && p.automatable)
@@ -1816,35 +2272,55 @@ fn vst3_plugins_save_and_reopen() {
         std::thread::sleep(Duration::from_millis(60));
         fx.idle();
     }
-    let (ch_state, fx_state) =
-        (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(fx_key(3, 2)).unwrap());
+    let (ch_state, fx_state) = (
+        a.state.session.plugins.state(row).unwrap(),
+        a.state.session.plugins.state(fx_key(3, 2)).unwrap(),
+    );
     let fl = |b: &[u8]| vst3::fl_state::FlState::parse(b).is_some();
-    assert!(fl(&ch_state) && fl(&fx_state), "saved in FL Studio's wrapper layout");
+    assert!(
+        fl(&ch_state) && fl(&fx_state),
+        "saved in FL Studio's wrapper layout"
+    );
     a.save_to(path.clone());
     let save_deadline = Instant::now() + Duration::from_secs(5);
-    while !a.state.message.as_deref().is_some_and(|message| message.starts_with("Saved "))
+    while !a
+        .state
+        .message
+        .as_deref()
+        .is_some_and(|message| message.starts_with("Saved "))
         && Instant::now() < save_deadline
     {
         a.tick();
         std::thread::sleep(Duration::from_millis(1));
     }
     assert!(
-        a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")),
+        a.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.starts_with("Saved")),
         "status={:?} message={:?}",
         a.project_save_indicator(),
         a.state.message
     );
 
     // The file names each class by its id.
-    let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let saved =
+        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
     let r = app::project_plugins::wrapped_channel(&saved.channels[row]).unwrap();
     assert_eq!(
         (r.format.as_str(), r.id.as_str(), r.name.as_str()),
-        ("vst3", a.state.session.plugins.available[0].desc.id.as_str(), "Haze Sampler")
+        (
+            "vst3",
+            a.state.session.plugins.available[0].desc.id.as_str(),
+            "Haze Sampler"
+        )
     );
     assert_eq!(r.state, ch_state);
     let s = app::project_plugins::wrapped_slot(saved.mixer[3].slots[2].as_ref().unwrap()).unwrap();
-    assert_eq!((s.format.as_str(), s.id.as_str()), ("vst3", a.state.session.plugins.effects[0].desc.id.as_str()));
+    assert_eq!(
+        (s.format.as_str(), s.id.as_str()),
+        ("vst3", a.state.session.plugins.effects[0].desc.id.as_str())
+    );
     assert_eq!(s.state, fx_state);
 
     // Reopened: found by class id even when the plugin file is named differently now.
@@ -1857,11 +2333,27 @@ fn vst3_plugins_save_and_reopen() {
     b.open(path.clone());
     b.sync_wrapped();
     let _ = std::fs::remove_file(&path);
-    assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
-    assert_eq!(b.state.session.plugins.descriptor(row).unwrap().format, host::Format::Vst3);
-    assert_eq!(b.state.session.plugins.state(row).as_deref(), Some(&ch_state[..]));
-    assert_eq!(b.state.session.plugins.state(fx_key(3, 2)).as_deref(), Some(&fx_state[..]));
-    assert_eq!(app::edit::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some("HazEQ"));
+    assert!(
+        b.state.session.hosted_rows.contains(&row),
+        "{:?}",
+        b.state.message
+    );
+    assert_eq!(
+        b.state.session.plugins.descriptor(row).unwrap().format,
+        host::Format::Vst3
+    );
+    assert_eq!(
+        b.state.session.plugins.state(row).as_deref(),
+        Some(&ch_state[..])
+    );
+    assert_eq!(
+        b.state.session.plugins.state(fx_key(3, 2)).as_deref(),
+        Some(&fx_state[..])
+    );
+    assert_eq!(
+        app::edit::mixer::slot_name(&b.state.session, 3, 2).as_deref(),
+        Some("HazEQ")
+    );
 }
 
 /// VST3 editors inside Haze's plugin frame, moved off every screen and captured with PrintWindow:
@@ -1869,12 +2361,17 @@ fn vst3_plugins_save_and_reopen() {
 #[test]
 #[ignore]
 fn vst3_window_shots() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     for (file, effect) in [("Haze Sampler.vst3", false), ("HazEQ.vst3", true)] {
         let Some(path) = bundled(file) else { continue };
         let lib = vst3::Module::load(&path).unwrap();
-        let a = Available { desc: lib.plugins()[0].clone(), lib };
+        let a = Available {
+            desc: lib.plugins()[0].clone(),
+            lib,
+        };
         let name = a.desc.name.clone();
         let mut pl = {
             let mut p = Plugins::default();
@@ -1920,7 +2417,10 @@ fn vst3_window_shots() {
         };
         pump(&mut host, &mut pl, 400);
         let editor = unsafe { GetWindow(GetWindow(frame as HWND, GW_CHILD), GW_CHILD) };
-        assert!(!editor.is_null(), "{name}: the editor is a child of the frame");
+        assert!(
+            !editor.is_null(),
+            "{name}: the editor is a child of the frame"
+        );
         let out = dir.join(format!("vst3_{}.bmp", name.replace(' ', "_")));
         // The first capture of a window that never reached the screen makes it paint.
         capture(frame, &out);
@@ -1940,11 +2440,21 @@ fn native_window_shots() {
     let fl = paths::default_fl_dir();
     let dir = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from);
     let mut checked = 0;
-    for name in ["Fruity Balance", "Fruity Parametric EQ 2", "Fruity Delay 3", "Fruity Limiter"] {
-        let Some(dll) = native::find_plugin(&fl, name) else { continue };
+    for name in [
+        "Fruity Balance",
+        "Fruity Parametric EQ 2",
+        "Fruity Delay 3",
+        "Fruity Limiter",
+    ] {
+        let Some(dll) = native::find_plugin(&fl, name) else {
+            continue;
+        };
         checked += 1;
         let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
-        let a = Available { desc: lib.plugins()[0].clone(), lib };
+        let a = Available {
+            desc: lib.plugins()[0].clone(),
+            lib,
+        };
         let mut pl = {
             let mut p = Plugins::default();
             p.scale = 1.0;
@@ -1985,8 +2495,12 @@ fn native_window_shots() {
             pump(&mut host, &mut pl, 300);
             let area = host.editors[&key].window.as_ref().unwrap().area() as HWND;
             let editor = unsafe { GetWindow(area, GW_CHILD) };
-            assert!(!editor.is_null(), "{name}: the editor is a child of the frame's editor area");
-            let (mut ra, mut re): (RECT, RECT) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
+            assert!(
+                !editor.is_null(),
+                "{name}: the editor is a child of the frame's editor area"
+            );
+            let (mut ra, mut re): (RECT, RECT) =
+                unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
             unsafe { GetWindowRect(area, &mut ra) };
             unsafe { GetWindowRect(editor, &mut re) };
             assert_eq!(
@@ -1994,7 +2508,11 @@ fn native_window_shots() {
                 (re.right - re.left, re.bottom - re.top),
                 "{name}: the frame fits the editor"
             );
-            assert_eq!((ra.left, ra.top), (re.left, re.top), "{name}: the editor sits at the area's corner");
+            assert_eq!(
+                (ra.left, ra.top),
+                (re.left, re.top),
+                "{name}: the editor sits at the area's corner"
+            );
             if let Some(dir) = &dir {
                 let out = dir.join(format!("native_{}_{round}.bmp", name.replace(' ', "_")));
                 capture(frame, &out);
@@ -2019,14 +2537,18 @@ fn native_window_shots() {
 #[cfg(feature = "fl-native")]
 fn native_effect_lifecycle() {
     use std::sync::atomic::{AtomicBool, Ordering};
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned())
+    else {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
         return;
     };
     let fl = paths::default_fl_dir();
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
-    let a = Available { desc: lib.plugins()[0].clone(), lib };
+    let a = Available {
+        desc: lib.plugins()[0].clone(),
+        lib,
+    };
     let mut pl = {
         let mut p = Plugins::default();
         p.scale = 1.0;
@@ -2101,7 +2623,10 @@ fn native_effect_lifecycle() {
     let finite = audio.join().unwrap();
     eprintln!("STEP drop");
     pl.drop_key(key);
-    eprintln!("RESULT ok (state {} bytes, finite output {finite})", st.len());
+    eprintln!(
+        "RESULT ok (state {} bytes, finite output {finite})",
+        st.len()
+    );
 }
 
 /// A project file's native plugins (`OS_NATIVE_FLP=<path>`) hosted the way an opened project's are with the native
@@ -2149,14 +2674,19 @@ fn native_plugins_of_an_opened_project() {
         .collect();
     keys.extend(proj.mixer.iter().flat_map(|m| {
         m.slots.iter().enumerate().filter_map(move |(k, s)| {
-            Some((fx_key(m.index, k as u8), format!("track {} slot {k} {}", m.index, s.as_ref()?.name)))
+            Some((
+                fx_key(m.index, k as u8),
+                format!("track {} slot {k} {}", m.index, s.as_ref()?.name),
+            ))
         })
     }));
     for (key, label) in &keys {
         let what = match app.state.session.plugins.hosted.get(key) {
             Some(h) if h.keep_file_state => "hosted, keeps the file's state",
             Some(_) => "hosted",
-            None if app.state.session.plugins.native_failed.contains(key) => "not installed or did not start",
+            None if app.state.session.plugins.native_failed.contains(key) => {
+                "not installed or did not start"
+            }
             None => "not hosted (built-in or wrapped)",
         };
         eprintln!("RESULT {label:50} {what}");
@@ -2169,14 +2699,20 @@ fn native_plugins_of_an_opened_project() {
             p.process(48000, &mut l, &mut r);
         }
         p.note_off(0, 60);
-        eprintln!("RESULT channel {row} renders, peak {:.3}", l.iter().chain(&r).fold(0.0f32, |m, s| m.max(s.abs())));
+        eprintln!(
+            "RESULT channel {row} renders, peak {:.3}",
+            l.iter().chain(&r).fold(0.0f32, |m, s| m.max(s.abs()))
+        );
     }
     for (t, k, fx) in app.state.session.plugins.effects() {
         let mut p = fx.lock().unwrap();
         for _ in 0..20 {
             p.process_fx(48000, &mut l, &mut r);
         }
-        eprintln!("RESULT track {t} slot {k} renders, finite {}", l.iter().chain(&r).all(|s| s.is_finite()));
+        eprintln!(
+            "RESULT track {t} slot {k} renders, finite {}",
+            l.iter().chain(&r).all(|s| s.is_finite())
+        );
     }
     app.reset_hosted();
     eprintln!("RESULT done");
@@ -2194,7 +2730,8 @@ fn native_plugins_of_an_opened_project() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_generator_from_the_rack_menu_plays_in_an_export() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned())
+    else {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
         return;
     };
@@ -2214,11 +2751,33 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
         .position(|e| e.desc.format == host::Format::Native)
         .expect("a native effect");
     let fx_menu = app::plugin_menu::items(&a.state, app::plugin_menu::Target::Fx(Some(0)), true);
-    let fx_cmd = app::playlist::Cmd::Plugin(PlugCmd::Effect { index: fx, slot: Some(0) });
-    assert!(fx_menu.iter().any(|it| it.cmd == fx_cmd), "the slot's list has it");
-    let pick = a.state.session.plugins.available.iter().position(|x| x.desc.name == name).expect("the plugin is found");
-    let add = app::rack::add_one_items(&a.state).into_iter().find(|it| it.label == name).expect("Add one lists it");
-    assert!(add.cmd == app::playlist::Cmd::Plugin(PlugCmd::Generator { index: pick, after: None }));
+    let fx_cmd = app::playlist::Cmd::Plugin(PlugCmd::Effect {
+        index: fx,
+        slot: Some(0),
+    });
+    assert!(
+        fx_menu.iter().any(|it| it.cmd == fx_cmd),
+        "the slot's list has it"
+    );
+    let pick = a
+        .state
+        .session
+        .plugins
+        .available
+        .iter()
+        .position(|x| x.desc.name == name)
+        .expect("the plugin is found");
+    let add = app::rack::add_one_items(&a.state)
+        .into_iter()
+        .find(|it| it.label == name)
+        .expect("Add one lists it");
+    assert!(
+        add.cmd
+            == app::playlist::Cmd::Plugin(PlugCmd::Generator {
+                index: pick,
+                after: None
+            })
+    );
     let row = a.state.session.project.channels.len();
     app::playlist::run(&mut a, add.cmd);
     assert_eq!(a.state.session.pending_plugin, Some((row, pick)));
@@ -2229,13 +2788,23 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(a.state.session.hosted_rows.contains(&row), "hosted: {:?}", a.state.message);
-    assert_eq!(a.state.session.plugins.descriptor(row).map(|d| d.format), Some(host::Format::Native));
+    assert!(
+        a.state.session.hosted_rows.contains(&row),
+        "hosted: {:?}",
+        a.state.message
+    );
+    assert_eq!(
+        a.state.session.plugins.descriptor(row).map(|d| d.format),
+        Some(host::Format::Native)
+    );
     eprintln!("MESSAGE {:?}", a.state.message);
     // One C5 at velocity 100, a beat long, on the new channel.
     let channel = a.state.session.project.channels[row].index;
-    a.state.session.project.project_mut_for_test().patterns[0].notes =
-        vec![model::Note { length: 96, key: 60, ..model::Note::step(channel, 0) }];
+    a.state.session.project.project_mut_for_test().patterns[0].notes = vec![model::Note {
+        length: 96,
+        key: 60,
+        ..model::Note::step(channel, 0)
+    }];
     let path = std::env::temp_dir().join(format!("haze-native-gen-{}.wav", std::process::id()));
     a.state.session.transport.export(
         &a.state.session.project,
@@ -2253,20 +2822,44 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
     };
     let bytes = std::fs::read(&path).expect("file written");
     let _ = std::fs::remove_file(&path);
-    let samples: Vec<f32> = bytes[44..].as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect();
-    let (left, right): (Vec<f32>, Vec<f32>) = samples.as_chunks::<2>().0.iter().map(|f| (f[0], f[1])).unzip();
+    let samples: Vec<f32> = bytes[44..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(f32::from_le_bytes)
+        .collect();
+    let (left, right): (Vec<f32>, Vec<f32>) = samples
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|f| (f[0], f[1]))
+        .unzip();
     let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     // Pitch from the note's middle: rising zero crossings over 0.1..0.4 s.
     let mid = &left[4800..19200];
     let rises = mid.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
     let hz = rises as f64 / 0.3;
-    eprintln!("RESULT {secs:.2} s, peak L {:.3} R {:.3}, about {hz:.0} Hz", peak(&left), peak(&right));
-    assert!(peak(&left) > 0.01 && peak(&left) < 2.0, "audible, not too loud");
-    assert!((peak(&left) - peak(&right)).abs() < 0.2 * peak(&left), "centred");
+    eprintln!(
+        "RESULT {secs:.2} s, peak L {:.3} R {:.3}, about {hz:.0} Hz",
+        peak(&left),
+        peak(&right)
+    );
+    assert!(
+        peak(&left) > 0.01 && peak(&left) < 2.0,
+        "audible, not too loud"
+    );
+    assert!(
+        (peak(&left) - peak(&right)).abs() < 0.2 * peak(&left),
+        "centred"
+    );
     // Key 60 = C5 = 261.6 Hz, within a semitone; 3x Osc sounds an octave up (spec plugins/3x-osc.md). Default
     // patches with a plain fundamental: Harmor, Kepler, 3x Osc.
     let near = |f: f64| (hz / f).log2().abs() < 1.0 / 12.0;
-    assert!(near(261.63) || (name == "3x Osc" && near(523.25)), "pitch {hz:.0} Hz");
+    assert!(
+        near(261.63) || (name == "3x Osc" && near(523.25)),
+        "pitch {hz:.0} Hz"
+    );
 }
 
 /// One installed native generator (`OS_NATIVE_ONE=<folder name>`) through the app's whole path: created on a rack
@@ -2278,14 +2871,18 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_generator_lifecycle() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned())
+    else {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
         return;
     };
     let fl = paths::default_fl_dir();
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
-    let a = Available { desc: lib.plugins()[0].clone(), lib };
+    let a = Available {
+        desc: lib.plugins()[0].clone(),
+        lib,
+    };
     let mut pl = {
         let mut p = Plugins::default();
         p.scale = 1.0;
@@ -2366,7 +2963,10 @@ fn native_generator_lifecycle() {
     pump(&mut host, &mut pl, 100);
     eprintln!("STEP drop");
     pl.drop_key(0);
-    eprintln!("RESULT ok (peak {held:.3}, after its end {tail:.4}, state {} bytes, finite output {finite})", st.len());
+    eprintln!(
+        "RESULT ok (peak {held:.3}, after its end {tail:.4}, state {} bytes, finite output {finite})",
+        st.len()
+    );
 }
 
 /// With the experimental native host opted in, the scan offers the user's installed FL native
@@ -2389,18 +2989,37 @@ fn native_plugins_listed_when_opted_in() {
     unsafe { std::env::remove_var("HAZE_NATIVE") };
     let baseline = Plugins::scan();
 
-    let native: Vec<_> = opted.effects.iter().filter(|a| a.desc.format == host::Format::Native).collect();
-    assert!(!native.is_empty(), "native effects should be listed when opted in");
+    let native: Vec<_> = opted
+        .effects
+        .iter()
+        .filter(|a| a.desc.format == host::Format::Native)
+        .collect();
+    assert!(
+        !native.is_empty(),
+        "native effects should be listed when opted in"
+    );
     assert!(native.iter().any(|a| a.desc.name == "Fruity Balance"));
     assert!(
-        baseline.effects.iter().all(|a| a.desc.format != host::Format::Native),
+        baseline
+            .effects
+            .iter()
+            .all(|a| a.desc.format != host::Format::Native),
         "native effects must not appear without the opt-in"
     );
     let native = |l: &[Available]| {
-        l.iter().filter(|a| a.desc.format == host::Format::Native).map(|a| a.desc.name.clone()).collect::<Vec<_>>()
+        l.iter()
+            .filter(|a| a.desc.format == host::Format::Native)
+            .map(|a| a.desc.name.clone())
+            .collect::<Vec<_>>()
     };
-    assert!(native(&opted.available).iter().any(|n| n == "3x Osc"), "native generators should be listed when opted in");
-    assert!(native(&baseline.available).is_empty(), "native generators must not appear without the opt-in");
+    assert!(
+        native(&opted.available).iter().any(|n| n == "3x Osc"),
+        "native generators should be listed when opted in"
+    );
+    assert!(
+        native(&baseline.available).is_empty(),
+        "native generators must not appear without the opt-in"
+    );
 }
 /// An instance that records the thread it is destroyed on.
 struct Tracked(host::Descriptor, Arc<Mutex<Option<std::thread::ThreadId>>>);
@@ -2454,15 +3073,33 @@ fn instances_are_looked_at_when_they_ask() {
     let fx = &builtin_effects()[0];
     let h = Hosted::new(fx.lib.clone().create(&fx.desc.id).unwrap());
     let a = h.attention.clone().expect("a built-in plugin has a count");
-    let first = h.due(Look::never(), false).expect("a new instance is looked at");
+    let first = h
+        .due(Look::never(), false)
+        .expect("a new instance is looked at");
     assert!(h.due(first, false).is_none(), "nothing new: left alone");
     a.raise();
     let next = h.due(first, false).expect("it asked");
     assert!(next.count > first.count);
     assert!(h.due(next, false).is_none());
-    assert!(h.due(Look { at: next.at - PLUGIN_LOOK_EVERY, ..next }, false).is_none(), "linked instances do not poll");
-    assert!(h.due(next, true).is_some(), "an open editor is still looked at");
-    let untracked = Hosted::new(Arc::new(Mutex::new(Tracked(fx.desc.clone(), Arc::new(Mutex::new(None))))));
+    assert!(
+        h.due(
+            Look {
+                at: next.at - PLUGIN_LOOK_EVERY,
+                ..next
+            },
+            false
+        )
+        .is_none(),
+        "linked instances do not poll"
+    );
+    assert!(
+        h.due(next, true).is_some(),
+        "an open editor is still looked at"
+    );
+    let untracked = Hosted::new(Arc::new(Mutex::new(Tracked(
+        fx.desc.clone(),
+        Arc::new(Mutex::new(None)),
+    ))));
     assert!(untracked.attention.is_none());
     let seen = untracked.due(Look::never(), false).unwrap();
     assert!(untracked.due(seen, false).is_some(), "no count: every tick");
@@ -2489,7 +3126,11 @@ fn removed_plugins_are_destroyed_on_the_ui_thread() {
     sweep_retired();
     assert_eq!(retired_count(), 1, "kept while the engine holds it");
     std::thread::spawn(move || drop(engine)).join().unwrap();
-    assert_eq!(*gone.lock().unwrap(), None, "not destroyed by the engine's release");
+    assert_eq!(
+        *gone.lock().unwrap(),
+        None,
+        "not destroyed by the engine's release"
+    );
     host.idle(&mut pl, |_| None);
     assert_eq!(*gone.lock().unwrap(), Some(std::thread::current().id()));
     assert_eq!(retired_count(), 0);
@@ -2549,7 +3190,10 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
     let fault = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut desc = builtin_effects()[0].desc.clone();
     desc.name = "Faulty".into();
-    let plugin = host::share(Faulty(desc, fault.clone()), Arc::new(host::guard::Module::default()));
+    let plugin = host::share(
+        Faulty(desc, fault.clone()),
+        Arc::new(host::guard::Module::default()),
+    );
     let mut pl = {
         let mut p = Plugins::default();
         p.scale = 1.0;
@@ -2564,11 +3208,24 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
     fault.store(true, std::sync::atomic::Ordering::Relaxed);
     // The engine's thread runs into the crash.
     let engine = fx.clone();
-    std::thread::spawn(move || engine.lock().unwrap().process_fx(48000, &mut [0.5; 8], &mut [0.5; 8])).join().unwrap();
+    std::thread::spawn(move || {
+        engine
+            .lock()
+            .unwrap()
+            .process_fx(48000, &mut [0.5; 8], &mut [0.5; 8])
+    })
+    .join()
+    .unwrap();
     let told: Vec<String> = host
         .idle(&mut pl, |_| None)
         .into_iter()
-        .filter_map(|r| if let Request::Stopped(k, t) = r { Some(format!("{k}: {t}")) } else { None })
+        .filter_map(|r| {
+            if let Request::Stopped(k, t) = r {
+                Some(format!("{k}: {t}"))
+            } else {
+                None
+            }
+        })
         .collect();
     assert_eq!(
         told,
@@ -2576,7 +3233,13 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
             "{key}: Faulty stopped after a memory error: its slot passes the sound through. Save your project and restart Haze to use it again"
         )]
     );
-    assert!(!host.idle(&mut pl, |_| None).iter().any(|r| matches!(r, Request::Stopped(..))), "told once");
+    assert!(
+        !host
+            .idle(&mut pl, |_| None)
+            .iter()
+            .any(|r| matches!(r, Request::Stopped(..))),
+        "told once"
+    );
     let (mut l, mut r) = ([0.5f32; 8], [0.5f32; 8]);
     fx.lock().unwrap().process_fx(48000, &mut l, &mut r);
     assert_eq!((l, r), ([0.5; 8], [0.5; 8]), "passed through");
@@ -2589,12 +3252,19 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
 #[test]
 #[ignore]
 fn effect_churn() {
-    let Some(paths) = std::env::var("OS_VST3_FX").ok() else { return };
-    let rounds: usize = std::env::var("OS_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
+    let Some(paths) = std::env::var("OS_VST3_FX").ok() else {
+        return;
+    };
+    let rounds: usize = std::env::var("OS_ROUNDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(6);
     let effects: Vec<Available> = paths
         .split(';')
         .map(|p| {
-            let lib = vst3::Module::load(std::path::Path::new(p)).map(|l| l as Arc<dyn Library>).expect("load");
+            let lib = vst3::Module::load(std::path::Path::new(p))
+                .map(|l| l as Arc<dyn Library>)
+                .expect("load");
             let desc = lib.plugins()[0].clone();
             Available { lib, desc }
         })
@@ -2638,7 +3308,11 @@ fn effect_churn() {
             pump(&mut host, &mut pl, 150);
         }
         pump(&mut host, &mut pl, 300);
-        assert_eq!(retired_count(), 0, "round {round}: the engine let go and the UI destroyed them");
+        assert_eq!(
+            retired_count(),
+            0,
+            "round {round}: the engine let go and the UI destroyed them"
+        );
         println!("round {round} ok");
     }
     transport.stop();
@@ -2651,7 +3325,12 @@ fn effect_churn() {
 fn new_plugins_take_the_detach_check() {
     use app::prefs::{check, DETACHED_WITH_MAIN, DETACH_NEW, LIMIT_EDITORS, TYPING_PRIORITY_OFF};
     assert_eq!(
-        (check(&DETACH_NEW), check(&DETACHED_WITH_MAIN), check(&TYPING_PRIORITY_OFF), check(&LIMIT_EDITORS)),
+        (
+            check(&DETACH_NEW),
+            check(&DETACHED_WITH_MAIN),
+            check(&TYPING_PRIORITY_OFF),
+            check(&LIMIT_EDITORS)
+        ),
         (false, false, false, true)
     );
     let mut pl = {
@@ -2664,16 +3343,28 @@ fn new_plugins_take_the_detach_check() {
     let mut host = native_host();
     let index = pl.effect_index(HAZE_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
-    assert!(!host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached), "a project's instance opens docked");
+    assert!(
+        !host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached),
+        "a project's instance opens docked"
+    );
     pl.added(&app::settings_file::store(), fx_key(1, 0));
     host.idle(&mut pl, |_| None);
-    assert!(!host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached), "check off: docked");
+    assert!(
+        !host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached),
+        "check off: docked"
+    );
     app::prefs::set_check(&DETACH_NEW, true);
     pl.create_effect(1, 1, index, None).unwrap();
     pl.added(&app::settings_file::store(), fx_key(1, 1));
     host.idle(&mut pl, |_| None);
-    assert!(host.editors.get(&fx_key(1, 1)).is_some_and(|e| e.detached), "check on: detached");
-    assert!(!host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached), "an existing plugin keeps its mode");
+    assert!(
+        host.editors.get(&fx_key(1, 1)).is_some_and(|e| e.detached),
+        "check on: detached"
+    );
+    assert!(
+        !host.editors.get(&fx_key(1, 0)).is_some_and(|e| e.detached),
+        "an existing plugin keeps its mode"
+    );
 }
 
 /// "Limit the number of open plugin editors": with 25 open, the one opened earliest closes before another opens
@@ -2688,8 +3379,14 @@ fn the_earliest_editor_closes_past_the_limit() {
         None,
         "24 open: the 25th opens beside them"
     );
-    assert_eq!(app::editor_host::earliest_over(open.iter().copied(), MAX_EDITORS), Some(24));
-    assert_eq!(app::editor_host::earliest_over(std::iter::empty(), MAX_EDITORS), None);
+    assert_eq!(
+        app::editor_host::earliest_over(open.iter().copied(), MAX_EDITORS),
+        Some(24)
+    );
+    assert_eq!(
+        app::editor_host::earliest_over(std::iter::empty(), MAX_EDITORS),
+        None
+    );
 }
 
 /// The limit and the reopening place with real windows (spec: as above): a detached window moved, closed and
@@ -2721,7 +3418,9 @@ fn editor_limit_and_reopen_place() {
         misc: None,
         icon: None,
     };
-    let keys: Vec<usize> = (0..26u16).map(|i| fx_key(1 + i / 8, (i % 8) as u8)).collect();
+    let keys: Vec<usize> = (0..26u16)
+        .map(|i| fx_key(1 + i / 8, (i % 8) as u8))
+        .collect();
     for &k in &keys {
         let (t, s) = fx_of(k).unwrap();
         pl.create_effect(t, s, index, None).unwrap();
@@ -2732,20 +3431,44 @@ fn editor_limit_and_reopen_place() {
     // Without a main window every frame is detached.
     host.open_window(&mut pl, keys[0], info(1)).unwrap();
     let hwnd = host.window_of(keys[0]).unwrap().0;
-    unsafe { SetWindowPos(hwnd as HWND, std::ptr::null_mut(), 300, 200, 0, 0, SWP_NOSIZE | SWP_NOZORDER) };
+    unsafe {
+        SetWindowPos(
+            hwnd as HWND,
+            std::ptr::null_mut(),
+            300,
+            200,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER,
+        )
+    };
     pump(&mut host, &mut pl, 50);
     assert!(host.close_if_open(&mut pl, keys[0]));
-    assert_eq!((host.editors[&keys[0]].detached, host.editors[&keys[0]].placed), (true, Some((300, 200))));
+    assert_eq!(
+        (
+            host.editors[&keys[0]].detached,
+            host.editors[&keys[0]].placed
+        ),
+        (true, Some((300, 200)))
+    );
     host.open_window(&mut pl, keys[0], info(1)).unwrap();
-    assert_eq!(host.editors[&keys[0]].window.as_ref().unwrap().position(), Some((300, 200)), "reopened where it was");
+    assert_eq!(
+        host.editors[&keys[0]].window.as_ref().unwrap().position(),
+        Some((300, 200)),
+        "reopened where it was"
+    );
     for &k in &keys[1..25] {
-        host.open_window(&mut pl, k, info(fx_of(k).unwrap().0)).unwrap();
+        host.open_window(&mut pl, k, info(fx_of(k).unwrap().0))
+            .unwrap();
         pump(&mut host, &mut pl, 10);
     }
     assert_eq!(open(&host, &pl), 25);
     host.open_window(&mut pl, keys[25], info(4)).unwrap();
     assert_eq!(open(&host, &pl), 25, "the 26th closed the earliest first");
-    assert!(host.editors[&keys[0]].window.is_none() && pl.hosted.contains_key(&keys[0]), "closed, its plugin kept");
+    assert!(
+        host.editors[&keys[0]].window.is_none() && pl.hosted.contains_key(&keys[0]),
+        "closed, its plugin kept"
+    );
     app::prefs::set_check(&app::prefs::LIMIT_EDITORS, false);
     host.open_window(&mut pl, keys[0], info(1)).unwrap();
     assert_eq!(open(&host, &pl), 26, "no limit");

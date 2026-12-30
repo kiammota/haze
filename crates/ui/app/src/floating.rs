@@ -141,13 +141,27 @@ mod tests {
     fn placed_windows_move_with_their_position() {
         let mut s = crate::app::App::new(None).state;
         for (i, p) in PLACED.iter().enumerate() {
-            assert!(PLACED.iter().skip(i + 1).all(|q| q.win != p.win), "{:?} listed twice", p.win);
+            assert!(
+                PLACED.iter().skip(i + 1).all(|q| q.win != p.win),
+                "{:?} listed twice",
+                p.win
+            );
             let before = (p.rect)(&s);
             let (x, y) = (p.pos)(&s);
             (p.set_pos)(&mut s, (x + 30.0, y + 20.0));
             let after = (p.rect)(&s);
-            assert_eq!((after.x - before.x, after.y - before.y), (30.0, 20.0), "{:?}", p.win);
+            assert_eq!(
+                (after.x - before.x, after.y - before.y),
+                (30.0, 20.0),
+                "{:?}",
+                p.win
+            );
         }
-        assert!(is_tool(Win::Tapper) && !is_tool(Win::ChannelRack) && !is_tool(Win::Plugin) && !is_tool(Win::Mixer));
+        assert!(
+            is_tool(Win::Tapper)
+                && !is_tool(Win::ChannelRack)
+                && !is_tool(Win::Plugin)
+                && !is_tool(Win::Mixer)
+        );
     }
 }

@@ -113,7 +113,11 @@ pub fn global() -> Option<Arc<Pool>> {
 /// guess at hyper-threading).
 pub fn default_workers(physical: Option<usize>) -> usize {
     let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let cores = physical.unwrap_or(if logical > 4 && logical.is_multiple_of(2) { logical / 2 } else { logical });
+    let cores = physical.unwrap_or(if logical > 4 && logical.is_multiple_of(2) {
+        logical / 2
+    } else {
+        logical
+    });
     (cores.clamp(1, logical) / 2).max(1)
 }
 
@@ -155,7 +159,10 @@ impl Graph {
     pub fn set(&mut self, n: usize, edges: &mut Vec<(u32, u32)>) {
         edges.sort_unstable();
         edges.dedup();
-        debug_assert!(edges.iter().all(|&(a, b)| a < b && (b as usize) < n), "edges run forward");
+        debug_assert!(
+            edges.iter().all(|&(a, b)| a < b && (b as usize) < n),
+            "edges run forward"
+        );
         self.n = n;
         self.deps.clear();
         self.deps.resize(n, 0);
@@ -236,7 +243,11 @@ impl Graph {
     }
 
     fn push(&self, j: usize) {
-        let (tail, ready) = if self.pinned[j] { (&self.tail0, &self.ready0) } else { (&self.tail, &self.ready) };
+        let (tail, ready) = if self.pinned[j] {
+            (&self.tail0, &self.ready0)
+        } else {
+            (&self.tail, &self.ready)
+        };
         let i = tail.fetch_add(1, Ordering::AcqRel);
         ready[i].store(j as u32 + 1, Ordering::Release);
     }
@@ -306,9 +317,16 @@ impl Pool {
             inside: AtomicUsize::new(0),
             taken: AtomicBool::new(false),
             stop: AtomicBool::new(false),
-            batch: UnsafeCell::new(Batch { graph: std::ptr::null(), ctx: std::ptr::null(), call: nothing }),
+            batch: UnsafeCell::new(Batch {
+                graph: std::ptr::null(),
+                ctx: std::ptr::null(),
+                call: nothing,
+            }),
             sleepers: (0..workers)
-                .map(|_| Sleeper { asleep: AtomicBool::new(false), thread: OnceLock::new() })
+                .map(|_| Sleeper {
+                    asleep: AtomicBool::new(false),
+                    thread: OnceLock::new(),
+                })
                 .collect(),
             panic: Mutex::new(None),
             panicked: AtomicBool::new(false),
@@ -318,14 +336,17 @@ impl Pool {
         for _ in 0..workers {
             let w = handles.len();
             let (shared, init) = (shared.clone(), init.clone());
-            if let Ok(h) = std::thread::Builder::new().name(format!("haze-mix-{}", w + 1)).spawn(move || {
-                AUDIO.with(|a| a.set(true));
-                if let Some(init) = init {
-                    init();
-                }
-                let _ = shared.sleepers[w].thread.set(std::thread::current());
-                worker(&shared, w);
-            }) {
+            if let Ok(h) = std::thread::Builder::new()
+                .name(format!("haze-mix-{}", w + 1))
+                .spawn(move || {
+                    AUDIO.with(|a| a.set(true));
+                    if let Some(init) = init {
+                        init();
+                    }
+                    let _ = shared.sleepers[w].thread.set(std::thread::current());
+                    worker(&shared, w);
+                })
+            {
                 handles.push(h);
             }
         }
@@ -345,14 +366,22 @@ impl Pool {
         if graph.n == 0 {
             return true;
         }
-        if sh.taken.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        if sh
+            .taken
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
             return false;
         }
         unsafe fn call<F: Fn(usize, usize)>(ctx: *const (), j: usize, lane: usize) {
             unsafe { (*(ctx as *const F))(j, lane) }
         }
         graph.reset();
-        let batch = Batch { graph, ctx: job as *const F as *const (), call: call::<F> };
+        let batch = Batch {
+            graph,
+            ctx: job as *const F as *const (),
+            call: call::<F>,
+        };
         // SAFETY: no worker is inside a run (the last run waited for them), so none reads the batch now.
         unsafe { *sh.batch.get() = batch };
         sh.generation.fetch_add(1, Ordering::SeqCst);
@@ -433,7 +462,11 @@ fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
             }
             continue;
         }
-        if graph.head.compare_exchange_weak(h, h + 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
+        if graph
+            .head
+            .compare_exchange_weak(h, h + 1, Ordering::AcqRel, Ordering::Relaxed)
+            .is_err()
+        {
             continue;
         }
         // The slot was claimed by its writer before it wrote it.
@@ -452,8 +485,9 @@ fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
 /// Runs job `j`, then queues its successors that were waiting for it alone.
 fn run_job(sh: &Shared, graph: &Graph, batch: Batch, j: usize, lane: usize) {
     // SAFETY: the job function and its context live until the run is over (`Pool::run` waits for every job).
-    if let Err(p) = catch_unwind(AssertUnwindSafe(|| unsafe { (batch.call)(batch.ctx, j, lane) }))
-        && let Ok(mut slot) = sh.panic.lock()
+    if let Err(p) = catch_unwind(AssertUnwindSafe(|| unsafe {
+        (batch.call)(batch.ctx, j, lane)
+    })) && let Ok(mut slot) = sh.panic.lock()
     {
         slot.get_or_insert(p);
         sh.panicked.store(true, Ordering::Release);
@@ -527,7 +561,10 @@ mod tests {
         g.pin(1, true);
         let t0 = Instant::now();
         while id.lock().unwrap().is_empty() {
-            assert!(t0.elapsed() < Duration::from_secs(5), "the worker never started");
+            assert!(
+                t0.elapsed() < Duration::from_secs(5),
+                "the worker never started"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
         let task = std::path::Path::new("/proc/self/task").join(id.lock().unwrap().as_str());
@@ -561,8 +598,10 @@ mod tests {
     fn jobs_run_once_after_their_predecessors() {
         let pool = Pool::new(3, None);
         let n = 200;
-        let mut edges: Vec<(u32, u32)> =
-            (1..n as u32).flat_map(|b| [(b / 2, b), (b / 3, b)]).filter(|e| e.0 < e.1).collect();
+        let mut edges: Vec<(u32, u32)> = (1..n as u32)
+            .flat_map(|b| [(b / 2, b), (b / 3, b)])
+            .filter(|e| e.0 < e.1)
+            .collect();
         let mut g = Graph::default();
         g.set(n, &mut edges.clone());
         assert!(g.wide());
@@ -579,7 +618,10 @@ mod tests {
                 );
             }));
             for &(a, b) in &edges {
-                let (a, b) = (stamp[a as usize].load(Ordering::SeqCst), stamp[b as usize].load(Ordering::SeqCst));
+                let (a, b) = (
+                    stamp[a as usize].load(Ordering::SeqCst),
+                    stamp[b as usize].load(Ordering::SeqCst),
+                );
                 assert!(a != 0 && b != 0 && a < b, "{a} before {b}");
             }
         }
@@ -595,7 +637,10 @@ mod tests {
     fn pinned_jobs_run_on_the_rendering_thread() {
         let pool = Pool::new(3, None);
         let n = 96;
-        let mut edges: Vec<(u32, u32)> = (1..n as u32).map(|b| (b / 4, b)).filter(|e| e.0 < e.1).collect();
+        let mut edges: Vec<(u32, u32)> = (1..n as u32)
+            .map(|b| (b / 4, b))
+            .filter(|e| e.0 < e.1)
+            .collect();
         let mut g = Graph::default();
         g.set(n, &mut edges.clone());
         for j in (0..n).filter(|j| j % 3 == 1) {
@@ -617,7 +662,10 @@ mod tests {
                 assert_eq!(lane_of[j].load(Ordering::SeqCst), 0, "pinned job {j}");
             }
             for &(a, b) in &edges {
-                let (a, b) = (stamp[a as usize].load(Ordering::SeqCst), stamp[b as usize].load(Ordering::SeqCst));
+                let (a, b) = (
+                    stamp[a as usize].load(Ordering::SeqCst),
+                    stamp[b as usize].load(Ordering::SeqCst),
+                );
                 assert!(a != 0 && b != 0 && a < b, "{a} before {b}");
             }
         }

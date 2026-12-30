@@ -151,14 +151,25 @@ impl Options {
         if let Some(m) = num("export_formats").filter(|m| m & 15 != 0) {
             o.formats = std::array::from_fn(|i| m & (1 << i) != 0);
         }
-        o.wav_depth = num("export_wav_depth").map_or(o.wav_depth, |v| (v as usize).min(WAV_DEPTHS.len() - 1));
-        o.flac_depth = num("export_flac_depth").map_or(o.flac_depth, |v| (v as usize).min(FLAC_DEPTHS.len() - 1));
+        o.wav_depth =
+            num("export_wav_depth").map_or(o.wav_depth, |v| (v as usize).min(WAV_DEPTHS.len() - 1));
+        o.flac_depth = num("export_flac_depth")
+            .map_or(o.flac_depth, |v| (v as usize).min(FLAC_DEPTHS.len() - 1));
         o.flac_level = num("export_flac_level").map_or(o.flac_level, |v| v.min(8) as u8);
-        o.mp3_kbps = num("export_mp3").filter(|v| BITRATES.contains(v)).unwrap_or(o.mp3_kbps);
-        o.ogg_kbps = num("export_ogg").filter(|v| BITRATES.contains(v)).unwrap_or(o.ogg_kbps);
-        o.rate = num("export_rate").filter(|v| *v == 0 || RATES.contains(v)).unwrap_or(o.rate);
-        o.channels = num("export_channels").map_or(o.channels, |v| (v as usize).min(CHANNELS.len() - 1));
-        o.points = num("export_points").filter(|v| POINTS.contains(v)).unwrap_or(o.points);
+        o.mp3_kbps = num("export_mp3")
+            .filter(|v| BITRATES.contains(v))
+            .unwrap_or(o.mp3_kbps);
+        o.ogg_kbps = num("export_ogg")
+            .filter(|v| BITRATES.contains(v))
+            .unwrap_or(o.ogg_kbps);
+        o.rate = num("export_rate")
+            .filter(|v| *v == 0 || RATES.contains(v))
+            .unwrap_or(o.rate);
+        o.channels =
+            num("export_channels").map_or(o.channels, |v| (v as usize).min(CHANNELS.len() - 1));
+        o.points = num("export_points")
+            .filter(|v| POINTS.contains(v))
+            .unwrap_or(o.points);
         o.tail = match num("export_tail") {
             Some(0) => Tail::Cut,
             Some(2) => Tail::Wrap,
@@ -172,7 +183,13 @@ impl Options {
 
     /// Keeps these choices for the next export.
     pub fn save(&self, st: &crate::settings_file::SettingsStore) {
-        let mask: u32 = self.formats.iter().enumerate().filter(|(_, on)| **on).map(|(i, _)| 1 << i).sum();
+        let mask: u32 = self
+            .formats
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(|(i, _)| 1 << i)
+            .sum();
         st.write("export_formats", &mask.to_string());
         st.write("export_wav_depth", &self.wav_depth.to_string());
         st.write("export_flac_depth", &self.flac_depth.to_string());
@@ -257,11 +274,17 @@ impl Job {
     /// A 32-bit float WAV of the mix at `path` and nothing else (tests).
     #[cfg(any(test, feature = "test-util"))]
     pub fn wav(path: &Path) -> Job {
-        let options = Options { markers: false, loops: false, ..Options::default() };
+        let options = Options {
+            markers: false,
+            loops: false,
+            ..Options::default()
+        };
         Job {
             options,
             folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
-            name: path.file_stem().map_or_else(|| "Untitled".into(), |n| n.to_string_lossy().into_owned()),
+            name: path
+                .file_stem()
+                .map_or_else(|| "Untitled".into(), |n| n.to_string_lossy().into_owned()),
             span: None,
             markers: Vec::new(),
             loop_frames: None,
@@ -285,7 +308,11 @@ impl Job {
         };
         stems
             .iter()
-            .flat_map(|stem| self.options.ticked().map(move |f| self.folder.join(format!("{stem}.{}", EXTENSIONS[f]))))
+            .flat_map(|stem| {
+                self.options
+                    .ticked()
+                    .map(move |f| self.folder.join(format!("{stem}.{}", EXTENSIONS[f])))
+            })
             .collect()
     }
 
@@ -306,12 +333,16 @@ impl Job {
 
     /// Mixer track `t`'s name as a file name takes it (the characters one cannot hold as `_`).
     fn track_name(&self, t: usize) -> String {
-        let name = self
-            .track_names
-            .get(t)
-            .cloned()
-            .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") });
-        name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect()
+        let name = self.track_names.get(t).cloned().unwrap_or_else(|| {
+            if t == 0 {
+                "Master".into()
+            } else {
+                format!("Bus {t}")
+            }
+        });
+        name.chars()
+            .map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+            .collect()
     }
 
     /// The folder the split mixer tracks go to.
@@ -328,7 +359,13 @@ pub const ABORTED: &str = "Render aborted";
 
 /// Writes the files of `job` from the render at `rate`: `mix` and the mixer tracks' outputs (interleaved stereo, by
 /// track number; empty unless Split mixer tracks), `song` frames long before the tail. Returns the files written.
-pub fn write(job: &Job, rate: u32, mix: Vec<f32>, tracks: Vec<Vec<f32>>, song: u64) -> Result<Vec<PathBuf>, String> {
+pub fn write(
+    job: &Job,
+    rate: u32,
+    mix: Vec<f32>,
+    tracks: Vec<Vec<f32>>,
+    song: u64,
+) -> Result<Vec<PathBuf>, String> {
     write_with_probe(job, rate, mix, tracks, song, None)
 }
 
@@ -356,11 +393,17 @@ pub fn write_with_probe(
         markers: job
             .markers
             .iter()
-            .map(|m| Marker { frame: (m.frame as f64 * scale).round() as u64, name: m.name.clone() })
+            .map(|m| Marker {
+                frame: (m.frame as f64 * scale).round() as u64,
+                name: m.name.clone(),
+            })
             .collect(),
-        loop_frames: job
-            .loop_frames
-            .map(|(a, b)| ((a as f64 * scale).round() as u64, (b as f64 * scale).round() as u64)),
+        loop_frames: job.loop_frames.map(|(a, b)| {
+            (
+                (a as f64 * scale).round() as u64,
+                (b as f64 * scale).round() as u64,
+            )
+        }),
         tempo: job.tempo,
     };
     for f in o.ticked() {
@@ -406,7 +449,10 @@ fn write_tracks_with_probe(
     let out_rate = if o.rate == 0 { rate } else { o.rate };
     let mut written = Vec::new();
     for (k, &t) in job.tracks.iter().enumerate() {
-        let audio = tracks.get_mut(usize::from(t)).map(std::mem::take).unwrap_or_default();
+        let audio = tracks
+            .get_mut(usize::from(t))
+            .map(std::mem::take)
+            .unwrap_or_default();
         let audio = shape(o, audio, song, rate, out_rate);
         if let Some(p) = probe {
             p.record_encoder_input(&audio, usize::from(o.channel_count()));
@@ -425,10 +471,19 @@ fn write_tracks_with_probe(
 /// channel count.
 pub fn shape(o: &Options, audio: Vec<f32>, song: u64, rate: u32, out_rate: u32) -> Vec<f32> {
     let audio = tail(audio, song as usize, o.tail);
-    let audio = if out_rate == rate { audio } else { resample(&audio, 2, rate, out_rate, o.points) };
+    let audio = if out_rate == rate {
+        audio
+    } else {
+        resample(&audio, 2, rate, out_rate, o.points)
+    };
     match o.channels {
         0 => audio,
-        c => audio.as_chunks::<2>().0.iter().map(|f| [(f[0] + f[1]) * 0.5, f[0], f[1]][c - 1]).collect(),
+        c => audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| [(f[0] + f[1]) * 0.5, f[0], f[1]][c - 1])
+            .collect(),
     }
 }
 
@@ -552,7 +607,14 @@ struct Meta {
 }
 
 /// Writes `audio` (interleaved, in the options' channel count) at `rate` as format `f` to `path`.
-fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &Meta) -> Result<(), String> {
+fn encode(
+    o: &Options,
+    f: usize,
+    path: &Path,
+    audio: &[f32],
+    rate: u32,
+    meta: &Meta,
+) -> Result<(), String> {
     let ch = o.channel_count();
     let err = |e: String| format!("{}: {e}", path.display());
     let bytes = match f {
@@ -572,7 +634,15 @@ fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &M
             }
             wav_bytes(audio, ch, rate, bits, o.dither, &meta).map_err(err)?
         }
-        FLAC => flac_bytes(audio, ch, rate, [16, 24][o.flac_depth], o.flac_level, o.dither).map_err(err)?,
+        FLAC => flac_bytes(
+            audio,
+            ch,
+            rate,
+            [16, 24][o.flac_depth],
+            o.flac_level,
+            o.dither,
+        )
+        .map_err(err)?,
         MP3 => {
             // MP3 goes up to 48 kHz: higher rates are brought down to 48 kHz for it.
             if rate > 48000 {
@@ -589,7 +659,14 @@ fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &M
 
 /// A WAV file: PCM at 16 or 24 bits (dithered when `dither`), IEEE float at 32; with `cue `, `LIST`/`adtl`, `smpl` and
 /// `acid` chunks for the markers, the loop and the tempo (`Meta`).
-fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &Meta) -> Result<Vec<u8>, String> {
+fn wav_bytes(
+    audio: &[f32],
+    ch: u16,
+    rate: u32,
+    bits: u16,
+    dither: bool,
+    meta: &Meta,
+) -> Result<Vec<u8>, String> {
     let bps = u32::from(bits / 8);
     let data_len = audio.len() as u64 * u64::from(bps);
     if data_len > u64::from(u32::MAX) - 4096 {
@@ -614,7 +691,9 @@ fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &
     put(b"fmt ", &fmt);
     let mut data = Vec::with_capacity(data_len as usize);
     if bits == 32 {
-        audio.iter().for_each(|s| data.extend_from_slice(&s.to_le_bytes()));
+        audio
+            .iter()
+            .for_each(|s| data.extend_from_slice(&s.to_le_bytes()));
     } else {
         for v in quantize(audio, u32::from(bits), dither) {
             data.extend_from_slice(&v.to_le_bytes()[..bps as usize]);
@@ -639,7 +718,11 @@ fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &
         }
         put(b"cue ", &cue);
         let mut list = b"adtl".to_vec();
-        for (i, m) in markers.iter().enumerate().filter(|(_, m)| !m.name.is_empty()) {
+        for (i, m) in markers
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !m.name.is_empty())
+        {
             let mut body = (i as u32 + 1).to_le_bytes().to_vec();
             body.extend_from_slice(m.name.as_bytes());
             body.push(0);
@@ -688,12 +771,26 @@ fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &
 /// A FLAC file at `bits`, compression `level` 0..=8 (block size, prediction order and stereo coding go up with it, as
 /// libFLAC's levels do).
 #[cfg(not(feature = "export-flac"))]
-fn flac_bytes(_audio: &[f32], _ch: u16, _rate: u32, _bits: u32, _level: u8, _dither: bool) -> Result<Vec<u8>, String> {
+fn flac_bytes(
+    _audio: &[f32],
+    _ch: u16,
+    _rate: u32,
+    _bits: u32,
+    _level: u8,
+    _dither: bool,
+) -> Result<Vec<u8>, String> {
     Err("FLAC is not in this build".into())
 }
 
 #[cfg(feature = "export-flac")]
-fn flac_bytes(audio: &[f32], ch: u16, rate: u32, bits: u32, level: u8, dither: bool) -> Result<Vec<u8>, String> {
+fn flac_bytes(
+    audio: &[f32],
+    ch: u16,
+    rate: u32,
+    bits: u32,
+    level: u8,
+    dither: bool,
+) -> Result<Vec<u8>, String> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
     let samples = quantize(audio, bits, dither);
@@ -709,12 +806,21 @@ fn flac_bytes(audio: &[f32], ch: u16, rate: u32, bits: u32, level: u8, dither: b
     config.stereo_coding.use_midside = level >= 1;
     config.stereo_coding.use_leftside = level >= 1;
     config.stereo_coding.use_rightside = level >= 1;
-    let config = config.into_verified().map_err(|e| format!("FLAC settings: {e:?}"))?;
-    let source = flacenc::source::MemSource::from_samples(&samples, usize::from(ch), bits as usize, rate as usize);
+    let config = config
+        .into_verified()
+        .map_err(|e| format!("FLAC settings: {e:?}"))?;
+    let source = flacenc::source::MemSource::from_samples(
+        &samples,
+        usize::from(ch),
+        bits as usize,
+        rate as usize,
+    );
     let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
         .map_err(|e| format!("FLAC: {e:?}"))?;
     let mut sink = flacenc::bitsink::ByteSink::new();
-    stream.write(&mut sink).map_err(|e| format!("FLAC: {e:?}"))?;
+    stream
+        .write(&mut sink)
+        .map_err(|e| format!("FLAC: {e:?}"))?;
     let mut bytes = sink.as_slice().to_vec();
     // flacenc counts the short last block in STREAMINFO's minimum block size, which marks the stream as variable
     // block size to readers such as symphonia; a fixed-size stream's minimum leaves the last block out (as libFLAC
@@ -730,12 +836,24 @@ fn flac_bytes(audio: &[f32], ch: u16, rate: u32, bits: u32, level: u8, dither: b
 /// An MP3 file at a constant `kbps`, LAME's best quality; `gapless`: with LAME's Info frame first (the encoder's delay
 /// and padding, for players that trim them).
 #[cfg(not(feature = "export-mp3"))]
-fn mp3_bytes(_audio: &[f32], _ch: u16, _rate: u32, _kbps: u32, _gapless: bool) -> Result<Vec<u8>, String> {
+fn mp3_bytes(
+    _audio: &[f32],
+    _ch: u16,
+    _rate: u32,
+    _kbps: u32,
+    _gapless: bool,
+) -> Result<Vec<u8>, String> {
     Err("MP3 is not in this build".into())
 }
 
 #[cfg(feature = "export-mp3")]
-fn mp3_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32, gapless: bool) -> Result<Vec<u8>, String> {
+fn mp3_bytes(
+    audio: &[f32],
+    ch: u16,
+    rate: u32,
+    kbps: u32,
+    gapless: bool,
+) -> Result<Vec<u8>, String> {
     use mp3lame_encoder::{Bitrate, Builder, FlushGap, InterleavedPcm, MonoPcm, Quality};
     let rate_of = |k| match k {
         64 => Bitrate::Kbps64,
@@ -748,22 +866,29 @@ fn mp3_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32, gapless: bool) -> Res
         _ => Bitrate::Kbps192,
     };
     let mut b = Builder::new().ok_or("MP3: LAME did not start")?;
-    b.set_num_channels(ch as u8).map_err(|e| format!("MP3: {e:?}"))?;
+    b.set_num_channels(ch as u8)
+        .map_err(|e| format!("MP3: {e:?}"))?;
     b.set_sample_rate(rate).map_err(|e| format!("MP3: {e:?}"))?;
-    b.set_brate(rate_of(kbps)).map_err(|e| format!("MP3: {e:?}"))?;
-    b.set_quality(Quality::Best).map_err(|e| format!("MP3: {e:?}"))?;
-    b.set_to_write_vbr_tag(gapless).map_err(|e| format!("MP3: {e:?}"))?;
+    b.set_brate(rate_of(kbps))
+        .map_err(|e| format!("MP3: {e:?}"))?;
+    b.set_quality(Quality::Best)
+        .map_err(|e| format!("MP3: {e:?}"))?;
+    b.set_to_write_vbr_tag(gapless)
+        .map_err(|e| format!("MP3: {e:?}"))?;
     let mut enc = b.build().map_err(|e| format!("MP3: {e:?}"))?;
     let mut out = Vec::new();
     let frames = audio.len() / usize::from(ch);
     out.reserve(mp3lame_encoder::max_required_buffer_size(frames));
     if ch == 1 {
-        enc.encode_to_vec(MonoPcm(audio), &mut out).map_err(|e| format!("MP3: {e:?}"))?;
+        enc.encode_to_vec(MonoPcm(audio), &mut out)
+            .map_err(|e| format!("MP3: {e:?}"))?;
     } else {
-        enc.encode_to_vec(InterleavedPcm(audio), &mut out).map_err(|e| format!("MP3: {e:?}"))?;
+        enc.encode_to_vec(InterleavedPcm(audio), &mut out)
+            .map_err(|e| format!("MP3: {e:?}"))?;
     }
     // A full flush: the no-gap one (for joining streams) leaves the last samples unencoded.
-    enc.flush_to_vec::<FlushGap>(&mut out).map_err(|e| format!("MP3: {e:?}"))?;
+    enc.flush_to_vec::<FlushGap>(&mut out)
+        .map_err(|e| format!("MP3: {e:?}"))?;
     if gapless {
         // LAME leaves a frame of the tag's size empty at the start; the finished tag goes there.
         let mut tag = Vec::with_capacity(enc.lame_tag_size());
@@ -785,17 +910,23 @@ fn ogg_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, St
     use std::num::{NonZeroU32, NonZeroU8};
     use vorbis_rs::{VorbisBitrateManagementStrategy, VorbisEncoderBuilder};
     let e = |e: vorbis_rs::VorbisError| format!("OGG: {e}");
-    let (Some(r), Some(c), Some(br)) = (NonZeroU32::new(rate), NonZeroU8::new(ch as u8), NonZeroU32::new(kbps * 1000))
-    else {
+    let (Some(r), Some(c), Some(br)) = (
+        NonZeroU32::new(rate),
+        NonZeroU8::new(ch as u8),
+        NonZeroU32::new(kbps * 1000),
+    ) else {
         return Err("OGG: no rate".into());
     };
     let mut b = VorbisEncoderBuilder::new_with_serial(r, c, Vec::new(), 0x4C45_4D4E);
-    b.bitrate_management_strategy(VorbisBitrateManagementStrategy::Abr { average_bitrate: br });
+    b.bitrate_management_strategy(VorbisBitrateManagementStrategy::Abr {
+        average_bitrate: br,
+    });
     let mut enc = b.build().map_err(e)?;
     let chans = usize::from(ch);
     for block in audio.chunks(4096 * chans) {
-        let planar: Vec<Vec<f32>> =
-            (0..chans).map(|c| block.iter().skip(c).step_by(chans).copied().collect()).collect();
+        let planar: Vec<Vec<f32>> = (0..chans)
+            .map(|c| block.iter().skip(c).step_by(chans).copied().collect())
+            .collect();
         enc.encode_audio_block(&planar).map_err(e)?;
     }
     enc.finish().map_err(e)
@@ -812,7 +943,9 @@ pub enum Polled {
 /// The session's part of an export on each tick: its progress, and once it ends, the plugins back to live playback and
 /// all notes off to the MIDI outputs that want it (spec: ui/midi-settings.md §2).
 pub fn poll(ses: &mut crate::session::Session) -> Polled {
-    let Some((name, _)) = ses.export.clone() else { return Polled::Idle };
+    let Some((name, _)) = ses.export.clone() else {
+        return Polled::Idle;
+    };
     match ses.transport.export_status() {
         crate::transport::Export::Running(p) => {
             ses.export = Some((name, p));
@@ -848,7 +981,10 @@ mod tests {
     fn tails_cut_ring_and_wrap() {
         let audio: Vec<f32> = (0..10).flat_map(|i| [i as f32, -(i as f32)]).collect();
         assert_eq!(tail(audio.clone(), 10, Tail::Ring).len(), 20);
-        assert_eq!(tail(audio.clone(), 4, Tail::Cut), vec![0.0, 0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]);
+        assert_eq!(
+            tail(audio.clone(), 4, Tail::Cut),
+            vec![0.0, 0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]
+        );
         // Frames 4..10 fold onto 0..4: frame 0 gets 4 and 8, frame 1 gets 5 and 9, ...
         let w = tail(audio, 4, Tail::Wrap);
         assert_eq!(w.len(), 8);
@@ -873,7 +1009,10 @@ mod tests {
 
     #[test]
     fn mono_choices() {
-        let o = |c| Options { channels: c, ..Options::default() };
+        let o = |c| Options {
+            channels: c,
+            ..Options::default()
+        };
         let a = vec![1.0, 0.0, 0.5, 0.5];
         assert_eq!(shape(&o(0), a.clone(), 2, 48000, 48000), a);
         assert_eq!(shape(&o(1), a.clone(), 2, 48000, 48000), vec![0.5, 0.5]);
@@ -897,29 +1036,43 @@ mod tests {
     #[cfg(feature = "export-mp3")]
     #[test]
     fn gapless_mp3_has_an_info_frame() {
-        let audio: Vec<f32> = (0..44100 * 2).map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5).collect();
+        let audio: Vec<f32> = (0..44100 * 2)
+            .map(|i| ((i / 2) as f32 * 0.05).sin() * 0.5)
+            .collect();
         let on = mp3_bytes(&audio, 2, 44100, 192, true).unwrap();
         let off = mp3_bytes(&audio, 2, 44100, 192, false).unwrap();
         let find = |b: &[u8], what: &[u8]| b[..1200].windows(what.len()).position(|w| w == what);
-        let info = find(&on, b"Info").or_else(|| find(&on, b"Xing")).expect("an Info frame");
+        let info = find(&on, b"Info")
+            .or_else(|| find(&on, b"Xing"))
+            .expect("an Info frame");
         let lame = find(&on, b"LAME").expect("LAME's extension");
         assert!(lame > info);
         // The delay and padding: 12 bits each, 21 bytes after "LAME".
         let d = &on[lame + 21..lame + 24];
-        let (delay, padding) =
-            ((u32::from(d[0]) << 4) | (u32::from(d[1]) >> 4), ((u32::from(d[1]) & 15) << 8) | u32::from(d[2]));
-        assert!((500..=2000).contains(&delay) && padding < 2304, "delay {delay}, padding {padding}");
+        let (delay, padding) = (
+            (u32::from(d[0]) << 4) | (u32::from(d[1]) >> 4),
+            ((u32::from(d[1]) & 15) << 8) | u32::from(d[2]),
+        );
+        assert!(
+            (500..=2000).contains(&delay) && padding < 2304,
+            "delay {delay}, padding {padding}"
+        );
         assert!(find(&off, b"Info").is_none() && find(&off, b"Xing").is_none());
         assert!(on.len() > off.len(), "one frame more");
         // Nothing is cut off the end: without the tag, every frame decodes, the delay in front of the audio.
-        let path = std::env::temp_dir().join(format!("os-export-gapless-{}.mp3", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("os-export-gapless-{}.mp3", std::process::id()));
         std::fs::write(&path, &off).unwrap();
         let frames = engine::sample::load(&path).unwrap().frames();
         let _ = std::fs::remove_file(&path);
         assert!(frames >= 44100 + delay as usize, "{frames} frames");
     }
 
-    #[cfg(all(feature = "export-flac", feature = "export-mp3", feature = "export-ogg"))]
+    #[cfg(all(
+        feature = "export-flac",
+        feature = "export-mp3",
+        feature = "export-ogg"
+    ))]
     #[test]
     fn writes_every_format() {
         let dir = std::env::temp_dir().join(format!("lemon-export-test-{}", std::process::id()));
@@ -931,7 +1084,10 @@ mod tests {
         job.options.loops = true;
         job.options.tempo = true;
         job.options.split = true;
-        job.markers = vec![Marker { frame: 100, name: "Verse".into() }];
+        job.markers = vec![Marker {
+            frame: 100,
+            name: "Verse".into(),
+        }];
         job.tempo = (120.0, 4.0);
         job.track_names = vec!["Master".into(), "Drums".into()];
         let mix = tone(44100, 44100, 440.0);
@@ -943,13 +1099,21 @@ mod tests {
         assert!(!dir.join("mix stems").join("02 Bus 2.wav").exists());
         let wav = std::fs::read(dir.join("mix.wav")).unwrap();
         for id in [&b"cue "[..], b"labl", b"Verse", b"smpl", b"acid"] {
-            assert!(wav.windows(id.len()).any(|w| w == id), "{}", String::from_utf8_lossy(id));
+            assert!(
+                wav.windows(id.len()).any(|w| w == id),
+                "{}",
+                String::from_utf8_lossy(id)
+            );
         }
         for f in EXTENSIONS {
-            let sample = engine::sample::load(&dir.join(format!("mix.{f}"))).unwrap_or_else(|e| panic!("{f}: {e}"));
+            let sample = engine::sample::load(&dir.join(format!("mix.{f}")))
+                .unwrap_or_else(|e| panic!("{f}: {e}"));
             let frames = sample.frames();
             // Lossy coders add a little padding.
-            assert!((44100..44100 + 4096).contains(&frames), "{f}: {frames} frames");
+            assert!(
+                (44100..44100 + 4096).contains(&frames),
+                "{f}: {frames} frames"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -976,10 +1140,16 @@ mod tests {
         let files = write(&job, 44100, mix, tracks, 4410).expect("render");
         assert_eq!(
             files,
-            [dir.join("Song - 01 Drums.wav"), dir.join("Song - 02 Bass_Sub.wav")],
+            [
+                dir.join("Song - 01 Drums.wav"),
+                dir.join("Song - 02 Bass_Sub.wav")
+            ],
             "the silent track too"
         );
-        assert!(!dir.join("Song.wav").exists() && !dir.join("Song stems").exists(), "no mix, no stems folder");
+        assert!(
+            !dir.join("Song.wav").exists() && !dir.join("Song stems").exists(),
+            "no mix, no stems folder"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -10,7 +10,10 @@
 use model::{ClipSource, Pattern, Rgb};
 
 pub fn name_of(s: &crate::session::Session, n: u16) -> String {
-    s.project.pattern(n).and_then(|p| p.name.clone()).unwrap_or_else(|| format!("Pattern {n}"))
+    s.project
+        .pattern(n)
+        .and_then(|p| p.name.clone())
+        .unwrap_or_else(|| format!("Pattern {n}"))
 }
 
 pub fn is_used(s: &crate::session::Session, n: u16) -> bool {
@@ -24,7 +27,9 @@ pub fn first_empty(s: &crate::session::Session) -> u16 {
 
 /// Lowest unused number above `after`.
 pub fn next_empty(s: &crate::session::Session, after: u16) -> u16 {
-    (after.saturating_add(1)..=MAX).find(|&n| !is_used(s, n)).unwrap_or(MAX)
+    (after.saturating_add(1)..=MAX)
+        .find(|&n| !is_used(s, n))
+        .unwrap_or(MAX)
 }
 
 /// The pattern `n`, added when the project has none with that number.
@@ -39,7 +44,13 @@ fn pat_mut_locked(project: &mut crate::locked::Locked, n: u16) -> &mut Pattern {
         Some(i) => i,
         None => {
             let at = ps.partition_point(|p| p.number < n);
-            ps.insert(at, Pattern { number: n, ..Pattern::default() });
+            ps.insert(
+                at,
+                Pattern {
+                    number: n,
+                    ..Pattern::default()
+                },
+            );
             at
         }
     };
@@ -52,7 +63,10 @@ pub(crate) fn recording_pattern_mut(project: &mut crate::locked::Locked, n: u16)
     let i = match patterns.iter().position(|p| p.number == n) {
         Some(i) => i,
         None => {
-            patterns.push(Pattern { number: n, ..Pattern::default() });
+            patterns.push(Pattern {
+                number: n,
+                ..Pattern::default()
+            });
             patterns.len() - 1
         }
     };
@@ -72,23 +86,32 @@ pub(crate) fn restore_timebase_content(
 /// `renumber` in the session; the views drop the clip and note selections.
 pub fn renumber_in(s: &mut crate::session::Session, map: impl Fn(u16) -> Option<u16>) {
     let old: Vec<u16> = s.project.patterns.iter().map(|p| p.number).collect();
-    let mut pats: Vec<Pattern> = std::mem::take(&mut s.project.for_edit(&super::EDIT_WRITE).patterns)
-        .into_iter()
-        .filter_map(|mut p| {
-            let n = map(p.number)?;
-            p.number = n;
-            Some(p)
-        })
-        .collect();
+    let mut pats: Vec<Pattern> =
+        std::mem::take(&mut s.project.for_edit(&super::EDIT_WRITE).patterns)
+            .into_iter()
+            .filter_map(|mut p| {
+                let n = map(p.number)?;
+                p.number = n;
+                Some(p)
+            })
+            .collect();
     for n in old {
         if !pats.iter().any(|p| p.number == n) {
-            pats.push(Pattern { number: n, ..Pattern::default() });
+            pats.push(Pattern {
+                number: n,
+                ..Pattern::default()
+            });
         }
     }
     pats.sort_by_key(|p| p.number);
     s.project.for_edit(&super::EDIT_WRITE).patterns = pats;
     // Patterns are the project's: the clips of every arrangement follow, not only the one shown's.
-    for a in s.project.for_edit(&super::EDIT_WRITE).arrangements.iter_mut() {
+    for a in s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .arrangements
+        .iter_mut()
+    {
         a.clips.retain_mut(|c| match c.source {
             ClipSource::Pattern(n) => match map(n) {
                 Some(m) => {
@@ -100,8 +123,12 @@ pub fn renumber_in(s: &mut crate::session::Session, map: impl Fn(u16) -> Option<
             _ => true,
         });
     }
-    s.touched.views.push(crate::session::View::PatternsRenumbered);
-    s.touched.views.push(crate::session::View::PatternsMoved((0..=MAX).map(&map).collect()));
+    s.touched
+        .views
+        .push(crate::session::View::PatternsRenumbered);
+    s.touched.views.push(crate::session::View::PatternsMoved(
+        (0..=MAX).map(&map).collect(),
+    ));
     s.dirty = true;
 }
 
@@ -112,14 +139,32 @@ pub fn clone_name(s: &crate::session::Session, n: u16) -> String {
         Some((b, k)) if k.parse::<u32>().is_ok() => b.to_string(),
         _ => name,
     };
-    let taken = |cand: &str| s.project.patterns.iter().any(|p| p.name.as_deref() == Some(cand));
-    (2..).map(|k| format!("{base} #{k}")).find(|c| !taken(c)).expect("unbounded")
+    let taken = |cand: &str| {
+        s.project
+            .patterns
+            .iter()
+            .any(|p| p.name.as_deref() == Some(cand))
+    };
+    (2..)
+        .map(|k| format!("{base} #{k}"))
+        .find(|c| !taken(c))
+        .expect("unbounded")
 }
 
 /// Transpose every note of pattern `n` by `semis`; with channels in `only` (their indexes), only their notes.
 pub fn transpose(s: &mut crate::session::Session, n: u16, semis: i32, only: &[u16]) {
-    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).patterns.iter_mut().find(|p| p.number == n) {
-        for note in p.notes.iter_mut().filter(|x| only.is_empty() || only.contains(&x.channel)) {
+    if let Some(p) = s
+        .project
+        .for_edit(&super::EDIT_WRITE)
+        .patterns
+        .iter_mut()
+        .find(|p| p.number == n)
+    {
+        for note in p
+            .notes
+            .iter_mut()
+            .filter(|x| only.is_empty() || only.contains(&x.channel))
+        {
             note.key = (i32::from(note.key) + semis).clamp(0, 131) as u16;
         }
         s.dirty = true;
@@ -132,7 +177,9 @@ pub fn transpose(s: &mut crate::session::Session, n: u16, semis: i32, only: &[u1
 /// original's colour, markers and other settings but only that channel's notes. Every playlist clip of the original
 /// gets one clip per new pattern at the same place, under it. No notes, or no room: nothing happens.
 pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
-    let Some(orig) = s.project.pattern(cur).cloned() else { return };
+    let Some(orig) = s.project.pattern(cur).cloned() else {
+        return;
+    };
     let chans: Vec<(u16, String)> = s
         .project
         .channels
@@ -141,16 +188,27 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
         .filter(|(_, c)| orig.notes.iter().any(|n| n.channel == c.index))
         .map(|(r, c)| (c.index, crate::edit::rack::channel_name(s, r)))
         .collect();
-    let Some(((first, name), rest)) = chans.split_first() else { return };
+    let Some(((first, name), rest)) = chans.split_first() else {
+        return;
+    };
     let k = rest.len() as u16;
     // Room for the new numbers: no used pattern may move past the last one.
-    let last = s.project.patterns.iter().filter(|p| used(p)).map(|p| p.number).max().unwrap_or(cur).max(cur);
+    let last = s
+        .project
+        .patterns
+        .iter()
+        .filter(|p| used(p))
+        .map(|p| p.number)
+        .max()
+        .unwrap_or(cur)
+        .max(cur);
     if usize::from(last) + rest.len() > usize::from(MAX) {
         return;
     }
     // Notes of a channel no longer in the rack stay with the original.
     let p = pat_mut(s, cur);
-    p.notes.retain(|n| n.channel == *first || !chans.iter().any(|c| c.0 == n.channel));
+    p.notes
+        .retain(|n| n.channel == *first || !chans.iter().any(|c| c.0 == n.channel));
     p.name = Some(name.clone());
     s.dirty = true;
     if k == 0 {
@@ -159,7 +217,12 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
     renumber_in(s, |n| Some(if n > cur { n + k } else { n }));
     for (j, (ch, name)) in (1..).zip(rest) {
         // Control points stay with the original (only notes are divided).
-        let notes = orig.notes.iter().filter(|n| n.channel == *ch).copied().collect();
+        let notes = orig
+            .notes
+            .iter()
+            .filter(|n| n.channel == *ch)
+            .copied()
+            .collect();
         *pat_mut(s, cur + j) = Pattern {
             number: cur + j,
             name: Some(name.clone()),
@@ -174,7 +237,10 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
         let mut clips = Vec::with_capacity(a.clips.len());
         for c in std::mem::take(&mut a.clips) {
             if c.source == ClipSource::Pattern(cur) {
-                clips.extend((1..=k).map(|j| model::Clip { source: ClipSource::Pattern(cur + j), ..c }));
+                clips.extend((1..=k).map(|j| model::Clip {
+                    source: ClipSource::Pattern(cur + j),
+                    ..c
+                }));
             }
             clips.push(c);
         }

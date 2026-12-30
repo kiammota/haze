@@ -133,7 +133,11 @@ fn steps(v: f32) -> String {
 impl Settings {
     /// Reset (§1): every control back, the seeds as they are.
     pub fn reset(&self) -> Settings {
-        Settings { pattern_seed: self.pattern_seed, levels_seed: self.levels_seed, ..Settings::default() }
+        Settings {
+            pattern_seed: self.pattern_seed,
+            levels_seed: self.levels_seed,
+            ..Settings::default()
+        }
     }
 
     pub fn length_pos(&self) -> f32 {
@@ -170,12 +174,20 @@ impl Settings {
     /// A Levels knob's: "0%", "+50%".
     pub fn amount_text(&self, i: usize) -> String {
         let p = (self.amounts[i.min(5)] * 100.0).round() as i32;
-        if p == 0 { "0%".into() } else { format!("{p:+}%") }
+        if p == 0 {
+            "0%".into()
+        } else {
+            format!("{p:+}%")
+        }
     }
 
     /// The scale box's text.
     pub fn scale_name(&self) -> &'static str {
-        if self.scale == 0 { "(none)" } else { chords::label(self.scale) }
+        if self.scale == 0 {
+            "(none)"
+        } else {
+            chords::label(self.scale)
+        }
     }
 }
 
@@ -194,7 +206,11 @@ fn draw(rng: &mut u64) -> f64 {
 /// Studio choice, §6).
 pub fn choices(set: &Settings) -> Vec<u16> {
     let base = 12 * u16::from(set.octave.min(9)) + u16::from(set.key % 12);
-    let on = if set.scale == 0 { [true; 12] } else { chords::classes(set.scale, 0) };
+    let on = if set.scale == 0 {
+        [true; 12]
+    } else {
+        chords::classes(set.scale, 0)
+    };
     let offs: Vec<u16> = (0..12u16).filter(|&i| on[usize::from(i)]).collect();
     (0..u16::from(set.range.clamp(1, 6)))
         .flat_map(|o| offs.iter().map(move |&d| (base + 12 * o + d).min(TOP_KEY)))
@@ -219,7 +235,11 @@ pub fn generate(set: &Settings, ch: u16, grid: u32, end: u32) -> Vec<Note> {
                 .round()
                 .max(f64::from(MIN_LEN)) as u32;
             let key = keys[((u * keys.len() as f64) as usize).min(keys.len() - 1)];
-            let mut n = Note { length: len.min(end - t), key, ..Note::step(ch, t) };
+            let mut n = Note {
+                length: len.min(end - t),
+                key,
+                ..Note::step(ch, t)
+            };
             n.set_porta(set.porta && q < PORTA_ODDS);
             out.push(n);
         }
@@ -237,8 +257,9 @@ fn cut(notes: Vec<Note>) -> Vec<Note> {
     let mut out = Vec::new();
     for (j, &i) in order.iter().enumerate() {
         let mut n = notes[i];
-        if let Some(&k) =
-            order.get(j + 1).filter(|&&k| notes[k].key == n.key && notes[k].position < n.position + n.length)
+        if let Some(&k) = order
+            .get(j + 1)
+            .filter(|&&k| notes[k].key == n.key && notes[k].position < n.position + n.length)
         {
             n.length = notes[k].position - n.position;
             if n.length < MIN_LEN {
@@ -277,7 +298,9 @@ pub fn levels(mut notes: Vec<Note>, set: &Settings) -> Vec<Note> {
             let p = prop(n, i);
             let from = f64::from(if set.reset_before { fresh } else { *p });
             let d = if set.bipolar { 2.0 * w - 1.0 } else { w };
-            *p = (from + f64::from(a.clamp(-1.0, 1.0)) * d * half).round().clamp(0.0, max) as u8;
+            *p = (from + f64::from(a.clamp(-1.0, 1.0)) * d * half)
+                .round()
+                .clamp(0.0, max) as u8;
         }
     }
     notes
@@ -286,7 +309,11 @@ pub fn levels(mut notes: Vec<Note>, set: &Settings) -> Vec<Note> {
 /// The whole tool: with Pattern on, `notes` (the channel's) give way to new ones over `0..end`; the Levels section
 /// then works on the new notes, or on `notes` (the targets) with Pattern off.
 pub fn randomize(notes: Vec<Note>, set: &Settings, ch: u16, grid: u32, end: u32) -> Vec<Note> {
-    let notes = if set.pattern { generate(set, ch, grid, end) } else { notes };
+    let notes = if set.pattern {
+        generate(set, ch, grid, end)
+    } else {
+        notes
+    };
     levels(notes, set)
 }
 
@@ -301,9 +328,17 @@ mod tests {
     #[test]
     fn keys_come_from_the_octaves_and_the_scale() {
         let mut set = Settings::default();
-        assert_eq!(choices(&set), (48..84).collect::<Vec<_>>(), "Reset: three octaves from C4 (48)");
+        assert_eq!(
+            choices(&set),
+            (48..84).collect::<Vec<_>>(),
+            "Reset: three octaves from C4 (48)"
+        );
         set.key = 2;
-        assert_eq!((choices(&set)[0], *choices(&set).last().unwrap()), (50, 85), "on D");
+        assert_eq!(
+            (choices(&set)[0], *choices(&set).last().unwrap()),
+            (50, 85),
+            "on D"
+        );
         set.scale = chords::FIRST_SCALE; // Major
         set.range = 1;
         assert_eq!(choices(&set), [50, 52, 54, 55, 57, 59, 61]);
@@ -313,110 +348,318 @@ mod tests {
         set.octave = 9;
         set.scale = 0;
         set.range = 6;
-        assert_eq!(*choices(&set).last().unwrap(), 131, "keys above 131 become 131");
+        assert_eq!(
+            *choices(&set).last().unwrap(),
+            131,
+            "keys above 131 become 131"
+        );
     }
 
     #[test]
     fn reset_fills_every_step_of_the_pattern() {
-        let set = Settings { glue: false, ..Settings::default() };
+        let set = Settings {
+            glue: false,
+            ..Settings::default()
+        };
         let ns = generate(&set, 3, 24, 768);
         assert_eq!(ns.len(), 32, "Glue off: no same-key overlaps at Length 1");
-        assert!(ns.iter().enumerate().all(|(i, n)| n.position == 24 * i as u32 && n.length == 24 && n.channel == 3));
+        assert!(
+            ns.iter()
+                .enumerate()
+                .all(|(i, n)| n.position == 24 * i as u32 && n.length == 24 && n.channel == 3)
+        );
         assert!(ns.iter().all(|n| (48..84).contains(&n.key)
             && n.velocity == 100
             && n.pan == 64
             && n.fine_pitch == 120
             && !n.porta()));
-        assert_eq!(generate(&set, 3, 24, 768), ns, "the same seed gives the same notes");
-        let other = generate(&Settings { pattern_seed: 1, ..set }, 3, 24, 768);
+        assert_eq!(
+            generate(&set, 3, 24, 768),
+            ns,
+            "the same seed gives the same notes"
+        );
+        let other = generate(
+            &Settings {
+                pattern_seed: 1,
+                ..set
+            },
+            3,
+            24,
+            768,
+        );
         assert_ne!(spans(&other), spans(&ns), "another seed, another melody");
     }
 
     #[test]
     fn lengths_follow_length_and_variation() {
         let lens = |set: Settings| {
-            generate(&Settings { glue: false, key: 0, ..set }, 0, 24, 768).iter().map(|n| n.length).collect::<Vec<_>>()
+            generate(
+                &Settings {
+                    glue: false,
+                    key: 0,
+                    ..set
+                },
+                0,
+                24,
+                768,
+            )
+            .iter()
+            .map(|n| n.length)
+            .collect::<Vec<_>>()
         };
-        assert!(lens(Settings { length: 13.0 / 12.0, ..Settings::default() }).iter().all(|&l| l == 26 || l == 24));
-        assert!(lens(Settings { length: LEN_MIN, ..Settings::default() }).iter().all(|&l| l == 4));
-        let v = lens(Settings { variation: 1.0 / 6.0, ..Settings::default() });
+        assert!(
+            lens(Settings {
+                length: 13.0 / 12.0,
+                ..Settings::default()
+            })
+            .iter()
+            .all(|&l| l == 26 || l == 24)
+        );
+        assert!(
+            lens(Settings {
+                length: LEN_MIN,
+                ..Settings::default()
+            })
+            .iter()
+            .all(|&l| l == 4)
+        );
+        let v = lens(Settings {
+            variation: 1.0 / 6.0,
+            ..Settings::default()
+        });
         assert!(v.iter().all(|&l| (24..=28).contains(&l)) && v.iter().any(|&l| l > 24));
-        let v = lens(Settings { variation: -VAR_MAX, ..Settings::default() });
-        assert!(v.iter().all(|&l| (4..=24).contains(&l)) && v.contains(&4), "at least 4 ticks");
-        let ns = generate(&Settings { length: LEN_MAX, glue: false, ..Settings::default() }, 0, 24, 768);
-        assert!(ns.iter().all(|n| n.position + n.length <= 768), "cut at the pattern's end");
-        assert!(ns.iter().any(|n| n.length < 72), "cut where the next note of its key starts");
+        let v = lens(Settings {
+            variation: -VAR_MAX,
+            ..Settings::default()
+        });
+        assert!(
+            v.iter().all(|&l| (4..=24).contains(&l)) && v.contains(&4),
+            "at least 4 ticks"
+        );
+        let ns = generate(
+            &Settings {
+                length: LEN_MAX,
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            24,
+            768,
+        );
+        assert!(
+            ns.iter().all(|n| n.position + n.length <= 768),
+            "cut at the pattern's end"
+        );
+        assert!(
+            ns.iter().any(|n| n.length < 72),
+            "cut where the next note of its key starts"
+        );
     }
 
     #[test]
     fn grid_one_tick_keeps_four_ticks_apart() {
-        let ns = generate(&Settings { glue: false, ..Settings::default() }, 0, 1, 1920);
+        let ns = generate(
+            &Settings {
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            1,
+            1920,
+        );
         assert!(ns.len() > 1700, "{}", ns.len());
         let mut by_key = ns.clone();
         by_key.sort_by_key(|n| (n.key, n.position));
-        assert!(by_key.windows(2).all(|w| w[0].key != w[1].key || w[1].position >= w[0].position + MIN_LEN));
-        assert!(ns.iter().all(|n| n.length == MIN_LEN || n.position + n.length == 1920), "short only at the end");
+        assert!(
+            by_key
+                .windows(2)
+                .all(|w| w[0].key != w[1].key || w[1].position >= w[0].position + MIN_LEN)
+        );
+        assert!(
+            ns.iter()
+                .all(|n| n.length == MIN_LEN || n.position + n.length == 1920),
+            "short only at the end"
+        );
     }
 
     #[test]
     fn glue_joins_touching_notes() {
-        let set = Settings { range: 1, scale: 5, ..Settings::default() }; // three keys: neighbours often match
+        let set = Settings {
+            range: 1,
+            scale: 5,
+            ..Settings::default()
+        }; // three keys: neighbours often match
         let glued = generate(&set, 0, 24, 768);
         let plain = generate(&Settings { glue: false, ..set }, 0, 24, 768);
         assert!(glued.len() < plain.len() && glued.iter().any(|n| n.length >= 48));
-        assert_eq!(glued.iter().map(|n| n.length).sum::<u32>(), 768, "nothing lost or doubled");
+        assert_eq!(
+            glued.iter().map(|n| n.length).sum::<u32>(),
+            768,
+            "nothing lost or doubled"
+        );
     }
 
     #[test]
     fn population_stack_and_porta() {
         let n = |set: Settings| generate(&Settings { glue: false, ..set }, 0, 4, 7680).len();
         assert_eq!(n(Settings::default()), 1920);
-        let half = n(Settings { population: 0.5, ..Settings::default() });
+        let half = n(Settings {
+            population: 0.5,
+            ..Settings::default()
+        });
         assert!((900..1100).contains(&half), "{half}");
-        let least = n(Settings { population: 0.0, ..Settings::default() });
+        let least = n(Settings {
+            population: 0.0,
+            ..Settings::default()
+        });
         assert!((5..50).contains(&least), "about 1 % at the bottom: {least}");
-        let porta = generate(&Settings { porta: true, glue: false, ..Settings::default() }, 0, 4, 7680);
+        let porta = generate(
+            &Settings {
+                porta: true,
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            4,
+            7680,
+        );
         let share = porta.iter().filter(|n| n.porta()).count();
         assert!((180..300).contains(&share), "about one in eight: {share}");
-        let base = generate(&Settings { glue: false, ..Settings::default() }, 0, 4, 7680);
-        assert_eq!(spans(&porta), spans(&base), "portamento changes no key or length");
-        let kept = generate(&Settings { population: 0.5, glue: false, ..Settings::default() }, 0, 4, 7680);
+        let base = generate(
+            &Settings {
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            4,
+            7680,
+        );
+        assert_eq!(
+            spans(&porta),
+            spans(&base),
+            "portamento changes no key or length"
+        );
+        let kept = generate(
+            &Settings {
+                population: 0.5,
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            4,
+            7680,
+        );
         assert!(
-            kept.iter().all(|n| base.iter().any(|b| b.position == n.position && b.key == n.key)),
+            kept.iter().all(|n| base
+                .iter()
+                .any(|b| b.position == n.position && b.key == n.key)),
             "population drops notes, keys stay"
         );
-        let st = generate(&Settings { stack: 3, glue: false, ..Settings::default() }, 0, 24, 384);
+        let st = generate(
+            &Settings {
+                stack: 3,
+                glue: false,
+                ..Settings::default()
+            },
+            0,
+            24,
+            384,
+        );
         assert!(st.iter().all(|n| n.position % 24 == 0) && st.len() > 16 && st.len() <= 48);
     }
 
     #[test]
     fn levels_move_around_the_value() {
-        let mid: Vec<Note> = (0..32).map(|i| Note { velocity: 64, length: 24, ..Note::step(0, 24 * i) }).collect();
-        let set = Settings { pattern: false, ..Settings::default() };
-        assert_eq!(randomize(mid.clone(), &set, 0, 24, 768), mid, "every knob at 0: nothing");
-        let vel = |set: Settings| levels(mid.clone(), &set).iter().map(|n| n.velocity).collect::<Vec<_>>();
+        let mid: Vec<Note> = (0..32)
+            .map(|i| Note {
+                velocity: 64,
+                length: 24,
+                ..Note::step(0, 24 * i)
+            })
+            .collect();
+        let set = Settings {
+            pattern: false,
+            ..Settings::default()
+        };
+        assert_eq!(
+            randomize(mid.clone(), &set, 0, 24, 768),
+            mid,
+            "every knob at 0: nothing"
+        );
+        let vel = |set: Settings| {
+            levels(mid.clone(), &set)
+                .iter()
+                .map(|n| n.velocity)
+                .collect::<Vec<_>>()
+        };
         let mut amounts = [0.0; 6];
         amounts[1] = 6.0 / 64.0;
         let v = vel(Settings { amounts, ..set });
-        assert!(v.iter().all(|&x| (58..=70).contains(&x)) && v.iter().any(|&x| x != 64), "{v:?}");
+        assert!(
+            v.iter().all(|&x| (58..=70).contains(&x)) && v.iter().any(|&x| x != 64),
+            "{v:?}"
+        );
         amounts[1] = 1.0;
         let v = vel(Settings { amounts, ..set });
-        assert!(v.iter().all(|&x| x <= 128) && v.iter().any(|&x| x < 20) && v.iter().any(|&x| x > 108));
-        let v = vel(Settings { amounts, bipolar: false, ..set });
+        assert!(
+            v.iter().all(|&x| x <= 128) && v.iter().any(|&x| x < 20) && v.iter().any(|&x| x > 108)
+        );
+        let v = vel(Settings {
+            amounts,
+            bipolar: false,
+            ..set
+        });
         assert!(v.iter().all(|&x| x >= 64), "one way");
-        let v = vel(Settings { amounts, bipolar: false, reset_before: true, ..set });
+        let v = vel(Settings {
+            amounts,
+            bipolar: false,
+            reset_before: true,
+            ..set
+        });
         assert!(v.iter().all(|&x| x >= 100), "from a new note's 100");
         amounts[1] = -1.0;
-        let v = vel(Settings { amounts, bipolar: false, ..set });
+        let v = vel(Settings {
+            amounts,
+            bipolar: false,
+            ..set
+        });
         assert!(v.iter().all(|&x| x <= 64));
-        let ns = levels(mid.clone(), &Settings { amounts: [1.0; 6], ..set });
+        let ns = levels(
+            mid.clone(),
+            &Settings {
+                amounts: [1.0; 6],
+                ..set
+            },
+        );
         assert!(
-            ns.iter().all(|n| n.pan <= 128 && n.release <= 128 && n.fine_pitch <= 240)
+            ns.iter()
+                .all(|n| n.pan <= 128 && n.release <= 128 && n.fine_pitch <= 240)
                 && ns.iter().any(|n| n.mod_x > 200)
         );
-        assert_eq!(levels(mid.clone(), &Settings { amounts: [1.0; 6], levels: false, ..set }), mid, "Levels off");
+        assert_eq!(
+            levels(
+                mid.clone(),
+                &Settings {
+                    amounts: [1.0; 6],
+                    levels: false,
+                    ..set
+                }
+            ),
+            mid,
+            "Levels off"
+        );
         let a = levels(mid.clone(), &Settings { amounts, ..set });
-        assert_ne!(a, levels(mid.clone(), &Settings { amounts, levels_seed: 1, ..set }));
+        assert_ne!(
+            a,
+            levels(
+                mid.clone(),
+                &Settings {
+                    amounts,
+                    levels_seed: 1,
+                    ..set
+                }
+            )
+        );
         assert_eq!(
             levels(mid[..5].to_vec(), &Settings { amounts, ..set }),
             a[..5],
@@ -426,19 +669,45 @@ mod tests {
 
     #[test]
     fn hints_and_reset() {
-        let mut set = Settings { pattern_seed: 7, levels_seed: 2, octave: 6, ..Settings::default() };
+        let mut set = Settings {
+            pattern_seed: 7,
+            levels_seed: 2,
+            octave: 6,
+            ..Settings::default()
+        };
         assert_eq!(
-            (set.length_text(), set.variation_text(), set.population_text(), set.amount_text(1)),
-            ("Length: 1 step".into(), "Variation: 0 steps".into(), "Population: 100%".into(), "0%".into())
+            (
+                set.length_text(),
+                set.variation_text(),
+                set.population_text(),
+                set.amount_text(1)
+            ),
+            (
+                "Length: 1 step".into(),
+                "Variation: 0 steps".into(),
+                "Population: 100%".into(),
+                "0%".into()
+            )
         );
         set.set_length_pos(set.length_pos() + LENGTH_NOTCH);
         set.set_variation_pos(set.variation_pos() + VARIATION_NOTCH);
         set.amounts[1] = -0.5;
         assert_eq!(
             (set.length_text(), set.variation_text(), set.amount_text(1)),
-            ("Length: 1.08 steps".into(), "Variation: +0.17 steps".into(), "-50%".into())
+            (
+                "Length: 1.08 steps".into(),
+                "Variation: +0.17 steps".into(),
+                "-50%".into()
+            )
         );
-        assert_eq!(set.reset(), Settings { pattern_seed: 7, levels_seed: 2, ..Settings::default() });
+        assert_eq!(
+            set.reset(),
+            Settings {
+                pattern_seed: 7,
+                levels_seed: 2,
+                ..Settings::default()
+            }
+        );
         assert_eq!(set.scale_name(), "(none)");
     }
 }

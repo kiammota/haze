@@ -31,9 +31,15 @@ fn unsaved_changes_and_new_versions() {
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
     assert!(!app.unsaved(), "saved");
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-    assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_2.hz").as_path()));
+    assert_eq!(
+        app.state.session.path.as_deref(),
+        Some(dir.join("Song_2.hz").as_path())
+    );
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-    assert_eq!(app.state.session.path.as_deref(), Some(dir.join("Song_3.hz").as_path()));
+    assert_eq!(
+        app.state.session.path.as_deref(),
+        Some(dir.join("Song_3.hz").as_path())
+    );
     assert!(dir.join("Song_2.hz").exists() && dir.join("Song_3.hz").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -50,7 +56,10 @@ fn flps_migrate_to_hz_files() {
     let flp = dir.join("Old.flp");
     app.save_to(flp.clone());
     let plain = flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap();
-    assert!(!flp::lemon::is_lemon(&plain), "a target named .flp is still written as an FLP");
+    assert!(
+        !flp::lemon::is_lemon(&plain),
+        "a target named .flp is still written as an FLP"
+    );
     let before = std::fs::read(&flp).unwrap();
     let mut app = App::new(None);
     app.open_for_test(flp.clone());
@@ -62,25 +71,48 @@ fn flps_migrate_to_hz_files() {
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
     assert_eq!(fake::shown().1, asked + 1, "Save on an FLP asks for a name");
     assert!(!lemon.exists(), "cancelled: nothing written");
-    assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is not written");
+    assert_eq!(
+        std::fs::read(&flp).unwrap(),
+        before,
+        "the FLP is not written"
+    );
     assert!(app.unsaved());
     fake::answer(Some(lemon.clone()));
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
-    assert_eq!(app.state.session.path.as_deref(), Some(lemon.as_path()), "the project now lives in the .hz file");
+    assert_eq!(
+        app.state.session.path.as_deref(),
+        Some(lemon.as_path()),
+        "the project now lives in the .hz file"
+    );
     assert!(!app.unsaved());
-    assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is still not written");
+    assert_eq!(
+        std::fs::read(&flp).unwrap(),
+        before,
+        "the FLP is still not written"
+    );
     let mut saved = App::new(None);
     saved.open_for_test(lemon.clone());
-    let file = saved.state.session.file.as_ref().expect("embedded project in HZ");
+    let file = saved
+        .state
+        .session
+        .file
+        .as_ref()
+        .expect("embedded project in HZ");
     assert_eq!(flp::lemon::version(file), Some(flp::lemon::VERSION));
-    assert_eq!(flp::lemon::saved_by_text(file), Some(format!("Haze {}", crate::version::VERSION)));
+    assert_eq!(
+        flp::lemon::saved_by_text(file),
+        Some(format!("Haze {}", crate::version::VERSION))
+    );
     // Save again: in place, no dialog.
     app.state.set_tempo(125.0);
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
     assert_eq!(fake::shown().1, asked + 2);
     let mut back = App::new(None);
     back.open_for_test(lemon.clone());
-    assert_eq!((back.state.tempo(), back.state.session.path.as_deref()), (125.0, Some(lemon.as_path())));
+    assert_eq!(
+        (back.state.tempo(), back.state.session.path.as_deref()),
+        (125.0, Some(lemon.as_path()))
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -101,7 +133,11 @@ fn the_playback_tool_holds_what_its_line_is_on() {
     app.mouse_down();
     let mut held: Vec<(u16, u8)> = app.scrub_notes.iter().map(|&(_, k, v)| (k, v)).collect();
     held.sort_unstable();
-    assert_eq!(held, [(n.key, 37), (other.key, 90)], "the whole chord sounds, each at its velocity");
+    assert_eq!(
+        held,
+        [(n.key, 37), (other.key, 90)],
+        "the whole chord sounds, each at its velocity"
+    );
     app.mouse_move(r.cx(), r.cy() - 100.0);
     assert_eq!(app.scrub_notes.len(), 2, "moving up keeps them held");
     app.mouse_move(r.right() + 200.0, r.cy());
@@ -124,7 +160,9 @@ fn shift_ctrl_s_is_save_as() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Something to export, so Ctrl+R gets as far as its file dialog.
-    app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
+    app.state.session.project.project_mut_for_test().patterns[0]
+        .notes
+        .push(Note::step(0, 0));
     let song = dir.join("Song.hz");
     app.save_to_for_test(song.clone());
     let before = std::fs::read(&song).unwrap();
@@ -137,19 +175,29 @@ fn shift_ctrl_s_is_save_as() {
     app.state.set_tempo(99.0);
     key(&mut app, "S", true);
     assert_eq!(fake::shown(), (0, 1), "Save as asks where");
-    assert_eq!(std::fs::read(&song).unwrap(), before, "cancelled: the open file is not written");
+    assert_eq!(
+        std::fs::read(&song).unwrap(),
+        before,
+        "cancelled: the open file is not written"
+    );
     assert!(app.unsaved());
     let other = dir.join("Other.hz");
     fake::answer(Some(other.clone()));
     key(&mut app, "S", true);
     assert_eq!(app.state.session.path.as_deref(), Some(other.as_path()));
     assert!(other.exists() && !app.unsaved(), "saved to the chosen file");
-    assert_eq!(std::fs::read(&song).unwrap(), before, "the old file is left as it was");
+    assert_eq!(
+        std::fs::read(&song).unwrap(),
+        before,
+        "the old file is left as it was"
+    );
 
     let export_form = |app: &App| {
         matches!(
             app.state.dialogs.last().map(|d| &d.body),
-            Some(crate::dialog::Body::Project(crate::project_forms::Form::Export(_)))
+            Some(crate::dialog::Body::Project(
+                crate::project_forms::Form::Export(_)
+            ))
         )
     };
     let escape = |app: &mut App| app.key(&Key::Named(crate::keys::NamedKey::Escape), false, false);
@@ -157,7 +205,10 @@ fn shift_ctrl_s_is_save_as() {
         key(&mut app, k, true);
     }
     key(&mut app, "R", true);
-    assert!(export_form(&app), "Shift+Ctrl+R opens the Export form (MP3)");
+    assert!(
+        export_form(&app),
+        "Shift+Ctrl+R opens the Export form (MP3)"
+    );
     escape(&mut app);
     assert_eq!(fake::shown(), (0, 2), "no open or file dialog");
     assert!(app.state.session.export.is_none());
@@ -168,7 +219,10 @@ fn shift_ctrl_s_is_save_as() {
     assert_eq!(fake::shown(), (0, 2), "Ctrl+S does not ask");
     assert!(!app.unsaved(), "Ctrl+S saved in place");
     key(&mut app, "n", false);
-    assert!(dir.join("Other_2.hz").exists(), "Ctrl+N still saves a new version");
+    assert!(
+        dir.join("Other_2.hz").exists(),
+        "Ctrl+N still saves a new version"
+    );
     key(&mut app, "o", false);
     assert_eq!(fake::shown(), (1, 2), "Ctrl+O still asks for a file");
     key(&mut app, "r", false);
@@ -188,20 +242,37 @@ fn transport_states_and_modes() {
     let ch = app.state.session.project.channels[0].index;
     app.state.session.project.project_mut_for_test().patterns = vec![Pattern {
         number: 1,
-        notes: (0..8).map(|i| Note { length: 24, key: 60, ..Note::step(ch, i * 48) }).collect(),
+        notes: (0..8)
+            .map(|i| Note {
+                length: 24,
+                key: 60,
+                ..Note::step(ch, i * 48)
+            })
+            .collect(),
         ..Pattern::default()
     }];
-    app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .arrangements = vec![model::Arrangement {
         number: 1,
         name: None,
-        clips: vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))],
+        clips: vec![model::Clip::new(
+            0,
+            384 * 4,
+            0,
+            model::ClipSource::Pattern(1),
+        )],
         ..Default::default()
     }];
     // Song mode. A device opening for the first time may take a while.
     app.act(Action::PatSong(true));
     app.act(Action::Play);
     let start = std::time::Instant::now();
-    while app.state.session.transport.tick() <= 10.0 && start.elapsed() < std::time::Duration::from_secs(3) {
+    while app.state.session.transport.tick() <= 10.0
+        && start.elapsed() < std::time::Duration::from_secs(3)
+    {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert_eq!(app.state.session.transport.state(), T::Playing);
@@ -216,10 +287,18 @@ fn transport_states_and_modes() {
     let held = app.state.session.transport.tick();
     assert_eq!(app.state.session.transport.state(), T::Paused);
     step();
-    assert_eq!(app.state.session.transport.tick(), held, "paused tick holds");
+    assert_eq!(
+        app.state.session.transport.tick(),
+        held,
+        "paused tick holds"
+    );
     app.act(Action::Play);
     step();
-    assert!(app.state.session.transport.tick() > held, "resumed from {held}: {}", app.state.session.transport.tick());
+    assert!(
+        app.state.session.transport.tick() > held,
+        "resumed from {held}: {}",
+        app.state.session.transport.tick()
+    );
     // Switching to PAT restarts in pattern mode, which loops inside one bar.
     app.act(Action::PatSong(false));
     step();
@@ -228,9 +307,20 @@ fn transport_states_and_modes() {
     // Stop rewinds and stays stopped.
     app.act(Action::Stop);
     step();
-    assert_eq!((app.state.session.transport.state(), app.state.session.transport.tick()), (T::Stopped, 0.0));
+    assert_eq!(
+        (
+            app.state.session.transport.state(),
+            app.state.session.transport.tick()
+        ),
+        (T::Stopped, 0.0)
+    );
     // An empty playlist still runs the transport in SONG mode.
-    app.state.session.project.project_mut_for_test().arrangements.clear();
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .arrangements
+        .clear();
     app.act(Action::PatSong(true));
     app.act(Action::Play);
     step();
@@ -253,8 +343,19 @@ fn time_display_modes() {
         app.mouse_down_right();
         app.mouse_up();
         frame(app, c, None);
-        let items = &app.state.playlist.popup.as_ref().expect("the clock menu").items;
-        assert!(items.iter().filter(|it| it.label != "Mode" && it.label != "Middle unit").all(|it| it.enabled));
+        let items = &app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("the clock menu")
+            .items;
+        assert!(
+            items
+                .iter()
+                .filter(|it| it.label != "Mode" && it.label != "Middle unit")
+                .all(|it| it.enabled)
+        );
         let i = items.iter().position(|it| it.label == label).unwrap();
         let r = hit_rect(app, &Action::PlPopup(i));
         click(app, c, r);
@@ -262,15 +363,26 @@ fn time_display_modes() {
     };
     let dots = |app: &App| {
         let p = views::menus::clock_popup(&app.state, 0.0, 0.0);
-        p.items.into_iter().filter(|it| it.mark == Mark::Radio(true)).map(|it| it.label).collect::<Vec<_>>()
+        p.items
+            .into_iter()
+            .filter(|it| it.mark == Mark::Radio(true))
+            .map(|it| it.label)
+            .collect::<Vec<_>>()
     };
     assert_eq!(dots(&app), ["Bar : Beat/Step : Tick", "Step"]);
-    assert_eq!(views::menus::clock_popup(&app.state, 0.0, 0.0).items.len(), 2 + 2 + RATES.len() + 2);
+    assert_eq!(
+        views::menus::clock_popup(&app.state, 0.0, 0.0).items.len(),
+        2 + 2 + RATES.len() + 2
+    );
     pick(&mut app, &mut c, "SMPTE 29.97 fps (drop)");
     assert_eq!(app.state.clock.mode, Mode::Smpte(3));
     assert_eq!(dots(&app), ["SMPTE 29.97 fps (drop)", "Step"]);
     assert_eq!(
-        app.hits.iter().find(|h| h.action == Action::Clock).unwrap().hint,
+        app.hits
+            .iter()
+            .find(|h| h.action == Action::Clock)
+            .unwrap()
+            .hint,
         "Song position (minute:second:frame)"
     );
     // A left click from SMPTE: Bar; then M:S:CS and back.
@@ -281,7 +393,14 @@ fn time_display_modes() {
     click(&mut app, &mut c, clock);
     pick(&mut app, &mut c, "Beat");
     assert_eq!(dots(&app), ["Bar : Beat/Step : Tick", "Beat"]);
-    assert_eq!(app.hits.iter().find(|h| h.action == Action::Clock).unwrap().hint, "Song position (bar:beat:tick)");
+    assert_eq!(
+        app.hits
+            .iter()
+            .find(|h| h.action == Action::Clock)
+            .unwrap()
+            .hint,
+        "Song position (bar:beat:tick)"
+    );
     pick(&mut app, &mut c, "Minute : Second : Centisecond");
     assert!(app.state.clock.mode == Mode::Msc && app.state.clock.beat);
     // Kept for the next start (settings.txt).
@@ -294,15 +413,29 @@ fn time_display_modes() {
 fn header_settings_are_kept() {
     use views::toolbar::{Opts, Switch};
     let mut app = App::new(None);
-    assert_eq!((app.state.toolbar, app.state.clock), (Opts::default(), crate::clock::Clock::default()));
-    for sw in [Switch::Separators, Switch::Flat, Switch::HintBar, Switch::Hide] {
+    assert_eq!(
+        (app.state.toolbar, app.state.clock),
+        (Opts::default(), crate::clock::Clock::default())
+    );
+    for sw in [
+        Switch::Separators,
+        Switch::Flat,
+        Switch::HintBar,
+        Switch::Hide,
+    ] {
         app.toolbar_switch(sw);
     }
     app.act(Action::Clock);
     let next = App::new(None);
     assert_eq!(
         next.state.toolbar,
-        Opts { separators: false, flat: true, hint_bar: true, hidden: false, chords: false }
+        Opts {
+            separators: false,
+            flat: true,
+            hint_bar: true,
+            hidden: false,
+            chords: false
+        }
     );
     assert_eq!(next.state.clock.mode, crate::clock::Mode::Msc);
 }

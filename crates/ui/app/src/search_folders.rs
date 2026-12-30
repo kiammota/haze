@@ -51,7 +51,12 @@ pub fn shown_rows(s: &State) -> usize {
 pub fn rows(s: &State) -> Vec<(String, String)> {
     s.browser_folders
         .iter()
-        .map(|f| (f.display().to_string(), s.browser_names.get(f).cloned().unwrap_or_default()))
+        .map(|f| {
+            (
+                f.display().to_string(),
+                s.browser_names.get(f).cloned().unwrap_or_default(),
+            )
+        })
         .collect()
 }
 
@@ -66,7 +71,9 @@ fn cell(s: &State, row: usize, col: Col) -> Option<String> {
 
 /// Row `row`'s folder becomes `new` (its Browser name stays with the row); false when `new` is another row's folder.
 fn replace(s: &mut State, row: usize, new: PathBuf) -> bool {
-    let Some(old) = s.browser_folders.get(row).cloned() else { return false };
+    let Some(old) = s.browser_folders.get(row).cloned() else {
+        return false;
+    };
     if old == new {
         return true;
     }
@@ -87,7 +94,8 @@ fn replace(s: &mut State, row: usize, new: PathBuf) -> bool {
 fn forget_open(s: &mut State, path: &Path) {
     let key = view::disk_key(path);
     let under = format!("{key}/");
-    s.browser_open.retain(|k| *k != key && !k.starts_with(&under));
+    s.browser_open
+        .retain(|k| *k != key && !k.starts_with(&under));
 }
 
 /// Removes row `row`: its folder leaves the browser with its name.
@@ -106,8 +114,12 @@ fn remove(s: &mut State, row: usize) {
 /// Commits the cell being typed into: a Browser name relabels its root (empty: the folder's own name); an emptied
 /// Folder cell removes the row, another folder replaces the row's. No cell: nothing.
 pub fn commit(s: &mut State) {
-    let Some(e) = s.settings.folder_edit.take() else { return };
-    let Some(path) = s.browser_folders.get(e.row).cloned() else { return };
+    let Some(e) = s.settings.folder_edit.take() else {
+        return;
+    };
+    let Some(path) = s.browser_folders.get(e.row).cloned() else {
+        return;
+    };
     let text = e.text.text.replace(['\t', '\r', '\n'], " ");
     let text = text.trim();
     match e.col {
@@ -121,7 +133,11 @@ pub fn commit(s: &mut State) {
                 s.browser_names.insert(path.clone(), text.to_string());
             }
             crate::browser::save_folders(s);
-            s.message = Some(format!("Browser name of {}: {}", path.display(), view::root_label(s, &path)));
+            s.message = Some(format!(
+                "Browser name of {}: {}",
+                path.display(),
+                view::root_label(s, &path)
+            ));
         }
         Col::Folder if text.is_empty() => remove(s, e.row),
         Col::Folder => {
@@ -145,10 +161,23 @@ impl App {
     pub fn search_folder_pick(&mut self, row: usize) {
         use crate::filedlg::{FileDlg, Mode};
         commit(&mut self.state);
-        let title =
-            if row < self.state.browser_folders.len() { "Replace a browser folder" } else { "Add a browser folder" };
-        let start = self.state.browser_folders.get(row).filter(|p| p.is_dir()).cloned();
-        let dlg = FileDlg::new(Mode::Folder, title, "browser", crate::dialog::Then::BrowserFolder(row));
+        let title = if row < self.state.browser_folders.len() {
+            "Replace a browser folder"
+        } else {
+            "Add a browser folder"
+        };
+        let start = self
+            .state
+            .browser_folders
+            .get(row)
+            .filter(|p| p.is_dir())
+            .cloned();
+        let dlg = FileDlg::new(
+            Mode::Folder,
+            title,
+            "browser",
+            crate::dialog::Then::BrowserFolder(row),
+        );
         self.file_dialog(dlg.start(start.as_deref()));
         self.invalidate();
     }
@@ -175,7 +204,11 @@ impl App {
     /// being typed into is committed first; empty rows have no cells.
     pub fn search_folder_cell(&mut self, row: usize, col: Col) {
         let s = &mut self.state;
-        if s.settings.folder_edit.as_ref().is_some_and(|e| e.row == row && e.col == col) {
+        if s.settings
+            .folder_edit
+            .as_ref()
+            .is_some_and(|e| e.row == row && e.col == col)
+        {
             return;
         }
         commit(s);
@@ -191,7 +224,9 @@ impl App {
     /// when no cell has it.
     pub fn folder_cell_key(&mut self, key: &Key, ctrl: bool, alt: bool) -> bool {
         let s = &mut self.state;
-        let Some(e) = s.settings.folder_edit.as_mut() else { return false };
+        let Some(e) = s.settings.folder_edit.as_mut() else {
+            return false;
+        };
         // The list is on screen only while the File page is.
         if !(s.settings.open && s.settings.tab == settings::FILE) {
             commit(s);
@@ -216,7 +251,10 @@ impl App {
 
 /// The folder list as `browser_folders.txt` keeps it: a folder per line, in order, its Browser name after a tab when
 /// it has one.
-pub fn file_text(folders: &[PathBuf], names: &std::collections::BTreeMap<PathBuf, String>) -> String {
+pub fn file_text(
+    folders: &[PathBuf],
+    names: &std::collections::BTreeMap<PathBuf, String>,
+) -> String {
     folders
         .iter()
         .map(|f| match names.get(f).filter(|n| !n.is_empty()) {
@@ -246,7 +284,12 @@ mod tests {
     use ui::{Canvas, Rect};
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn click(app: &mut App, c: &mut Canvas, a: Action) {
@@ -271,7 +314,8 @@ mod tests {
 
     /// Temporary folders `names` under a folder of the test's own.
     fn folders(test: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
-        let root = std::env::temp_dir().join(format!("os_search_folders_{test}_{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("os_search_folders_{test}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let dirs: Vec<PathBuf> = names.iter().map(|n| root.join(n)).collect();
         for d in &dirs {
@@ -282,12 +326,19 @@ mod tests {
 
     /// The labels of the All tab's folder roots, top to bottom.
     fn roots(app: &App) -> Vec<String> {
-        view::rows(&app.state).into_iter().filter(|r| r.depth == 0 && r.path.is_some()).map(|r| r.label).collect()
+        view::rows(&app.state)
+            .into_iter()
+            .filter(|r| r.depth == 0 && r.path.is_some())
+            .map(|r| r.label)
+            .collect()
     }
 
     fn file_page(app: &mut App, c: &mut Canvas) {
         app.open_settings(settings::FILE);
-        app.state.settings.folded.extend(["Backup", "Plugins", "User data folder"]);
+        app.state
+            .settings
+            .folded
+            .extend(["Backup", "Plugins", "User data folder"]);
         app.paint(c, None);
     }
 
@@ -302,28 +353,47 @@ mod tests {
         app.drop_file(dirs[1].clone());
         assert_eq!(
             rows(&app.state),
-            [(dirs[0].display().to_string(), String::new()), (dirs[1].display().to_string(), String::new())]
+            [
+                (dirs[0].display().to_string(), String::new()),
+                (dirs[1].display().to_string(), String::new())
+            ]
         );
         assert_eq!(shown_rows(&app.state), MIN_ROWS);
         file_page(&mut app, &mut c);
         for i in 0..MIN_ROWS {
             assert!(
-                app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderPick(i))),
+                app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Settings(SAct::FolderPick(i))),
                 "row {i} has its folder button"
             );
         }
         for col in [Col::Folder, Col::Name] {
-            assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderCell(1, col))));
             assert!(
-                !app.hits.iter().any(|h| h.action == Action::Settings(SAct::FolderCell(2, col))),
+                app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Settings(SAct::FolderCell(1, col)))
+            );
+            assert!(
+                !app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Settings(SAct::FolderCell(2, col))),
                 "an empty row has no cells"
             );
         }
         // The group is not greyed out any more; scroll to inspect External tools as well.
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Browser extra search folders")));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("Browser extra search folders"))
+        );
         app.open_settings_group(crate::views::settings::FILES, "External tools");
         app.paint(&mut c, None);
-        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("External tools")));
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("External tools"))
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -337,9 +407,16 @@ mod tests {
         app.drop_file(dirs[1].clone());
         let s = &mut app.state;
         let (one, two) = (view::disk_key(&dirs[0]), view::disk_key(&dirs[1]));
-        s.browser_open.extend([one.clone(), format!("{one}/Snares"), two.clone(), format!("{two}/Snares")]);
+        s.browser_open.extend([
+            one.clone(),
+            format!("{one}/Snares"),
+            two.clone(),
+            format!("{two}/Snares"),
+        ]);
         remove(s, 0);
-        assert!(!s.browser_open.contains(&one) && !s.browser_open.contains(&format!("{one}/Snares")));
+        assert!(
+            !s.browser_open.contains(&one) && !s.browser_open.contains(&format!("{one}/Snares"))
+        );
         assert!(
             s.browser_open.contains(&two) && s.browser_open.contains(&format!("{two}/Snares")),
             "the sibling stays open"
@@ -360,7 +437,9 @@ mod tests {
         click(&mut app, &mut c, Action::Settings(SAct::FolderPick(3)));
         assert_eq!(app.state.browser_folders, [dirs[0].clone()], "added");
         assert_eq!(roots(&app), ["One"]);
-        app.state.browser_names.insert(dirs[0].clone(), "Mine".into());
+        app.state
+            .browser_names
+            .insert(dirs[0].clone(), "Mine".into());
         fake::answer(Some(dirs[1].clone()));
         click(&mut app, &mut c, Action::Settings(SAct::FolderPick(0)));
         assert_eq!(app.state.browser_folders, [dirs[1].clone()], "replaced");
@@ -369,10 +448,17 @@ mod tests {
         click(&mut app, &mut c, Action::Settings(SAct::FolderPick(1)));
         fake::answer(Some(dirs[1].clone()));
         click(&mut app, &mut c, Action::Settings(SAct::FolderPick(1)));
-        assert_eq!(app.state.browser_folders, [dirs[1].clone(), dirs[2].clone()], "a folder is listed once");
+        assert_eq!(
+            app.state.browser_folders,
+            [dirs[1].clone(), dirs[2].clone()],
+            "a folder is listed once"
+        );
         // Cancelled: nothing changes.
         click(&mut app, &mut c, Action::Settings(SAct::FolderPick(0)));
-        assert_eq!(app.state.browser_folders, [dirs[1].clone(), dirs[2].clone()]);
+        assert_eq!(
+            app.state.browser_folders,
+            [dirs[1].clone(), dirs[2].clone()]
+        );
         assert_eq!(fake::shown().0, 5);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -390,27 +476,51 @@ mod tests {
         assert_eq!(roots(&app), ["Packs", "Rendered", "Sliced audio"]);
         file_page(&mut app, &mut c);
         // Rendered (row 0) named "OSTest": it moves before Packs.
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(0, Col::Name)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(0, Col::Name)),
+        );
         typing(&mut app, &mut c, "OSTest");
-        assert_eq!(roots(&app), ["Packs", "Rendered", "Sliced audio"], "not before Enter");
+        assert_eq!(
+            roots(&app),
+            ["Packs", "Rendered", "Sliced audio"],
+            "not before Enter"
+        );
         key(&mut app, &mut c, NamedKey::Enter);
         assert_eq!(roots(&app), ["OSTest", "Packs", "Sliced audio"]);
         assert_eq!(rows(&app.state)[0].1, "OSTest");
         assert!(app.state.settings.folder_edit.is_none());
         // Esc drops a new name.
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(0, Col::Name)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(0, Col::Name)),
+        );
         typing(&mut app, &mut c, "Zzz");
         key(&mut app, &mut c, NamedKey::Escape);
         assert_eq!(roots(&app), ["OSTest", "Packs", "Sliced audio"]);
         // A click elsewhere commits.
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(2, Col::Name)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(2, Col::Name)),
+        );
         typing(&mut app, &mut c, "Aaa");
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(1, Col::Name)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(1, Col::Name)),
+        );
         assert_eq!(roots(&app), ["Aaa", "OSTest", "Sliced audio"]);
         key(&mut app, &mut c, NamedKey::Escape);
         // Clearing a name gives the folder's name back.
         for row in [0, 2] {
-            click(&mut app, &mut c, Action::Settings(SAct::FolderCell(row, Col::Name)));
+            click(
+                &mut app,
+                &mut c,
+                Action::Settings(SAct::FolderCell(row, Col::Name)),
+            );
             key(&mut app, &mut c, NamedKey::Backspace);
             key(&mut app, &mut c, NamedKey::Enter);
         }
@@ -428,20 +538,38 @@ mod tests {
         let mut app = App::new(None);
         app.drop_file(dirs[0].clone());
         app.drop_file(dirs[1].clone());
-        app.state.browser_names.insert(dirs[1].clone(), "Named".into());
+        app.state
+            .browser_names
+            .insert(dirs[1].clone(), "Named".into());
         file_page(&mut app, &mut c);
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(1, Col::Folder)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(1, Col::Folder)),
+        );
         key(&mut app, &mut c, NamedKey::Delete);
         key(&mut app, &mut c, NamedKey::Enter);
         assert_eq!(app.state.browser_folders, [dirs[0].clone()]);
         assert!(app.state.browser_names.is_empty());
         assert_eq!(roots(&app), ["Keep"]);
         // Typing another folder's path replaces the row's; a path that is no folder does not.
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(0, Col::Folder)));
-        typing(&mut app, &mut c, &root.join("Nowhere").display().to_string());
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(0, Col::Folder)),
+        );
+        typing(
+            &mut app,
+            &mut c,
+            &root.join("Nowhere").display().to_string(),
+        );
         key(&mut app, &mut c, NamedKey::Enter);
         assert_eq!(app.state.browser_folders, [dirs[0].clone()]);
-        click(&mut app, &mut c, Action::Settings(SAct::FolderCell(0, Col::Folder)));
+        click(
+            &mut app,
+            &mut c,
+            Action::Settings(SAct::FolderCell(0, Col::Folder)),
+        );
         typing(&mut app, &mut c, &dirs[2].display().to_string());
         key(&mut app, &mut c, NamedKey::Enter);
         assert_eq!(app.state.browser_folders, [dirs[2].clone()]);
@@ -455,15 +583,25 @@ mod tests {
         let old = "C:\\Samples\\Kits\r\n\r\n  D:\\Loops  \r\n";
         assert_eq!(
             parse_file(old),
-            [(PathBuf::from("C:\\Samples\\Kits"), String::new()), (PathBuf::from("D:\\Loops"), String::new())]
+            [
+                (PathBuf::from("C:\\Samples\\Kits"), String::new()),
+                (PathBuf::from("D:\\Loops"), String::new())
+            ]
         );
-        let folders = vec![PathBuf::from("C:\\Samples\\Kits"), PathBuf::from("/home/me/Loops")];
-        let names = std::collections::BTreeMap::from([(folders[1].clone(), "My loops".to_string())]);
+        let folders = vec![
+            PathBuf::from("C:\\Samples\\Kits"),
+            PathBuf::from("/home/me/Loops"),
+        ];
+        let names =
+            std::collections::BTreeMap::from([(folders[1].clone(), "My loops".to_string())]);
         let text = file_text(&folders, &names);
         assert_eq!(text, "C:\\Samples\\Kits\r\n/home/me/Loops\tMy loops\r\n");
         assert_eq!(
             parse_file(&text),
-            [(folders[0].clone(), String::new()), (folders[1].clone(), "My loops".to_string())]
+            [
+                (folders[0].clone(), String::new()),
+                (folders[1].clone(), "My loops".to_string())
+            ]
         );
     }
 }

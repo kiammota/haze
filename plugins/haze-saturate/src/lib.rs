@@ -51,8 +51,10 @@ impl Scope {
     }
     fn push(&self, input: f32, output: f32) {
         let n = self.position.load(Ordering::Relaxed);
-        self.frames[n as usize % SCOPE_SIZE]
-            .store((u64::from(input.to_bits()) << 32) | u64::from(output.to_bits()), Ordering::Relaxed);
+        self.frames[n as usize % SCOPE_SIZE].store(
+            (u64::from(input.to_bits()) << 32) | u64::from(output.to_bits()),
+            Ordering::Relaxed,
+        );
         self.position.store(n.wrapping_add(1), Ordering::Release);
     }
 
@@ -88,14 +90,23 @@ pub struct HazeSaturate {
 
 impl Default for HazeSaturate {
     fn default() -> Self {
-        let state = SaturationState { params: Arc::default(), scope: Arc::default() };
+        let state = SaturationState {
+            params: Arc::default(),
+            scope: Arc::default(),
+        };
         let dsp = Saturator::new(48000.0, state.params.settings());
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
             let state = state.clone();
-            plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
+            plugkit::inline::EditorFactory(Arc::new(move || {
+                Box::new(editor::View::new(state.clone(), None))
+            }))
         });
-        Self { state, dsp, rate: 48000.0 }
+        Self {
+            state,
+            dsp,
+            rate: 48000.0,
+        }
     }
 }
 
@@ -127,12 +138,20 @@ impl Plugin for HazeSaturate {
         Some(Box::new(editor::SaturateEditor::new(self.state.clone())))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _: &AudioIOLayout,
+        config: &BufferConfig,
+        ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
-        self.state.scope.rate.store(config.sample_rate.to_bits(), Ordering::Relaxed);
+        self.state
+            .scope
+            .rate
+            .store(config.sample_rate.to_bits(), Ordering::Relaxed);
         self.reset();
         ctx.set_latency_samples(LATENCY as u32);
         true
@@ -158,7 +177,9 @@ impl Plugin for HazeSaturate {
                     let y = self.dsp.process_frame(input);
                     if observe {
                         let dry = self.dsp.aligned_input();
-                        self.state.scope.push((dry[0] + dry[1]) * 0.5, (y[0] + y[1]) * 0.5);
+                        self.state
+                            .scope
+                            .push((dry[0] + dry[1]) * 0.5, (y[0] + y[1]) * 0.5);
                     }
                     [*l, *r] = y;
                 }
@@ -184,13 +205,17 @@ impl ClapPlugin for HazeSaturate {
     const CLAP_DESCRIPTION: Option<&str> = Some("Oversampled stereo saturation and waveshaping");
     const CLAP_MANUAL_URL: Option<&str> = None;
     const CLAP_SUPPORT_URL: Option<&str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Distortion,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeSaturate {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Sat01";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 
 #[cfg(not(feature = "linked"))]

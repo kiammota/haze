@@ -45,7 +45,11 @@ impl App {
                 let mut buf = Vec::with_capacity(w * h);
                 for row in y..y + h {
                     for p in &px[row * stride + x..row * stride + x + w] {
-                        buf.push(u32::from(p.red()) << 16 | u32::from(p.green()) << 8 | u32::from(p.blue()));
+                        buf.push(
+                            u32::from(p.red()) << 16
+                                | u32::from(p.green()) << 8
+                                | u32::from(p.blue()),
+                        );
                     }
                 }
                 let origin = (x as i32 + self.canvas_off.0, y as i32 + self.canvas_off.1);
@@ -69,7 +73,9 @@ impl App {
     #[cfg(plugin_windows)]
     pub(in crate::app) fn clip_docked(&mut self) {
         let docked = self.state.editor_host.docked();
-        self.state.z.retain(|w| !matches!(w, Win::Hosted(r) if !docked.contains(r)));
+        self.state
+            .z
+            .retain(|w| !matches!(w, Win::Hosted(r) if !docked.contains(r)));
         for &r in &docked {
             if !self.state.z.contains(&Win::Hosted(r)) {
                 self.state.z.push(Win::Hosted(r));
@@ -103,9 +109,19 @@ impl App {
             self.overlays.iter().map(|&r| px(r.outset(2.0))).collect()
         };
         let z = self.state.z.clone();
-        let stacked: Vec<usize> =
-            z.iter().filter_map(|w| if let Win::Hosted(r) = w { Some(*r) } else { None }).collect();
-        self.state.editor_host.stack(&self.state.session.plugins, &stacked);
+        let stacked: Vec<usize> = z
+            .iter()
+            .filter_map(|w| {
+                if let Win::Hosted(r) = w {
+                    Some(*r)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        self.state
+            .editor_host
+            .stack(&self.state.session.plugins, &stacked);
         let docked_at = z.iter().rposition(|&w| self.state.is_max(w));
         for (i, &w) in z.iter().enumerate() {
             let Win::Hosted(row) = w else { continue };
@@ -152,7 +168,9 @@ impl App {
         let rows: Vec<usize> = self.state.session.plugins.hosted.keys().copied().collect();
         for row in rows.into_iter().filter(|&r| keep != Some(Win::Hosted(r))) {
             self.cancel_inline_editor(row);
-            self.state.editor_host.close_if_open(&mut self.state.session.plugins, row);
+            self.state
+                .editor_host
+                .close_if_open(&mut self.state.session.plugins, row);
         }
         self.invalidate();
     }
@@ -162,6 +180,9 @@ impl App {
         if w == Win::ChannelRack {
             return views::rack::bounds(&self.state);
         }
-        crate::floating::placed(w).map_or_else(|| self.state.win_rect(w).outset(5.0), |p| (p.bounds)(&self.state))
+        crate::floating::placed(w).map_or_else(
+            || self.state.win_rect(w).outset(5.0),
+            |p| (p.bounds)(&self.state),
+        )
     }
 }

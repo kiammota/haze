@@ -52,9 +52,20 @@ impl Plugins {
 /// Before a save: every hosted Lemon Drum Sampler writes the state it plays into its channel as the file's FPC (a
 /// channel keeps its own spelling of the id).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.drums_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.drums_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
@@ -88,11 +99,15 @@ pub fn sync_drums(s: &mut crate::session::Session) {
     if crate::project_plugins::native_first() {
         return;
     }
-    let Some(index) = s.plugins.index_of(LEMON_DRUMS) else { return };
+    let Some(index) = s.plugins.index_of(LEMON_DRUMS) else {
+        return;
+    };
     let pending = s.pending_plugin.map(|(r, _)| r);
     let rows: Vec<usize> = (0..s.project.channels.len())
         .filter(|&r| is_fpc(&s.project.channels[r]))
-        .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+        .filter(|&r| {
+            !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending
+        })
         .collect();
     if rows.is_empty() {
         return;
@@ -102,15 +117,23 @@ pub fn sync_drums(s: &mut crate::session::Session) {
         if s.plugins.past_deadline() {
             break;
         }
-        let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
-        match s.plugins.create_with(row, index, Some(&plugin_state(&s.settings, &fl))) {
+        let fl = s.project.channels[row]
+            .plugin_state
+            .clone()
+            .unwrap_or_default();
+        match s
+            .plugins
+            .create_with(row, index, Some(&plugin_state(&s.settings, &fl)))
+        {
             Ok(_) => {
                 s.hosted_rows.push(row);
                 added = true;
             }
             Err(e) => {
                 s.plugins.wrap_failed.push(row);
-                s.touched.views.push(crate::session::View::Message(format!("{LEMON_DRUMS}: {e}")));
+                s.touched
+                    .views
+                    .push(crate::session::View::Message(format!("{LEMON_DRUMS}: {e}")));
             }
         }
     }
@@ -185,11 +208,19 @@ mod tests {
         let mut pl = Plugins::default();
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
-        let index = pl.index_of(LEMON_DRUMS).expect("built-in Lemon Drum Sampler");
-        assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
-        assert_eq!(crate::plugin_db::category(&pl.available[index].desc), "Sampler");
+        let index = pl
+            .index_of(LEMON_DRUMS)
+            .expect("built-in Lemon Drum Sampler");
+        assert!(crate::project_plugins::is_builtin(
+            &pl.available[index].desc
+        ));
+        assert_eq!(
+            crate::plugin_db::category(&pl.available[index].desc),
+            "Sampler"
+        );
         let fl = state_for(&path);
-        pl.create_with(1, index, Some(&plugin_state(st, &fl))).unwrap();
+        pl.create_with(1, index, Some(&plugin_state(st, &fl)))
+            .unwrap();
         assert_eq!(pl.drums_file_state(1), Some(fl.clone()));
         let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
         let mut i = inst.lock().unwrap();
@@ -217,7 +248,8 @@ mod tests {
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
         let index = pl.index_of(LEMON_DRUMS).unwrap();
-        pl.create_with(1, index, Some(&plugin_state(st, &fl))).unwrap();
+        pl.create_with(1, index, Some(&plugin_state(st, &fl)))
+            .unwrap();
         let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
         let mut peaks = Vec::new();
         for pad in [1, 4] {
@@ -232,7 +264,10 @@ mod tests {
         }
         // Pad 2 (index 1) holds the quiet sample, pad 5 the one four times louder.
         let ratio = peaks[1] / peaks[0];
-        assert!((ratio - 4.0).abs() < 0.4, "pad peaks {peaks:?}: each pad plays its own sample");
+        assert!(
+            (ratio - 4.0).abs() < 0.4,
+            "pad peaks {peaks:?}: each pad plays its own sample"
+        );
         let _ = std::fs::remove_file(a);
         let _ = std::fs::remove_file(b);
     }

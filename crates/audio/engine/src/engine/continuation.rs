@@ -20,7 +20,11 @@ impl Engine {
         self.truncated_on_transport = old.truncated_on_transport;
         // The metronome carries on, with a click that is sounding (rebuilt at a new rate).
         self.metronome = old.metronome.take().map(|m| {
-            if m.rate() == self.rate { m } else { crate::metronome::Metronome::new(m.switch().clone(), self.rate) }
+            if m.rate() == self.rate {
+                m
+            } else {
+                crate::metronome::Metronome::new(m.switch().clone(), self.rate)
+            }
         });
         // So does a tap's click (a tap usually changes the tempo while its click sounds).
         if old.tap_clicks.rate() == self.rate {
@@ -42,7 +46,9 @@ impl Engine {
             self.io = old.io.take();
             if let Some(io) = &mut self.io {
                 let outputs = self.max_frames.saturating_mul(2).saturating_mul(io.pairs);
-                let inputs = self.max_frames.saturating_mul(io.input.as_ref().map_or(0, |i| i.channels()));
+                let inputs = self
+                    .max_frames
+                    .saturating_mul(io.input.as_ref().map_or(0, |i| i.channels()));
                 io.direct.reserve(outputs.saturating_sub(io.direct.len()));
                 io.inputs.reserve(inputs.saturating_sub(io.inputs.len()));
             }
@@ -54,7 +60,11 @@ impl Engine {
                 self.out.clear();
                 self.out.extend_from_slice(&old.out);
             }
-            self.out.reserve(self.max_frames.saturating_mul(self.width()).saturating_sub(self.out.len()));
+            self.out.reserve(
+                self.max_frames
+                    .saturating_mul(self.width())
+                    .saturating_sub(self.out.len()),
+            );
             self.out_pos = old.out_pos;
             self.out_tick = old.out_tick;
             self.out_frame = old.out_frame;
@@ -80,7 +90,11 @@ impl Engine {
         for v in &mut self.voices {
             v.via = v.via.filter(|w| is_layer(w.layer));
         }
-        let vias: Vec<Option<Via>> = old.channels.iter().map(|o| o.via.filter(|w| is_layer(w.layer))).collect();
+        let vias: Vec<Option<Via>> = old
+            .channels
+            .iter()
+            .map(|o| o.via.filter(|w| is_layer(w.layer)))
+            .collect();
         for (new, (o, via)) in self.channels.iter_mut().zip(old.channels.iter().zip(vias)) {
             if let (Some(a), Some(b)) = (new.layer.as_mut(), o.layer.as_ref()) {
                 a.turn = b.turn;
@@ -94,7 +108,9 @@ impl Engine {
             {
                 new.insert = o.insert;
                 new.route_fade = o.route_fade.filter(|fade| fade.from < tracks);
-                new.route_pending = o.route_pending.filter(|&track| track < tracks && new.route_fade.is_some());
+                new.route_pending = o
+                    .route_pending
+                    .filter(|&track| track < tracks && new.route_fade.is_some());
             }
         }
         // Voices and late clips playing a realtime stretch copy keep playing that copy.
@@ -111,7 +127,8 @@ impl Engine {
         self.keyboard_voices = std::mem::take(&mut old.keyboard_voices);
         self.keyboard_events = std::mem::take(&mut old.keyboard_events);
         self.keyboard_rules = std::mem::take(&mut old.keyboard_rules);
-        self.keyboard_rules.resize_with(self.channels.len(), notes::Voices::default);
+        self.keyboard_rules
+            .resize_with(self.channels.len(), notes::Voices::default);
         self.inst_midi = std::mem::take(&mut old.inst_midi);
         // A controller's pitch bend stays on its channel.
         for (new, o) in self.channels.iter_mut().zip(&old.channels) {
@@ -125,12 +142,17 @@ impl Engine {
         self.note_voices.resize_with(n, notes::Voices::default);
         self.inst_tail = old.inst_tail;
         self.awake = old.awake;
-        (self.held, self.fade_out, self.fade_in, self.fade_len) = (old.held, old.fade_out, old.fade_in, old.fade_len);
+        (self.held, self.fade_out, self.fade_in, self.fade_len) =
+            (old.held, old.fade_out, old.fade_in, old.fade_len);
         (self.count_in, self.count_in_len) = (old.count_in, old.count_in_len);
         self.run_on = old.run_on.take();
         self.record = old.record.take();
-        (self.landed, self.punched, self.pause_at, self.marker_paused) =
-            (old.landed, old.punched, old.pause_at, old.marker_paused.take());
+        (self.landed, self.punched, self.pause_at, self.marker_paused) = (
+            old.landed,
+            old.punched,
+            old.pause_at,
+            old.marker_paused.take(),
+        );
         self.spans = std::mem::take(&mut old.spans);
         self.span_index = old.span_index;
         self.inst_offs = std::mem::take(&mut old.inst_offs);
@@ -138,7 +160,11 @@ impl Engine {
         self.inst_shapes = std::mem::take(&mut old.inst_shapes);
         self.inst_shapes.retain(|s| s.channel < n);
         // Keep hosted audio-clip playlist track routing so track peak meters keep updating across rebuilds.
-        for (dst, &src) in self.instrument_playlist_tracks.iter_mut().zip(&old.instrument_playlist_tracks) {
+        for (dst, &src) in self
+            .instrument_playlist_tracks
+            .iter_mut()
+            .zip(&old.instrument_playlist_tracks)
+        {
             *dst = src.filter(|&t| usize::from(t) < self.playlist_peaks.len());
         }
         // An edit while the song plays (spec: audio/transport.md "Edits while playing"): an audio clip still sounding
@@ -165,14 +191,20 @@ impl Engine {
             for v in &mut self.voices {
                 if v.cut.is_none()
                     && let Some(origin) = v.origin
-                    && let Some(t) = self.triggers[..self.next_trigger].iter().rev().find(|t| t.origin() == origin)
+                    && let Some(t) = self.triggers[..self.next_trigger]
+                        .iter()
+                        .rev()
+                        .find(|t| t.origin() == origin)
                 {
                     v.playlist_track = t.playlist_track.filter(|&tr| usize::from(tr) < peak_tracks);
                 }
             }
             for o in &self.inst_offs {
                 if let Some(origin) = o.4
-                    && let Some(t) = self.triggers[..self.next_trigger].iter().rev().find(|t| t.origin() == origin)
+                    && let Some(t) = self.triggers[..self.next_trigger]
+                        .iter()
+                        .rev()
+                        .find(|t| t.origin() == origin)
                     && let Some(dst) = self.instrument_playlist_tracks.get_mut(o.1)
                 {
                     *dst = t.playlist_track.filter(|&tr| usize::from(tr) < peak_tracks);
@@ -182,7 +214,8 @@ impl Engine {
                 .into_iter()
                 .filter(|t| {
                     let origin = t.origin();
-                    !old.origins.contains(&origin) && !self.late.iter().any(|late| late.origin() == origin)
+                    !old.origins.contains(&origin)
+                        && !self.late.iter().any(|late| late.origin() == origin)
                 })
                 .collect();
             self.late.extend(new);
@@ -222,14 +255,23 @@ impl Engine {
                 old.deferred_releases.push(release);
             }
         }
-        let owed: Vec<usize> = old.inst_owed.iter().enumerate().map(|(c, &o)| if same(c) { o } else { 0 }).collect();
+        let owed: Vec<usize> = old
+            .inst_owed
+            .iter()
+            .enumerate()
+            .map(|(c, &o)| if same(c) { o } else { 0 })
+            .collect();
         let mut missed = std::mem::take(&mut old.inst_missed);
         missed.retain(|m| same(m.0));
         self.inst_owed = owed;
         self.inst_missed = missed;
         // So does the tuning its notes were given: a changed channel pitch retunes them on the next tick.
-        self.inst_tuning =
-            old.inst_tuning.iter().enumerate().map(|(c, &t)| if same(c) { t } else { InstTuning::default() }).collect();
+        self.inst_tuning = old
+            .inst_tuning
+            .iter()
+            .enumerate()
+            .map(|(c, &t)| if same(c) { t } else { InstTuning::default() })
+            .collect();
         self.missed = old.missed;
         self.exporting = old.exporting;
         self.multicore.keep_gate(&old.multicore);
@@ -282,7 +324,12 @@ impl Engine {
                 // The pads keep what they hold while the mixer is laid out as before.
                 new.pad = std::mem::take(&mut o.pad);
                 // Sends and slot mix levels glide on from where they were.
-                if new.routes.len() == o.routes.len() && new.routes.iter().zip(&o.routes).all(|(a, b)| a.dest == b.dest)
+                if new.routes.len() == o.routes.len()
+                    && new
+                        .routes
+                        .iter()
+                        .zip(&o.routes)
+                        .all(|(a, b)| a.dest == b.dest)
                 {
                     for (a, b) in new.routes.iter_mut().zip(&mut o.routes) {
                         a.glide = b.glide;
@@ -292,11 +339,17 @@ impl Engine {
                 // Own effects keep their state (delay lines, envelopes) when the slot layout is unchanged; the new
                 // slot LEDs and mix levels apply.
                 let same = new.effects.len() == o.effects.len()
-                    && new.effects.iter().zip(&o.effects).all(|(a, b)| a.slot == b.slot);
+                    && new
+                        .effects
+                        .iter()
+                        .zip(&o.effects)
+                        .all(|(a, b)| a.slot == b.slot);
                 if same {
                     for (a, b) in new.effects.iter_mut().zip(&mut o.effects) {
                         let compatible = match (&a.fx, &b.fx) {
-                            (Fx::Own(_), Fx::Own(_)) => a.own_source.is_some() && a.own_source == b.own_source,
+                            (Fx::Own(_), Fx::Own(_)) => {
+                                a.own_source.is_some() && a.own_source == b.own_source
+                            }
                             (Fx::Hosted(a), Fx::Hosted(b)) => Arc::ptr_eq(a, b),
                             _ => false,
                         };
@@ -321,28 +374,41 @@ impl Engine {
     fn adopt(&mut self, old: &[ChannelState], c: usize, buf: u16) -> u16 {
         // A reversed copy: kept with the buffer it reverses.
         if buf & REVERSED != 0 {
-            let Some(r) =
-                old.get(c).and_then(|o| o.reversed.get(usize::from(buf & !REVERSED).checked_sub(1)?)).cloned()
+            let Some(r) = old
+                .get(c)
+                .and_then(|o| o.reversed.get(usize::from(buf & !REVERSED).checked_sub(1)?))
+                .cloned()
             else {
                 return 0;
             };
             let of = self.adopt(old, c, r.0);
             let ch = &mut self.channels[c];
-            let i = ch.reversed.iter().position(|x| Arc::ptr_eq(&x.1, &r.1)).unwrap_or_else(|| {
-                ch.reversed.push((of, r.1));
-                ch.reversed.len() - 1
-            });
+            let i = ch
+                .reversed
+                .iter()
+                .position(|x| Arc::ptr_eq(&x.1, &r.1))
+                .unwrap_or_else(|| {
+                    ch.reversed.push((of, r.1));
+                    ch.reversed.len() - 1
+                });
             return REVERSED | (i as u16 + 1);
         }
-        let Some(k) = (buf > 0).then(|| old.get(c).and_then(|o| o.keyed.get(usize::from(buf) - 1))).flatten().cloned()
+        let Some(k) = (buf > 0)
+            .then(|| old.get(c).and_then(|o| o.keyed.get(usize::from(buf) - 1)))
+            .flatten()
+            .cloned()
         else {
             return 0;
         };
         let ch = &mut self.channels[c];
-        let i = ch.keyed.iter().position(|x| Arc::ptr_eq(&x.1, &k.1)).unwrap_or_else(|| {
-            ch.keyed.push(k);
-            ch.keyed.len() - 1
-        });
+        let i = ch
+            .keyed
+            .iter()
+            .position(|x| Arc::ptr_eq(&x.1, &k.1))
+            .unwrap_or_else(|| {
+                ch.keyed.push(k);
+                ch.keyed.len() - 1
+            });
         (i + 1) as u16
     }
 }

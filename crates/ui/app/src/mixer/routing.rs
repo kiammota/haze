@@ -9,7 +9,12 @@ use std::collections::{HashMap, HashSet};
 
 /// Walk each direction independently so other sources of a shared destination stay muted.
 fn solo_routes(project: &model::Project, tracks: &[u16], include_sources: bool) -> Vec<u32> {
-    let positions: HashMap<_, _> = project.mixer.iter().enumerate().map(|(i, m)| (m.index, i)).collect();
+    let positions: HashMap<_, _> = project
+        .mixer
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (m.index, i))
+        .collect();
     let mut outputs = vec![Vec::new(); project.mixer.len()];
     let mut inputs = vec![Vec::new(); project.mixer.len()];
     for (i, track) in project.mixer.iter().enumerate() {
@@ -20,9 +25,15 @@ fn solo_routes(project: &model::Project, tracks: &[u16], include_sources: bool) 
             }
         }
     }
-    let roots: Vec<_> = tracks.iter().filter_map(|t| positions.get(t).copied()).collect();
+    let roots: Vec<_> = tracks
+        .iter()
+        .filter_map(|t| positions.get(t).copied())
+        .collect();
     let mut keep = vec![false; project.mixer.len()];
-    for edges in [&outputs, &inputs].into_iter().take(if include_sources { 2 } else { 1 }) {
+    for edges in [&outputs, &inputs]
+        .into_iter()
+        .take(if include_sources { 2 } else { 1 })
+    {
         let mut visited = vec![false; project.mixer.len()];
         let mut pending = roots.clone();
         while let Some(i) = pending.pop() {
@@ -36,21 +47,46 @@ fn solo_routes(project: &model::Project, tracks: &[u16], include_sources: bool) 
     if let Some(&master) = positions.get(&0) {
         keep[master] = true;
     }
-    let mut ids: Vec<_> = project.mixer.iter().zip(keep).filter(|(_, on)| *on).map(|(m, _)| m.id.0).collect();
+    let mut ids: Vec<_> = project
+        .mixer
+        .iter()
+        .zip(keep)
+        .filter(|(_, on)| *on)
+        .map(|(m, _)| m.id.0)
+        .collect();
     ids.sort_unstable();
     ids
 }
 
 /// Apply mute changes without creating undo steps or rebuilding the routing graph in the audio thread.
-fn set_solo_lights(s: &mut State, include_locked: bool, enabled: impl Fn(&model::MixerTrack) -> bool) {
+fn set_solo_lights(
+    s: &mut State,
+    include_locked: bool,
+    enabled: impl Fn(&model::MixerTrack) -> bool,
+) {
     let lights: Vec<_> = s
         .session
         .project
         .mixer
         .iter()
-        .map(|m| (m.id.0, if m.mute_lock && !include_locked { m.enabled } else { enabled(m) }))
+        .map(|m| {
+            (
+                m.id.0,
+                if m.mute_lock && !include_locked {
+                    m.enabled
+                } else {
+                    enabled(m)
+                },
+            )
+        })
         .collect();
-    if s.session.project.mixer.iter().zip(&lights).any(|(m, &(_, on))| m.enabled != on) {
+    if s.session
+        .project
+        .mixer
+        .iter()
+        .zip(&lights)
+        .any(|(m, &(_, on))| m.enabled != on)
+    {
         let lights = crate::control::command::Taken::TracksOn(lights);
         apply_quietly(s, vec![Command::Put(Box::new(lights))]);
         changed(&mut s.session);
@@ -67,7 +103,9 @@ pub fn refresh_solo(s: &mut State, preference_changed: bool) {
 }
 
 pub(super) fn refresh_solo_with_routing(s: &mut State, routing: bool) {
-    let Some((old_keep, before)) = &s.mixer.solo else { return };
+    let Some((old_keep, before)) = &s.mixer.solo else {
+        return;
+    };
     let known: HashSet<_> = before.iter().map(|&(id, _)| id).collect();
     if !s.mixer.solo_routing
         && s.session.project.mixer.iter().any(|m| {
@@ -80,8 +118,14 @@ pub(super) fn refresh_solo_with_routing(s: &mut State, routing: bool) {
         return;
     }
     let targets: HashSet<_> = s.mixer.solo_targets.iter().copied().collect();
-    let tracks: Vec<_> =
-        s.session.project.mixer.iter().filter(|m| targets.contains(&m.id.0)).map(|m| m.index).collect();
+    let tracks: Vec<_> = s
+        .session
+        .project
+        .mixer
+        .iter()
+        .filter(|m| targets.contains(&m.id.0))
+        .map(|m| m.index)
+        .collect();
     let keep = solo_routes(&s.session.project, &tracks, routing || s.mixer.solo_alt);
     if tracks.is_empty() {
         let (_, before) = s.mixer.solo.take().unwrap();
@@ -89,12 +133,21 @@ pub(super) fn refresh_solo_with_routing(s: &mut State, routing: bool) {
         s.mixer.solo_targets.clear();
         let include_locked = s.mixer.solo_routing;
         s.mixer.solo_routing = false;
-        set_solo_lights(s, include_locked, |m| previous.get(&m.id.0).copied().unwrap_or(m.enabled));
+        set_solo_lights(s, include_locked, |m| {
+            previous.get(&m.id.0).copied().unwrap_or(m.enabled)
+        });
         return;
     }
     let previous: HashMap<_, _> = before.iter().copied().collect();
     if let Some((_, before)) = &mut s.mixer.solo {
-        before.extend(s.session.project.mixer.iter().filter(|m| !known.contains(&m.id.0)).map(|m| (m.id.0, m.enabled)));
+        before.extend(
+            s.session
+                .project
+                .mixer
+                .iter()
+                .filter(|m| !known.contains(&m.id.0))
+                .map(|m| (m.id.0, m.enabled)),
+        );
     }
     set_solo_lights(s, routing || s.mixer.solo_routing, |m| {
         if m.mute_lock && !routing {
@@ -121,21 +174,43 @@ pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
     solo_set_with_routing(s, tracks, alt, toggle, routing);
 }
 
-pub(super) fn solo_set_with_routing(s: &mut State, tracks: &[u16], alt: bool, toggle: bool, routing: bool) {
+pub(super) fn solo_set_with_routing(
+    s: &mut State,
+    tracks: &[u16],
+    alt: bool,
+    toggle: bool,
+    routing: bool,
+) {
     // By track id: the solo's memory stays with its tracks when they move.
     track_ids(s);
     let keep = solo_routes(&s.session.project, tracks, routing || alt);
     let targets: Vec<_> = tracks.iter().filter_map(|&n| id_of(s, n)).collect();
     // A solo still in effect (the last solo's set, untouched since) keeps the states saved when it started.
-    let in_solo = s.mixer.solo.as_ref().is_some_and(|(k, _)| solo_is_active(s, k));
-    let same_targets =
-        targets.len() == s.mixer.solo_targets.len() && targets.iter().all(|t| s.mixer.solo_targets.contains(t));
-    let soloed = toggle && if routing { in_solo && same_targets } else { audible_ids(&s.session, &keep) };
+    let in_solo = s
+        .mixer
+        .solo
+        .as_ref()
+        .is_some_and(|(k, _)| solo_is_active(s, k));
+    let same_targets = targets.len() == s.mixer.solo_targets.len()
+        && targets.iter().all(|t| s.mixer.solo_targets.contains(t));
+    let soloed = toggle
+        && if routing {
+            in_solo && same_targets
+        } else {
+            audible_ids(&s.session, &keep)
+        };
     let before = match s.mixer.solo.take() {
         Some((_, b)) if in_solo => b,
-        _ => s.session.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect(),
+        _ => s
+            .session
+            .project
+            .mixer
+            .iter()
+            .map(|m| (m.id.0, m.enabled))
+            .collect(),
     };
-    let back = soloed && in_solo && (routing || crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO));
+    let back =
+        soloed && in_solo && (routing || crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO));
     let previous: HashMap<_, _> = before.iter().copied().collect();
     let include_locked = routing || s.mixer.solo_routing;
     set_solo_lights(s, include_locked, |m| {
@@ -162,8 +237,13 @@ pub(super) fn solo_set_with_routing(s: &mut State, tracks: &[u16], alt: bool, to
 
 /// Whether this track was explicitly soloed and the solo is still in effect.
 pub fn solo_active(s: &State, n: u16) -> bool {
-    s.mixer.solo_targets.contains(&id_of(s, n).unwrap_or(u32::MAX))
-        && s.mixer.solo.as_ref().is_some_and(|(keep, _)| solo_is_active(s, keep))
+    s.mixer
+        .solo_targets
+        .contains(&id_of(s, n).unwrap_or(u32::MAX))
+        && s.mixer
+            .solo
+            .as_ref()
+            .is_some_and(|(keep, _)| solo_is_active(s, keep))
 }
 
 fn solo_is_active(s: &State, keep: &[u32]) -> bool {
@@ -173,14 +253,21 @@ fn solo_is_active(s: &State, keep: &[u32]) -> bool {
 
 /// Whether exactly the tracks `keep` (by id) are on, the master and the mute-locked tracks aside.
 pub(super) fn audible_ids(s: &crate::session::Session, keep: &[u32]) -> bool {
-    s.project.mixer.iter().all(|m| m.index == 0 || m.mute_lock || keep.binary_search(&m.id.0).is_ok() == m.enabled)
+    s.project
+        .mixer
+        .iter()
+        .all(|m| m.index == 0 || m.mute_lock || keep.binary_search(&m.id.0).is_ok() == m.enabled)
 }
 
 /// The rack's selected channels (the piano roll's channel when none is selected), in rack order.
 pub(super) fn selected_channels(s: &State) -> Vec<usize> {
     let n = s.session.project.channels.len();
     let rows: Vec<usize> = s.rack.sel.iter().copied().filter(|&r| r < n).collect();
-    if rows.is_empty() && s.selected_channel < n { vec![s.selected_channel] } else { rows }
+    if rows.is_empty() && s.selected_channel < n {
+        vec![s.selected_channel]
+    } else {
+        rows
+    }
 }
 
 /// Channel routing ▸ (spec: ui/mixer-track-commands.md §2): the selected channels go to `dst` (named after the first),
@@ -192,7 +279,13 @@ pub fn route_channels(s: &mut State, dst: u16, spread: bool) -> Option<String> {
     let plan: Vec<(usize, u16, bool)> = rows
         .iter()
         .enumerate()
-        .map(|(k, &r)| (r, if spread { dst + k as u16 } else { dst }, spread || k == 0))
+        .map(|(k, &r)| {
+            (
+                r,
+                if spread { dst + k as u16 } else { dst },
+                spread || k == 0,
+            )
+        })
         .take_while(|&(_, t, _)| t <= max)
         .collect();
     let moved = plan.len();
@@ -200,7 +293,11 @@ pub fn route_channels(s: &mut State, dst: u16, spread: bool) -> Option<String> {
     s.mixer.sel.clear();
     s.selected_mixer = dst;
     Some(if moved == 1 {
-        format!("Routed {} to {}", crate::edit::rack::channel_name(&s.session, first), name(&s.session, dst))
+        format!(
+            "Routed {} to {}",
+            crate::edit::rack::channel_name(&s.session, first),
+            name(&s.session, dst)
+        )
     } else {
         format!("Routed {moved} channels")
     })
@@ -211,13 +308,20 @@ pub fn route_channels(s: &mut State, dst: u16, spread: bool) -> Option<String> {
 /// and becomes the current one.
 pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
     // Where each channel goes, worked out before: a channel routed takes its track for the next ones.
-    let mut on: Vec<u16> = s.session.project.channels.iter().map(|c| c.mixer_track).collect();
+    let mut on: Vec<u16> = s
+        .session
+        .project
+        .channels
+        .iter()
+        .map(|c| c.mixer_track)
+        .collect();
     let mut last = inserts(&s.session);
     let mut adds = 0;
     let mut plan = Vec::new();
     for &r in rows {
         let Some(&cur) = on.get(r) else { continue };
-        let alone = cur != 0 && cur <= last && !on.iter().enumerate().any(|(i, &c)| i != r && c == cur);
+        let alone =
+            cur != 0 && cur <= last && !on.iter().enumerate().any(|(i, &c)| i != r && c == cur);
         let t = if alone {
             cur
         } else if let Some(t) = (1..=last).find(|t| !on.contains(t)) {
@@ -236,7 +340,11 @@ pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
     s.mixer.sel.clear();
     s.selected_mixer = t;
     Some(if rows.len() == 1 {
-        format!("Routed {} to {}", crate::edit::rack::channel_name(&s.session, r), name(&s.session, t))
+        format!(
+            "Routed {} to {}",
+            crate::edit::rack::channel_name(&s.session, r),
+            name(&s.session, t)
+        )
     } else {
         format!("Routed {} channels to free tracks", rows.len())
     })
@@ -244,12 +352,19 @@ pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
 
 /// Channel rows routed to mixer tracks (`plan`: row, track, whether the track is named after the channel), after `adds`
 /// new tracks at the end, as one undo step named `step`. `None` (with the message set) when it can't be applied.
-pub(super) fn route_plan(s: &mut State, step: &'static str, plan: Vec<(usize, u16, bool)>, adds: u16) -> Option<()> {
+pub(super) fn route_plan(
+    s: &mut State,
+    step: &'static str,
+    plan: Vec<(usize, u16, bool)>,
+    adds: u16,
+) -> Option<()> {
     track_ids(s);
     let commands = move |s: &State, _: &[serde_json::Value]| -> Vec<Command> {
         let mut c = Vec::new();
         for &(r, t, named) in &plan {
-            let (Some(ch), Some(track)) = (s.session.project.channels.get(r), id_of(s, t)) else { continue };
+            let (Some(ch), Some(track)) = (s.session.project.channels.get(r), id_of(s, t)) else {
+                continue;
+            };
             let mut set = Command::set_channel(ch.id.0);
             if let Command::SetChannel { track: t, .. } = &mut set {
                 *t = Some(track);
@@ -259,7 +374,9 @@ pub(super) fn route_plan(s: &mut State, step: &'static str, plan: Vec<(usize, u1
             if named && t != 0 {
                 let nm = crate::edit::rack::channel_name(&s.session, r);
                 c.extend(match ch.color {
-                    Some(col) => set_track!(s, t, name: nm, color: color_text(Some(col)).unwrap_or_default()),
+                    Some(col) => {
+                        set_track!(s, t, name: nm, color: color_text(Some(col)).unwrap_or_default())
+                    }
                     None => set_track!(s, t, name: nm),
                 });
             }
@@ -270,7 +387,12 @@ pub(super) fn route_plan(s: &mut State, step: &'static str, plan: Vec<(usize, u1
         let c = commands(s, &[]);
         crate::control_ui::command(s, step, None, c)
     } else {
-        crate::control_ui::command_then(s, step, vec![Command::AddTrack { at: None }; usize::from(adds)], commands)
+        crate::control_ui::command_then(
+            s,
+            step,
+            vec![Command::AddTrack { at: None }; usize::from(adds)],
+            commands,
+        )
     };
     match r {
         Ok(_) => Some(()),
@@ -288,7 +410,8 @@ pub(super) fn select_linked(s: &mut State, n: u16, down: bool) -> Option<String>
     let mut found: Vec<u16> = Vec::new();
     for m in &s.session.project.mixer {
         let hit = if down {
-            tg.iter().any(|&t| track(&s.session, t).is_some_and(|x| x.routes.contains(&m.index)))
+            tg.iter()
+                .any(|&t| track(&s.session, t).is_some_and(|x| x.routes.contains(&m.index)))
         } else {
             m.routes.iter().any(|r| tg.contains(r))
         };
@@ -296,7 +419,9 @@ pub(super) fn select_linked(s: &mut State, n: u16, down: bool) -> Option<String>
             found.push(m.index);
         }
     }
-    let Some(&first) = found.first() else { return Some("No tracks to select".into()) };
+    let Some(&first) = found.first() else {
+        return Some("No tracks to select".into());
+    };
     s.selected_mixer = first;
     s.mixer.sel = found;
     None
@@ -311,7 +436,11 @@ pub(super) fn remove_tracks(s: &mut State, gone: &[u16]) -> Option<String> {
     track_ids(s);
     let tracks = gone.iter().filter_map(|&t| id_of(s, t)).collect();
     // The selection follows the tracks (`View::Places`).
-    if let Some(e) = apply(s, "Delete mixer track", vec![Command::RemoveTracks { tracks }]) {
+    if let Some(e) = apply(
+        s,
+        "Delete mixer track",
+        vec![Command::RemoveTracks { tracks }],
+    ) {
         return Some(e);
     }
     Some(format!("Removed {} unused mixer track(s)", gone.len()))
@@ -361,13 +490,19 @@ pub const INSERT_MAX: u16 = 100;
 /// Studio's (ui/mixer-track-commands.md §6).
 pub fn insert_many(s: &mut State, n: u16, text: &str) -> Option<String> {
     let Ok(k) = text.trim().parse::<u16>() else {
-        return Some(format!("Insert multiple: \"{}\" is not a number", text.trim()));
+        return Some(format!(
+            "Insert multiple: \"{}\" is not a number",
+            text.trim()
+        ));
     };
     let k = k.clamp(1, INSERT_MAX);
     if let Err(e) = insert_tracks(s, Some(n), k) {
         return Some(e);
     }
-    Some(format!("Inserted {k} mixer track{}", if k == 1 { "" } else { "s" }))
+    Some(format!(
+        "Inserted {k} mixer track{}",
+        if k == 1 { "" } else { "s" }
+    ))
 }
 
 /// Swaps the selected track(s) with their neighbour (`d` = -1 left, +1 right), §6.1 Move left / right, preserving
@@ -390,11 +525,17 @@ pub(super) fn move_track(s: &mut State, n: u16, d: i32) -> Option<String> {
     let mut cmds = Vec::with_capacity(tracks.len());
     if d < 0 {
         for &t in &tracks {
-            cmds.push(Command::MoveTrack { track: id_of(s, t)?, to: (i32::from(t) + d) as u16 });
+            cmds.push(Command::MoveTrack {
+                track: id_of(s, t)?,
+                to: (i32::from(t) + d) as u16,
+            });
         }
     } else {
         for &t in tracks.iter().rev() {
-            cmds.push(Command::MoveTrack { track: id_of(s, t)?, to: (i32::from(t) + d) as u16 });
+            cmds.push(Command::MoveTrack {
+                track: id_of(s, t)?,
+                to: (i32::from(t) + d) as u16,
+            });
         }
     }
     apply(s, "Move mixer track", cmds)
@@ -404,14 +545,24 @@ pub(super) fn move_track(s: &mut State, n: u16, d: i32) -> Option<String> {
 /// track's number.
 pub(super) fn insert_tracks(s: &mut State, at: Option<u16>, k: u16) -> Result<u16, String> {
     let at = at.map(|n| n.clamp(1, inserts(&s.session) + 1));
-    let r = crate::control_ui::command(s, INSERT, None, vec![Command::AddTrack { at }; usize::from(k)])?;
+    let r = crate::control_ui::command(
+        s,
+        INSERT,
+        None,
+        vec![Command::AddTrack { at }; usize::from(k)],
+    )?;
     Ok(number_of(s, r.last()))
 }
 
 /// The number of the track a command's result names (`{"track": id}`); the master when none.
 pub(super) fn number_of(s: &State, result: Option<&serde_json::Value>) -> u16 {
     let id = result.and_then(|v| v["track"].as_u64());
-    s.session.project.mixer.iter().find(|m| Some(u64::from(m.id.0)) == id).map_or(0, |m| m.index)
+    s.session
+        .project
+        .mixer
+        .iter()
+        .find(|m| Some(u64::from(m.id.0)) == id)
+        .map_or(0, |m| m.index)
 }
 
 /// Open mixer track state: the saved state in `path` onto track `n`, its old effects going, or onto every selected
@@ -425,7 +576,11 @@ pub(super) fn load_state(s: &mut State, n: u16, path: &std::path::Path) -> Optio
     let p = path.to_string_lossy().into_owned();
     let mut cmds = Vec::new();
     for t in tracks {
-        cmds.push(Command::LoadTrackState { track: id_of(s, t)?, path: p.clone(), named: false });
+        cmds.push(Command::LoadTrackState {
+            track: id_of(s, t)?,
+            path: p.clone(),
+            named: false,
+        });
     }
     apply(s, "Open mixer track state", cmds).or_else(|| Some(state_taken(s, n, path)))
 }
@@ -438,10 +593,21 @@ pub(super) fn insert_state(s: &mut State, n: u16, path: &std::path::Path) -> Opt
     }
     let p = path.to_string_lossy().into_owned();
     let then = |_: &State, r: &[serde_json::Value]| -> Vec<Command> {
-        let Some(track) = r.first().and_then(|v| v["track"].as_u64()) else { return Vec::new() };
-        vec![Command::LoadTrackState { track: track as u32, path: p, named: true }]
+        let Some(track) = r.first().and_then(|v| v["track"].as_u64()) else {
+            return Vec::new();
+        };
+        vec![Command::LoadTrackState {
+            track: track as u32,
+            path: p,
+            named: true,
+        }]
     };
-    match crate::control_ui::command_then(s, INSERT, vec![Command::AddTrack { at: Some(n.max(1)) }], then) {
+    match crate::control_ui::command_then(
+        s,
+        INSERT,
+        vec![Command::AddTrack { at: Some(n.max(1)) }],
+        then,
+    ) {
         Ok(r) => {
             let t = number_of(s, r.first());
             Some(state_taken(s, t, path))
@@ -456,8 +622,14 @@ pub(super) fn unreadable(path: &std::path::Path) -> String {
 
 /// What a track taking a saved state says.
 pub(super) fn state_taken(s: &State, n: u16, path: &std::path::Path) -> String {
-    let file = path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    format!("{} takes the mixer track state \"{file}\"", name(&s.session, n))
+    let file = path
+        .file_stem()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!(
+        "{} takes the mixer track state \"{file}\"",
+        name(&s.session, n)
+    )
 }
 
 /// Shift+wheel over track `n`'s strip: it becomes the only selected track and moves one place per notch, left for
@@ -475,7 +647,14 @@ pub fn wheel_move(app: &mut App, n: u16, notches: i32) {
     select(&mut app.state, n, false);
     for _ in 0..notches.unsigned_abs() {
         let now = app.state.selected_mixer;
-        app.state.message = run(app, if notches > 0 { MCmd::MoveLeft(now) } else { MCmd::MoveRight(now) });
+        app.state.message = run(
+            app,
+            if notches > 0 {
+                MCmd::MoveLeft(now)
+            } else {
+                MCmd::MoveRight(now)
+            },
+        );
     }
     app.state.mixer.move_grab = Some((app.state.selected_mixer, at));
 }
@@ -485,19 +664,31 @@ pub fn wheel_move(app: &mut App, n: u16, notches: i32) {
 /// the tracks, cleaning up effects and routing, and preserving surviving channels and references.
 pub fn delete_track(s: &mut State, n: u16) -> Option<String> {
     let last = inserts(&s.session);
-    let mut gone: Vec<u16> = targets(s, n).into_iter().filter(|&t| t > 0 && t <= last).collect();
+    let mut gone: Vec<u16> = targets(s, n)
+        .into_iter()
+        .filter(|&t| t > 0 && t <= last)
+        .collect();
     gone.sort_unstable();
     gone.dedup();
     if gone.is_empty() {
         return Some("The master track can't be deleted".into());
     }
     track_ids(s);
-    let label = if gone.len() == 1 { name(&s.session, gone[0]) } else { format!("{} mixer tracks", gone.len()) };
+    let label = if gone.len() == 1 {
+        name(&s.session, gone[0])
+    } else {
+        format!("{} mixer tracks", gone.len())
+    };
     let tracks: Vec<u32> = gone.iter().filter_map(|&t| id_of(s, t)).collect();
     if tracks.is_empty() {
         return None;
     }
-    apply(s, "Delete mixer track", vec![Command::RemoveTracks { tracks }]).or_else(|| Some(format!("Deleted {label}")))
+    apply(
+        s,
+        "Delete mixer track",
+        vec![Command::RemoveTracks { tracks }],
+    )
+    .or_else(|| Some(format!("Deleted {label}")))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -517,17 +708,29 @@ pub(super) const COLORS: [(&str, u32); 8] = [
 /// Change color... ▸: Default, then the palette.
 pub fn color_items(cmd: impl Fn(Option<Rgb>) -> Cmd) -> Vec<PItem> {
     let mut items = vec![PItem::new("Default", cmd(None))];
-    items.extend(
-        COLORS.iter().map(|&(l, c)| PItem::new(l, cmd(Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8))))),
-    );
+    items.extend(COLORS.iter().map(|&(l, c)| {
+        PItem::new(
+            l,
+            cmd(Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8))),
+        )
+    }));
     items
 }
 
 /// Track menu (right click on a strip), §6.1.
 pub fn track_menu(s: &State, n: u16, x: f32, y: f32) -> Popup {
-    let mut items = vec![PItem::head(format!("Mixer track ({})", name(&s.session, n)))];
+    let mut items = vec![PItem::head(format!(
+        "Mixer track ({})",
+        name(&s.session, n)
+    ))];
     items.extend(track_items(s, n));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
@@ -535,10 +738,14 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
     let colors = color_items(|c| mx(MCmd::Color(n, c)));
     let t = track(&s.session, n);
     let dock = t.map_or(model::DOCK_MIDDLE, |m| m.dock);
-    let dock_items = [(model::DOCK_LEFT, "Left"), (model::DOCK_MIDDLE, "Middle"), (model::DOCK_RIGHT, "Right")]
-        .into_iter()
-        .map(|(d, label)| PItem::new(label, mx(MCmd::Dock(n, d))).mark(Mark::Radio(dock == d)))
-        .collect();
+    let dock_items = [
+        (model::DOCK_LEFT, "Left"),
+        (model::DOCK_MIDDLE, "Middle"),
+        (model::DOCK_RIGHT, "Right"),
+    ]
+    .into_iter()
+    .map(|(d, label)| PItem::new(label, mx(MCmd::Dock(n, d))).mark(Mark::Radio(dock == d)))
+    .collect();
     // Greyed outside a group, as the original's Auto color group.
     let grouped = group(&s.session, n).is_some();
     let in_group = |it: PItem| if grouped { it } else { it.off() };
@@ -556,31 +763,49 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
         // Haze's design (session only, as the rack's): drawn under the track's name.
         PItem::sub(
             "Change icon...",
-            crate::playlist::icon_items(&s.session, crate::playlist::TRACK_ICON_KEY + usize::from(n)),
+            crate::playlist::icon_items(
+                &s.session,
+                crate::playlist::TRACK_ICON_KEY + usize::from(n),
+            ),
         ),
         // Greyed on tracks that have an audio track already (Assign) or none (Unassign), as in the original.
         {
             let tg = targets(s, n);
             let it = PItem::new("Assign to new Audio track(s)", mx(MCmd::AssignAudio(n)));
-            if crate::track_links::can_assign_audio(&s.session, &tg) { it } else { it.off() }
+            if crate::track_links::can_assign_audio(&s.session, &tg) {
+                it
+            } else {
+                it.off()
+            }
         },
         {
             let tg = targets(s, n);
             let it = PItem::new("Unassign from Audio track(s)", mx(MCmd::UnassignAudio(n)));
-            if crate::track_links::can_unassign_audio(&s.session, &tg) { it } else { it.off() }
+            if crate::track_links::can_unassign_audio(&s.session, &tg) {
+                it
+            } else {
+                it.off()
+            }
         },
         PItem::sep(),
         PItem::sub(
             "File",
             vec![
-                PItem::sub("Open mixer track state", state_items(|p| mx(MCmd::OpenState(n, p)))),
+                PItem::sub(
+                    "Open mixer track state",
+                    state_items(|p| mx(MCmd::OpenState(n, p))),
+                ),
                 PItem::new("Save mixer track state", mx(MCmd::SaveState(n))),
                 PItem::sep(),
                 PItem::new("Render to wave file...", mx(MCmd::RenderWave(n))),
             ],
         ),
         PItem::new("Open audio editor", mx(MCmd::AudioEditor(n))).key("Ctrl+E"),
-        PItem::new("Open audio editor and record", mx(MCmd::AudioEditorRecord(n))).key("Shift+E"),
+        PItem::new(
+            "Open audio editor and record",
+            mx(MCmd::AudioEditorRecord(n)),
+        )
+        .key("Shift+E"),
         PItem::sep(),
         PItem::new("Reset selected track(s) to default", mx(MCmd::Reset(n))),
         if s.mixer.extra {
@@ -589,7 +814,8 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
                 vec![
                     PItem::new("Reverse polarity", mx(MCmd::Polarity(n)))
                         .mark(Mark::Check(t.is_some_and(|m| m.polarity))),
-                    PItem::new("Swap left and right", mx(MCmd::Swap(n))).mark(Mark::Check(t.is_some_and(|m| m.swap))),
+                    PItem::new("Swap left and right", mx(MCmd::Swap(n)))
+                        .mark(Mark::Check(t.is_some_and(|m| m.swap))),
                     PItem::new(
                         "Stereo separation...",
                         Cmd::TypeIn(crate::typein::Target::Knob(crate::knobs::KnobId::MixSep(n))),
@@ -603,32 +829,52 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::sub(
             "Channel routing",
             vec![
-                PItem::new("Route selected channels to this track", mx(MCmd::RouteChannels { dst: n, spread: false }))
-                    .key("Ctrl+L"),
+                PItem::new(
+                    "Route selected channels to this track",
+                    mx(MCmd::RouteChannels {
+                        dst: n,
+                        spread: false,
+                    }),
+                )
+                .key("Ctrl+L"),
                 PItem::new(
                     "Route selected channels starting from this track",
-                    mx(MCmd::RouteChannels { dst: n, spread: true }),
+                    mx(MCmd::RouteChannels {
+                        dst: n,
+                        spread: true,
+                    }),
                 )
                 .key("Shift+Ctrl+L"),
-                PItem::new("Route selected channels to free tracks", mx(MCmd::RouteChannelsFree)),
+                PItem::new(
+                    "Route selected channels to free tracks",
+                    mx(MCmd::RouteChannelsFree),
+                ),
             ],
         ),
         selection::track_routing(s, n),
         PItem::sub(
             "Select",
             vec![
-                PItem::new("Channels routed to this track", mx(MCmd::SelectChannels(n))).key("Alt+L"),
-                PItem::new("Channels and playlist tracks routed to this track", mx(MCmd::SelectChannelsTracks(n))),
+                PItem::new("Channels routed to this track", mx(MCmd::SelectChannels(n)))
+                    .key("Alt+L"),
+                PItem::new(
+                    "Channels and playlist tracks routed to this track",
+                    mx(MCmd::SelectChannelsTracks(n)),
+                ),
                 PItem::sep(),
                 PItem::new("Tracks this one is routed to", mx(MCmd::SelectDest(n))),
-                PItem::new("Tracks routed to this one", mx(MCmd::SelectSources(n))).key("Ctrl+Alt+L"),
+                PItem::new("Tracks routed to this one", mx(MCmd::SelectSources(n)))
+                    .key("Ctrl+Alt+L"),
                 PItem::sep(),
                 in_group(PItem::new("Group", mx(MCmd::SelectGroup(n)))),
                 PItem::new("All", mx(MCmd::SelectAll)).key("Ctrl+A"),
             ],
         ),
         PItem::new("Reset selected track(s) routing", mx(MCmd::ResetRouting(n))),
-        PItem::new("Unroute tracks routed to the selected track(s)", mx(MCmd::UnrouteTo(n))),
+        PItem::new(
+            "Unroute tracks routed to the selected track(s)",
+            mx(MCmd::UnrouteTo(n)),
+        ),
         PItem::sep(),
         PItem::new("Solo selected track(s)", mx(MCmd::Solo(n))).key("S"),
         PItem::new("Alt solo selected track(s)", mx(MCmd::AltSolo(n))).key("Alt+S"),
@@ -640,7 +886,8 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::head("Group"),
         insert_only(
             n,
-            PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(t.is_some_and(|m| m.separator))),
+            PItem::new("Separator", mx(MCmd::Separator(n)))
+                .mark(Mark::Check(t.is_some_and(|m| m.separator))),
         ),
         insert_only(n, PItem::new("Create group...", mx(MCmd::CreateGroup(n)))),
         in_group(PItem::new("Auto color group", mx(MCmd::AutoColorGroup(n)))),
@@ -652,8 +899,12 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::new("Delete", mx(MCmd::Delete(n))).key("Del"),
         PItem::new("Insert one", mx(MCmd::InsertOne(n))),
         PItem::new("Insert multiple...", mx(MCmd::InsertMultiple(n))),
-        PItem::sub("Insert from state", state_items(|p| mx(MCmd::InsertState(n, p)))),
+        PItem::sub(
+            "Insert from state",
+            state_items(|p| mx(MCmd::InsertState(n, p))),
+        ),
         PItem::head("CPU"),
-        PItem::new("Allow threaded processing", mx(MCmd::Threaded(n))).mark(Mark::Check(t.is_none_or(|m| m.threaded))),
+        PItem::new("Allow threaded processing", mx(MCmd::Threaded(n)))
+            .mark(Mark::Check(t.is_none_or(|m| m.threaded))),
     ]
 }

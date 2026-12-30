@@ -8,10 +8,17 @@ use ui::Canvas;
 
 use super::{SIZE, View, pixel_size};
 
-pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -> Option<gui::EditorThread> {
+pub fn open(
+    parent: gui::Parent,
+    scale: f32,
+    mut view: View,
+    slot: &gui::Slot,
+) -> Option<gui::EditorThread> {
     let size = pixel_size(scale);
     let wake = slot.clone();
-    let peer = Peer::register(parent as u64, vec![PageIcon::Plugin], SIZE, move || gui::notify(&wake));
+    let peer = Peer::register(parent as u64, vec![PageIcon::Plugin], SIZE, move || {
+        gui::notify(&wake)
+    });
     let link = peer.clone();
     let thread = gui::spawn(parent, size, slot, move |mut window| {
         #[cfg(target_os = "macos")]
@@ -36,10 +43,16 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                     }
                     Input::Up { .. } => view.up(),
                     Input::Leave => view.cancel_interaction(),
-                    Input::Move { x, y } if view.captured() => view.move_to(x / scale, y / scale, fine),
+                    Input::Move { x, y } if view.captured() => {
+                        view.move_to(x / scale, y / scale, fine)
+                    }
                     Input::Move { .. } => dirty = false,
-                    Input::Wheel { x, y, notches } => view.wheel(x / scale, y / scale, notches, fine),
-                    Input::Key { sym, text } => view.key(sym, text, window.mods().0, window.mods().1),
+                    Input::Wheel { x, y, notches } => {
+                        view.wheel(x / scale, y / scale, notches, fine)
+                    }
+                    Input::Key { sym, text } => {
+                        view.key(sym, text, window.mods().0, window.mods().1)
+                    }
                     Input::Drop { path } => view.drop_file(path.into()),
                     Input::Expose => {}
                     Input::Tick => {

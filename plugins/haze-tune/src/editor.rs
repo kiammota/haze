@@ -27,7 +27,12 @@ mod hosted;
 pub(crate) use hosted::factory;
 
 const SIZE: (u32, u32) = (824, 596);
-const GRAPH: Rect = Rect { x: 55.0, y: 159.0, w: 746.0, h: 216.0 };
+const GRAPH: Rect = Rect {
+    x: 55.0,
+    y: 159.0,
+    w: 746.0,
+    h: 216.0,
+};
 const SPAN: u32 = 150;
 const SELECTORS: [(&str, &str); 6] = [
     ("key", "Key"),
@@ -71,7 +76,11 @@ impl TuneEditor {
 }
 
 impl Editor for TuneEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         #[cfg(any(windows, target_os = "linux"))]
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let view = View::new(self.params.clone(), self.scope.clone(), Some(context));
@@ -79,7 +88,9 @@ impl Editor for TuneEditor {
             #[cfg(windows)]
             ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win::open(hwnd, scale, view)),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(unix::open(window, scale, view, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(unix::open(window, scale, view, &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(window) => {
                 let scale = plugkit::gui::backing_scale(window as usize);
@@ -129,8 +140,16 @@ struct View {
 }
 
 impl View {
-    fn new(params: Arc<TuneParams>, scope: Arc<Scope>, context: Option<Arc<dyn GuiContext>>) -> Self {
-        let fields = params.param_map().into_iter().map(|(id, _, _)| id).collect();
+    fn new(
+        params: Arc<TuneParams>,
+        scope: Arc<Scope>,
+        context: Option<Arc<dyn GuiContext>>,
+    ) -> Self {
+        let fields = params
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
         let vals = Vals::new(&*params, Default::default(), context);
         Self {
             params,
@@ -170,7 +189,9 @@ impl View {
         self.vals.norm("graph-mode") >= 0.5
     }
     fn key_rect(semi: usize) -> (Rect, bool) {
-        let position: f32 = [0.0, 0.72, 1.0, 1.72, 2.0, 3.0, 3.72, 4.0, 4.72, 5.0, 5.72, 6.0][semi];
+        let position: f32 = [
+            0.0, 0.72, 1.0, 1.72, 2.0, 3.0, 3.72, 4.0, 4.72, 5.0, 5.72, 6.0,
+        ][semi];
         let black = position.fract() != 0.0;
         (
             Rect::new(
@@ -185,9 +206,17 @@ impl View {
 
     fn command(&self, x: f32, y: f32) -> Option<usize> {
         if Self::in_rect(Self::correction_mode_button(), x, y) {
-            return self.fields.iter().position(|field| field == "correction-mode");
+            return self
+                .fields
+                .iter()
+                .position(|field| field == "correction-mode");
         }
-        let id = KNOBS.iter().enumerate().find(|(i, _)| Self::in_rect(Self::knob(*i), x, y))?.1.0;
+        let id = KNOBS
+            .iter()
+            .enumerate()
+            .find(|(i, _)| Self::in_rect(Self::knob(*i), x, y))?
+            .1
+            .0;
         self.fields.iter().position(|field| field == id)
     }
 
@@ -196,14 +225,16 @@ impl View {
     }
 
     fn graph_cell(&self, x: f32, y: f32, fine: bool) -> (u32, f32) {
-        let bin = self.start + (((x - GRAPH.x) / GRAPH.w).clamp(0.0, 0.9999) * SPAN as f32).floor() as u32;
+        let bin = self.start
+            + (((x - GRAPH.x) / GRAPH.w).clamp(0.0, 0.9999) * SPAN as f32).floor() as u32;
         let note = self.low + 24.0 * (1.0 - ((y - GRAPH.y) / GRAPH.h).clamp(0.0, 1.0));
         (bin, if fine { note } else { note.round() })
     }
 
     fn down(&mut self, x: f32, y: f32, right: bool, double: bool, fine: bool) {
         if Self::in_rect(Self::correction_mode_button(), x, y) && !right {
-            self.vals.edit_plain("correction-mode", 1.0 - self.vals.plain("correction-mode"));
+            self.vals
+                .edit_plain("correction-mode", 1.0 - self.vals.plain("correction-mode"));
             return;
         }
         for (id, rect) in [
@@ -238,7 +269,10 @@ impl View {
         if self.graph_mode() && Self::in_rect(GRAPH, x, y) {
             self.frozen = true;
             let cell = self.graph_cell(x, y, fine);
-            self.drag = Some(Drag::Graph { previous: cell, erase: right });
+            self.drag = Some(Drag::Graph {
+                previous: cell,
+                erase: right,
+            });
             self.move_to(x, y, fine);
             return;
         }
@@ -247,9 +281,14 @@ impl View {
         }
         for (i, (id, _)) in SELECTORS.iter().enumerate() {
             if Self::in_rect(Self::field(i), x, y) {
-                let top = self.vals.ptrs.get(*id).map_or(0, |p| unsafe { p.preview_plain(1.0) } as i32);
+                let top = self
+                    .vals
+                    .ptrs
+                    .get(*id)
+                    .map_or(0, |p| unsafe { p.preview_plain(1.0) } as i32);
                 if i < 4 {
-                    self.vals.edit_plain(id, ((self.vals.plain(id) as i32 + 1) % (top + 1)) as f32);
+                    self.vals
+                        .edit_plain(id, ((self.vals.plain(id) as i32 + 1) % (top + 1)) as f32);
                 } else if double {
                     self.vals.edit(id, self.vals.default_norm(id));
                 } else {
@@ -266,7 +305,11 @@ impl View {
                     let enabled = self.mask() & (1 << n) != 0;
                     // A manually included note outside the selected scale becomes part of a Custom mask.
                     if !enabled
-                        && note_mask(self.vals.plain("key") as i32, self.vals.plain("scale") as i32, 0xfff) & (1 << n)
+                        && note_mask(
+                            self.vals.plain("key") as i32,
+                            self.vals.plain("scale") as i32,
+                            0xfff,
+                        ) & (1 << n)
                             == 0
                     {
                         let mask = self.mask();
@@ -297,18 +340,30 @@ impl View {
         match self.drag {
             Some(Drag::Knob(id, previous)) => {
                 let step = if fine { 1200.0 } else { 220.0 };
-                self.vals.set(id, self.vals.norm(id) + (previous - y) / step);
+                self.vals
+                    .set(id, self.vals.norm(id) + (previous - y) / step);
                 self.drag = Some(Drag::Knob(id, y));
             }
             Some(Drag::Graph { previous, erase }) => {
                 let current = self.graph_cell(x, y, fine);
-                let (first, last) = if previous.0 <= current.0 { (previous, current) } else { (current, previous) };
+                let (first, last) = if previous.0 <= current.0 {
+                    (previous, current)
+                } else {
+                    (current, previous)
+                };
                 for bin in first.0..=last.0 {
                     let t = (bin - first.0) as f32 / (last.0 - first.0).max(1) as f32;
-                    let note = if first.0 == last.0 { current.1 } else { first.1 + t * (last.1 - first.1) };
+                    let note = if first.0 == last.0 {
+                        current.1
+                    } else {
+                        first.1 + t * (last.1 - first.1)
+                    };
                     self.graph_change |= self.params.graph.edit(bin, (!erase).then_some(note));
                 }
-                self.drag = Some(Drag::Graph { previous: current, erase });
+                self.drag = Some(Drag::Graph {
+                    previous: current,
+                    erase,
+                });
             }
             None => {}
         }
@@ -326,24 +381,37 @@ impl View {
             if fine {
                 self.low = (self.low + notches.round()).clamp(12.0, 96.0);
             } else {
-                self.start = self.start.saturating_add_signed((notches * 15.0).round() as i32).min(1_000_000_000);
+                self.start = self
+                    .start
+                    .saturating_add_signed((notches * 15.0).round() as i32)
+                    .min(1_000_000_000);
             }
         }
         for (i, (id, _)) in SELECTORS.iter().enumerate() {
             if Self::in_rect(Self::field(i), x, y) {
-                self.vals.edit_plain(id, self.vals.plain(id) + notches.signum());
+                self.vals
+                    .edit_plain(id, self.vals.plain(id) + notches.signum());
             }
         }
         for (i, (id, _)) in KNOBS.iter().enumerate() {
             if Self::in_rect(Self::knob(i), x, y) {
-                self.vals.edit(id, self.vals.norm(id) + notches * if fine { 0.001 } else { 0.0125 });
+                self.vals.edit(
+                    id,
+                    self.vals.norm(id) + notches * if fine { 0.001 } else { 0.0125 },
+                );
             }
         }
     }
 
     fn mask(&self) -> u16 {
-        let enabled = NOTE_IDS.iter().enumerate().fold(0, |b, (i, id)| b | (u16::from(self.vals.norm(id) >= 0.5) << i));
-        note_mask(self.vals.plain("key") as i32, self.vals.plain("scale") as i32, enabled)
+        let enabled = NOTE_IDS.iter().enumerate().fold(0, |b, (i, id)| {
+            b | (u16::from(self.vals.norm(id) >= 0.5) << i)
+        });
+        note_mask(
+            self.vals.plain("key") as i32,
+            self.vals.plain("scale") as i32,
+            enabled,
+        )
     }
 
     fn note(note: f32) -> String {
@@ -351,7 +419,11 @@ impl View {
         if n <= 0 {
             return "–".into();
         }
-        format!("{}{}", NOTES[n.rem_euclid(12) as usize], n.div_euclid(12) - 1)
+        format!(
+            "{}{}",
+            NOTES[n.rem_euclid(12) as usize],
+            n.div_euclid(12) - 1
+        )
     }
 
     fn stamp(&self, theme: &Arc<Palette>) -> (u32, u64, u64, usize) {
@@ -377,7 +449,9 @@ impl View {
         let original = t.cat_plugin_db;
         let target = t.pill;
         let position = self.scope.position.load(Ordering::Relaxed);
-        let latest = (position != NO_POSITION).then(|| self.scope.get(position)).flatten();
+        let latest = (position != NO_POSITION)
+            .then(|| self.scope.get(position))
+            .flatten();
         let snapped = f32::from_bits(self.scope.target.load(Ordering::Relaxed));
         if !self.frozen && position != NO_POSITION {
             self.start = position.saturating_sub(SPAN - 5);
@@ -390,8 +464,20 @@ impl View {
         c.clear(dark);
         c.text(Font::condensed(30, 0).bold(), 23.0, 13.0, ink, "HazeTune");
         let current = latest.unwrap_or((0.0, 0.0));
-        c.text(Font::new(19).bold(), 178.0, 14.0, original, &Self::note(current.0));
-        c.text(Font::new(19).bold(), 250.0, 14.0, accent, &Self::note(current.1));
+        c.text(
+            Font::new(19).bold(),
+            178.0,
+            14.0,
+            original,
+            &Self::note(current.0),
+        );
+        c.text(
+            Font::new(19).bold(),
+            250.0,
+            14.0,
+            accent,
+            &Self::note(current.1),
+        );
         c.text(small, 178.0, 40.0, dim, "INPUT");
         c.text(small, 250.0, 40.0, dim, "OUTPUT");
         let cents = latest.map_or(0.0, |(input, _)| (input - snapped) * 100.0);
@@ -399,14 +485,29 @@ impl View {
         self.cents += (cents - self.cents) * 0.30;
         c.text(text, 326.0, 22.0, ink, &format!("{:+.0} cents", self.cents));
         c.fill_rrect(Rect::new(326.0, 42.0, 135.0, 3.0), 1.5, t.button_hi);
-        c.fill_circle(393.5 + self.cents.clamp(-100.0, 100.0) * 0.67, 43.5, 3.3, target);
-        let confidence = f32::from_bits(self.scope.confidence.load(Ordering::Relaxed)).clamp(0.0, 1.0);
-        c.text(small, 326.0, 52.0, dim, &format!("F0 confidence  {:.0}%", confidence * 100.0));
+        c.fill_circle(
+            393.5 + self.cents.clamp(-100.0, 100.0) * 0.67,
+            43.5,
+            3.3,
+            target,
+        );
+        let confidence =
+            f32::from_bits(self.scope.confidence.load(Ordering::Relaxed)).clamp(0.0, 1.0);
+        c.text(
+            small,
+            326.0,
+            52.0,
+            dim,
+            &format!("F0 confidence  {:.0}%", confidence * 100.0),
+        );
         c.fill_rrect(Rect::new(326.0, 67.0, 135.0, 3.0), 1.5, t.button_hi);
         c.fill_rrect(Rect::new(326.0, 67.0, 135.0 * confidence, 3.0), 1.5, accent);
 
         let level = self.scope.levels.load(Ordering::Relaxed);
-        for (i, (label, bits)) in [("IN", (level >> 32) as u32), ("OUT", level as u32)].into_iter().enumerate() {
+        for (i, (label, bits)) in [("IN", (level >> 32) as u32), ("OUT", level as u32)]
+            .into_iter()
+            .enumerate()
+        {
             let db = 20.0 * f32::from_bits(bits).max(1e-6).log10();
             let value = (1.0 + db / 54.0).clamp(0.0, 1.0);
             self.animating |= (value - self.levels[i]).abs() > 0.004;
@@ -425,7 +526,15 @@ impl View {
             ("Automatic", Rect::new(608.0, 18.0, 88.0, 30.0), !graph_mode),
             ("Graph", Rect::new(699.0, 18.0, 102.0, 30.0), graph_mode),
         ] {
-            c.fill_rrect(rect, 8.0, if selected { t.accent_dim.mix(well, 0.3) } else { well });
+            c.fill_rrect(
+                rect,
+                8.0,
+                if selected {
+                    t.accent_dim.mix(well, 0.3)
+                } else {
+                    well
+                },
+            );
             c.text_center(text.bold(), rect, if selected { ink } else { dim }, label);
         }
         for (i, (id, label)) in SELECTORS.iter().enumerate() {
@@ -433,15 +542,33 @@ impl View {
             c.text(text, r.x + 2.0, r.y - 19.0, dim, label);
             c.fill_rrect(r, 7.0, well);
             c.text_mid(text.bold(), r.x + 9.0, r.cy(), ink, &self.vals.text(id));
-            c.text_mid(small, r.x + r.w - 16.0, r.cy(), dim, if i < 4 { "›" } else { "↕" });
+            c.text_mid(
+                small,
+                r.x + r.w - 16.0,
+                r.cy(),
+                dim,
+                if i < 4 { "›" } else { "↕" },
+            );
         }
 
         c.fill_rrect(Rect::new(23.0, 154.0, 778.0, 230.0), 9.0, well);
         c.text(small, 23.0, 137.0, original, "Original");
         c.text(small, 77.0, 137.0, accent, "Corrected");
         if graph_mode {
-            c.text(small, 143.0, 137.0, target, "Draw target · Right-drag erases · Wheel pans · Shift fine");
-            c.text(small.bold(), 648.0, 137.0, ink, if self.frozen { "Resume" } else { "Freeze" });
+            c.text(
+                small,
+                143.0,
+                137.0,
+                target,
+                "Draw target · Right-drag erases · Wheel pans · Shift fine",
+            );
+            c.text(
+                small.bold(),
+                648.0,
+                137.0,
+                ink,
+                if self.frozen { "Resume" } else { "Freeze" },
+            );
             c.text(small, 735.0, 137.0, dim, "Clear (2×)");
         }
         let y_of = |n: f32| GRAPH.y + GRAPH.h * (1.0 - (n - self.low) / 24.0);
@@ -449,7 +576,14 @@ impl View {
         for i in 0..=24 {
             let y = y_of(self.low + i as f32);
             let octave = (self.low as i32 + i) % 12 == 0;
-            c.line(GRAPH.x, y, GRAPH.x + GRAPH.w, y, 1.0, t.text_dim.with_alpha(if octave { 80 } else { 29 }));
+            c.line(
+                GRAPH.x,
+                y,
+                GRAPH.x + GRAPH.w,
+                y,
+                1.0,
+                t.text_dim.with_alpha(if octave { 80 } else { 29 }),
+            );
             if octave {
                 c.text(small, 31.0, y - 6.0, dim, &Self::note(self.low + i as f32));
             }
@@ -457,14 +591,32 @@ impl View {
         for bin in self.start..self.start + SPAN {
             if bin % (GRAPH_HZ / 2) == 0 {
                 let x = x_of(bin);
-                c.line(x, GRAPH.y, x, GRAPH.y + GRAPH.h, 1.0, t.text_dim.with_alpha(42));
-                c.text(small, x + 3.0, 385.0, dim, &format!("{:.1}s", bin as f32 / GRAPH_HZ as f32));
+                c.line(
+                    x,
+                    GRAPH.y,
+                    x,
+                    GRAPH.y + GRAPH.h,
+                    1.0,
+                    t.text_dim.with_alpha(42),
+                );
+                c.text(
+                    small,
+                    x + 3.0,
+                    385.0,
+                    dim,
+                    &format!("{:.1}s", bin as f32 / GRAPH_HZ as f32),
+                );
             }
         }
         c.push_clip(GRAPH);
         let pitches: [Option<(f32, f32)>; SPAN as usize] =
             std::array::from_fn(|i| self.scope.get(self.start + i as u32));
-        let series = Rect::new(GRAPH.x, GRAPH.y, GRAPH.w * (SPAN - 1) as f32 / SPAN as f32, GRAPH.h);
+        let series = Rect::new(
+            GRAPH.x,
+            GRAPH.y,
+            GRAPH.w * (SPAN - 1) as f32 / SPAN as f32,
+            GRAPH.h,
+        );
         let low = self.low;
         visualization::plot_series(c, series, SPAN as usize, 1.2, original, |i| {
             pitches[i].map(|(input, _)| (input - low) / 24.0)
@@ -476,7 +628,14 @@ impl View {
             for bin in self.start..self.start + SPAN {
                 if let Some(note) = self.params.graph.pitch(bin) {
                     let x = x_of(bin);
-                    c.line(x, y_of(note), x + GRAPH.w / SPAN as f32, y_of(note), 2.5, target);
+                    c.line(
+                        x,
+                        y_of(note),
+                        x + GRAPH.w / SPAN as f32,
+                        y_of(note),
+                        2.5,
+                        target,
+                    );
                 }
             }
         }
@@ -489,7 +648,8 @@ impl View {
                     continue;
                 }
                 let on = mask & (1 << i) != 0;
-                let active = latest.is_some() && (current.1.round() as i32).rem_euclid(12) == i as i32;
+                let active =
+                    latest.is_some() && (current.1.round() as i32).rem_euclid(12) == i as i32;
                 let base = if black { t.sunken_dark } else { t.button_hi };
                 let fill = if active {
                     accent
@@ -517,22 +677,57 @@ impl View {
         for (i, (id, label)) in KNOBS.iter().enumerate() {
             let r = Self::knob(i);
             let value = self.vals.norm(id);
-            ui::kit::eq::arc_knob(c, r.cx(), r.y + 23.0, 16.0, value, accent, ui::kit::State::default());
-            c.text_center(small.bold(), Rect::new(r.x, r.y + 44.0, r.w, 15.0), ink, label);
-            c.text_center(small, Rect::new(r.x, r.y + 60.0, r.w, 15.0), dim, &self.vals.text(id));
+            ui::kit::eq::arc_knob(
+                c,
+                r.cx(),
+                r.y + 23.0,
+                16.0,
+                value,
+                accent,
+                ui::kit::State::default(),
+            );
+            c.text_center(
+                small.bold(),
+                Rect::new(r.x, r.y + 44.0, r.w, 15.0),
+                ink,
+                label,
+            );
+            c.text_center(
+                small,
+                Rect::new(r.x, r.y + 60.0, r.w, 15.0),
+                dim,
+                &self.vals.text(id),
+            );
         }
         let preserve = self.vals.norm("preserve") >= 0.5;
         c.fill_circle(30.0, 575.0, 3.0, if preserve { accent } else { dim });
         c.text_mid(text, 40.0, 575.0, ink, "Preserve Formants");
         let mode = Self::correction_mode_button();
-        c.fill_rrect(mode, 6.0, if self.vals.plain("correction-mode") > 0.0 { t.accent_dim } else { well });
+        c.fill_rrect(
+            mode,
+            6.0,
+            if self.vals.plain("correction-mode") > 0.0 {
+                t.accent_dim
+            } else {
+                well
+            },
+        );
         c.text_center(text.bold(), mode, ink, &self.vals.text("correction-mode"));
-        c.text_right(small, 800.0, 568.0, dim, "Shift-drag for fine control · Double-click to reset");
+        c.text_right(
+            small,
+            800.0,
+            568.0,
+            dim,
+            "Shift-drag for fine control · Double-click to reset",
+        );
     }
 }
 
 fn pixel_size(scale: f32) -> (u32, u32) {
-    ((SIZE.0 as f32 * scale).round() as u32, (SIZE.1 as f32 * scale).round() as u32)
+    (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    )
 }
 
 #[cfg(test)]
@@ -546,9 +741,20 @@ mod tests {
         let scope = Arc::<Scope>::default();
         for bin in 0..SPAN * 2 {
             let input = 59.6 + ((bin as f32) / 11.0).sin() * 0.46 + (bin / 34 % 4) as f32 * 2.1;
-            scope.push(bin, Pitch { input, output: input.round(), target: input.round(), confidence: 0.98 });
+            scope.push(
+                bin,
+                Pitch {
+                    input,
+                    output: input.round(),
+                    target: input.round(),
+                    confidence: 0.98,
+                },
+            );
         }
-        scope.levels.store((u64::from(0.35f32.to_bits()) << 32) | u64::from(0.49f32.to_bits()), Ordering::Relaxed);
+        scope.levels.store(
+            (u64::from(0.35f32.to_bits()) << 32) | u64::from(0.49f32.to_bits()),
+            Ordering::Relaxed,
+        );
         let mut view = View::new(params.clone(), scope, None);
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
         let palette = theme::current();
@@ -561,10 +767,20 @@ mod tests {
         view.move_to(b.0, b.1, true);
         view.up();
         assert!(view.take_graph_change());
-        assert!(params.graph.pitch(view.graph_cell(b.0, b.1, true).0).is_some());
+        assert!(
+            params
+                .graph
+                .pitch(view.graph_cell(b.0, b.1, true).0)
+                .is_some()
+        );
         view.down(b.0, b.1, true, false, false);
         view.up();
-        assert!(params.graph.pitch(view.graph_cell(b.0, b.1, true).0).is_none());
+        assert!(
+            params
+                .graph
+                .pitch(view.graph_cell(b.0, b.1, true).0)
+                .is_none()
+        );
 
         let (key, _) = View::key_rect(1);
         view.down(key.cx(), key.cy(), false, false, false);

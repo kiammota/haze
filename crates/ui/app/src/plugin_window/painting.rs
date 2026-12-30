@@ -20,7 +20,11 @@ pub fn page_tabler(p: PageIcon) -> &'static tb::TablerIcon {
 }
 
 pub fn icon_at(c: &mut Canvas, t: &tb::TablerIcon, cx: f32, cy: f32, size: f32, col: Color) {
-    c.icon(t, Rect::new(cx - size / 2.0, cy - size / 2.0, size, size), col);
+    c.icon(
+        t,
+        Rect::new(cx - size / 2.0, cy - size / 2.0, size, size),
+        col,
+    );
 }
 
 // Share the shaped title font and glyph cache across plugin frames on the UI thread.
@@ -53,7 +57,8 @@ fn title_text(c: &mut Canvas, x: f32, y: f32, width: f32, color: Color, text: &s
     c.push_clip(Rect::new(x - 2.0, y - 4.0, width + 2.0, height + 8.0));
     let drawn = TITLE_TEXT.with(|cache| {
         let (renderer, font) = &mut *cache.borrow_mut();
-        c.shaped_text(renderer, *font, 13.0, &[], x, y, color, text).is_ok()
+        c.shaped_text(renderer, *font, 13.0, &[], x, y, color, text)
+            .is_ok()
     });
     if !drawn {
         c.text(title_font(), x, y, color, text);
@@ -86,7 +91,15 @@ pub fn paint(c: &mut Canvas, st: &State) {
     }
     // The editor's 1 px outline; the plugin's own window covers the inside.
     let ay = st.area_y();
-    c.fill_rect(Rect::new(BORDER - 1.0, ay - 1.0, w - 2.0 * BORDER + 2.0, h - ay - BORDER + 2.0), c_editor_line());
+    c.fill_rect(
+        Rect::new(
+            BORDER - 1.0,
+            ay - 1.0,
+            w - 2.0 * BORDER + 2.0,
+            h - ay - BORDER + 2.0,
+        ),
+        c_editor_line(),
+    );
     let a = Rect::new(BORDER, ay, w - 2.0 * BORDER, h - ay - BORDER);
     c.fill_rect(a, c_body());
     if st.misc {
@@ -97,7 +110,12 @@ pub fn paint(c: &mut Canvas, st: &State) {
     }
     let opacity = st.border_opacity();
     if st.maxed.is_none() {
-        crate::views::paint_pointer_border(c, &theme::current(), Rect::new(0.0, 0.0, w, h), opacity);
+        crate::views::paint_pointer_border(
+            c,
+            &theme::current(),
+            Rect::new(0.0, 0.0, w, h),
+            opacity,
+        );
     }
 }
 
@@ -114,13 +132,23 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     let (menu_hov, menu_down) = btn_state(Part::Menu);
     ui::kit::title_button_back(c, &t, MENU_RECT, false, menu_hov, menu_down);
     let menu_col = ui::kit::title_button_ink(&t, false, menu_hov, menu_down, c_arrow());
-    c.rotated_icon(&tb::CARET_RIGHT, Rect::new(14.4 - 7.7, 15.5 - 7.7, 15.4, 15.4), menu_col, st.menu_turn());
+    c.rotated_icon(
+        &tb::CARET_RIGHT,
+        Rect::new(14.4 - 7.7, 15.5 - 7.7, 15.4, 15.4),
+        menu_col,
+        st.menu_turn(),
+    );
 
     let g = GEAR_RECT;
     let (gear_hov, gear_down) = btn_state(Part::Gear);
     ui::kit::title_button_back(c, &t, g, false, gear_hov, gear_down);
     if st.strip && !gear_hov {
-        c.stroke_rrect(Rect::new(g.x + 1.0, g.y + 1.0, g.w - 2.0, g.h - 2.0), 3.5, 2.0, c_gear_on());
+        c.stroke_rrect(
+            Rect::new(g.x + 1.0, g.y + 1.0, g.w - 2.0, g.h - 2.0),
+            3.5,
+            2.0,
+            c_gear_on(),
+        );
     }
     let gear_idle = if st.strip { c_gear_on() } else { c_icon() };
     let gear = ui::kit::title_button_ink(&t, false, gear_hov, gear_down, gear_idle);
@@ -143,7 +171,10 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     let troom = (p.x - 8.0 - tx).max(0.0);
     title_text(c, tx, ty, troom, c_grey(), &target);
     let tw = title_width(c, &target).min(troom);
-    let off = st.off_hint.map(crate::app::off_text).or_else(|| st.box_hint.map(|k| st.box_text(k)));
+    let off = st
+        .off_hint
+        .map(crate::app::off_text)
+        .or_else(|| st.box_hint.map(|k| st.box_text(k)));
     let hint = if let Some(o) = &off {
         o
     } else if st.misc {
@@ -158,11 +189,22 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         // A tab splits the hint: the part after it sits right-aligned before the Presets box (spec: plugins/host-link.md).
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let end = p.x - 8.0;
-        let rw = if right.is_empty() { 0.0 } else { c.text_width(hf, right).min((end - hx).max(0.0)) };
+        let rw = if right.is_empty() {
+            0.0
+        } else {
+            c.text_width(hf, right).min((end - hx).max(0.0))
+        };
         if rw > 0.0 {
             c.text_clip(hf, end - rw, hy, rw, c_caption(), right);
         }
-        c.text_clip(hf, hx, hy, (end - rw - 10.0 - hx).max(0.0), c_caption(), left);
+        c.text_clip(
+            hf,
+            hx,
+            hy,
+            (end - rw - 10.0 - hx).max(0.0),
+            c_caption(),
+            left,
+        );
     }
 
     // Presets box: the loaded preset's name, or "Presets" (spec: plugins/presets.md).
@@ -171,7 +213,14 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     let pre_label_r = Rect::new(p.x, p.y, (p.w - 33.0).max(0.0), p.h);
     ui::kit::title_button_back(c, &t, pre_label_r, false, pre_hov, pre_down);
     let pre_text_col = ui::kit::title_button_ink(&t, false, pre_hov, pre_down, c_text());
-    c.text_clip(f, p.x + 9.0, ty, p.w - 9.0 - 31.0, pre_text_col, st.preset.as_deref().unwrap_or("Presets"));
+    c.text_clip(
+        f,
+        p.x + 9.0,
+        ty,
+        p.w - 9.0 - 31.0,
+        pre_text_col,
+        st.preset.as_deref().unwrap_or("Presets"),
+    );
 
     let prev_r = Rect::new(p.right() - 33.0, p.y, 17.0, p.h);
     let (prev_hov, prev_down) = btn_state(Part::PresetPrev);
@@ -192,32 +241,54 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     let min_r = Rect::new(w - 42.0 - mw, 7.0, 17.0, 17.0);
     let (min_hov, min_down) = btn_state(Part::Minimize);
     ui::kit::title_button_back(c, &t, min_r, false, min_hov, min_down);
-    c.icon(&tb::MINUS, min_r.inset(2.0), ui::kit::title_button_ink(&t, false, min_hov, min_down, idle_btn));
+    c.icon(
+        &tb::MINUS,
+        min_r.inset(2.0),
+        ui::kit::title_button_ink(&t, false, min_hov, min_down, idle_btn),
+    );
 
     if mw > 0.0 {
         let max_r = Rect::new(w - 42.0, 7.0, 17.0, 17.0);
         let (max_hov, max_down) = btn_state(Part::Maximize);
         ui::kit::title_button_back(c, &t, max_r, false, max_hov, max_down);
-        c.icon(&tb::SQUARES, max_r.inset(2.0), ui::kit::title_button_ink(&t, false, max_hov, max_down, idle_btn));
+        c.icon(
+            &tb::SQUARES,
+            max_r.inset(2.0),
+            ui::kit::title_button_ink(&t, false, max_hov, max_down, idle_btn),
+        );
     }
 
     let close_r = Rect::new(w - 23.0, 7.0, 17.0, 17.0);
     let (close_hov, close_down) = btn_state(Part::Close);
     ui::kit::title_button_back(c, &t, close_r, true, close_hov, close_down);
-    c.icon(&tb::X, close_r.inset(2.0), ui::kit::title_button_ink(&t, true, close_hov, close_down, idle_btn));
+    c.icon(
+        &tb::X,
+        close_r.inset(2.0),
+        ui::kit::title_button_ink(&t, true, close_hov, close_down, idle_btn),
+    );
 }
 
 pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     let t = theme::current();
     // Strip box with a 1 px outline (its bottom edge is the editor's outline).
     let (dx, dy) = (w - STRIP_RIGHT, TITLE_H - 24.0);
-    c.fill_rect(Rect::new(BORDER - 1.0, TITLE_H, w - 2.0 * BORDER + 2.0, STRIP_H), c_strip_line());
-    c.fill_rect(Rect::new(BORDER, TITLE_H + 1.0, w - 2.0 * BORDER, STRIP_H - 1.0), c_strip());
+    c.fill_rect(
+        Rect::new(BORDER - 1.0, TITLE_H, w - 2.0 * BORDER + 2.0, STRIP_H),
+        c_strip_line(),
+    );
+    c.fill_rect(
+        Rect::new(BORDER, TITLE_H + 1.0, w - 2.0 * BORDER, STRIP_H - 1.0),
+        c_strip(),
+    );
     // Page tabs, then the Misc wrench (always the last tab).
     let n = st.pages.len();
     for i in 0..=n {
         let cell = tab_rect(i);
-        let active = if i == n { st.misc } else { !st.misc && st.page == i };
+        let active = if i == n {
+            st.misc
+        } else {
+            !st.misc && st.page == i
+        };
         let hovered = st.hover == Some(Part::Tab(i));
         if active {
             c.fill_rect(cell, c_body());
@@ -231,16 +302,31 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
         } else {
             c_icon()
         };
-        let icon = if i == n { &tb::TOOL } else { page_tabler(st.pages[i]) };
+        let icon = if i == n {
+            &tb::TOOL
+        } else {
+            page_tabler(st.pages[i])
+        };
         icon_at(c, icon, cell.cx(), cell.cy(), 26.0, col);
     }
     // ON LED.
     let (lx, ly) = (349.0 + dx, 43.0 + dy);
-    ui::kit::led(c, &t, lx, ly, 7.5, ui::kit::State::NORMAL.with_on(st.info.enabled));
+    ui::kit::led(
+        c,
+        &t,
+        lx,
+        ly,
+        7.5,
+        ui::kit::State::NORMAL.with_on(st.info.enabled),
+    );
     caption(c, lx, "ON");
     let at = |r: Rect| Rect::new(r.x, r.y - 35.0 + 32.0 + dy, r.w, r.h);
     value_box(c, at(range_box(dx)), &st.info.range.to_string());
-    for (k, x, cap) in [(Knob::Pan, 383.0, "PAN"), (Knob::Vol, 417.0, "VOL"), (Knob::Pitch, 455.0, "PITCH")] {
+    for (k, x, cap) in [
+        (Knob::Pan, 383.0, "PAN"),
+        (Knob::Vol, 417.0, "VOL"),
+        (Knob::Pitch, 455.0, "PITCH"),
+    ] {
         // Indicator dots: pan teal, volume green, pitch red.
         let dot = t.a(match k {
             Knob::Pan => 0x43aebd,
@@ -248,16 +334,33 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
             _ => 0xbb465f,
         });
         knob(c, x + dx, 43.0 + dy, st.knob_value(k), k != Knob::Vol, dot);
-        caption(c, if k == Knob::Pitch { x + dx - 3.0 } else { x + dx }, cap);
+        caption(
+            c,
+            if k == Knob::Pitch {
+                x + dx - 3.0
+            } else {
+                x + dx
+            },
+            cap,
+        );
     }
     caption(c, 484.0 + dx, "RANGE");
-    let track = if st.info.track == 0 { "---".to_string() } else { st.info.track.to_string() };
+    let track = if st.info.track == 0 {
+        "---".to_string()
+    } else {
+        st.info.track.to_string()
+    };
     value_box(c, at(track_rect(dx)), &track);
     caption(c, 537.0 + dx, "TRACK");
     // Greyed out (`strip_off`): from ON on in an effect's window.
     if !st.channel() {
         c.fill_rect(
-            Rect::span(334.0 + dx, 561.0 + dx, TITLE_H + 2.0, TITLE_H + STRIP_H - 1.0),
+            Rect::span(
+                334.0 + dx,
+                561.0 + dx,
+                TITLE_H + 2.0,
+                TITLE_H + STRIP_H - 1.0,
+            ),
             c_strip().with_alpha(crate::app::OFF_VEIL),
         );
     }
@@ -302,7 +405,12 @@ pub fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color)
 
 pub fn value_box(c: &mut Canvas, r: Rect, s: &str) {
     c.fill_rrect(r, 4.0, Color::rgb(0x631d25));
-    c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x8d434b), Color::rgb(0x833941), 3.0);
+    c.fill_rect_gradient(
+        r.inset(1.0),
+        Color::rgb(0x8d434b),
+        Color::rgb(0x833941),
+        3.0,
+    );
     let f = Font::light(22, 0);
     let w = c.text_width(f, s);
     let lh = c.line_height(f);

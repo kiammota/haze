@@ -154,29 +154,61 @@ pub struct Item {
 }
 
 const fn it(label: &'static str, shortcut: &'static str) -> Item {
-    Item { kind: Kind::Item, label, cmd: MenuCmd::None, shortcut, works: false, mark: Mark::None, sub: false }
+    Item {
+        kind: Kind::Item,
+        label,
+        cmd: MenuCmd::None,
+        shortcut,
+        works: false,
+        mark: Mark::None,
+        sub: false,
+    }
 }
 const fn head(label: &'static str) -> Item {
-    Item { kind: Kind::Head, label, cmd: MenuCmd::None, shortcut: "", works: false, mark: Mark::None, sub: false }
+    Item {
+        kind: Kind::Head,
+        label,
+        cmd: MenuCmd::None,
+        shortcut: "",
+        works: false,
+        mark: Mark::None,
+        sub: false,
+    }
 }
-const SEP: Item =
-    Item { kind: Kind::Sep, label: "", cmd: MenuCmd::None, shortcut: "", works: false, mark: Mark::None, sub: false };
+const SEP: Item = Item {
+    kind: Kind::Sep,
+    label: "",
+    cmd: MenuCmd::None,
+    shortcut: "",
+    works: false,
+    mark: Mark::None,
+    sub: false,
+};
 
 impl Item {
     const fn cmd(self, cmd: MenuCmd) -> Item {
         Item { cmd, ..self }
     }
     const fn on(self) -> Item {
-        Item { works: true, ..self }
+        Item {
+            works: true,
+            ..self
+        }
     }
     const fn sub(self) -> Item {
         Item { sub: true, ..self }
     }
     const fn tick(self) -> Item {
-        Item { mark: Mark::Check(false), ..self }
+        Item {
+            mark: Mark::Check(false),
+            ..self
+        }
     }
     const fn radio(self, on: bool) -> Item {
-        Item { mark: Mark::Radio(on), ..self }
+        Item {
+            mark: Mark::Radio(on),
+            ..self
+        }
     }
 }
 
@@ -285,7 +317,11 @@ pub fn bar_layout_in(c: &mut ui::Canvas, container: Rect) -> [(Rect, f32); 6] {
     let mut out = [(Rect::new(0.0, 0.0, 0.0, 0.0), f32::from(chosen_size)); 6];
     let mut x = inner_x;
     for (i, w) in widths.into_iter().enumerate() {
-        let cell_w = if i == 5 { (inner_x + inner_w - x).max(w + 4.0) } else { (w + extra_per_item).round() };
+        let cell_w = if i == 5 {
+            (inner_x + inner_w - x).max(w + 4.0)
+        } else {
+            (w + extra_per_item).round()
+        };
         out[i] = (Rect::new(x, btn_y, cell_w, btn_h), f32::from(chosen_size));
         x += cell_w + ITEM_GAP;
     }
@@ -339,7 +375,10 @@ pub fn shortcut_now(item: &Item) -> &'static str {
 
 /// The current binding shown in both the drawn and native menus.
 pub fn shortcut_for(s: &State, item: &Item) -> String {
-    if item.shortcut.is_empty() || s.settings.bindings.recording.is_some() || s.settings.bindings.pending.is_some() {
+    if item.shortcut.is_empty()
+        || s.settings.bindings.recording.is_some()
+        || s.settings.bindings.pending.is_some()
+    {
         return String::new();
     }
     s.settings.bindings.menu_key(item.label, item.shortcut)
@@ -351,16 +390,19 @@ pub fn label_now(s: &State, menu: usize, item: &Item) -> std::borrow::Cow<'stati
     match (menu, item.cmd, item.label) {
         (_, MenuCmd::Undo, _) => crate::history::edit_label(&s.session, false).into(),
         (_, MenuCmd::Redo, _) => crate::history::edit_label(&s.session, true).into(),
-        (PROJECT_MENU, _, LOGGER_HEAD) => {
-            format!("{LOGGER_HEAD} (memory used: {}MB)", crate::audio_log::memory_mb()).into()
-        }
+        (PROJECT_MENU, _, LOGGER_HEAD) => format!(
+            "{LOGGER_HEAD} (memory used: {}MB)",
+            crate::audio_log::memory_mb()
+        )
+        .into(),
         _ => label_of(menu, item),
     }
 }
 
 /// Whether an entry is in its menu now: Redo only with Alternate undo mode on and a history to act on.
 pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
-    !(menu == EDIT_MENU && matches!(item.cmd, MenuCmd::Redo)) || crate::history::redo_shown(&s.session)
+    !(menu == EDIT_MENU && matches!(item.cmd, MenuCmd::Redo))
+        || crate::history::redo_shown(&s.session)
 }
 
 /// Whether an entry can be chosen now.
@@ -374,7 +416,12 @@ pub fn active(s: &State, menu: usize, item: &Item) -> bool {
 }
 
 /// Next/previous clickable flat index in dropdown `menu` for keyboard navigation (`dir` = +1 or -1).
-pub fn next_selectable(s: &State, menu: usize, current: Option<usize>, dir: isize) -> Option<usize> {
+pub fn next_selectable(
+    s: &State,
+    menu: usize,
+    current: Option<usize>,
+    dir: isize,
+) -> Option<usize> {
     let m = MENUS.get(menu)?;
     let indices: Vec<usize> = m
         .cols
@@ -413,7 +460,10 @@ pub const DELETE_UNUSED_LABEL: &str = "Clean up and save";
 /// The rows greyed out for a project that was never saved (spec: ui/menu-submenus.md §1).
 pub fn needs_file(menu: usize, label: &str) -> bool {
     match menu {
-        FILE_MENU => matches!(label, "Save to new project folder..." | DELETE_UNUSED_LABEL | "Restore backup..."),
+        FILE_MENU => matches!(
+            label,
+            "Save to new project folder..." | DELETE_UNUSED_LABEL | "Restore backup..."
+        ),
         PROJECT_MENU => label == DELETE_UNUSED_LABEL,
         _ => false,
     }
@@ -464,7 +514,10 @@ pub fn sub_items(cmd: MenuCmd) -> Option<fn(&State) -> Vec<crate::playlist::PIte
         // spec: ui/midi-files.md §1: FL's Import holds only MIDI file...
         Sub::Import => |_| {
             vec![
-                crate::playlist::PItem::new("MIDI file...", crate::playlist::Cmd::MidiImport(false)),
+                crate::playlist::PItem::new(
+                    "MIDI file...",
+                    crate::playlist::Cmd::MidiImport(false),
+                ),
                 crate::playlist::PItem::new("Audio file...", crate::playlist::Cmd::AudioImport),
             ]
         },
@@ -530,7 +583,13 @@ fn recent_rows() -> Vec<Recent> {
         return Vec::new();
     }
     let mut rows = vec![Recent::Head];
-    rows.extend(list.iter().take(crate::recent::SHOWN).cloned().enumerate().map(|(n, p)| Recent::Project(n, p)));
+    rows.extend(
+        list.iter()
+            .take(crate::recent::SHOWN)
+            .cloned()
+            .enumerate()
+            .map(|(n, p)| Recent::Project(n, p)),
+    );
     if list.len() > crate::recent::SHOWN {
         rows.push(Recent::More);
     }
@@ -540,7 +599,10 @@ fn recent_rows() -> Vec<Recent> {
 /// Whether FILE's Recent projects section goes before item `i` of `items`: the separator over Revert to last backup,
 /// so it follows the exports as in FL.
 fn recent_before(menu: usize, items: &[Item], i: usize) -> bool {
-    menu == 0 && items.get(i + 1).is_some_and(|n| n.cmd == MenuCmd::RestoreBackup)
+    menu == 0
+        && items
+            .get(i + 1)
+            .is_some_and(|n| n.cmd == MenuCmd::RestoreBackup)
 }
 
 /// An entry's tick or radio state now: window entries follow their window (the browser its panel), the typing keyboard
@@ -662,7 +724,8 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                         continue;
                     }
                     // Native submenus are not built yet: a ▸ entry the dropdown opens stays greyed out there.
-                    let enabled = item.kind == Kind::Item && active(s, mi, item) && !opens_sub(mi, item);
+                    let enabled =
+                        item.kind == Kind::Item && active(s, mi, item) && !opens_sub(mi, item);
                     let pick = enabled.then_some((mi, flat));
                     rows.push(BarRow {
                         kind: item.kind,
@@ -675,14 +738,21 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                     flat += 1;
                 }
             }
-            BarMenu { title: bar_title(m.title), rows }
+            BarMenu {
+                title: bar_title(m.title),
+                rows,
+            }
         })
         .collect()
 }
 
 /// A menu's title as a native menu bar writes it: "FILE" is "File".
 pub fn bar_title(title: &str) -> String {
-    title.chars().enumerate().map(|(i, c)| if i == 0 { c } else { c.to_ascii_lowercase() }).collect()
+    title
+        .chars()
+        .enumerate()
+        .map(|(i, c)| if i == 0 { c } else { c.to_ascii_lowercase() })
+        .collect()
 }
 
 /// What choosing the menu bar row `pick` (`BarRow::pick`) does: what the same row of the dropdown does.

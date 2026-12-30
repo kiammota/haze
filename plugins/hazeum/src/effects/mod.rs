@@ -32,8 +32,15 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Self; COUNT] =
-        [Self::Distortion, Self::Chorus, Self::Phaser, Self::Delay, Self::Reverb, Self::Eq, Self::Compressor];
+    pub const ALL: [Self; COUNT] = [
+        Self::Distortion,
+        Self::Chorus,
+        Self::Phaser,
+        Self::Delay,
+        Self::Reverb,
+        Self::Eq,
+        Self::Compressor,
+    ];
 }
 
 /// Decode a lexicographic permutation rank. Out-of-range host values are clamped.
@@ -57,7 +64,10 @@ pub fn order_index(order: [Kind; COUNT]) -> i32 {
     let mut available = Kind::ALL;
     let mut rank = 0;
     for (i, kind) in order.into_iter().enumerate() {
-        let Some(selected) = available[..COUNT - i].iter().position(|candidate| *candidate == kind) else {
+        let Some(selected) = available[..COUNT - i]
+            .iter()
+            .position(|candidate| *candidate == kind)
+        else {
             return 0;
         };
         rank += selected * FACTORIALS[i];
@@ -183,7 +193,11 @@ impl Settings {
     fn sanitized(self) -> Self {
         let defaults = Self::default();
         let limit = |x: f32, fallback: f32, lo: f32, hi: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { fallback }
+            if x.is_finite() {
+                x.clamp(lo, hi)
+            } else {
+                fallback
+            }
         };
         Self {
             order: self.order.min((ORDER_COUNT - 1) as u16),
@@ -208,19 +222,44 @@ impl Settings {
             eq_mid: limit(self.eq_mid, defaults.eq_mid, -12.0, 12.0),
             eq_high: limit(self.eq_high, defaults.eq_high, -12.0, 12.0),
             compressor_mix: limit(self.compressor_mix, defaults.compressor_mix, 0.0, 1.0),
-            compressor_threshold: limit(self.compressor_threshold, defaults.compressor_threshold, -36.0, 0.0),
+            compressor_threshold: limit(
+                self.compressor_threshold,
+                defaults.compressor_threshold,
+                -36.0,
+                0.0,
+            ),
             compressor_ratio: limit(self.compressor_ratio, defaults.compressor_ratio, 1.0, 20.0),
-            compressor_attack: limit(self.compressor_attack, defaults.compressor_attack, 0.001, 0.1),
-            compressor_release: limit(self.compressor_release, defaults.compressor_release, 0.02, 1.0),
+            compressor_attack: limit(
+                self.compressor_attack,
+                defaults.compressor_attack,
+                0.001,
+                0.1,
+            ),
+            compressor_release: limit(
+                self.compressor_release,
+                defaults.compressor_release,
+                0.02,
+                1.0,
+            ),
             ext_order: self.ext_order.min((EXT_ORDER_COUNT - 1) as u8),
             ext_pre: self.ext_pre,
             flanger_mix: limit(self.flanger_mix, defaults.flanger_mix, 0.0, 1.0),
             flanger_rate: limit(self.flanger_rate, defaults.flanger_rate, 0.05, 8.0),
             flanger_depth: limit(self.flanger_depth, defaults.flanger_depth, 0.0, 1.0),
-            flanger_feedback: limit(self.flanger_feedback, defaults.flanger_feedback, -0.85, 0.85),
+            flanger_feedback: limit(
+                self.flanger_feedback,
+                defaults.flanger_feedback,
+                -0.85,
+                0.85,
+            ),
             crusher_mix: limit(self.crusher_mix, defaults.crusher_mix, 0.0, 1.0),
             crusher_bits: limit(self.crusher_bits, defaults.crusher_bits, 2.0, 16.0),
-            crusher_downsample: limit(self.crusher_downsample, defaults.crusher_downsample, 1.0, 32.0),
+            crusher_downsample: limit(
+                self.crusher_downsample,
+                defaults.crusher_downsample,
+                1.0,
+                32.0,
+            ),
             crusher_drive: limit(self.crusher_drive, defaults.crusher_drive, 1.0, 12.0),
             stereo_mix: limit(self.stereo_mix, defaults.stereo_mix, 0.0, 1.0),
             stereo_width: limit(self.stereo_width, defaults.stereo_width, 0.0, 2.0),
@@ -233,8 +272,18 @@ impl Settings {
             mbcomp_high: limit(self.mbcomp_high, defaults.mbcomp_high, -12.0, 12.0),
             fx_filter_mix: limit(self.fx_filter_mix, defaults.fx_filter_mix, 0.0, 1.0),
             fx_filter_mode: self.fx_filter_mode.clamp(0, 3),
-            fx_filter_cutoff: limit(self.fx_filter_cutoff, defaults.fx_filter_cutoff, 20.0, 20000.0),
-            fx_filter_resonance: limit(self.fx_filter_resonance, defaults.fx_filter_resonance, 0.5, 16.0),
+            fx_filter_cutoff: limit(
+                self.fx_filter_cutoff,
+                defaults.fx_filter_cutoff,
+                20.0,
+                20000.0,
+            ),
+            fx_filter_resonance: limit(
+                self.fx_filter_resonance,
+                defaults.fx_filter_resonance,
+                0.5,
+                16.0,
+            ),
             fx_filter_drive: limit(self.fx_filter_drive, defaults.fx_filter_drive, 1.0, 8.0),
         }
     }
@@ -321,12 +370,17 @@ pub struct Effects {
 
 impl Effects {
     pub fn new(rate: f64, settings: Settings) -> Self {
-        let rate = if rate.is_finite() { rate.clamp(8000.0, 384000.0) as f32 } else { 48000.0 };
+        let rate = if rate.is_finite() {
+            rate.clamp(8000.0, 384000.0) as f32
+        } else {
+            48000.0
+        };
         let settings = settings.sanitized();
         let derived = Derived::new(rate, settings);
         let order = order_from_index(i32::from(settings.order));
         let ext_order = ext_order_from_index(i32::from(settings.ext_order));
-        let lengths = [0.0297, 0.0371, 0.0411, 0.0533].map(|seconds| (rate * seconds).round() as usize);
+        let lengths =
+            [0.0297, 0.0371, 0.0411, 0.0533].map(|seconds| (rate * seconds).round() as usize);
         Self {
             rate,
             step: 1.0 - (-1.0 / (rate * 0.01)).exp(),
@@ -350,7 +404,10 @@ impl Effects {
             reverb_tail: *lengths.iter().max().unwrap_or(&1),
             phaser_state: [[0.0; 4]; 2],
             phaser_feedback: [0.0; 2],
-            phaser_range: [allpass_coefficient(rate, 180.0), allpass_coefficient(rate, 3000.0)],
+            phaser_range: [
+                allpass_coefficient(rate, 180.0),
+                allpass_coefficient(rate, 3000.0),
+            ],
             eq_state: [[[0.0; 2]; 3]; 2],
             envelope: 0.0,
             tails: [0; COUNT],
@@ -420,7 +477,8 @@ impl Effects {
     }
 
     fn advance_order(&mut self) -> f32 {
-        let order_changed = self.order_index != self.target.order || self.ext_order_index != self.target.ext_order;
+        let order_changed =
+            self.order_index != self.target.order || self.ext_order_index != self.target.ext_order;
         if order_changed {
             self.order_fade = (self.order_fade - self.order_fade_step).max(0.0);
             if self.order_fade == 0.0 {
@@ -533,7 +591,12 @@ impl Effects {
         ];
         self.chorus.push(input);
         self.chorus_phase = (self.chorus_phase + s.chorus_rate / self.rate).fract();
-        self.touch(Kind::Chorus, input, wet, (self.rate * 0.016).ceil() as usize);
+        self.touch(
+            Kind::Chorus,
+            input,
+            wet,
+            (self.rate * 0.016).ceil() as usize,
+        );
         mix(input, wet, s.chorus_mix)
     }
 
@@ -543,7 +606,8 @@ impl Effects {
         let mut wet = [0.0; 2];
         for channel in 0..2 {
             let sweep = 0.5 + 0.5 * s.phaser_depth * if channel == 0 { lfo } else { -lfo };
-            let coefficient = self.phaser_range[0] + sweep * (self.phaser_range[1] - self.phaser_range[0]);
+            let coefficient =
+                self.phaser_range[0] + sweep * (self.phaser_range[1] - self.phaser_range[0]);
             let mut value = input[channel] + s.phaser_feedback * self.phaser_feedback[channel];
             for state in &mut self.phaser_state[channel] {
                 let output = coefficient * value + *state;
@@ -561,19 +625,33 @@ impl Effects {
         let samples = s.delay_time * self.rate;
         let wet = [self.delay.read(0, samples), self.delay.read(1, samples)];
         let feedback = if s.ping_pong { [wet[1], wet[0]] } else { wet };
-        self.delay.push([input[0] + s.delay_feedback * feedback[0], input[1] + s.delay_feedback * feedback[1]]);
+        self.delay.push([
+            input[0] + s.delay_feedback * feedback[0],
+            input[1] + s.delay_feedback * feedback[1],
+        ]);
         self.touch(Kind::Delay, input, wet, samples.ceil() as usize + 2);
         mix(input, wet, s.delay_mix)
     }
 
     fn reverb(&mut self, input: [f32; 2], s: Settings) -> [f32; 2] {
-        let delayed = self.reverb.each_mut().map(|line| line.read(s.reverb_damping));
+        let delayed = self
+            .reverb
+            .each_mut()
+            .map(|line| line.read(s.reverb_damping));
         let common = delayed.iter().sum::<f32>() * 0.5;
-        let injection = [(input[0] + input[1]) * 0.35, (input[0] - input[1]) * 0.35, input[1] * 0.5, -input[0] * 0.5];
+        let injection = [
+            (input[0] + input[1]) * 0.35,
+            (input[0] - input[1]) * 0.35,
+            input[1] * 0.5,
+            -input[0] * 0.5,
+        ];
         for (i, line) in self.reverb.iter_mut().enumerate() {
             line.push(injection[i] + s.reverb_size * (common - delayed[i]));
         }
-        let wet = [(delayed[0] + delayed[2]) * 0.7, (delayed[1] + delayed[3]) * 0.7];
+        let wet = [
+            (delayed[0] + delayed[2]) * 0.7,
+            (delayed[1] + delayed[3]) * 0.7,
+        ];
         self.touch(Kind::Reverb, input, wet, self.reverb_tail + 1);
         mix(input, wet, s.reverb_mix)
     }
@@ -593,7 +671,11 @@ impl Effects {
 
     fn compressor(&mut self, input: [f32; 2], s: Settings) -> [f32; 2] {
         let peak = input[0].abs().max(input[1].abs());
-        let coefficient = if peak > self.envelope { self.derived.attack } else { self.derived.release };
+        let coefficient = if peak > self.envelope {
+            self.derived.attack
+        } else {
+            self.derived.release
+        };
         self.envelope += coefficient * (peak - self.envelope);
         let gain = if self.envelope > self.derived.threshold {
             (self.envelope / self.derived.threshold).powf(s.compressor_ratio.recip() - 1.0)

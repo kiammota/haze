@@ -105,7 +105,10 @@ impl App {
                 // (`damage_band`).
                 let o = self.state.toolbar;
                 let k = views::band_k(&self.state);
-                let band = views::scale_rect(views::toolbar::band(&self.state, self.state.screen.0 / k), k);
+                let band = views::scale_rect(
+                    views::toolbar::band(&self.state, self.state.screen.0 / k),
+                    k,
+                );
                 if !o.separators && !o.hidden && v.iter().any(|r| !r.intersect(&band).is_empty()) {
                     add_damage(&mut v, band);
                 }
@@ -130,7 +133,10 @@ impl App {
     /// (`resolve_scroll`). Damage waiting inside the moving parts moves along: those pixels are stale wherever they go.
     pub fn playlist_scrolled(&mut self, before: (f32, f32)) {
         let now = self.state.playlist_scroll;
-        let d = (f64::from(before.0) - f64::from(now.0), f64::from(before.1) - f64::from(now.1));
+        let d = (
+            f64::from(before.0) - f64::from(now.0),
+            f64::from(before.1) - f64::from(now.1),
+        );
         if d == (0.0, 0.0) {
             return;
         }
@@ -139,7 +145,8 @@ impl App {
                 .scroll_moves(d)
                 .into_iter()
                 .flat_map(|(r, sx, sy)| {
-                    v.iter().map(move |o| moved_by(o.intersect(&r), sx, sy).outset(1.0).intersect(&r))
+                    v.iter()
+                        .map(move |o| moved_by(o.intersect(&r), sx, sy).outset(1.0).intersect(&r))
                 })
                 .collect();
             for r in stale {
@@ -153,7 +160,9 @@ impl App {
     /// The playlist parts a scroll by `d` (logical px) moves, with their move: the grid both ways, the ruler and
     /// marker lane sideways, the track headers up and down (as laid out by the last paint).
     pub(in crate::app) fn scroll_moves(&self, d: (f64, f64)) -> Vec<(Rect, f64, f64)> {
-        let Some(grid) = self.pl_grid else { return Vec::new() };
+        let Some(grid) = self.pl_grid else {
+            return Vec::new();
+        };
         let p = views::playlist::scroll_parts(&self.state, grid);
         let mut v = vec![(p.grid, d.0, d.1)];
         if d.0 != 0.0 {
@@ -179,18 +188,34 @@ impl App {
                     Win::Hosted(row) => s.editor_host.inline(row).is_some(),
                     w => crate::floating::placed(w).is_some(),
                 })
-                .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
+                .map(|&w| Cover {
+                    bounds: self.win_bounds(w).outset(1.0),
+                    win: Some(w),
+                    solid: self.win_solid(w),
+                })
                 .collect();
         if !s.toolbar.hidden {
-            v.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: None });
+            v.push(Cover {
+                bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0),
+                win: None,
+                solid: None,
+            });
         }
         // The toolbar editor's palette (spec: ui/toolbar-menu.md Â§8).
         if let Some(p) = views::palette_rect(s) {
-            v.push(Cover { bounds: p.outset(1.0), win: None, solid: None });
+            v.push(Cover {
+                bounds: p.outset(1.0),
+                win: None,
+                solid: None,
+            });
         }
         // The floating hint bar (spec: ui/toolbar-menu.md Â§4).
         if s.toolbar.hint_bar {
-            v.push(Cover { bounds: views::toolbar::hint_bar_rect(s).outset(1.0), win: None, solid: None });
+            v.push(Cover {
+                bounds: views::toolbar::hint_bar_rect(s).outset(1.0),
+                win: None,
+                solid: None,
+            });
         }
         v
     }
@@ -202,7 +227,9 @@ impl App {
         let r = match w {
             // The channel window without a channel draws no frame.
             Win::Plugin if s.session.project.channels.get(s.plugin_channel).is_none() => None,
-            w if crate::floating::placed(w).is_some() => crate::floating::placed(w).map(|p| (p.rect)(s)),
+            w if crate::floating::placed(w).is_some() => {
+                crate::floating::placed(w).map(|p| (p.rect)(s))
+            }
             Win::Hosted(row) => {
                 s.editor_host.inline(row)?;
                 let ws = s.window_state(w)?;
@@ -227,7 +254,9 @@ impl App {
     /// panel, the monitor debug panel.
     pub(in crate::app) fn resolve_scroll(&mut self) {
         self.shifts.clear();
-        let Some(d) = self.scrolled.take() else { return };
+        let Some(d) = self.scrolled.take() else {
+            return;
+        };
         if self.damage == Damage::Full {
             return;
         }
@@ -263,7 +292,12 @@ impl App {
                 _ => (c.bounds, None),
             })
             .collect();
-        covers.extend(self.pl_covers.iter().filter(|c| !now.contains(c)).map(|c| (c.bounds, None)));
+        covers.extend(
+            self.pl_covers
+                .iter()
+                .filter(|c| !now.contains(c))
+                .map(|c| (c.bounds, None)),
+        );
         // The save indicator is fixed to the screen. Repaint its old and shifted locations so the
         // scroll cannot copy its pixels into the playlist.
         if let Some(toast) = self.project_save_damage() {
@@ -287,15 +321,29 @@ impl App {
             // from the previous view that is no longer inside the clip after scrolling.
             let edge = 2.0 / self.px_scale;
             paint.push(Rect::new(r.x, r.y, edge.min(r.w), r.h));
-            paint.push(Rect::new((r.right() - edge).max(r.x), r.y, edge.min(r.w), r.h));
+            paint.push(Rect::new(
+                (r.right() - edge).max(r.x),
+                r.y,
+                edge.min(r.w),
+                r.h,
+            ));
             // Covers are painted where they are; the pixels of them that moved are content's.
             for &(c, _) in &covers {
                 paint.push(c.intersect(&r));
                 paint.push(moved_by(c, sx, sy).intersect(&r));
             }
-            let keep: Vec<Rect> =
-                covers.iter().filter_map(|c| c.1).map(|s| s.intersect(&r)).filter(|k| !k.is_empty()).collect();
-            self.shifts.push(Moved { area: r, dx: (sx * k) as i32, dy: (sy * k) as i32, keep: keep.clone() });
+            let keep: Vec<Rect> = covers
+                .iter()
+                .filter_map(|c| c.1)
+                .map(|s| s.intersect(&r))
+                .filter(|k| !k.is_empty())
+                .collect();
+            self.shifts.push(Moved {
+                area: r,
+                dx: (sx * k) as i32,
+                dy: (sy * k) as i32,
+                keep: keep.clone(),
+            });
             let (sx, sy) = (sx as f32, sy as f32);
             // The strips scrolled into view (damage reaches out to whole device pixels, past the moved area's rounded edge).
             if sx != 0.0 {
@@ -314,7 +362,10 @@ impl App {
             }
             for k in &keep {
                 let kept = ui::inner_rect(*k, self.px_scale);
-                paint = paint.into_iter().flat_map(|p| rect_minus(p, kept)).collect();
+                paint = paint
+                    .into_iter()
+                    .flat_map(|p| rect_minus(p, kept))
+                    .collect();
             }
             for p in paint {
                 self.damage_rect(p);
@@ -325,10 +376,22 @@ impl App {
             // that touched the left viewport edge before or after the blit.
             let geom = crate::playlist::PGeom::new(&self.state, grid);
             let from = geom.tick_at64(grid.x - 5.0).floor().max(0.0) as u32;
-            let to = geom.tick_at64(grid.x + d.0.max(0.0) as f32 + 5.0).ceil().max(0.0) as u32;
+            let to = geom
+                .tick_at64(grid.x + d.0.max(0.0) as f32 + 5.0)
+                .ceil()
+                .max(0.0) as u32;
             let clips = crate::playlist::clips(&self.state.session);
-            self.state.playlist.render_index.borrow_mut().ensure(&self.state.session);
-            let candidates = self.state.playlist.render_index.borrow().candidates(clips, from, to);
+            self.state
+                .playlist
+                .render_index
+                .borrow_mut()
+                .ensure(&self.state.session);
+            let candidates = self
+                .state
+                .playlist
+                .render_index
+                .borrow()
+                .candidates(clips, from, to);
             let mut titles = Vec::new();
             for i in candidates {
                 let clip = crate::playlist::display_clip(&self.state, i, &clips[i]);
@@ -354,8 +417,12 @@ impl App {
         };
         let x = crate::playlist::PGeom::new(&self.state, grid).x_of(tick as f32);
         let top = grid.y - 22.0 - crate::playlist::MARKER_H;
-        let beam =
-            Rect::new(x - ui::kit::playhead::DAMAGE_LEFT, top, ui::kit::playhead::DAMAGE_WIDTH, grid.bottom() - top);
+        let beam = Rect::new(
+            x - ui::kit::playhead::DAMAGE_LEFT,
+            top,
+            ui::kit::playhead::DAMAGE_WIDTH,
+            grid.bottom() - top,
+        );
         let viewport = Rect::new(grid.x, top, grid.w, grid.bottom() - top);
         self.damage_rect(beam.intersect(&viewport));
         let parts = views::playlist::scroll_parts(&self.state, grid);
@@ -392,7 +459,9 @@ impl App {
     /// A time-zoom step changes only the Playlist timeline. Its grid contents, ruler, marker lane, and overview all
     /// need repainting, while the picker, track headers, title and toolbar remain pixel-identical.
     fn damage_playlist_zoom(&mut self) -> bool {
-        let Some((zoom, scroll_y, row_h)) = self.keep.playlist_view else { return false };
+        let Some((zoom, scroll_y, row_h)) = self.keep.playlist_view else {
+            return false;
+        };
         if zoom == self.state.playlist_bar_w
             || scroll_y != self.state.playlist_scroll.1
             || row_h != self.state.playlist.row_h
@@ -405,7 +474,9 @@ impl App {
         {
             return false;
         }
-        let Some(grid) = self.pl_grid else { return false };
+        let Some(grid) = self.pl_grid else {
+            return false;
+        };
         if views::playlist::grid_of(&self.state) != Some(grid) {
             return false;
         }
@@ -421,7 +492,12 @@ impl App {
 
     /// Repaint the live regions of `kind` from the last paint.
     pub(in crate::app) fn damage_live(&mut self, kind: Live) {
-        let rs: Vec<Rect> = self.live.iter().filter(|(k, _)| *k == kind).map(|(_, r)| *r).collect();
+        let rs: Vec<Rect> = self
+            .live
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, r)| *r)
+            .collect();
         for r in rs {
             self.damage_rect(r);
         }
@@ -450,8 +526,15 @@ impl App {
     /// Repaints the current track's equaliser: graph, faders and knobs (a change to one moves the others).
     pub(in crate::app) fn damage_eq(&mut self) {
         use crate::{knobs::KnobId, mixer::MHit};
-        let eq = |a: &Action| matches!(a, Action::Knob(KnobId::Eq(..)) | Action::Mix(MHit::EqGraph));
-        match self.hits.iter().filter(|h| eq(&h.action)).map(|h| h.rect).reduce(|a, b| a.union(&b)) {
+        let eq =
+            |a: &Action| matches!(a, Action::Knob(KnobId::Eq(..)) | Action::Mix(MHit::EqGraph));
+        match self
+            .hits
+            .iter()
+            .filter(|h| eq(&h.action))
+            .map(|h| h.rect)
+            .reduce(|a, b| a.union(&b))
+        {
             Some(r) => self.damage_rect(r.outset(8.0)),
             None => self.invalidate(),
         }
@@ -460,9 +543,15 @@ impl App {
     /// Damage note rects (old and new) and the velocity-panel columns under them. The overview
     /// mini-map is refreshed when the drag ends.
     pub(in crate::app) fn damage_notes(&mut self, rects: &[Rect]) {
-        let (Some(grid), Some(panel)) = (self.piano_grid, self.piano_panel) else { return self.invalidate() };
+        let (Some(grid), Some(panel)) = (self.piano_grid, self.piano_panel) else {
+            return self.invalidate();
+        };
         let Some(first) = rects.first() else { return };
-        let mut u = rects.iter().fold(*first, |a, r| a.union(r)).outset(2.0).intersect(&grid);
+        let mut u = rects
+            .iter()
+            .fold(*first, |a, r| a.union(r))
+            .outset(2.0)
+            .intersect(&grid);
         // Moving a note can repartition an entire overlap group on its pitch.
         // Repaint the affected rows so neighboring notes cannot leave stale lanes.
         u.x = grid.x;
@@ -470,8 +559,12 @@ impl App {
         if u.w > 0.0 && u.h > 0.0 {
             self.damage_rect(u);
         }
-        let (x0, x1) = rects.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r.x), b.max(r.right())));
-        self.damage_rect(Rect::new(x0 - 6.0, panel.y, x1 - x0 + 12.0, panel.h).intersect(&panel.outset(1.0)));
+        let (x0, x1) = rects.iter().fold((f32::MAX, f32::MIN), |(a, b), r| {
+            (a.min(r.x), b.max(r.right()))
+        });
+        self.damage_rect(
+            Rect::new(x0 - 6.0, panel.y, x1 - x0 + 12.0, panel.h).intersect(&panel.outset(1.0)),
+        );
     }
 }
 
@@ -496,15 +589,26 @@ mod tests {
         app.state.playlist_bar_w *= 1.5;
         app.state.playlist_scroll.0 += 37.0;
         app.damage_win(Win::Playlist);
-        let Some(Some(rects)) = app.take_damage() else { panic!("zoom damage") };
+        let Some(Some(rects)) = app.take_damage() else {
+            panic!("zoom damage")
+        };
 
         let damaged_pixels: f32 = rects.iter().map(|r| r.w * r.h).sum();
-        assert!(damaged_pixels < window_pixels * 0.85, "{damaged_pixels} / {window_pixels}");
-        assert!(rects.iter().all(|r| r.intersect(&header_area).is_empty()), "headers are not zoom-dependent");
+        assert!(
+            damaged_pixels < window_pixels * 0.85,
+            "{damaged_pixels} / {window_pixels}"
+        );
+        assert!(
+            rects.iter().all(|r| r.intersect(&header_area).is_empty()),
+            "headers are not zoom-dependent"
+        );
         for area in [parts.grid, parts.ruler, parts.overview] {
             assert!(
                 rects.iter().any(|r| {
-                    r.x <= area.x && r.y <= area.y && r.right() >= area.right() && r.bottom() >= area.bottom()
+                    r.x <= area.x
+                        && r.y <= area.y
+                        && r.right() >= area.right()
+                        && r.bottom() >= area.bottom()
                 }),
                 "missing {area:?}"
             );
@@ -520,11 +624,16 @@ mod tests {
             .collect();
         app.invalidate();
         app.paint(&mut canvas, None);
-        for (i, (x, y)) in
-            (0..canvas.pixmap.height()).flat_map(|y| (0..canvas.pixmap.width()).map(move |x| (x, y))).enumerate()
+        for (i, (x, y)) in (0..canvas.pixmap.height())
+            .flat_map(|y| (0..canvas.pixmap.width()).map(move |x| (x, y)))
+            .enumerate()
         {
             let p = canvas.pixmap.pixel(x, y).unwrap();
-            assert_eq!(partial[i], (p.red(), p.green(), p.blue(), p.alpha()), "pixel ({x}, {y})");
+            assert_eq!(
+                partial[i],
+                (p.red(), p.green(), p.blue(), p.alpha()),
+                "pixel ({x}, {y})"
+            );
         }
     }
 
@@ -541,7 +650,10 @@ mod tests {
             .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .expect("built-in sampler plugin");
         app.state.session.plugins.create(0, sampler).unwrap();
-        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        app.state
+            .editor_host
+            .open_inline(&app.state.session.plugins, 0)
+            .unwrap();
 
         // Float the sampler over the Playlist and also put a detached Mixer above it in z-order.
         app.state.z = vec![Win::Playlist, Win::Hosted(0), Win::Mixer];
@@ -553,7 +665,9 @@ mod tests {
 
         let covers = app.playlist_covers();
         assert!(
-            covers.iter().any(|c| c.win == Some(Win::Hosted(0)) && c.solid.is_some()),
+            covers
+                .iter()
+                .any(|c| c.win == Some(Win::Hosted(0)) && c.solid.is_some()),
             "floating inline hosted window must be tracked as a solid playlist cover"
         );
         assert!(
@@ -564,17 +678,27 @@ mod tests {
         let sampler_inside = app.state.win_rect(Win::Hosted(0)).inset(3.0);
         for delta in [(40.0, 0.0), (0.0, 32.0), (-24.0, -16.0)] {
             let before = app.state.playlist_scroll;
-            app.state.playlist_scroll = ((before.0 + delta.0).max(0.0), (before.1 + delta.1).max(0.0));
+            app.state.playlist_scroll =
+                ((before.0 + delta.0).max(0.0), (before.1 + delta.1).max(0.0));
             app.playlist_scrolled(before);
-            let Some(Some(rects)) = app.take_damage() else { panic!("expected partial scroll damage") };
-            let painted_inside: f32 = rects.iter().map(|r| r.intersect(&sampler_inside)).map(|r| r.w * r.h).sum();
+            let Some(Some(rects)) = app.take_damage() else {
+                panic!("expected partial scroll damage")
+            };
+            let painted_inside: f32 = rects
+                .iter()
+                .map(|r| r.intersect(&sampler_inside))
+                .map(|r| r.w * r.h)
+                .sum();
             assert!(
                 painted_inside < sampler_inside.w * sampler_inside.h / 10.0,
                 "kept sampler interior should not be repainted on scroll: {painted_inside} px^2"
             );
             app.paint_region(&mut partial_canvas, Some(&rects));
             let moved = app.take_moved();
-            assert!(!moved.is_empty(), "scroll blit optimization must remain active");
+            assert!(
+                !moved.is_empty(),
+                "scroll blit optimization must remain active"
+            );
             assert!(
                 moved.iter().any(|m| !m.keep.is_empty()),
                 "sampler interior must be protected in Moved::keep during scroll blits"

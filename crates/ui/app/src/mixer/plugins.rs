@@ -16,16 +16,23 @@ pub fn fx_info(p: &model::Project, key: usize) -> Option<crate::plugin_window::C
         .get(usize::from(k))
         .cloned()
         .flatten()
-        .or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
+        .or_else(|| {
+            m.slots
+                .get(usize::from(k))?
+                .as_ref()
+                .map(crate::project_plugins::slot_title)
+        })?;
     Some(crate::plugin_window::ChannelInfo {
         misc: None,
         icon: None,
         name,
-        target: m
-            .name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") }),
+        target: m.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| {
+            if t == 0 {
+                "Master".into()
+            } else {
+                format!("Bus {t}")
+            }
+        }),
         enabled: m.slot_on[usize::from(k)],
         volume: 0.8,
         pan: 0.0,
@@ -48,7 +55,11 @@ pub fn input_items(s: &crate::session::Session, t: u16, marked: bool) -> Option<
     let now = track(s, t).map_or(-1, |m| m.audio_in);
     let item = |(v, name): (i32, String)| {
         let it = PItem::new(name, Cmd::Mixer(MCmd::Input(t, v)));
-        if marked { it.mark(Mark::Radio(v == now)) } else { it }
+        if marked {
+            it.mark(Mark::Radio(v == now))
+        } else {
+            it
+        }
     };
     let mut items = Vec::new();
     if !pairs.is_empty() {
@@ -70,10 +81,16 @@ pub fn latency_menu(s: &crate::session::Session, t: u16, input: bool, x: f32, y:
     use crate::typein::LatUnit;
     let now = track(s, t).map_or(0.0, |m| if input { m.latency_in } else { m.latency_out });
     let check = |on: bool| Cmd::Mixer(MCmd::LatencyCheck(t, input, !on));
-    let set = |label: &'static str, u: LatUnit| PItem::new(label, Cmd::Mixer(MCmd::Latency(t, input, Some(u))));
+    let set = |label: &'static str, u: LatUnit| {
+        PItem::new(label, Cmd::Mixer(MCmd::Latency(t, input, Some(u))))
+    };
     let reset = PItem::new("Reset", Cmd::Mixer(MCmd::Latency(t, input, None)));
     let mut items = vec![
-        PItem::head(format!("{} latency: {}", if input { "Input" } else { "Track" }, latency_text(now))),
+        PItem::head(format!(
+            "{} latency: {}",
+            if input { "Input" } else { "Track" },
+            latency_text(now)
+        )),
         if now == 0.0 { reset.off() } else { reset },
         set("Set in ms...", LatUnit::Ms),
         set("Set in samples...", LatUnit::Samples),
@@ -81,7 +98,10 @@ pub fn latency_menu(s: &crate::session::Session, t: u16, input: bool, x: f32, y:
     ];
     if input {
         let on = track(s, t).is_none_or(|m| m.adjust_recorded);
-        items.extend([PItem::sep(), PItem::new("Adjust position of recorded audio", check(on)).mark(Mark::Check(on))]);
+        items.extend([
+            PItem::sep(),
+            PItem::new("Adjust position of recorded audio", check(on)).mark(Mark::Check(on)),
+        ]);
     } else {
         let on = track(s, t).is_none_or(|m| m.delay_output);
         let delay = PItem::new("Delay audio output", check(on)).mark(Mark::Check(on));
@@ -95,17 +115,29 @@ pub fn latency_menu(s: &crate::session::Session, t: u16, input: bool, x: f32, y:
             PItem::not_yet("When recording or not playing").mark(Mark::Radio(false)),
         ]);
     }
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Trim unused tracks ▸ (spec: ui/mixer-track-commands.md §6): each choice with the number of tracks it deletes.
 pub fn trim_items(s: &crate::session::Session) -> Vec<PItem> {
-    [(false, "Unlinked tracks only"), (true, "Unlinked and non-empty tracks")]
-        .into_iter()
-        .map(|(non_empty, label)| {
-            let k = trim_list(s, non_empty).len();
-            let it = PItem::new(format!("{label} ({k})"), Cmd::Mixer(MCmd::Trim { non_empty }));
-            if k == 0 { it.off() } else { it }
-        })
-        .collect()
+    [
+        (false, "Unlinked tracks only"),
+        (true, "Unlinked and non-empty tracks"),
+    ]
+    .into_iter()
+    .map(|(non_empty, label)| {
+        let k = trim_list(s, non_empty).len();
+        let it = PItem::new(
+            format!("{label} ({k})"),
+            Cmd::Mixer(MCmd::Trim { non_empty }),
+        );
+        if k == 0 { it.off() } else { it }
+    })
+    .collect()
 }

@@ -173,7 +173,10 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     println!("host window {:#x}", host as usize);
     println!("editor handle before ShowEditor: {:#x}", p.editor_handle());
     let r = p.dispatch(0, 0, host as isize);
-    println!("ShowEditor(parent) returned {r}; editor handle {:#x}", p.editor_handle());
+    println!(
+        "ShowEditor(parent) returned {r}; editor handle {:#x}",
+        p.editor_handle()
+    );
     pump(p, 300);
     let ed = p.editor_handle() as HWND;
     if !ed.is_null() {
@@ -201,7 +204,10 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     pump(p, 200);
     capture(host, out);
     let r = p.dispatch(0, 0, 0);
-    println!("ShowEditor(0) returned {r}; editor handle {:#x}", p.editor_handle());
+    println!(
+        "ShowEditor(0) returned {r}; editor handle {:#x}",
+        p.editor_handle()
+    );
     pump(p, 200);
     let ed0 = p.editor_handle() as HWND;
     if !ed0.is_null() {
@@ -215,7 +221,10 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     let host2 = host_window(900, 700);
     let r = p.dispatch(0, 0, host2 as isize);
     pump(p, 200);
-    println!("ShowEditor(second parent) returned {r}; editor handle {:#x}", p.editor_handle());
+    println!(
+        "ShowEditor(second parent) returned {r}; editor handle {:#x}",
+        p.editor_handle()
+    );
     let ed2 = p.editor_handle() as HWND;
     if !ed2.is_null() {
         describe(ed2, 0);
@@ -235,7 +244,10 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     let host3 = host_window(900, 700);
     let r = p.dispatch(0, 0, host3 as isize);
     pump(p, 300);
-    println!("ShowEditor(third parent) returned {r}; editor handle {:#x}", p.editor_handle());
+    println!(
+        "ShowEditor(third parent) returned {r}; editor handle {:#x}",
+        p.editor_handle()
+    );
     let ed4 = p.editor_handle() as HWND;
     if !ed4.is_null() && unsafe { IsWindow(ed4) } != 0 {
         describe(ed4, 0);
@@ -260,7 +272,10 @@ pub fn run(p: &mut Plugin, out: &std::path::Path) {
     // Leave the editor shown: the plugin is destroyed with its editor open (app exit path).
     println!("destroying the plugin with its editor shown");
     let _ = ed4;
-    EDITOR_AT_DROP.store(p.editor_handle() as usize, std::sync::atomic::Ordering::SeqCst);
+    EDITOR_AT_DROP.store(
+        p.editor_handle() as usize,
+        std::sync::atomic::Ordering::SeqCst,
+    );
 }
 
 /// The editor handle when the plugin was dropped, to check afterwards whether the plugin destroyed it.
@@ -269,6 +284,9 @@ pub static EDITOR_AT_DROP: std::sync::atomic::AtomicUsize = std::sync::atomic::A
 pub fn after_drop() {
     let h = EDITOR_AT_DROP.load(std::sync::atomic::Ordering::SeqCst) as HWND;
     if !h.is_null() {
-        println!("after DestroyObject: editor IsWindow {}", unsafe { IsWindow(h) } != 0);
+        println!(
+            "after DestroyObject: editor IsWindow {}",
+            unsafe { IsWindow(h) } != 0
+        );
     }
 }

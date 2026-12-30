@@ -100,10 +100,23 @@ impl RackUi {
 
     /// Back to the defaults for a new or opened project (view options stay).
     pub fn reset(&mut self) {
-        let keep =
-            (self.name_pct, self.show_mixer, self.colorful, self.align_left, self.auto_resize, self.opts.clone());
+        let keep = (
+            self.name_pct,
+            self.show_mixer,
+            self.colorful,
+            self.align_left,
+            self.auto_resize,
+            self.opts.clone(),
+        );
         *self = RackUi::default();
-        (self.name_pct, self.show_mixer, self.colorful, self.align_left, self.auto_resize, self.opts) = keep;
+        (
+            self.name_pct,
+            self.show_mixer,
+            self.colorful,
+            self.align_left,
+            self.auto_resize,
+            self.opts,
+        ) = keep;
     }
 
     /// Follow a channel renumbering (`m(old row) = new row`, `None` = removed).

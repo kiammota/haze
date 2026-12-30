@@ -55,9 +55,20 @@ impl Plugins {
 /// Before a save: every hosted Citrus writes the state it plays into its channel as the file's Sytrus. One that plays
 /// its default patch stores none (FL starts such a channel with its own default patch).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.sytrus_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.sytrus_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             ch.plugin = Some(FILE_NAME.into());
             ch.plugin_state = (!st.is_empty()).then_some(st);
         }
@@ -67,25 +78,46 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
 /// FL's Sytrus factory presets, when FL is installed.
 fn factory_dir(st: &crate::settings_file::SettingsStore) -> PathBuf {
     let fl = crate::factory_folder::dir(st).unwrap_or_else(paths::default_fl_dir);
-    fl.join("Data").join("Patches").join("Plugin presets").join("Generators").join("Sytrus")
+    fl.join("Data")
+        .join("Patches")
+        .join("Plugin presets")
+        .join("Generators")
+        .join("Sytrus")
 }
 
 /// The `.fst` presets under `dir` (any depth), shown as "Folder - Sub/Name" (one submenu per folder path; the ones at
 /// the top by their name alone) and sorted by that name. No source is named.
 pub fn fst_presets_in(dir: &Path) -> Vec<crate::presets::Preset> {
     fn walk(dir: &Path, rel: &mut Vec<String>, out: &mut Vec<crate::presets::Preset>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
             if p.is_dir() {
-                rel.push(p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+                rel.push(
+                    p.file_name()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                );
                 walk(&p, rel, out);
                 rel.pop();
             } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fst")) {
-                let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                let name = if rel.is_empty() { stem } else { format!("{}/{stem}", rel.join(" - ")) };
-                out.push(crate::presets::Preset { name, path: p, factory: false });
+                let stem = p
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let name = if rel.is_empty() {
+                    stem
+                } else {
+                    format!("{}/{stem}", rel.join(" - "))
+                };
+                out.push(crate::presets::Preset {
+                    name,
+                    path: p,
+                    factory: false,
+                });
             }
         }
     }
@@ -96,8 +128,15 @@ pub fn fst_presets_in(dir: &Path) -> Vec<crate::presets::Preset> {
 }
 
 /// Citrus's presets beyond its own folder: FL's factory ones.
-pub fn more_presets(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<crate::presets::Preset> {
-    if plugin == CITRUS { fst_presets_in(&factory_dir(st)) } else { Vec::new() }
+pub fn more_presets(
+    st: &crate::settings_file::SettingsStore,
+    plugin: &str,
+) -> Vec<crate::presets::Preset> {
+    if plugin == CITRUS {
+        fst_presets_in(&factory_dir(st))
+    } else {
+        Vec::new()
+    }
 }
 
 /// The plugin state of an FL preset file for Citrus; `None` when `path` is not an `.fst` file, an error text when it
@@ -105,7 +144,10 @@ pub fn more_presets(st: &crate::settings_file::SettingsStore, plugin: &str) -> V
 pub fn fst_state(path: &Path) -> Option<Result<Vec<u8>, String>> {
     #[cfg(feature = "stock-citrus")]
     {
-        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("fst")) {
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("fst"))
+        {
             return None;
         }
         Some(
@@ -135,11 +177,17 @@ pub fn sync_citrus(s: &mut crate::session::Session) {
         if crate::project_plugins::native_first() {
             return;
         }
-        let Some(index) = s.plugins.index_of(CITRUS) else { return };
+        let Some(index) = s.plugins.index_of(CITRUS) else {
+            return;
+        };
         let pending = s.pending_plugin.map(|(r, _)| r);
         let rows: Vec<usize> = (0..s.project.channels.len())
             .filter(|&r| is_sytrus(&s.project.channels[r]))
-            .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+            .filter(|&r| {
+                !s.hosted_rows.contains(&r)
+                    && !s.plugins.wrap_failed.contains(&r)
+                    && Some(r) != pending
+            })
             .collect();
         if rows.is_empty() {
             return;
@@ -149,7 +197,10 @@ pub fn sync_citrus(s: &mut crate::session::Session) {
             if s.plugins.past_deadline() {
                 break;
             }
-            let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
+            let fl = s.project.channels[row]
+                .plugin_state
+                .clone()
+                .unwrap_or_default();
             let st = citrus::plugin_state_from_fl(&fl);
             match s.plugins.create_with(row, index, Some(&st)) {
                 Ok(_) => {
@@ -158,7 +209,9 @@ pub fn sync_citrus(s: &mut crate::session::Session) {
                 }
                 Err(e) => {
                     s.plugins.wrap_failed.push(row);
-                    s.touched.views.push(crate::session::View::Message(format!("{CITRUS}: {e}")));
+                    s.touched
+                        .views
+                        .push(crate::session::View::Message(format!("{CITRUS}: {e}")));
                 }
             }
         }
@@ -191,9 +244,12 @@ mod tests {
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
         let index = pl.index_of(CITRUS).expect("built-in Citrus");
-        assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
+        assert!(crate::project_plugins::is_builtin(
+            &pl.available[index].desc
+        ));
         let fl = saw_state();
-        pl.create_with(2, index, Some(&citrus::plugin_state_from_fl(&fl))).unwrap();
+        pl.create_with(2, index, Some(&citrus::plugin_state_from_fl(&fl)))
+            .unwrap();
         assert_eq!(pl.sytrus_file_state(2), Some(fl.clone()));
         // It sounds: key 69 at 440 Hz (key 60 plays C5 at 523.25 Hz in Sytrus's pitch, so 69 is 880 Hz), counted at
         // 48 kHz.
@@ -204,7 +260,10 @@ mod tests {
         i.process(48000, &mut l, &mut r);
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.05 && peak < 1.5, "peak {peak}");
-        let crossings = l[480..].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        let crossings = l[480..]
+            .windows(2)
+            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+            .count();
         assert!(
             (35..=45).contains(&crossings) || (75..=85).contains(&crossings),
             "{crossings} rising crossings in 4320 samples"
@@ -220,7 +279,8 @@ mod tests {
         let mut pl = Plugins::default();
         pl.available = crate::plugins::builtin();
         let index = pl.index_of(CITRUS).unwrap();
-        pl.create_with(0, index, Some(&citrus::plugin_state_from_fl(&[4, 5, 6]))).unwrap();
+        pl.create_with(0, index, Some(&citrus::plugin_state_from_fl(&[4, 5, 6])))
+            .unwrap();
         assert_eq!(pl.sytrus_file_state(0), Some(vec![4, 5, 6]));
     }
 

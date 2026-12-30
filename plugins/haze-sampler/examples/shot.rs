@@ -13,7 +13,11 @@ use haze_sampler::view::{self, SampleView, ViewState};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let arg = |i: usize| args.get(i).map(String::as_str).filter(|a| !a.is_empty() && *a != "-");
+    let arg = |i: usize| {
+        args.get(i)
+            .map(String::as_str)
+            .filter(|a| !a.is_empty() && *a != "-")
+    };
     let out = arg(1).unwrap_or("haze-sampler.png");
     let tab: u8 = arg(2).and_then(|t| t.parse().ok()).unwrap_or(0);
     let path = arg(3).unwrap_or("");
@@ -22,17 +26,29 @@ fn main() {
     let mode = arg(4).unwrap_or("");
     let sub: u8 = arg(5).and_then(|t| t.parse().ok()).unwrap_or(1);
     let fx_page: u8 = arg(6).and_then(|t| t.parse().ok()).unwrap_or(0);
-    let mouse = arg(7).and_then(|m| m.split_once(',')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+    let mouse = arg(7)
+        .and_then(|m| m.split_once(','))
+        .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
     let spectrum = arg(8) == Some("spectrum");
     let params = SamplerParams::default();
     let vals = Vals::new(&params);
     let hosted = mode == "hosted";
     // `OS_SHOT_SCALE=3` renders at that display scale (the picker's high-resolution tiles).
-    let k: f32 =
-        std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(1.0);
+    let k: f32 = std::env::var("OS_SHOT_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|k: &f32| *k > 0.0)
+        .unwrap_or(1.0);
     let s = |v: u32| (v as f32 * k).round() as u32;
     let mut c = ui::Canvas::new(s(view::W), s(view::H), k).unwrap();
-    let st = ViewState { tab, sub, fx_page, mouse, spectrum, ..ViewState::default() };
+    let st = ViewState {
+        tab,
+        sub,
+        fx_page,
+        mouse,
+        spectrum,
+        ..ViewState::default()
+    };
     let spec = match (&sample, spectrum) {
         (Some(s), true) => {
             let a = view::wave_area();
@@ -64,7 +80,12 @@ fn main() {
     let (ox, oy, w, h) = if mode == "full" {
         (0, 0, view::W, view::H)
     } else if hosted {
-        (view::CROP_X, view::HOSTED_CROP_Y, view::EDITOR_W, view::HOSTED_EDITOR_H)
+        (
+            view::CROP_X,
+            view::HOSTED_CROP_Y,
+            view::EDITOR_W,
+            view::HOSTED_EDITOR_H,
+        )
     } else {
         (view::CROP_X, view::CROP_Y, view::EDITOR_W, view::EDITOR_H)
     };
@@ -73,7 +94,13 @@ fn main() {
     for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
         let (x, y) = (i as u32 % w + ox, i as u32 / w + oy);
         let v = buf[(y * s(view::W) + x) as usize];
-        *px = tiny_skia::PremultipliedColorU8::from_rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255).unwrap();
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(
+            (v >> 16) as u8,
+            (v >> 8) as u8,
+            v as u8,
+            255,
+        )
+        .unwrap();
     }
     pm.save_png(out).unwrap();
 }

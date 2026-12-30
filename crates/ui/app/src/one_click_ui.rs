@@ -21,7 +21,13 @@ impl App {
     /// Into the audio editor: the inputs, at the cursor (as FL prompts for one).
     pub fn one_click_editor_prompt(&mut self) {
         let (x, y) = self.mouse;
-        self.state.playlist.popup = Some(Popup { x, y, items: inputs(true), sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items: inputs(true),
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -61,7 +67,12 @@ impl App {
     }
 
     /// Starts taking in `input` into a new file (no playback: `one_click_start` plays).
-    pub fn one_click_begin(&mut self, input: Input, stream: Option<InputStream>, editor: bool) -> Result<(), String> {
+    pub fn one_click_begin(
+        &mut self,
+        input: Input,
+        stream: Option<InputStream>,
+        editor: bool,
+    ) -> Result<(), String> {
         let pos = self.state.session.song_pos;
         begin_in(&mut self.state.session, input, stream, editor, pos)
     }
@@ -69,7 +80,9 @@ impl App {
     /// Every tick: the session's `tick_in`; a take for the audio editor goes there.
     pub fn one_click_tick(&mut self) {
         let lock = crate::playlist::brush_len(&self.state);
-        let Some(path) = self.host(|ses| tick_in(ses, lock)) else { return };
+        let Some(path) = self.host(|ses| tick_in(ses, lock)) else {
+            return;
+        };
         let placed = self.take_to_editor(&path);
         self.state.message = Some(with_lost(placed));
         self.invalidate();
@@ -78,8 +91,14 @@ impl App {
     /// The take into Tesla on the master track: its first Tesla if that holds no sample, else a new one (spec:
     /// plugins/tesla/README.md "Recording into Tesla from Haze"). The file stays in `Recorded` either way.
     pub fn take_to_editor(&mut self, path: &std::path::Path) -> String {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let sample = match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| haze_wave::wav::read(&b)) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let sample = match std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|b| haze_wave::wav::read(&b))
+        {
             Ok(s) => s,
             Err(e) => return format!("{name} could not be read: {e}"),
         };
@@ -114,10 +133,14 @@ pub fn inputs(editor: bool) -> Vec<PItem> {
             if group.is_empty() {
                 continue;
             }
-            v.push(header(format!("{device} - {}", if stereo { "stereo" } else { "mono" })));
+            v.push(header(format!(
+                "{device} - {}",
+                if stereo { "stereo" } else { "mono" }
+            )));
             for i in group {
                 v.push(
-                    PItem::new(i.label(), Cmd::OneClick(i.clone(), editor)).mark(Mark::Radio(last.as_ref() == Some(i))),
+                    PItem::new(i.label(), Cmd::OneClick(i.clone(), editor))
+                        .mark(Mark::Radio(last.as_ref() == Some(i))),
                 );
             }
         }
@@ -157,13 +180,28 @@ mod tests {
         let v = items(&app.state);
         assert_eq!(
             labels(&v),
-            ["Into the audio editor", "Test ASIO - stereo", "In 1 - In 2", "Test ASIO - mono", "In 1", "In 2"]
+            [
+                "Into the audio editor",
+                "Test ASIO - stereo",
+                "In 1 - In 2",
+                "Test ASIO - mono",
+                "In 1",
+                "In 2"
+            ]
         );
         assert!(v[0].enabled && v[0].cmd == Cmd::OneClickEditor && v[1].head && v[3].head);
-        assert!(v.iter().all(|p| p.mark != Mark::Radio(true)), "nothing picked yet");
+        assert!(
+            v.iter().all(|p| p.mark != Mark::Radio(true)),
+            "nothing picked yet"
+        );
         capture::set_last_input(
             &crate::settings_file::store(),
-            &Input { device: "Test ASIO".into(), asio: true, first: 1, stereo: false },
+            &Input {
+                device: "Test ASIO".into(),
+                asio: true,
+                first: 1,
+                stereo: false,
+            },
         );
         let v = submenu(EDIT_MENU, "Quick record").expect("EDIT submenu")(&app.state);
         assert_eq!(v[5].mark, Mark::Radio(true), "In 2 dotted");
@@ -178,13 +216,37 @@ mod tests {
         let mut app = app();
         app.state.session.plugins.effects = crate::plugins::builtin_effects();
         crate::playlist::run(&mut app, Cmd::OneClickEditor);
-        let Some(Popup { items, .. }) = app.state.playlist.popup.take() else { panic!("no input menu") };
-        assert!(items.iter().any(|i| matches!(&i.cmd, Cmd::OneClick(_, true))));
-        assert!(items.iter().all(|i| !matches!(&i.cmd, Cmd::OneClick(_, false))));
+        let Some(Popup { items, .. }) = app.state.playlist.popup.take() else {
+            panic!("no input menu")
+        };
+        assert!(
+            items
+                .iter()
+                .any(|i| matches!(&i.cmd, Cmd::OneClick(_, true)))
+        );
+        assert!(
+            items
+                .iter()
+                .all(|i| !matches!(&i.cmd, Cmd::OneClick(_, false)))
+        );
         let channels = app.state.session.project.channels.len();
-        let clips = app.state.session.project.arrangement().map_or(0, |a| a.clips.len());
-        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, true)
-            .unwrap();
+        let clips = app
+            .state
+            .session
+            .project
+            .arrangement()
+            .map_or(0, |a| a.clips.len());
+        app.one_click_begin(
+            Input {
+                device: "Test ASIO".into(),
+                asio: true,
+                first: 0,
+                stereo: true,
+            },
+            None,
+            true,
+        )
+        .unwrap();
         app.state.session.transport.pretend_at(0.0, true);
         app.state.session.rec.armed = true;
         app.one_click_tick();
@@ -198,17 +260,39 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let msg = app.state.message.clone().unwrap_or_default();
-        assert!(msg.starts_with("Recorded ") && msg.ends_with(" into the audio editor"), "{msg}");
-        assert_eq!(app.state.session.project.channels.len(), channels, "no channel");
-        assert_eq!(app.state.session.project.arrangement().map_or(0, |a| a.clips.len()), clips, "no clip");
-        let Some(FxReq::Create { track: 0, state: Some(st), .. }) = app.state.session.fx_requests.last().cloned()
+        assert!(
+            msg.starts_with("Recorded ") && msg.ends_with(" into the audio editor"),
+            "{msg}"
+        );
+        assert_eq!(
+            app.state.session.project.channels.len(),
+            channels,
+            "no channel"
+        );
+        assert_eq!(
+            app.state
+                .session
+                .project
+                .arrangement()
+                .map_or(0, |a| a.clips.len()),
+            clips,
+            "no clip"
+        );
+        let Some(FxReq::Create {
+            track: 0,
+            state: Some(st),
+            ..
+        }) = app.state.session.fx_requests.last().cloned()
         else {
             panic!("{:?}", app.state.session.fx_requests)
         };
         let saved = haze_wave::state::from_plugin_state(&st).unwrap();
         assert!(saved.sample.frames() > 0);
         let path = std::path::PathBuf::from(&saved.path);
-        assert!(path.exists() && path.parent().unwrap().ends_with("Recorded"), "{path:?}");
+        assert!(
+            path.exists() && path.parent().unwrap().ends_with("Recorded"),
+            "{path:?}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -219,8 +303,17 @@ mod tests {
         let _one = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = app();
         let channels = app.state.session.project.channels.len();
-        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false)
-            .unwrap();
+        app.one_click_begin(
+            Input {
+                device: "Test ASIO".into(),
+                asio: true,
+                first: 0,
+                stereo: true,
+            },
+            None,
+            false,
+        )
+        .unwrap();
         assert!(app.state.session.rec.audio && capture().on());
         app.state.session.transport.pretend_at(0.0, true);
         app.state.session.rec.armed = true;
@@ -235,7 +328,9 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert!(
-            app.state.session.audio_rec.is_none() && !app.state.session.rec.audio && !capture().on(),
+            app.state.session.audio_rec.is_none()
+                && !app.state.session.rec.audio
+                && !capture().on(),
             "{:?}",
             app.state.message
         );
@@ -244,10 +339,28 @@ mod tests {
         let path = std::path::PathBuf::from(ch.sample_path.clone().unwrap());
         assert!(path.parent().unwrap().ends_with("Recorded"));
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(name.starts_with("untitled_") && name.ends_with("_REC.wav"), "{name}");
-        let clip = *app.state.session.project.arrangement().unwrap().clips.last().unwrap();
+        assert!(
+            name.starts_with("untitled_") && name.ends_with("_REC.wav"),
+            "{name}"
+        );
+        let clip = *app
+            .state
+            .session
+            .project
+            .arrangement()
+            .unwrap()
+            .clips
+            .last()
+            .unwrap();
         assert_eq!(clip.position, 0);
-        assert!(app.state.session.history.entries(&crate::settings_file::store()).iter().any(|e| e.1 == RECORDED));
+        assert!(
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .iter()
+                .any(|e| e.1 == RECORDED)
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

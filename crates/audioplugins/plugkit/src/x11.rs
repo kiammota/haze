@@ -25,9 +25,10 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xinput::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
-    AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ClipOrdering, ColormapAlloc, ConfigureWindowAux,
-    ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, GrabMode, GrabStatus, Gravity, ImageFormat,
-    ImageOrder, KeyButMask, NotifyDetail, PropMode, VisualClass, WindowClass,
+    AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ClipOrdering, ColormapAlloc,
+    ConfigureWindowAux, ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, GrabMode,
+    GrabStatus, Gravity, ImageFormat, ImageOrder, KeyButMask, NotifyDetail, PropMode, VisualClass,
+    WindowClass,
 };
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
@@ -66,7 +67,11 @@ impl Waker {
         }
         // SAFETY: both descriptors are fresh and owned here.
         let (rx, tx) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-        Some(Waker(Arc::new(Pipe { rx, tx, quit: AtomicBool::new(false) })))
+        Some(Waker(Arc::new(Pipe {
+            rx,
+            tx,
+            quit: AtomicBool::new(false),
+        })))
     }
 
     /// Asks the GUI thread to look again (a parameter changed). Any thread.
@@ -142,8 +147,15 @@ pub fn spawn(
     if let Ok(mut s) = slot.lock() {
         *s = Some(waker.clone());
     }
-    let thread = std::thread::Builder::new().name("plugin editor".into()).spawn(move || run(win)).ok()?;
-    Some(EditorThread { waker, slot: slot.clone(), thread: Some(thread) })
+    let thread = std::thread::Builder::new()
+        .name("plugin editor".into())
+        .spawn(move || run(win))
+        .ok()?;
+    Some(EditorThread {
+        waker,
+        slot: slot.clone(),
+        thread: Some(thread),
+    })
 }
 
 /// Opens a floating window at screen `rect` (x, y, w, h, device px; `min` the smallest side) and runs `run` with it on a
@@ -164,8 +176,15 @@ pub fn spawn_floating(
             return None;
         }
     };
-    let thread = std::thread::Builder::new().name("plugin float".into()).spawn(move || run(win)).ok()?;
-    Some(EditorThread { waker, slot: Slot::default(), thread: Some(thread) })
+    let thread = std::thread::Builder::new()
+        .name("plugin float".into())
+        .spawn(move || run(win))
+        .ok()?;
+    Some(EditorThread {
+        waker,
+        slot: Slot::default(),
+        thread: Some(thread),
+    })
 }
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -181,18 +200,39 @@ struct Keymap {
 impl Keymap {
     fn load(c: &RustConnection) -> Keymap {
         let s = c.setup();
-        let (min, count) = (s.min_keycode, s.max_keycode.saturating_sub(s.min_keycode).saturating_add(1));
-        let r = c.get_keyboard_mapping(min, count).ok().and_then(|r| r.reply().ok());
-        r.map_or(Keymap { min, per: 0, syms: Vec::new() }, |r| Keymap {
-            min,
-            per: r.keysyms_per_keycode,
-            syms: r.keysyms,
-        })
+        let (min, count) = (
+            s.min_keycode,
+            s.max_keycode
+                .saturating_sub(s.min_keycode)
+                .saturating_add(1),
+        );
+        let r = c
+            .get_keyboard_mapping(min, count)
+            .ok()
+            .and_then(|r| r.reply().ok());
+        r.map_or(
+            Keymap {
+                min,
+                per: 0,
+                syms: Vec::new(),
+            },
+            |r| Keymap {
+                min,
+                per: r.keysyms_per_keycode,
+                syms: r.keysyms,
+            },
+        )
     }
 
     fn sym(&self, code: u8, state: u16) -> u32 {
         let base = usize::from(code.saturating_sub(self.min)) * usize::from(self.per);
-        let at = |l: usize| if l < usize::from(self.per) { self.syms.get(base + l).copied().unwrap_or(0) } else { 0 };
+        let at = |l: usize| {
+            if l < usize::from(self.per) {
+                self.syms.get(base + l).copied().unwrap_or(0)
+            } else {
+                0
+            }
+        };
         let (lo, hi) = (at(0), at(1));
         let shift = state & u16::from(KeyButMask::SHIFT) != 0;
         // Num Lock (Mod2) picks the keypad's digits.
@@ -261,7 +301,10 @@ impl Window {
                 && v.red_mask == 0xff_0000
                 && v.green_mask == 0xff00
                 && v.blue_mask == 0xff
-        }) && setup.pixmap_formats.iter().any(|f| f.depth == s.root_depth && f.bits_per_pixel == 32);
+        }) && setup
+            .pixmap_formats
+            .iter()
+            .any(|f| f.depth == s.root_depth && f.bits_per_pixel == 32);
         if !fits {
             return Err(err(&"the screen is not 24-bit true colour"));
         }
@@ -283,7 +326,9 @@ impl Window {
             // so it does not show black while the editor builds that frame.
             let bg = ui::kit::lemon::plug::BG;
             let bg = u32::from(bg.r) << 16 | u32::from(bg.g) << 8 | u32::from(bg.b);
-            let aux = CreateWindowAux::new().event_mask(events).background_pixel(bg);
+            let aux = CreateWindowAux::new()
+                .event_mask(events)
+                .background_pixel(bg);
             c.create_window(
                 x11rb::COPY_DEPTH_FROM_PARENT,
                 win,
@@ -330,7 +375,13 @@ impl Window {
             .ok_or("the screen has no 32-bit visual")?;
         let fail = |e: &dyn std::fmt::Display| format!("could not create the window: {e}");
         let (win, gc, colormap, font, grip) = (|| -> Result<_, Box<dyn std::error::Error>> {
-            Ok((c.generate_id()?, c.generate_id()?, c.generate_id()?, c.generate_id()?, c.generate_id()?))
+            Ok((
+                c.generate_id()?,
+                c.generate_id()?,
+                c.generate_id()?,
+                c.generate_id()?,
+                c.generate_id()?,
+            ))
         })()
         .map_err(|e| fail(&*e))?;
         (|| -> Result<(), Box<dyn std::error::Error>> {
@@ -368,9 +419,27 @@ impl Window {
                 Ok(c.intern_atom(false, name)?.reply()?.atom)
             };
             let utf8 = atom(b"UTF8_STRING")?;
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
-            c.change_property8(PropMode::REPLACE, win, atom(b"_NET_WM_NAME")?, utf8, title.as_bytes())?;
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"haze\0Haze\0")?;
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                AtomEnum::WM_NAME,
+                AtomEnum::STRING,
+                title.as_bytes(),
+            )?;
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                atom(b"_NET_WM_NAME")?,
+                utf8,
+                title.as_bytes(),
+            )?;
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                b"haze\0Haze\0",
+            )?;
             c.change_property32(
                 PropMode::REPLACE,
                 win,
@@ -387,8 +456,17 @@ impl Window {
             )?;
             let motif = atom(b"_MOTIF_WM_HINTS")?;
             c.change_property32(PropMode::REPLACE, win, motif, motif, &[2, 0, 0, 0, 0])?;
-            let states = [atom(b"_NET_WM_STATE_SKIP_TASKBAR")?, atom(b"_NET_WM_STATE_SKIP_PAGER")?];
-            c.change_property32(PropMode::REPLACE, win, atom(b"_NET_WM_STATE")?, AtomEnum::ATOM, &states)?;
+            let states = [
+                atom(b"_NET_WM_STATE_SKIP_TASKBAR")?,
+                atom(b"_NET_WM_STATE_SKIP_PAGER")?,
+            ];
+            c.change_property32(
+                PropMode::REPLACE,
+                win,
+                atom(b"_NET_WM_STATE")?,
+                AtomEnum::ATOM,
+                &states,
+            )?;
             let mut hints = WmHints::new();
             hints.input = Some(false);
             hints.set(&c, win)?.check()?;
@@ -404,7 +482,8 @@ impl Window {
             Ok(())
         })()
         .map_err(|e| fail(&*e))?;
-        let mut w = Window::finish(c, root, root_size, depth, 32, win, gc, waker).map_err(|e| fail(&*e))?;
+        let mut w =
+            Window::finish(c, root, root_size, depth, 32, win, gc, waker).map_err(|e| fail(&*e))?;
         w.colormap = colormap;
         w.grip = grip;
         Ok(w)
@@ -426,13 +505,29 @@ impl Window {
         let (pix, pgc) = (c.generate_id()?, c.generate_id()?);
         c.create_pixmap(1, pix, root, 1, 1)?;
         c.create_gc(pgc, pix, &CreateGCAux::new().foreground(0))?;
-        c.poly_fill_rectangle(pix, pgc, &[x11rb::protocol::xproto::Rectangle { x: 0, y: 0, width: 1, height: 1 }])?;
+        c.poly_fill_rectangle(
+            pix,
+            pgc,
+            &[x11rb::protocol::xproto::Rectangle {
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+            }],
+        )?;
         c.create_cursor(blank, pix, pix, 0, 0, 0, 0, 0, 0, 0, 0)?;
         c.free_gc(pgc)?;
         c.free_pixmap(pix)?;
         c.flush()?;
-        let xi = c.extension_information(xinput::X11_EXTENSION_NAME).ok().flatten().is_some()
-            && c.xinput_xi_query_version(2, 0).ok().and_then(|r| r.reply().ok()).is_some_and(|r| r.major_version >= 2);
+        let xi = c
+            .extension_information(xinput::X11_EXTENSION_NAME)
+            .ok()
+            .flatten()
+            .is_some()
+            && c.xinput_xi_query_version(2, 0)
+                .ok()
+                .and_then(|r| r.reply().ok())
+                .is_some_and(|r| r.major_version >= 2);
         let keys = Keymap::load(&c);
         let max_request = c.maximum_request_bytes();
         let lsb_first = c.setup().image_byte_order == ImageOrder::LSB_FIRST;
@@ -473,7 +568,11 @@ impl Window {
     /// Ctrl, Shift, Alt held at the last event.
     pub fn mods(&self) -> (bool, bool, bool) {
         let on = |m: KeyButMask| self.state & u16::from(m) != 0;
-        (on(KeyButMask::CONTROL), on(KeyButMask::SHIFT), on(KeyButMask::MOD1))
+        (
+            on(KeyButMask::CONTROL),
+            on(KeyButMask::SHIFT),
+            on(KeyButMask::MOD1),
+        )
     }
 
     /// The next input, waiting for it; `None` when the editor closes (or the display goes).
@@ -510,7 +609,11 @@ impl Window {
             }
             let ms = (self.next_tick - now).as_millis() as i32 + 1;
             if self.wait(ms) {
-                return if self.waker.quitting() { None } else { Some(Input::Tick) };
+                return if self.waker.quitting() {
+                    None
+                } else {
+                    Some(Input::Tick)
+                };
             }
         }
     }
@@ -519,8 +622,16 @@ impl Window {
     fn wait(&self, ms: i32) -> bool {
         let _ = self.c.flush();
         let mut fds = [
-            libc::pollfd { fd: self.c.stream().as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: self.waker.0.rx.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            libc::pollfd {
+                fd: self.c.stream().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: self.waker.0.rx.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
         ];
         // SAFETY: a valid array of two `pollfd`s.
         unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) };
@@ -568,7 +679,11 @@ impl Window {
                 self.track((e.root_x, e.root_y), e.state);
                 let (x, y) = (f32::from(e.event_x), f32::from(e.event_y));
                 if e.detail == 4 || e.detail == 5 {
-                    return Some(Input::Wheel { x, y, notches: if e.detail == 4 { 1.0 } else { -1.0 } });
+                    return Some(Input::Wheel {
+                        x,
+                        y,
+                        notches: if e.detail == 4 { 1.0 } else { -1.0 },
+                    });
                 }
                 let b = btn(e.detail)?;
                 let dbl = self.last_press.is_some_and(|(t, d, px, py)| {
@@ -577,7 +692,11 @@ impl Window {
                         && (px - e.event_x).abs() < 4
                         && (py - e.event_y).abs() < 4
                 });
-                self.last_press = if dbl { None } else { Some((e.time, e.detail, e.event_x, e.event_y)) };
+                self.last_press = if dbl {
+                    None
+                } else {
+                    Some((e.time, e.detail, e.event_x, e.event_y))
+                };
                 // The keyboard is left where it is (the host's typing keyboard keeps playing): a type-in box grabs it
                 // while it is open.
                 Some(Input::Down { x, y, btn: b, dbl })
@@ -606,9 +725,15 @@ impl Window {
                             self.warp(a);
                             self.warping = true;
                         }
-                        ((dx, dy) != (0, 0)).then(|| Input::Delta { dx: f32::from(dx), dy: f32::from(dy) })
+                        ((dx, dy) != (0, 0)).then(|| Input::Delta {
+                            dx: f32::from(dx),
+                            dy: f32::from(dy),
+                        })
                     }
-                    None => Some(Input::Move { x: f32::from(e.event_x), y: f32::from(e.event_y) }),
+                    None => Some(Input::Move {
+                        x: f32::from(e.event_x),
+                        y: f32::from(e.event_y),
+                    }),
                 }
             }
             Event::XinputRawMotion(e) if self.lock.is_some() => {
@@ -623,29 +748,48 @@ impl Window {
                 }
                 Some(Input::Delta { dx, dy })
             }
-            Event::LeaveNotify(e) if e.event == self.win && e.detail != NotifyDetail::INFERIOR => Some(Input::Leave),
+            Event::LeaveNotify(e) if e.event == self.win && e.detail != NotifyDetail::INFERIOR => {
+                Some(Input::Leave)
+            }
             Event::KeyPress(e) if e.event == self.win => {
                 self.state = u16::from(e.state);
                 let sym = self.keys.sym(e.detail, self.state);
-                Some(Input::Key { sym, text: keysym_char(sym) })
+                Some(Input::Key {
+                    sym,
+                    text: keysym_char(sym),
+                })
             }
             _ => None,
         }
     }
 
     fn warp(&self, (x, y): (i16, i16)) {
-        let _ = self.c.warp_pointer(x11rb::NONE, self.root, 0, 0, 0, 0, x, y);
+        let _ = self
+            .c
+            .warp_pointer(x11rb::NONE, self.root, 0, 0, 0, 0, x, y);
     }
 
     /// Copies `px` (XRGB rows of `w`) into the window at (0, 0).
     pub fn blit(&self, px: &[u32], w: u32, h: u32) {
-        put(&self.c, self.win, self.gc, self.win_depth, self.lsb_first, self.max_request, px, w, h);
+        put(
+            &self.c,
+            self.win,
+            self.gc,
+            self.win_depth,
+            self.lsb_first,
+            self.max_request,
+            px,
+            w,
+            h,
+        );
         let _ = self.c.flush();
     }
 
     /// Resizes the window (device px).
     pub fn resize(&self, w: u32, h: u32) {
-        let aux = x11rb::protocol::xproto::ConfigureWindowAux::new().width(w.max(1)).height(h.max(1));
+        let aux = x11rb::protocol::xproto::ConfigureWindowAux::new()
+            .width(w.max(1))
+            .height(h.max(1));
         let _ = self.c.configure_window(self.win, &aux);
         let _ = self.c.flush();
     }
@@ -656,7 +800,9 @@ impl Window {
         let t = self.c.translate_coordinates(self.win, self.root, x, y);
         t.ok()
             .and_then(|t| t.reply().ok())
-            .map_or((i32::from(x), i32::from(y)), |r| (i32::from(r.dst_x), i32::from(r.dst_y)))
+            .map_or((i32::from(x), i32::from(y)), |r| {
+                (i32::from(r.dst_x), i32::from(r.dst_y))
+            })
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -671,8 +817,18 @@ impl Window {
     /// A window's place on the screen (x, y, w, h, device px); any window of the display.
     pub fn rect_of(&self, w: u32) -> Option<[i32; 4]> {
         let g = self.c.get_geometry(w).ok()?.reply().ok()?;
-        let t = self.c.translate_coordinates(w, self.root, 0, 0).ok()?.reply().ok()?;
-        Some([i32::from(t.dst_x), i32::from(t.dst_y), i32::from(g.width), i32::from(g.height)])
+        let t = self
+            .c
+            .translate_coordinates(w, self.root, 0, 0)
+            .ok()?
+            .reply()
+            .ok()?;
+        Some([
+            i32::from(t.dst_x),
+            i32::from(t.dst_y),
+            i32::from(g.width),
+            i32::from(g.height),
+        ])
     }
 
     /// Whether the window changed place or size since the last call (the window manager moves it during a drag).
@@ -682,30 +838,60 @@ impl Window {
 
     /// Puts the window at `r` (x, y, w, h, device px).
     pub fn set_rect(&self, r: [i32; 4]) {
-        let aux = ConfigureWindowAux::new().x(r[0]).y(r[1]).width(r[2].max(1) as u32).height(r[3].max(1) as u32);
+        let aux = ConfigureWindowAux::new()
+            .x(r[0])
+            .y(r[1])
+            .width(r[2].max(1) as u32)
+            .height(r[3].max(1) as u32);
         let _ = self.c.configure_window(self.win, &aux);
         let _ = self.c.flush();
     }
 
     /// The monitors (x, y, w, h, device px), the whole screen when RandR has none.
     pub fn monitors(&self) -> Vec<[i32; 4]> {
-        let list = self.c.randr_get_monitors(self.root, true).ok().and_then(|r| r.reply().ok());
+        let list = self
+            .c
+            .randr_get_monitors(self.root, true)
+            .ok()
+            .and_then(|r| r.reply().ok());
         let mons: Vec<[i32; 4]> = list.map_or(Vec::new(), |r| {
             r.monitors
                 .iter()
-                .map(|m| [i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)])
+                .map(|m| {
+                    [
+                        i32::from(m.x),
+                        i32::from(m.y),
+                        i32::from(m.width),
+                        i32::from(m.height),
+                    ]
+                })
                 .collect()
         });
-        if mons.is_empty() { vec![[0, 0, self.root_size.0, self.root_size.1]] } else { mons }
+        if mons.is_empty() {
+            vec![[0, 0, self.root_size.0, self.root_size.1]]
+        } else {
+            mons
+        }
     }
 
     /// The top-level window `w` is in, and on through the windows it is transient for: the application's main window.
     pub fn top_owner(&self, w: u32) -> Option<u32> {
-        let wm_state = self.c.intern_atom(false, b"WM_STATE").ok()?.reply().ok()?.atom;
+        let wm_state = self
+            .c
+            .intern_atom(false, b"WM_STATE")
+            .ok()?
+            .reply()
+            .ok()?
+            .atom;
         let mut top = w;
         // The first window up the tree the window manager manages (its parent may be the manager's frame).
         for _ in 0..32 {
-            let managed = self.c.get_property(false, top, wm_state, AtomEnum::ANY, 0, 1).ok()?.reply().ok()?;
+            let managed = self
+                .c
+                .get_property(false, top, wm_state, AtomEnum::ANY, 0, 1)
+                .ok()?
+                .reply()
+                .ok()?;
             if managed.type_ != x11rb::NONE {
                 break;
             }
@@ -718,7 +904,14 @@ impl Window {
         for _ in 0..32 {
             let owner = self
                 .c
-                .get_property(false, top, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, 0, 1)
+                .get_property(
+                    false,
+                    top,
+                    AtomEnum::WM_TRANSIENT_FOR,
+                    AtomEnum::WINDOW,
+                    0,
+                    1,
+                )
                 .ok()?
                 .reply()
                 .ok()?;
@@ -735,25 +928,50 @@ impl Window {
         let _ = match owner {
             Some(o) => self
                 .c
-                .change_property32(PropMode::REPLACE, self.win, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[o])
+                .change_property32(
+                    PropMode::REPLACE,
+                    self.win,
+                    AtomEnum::WM_TRANSIENT_FOR,
+                    AtomEnum::WINDOW,
+                    &[o],
+                )
                 .map(|_| ()),
-            None => self.c.delete_property(self.win, AtomEnum::WM_TRANSIENT_FOR.into()).map(|_| ()),
+            None => self
+                .c
+                .delete_property(self.win, AtomEnum::WM_TRANSIENT_FOR.into())
+                .map(|_| ()),
         };
         let _ = self.c.flush();
     }
 
     /// A request to the window manager (EWMH), on the root window.
     fn to_manager(&self, kind: &[u8], data: [u32; 5]) {
-        let Some(kind) = self.c.intern_atom(false, kind).ok().and_then(|r| r.reply().ok()) else { return };
+        let Some(kind) = self
+            .c
+            .intern_atom(false, kind)
+            .ok()
+            .and_then(|r| r.reply().ok())
+        else {
+            return;
+        };
         let e = ClientMessageEvent::new(32, self.win, kind.atom, data);
-        let _ =
-            self.c.send_event(false, self.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, e);
+        let _ = self.c.send_event(
+            false,
+            self.root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            e,
+        );
         let _ = self.c.flush();
     }
 
     /// Above every window, or among them. The window must be mapped.
     pub fn set_above(&self, on: bool) {
-        let Some(above) = self.c.intern_atom(false, b"_NET_WM_STATE_ABOVE").ok().and_then(|r| r.reply().ok()) else {
+        let Some(above) = self
+            .c
+            .intern_atom(false, b"_NET_WM_STATE_ABOVE")
+            .ok()
+            .and_then(|r| r.reply().ok())
+        else {
             return;
         };
         self.to_manager(b"_NET_WM_STATE", [u32::from(on), above.atom, 0, 1, 0]);
@@ -763,10 +981,27 @@ impl Window {
     pub fn set_click_through(&self, on: bool) {
         let _ = if on {
             self.c
-                .shape_rectangles(shape::SO::SET, shape::SK::INPUT, ClipOrdering::UNSORTED, self.win, 0, 0, &[])
+                .shape_rectangles(
+                    shape::SO::SET,
+                    shape::SK::INPUT,
+                    ClipOrdering::UNSORTED,
+                    self.win,
+                    0,
+                    0,
+                    &[],
+                )
                 .map(|_| ())
         } else {
-            self.c.shape_mask(shape::SO::SET, shape::SK::INPUT, self.win, 0, 0, x11rb::NONE).map(|_| ())
+            self.c
+                .shape_mask(
+                    shape::SO::SET,
+                    shape::SK::INPUT,
+                    self.win,
+                    0,
+                    0,
+                    x11rb::NONE,
+                )
+                .map(|_| ())
         };
         let _ = self.c.flush();
     }
@@ -777,8 +1012,14 @@ impl Window {
         const SIZE_BOTTOM_RIGHT: u32 = 4;
         const MOVE: u32 = 8;
         let _ = self.c.ungrab_pointer(x11rb::CURRENT_TIME);
-        let (x, y) = (i32::from(self.pointer.0) as u32, i32::from(self.pointer.1) as u32);
-        self.to_manager(b"_NET_WM_MOVERESIZE", [x, y, if size { SIZE_BOTTOM_RIGHT } else { MOVE }, 1, 1]);
+        let (x, y) = (
+            i32::from(self.pointer.0) as u32,
+            i32::from(self.pointer.1) as u32,
+        );
+        self.to_manager(
+            b"_NET_WM_MOVERESIZE",
+            [x, y, if size { SIZE_BOTTOM_RIGHT } else { MOVE }, 1, 1],
+        );
     }
 
     /// The pointer shows the sizing cursor over this window, or its default.
@@ -814,7 +1055,10 @@ impl Window {
             x11rb::CURRENT_TIME,
         );
         if self.xi {
-            let m = xinput::EventMask { deviceid: 1, mask: vec![xinput::XIEventMask::RAW_MOTION] };
+            let m = xinput::EventMask {
+                deviceid: 1,
+                mask: vec![xinput::XIEventMask::RAW_MOTION],
+            };
             let _ = self.c.xinput_xi_select_events(self.root, &[m]);
         }
         self.lock = Some(self.pointer);
@@ -826,7 +1070,10 @@ impl Window {
     pub fn unlock(&mut self) {
         let Some(a) = self.lock.take() else { return };
         if self.xi {
-            let m = xinput::EventMask { deviceid: 1, mask: vec![xinput::XIEventMask::from(0u32)] };
+            let m = xinput::EventMask {
+                deviceid: 1,
+                mask: vec![xinput::XIEventMask::from(0u32)],
+            };
             let _ = self.c.xinput_xi_select_events(self.root, &[m]);
         }
         self.warp(a);
@@ -860,7 +1107,13 @@ impl Window {
         }
         let _ = self
             .c
-            .grab_keyboard(false, w, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)
+            .grab_keyboard(
+                false,
+                w,
+                x11rb::CURRENT_TIME,
+                GrabMode::ASYNC,
+                GrabMode::ASYNC,
+            )
             .ok()
             .and_then(|r| r.reply().ok());
     }
@@ -874,7 +1127,9 @@ impl Window {
     /// An override-redirect window (popup, box) at screen `r` (x, y, w, h), mapped.
     fn overlay(&self, r: [i32; 4]) -> Option<(u32, u32)> {
         let (win, gc) = (self.c.generate_id().ok()?, self.c.generate_id().ok()?);
-        let aux = CreateWindowAux::new().override_redirect(1).event_mask(EventMask::EXPOSURE);
+        let aux = CreateWindowAux::new()
+            .override_redirect(1)
+            .event_mask(EventMask::EXPOSURE);
         let px = |v: i32| v.clamp(1, i32::from(u16::MAX)) as u16;
         self.c
             .create_window(
@@ -891,7 +1146,9 @@ impl Window {
                 &aux,
             )
             .ok()?;
-        self.c.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0)).ok()?;
+        self.c
+            .create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))
+            .ok()?;
         self.c.map_window(win).ok()?;
         let _ = self.c.flush();
         Some((win, gc))
@@ -907,7 +1164,17 @@ impl Window {
         let (w, h) = (c.pixmap.width(), c.pixmap.height());
         let mut px = vec![0u32; (w * h) as usize];
         c.copy_to_xrgb(&mut px);
-        put(&self.c, win, gc, self.depth, self.lsb_first, self.max_request, &px, w, h);
+        put(
+            &self.c,
+            win,
+            gc,
+            self.depth,
+            self.lsb_first,
+            self.max_request,
+            &px,
+            w,
+            h,
+        );
         let _ = self.c.flush();
     }
 
@@ -915,7 +1182,14 @@ impl Window {
     // Popup menus: an override-redirect window painted with `kit::menu`, run modally until a pick or a cancel.
 
     /// Shows a menu at screen (`x`, `y`); the picked entry's command.
-    pub fn popup<C: Clone>(&mut self, x: i32, y: i32, def: &MenuDef<C>, pal: &Palette, scale: f32) -> Option<C> {
+    pub fn popup<C: Clone>(
+        &mut self,
+        x: i32,
+        y: i32,
+        def: &MenuDef<C>,
+        pal: &Palette,
+        scale: f32,
+    ) -> Option<C> {
         if crate::no_modal() {
             return None;
         }
@@ -937,9 +1211,14 @@ impl Window {
         scale: f32,
         parent: Option<Opener>,
     ) -> PopRes<C> {
-        let Ok(mut measure) = Canvas::new(8, 8, scale) else { return PopRes::Cancel };
+        let Ok(mut measure) = Canvas::new(8, 8, scale) else {
+            return PopRes::Cancel;
+        };
         let layout = kmenu::layout(&mut measure, &def.items, def.style);
-        let (w, h) = ((layout.w * scale).ceil() as i32, (layout.h * scale).ceil() as i32);
+        let (w, h) = (
+            (layout.w * scale).ceil() as i32,
+            (layout.h * scale).ceil() as i32,
+        );
         let (mut px, mut py) = (x, y);
         if px + w > self.root_size.0 {
             px = match parent {
@@ -950,25 +1229,47 @@ impl Window {
         if py + h > self.root_size.1 {
             py = (self.root_size.1 - h).max(0);
         }
-        let Ok(mut canvas) = Canvas::new(w.max(1) as u32, h.max(1) as u32, scale) else { return PopRes::Cancel };
-        let Some(pop) = self.overlay([px, py, w, h]) else { return PopRes::Cancel };
+        let Ok(mut canvas) = Canvas::new(w.max(1) as u32, h.max(1) as u32, scale) else {
+            return PopRes::Cancel;
+        };
+        let Some(pop) = self.overlay([px, py, w, h]) else {
+            return PopRes::Cancel;
+        };
         self.grab(pop.0);
         let mut hover: Option<usize> = None;
         let paint = |canvas: &mut Canvas, hover: Option<usize>| {
             canvas.begin_frame(None);
-            kmenu::paint(canvas, pal, &def.items, &layout, def.style, 0.0, 0.0, hover, def.current);
+            kmenu::paint(
+                canvas,
+                pal,
+                &def.items,
+                &layout,
+                def.style,
+                0.0,
+                0.0,
+                hover,
+                def.current,
+            );
         };
         paint(&mut canvas, hover);
         self.show(pop, &canvas);
         let rect = [px, py, px + w, py + h];
-        let inside = |r: &[i32; 4], (sx, sy): (i32, i32)| sx >= r[0] && sx < r[2] && sy >= r[1] && sy < r[3];
-        let item_at =
-            |(sx, sy): (i32, i32)| layout.item_at(&def.items, (sx - px) as f32 / scale, (sy - py) as f32 / scale);
+        let inside =
+            |r: &[i32; 4], (sx, sy): (i32, i32)| sx >= r[0] && sx < r[2] && sy >= r[1] && sy < r[3];
+        let item_at = |(sx, sy): (i32, i32)| {
+            layout.item_at(
+                &def.items,
+                (sx - px) as f32 / scale,
+                (sy - py) as f32 / scale,
+            )
+        };
         let opened = Instant::now();
         let start = (i32::from(self.pointer.0), i32::from(self.pointer.1));
         let mut moved = false;
         let result = loop {
-            let Some(e) = self.event() else { break PopRes::Cancel };
+            let Some(e) = self.event() else {
+                break PopRes::Cancel;
+            };
             match e {
                 Event::Expose(e) if e.window == pop.0 => self.show(pop, &canvas),
                 Event::MotionNotify(e) => {
@@ -980,8 +1281,12 @@ impl Window {
                     if parent.is_some_and(|p| p.takes_back(rect, cur)) {
                         break PopRes::Back;
                     }
-                    let hov =
-                        if inside(&rect, cur) { item_at(cur) } else { None }.filter(|&i| def.items[i].clickable());
+                    let hov = if inside(&rect, cur) {
+                        item_at(cur)
+                    } else {
+                        None
+                    }
+                    .filter(|&i| def.items[i].clickable());
                     if hov != hover {
                         hover = hov;
                         paint(&mut canvas, hover);
@@ -992,7 +1297,14 @@ impl Window {
                         let row = layout.rows[i];
                         let sx = px + ((row.x + row.w) * scale) as i32 - 2;
                         let sy = py + (row.y * scale) as i32 - 2;
-                        match self.popup_at(sx, sy, sub, pal, scale, Some(Opener::new(rect, row, scale))) {
+                        match self.popup_at(
+                            sx,
+                            sy,
+                            sub,
+                            pal,
+                            scale,
+                            Some(Opener::new(rect, row, scale)),
+                        ) {
                             PopRes::Pick(c) => break PopRes::Pick(c),
                             PopRes::Cancel => break PopRes::Cancel,
                             PopRes::Back => self.grab(pop.0),
@@ -1025,7 +1337,10 @@ impl Window {
                         keysym::ESCAPE => break PopRes::Cancel,
                         keysym::DOWN | keysym::UP if n > 0 => {
                             let down = sym == keysym::DOWN;
-                            let mut i = hover.or(def.current).unwrap_or(if down { n - 1 } else { 0 });
+                            let mut i =
+                                hover
+                                    .or(def.current)
+                                    .unwrap_or(if down { n - 1 } else { 0 });
                             for _ in 0..n {
                                 i = if down { (i + 1) % n } else { (i + n - 1) % n };
                                 if def.items[i].clickable() {
@@ -1037,7 +1352,9 @@ impl Window {
                             self.show(pop, &canvas);
                         }
                         keysym::RETURN | keysym::KP_ENTER => {
-                            if let Some(i) = hover.filter(|&i| def.items[i].clickable() && def.sub(i).is_none()) {
+                            if let Some(i) =
+                                hover.filter(|&i| def.items[i].clickable() && def.sub(i).is_none())
+                            {
                                 break PopRes::Pick(def.cmds[i].clone());
                             }
                         }
@@ -1059,7 +1376,10 @@ impl Window {
             return None;
         }
         self.unlock();
-        let (w, h) = ((140.0 * scale).round() as i32, (22.0 * scale).round() as i32);
+        let (w, h) = (
+            (140.0 * scale).round() as i32,
+            (22.0 * scale).round() as i32,
+        );
         let x = x.min(self.root_size.0 - w).max(0);
         let y = y.min(self.root_size.1 - h).max(0);
         let mut canvas = Canvas::new(w as u32, h as u32, scale).ok()?;
@@ -1135,12 +1455,20 @@ impl Window {
                             all = false;
                         }
                         keysym::RIGHT => {
-                            caret = if all { s.len() } else { (caret + 1).min(s.len()) };
+                            caret = if all {
+                                s.len()
+                            } else {
+                                (caret + 1).min(s.len())
+                            };
                             all = false;
                         }
                         keysym::HOME => (caret, all) = (0, false),
                         keysym::END => (caret, all) = (s.len(), false),
-                        _ if ctrl && keysym_char(sym).is_some_and(|c| c.eq_ignore_ascii_case(&'a')) => all = true,
+                        _ if ctrl
+                            && keysym_char(sym).is_some_and(|c| c.eq_ignore_ascii_case(&'a')) =>
+                        {
+                            all = true
+                        }
                         _ if !ctrl => {
                             if let Some(ch) = keysym_char(sym) {
                                 if all {
@@ -1227,8 +1555,16 @@ fn put(
     }
     let rows = (max_request.saturating_sub(64) / (w * 4)).clamp(1, h);
     for (i, band) in px[..w * h].chunks(w * rows).enumerate() {
-        let bytes: Vec<u8> =
-            band.iter().flat_map(|p| if lsb_first { p.to_le_bytes() } else { p.to_be_bytes() }).collect();
+        let bytes: Vec<u8> = band
+            .iter()
+            .flat_map(|p| {
+                if lsb_first {
+                    p.to_le_bytes()
+                } else {
+                    p.to_be_bytes()
+                }
+            })
+            .collect();
         let _ = c.put_image(
             ImageFormat::Z_PIXMAP,
             win,
@@ -1265,7 +1601,16 @@ mod tests {
             }
 
             let server = Command::new("Xvfb")
-                .args(["-displayfd", "1", "-screen", "0", "1024x768x24", "-nolisten", "tcp", "-ac"])
+                .args([
+                    "-displayfd",
+                    "1",
+                    "-screen",
+                    "0",
+                    "1024x768x24",
+                    "-nolisten",
+                    "tcp",
+                    "-ac",
+                ])
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -1282,11 +1627,15 @@ mod tests {
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let mut line = String::new();
-                let result = std::io::BufReader::new(stdout).read_line(&mut line).map(|_| line);
+                let result = std::io::BufReader::new(stdout)
+                    .read_line(&mut line)
+                    .map(|_| line);
                 let _ = tx.send(result);
             });
-            let display =
-                rx.recv_timeout(Duration::from_secs(10)).expect("Xvfb startup timed out").expect("Xvfb display");
+            let display = rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("Xvfb startup timed out")
+                .expect("Xvfb display");
             let display: u16 = display.trim().parse().expect("Xvfb display number");
             let mut test = Running(
                 Command::new(std::env::current_exe().expect("test executable"))
@@ -1330,7 +1679,11 @@ mod tests {
         let w = Window::open(parent, (160, 100), Waker::new().unwrap()).unwrap();
         c.sync().unwrap();
         std::thread::sleep(Duration::from_millis(100));
-        let img = c.get_image(ImageFormat::Z_PIXMAP, w.win, 80, 50, 1, 1, !0).unwrap().reply().unwrap();
+        let img = c
+            .get_image(ImageFormat::Z_PIXMAP, w.win, 80, 50, 1, 1, !0)
+            .unwrap()
+            .reply()
+            .unwrap();
         let px = u32::from_le_bytes(img.data[..4].try_into().unwrap()) & 0xff_ffff;
         assert_eq!(px, 0x2b2b2b, "the background, not black ({px:06x})");
     }

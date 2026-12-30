@@ -64,7 +64,12 @@ impl Geom {
 
     /// Whether `tick` is on a bar line and on a beat line of the pattern's grid.
     pub fn line_at(&self, tick: u32) -> (bool, bool) {
-        let &(start, bar, beat) = self.bars.iter().rev().find(|r| r.0 <= tick).unwrap_or(&self.bars[0]);
+        let &(start, bar, beat) = self
+            .bars
+            .iter()
+            .rev()
+            .find(|r| r.0 <= tick)
+            .unwrap_or(&self.bars[0]);
         let d = tick.saturating_sub(start);
         (d % bar == 0, d % beat == 0)
     }
@@ -75,7 +80,10 @@ impl Geom {
         let (start, bar, beat) = self.bars[i];
         let bar = bar.max(1);
         let at = start.saturating_add(tick.saturating_sub(start) / bar * bar);
-        let end = self.bars.get(i + 1).map_or(at.saturating_add(bar), |n| at.saturating_add(bar).min(n.0));
+        let end = self
+            .bars
+            .get(i + 1)
+            .map_or(at.saturating_add(bar), |n| at.saturating_add(bar).min(n.0));
         (at, end.max(at.saturating_add(1)), beat.max(1))
     }
 
@@ -131,7 +139,11 @@ impl Geom {
         let key = self.key_at(y);
         let black_end = self.grid.x - KEYBOARD_OFFSET + BLACK_KEY_WIDTH;
         let key = if is_black_key(key) && x >= black_end {
-            if y < self.y_of(key) + self.row / 2.0 { key + 1 } else { key - 1 }
+            if y < self.y_of(key) + self.row / 2.0 {
+                key + 1
+            } else {
+                key - 1
+            }
         } else {
             key
         };
@@ -141,15 +153,29 @@ impl Geom {
     /// Velocity increases toward the visible tip of the key being played.
     pub fn keyboard_velocity(&self, x: f32, key: i32) -> u8 {
         let left = self.grid.x - KEYBOARD_OFFSET;
-        let width = if is_black_key(key) { BLACK_KEY_WIDTH } else { KEYBOARD_OFFSET };
+        let width = if is_black_key(key) {
+            BLACK_KEY_WIDTH
+        } else {
+            KEYBOARD_OFFSET
+        };
         (1.0 + 126.0 * ((x - left) / width).clamp(0.0, 1.0)).round() as u8
     }
 
     /// Vertical extent of a white key, including its shoulders next to the black keys.
     pub fn white_key_span(&self, key: i32) -> (f32, f32) {
         let y = self.y_of(key);
-        let top = y - if is_black_key(key + 1) { self.row / 2.0 } else { 0.0 };
-        let bottom = y + self.row + if is_black_key(key - 1) { self.row / 2.0 } else { 0.0 };
+        let top = y - if is_black_key(key + 1) {
+            self.row / 2.0
+        } else {
+            0.0
+        };
+        let bottom = y
+            + self.row
+            + if is_black_key(key - 1) {
+                self.row / 2.0
+            } else {
+                0.0
+            };
         (top, bottom)
     }
 
@@ -317,7 +343,9 @@ impl Lane {
         panel.bottom() - f32::from(v) / self.scale() * panel.h
     }
     pub fn value_at(self, panel: Rect, y: f32) -> u8 {
-        ((panel.bottom() - y) / panel.h * self.scale()).round().clamp(0.0, self.max()) as u8
+        ((panel.bottom() - y) / panel.h * self.scale())
+            .round()
+            .clamp(0.0, self.max()) as u8
     }
     /// Channel lanes: the stored value at height `y` (volume, pan 0..=12800; pitch in cents).
     pub fn control_at(self, panel: Rect, y: f32, center: i32) -> i32 {
@@ -326,7 +354,9 @@ impl Lane {
                 let v = center as f32 + (panel.y + panel.h / 2.0 - y) / panel.h * PITCH_SPAN;
                 v.round().clamp(-(PITCH_RANGE as f32), PITCH_RANGE as f32) as i32
             }
-            _ => ((panel.bottom() - y) / panel.h * CTRL_MAX as f32).round().clamp(0.0, CTRL_MAX as f32) as i32,
+            _ => ((panel.bottom() - y) / panel.h * CTRL_MAX as f32)
+                .round()
+                .clamp(0.0, CTRL_MAX as f32) as i32,
         }
     }
     /// Height of a stored channel-lane value.
@@ -364,7 +394,10 @@ mod keyboard_tests {
         for (key, width) in [(60, KEYBOARD_OFFSET), (61, BLACK_KEY_WIDTH)] {
             assert_eq!(g.keyboard_velocity(left, key), 1);
             assert_eq!(g.keyboard_velocity(left + width, key), 127);
-            assert!(g.keyboard_velocity(left + width * 0.75, key) > g.keyboard_velocity(left + width * 0.25, key));
+            assert!(
+                g.keyboard_velocity(left + width * 0.75, key)
+                    > g.keyboard_velocity(left + width * 0.25, key)
+            );
         }
     }
 

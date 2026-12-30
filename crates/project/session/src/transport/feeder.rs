@@ -89,7 +89,9 @@ impl Feeder {
     /// it asked for, and only its own ticks count: the callback goes on to them once it has faded out the ones before.
     pub(super) fn fill(&mut self, block: usize) {
         let slot = self.slot.clone();
-        let Ok(mut slot) = slot.lock_feeder() else { return };
+        let Ok(mut slot) = slot.lock_feeder() else {
+            return;
+        };
         let t0 = Instant::now();
         let begun = slot.epoch != self.epoch;
         if begun {
@@ -101,8 +103,11 @@ impl Feeder {
             if self.ctl.report.load(Ordering::Relaxed) {
                 trace::mark(Mark::ResetDone);
             }
-            (self.epoch, self.epoch_at, self.fade_in) =
-                (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
+            (self.epoch, self.epoch_at, self.fade_in) = (
+                slot.epoch,
+                self.queue.written.load(Ordering::Relaxed),
+                slot.fade_in,
+            );
         }
         match slot.engine.as_mut() {
             Some(e) => self.render(e, block, t0, begun),
@@ -131,9 +136,16 @@ impl Feeder {
         let w = self.queue.w as u64;
         let want = w * (block + margin(block, self.rate));
         // While the callback still plays the engine before, what that left queued does not count.
-        let from = if self.queue.playing.load(Ordering::Acquire) == self.epoch { 0 } else { self.epoch_at };
-        let queued =
-            |q: &Queue| q.written.load(Ordering::Acquire).saturating_sub(q.read.load(Ordering::Acquire).max(from));
+        let from = if self.queue.playing.load(Ordering::Acquire) == self.epoch {
+            0
+        } else {
+            self.epoch_at
+        };
+        let queued = |q: &Queue| {
+            q.written
+                .load(Ordering::Acquire)
+                .saturating_sub(q.read.load(Ordering::Acquire).max(from))
+        };
         // Song playback loops over the loop points as they are now.
         if self.ctl.report.load(Ordering::Relaxed) {
             let r = self.shared.loop_range.load(Ordering::Relaxed);
@@ -162,7 +174,9 @@ impl Feeder {
                 trace::mark(Mark::RenderDone);
             }
             if self.meters {
-                self.shared.render_max_ns.fetch_max(tick_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                self.shared
+                    .render_max_ns
+                    .fetch_max(tick_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
             }
             match tick {
                 None => {
@@ -176,9 +190,13 @@ impl Feeder {
                     if self.ctl.report.load(Ordering::Relaxed)
                         && trace::active()
                         && !trace::has(Mark::RenderedSignal)
-                        && let Some(frame) = s.chunks_exact(w as usize).position(|f| f.iter().any(|v| v.abs() > 0.0005))
+                        && let Some(frame) = s
+                            .chunks_exact(w as usize)
+                            .position(|f| f.iter().any(|v| v.abs() > 0.0005))
                     {
-                        trace::rendered_signal(at.saturating_sub(self.trace_from / w) + frame as u64);
+                        trace::rendered_signal(
+                            at.saturating_sub(self.trace_from / w) + frame as u64,
+                        );
                     }
                     let _queue = Span::new(Work::Queue);
                     if stage {
@@ -192,10 +210,17 @@ impl Feeder {
                         let first = start / width;
                         let last = end / width;
                         if last > first {
-                            self.shared.wave_clock.store(at + (last * width).saturating_sub(start), Ordering::Release);
-                            for index in first.max(last.saturating_sub(Engine::WAVE_BINS as u64))..last {
+                            self.shared.wave_clock.store(
+                                at + (last * width).saturating_sub(start),
+                                Ordering::Release,
+                            );
+                            for index in
+                                first.max(last.saturating_sub(Engine::WAVE_BINS as u64))..last
+                            {
                                 let end = at + ((index + 1) * width).saturating_sub(start);
-                                self.shared.wave_bins.publish(end, |peaks| e.wave_bin_into(index, peaks));
+                                self.shared
+                                    .wave_bins
+                                    .publish(end, |peaks| e.wave_bin_into(index, peaks));
                             }
                         }
                     }
@@ -219,7 +244,11 @@ impl Feeder {
             // audio/transport.md "Time markers in SONG mode").
             if let Some(t) = e.take_marker_pause()
                 && self.ctl.report.load(Ordering::Relaxed)
-                && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+                && self
+                    .shared
+                    .state
+                    .compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
             {
                 self.ctl.held.store(true, Ordering::Relaxed);
                 self.shared.marker_hold.store(t + 1, Ordering::Release);
@@ -240,12 +269,16 @@ impl Feeder {
         }
         if frames > 0 && self.meters {
             let spent = t0.elapsed();
-            self.shared.render_ns.fetch_add(spent.as_nanos() as u64, Ordering::Relaxed);
+            self.shared
+                .render_ns
+                .fetch_add(spent.as_nanos() as u64, Ordering::Relaxed);
             self.busy += spent;
             self.rendered += frames;
             if self.rendered >= u64::from(self.rate / 4) {
                 let load = self.busy.as_secs_f64() * f64::from(self.rate) / self.rendered as f64;
-                self.shared.load.store((load as f32).to_bits(), Ordering::Relaxed);
+                self.shared
+                    .load
+                    .store((load as f32).to_bits(), Ordering::Relaxed);
                 (self.busy, self.rendered) = (Duration::ZERO, 0);
             }
             if let Ok(mut t) = self.shared.tracks.try_lock() {
@@ -254,7 +287,9 @@ impl Feeder {
         }
         // So does the tempo shown.
         if frames > 0 && self.ctl.report.load(Ordering::Relaxed) {
-            self.shared.tempo.store(e.tempo().to_bits(), Ordering::Relaxed);
+            self.shared
+                .tempo
+                .store(e.tempo().to_bits(), Ordering::Relaxed);
         }
         // Lit keys run ahead of what is heard by the queue's length (a few milliseconds).
         if frames > 0
@@ -286,7 +321,8 @@ impl FeedThread {
                     raise_feeder_priority();
                     while !stop.load(Ordering::Acquire) {
                         feeder.fill(0);
-                        if feeder.queue.ended.load(Ordering::Acquire) && feeder.queue.queued() == 0 {
+                        if feeder.queue.ended.load(Ordering::Acquire) && feeder.queue.queued() == 0
+                        {
                             std::thread::park();
                         } else {
                             // The device callback unparks the feeder after a block. Waiting indefinitely avoids
@@ -297,7 +333,10 @@ impl FeedThread {
                 }
             })
             .expect("spawn feeder thread");
-        FeedThread { stop, handle: Some(handle) }
+        FeedThread {
+            stop,
+            handle: Some(handle),
+        }
     }
 
     pub(super) fn thread(&self) -> Option<std::thread::Thread> {
@@ -325,7 +364,9 @@ impl Drop for FeedThread {
 /// The feeder renders for the device: it runs above the UI.
 #[cfg(windows)]
 pub fn raise_priority() {
-    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+    };
     unsafe {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     }

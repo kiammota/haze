@@ -69,7 +69,10 @@ pub fn activity_mode() -> ActivityMode {
 }
 
 pub fn remember_meter(mode: ActivityMode) {
-    crate::settings_file::set_flag("playlist_activity_light", mode == ActivityMode::ActivityLight);
+    crate::settings_file::set_flag(
+        "playlist_activity_light",
+        mode == ActivityMode::ActivityLight,
+    );
 }
 
 pub fn is_check(label: &str) -> bool {
@@ -88,7 +91,12 @@ pub fn is_check(label: &str) -> bool {
             | PLUS_SCENE
             | VELOCITY
             | PDC
-    ) || [view_opts::CABLES.label, view_opts::COMPACT.label, view_opts::LINES.label].contains(&label)
+    ) || [
+        view_opts::CABLES.label,
+        view_opts::COMPACT.label,
+        view_opts::LINES.label,
+    ]
+    .contains(&label)
 }
 
 pub fn check(s: &State, label: &str) -> Option<bool> {
@@ -129,7 +137,9 @@ pub fn toggle(app: &mut App, label: &str) -> bool {
         VELOCITY => Cmd::PerfVelocitySubclips,
         PDC => Cmd::Mixer(MCmd::PdcAuto),
         _ if label == view_opts::CABLES.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Cables)),
-        _ if label == view_opts::COMPACT.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Compact)),
+        _ if label == view_opts::COMPACT.label => {
+            Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Compact))
+        }
         _ if label == view_opts::LINES.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Lines)),
         _ => return false,
     };
@@ -144,23 +154,37 @@ pub fn is_combo(label: &str) -> bool {
 pub fn combo_menu(app: &mut App, label: &str, x: f32, y: f32) {
     let s = &app.state;
     let items = match label {
-        METERS => [("Peak meter", ActivityMode::PeakMeter), ("Activity light", ActivityMode::ActivityLight)]
-            .into_iter()
-            .map(|(name, mode)| PItem::new(name, Cmd::ActivityMode(mode)).mark(Mark::Radio(s.activity_mode == mode)))
-            .collect(),
+        METERS => [
+            ("Peak meter", ActivityMode::PeakMeter),
+            ("Activity light", ActivityMode::ActivityLight),
+        ]
+        .into_iter()
+        .map(|(name, mode)| {
+            PItem::new(name, Cmd::ActivityMode(mode)).mark(Mark::Radio(s.activity_mode == mode))
+        })
+        .collect(),
         JUMPS => crate::playlist::jump_items(s),
         _ if label == view_opts::COLORFUL.label => view_opts::COLORFUL
             .choices
             .iter()
             .enumerate()
             .map(|(i, name)| {
-                PItem::new(*name, Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Colorful(i as u8))))
-                    .mark(Mark::Radio(crate::prefs::index(&view_opts::COLORFUL) == i))
+                PItem::new(
+                    *name,
+                    Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Colorful(i as u8))),
+                )
+                .mark(Mark::Radio(crate::prefs::index(&view_opts::COLORFUL) == i))
             })
             .collect(),
         _ => return,
     };
-    app.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+    app.state.playlist.popup = Some(Popup {
+        x,
+        y: y + 1.0,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    });
     app.invalidate();
 }
 
@@ -188,9 +212,24 @@ mod tests {
     fn menu_links_open_and_expand_the_requested_group() {
         let mut app = App::new(None);
         let cases = [
-            (crate::playlist::options_menu(&app.state, 0.0, 0.0), "Activity indicators…", settings::APPEARANCE, METERS),
-            (crate::rack::options_menu(&app.state, 0.0, 0.0), "Activity indicators…", settings::APPEARANCE, METERS),
-            (crate::playlist::options_menu(&app.state, 0.0, 0.0), "Sample appearance…", settings::APPEARANCE, SAMPLES),
+            (
+                crate::playlist::options_menu(&app.state, 0.0, 0.0),
+                "Activity indicators…",
+                settings::APPEARANCE,
+                METERS,
+            ),
+            (
+                crate::rack::options_menu(&app.state, 0.0, 0.0),
+                "Activity indicators…",
+                settings::APPEARANCE,
+                METERS,
+            ),
+            (
+                crate::playlist::options_menu(&app.state, 0.0, 0.0),
+                "Sample appearance…",
+                settings::APPEARANCE,
+                SAMPLES,
+            ),
             (
                 crate::playlist::options_menu(&app.state, 0.0, 0.0),
                 "Session settings…",
@@ -211,7 +250,11 @@ mod tests {
             ),
         ];
         for (menu, label, tab, group) in cases {
-            let link = menu.items.iter().find(|item| item.label == label).expect("settings link");
+            let link = menu
+                .items
+                .iter()
+                .find(|item| item.label == label)
+                .expect("settings link");
             assert_eq!(link.cmd, Cmd::SettingsGroup(tab, group));
             app.state.settings.folded.insert(group);
             app.state.settings.find = "previous search".into();
@@ -228,7 +271,10 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings_group(settings::SESSION, "Advanced");
         assert!(app.state.settings.folded.contains("Advanced"));
-        assert_eq!(app.state.settings.scroll, settings::scroll_to_group(&app.state, "Advanced"));
+        assert_eq!(
+            app.state.settings.scroll,
+            settings::scroll_to_group(&app.state, "Advanced")
+        );
         app.open_settings_group(settings::SESSION, "Advanced");
         assert!(app.state.settings.folded.contains("Advanced"));
     }
@@ -244,7 +290,11 @@ mod tests {
         for menu in menus {
             assert!(menu.items.iter().any(|item| !item.children.is_empty()));
             for item in &menu.items {
-                assert!(item.children.iter().all(|child| child.children.is_empty()), "nested under {}", item.label);
+                assert!(
+                    item.children.iter().all(|child| child.children.is_empty()),
+                    "nested under {}",
+                    item.label
+                );
             }
         }
     }
@@ -276,7 +326,11 @@ mod tests {
 
         app.settings_act(SAct::Combo(METERS, 0.0, 0.0));
         let popup = app.state.playlist.popup.take().unwrap();
-        let light = popup.items.iter().find(|item| item.label == "Activity light").unwrap();
+        let light = popup
+            .items
+            .iter()
+            .find(|item| item.label == "Activity light")
+            .unwrap();
         crate::playlist::run(&mut app, light.cmd.clone());
         assert_eq!(app.state.activity_mode, ActivityMode::ActivityLight);
         assert!(crate::settings_file::flag("playlist_activity_light", false));
@@ -285,12 +339,26 @@ mod tests {
         assert_eq!(reopened.state.activity_mode, ActivityMode::ActivityLight);
         assert_eq!(reopened.state.piano.ghosts, app.state.piano.ghosts);
 
-        app.settings_act(SAct::Combo(crate::prefs::COLORFUL_WAVEFORMS.label, 0.0, 0.0));
+        app.settings_act(SAct::Combo(
+            crate::prefs::COLORFUL_WAVEFORMS.label,
+            0.0,
+            0.0,
+        ));
         let popup = app.state.playlist.popup.take().unwrap();
-        let multiband = popup.items.iter().find(|item| item.label == "Multiband").unwrap();
+        let multiband = popup
+            .items
+            .iter()
+            .find(|item| item.label == "Multiband")
+            .unwrap();
         crate::playlist::run(&mut app, multiband.cmd.clone());
-        assert_eq!(crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS), "Multiband");
-        assert_eq!(crate::waves::current(&app.theme.colors).mode, theme::waves::Mode::Multiband);
+        assert_eq!(
+            crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS),
+            "Multiband"
+        );
+        assert_eq!(
+            crate::waves::current(&app.theme.colors).mode,
+            theme::waves::Mode::Multiband
+        );
     }
 
     #[test]
@@ -312,13 +380,15 @@ mod tests {
             (settings::SESSION, PDC),
         ] {
             app.state.settings.find = label.into();
-            let found = settings::matching_groups(&app.state).into_iter().any(|(t, group)| {
-                t == tab
-                    && group.rows.iter().any(|row| match row {
-                        Row::Check(key, _) | Row::Combo(_, _, key) => *key == label,
-                        _ => false,
-                    })
-            });
+            let found = settings::matching_groups(&app.state)
+                .into_iter()
+                .any(|(t, group)| {
+                    t == tab
+                        && group.rows.iter().any(|row| match row {
+                            Row::Check(key, _) | Row::Combo(_, _, key) => *key == label,
+                            _ => false,
+                        })
+                });
             assert!(found, "{label}");
         }
     }

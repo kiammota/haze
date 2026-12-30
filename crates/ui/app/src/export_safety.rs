@@ -22,8 +22,12 @@ pub fn in_use(p: &Path) -> bool {
 /// The first of `targets` another program holds: the "Error" message, as FL's.
 pub fn in_use_text(targets: &[PathBuf]) -> Option<String> {
     let p = targets.iter().find(|p| in_use(p))?;
-    let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    Some(format!("Couldn't create the file \"{name}\".\nPlease check that no other application is currently using it."))
+    let name = p
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Some(format!(
+        "Couldn't create the file \"{name}\".\nPlease check that no other application is currently using it."
+    ))
 }
 
 /// "Confirm save as" for the `targets` that are there already (None: none is), Yes (`then`) replacing them, No the
@@ -38,9 +42,19 @@ pub fn replace_msg(targets: &[PathBuf], then: Then) -> Option<Msg> {
     let text = match &there[..] {
         [] => return None,
         [one] => format!("{one} already exists.\nDo you want to replace it?"),
-        more => format!("{} and {} more already exist.\nDo you want to replace them?", more[0], more.len() - 1),
+        more => format!(
+            "{} and {} more already exist.\nDo you want to replace them?",
+            more[0],
+            more.len() - 1
+        ),
     };
-    let mut m = Msg::new(Kind::Warning, "Confirm save as", spans(&[&text]), &[Answer::Yes, Answer::No], then);
+    let mut m = Msg::new(
+        Kind::Warning,
+        "Confirm save as",
+        spans(&[&text]),
+        &[Answer::Yes, Answer::No],
+        then,
+    );
     // Replacing loses the files: Enter alone does not.
     m.focus = 1;
     Some(m)
@@ -55,7 +69,9 @@ impl App {
             self.tell(Kind::Error, "Error", spans(&[&text]));
             return false;
         }
-        let Some(m) = replace_msg(&targets, Then::ExportReplace) else { return true };
+        let Some(m) = replace_msg(&targets, Then::ExportReplace) else {
+            return true;
+        };
         self.show_form(Body::Project(Form::Export(Box::new(f.clone()))));
         self.show_msg(m);
         false
@@ -66,10 +82,18 @@ impl App {
         if !yes {
             return;
         }
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(_)), .. }) = self.state.dialogs.last() else {
+        let Some(crate::dialog::Modal {
+            body: Body::Project(Form::Export(_)),
+            ..
+        }) = self.state.dialogs.last()
+        else {
             return;
         };
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = self.state.dialogs.pop() else {
+        let Some(crate::dialog::Modal {
+            body: Body::Project(Form::Export(f)),
+            ..
+        }) = self.state.dialogs.pop()
+        else {
             return;
         };
         self.modal_changed();
@@ -86,10 +110,15 @@ mod tests {
     fn app(dir: &Path) -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0]
+            .notes
+            .push(model::Note::step(0, 0));
         app.state.set_song_mode(false);
         app.open_track_render(vec![1]);
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = app.state.dialogs.last_mut()
+        let Some(crate::dialog::Modal {
+            body: Body::Project(Form::Export(f)),
+            ..
+        }) = app.state.dialogs.last_mut()
         else {
             panic!("the form")
         };
@@ -117,14 +146,23 @@ mod tests {
         let mut app = app(&dir);
         app.dialog_click(DHit::Form(FHit::Main));
         assert_eq!(top_title(&app).as_deref(), Some("Confirm save as"));
-        let Some(Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else { panic!("a message") };
+        let Some(Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else {
+            panic!("a message")
+        };
         assert_eq!(m.focus, 1, "No is focused: Enter alone does not replace");
         assert!(app.state.session.export.is_none(), "nothing rendered yet");
         app.dialog_click(DHit::Button(1));
-        assert_eq!(top_title(&app).as_deref(), Some("form"), "No: back to the form");
+        assert_eq!(
+            top_title(&app).as_deref(),
+            Some("form"),
+            "No: back to the form"
+        );
         app.dialog_click(DHit::Form(FHit::Main));
         app.dialog_click(DHit::Button(0));
-        assert!(app.state.dialogs.is_empty() && app.state.session.export.is_some(), "Yes renders");
+        assert!(
+            app.state.dialogs.is_empty() && app.state.session.export.is_some(),
+            "Yes renders"
+        );
         while app.state.session.export.is_some() {
             app.plugin_tick();
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -142,12 +180,23 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("guard.wav");
         std::fs::write(&file, b"old").unwrap();
-        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
         let mut app = app(&dir);
         app.dialog_click(DHit::Form(FHit::Main));
-        let Some(Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else { panic!("a message") };
+        let Some(Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else {
+            panic!("a message")
+        };
         assert_eq!(m.title, "Error");
-        assert!(m.plain().contains("Couldn't create the file \"guard.wav\"."), "{}", m.plain());
+        assert!(
+            m.plain()
+                .contains("Couldn't create the file \"guard.wav\"."),
+            "{}",
+            m.plain()
+        );
         assert!(app.state.session.export.is_none());
         app.dialog_click(DHit::Button(0));
         assert_eq!(top_title(&app).as_deref(), Some("form"), "back to the form");

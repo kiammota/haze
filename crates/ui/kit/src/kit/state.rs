@@ -17,12 +17,25 @@ pub struct State {
 }
 
 impl State {
-    pub const NORMAL: State = State { hover: false, pressed: false, on: false, disabled: false };
+    pub const NORMAL: State = State {
+        hover: false,
+        pressed: false,
+        on: false,
+        disabled: false,
+    };
     pub fn hover(hover: bool) -> State {
-        State { hover, ..State::NORMAL }
+        State {
+            hover,
+            ..State::NORMAL
+        }
     }
     pub fn new(hover: bool, pressed: bool, on: bool) -> State {
-        State { hover, pressed, on, disabled: false }
+        State {
+            hover,
+            pressed,
+            on,
+            disabled: false,
+        }
     }
     pub fn with_on(self, on: bool) -> State {
         State { on, ..self }
@@ -71,7 +84,11 @@ pub fn face(base: Color, st: State) -> Color {
     } else {
         base
     };
-    if st.disabled { c.mix(base, 0.5).shade(-0.1) } else { c }
+    if st.disabled {
+        c.mix(base, 0.5).shade(-0.1)
+    } else {
+        c
+    }
 }
 
 /// Glyph / label colour for a state on a neutral face.

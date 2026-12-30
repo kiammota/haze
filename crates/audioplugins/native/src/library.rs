@@ -40,10 +40,17 @@ impl NativeLibrary {
             .map(|s| s.to_string_lossy().into_owned())
             .ok_or_else(|| format!("{}: cannot read plugin folder name", dll.display()))?;
         // .../{kind}/<Name>/<Name>_x64.dll
-        let kind_dir =
-            dll.parent().and_then(|p| p.parent()).and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned());
+        let kind_dir = dll
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.file_name())
+            .map(|s| s.to_string_lossy().into_owned());
         let is_generator = kind_dir.as_deref() == Some("Generators");
-        let kind = if is_generator { Kind::Instrument } else { Kind::Effect };
+        let kind = if is_generator {
+            Kind::Instrument
+        } else {
+            Kind::Effect
+        };
         // fl_dir = .../<Name>/.. /{kind}/.. /Fruity/.. /Plugins/..
         let fl_dir = dll
             .ancestors()
@@ -60,7 +67,11 @@ impl NativeLibrary {
             kind,
             path: dll.to_path_buf(),
         };
-        Ok(Arc::new(NativeLibrary { dll: dll.to_path_buf(), fl_dir, plugins: vec![desc] }))
+        Ok(Arc::new(NativeLibrary {
+            dll: dll.to_path_buf(),
+            fl_dir,
+            plugins: vec![desc],
+        }))
     }
 }
 
@@ -74,7 +85,12 @@ impl host::Library for NativeLibrary {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<SharedPlugin, String> {
-        let desc = self.plugins.iter().find(|d| d.id == id).cloned().ok_or_else(|| format!("no native plugin {id}"))?;
+        let desc = self
+            .plugins
+            .iter()
+            .find(|d| d.id == id)
+            .cloned()
+            .ok_or_else(|| format!("no native plugin {id}"))?;
         let load = || Plugin::load(&self.dll, &self.fl_dir, LOAD_RATE, MAX_BLOCK);
         let plugin = host::guard::catch(load)
             .map_err(|c| host::guard::stopped_text(&desc.name, c))?
@@ -91,5 +107,8 @@ pub fn dll_files() -> Vec<PathBuf> {
 
 /// Every installed native plugin DLL under `fl_dir`.
 pub fn dll_files_in(fl_dir: &Path) -> Vec<PathBuf> {
-    crate::installed(fl_dir).into_iter().map(|p| p.path).collect()
+    crate::installed(fl_dir)
+        .into_iter()
+        .map(|p| p.path)
+        .collect()
 }

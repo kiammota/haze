@@ -16,7 +16,12 @@ pub struct Rows {
 
 impl Rows {
     pub fn new(s: &State) -> Rows {
-        let tracks = s.session.project.arrangement().map(|a| a.tracks.as_slice()).unwrap_or(&[]);
+        let tracks = s
+            .session
+            .project
+            .arrangement()
+            .map(|a| a.tracks.as_slice())
+            .unwrap_or(&[]);
         // On the drawing grid, so tops and heights add up exactly (`PGeom::xs64`).
         let row_h = snap(f64::from(s.playlist.row_h.clamp(ROW_MIN, ROW_MAX)));
         let mut top = [0.0; TRACKS as usize + 1];
@@ -31,7 +36,10 @@ impl Rows {
             y += if grouped && collapsed {
                 STRIP_H
             } else if let Some(&scale) = s.playlist.track_scales.get(&(t as u16)) {
-                snap(f64::from(((row_h * scale) / 2.0).round() * 2.0).clamp(f64::from(TRACK_MIN_H), f64::from(ROW_MAX)))
+                snap(
+                    f64::from(((row_h * scale) / 2.0).round() * 2.0)
+                        .clamp(f64::from(TRACK_MIN_H), f64::from(ROW_MAX)),
+                )
             } else {
                 row_h
             };
@@ -66,7 +74,10 @@ impl Rows {
 
     /// The track at content height `y`.
     pub fn at(&self, y: f32) -> u16 {
-        self.top.partition_point(|&v| v <= y).saturating_sub(1).min(usize::from(TRACKS) - 1) as u16
+        self.top
+            .partition_point(|&v| v <= y)
+            .saturating_sub(1)
+            .min(usize::from(TRACKS) - 1) as u16
     }
 
     pub fn total(&self) -> f32 {
@@ -169,6 +180,11 @@ impl PGeom {
     /// The body of a clip below its title strip (automation curves, notes, waveforms).
     pub fn body(&self, c: &Clip) -> Rect {
         let r = self.clip_rect(c);
-        Rect::new(r.x, r.y + TITLE_H, r.w, (self.rows.clip_h_for(c.track) - TITLE_H - 1.0).max(1.0))
+        Rect::new(
+            r.x,
+            r.y + TITLE_H,
+            r.w,
+            (self.rows.clip_h_for(c.track) - TITLE_H - 1.0).max(1.0),
+        )
     }
 }

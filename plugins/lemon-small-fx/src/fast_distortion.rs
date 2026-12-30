@@ -32,8 +32,20 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
         start: dsp::DEFAULTS[dsp::THRESHOLD],
         magnet: None,
     },
-    Setting { id: "type", name: "Type", range: dsp::RANGES[dsp::TYPE], start: dsp::DEFAULTS[dsp::TYPE], magnet: None },
-    Setting { id: "mix", name: "Mix", range: dsp::RANGES[dsp::MIX], start: dsp::DEFAULTS[dsp::MIX], magnet: None },
+    Setting {
+        id: "type",
+        name: "Type",
+        range: dsp::RANGES[dsp::TYPE],
+        start: dsp::DEFAULTS[dsp::TYPE],
+        magnet: None,
+    },
+    Setting {
+        id: "mix",
+        name: "Mix",
+        range: dsp::RANGES[dsp::MIX],
+        start: dsp::DEFAULTS[dsp::MIX],
+        magnet: None,
+    },
     Setting {
         id: "post",
         name: "Post gain",
@@ -47,16 +59,61 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
 /// the right. The page's ranges end before their last number (6 px apart, 8 px from the edges); a card's `x1` and `y1`
 /// are its last pixels.
 const CARDS: [Card; 2] = [
-    Card { x0: 8.0, x1: 311.0, y0: 28.0, y1: 115.0, heading: "DISTORTION" },
-    Card { x0: 318.0, x1: 467.0, y0: 28.0, y1: 145.0, heading: "CURVE" },
+    Card {
+        x0: 8.0,
+        x1: 311.0,
+        y0: 28.0,
+        y1: 115.0,
+        heading: "DISTORTION",
+    },
+    Card {
+        x0: 318.0,
+        x1: 467.0,
+        y0: 28.0,
+        y1: 145.0,
+        heading: "CURVE",
+    },
 ];
 
 const CONTROLS: [Control; 5] = [
-    Control::Knob { id: "pre", cx: 44.0, cy: 64.0, r: 20.0, caption: "PRE AMP", bipolar: false },
-    Control::Knob { id: "threshold", cx: 108.0, cy: 64.0, r: 20.0, caption: "THRESHOLD", bipolar: false },
-    Control::Choice { id: "type", x: 146.0, top: 49.0, names: &["A", "B"] },
-    Control::Knob { id: "mix", cx: 212.0, cy: 64.0, r: 20.0, caption: "MIX", bipolar: false },
-    Control::Knob { id: "post", cx: 276.0, cy: 64.0, r: 20.0, caption: "POST GAIN", bipolar: false },
+    Control::Knob {
+        id: "pre",
+        cx: 44.0,
+        cy: 64.0,
+        r: 20.0,
+        caption: "PRE AMP",
+        bipolar: false,
+    },
+    Control::Knob {
+        id: "threshold",
+        cx: 108.0,
+        cy: 64.0,
+        r: 20.0,
+        caption: "THRESHOLD",
+        bipolar: false,
+    },
+    Control::Choice {
+        id: "type",
+        x: 146.0,
+        top: 49.0,
+        names: &["A", "B"],
+    },
+    Control::Knob {
+        id: "mix",
+        cx: 212.0,
+        cy: 64.0,
+        r: 20.0,
+        caption: "MIX",
+        bipolar: false,
+    },
+    Control::Knob {
+        id: "post",
+        cx: 276.0,
+        cy: 64.0,
+        r: 20.0,
+        caption: "POST GAIN",
+        bipolar: false,
+    },
 ];
 
 pub const SPEC: &Spec = &Spec {
@@ -73,8 +130,16 @@ pub const SPEC: &Spec = &Spec {
     size: (476, 154),
     cards: &CARDS,
     controls: &CONTROLS,
-    display: Some(Display { r: Rect::new(326.0, 36.0, 134.0, 102.0), draw: curve }),
-    mark: Mark { x: 312.0, y: 135.0, anchor: 1.0, stacked: false },
+    display: Some(Display {
+        r: Rect::new(326.0, 36.0, 134.0, 102.0),
+        draw: curve,
+    }),
+    mark: Mark {
+        x: 312.0,
+        y: 135.0,
+        anchor: 1.0,
+        stacked: false,
+    },
     hint: None,
     labels: &[],
     text,
@@ -112,7 +177,9 @@ fn parse(k: usize, s: &str) -> Option<i32> {
 }
 
 fn settings(v: &[i32]) -> Settings {
-    Settings { v: std::array::from_fn(|k| v[k]) }
+    Settings {
+        v: std::array::from_fn(|k| v[k]),
+    }
 }
 
 /// The transfer curve (input and output -1..1): the curve's whole 16-bit level at the input's magnitude times the
@@ -151,10 +218,14 @@ impl Kind for FastDistortionKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-fast-distortion";
     const CLAP_DESCRIPTION: &'static str = "Haze's fast distortion";
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Distortion,
+        ClapFeature::Stereo,
+    ];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_FDist";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 
 pub type LemonFastDistortion = SmallFx<FastDistortionKind>;

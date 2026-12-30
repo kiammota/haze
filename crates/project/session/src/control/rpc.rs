@@ -67,12 +67,18 @@ fn need(c: &Client, level: Level) -> Result<(), Fail> {
     if c.level >= level {
         Ok(())
     } else {
-        Err(Fail(NOT_ALLOWED, format!("{} may only {:?}", c.name, c.level).to_lowercase()))
+        Err(Fail(
+            NOT_ALLOWED,
+            format!("{} may only {:?}", c.name, c.level).to_lowercase(),
+        ))
     }
 }
 
 fn uint(params: &Value, key: &str) -> Result<u64, Fail> {
-    params.get(key).and_then(Value::as_u64).ok_or_else(|| bad(format!("`{key}` is missing or not a number")))
+    params
+        .get(key)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| bad(format!("`{key}` is missing or not a number")))
 }
 
 fn commands(params: &Value) -> Result<Vec<Command>, Fail> {
@@ -92,7 +98,13 @@ pub struct Asks {
 }
 
 /// Answers one request line from client `c` (`None`: a notification, no answer).
-pub fn rpc_line_in(ses: &mut Session, c: &mut Client, line: &str, selected: usize, asks: &mut Asks) -> Option<String> {
+pub fn rpc_line_in(
+    ses: &mut Session,
+    c: &mut Client,
+    line: &str,
+    selected: usize,
+    asks: &mut Asks,
+) -> Option<String> {
     let (id, out) = match serde_json::from_str::<Value>(line) {
         Err(e) => (Value::Null, Err(Fail(PARSE, e.to_string()))),
         Ok(req) => {
@@ -135,7 +147,12 @@ pub fn rpc_in(
     let by = By::Client(c.name.clone());
     let out = match m {
         "hello" => {
-            if let Some(n) = params.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
+            if let Some(n) = params
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+            {
                 c.name = n.chars().take(40).collect();
             }
             Ok(
@@ -146,8 +163,12 @@ pub fn rpc_in(
         "state" => Ok(super::query::project_in(ses, selected)),
         "notes" => super::query::notes(ses, uint(params, "pattern")? as u32).map_err(bad),
         "plugins" => {
-            let names = |v: &[crate::plugins::Available]| v.iter().map(|a| a.desc.name.clone()).collect::<Vec<_>>();
-            Ok(json!({ "instruments": names(&ses.plugins.available), "effects": names(&ses.plugins.effects) }))
+            let names = |v: &[crate::plugins::Available]| {
+                v.iter().map(|a| a.desc.name.clone()).collect::<Vec<_>>()
+            };
+            Ok(
+                json!({ "instruments": names(&ses.plugins.available), "effects": names(&ses.plugins.effects) }),
+            )
         }
         "params" => params_of(ses, uint(params, "owner")? as u32),
         "history" => {
@@ -186,7 +207,9 @@ pub fn rpc_in(
         }
         "begin" => {
             need(c, Level::Edit)?;
-            Ok(json!({ "gesture": super::begin_in(ses, params.get("name").and_then(Value::as_str)) }))
+            Ok(
+                json!({ "gesture": super::begin_in(ses, params.get("name").and_then(Value::as_str)) }),
+            )
         }
         "end" => {
             need(c, Level::Edit)?;
@@ -197,7 +220,10 @@ pub fn rpc_in(
             need(c, Level::Propose)?;
             let mut cmds = commands(params)?;
             fill_params(ses, &mut cmds).map_err(failed)?;
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("Proposal");
+            let name = params
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("Proposal");
             let (n, changes) = super::propose_in(ses, &by, name, cmds, selected).map_err(failed)?;
             asks.proposal = Some(n);
             Ok(json!({ "proposal": n, "changes": changes }))
@@ -214,17 +240,27 @@ pub fn rpc_in(
         }
         "undo" | "redo" => {
             need(c, Level::Edit)?;
-            let name = if m == "undo" { crate::history::undo_in(ses) } else { crate::history::redo_in(ses) };
+            let name = if m == "undo" {
+                crate::history::undo_in(ses)
+            } else {
+                crate::history::redo_in(ses)
+            };
             if let Some(n) = &name {
                 let tempo = ses.tempo();
                 ses.control.saw(&ses.project, tempo);
-                ses.control.event(&by, if m == "undo" { "undo" } else { "redo" }, n.clone(), Vec::new());
+                ses.control.event(
+                    &by,
+                    if m == "undo" { "undo" } else { "redo" },
+                    n.clone(),
+                    Vec::new(),
+                );
             }
             Ok(json!({ "step": name }))
         }
         "play" => {
             need(c, Level::Edit)?;
-            ses.transport.play(&ses.project, engine::PlayMode::Song, 0.0);
+            ses.transport
+                .play(&ses.project, engine::PlayMode::Song, 0.0);
             Ok(json!({ "state": "playing" }))
         }
         "stop" => {
@@ -274,12 +310,17 @@ pub fn rpc_in(
         // roadmap/control-plane.md "Safety model").
         "save" => {
             need(c, Level::Edit)?;
-            let path =
-                params.get("path").and_then(Value::as_str).map(std::path::PathBuf::from).or_else(|| ses.path.clone());
+            let path = params
+                .get("path")
+                .and_then(Value::as_str)
+                .map(std::path::PathBuf::from)
+                .or_else(|| ses.path.clone());
             let path = path.ok_or_else(|| bad("the project has no file yet: give `path`"))?;
             if c.saves {
                 let (result, msg) = crate::project_io::save(ses, &path);
-                ses.touched.views.push(crate::session::View::Message(msg.clone()));
+                ses.touched
+                    .views
+                    .push(crate::session::View::Message(msg.clone()));
                 if result.is_err() {
                     return Err(failed(msg));
                 }
@@ -299,13 +340,19 @@ pub fn rpc_in(
 
 /// The parameters of the plugin playing channel or slot `owner`.
 fn params_of(ses: &mut Session, owner: u32) -> Result<Value, Fail> {
-    let key =
-        super::command::owner_key(&*ses, owner).ok_or_else(|| bad(format!("no channel or slot plugin {owner}")))?;
-    let h = ses.plugins.hosted.get(&key).ok_or_else(|| failed(format!("{owner} is not played by a hosted plugin")))?;
+    let key = super::command::owner_key(&*ses, owner)
+        .ok_or_else(|| bad(format!("no channel or slot plugin {owner}")))?;
+    let h = ses
+        .plugins
+        .hosted
+        .get(&key)
+        .ok_or_else(|| failed(format!("{owner} is not played by a hosted plugin")))?;
     let p = h.plugin.lock().map_err(|_| failed("the plugin is busy"))?;
     let mut list = Vec::new();
     for i in 0..p.param_count() {
-        let Some(info) = p.param_info(i) else { continue };
+        let Some(info) = p.param_info(i) else {
+            continue;
+        };
         if info.hidden {
             continue;
         }
@@ -335,9 +382,15 @@ fn params_of(ses: &mut Session, owner: u32) -> Result<Value, Fail> {
 /// Gives each `SetParam` its value before (`from`), read from the plugin.
 pub fn fill_params(ses: &mut Session, cmds: &mut [Command]) -> Result<(), String> {
     for c in cmds.iter_mut() {
-        if let Command::SetParam { owner, param, from: from @ None, .. } = c {
-            let key =
-                super::command::owner_key(&*ses, *owner).ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
+        if let Command::SetParam {
+            owner,
+            param,
+            from: from @ None,
+            ..
+        } = c
+        {
+            let key = super::command::owner_key(&*ses, *owner)
+                .ok_or_else(|| format!("no channel or slot plugin {owner}"))?;
             let v = ses
                 .plugins
                 .hosted

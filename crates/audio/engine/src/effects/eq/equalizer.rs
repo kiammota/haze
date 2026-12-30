@@ -59,12 +59,20 @@ pub struct Options {
 impl Default for Options {
     /// A state of version 3 or lower with HQ off.
     fn default() -> Self {
-        Options { hq: 0, lin_size: 2, lin_fade: 0, flags: 0, mask: 0x7f }
+        Options {
+            hq: 0,
+            lin_size: 2,
+            lin_fade: 0,
+            flags: 0,
+            mask: 0x7f,
+        }
     }
 }
 
 fn int(state: &[u8], at: usize) -> Option<i32> {
-    state.get(at..at + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+    state
+        .get(at..at + 4)
+        .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
 }
 
 impl Options {
@@ -80,7 +88,10 @@ impl Options {
     }
 
     fn read(state: &[u8], with_options: bool) -> Options {
-        let mut o = Options { hq: int(state, 292).unwrap_or(0), ..Options::default() };
+        let mut o = Options {
+            hq: int(state, 292).unwrap_or(0),
+            ..Options::default()
+        };
         if with_options {
             o.lin_size = int(state, 309).unwrap_or(2);
             o.lin_fade = int(state, 313).unwrap_or(0);
@@ -91,7 +102,11 @@ impl Options {
     }
 
     pub fn mode(&self) -> Mode {
-        if self.flags & 0x01 != 0 { Mode::Lin } else { self.band_mode() }
+        if self.flags & 0x01 != 0 {
+            Mode::Lin
+        } else {
+            self.band_mode()
+        }
     }
 
     /// The processing of the rows below LIN (which also decides LIN's coefficients).
@@ -358,7 +373,11 @@ impl Equalizer {
         }
         let mut lin = self.lin.take().unwrap();
         self.reset();
-        let buffers = if self.opts.lin_n(self.rate) >= 8192 { 5 } else { 4 };
+        let buffers = if self.opts.lin_n(self.rate) >= 8192 {
+            5
+        } else {
+            4
+        };
         lin.reset_after_silence(buffers * PREROLL_BLOCK, lin::fade_time(self.opts.lin_fade));
         self.lin = Some(lin);
         self.changed = false;
@@ -368,7 +387,11 @@ impl Equalizer {
     /// that LIN's first fade is over when the song starts and its blocks fall where FL's do. In the other modes
     /// silence does nothing (the gate closes on the first buffer).
     pub fn preroll(&mut self) {
-        let buffers = if self.mode() == Mode::Lin && self.opts.lin_n(self.rate) >= 8192 { 5 } else { 4 };
+        let buffers = if self.mode() == Mode::Lin && self.opts.lin_n(self.rate) >= 8192 {
+            5
+        } else {
+            4
+        };
         let (mut l, mut r) = ([0f32; PREROLL_BLOCK], [0f32; PREROLL_BLOCK]);
         for _ in 0..buffers {
             l.fill(0.0);
@@ -385,7 +408,8 @@ impl Equalizer {
             .enumerate()
             .map(|(k, b)| TableBand {
                 freq: design::freq_hz(b.stored.freq.clamp(0, 65536)),
-                narrow: b.stored.width < 8192 && matches!(b.stored.kind, BAND_PASS | BAND_STOP | PEAKING),
+                narrow: b.stored.width < 8192
+                    && matches!(b.stored.kind, BAND_PASS | BAND_STOP | PEAKING),
                 sections: (self.opts.mask & (1 << k) != 0 && b.stored.kind != 0).then_some(b.coefs),
             })
             .collect();
@@ -553,7 +577,11 @@ mod tests {
     }
 
     fn opts(hq: i32, flags: u8) -> Options {
-        Options { hq, flags, ..Options::default() }
+        Options {
+            hq,
+            flags,
+            ..Options::default()
+        }
     }
 
     fn noise(n: usize, seed: u32) -> Vec<f32> {
@@ -596,7 +624,14 @@ mod tests {
         assert_eq!(opts(0, 0x01).design(rate), Design::Ordinary(rate));
         // Reported delays: 3 N / 4 in LIN, 44 in HQ Enhanced, 0 otherwise.
         assert_eq!(opts(1, 0x01).latency(rate), 1536);
-        assert_eq!(Options { lin_size: 4, ..opts(0, 0x01) }.latency(rate), 6144);
+        assert_eq!(
+            Options {
+                lin_size: 4,
+                ..opts(0, 0x01)
+            }
+            .latency(rate),
+            6144
+        );
         assert_eq!(opts(1, 0x02).latency(rate), 44);
         assert_eq!(opts(1, 0x02).latency(48000.0), 44);
         assert_eq!(opts(1, 0).latency(rate), 0);
@@ -613,7 +648,16 @@ mod tests {
         st[313] = 2;
         st[317] = 0x63;
         st[318] = 0x7b;
-        assert_eq!(Options::from_state(&st), Options { hq: 3, lin_size: 1, lin_fade: 2, flags: 0x03, mask: 0x7b });
+        assert_eq!(
+            Options::from_state(&st),
+            Options {
+                hq: 3,
+                lin_size: 1,
+                lin_fade: 2,
+                flags: 0x03,
+                mask: 0x7b
+            }
+        );
     }
 
     // spec: plugins/fruity-parametric-eq-2.md "Which processing a state selects", "Checked against FL" (states that
@@ -623,7 +667,13 @@ mod tests {
         let x = noise(6000, 1);
         let mut plain = Equalizer::new(44100.0, &preset(900), opts(0, 0));
         let want = run(&mut plain, &x, 512);
-        for o in [opts(5, 0), opts(7, 0), opts(2, 0), opts(0, 0x02), opts(0, 0x42)] {
+        for o in [
+            opts(5, 0),
+            opts(7, 0),
+            opts(2, 0),
+            opts(0, 0x02),
+            opts(0, 0x42),
+        ] {
             let mut eq = Equalizer::new(44100.0, &preset(900), o);
             assert_eq!(eq.latency(), 0);
             assert_eq!(run(&mut eq, &x, 512), want, "{o:?}");
@@ -659,7 +709,14 @@ mod tests {
             p[3 * BANDS + k] = 0;
         }
         for (size, n) in [(0, 512), (2, 2048)] {
-            let mut eq = Equalizer::new(44100.0, &p, Options { lin_size: size, ..opts(1, 0x01) });
+            let mut eq = Equalizer::new(
+                44100.0,
+                &p,
+                Options {
+                    lin_size: size,
+                    ..opts(1, 0x01)
+                },
+            );
             eq.preroll();
             let d = 3 * n / 4;
             assert_eq!(eq.latency(), d);
@@ -667,7 +724,12 @@ mod tests {
             let (l, _) = run(&mut eq, &x, 300);
             // The table is flat (gain 1): the kernel is the window's centre value, 1 to within 2e-5.
             for i in d..3 * n {
-                assert!((l[i] - x[i - d]).abs() < 2e-5, "{size} {i}: {} {}", l[i], x[i - d]);
+                assert!(
+                    (l[i] - x[i - d]).abs() < 2e-5,
+                    "{size} {i}: {} {}",
+                    l[i],
+                    x[i - d]
+                );
             }
         }
     }
@@ -679,8 +741,9 @@ mod tests {
         let mut eq = Equalizer::new(44100.0, &preset(1200), opts(0, 0x01));
         eq.preroll();
         let hz = f64::from(design::freq_hz(32768));
-        let x: Vec<f32> =
-            (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
+        let x: Vec<f32> = (0..20000)
+            .map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1)
+            .collect();
         let (l, _) = run(&mut eq, &x, 1000);
         let peak = l[10000..].iter().fold(0f32, |m, v| m.max(v.abs()));
         assert!((peak / 0.1 - 4.0 * 0.999862).abs() < 0.02, "{peak}");
@@ -691,8 +754,9 @@ mod tests {
     fn modes_match_their_designs_at_low_frequencies() {
         // A sine well below the Nyquist frequency: plain, HQ Legacy, HQ+ and HQ Enhanced all give the band's gain.
         let hz = 1000.0;
-        let x: Vec<f32> =
-            (0..20000).map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1).collect();
+        let x: Vec<f32> = (0..20000)
+            .map(|i| (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin() as f32 * 0.1)
+            .collect();
         let mut p = preset(0);
         p[3] = 600;
         p[BANDS + 3] = ((hz / 20.0f64).ln() / 1000f64.ln() * 65536.0).round() as i32;
@@ -700,7 +764,11 @@ mod tests {
             let mut eq = Equalizer::new(44100.0, &p, o);
             let (l, _) = run(&mut eq, &x, 512);
             let peak = l[10000..].iter().fold(0f32, |m, v| m.max(v.abs()));
-            assert!((20.0 * (peak / 0.1).log10() - 6.0).abs() < 0.05, "{o:?}: {}", 20.0 * (peak / 0.1).log10());
+            assert!(
+                (20.0 * (peak / 0.1).log10() - 6.0).abs() < 0.05,
+                "{o:?}: {}",
+                20.0 * (peak / 0.1).log10()
+            );
         }
     }
 
@@ -789,7 +857,13 @@ mod tests {
         assert_ne!(
             eq.bands[3].coefs,
             design::band(
-                &Stored { level: 1200, freq: 32768, width: 25412, kind: PEAKING, order: 0 },
+                &Stored {
+                    level: 1200,
+                    freq: 32768,
+                    width: 25412,
+                    kind: PEAKING,
+                    order: 0
+                },
                 Design::Ordinary(44100.0)
             )
         );

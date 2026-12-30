@@ -101,19 +101,29 @@ fn map_default(a: usize) -> f64 {
 
 /// The default int fields.
 pub const DEFAULT_INTS: [i32; INTS] = [
-    160, 0, 0, 256, 256, 100, 4000, 2000, -500, 300, 1, 0, 1, 128, 128, 128, 64, 128, 128, 0, 512, 768, 8, 128, -32,
-    64, 64, 144, -260, 64, 2, 75, 40, 0, 40, 100, 15, 40, 2, 55, 0, 0, 0, 8950, 33145, 49305, 17500, 17500, 17500, 0,
-    0, -1, 14,
+    160, 0, 0, 256, 256, 100, 4000, 2000, -500, 300, 1, 0, 1, 128, 128, 128, 64, 128, 128, 0, 512,
+    768, 8, 128, -32, 64, 64, 144, -260, 64, 2, 75, 40, 0, 40, 100, 15, 40, 2, 55, 0, 0, 0, 8950,
+    33145, 49305, 17500, 17500, 17500, 0, 0, -1, 14,
 ];
 
 fn point(dist: f64, level: f64, tension: f64) -> Point {
-    Point { dist: dist as f32, level: level as f32, tension: tension as f32, ..Point::default() }
+    Point {
+        dist: dist as f32,
+        level: level as f32,
+        tension: tension as f32,
+        ..Point::default()
+    }
 }
 
 /// The envelope default.
 fn default_env() -> Curve {
     let mut c = Curve::default_of(ENVELOPE);
-    c.points = vec![point(0.0, 0.0, 0.0), point(0.75, 1.0, 0.2), point(1.5, 0.5, 0.2), point(0.25, 0.0, 0.2)];
+    c.points = vec![
+        point(0.0, 0.0, 0.0),
+        point(0.75, 1.0, 0.2),
+        point(1.5, 0.5, 0.2),
+        point(0.25, 0.0, 0.2),
+    ];
     c.decay = 1;
     c.sustain = 2;
     c.scales = [128, 128, 0, 128];
@@ -124,7 +134,12 @@ fn default_env() -> Curve {
 /// The LFO default.
 fn default_lfo() -> Curve {
     let mut c = Curve::default_of(LFO);
-    c.points = vec![point(0.0, 0.5, 0.0), point(1.0, 0.5, 0.0), point(0.25, 1.0, 0.0), point(1.0, 0.5, 0.0)];
+    c.points = vec![
+        point(0.0, 0.5, 0.0),
+        point(1.0, 0.5, 0.0),
+        point(0.25, 1.0, 0.0),
+        point(1.0, 0.5, 0.0),
+    ];
     c.lfo = [40000, 0, 0, 0, 0];
     c.sustain = 2;
     c.keep_sytrus();
@@ -315,7 +330,10 @@ fn rtf_text(b: &[u8]) -> String {
                     it.next();
                 }
                 if skip.is_none() {
-                    if matches!(word.as_str(), "fonttbl" | "colortbl" | "stylesheet" | "info") {
+                    if matches!(
+                        word.as_str(),
+                        "fonttbl" | "colortbl" | "stylesheet" | "info"
+                    ) {
                         skip = Some(depth);
                     } else if matches!(word.as_str(), "par" | "line") {
                         out.push('\r');
@@ -381,8 +399,13 @@ impl State {
             4 => 231,
             _ => 232,
         };
-        let switch =
-            |n: usize| -> Option<u8> { if 220 + n < run_end { d.get(220 + n - shift).copied() } else { None } };
+        let switch = |n: usize| -> Option<u8> {
+            if 220 + n < run_end {
+                d.get(220 + n - shift).copied()
+            } else {
+                None
+            }
+        };
         let def = State::default();
         st.smooth = switch(0).map_or(def.smooth, |v| v != 0);
         st.key_pitch = switch(1).unwrap_or(def.key_pitch);
@@ -396,7 +419,12 @@ impl State {
         st.porta_limit = switch(10).unwrap_or(0);
         st.natural_scale = switch(11).map_or(def.natural_scale, |v| v != 0);
         if layout >= 9 {
-            st.combs = [read_i32(d, 232)?, read_i32(d, 236)?, read_i32(d, 240)?, read_i32(d, 244)?];
+            st.combs = [
+                read_i32(d, 232)?,
+                read_i32(d, 236)?,
+                read_i32(d, 240)?,
+                read_i32(d, 244)?,
+            ];
         }
         st.alt_decay = layout >= 11 && *d.get(248)? != 0;
         st.auto_loudness = layout >= 12 && *d.get(249)? != 0;
@@ -414,7 +442,14 @@ impl State {
         r.bytes(t + 12)?;
         if version >= VERSION_TEXT {
             let n = usize::from(r.u8()?);
-            let units: Vec<u16> = r.bytes(2 * n)?.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes).collect();
+            let units: Vec<u16> = r
+                .bytes(2 * n)?
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(u16::from_le_bytes)
+                .collect();
             st.comment = String::from_utf16_lossy(&units);
         } else {
             let n = r.i32()?.max(0) as usize;
@@ -438,7 +473,14 @@ impl State {
                 *m = Curve::read(&mut r, MAP)?;
                 m.keep_sytrus();
             }
-            st.arts[a] = Articulator { base, env_amount, lfo_amount, env, lfo, maps };
+            st.arts[a] = Articulator {
+                base,
+                env_amount,
+                lfo_amount,
+                env,
+                lfo,
+                maps,
+            };
         }
         if layout <= 4 {
             for f in [M_IMPULSE, M_DECAY, M_RELEASE] {
@@ -459,7 +501,10 @@ impl State {
     /// The state as event 213's bytes, the newest version.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = VERSION.to_le_bytes().to_vec();
-        out.extend_from_slice(&miniz_oxide::deflate::compress_to_vec_zlib(&self.stream(), 6));
+        out.extend_from_slice(&miniz_oxide::deflate::compress_to_vec_zlib(
+            &self.stream(),
+            6,
+        ));
         out
     }
 
@@ -496,7 +541,11 @@ impl State {
             0,
         ]);
         int(&mut w, self.unknown_252);
-        w.extend_from_slice(&[u8::from(self.delay_tempo), u8::from(self.delay_on), self.unknown_258]);
+        w.extend_from_slice(&[
+            u8::from(self.delay_tempo),
+            u8::from(self.delay_on),
+            self.unknown_258,
+        ]);
         for &v in &self.eq_types {
             int(&mut w, v);
         }
@@ -525,7 +574,11 @@ impl State {
     /// The comment's title, author and info lines.
     pub fn comment_lines(&self) -> [String; 3] {
         let mut it = self.comment.split('\r').map(str::to_owned);
-        [it.next().unwrap_or_default(), it.next().unwrap_or_default(), it.next().unwrap_or_default()]
+        [
+            it.next().unwrap_or_default(),
+            it.next().unwrap_or_default(),
+            it.next().unwrap_or_default(),
+        ]
     }
 }
 
@@ -642,13 +695,26 @@ mod tests {
         let c = converted_map(&old);
         assert_eq!(c.points.len(), 16);
         let f = |x: f64| 0.5 - (0.5 - 0.1875) * x;
-        for (j, want) in [(0, f(1.0 / 511.0)), (4, f(16.0 / 511.0)), (8, f(256.0 / 511.0)), (9, f(1.0)), (15, f(1.0))] {
-            assert!((f64::from(c.points[j].level) - want).abs() < 1e-3, "{j}: {} vs {want}", c.points[j].level);
+        for (j, want) in [
+            (0, f(1.0 / 511.0)),
+            (4, f(16.0 / 511.0)),
+            (8, f(256.0 / 511.0)),
+            (9, f(1.0)),
+            (15, f(1.0)),
+        ] {
+            assert!(
+                (f64::from(c.points[j].level) - want).abs() < 1e-3,
+                "{j}: {} vs {want}",
+                c.points[j].level
+            );
         }
     }
 
     #[test]
     fn rtf_comments_read_as_words() {
-        assert_eq!(rtf_text(b"{\\rtf1{\\colortbl;\\red0;}Some \\'41 text\\par}"), "Some A text\r");
+        assert_eq!(
+            rtf_text(b"{\\rtf1{\\colortbl;\\red0;}Some \\'41 text\\par}"),
+            "Some A text\r"
+        );
     }
 }

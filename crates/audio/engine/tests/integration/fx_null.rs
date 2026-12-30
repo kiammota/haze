@@ -50,7 +50,10 @@ fn hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
         return Err("odd number of hex digits".into());
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string())).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string()))
+        .collect()
 }
 
 fn parse(path: &Path) -> Result<Case, String> {
@@ -73,7 +76,9 @@ fn parse(path: &Path) -> Result<Case, String> {
         if line.is_empty() {
             continue;
         }
-        let (key, value) = line.split_once('=').ok_or_else(|| format!("not `key = value`: {line}"))?;
+        let (key, value) = line
+            .split_once('=')
+            .ok_or_else(|| format!("not `key = value`: {line}"))?;
         let value = value.trim();
         let num = |v: &str| v.parse::<f64>().map_err(|e| format!("{key}: {e}"));
         match key.trim() {
@@ -97,7 +102,10 @@ fn parse(path: &Path) -> Result<Case, String> {
                     .split(',')
                     .map(|v| v.trim().parse::<u32>().map_err(|e| format!("phases: {e}")))
                     .collect::<Result<_, _>>()?;
-                case.phases = Some(p.try_into().map_err(|_| "phases: three values".to_owned())?);
+                case.phases = Some(
+                    p.try_into()
+                        .map_err(|_| "phases: three values".to_owned())?,
+                );
             }
             other => return Err(format!("unknown key {other}")),
         }
@@ -117,8 +125,12 @@ fn effect(case: &Case, rate: u32) -> Result<Box<dyn Effect>, String> {
         }
         return Ok(Box::new(c));
     }
-    effects::from_slot(&case.plugin, &case.state, rate)
-        .ok_or_else(|| format!("no recreation of {} (or the state is too short)", case.plugin))
+    effects::from_slot(&case.plugin, &case.state, rate).ok_or_else(|| {
+        format!(
+            "no recreation of {} (or the state is too short)",
+            case.plugin
+        )
+    })
 }
 
 /// Runs one case; the peak difference in dB of full scale.
@@ -154,11 +166,17 @@ fn run(case: &Case) -> Result<f64, String> {
         }
         for (k, f) in buf.as_chunks::<2>().0.iter().enumerate() {
             let i = at + k;
-            peak = peak.max(f64::from(f[0] - fl.left[i]).abs()).max(f64::from(f[1] - fl.right[i]).abs());
+            peak = peak
+                .max(f64::from(f[0] - fl.left[i]).abs())
+                .max(f64::from(f[1] - fl.right[i]).abs());
         }
         at += len;
     }
-    Ok(if peak == 0.0 { f64::NEG_INFINITY } else { 20.0 * peak.log10() })
+    Ok(if peak == 0.0 {
+        f64::NEG_INFINITY
+    } else {
+        20.0 * peak.log10()
+    })
 }
 
 #[test]
@@ -173,11 +191,19 @@ fn slot_effects_null_against_fl_exports() {
         .filter(|p| p.extension().is_some_and(|x| x == "case"))
         .collect();
     cases.sort();
-    assert!(!cases.is_empty(), "no *.case files in {}", PathBuf::from(&dir).display());
+    assert!(
+        !cases.is_empty(),
+        "no *.case files in {}",
+        PathBuf::from(&dir).display()
+    );
     let mut failed = Vec::new();
     let mut judged = 0;
     for path in &cases {
-        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let case = match parse(path) {
             Ok(c) => c,
             Err(e) => {
@@ -201,7 +227,13 @@ fn slot_effects_null_against_fl_exports() {
             Err(e) => failed.push(format!("{name}: {e}")),
         }
     }
-    assert!(failed.is_empty(), "{} of {} cases failed:\n{}", failed.len(), cases.len(), failed.join("\n"));
+    assert!(
+        failed.is_empty(),
+        "{} of {} cases failed:\n{}",
+        failed.len(),
+        cases.len(),
+        failed.join("\n")
+    );
     if judged == 0 {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_judgable_fx_exports");
     }

@@ -27,13 +27,24 @@ mod ffi {
     }
 
     unsafe extern "C" {
-        fn haze_signalsmith_create_preset_default(channel_count: c_int, sample_rate: c_float) -> *mut RawStretch;
+        fn haze_signalsmith_create_preset_default(
+            channel_count: c_int,
+            sample_rate: c_float,
+        ) -> *mut RawStretch;
         fn haze_signalsmith_destroy(handle: *mut RawStretch);
         fn haze_signalsmith_reset(handle: *mut RawStretch);
         fn haze_signalsmith_input_latency(handle: *const RawStretch) -> usize;
         fn haze_signalsmith_output_latency(handle: *const RawStretch) -> usize;
-        fn haze_signalsmith_set_transpose_factor(handle: *mut RawStretch, multiplier: c_float, tonality_limit: c_float);
-        fn haze_signalsmith_set_formant_factor(handle: *mut RawStretch, multiplier: c_float, compensate_pitch: c_int);
+        fn haze_signalsmith_set_transpose_factor(
+            handle: *mut RawStretch,
+            multiplier: c_float,
+            tonality_limit: c_float,
+        );
+        fn haze_signalsmith_set_formant_factor(
+            handle: *mut RawStretch,
+            multiplier: c_float,
+            compensate_pitch: c_int,
+        );
         fn haze_signalsmith_seek(
             handle: *mut RawStretch,
             input: *const c_float,
@@ -47,7 +58,11 @@ mod ffi {
             output: *mut c_float,
             output_frames: usize,
         );
-        fn haze_signalsmith_flush(handle: *mut RawStretch, output: *mut c_float, output_frames: usize);
+        fn haze_signalsmith_flush(
+            handle: *mut RawStretch,
+            output: *mut c_float,
+            output_frames: usize,
+        );
         #[cfg(test)]
         fn haze_signalsmith_exact(
             handle: *mut RawStretch,
@@ -69,9 +84,14 @@ mod ffi {
     impl Stretch {
         pub(super) fn preset_default(channels: u32, sample_rate: u32) -> Self {
             assert!(channels > 0, "channel count must be positive");
-            let ptr = unsafe { haze_signalsmith_create_preset_default(channels as c_int, sample_rate as c_float) };
+            let ptr = unsafe {
+                haze_signalsmith_create_preset_default(channels as c_int, sample_rate as c_float)
+            };
             let inner = NonNull::new(ptr).expect("signalsmith stretch allocation failed");
-            Self { inner, channels: channels as usize }
+            Self {
+                inner,
+                channels: channels as usize,
+            }
         }
 
         pub(super) fn reset(&mut self) {
@@ -86,22 +106,39 @@ mod ffi {
             unsafe { haze_signalsmith_output_latency(self.inner.as_ptr()) }
         }
 
-        pub(super) fn set_transpose_factor(&mut self, multiplier: f32, tonality_limit: Option<f32>) {
+        pub(super) fn set_transpose_factor(
+            &mut self,
+            multiplier: f32,
+            tonality_limit: Option<f32>,
+        ) {
             unsafe {
-                haze_signalsmith_set_transpose_factor(self.inner.as_ptr(), multiplier, tonality_limit.unwrap_or(0.0));
+                haze_signalsmith_set_transpose_factor(
+                    self.inner.as_ptr(),
+                    multiplier,
+                    tonality_limit.unwrap_or(0.0),
+                );
             }
         }
 
         pub(super) fn set_formant_factor(&mut self, multiplier: f32, compensate_pitch: bool) {
             unsafe {
-                haze_signalsmith_set_formant_factor(self.inner.as_ptr(), multiplier, c_int::from(compensate_pitch));
+                haze_signalsmith_set_formant_factor(
+                    self.inner.as_ptr(),
+                    multiplier,
+                    c_int::from(compensate_pitch),
+                );
             }
         }
 
         pub(super) fn seek(&mut self, input: &[f32], playback_rate: f64) {
             debug_assert_eq!(input.len() % self.channels, 0);
             unsafe {
-                haze_signalsmith_seek(self.inner.as_ptr(), input.as_ptr(), input.len() / self.channels, playback_rate);
+                haze_signalsmith_seek(
+                    self.inner.as_ptr(),
+                    input.as_ptr(),
+                    input.len() / self.channels,
+                    playback_rate,
+                );
             }
         }
 
@@ -122,7 +159,11 @@ mod ffi {
         pub(super) fn flush(&mut self, output: &mut [f32]) {
             debug_assert_eq!(output.len() % self.channels, 0);
             unsafe {
-                haze_signalsmith_flush(self.inner.as_ptr(), output.as_mut_ptr(), output.len() / self.channels);
+                haze_signalsmith_flush(
+                    self.inner.as_ptr(),
+                    output.as_mut_ptr(),
+                    output.len() / self.channels,
+                );
             }
         }
 
@@ -151,7 +192,13 @@ mod ffi {
 
 /// Stretches the stereo buffer `left` / `right` (`rate` Hz) to `frames` frames with its pitch multiplied by
 /// `transpose`. The result starts where the input starts: the stretcher's latency is taken out.
-pub fn whole(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+pub fn whole(
+    left: &[f32],
+    right: &[f32],
+    rate: u32,
+    frames: usize,
+    transpose: f64,
+) -> (Vec<f32>, Vec<f32>) {
     whole_formant(left, right, rate, frames, transpose, None)
 }
 
@@ -177,7 +224,11 @@ pub fn whole_formant(
     // The stretcher needs an output of at least twice its latency: a shorter one is made from the input padded with
     // silence in proportion (the same ratio), and the padding's part of the output is cut off.
     let out_n = frames.max(2 * st.output_latency() + 1);
-    let in_n = if out_n > frames { ((n as f64 * out_n as f64 / frames as f64).round() as usize).max(n) } else { n };
+    let in_n = if out_n > frames {
+        ((n as f64 * out_n as f64 / frames as f64).round() as usize).max(n)
+    } else {
+        n
+    };
     let mut input = vec![0.0f32; in_n * 2];
     for i in 0..n {
         input[2 * i] = left[i];
@@ -186,7 +237,13 @@ pub fn whole_formant(
     let mut out = vec![0.0f32; out_n * 2];
     exact(&mut st, &input, &mut out);
     let l = out.iter().step_by(2).take(frames).copied().collect();
-    let r = out.iter().skip(1).step_by(2).take(frames).copied().collect();
+    let r = out
+        .iter()
+        .skip(1)
+        .step_by(2)
+        .take(frames)
+        .copied()
+        .collect();
     (l, r)
 }
 
@@ -198,7 +255,10 @@ pub fn whole_formant(
 fn exact(st: &mut Stretch, input: &[f32], out: &mut [f32]) {
     let (n, frames) = (input.len() / 2, out.len() / 2);
     let (lat_in, lat_out) = (st.input_latency(), st.output_latency());
-    debug_assert!(frames >= 2 * lat_out, "the output is at least twice the latency");
+    debug_assert!(
+        frames >= 2 * lat_out,
+        "the output is at least twice the latency"
+    );
     // Start positioned on the centre of the input.
     let mut head = vec![0.0f32; lat_in * 2];
     let m = n.min(lat_in) * 2;
@@ -235,7 +295,12 @@ pub struct Stream {
 impl Stream {
     /// A stretcher for audio at `rate` Hz.
     pub fn new(rate: u32) -> Stream {
-        Stream { st: Stretch::preset_default(2, rate.max(1)), rate, out: Vec::with_capacity(512), formant: false }
+        Stream {
+            st: Stretch::preset_default(2, rate.max(1)),
+            rate,
+            out: Vec::with_capacity(512),
+            formant: false,
+        }
     }
 
     /// The rate it was made for.
@@ -313,8 +378,12 @@ mod tests {
 
     /// Frequency from the rising zero crossings of `x`.
     fn freq(x: &[f32], rate: u32) -> f64 {
-        let ups: Vec<usize> =
-            x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+        let ups: Vec<usize> = x
+            .windows(2)
+            .enumerate()
+            .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
+            .map(|(i, _)| i)
+            .collect();
         let (a, b) = (ups[0], ups[ups.len() - 1]);
         (ups.len() - 1) as f64 * f64::from(rate) / (b - a) as f64
     }
@@ -360,9 +429,11 @@ mod tests {
     /// `exact` gives the library's own result wherever that one is safe (an input at least its input latency long).
     #[test]
     fn exact_matches_the_library_on_long_inputs() {
-        for (rate, n, frames, t) in
-            [(44100u32, 44100usize, 88200usize, 1.0f32), (48000, 30000, 12000, 1.3), (22050, 9000, 9000, 0.8)]
-        {
+        for (rate, n, frames, t) in [
+            (44100u32, 44100usize, 88200usize, 1.0f32),
+            (48000, 30000, 12000, 1.3),
+            (22050, 9000, 9000, 0.8),
+        ] {
             let s = sine(330.0, n as f64 / f64::from(rate), rate);
             let input: Vec<f32> = s.iter().flat_map(|&v| [v, -v]).collect();
             let run = |ours: bool| {
@@ -381,11 +452,16 @@ mod tests {
             // about 0.006 on Linux): the difference's RMS against the signal's.
             let (a, b) = (run(true), run(false));
             let rms = |v: &mut dyn Iterator<Item = f32>| {
-                let (sum, n) = v.fold((0.0f64, 0usize), |(s, n), x| (s + f64::from(x) * f64::from(x), n + 1));
+                let (sum, n) = v.fold((0.0f64, 0usize), |(s, n), x| {
+                    (s + f64::from(x) * f64::from(x), n + 1)
+                });
                 (sum / n.max(1) as f64).sqrt()
             };
             let d = rms(&mut a.iter().zip(&b).map(|(p, q)| p - q)) / rms(&mut b.iter().copied());
-            assert!(d < 0.01, "rate {rate}, {n} -> {frames}: relative RMS difference {d}");
+            assert!(
+                d < 0.01,
+                "rate {rate}, {n} -> {frames}: relative RMS difference {d}"
+            );
         }
     }
 
@@ -404,11 +480,17 @@ mod tests {
                 for frames in [n, 4 * n, 22150, 88600] {
                     let (l, r) = whole(&s, &s, rate, frames, 1.0);
                     assert_eq!((l.len(), r.len()), (frames, frames));
-                    let peak = l
-                        .iter()
-                        .chain(&r)
-                        .fold(0.0f32, |m, v| if v.is_finite() { m.max(v.abs()) } else { f32::INFINITY });
-                    assert!(peak < 2.0, "rate {rate}, {n} frames to {frames}: peak {peak}");
+                    let peak = l.iter().chain(&r).fold(0.0f32, |m, v| {
+                        if v.is_finite() {
+                            m.max(v.abs())
+                        } else {
+                            f32::INFINITY
+                        }
+                    });
+                    assert!(
+                        peak < 2.0,
+                        "rate {rate}, {n} frames to {frames}: peak {peak}"
+                    );
                 }
             }
         }
@@ -453,14 +535,17 @@ mod tests {
         for (k, s) in sig[hit_at..hit_at + 960].iter_mut().enumerate() {
             let t = f64::from(k as u32) / f64::from(rate);
             let env = (-f64::from(k as u32) / 240.0).exp();
-            let punch =
-                (std::f64::consts::TAU * 900.0 * t).sin() * 0.55 + (std::f64::consts::TAU * 1800.0 * t).sin() * 0.45;
+            let punch = (std::f64::consts::TAU * 900.0 * t).sin() * 0.55
+                + (std::f64::consts::TAU * 1800.0 * t).sin() * 0.45;
             *s += (0.55 * env * punch) as f32;
         }
         let target_frames = (len as f64 * 1.25) as usize;
         let (l, _) = whole(&sig, &sig, rate, target_frames, 2f64.powf(2.0 / 12.0));
         assert_eq!(l.len(), target_frames);
-        assert!(l.iter().all(|v| v.is_finite() && v.abs() <= 1.25), "finite and bounded output");
+        assert!(
+            l.iter().all(|v| v.is_finite() && v.abs() <= 1.25),
+            "finite and bounded output"
+        );
         // Verify low-end RMS remains within 2 dB during pitch+time stretch.
         let sub_in = rms(&sig[rate as usize / 2..rate as usize * 3 / 4]);
         let sub_out = rms(&l[target_frames / 2..target_frames * 3 / 4]);
@@ -471,6 +556,9 @@ mod tests {
         let attack_peak = l[scaled_hit.saturating_sub(1536)..(scaled_hit + 1536).min(l.len())]
             .iter()
             .fold(0.0f32, |m, x| m.max(x.abs()));
-        assert!(attack_peak > 0.65, "transient crest too attenuated: {attack_peak}");
+        assert!(
+            attack_peak > 0.65,
+            "transient crest too attenuated: {attack_peak}"
+        );
     }
 }

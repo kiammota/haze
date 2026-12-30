@@ -6,23 +6,55 @@
 
 use super::*;
 
-pub(super) fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Option<u16>) {
+pub(super) fn overview(
+    ui: &mut Ui,
+    s: &State,
+    l: &Layout,
+    g: &Geom,
+    notes: &[Note],
+    ch: Option<u16>,
+) {
     let t = ui.t;
     let o = l.overview;
     // Horizontal scroll bar over the pattern plus room to scroll on (half a screen past the
     // pattern or the current view).
     let view = l.grid.w / g.ppt;
     let len = piano::pattern_length(&s.session, s.pattern()) as f32;
-    let span = s.piano.bar_span.unwrap_or(len.max(g.scroll_x + view) + view / 2.0);
+    let span = s
+        .piano
+        .bar_span
+        .unwrap_or(len.max(g.scroll_x + view) + view / 2.0);
     // Scroll arrows at both ends (§1a); the bar runs between them (small scroll bars: no arrows).
-    let arrow = if super::super::small_scrollbars() { 0.0 } else { 19.0 };
+    let arrow = if super::super::small_scrollbars() {
+        0.0
+    } else {
+        19.0
+    };
     if arrow > 0.0 {
         arrow_button(ui, Rect::new(o.x, o.y, arrow, o.h), 0, Scroll::PianoX);
-        arrow_button(ui, Rect::new(l.grid.right() - arrow, o.y, arrow, o.h), 1, Scroll::PianoX);
+        arrow_button(
+            ui,
+            Rect::new(l.grid.right() - arrow, o.y, arrow, o.h),
+            1,
+            Scroll::PianoX,
+        );
     }
     corner_button(ui, s, Rect::new(l.vscroll.x, o.y, l.vscroll.w, o.h));
-    let track = Rect::new(o.x + arrow, o.y, (l.grid.right() - o.x - 2.0 * arrow).max(0.0), o.h);
-    super::super::scrollbar(ui, track, false, g.scroll_x * g.ppt, l.grid.w, span * g.ppt, Scroll::PianoX);
+    let track = Rect::new(
+        o.x + arrow,
+        o.y,
+        (l.grid.right() - o.x - 2.0 * arrow).max(0.0),
+        o.h,
+    );
+    super::super::scrollbar(
+        ui,
+        track,
+        false,
+        g.scroll_x * g.ppt,
+        l.grid.w,
+        span * g.ppt,
+        Scroll::PianoX,
+    );
     // Mini-map inside the scrollbar track: 2 px note bars auto-ranged vertically to the channel's pitch span.
     if track.w > 2.0 && span > 0.0 {
         let mut lo = TOP_KEY;
@@ -69,7 +101,10 @@ pub(super) fn ruler(
         "Drag: move the play start - right-drag: select a time range",
     );
     // The content keeps to the bottom 19 px; small scroll bars make the ruler taller, the extra band plain.
-    ui.c.fill_rect(Rect::new(l.ruler.x, l.ruler.y, l.ruler.w, l.ruler.h - 19.0), t.ruler);
+    ui.c.fill_rect(
+        Rect::new(l.ruler.x, l.ruler.y, l.ruler.w, l.ruler.h - 19.0),
+        t.ruler,
+    );
     let rr = Rect::new(l.ruler.x, l.ruler.bottom() - 19.0, l.ruler.w, 19.0);
     ui.c.fill_rect(Rect::new(rr.x, rr.y, rr.w, 17.0), t.ruler);
     ui.c.fill_rect(Rect::new(rr.x, rr.y + 17.0, rr.w, 1.0), ui.t.s(0x16191c));
@@ -80,8 +115,14 @@ pub(super) fn ruler(
         let b = Rect::span(x0, x1, rr.y + 1.0, rr.y + 19.0);
         ui.c.fill_rect_gradient(b, Color::rgb(0x9c5353), Color::rgb(0x944a4b), 0.0);
         ui.c.fill_rect(Rect::new(b.x, b.y, b.w, 1.0), Color::rgb(0xbf7576));
-        ui.c.fill_rect(Rect::new(b.x, b.bottom() - 2.0, b.w, 1.0), Color::rgb(0x9f5556));
-        ui.c.fill_rect(Rect::new(b.x, b.bottom() - 1.0, b.w, 1.0), Color::rgb(0xb06667));
+        ui.c.fill_rect(
+            Rect::new(b.x, b.bottom() - 2.0, b.w, 1.0),
+            Color::rgb(0x9f5556),
+        );
+        ui.c.fill_rect(
+            Rect::new(b.x, b.bottom() - 1.0, b.w, 1.0),
+            Color::rgb(0xb06667),
+        );
     }
     // Bar numbers on the pattern's own bars (its time-signature markers, spec: ui/pattern-time-signature.md §2).
     let bar_px = g.ppt * g.bar as f32;
@@ -97,7 +138,13 @@ pub(super) fn ruler(
         if (n - 1) % step != 0 || x < l.grid.x - 40.0 {
             continue;
         }
-        ui.c.text(Font::new(13), x + 2.0, rr.y + 1.0, t.text_dim, &format!("{n}"));
+        ui.c.text(
+            Font::new(13),
+            x + 2.0,
+            rr.y + 1.0,
+            t.text_dim,
+            &format!("{n}"),
+        );
     }
     // Time markers (§10a): a flag line and the name, drawn like the playlist's marker tabs.
     for (tick, name) in markers {
@@ -165,10 +212,17 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
             base
         };
         ui.c.fill_rect(face, fill);
-        ui.c.fill_rect(Rect::new(k.x, bottom - hair, k.w - 1.0, hair), keys::WHITE_EDGE);
+        ui.c.fill_rect(
+            Rect::new(k.x, bottom - hair, k.w - 1.0, hair),
+            keys::WHITE_EDGE,
+        );
         let show_label = s.piano.all_key_labels || root_key || is_c;
         if let Some(font) = font.filter(|_| show_label) {
-            let col = if on { t.key_lit_edge.shade(-0.35) } else { keys::WHITE_LABEL };
+            let col = if on {
+                t.key_lit_edge.shade(-0.35)
+            } else {
+                keys::WHITE_LABEL
+            };
             key_label(ui, face, g.y_of(key) + g.row / 2.0, font, col, &name(key));
         }
     }
@@ -192,12 +246,22 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
         ui.c.fill_rect(face, fill);
         let show_label = s.piano.all_key_labels || root_key;
         if let Some(font) = font.filter(|_| show_label) {
-            key_label(ui, face, g.y_of(key) + g.row / 2.0, font, keys::BLACK_LABEL, &name(key));
+            key_label(
+                ui,
+                face,
+                g.y_of(key) + g.row / 2.0,
+                font,
+                keys::BLACK_LABEL,
+                &name(key),
+            );
         }
     }
     ui.c.pop_clip();
     ui.c.fill_rect(Rect::new(k.right(), l.grid.y, 1.0, k.h), ui.t.s(0x131718));
-    ui.c.fill_rect(Rect::new(k.right() + 1.0, l.grid.y, 1.0, k.h), ui.t.s(0x000000));
+    ui.c.fill_rect(
+        Rect::new(k.right() + 1.0, l.grid.y, 1.0, k.h),
+        ui.t.s(0x000000),
+    );
 }
 
 /// Shade amount for a subdivision tick: half-beats stand out over steps, which stand out over finer lines.
@@ -234,7 +298,11 @@ pub(super) fn columns(
         }
         match kind {
             crate::piano_snap::GridLine::Bar => {
-                let col = if g.bar_index(tick).is_multiple_of(4) { bar } else { soft_bar };
+                let col = if g.bar_index(tick).is_multiple_of(4) {
+                    bar
+                } else {
+                    soft_bar
+                };
                 ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), col);
             }
             crate::piano_snap::GridLine::Beat => {
@@ -285,15 +353,29 @@ pub(super) fn grid_rows(
 ) {
     let t = ui.t;
     let gr = l.grid;
-    let (white, black) = if selecting { (t.pr_row_sel, t.pr_row_black_sel) } else { (t.pr_row, t.pr_row_black) };
-    let bar = if selecting { ui.t.s(0x0e080c) } else { bar_line(t) };
+    let (white, black) = if selecting {
+        (t.pr_row_sel, t.pr_row_black_sel)
+    } else {
+        (t.pr_row, t.pr_row_black)
+    };
+    let bar = if selecting {
+        ui.t.s(0x0e080c)
+    } else {
+        bar_line(t)
+    };
     let (lo, hi) = g.visible_keys();
     let scale = ui.c.scale();
     let pixel = 1.0 / scale;
     let snap = |v: f32| (v * scale).round() / scale;
     for (i, &(from, light)) in view.spans.iter().enumerate() {
-        let x0 = if i == 0 { gr.x } else { snap(g.x_of(from as f32)).max(gr.x) };
-        let x1 = view.spans.get(i + 1).map_or(gr.right(), |&(to, _)| snap(g.x_of(to as f32)).min(gr.right()));
+        let x0 = if i == 0 {
+            gr.x
+        } else {
+            snap(g.x_of(from as f32)).max(gr.x)
+        };
+        let x1 = view.spans.get(i + 1).map_or(gr.right(), |&(to, _)| {
+            snap(g.x_of(to as f32)).min(gr.right())
+        });
         let part = Rect::span(x0, x1.max(x0), gr.y, gr.bottom()).intersect(&clip);
         if part.w <= 0.0 {
             continue;

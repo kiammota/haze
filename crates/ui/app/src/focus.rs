@@ -58,7 +58,9 @@ pub(crate) enum PointerFocus {
 
 impl App {
     pub(crate) fn pointer_keyboard_target(&self) -> Option<PointerFocus> {
-        self.state.pointer_focus.filter(|_| self.state.keyboard_follows_pointer)
+        self.state
+            .pointer_focus
+            .filter(|_| self.state.keyboard_follows_pointer)
     }
     /// Resolve the visible window at the pointer without changing its stacking order.
     pub(crate) fn pointer_target(&self, x: f32, y: f32) -> PointerFocus {
@@ -73,7 +75,11 @@ impl App {
         if let Some(win) = s.surface {
             return PointerFocus::Window(win);
         }
-        if s.pat_ui.name_box.is_some() && self.top_hit(x, y).is_some_and(|hit| matches!(hit.action, Action::Pat(_))) {
+        if s.pat_ui.name_box.is_some()
+            && self
+                .top_hit(x, y)
+                .is_some_and(|hit| matches!(hit.action, Action::Pat(_)))
+        {
             return PointerFocus::PatternName;
         }
         if s.settings.open && crate::views::settings::rect(s).contains(x, y) {
@@ -93,7 +99,9 @@ impl App {
     pub(crate) fn keyboard_window(&self) -> Option<Win> {
         match self.pointer_keyboard_target() {
             Some(PointerFocus::Window(win)) => Some(win),
-            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => None,
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => {
+                None
+            }
             None => self.state.surface.or_else(|| self.state.z.last().copied()),
         }
     }
@@ -119,12 +127,17 @@ impl App {
     /// Route shell events to the canvas under the pointer, even if the OS
     /// delivered the key to another Haze window.
     pub fn keyboard_surface(&self, fallback: Option<Win>) -> Option<Win> {
-        if self.modal_open() || crate::typein_ui::is_open(&self.state) || self.state.cmd_palette.open {
+        if self.modal_open()
+            || crate::typein_ui::is_open(&self.state)
+            || self.state.cmd_palette.open
+        {
             return fallback;
         }
         match self.pointer_keyboard_target() {
             Some(PointerFocus::Window(win)) => self.state.is_detached(win).then_some(win),
-            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => None,
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => {
+                None
+            }
             None => fallback,
         }
     }
@@ -143,7 +156,11 @@ impl App {
     pub(crate) fn set_pointer_focus(&mut self, target: PointerFocus) {
         // The value box shares storage with playlist text edits, but captures
         // input until accepted or cancelled regardless of the pointer position.
-        let text = if crate::typein_ui::is_open(&self.state) { None } else { active_text_focus(self) };
+        let text = if crate::typein_ui::is_open(&self.state) {
+            None
+        } else {
+            active_text_focus(self)
+        };
         let belongs = match text {
             Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
             Some(TextFocus::MixerSearch) => true,
@@ -155,7 +172,9 @@ impl App {
             Some(TextFocus::PerfFind) => target == PointerFocus::Window(Win::Perf),
             Some(TextFocus::PlaylistEdit) => target == PointerFocus::Window(Win::Playlist),
             Some(TextFocus::PatternName) => target == PointerFocus::PatternName,
-            Some(TextFocus::HostedPlugin) => self.keyboard_window().is_some_and(|w| target == PointerFocus::Window(w)),
+            Some(TextFocus::HostedPlugin) => self
+                .keyboard_window()
+                .is_some_and(|w| target == PointerFocus::Window(w)),
             // These are transient overlays with their own dismissal controls.
             _ => true,
         };
@@ -166,7 +185,13 @@ impl App {
                     crate::patterns::accept(&mut self.state);
                     if self.state.pat_ui.name_box.is_some() {
                         // An invalid colour is cancelled before accepting the name.
-                        crate::patterns::key(&mut self.state, &Key::Named(NamedKey::Escape), false, false, false);
+                        crate::patterns::key(
+                            &mut self.state,
+                            &Key::Named(NamedKey::Escape),
+                            false,
+                            false,
+                            false,
+                        );
                         crate::patterns::accept(&mut self.state);
                     }
                 }
@@ -178,7 +203,10 @@ impl App {
             }
             self.invalidate();
         }
-        if self.state.pointer_focus != Some(target) || !self.state.keyboard_follows_pointer || !belongs {
+        if self.state.pointer_focus != Some(target)
+            || !self.state.keyboard_follows_pointer
+            || !belongs
+        {
             let previous = self.state.pointer_focus;
             self.state.pointer_focus = Some(target);
             self.state.keyboard_follows_pointer = true;
@@ -197,7 +225,9 @@ impl App {
                     self.state.is_detached(win).then_some(win) == surface
                 }
             }
-            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => surface.is_none(),
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => {
+                surface.is_none()
+            }
             None => false,
         };
         if on_surface {
@@ -207,14 +237,20 @@ impl App {
         }
     }
 
-    fn damage_pointer_borders(&mut self, previous: Option<PointerFocus>, next: Option<PointerFocus>) {
+    fn damage_pointer_borders(
+        &mut self,
+        previous: Option<PointerFocus>,
+        next: Option<PointerFocus>,
+    ) {
         if previous == next {
             return;
         }
         for target in [previous, next].into_iter().flatten() {
             match target {
                 PointerFocus::Window(win) if win != Win::Browser => self.damage_win(win),
-                PointerFocus::Settings => self.damage_rect(crate::views::settings::rect(&self.state).outset(5.0)),
+                PointerFocus::Settings => {
+                    self.damage_rect(crate::views::settings::rect(&self.state).outset(5.0))
+                }
                 _ => {}
             }
         }
@@ -243,7 +279,8 @@ pub fn has_modal_or_capture(app: &App) -> bool {
 /// Returns the active text input component that owns character, arrow, editing, and IME events (Tier 2).
 pub fn active_text_focus(app: &App) -> Option<TextFocus> {
     let s = &app.state;
-    if app.modal_open() || crate::remote_ui::is_open(s) || s.rack.fill.is_some() || s.pat_ui.confirm {
+    if app.modal_open() || crate::remote_ui::is_open(s) || s.rack.fill.is_some() || s.pat_ui.confirm
+    {
         return None;
     }
     if s.playlist.edit.is_some() {
@@ -256,7 +293,11 @@ pub fn active_text_focus(app: &App) -> Option<TextFocus> {
         return Some(TextFocus::PluginPalette);
     }
     // Open dropdown menus / context popups take Esc/Arrows/Enter ahead of background inline fields.
-    if s.menu_open.is_some() || s.playlist.popup.is_some() || s.lane_menu || s.settings.picker.is_some() {
+    if s.menu_open.is_some()
+        || s.playlist.popup.is_some()
+        || s.lane_menu
+        || s.settings.picker.is_some()
+    {
         return None;
     }
     if app.info_editing() {
@@ -301,7 +342,11 @@ pub fn focus_layer(app: &App) -> FocusLayer {
         return FocusLayer::TextInput(tf);
     }
     let s = &app.state;
-    if s.menu_open.is_some() || s.playlist.popup.is_some() || s.lane_menu || s.settings.picker.is_some() {
+    if s.menu_open.is_some()
+        || s.playlist.popup.is_some()
+        || s.lane_menu
+        || s.settings.picker.is_some()
+    {
         return FocusLayer::MenuOrPopup;
     }
     if let Some(row) = app.focused_hosted_keyboard() {
@@ -347,7 +392,13 @@ pub fn allows_ime(app: &App) -> bool {
 /// Clears inline search/text focus boxes except the widget clicked by `action`, keeping single focus ownership.
 pub fn blur_inline_text_inputs_except(app: &mut App, action: Option<&Action>) {
     use crate::views::settings::{Plug, SAct};
-    if app.state.settings.info_edit.as_ref().is_some_and(|e| action != Some(&Action::Settings(SAct::Info(e.field)))) {
+    if app
+        .state
+        .settings
+        .info_edit
+        .as_ref()
+        .is_some_and(|e| action != Some(&Action::Settings(SAct::Info(e.field))))
+    {
         crate::project_info_ui::accept_info(&mut app.state);
     }
     if app
@@ -372,7 +423,9 @@ pub fn blur_inline_text_inputs_except(app: &mut App, action: Option<&Action>) {
     if action != Some(&Action::Settings(SAct::Find)) {
         app.state.settings.finding = false;
     }
-    if !matches!(action, Some(Action::Settings(SAct::MotionEdit(_)))) && app.state.settings.motion_edit.is_some() {
+    if !matches!(action, Some(Action::Settings(SAct::MotionEdit(_))))
+        && app.state.settings.motion_edit.is_some()
+    {
         app.commit_motion_edit();
     }
     if action != Some(&Action::Settings(SAct::Plug(Plug::Find))) {
@@ -388,7 +441,13 @@ pub fn text_repeat_allowed(app: &App, key: &Key, ctrl: bool, alt: bool) -> bool 
     let Some(tf) = active_text_focus(app) else {
         return false;
     };
-    if matches!(tf, TextFocus::Info | TextFocus::SearchFolderCell | TextFocus::ThemeName | TextFocus::HostedPlugin) {
+    if matches!(
+        tf,
+        TextFocus::Info
+            | TextFocus::SearchFolderCell
+            | TextFocus::ThemeName
+            | TextFocus::HostedPlugin
+    ) {
         return true;
     }
     match key {
@@ -413,7 +472,13 @@ pub fn text_repeat_allowed(app: &App, key: &Key, ctrl: bool, alt: bool) -> bool 
 /// Dispatches a keyboard event strictly to the active [`TextFocus`].
 /// When focused, consumes characters, Space, Arrows, Backspace, Delete, and editing shortcuts
 /// so nothing leaks to Playlist, Piano Roll, Channel Rack, Mixer, or global transport.
-pub fn dispatch_active_text_key(app: &mut App, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+pub fn dispatch_active_text_key(
+    app: &mut App,
+    key: &Key,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) -> bool {
     let Some(tf) = active_text_focus(app) else {
         return false;
     };
@@ -424,7 +489,9 @@ pub fn dispatch_active_text_key(app: &mut App, key: &Key, ctrl: bool, alt: bool,
         TextFocus::PlaylistEdit => crate::playlist::edit_key(app, key, ctrl, alt),
         TextFocus::CommandPalette => app.command_palette_key(key, ctrl, alt, shift),
         TextFocus::PluginPalette => {
-            if matches!(key, Key::Named(NamedKey::F8)) && crate::shortcuts::f8(shift, ctrl, alt).is_some() {
+            if matches!(key, Key::Named(NamedKey::F8))
+                && crate::shortcuts::f8(shift, ctrl, alt).is_some()
+            {
                 return false;
             }
             let _ = app.palette_key(key, ctrl, alt);
@@ -487,7 +554,12 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
         }
         TextFocus::PluginPalette => {
             let p = &mut s.palette;
-            crate::line_edit::insert_text(&mut p.query, &mut p.query_cursor, &mut p.query_anchor, &clean);
+            crate::line_edit::insert_text(
+                &mut p.query,
+                &mut p.query_cursor,
+                &mut p.query_anchor,
+                &clean,
+            );
             s.palette.sel = 0;
             s.palette.scroll = 0.0;
         }
@@ -499,7 +571,12 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
                     crate::motion::tuning_set(idx, v);
                 }
             } else {
-                crate::line_edit::insert_text(&mut st.find, &mut st.find_cursor, &mut st.find_anchor, &clean);
+                crate::line_edit::insert_text(
+                    &mut st.find,
+                    &mut st.find_cursor,
+                    &mut st.find_anchor,
+                    &clean,
+                );
                 st.scroll = 0.0;
             }
         }
@@ -514,7 +591,12 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
             s.plugdb.refilter();
         }
         TextFocus::PerfFind => {
-            crate::line_edit::insert_text(&mut s.perf.find, &mut s.perf_find_cursor, &mut s.perf_find_anchor, &clean);
+            crate::line_edit::insert_text(
+                &mut s.perf.find,
+                &mut s.perf_find_cursor,
+                &mut s.perf_find_anchor,
+                &clean,
+            );
             s.perf.scroll = 0;
         }
         TextFocus::BrowserSearch => {
@@ -558,7 +640,10 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
             }
             crate::patterns::sync_color_edit(s);
         }
-        TextFocus::Info | TextFocus::SearchFolderCell | TextFocus::ThemeName | TextFocus::HostedPlugin => {
+        TextFocus::Info
+        | TextFocus::SearchFolderCell
+        | TextFocus::ThemeName
+        | TextFocus::HostedPlugin => {
             for ch in clean.chars() {
                 let k = Key::Character(ch.to_string());
                 let _ = dispatch_active_text_key(app, &k, false, false, false);

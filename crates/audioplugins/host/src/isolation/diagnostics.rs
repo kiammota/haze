@@ -22,7 +22,9 @@ pub(super) fn thread_cpu_time(id: u32) -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-        use windows_sys::Win32::System::Threading::{GetThreadTimes, OpenThread, THREAD_QUERY_INFORMATION};
+        use windows_sys::Win32::System::Threading::{
+            GetThreadTimes, OpenThread, THREAD_QUERY_INFORMATION,
+        };
         if id == 0 {
             return None;
         }
@@ -30,11 +32,17 @@ pub(super) fn thread_cpu_time(id: u32) -> Option<u64> {
         if thread.is_null() {
             return None;
         }
-        let (mut created, mut exited, mut kernel, mut user) =
-            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-        let ok = unsafe { GetThreadTimes(thread, &mut created, &mut exited, &mut kernel, &mut user) };
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        let ok =
+            unsafe { GetThreadTimes(thread, &mut created, &mut exited, &mut kernel, &mut user) };
         unsafe { CloseHandle(thread) };
-        let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
         (ok != 0).then(|| ticks(kernel).saturating_add(ticks(user)))
     }
     #[cfg(target_os = "linux")]
@@ -51,7 +59,15 @@ pub(super) fn thread_cpu_time(id: u32) -> Option<u64> {
 /// Permit only the host and its descendants to inspect this worker under Yama.
 #[cfg(target_os = "linux")]
 pub(super) fn allow_watchdog_debugger() {
-    unsafe { libc::prctl(libc::PR_SET_PTRACER, libc::getppid() as libc::c_ulong, 0, 0, 0) };
+    unsafe {
+        libc::prctl(
+            libc::PR_SET_PTRACER,
+            libc::getppid() as libc::c_ulong,
+            0,
+            0,
+            0,
+        )
+    };
 }
 
 pub(super) fn capture(pid: u32, instance: u64, reason: &str) {
@@ -67,7 +83,10 @@ pub(super) fn capture(pid: u32, instance: u64, reason: &str) {
             .and_then(|p| p.parent().map(ToOwned::to_owned))
             .or_else(|| paths::user_dir().map(|p| p.join("Logs")))
             .unwrap_or_else(std::env::temp_dir);
-        let path = directory.join(format!("plugin-stacks-{}-{instance}-{pid}.log", super::now_ms()));
+        let path = directory.join(format!(
+            "plugin-stacks-{}-{instance}-{pid}.log",
+            super::now_ms()
+        ));
         let result = (|| -> Result<(), String> {
             std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
             let exe = super::worker_executable()?;
@@ -87,8 +106,12 @@ pub(super) fn capture(pid: u32, instance: u64, reason: &str) {
             loop {
                 match helper.try_wait() {
                     Ok(Some(status)) if status.success() => return Ok(()),
-                    Ok(Some(status)) => return Err(format!("diagnostic helper exited with {status}")),
-                    Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+                    Ok(Some(status)) => {
+                        return Err(format!("diagnostic helper exited with {status}"));
+                    }
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
                     _ => {
                         let _ = helper.kill();
                         let _ = helper.wait();
@@ -133,7 +156,9 @@ pub(super) fn run() -> i32 {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         let mut args = std::env::args_os().skip(2);
-        let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else { return 2 };
+        let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else {
+            return 2;
+        };
         let Some(path) = args.next() else { return 2 };
         let reason = args.next().unwrap_or_default();
         match windows::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
@@ -144,7 +169,9 @@ pub(super) fn run() -> i32 {
     #[cfg(target_os = "linux")]
     {
         let mut args = std::env::args_os().skip(2);
-        let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else { return 2 };
+        let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else {
+            return 2;
+        };
         let Some(path) = args.next() else { return 2 };
         let reason = args.next().unwrap_or_default();
         match linux::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
@@ -195,9 +222,21 @@ mod windows {
             return Vec::new();
         }
         let mut frame = STACKFRAME64 {
-            AddrPC: ADDRESS64 { Offset: context.0.Rip, Mode: AddrModeFlat, Segment: 0 },
-            AddrFrame: ADDRESS64 { Offset: context.0.Rbp, Mode: AddrModeFlat, Segment: 0 },
-            AddrStack: ADDRESS64 { Offset: context.0.Rsp, Mode: AddrModeFlat, Segment: 0 },
+            AddrPC: ADDRESS64 {
+                Offset: context.0.Rip,
+                Mode: AddrModeFlat,
+                Segment: 0,
+            },
+            AddrFrame: ADDRESS64 {
+                Offset: context.0.Rbp,
+                Mode: AddrModeFlat,
+                Segment: 0,
+            },
+            AddrStack: ADDRESS64 {
+                Offset: context.0.Rsp,
+                Mode: AddrModeFlat,
+                Segment: 0,
+            },
             ..STACKFRAME64::default()
         };
         let mut addresses = Vec::with_capacity(48);
@@ -229,16 +268,24 @@ mod windows {
     }
 
     fn modules(pid: u32) -> Vec<(u64, u64, String)> {
-        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+        let snapshot =
+            unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
         if snapshot == INVALID_HANDLE_VALUE {
             return Vec::new();
         }
         let snapshot = Handle(snapshot);
-        let mut entry = MODULEENTRY32W { dwSize: std::mem::size_of::<MODULEENTRY32W>() as u32, ..Default::default() };
+        let mut entry = MODULEENTRY32W {
+            dwSize: std::mem::size_of::<MODULEENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut result = Vec::new();
         let mut found = unsafe { Module32FirstW(snapshot.0, &mut entry) };
         while found != 0 {
-            let end = entry.szModule.iter().position(|&c| c == 0).unwrap_or(entry.szModule.len());
+            let end = entry
+                .szModule
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szModule.len());
             result.push((
                 entry.modBaseAddr as u64,
                 u64::from(entry.modBaseSize),
@@ -263,7 +310,10 @@ mod windows {
         let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
         if snapshot != INVALID_HANDLE_VALUE {
             let snapshot = Handle(snapshot);
-            let mut entry = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
+            let mut entry = THREADENTRY32 {
+                dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+                ..Default::default()
+            };
             let mut found = unsafe { Thread32First(snapshot.0, &mut entry) };
             while found != 0 {
                 if entry.th32OwnerProcessID == pid {
@@ -278,9 +328,9 @@ mod windows {
                     if !thread.is_null() {
                         let thread = Handle(thread);
                         for address in frames(process.0, thread.0) {
-                            let module = modules
-                                .iter()
-                                .find(|(base, size, _)| address >= *base && address < base.saturating_add(*size));
+                            let module = modules.iter().find(|(base, size, _)| {
+                                address >= *base && address < base.saturating_add(*size)
+                            });
                             let location = module.map_or_else(
                                 || "unknown".into(),
                                 |(base, _, name)| format!("{name}+{:#x}", address - base),
@@ -290,7 +340,14 @@ mod windows {
                             symbol.si.MaxNameLen = symbol.name.len() as u32;
                             let mut displacement = 0;
                             let named = symbols
-                                && unsafe { SymFromAddrW(process.0, address, &mut displacement, &mut symbol.si) } != 0;
+                                && unsafe {
+                                    SymFromAddrW(
+                                        process.0,
+                                        address,
+                                        &mut displacement,
+                                        &mut symbol.si,
+                                    )
+                                } != 0;
                             let name = if named {
                                 let len = (symbol.si.NameLen as usize).min(symbol.name.len());
                                 // DbgHelp writes the name starting at si.Name, which
@@ -298,8 +355,10 @@ mod windows {
                                 let offset = std::mem::offset_of!(SYMBOL_INFO_PACKAGEW, si)
                                     + std::mem::offset_of!(SYMBOL_INFOW, Name);
                                 let units = unsafe {
-                                    let ptr =
-                                        (&symbol as *const SYMBOL_INFO_PACKAGEW).cast::<u8>().add(offset).cast::<u16>();
+                                    let ptr = (&symbol as *const SYMBOL_INFO_PACKAGEW)
+                                        .cast::<u8>()
+                                        .add(offset)
+                                        .cast::<u16>();
                                     std::slice::from_raw_parts(ptr, len)
                                 };
                                 let name = String::from_utf16_lossy(units);

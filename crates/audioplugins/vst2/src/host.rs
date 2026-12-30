@@ -105,7 +105,11 @@ thread_local! {
 }
 
 /// Sets `cell` to `v` for the length of `f`.
-fn with_set<T: Copy + 'static, R>(cell: &'static std::thread::LocalKey<Cell<T>>, v: T, f: impl FnOnce() -> R) -> R {
+fn with_set<T: Copy + 'static, R>(
+    cell: &'static std::thread::LocalKey<Cell<T>>,
+    v: T,
+    f: impl FnOnce() -> R,
+) -> R {
     // A crash contained by the unix guard jumps over `Restore`: the cells are put back to rest then.
     static RESET: std::sync::Once = std::sync::Once::new();
     RESET.call_once(|| host::guard::after_crash(reset));
@@ -145,8 +149,16 @@ pub unsafe fn attach(effect: *mut Effect, shared: &Arc<Shared>) {
 
 /// The host side of `effect` (or of the effect being created on this thread).
 unsafe fn shared_of<'a>(effect: *mut Effect) -> Option<&'a Shared> {
-    let own = if effect.is_null() { std::ptr::null() } else { unsafe { (*effect).host_reserved_2 as *const Shared } };
-    let p = if own.is_null() { CREATING.with(Cell::get) } else { own };
+    let own = if effect.is_null() {
+        std::ptr::null()
+    } else {
+        unsafe { (*effect).host_reserved_2 as *const Shared }
+    };
+    let p = if own.is_null() {
+        CREATING.with(Cell::get)
+    } else {
+        own
+    };
     unsafe { p.as_ref() }
 }
 
@@ -187,7 +199,10 @@ pub unsafe extern "C" fn callback(
         host_op::CURRENT_ID => s.shell_id as isize,
         host_op::AUTOMATE => {
             if !HOST_EDIT.with(Cell::get) {
-                s.event(ParamEvent::Value(index.max(0) as u32, f64::from(opt).clamp(0.0, 1.0)));
+                s.event(ParamEvent::Value(
+                    index.max(0) as u32,
+                    f64::from(opt).clamp(0.0, 1.0),
+                ));
             }
             1
         }

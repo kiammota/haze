@@ -16,7 +16,10 @@ pub(super) fn encoded_size(bank: &SampleBank) -> Result<usize, SampleError> {
     let mut size = HEADER_BYTES;
     for zone in &bank.zones {
         let pcm_bytes = zone.pcm.len().checked_mul(4).ok_or(SampleError::TooLarge)?;
-        size = size.checked_add(ZONE_BYTES).and_then(|n| n.checked_add(pcm_bytes)).ok_or(SampleError::TooLarge)?;
+        size = size
+            .checked_add(ZONE_BYTES)
+            .and_then(|n| n.checked_add(pcm_bytes))
+            .ok_or(SampleError::TooLarge)?;
         if size > MAX_BANK_BYTES {
             return Err(SampleError::TooLarge);
         }
@@ -35,10 +38,13 @@ pub(super) fn encode(bank: &SampleBank) -> Result<Vec<u8>, SampleError> {
         bytes.extend_from_slice(&spec.velocity_low.to_le_bytes());
         bytes.extend_from_slice(&spec.velocity_high.to_le_bytes());
         bytes.extend_from_slice(&spec.sample_rate.to_le_bytes());
-        let (start, end) = spec.loop_range.as_ref().map_or((NO_LOOP, NO_LOOP), |range| {
-            // A validated bank is smaller than 64 MiB, so frame indices fit in u32.
-            (range.start as u32, range.end as u32)
-        });
+        let (start, end) = spec
+            .loop_range
+            .as_ref()
+            .map_or((NO_LOOP, NO_LOOP), |range| {
+                // A validated bank is smaller than 64 MiB, so frame indices fit in u32.
+                (range.start as u32, range.end as u32)
+            });
         bytes.extend_from_slice(&start.to_le_bytes());
         bytes.extend_from_slice(&end.to_le_bytes());
         bytes.extend_from_slice(&(zone.pcm.len() as u32).to_le_bytes());
@@ -55,13 +61,18 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, len: usize) -> Result<&'a [u8], SampleError> {
-        let (value, rest) = self.remaining.split_at_checked(len).ok_or(SampleError::InvalidFormat)?;
+        let (value, rest) = self
+            .remaining
+            .split_at_checked(len)
+            .ok_or(SampleError::InvalidFormat)?;
         self.remaining = rest;
         Ok(value)
     }
 
     fn array<const N: usize>(&mut self) -> Result<[u8; N], SampleError> {
-        self.take(N)?.try_into().map_err(|_| SampleError::InvalidFormat)
+        self.take(N)?
+            .try_into()
+            .map_err(|_| SampleError::InvalidFormat)
     }
 }
 
@@ -97,7 +108,8 @@ pub(super) fn decode(bytes: &[u8]) -> Result<SampleBank, SampleError> {
         let pcm_bytes = samples.checked_mul(4).ok_or(SampleError::TooLarge)?;
         let raw = reader.take(pcm_bytes)?;
         let mut pcm = Vec::new();
-        pcm.try_reserve_exact(samples).map_err(|_| SampleError::TooLarge)?;
+        pcm.try_reserve_exact(samples)
+            .map_err(|_| SampleError::TooLarge)?;
         for value in raw.as_chunks::<4>().0 {
             pcm.push(f32::from_le_bytes(*value));
         }

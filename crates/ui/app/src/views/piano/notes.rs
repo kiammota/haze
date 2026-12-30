@@ -23,7 +23,10 @@ pub(super) fn draw_notes(
 ) {
     let t = ui.t;
     let ghost = t.text_faint.with_alpha(110);
-    for n in notes.iter().filter(|n| s.piano.ghosts && Some(n.channel) != ch) {
+    for n in notes
+        .iter()
+        .filter(|n| s.piano.ghosts && Some(n.channel) != ch)
+    {
         if let Some(nr) = g.note_rect(n).filter(|nr| nr.intersect(&l.grid).w > 0.0) {
             ui.c.stroke_rrect(nr.inset(1.5), 2.0, 1.0, ghost);
         }
@@ -31,8 +34,14 @@ pub(super) fn draw_notes(
     let note_layout = piano::NoteLayout::new(g, notes, ch);
     // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
     let group_hl = crate::note_groups::highlighted(s);
-    for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
-        let Some(nr) = note_layout.rect(i) else { continue };
+    for (i, n) in notes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| Some(n.channel) == ch)
+    {
+        let Some(nr) = note_layout.rect(i) else {
+            continue;
+        };
         let vis = nr.intersect(&l.grid);
         if vis.w <= 0.0 || vis.h <= 0.0 {
             continue;
@@ -47,10 +56,20 @@ pub(super) fn draw_notes(
         );
         ui.hit(vis, Action::PianoNote(i), hint);
         let (mut top, mut bottom, rim, text) = if selected {
-            (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text)
+            (
+                t.note_sel_top,
+                t.note_sel_bottom,
+                t.note_sel_rim,
+                t.note_sel_text,
+            )
         } else if n.muted() {
             // Muted (§9): grey body, measured from FL.
-            (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
+            (
+                ui.t.s(0x6d7276),
+                ui.t.s(0x63686c),
+                ui.t.s(0x474a4d),
+                ui.t.tx(0xc4c8cc),
+            )
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
@@ -58,18 +77,37 @@ pub(super) fn draw_notes(
             top = top.shade(0.08);
             bottom = bottom.shade(0.06);
         }
-        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), (nr.h - 2.0).max(1.0));
+        let body = Rect::new(
+            nr.x + 1.0,
+            nr.y + 1.0,
+            (nr.w - 2.0).max(1.0),
+            (nr.h - 2.0).max(1.0),
+        );
         ui.c.fill_rrect(nr, 2.0, rim);
         ui.c.fill_rect_gradient(body, top, bottom, 1.0);
         // Subtle FL-style top specular highlight and lower bevel for tactile separation.
         if body.h >= 5.0 {
             ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), top.shade(0.14));
-            ui.c.fill_rect(Rect::new(body.x, body.bottom() - 1.0, body.w, 1.0), bottom.shade(-0.10));
+            ui.c.fill_rect(
+                Rect::new(body.x, body.bottom() - 1.0, body.w, 1.0),
+                bottom.shade(-0.10),
+            );
         }
         if nr.w > 6.0 {
             let hi = top.mix(bottom, 0.45);
-            ui.c.fill_rect(Rect::new(body.x, body.y + 1.0, 1.0, (body.h - 2.0).max(0.0)), hi);
-            ui.c.fill_rect(Rect::new(body.right() - 1.0, body.y + 1.0, 1.0, (body.h - 2.0).max(0.0)), hi);
+            ui.c.fill_rect(
+                Rect::new(body.x, body.y + 1.0, 1.0, (body.h - 2.0).max(0.0)),
+                hi,
+            );
+            ui.c.fill_rect(
+                Rect::new(
+                    body.right() - 1.0,
+                    body.y + 1.0,
+                    1.0,
+                    (body.h - 2.0).max(0.0),
+                ),
+                hi,
+            );
         }
         // Subtle resize-edge highlight when hovering a note's left or right resize handle.
         if let Some((_, Some(edge))) = hovered {
@@ -77,7 +115,10 @@ pub(super) fn draw_notes(
                 piano::NoteEdge::Left => body.x,
                 piano::NoteEdge::Right => (body.right() - 2.0).max(body.x),
             };
-            ui.c.fill_rect(Rect::new(ex, body.y, 2.0_f32.min(body.w), body.h), ui.t.tx(0xffffff).with_alpha(150));
+            ui.c.fill_rect(
+                Rect::new(ex, body.y, 2.0_f32.min(body.w), body.h),
+                ui.t.tx(0xffffff).with_alpha(150),
+            );
         }
         // A repeating note shows a tick at every repeat interval inside its body (spec §7a).
         if let Some(iv) = n.repeat_ticks(s.session.project.ppq) {
@@ -99,7 +140,10 @@ pub(super) fn draw_notes(
             let w = (h * 0.7).min(body.w / 2.0 - 1.0);
             let (mut x1, cy) = (body.right() - 2.0, body.y + body.h / 2.0);
             if n.slide() {
-                ui.c.fill_polygon(&[(x1 - w, cy - h / 2.0), (x1, cy), (x1 - w, cy + h / 2.0)], text);
+                ui.c.fill_polygon(
+                    &[(x1 - w, cy - h / 2.0), (x1, cy), (x1 - w, cy + h / 2.0)],
+                    text,
+                );
                 room = x1 - w - 2.0 - nr.x;
                 x1 -= w + 2.0;
             }
@@ -124,7 +168,12 @@ pub(super) fn draw_notes(
                 font = Font::new(font.size - 1);
             }
             if ui.c.text_width(font, &label) <= width {
-                ui.c.push_clip(Rect::new(nr.x + pad, nr.y + 1.0, (room - pad * 2.0).max(0.0), nr.h - 2.0));
+                ui.c.push_clip(Rect::new(
+                    nr.x + pad,
+                    nr.y + 1.0,
+                    (room - pad * 2.0).max(0.0),
+                    nr.h - 2.0,
+                ));
                 ui.c.text_mid(font, nr.x + pad, nr.cy(), text, &label);
                 ui.c.pop_clip();
             }
@@ -134,7 +183,10 @@ pub(super) fn draw_notes(
         }
     }
     // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").
-    for n in crate::record_ui::held_notes(s, f.tick).iter().filter(|n| f.playing && Some(n.channel) == ch) {
+    for n in crate::record_ui::held_notes(s, f.tick)
+        .iter()
+        .filter(|n| f.playing && Some(n.channel) == ch)
+    {
         let Some(nr) = g.note_rect(n) else { continue };
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
         let rad = 2.0;
@@ -149,7 +201,9 @@ pub(super) fn draw_notes(
         if d.pattern != pat || d.channel != ch || d.alpha <= 0.0 {
             continue;
         }
-        let Some(nr) = g.note_rect(&d.note) else { continue };
+        let Some(nr) = g.note_rect(&d.note) else {
+            continue;
+        };
         let reach = nr.outset(10.0).intersect(&l.grid);
         if reach.is_empty() || !ui.c.visible(reach) {
             continue;

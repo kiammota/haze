@@ -41,7 +41,11 @@ impl Library {
         id: &str,
     ) -> Result<(host::SharedPlugin, Option<GuiProxy>), String> {
         let guard = host::guard::module_of(self.entry.cast());
-        let name = self.plugins.iter().find(|d| d.id == id).map_or(id, |d| d.name.as_str());
+        let name = self
+            .plugins
+            .iter()
+            .find(|d| d.id == id)
+            .map_or(id, |d| d.name.as_str());
         let plugin = host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone()))
             .map_err(|code| host::guard::stopped_text(name, code))??;
         let supported = host::isolation::cross_process_editor_supported()
@@ -80,7 +84,10 @@ impl WorkerEditor for GuiProxy {
         let gui = self.gui;
         let size = self.call(|| unsafe {
             let g = &*gui;
-            if !g.create.is_some_and(|create| create(plugin, WINDOW_API.as_ptr(), false)) {
+            if !g
+                .create
+                .is_some_and(|create| create(plugin, WINDOW_API.as_ptr(), false))
+            {
                 return Err("The plugin could not create its editor".to_string());
             }
             let fail = |message: &str| {
@@ -101,7 +108,10 @@ impl WorkerEditor for GuiProxy {
             if let Some(get) = g.get_size {
                 let _ = get(plugin, &mut width, &mut height);
             }
-            let window = clap_window { api: WINDOW_API.as_ptr(), specific: window_handle(parent) };
+            let window = clap_window {
+                api: WINDOW_API.as_ptr(),
+                specific: window_handle(parent),
+            };
             if !g.set_parent.is_some_and(|set| set(plugin, &window)) {
                 return fail("The plugin refused the editor parent");
             }
@@ -140,7 +150,12 @@ impl WorkerEditor for GuiProxy {
             self.close()?;
             return Ok(Some(EditorUpdate::Closed));
         }
-        let resize = self.data.resize.lock().map_err(|_| "CLAP editor resize is busy")?.take();
+        let resize = self
+            .data
+            .resize
+            .lock()
+            .map_err(|_| "CLAP editor resize is busy")?
+            .take();
         if let (Some((width, height)), true) = (resize, self.open)
             && width != 0
             && height != 0

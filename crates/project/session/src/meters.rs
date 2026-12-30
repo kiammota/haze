@@ -11,8 +11,22 @@
 
 use crate::monitor::Param;
 
-const fn p(name: &'static str, default: f32, min: f32, max: f32, decimals: usize, unit: &'static str) -> Param {
-    Param { name, default, min, max, decimals, unit }
+const fn p(
+    name: &'static str,
+    default: f32,
+    min: f32,
+    max: f32,
+    decimals: usize,
+    unit: &'static str,
+) -> Param {
+    Param {
+        name,
+        default,
+        min,
+        max,
+        decimals,
+        unit,
+    }
 }
 
 /// Indices into `Settings::v`.
@@ -55,7 +69,9 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let mut s = Settings { v: [0.0; PARAMS.len()] };
+        let mut s = Settings {
+            v: [0.0; PARAMS.len()],
+        };
         (0..PARAMS.len()).for_each(|i| s.set(i, PARAMS[i].default));
         s
     }
@@ -83,7 +99,11 @@ pub struct Meter {
 
 impl Default for Meter {
     fn default() -> Self {
-        Meter { db: [SILENT; 2], hold: [SILENT; 2], held: [0.0; 2] }
+        Meter {
+            db: [SILENT; 2],
+            hold: [SILENT; 2],
+            held: [0.0; 2],
+        }
     }
 }
 
@@ -106,7 +126,11 @@ pub fn step(m: &mut Meter, peak: [f32; 2], dt: f32, c: &Settings) -> bool {
         if p >= *d {
             // Rise: 1 = jump to the peak, less = that fraction of the way per 1/60 s.
             let r = c.v[k::RISE];
-            *d = if r >= 1.0 || *d <= SILENT { p } else { *d + (p - *d) * (1.0 - (1.0 - r).powf(dt * 60.0)) };
+            *d = if r >= 1.0 || *d <= SILENT {
+                p
+            } else {
+                *d + (p - *d) * (1.0 - (1.0 - r).powf(dt * 60.0))
+            };
         } else {
             *d = if c.v[k::FALL_MODE] >= 0.5 {
                 // Exponential in amplitude: the level falls to 1/e in the fall time.
@@ -228,7 +252,11 @@ pub fn db_at(f: f32, floor: f32, alt: bool) -> f32 {
     let (mut lo, mut hi) = (floor, 6.0f32);
     for _ in 0..40 {
         let mid = (lo + hi) / 2.0;
-        if frac(mid, floor, alt) < f { lo = mid } else { hi = mid }
+        if frac(mid, floor, alt) < f {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     (lo + hi) / 2.0
 }
@@ -249,7 +277,11 @@ mod tests {
         step(&mut m, [1.0, 0.5], 0.016, &c);
         assert!((m.db[0]).abs() < 1e-4 && (m.db[1] + 6.02).abs() < 0.01);
         step(&mut m, [0.0, 0.0], 0.5, &c);
-        assert!((m.db[0] + 25.5).abs() < 0.01, "51 dB/s for 0.5 s: {}", m.db[0]);
+        assert!(
+            (m.db[0] + 25.5).abs() < 0.01,
+            "51 dB/s for 0.5 s: {}",
+            m.db[0]
+        );
         assert_eq!(m.hold[0], 0.0, "hold line stays for its hold time");
         for _ in 0..200 {
             step(&mut m, [0.0, 0.0], 0.05, &c);
@@ -266,28 +298,47 @@ mod tests {
         let floor = Settings::default().v[k::FLOOR_DB];
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         for &(mark, default) in &ALTERNATE {
-            assert!(near(alternate_db(mark, floor), default), "{mark} dB -> {default} dB");
+            assert!(
+                near(alternate_db(mark, floor), default),
+                "{mark} dB -> {default} dB"
+            );
             assert!(
                 near(frac(mark, floor, true), frac(default, floor, false)),
                 "{mark} dB at the height of {default} dB"
             );
         }
-        assert!(near(alternate_db(-4.5, floor), -9.6), "between marks: linear");
         assert!(
-            near(alternate_db(2.0, floor), 2.0) && near(frac(2.0, floor, true), frac(2.0, floor, false)),
+            near(alternate_db(-4.5, floor), -9.6),
+            "between marks: linear"
+        );
+        assert!(
+            near(alternate_db(2.0, floor), 2.0)
+                && near(frac(2.0, floor, true), frac(2.0, floor, false)),
             "above 0 dB"
         );
-        assert!(near(frac(0.0, floor, true), frac(0.0, floor, false)), "0 dB stays at the same height");
-        assert!(near(alternate_db(floor, floor), floor), "the floor stays the floor");
         assert!(
-            near(alternate_db((floor - 30.0) / 2.0, floor), (floor - 45.0) / 2.0),
+            near(frac(0.0, floor, true), frac(0.0, floor, false)),
+            "0 dB stays at the same height"
+        );
+        assert!(
+            near(alternate_db(floor, floor), floor),
+            "the floor stays the floor"
+        );
+        assert!(
+            near(
+                alternate_db((floor - 30.0) / 2.0, floor),
+                (floor - 45.0) / 2.0
+            ),
             "-30 .. floor onto -45 .. floor"
         );
         assert_eq!(frac(-100.0, floor, true), 0.0);
         // Below 0 dB a level sits lower than on the default scale, and the read-out gives the level back.
         assert!(frac(-12.0, floor, true) < frac(-12.0, floor, false));
         for db in [-1.0, -12.0, -29.0, -40.0] {
-            assert!((db_at(frac(db, floor, true), floor, true) - db).abs() < 0.01, "{db} dB read back");
+            assert!(
+                (db_at(frac(db, floor, true), floor, true) - db).abs() < 0.01,
+                "{db} dB read back"
+            );
         }
     }
 
@@ -300,7 +351,15 @@ mod tests {
         step(&mut m, [0.1, 0.1], 0.016, &c);
         step(&mut m, [1.5, 0.25], 0.016, &c);
         // Smoothed bar `db` stays below 0 dBFS due to slow rise, while `hold` captures the true > 0 dBFS clip.
-        assert!(m.db[0] < 0.0, "smoothed bar remains attenuated: {}", m.db[0]);
-        assert!(m.hold[0] > 3.0 && (m.hold[0] - to_db(1.5)).abs() < 0.01, "hold must show true clip: {}", m.hold[0]);
+        assert!(
+            m.db[0] < 0.0,
+            "smoothed bar remains attenuated: {}",
+            m.db[0]
+        );
+        assert!(
+            m.hold[0] > 3.0 && (m.hold[0] - to_db(1.5)).abs() < 0.01,
+            "hold must show true clip: {}",
+            m.hold[0]
+        );
     }
 }

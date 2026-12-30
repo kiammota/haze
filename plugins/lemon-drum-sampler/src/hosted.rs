@@ -10,15 +10,23 @@ plugkit::linked_raw_editor!(
     crate::view::Field,
     (crate::view::W, crate::view::H),
     |l: &mut crate::editor::Logic, c: &mut ui::Canvas, p: &theme::Palette| l.paint(c, p),
-    |l: &crate::editor::Logic| l.params.raw_version.load(std::sync::atomic::Ordering::Acquire)
-        ^ l.shared.kit_version.load(std::sync::atomic::Ordering::Acquire).rotate_left(9)
+    |l: &crate::editor::Logic| l
+        .params
+        .raw_version
+        .load(std::sync::atomic::Ordering::Acquire)
+        ^ l.shared
+            .kit_version
+            .load(std::sync::atomic::Ordering::Acquire)
+            .rotate_left(9)
         ^ l.light_revision().rotate_left(27),
     |l: &crate::editor::Logic| l.inline_animating(),
     |l: &mut crate::editor::Logic| l.inline_tick(),
     |a| match a {
         crate::editor::Act::OpenDialog => Some(Output::OpenFile {
             id: 0,
-            extensions: ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"].map(str::to_owned).to_vec(),
+            extensions: ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]
+                .map(str::to_owned)
+                .to_vec(),
         }),
         _ => None,
     },
@@ -41,12 +49,25 @@ mod tests {
         let mut layout = crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone());
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
         layout.paint(&mut canvas, &plugkit::palette());
-        let hit = layout.hits.iter().find(|h| h.t == crate::view::Target::Load).unwrap();
+        let hit = layout
+            .hits
+            .iter()
+            .find(|h| h.t == crate::view::Target::Load)
+            .unwrap();
         let (x, y) = (hit.r.cx(), hit.r.cy());
         let mut editor = (factory.0)();
         editor.paint(&mut canvas, &plugkit::palette());
-        let out = editor.input(Input::Down { x, y, button: Button::Left, mods: Mods::default(), double: false });
-        assert!(out.iter().any(|o| matches!(o, Output::OpenFile { id: 0, .. })));
+        let out = editor.input(Input::Down {
+            x,
+            y,
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        });
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Output::OpenFile { id: 0, .. }))
+        );
     }
 
     #[test]
@@ -76,8 +97,11 @@ mod tests {
         let mut layout = crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone());
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
         layout.paint(&mut canvas, &plugkit::palette());
-        let hit =
-            layout.hits.iter().find(|h| h.t == crate::view::Target::Value(crate::view::Field::PadVolume)).unwrap();
+        let hit = layout
+            .hits
+            .iter()
+            .find(|h| h.t == crate::view::Target::Value(crate::view::Field::PadVolume))
+            .unwrap();
         let mut editor = (factory.0)();
         editor.paint(&mut canvas, &plugkit::palette());
         let out = editor.input(Input::Down {
@@ -94,7 +118,11 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        let id = items.iter().find(|i| i.label == "Enter value...").unwrap().id;
+        let id = items
+            .iter()
+            .find(|i| i.label == "Enter value...")
+            .unwrap()
+            .id;
         let out = editor.input(Input::MenuPick(id));
         let field = out
             .iter()
@@ -104,9 +132,15 @@ mod tests {
             })
             .unwrap();
         assert!(editor.text(&field).is_some());
-        let out = editor.input(Input::TextNamed { id: field, value: "50%".into() });
+        let out = editor.input(Input::TextNamed {
+            id: field,
+            value: "50%".into(),
+        });
         assert!(out.iter().any(|o| matches!(o, Output::Edited)));
         let pad = plugin.params.state().pad(0).unwrap();
-        assert_eq!(crate::view::value(&pad, 0, crate::view::Field::PadVolume), Some(64));
+        assert_eq!(
+            crate::view::value(&pad, 0, crate::view::Field::PadVolume),
+            Some(64)
+        );
     }
 }

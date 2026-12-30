@@ -18,9 +18,10 @@ impl App {
         let cur = pl::source(&self.state);
         if self.shift {
             let anchor = self.state.playlist.pick_anchor.unwrap_or(cur);
-            if let (Some(a), Some(b)) =
-                (items.iter().position(|&x| x == anchor), items.iter().position(|&x| x == source))
-            {
+            if let (Some(a), Some(b)) = (
+                items.iter().position(|&x| x == anchor),
+                items.iter().position(|&x| x == source),
+            ) {
                 self.state.playlist.pick_sel = items[a.min(b)..=a.max(b)].to_vec();
             } else {
                 self.state.playlist.pick_sel = vec![source];
@@ -32,7 +33,13 @@ impl App {
             if self.state.playlist.pick_sel.is_empty() {
                 self.state.playlist.pick_sel.push(cur);
             }
-            if let Some(pos) = self.state.playlist.pick_sel.iter().position(|&x| x == source) {
+            if let Some(pos) = self
+                .state
+                .playlist
+                .pick_sel
+                .iter()
+                .position(|&x| x == source)
+            {
                 if self.state.playlist.pick_sel.len() > 1 {
                     self.state.playlist.pick_sel.remove(pos);
                 }
@@ -42,7 +49,9 @@ impl App {
             self.state.playlist.pick_anchor = Some(source);
             self.state.playlist.pick_drag_pending_solo = None;
             pl::pick_source(&mut self.state, source);
-        } else if self.state.playlist.pick_sel.len() > 1 && self.state.playlist.pick_sel.contains(&source) {
+        } else if self.state.playlist.pick_sel.len() > 1
+            && self.state.playlist.pick_sel.contains(&source)
+        {
             // Keep multi-selection intact so dragging immediately drags all selected items; collapse on click-release.
             self.state.playlist.pick_drag_pending_solo = Some(source);
             pl::pick_source(&mut self.state, source);
@@ -56,7 +65,14 @@ impl App {
         let item = match source {
             ClipSource::Pattern(number) => Item::Pattern(number),
             ClipSource::Channel(index) => {
-                let Some(row) = self.state.session.project.channels.iter().position(|c| c.index == index) else {
+                let Some(row) = self
+                    .state
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .position(|c| c.index == index)
+                else {
                     return;
                 };
                 Item::Channel(row)
@@ -64,8 +80,17 @@ impl App {
         };
         let selected = self.state.playlist.pick_selected_ordered(&items, source);
         let base_name = pl::source_name(&self.state.session, source);
-        let label = if selected.len() > 1 { format!("{base_name} (+{} more)", selected.len() - 1) } else { base_name };
-        self.drag = Some(Drag::Transfer { item, label, m0: self.mouse, started: false });
+        let label = if selected.len() > 1 {
+            format!("{base_name} (+{} more)", selected.len() - 1)
+        } else {
+            base_name
+        };
+        self.drag = Some(Drag::Transfer {
+            item,
+            label,
+            m0: self.mouse,
+            started: false,
+        });
     }
 
     /// Resolve only the unobscured grid. The Playlist owns snapping and destination rules.
@@ -87,7 +112,10 @@ impl App {
             Item::Pattern(number) => ClipSource::Pattern(*number),
             Item::Channel(row) => {
                 let channel = self.state.session.project.channels.get(*row)?;
-                if !matches!(channel.kind, ChannelKind::AudioClip | ChannelKind::Automation) {
+                if !matches!(
+                    channel.kind,
+                    ChannelKind::AudioClip | ChannelKind::Automation
+                ) {
                     return None;
                 }
                 ClipSource::Channel(channel.index)

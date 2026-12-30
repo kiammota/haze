@@ -10,16 +10,26 @@ use crate::matrix;
 use crate::modulation::Frame;
 use crate::sources::voice::{SourceContext, SourceOsc};
 use crate::sources::SourceMode;
-use super::{finite_clamp, pan_gains, OscillatorBSettings, Settings, CONTROL_SMOOTH_SECONDS, MAX_UNISON};
+use super::{
+    finite_clamp, pan_gains, OscillatorBSettings, Settings, CONTROL_SMOOTH_SECONDS, MAX_UNISON,
+};
 
 const POSITION_SMOOTH_SECONDS: f64 = 0.012;
 
 fn smooth(start: f32, target: f32, k: f32) -> f32 {
-    if (target - start).abs() < 1e-6 { target } else { start + (target - start) * k }
+    if (target - start).abs() < 1e-6 {
+        target
+    } else {
+        start + (target - start) * k
+    }
 }
 
 fn lane_position(index: usize, count: usize) -> f32 {
-    if count == 1 { 0.0 } else { 2.0 * index as f32 / (count - 1) as f32 - 1.0 }
+    if count == 1 {
+        0.0
+    } else {
+        2.0 * index as f32 / (count - 1) as f32 - 1.0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -78,7 +88,11 @@ pub(super) fn controls(s: &Settings, v: matrix::Values) -> [OscControl; 3] {
     for (i, c) in result.iter_mut().enumerate() {
         let m = v.osc[i];
         c.count = c.count.clamp(1, MAX_UNISON);
-        c.level = if c.enabled { finite_clamp(c.level + m.gain, 0.0, 1.0, 0.0) } else { 0.0 };
+        c.level = if c.enabled {
+            finite_clamp(c.level + m.gain, 0.0, 1.0, 0.0)
+        } else {
+            0.0
+        };
         c.pan = finite_clamp(c.pan + m.pan, -1.0, 1.0, 0.0);
         c.detune = finite_clamp(c.detune + m.detune * 100.0, 0.0, 100.0, 0.0);
         c.spread = finite_clamp(c.spread + m.spread, 0.0, 1.0, 0.0);
@@ -136,16 +150,33 @@ impl OscState {
         let random = f64::from(finite_clamp(c.random_phase, 0.0, 1.0, 0.0));
         let phase = f64::from(finite_clamp(c.phase, 0.0, 1.0, 0.0));
         let phases = std::array::from_fn(|i| {
-            let seed =
-                serial.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add((index * (MAX_UNISON + 1) + i + 1) as u64);
+            let seed = serial
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add((index * (MAX_UNISON + 1) + i + 1) as u64);
             (phase + i as f64 * 0.173 + random * random_unit(seed)).rem_euclid(1.0)
         });
         let blend = if c.count == 1 { 1.0 } else { c.blend };
         let unison_norm = (c.count as f32).powf(0.65).max(1.0);
-        let gains = std::array::from_fn(|i| if i < c.count { c.level * blend * domain / unison_norm } else { 0.0 });
-        let cents = std::array::from_fn(|i| if i < c.count { lane_position(i, c.count) * c.detune } else { 0.0 });
+        let gains = std::array::from_fn(|i| {
+            if i < c.count {
+                c.level * blend * domain / unison_norm
+            } else {
+                0.0
+            }
+        });
+        let cents = std::array::from_fn(|i| {
+            if i < c.count {
+                lane_position(i, c.count) * c.detune
+            } else {
+                0.0
+            }
+        });
         let pans = std::array::from_fn(|i| {
-            if i < c.count { (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0) } else { c.pan }
+            if i < c.count {
+                (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0)
+            } else {
+                c.pan
+            }
         });
         Self {
             phases,
@@ -179,9 +210,19 @@ impl OscState {
         if !c.enabled && self.center_gain == 0.0 && self.gains.iter().all(|gain| *gain == 0.0) {
             // A muted oscillator has no tail. Keep its controls ready for the next enable.
             self.position = c.position;
-            self.cents = std::array::from_fn(|i| if i < c.count { lane_position(i, c.count) * c.detune } else { 0.0 });
+            self.cents = std::array::from_fn(|i| {
+                if i < c.count {
+                    lane_position(i, c.count) * c.detune
+                } else {
+                    0.0
+                }
+            });
             self.pans = std::array::from_fn(|i| {
-                if i < c.count { (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0) } else { c.pan }
+                if i < c.count {
+                    (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0)
+                } else {
+                    c.pan
+                }
             });
             self.center_pan = c.pan;
             return OscRender {
@@ -210,10 +251,21 @@ impl OscState {
             let cents_start = self.cents[i];
             let pan_start = self.pans[i];
             let unison_norm = (c.count as f32).powf(0.65).max(1.0);
-            let gain_target = if i < c.count { c.level * blend * domain / unison_norm } else { 0.0 };
-            let cents_target = if i < c.count { lane_position(i, c.count) * c.detune } else { cents_start };
-            let pan_target =
-                if i < c.count { (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0) } else { pan_start };
+            let gain_target = if i < c.count {
+                c.level * blend * domain / unison_norm
+            } else {
+                0.0
+            };
+            let cents_target = if i < c.count {
+                lane_position(i, c.count) * c.detune
+            } else {
+                cents_start
+            };
+            let pan_target = if i < c.count {
+                (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0)
+            } else {
+                pan_start
+            };
             self.gains[i] = smooth(gain_start, gain_target, k);
             self.cents[i] = smooth(cents_start, cents_target, k);
             self.pans[i] = smooth(pan_start, pan_target, k);
@@ -256,11 +308,19 @@ impl OscState {
             self.center_gain,
             center_pan,
             self.center_pan,
-            c.enabled || center_gain != 0.0 || self.center_gain != 0.0 || lanes.iter().any(|lane| lane.advance),
+            c.enabled
+                || center_gain != 0.0
+                || self.center_gain != 0.0
+                || lanes.iter().any(|lane| lane.advance),
             bandwidth,
             rate,
         );
-        OscRender { lanes, center, source, position: [position_start, position_end] }
+        OscRender {
+            lanes,
+            center,
+            source,
+            position: [position_start, position_end],
+        }
     }
 
     pub(super) fn sample(
@@ -277,7 +337,12 @@ impl OscState {
         if plan.source.settings.mode != SourceMode::Wavetable {
             let position = plan.position[0] + (plan.position[1] - plan.position[0]) * mix;
             let mut out = [0.0; 2];
-            for (index, lane) in plan.lanes.iter().enumerate().chain(std::iter::once((MAX_UNISON, &plan.center))) {
+            for (index, lane) in plan
+                .lanes
+                .iter()
+                .enumerate()
+                .chain(std::iter::once((MAX_UNISON, &plan.center)))
+            {
                 if !lane.advance {
                     continue;
                 }
@@ -299,14 +364,16 @@ impl OscState {
             let (value, frequency) = lane.sample(self.phases[i], modulation, warp, mix);
             out[0] += value[0];
             out[1] += value[1];
-            self.phases[i] = (self.phases[i] + frequency * modulation.frequency / rate).rem_euclid(1.0);
+            self.phases[i] =
+                (self.phases[i] + frequency * modulation.frequency / rate).rem_euclid(1.0);
         }
         let (value, frequency) = plan.center.sample(self.center_phase, modulation, warp, mix);
         out[0] += value[0];
         out[1] += value[1];
         // Keep the center phase running while the oscillator sounds, even at blend=1.
         if plan.center.advance {
-            self.center_phase = (self.center_phase + frequency * modulation.frequency / rate).rem_euclid(1.0);
+            self.center_phase =
+                (self.center_phase + frequency * modulation.frequency / rate).rem_euclid(1.0);
         }
         self.source.finish(out)
     }
@@ -322,7 +389,13 @@ struct LaneRender<'a> {
 
 impl<'a> LaneRender<'a> {
     fn silent() -> Self {
-        Self { readers: None, advance: false, frequency: [0.0; 2], gain: [0.0; 2], pan: [[1.0; 2]; 2] }
+        Self {
+            readers: None,
+            advance: false,
+            frequency: [0.0; 2],
+            gain: [0.0; 2],
+            pan: [[1.0; 2]; 2],
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -359,9 +432,17 @@ impl<'a> LaneRender<'a> {
         }
     }
 
-    pub(super) fn sample(&self, phase: f64, modulation: Frame, warp: Frame, mix: f32) -> ([f32; 2], f64) {
+    pub(super) fn sample(
+        &self,
+        phase: f64,
+        modulation: Frame,
+        warp: Frame,
+        mix: f32,
+    ) -> ([f32; 2], f64) {
         let frequency = self.frequency_at(mix);
-        let Some((from, to)) = &self.readers else { return ([0.0; 2], frequency) };
+        let Some((from, to)) = &self.readers else {
+            return ([0.0; 2], frequency);
+        };
         let phase = warp.phase(modulation.phase(phase));
         let a = from.sample(phase);
         let value = (a + (to.sample(phase) - a) * mix) * modulation.ring as f32;

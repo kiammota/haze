@@ -26,7 +26,14 @@ pub const HIGH: usize = 4;
 pub const X2: usize = 5;
 
 /// The settings' ranges (the editor's). Stored values outside them are clamped by the positions (X 2: only 1 is on).
-pub const RANGES: [(i32, i32); PARAMS] = [(0, 1024), (0, 1024), (0, 1024), (0, 1024), (0, 1024), (0, 1)];
+pub const RANGES: [(i32, i32); PARAMS] = [
+    (0, 1024),
+    (0, 1024),
+    (0, 1024),
+    (0, 1024),
+    (0, 1024),
+    (0, 1),
+];
 
 /// A fresh instance (FL's Default preset): cutoff fully open, the low pass at full level and the high pass at half.
 pub const DEFAULTS: [i32; PARAMS] = [1024, 205, 1024, 0, 512, 0];
@@ -47,7 +54,10 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { v: DEFAULTS, center: true }
+        Settings {
+            v: DEFAULTS,
+            center: true,
+        }
     }
 }
 
@@ -60,7 +70,10 @@ impl Settings {
         if version > VERSION {
             return Some(Settings::default());
         }
-        Some(Settings { v, center: b.get(28).is_some_and(|c| c & 1 != 0) })
+        Some(Settings {
+            v,
+            center: b.get(28).is_some_and(|c| c & 1 != 0),
+        })
     }
 
     /// The saved state (29 bytes, version 2).
@@ -100,7 +113,13 @@ pub fn level(v: i32) -> f32 {
 
 /// The five coefficients `[f, q, gl, gb, gh]` of the settings.
 pub fn coefficients(v: &[i32; PARAMS]) -> [f32; 5] {
-    [freq(v[CUTOFF]), damping(v[RESONANCE]), level(v[LOW]), level(v[BAND]), level(v[HIGH])]
+    [
+        freq(v[CUTOFF]),
+        damping(v[RESONANCE]),
+        level(v[LOW]),
+        level(v[BAND]),
+        level(v[HIGH]),
+    ]
 }
 
 /// The frequency in Hz a cutoff value sets at `rate` (the coefficient is `2 sin(pi fc / rate)`): for the editor.
@@ -127,7 +146,10 @@ pub fn response(v: &[i32; PARAMS], hz: f64, rate: f64) -> f64 {
     let d = (1.0 - u.0, -u.1);
     let section = |q: f64| {
         let den = add(add(mul(d, d), scale(u, f * f)), scale(mul(u, d), q * f));
-        let num = add(add(scale(u, f * f * gl), scale(d, f * gb)), scale(mul(d, d), gh));
+        let num = add(
+            add(scale(u, f * f * gl), scale(d, f * gb)),
+            scale(mul(d, d), gh),
+        );
         div(num, den)
     };
     let mut h = section(q);
@@ -220,12 +242,23 @@ impl Channel {
 
     /// Empties the filter (not the DC remover).
     fn clear_filter(&mut self) {
-        *self = Channel { y: self.y, v: self.v, ..Channel::default() };
+        *self = Channel {
+            y: self.y,
+            v: self.v,
+            ..Channel::default()
+        };
     }
 
     /// The block's end: small values to 0.
     fn end_block(&mut self) {
-        for x in [&mut self.low, &mut self.band, &mut self.high, &mut self.low2, &mut self.band2, &mut self.high2] {
+        for x in [
+            &mut self.low,
+            &mut self.band,
+            &mut self.high,
+            &mut self.low2,
+            &mut self.band2,
+            &mut self.high2,
+        ] {
             flush(x);
         }
         for x in [&mut self.y, &mut self.v] {
@@ -269,7 +302,10 @@ impl Filter {
     }
 
     pub fn from_state(state: &[u8], sample_rate: u32) -> Option<Filter> {
-        Some(Filter::with_settings(sample_rate, &Settings::from_state(state)?))
+        Some(Filter::with_settings(
+            sample_rate,
+            &Settings::from_state(state)?,
+        ))
     }
 
     /// The stored values applied last.
@@ -307,7 +343,10 @@ impl Filter {
         for k in 0..5 {
             (start[k], step[k]) = self.coef[k].block(self.target[k], n);
         }
-        let dc = self.applied.center.then_some((f64::from(self.dc), f64::from(DC_DAMPING)));
+        let dc = self
+            .applied
+            .center
+            .then_some((f64::from(self.dc), f64::from(DC_DAMPING)));
         (start, step, step.iter().any(|s| s.to_bits() != 0), dc)
     }
 
@@ -375,12 +414,26 @@ mod tests {
             assert_eq!(Settings::from_state(&s.to_state()), Some(s));
         }
         // Version 1: no Center byte, Center off.
-        let mut v1 = Settings { v: [100, 200, 300, 400, 500, 1], center: true }.to_state();
+        let mut v1 = Settings {
+            v: [100, 200, 300, 400, 500, 1],
+            center: true,
+        }
+        .to_state();
         v1.truncate(28);
         v1[0] = 1;
-        assert_eq!(Settings::from_state(&v1), Some(Settings { v: [100, 200, 300, 400, 500, 1], center: false }));
+        assert_eq!(
+            Settings::from_state(&v1),
+            Some(Settings {
+                v: [100, 200, 300, 400, 500, 1],
+                center: false
+            })
+        );
         // Version 3: not read, the editor defaults play.
-        let mut v3 = Settings { v: [0; PARAMS], center: false }.to_state();
+        let mut v3 = Settings {
+            v: [0; PARAMS],
+            center: false,
+        }
+        .to_state();
         v3[0] = 3;
         assert_eq!(Settings::from_state(&v3), Some(Settings::default()));
         assert_eq!(Settings::from_state(&v3[..20]), None);
@@ -414,11 +467,15 @@ mod tests {
     /// The filter, written out per sample from the page, against the effect.
     #[test]
     fn the_filter_follows_the_page() {
-        let s = Settings { v: [480, 900, 700, 300, 200, 0], center: false };
+        let s = Settings {
+            v: [480, 900, 700, 300, 200, 0],
+            center: false,
+        };
         let [f, q, gl, gb, gh] = coefficients(&s.v);
         let mut fx = Filter::with_settings(44100, &s);
-        let input: Vec<f32> =
-            (0..300).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * if i % 7 == 0 { 1.0 } else { 0.3 }).collect();
+        let input: Vec<f32> = (0..300)
+            .map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * if i % 7 == 0 { 1.0 } else { 0.3 })
+            .collect();
         let mut l = input.clone();
         let mut r: Vec<f32> = input.iter().map(|x| -x * 0.5).collect();
         let r0 = r.clone();
@@ -440,7 +497,10 @@ mod tests {
 
     #[test]
     fn x2_adds_a_second_section_and_switching_it_empties_the_filter() {
-        let on = Settings { v: [300, 1024, 1024, 0, 0, 1], center: false };
+        let on = Settings {
+            v: [300, 1024, 1024, 0, 0, 1],
+            center: false,
+        };
         let mut fx = Filter::with_settings(44100, &on);
         let mut l = vec![1.0f32; 64];
         let mut r = vec![1.0f32; 64];
@@ -450,17 +510,29 @@ mod tests {
         assert_eq!(l[0], 0.0);
         assert!(fx.ch[0].low2 != 0.0 && l[63] > 0.0);
         // Off: the next block starts from an empty filter.
-        fx.set(&Settings { v: [300, 1024, 1024, 0, 0, 0], center: false });
+        fx.set(&Settings {
+            v: [300, 1024, 1024, 0, 0, 0],
+            center: false,
+        });
         let mut a = vec![0.5f32; 32];
         let mut b = vec![0.5f32; 32];
         fx.process(&mut a, &mut b);
-        let mut fresh = Filter::with_settings(44100, &Settings { v: [300, 1024, 1024, 0, 0, 0], center: false });
+        let mut fresh = Filter::with_settings(
+            44100,
+            &Settings {
+                v: [300, 1024, 1024, 0, 0, 0],
+                center: false,
+            },
+        );
         let mut c = vec![0.5f32; 32];
         let mut d = vec![0.5f32; 32];
         fresh.process(&mut c, &mut d);
         assert_eq!(a, c);
         // Setting the state it already has does nothing.
-        fx.set(&Settings { v: [300, 1024, 1024, 0, 0, 2], center: false });
+        fx.set(&Settings {
+            v: [300, 1024, 1024, 0, 0, 2],
+            center: false,
+        });
         assert!(!fx.applied.x2());
         let before = fx.ch;
         fx.begin(0);
@@ -485,8 +557,17 @@ mod tests {
         assert_eq!(g.cur, 0.0);
         assert_eq!(step, (f64::from(-start) * 0.0078125) as f32);
         // The step is added before the first frame.
-        let mut fx = Filter::with_settings(44100, &Settings { v: [1024, 0, 0, 0, 1024, 0], center: false });
-        fx.set(&Settings { v: [1024, 0, 0, 0, 0, 0], center: false });
+        let mut fx = Filter::with_settings(
+            44100,
+            &Settings {
+                v: [1024, 0, 0, 0, 1024, 0],
+                center: false,
+            },
+        );
+        fx.set(&Settings {
+            v: [1024, 0, 0, 0, 0, 0],
+            center: false,
+        });
         let mut l = vec![1.0f32; 200];
         let mut r = vec![0.0f32; 200];
         fx.process(&mut l, &mut r);
@@ -495,7 +576,13 @@ mod tests {
 
     #[test]
     fn center_removes_a_dc_offset() {
-        let mut fx = Filter::with_settings(44100, &Settings { v: [1024, 205, 1024, 0, 0, 0], center: true });
+        let mut fx = Filter::with_settings(
+            44100,
+            &Settings {
+                v: [1024, 205, 1024, 0, 0, 0],
+                center: true,
+            },
+        );
         let mut out = 0.0;
         for _ in 0..200 {
             let mut l = vec![0.5f32; 441];
@@ -505,7 +592,13 @@ mod tests {
         }
         assert!(out.abs() < 1e-3, "{out}");
         // Off: the offset passes (the open low pass is a unit gain on DC).
-        let mut fx = Filter::with_settings(44100, &Settings { v: [1024, 205, 1024, 0, 0, 0], center: false });
+        let mut fx = Filter::with_settings(
+            44100,
+            &Settings {
+                v: [1024, 205, 1024, 0, 0, 0],
+                center: false,
+            },
+        );
         let mut l = vec![0.5f32; 4410];
         let mut r = vec![0.5f32; 4410];
         fx.process(&mut l, &mut r);
@@ -524,13 +617,17 @@ mod tests {
             for hz in [100.0, 1000.0, 3000.0] {
                 let mut fx = Filter::with_settings(44100, &Settings { v, center: false });
                 let n = 44100;
-                let mut l: Vec<f32> =
-                    (0..n).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 44100.0).sin() as f32).collect();
+                let mut l: Vec<f32> = (0..n)
+                    .map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 44100.0).sin() as f32)
+                    .collect();
                 let mut r = vec![0.0f32; n];
                 fx.process(&mut l, &mut r);
                 let peak = l[n / 2..].iter().fold(0f32, |m, x| m.max(x.abs()));
                 let want = response(&v, hz, 44100.0);
-                assert!((f64::from(peak) - want).abs() < 0.01 * want.max(0.05), "{v:?} {hz}: {peak} {want}");
+                assert!(
+                    (f64::from(peak) - want).abs() < 0.01 * want.max(0.05),
+                    "{v:?} {hz}: {peak} {want}"
+                );
             }
         }
         // Full cutoff is a sixth of the rate.
@@ -539,14 +636,27 @@ mod tests {
 
     #[test]
     fn small_values_are_flushed_at_the_block_end() {
-        let mut c = Channel { low: 5.0e-8, band: -5.0e-8, low2: 6.0e-8, y: 5.0e-8, v: 1.0, ..Channel::default() };
+        let mut c = Channel {
+            low: 5.0e-8,
+            band: -5.0e-8,
+            low2: 6.0e-8,
+            y: 5.0e-8,
+            v: 1.0,
+            ..Channel::default()
+        };
         c.end_block();
-        assert_eq!((c.low, c.band, c.low2, c.y, c.v), (0.0, 0.0, 6.0e-8, 0.0, 1.0));
+        assert_eq!(
+            (c.low, c.band, c.low2, c.y, c.v),
+            (0.0, 0.0, 6.0e-8, 0.0, 1.0)
+        );
     }
 
     #[test]
     fn interleaved_and_separate_blocks_agree() {
-        let s = Settings { v: [544, 0, 0, 1024, 464, 1], center: true };
+        let s = Settings {
+            v: [544, 0, 0, 1024, 464, 1],
+            center: true,
+        };
         let mut a = Filter::with_settings(48000, &s);
         let mut b = Filter::with_settings(48000, &s);
         let l: Vec<f32> = (0..500).map(|i| (i as f32 * 0.37).sin() + 0.2).collect();
@@ -556,6 +666,9 @@ mod tests {
         Effect::process(&mut a, &mut buf);
         b.process(&mut l2, &mut r2);
         assert_eq!(buf.iter().step_by(2).copied().collect::<Vec<_>>(), l2);
-        assert_eq!(buf.iter().skip(1).step_by(2).copied().collect::<Vec<_>>(), r2);
+        assert_eq!(
+            buf.iter().skip(1).step_by(2).copied().collect::<Vec<_>>(),
+            r2
+        );
     }
 }

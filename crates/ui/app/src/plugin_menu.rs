@@ -73,7 +73,9 @@ pub fn pick(target: Target, effect: bool, index: usize) -> Cmd {
         Target::Container(slot) => return Cmd::Mixer(MCmd::MemberAddInst(slot, index)),
         Target::Member(slot, i) => return Cmd::Mixer(MCmd::MemberReplace(slot, i, index)),
         Target::MemberInst(slot, i) => return Cmd::Mixer(MCmd::MemberReplaceInst(slot, i, index)),
-        Target::Track(t) => return Cmd::TrackMode(t, crate::track_links::Mode::NewInstrument(index)),
+        Target::Track(t) => {
+            return Cmd::TrackMode(t, crate::track_links::Mode::NewInstrument(index));
+        }
         _ => {}
     }
     Cmd::Plugin(match (target, effect) {
@@ -82,7 +84,11 @@ pub fn pick(target: Target, effect: bool, index: usize) -> Cmd {
         (Target::Gen(after), false) => PlugCmd::Generator { index, after },
         (Target::Replace(row), false) => PlugCmd::Replace { index, row },
         (
-            Target::All | Target::Container(_) | Target::Member(..) | Target::MemberInst(..) | Target::Track(_),
+            Target::All
+            | Target::Container(_)
+            | Target::Member(..)
+            | Target::MemberInst(..)
+            | Target::Track(_),
             false,
         ) => PlugCmd::Generator { index, after: None },
     })
@@ -94,19 +100,38 @@ fn item(e: &Entry, target: Target, effect: bool) -> PItem {
 
 /// A header with a run-time label.
 fn head(label: String) -> PItem {
-    PItem { head: true, ..PItem::new(label, Cmd::Nothing) }
+    PItem {
+        head: true,
+        ..PItem::new(label, Cmd::Nothing)
+    }
 }
 
 /// One section's entries (spec §2): favourites, a separator, then the rest by display mode. `nested`: the list is a
 /// submenu itself, so "By vendor" uses headers instead of submenus (popups open one submenu level).
 fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> {
-    let list = if effect { &s.plugdb.lists.fx } else { &s.plugdb.lists.gens };
+    let list = if effect {
+        &s.plugdb.lists.fx
+    } else {
+        &s.plugdb.lists.gens
+    };
     if list.is_empty() {
         return vec![
-            PItem::new(if effect { "(no effect plugins found)" } else { "(no instruments found)" }, Cmd::Nothing).off(),
+            PItem::new(
+                if effect {
+                    "(no effect plugins found)"
+                } else {
+                    "(no instruments found)"
+                },
+                Cmd::Nothing,
+            )
+            .off(),
         ];
     }
-    let mut v: Vec<PItem> = list.iter().filter(|e| e.favorite).map(|e| item(e, target, effect)).collect();
+    let mut v: Vec<PItem> = list
+        .iter()
+        .filter(|e| e.favorite)
+        .map(|e| item(e, target, effect))
+        .collect();
     let rest: Vec<&Entry> = list.iter().filter(|e| !e.favorite).collect();
     if !v.is_empty() && !rest.is_empty() {
         v.push(PItem::sep());
@@ -125,7 +150,10 @@ fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> 
         MenuView::Vendor => {
             let mut by: BTreeMap<String, (String, Vec<&Entry>)> = BTreeMap::new();
             for e in &rest {
-                by.entry(e.vendor.to_lowercase()).or_insert_with(|| (e.vendor.clone(), Vec::new())).1.push(e);
+                by.entry(e.vendor.to_lowercase())
+                    .or_insert_with(|| (e.vendor.clone(), Vec::new()))
+                    .1
+                    .push(e);
             }
             for (_, (vendor, es)) in by {
                 let items: Vec<PItem> = es.iter().map(|e| item(e, target, effect)).collect();
@@ -133,7 +161,10 @@ fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> 
                     v.push(head(vendor));
                     v.extend(items);
                 } else {
-                    v.push(PItem { children: items, ..PItem::new(vendor, Cmd::Nothing) });
+                    v.push(PItem {
+                        children: items,
+                        ..PItem::new(vendor, Cmd::Nothing)
+                    });
                 }
             }
         }
@@ -142,15 +173,22 @@ fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> 
 }
 
 /// The display modes as their radio items name them (spec §2-3); ADD's radios are the same.
-pub const VIEWS: &[(&str, MenuView)] =
-    &[("Categories", MenuView::Categories), ("Simple", MenuView::Simple), ("By vendor", MenuView::Vendor)];
+pub const VIEWS: &[(&str, MenuView)] = &[
+    ("Categories", MenuView::Categories),
+    ("Simple", MenuView::Simple),
+    ("By vendor", MenuView::Vendor),
+];
 
 /// After the lists (spec §2): Find new plugins, Manage plugins..., the display modes.
 fn footer(s: &State) -> Vec<PItem> {
     let view = s.plugdb.prefs.menu_view;
     let scanning = s.plugdb.progress.is_some();
     let find = PItem::new(
-        if scanning { "Scan for new plugins (scanning...)" } else { "Scan for new plugins" },
+        if scanning {
+            "Scan for new plugins (scanning...)"
+        } else {
+            "Scan for new plugins"
+        },
         Cmd::Plugin(PlugCmd::Find),
     );
     let mut v = vec![
@@ -159,9 +197,9 @@ fn footer(s: &State) -> Vec<PItem> {
         PItem::new("Manage plugins...", Cmd::Plugin(PlugCmd::Manage)),
         PItem::sep(),
     ];
-    v.extend(
-        VIEWS.iter().map(|&(label, m)| PItem::new(label, Cmd::Plugin(PlugCmd::View(m))).mark(Mark::Radio(view == m))),
-    );
+    v.extend(VIEWS.iter().map(|&(label, m)| {
+        PItem::new(label, Cmd::Plugin(PlugCmd::View(m))).mark(Mark::Radio(view == m))
+    }));
     v
 }
 
@@ -187,7 +225,9 @@ pub fn items(s: &State, target: Target, nested: bool) -> Vec<PItem> {
         Target::Gen(_) | Target::Replace(_) | Target::MemberInst(..) | Target::Track(_) => {
             v.extend(section(s, false, target, nested))
         }
-        Target::Fx(_) | Target::Container(_) | Target::Member(..) => v.extend(section(s, true, target, nested)),
+        Target::Fx(_) | Target::Container(_) | Target::Member(..) => {
+            v.extend(section(s, true, target, nested))
+        }
     }
     v.extend(footer(s));
     v
@@ -247,15 +287,28 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
         children: Vec::new(),
         state: None,
     }];
-    let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
+    let id_of = |r: &[serde_json::Value]| {
+        r.first()
+            .and_then(|v| v["channel"].as_u64())
+            .map(|id| id as u32)
+    };
     let made = crate::control_ui::command_then(s, crate::history::ADD_CHANNEL, first, |_, r| {
-        id_of(r).zip(to).map(|(channel, row)| Command::MoveChannel { channel, row }).into_iter().collect()
+        id_of(r)
+            .zip(to)
+            .map(|(channel, row)| Command::MoveChannel { channel, row })
+            .into_iter()
+            .collect()
     });
     let id = match made {
         Ok(r) => id_of(&r)?,
         Err(e) => return Some(e),
     };
-    let ch = s.session.project.channels.iter().position(|c| c.id.0 == id)?;
+    let ch = s
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.id.0 == id)?;
     open_hosted(s, id, ch, sampler, index);
     if after.is_some() {
         s.session.pending_open = None;
@@ -282,10 +335,9 @@ pub fn is_sampler(d: &host::Descriptor) -> bool {
 /// opens (a command's own hosting opens none, `control::host`).
 pub fn open_hosted(s: &mut crate::app::State, id: u32, row: usize, sampler: bool, index: usize) {
     s.session.pending_plugin_show = true;
-    s.session
-        .control
-        .host
-        .retain(|r| !matches!(r, crate::control::HostReq::Instrument { channel, .. } if channel.0 == id));
+    s.session.control.host.retain(
+        |r| !matches!(r, crate::control::HostReq::Instrument { channel, .. } if channel.0 == id),
+    );
     if sampler {
         s.session.pending_open = Some(row);
     } else {
@@ -306,7 +358,10 @@ pub fn replace_generator(app: &mut App, index: usize, row: usize) -> Option<Stri
     let sampler = d.name == crate::plugins::HAZE_SAMPLER && crate::project_plugins::is_builtin(&d);
     crate::mixer::track_ids(s);
     let channel = s.session.project.channels.get(row)?.id.0;
-    let c = Command::ReplaceInstrument { channel, plugin: (!sampler).then(|| d.name.clone()) };
+    let c = Command::ReplaceInstrument {
+        channel,
+        plugin: (!sampler).then(|| d.name.clone()),
+    };
     let id = match crate::control_ui::command(s, crate::history::REPLACE_CHANNEL, None, vec![c]) {
         Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
         Err(e) => return Some(e),

@@ -16,9 +16,14 @@ use crate::app::App;
 /// Where the report goes: the user folder's "Diagnostics.txt" (tests: a temporary file of the test's own thread).
 fn report_path() -> Option<PathBuf> {
     if cfg!(test) {
-        let thread =
-            format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
-        return Some(std::env::temp_dir().join(format!("lemon-diagnostics-{}-{thread}.txt", std::process::id())));
+        let thread = format!("{:?}", std::thread::current().id())
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>();
+        return Some(std::env::temp_dir().join(format!(
+            "lemon-diagnostics-{}-{thread}.txt",
+            std::process::id()
+        )));
     }
     paths::user_file("Diagnostics.txt")
 }
@@ -36,38 +41,71 @@ impl App {
         let streams = haze_sampler::stream::residency_stats();
         let out = [
             format!("Haze {}", crate::version::staged()),
-            format!("System: {} {}, {cpus} logical processors", std::env::consts::OS, std::env::consts::ARCH),
-            format!("User folder: {}", paths::user_dir().map_or_else(|| "none".into(), |d| d.display().to_string())),
+            format!(
+                "System: {} {}, {cpus} logical processors",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            ),
+            format!(
+                "User folder: {}",
+                paths::user_dir().map_or_else(|| "none".into(), |d| d.display().to_string())
+            ),
             String::new(),
             "Audio settings:".into(),
             format!("  Audio system: {}", crate::audio_cfg::host_name(&cfg)),
-            format!("  Output: {}", cfg.device.as_deref().unwrap_or("the system's default")),
-            format!("  Input: {}", cfg.input.as_deref().unwrap_or("the system's default")),
-            format!("  Sample rate: {}", cfg.rate.map_or_else(|| "the device's own".into(), |r| format!("{r} Hz"))),
+            format!(
+                "  Output: {}",
+                cfg.device.as_deref().unwrap_or("the system's default")
+            ),
+            format!(
+                "  Input: {}",
+                cfg.input.as_deref().unwrap_or("the system's default")
+            ),
+            format!(
+                "  Sample rate: {}",
+                cfg.rate
+                    .map_or_else(|| "the device's own".into(), |r| format!("{r} Hz"))
+            ),
             format!(
                 "  Buffer: {}",
                 cfg.buffer.map_or_else(
                     || "the device's own".into(),
-                    |b| if b == crate::audio_cfg::SMALLEST { "smallest".into() } else { format!("{b} frames") }
+                    |b| if b == crate::audio_cfg::SMALLEST {
+                        "smallest".into()
+                    } else {
+                        format!("{b} frames")
+                    }
                 )
             ),
-            format!("  Exclusive mode: {}", if cfg.exclusive { "on" } else { "off" }),
+            format!(
+                "  Exclusive mode: {}",
+                if cfg.exclusive { "on" } else { "off" }
+            ),
             String::new(),
             format!(
                 "Plugins found: {} instruments, {} effects",
                 self.state.session.plugins.available.len(),
                 self.state.session.plugins.effects.len()
             ),
-            format!("Plugins hosted now: {}", self.state.session.plugins.hosted.len()),
+            format!(
+                "Plugins hosted now: {}",
+                self.state.session.plugins.hosted.len()
+            ),
             String::new(),
             "Resource counters (payload bytes, sampled on request):".into(),
             format!("  Shared PCM decodes: {decodes}, {decode_bytes} bytes"),
-            format!("  Waveform entries: {waves}, {wave_bytes} bytes; tone entries: {tones}, {tone_bytes} bytes"),
+            format!(
+                "  Waveform entries: {waves}, {wave_bytes} bytes; tone entries: {tones}, {tone_bytes} bytes"
+            ),
             format!(
                 "  Audio feeder queue per active stream: {} bytes",
                 crate::transport::Transport::queue_bytes_per_stream()
             ),
-            format!("  Audio callback block: {} frames; underruns: {}", transport.block(), transport.underruns()),
+            format!(
+                "  Audio callback block: {} frames; underruns: {}",
+                transport.block(),
+                transport.underruns()
+            ),
             format!(
                 "  PCM stream readers: {}; files: {}; hot rings: {}; warm rings: {}; ring bytes: {}; warm budget: {} bytes",
                 streams.workers,
@@ -80,7 +118,10 @@ impl App {
             String::new(),
             format!(
                 "Project: {}",
-                s.session.path.as_ref().map_or_else(|| "not saved".into(), |f| f.display().to_string())
+                s.session
+                    .path
+                    .as_ref()
+                    .map_or_else(|| "not saved".into(), |f| f.display().to_string())
             ),
             format!(
                 "  Channels: {}, patterns: {}, mixer tracks: {}, arranger clips: {}",
@@ -99,7 +140,10 @@ impl App {
     pub fn save_diagnostics(&mut self) {
         let Some(path) = report_path() else { return };
         let text = self.diagnostics();
-        let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, text));
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, text));
         self.state.message = Some(match written {
             Ok(()) => {
                 crate::help_links::open(&path.to_string_lossy());
@@ -121,15 +165,30 @@ mod tests {
     fn diagnostics_writes_the_report() {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        let at = (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == "Diagnostics")).unwrap();
+        let at = (0..20)
+            .find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == "Diagnostics"))
+            .unwrap();
         assert!(works(HELP_MENU, item_at(HELP_MENU, at).unwrap()));
         app.menu_item(HELP_MENU, at);
         let path = super::report_path().unwrap();
         assert_eq!(app.state.message, Some(format!("Saved {}", path.display())));
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with(&format!("Haze {}\n", crate::version::staged())), "{text}");
-        assert!(text.contains(&format!("System: {} {}", std::env::consts::OS, std::env::consts::ARCH)), "{text}");
-        assert!(text.contains("Project: not saved\n  Channels: 5, patterns: 1, mixer tracks: 18"), "{text}");
+        assert!(
+            text.starts_with(&format!("Haze {}\n", crate::version::staged())),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "System: {} {}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains("Project: not saved\n  Channels: 5, patterns: 1, mixer tracks: 18"),
+            "{text}"
+        );
         let _ = std::fs::remove_file(path);
     }
 }

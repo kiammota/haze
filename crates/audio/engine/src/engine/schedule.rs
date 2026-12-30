@@ -20,7 +20,13 @@ pub(super) fn click_bars(project: &Project, mode: PlayMode) -> Vec<(u64, u32, u1
     project
         .marker_bars(markers)
         .into_iter()
-        .map(|(start, bar, sig)| (u64::from(start), (bar / u32::from(beats(sig))).max(1), beats(sig)))
+        .map(|(start, bar, sig)| {
+            (
+                u64::from(start),
+                (bar / u32::from(beats(sig))).max(1),
+                beats(sig),
+            )
+        })
         .collect()
 }
 
@@ -115,12 +121,15 @@ pub fn swing_delay(position: u32, ppq: u16, swing: u8, share: u16) -> u32 {
     if index % 2 == 0 || f64::from(offset) >= half {
         return 0;
     }
-    ((f64::from(swing) * f64::from(share)) / (128.0 * 128.0) * (half - f64::from(offset))).trunc() as u32
+    ((f64::from(swing) * f64::from(share)) / (128.0 * 128.0) * (half - f64::from(offset))).trunc()
+        as u32
 }
 
 /// The channel's share of the swing as stored (0..=128) from the Misc tab value.
 pub(super) fn swing_share(project: &Project, channel: u16) -> u16 {
-    project.channels.get(usize::from(channel)).map_or(128, |c| (c.misc.swing.clamp(0.0, 1.0) * 128.0).round() as u16)
+    project.channels.get(usize::from(channel)).map_or(128, |c| {
+        (c.misc.swing.clamp(0.0, 1.0) * 128.0).round() as u16
+    })
 }
 
 /// Schedules a note whose pattern starts at tick `start` (may be negative: a clip that begins inside its pattern).
@@ -139,14 +148,22 @@ pub(super) fn push_note(
 ) {
     let ppq = project.ppq.max(1);
     let share = swing_share(project, n.channel);
-    let delay = if swing { swing_delay(n.position, ppq, project.swing.unwrap_or(0), share) } else { 0 };
+    let delay = if swing {
+        swing_delay(n.position, ppq, project.swing.unwrap_or(0), share)
+    } else {
+        0
+    };
     let first = start + i64::from(n.position) + i64::from(delay);
     if first < 0 {
         return;
     }
     let mut first = Sched::note(first as u64, n);
     // Truncate swing notes: a swung note with a length keeps its end (spec: audio/swing.md, Haze's rule).
-    let keep_end = n.length > 0 && project.channels.get(usize::from(n.channel)).is_some_and(|c| c.misc.truncate_swing);
+    let keep_end = n.length > 0
+        && project
+            .channels
+            .get(usize::from(n.channel))
+            .is_some_and(|c| c.misc.truncate_swing);
     if delay > 0 && keep_end {
         first.len = first.len.saturating_sub(u64::from(delay)).max(1);
     }
@@ -163,9 +180,16 @@ pub(super) fn push_note(
             cap,
         })
     };
-    let span = if n.length > 0 { first.len } else { u64::from(ppq / 4).max(1) };
+    let span = if n.length > 0 {
+        first.len
+    } else {
+        u64::from(ppq / 4).max(1)
+    };
     let capped = |s: Sched| match cap {
-        Some(c) if s.len > 0 => Sched { len: s.len.min(c.saturating_sub(s.tick)), ..s },
+        Some(c) if s.len > 0 => Sched {
+            len: s.len.min(c.saturating_sub(s.tick)),
+            ..s
+        },
         _ => s,
     };
     match n.repeat_ticks(ppq) {
@@ -173,7 +197,12 @@ pub(super) fn push_note(
             let mut off = 0;
             while off < span {
                 let len = if n.length > 0 { first.len - off } else { 0 };
-                let s = capped(Sched { tick: first.tick + off, len, swing: swung(off), ..first });
+                let s = capped(Sched {
+                    tick: first.tick + off,
+                    len,
+                    swing: swung(off),
+                    ..first
+                });
                 if n.length == 0 || s.len > 0 {
                     out.push(s);
                 }
@@ -181,7 +210,10 @@ pub(super) fn push_note(
             }
         }
         None => {
-            let s = capped(Sched { swing: swung(0), ..first });
+            let s = capped(Sched {
+                swing: swung(0),
+                ..first
+            });
             if n.length == 0 || s.len > 0 {
                 out.push(s);
             }
@@ -221,7 +253,10 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
     let mut out = Vec::new();
     for (k, &(_, c, n)) in list.iter().enumerate() {
         let later = &list[k + 1..];
-        if later.first().is_some_and(|&(_, d, m)| m == n && d.position == c.position) {
+        if later
+            .first()
+            .is_some_and(|&(_, d, m)| m == n && d.position == c.position)
+        {
             continue;
         }
         let (from, len) = match c.window {
@@ -230,8 +265,11 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
         };
         let start = u64::from(c.position);
         let end = start + len;
-        let takeover =
-            later.iter().take_while(|&&(_, _, m)| m == n).map(|&(_, d, _)| u64::from(d.position)).find(|&p| p > start);
+        let takeover = later
+            .iter()
+            .take_while(|&&(_, _, m)| m == n)
+            .map(|&(_, d, _)| u64::from(d.position))
+            .find(|&p| p > start);
         out.push(PatternPlay {
             pattern: n,
             track: c.track,
@@ -248,7 +286,14 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
 /// Control points as (tick, target word, value): a pattern's own, or those of every pattern clip of the playlist
 /// (spec: audio/pattern-controls.md, audio/song-structure.md "Control points").
 pub(super) fn schedule_controls(project: &Project, mode: PlayMode) -> Vec<(u64, u32, i32)> {
-    let points = |n: u16| project.patterns.iter().find(|p| p.number == n).map(|p| p.controls.as_slice()).unwrap_or(&[]);
+    let points = |n: u16| {
+        project
+            .patterns
+            .iter()
+            .find(|p| p.number == n)
+            .map(|p| p.controls.as_slice())
+            .unwrap_or(&[])
+    };
     let place = |out: &mut Vec<_>, n: u16| {
         for c in points(n) {
             out.push((u64::from(c.position), c.kind, c.value));
@@ -258,13 +303,16 @@ pub(super) fn schedule_controls(project: &Project, mode: PlayMode) -> Vec<(u64, 
     match mode {
         PlayMode::Pattern(n) => place(&mut out, n),
         PlayMode::Song => {
-            let clips = project.arrangement().map(|a| a.clips.as_slice()).unwrap_or(&[]);
+            let clips = project
+                .arrangement()
+                .map(|a| a.clips.as_slice())
+                .unwrap_or(&[]);
             // Points inside a clip's window act, placed with the clip like notes.
             for play in pattern_plays(project, clips) {
-                for p in points(play.pattern)
-                    .iter()
-                    .filter(|p| u64::from(p.position) >= play.from && u64::from(p.position) < play.from + play.len)
-                {
+                for p in points(play.pattern).iter().filter(|p| {
+                    u64::from(p.position) >= play.from
+                        && u64::from(p.position) < play.from + play.len
+                }) {
                     let tick = play.origin + i64::from(p.position);
                     if tick >= 0 && (tick as u64) < play.starts_until {
                         out.push((tick as u64, p.kind, p.value));
@@ -306,7 +354,9 @@ pub(super) fn point_level(t: Target, value: i32) -> Option<f64> {
         Target::SlotMix(..) => v / 12800.0,
         // The channel rack's controls in their own units: the switch 0 / 1, the track number, the main swing 0..128.
         Target::ChannelOn(_) => v.clamp(0.0, 1.0),
-        Target::ChannelMixerTrack(_) => model::target::mixer_track_level(value.clamp(0, 500) as u16),
+        Target::ChannelMixerTrack(_) => {
+            model::target::mixer_track_level(value.clamp(0, 500) as u16)
+        }
         Target::MainSwing => v.clamp(0.0, 128.0) / 128.0,
         // The main pitch in cents (spec: audio/voice-levels.md "The main pitch").
         Target::MainPitch => (v.clamp(-1200.0, 1200.0) + 1200.0) / 2400.0,
@@ -323,9 +373,12 @@ pub(super) fn param_points(
 ) {
     for e in controls {
         if let CtlTo::Param(t, level) = &mut e.to {
-            let (Target::ChannelParam(_, k) | Target::SlotParam(_, _, k)) = *t else { continue };
+            let (Target::ChannelParam(_, k) | Target::SlotParam(_, _, k)) = *t else {
+                continue;
+            };
             if mine(*t) {
-                *level = range(usize::from(k)).map(|(min, max)| model::target::plugin_point_level(min, max, e.value));
+                *level = range(usize::from(k))
+                    .map(|(min, max)| model::target::plugin_point_level(min, max, e.value));
             }
         }
     }
@@ -333,7 +386,10 @@ pub(super) fn param_points(
 
 /// A clip plays unless it is muted or its playlist track is (spec: ui/playlist.md §2, §6).
 pub(super) fn clip_audible(project: &Project, c: &model::Clip) -> bool {
-    let track_on = project.arrangement().and_then(|a| a.tracks.get(usize::from(c.track))).is_none_or(|t| t.enabled);
+    let track_on = project
+        .arrangement()
+        .and_then(|a| a.tracks.get(usize::from(c.track)))
+        .is_none_or(|t| t.enabled);
     !c.muted && track_on
 }
 
@@ -356,7 +412,11 @@ pub(super) fn fallback_tone(rate: u32) -> Arc<Sample> {
         }
         left.push((0.45 * attack * v) as f32);
     }
-    Arc::new(Sample { rate, right: left.clone(), left })
+    Arc::new(Sample {
+        rate,
+        right: left.clone(),
+        left,
+    })
 }
 
 /// A pattern's length in ticks, by the rule the app shares ([`Project::pattern_length`]): an explicit length wins;
@@ -383,14 +443,27 @@ pub fn scheduled_notes(project: &Project, mode: PlayMode) -> Vec<(u64, u64, usiz
         .collect()
 }
 
-pub(super) fn schedule(project: &Project, mode: PlayMode, report: &mut EngineReport) -> (Vec<Sched>, u64) {
-    let pattern_notes =
-        |n: u16| project.patterns.iter().find(|p| p.number == n).map(|p| p.notes.as_slice()).unwrap_or(&[]);
+pub(super) fn schedule(
+    project: &Project,
+    mode: PlayMode,
+    report: &mut EngineReport,
+) -> (Vec<Sched>, u64) {
+    let pattern_notes = |n: u16| {
+        project
+            .patterns
+            .iter()
+            .find(|p| p.number == n)
+            .map(|p| p.notes.as_slice())
+            .unwrap_or(&[])
+    };
     let one_pattern = |n: u16| {
         // Muted notes are silent (spec: ui/piano-roll.md Â§9); notes past an explicit length are not played.
         let end = pattern_length(project, n);
         let mut t = Vec::new();
-        for x in pattern_notes(n).iter().filter(|x| !x.muted() && u64::from(x.position) < end) {
+        for x in pattern_notes(n)
+            .iter()
+            .filter(|x| !x.muted() && u64::from(x.position) < end)
+        {
             push_note(&mut t, 0, x, project, true, None);
         }
         (t, end)
@@ -398,7 +471,10 @@ pub(super) fn schedule(project: &Project, mode: PlayMode, report: &mut EngineRep
     match mode {
         PlayMode::Pattern(n) => one_pattern(n),
         PlayMode::Song => {
-            let clips = project.arrangement().map(|a| a.clips.as_slice()).unwrap_or(&[]);
+            let clips = project
+                .arrangement()
+                .map(|a| a.clips.as_slice())
+                .unwrap_or(&[]);
             let mut out = Vec::new();
             let mut end: u64 = 0;
             let truncated = project.play_truncated;
@@ -415,11 +491,20 @@ pub(super) fn schedule(project: &Project, mode: PlayMode, report: &mut EngineRep
                                 n.playlist_track = Some(play.track);
                             }
                         }
-                    } else if truncated && p < play.from && note.length > 0 && p + u64::from(note.length) > play.from {
+                    } else if truncated
+                        && p < play.from
+                        && note.length > 0
+                        && p + u64::from(note.length) > play.from
+                    {
                         // Began before the window and reaches into it: starts at the clip's position, for the part
                         // inside the window.
-                        let inside = (p + u64::from(note.length)).min(play.from + play.len) - play.from;
-                        let cut = model::Note { position: play.from as u32, length: inside as u32, ..*note };
+                        let inside =
+                            (p + u64::from(note.length)).min(play.from + play.len) - play.from;
+                        let cut = model::Note {
+                            position: play.from as u32,
+                            length: inside as u32,
+                            ..*note
+                        };
                         if play.origin + (play.from as i64) < play.starts_until as i64 {
                             let first = out.len();
                             push_note(&mut out, play.origin, &cut, project, false, cap);
@@ -445,48 +530,56 @@ pub(super) fn schedule(project: &Project, mode: PlayMode, report: &mut EngineRep
                 match c.source {
                     // Pattern clips were placed above.
                     ClipSource::Pattern(_) => {}
-                    ClipSource::Channel(ch) => match project.channels.get(usize::from(ch)).map(|c| c.kind) {
-                        // An audio clip plays its channel's sample from the window start (milliseconds) to the
-                        // window end, either one negative meaning the whole sample (spec: audio/audio-clips.md
-                        // "Settings"), cut at the clip end where the instrument does not end it there.
-                        Some(ChannelKind::AudioClip | ChannelKind::Sampler) => {
-                            let from_s = c.window.map_or(0.0, |w| w.0.max(0.0) / 1000.0);
-                            let to_s = c.window.filter(|w| w.0 >= 0.0 && w.1 >= 0.0).map(|w| w.1 / 1000.0);
-                            // The clip's own pitch moves its key by the whole semitones, the rest goes as cents; its
-                            // pan is the voice's own pan (spec: ui/audio-clip-pitch-reverse.md "How it plays").
-                            let pitch = c.pitch_cents();
-                            let semis = (f64::from(pitch) / 100.0).round() as i32;
-                            let key = (60 + semis).clamp(0, 127) as u16;
-                            let cents = pitch - (i32::from(key) - 60) * 100;
-                            let pan = (64.0 + f64::from(c.clip_pan()) * 64.0).round().clamp(0.0, 128.0) as u8;
-                            out.push(Sched {
-                                playlist_track: Some(c.track),
-                                tick: start,
-                                start_phase: c.subticks[0],
-                                channel: usize::from(ch),
-                                key,
-                                fine: 120,
-                                velocity: 100,
-                                pan,
-                                mod_x: 128,
-                                mod_y: 128,
-                                cut: Some(start + len),
-                                cut_phase: c.subticks[1],
-                                len,
-                                from_s,
-                                to_s,
-                                cents,
-                                reverse: c.reversed(),
-                                clip: Some(ClipFx::of(index, c, fx)),
-                                slide: false,
-                                colour: 0,
-                                porta: false,
-                                swing: None,
-                            });
+                    ClipSource::Channel(ch) => {
+                        match project.channels.get(usize::from(ch)).map(|c| c.kind) {
+                            // An audio clip plays its channel's sample from the window start (milliseconds) to the
+                            // window end, either one negative meaning the whole sample (spec: audio/audio-clips.md
+                            // "Settings"), cut at the clip end where the instrument does not end it there.
+                            Some(ChannelKind::AudioClip | ChannelKind::Sampler) => {
+                                let from_s = c.window.map_or(0.0, |w| w.0.max(0.0) / 1000.0);
+                                let to_s = c
+                                    .window
+                                    .filter(|w| w.0 >= 0.0 && w.1 >= 0.0)
+                                    .map(|w| w.1 / 1000.0);
+                                // The clip's own pitch moves its key by the whole semitones, the rest goes as cents; its
+                                // pan is the voice's own pan (spec: ui/audio-clip-pitch-reverse.md "How it plays").
+                                let pitch = c.pitch_cents();
+                                let semis = (f64::from(pitch) / 100.0).round() as i32;
+                                let key = (60 + semis).clamp(0, 127) as u16;
+                                let cents = pitch - (i32::from(key) - 60) * 100;
+                                let pan = (64.0 + f64::from(c.clip_pan()) * 64.0)
+                                    .round()
+                                    .clamp(0.0, 128.0)
+                                    as u8;
+                                out.push(Sched {
+                                    playlist_track: Some(c.track),
+                                    tick: start,
+                                    start_phase: c.subticks[0],
+                                    channel: usize::from(ch),
+                                    key,
+                                    fine: 120,
+                                    velocity: 100,
+                                    pan,
+                                    mod_x: 128,
+                                    mod_y: 128,
+                                    cut: Some(start + len),
+                                    cut_phase: c.subticks[1],
+                                    len,
+                                    from_s,
+                                    to_s,
+                                    cents,
+                                    reverse: c.reversed(),
+                                    clip: Some(ClipFx::of(index, c, fx)),
+                                    slide: false,
+                                    colour: 0,
+                                    porta: false,
+                                    swing: None,
+                                });
+                            }
+                            Some(ChannelKind::Automation) => {}
+                            _ => report.automation_clips_ignored += 1,
                         }
-                        Some(ChannelKind::Automation) => {}
-                        _ => report.automation_clips_ignored += 1,
-                    },
+                    }
                 }
             }
             (out, end)

@@ -62,13 +62,20 @@ impl Watchdog {
                 drop(dog);
                 // Wait for the deadline itself. `next`/`idle` unpark this thread if the deadline moves or cancels.
                 std::thread::park_timeout(Duration::from_nanos(due - now));
-            } else if dog.due.compare_exchange(due, NONE, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            } else if dog
+                .due
+                .compare_exchange(due, NONE, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
                 // Nobody moved the due time since: the tick was missed.
                 dog.held.store(true, Ordering::Release);
                 wake();
             }
         };
-        if let Ok(t) = std::thread::Builder::new().name("ui watchdog".into()).spawn(run) {
+        if let Ok(t) = std::thread::Builder::new()
+            .name("ui watchdog".into())
+            .spawn(run)
+        {
             let _ = self.thread.set(t.thread().clone());
         }
     }
@@ -98,7 +105,9 @@ impl Watchdog {
     }
 
     fn nanos(&self, t: Instant) -> u64 {
-        t.saturating_duration_since(self.base).as_nanos().min(u128::from(NONE - 1)) as u64
+        t.saturating_duration_since(self.base)
+            .as_nanos()
+            .min(u128::from(NONE - 1)) as u64
     }
 }
 
@@ -131,7 +140,11 @@ mod tests {
             dog.next(Instant::now() + Duration::from_millis(10), false);
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(WAKES.load(Ordering::Acquire), 0, "ticks on time never wake the app");
+        assert_eq!(
+            WAKES.load(Ordering::Acquire),
+            0,
+            "ticks on time never wake the app"
+        );
         assert!(!dog.take());
         // The ticks stop (a modal loop holds up winit's): one wake, `late` after the due time.
         let stopped = Instant::now();
@@ -140,7 +153,11 @@ mod tests {
         while WAKES.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(2));
         }
-        assert_eq!(WAKES.load(Ordering::Acquire), 1, "a missed tick wakes the app");
+        assert_eq!(
+            WAKES.load(Ordering::Acquire),
+            1,
+            "a missed tick wakes the app"
+        );
         assert!(
             stopped.elapsed() >= Duration::from_millis(410),
             "not before the tick was late: {:?}",

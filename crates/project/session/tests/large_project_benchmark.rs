@@ -39,9 +39,15 @@ struct Workload {
 impl Workload {
     fn from_env() -> Self {
         fn number(key: &str, default: usize, max: usize) -> usize {
-            let value = std::env::var(key)
-                .map_or(default, |value| value.parse::<usize>().unwrap_or_else(|_| panic!("{key} must be an integer")));
-            assert!((1..=max).contains(&value), "{key} must be between 1 and {max}");
+            let value = std::env::var(key).map_or(default, |value| {
+                value
+                    .parse::<usize>()
+                    .unwrap_or_else(|_| panic!("{key} must be an integer"))
+            });
+            assert!(
+                (1..=max).contains(&value),
+                "{key} must be between 1 and {max}"
+            );
             value
         }
         let channels = number("HAZE_BENCH_CHANNELS", 64, 4000);
@@ -76,7 +82,8 @@ fn make_assets(dir: &Path, config: Workload) -> Vec<PathBuf> {
             let path = dir.join(format!("Sample {asset:04}.wav"));
             let samples: Vec<f32> = (0..config.frames)
                 .flat_map(|frame| {
-                    let phase = std::f64::consts::TAU * (110.0 + asset as f64 * 3.0) * frame as f64 / 48_000.0;
+                    let phase = std::f64::consts::TAU * (110.0 + asset as f64 * 3.0) * frame as f64
+                        / 48_000.0;
                     let sample = (phase.sin() * 0.2) as f32;
                     [sample, sample * 0.9]
                 })
@@ -103,7 +110,10 @@ fn make_project(settings: &SettingsStore, assets: &[PathBuf], config: Workload) 
         project.channels.push(channel);
     }
 
-    let mut pattern = model::Pattern { number: 1, ..Default::default() };
+    let mut pattern = model::Pattern {
+        number: 1,
+        ..Default::default()
+    };
     pattern.notes = (0..config.notes)
         .map(|n| {
             let mut note = Note::step(0, ((n / 4) * 24) as u32);
@@ -117,15 +127,21 @@ fn make_project(settings: &SettingsStore, assets: &[PathBuf], config: Workload) 
 
     for n in 0..config.automations {
         let index = (1 + config.channels + n) as u16;
-        let mut channel = session::projects::sampler_channel(index, &format!("Automation {n:04}"), 1);
+        let mut channel =
+            session::projects::sampler_channel(index, &format!("Automation {n:04}"), 1);
         channel.kind = ChannelKind::Automation;
         channel.pan = -1.0;
         channel.volume = 1.0;
         project.channels.push(channel);
         project.automations.push(Automation {
             channel: index,
-            targets: vec![target::channel((n % config.channels + 1) as u16, target::CHANNEL_VOLUME)],
-            points: (0..128).map(|p| AutoPoint::new(p as f64 / 4.0, 0.3 + (p % 8) as f64 * 0.05)).collect(),
+            targets: vec![target::channel(
+                (n % config.channels + 1) as u16,
+                target::CHANNEL_VOLUME,
+            )],
+            points: (0..128)
+                .map(|p| AutoPoint::new(p as f64 / 4.0, 0.3 + (p % 8) as f64 * 0.05))
+                .collect(),
             header: vec![0; 21],
             tail: Vec::new(),
             lfo: Default::default(),
@@ -176,7 +192,10 @@ impl Memory {
             }
         }
         maximum(&mut self.resident, sample.resident);
-        maximum(&mut self.process_peak_resident, sample.process_peak_resident);
+        maximum(
+            &mut self.process_peak_resident,
+            sample.process_peak_resident,
+        );
         maximum(&mut self.private, sample.private);
     }
 
@@ -192,26 +211,40 @@ impl Memory {
 #[cfg(target_os = "linux")]
 fn memory() -> Memory {
     fn kb(text: &str, key: &str) -> Option<u64> {
-        text.lines()
-            .find_map(|line| line.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()?.checked_mul(1024))
+        text.lines().find_map(|line| {
+            line.strip_prefix(key)?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()?
+                .checked_mul(1024)
+        })
     }
     let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
     let smaps = fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     let private = kb(&smaps, "Private_Clean:")
         .zip(kb(&smaps, "Private_Dirty:"))
         .map(|(clean, dirty)| clean.saturating_add(dirty));
-    Memory { resident: kb(&status, "VmRSS:"), process_peak_resident: kb(&status, "VmHWM:"), private }
+    Memory {
+        resident: kb(&status, "VmRSS:"),
+        process_peak_resident: kb(&status, "VmHWM:"),
+        private,
+    }
 }
 
 #[cfg(windows)]
 fn memory() -> Memory {
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     // SAFETY: the extended structure starts with the base counters and advertises its full size.
     unsafe {
         let mut counters: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
         counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        if K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), counters.cb) == 0 {
+        if K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), counters.cb)
+            == 0
+        {
             return Memory::default();
         }
         Memory {
@@ -236,8 +269,13 @@ fn memory() -> Memory {
             size,
         );
         let mut usage: libc::rusage = std::mem::zeroed();
-        let peak = (libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0).then_some(usage.ru_maxrss as u64);
-        Memory { resident: (got == size).then_some(info.pti_resident_size), process_peak_resident: peak, private: None }
+        let peak =
+            (libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0).then_some(usage.ru_maxrss as u64);
+        Memory {
+            resident: (got == size).then_some(info.pti_resident_size),
+            process_peak_resident: peak,
+            private: None,
+        }
     }
 }
 
@@ -264,7 +302,11 @@ impl Monitor {
                 thread_samples.lock().unwrap().merge_max(memory());
             }
         });
-        Self { stop, samples, thread: Some(thread) }
+        Self {
+            stop,
+            samples,
+            thread: Some(thread),
+        }
     }
 
     fn finish(mut self) -> Memory {
@@ -324,8 +366,9 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
     let destination = dir.join(format!("project-{iteration}.hz"));
 
     let started = Instant::now();
-    let snapshot = project_io::prepare_save_snapshot(&mut source, &destination, 1, Vec::new(), &mut |_| {})
-        .expect("capture save snapshot");
+    let snapshot =
+        project_io::prepare_save_snapshot(&mut source, &destination, 1, Vec::new(), &mut |_| {})
+            .expect("capture save snapshot");
     let capture_ms = milliseconds(started.elapsed());
     let writer = std::thread::spawn(move || {
         let started = Instant::now();
@@ -333,7 +376,11 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
         let result = project_io::execute_save_snapshot_with_progress(
             snapshot,
             || false,
-            |stage| stages.borrow_mut().push((format!("{stage:?}"), milliseconds(started.elapsed()))),
+            |stage| {
+                stages
+                    .borrow_mut()
+                    .push((format!("{stage:?}"), milliseconds(started.elapsed())))
+            },
         );
         (result, stages.into_inner(), milliseconds(started.elapsed()))
     });
@@ -362,20 +409,44 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
     let opened = opened.expect("read synthetic project");
     let open_progress_regressions = open_stages
         .windows(2)
-        .filter(|pair| pair[1]["progress"].as_f64().unwrap_or(0.0) < pair[0]["progress"].as_f64().unwrap_or(0.0))
+        .filter(|pair| {
+            pair[1]["progress"].as_f64().unwrap_or(0.0)
+                < pair[0]["progress"].as_f64().unwrap_or(0.0)
+        })
         .count();
-    assert_eq!(opened.project.patterns[0].notes.len(), config.notes, "notes lost on roundtrip");
-    assert_eq!(opened.project.arrangements[0].clips.len(), config.clips, "clips lost on roundtrip");
-    assert_eq!(opened.project.automations.len(), config.automations, "automations lost on roundtrip");
+    assert_eq!(
+        opened.project.patterns[0].notes.len(),
+        config.notes,
+        "notes lost on roundtrip"
+    );
+    assert_eq!(
+        opened.project.arrangements[0].clips.len(),
+        config.clips,
+        "clips lost on roundtrip"
+    );
+    assert_eq!(
+        opened.project.automations.len(),
+        config.automations,
+        "automations lost on roundtrip"
+    );
 
     let mut restored = new_session(session::projects::empty_project(&settings), settings, true);
-    project_io::open_in_with_metadata(&mut restored, opened.file, opened.project, destination.clone(), opened.metadata);
+    project_io::open_in_with_metadata(
+        &mut restored,
+        opened.file,
+        opened.project,
+        destination.clone(),
+        opened.metadata,
+    );
     project_io::start_loading(&mut restored);
     let adopt_ms = milliseconds(started.elapsed()) - open_worker_ms;
     let mut tick_times = Vec::new();
     let (mut last_progress, mut progress_regressions) = (0.0f32, 0usize);
     loop {
-        assert!(started.elapsed() < Duration::from_secs(600), "project loading timed out");
+        assert!(
+            started.elapsed() < Duration::from_secs(600),
+            "project loading timed out"
+        );
         if let Some(loading) = restored.loading.as_ref() {
             let progress = loading.progress();
             if progress + 1e-6 < last_progress {
@@ -392,7 +463,10 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
         std::thread::sleep(Duration::from_millis(1));
     }
     let open_total_ms = milliseconds(started.elapsed());
-    assert!(restored.plugins.sampler_failed.is_empty(), "some sampler instances failed to load");
+    assert!(
+        restored.plugins.sampler_failed.is_empty(),
+        "some sampler instances failed to load"
+    );
     drop(restored);
 
     // Request cancellation at the first HZ read stage. The current HZ reader may
@@ -408,14 +482,20 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
         },
         || cancelled_at.get().is_some(),
     );
-    let cancel_open_ms = milliseconds(cancelled_at.get().expect("HZ read stage not reported").elapsed());
+    let cancel_open_ms = milliseconds(
+        cancelled_at
+            .get()
+            .expect("HZ read stage not reported")
+            .elapsed(),
+    );
     assert!(result.is_err(), "cancelled open unexpectedly succeeded");
 
     let settings = SettingsStore::memory();
     let mut source = new_session(make_project(&settings, assets, config), settings, false);
     let cancel_target = dir.join(format!("cancelled-{iteration}.hz"));
-    let snapshot = project_io::prepare_save_snapshot(&mut source, &cancel_target, 2, Vec::new(), &mut |_| {})
-        .expect("capture cancelled save");
+    let snapshot =
+        project_io::prepare_save_snapshot(&mut source, &cancel_target, 2, Vec::new(), &mut |_| {})
+            .expect("capture cancelled save");
     let cancelled_at = Cell::new(None);
     let result = project_io::execute_save_snapshot_with_progress(
         snapshot,
@@ -426,8 +506,16 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
             }
         },
     );
-    let cancel_save_ms = milliseconds(cancelled_at.get().expect("save writing stage not reported").elapsed());
-    assert!(result.is_err() && !cancel_target.exists(), "cancelled save installed a destination");
+    let cancel_save_ms = milliseconds(
+        cancelled_at
+            .get()
+            .expect("save writing stage not reported")
+            .elapsed(),
+    );
+    assert!(
+        result.is_err() && !cancel_target.exists(),
+        "cancelled save installed a destination"
+    );
 
     let memory = monitor.finish();
     json!({
@@ -448,8 +536,12 @@ fn run_once(dir: &Path, assets: &[PathBuf], config: Workload, iteration: usize) 
 #[ignore = "large synthetic project benchmark; run explicitly in release mode"]
 fn large_project_io() {
     let config = Workload::from_env();
-    let repeat = std::env::var("HAZE_BENCH_REPEAT").map_or(3, |value| value.parse::<usize>().expect("invalid repeat"));
-    assert!((1..=20).contains(&repeat), "HAZE_BENCH_REPEAT must be between 1 and 20");
+    let repeat = std::env::var("HAZE_BENCH_REPEAT")
+        .map_or(3, |value| value.parse::<usize>().expect("invalid repeat"));
+    assert!(
+        (1..=20).contains(&repeat),
+        "HAZE_BENCH_REPEAT must be between 1 and 20"
+    );
     let dir = tempfile::tempdir().expect("create benchmark directory");
     let assets = make_assets(dir.path(), config);
     for iteration in 0..repeat {
@@ -460,7 +552,15 @@ fn large_project_io() {
 
 #[test]
 fn synthetic_project_roundtrips_and_cancellation_is_observed() {
-    let config = Workload { channels: 2, assets: 2, clips: 12, notes: 16, automations: 1, frames: 1024, updates: 2 };
+    let config = Workload {
+        channels: 2,
+        assets: 2,
+        clips: 12,
+        notes: 16,
+        automations: 1,
+        frames: 1024,
+        updates: 2,
+    };
     let dir = tempfile::tempdir().unwrap();
     let assets = make_assets(dir.path(), config);
     let report = run_once(dir.path(), &assets, config, 0);
@@ -471,7 +571,15 @@ fn synthetic_project_roundtrips_and_cancellation_is_observed() {
 
 #[test]
 fn synthetic_project_has_stable_object_ids() {
-    let config = Workload { channels: 2, assets: 2, clips: 12, notes: 16, automations: 1, frames: 1024, updates: 2 };
+    let config = Workload {
+        channels: 2,
+        assets: 2,
+        clips: 12,
+        notes: 16,
+        automations: 1,
+        frames: 1024,
+        updates: 2,
+    };
     let settings = SettingsStore::memory();
     let assets = [PathBuf::from("a.wav"), PathBuf::from("b.wav")];
     let project = make_project(&settings, &assets, config);
@@ -482,9 +590,17 @@ fn synthetic_project_has_stable_object_ids() {
         .chain(project.mixer.iter().map(|m| m.id))
         .chain(project.patterns.iter().map(|p| p.id))
         .chain(project.arrangements.iter().map(|a| a.id))
-        .chain(project.arrangements.iter().flat_map(|a| a.clips.iter().map(|c| c.id)));
+        .chain(
+            project
+                .arrangements
+                .iter()
+                .flat_map(|a| a.clips.iter().map(|c| c.id)),
+        );
     let mut seen = std::collections::HashSet::new();
     for id in ids {
-        assert!(!id.is_none() && seen.insert(id.0), "missing or duplicate object ID");
+        assert!(
+            !id.is_none() && seen.insert(id.0),
+            "missing or duplicate object ID"
+        );
     }
 }

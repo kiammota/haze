@@ -63,8 +63,16 @@ pub fn root() -> Option<PathBuf> {
 
 /// A plugin name as a folder name: characters Windows does not allow become `_`, trailing dots / spaces go.
 pub fn folder_name(plugin: &str) -> String {
-    let s: String =
-        plugin.chars().map(|c| if "\\/:*?\"<>|".contains(c) || (c as u32) < 0x20 { '_' } else { c }).collect();
+    let s: String = plugin
+        .chars()
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || (c as u32) < 0x20 {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
     let s = s.trim_end_matches(['.', ' ']).trim().to_string();
     if s.is_empty() { "_".into() } else { s }
 }
@@ -78,7 +86,10 @@ pub fn dir_for(plugin: &str) -> Option<PathBuf> {
 /// folder while it has none yet, so presets saved before a rename stay listed (spec: plugins/presets.md).
 fn dir_in(root: &Path, plugin: &str) -> PathBuf {
     let dir = root.join(folder_name(plugin));
-    for (old, _) in crate::plugins::OLD_NAMES.iter().filter(|(_, now)| *now == plugin) {
+    for (old, _) in crate::plugins::OLD_NAMES
+        .iter()
+        .filter(|(_, now)| *now == plugin)
+    {
         let old = root.join(folder_name(old));
         if old.is_dir() && !dir.exists() {
             let _ = std::fs::rename(old, &dir);
@@ -94,7 +105,8 @@ fn is_own(p: &Path) -> bool {
 
 /// Whether `p` is a file Import preset... and drops take ([`IMPORT_EXTS`]).
 pub fn is_preset_file(p: &Path) -> bool {
-    p.extension().is_some_and(|e| IMPORT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+    p.extension()
+        .is_some_and(|e| IMPORT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 /// Sorts presets by shown name (case-insensitive), folders' presets after the loose ones.
@@ -110,24 +122,37 @@ fn sorted(mut loose: Vec<Preset>, mut nested: Vec<Preset>) -> Vec<Preset> {
 /// the loose ones).
 pub fn list_in(dir: &Path) -> Vec<Preset> {
     let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return out;
+    };
     let mut subdirs = Vec::new();
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
             subdirs.push(p);
         } else if is_own(&p) {
-            out.push(Preset { name: shown_name(&p), path: p, factory: false });
+            out.push(Preset {
+                name: shown_name(&p),
+                path: p,
+                factory: false,
+            });
         }
     }
     let mut nested = Vec::new();
     for d in subdirs {
-        let folder = d.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let folder = d
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if let Ok(rd) = std::fs::read_dir(&d) {
             for e in rd.flatten() {
                 let p = e.path();
                 if p.is_file() && is_own(&p) {
-                    nested.push(Preset { name: format!("{folder}/{}", shown_name(&p)), path: p, factory: false });
+                    nested.push(Preset {
+                        name: format!("{folder}/{}", shown_name(&p)),
+                        path: p,
+                        factory: false,
+                    });
                 }
             }
         }
@@ -159,11 +184,21 @@ fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
         if parts[0] != folder {
             continue;
         }
-        let path = parts.iter().fold(PathBuf::from(FACTORY_ROOT), |p, s| p.join(s));
+        let path = parts
+            .iter()
+            .fold(PathBuf::from(FACTORY_ROOT), |p, s| p.join(s));
         let stem = shown_name(&path);
         match parts.len() {
-            2 => loose.push(Preset { name: stem, path, factory: true }),
-            3 => nested.push(Preset { name: format!("{}/{stem}", parts[1]), path, factory: true }),
+            2 => loose.push(Preset {
+                name: stem,
+                path,
+                factory: true,
+            }),
+            3 => nested.push(Preset {
+                name: format!("{}/{stem}", parts[1]),
+                path,
+                factory: true,
+            }),
             _ => {}
         }
     }
@@ -180,7 +215,10 @@ pub fn factory(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<Pr
 
 /// The plugin folders that have factory presets.
 pub fn factory_plugins() -> Vec<&'static str> {
-    let mut v: Vec<&str> = FACTORY.iter().filter_map(|(rel, _)| rel.split('/').next()).collect();
+    let mut v: Vec<&str> = FACTORY
+        .iter()
+        .filter_map(|(rel, _)| rel.split('/').next())
+        .collect();
     v.dedup();
     v
 }
@@ -188,8 +226,14 @@ pub fn factory_plugins() -> Vec<&'static str> {
 /// A factory preset's bytes, by its path.
 fn factory_bytes_in(files: &[(&str, &'static [u8])], path: &Path) -> Option<&'static [u8]> {
     let rel = path.strip_prefix(FACTORY_ROOT).ok()?;
-    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-    files.iter().find(|(r, _)| r.split('/').eq(parts.iter().map(String::as_str))).map(|(_, b)| *b)
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    files
+        .iter()
+        .find(|(r, _)| r.split('/').eq(parts.iter().map(String::as_str)))
+        .map(|(_, b)| *b)
 }
 
 /// A preset file's bytes, from the disk or from the factory presets.
@@ -219,7 +263,12 @@ pub fn user(plugin: &str) -> Vec<Preset> {
 
 fn header_line(h: &Header) -> Vec<u8> {
     let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-    let mut line = format!("plugin={}\tid={}\tformat={}", clean(&h.plugin), clean(&h.id), clean(&h.format));
+    let mut line = format!(
+        "plugin={}\tid={}\tformat={}",
+        clean(&h.plugin),
+        clean(&h.id),
+        clean(&h.format)
+    );
     if !h.body.is_empty() {
         line.push_str(&format!("\tbody={}", clean(&h.body)));
     }
@@ -231,14 +280,20 @@ fn header_line(h: &Header) -> Vec<u8> {
 
 /// A preset file's bytes: magic line, one header line (`key=value` pairs separated by tabs), then the state.
 pub fn encode(h: &Header, state: &[u8]) -> Vec<u8> {
-    let mut b = header_line(&Header { body: String::new(), ..h.clone() });
+    let mut b = header_line(&Header {
+        body: String::new(),
+        ..h.clone()
+    });
     b.extend_from_slice(state);
     b
 }
 
 /// A parameter-list preset's bytes: the header with `body=params`, then one `name = value` line per parameter.
 pub fn encode_params(h: &Header, params: &[(String, f64)]) -> Vec<u8> {
-    let mut b = header_line(&Header { body: PARAMS_BODY.into(), ..h.clone() });
+    let mut b = header_line(&Header {
+        body: PARAMS_BODY.into(),
+        ..h.clone()
+    });
     for (name, v) in params {
         b.extend_from_slice(format!("{} = {v}\n", name.replace(['\n', '\r'], " ")).as_bytes());
     }
@@ -248,9 +303,13 @@ pub fn encode_params(h: &Header, params: &[(String, f64)]) -> Vec<u8> {
 /// Splits a preset file into its header and what follows; `None` when it is not a preset file.
 pub fn decode(bytes: &[u8]) -> Option<(Header, &[u8])> {
     // A hand-edited file may have Windows line ends: the first two lines may end in "\r\n".
-    let rest = bytes.strip_prefix(MAGIC).or_else(|| bytes.strip_prefix(b"OSPRESET 1\r\n"))?;
+    let rest = bytes
+        .strip_prefix(MAGIC)
+        .or_else(|| bytes.strip_prefix(b"OSPRESET 1\r\n"))?;
     let nl = rest.iter().position(|&c| c == b'\n')?;
-    let line = std::str::from_utf8(&rest[..nl]).ok()?.trim_end_matches('\r');
+    let line = std::str::from_utf8(&rest[..nl])
+        .ok()?
+        .trim_end_matches('\r');
     let mut h = Header::default();
     for kv in line.split('\t') {
         match kv.split_once('=') {
@@ -272,10 +331,17 @@ pub fn parse_params(text: &str) -> Result<Vec<(String, f64)>, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let parsed = line.rsplit_once('=').and_then(|(k, x)| Some((k.trim(), x.trim().parse::<f64>().ok()?)));
+        let parsed = line
+            .rsplit_once('=')
+            .and_then(|(k, x)| Some((k.trim(), x.trim().parse::<f64>().ok()?)));
         match parsed {
             Some((k, x)) if !k.is_empty() && x.is_finite() => v.push((k.to_string(), x)),
-            _ => return Err(format!("line {} is not \"parameter name = value\": {line}", n + 1)),
+            _ => {
+                return Err(format!(
+                    "line {} is not \"parameter name = value\": {line}",
+                    n + 1
+                ));
+            }
         }
     }
     Ok(v)
@@ -304,12 +370,22 @@ pub fn save_body(path: &Path, h: &Header, body: &Body) -> std::io::Result<()> {
 /// or made for another plugin (`id` given and different from the file's).
 pub fn load(path: &Path, id: &str) -> Result<(Header, Body), String> {
     let bytes = read(path)?;
-    let (h, rest) = decode(&bytes).ok_or_else(|| format!("{} is not a Haze preset", shown_name(path)))?;
+    let (h, rest) =
+        decode(&bytes).ok_or_else(|| format!("{} is not a Haze preset", shown_name(path)))?;
     if !id.is_empty() && !h.id.is_empty() && !crate::plugins::same_uid(&h.id, id) {
-        return Err(format!("{} belongs to {}", shown_name(path), if h.plugin.is_empty() { &h.id } else { &h.plugin }));
+        return Err(format!(
+            "{} belongs to {}",
+            shown_name(path),
+            if h.plugin.is_empty() {
+                &h.id
+            } else {
+                &h.plugin
+            }
+        ));
     }
     let body = if h.body == PARAMS_BODY {
-        let text = std::str::from_utf8(rest).map_err(|_| format!("{} is not text", shown_name(path)))?;
+        let text =
+            std::str::from_utf8(rest).map_err(|_| format!("{} is not text", shown_name(path)))?;
         Body::Params(parse_params(text).map_err(|e| format!("{}: {e}", shown_name(path)))?)
     } else {
         Body::State(rest.to_vec())
@@ -321,7 +397,10 @@ pub fn load(path: &Path, id: &str) -> Result<(Header, Body), String> {
 /// program without a name is named after the file and its number). An error text when the file is not one, or is for
 /// another plugin or format.
 pub fn read_any(path: &Path, d: &host::Descriptor) -> Result<Vec<(String, Body)>, String> {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
     let stem = shown_name(path);
     #[cfg_attr(not(any(feature = "vst3", feature = "vst2")), allow(unused_variables))]
     let other = || format!("{stem} belongs to another plugin");
@@ -329,10 +408,14 @@ pub fn read_any(path: &Path, d: &host::Descriptor) -> Result<Vec<(String, Body)>
         #[cfg(feature = "vst3")]
         "vstpreset" => {
             if d.format != host::Format::Vst3 {
-                return Err(format!("{stem} is a VST 3 preset; {} is not a VST 3 plugin", d.name));
+                return Err(format!(
+                    "{stem} is a VST 3 preset; {} is not a VST 3 plugin",
+                    d.name
+                ));
             }
             let bytes = read(path)?;
-            let p = vst3::preset::Preset::parse(&bytes).ok_or_else(|| format!("{stem} is not a VST 3 preset"))?;
+            let p = vst3::preset::Preset::parse(&bytes)
+                .ok_or_else(|| format!("{stem} is not a VST 3 preset"))?;
             if !crate::plugins::same_uid(&p.class_id, &d.id) {
                 return Err(other());
             }
@@ -341,9 +424,13 @@ pub fn read_any(path: &Path, d: &host::Descriptor) -> Result<Vec<(String, Body)>
         #[cfg(feature = "vst2")]
         "fxp" | "fxb" => {
             if d.format != host::Format::Vst2 {
-                return Err(format!("{stem} is a VST 2 preset; {} is not a VST 2 plugin", d.name));
+                return Err(format!(
+                    "{stem} is a VST 2 preset; {} is not a VST 2 plugin",
+                    d.name
+                ));
             }
-            let f = vst2::fxp::parse(&read(path)?).ok_or_else(|| format!("{stem} is not a VST 2 preset"))?;
+            let f = vst2::fxp::parse(&read(path)?)
+                .ok_or_else(|| format!("{stem} is not a VST 2 preset"))?;
             if !vst2::id_text(f.unique_id).eq_ignore_ascii_case(&d.id) {
                 return Err(other());
             }
@@ -372,12 +459,20 @@ pub fn uid_of(path: &Path) -> Option<String> {
     match ext.as_str() {
         #[cfg(feature = "vst3")]
         "vstpreset" => Some(
-            crate::plugins::canonical_uid(&format!("vst3:{}", vst3::preset::Preset::parse(&bytes)?.class_id))
-                .into_owned(),
+            crate::plugins::canonical_uid(&format!(
+                "vst3:{}",
+                vst3::preset::Preset::parse(&bytes)?.class_id
+            ))
+            .into_owned(),
         ),
         #[cfg(feature = "vst2")]
-        "fxp" | "fxb" => Some(format!("vst2:{}", vst2::id_text(vst2::fxp::parse(&bytes)?.unique_id))),
-        _ => decode(&bytes).map(|(h, _)| crate::plugins::canonical_uid(&h.id).into_owned()).filter(|id| !id.is_empty()),
+        "fxp" | "fxb" => Some(format!(
+            "vst2:{}",
+            vst2::id_text(vst2::fxp::parse(&bytes)?.unique_id)
+        )),
+        _ => decode(&bytes)
+            .map(|(h, _)| crate::plugins::canonical_uid(&h.id).into_owned())
+            .filter(|id| !id.is_empty()),
     }
 }
 
@@ -412,7 +507,9 @@ pub fn free_file(dir: &Path, name: &str) -> PathBuf {
 
 /// The name a preset file is shown with (its stem).
 pub fn shown_name(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -484,8 +581,12 @@ pub fn window_edit_in(ses: &mut crate::session::Session, key: usize, edit: Windo
     }
     ses.plugins.mark_edited(key);
     ses.mark_plugin_edited();
-    if let (WindowEdit::From(state), true) = (edit, ses.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS)) {
-        let Some(mut before) = side(ses, key) else { return };
+    if let (WindowEdit::From(state), true) =
+        (edit, ses.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS))
+    {
+        let Some(mut before) = side(ses, key) else {
+            return;
+        };
         before.state = state;
         crate::control::state_edit(ses, key, crate::control::command::PLUGIN_EDIT, before);
     }
@@ -493,14 +594,23 @@ pub fn window_edit_in(ses: &mut crate::session::Session, key: usize, edit: Windo
 
 /// `load_into`; `step`: an undo step for it (none for a preset that goes into an instance just made for it, part of
 /// the step that made it).
-pub fn load_with(ses: &mut crate::session::Session, key: usize, path: &Path, step: bool) -> Option<String> {
+pub fn load_with(
+    ses: &mut crate::session::Session,
+    key: usize,
+    path: &Path,
+    step: bool,
+) -> Option<String> {
     let d = ses.plugins.descriptor(key)?;
-    let first = match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
-        // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
-        Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
-        None => read_any(path, &d)
-            .and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
-    };
+    let first =
+        match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
+            // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
+            Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
+            None => read_any(path, &d).and_then(|v| {
+                v.into_iter()
+                    .next()
+                    .ok_or_else(|| format!("{} holds no preset", shown_name(path)))
+            }),
+        };
     let before = if step { side(ses, key) } else { None };
     Some(match first {
         Ok((_, body)) => match apply(ses, key, &body) {
@@ -510,11 +620,21 @@ pub fn load_with(ses: &mut crate::session::Session, key: usize, path: &Path, ste
                 ses.plugins.set_preset(key, Some(path.to_path_buf()));
                 auto_name(ses, key, path);
                 if let Some(before) = before.filter(|b| side(ses, key).as_ref() != Some(b)) {
-                    crate::control::state_edit(ses, key, crate::control::command::PLUGIN_PRESET, before);
+                    crate::control::state_edit(
+                        ses,
+                        key,
+                        crate::control::command::PLUGIN_PRESET,
+                        before,
+                    );
                 }
                 match missing.is_empty() {
                     true => format!("Preset: {}", shown_name(path)),
-                    false => format!("Preset: {} ({} has no {})", shown_name(path), d.name, missing.join(", ")),
+                    false => format!(
+                        "Preset: {} ({} has no {})",
+                        shown_name(path),
+                        d.name,
+                        missing.join(", ")
+                    ),
                 }
             }
             None => format!("{} did not take the preset {}", d.name, shown_name(path)),
@@ -532,7 +652,10 @@ pub fn flip_spare(ses: &mut crate::session::Session, key: usize) -> Option<Strin
     let now = ses.plugins.state(key)?;
     let before = side(ses, key);
     if !ses.plugins.set_state(key, &spare) {
-        return Some(format!("{} did not take its spare state", ses.plugins.hosted.get(&key)?.name));
+        return Some(format!(
+            "{} did not take its spare state",
+            ses.plugins.hosted.get(&key)?.name
+        ));
     }
     ses.plugins.hosted.get_mut(&key)?.spare = Some(now);
     ses.plugins.mark_edited(key);
@@ -569,7 +692,11 @@ fn auto_name(ses: &mut crate::session::Session, key: usize, path: &Path) {
 
 /// `target` with the preset extension.
 pub fn with_ext(target: PathBuf) -> PathBuf {
-    if is_own(&target) { target } else { target.with_extension(EXT) }
+    if is_own(&target) {
+        target
+    } else {
+        target.with_extension(EXT)
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -629,7 +756,10 @@ mod tests {
         assert_eq!(p.file_name().unwrap(), "Deep_ bass_.ospreset");
         save(&p, &h, state).unwrap();
         assert_eq!(state_of(load(&p, "org.lemonstudio.lemon-sampler")), state);
-        assert!(load(&p, "some.other.plugin").is_err(), "presets of another plugin are refused");
+        assert!(
+            load(&p, "some.other.plugin").is_err(),
+            "presets of another plugin are refused"
+        );
         assert!(load(&p, "").is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -647,17 +777,43 @@ mod tests {
         };
         let state = b"payload";
         save(&p, &old, state).unwrap();
-        assert_eq!(state_of(load(&p, "clap:org.lemonstudio.lemon-sampler")), state);
-        assert_eq!(uid_of(&p).as_deref(), Some("clap:org.lemonstudio.lemon-sampler"));
-        assert!(same_uid("clap:org.openstudio.open-parametric-eq-2", "clap:org.lemonstudio.lemon-parametric-eq"));
-        assert!(same_uid("clap:org.openstudio.open-3x-osc", "clap:org.lemonstudio.lemon-trio"));
-        assert!(same_uid("clap:org.openstudio.press", "clap:org.lemonstudio.press"));
-        assert_eq!(canonical_uid("vst3:4F70656E53747564696F53616D706C72"), "vst3:48617A6553747564696F5F536D706C72");
-        assert_eq!(canonical_uid("vst3:4F70656E53747564696F506172455132"), "vst3:4C656D6F6E53747564696F5061724551");
-        assert_eq!(canonical_uid("vst3:4F70656E53747564696F33784F736321"), "vst3:4C656D6F6E53747564696F5472696F21");
+        assert_eq!(
+            state_of(load(&p, "clap:org.lemonstudio.lemon-sampler")),
+            state
+        );
+        assert_eq!(
+            uid_of(&p).as_deref(),
+            Some("clap:org.lemonstudio.lemon-sampler")
+        );
+        assert!(same_uid(
+            "clap:org.openstudio.open-parametric-eq-2",
+            "clap:org.lemonstudio.lemon-parametric-eq"
+        ));
+        assert!(same_uid(
+            "clap:org.openstudio.open-3x-osc",
+            "clap:org.lemonstudio.lemon-trio"
+        ));
+        assert!(same_uid(
+            "clap:org.openstudio.press",
+            "clap:org.lemonstudio.press"
+        ));
+        assert_eq!(
+            canonical_uid("vst3:4F70656E53747564696F53616D706C72"),
+            "vst3:48617A6553747564696F5F536D706C72"
+        );
+        assert_eq!(
+            canonical_uid("vst3:4F70656E53747564696F506172455132"),
+            "vst3:4C656D6F6E53747564696F5061724551"
+        );
+        assert_eq!(
+            canonical_uid("vst3:4F70656E53747564696F33784F736321"),
+            "vst3:4C656D6F6E53747564696F5472696F21"
+        );
         // Plugin manager favorites/hidden written under legacy IDs stay matched and toggle cleanly.
         let mut prefs = crate::plugin_db::Prefs::default();
-        prefs.favorites.push("clap:org.openstudio.open-sampler".into());
+        prefs
+            .favorites
+            .push("clap:org.openstudio.open-sampler".into());
         assert!(prefs.is_favorite("clap:org.lemonstudio.lemon-sampler"));
         prefs.toggle_favorite("clap:org.lemonstudio.lemon-sampler");
         assert!(!prefs.is_favorite("clap:org.lemonstudio.lemon-sampler"));
@@ -668,20 +824,41 @@ mod tests {
     // spec: plugins/presets.md "File format": a parameter list instead of the state.
     #[test]
     fn parameter_list_presets() {
-        let h = Header { plugin: "HazeVerb".into(), id: "clap:x".into(), format: "clap".into(), body: String::new() };
-        let params = vec![("Decay time".to_string(), 25.0), ("Wet = level".to_string(), -0.5)];
+        let h = Header {
+            plugin: "HazeVerb".into(),
+            id: "clap:x".into(),
+            format: "clap".into(),
+            body: String::new(),
+        };
+        let params = vec![
+            ("Decay time".to_string(), 25.0),
+            ("Wet = level".to_string(), -0.5),
+        ];
         let b = encode_params(&h, &params);
-        assert!(std::str::from_utf8(&b).unwrap().ends_with("body=params\nDecay time = 25\nWet = level = -0.5\n"));
+        assert!(
+            std::str::from_utf8(&b)
+                .unwrap()
+                .ends_with("body=params\nDecay time = 25\nWet = level = -0.5\n")
+        );
         let dir = tmp("params");
         let p = dir.join("Hall.ospreset");
         std::fs::write(&p, &b).unwrap();
         assert_eq!(load(&p, "clap:x").unwrap().1, Body::Params(params.clone()));
-        assert_eq!(parse_params("# a comment\n\n  Mix = 1e2 \r\n").unwrap(), [("Mix".to_string(), 100.0)]);
+        assert_eq!(
+            parse_params("# a comment\n\n  Mix = 1e2 \r\n").unwrap(),
+            [("Mix".to_string(), 100.0)]
+        );
         // Windows line ends, as a text editor (or a Git checkout) may leave them.
         let crlf = String::from_utf8(b.clone()).unwrap().replace('\n', "\r\n");
         let (h2, rest) = decode(crlf.as_bytes()).unwrap();
-        assert_eq!((h2.plugin.as_str(), h2.body.as_str()), ("HazeVerb", PARAMS_BODY));
-        assert_eq!(parse_params(std::str::from_utf8(rest).unwrap()).unwrap(), params);
+        assert_eq!(
+            (h2.plugin.as_str(), h2.body.as_str()),
+            ("HazeVerb", PARAMS_BODY)
+        );
+        assert_eq!(
+            parse_params(std::str::from_utf8(rest).unwrap()).unwrap(),
+            params
+        );
         assert!(parse_params("Mix: 1").is_err());
         assert!(parse_params("= 1").is_err());
         assert!(parse_params("Mix = loud").is_err());
@@ -723,17 +900,31 @@ mod tests {
         ];
         let l = factory_in(FILES, "HazeVerb");
         let names: Vec<&str> = l.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Room", "Halls/Air", "Halls/Big"], "deeper folders are left out");
+        assert_eq!(
+            names,
+            ["Room", "Halls/Air", "Halls/Big"],
+            "deeper folders are left out"
+        );
         assert!(l.iter().all(|p| p.factory && is_factory(&p.path)));
         assert_eq!(factory_bytes_in(FILES, &l[2].path), Some(&b"b"[..]));
-        assert_eq!(factory_bytes_in(FILES, Path::new("<factory>/Lemon Trio/Lead.ospreset")), None);
-        assert!(!is_factory(Path::new("C:/Presets/Lemon Trio/Bass.ospreset")));
+        assert_eq!(
+            factory_bytes_in(FILES, Path::new("<factory>/Lemon Trio/Lead.ospreset")),
+            None
+        );
+        assert!(!is_factory(Path::new(
+            "C:/Presets/Lemon Trio/Bass.ospreset"
+        )));
         // The compiled-in presets all read as presets of the plugin they are filed under.
         for (rel, bytes) in FACTORY {
             let (h, rest) = decode(bytes).unwrap_or_else(|| panic!("{rel} is not a preset"));
-            assert_eq!(folder_name(&h.plugin), rel.split('/').next().unwrap(), "{rel}");
+            assert_eq!(
+                folder_name(&h.plugin),
+                rel.split('/').next().unwrap(),
+                "{rel}"
+            );
             if h.body == PARAMS_BODY {
-                parse_params(std::str::from_utf8(rest).unwrap()).unwrap_or_else(|e| panic!("{rel}: {e}"));
+                parse_params(std::str::from_utf8(rest).unwrap())
+                    .unwrap_or_else(|e| panic!("{rel}: {e}"));
             }
         }
     }
@@ -758,7 +949,9 @@ mod tests {
             let d = pl.descriptor(key).unwrap();
             let infos = pl.param_infos(key);
             for p in factory_in(FACTORY, &d.name) {
-                let Ok((h, body)) = load(&p.path, &d.uid()) else { panic!("{} does not load for {}", p.name, d.name) };
+                let Ok((h, body)) = load(&p.path, &d.uid()) else {
+                    panic!("{} does not load for {}", p.name, d.name)
+                };
                 assert_eq!(h.plugin, d.name);
                 // A state preset: the plugin's own tests read its state.
                 let Body::Params(list) = body else {
@@ -771,7 +964,12 @@ mod tests {
                         .find(|i| i.name == name)
                         .unwrap_or_else(|| panic!("{}/{}: no parameter {name}", d.name, p.name));
                     let (lo, hi) = (i.min.min(i.max), i.max.max(i.min));
-                    assert!(v >= lo - 1e-9 && v <= hi + 1e-9, "{}/{}: {name} = {v} outside {lo}..{hi}", d.name, p.name);
+                    assert!(
+                        v >= lo - 1e-9 && v <= hi + 1e-9,
+                        "{}/{}: {name} = {v} outside {lo}..{hi}",
+                        d.name,
+                        p.name
+                    );
                 }
                 checked += 1;
             }
@@ -794,17 +992,35 @@ mod tests {
             kind: host::Kind::Instrument,
             path: PathBuf::new(),
         };
-        let vst3 = desc("Vee", "0123456789ABCDEF0123456789ABCDEF", host::Format::Vst3);
-        let bytes = vst3::preset::Preset { class_id: vst3.id.clone(), component: b"comp".to_vec(), controller: vec![] }
-            .to_bytes();
+        let vst3 = desc(
+            "Vee",
+            "0123456789ABCDEF0123456789ABCDEF",
+            host::Format::Vst3,
+        );
+        let bytes = vst3::preset::Preset {
+            class_id: vst3.id.clone(),
+            component: b"comp".to_vec(),
+            controller: vec![],
+        }
+        .to_bytes();
         let p = dir.join("Shiny.vstpreset");
         std::fs::write(&p, &bytes).unwrap();
-        assert_eq!(read_any(&p, &vst3).unwrap(), [("Shiny".to_string(), Body::State(bytes.clone()))]);
+        assert_eq!(
+            read_any(&p, &vst3).unwrap(),
+            [("Shiny".to_string(), Body::State(bytes.clone()))]
+        );
         assert_eq!(uid_of(&p).unwrap(), vst3.uid());
-        let other = host::Descriptor { id: "F".repeat(32), ..vst3.clone() };
+        let other = host::Descriptor {
+            id: "F".repeat(32),
+            ..vst3.clone()
+        };
         assert!(read_any(&p, &other).unwrap_err().contains("another plugin"));
         let vst2 = desc("Old", "41424344", host::Format::Vst2);
-        assert!(read_any(&p, &vst2).unwrap_err().contains("not a VST 3 plugin"));
+        assert!(
+            read_any(&p, &vst2)
+                .unwrap_err()
+                .contains("not a VST 3 plugin")
+        );
         // A bank of two programs, the second without a name.
         let program = |name: &str, v: f32| {
             let mut b = b"CcnK\0\0\0\0FxCk".to_vec();
@@ -827,8 +1043,20 @@ mod tests {
         let f = dir.join("Set.fxb");
         std::fs::write(&f, &bank).unwrap();
         let got = read_any(&f, &vst2).unwrap();
-        assert_eq!(got.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["Pluck", "Set 2"]);
-        assert_eq!(got[0].1, Body::State(vst2::state::Saved::Params { program: None, values: vec![0.25] }.to_bytes()));
+        assert_eq!(
+            got.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+            ["Pluck", "Set 2"]
+        );
+        assert_eq!(
+            got[0].1,
+            Body::State(
+                vst2::state::Saved::Params {
+                    program: None,
+                    values: vec![0.25]
+                }
+                .to_bytes()
+            )
+        );
         assert_eq!(uid_of(&f).as_deref(), Some("vst2:41424344"));
         assert!(read_any(&f, &vst3).is_err());
         let _ = std::fs::remove_dir_all(&dir);
@@ -838,14 +1066,34 @@ mod tests {
     #[test]
     fn old_built_in_folders_are_taken_over() {
         let root = tmp("old");
-        save(&file_for(&root.join("Open 3x Osc"), "Bass"), &Header::default(), b"x").unwrap();
-        save(&file_for(&root.join("Lemon 3x Osc"), "Lead"), &Header::default(), b"x").unwrap();
+        save(
+            &file_for(&root.join("Open 3x Osc"), "Bass"),
+            &Header::default(),
+            b"x",
+        )
+        .unwrap();
+        save(
+            &file_for(&root.join("Lemon 3x Osc"), "Lead"),
+            &Header::default(),
+            b"x",
+        )
+        .unwrap();
         let dir = dir_in(&root, crate::osc3::LEMON_TRIO);
         assert_eq!(dir, root.join("Lemon Trio"));
         assert_eq!(list_in(&dir)[0].name, "Lead");
         assert!(root.join("Open 3x Osc").exists());
-        save(&file_for(&root.join("Open Sampler"), "Kick"), &Header::default(), b"x").unwrap();
-        save(&file_for(&root.join("Open Thing"), "Pad"), &Header::default(), b"x").unwrap();
+        save(
+            &file_for(&root.join("Open Sampler"), "Kick"),
+            &Header::default(),
+            b"x",
+        )
+        .unwrap();
+        save(
+            &file_for(&root.join("Open Thing"), "Pad"),
+            &Header::default(),
+            b"x",
+        )
+        .unwrap();
         let dir = dir_in(&root, crate::plugins::HAZE_SAMPLER);
         assert_eq!(dir, root.join("Haze Sampler"));
         assert_eq!(list_in(&dir).len(), 1);

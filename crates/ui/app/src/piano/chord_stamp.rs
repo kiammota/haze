@@ -87,23 +87,41 @@ pub struct Hit {
 /// The notes a Percussions entry or Slide up draws for steps of `step` ticks, the note at the click first, and
 /// whether they are one group (§3a). `None` for the chords and scales.
 pub fn hits(p: Pick, step: u32) -> Option<(Vec<Hit>, bool)> {
-    let hit = |at: i64, len: u32, vel: u32| Hit { at, key: 0, len: len.max(1), vel, slide: false };
+    let hit = |at: i64, len: u32, vel: u32| Hit {
+        at,
+        key: 0,
+        len: len.max(1),
+        vel,
+        slide: false,
+    };
     Some(match p {
         Pick::Perc(i) => match PERCUSSIONS.get(i)?.1 {
             Perc::Fill(n) => (
-                (0..FILL_STEPS).step_by(n.max(1) as usize).map(|k| hit(i64::from(k * step), step, 100)).collect(),
+                (0..FILL_STEPS)
+                    .step_by(n.max(1) as usize)
+                    .map(|k| hit(i64::from(k * step), step, 100))
+                    .collect(),
                 false,
             ),
             Perc::Flam(d) => {
                 let g = (step / d).max(1);
-                (vec![hit(0, step, 100), hit(-i64::from(g), g, FLAM_GRACE)], true)
+                (
+                    vec![hit(0, step, 100), hit(-i64::from(g), g, FLAM_GRACE)],
+                    true,
+                )
             }
             Perc::Roll(n, dynamic) => {
                 let len = (step / n).max(1);
                 let swell = roll_swell(n);
                 (
                     (0..n)
-                        .map(|k| hit(i64::from(k * len), len, if dynamic { swell[k as usize] } else { 100 }))
+                        .map(|k| {
+                            hit(
+                                i64::from(k * len),
+                                len,
+                                if dynamic { swell[k as usize] } else { 100 },
+                            )
+                        })
                         .collect(),
                     false,
                 )
@@ -112,7 +130,19 @@ pub fn hits(p: Pick, step: u32) -> Option<(Vec<Hit>, bool)> {
         // The slide note on the clicked key over a plain note an octave below, both half a step long.
         Pick::SlideUp => {
             let len = (step / 2).max(1);
-            (vec![Hit { slide: true, ..hit(0, len, 100) }, Hit { key: -12, ..hit(0, len, 100) }], true)
+            (
+                vec![
+                    Hit {
+                        slide: true,
+                        ..hit(0, len, 100)
+                    },
+                    Hit {
+                        key: -12,
+                        ..hit(0, len, 100)
+                    },
+                ],
+                true,
+            )
         }
         _ => return None,
     })
@@ -193,7 +223,9 @@ fn natural_key(s: &str) -> Vec<(u32, char)> {
 pub fn keys(p: Pick, root: i32) -> Vec<i32> {
     match p {
         Pick::None | Pick::Perc(_) | Pick::SlideUp => vec![root],
-        Pick::Named(i) => NAMED.get(i).map_or(vec![root], |(_, iv)| iv.iter().map(|d| root + d).collect()),
+        Pick::Named(i) => NAMED
+            .get(i)
+            .map_or(vec![root], |(_, iv)| iv.iter().map(|d| root + d).collect()),
         Pick::Advanced(k) => {
             let mut out = vec![root];
             let mut key = root;
@@ -205,7 +237,10 @@ pub fn keys(p: Pick, root: i32) -> Vec<i32> {
         }
         Pick::Scale(i) => {
             let set = model::scale_keys(i, root.rem_euclid(12) as u8);
-            (0..12).map(|d| root + d).filter(|k| set & (1 << k.rem_euclid(12)) != 0).collect()
+            (0..12)
+                .map(|d| root + d)
+                .filter(|k| set & (1 << k.rem_euclid(12)) != 0)
+                .collect()
         }
     }
 }
@@ -218,7 +253,11 @@ pub fn stamp(s: &mut crate::app::State, ch: u16, tick: u32, key: i32, st: Stamp)
     let step = u32::from(s.session.project.ppq.max(4)) / 4;
     if let Some((hits, grouped)) = hits(st.pick, step) {
         let key = crate::scale_snap::drawn_free(s, tick, key, 0.5);
-        let group = if grouped { crate::note_groups::free_group(crate::piano::notes(&s.session)) } else { 0 };
+        let group = if grouped {
+            crate::note_groups::free_group(crate::piano::notes(&s.session))
+        } else {
+            0
+        };
         let mut out = Vec::new();
         for h in hits {
             let (at, k) = (i64::from(tick) + h.at, key + h.key);
@@ -245,7 +284,11 @@ pub fn stamp(s: &mut crate::app::State, ch: u16, tick: u32, key: i32, st: Stamp)
             done.push(k);
         }
     }
-    let group = if done.len() > 1 { crate::note_groups::free_group(crate::piano::notes(&s.session)) } else { 0 };
+    let group = if done.len() > 1 {
+        crate::note_groups::free_group(crate::piano::notes(&s.session))
+    } else {
+        0
+    };
     let mut out = Vec::new();
     for k in done {
         let i = crate::piano::add_note(s, ch, tick, k);
@@ -289,7 +332,11 @@ pub fn name_of(notes: &[Note]) -> Option<String> {
 /// The chord name of keys, as `name_of` gives it for notes.
 pub fn name_of_keys(keys: &[i32]) -> Option<String> {
     let (root, k) = detect(keys)?;
-    Some(format!("{} {}", model::NOTE_NAMES[usize::from(root)], advanced_label(k)))
+    Some(format!(
+        "{} {}",
+        model::NOTE_NAMES[usize::from(root)],
+        advanced_label(k)
+    ))
 }
 
 #[cfg(test)]
@@ -298,10 +345,26 @@ mod tests {
 
     #[test]
     fn picks_stamp_their_keys() {
-        assert_eq!(keys(Pick::Named(5), 48), [48, 52, 55], "Major on C4, as FL stamped it");
-        assert_eq!(keys(Pick::Advanced(1), 60), [60, 64, 67], "the chords file's Major");
-        assert_eq!(keys(Pick::Scale(0), 60), [60, 62, 64, 65, 67, 69, 71], "Major (Ionian) over one octave");
-        assert_eq!(keys(Pick::Scale(0), 62), [62, 64, 66, 67, 69, 71, 73], "D major from D");
+        assert_eq!(
+            keys(Pick::Named(5), 48),
+            [48, 52, 55],
+            "Major on C4, as FL stamped it"
+        );
+        assert_eq!(
+            keys(Pick::Advanced(1), 60),
+            [60, 64, 67],
+            "the chords file's Major"
+        );
+        assert_eq!(
+            keys(Pick::Scale(0), 60),
+            [60, 62, 64, 65, 67, 69, 71],
+            "Major (Ionian) over one octave"
+        );
+        assert_eq!(
+            keys(Pick::Scale(0), 62),
+            [62, 64, 66, 67, 69, 71, 73],
+            "D major from D"
+        );
     }
 
     /// A stamp near the top of the key range drops the keys past it, snapped or not, instead of piling them on the top
@@ -311,14 +374,29 @@ mod tests {
         let mut app = crate::app::App::new(None);
         app.state.selected_channel = 4;
         let ch = crate::piano::channel(&app.state).unwrap();
-        crate::edit::notes::put_scale_highlight(&mut app.state.session, model::ScaleHighlight { mode: 0, root: 0 });
-        let octave = Stamp { pick: Pick::Named(10), only_one: false };
+        crate::edit::notes::put_scale_highlight(
+            &mut app.state.session,
+            model::ScaleHighlight { mode: 0, root: 0 },
+        );
+        let octave = Stamp {
+            pick: Pick::Named(10),
+            only_one: false,
+        };
         for snap in [false, true] {
             app.state.piano.scale_snap.notes = snap;
-            crate::piano::pattern_mut(&mut app.state.session).notes.clear();
+            crate::piano::pattern_mut(&mut app.state.session)
+                .notes
+                .clear();
             stamp(&mut app.state, ch, 0, 124, octave);
-            let keys: Vec<u16> = crate::piano::notes(&app.state.session).iter().map(|n| n.key).collect();
-            assert_eq!(keys, [124], "snap {snap}: the octave above 124 is past the top");
+            let keys: Vec<u16> = crate::piano::notes(&app.state.session)
+                .iter()
+                .map(|n| n.key)
+                .collect();
+            assert_eq!(
+                keys,
+                [124],
+                "snap {snap}: the octave above 124 is past the top"
+            );
         }
     }
 
@@ -331,23 +409,67 @@ mod tests {
         assert_eq!(app.state.session.project.ppq, 96);
         app.state.piano.last_len = 96;
         let mut drawn = |pick: Pick, tick: u32| {
-            crate::piano::pattern_mut(&mut app.state.session).notes.clear();
-            let idx = stamp(&mut app.state, ch, tick, 60, Stamp { pick, only_one: false });
-            assert_eq!(crate::piano::notes(&app.state.session)[idx[0]].position, tick, "the clicked note is first");
-            let mut v: Vec<(u32, u16, u32, u8, bool, bool)> = crate::piano::notes(&app.state.session)
-                .iter()
-                .map(|n| (n.position, n.key, n.length, n.velocity, n.flags & Note::SLIDE != 0, n.unk14 != 0))
-                .collect();
+            crate::piano::pattern_mut(&mut app.state.session)
+                .notes
+                .clear();
+            let idx = stamp(
+                &mut app.state,
+                ch,
+                tick,
+                60,
+                Stamp {
+                    pick,
+                    only_one: false,
+                },
+            );
+            assert_eq!(
+                crate::piano::notes(&app.state.session)[idx[0]].position,
+                tick,
+                "the clicked note is first"
+            );
+            let mut v: Vec<(u32, u16, u32, u8, bool, bool)> =
+                crate::piano::notes(&app.state.session)
+                    .iter()
+                    .map(|n| {
+                        (
+                            n.position,
+                            n.key,
+                            n.length,
+                            n.velocity,
+                            n.flags & Note::SLIDE != 0,
+                            n.unk14 != 0,
+                        )
+                    })
+                    .collect();
             v.sort();
             v
         };
         let perc = |name: &str| Pick::Perc(PERCUSSIONS.iter().position(|p| p.0 == name).unwrap());
         let fill3 = drawn(perc("Fill each 3 steps"), 1152);
-        assert_eq!(fill3.iter().map(|n| n.0).collect::<Vec<_>>(), [1152, 1224, 1296, 1368, 1440, 1512]);
-        assert!(fill3.iter().all(|n| (n.1, n.2, n.3, n.5) == (60, 24, 100, false)));
+        assert_eq!(
+            fill3.iter().map(|n| n.0).collect::<Vec<_>>(),
+            [1152, 1224, 1296, 1368, 1440, 1512]
+        );
+        assert!(
+            fill3
+                .iter()
+                .all(|n| (n.1, n.2, n.3, n.5) == (60, 24, 100, false))
+        );
         assert_eq!(drawn(perc("Fill each 1 steps"), 0).len(), 16);
-        assert_eq!(drawn(perc("Flam fast"), 1152), [(1148, 60, 4, 64, false, true), (1152, 60, 24, 100, false, true)]);
-        assert_eq!(drawn(perc("Flam slow"), 1152), [(1140, 60, 12, 64, false, true), (1152, 60, 24, 100, false, true)]);
+        assert_eq!(
+            drawn(perc("Flam fast"), 1152),
+            [
+                (1148, 60, 4, 64, false, true),
+                (1152, 60, 24, 100, false, true)
+            ]
+        );
+        assert_eq!(
+            drawn(perc("Flam slow"), 1152),
+            [
+                (1140, 60, 12, 64, false, true),
+                (1152, 60, 24, 100, false, true)
+            ]
+        );
         assert_eq!(
             drawn(perc("Flam med"), 0),
             [(0, 60, 24, 100, false, true)],
@@ -361,14 +483,23 @@ mod tests {
         let roll = drawn(perc("Roll fast relative"), 1152);
         assert_eq!((roll.len(), roll[7].0), (8, 1173));
         assert!(roll.iter().all(|n| (n.2, n.3, n.5) == (3, 100, false)));
-        assert_eq!(drawn(Pick::SlideUp, 1152), [(1152, 48, 12, 100, false, true), (1152, 60, 12, 100, true, true)]);
+        assert_eq!(
+            drawn(Pick::SlideUp, 1152),
+            [
+                (1152, 48, 12, 100, false, true),
+                (1152, 60, 12, 100, true, true)
+            ]
+        );
     }
 
     #[test]
     fn the_advanced_list_is_in_fl_order() {
         let labels: Vec<&str> = advanced_order().into_iter().map(advanced_label).collect();
         assert_eq!(labels.len(), 66);
-        assert_eq!(&labels[..8], ["6", "6add9", "6sus4", "7", "7#5", "7#5#9", "7#5b9", "7#9"]);
+        assert_eq!(
+            &labels[..8],
+            ["6", "6add9", "6sus4", "7", "7#5", "7#5#9", "7#5b9", "7#9"]
+        );
         assert_eq!(labels[52], "Maj11", "the first column ends with Maj11");
         assert_eq!(
             &labels[53..],
@@ -393,7 +524,11 @@ mod tests {
     #[test]
     fn chords_are_named_from_their_pitch_classes() {
         assert_eq!(detect(&[48, 52, 55]), Some((0, 1)), "C Major");
-        assert_eq!(detect(&[52, 55, 60]), Some((0, 1)), "an inversion still names C");
+        assert_eq!(
+            detect(&[52, 55, 60]),
+            Some((0, 1)),
+            "an inversion still names C"
+        );
         assert_eq!(detect(&[57, 60, 64]), Some((9, 5)), "A minor");
         assert_eq!(detect(&[60]), None);
     }

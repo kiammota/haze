@@ -26,7 +26,9 @@ pub fn group_end(s: &Session, t: u16) -> u16 {
 /// track, that track is used as it is.
 pub fn take_track(s: &mut Session, at: u16) -> u16 {
     let at = at.min(TRACKS - 1);
-    let empty = !crate::edit::playlist::clips(s).iter().any(|c| c.track == at)
+    let empty = !crate::edit::playlist::clips(s)
+        .iter()
+        .any(|c| c.track == at)
         && crate::track_links::link(s, at).is_none()
         && !track_info(s, at + 1).is_some_and(|x| x.grouped);
     if !empty {

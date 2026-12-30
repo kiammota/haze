@@ -55,7 +55,10 @@ pub enum PluginHealth {
     /// Plugin crashed or its isolated worker exited unexpectedly.
     Crashed { code: u32, reason: String },
     /// Restart limit reached within the protection window; waiting before another restart.
-    RestartBlocked { reason: String, retry_after_secs: u64 },
+    RestartBlocked {
+        reason: String,
+        retry_after_secs: u64,
+    },
 }
 
 /// The plugin format of a library.
@@ -81,7 +84,9 @@ impl Format {
 
     /// The format named by `as_str`.
     pub fn parse(s: &str) -> Option<Format> {
-        [Format::Clap, Format::Vst3, Format::Vst2, Format::Native].into_iter().find(|f| f.as_str() == s)
+        [Format::Clap, Format::Vst3, Format::Vst2, Format::Native]
+            .into_iter()
+            .find(|f| f.as_str() == s)
     }
 }
 
@@ -382,7 +387,10 @@ pub trait Plugin: Instrument + HostedEffect + Send {
 
     /// Selects the render mode. Formats with a quality switch use offline quality only when requested.
     fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
-        self.set_offline(matches!(mode, engine::RenderMode::Offline { high_quality: true }));
+        self.set_offline(matches!(
+            mode,
+            engine::RenderMode::Offline { high_quality: true }
+        ));
     }
 
     /// Number of parameters.
@@ -446,9 +454,10 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Current health / availability state for UI status display.
     fn health(&self) -> PluginHealth {
         match self.stopped() {
-            Some(code) => {
-                PluginHealth::Crashed { code, reason: format!("{} stopped (code {code:#x})", self.desc().name) }
-            }
+            Some(code) => PluginHealth::Crashed {
+                code,
+                reason: format!("{} stopped (code {code:#x})", self.desc().name),
+            },
             None => PluginHealth::Running,
         }
     }
@@ -461,7 +470,11 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Recover a crashed or unresponsive instance: respawns its worker, reactivates it, and
     /// restores the last valid state. Protected against infinite restart loops.
     fn recover(&mut self) -> Result<(), String> {
-        if self.restart() { Ok(()) } else { Err("Recovery is not supported for this plugin instance".into()) }
+        if self.restart() {
+            Ok(())
+        } else {
+            Err("Recovery is not supported for this plugin instance".into())
+        }
     }
 
     /// Builds a recovery job without retaining the instance lock during initialization.
@@ -551,8 +564,13 @@ pub unsafe fn load_module(path: &Path) -> Result<libloading::Library, String> {
     let lib = {
         use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
         /// `<dlfcn.h>`: glibc and musl, Apple's.
-        const RTLD_NODELETE: std::ffi::c_int = if cfg!(target_os = "macos") { 0x80 } else { 0x1000 };
-        unsafe { Library::open(Some(path), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE) }.map(libloading::Library::from)
+        const RTLD_NODELETE: std::ffi::c_int = if cfg!(target_os = "macos") {
+            0x80
+        } else {
+            0x1000
+        };
+        unsafe { Library::open(Some(path), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE) }
+            .map(libloading::Library::from)
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let lib = unsafe { libloading::Library::new(path) };
@@ -637,7 +655,10 @@ mod tests {
         inst.lock().unwrap().process(48000, &mut l, &mut r);
         fx.lock().unwrap().process_fx(48000, &mut l, &mut r);
         assert_eq!(l, [1.0; 4]);
-        assert_eq!(p.lock().unwrap().save_state(), Some(0.5f32.to_le_bytes().to_vec()));
+        assert_eq!(
+            p.lock().unwrap().save_state(),
+            Some(0.5f32.to_le_bytes().to_vec())
+        );
         assert!(p.lock().unwrap().desc().is_instrument());
     }
 }

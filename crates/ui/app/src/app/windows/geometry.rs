@@ -134,7 +134,10 @@ impl State {
     /// Geometry of a composited window, including in-process plugin editors.
     pub(crate) fn window_state(&self, w: Win) -> Option<WinState> {
         match w {
-            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
+            Win::Hosted(row) => self
+                .editor_host
+                .inline(row)
+                .map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         }
     }
@@ -156,9 +159,10 @@ impl State {
     /// Whether this window's editor has declared that it can change content size.
     pub(crate) fn window_can_resize(&self, w: Win) -> bool {
         match w {
-            Win::Hosted(row) => {
-                self.editor_host.inline(row).is_some_and(|e| e.borrow().resize_capabilities().is_some())
-            }
+            Win::Hosted(row) => self
+                .editor_host
+                .inline(row)
+                .is_some_and(|e| e.borrow().resize_capabilities().is_some()),
             _ => w.slot().is_some(),
         }
     }
@@ -172,9 +176,13 @@ impl State {
                     let work = self.work_rect();
                     let content = ((work.w - 14.0).max(1.0), (work.h - 35.0).max(1.0));
                     let min_fits = c.min.0 as f32 <= content.0 && c.min.1 as f32 <= content.1;
-                    let max_fits = c.max.is_none_or(|max| max.0 as f32 >= content.0 && max.1 as f32 >= content.1);
+                    let max_fits = c
+                        .max
+                        .is_none_or(|max| max.0 as f32 >= content.0 && max.1 as f32 >= content.1);
                     let aspect_fits = c.aspect_ratio.is_none_or(|ratio| {
-                        ratio.is_finite() && ratio > 0.0 && (content.0 / content.1 - ratio).abs() <= 0.01
+                        ratio.is_finite()
+                            && ratio > 0.0
+                            && (content.0 / content.1 - ratio).abs() <= 0.01
                     });
                     min_fits && max_fits && aspect_fits
                 })
@@ -193,7 +201,9 @@ impl State {
         {
             let editor = editor.borrow();
             let size = editor.size();
-            let content = editor.resize_capabilities().map_or(size, |limits| limits.min);
+            let content = editor
+                .resize_capabilities()
+                .map_or(size, |limits| limits.min);
             return (content.0 as f32 + 14.0, content.1 as f32 + 35.0);
         }
         w.min_size()
@@ -211,12 +221,19 @@ impl State {
     pub(crate) fn window_aspect_ratio(&self, w: Win) -> Option<f32> {
         let Win::Hosted(row) = w else { return None };
         let editor = self.editor_host.inline(row)?;
-        editor.borrow().resize_capabilities()?.aspect_ratio.filter(|r| r.is_finite() && *r > 0.0)
+        editor
+            .borrow()
+            .resize_capabilities()?
+            .aspect_ratio
+            .filter(|r| r.is_finite() && *r > 0.0)
     }
 
     pub(crate) fn resize_hosted_editor(&mut self, w: Win, size: (u32, u32)) -> Option<(u32, u32)> {
         let Win::Hosted(row) = w else { return None };
-        self.editor_host.inline(row)?.borrow_mut().set_editor_size(size)
+        self.editor_host
+            .inline(row)?
+            .borrow_mut()
+            .set_editor_size(size)
     }
 
     /// Keep maximized hosted content in step with the workspace when the main window changes size. If an editor
@@ -231,8 +248,10 @@ impl State {
             }
             if !self.window_can_maximize(win) {
                 let floating = self.float_rect(win);
-                let requested =
-                    ((floating.w - 14.0).round().max(1.0) as u32, (floating.h - 35.0).round().max(1.0) as u32);
+                let requested = (
+                    (floating.w - 14.0).round().max(1.0) as u32,
+                    (floating.h - 35.0).round().max(1.0) as u32,
+                );
                 let accepted = self.resize_hosted_editor(win, requested);
                 self.update_window(win, |ws| {
                     ws.maxed = false;
@@ -245,7 +264,10 @@ impl State {
             }
             let work = self.work_rect();
             let outer = self.constrain_window_size(win, (work.w, work.h), EDGE_R | EDGE_B);
-            let requested = ((outer.0 - 14.0).round().max(1.0) as u32, (outer.1 - 35.0).round().max(1.0) as u32);
+            let requested = (
+                (outer.0 - 14.0).round().max(1.0) as u32,
+                (outer.1 - 35.0).round().max(1.0) as u32,
+            );
             let Some(accepted) = self.resize_hosted_editor(win, requested) else {
                 self.update_window(win, |ws| ws.maxed = false);
                 continue;
@@ -266,10 +288,17 @@ impl State {
             return views::rack::snap_size(self, outer.0, outer.1);
         }
         let min = self.window_min_size(w);
-        let max = self.window_max_size(w).unwrap_or((f32::INFINITY, f32::INFINITY));
+        let max = self
+            .window_max_size(w)
+            .unwrap_or((f32::INFINITY, f32::INFINITY));
         let clamp_outer = |v: f32, low: f32, high: f32| v.clamp(low, high.max(low));
-        let mut size = (clamp_outer(outer.0, min.0, max.0), clamp_outer(outer.1, min.1, max.1));
-        let Some(ratio) = self.window_aspect_ratio(w) else { return size };
+        let mut size = (
+            clamp_outer(outer.0, min.0, max.0),
+            clamp_outer(outer.1, min.1, max.1),
+        );
+        let Some(ratio) = self.window_aspect_ratio(w) else {
+            return size;
+        };
 
         let (min_w, min_h) = (min.0 - 14.0, min.1 - 35.0);
         let (max_w, max_h) = (max.0 - 14.0, max.1 - 35.0);
@@ -280,7 +309,11 @@ impl State {
         }
         let horizontal = edges & (EDGE_L | EDGE_R) != 0;
         let vertical = edges & (EDGE_T | EDGE_B) != 0;
-        let content_w = if horizontal || !vertical { outer.0 - 14.0 } else { (outer.1 - 35.0) * ratio };
+        let content_w = if horizontal || !vertical {
+            outer.0 - 14.0
+        } else {
+            (outer.1 - 35.0) * ratio
+        };
         let content_w = content_w.clamp(lower_w, upper_w);
         size = (content_w + 14.0, content_w / ratio + 35.0);
         size
@@ -292,7 +325,11 @@ impl State {
             return;
         }
         let r = self.float_rect(w);
-        let size = if w == Win::ChannelRack { self.rack_area().1 } else { (r.w, r.h) };
+        let size = if w == Win::ChannelRack {
+            self.rack_area().1
+        } else {
+            (r.w, r.h)
+        };
         if let Some(i) = w.slot() {
             self.wins[i].rect = r;
             self.wins[i].maxed = false;
@@ -304,10 +341,15 @@ impl State {
     /// Whether `w` is maximized and not collapsed (it fills the workspace). A detached window never is.
     pub fn is_max(&self, w: Win) -> bool {
         let ws = match w {
-            Win::Hosted(row) => self.editor_host.inline(row).map(|e| e.borrow().window().get()),
+            Win::Hosted(row) => self
+                .editor_host
+                .inline(row)
+                .map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         };
-        ws.is_some_and(|s| s.maxed && !s.mini) && self.window_can_maximize(w) && !self.is_detached(w)
+        ws.is_some_and(|s| s.maxed && !s.mini)
+            && self.window_can_maximize(w)
+            && !self.is_detached(w)
     }
 
     /// Whether `w` is shown in a native window of its own (Options ▸ Detached).
@@ -319,7 +361,11 @@ impl State {
     /// (its size and the graph editor hanging below it, `rack_area`); the Mixer's is the native window's.
     pub fn detached_size(&self, w: Win) -> Option<(f32, f32)> {
         let d = self.detached.iter().find(|d| d.0 == w)?;
-        Some(if w == Win::ChannelRack { self.rack_area().1 } else { d.1 })
+        Some(if w == Win::ChannelRack {
+            self.rack_area().1
+        } else {
+            d.1
+        })
     }
 
     /// Smallest size (logical px) of `w`'s native window when detached.
@@ -345,9 +391,18 @@ impl State {
 
     /// The workspace: right of the browser, below the toolbar.
     pub fn work_rect(&self) -> Rect {
-        let left = if self.browser_shown() { views::browser_w(self) } else { 0.0 };
+        let left = if self.browser_shown() {
+            views::browser_w(self)
+        } else {
+            0.0
+        };
         let top = views::work_y(self);
-        Rect::new(left, top, (self.screen.0 - left).max(0.0), (self.screen.1 - top).max(0.0))
+        Rect::new(
+            left,
+            top,
+            (self.screen.0 - left).max(0.0),
+            (self.screen.1 - top).max(0.0),
+        )
     }
 
     /// Keeps floating auxiliary windows and dialogs reachable inside the workspace whenever the main
@@ -385,7 +440,9 @@ impl State {
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
         }
-        let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
+        let Some(ws) = self.window_state(w) else {
+            return Rect::new(0.0, 0.0, 0.0, 0.0);
+        };
         let r = ws.rect;
         if let Win::Hosted(row) = w
             && let (Some(editor), Some(ws)) = (self.editor_host.inline(row), self.window_state(w))
@@ -413,7 +470,11 @@ impl State {
     /// Where window `w` paints and takes clicks: its rect plus, while it floats, the resize zones past its edges.
     pub fn win_area(&self, w: Win) -> Rect {
         let r = self.win_rect(w);
-        if self.window_state(w).is_some_and(|s| !s.maxed && !s.mini) { r.outset(4.0) } else { r }
+        if self.window_state(w).is_some_and(|s| !s.maxed && !s.mini) {
+            r.outset(4.0)
+        } else {
+            r
+        }
     }
 
     /// Where the window is painted: the workspace when maximized, a title bar when minimized.
@@ -422,7 +483,9 @@ impl State {
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
         }
-        let Some(ws) = self.window_state(w) else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
+        let Some(ws) = self.window_state(w) else {
+            return Rect::new(0.0, 0.0, 0.0, 0.0);
+        };
         let f = self.float_rect(w);
         if ws.mini {
             Rect::new(f.x, f.y, f.w, TITLE_H)

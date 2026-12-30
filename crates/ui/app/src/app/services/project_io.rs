@@ -27,11 +27,23 @@ impl App {
     }
 
     /// `start_export` for the project `p` (a playlist render's own clips) rather than the one being edited.
-    pub(crate) fn start_export_of(&mut self, job: crate::export::Job, p: model::Project, song: bool) {
+    pub(crate) fn start_export_of(
+        &mut self,
+        job: crate::export::Job,
+        p: model::Project,
+        song: bool,
+    ) {
         let rate = Transport::device_rate().unwrap_or(44100);
         let first = job.options.ticked().next().unwrap_or(0);
-        let name = job.file(first).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let mode = if song { PlayMode::Song } else { PlayMode::Pattern(self.state.pattern()) };
+        let name = job
+            .file(first)
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let mode = if song {
+            PlayMode::Song
+        } else {
+            PlayMode::Pattern(self.state.pattern())
+        };
         self.export_reveal = job.options.reveal;
         // MIDI output stays muted for the entire export, independently of plugin quality.
         crate::lemon_midi_out::set_offline(true);
@@ -64,8 +76,16 @@ impl App {
                         {
                             crate::theme_library::show_in_folder(f);
                         }
-                        let more = if files.len() > 1 { format!(" + {} more", files.len() - 1) } else { String::new() };
-                        format!("Exported {}:{:02} to {name}{more}", (secs / 60.0) as u32, (secs % 60.0) as u32)
+                        let more = if files.len() > 1 {
+                            format!(" + {} more", files.len() - 1)
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            "Exported {}:{:02} to {name}{more}",
+                            (secs / 60.0) as u32,
+                            (secs % 60.0) as u32
+                        )
                     }
                     // spec: audio/export.md Ã‚Â§1d
                     Err(e) if e.starts_with(crate::export::ABORTED) => e,
@@ -95,7 +115,12 @@ impl App {
             return;
         }
         let tool = |w: &Win| crate::floating::is_tool(*w);
-        if let Some(&w) = self.state.z.last().filter(|w| !self.state.no_focus && tool(w)) {
+        if let Some(&w) = self
+            .state
+            .z
+            .last()
+            .filter(|w| !self.state.no_focus && tool(w))
+        {
             self.act(Action::CloseWin(w));
             self.invalidate();
             return;
@@ -114,11 +139,18 @@ impl App {
         if !self.unsaved() || quiet {
             return self.go_on(next);
         }
-        let name =
-            self.state.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let name = self
+            .state
+            .session
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned());
         let text = match &name {
             Some(n) => spans(&["Save the changes to ", n, &format!(" before {doing}?")]),
-            None => spans(&[&format!("Save the changes to the new project before {doing}?")]),
+            None => spans(&[&format!(
+                "Save the changes to the new project before {doing}?"
+            )]),
         };
         self.show_msg(Msg::new(
             Kind::Question,
@@ -279,9 +311,8 @@ impl App {
                     crate::zipped_ui::export(self, p);
                 }
             }
-            Then::ExportReplace => {
-                self.export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes))
-            }
+            Then::ExportReplace => self
+                .export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes)),
             Then::GroupExport => {
                 if let Some(p) = file {
                     self.state.message = Some(crate::group_export::export(self, p));
@@ -314,7 +345,8 @@ impl App {
                 }
             }
             Then::MergeAutomation(idx) => {
-                if let Some(m) = crate::playlist_merge::links_chosen(&mut self.state, &idx, &reply) {
+                if let Some(m) = crate::playlist_merge::links_chosen(&mut self.state, &idx, &reply)
+                {
                     self.state.message = Some(m);
                 }
             }
@@ -408,8 +440,10 @@ impl App {
             }
             Then::PerfMarkers(count, spacing) => {
                 if reply == Reply::Button(Answer::Ok) {
-                    let m =
-                        crate::perform_ui::prepare_with(&mut self.state, crate::perform::MarkerForm { count, spacing });
+                    let m = crate::perform_ui::prepare_with(
+                        &mut self.state,
+                        crate::perform::MarkerForm { count, spacing },
+                    );
                     self.state.message = Some(m);
                 }
             }
@@ -546,7 +580,8 @@ pub(in crate::app) type ProjectOpenResult =
 
 impl Drop for ProjectOpening {
     fn drop(&mut self) {
-        self.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -569,17 +604,25 @@ impl App {
     /// FILE ▸ Import ▸ Audio file...: open dialog for all supported audio formats.
     pub fn import_audio_dialog(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
-        let dlg = FileDlg::new(Mode::Open, "Import audio file", "audio", crate::dialog::Then::AudioImport)
-            .filter(
-                "Audio files",
-                &["wav", "wave", "mp3", "ogg", "oga", "flac", "aif", "aiff", "aifc", "m4a", "mp4", "aac", "opus", "wv"],
-            )
-            .filter("WAV", &["wav", "wave"])
-            .filter("MP3", &["mp3"])
-            .filter("OGG / Opus", &["ogg", "oga", "opus"])
-            .filter("FLAC", &["flac"])
-            .filter("AIFF", &["aif", "aiff", "aifc"])
-            .filter("M4A / AAC", &["m4a", "mp4", "aac"]);
+        let dlg = FileDlg::new(
+            Mode::Open,
+            "Import audio file",
+            "audio",
+            crate::dialog::Then::AudioImport,
+        )
+        .filter(
+            "Audio files",
+            &[
+                "wav", "wave", "mp3", "ogg", "oga", "flac", "aif", "aiff", "aifc", "m4a", "mp4",
+                "aac", "opus", "wv",
+            ],
+        )
+        .filter("WAV", &["wav", "wave"])
+        .filter("MP3", &["mp3"])
+        .filter("OGG / Opus", &["ogg", "oga", "opus"])
+        .filter("FLAC", &["flac"])
+        .filter("AIFF", &["aif", "aiff", "aifc"])
+        .filter("M4A / AAC", &["m4a", "mp4", "aac"]);
         self.file_dialog(dlg);
     }
 

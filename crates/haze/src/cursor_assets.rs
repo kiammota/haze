@@ -5,7 +5,9 @@
 //! Modern FL Studio 21-style editing cursors rendered as crisp dark-filled white-line 32x32 RGBA bitmaps.
 
 use shell::cursor::{CursorManager, EditCursor};
-use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{
+    Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
+};
 use winit::event_loop::ActiveEventLoop;
 
 const SIZE: u16 = 32;
@@ -26,7 +28,11 @@ fn spec(tool: EditCursor) -> ToolSpec {
             fills: &[
                 "M 2 2 L 8.2 3.2 L 20.2 15.2 C 21.4 16.4 21.4 18.3 20.2 19.5 L 19.5 20.2 C 18.3 21.4 16.4 21.4 15.2 20.2 L 3.2 8.2 Z",
             ],
-            strokes: &[("M 4.4 8.8 L 8.8 4.4", 1.1), ("M 7.0 7.0 L 17.2 17.2", 1.1), ("M 14.0 18.6 L 18.6 14.0", 1.1)],
+            strokes: &[
+                ("M 4.4 8.8 L 8.8 4.4", 1.1),
+                ("M 7.0 7.0 L 17.2 17.2", 1.1),
+                ("M 14.0 18.6 L 18.6 14.0", 1.1),
+            ],
             circles: &[],
         },
         EditCursor::Paint => ToolSpec {
@@ -34,7 +40,11 @@ fn spec(tool: EditCursor) -> ToolSpec {
             fills: &[
                 "M 2 7.5 L 7.5 2 L 13.8 8.3 L 12.2 10.6 L 20.4 17.4 C 21.3 18.2 21.3 19.5 20.4 20.4 C 19.5 21.3 18.2 21.3 17.4 20.4 L 10.6 12.2 L 8.3 13.8 Z",
             ],
-            strokes: &[("M 7.2 12.4 L 12.4 7.2", 1.25), ("M 4.5 5.2 L 7.4 8.1", 1.0), ("M 6.5 3.6 L 9.2 6.3", 1.0)],
+            strokes: &[
+                ("M 7.2 12.4 L 12.4 7.2", 1.25),
+                ("M 4.5 5.2 L 7.4 8.1", 1.0),
+                ("M 6.5 3.6 L 9.2 6.3", 1.0),
+            ],
             circles: &[],
         },
         EditCursor::Delete => ToolSpec {
@@ -48,7 +58,10 @@ fn spec(tool: EditCursor) -> ToolSpec {
             fills: &[
                 "M 3 8.5 L 6.5 8.5 L 11.8 4.2 C 12.4 3.7 13.2 4.1 13.2 4.9 L 13.2 17.1 C 13.2 17.9 12.4 18.3 11.8 17.8 L 6.5 13.5 L 3 13.5 C 2.4 13.5 2 13.1 2 12.5 L 2 9.5 C 2 8.9 2.4 8.5 3 8.5 Z",
             ],
-            strokes: &[("M 16.4 8.2 L 21.6 13.4", 1.5), ("M 21.6 8.2 L 16.4 13.4", 1.5)],
+            strokes: &[
+                ("M 16.4 8.2 L 21.6 13.4", 1.5),
+                ("M 21.6 8.2 L 16.4 13.4", 1.5),
+            ],
             circles: &[],
         },
         EditCursor::Slip => ToolSpec {
@@ -81,7 +94,11 @@ fn spec(tool: EditCursor) -> ToolSpec {
         EditCursor::Zoom => ToolSpec {
             hotspot: (10, 10),
             fills: &[],
-            strokes: &[("M 14.2 14.2 L 20.5 20.5", 2.1), ("M 6.8 9.5 L 12.2 9.5", 1.2), ("M 9.5 6.8 L 9.5 12.2", 1.2)],
+            strokes: &[
+                ("M 14.2 14.2 L 20.5 20.5", 2.1),
+                ("M 6.8 9.5 L 12.2 9.5", 1.2),
+                ("M 9.5 6.8 L 9.5 12.2", 1.2),
+            ],
             circles: &[(9.5, 9.5, 6.5)],
         },
         EditCursor::Playback => ToolSpec {
@@ -89,20 +106,31 @@ fn spec(tool: EditCursor) -> ToolSpec {
             fills: &[
                 "M 3 8.5 L 6.5 8.5 L 11.8 4.2 C 12.4 3.7 13.2 4.1 13.2 4.9 L 13.2 17.1 C 13.2 17.9 12.4 18.3 11.8 17.8 L 6.5 13.5 L 3 13.5 C 2.4 13.5 2 13.1 2 12.5 L 2 9.5 C 2 8.9 2.4 8.5 3 8.5 Z",
             ],
-            strokes: &[("M 16.6 7.5 L 16.6 14.5", 1.5), ("M 20.0 5.5 L 20.0 16.5", 1.5)],
+            strokes: &[
+                ("M 16.6 7.5 L 16.6 14.5", 1.5),
+                ("M 20.0 5.5 L 20.0 16.5", 1.5),
+            ],
             circles: &[],
         },
     }
 }
 
 fn paint(r: u8, g: u8, b: u8, a: u8) -> Paint<'static> {
-    let mut p = Paint { anti_alias: true, ..Paint::default() };
+    let mut p = Paint {
+        anti_alias: true,
+        ..Paint::default()
+    };
     p.set_color(Color::from_rgba8(r, g, b, a));
     p
 }
 
 fn stroke(width: f32) -> Stroke {
-    Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() }
+    Stroke {
+        width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Stroke::default()
+    }
 }
 
 fn circle_path(cx: f32, cy: f32, r: f32, ox: f32, oy: f32) -> Option<Path> {
@@ -184,8 +212,18 @@ fn render_into(tool: EditCursor, image: &mut Pixmap) -> Vec<u8> {
     let mut out = Vec::with_capacity(usize::from(SIZE) * usize::from(SIZE) * 4);
     for p in image.pixels() {
         let a = u32::from(p.alpha());
-        let straight = |v: u8| (u32::from(v) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
-        out.extend_from_slice(&[straight(p.red()), straight(p.green()), straight(p.blue()), a as u8]);
+        let straight = |v: u8| {
+            (u32::from(v) * 255 + a / 2)
+                .checked_div(a)
+                .unwrap_or(0)
+                .min(255) as u8
+        };
+        out.extend_from_slice(&[
+            straight(p.red()),
+            straight(p.green()),
+            straight(p.blue()),
+            a as u8,
+        ]);
     }
     out
 }
@@ -216,11 +254,17 @@ mod tests {
         let mut images = std::collections::HashSet::new();
         for tool in EditCursor::ALL {
             let (hx, hy) = spec(tool).hotspot;
-            assert!(hx < SIZE && hy < SIZE, "hotspot out of bounds for {tool:?}: ({hx}, {hy})");
+            assert!(
+                hx < SIZE && hy < SIZE,
+                "hotspot out of bounds for {tool:?}: ({hx}, {hy})"
+            );
             let rgba = render(tool);
             assert_eq!(rgba.len(), usize::from(SIZE).pow(2) * 4);
             let idx = (usize::from(hy) * usize::from(SIZE) + usize::from(hx)) * 4;
-            assert!(rgba[idx + 3] > 0, "hotspot pixel is transparent for {tool:?}");
+            assert!(
+                rgba[idx + 3] > 0,
+                "hotspot pixel is transparent for {tool:?}"
+            );
             assert!(images.insert(rgba), "duplicate image for {tool:?}");
         }
     }

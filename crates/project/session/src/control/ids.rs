@@ -186,20 +186,51 @@ fn settle_with<K: Copy + Eq + std::hash::Hash>(
 /// Gives every thing in `p` that has no id, or another's, a new one (see the module). Returns whether one changed.
 pub fn settle(ids: &mut Ids, p: &mut Project) -> bool {
     let mut changed = false;
-    changed |=
-        settle_kind(ids, p.channels.iter_mut().enumerate().map(|(i, c)| (i, &mut c.id)).collect(), |x| &mut x.channels);
-    changed |=
-        settle_kind(ids, p.patterns.iter_mut().enumerate().map(|(i, c)| (i, &mut c.id)).collect(), |x| &mut x.patterns);
-    changed |=
-        settle_kind(ids, p.mixer.iter_mut().enumerate().map(|(i, c)| (i, &mut c.id)).collect(), |x| &mut x.tracks);
-    changed |= settle_kind(ids, p.arrangements.iter_mut().enumerate().map(|(i, c)| (i, &mut c.id)).collect(), |x| {
-        &mut x.arrangements
-    });
+    changed |= settle_kind(
+        ids,
+        p.channels
+            .iter_mut()
+            .enumerate()
+            .map(|(i, c)| (i, &mut c.id))
+            .collect(),
+        |x| &mut x.channels,
+    );
+    changed |= settle_kind(
+        ids,
+        p.patterns
+            .iter_mut()
+            .enumerate()
+            .map(|(i, c)| (i, &mut c.id))
+            .collect(),
+        |x| &mut x.patterns,
+    );
+    changed |= settle_kind(
+        ids,
+        p.mixer
+            .iter_mut()
+            .enumerate()
+            .map(|(i, c)| (i, &mut c.id))
+            .collect(),
+        |x| &mut x.tracks,
+    );
+    changed |= settle_kind(
+        ids,
+        p.arrangements
+            .iter_mut()
+            .enumerate()
+            .map(|(i, c)| (i, &mut c.id))
+            .collect(),
+        |x| &mut x.arrangements,
+    );
     let clips = p
         .arrangements
         .iter_mut()
         .enumerate()
-        .flat_map(|(a, arr)| arr.clips.iter_mut().map(move |c| ((a, c.track, c.position), &mut c.id)))
+        .flat_map(|(a, arr)| {
+            arr.clips
+                .iter_mut()
+                .map(move |c| ((a, c.track, c.position), &mut c.id))
+        })
         .collect();
     changed |= settle_kind(ids, clips, |x| &mut x.clips);
     let slots = p
@@ -207,7 +238,10 @@ pub fn settle(ids: &mut Ids, p: &mut Project) -> bool {
         .iter_mut()
         .enumerate()
         .flat_map(|(t, m)| {
-            m.slots.iter_mut().enumerate().filter_map(move |(k, s)| s.as_mut().map(|s| ((t, k), &mut s.id)))
+            m.slots
+                .iter_mut()
+                .enumerate()
+                .filter_map(move |(k, s)| s.as_mut().map(|s| ((t, k), &mut s.id)))
         })
         .collect();
     changed |= settle_kind(ids, slots, |x| &mut x.slots);
@@ -215,35 +249,60 @@ pub fn settle(ids: &mut Ids, p: &mut Project) -> bool {
         .patterns
         .iter_mut()
         .enumerate()
-        .flat_map(|(i, q)| q.notes.iter_mut().enumerate().map(move |(k, n)| ((i, k), &mut n.id)))
+        .flat_map(|(i, q)| {
+            q.notes
+                .iter_mut()
+                .enumerate()
+                .map(move |(k, n)| ((i, k), &mut n.id))
+        })
         .collect();
     changed |= settle_with(ids, notes, |x| &mut x.notes, Ids::part);
     let controls = p
         .patterns
         .iter_mut()
         .enumerate()
-        .flat_map(|(i, q)| q.controls.iter_mut().enumerate().map(move |(k, c)| ((i, k), &mut c.id)))
+        .flat_map(|(i, q)| {
+            q.controls
+                .iter_mut()
+                .enumerate()
+                .map(move |(k, c)| ((i, k), &mut c.id))
+        })
         .collect();
     changed |= settle_with(ids, controls, |x| &mut x.controls, Ids::part);
     let markers = p
         .arrangements
         .iter_mut()
         .enumerate()
-        .flat_map(|(a, arr)| arr.markers.iter_mut().enumerate().map(move |(k, m)| ((a, k), &mut m.id)))
+        .flat_map(|(a, arr)| {
+            arr.markers
+                .iter_mut()
+                .enumerate()
+                .map(move |(k, m)| ((a, k), &mut m.id))
+        })
         .collect();
     changed |= settle_with(ids, markers, |x| &mut x.markers, Ids::part);
     let tracks = p
         .arrangements
         .iter_mut()
         .enumerate()
-        .flat_map(|(a, arr)| arr.tracks.iter_mut().enumerate().map(move |(k, t)| ((a, k), &mut t.id)))
+        .flat_map(|(a, arr)| {
+            arr.tracks
+                .iter_mut()
+                .enumerate()
+                .map(move |(k, t)| ((a, k), &mut t.id))
+        })
         .collect();
     changed |= settle_with(ids, tracks, |x| &mut x.playlist_tracks, Ids::part);
     let points = p
         .automations
         .iter_mut()
         .enumerate()
-        .flat_map(|(a, au)| au.points.iter_mut().enumerate().map(move |(k, q)| ((a, k), &mut q.id)))
+        .flat_map(|(a, au)| {
+            au.points
+                .iter_mut()
+                .enumerate()
+                .map(move |(k, q)| ((a, k), &mut q.id))
+        })
         .collect();
     changed |= settle_with(ids, points, |x| &mut x.points, Ids::part);
     changed
@@ -252,7 +311,11 @@ pub fn settle(ids: &mut Ids, p: &mut Project) -> bool {
 /// Forgets where things were: the project was replaced (opened, made). Ids already given out are not given again.
 pub fn forget(ids: &mut Ids) {
     let (next, next_part) = (ids.next, ids.next_part);
-    *ids = Ids { next, next_part, ..Ids::default() };
+    *ids = Ids {
+        next,
+        next_part,
+        ..Ids::default()
+    };
 }
 
 #[cfg(test)]
@@ -262,7 +325,8 @@ mod tests {
     fn project(st: &crate::settings_file::SettingsStore, channels: usize) -> Project {
         let mut p = Project::default();
         for i in 0..channels {
-            p.channels.push(crate::projects::default_project(st).channels[0].clone());
+            p.channels
+                .push(crate::projects::default_project(st).channels[0].clone());
             p.channels[i].index = i as u16;
         }
         p
@@ -276,7 +340,10 @@ mod tests {
         assert!(settle(&mut ids, &mut p));
         let got: Vec<u32> = p.channels.iter().map(|c| c.id.0).collect();
         assert!(got.iter().all(|&i| i != 0));
-        assert_eq!(got.iter().collect::<std::collections::HashSet<_>>().len(), 3);
+        assert_eq!(
+            got.iter().collect::<std::collections::HashSet<_>>().len(),
+            3
+        );
         assert!(!settle(&mut ids, &mut p), "a settled project keeps its ids");
     }
 
@@ -312,7 +379,10 @@ mod tests {
     /// the pattern's notes are sorted, and a pasted copy gets a new one.
     #[test]
     fn notes_markers_tracks_and_points_get_ids() {
-        use model::{Arrangement, AutoPoint, Automation, ControlPoint, Note, Pattern, PlaylistTrack, TimeMarker};
+        use model::{
+            Arrangement, AutoPoint, Automation, ControlPoint, Note, Pattern, PlaylistTrack,
+            TimeMarker,
+        };
         let mut ids = Ids::default();
         let mut p = Project::default();
         p.patterns.push(Pattern {
@@ -360,11 +430,17 @@ mod tests {
         ];
         assert!(all.iter().all(|i| !i.is_none()));
         assert_eq!(
-            all.iter().map(|i| i.0).collect::<std::collections::HashSet<_>>().len(),
+            all.iter()
+                .map(|i| i.0)
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
             all.len(),
             "no two share one"
         );
-        assert!(all.iter().all(|i| i.0 >= PARTS), "they count from PARTS up, apart from the channels' and patterns'");
+        assert!(
+            all.iter().all(|i| i.0 >= PARTS),
+            "they count from PARTS up, apart from the channels' and patterns'"
+        );
         assert!(!settle(&mut ids, &mut p), "a settled project keeps its ids");
         let late = p.patterns[0].notes[0].id.0;
         p.patterns[0].notes.sort_by_key(|n| n.position);
@@ -372,8 +448,14 @@ mod tests {
         p.patterns[0].notes.push(copy);
         settle(&mut ids, &mut p);
         let notes = &p.patterns[0].notes;
-        assert_eq!(notes[1].id.0, late, "the note at 96 kept its id after the sort");
-        assert!(notes[2].id.0 != late && !notes[2].id.is_none(), "its copy got a new one");
+        assert_eq!(
+            notes[1].id.0, late,
+            "the note at 96 kept its id after the sort"
+        );
+        assert!(
+            notes[2].id.0 != late && !notes[2].id.is_none(),
+            "its copy got a new one"
+        );
     }
 
     /// `OS_IDS_FLP=<a.flp>;<b.flp> cargo test -p session ids_settle_time -- --ignored --nocapture`: how long a first
@@ -381,7 +463,9 @@ mod tests {
     #[test]
     #[ignore]
     fn ids_settle_time() {
-        let Ok(list) = std::env::var("OS_IDS_FLP") else { return };
+        let Ok(list) = std::env::var("OS_IDS_FLP") else {
+            return;
+        };
         for path in list.split(';').filter(|p| !p.is_empty()) {
             let Some(mut p) = std::fs::read(path)
                 .ok()
@@ -397,7 +481,10 @@ mod tests {
             let first = t.elapsed();
             let t = std::time::Instant::now();
             settle(&mut ids, &mut p);
-            println!("{notes:>7} notes  first {first:>10.2?}  again {:>10.2?}  {path}", t.elapsed());
+            println!(
+                "{notes:>7} notes  first {first:>10.2?}  again {:>10.2?}  {path}",
+                t.elapsed()
+            );
         }
     }
 
@@ -408,13 +495,17 @@ mod tests {
         let mut p = project(st, 2);
         settle(&mut ids, &mut p);
         let gone = p.channels.pop().unwrap().id.0;
-        p.channels.push(crate::projects::default_project(st).channels[0].clone());
+        p.channels
+            .push(crate::projects::default_project(st).channels[0].clone());
         p.channels[1].id = Id::NONE;
         settle(&mut ids, &mut p);
         assert_ne!(p.channels[1].id.0, gone);
         forget(&mut ids);
         let mut q = project(st, 1);
         settle(&mut ids, &mut q);
-        assert!(q.channels[0].id.0 > gone, "ids after a new project are new too");
+        assert!(
+            q.channels[0].id.0 > gone,
+            "ids after a new project are new too"
+        );
     }
 }

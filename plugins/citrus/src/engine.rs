@@ -113,7 +113,9 @@ impl Citrus {
 
     /// Loads a Sytrus state (event 213's bytes). False when it does not decode; the patch in use stays.
     pub fn load_state(&mut self, bytes: &[u8]) -> bool {
-        let Some(st) = State::from_bytes(bytes) else { return false };
+        let Some(st) = State::from_bytes(bytes) else {
+            return false;
+        };
         self.set_state(st);
         true
     }
@@ -128,8 +130,12 @@ impl Citrus {
     /// which modules are used, how the operators run or the quality settings: then they stop, as when a state is
     /// loaded. The effects section is rebuilt only when an effects setting changes.
     pub fn edit(&mut self, p: Patch) {
-        let Some(old) = &self.patch else { return self.set_state(p.st) };
-        let keep = old.used == p.used && old.per_sample == p.per_sample && old.st.s[28..32] == p.st.s[28..32];
+        let Some(old) = &self.patch else {
+            return self.set_state(p.st);
+        };
+        let keep = old.used == p.used
+            && old.per_sample == p.per_sample
+            && old.st.s[28..32] == p.st.s[28..32];
         let fx_same = fx_settings(&old.st) == fx_settings(&p.st);
         self.patch = Some(p);
         if !keep {
@@ -162,7 +168,12 @@ impl Citrus {
         if bpm > 0.0 && bpm != self.tempo {
             self.tempo = bpm;
             if let Some(p) = &self.patch {
-                self.section = Some(Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
+                self.section = Some(Section::new(
+                    &p.st,
+                    self.host_rate,
+                    self.v,
+                    self.tempo as f32,
+                ));
             }
         }
     }
@@ -171,7 +182,11 @@ impl Citrus {
     fn setup(&mut self) {
         let Some(p) = &self.patch else { return };
         let st = &p.st;
-        let (blk, over) = if self.offline { (st.s[29], st.s[31]) } else { (st.s[28], st.s[30]) };
+        let (blk, over) = if self.offline {
+            (st.s[29], st.s[31])
+        } else {
+            (st.s[28], st.s[30])
+        };
         self.v = over.clamp(0, 5) as usize;
         self.rate = self.host_rate << self.v;
         let rate = f64::from(self.rate);
@@ -181,8 +196,13 @@ impl Citrus {
         self.step_free = seconds * 2.0;
         self.svf = SvfTables::new(s(44100.0 / rate));
         self.section = Some(Section::new(st, self.host_rate, self.v, self.tempo as f32));
-        let ctx_step =
-            |flags: u8| if flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
+        let ctx_step = |flags: u8| {
+            if flags & crate::curve::SYNCED != 0 {
+                seconds * self.tempo / 60.0
+            } else {
+                seconds * 2.0
+            }
+        };
         self.global_lfo = st
             .modules
             .iter()
@@ -230,7 +250,11 @@ impl Citrus {
         let own = (n.levels.vol, n.levels.pan);
         let (vol, pan) = final_levels(own, self.channel);
         let note = Note {
-            levels: Levels { vol, pan, ..n.levels },
+            levels: Levels {
+                vol,
+                pan,
+                ..n.levels
+            },
             velocity: n.velocity,
             release: n.release,
             previous: self.previous,
@@ -240,9 +264,23 @@ impl Citrus {
         for (j, u) in unis.into_iter().enumerate() {
             let leader = shared && j == 0;
             let follower = shared && j > 0;
-            let mut v = Voice::new(&ctx, &note, u, id, leader, follower, &mut random, &self.global_lfo);
+            let mut v = Voice::new(
+                &ctx,
+                &note,
+                u,
+                id,
+                leader,
+                follower,
+                &mut random,
+                &self.global_lfo,
+            );
             // Global envelopes follow the first held voice's walks.
-            if let Some(other) = self.notes.iter().flat_map(|p| p.voices.iter()).find(|v| !v.released) {
+            if let Some(other) = self
+                .notes
+                .iter()
+                .flat_map(|p| p.voices.iter())
+                .find(|v| !v.released)
+            {
                 v.adopt_globals(ctx.patch, other);
             }
             voices.push(v);
@@ -253,7 +291,12 @@ impl Citrus {
         if sends && let Some(sec) = &mut self.section {
             sec.started_send = true;
         }
-        self.notes.push(Playing { id, shared, own, voices });
+        self.notes.push(Playing {
+            id,
+            shared,
+            own,
+            voices,
+        });
         let count: usize = self.notes.iter().map(|p| p.voices.len()).sum();
         if count > MAX_VOICES && self.notes.len() > 1 {
             self.notes.remove(0);
@@ -292,7 +335,12 @@ impl Citrus {
     pub fn reset(&mut self) {
         self.panic();
         if let Some(p) = &self.patch {
-            self.section = Some(Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
+            self.section = Some(Section::new(
+                &p.st,
+                self.host_rate,
+                self.v,
+                self.tempo as f32,
+            ));
         }
     }
 
@@ -338,7 +386,11 @@ impl Citrus {
     fn refresh(&mut self, n: usize) {
         let (vol, pan) = final_levels(self.notes[n].own, self.channel);
         for v in self.notes[n].voices.iter_mut() {
-            v.set_levels(Levels { vol, pan, ..v.levels });
+            v.set_levels(Levels {
+                vol,
+                pan,
+                ..v.levels
+            });
         }
     }
 
@@ -362,8 +414,13 @@ impl Citrus {
         if !p.has_steps {
             return;
         }
-        let mut keys: Vec<f32> =
-            self.notes.iter().flat_map(|n| n.voices.iter()).filter(|v| !v.released).map(|v| v.key).collect();
+        let mut keys: Vec<f32> = self
+            .notes
+            .iter()
+            .flat_map(|n| n.voices.iter())
+            .filter(|v| !v.released)
+            .map(|v| v.key)
+            .collect();
         keys.sort_by(f32::total_cmp);
         keys.dedup();
         if p.st.switch(3) != 0 {
@@ -371,7 +428,10 @@ impl Citrus {
         }
         let count = keys.len() as i32;
         for v in self.notes.iter_mut().flat_map(|n| n.voices.iter_mut()) {
-            let rank = keys.iter().position(|&k| k == v.key).map_or(-1, |r| r as i32);
+            let rank = keys
+                .iter()
+                .position(|&k| k == v.key)
+                .map_or(-1, |r| r as i32);
             v.set_rank(p, rank, count);
         }
     }
@@ -444,7 +504,10 @@ impl Citrus {
                             seconds * 2.0
                         };
                         let dphi = LfoShape::new(&art.lfo, step).dphi;
-                        *c = c.wrapping_add(round(vn as f64 / self.big_b as f64 * dphi as f64) as u32);
+                        *c =
+                            c.wrapping_add(
+                                round(vn as f64 / self.big_b as f64 * dphi as f64) as u32
+                            );
                     }
                 }
             }
@@ -456,7 +519,13 @@ impl Citrus {
 /// DC removal.
 fn fx_settings(
     st: &State,
-) -> ([i32; 8], [crate::state::Delay; 3], crate::state::ReverbSettings, crate::state::EqSettings, u8) {
+) -> (
+    [i32; 8],
+    [crate::state::Delay; 3],
+    crate::state::ReverbSettings,
+    crate::state::EqSettings,
+    u8,
+) {
     let mut s = [0; 8];
     s[..7].copy_from_slice(&st.s[16..23]);
     s[7] = st.s[24];
@@ -469,8 +538,18 @@ mod tests {
     use crate::preset::default_patch;
 
     fn note(c: &mut Citrus) {
-        let levels = Levels { vol: 1.0, pan: 0.0, pitch: 0.0, mod_x: 0.0, mod_y: 0.0 };
-        c.note_on(NoteOn { levels, velocity: 100.0 / 128.0, release: 0.5 });
+        let levels = Levels {
+            vol: 1.0,
+            pan: 0.0,
+            pitch: 0.0,
+            mod_x: 0.0,
+            mod_y: 0.0,
+        };
+        c.note_on(NoteOn {
+            levels,
+            velocity: 100.0 / 128.0,
+            release: 0.5,
+        });
     }
 
     fn peak(c: &mut Citrus) -> f32 {
@@ -508,23 +587,34 @@ mod tests {
             for _ in 0..40 {
                 sides(c);
             }
-            (0..10).map(|_| sides(c)).fold([0.0f32; 2], |m, s| [m[0].max(s[0]), m[1].max(s[1])])
+            (0..10)
+                .map(|_| sides(c))
+                .fold([0.0f32; 2], |m, s| [m[0].max(s[0]), m[1].max(s[1])])
         };
         let mut c = Citrus::new(48000);
         c.set_state(default_patch());
         note(&mut c);
         let plain = settle(&mut c);
-        assert!(plain[0] > 0.1 && (plain[0] - plain[1]).abs() < 1e-6, "{plain:?}");
+        assert!(
+            plain[0] > 0.1 && (plain[0] - plain[1]).abs() < 1e-6,
+            "{plain:?}"
+        );
         // A channel at half volume, panned right: the note sounds right only, at half its level there.
         c.set_channel(0.5, 1.0);
         let right = settle(&mut c);
         assert!(right[0] < 1e-6, "{right:?}");
-        assert!((right[1] - 0.5 * plain[1] * std::f32::consts::SQRT_2).abs() < 1e-3, "{right:?} {plain:?}");
+        assert!(
+            (right[1] - 0.5 * plain[1] * std::f32::consts::SQRT_2).abs() < 1e-3,
+            "{right:?} {plain:?}"
+        );
         // The note's own pan of -1 brings it back to the centre.
         let id = c.notes[0].id;
         c.note_pan(id, -1.0);
         let centre = settle(&mut c);
-        assert!((centre[0] - 0.5 * plain[0]).abs() < 1e-3 && (centre[1] - 0.5 * plain[1]).abs() < 1e-3, "{centre:?}");
+        assert!(
+            (centre[0] - 0.5 * plain[0]).abs() < 1e-3 && (centre[1] - 0.5 * plain[1]).abs() < 1e-3,
+            "{centre:?}"
+        );
         // A new note starts at the channel's levels.
         c.panic();
         c.set_channel(0.25, 0.0);
@@ -545,10 +635,22 @@ mod tests {
         c.note_mod(a, 1, -0.5);
         c.set_channel(0.5, 0.0);
         let mods = |c: &Citrus, i: usize| {
-            c.notes[i].voices.iter().map(|v| (v.levels.mod_x, v.levels.mod_y)).collect::<Vec<_>>()
+            c.notes[i]
+                .voices
+                .iter()
+                .map(|v| (v.levels.mod_x, v.levels.mod_y))
+                .collect::<Vec<_>>()
         };
-        assert!(!mods(&c, 0).is_empty() && mods(&c, 0).iter().all(|&m| m == (0.25, -0.5)), "{:?}", mods(&c, 0));
-        assert!(mods(&c, 1).iter().all(|&m| m == (0.0, 0.0)), "{:?}", mods(&c, 1));
+        assert!(
+            !mods(&c, 0).is_empty() && mods(&c, 0).iter().all(|&m| m == (0.25, -0.5)),
+            "{:?}",
+            mods(&c, 0)
+        );
+        assert!(
+            mods(&c, 1).iter().all(|&m| m == (0.0, 0.0)),
+            "{:?}",
+            mods(&c, 1)
+        );
     }
 
     /// An edit is heard on the playing note; one that uses another module stops it.

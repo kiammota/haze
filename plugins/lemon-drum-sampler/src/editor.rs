@@ -50,23 +50,41 @@ impl DrumEditor {
 }
 
 impl Editor for DrumEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let _ = &context;
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => {
-                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot))
-            }
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(
+                window,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                &self.slot,
+            )),
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), &self.slot))
+                Box::new(gui::open(
+                    view as usize,
+                    scale,
+                    self.params.clone(),
+                    self.shared.clone(),
+                    &self.slot,
+                ))
             }
             _ => {
                 let _ = scale;
@@ -195,7 +213,11 @@ impl Logic {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| h.t.clone())
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.r.contains(x, y))
+            .map(|h| h.t.clone())
     }
 
     fn state(&self) -> State {
@@ -204,7 +226,9 @@ impl Logic {
 
     /// The chosen pad's value of a field.
     pub fn value(&self, f: Field) -> Option<i32> {
-        self.state().pad(self.view.pad).and_then(|p| view::value(&p, self.view.layer, f))
+        self.state()
+            .pad(self.view.pad)
+            .and_then(|p| view::value(&p, self.view.layer, f))
     }
 
     /// Sets a field of the chosen pad (or its chosen layer), clamped to its range; the voices play it at once.
@@ -249,7 +273,11 @@ impl Logic {
         match t {
             Some(Target::Pad(n)) => match st.pad(*n) {
                 Some(p) => {
-                    let name = if p.name.is_empty() { String::new() } else { format!(": {}", p.name) };
+                    let name = if p.name.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", p.name)
+                    };
                     let layers = p.sounding().count();
                     format!(
                         "Pad {}{}{name}\t{}, {} layer{}",
@@ -287,14 +315,18 @@ impl Logic {
         }
         if let Some(l) = self.lit.get_mut(n) {
             *l = LIT_TICKS;
-            self.inline_lights[n] =
-                Some(std::time::Instant::now() + std::time::Duration::from_millis(50 * u64::from(LIT_TICKS)));
+            self.inline_lights[n] = Some(
+                std::time::Instant::now()
+                    + std::time::Duration::from_millis(50 * u64::from(LIT_TICKS)),
+            );
         }
     }
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let mut acts = vec![Act::Repaint];
         match (&t, btn) {
             (Target::Pad(n), Btn::Left) => {
@@ -337,13 +369,18 @@ impl Logic {
     }
 
     fn clamp_layer(&mut self) {
-        let n = self.state().pad(self.view.pad).map_or(0, |p| p.layers.len());
+        let n = self
+            .state()
+            .pad(self.view.pad)
+            .map_or(0, |p| p.layers.len());
         self.view.layer = self.view.layer.min(n.saturating_sub(1));
     }
 
     /// Mouse movement during a locked drag (logical px since the last event).
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
-        let Some((f, v)) = self.drag else { return vec![] };
+        let Some((f, v)) = self.drag else {
+            return vec![];
+        };
         let (lo, hi) = f.range();
         let per_px = ((hi - lo) as f32 / DRAG_PX).min(0.5) * if m.ctrl { FINE } else { 1.0 };
         let v = (v - dy * per_px).clamp(lo as f32, hi as f32);
@@ -377,7 +414,9 @@ impl Logic {
 
     /// Wheel: a value moves a step (5 with shift), the bank buttons and pads choose.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let d = notches.signum() as i32 * if m.shift { 5 } else { 1 };
         match &t {
             Target::Value(f) => {
@@ -401,14 +440,27 @@ impl Logic {
             }
             MenuReq::Pad => {
                 let n = self.view.pad;
-                m.head(&format!("Pad {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1), Cmd::None);
-                let has = self.state().pad(n).is_some_and(|p| p.sounding().next().is_some());
+                m.head(
+                    &format!("Pad {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1),
+                    Cmd::None,
+                );
+                let has = self
+                    .state()
+                    .pad(n)
+                    .is_some_and(|p| p.sounding().next().is_some());
                 m.add(MenuItem::item("Clear pad").enabled(has), Cmd::Clear);
             }
             MenuReq::About => {
                 m.head("Lemon Drum Sampler", Cmd::None);
-                m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("Haze's recreation of FPC").enabled(false), Cmd::None);
+                m.add(
+                    MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION")))
+                        .enabled(false),
+                    Cmd::None,
+                );
+                m.add(
+                    MenuItem::item("Haze's recreation of FPC").enabled(false),
+                    Cmd::None,
+                );
             }
         }
         m
@@ -449,7 +501,11 @@ impl Logic {
         let v = if !reads_as(t, &shown) {
             n
         } else {
-            self.value(f).into_iter().chain([Self::default_of(f)]).find(|&v| f.text(v) == shown).unwrap_or(n)
+            self.value(f)
+                .into_iter()
+                .chain([Self::default_of(f)])
+                .find(|&v| f.text(v) == shown)
+                .unwrap_or(n)
         };
         self.set(f, v);
     }
@@ -487,7 +543,12 @@ impl Logic {
     }
 
     pub fn light_revision(&self) -> u64 {
-        self.inline_lights.iter().enumerate().fold(0, |bits, (n, light)| bits | (u64::from(light.is_some()) << n))
+        self.inline_lights
+            .iter()
+            .enumerate()
+            .fold(0, |bits, (n, light)| {
+                bits | (u64::from(light.is_some()) << n)
+            })
     }
 
     pub fn inline_tick(&mut self) {
@@ -508,12 +569,25 @@ impl Logic {
         let st = self.state();
         self.view.bank = self.view.bank.min(1);
         self.clamp_layer();
-        let loaded: Vec<bool> =
-            st.pads().iter().enumerate().map(|(i, p)| p.sounding().any(|(j, _)| self.shared.loaded(i, j))).collect();
+        let loaded: Vec<bool> = st
+            .pads()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| p.sounding().any(|(j, _)| self.shared.loaded(i, j)))
+            .collect();
         let lit: Vec<bool> = self.lit.iter().map(|&l| l > 0).collect();
-        let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        let hint = if self.hosted {
+            String::new()
+        } else {
+            self.hint.clone()
+        };
         let layer_loaded = self.shared.loaded(self.view.pad, self.view.layer);
-        let look = view::Look { state: &st, loaded: &loaded, lit: &lit, layer_loaded };
+        let look = view::Look {
+            state: &st,
+            loaded: &loaded,
+            lit: &lit,
+            layer_loaded,
+        };
         self.hits = view::paint(c, palette, &self.view, &look, &hint);
     }
 }
@@ -526,11 +600,18 @@ pub fn parse_value(f: Field, s: &str) -> Option<i32> {
     let lower = s.to_ascii_lowercase();
     let num = || -> Option<f64> {
         let is_num = |c: &char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.');
-        s.chars().skip_while(|c| !is_num(c)).take_while(is_num).collect::<String>().parse().ok()
+        s.chars()
+            .skip_while(|c| !is_num(c))
+            .take_while(is_num)
+            .collect::<String>()
+            .parse()
+            .ok()
     };
     let x = match f {
         Field::Key => return parse_key(s).or_else(|| s.parse().ok()),
-        Field::Cut | Field::CutBy if !s.is_empty() && s.chars().all(|c| c == '-') => return Some(-1),
+        Field::Cut | Field::CutBy if !s.is_empty() && s.chars().all(|c| c == '-') => {
+            return Some(-1);
+        }
         Field::Cut | Field::CutBy => num()? - 1.0,
         Field::PadVolume | Field::LayerVolume => num()? * 128.0 / 100.0,
         Field::PadPan | Field::LayerPan if lower.starts_with("cent") => return Some(0),
@@ -548,7 +629,8 @@ pub fn parse_value(f: Field, s: &str) -> Option<i32> {
 fn reads_as(typed: &str, shown: &str) -> bool {
     let (t, s) = (typed.trim().to_lowercase(), shown.trim().to_lowercase());
     !t.is_empty()
-        && s.strip_prefix(t.as_str()).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+        && s.strip_prefix(t.as_str())
+            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
 /// A key name ("C5" = 60, "F#3", "Db4") as a key number.
@@ -590,12 +672,16 @@ mod win32 {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW,
+    };
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
     };
-    use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, HDROP};
+    use windows_sys::Win32::UI::Shell::{
+        DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, HDROP,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Logic, Mods};
@@ -692,7 +778,11 @@ mod win32 {
 
     unsafe fn state(hwnd: HWND) -> Option<&'static mut Win> {
         let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-        if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { &mut *p })
+        }
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -713,7 +803,9 @@ mod win32 {
                 }
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
-            let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+            let Some(w) = state(hwnd) else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            };
             if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
@@ -727,7 +819,8 @@ mod win32 {
                     w.poll();
                     0
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN => {
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+                | WM_MBUTTONDOWN => {
                     SetFocus(hwnd);
                     let (x, y) = w.mouse(lp);
                     let btn = match msg {
@@ -755,7 +848,9 @@ mod win32 {
                     }
                     if let Some((dx, dy)) = w.lock.delta() {
                         if dx != 0 || dy != 0 {
-                            let acts = w.logic.delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
+                            let acts =
+                                w.logic
+                                    .delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
                             w.run(acts);
                         }
                         return 0;
@@ -792,7 +887,10 @@ mod win32 {
                     let mut r: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = pw::xy(lp);
-                    let (x, y) = ((sx - r.left) as f32 / w.scale, (sy - r.top) as f32 / w.scale);
+                    let (x, y) = (
+                        (sx - r.left) as f32 / w.scale,
+                        (sy - r.top) as f32 / w.scale,
+                    );
                     let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
                     let acts = w.logic.wheel(x, y, notches, mods());
                     w.run(acts);
@@ -866,7 +964,9 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) =
+                            pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale)
+                        {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -896,7 +996,9 @@ mod win32 {
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
             use hostlink::{Cmd, PageIcon};
-            let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
+            let Some(cmd) = Cmd::from_usize(wp) else {
+                return 0;
+            };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
@@ -935,9 +1037,10 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
-            .encode_utf16()
-            .collect();
+        let filter: Vec<u16> =
+            "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+                .encode_utf16()
+                .collect();
         let title = pw::wide("Sample for the pad");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -1009,13 +1112,23 @@ mod gui {
         slot: &px::Slot,
     ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (view::H as f32 * scale).round() as u32,
+        );
         let sh = shared.clone();
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Sample], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Sample],
+            (view::W, view::H),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
-            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
+            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+                return;
+            };
             let logic = Logic::new(params, shared);
             let ed = Ed {
                 win,
@@ -1054,15 +1167,21 @@ mod gui {
                     Input::Tick => self.poll(),
                     Input::Down { x, y, btn: b, dbl } => {
                         let (x, y) = (x / self.scale, y / self.scale);
-                        let acts = self.logic.down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
+                        let acts =
+                            self.logic
+                                .down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
                         self.act(acts);
                     }
                     Input::Move { x, y } => {
-                        let acts = self.logic.moved(x / self.scale, y / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .moved(x / self.scale, y / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Delta { dx, dy } => {
-                        let acts = self.logic.delta(dx / self.scale, dy / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .delta(dx / self.scale, dy / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Up { .. } => {
@@ -1077,7 +1196,9 @@ mod gui {
                         }
                     }
                     Input::Wheel { x, y, notches } => {
-                        let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
+                        let acts =
+                            self.logic
+                                .wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
                     // A dropped file loads onto the chosen pad.
@@ -1099,7 +1220,8 @@ mod gui {
         }
 
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
+            self.win
+                .to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
         fn poll(&mut self) {
@@ -1165,7 +1287,10 @@ mod gui {
         let path = win.dialog(move || {
             rfd::FileDialog::new()
                 .set_title("Sample for the pad")
-                .add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"])
+                .add_filter(
+                    "Audio files",
+                    &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"],
+                )
                 .pick_file()
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
@@ -1188,7 +1313,11 @@ mod tests {
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
-        let h = l.hits.iter().find(|h| &h.t == t).unwrap_or_else(|| panic!("{t:?}"));
+        let h = l
+            .hits
+            .iter()
+            .find(|h| &h.t == t)
+            .unwrap_or_else(|| panic!("{t:?}"));
         (h.r.cx(), h.r.cy())
     }
 
@@ -1216,7 +1345,16 @@ mod tests {
         let (x, y) = centre(&l, &Target::Pad(1));
         l.down(x, y, Btn::Left, Mods::default(), false);
         assert_eq!(l.view.pad, 1);
-        assert_eq!(l.shared.previews.lock().unwrap().as_slice().first().map(|p| p.0), Some(36));
+        assert_eq!(
+            l.shared
+                .previews
+                .lock()
+                .unwrap()
+                .as_slice()
+                .first()
+                .map(|p| p.0),
+            Some(36)
+        );
         assert!(l.hint.starts_with("Pad A2"), "{}", l.hint);
         l.up(Btn::Left);
         // A file dropped on pad 3 goes onto pad 3.
@@ -1227,14 +1365,20 @@ mod tests {
         l.load(at, &wav.to_string_lossy());
         assert!(l.take_edit(), "the host hears of the load");
         assert_eq!(l.view.pad, 2);
-        assert_eq!(l.state().pad(2).unwrap().layers[0].path, wav.to_string_lossy());
+        assert_eq!(
+            l.state().pad(2).unwrap().layers[0].path,
+            wav.to_string_lossy()
+        );
         assert!(l.shared.loaded(2, 0));
         paint(&mut l);
         // Bank B shows pads 17..32.
         let (x, y) = centre(&l, &Target::Bank(1));
         l.down(x, y, Btn::Left, Mods::default(), false);
         paint(&mut l);
-        assert!(l.hits.iter().any(|h| h.t == Target::Pad(31)) && !l.hits.iter().any(|h| h.t == Target::Pad(0)));
+        assert!(
+            l.hits.iter().any(|h| h.t == Target::Pad(31))
+                && !l.hits.iter().any(|h| h.t == Target::Pad(0))
+        );
         let _ = std::fs::remove_file(wav);
     }
 
@@ -1257,7 +1401,10 @@ mod tests {
         assert_eq!(l.value(Field::Cut), Some(3));
         l.typed(Field::PadPan, "-200");
         assert_eq!(l.value(Field::PadPan), Some(-128));
-        assert_eq!((parse_key("F#3"), parse_key("Db4"), parse_key("x")), (Some(42), Some(49), None));
+        assert_eq!(
+            (parse_key("F#3"), parse_key("Db4"), parse_key("x")),
+            (Some(42), Some(49), None)
+        );
         // The state keeps everything else as it was.
         let st = l.state();
         assert_eq!(st.pad(0).unwrap().pan, -128);
@@ -1271,19 +1418,39 @@ mod tests {
         let mut l = logic();
         assert_eq!(l.value_text(Field::Cut), "--");
         l.typed(Field::Cut, "4");
-        assert_eq!((l.value(Field::Cut), l.value_text(Field::Cut).as_str()), (Some(3), "4"));
+        assert_eq!(
+            (l.value(Field::Cut), l.value_text(Field::Cut).as_str()),
+            (Some(3), "4")
+        );
         l.typed(Field::Cut, "--");
         assert_eq!(l.value(Field::Cut), Some(-1));
         l.typed(Field::CutBy, "1");
         assert_eq!(l.value(Field::CutBy), Some(0));
         l.typed(Field::PadVolume, "50%");
-        assert_eq!((l.value(Field::PadVolume), l.value_text(Field::PadVolume).as_str()), (Some(64), "50%"));
-        for (text, v) in [("50% left", -64), ("25% right", 32), ("-100", -128), ("Centered", 0)] {
+        assert_eq!(
+            (
+                l.value(Field::PadVolume),
+                l.value_text(Field::PadVolume).as_str()
+            ),
+            (Some(64), "50%")
+        );
+        for (text, v) in [
+            ("50% left", -64),
+            ("25% right", 32),
+            ("-100", -128),
+            ("Centered", 0),
+        ] {
             l.typed(Field::PadPan, text);
             assert_eq!(l.value(Field::PadPan), Some(v), "{text}");
         }
         l.typed(Field::PadTune, "+300 cents");
-        assert_eq!((l.value(Field::PadTune), l.value_text(Field::PadTune).as_str()), (Some(32), "+300 cents"));
+        assert_eq!(
+            (
+                l.value(Field::PadTune),
+                l.value_text(Field::PadTune).as_str()
+            ),
+            (Some(32), "+300 cents")
+        );
         l.typed(Field::PadTune, "-1200");
         assert_eq!(l.value(Field::PadTune), Some(-128));
         assert_eq!(l.value_text(Field::Key), "C#3");
@@ -1296,7 +1463,10 @@ mod tests {
     fn typed_values_keep_the_current_value_on_a_tie() {
         let mut l = logic();
         // 38 and 39 both show 30%.
-        assert_eq!((Field::PadVolume.text(38), Field::PadVolume.text(39)), ("30%".into(), "30%".into()));
+        assert_eq!(
+            (Field::PadVolume.text(38), Field::PadVolume.text(39)),
+            ("30%".into(), "30%".into())
+        );
         l.set(Field::PadVolume, 39);
         l.typed(Field::PadVolume, "30%");
         assert_eq!(l.value(Field::PadVolume), Some(39));
@@ -1328,7 +1498,9 @@ mod tests {
 
     fn area(px: &[u32], r: ui::Rect) -> Vec<u32> {
         (r.y as usize..r.bottom() as usize)
-            .flat_map(|y| (r.x as usize..r.right() as usize).map(move |x| px[y * view::W as usize + x]))
+            .flat_map(|y| {
+                (r.x as usize..r.right() as usize).map(move |x| px[y * view::W as usize + x])
+            })
             .collect()
     }
 
@@ -1367,7 +1539,9 @@ mod tests {
     /// Renders the editor with a few pads loaded to `OS_SHOT_DIR` (for a look by eye).
     #[test]
     fn render_editor() {
-        let Ok(dir) = std::env::var("OS_SHOT_DIR") else { return };
+        let Ok(dir) = std::env::var("OS_SHOT_DIR") else {
+            return;
+        };
         let mut l = logic();
         let wav = crate::tests::wav("shot", 0.5);
         for n in [0, 1, 2, 5] {
@@ -1381,7 +1555,9 @@ mod tests {
         l.view.mouse = Some(centre(&l, &Target::Value(Field::PadPan)));
         let mut c = ui::Canvas::new(view::W * 2, view::H * 2, 2.0).unwrap();
         l.paint(&mut c, &plugkit::palette());
-        c.pixmap.save_png(std::path::Path::new(&dir).join("lemon_drum_sampler.png")).unwrap();
+        c.pixmap
+            .save_png(std::path::Path::new(&dir).join("lemon_drum_sampler.png"))
+            .unwrap();
         let _ = std::fs::remove_file(wav);
     }
 }

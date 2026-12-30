@@ -34,7 +34,11 @@ const UPDATER: Option<&[u8]> = Some(include_bytes!(env!("HAZE_UPDATER_FILE")));
 #[cfg(not(haze_updater))]
 const UPDATER: Option<&[u8]> = None;
 
-const UPDATER_NAME: &str = if cfg!(windows) { "haze-updater.exe" } else { "haze-updater" };
+const UPDATER_NAME: &str = if cfg!(windows) {
+    "haze-updater.exe"
+} else {
+    "haze-updater"
+};
 
 /// Set to `1`: no check at start (HELP ▸ Check for updates still checks).
 const NO_CHECK: &str = "HAZE_NO_UPDATE_CHECK";
@@ -61,19 +65,28 @@ fn folder() -> Option<PathBuf> {
 /// What the update replaces: the program file on Windows, the AppImage on Linux, the `.app` on macOS. An error says
 /// why this copy cannot be updated (in words for the user).
 pub fn target() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("Haze could not find its own program file: {e}"))?;
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Haze could not find its own program file: {e}"))?;
     #[cfg(target_os = "linux")]
     let target = {
         let _ = exe;
-        match std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_absolute()) {
+        match std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
             Some(p) => p,
-            None => return Err("This copy of Haze is not running from its AppImage, so it can't update itself.".into()),
+            None => return Err(
+                "This copy of Haze is not running from its AppImage, so it can't update itself."
+                    .into(),
+            ),
         }
     };
     #[cfg(target_os = "macos")]
     let target = {
-        let Some(app) =
-            exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).map(std::path::Path::to_path_buf)
+        let Some(app) = exe
+            .ancestors()
+            .find(|p| p.extension().is_some_and(|x| x == "app"))
+            .map(std::path::Path::to_path_buf)
         else {
             return Err(format!(
                 "This copy of Haze is not inside its {}.app, so it can't update itself.",
@@ -91,7 +104,9 @@ pub fn target() -> Result<PathBuf, String> {
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let target = exe;
-    let dir = target.parent().ok_or("Haze's program file has no folder.")?;
+    let dir = target
+        .parent()
+        .ok_or("Haze's program file has no folder.")?;
     let probe = dir.join(format!(".haze-update-check-{}", std::process::id()));
     match std::fs::write(&probe, b"") {
         Ok(()) => {
@@ -169,7 +184,11 @@ pub fn parse(line: &str) -> Option<Event> {
             notes: v
                 .get("notes")
                 .and_then(|n| n.as_array())
-                .map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|l| l.as_str().map(String::from))
+                        .collect()
+                })
                 .unwrap_or_default(),
             page: text("page"),
             staged: v.get("path").and_then(|p| p.as_str()).map(PathBuf::from),
@@ -219,21 +238,32 @@ impl Updates {
         };
         let exe = updater()?;
         let mut cmd = Command::new(exe);
-        cmd.args([if download { "download" } else { "check" }, "--channel", channel, "--current", VERSION]);
+        cmd.args([
+            if download { "download" } else { "check" },
+            "--channel",
+            channel,
+            "--current",
+            VERSION,
+        ]);
         if download {
-            cmd.arg("--to").arg(folder().ok_or("no user folder")?.join("download"));
+            cmd.arg("--to")
+                .arg(folder().ok_or("no user folder")?.join("download"));
         }
         if let Some(base) = std::env::var_os(BASE).filter(|b| !b.is_empty()) {
             cmd.arg("--base").arg(base);
         }
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = cmd.spawn().map_err(|e| format!("The updater could not start: {e}"))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("The updater could not start: {e}"))?;
         let out = child.stdout.take().expect("piped");
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
@@ -253,7 +283,9 @@ impl Updates {
                 let status = child.wait();
                 if !answered {
                     let why = status.map_or_else(|e| e.to_string(), |s| s.to_string());
-                    let _ = tx.send(Event::Failed(format!("the updater ended without an answer ({why})")));
+                    let _ = tx.send(Event::Failed(format!(
+                        "the updater ended without an answer ({why})"
+                    )));
                     crate::wake_ui();
                 }
             })
@@ -263,7 +295,9 @@ impl Updates {
 
     /// The updater's answers since the last call. Its last one ends the run.
     pub fn poll(&mut self) -> Vec<Event> {
-        let Some(rx) = &self.rx else { return Vec::new() };
+        let Some(rx) = &self.rx else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         loop {
             match rx.try_recv() {
@@ -295,15 +329,27 @@ impl Updates {
             let _ = std::fs::remove_file(&f);
             text
         });
-        let told = outcome.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).map(|v| {
-            let version = v.get("version").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
-                (true, format!("Haze was updated to {version}."))
-            } else {
-                let why = v.get("message").and_then(|x| x.as_str()).unwrap_or("unknown error");
-                (false, format!("The update to Haze {version} could not be installed: {why}"))
-            }
-        });
+        let told = outcome
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .map(|v| {
+                let version = v
+                    .get("version")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                    (true, format!("Haze was updated to {version}."))
+                } else {
+                    let why = v
+                        .get("message")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("unknown error");
+                    (
+                        false,
+                        format!("The update to Haze {version} could not be installed: {why}"),
+                    )
+                }
+            });
         let off = std::env::var_os(NO_CHECK).is_some_and(|v| v == "1");
         if enabled()
             && !off
@@ -328,11 +374,14 @@ impl Updates {
     /// Haze is closing: an update waiting to be installed hands over to the updater, which waits for this
     /// process to end.
     pub fn on_exit(&mut self) {
-        let Some(install) = self.install.take() else { return };
+        let Some(install) = self.install.take() else {
+            return;
+        };
         if let Err(e) = apply(&install) {
             eprintln!("Haze: the update could not start: {e}");
             if let Some(f) = folder() {
-                let record = serde_json::json!({ "ok": false, "version": install.version, "message": e });
+                let record =
+                    serde_json::json!({ "ok": false, "version": install.version, "message": e });
                 let _ = std::fs::write(f.join("result.json"), record.to_string());
             }
         }
@@ -345,13 +394,23 @@ fn apply(install: &Install) -> Result<(), String> {
     let target = target()?;
     let result = folder().ok_or("no user folder")?.join("result.json");
     let mut cmd = Command::new(exe);
-    cmd.arg("apply").arg("--pid").arg(std::process::id().to_string());
-    cmd.arg("--staged").arg(&install.staged).arg("--target").arg(&target);
-    cmd.arg("--version").arg(&install.version).arg("--result").arg(&result);
+    cmd.arg("apply")
+        .arg("--pid")
+        .arg(std::process::id().to_string());
+    cmd.arg("--staged")
+        .arg(&install.staged)
+        .arg("--target")
+        .arg(&target);
+    cmd.arg("--version")
+        .arg(&install.version)
+        .arg("--result")
+        .arg(&result);
     if install.relaunch {
         cmd.arg("--relaunch");
     }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     if let Some(dir) = result.parent() {
         cmd.current_dir(dir);
     }
@@ -389,7 +448,10 @@ pub fn offer_text(f: &Found) -> Vec<(String, bool)> {
             s.push_str(&format!("\n\u{2022} {n}"));
         }
         if f.notes.len() > MAX_NOTES {
-            s.push_str(&format!("\n\u{2026} and {} more", f.notes.len() - MAX_NOTES));
+            s.push_str(&format!(
+                "\n\u{2026} and {} more",
+                f.notes.len() - MAX_NOTES
+            ));
         }
         t.push((s, false));
     }
@@ -406,9 +468,13 @@ impl crate::app::App {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
         match self.updates.startup() {
             Some((true, m)) => self.state.message = Some(m),
-            Some((false, m)) => {
-                self.show_msg(Msg::new(Kind::Error, "Update", spans(&[&m]), &[Answer::Ok], Then::Nothing))
-            }
+            Some((false, m)) => self.show_msg(Msg::new(
+                Kind::Error,
+                "Update",
+                spans(&[&m]),
+                &[Answer::Ok],
+                Then::Nothing,
+            )),
             None => {}
         }
     }
@@ -417,7 +483,13 @@ impl crate::app::App {
     pub fn check_updates_now(&mut self) {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
         let info = |app: &mut Self, text: &str| {
-            app.show_msg(Msg::new(Kind::Info, "Check for updates", spans(&[text]), &[Answer::Ok], Then::Nothing));
+            app.show_msg(Msg::new(
+                Kind::Info,
+                "Check for updates",
+                spans(&[text]),
+                &[Answer::Ok],
+                Then::Nothing,
+            ));
         };
         if !enabled() {
             return info(
@@ -433,7 +505,10 @@ impl crate::app::App {
             self.state.message = Some("Already checking for updates".into());
             return;
         }
-        match self.updates.start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES)) {
+        match self
+            .updates
+            .start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES))
+        {
             Ok(()) => {
                 self.updates.asked = true;
                 self.state.message = Some("Checking for updates".into());
@@ -450,7 +525,9 @@ impl crate::app::App {
             match e {
                 Event::Progress(done, total) => {
                     if asked {
-                        let pct = (u128::from(done) * 100).checked_div(u128::from(total)).unwrap_or(0);
+                        let pct = (u128::from(done) * 100)
+                            .checked_div(u128::from(total))
+                            .unwrap_or(0);
                         self.state.message = Some(format!("Downloading the update: {pct}%"));
                     }
                 }
@@ -461,7 +538,9 @@ impl crate::app::App {
                         self.install_update(f);
                         continue;
                     }
-                    if !self.updates.asked && Updates::skipped().as_deref() == Some(f.version.as_str()) {
+                    if !self.updates.asked
+                        && Updates::skipped().as_deref() == Some(f.version.as_str())
+                    {
                         continue;
                     }
                     self.updates.asked = false;
@@ -473,10 +552,15 @@ impl crate::app::App {
                     self.updates.asked = false;
                     let channel = crate::version::releases();
                     let text = match other {
-                        Event::Current => format!("You have the newest version of Haze, {}.", crate::version::text()),
+                        Event::Current => format!(
+                            "You have the newest version of Haze, {}.",
+                            crate::version::text()
+                        ),
                         Event::NoRelease => format!("There is no {channel} release of Haze yet."),
                         Event::Unsupported => {
-                            format!("The newest {channel} release of Haze has no build for this system yet.")
+                            format!(
+                                "The newest {channel} release of Haze has no build for this system yet."
+                            )
                         }
                         Event::Failed(m) => {
                             eprintln!("Haze: update check: {m}");
@@ -498,11 +582,16 @@ impl crate::app::App {
                 }
             }
         }
-        let recording = self.state.session.audio_rec.is_some() || self.state.session.track_rec.is_some();
+        let recording =
+            self.state.session.audio_rec.is_some() || self.state.session.track_rec.is_some();
         if self.updates.offer_due && !self.modal_open() && !recording {
             self.updates.offer_due = false;
             if let Some(f) = self.updates.offer.clone() {
-                let install = if f.staged.is_some() { "Install and restart" } else { "Download and install" };
+                let install = if f.staged.is_some() {
+                    "Install and restart"
+                } else {
+                    "Download and install"
+                };
                 let m = Msg::new(
                     Kind::Info,
                     "Update available",
@@ -527,7 +616,13 @@ impl crate::app::App {
                     Ok(()) => self.state.message = Some("Downloading the update".into()),
                     Err(e) => {
                         self.updates.install_when_staged = false;
-                        self.show_msg(Msg::new(Kind::Error, "Update", spans(&[&e]), &[Answer::Ok], Then::Nothing));
+                        self.show_msg(Msg::new(
+                            Kind::Error,
+                            "Update",
+                            spans(&[&e]),
+                            &[Answer::Ok],
+                            Then::Nothing,
+                        ));
                     }
                 }
             }
@@ -541,7 +636,11 @@ impl crate::app::App {
     fn install_update(&mut self, f: Found) {
         let Some(staged) = f.staged else { return };
         self.updates.offer = None;
-        self.updates.install = Some(Install { staged, version: f.version, relaunch: true });
+        self.updates.install = Some(Install {
+            staged,
+            version: f.version,
+            relaunch: true,
+        });
         self.ask_discard("updating", crate::dialog::Next::Close);
     }
 
@@ -561,14 +660,23 @@ mod tests {
 
     #[test]
     fn the_updaters_answers_are_read() {
-        assert_eq!(parse(r#"{"status":"progress","done":5,"total":10}"#), Some(Event::Progress(5, 10)));
-        assert_eq!(parse(r#"{"status":"current","version":"2026.11.7.1"}"#), Some(Event::Current));
+        assert_eq!(
+            parse(r#"{"status":"progress","done":5,"total":10}"#),
+            Some(Event::Progress(5, 10))
+        );
+        assert_eq!(
+            parse(r#"{"status":"current","version":"2026.11.7.1"}"#),
+            Some(Event::Current)
+        );
         assert_eq!(parse(r#"{"status":"none"}"#), Some(Event::NoRelease));
         assert_eq!(
             parse(r#"{"status":"unsupported","version":"1.0.0","platform":"linux-riscv64"}"#),
             Some(Event::Unsupported)
         );
-        assert_eq!(parse(r#"{"message":"offline","status":"error"}"#), Some(Event::Failed("offline".into())));
+        assert_eq!(
+            parse(r#"{"message":"offline","status":"error"}"#),
+            Some(Event::Failed("offline".into()))
+        );
         let staged = r#"{"status":"staged","version":"2026.11.8.1","path":"/u/Updates/download/a.AppImage","notes":["One","Two"],"page":"https://x"}"#;
         assert_eq!(
             parse(staged),
@@ -579,8 +687,12 @@ mod tests {
                 staged: Some("/u/Updates/download/a.AppImage".into()),
             }))
         );
-        let available = parse(r#"{"status":"available","version":"1.0.1","notes":[],"page":"","size":3}"#);
-        assert!(matches!(available, Some(Event::Found(Found { staged: None, .. }))));
+        let available =
+            parse(r#"{"status":"available","version":"1.0.1","notes":[],"page":"","size":3}"#);
+        assert!(matches!(
+            available,
+            Some(Event::Found(Found { staged: None, .. }))
+        ));
         assert_eq!(parse("not json"), None);
         assert_eq!(parse(r#"{"status":"later"}"#), None);
     }
@@ -594,7 +706,10 @@ mod tests {
             staged: None,
         };
         let text: String = offer_text(&f).into_iter().map(|(s, _)| s).collect();
-        assert!(text.contains("\u{2022} Change 8") && !text.contains("Change 9"), "{text}");
+        assert!(
+            text.contains("\u{2022} Change 8") && !text.contains("Change 9"),
+            "{text}"
+        );
         assert!(text.contains("and 4 more"), "{text}");
     }
 

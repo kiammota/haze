@@ -48,7 +48,9 @@ pub fn columns(s: &State) -> Vec<u32> {
 pub fn pad_name(s: &State, m: &TimeMarker) -> Option<String> {
     zone(s).filter(|&z| m.kind == TimeMarker::PLAIN && m.name.is_empty() && m.position < z)?;
     let cols = columns(s);
-    cols.binary_search(&m.position).ok().map(|k| format!("Pad #{}", k + 1))
+    cols.binary_search(&m.position)
+        .ok()
+        .map(|k| format!("Pad #{}", k + 1))
 }
 
 /// Clip `i`'s slot (track, column) when it lies in the zone.
@@ -60,22 +62,31 @@ pub fn slot_of(s: &State, i: usize) -> Option<(u16, usize)> {
 
 /// The clips of a slot, in time order.
 fn slot_clips(s: &State, cols: &[u32], track: u16, col: usize) -> Vec<Clip> {
-    let (a, b) =
-        (cols.get(col).copied().unwrap_or(u32::MAX), cols.get(col + 1).copied().or(zone(s)).unwrap_or(u32::MAX));
-    let mut v: Vec<Clip> =
-        clips(&s.session).iter().filter(|c| c.track == track && c.position >= a && c.position < b).copied().collect();
+    let (a, b) = (
+        cols.get(col).copied().unwrap_or(u32::MAX),
+        cols.get(col + 1).copied().or(zone(s)).unwrap_or(u32::MAX),
+    );
+    let mut v: Vec<Clip> = clips(&s.session)
+        .iter()
+        .filter(|c| c.track == track && c.position >= a && c.position < b)
+        .copied()
+        .collect();
     v.sort_by_key(|c| c.position);
     v
 }
 
 fn settings(s: &State, track: u16) -> PerfSettings {
-    track_info(&s.session, track).map(|t| t.perf).unwrap_or_default()
+    track_info(&s.session, track)
+        .map(|t| t.perf)
+        .unwrap_or_default()
 }
 
 /// Where in a clip of `len` ticks starting at `at` it begins playing, by Position sync (§4), on the song's grid from the
 /// Start marker.
 fn position_offset(sync: u8, at: u32, z: u32, len: u32, ppq: u32) -> u32 {
-    let Some(unit) = PerfSettings::sync_ticks(sync, ppq, len, false) else { return 0 };
+    let Some(unit) = PerfSettings::sync_ticks(sync, ppq, len, false) else {
+        return 0;
+    };
     let rel = i64::from(at) - i64::from(z);
     (rel.rem_euclid(i64::from(unit.max(1))) as u32) % len.max(1)
 }
@@ -98,18 +109,33 @@ fn placed(s: &State, c: &Clip, track: u16, at: u32, skip: u32) -> Clip {
 
 /// The columns of `track` that hold clips.
 fn used(s: &State, cols: &[u32], track: u16) -> Vec<usize> {
-    (0..cols.len()).filter(|&k| !slot_clips(s, cols, track, k).is_empty()).collect()
+    (0..cols.len())
+        .filter(|&k| !slot_clips(s, cols, track, k).is_empty())
+        .collect()
 }
 
 /// The passes a track plays from `at`, starting with `first` (of column `col`) `skip` ticks in, on by `motion` (§4):
 /// Stay repeats `first`, the others take each column's next clip.
-fn passes(s: &mut State, track: u16, col: usize, first: Clip, at: u32, skip: u32, motion: u8) -> Vec<Clip> {
+fn passes(
+    s: &mut State,
+    track: u16,
+    col: usize,
+    first: Clip,
+    at: u32,
+    skip: u32,
+    motion: u8,
+) -> Vec<Clip> {
     let cols = columns(s);
     let used = used(s, &cols, track);
     let limit = at.saturating_add(AHEAD_BARS * 4 * ppq(s));
     let mut rng = rng(at, track);
-    let (mut out, mut t, mut col, mut clip, mut skip) =
-        (Vec::new(), at, col, first, skip.min(first.length.saturating_sub(1)));
+    let (mut out, mut t, mut col, mut clip, mut skip) = (
+        Vec::new(),
+        at,
+        col,
+        first,
+        skip.min(first.length.saturating_sub(1)),
+    );
     loop {
         out.push(placed(s, &clip, track, t, skip));
         t += clip.length - skip;
@@ -117,7 +143,9 @@ fn passes(s: &mut State, track: u16, col: usize, first: Clip, at: u32, skip: u32
         if t >= limit || clip.length == 0 {
             break;
         }
-        let Some(k) = step(motion, col, &used, &mut rng) else { break };
+        let Some(k) = step(motion, col, &used, &mut rng) else {
+            break;
+        };
         if motion != 0 {
             col = k;
             match first_in_slot(s, &cols, track, col) {
@@ -158,22 +186,42 @@ fn first_in_slot(s: &State, cols: &[u32], track: u16, col: usize) -> Option<Clip
 /// Left click on zone clip `i` (§3): its slot plays on its track, from the next Trigger sync point after `now` (the
 /// song position while playing; `None` while stopped, when it starts with playback), at once with `instant` (Alt).
 /// `queue` (Shift) waits for the playing clip to end its pass. Returns the hint, `None` when `i` is not in the zone.
-pub fn trigger(s: &mut State, i: usize, now: Option<u32>, instant: bool, queue: bool) -> Option<String> {
+pub fn trigger(
+    s: &mut State,
+    i: usize,
+    now: Option<u32>,
+    instant: bool,
+    queue: bool,
+) -> Option<String> {
     let (track, col) = slot_of(s, i)?;
     trigger_slot(s, track, col, now, instant, queue)
 }
 
 /// `trigger` for slot (`track`, `col`); `None` when the slot has no clips.
-fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant: bool, queue: bool) -> Option<String> {
+fn trigger_slot(
+    s: &mut State,
+    track: u16,
+    col: usize,
+    now: Option<u32>,
+    instant: bool,
+    queue: bool,
+) -> Option<String> {
     let z = zone(s)?;
     let set = settings(s, track);
     let cols = columns(s);
     // Latch: the playing slot's press stops it.
     if set.press == 3
-        && s.session.perform.live.get(&track).is_some_and(|l| l.column == col && now.is_none_or(|t| t < l.until()))
+        && s.session
+            .perform
+            .live
+            .get(&track)
+            .is_some_and(|l| l.column == col && now.is_none_or(|t| t < l.until()))
     {
         stop(s, track, now, instant);
-        return Some(format!("{}: stopped", crate::playlist::track_name(&s.session, track)));
+        return Some(format!(
+            "{}: stopped",
+            crate::playlist::track_name(&s.session, track)
+        ));
     }
     let first = next_in_slot(s, &cols, track, col)?;
     let p = ppq(s);
@@ -182,7 +230,13 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
         None => s.session.song_pos.max(z),
         Some(t) if instant => t,
         Some(t) => {
-            let playing = s.session.perform.live.get(&track).and_then(|l| l.pass_at(t)).map(Clip::end);
+            let playing = s
+                .session
+                .perform
+                .live
+                .get(&track)
+                .and_then(|l| l.pass_at(t))
+                .map(Clip::end);
             match playing.filter(|_| queue || set.queue) {
                 Some(end) => end,
                 None => match unit {
@@ -197,10 +251,23 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     let motion = if set.press == 2 { 0 } else { set.motion };
     let mut list = passes(s, track, col, first, at, skip, motion);
     // A queued or synced start keeps what plays until then.
-    let mut kept: Vec<Clip> =
-        s.session.perform.live.get(&track).filter(|_| now.is_some()).map_or(Vec::new(), |l| cut_at(&s.session, l, at));
+    let mut kept: Vec<Clip> = s
+        .session
+        .perform
+        .live
+        .get(&track)
+        .filter(|_| now.is_some())
+        .map_or(Vec::new(), |l| cut_at(&s.session, l, at));
     kept.append(&mut list);
-    s.session.perform.live.insert(track, Live { passes: kept, column: col, end: None, armed: now.is_none() });
+    s.session.perform.live.insert(
+        track,
+        Live {
+            passes: kept,
+            column: col,
+            end: None,
+            armed: now.is_none(),
+        },
+    );
     if matches!(set.press, 1 | 2) {
         s.session.perform.held = Some(track);
     }
@@ -244,8 +311,17 @@ fn column_tracks(s: &State, col: usize, keep: impl Fn(u16) -> bool) -> Vec<u16> 
 
 /// A column scene (§3a): the clips that start in column `col` on every track that has some there. `None` when the
 /// column has no clips.
-pub fn trigger_scene(s: &mut State, col: usize, now: Option<u32>, instant: bool, plus: bool) -> Option<String> {
-    let slots = column_tracks(s, col, |_| true).into_iter().map(|t| (t, col)).collect();
+pub fn trigger_scene(
+    s: &mut State,
+    col: usize,
+    now: Option<u32>,
+    instant: bool,
+    plus: bool,
+) -> Option<String> {
+    let slots = column_tracks(s, col, |_| true)
+        .into_iter()
+        .map(|t| (t, col))
+        .collect();
     play_scene(s, slots, &(col + 1).to_string(), now, instant, plus)
 }
 
@@ -259,28 +335,51 @@ pub fn scene_of(s: &State, i: usize) -> Option<(Vec<(u16, usize)>, String)> {
     let g = all.get(i)?.group();
     if g != 0 {
         let cols = columns(s);
-        let mut v: Vec<&Clip> = all.iter().filter(|c| c.group() == g && c.position < z).collect();
+        let mut v: Vec<&Clip> = all
+            .iter()
+            .filter(|c| c.group() == g && c.position < z)
+            .collect();
         v.sort_by_key(|c| (c.track, c.position));
         v.dedup_by_key(|c| c.track);
         return Some((
-            v.iter().map(|c| (c.track, column_of(&cols, c.position))).collect(),
+            v.iter()
+                .map(|c| (c.track, column_of(&cols, c.position)))
+                .collect(),
             format!("(clip group {g})"),
         ));
     }
     let lead = crate::playlist::group_track(&s.session, track)
         .or(crate::playlist::is_group_track(&s.session, track).then_some(track));
     let Some(l) = lead else {
-        return Some((column_tracks(s, col, |_| true).into_iter().map(|t| (t, col)).collect(), (col + 1).to_string()));
+        return Some((
+            column_tracks(s, col, |_| true)
+                .into_iter()
+                .map(|t| (t, col))
+                .collect(),
+            (col + 1).to_string(),
+        ));
     };
-    let tracks = column_tracks(s, col, |t| t == l || crate::playlist::group_track(&s.session, t) == Some(l));
+    let tracks = column_tracks(s, col, |t| {
+        t == l || crate::playlist::group_track(&s.session, t) == Some(l)
+    });
     Some((
         tracks.into_iter().map(|t| (t, col)).collect(),
-        format!("{} ({})", col + 1, crate::playlist::track_name(&s.session, l)),
+        format!(
+            "{} ({})",
+            col + 1,
+            crate::playlist::track_name(&s.session, l)
+        ),
     ))
 }
 
 /// Ctrl+click on zone clip `i` (§3a): the scene `scene_of` names.
-pub fn trigger_clip_scene(s: &mut State, i: usize, now: Option<u32>, instant: bool, plus: bool) -> Option<String> {
+pub fn trigger_clip_scene(
+    s: &mut State,
+    i: usize,
+    now: Option<u32>,
+    instant: bool,
+    plus: bool,
+) -> Option<String> {
     let (slots, name) = scene_of(s, i)?;
     play_scene(s, slots, &name, now, instant, plus)
 }
@@ -299,8 +398,14 @@ fn play_scene(
         return None;
     }
     if !plus {
-        let others: Vec<u16> =
-            s.session.perform.live.keys().copied().filter(|t| !slots.iter().any(|x| x.0 == *t)).collect();
+        let others: Vec<u16> = s
+            .session
+            .perform
+            .live
+            .keys()
+            .copied()
+            .filter(|t| !slots.iter().any(|x| x.0 == *t))
+            .collect();
         for t in others {
             stop(s, t, now, instant);
         }
@@ -312,13 +417,20 @@ fn play_scene(
     }
     s.session.perform.held = held;
     let n = slots.len();
-    Some(format!("{} {name}: {n} track{}", if plus { "+Scene" } else { "Scene" }, if n == 1 { "" } else { "s" }))
+    Some(format!(
+        "{} {name}: {n} track{}",
+        if plus { "+Scene" } else { "Scene" },
+        if n == 1 { "" } else { "s" }
+    ))
 }
 
 /// The track progress display (§3): each launched track's progress through its pass at `tick`, 0 to 1.
 pub fn track_progress(s: &State, tick: u32) -> Vec<(u16, f32)> {
     let all = clips(&s.session);
-    progress(s, tick).into_iter().filter_map(|(i, k)| all.get(i).map(|c| (c.track, k))).collect()
+    progress(s, tick)
+        .into_iter()
+        .filter_map(|(i, k)| all.get(i).map(|c| (c.track, k)))
+        .collect()
 }
 
 /// The progress display (§3): each launched track's zone clip sounding at `tick` (the clip index) and how far into it
@@ -330,8 +442,13 @@ pub fn progress(s: &State, tick: u32) -> Vec<(usize, f32)> {
     for (&track, l) in &s.session.perform.live {
         let Some(p) = l.pass_at(tick) else { continue };
         // The zone clip the pass is a copy of: same track and source, the launched column's first.
-        let found = all.iter().enumerate().filter(|(_, c)| c.track == track && c.position < z && c.source == p.source);
-        let Some((i, c)) = found.min_by_key(|(_, c)| (column_of(&cols, c.position) != l.column, c.position)) else {
+        let found = all
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.track == track && c.position < z && c.source == p.source);
+        let Some((i, c)) =
+            found.min_by_key(|(_, c)| (column_of(&cols, c.position) != l.column, c.position))
+        else {
             continue;
         };
         let len = c.length.max(1);
@@ -343,7 +460,9 @@ pub fn progress(s: &State, tick: u32) -> Vec<(usize, f32)> {
 
 /// Stop `track`'s clip (§3): at the next Trigger sync point after `now`, or at once with `instant` (or while stopped).
 pub fn stop(s: &mut State, track: u16, now: Option<u32>, instant: bool) -> bool {
-    let Some(l) = s.session.perform.live.get(&track) else { return false };
+    let Some(l) = s.session.perform.live.get(&track) else {
+        return false;
+    };
     let Some(t) = now else {
         s.session.perform.live.remove(&track);
         s.session.dirty = true;
@@ -404,7 +523,12 @@ pub fn midi_note(s: &mut State, key: u8, vel: u8, down: bool, now: Option<u32>) 
         return hint;
     }
     if !down {
-        if s.session.perform.live.get(&track).is_some_and(|l| l.column == col) {
+        if s.session
+            .perform
+            .live
+            .get(&track)
+            .is_some_and(|l| l.column == col)
+        {
             release_track(s, track, now);
         }
         return None;
@@ -433,7 +557,11 @@ pub fn typing_note(code: crate::keys::KeyCode) -> Option<u8> {
         [KeyH, KeyJ, KeyK, KeyL, Semicolon],
         [KeyN, KeyM, Comma, Period, Slash],
     ];
-    ROWS.iter().enumerate().find_map(|(t, row)| row.iter().position(|&k| k == code).map(|c| (t * 12 + c) as u8))
+    ROWS.iter().enumerate().find_map(|(t, row)| {
+        row.iter()
+            .position(|&k| k == code)
+            .map(|c| (t * 12 + c) as u8)
+    })
 }
 
 /// Notes 120–124 (§3): scroll the MIDI grid up, down, left or right, a track or column at a time or a page with paging
@@ -453,7 +581,11 @@ fn scroll(s: &mut State, key: u8) -> Option<String> {
     let (t, c) = (p.origin.0 + 1, p.origin.1 + 1);
     let paging = if p.paging { ", paging" } else { "" };
     s.session.dirty = true;
-    Some(format!("Performance MIDI grid: tracks {t}–{}, columns {c}–{}{paging}", t + GRID.0 - 1, c + GRID.1 - 1))
+    Some(format!(
+        "Performance MIDI grid: tracks {t}–{}, columns {c}–{}{paging}",
+        t + GRID.0 - 1,
+        c + GRID.1 - 1
+    ))
 }
 
 /// The part of the zone the MIDI grid reaches, as (first track, track count, from tick, to tick), while the Performance
@@ -474,19 +606,35 @@ fn release_track(s: &mut State, track: u16, now: Option<u32>) {
             stop(s, track, now, true);
         }
         2 => {
-            let (Some(l), Some(t)) = (s.session.perform.live.get(&track).cloned(), now) else { return };
-            let Some(cur) = l.pass_at(t).copied() else { return };
+            let (Some(l), Some(t)) = (s.session.perform.live.get(&track).cloned(), now) else {
+                return;
+            };
+            let Some(cur) = l.pass_at(t).copied() else {
+                return;
+            };
             // The pass playing finishes; Motion picks what follows it.
             let cols = columns(s);
             let mut kept = cut_at(&s.session, &l, cur.end());
             let mut column = l.column;
-            if let Some(col) = step(set.motion, l.column, &used(s, &cols, track), &mut rng(t, track))
-                && let Some(c) = first_in_slot(s, &cols, track, col)
+            if let Some(col) = step(
+                set.motion,
+                l.column,
+                &used(s, &cols, track),
+                &mut rng(t, track),
+            ) && let Some(c) = first_in_slot(s, &cols, track, col)
             {
                 kept.extend(passes(s, track, col, c, cur.end(), 0, set.motion));
                 column = col;
             }
-            s.session.perform.live.insert(track, Live { passes: kept, column, end: None, ..l });
+            s.session.perform.live.insert(
+                track,
+                Live {
+                    passes: kept,
+                    column,
+                    end: None,
+                    ..l
+                },
+            );
             s.session.dirty = true;
         }
         _ => {}
@@ -524,15 +672,28 @@ pub fn prepare_with(s: &mut State, f: MarkerForm) -> String {
     let bar = 4 * ppq(s);
     let start = count * spacing * bar + bar;
     crate::control_ui::settle_ids(s);
-    let held = s.session.project.arrangement().map(|a| a.markers.clone()).unwrap_or_default();
+    let held = s
+        .session
+        .project
+        .arrangement()
+        .map(|a| a.markers.clone())
+        .unwrap_or_default();
     let kept = held
         .iter()
-        .filter(|m| !(m.kind == TimeMarker::START || (m.kind == TimeMarker::PLAIN && m.position < start)))
+        .filter(|m| {
+            !(m.kind == TimeMarker::START || (m.kind == TimeMarker::PLAIN && m.position < start))
+        })
         .cloned();
     let made = (0..count)
         .map(|k| TimeMarker::new(k * spacing * bar, ""))
-        .chain([TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(start, "Start") }]);
-    let markers = kept.chain(made).map(|m| crate::control::command::MarkerIn::of(&m)).collect();
+        .chain([TimeMarker {
+            kind: TimeMarker::START,
+            ..TimeMarker::new(start, "Start")
+        }]);
+    let markers = kept
+        .chain(made)
+        .map(|m| crate::control::command::MarkerIn::of(&m))
+        .collect();
     let mut on = crate::control::command::Command::set_project();
     if let crate::control::command::Command::SetProject { performance, .. } = &mut on {
         *performance = Some(true);
@@ -544,7 +705,10 @@ pub fn prepare_with(s: &mut State, f: MarkerForm) -> String {
     s.set_song_mode(true);
     s.session.song_pos = start;
     s.session.dirty = true;
-    format!("Prepared for performance mode: {count} columns, Start marker at bar {}", start / bar + 1)
+    format!(
+        "Prepared for performance mode: {count} columns, Start marker at bar {}",
+        start / bar + 1
+    )
 }
 
 impl App {
@@ -576,14 +740,37 @@ impl App {
     /// A click on a Marker settings box: its list under it, the current value marked.
     pub fn marker_list(&mut self, spacing: bool) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let Some(f) = self.marker_form().copied() else { return };
+        let Some(f) = self.marker_form().copied() else {
+            return;
+        };
         let act = crate::app::Action::Dlg(crate::dialog::DHit::MarkerValue(spacing));
-        let Some(r) = self.hits.iter().rev().find(|h| h.action == act).map(|h| h.rect) else { return };
-        let (cur, values) = if spacing { (f.spacing, MarkerForm::SPACINGS) } else { (f.count, MarkerForm::COUNTS) };
+        let Some(r) = self
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == act)
+            .map(|h| h.rect)
+        else {
+            return;
+        };
+        let (cur, values) = if spacing {
+            (f.spacing, MarkerForm::SPACINGS)
+        } else {
+            (f.count, MarkerForm::COUNTS)
+        };
         let items = values
-            .map(|v| PItem::new(v.to_string(), Cmd::PerfMarkerPick(spacing, v)).mark(Mark::Radio(v == cur)))
+            .map(|v| {
+                PItem::new(v.to_string(), Cmd::PerfMarkerPick(spacing, v))
+                    .mark(Mark::Radio(v == cur))
+            })
             .collect();
-        self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x: r.x,
+            y: r.bottom() + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -614,11 +801,23 @@ mod tests {
         // 4 beats at PPQ 96 from a Start marker at bar 65.
         let z = 64 * 384;
         assert_eq!(sync_point(z + 10, z, 384, false), z + 384);
-        assert_eq!(sync_point(z + 10, z, 384, true), z, "within a 16th: at once");
+        assert_eq!(
+            sync_point(z + 10, z, 384, true),
+            z,
+            "within a 16th: at once"
+        );
         assert_eq!(sync_point(z + 30, z, 384, true), z + 384);
         assert_eq!(sync_point(z + 384, z, 384, false), z + 384);
-        assert_eq!(position_offset(3, z + 96 * 2 + 48, z, 96, 96), 48, "1 beat: half-way into a 1-beat clip");
-        assert_eq!(position_offset(6, z + 384 + 100, z, 384, 96), 100, "Auto: modulo the clip's length");
+        assert_eq!(
+            position_offset(3, z + 96 * 2 + 48, z, 96, 96),
+            48,
+            "1 beat: half-way into a 1-beat clip"
+        );
+        assert_eq!(
+            position_offset(6, z + 384 + 100, z, 384, 96),
+            100,
+            "Auto: modulo the clip's length"
+        );
         assert_eq!(position_offset(0, z + 100, z, 384, 96), 0);
     }
 
@@ -638,7 +837,10 @@ mod tests {
         a.markers = vec![
             TimeMarker::new(0, ""),
             TimeMarker::new(1536, ""),
-            TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(3072, "Start") },
+            TimeMarker {
+                kind: TimeMarker::START,
+                ..TimeMarker::new(3072, "Start")
+            },
         ];
         s.session.project.project_mut_for_test().performance = Some(true);
         app
@@ -649,32 +851,76 @@ mod tests {
     fn midi_notes_trigger_slots() {
         let mut app = app();
         prefs::set_number(&prefs::PERFORMANCE_CHANNEL, 6);
-        let note = |key, down| if down { Msg::On { ch: 5, key, vel: 100 } } else { Msg::Off { ch: 5, key, vel: 64 } };
+        let note = |key, down| {
+            if down {
+                Msg::On {
+                    ch: 5,
+                    key,
+                    vel: 100,
+                }
+            } else {
+                Msg::Off {
+                    ch: 5,
+                    key,
+                    vel: 64,
+                }
+            }
+        };
         app.midi_notes(vec![note(1, true), note(1, false)]);
         let l = &app.state.session.perform.live[&0];
-        assert_eq!((l.column, l.armed), (1, true), "note 1: track 1, column 2, armed while stopped");
+        assert_eq!(
+            (l.column, l.armed),
+            (1, true),
+            "note 1: track 1, column 2, armed while stopped"
+        );
         app.midi_notes(vec![note(12, true), note(120, true)]);
-        assert!(!app.state.session.perform.live.contains_key(&1), "track 2 has no clips in the zone");
+        assert!(
+            !app.state.session.perform.live.contains_key(&1),
+            "track 2 has no clips in the zone"
+        );
         arr_mut(&mut app.state.session).tracks[0].perf.press = 1;
         app.midi_notes(vec![note(0, true)]);
         assert_eq!(app.state.session.perform.live[&0].column, 0);
         app.midi_notes(vec![note(1, false)]);
-        assert!(app.state.session.perform.live.contains_key(&0), "another key's release");
+        assert!(
+            app.state.session.perform.live.contains_key(&0),
+            "another key's release"
+        );
         app.midi_notes(vec![note(0, false)]);
-        assert!(!app.state.session.perform.live.contains_key(&0), "Hold & stop: the release stops it");
+        assert!(
+            !app.state.session.perform.live.contains_key(&0),
+            "Hold & stop: the release stops it"
+        );
 
         // Scrolling: one column right, then note 0 is column 2.
         assert_eq!(grid_area(&app.state), Some((0, 10, 0, 3072)));
         app.midi_notes(vec![note(123, true), note(123, false)]);
-        assert_eq!(app.state.message.as_deref(), Some("Performance MIDI grid: tracks 1–10, columns 2–13"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Performance MIDI grid: tracks 1–10, columns 2–13")
+        );
         assert_eq!(grid_area(&app.state), Some((0, 10, 1536, 3072)));
         app.midi_notes(vec![note(123, true), note(0, true)]);
-        assert_eq!(app.state.session.perform.origin, (0, 1), "the last column is the furthest");
+        assert_eq!(
+            app.state.session.perform.origin,
+            (0, 1),
+            "the last column is the furthest"
+        );
         assert_eq!(app.state.session.perform.live[&0].column, 1);
-        app.midi_notes(vec![note(124, true), note(121, true), note(120, true), note(120, true), note(122, true)]);
+        app.midi_notes(vec![
+            note(124, true),
+            note(121, true),
+            note(120, true),
+            note(120, true),
+            note(122, true),
+        ]);
         assert_eq!(
             app.state.session.perform,
-            Perform { origin: (0, 0), paging: true, ..app.state.session.perform.clone() }
+            Perform {
+                origin: (0, 0),
+                paging: true,
+                ..app.state.session.perform.clone()
+            }
         );
         app.midi_notes(vec![note(121, true)]);
         assert_eq!(app.state.session.perform.origin, (10, 0), "a page down");
@@ -682,20 +928,31 @@ mod tests {
 
         // Notes 125 / 126 held: a note triggers its column's scene.
         arr_mut(&mut app.state.session).tracks[0].perf.press = 0;
-        arr_mut(&mut app.state.session).clips.push(Clip::new(0, 384, 2, ClipSource::Pattern(1)));
+        arr_mut(&mut app.state.session)
+            .clips
+            .push(Clip::new(0, 384, 2, ClipSource::Pattern(1)));
         app.midi_notes(vec![note(125, true), note(12, true)]);
         assert_eq!(app.state.message.as_deref(), Some("Scene 1: 2 tracks"));
         assert!(app.state.session.perform.live.contains_key(&2));
         app.midi_notes(vec![note(125, false), note(1, true)]);
-        assert_eq!(app.state.session.perform.live[&0].column, 1, "released: a note is its slot again");
+        assert_eq!(
+            app.state.session.perform.live[&0].column, 1,
+            "released: a note is its slot again"
+        );
         assert!(app.state.session.perform.live.contains_key(&2));
         app.midi_notes(vec![note(126, true), note(1, true), note(126, false)]);
-        assert!(app.state.session.perform.live.contains_key(&2), "+Scene keeps the other tracks");
+        assert!(
+            app.state.session.perform.live.contains_key(&2),
+            "+Scene keeps the other tracks"
+        );
         assert_eq!(app.state.session.perform.scene, None);
         app.state.session.perform = Perform::default();
         app.state.session.project.project_mut_for_test().performance = Some(false);
         app.midi_notes(vec![note(0, true)]);
-        assert!(app.state.session.perform.live.is_empty(), "off: nothing is triggered");
+        assert!(
+            app.state.session.perform.live.is_empty(),
+            "off: nothing is triggered"
+        );
         prefs::set_number(&prefs::PERFORMANCE_CHANNEL, 0);
     }
 
@@ -718,17 +975,36 @@ mod tests {
     fn scenes_trigger_columns() {
         let mut app = app();
         let s = &mut app.state;
-        arr_mut(&mut s.session).clips.push(Clip::new(0, 384, 2, ClipSource::Pattern(1)));
+        arr_mut(&mut s.session)
+            .clips
+            .push(Clip::new(0, 384, 2, ClipSource::Pattern(1)));
         trigger(s, 1, None, false, false);
-        assert_eq!(trigger_scene(s, 0, None, false, false).as_deref(), Some("Scene 1: 2 tracks"));
-        let cols = |s: &State| s.session.perform.live.iter().map(|(&t, l)| (t, l.column)).collect::<Vec<_>>();
+        assert_eq!(
+            trigger_scene(s, 0, None, false, false).as_deref(),
+            Some("Scene 1: 2 tracks")
+        );
+        let cols = |s: &State| {
+            s.session
+                .perform
+                .live
+                .iter()
+                .map(|(&t, l)| (t, l.column))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(cols(s), vec![(0, 0), (2, 0)]);
-        assert_eq!(trigger_scene(s, 1, None, false, true).as_deref(), Some("+Scene 2: 1 track"));
+        assert_eq!(
+            trigger_scene(s, 1, None, false, true).as_deref(),
+            Some("+Scene 2: 1 track")
+        );
         assert_eq!(cols(s), vec![(0, 1), (2, 0)], "+Scene: track 3 plays on");
         trigger_scene(s, 0, None, false, false);
         trigger_scene(s, 1, None, false, false);
         assert_eq!(cols(s), vec![(0, 1)], "Scene: track 3 stops");
-        assert_eq!(trigger_scene(s, 5, None, false, false), None, "no clips there");
+        assert_eq!(
+            trigger_scene(s, 5, None, false, false),
+            None,
+            "no clips there"
+        );
         // Playing, the tracks left out stop at their sync point.
         trigger_scene(s, 0, Some(3100), true, false);
         assert_eq!(track_progress(s, 3100 + 96), vec![(0, 0.25), (2, 0.25)]);
@@ -743,18 +1019,50 @@ mod tests {
         a.clips.push(Clip::new(0, 384, 2, ClipSource::Pattern(1)));
         a.clips.push(Clip::new(0, 384, 3, ClipSource::Pattern(1)));
         a.tracks[3].grouped = true;
-        assert_eq!(scene_of(s, 0).map(|x| x.0), Some(vec![(0, 0), (2, 0), (3, 0)]), "track 1 is in no group");
-        assert_eq!(scene_of(s, 5).map(|x| x.0), Some(vec![(2, 0), (3, 0)]), "track 4 is grouped under track 3");
-        assert_eq!(scene_of(s, 4).map(|x| x.0), Some(vec![(2, 0), (3, 0)]), "track 3 leads the group");
-        assert_eq!(trigger_clip_scene(s, 4, None, false, false).as_deref(), Some("Scene 1 (Track 3): 2 tracks"));
-        let cols = |s: &State| s.session.perform.live.iter().map(|(&t, l)| (t, l.column)).collect::<Vec<_>>();
+        assert_eq!(
+            scene_of(s, 0).map(|x| x.0),
+            Some(vec![(0, 0), (2, 0), (3, 0)]),
+            "track 1 is in no group"
+        );
+        assert_eq!(
+            scene_of(s, 5).map(|x| x.0),
+            Some(vec![(2, 0), (3, 0)]),
+            "track 4 is grouped under track 3"
+        );
+        assert_eq!(
+            scene_of(s, 4).map(|x| x.0),
+            Some(vec![(2, 0), (3, 0)]),
+            "track 3 leads the group"
+        );
+        assert_eq!(
+            trigger_clip_scene(s, 4, None, false, false).as_deref(),
+            Some("Scene 1 (Track 3): 2 tracks")
+        );
+        let cols = |s: &State| {
+            s.session
+                .perform
+                .live
+                .iter()
+                .map(|(&t, l)| (t, l.column))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(cols(s), vec![(2, 0), (3, 0)]);
         // A clip group: each grouped clip's slot.
         arr_mut(&mut s.session).clips[1].set_group(5);
         arr_mut(&mut s.session).clips[4].set_group(5);
-        assert_eq!(trigger_clip_scene(s, 1, None, false, false).as_deref(), Some("Scene (clip group 5): 2 tracks"));
-        assert_eq!(cols(s), vec![(0, 1), (2, 0)], "track 4 is not in it and stops");
-        assert_eq!(trigger_clip_scene(s, 4, None, false, true).as_deref(), Some("+Scene (clip group 5): 2 tracks"));
+        assert_eq!(
+            trigger_clip_scene(s, 1, None, false, false).as_deref(),
+            Some("Scene (clip group 5): 2 tracks")
+        );
+        assert_eq!(
+            cols(s),
+            vec![(0, 1), (2, 0)],
+            "track 4 is not in it and stops"
+        );
+        assert_eq!(
+            trigger_clip_scene(s, 4, None, false, true).as_deref(),
+            Some("+Scene (clip group 5): 2 tracks")
+        );
         assert_eq!(scene_of(s, 2), None, "not in the zone");
     }
 
@@ -767,7 +1075,11 @@ mod tests {
         s.global_snap.now = crate::playlist::Snap::Beat;
         midi_note(s, 0, 100, true, Some(z + 30));
         assert_eq!(
-            s.session.perform.live[&0].passes.iter().find(|c| c.position > z + 30).map(|c| c.position),
+            s.session.perform.live[&0]
+                .passes
+                .iter()
+                .find(|c| c.position > z + 30)
+                .map(|c| c.position),
             Some(z + 384),
             "the track's 4 beats"
         );
@@ -776,14 +1088,24 @@ mod tests {
         midi_note(s, 1, 100, true, Some(z + 30));
         let l = &s.session.perform.live[&0];
         assert_eq!(
-            (l.column, l.passes.iter().find(|c| c.position > z + 30).map(|c| c.position)),
+            (
+                l.column,
+                l.passes
+                    .iter()
+                    .find(|c| c.position > z + 30)
+                    .map(|c| c.position)
+            ),
             (1, Some(z + 96)),
             "a beat"
         );
         s.global_snap.now = crate::playlist::Snap::None;
         midi_note(s, 0, 100, true, Some(z + 30));
         assert_eq!(
-            s.session.perform.live[&0].passes.iter().find(|c| c.position >= z + 30).map(|c| c.position),
+            s.session.perform.live[&0]
+                .passes
+                .iter()
+                .find(|c| c.position >= z + 30)
+                .map(|c| c.position),
             Some(z + 30),
             "(none): at once"
         );
@@ -809,9 +1131,16 @@ mod tests {
             vec![(z, 128), (z + 128, 384), (z + 512, 384), (z + 896, 132)],
             "the clip there ends where the recording starts"
         );
-        assert_eq!(clips(&s.session).iter().filter(|c| c.track == 1).count(), 1, "track 2 is left alone");
+        assert_eq!(
+            clips(&s.session).iter().filter(|c| c.track == 1).count(),
+            1,
+            "track 2 is left alone"
+        );
         assert!(s.session.perform.live.is_empty());
-        assert_eq!(s.session.history.newest_done(), Some(crate::record::RECORDED));
+        assert_eq!(
+            s.session.history.newest_done(),
+            Some(crate::record::RECORDED)
+        );
         assert_eq!(record(&mut s.session, z + 2000), 0, "nothing launched");
         // A stretch over a clip that starts in it: the clip goes.
         trigger(s, 0, Some(z), true, false);
@@ -831,15 +1160,23 @@ mod tests {
         let s = &mut app.state;
         let z = 3072;
         // Column 0 of track 1 holds three clips: patterns 1, 4 and 5.
-        arr_mut(&mut s.session).clips.push(Clip::new(384, 384, 0, ClipSource::Pattern(4)));
-        arr_mut(&mut s.session).clips.push(Clip::new(768, 384, 0, ClipSource::Pattern(5)));
+        arr_mut(&mut s.session)
+            .clips
+            .push(Clip::new(384, 384, 0, ClipSource::Pattern(4)));
+        arr_mut(&mut s.session)
+            .clips
+            .push(Clip::new(768, 384, 0, ClipSource::Pattern(5)));
         let src = |s: &State| s.session.perform.live[&0].passes[0].source;
         for (vel, pat) in [(1, 1), (43, 1), (44, 4), (85, 4), (86, 5), (127, 5)] {
             midi_note(s, 0, vel, true, Some(z));
             assert_eq!(src(s), ClipSource::Pattern(pat), "velocity {vel}");
         }
         trigger(s, 0, Some(z), true, false);
-        assert_eq!(src(s), ClipSource::Pattern(1), "the mouse goes on from the last one picked");
+        assert_eq!(
+            src(s),
+            ClipSource::Pattern(1),
+            "the mouse goes on from the last one picked"
+        );
         trigger(s, 0, Some(z), true, false);
         assert_eq!(src(s), ClipSource::Pattern(4));
         s.playlist.perf_velocity_subclips = false;
@@ -848,10 +1185,20 @@ mod tests {
         // March & wrap: each column's first clip, never a sub-clip.
         arr_mut(&mut s.session).tracks[0].perf.motion = 2;
         midi_note(s, 0, 127, true, Some(z));
-        let pats: Vec<ClipSource> = s.session.perform.live[&0].passes.iter().take(4).map(|c| c.source).collect();
+        let pats: Vec<ClipSource> = s.session.perform.live[&0]
+            .passes
+            .iter()
+            .take(4)
+            .map(|c| c.source)
+            .collect();
         assert_eq!(
             pats,
-            vec![ClipSource::Pattern(1), ClipSource::Pattern(2), ClipSource::Pattern(1), ClipSource::Pattern(2)]
+            vec![
+                ClipSource::Pattern(1),
+                ClipSource::Pattern(2),
+                ClipSource::Pattern(1),
+                ClipSource::Pattern(2)
+            ]
         );
     }
 
@@ -874,7 +1221,16 @@ mod tests {
                 assert_eq!(typing_note(k), Some(first + c as u8), "{k:?}");
             }
         }
-        for k in [Minus, Equal, BracketLeft, BracketRight, Quote, Backslash, Space, Tab] {
+        for k in [
+            Minus,
+            Equal,
+            BracketLeft,
+            BracketRight,
+            Quote,
+            Backslash,
+            Space,
+            Tab,
+        ] {
             assert_eq!(typing_note(k), None, "{k:?}");
         }
     }
@@ -888,26 +1244,50 @@ mod tests {
         assert!(app.typing_on());
         assert!(app.typing_key(Digit2, true, false, false));
         let l = &app.state.session.perform.live[&0];
-        assert_eq!((l.column, l.armed), (1, true), "2: track 1, column 2, armed while stopped");
+        assert_eq!(
+            (l.column, l.armed),
+            (1, true),
+            "2: track 1, column 2, armed while stopped"
+        );
         assert!(app.typing_held.is_empty(), "no note played");
         assert!(app.typing_key(Digit2, true, false, false), "auto-repeat");
         assert!(app.typing_key(Digit2, false, false, false));
-        assert!(app.typing_key(KeyQ, true, false, false) && app.typing_key(KeyQ, false, false, false));
-        assert!(!app.state.session.perform.live.contains_key(&1), "Q: track 2, which has no clips in the zone");
-        assert!(app.typing_key(BracketLeft, true, false, false), "a note key outside the layout does nothing");
+        assert!(
+            app.typing_key(KeyQ, true, false, false) && app.typing_key(KeyQ, false, false, false)
+        );
+        assert!(
+            !app.state.session.perform.live.contains_key(&1),
+            "Q: track 2, which has no clips in the zone"
+        );
+        assert!(
+            app.typing_key(BracketLeft, true, false, false),
+            "a note key outside the layout does nothing"
+        );
         assert!(app.typing_held.is_empty());
         // Hold & stop: the key's release stops it; the grid scrolled one column right, 1 is column 2.
         arr_mut(&mut app.state.session).tracks[0].perf.press = 1;
-        app.state.session.perform = Perform { origin: (0, 1), ..Perform::default() };
+        app.state.session.perform = Perform {
+            origin: (0, 1),
+            ..Perform::default()
+        };
         assert!(app.typing_key(Digit1, true, false, false));
         assert_eq!(app.state.session.perform.live[&0].column, 1);
         app.typing_release_all();
-        assert!(!app.state.session.perform.live.contains_key(&0), "focus lost: the key is released");
+        assert!(
+            !app.state.session.perform.live.contains_key(&0),
+            "focus lost: the key is released"
+        );
         // Out of Performance mode the keys are the piano layout's again.
         app.state.session.project.project_mut_for_test().performance = Some(false);
-        assert!(!app.typing_key(Digit1, true, false, false), "1 is no note key there");
+        assert!(
+            !app.typing_key(Digit1, true, false, false),
+            "1 is no note key there"
+        );
         assert!(app.typing_key(KeyQ, true, false, false));
-        assert_eq!(app.typing_held.len(), usize::from(!app.state.session.project.channels.is_empty()));
+        assert_eq!(
+            app.typing_held.len(),
+            usize::from(!app.state.session.project.channels.is_empty())
+        );
         app.typing_release_all();
     }
 
@@ -916,9 +1296,14 @@ mod tests {
         let mut app = app();
         let s = &mut app.state;
         assert_eq!((zone(s), columns(s)), (Some(3072), vec![0, 1536]));
-        assert_eq!((slot_of(s, 0), slot_of(s, 1), slot_of(s, 2)), (Some((0, 0)), Some((0, 1)), None));
+        assert_eq!(
+            (slot_of(s, 0), slot_of(s, 1), slot_of(s, 2)),
+            (Some((0, 0)), Some((0, 1)), None)
+        );
         // Without markers, every bar is a column.
-        arr_mut(&mut s.session).markers.retain(|m| m.kind == TimeMarker::START);
+        arr_mut(&mut s.session)
+            .markers
+            .retain(|m| m.kind == TimeMarker::START);
         assert_eq!(columns(s).len(), 8);
         s.session.project.project_mut_for_test().performance = Some(false);
         assert_eq!((zone(s), slot_of(s, 0)), (None, None));
@@ -932,26 +1317,48 @@ mod tests {
         let hint = trigger(s, 0, Some(3102), false, false).unwrap();
         assert!(hint.contains("Retrigger"), "{hint}");
         let l = &s.session.perform.live[&0];
-        assert_eq!((l.start(), l.passes[1].position, l.passes.len() as u32), (3456, 3840, AHEAD_BARS));
+        assert_eq!(
+            (l.start(), l.passes[1].position, l.passes.len() as u32),
+            (3456, 3840, AHEAD_BARS)
+        );
         let mut p = s.session.project.clone();
         apply(&s.session, &mut p);
         let a = p.arrangement().unwrap();
-        assert!(a.clips.iter().filter(|c| c.position < 3072).all(|c| c.muted), "the zone is silent");
-        // Track 0's own clip plays until the launched one starts; track 1's is untouched.
-        let own = a.clips.iter().find(|c| c.track == 0 && c.position == 3072).unwrap();
-        assert_eq!((own.length, own.muted, own.window), (384, false, Some((0.0, 384.0))));
-        assert!(a.clips.iter().any(|c| c.track == 1 && c.position == 3072 && c.length == 1536 && !c.muted));
         assert!(
             a.clips
                 .iter()
-                .any(|c| c.track == 0 && c.position == 3456 && c.source == ClipSource::Pattern(1) && !c.muted)
+                .filter(|c| c.position < 3072)
+                .all(|c| c.muted),
+            "the zone is silent"
         );
+        // Track 0's own clip plays until the launched one starts; track 1's is untouched.
+        let own = a
+            .clips
+            .iter()
+            .find(|c| c.track == 0 && c.position == 3072)
+            .unwrap();
+        assert_eq!(
+            (own.length, own.muted, own.window),
+            (384, false, Some((0.0, 384.0)))
+        );
+        assert!(
+            a.clips
+                .iter()
+                .any(|c| c.track == 1 && c.position == 3072 && c.length == 1536 && !c.muted)
+        );
+        assert!(a.clips.iter().any(|c| c.track == 0
+            && c.position == 3456
+            && c.source == ClipSource::Pattern(1)
+            && !c.muted));
 
         // Alt: at once; Position sync 1 beat starts 10 ticks in.
         arr_mut(&mut s.session).tracks[0].perf.position_sync = 3;
         trigger(s, 1, Some(3082), true, false);
         let l = &s.session.perform.live[&0];
-        assert_eq!((l.passes[0].position, l.passes[0].length, l.passes[0].window), (3082, 758, Some((10.0, 768.0))));
+        assert_eq!(
+            (l.passes[0].position, l.passes[0].length, l.passes[0].window),
+            (3082, 758, Some((10.0, 768.0)))
+        );
         assert_eq!((l.passes[1].position, l.passes[1].length), (3840, 768));
 
         // A right click stops it at the next sync point (4 beats); Alt at once.
@@ -966,7 +1373,11 @@ mod tests {
         let mut app = app();
         let s = &mut app.state;
         // March & wrap: column 0, column 1, column 0, ...
-        arr_mut(&mut s.session).tracks[0].perf = PerfSettings { motion: 2, trigger_sync: 0, ..PerfSettings::default() };
+        arr_mut(&mut s.session).tracks[0].perf = PerfSettings {
+            motion: 2,
+            trigger_sync: 0,
+            ..PerfSettings::default()
+        };
         trigger(s, 0, Some(3072), false, false);
         let l = &s.session.perform.live[&0];
         let srcs: Vec<ClipSource> = l.passes.iter().take(4).map(|c| c.source).collect();
@@ -981,7 +1392,11 @@ mod tests {
         trigger(s, 1, Some(3072), false, false);
         assert_eq!(s.session.perform.live[&0].passes.len(), 1);
         // Latch: pressing the playing slot again stops it.
-        arr_mut(&mut s.session).tracks[0].perf = PerfSettings { press: 3, trigger_sync: 0, ..PerfSettings::default() };
+        arr_mut(&mut s.session).tracks[0].perf = PerfSettings {
+            press: 3,
+            trigger_sync: 0,
+            ..PerfSettings::default()
+        };
         trigger(s, 0, Some(3072), false, false);
         trigger(s, 0, Some(3100), false, false);
         assert!(!s.session.perform.live.contains_key(&0));
@@ -992,12 +1407,20 @@ mod tests {
         release(s, Some(3200));
         assert!(!s.session.perform.live.contains_key(&0));
         // Queue: waits for the pass playing to end.
-        arr_mut(&mut s.session).tracks[0].perf = PerfSettings { trigger_sync: 0, ..PerfSettings::default() };
+        arr_mut(&mut s.session).tracks[0].perf = PerfSettings {
+            trigger_sync: 0,
+            ..PerfSettings::default()
+        };
         trigger(s, 0, Some(3072), false, false);
         trigger(s, 1, Some(3100), false, true);
         let l = &s.session.perform.live[&0];
         assert_eq!(
-            (l.passes[0].source, l.passes[0].length, l.passes[1].source, l.passes[1].position),
+            (
+                l.passes[0].source,
+                l.passes[0].length,
+                l.passes[1].source,
+                l.passes[1].position
+            ),
             (ClipSource::Pattern(1), 384, ClipSource::Pattern(2), 3456)
         );
     }
@@ -1008,15 +1431,37 @@ mod tests {
         use crate::playlist::{run, Cmd, Mark};
         let mut app = app();
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        assert_eq!(crate::editor_settings::check(&app.state, crate::editor_settings::PERFORMANCE), Some(true));
-        assert!(pop.items.iter().any(|i| i.label == "Prepare for performance mode…"));
+        assert_eq!(
+            crate::editor_settings::check(&app.state, crate::editor_settings::PERFORMANCE),
+            Some(true)
+        );
+        assert!(
+            pop.items
+                .iter()
+                .any(|i| i.label == "Prepare for performance mode…")
+        );
         let menu = crate::playlist::track_menu(&app.state, 2, 0.0, 0.0);
-        let sub = &menu.items.iter().find(|i| i.label == "Performance settings").unwrap().children;
-        let heads: Vec<&str> = sub.iter().filter(|i| i.head).map(|i| i.label.as_ref()).collect();
+        let sub = &menu
+            .items
+            .iter()
+            .find(|i| i.label == "Performance settings")
+            .unwrap()
+            .children;
+        let heads: Vec<&str> = sub
+            .iter()
+            .filter(|i| i.head)
+            .map(|i| i.label.as_ref())
+            .collect();
         assert_eq!(heads, ["Press", "Motion", "Trigger sync", "Position sync"]);
         assert_eq!(sub.iter().filter(|i| i.col).count(), 3, "four columns");
-        assert!(sub.iter().any(|i| i.label == "4 beats" && matches!(i.mark, Mark::Radio(true))));
-        assert!(sub.iter().any(|i| i.label == "Tolerant" && matches!(i.mark, Mark::Check(true))));
+        assert!(
+            sub.iter()
+                .any(|i| i.label == "4 beats" && matches!(i.mark, Mark::Radio(true)))
+        );
+        assert!(
+            sub.iter()
+                .any(|i| i.label == "Tolerant" && matches!(i.mark, Mark::Check(true)))
+        );
         run(&mut app, Cmd::PerfSet(2, 1, 5));
         run(&mut app, Cmd::PerfSet(2, 5, 0));
         let p = track_info(&app.state.session, 2).unwrap().perf;
@@ -1026,13 +1471,20 @@ mod tests {
         trigger(&mut app.state, 0, Some(3072), true, false);
         let played = crate::rack::play_project(&app.state);
         let a = played.arrangement().unwrap();
-        assert!(a.clips.iter().filter(|c| c.position < 3072).all(|c| c.muted));
         assert!(
             a.clips
                 .iter()
-                .any(|c| c.position == 3072 && c.track == 0 && c.source == ClipSource::Pattern(1) && !c.muted)
+                .filter(|c| c.position < 3072)
+                .all(|c| c.muted)
         );
-        assert!(a.clips.windows(2).all(|w| w[0].position <= w[1].position), "kept in position order");
+        assert!(a.clips.iter().any(|c| c.position == 3072
+            && c.track == 0
+            && c.source == ClipSource::Pattern(1)
+            && !c.muted));
+        assert!(
+            a.clips.windows(2).all(|w| w[0].position <= w[1].position),
+            "kept in position order"
+        );
     }
 
     #[test]
@@ -1045,7 +1497,10 @@ mod tests {
         starting(&mut s.session);
         assert_eq!(s.session.perform.live[&0].start(), 3072);
         starting(&mut s.session);
-        assert!(s.session.perform.live.is_empty(), "a second start: what played is over");
+        assert!(
+            s.session.perform.live.is_empty(),
+            "a second start: what played is over"
+        );
     }
 
     #[test]
@@ -1061,7 +1516,14 @@ mod tests {
             (m[1].position, m[15].position, m[16].kind, m[16].position),
             (1536, 23040, TimeMarker::START, 24960)
         );
-        assert_eq!((s.session.project.performance, s.song_mode(), s.session.song_pos), (Some(true), true, 24960));
+        assert_eq!(
+            (
+                s.session.project.performance,
+                s.song_mode(),
+                s.session.song_pos
+            ),
+            (Some(true), true, 24960)
+        );
         assert_eq!(columns(s).len(), 16);
         assert_eq!(toggle(s), "Performance mode: off");
         assert_eq!(zone(s), None);
@@ -1079,7 +1541,10 @@ mod tests {
         crate::playlist::run(&mut app, crate::playlist::Cmd::PerfPrepare);
         assert_eq!(app.top_message().map(|m| m.1), Some(CONFIRM.to_string()));
         app.act(crate::app::Action::Dlg(DHit::Button(1)));
-        assert!(app.state.dialogs.is_empty() && markers(&app.state.session).is_empty(), "Cancel");
+        assert!(
+            app.state.dialogs.is_empty() && markers(&app.state.session).is_empty(),
+            "Cancel"
+        );
         crate::playlist::run(&mut app, crate::playlist::Cmd::PerfPrepare);
         app.act(crate::app::Action::Dlg(DHit::Button(0)));
         assert!(
@@ -1100,10 +1565,16 @@ mod tests {
         let s = &app.state;
         assert_eq!(markers(&s.session).len(), 9);
         assert_eq!(
-            (markers(&s.session)[1].position, markers(&s.session)[8].position),
+            (
+                markers(&s.session)[1].position,
+                markers(&s.session)[8].position
+            ),
             (768, 8 * 768 + 384),
             "2 bars apart, Start a bar after"
         );
-        assert_eq!(s.message.as_deref(), Some("Prepared for performance mode: 8 columns, Start marker at bar 18"));
+        assert_eq!(
+            s.message.as_deref(),
+            Some("Prepared for performance mode: 8 columns, Start marker at bar 18")
+        );
     }
 }

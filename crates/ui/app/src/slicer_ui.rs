@@ -20,9 +20,15 @@ impl crate::app::App {
     /// current pattern, positions rounded to the project's ticks, as one undo step. An effect's notes (`row` a mixer
     /// slot's key: Tesla's Convert to score) go to the selected channel.
     pub fn notes_from_plugin(&mut self, row: usize, notes: &[hostlink::NoteOut]) {
-        let row = if crate::plugins::fx_of(row).is_some() { self.state.selected_channel } else { row };
+        let row = if crate::plugins::fx_of(row).is_some() {
+            self.state.selected_channel
+        } else {
+            row
+        };
         let s = &mut self.state;
-        let Some(ch) = s.session.project.channels.get(row).map(|c| c.index) else { return };
+        let Some(ch) = s.session.project.channels.get(row).map(|c| c.index) else {
+            return;
+        };
         if notes.is_empty() {
             return;
         }
@@ -59,7 +65,11 @@ mod tests {
         let frames = 44100usize;
         let mut data = Vec::new();
         for i in 0..frames {
-            let v = if i >= frames / 2 { ((i as f32 * 0.05).sin() * 16000.0) as i16 } else { 0 };
+            let v = if i >= frames / 2 {
+                ((i as f32 * 0.05).sin() * 16000.0) as i16
+            } else {
+                0
+            };
             data.extend(v.to_le_bytes());
             data.extend(v.to_le_bytes());
         }
@@ -91,7 +101,13 @@ mod tests {
         s.set_f32(H_BEATS, 2.0);
         s.set_f32(H_BPM, 120.0);
         s.set_path(&path.to_string_lossy());
-        s.slices = vec![Slice { name: b"Rest".to_vec(), ..Slice::at(0) }, Slice::at(22050)];
+        s.slices = vec![
+            Slice {
+                name: b"Rest".to_vec(),
+                ..Slice::at(0)
+            },
+            Slice::at(22050),
+        ];
         s.to_bytes()
     }
 
@@ -106,30 +122,58 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SLICER);
+        let row = crate::projects::add_plugin_channel(
+            a.state.session.project.project_mut_for_test(),
+            LEMON_SLICER,
+        );
         let ch = &a.state.session.project.channels[row];
-        assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(FILE_NAME)));
-        assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(LEMON_SLICER));
+        assert_eq!(
+            (ch.kind, ch.plugin.as_deref()),
+            (ChannelKind::Plugin, Some(FILE_NAME))
+        );
+        assert_eq!(
+            crate::project_plugins::plugin_title(ch).as_deref(),
+            Some(LEMON_SLICER)
+        );
         a.sync_slicer();
         assert!(a.state.session.hosted_rows.contains(&row));
         a.save_to_for_test(file.clone());
         let saved = crate::app::read_saved_project_for_test(&file);
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(lemon_slicer::params::default_state().as_slice()));
+        assert_eq!(
+            saved.channels[row].plugin_state.as_deref(),
+            Some(lemon_slicer::params::default_state().as_slice())
+        );
 
         let fl = state_for(&wav);
-        assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
-        a.state.session.project.project_mut_for_test().channels[row].plugin = Some("Fruity slicer".into());
+        assert!(
+            a.state
+                .session
+                .plugins
+                .set_state(row, &plugin_state(&crate::settings_file::store(), &fl))
+        );
+        a.state.session.project.project_mut_for_test().channels[row].plugin =
+            Some("Fruity slicer".into());
         a.save_to_for_test(file.clone());
         let saved = crate::app::read_saved_project_for_test(&file);
         assert_eq!(saved.channels[row].plugin.as_deref(), Some("Fruity slicer"));
-        assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
+        assert_eq!(
+            saved.channels[row].plugin_state.as_deref(),
+            Some(fl.as_slice())
+        );
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open_for_test(file.clone());
         b.wait_for_project_loading();
         b.sync_slicer();
-        assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
-        assert_eq!(b.state.session.plugins.slicer_file_state(row), Some(fl.clone()));
+        assert!(
+            b.state.session.hosted_rows.contains(&row),
+            "{:?}",
+            b.state.message
+        );
+        assert_eq!(
+            b.state.session.plugins.slicer_file_state(row),
+            Some(fl.clone())
+        );
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_file(wav);
     }
@@ -141,27 +185,57 @@ mod tests {
         use haze_wave::sample::{Cue, Format, Sample};
         let path = std::env::temp_dir().join(format!("haze-to-slicer-{}.wav", std::process::id()));
         let mut s = Sample::from_channels(44100, vec![vec![0.25; 44100]], Format::Int16);
-        for (i, (pos, len)) in [(0usize, 11025usize), (11025, 11025), (22050, 22050)].into_iter().enumerate() {
-            s.cues.push(Cue { id: i as u32 + 1, name: format!("Part {}", i + 1), pos, len: Some(len) });
+        for (i, (pos, len)) in [(0usize, 11025usize), (11025, 11025), (22050, 22050)]
+            .into_iter()
+            .enumerate()
+        {
+            s.cues.push(Cue {
+                id: i as u32 + 1,
+                name: format!("Part {}", i + 1),
+                pos,
+                len: Some(len),
+            });
         }
         std::fs::write(&path, haze_wave::wav::write(&s, haze_wave::wav::Depth::Own)).unwrap();
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.plugins.available = crate::plugins::builtin();
         let before = a.state.session.project.channels.len();
-        a.sample_from_plugin(path.to_string_lossy().into_owned(), hostlink::AudioTo::Slicer);
-        assert_eq!(a.state.session.project.channels.len(), before + 1, "{:?}", a.state.message);
+        a.sample_from_plugin(
+            path.to_string_lossy().into_owned(),
+            hostlink::AudioTo::Slicer,
+        );
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            before + 1,
+            "{:?}",
+            a.state.message
+        );
         let row = before;
         let ch = &a.state.session.project.channels[row];
         assert!(is_slicer(ch));
-        assert_eq!(ch.name.as_deref(), Some(format!("haze-to-slicer-{}", std::process::id()).as_str()));
+        assert_eq!(
+            ch.name.as_deref(),
+            Some(format!("haze-to-slicer-{}", std::process::id()).as_str())
+        );
         let st = State::parse(ch.plugin_state.as_deref().unwrap()).unwrap();
-        assert_eq!(st.slices.iter().map(|s| s.start).collect::<Vec<_>>(), [0, 11025, 22050]);
+        assert_eq!(
+            st.slices.iter().map(|s| s.start).collect::<Vec<_>>(),
+            [0, 11025, 22050]
+        );
         assert_eq!(st.slices[1].name(), "Part 2");
         assert_eq!(a.state.selected_channel, row);
         assert!(a.state.session.hosted_rows.contains(&row));
-        assert!(a.state.message.as_deref().is_some_and(|m| m.contains("3 slices")));
-        assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(crate::history::ADD_CHANNEL));
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("3 slices"))
+        );
+        assert_eq!(
+            crate::history_ui::undo(&mut a.state).as_deref(),
+            Some(crate::history::ADD_CHANNEL)
+        );
         assert_eq!(a.state.session.project.channels.len(), before);
         let _ = std::fs::remove_file(&path);
     }
@@ -172,19 +246,39 @@ mod tests {
     #[test]
     fn a_dropped_loop_goes_into_the_slicer() {
         use haze_wave::sample::{Cue, Format, Sample};
-        let first = std::env::temp_dir().join(format!("haze-drop-slicer-{}.wav", std::process::id()));
+        let first =
+            std::env::temp_dir().join(format!("haze-drop-slicer-{}.wav", std::process::id()));
         let mut s = Sample::from_channels(44100, vec![vec![0.25; 44100]], Format::Int16);
-        s.cues.push(Cue { id: 1, name: "Part 1".into(), pos: 0, len: Some(22050) });
-        s.cues.push(Cue { id: 2, name: "Part 2".into(), pos: 22050, len: Some(22050) });
-        std::fs::write(&first, haze_wave::wav::write(&s, haze_wave::wav::Depth::Own)).unwrap();
+        s.cues.push(Cue {
+            id: 1,
+            name: "Part 1".into(),
+            pos: 0,
+            len: Some(22050),
+        });
+        s.cues.push(Cue {
+            id: 2,
+            name: "Part 2".into(),
+            pos: 22050,
+            len: Some(22050),
+        });
+        std::fs::write(
+            &first,
+            haze_wave::wav::write(&s, haze_wave::wav::Depth::Own),
+        )
+        .unwrap();
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.plugins.available = crate::plugins::builtin();
-        a.sample_from_plugin(first.to_string_lossy().into_owned(), hostlink::AudioTo::Slicer);
+        a.sample_from_plugin(
+            first.to_string_lossy().into_owned(),
+            hostlink::AudioTo::Slicer,
+        );
         crate::control_ui::settle_ids(&mut a.state);
         let row = a.state.session.project.channels.len() - 1;
         let channels = a.state.session.project.channels.len();
-        let loaded = |a: &App| State::parse(&a.state.session.plugins.slicer_file_state(row).unwrap()).unwrap();
+        let loaded = |a: &App| {
+            State::parse(&a.state.session.plugins.slicer_file_state(row).unwrap()).unwrap()
+        };
         assert_eq!(loaded(&a).slices.len(), 2);
 
         let dropped = loop_file("dropped");
@@ -193,17 +287,38 @@ mod tests {
         // The state goes in on the next tick, as a command's does.
         a.host_commands();
         let st = loaded(&a);
-        assert_eq!(st.path(), dropped.to_string_lossy(), "message: {:?}", a.state.message);
-        assert!(!st.slices.is_empty() && st.slices.iter().all(|s| s.name() != "Part 2"), "sliced anew");
-        assert_eq!(a.state.session.project.channels.len(), channels, "no new channel");
+        assert_eq!(
+            st.path(),
+            dropped.to_string_lossy(),
+            "message: {:?}",
+            a.state.message
+        );
         assert!(
-            a.state.message.as_deref().is_some_and(|m| m.contains("loaded in Lemon Slicer")),
+            !st.slices.is_empty() && st.slices.iter().all(|s| s.name() != "Part 2"),
+            "sliced anew"
+        );
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            channels,
+            "no new channel"
+        );
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("loaded in Lemon Slicer")),
             "{:?}",
             a.state.message
         );
-        assert!(a.state.session.plugin_edited, "the project counts as changed");
+        assert!(
+            a.state.session.plugin_edited,
+            "the project counts as changed"
+        );
         // One undo step: the loop before comes back, and redo brings the dropped one again.
-        assert_eq!(a.state.session.history.newest_done(), Some(crate::control::command::PLUGIN_STATE));
+        assert_eq!(
+            a.state.session.history.newest_done(),
+            Some(crate::control::command::PLUGIN_STATE)
+        );
         crate::history_ui::undo(&mut a.state);
         a.host_commands();
         assert_eq!(loaded(&a).path(), first.to_string_lossy(), "undone");
@@ -211,12 +326,27 @@ mod tests {
         a.host_commands();
         assert_eq!(loaded(&a).path(), dropped.to_string_lossy(), "redone");
 
-        let bad = std::env::temp_dir().join(format!("haze-drop-slicer-{}.wav.txt", std::process::id()));
+        let bad =
+            std::env::temp_dir().join(format!("haze-drop-slicer-{}.wav.txt", std::process::id()));
         std::fs::write(&bad, b"not audio").unwrap();
         assert!(a.loop_to_slicer(row, &bad.to_string_lossy()));
-        assert_eq!(loaded(&a).path(), dropped.to_string_lossy(), "the loop stays");
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Lemon Slicer: ")), "{:?}", a.state.message);
-        assert!(!a.loop_to_slicer(0, &dropped.to_string_lossy()), "row 0 hosts no Lemon Slicer");
+        assert_eq!(
+            loaded(&a).path(),
+            dropped.to_string_lossy(),
+            "the loop stays"
+        );
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Lemon Slicer: ")),
+            "{:?}",
+            a.state.message
+        );
+        assert!(
+            !a.loop_to_slicer(0, &dropped.to_string_lossy()),
+            "row 0 hosts no Lemon Slicer"
+        );
         for p in [first, dropped, bad] {
             let _ = std::fs::remove_file(p);
         }
@@ -228,7 +358,10 @@ mod tests {
     fn dumped_notes_replace_the_channels_notes() {
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SLICER);
+        let row = crate::projects::add_plugin_channel(
+            a.state.session.project.project_mut_for_test(),
+            LEMON_SLICER,
+        );
         let ch = a.state.session.project.channels[row].index;
         let other = a.state.session.project.channels[0].index;
         a.state.session.project.project_mut_for_test().ppq = 96;
@@ -236,19 +369,28 @@ mod tests {
         p.notes = vec![Note::step(ch, 0), Note::step(other, 48)];
         let notes: Vec<hostlink::NoteOut> = [(0.0, 0.5625, 60), (0.5625, 1.125, 61)]
             .into_iter()
-            .map(|(start, end, key)| hostlink::NoteOut { start, end, key, velocity: 100 })
+            .map(|(start, end, key)| hostlink::NoteOut {
+                start,
+                end,
+                key,
+                velocity: 100,
+            })
             .collect();
         a.notes_from_plugin(row, &notes);
-        let got: Vec<(u16, u32, u32, u16)> =
-            crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.length, n.key)).collect();
+        let got: Vec<(u16, u32, u32, u16)> = crate::piano::notes(&a.state.session)
+            .iter()
+            .map(|n| (n.channel, n.position, n.length, n.key))
+            .collect();
         assert_eq!(got, [(ch, 0, 54, 60), (other, 48, 0, 60), (ch, 54, 54, 61)]);
         assert!(crate::piano::undo(&mut a.state));
         assert_eq!(crate::piano::notes(&a.state.session).len(), 2);
         // An effect's notes (Tesla's Convert to score, from a mixer slot) go to the selected channel.
         a.state.selected_channel = 0;
         a.notes_from_plugin(crate::plugins::fx_key(0, 3), &notes[..1]);
-        let mut got: Vec<(u16, u32, u16)> =
-            crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.key)).collect();
+        let mut got: Vec<(u16, u32, u16)> = crate::piano::notes(&a.state.session)
+            .iter()
+            .map(|n| (n.channel, n.position, n.key))
+            .collect();
         got.sort();
         let mut want = vec![(ch, 0, 60), (other, 0, 60)];
         want.sort();

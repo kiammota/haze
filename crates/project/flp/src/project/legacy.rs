@@ -17,13 +17,16 @@ use super::*;
 
 /// Text events: 8-bit text in files up to FL 11, UTF-16 later (spec: flp/coverage.md, flp/engine-events.md
 /// "Events"). Event 199, the version, is 8-bit in every file.
-const TEXT_IDS: [u8; 19] =
-    [192, 193, 194, 195, 196, 197, 198, 200, 201, 202, 203, 204, 205, 206, 207, 230, 231, 239, 241];
+const TEXT_IDS: [u8; 19] = [
+    192, 193, 194, 195, 196, 197, 198, 200, 201, 202, 203, 204, 205, 206, 207, 230, 231, 239, 241,
+];
 
 /// Events that end the channel section in a file without channel end events: the playlist, the global events after
 /// it and the mixer (spec: flp/engine-events.md "A channel": the last block runs to the first event of the playlist
 /// or the mixer).
-const SECTION_END: [u8; 16] = [99, 233, 238, 236, 29, 31, 38, 39, 100, 242, 103, 149, 42, 27, 204, 95];
+const SECTION_END: [u8; 16] = [
+    99, 233, 238, 236, 29, 31, 38, 39, 100, 242, 103, 149, 42, 27, 204, 95,
+];
 
 /// Events of a mixer track's header, before its 236: colour, colour flag, name, icon, and FL 10 / 11's event 27.
 const TRACK_HEADER: [u8; 5] = [149, 42, 204, 95, 27];
@@ -70,7 +73,9 @@ fn saved_by(events: &[Event]) -> (u32, u32) {
         .and_then(Event::data)
         .map(|d| decode_text(d, TextEnc::Ansi))
         .unwrap_or_default();
-    let mut parts = text.split('.').map(|p| p.trim_matches(char::from(0)).trim().parse::<u32>().ok());
+    let mut parts = text
+        .split('.')
+        .map(|p| p.trim_matches(char::from(0)).trim().parse::<u32>().ok());
     match (parts.next().flatten(), parts.next().flatten()) {
         (Some(major), minor) => (major, minor.unwrap_or(0)),
         _ => (26, 0),
@@ -133,7 +138,10 @@ fn text_to_utf16(ev: &mut [Event]) {
 /// The version and the events FL 26 writes after it (159, the build; 169, which FL needs to read more than one clip:
 /// spec: flp/events/project-info.md).
 fn set_version(ev: &mut Vec<Event>) {
-    let v = Event::new(id::VERSION, Value::var(format!("{COMPAT_VERSION}\0").into_bytes()));
+    let v = Event::new(
+        id::VERSION,
+        Value::var(format!("{COMPAT_VERSION}\0").into_bytes()),
+    );
     let at = match ev.iter().position(|e| e.id == id::VERSION) {
         Some(i) => {
             ev[i] = v;
@@ -169,23 +177,42 @@ type Dots = BTreeMap<(u16, u16, u8), (bool, Option<u8>, Option<u8>)>;
 /// are taken out and returned.
 fn channel_blocks(ev: &mut Vec<Event>, version: (u32, u32)) -> Dots {
     let mut dots = Dots::new();
-    let Some(first) = ev.iter().position(|e| e.id == id::CH_START) else { return dots };
-    let end = (first + 1..ev.len()).find(|&k| SECTION_END.contains(&ev[k].id)).unwrap_or(ev.len());
+    let Some(first) = ev.iter().position(|e| e.id == id::CH_START) else {
+        return dots;
+    };
+    let end = (first + 1..ev.len())
+        .find(|&k| SECTION_END.contains(&ev[k].id))
+        .unwrap_or(ev.len());
     let section: Vec<Event> = ev.drain(first..end).collect();
     let mut out = Vec::with_capacity(section.len() + 64);
-    let starts: Vec<usize> = section.iter().enumerate().filter(|(_, e)| e.id == id::CH_START).map(|(k, _)| k).collect();
+    let starts: Vec<usize> = section
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.id == id::CH_START)
+        .map(|(k, _)| k)
+        .collect();
     for (n, &s) in starts.iter().enumerate() {
         let e = starts.get(n + 1).copied().unwrap_or(section.len());
         let block = &section[s..e];
         let channel = int(&block[0]) as u16;
-        let split = block.iter().position(|x| x.id == id::PAT_START || x.id == id::CH_END).unwrap_or(block.len());
+        let split = block
+            .iter()
+            .position(|x| x.id == id::PAT_START || x.id == id::CH_END)
+            .unwrap_or(block.len());
         let has_target = block[..split].iter().any(|x| x.id == id::CH_TARGET);
         let has_flag = block[..split].iter().any(|x| x.id == id::CH_COLOR_FLAG);
-        let old_name = if version.0 <= 11 { block[..split].iter().position(|x| x.id == CH_NAME_OLD) } else { None };
+        let old_name = if version.0 <= 11 {
+            block[..split].iter().position(|x| x.id == CH_NAME_OLD)
+        } else {
+            None
+        };
         for (k, x) in block[..split].iter().enumerate() {
             match x.id {
                 CH_NAME_OLD if old_name.is_some() => {
-                    if let Some(d) = x.data().filter(|d| !decode_text(d, TextEnc::Utf16).is_empty()) {
+                    if let Some(d) = x
+                        .data()
+                        .filter(|d| !decode_text(d, TextEnc::Utf16).is_empty())
+                    {
                         out.push(Event::new(id::DISPLAY_NAME, Value::var(d.to_vec())));
                     }
                 }
@@ -199,12 +226,16 @@ fn channel_blocks(ev: &mut Vec<Event>, version: (u32, u32)) -> Dots {
                     } else {
                         x.clone()
                     });
-                    out.push(Event::new(id::CH_COLOR_FLAG, Value::U8(u8::from(!old_default))));
+                    out.push(Event::new(
+                        id::CH_COLOR_FLAG,
+                        Value::U8(u8::from(!old_default)),
+                    ));
                 }
                 CH_TARGET_OLD if has_target => {}
-                CH_TARGET_OLD => {
-                    out.push(Event::new(id::CH_TARGET, Value::U16(i16::from(int(x) as u8 as i8).max(0) as u16)))
-                }
+                CH_TARGET_OLD => out.push(Event::new(
+                    id::CH_TARGET,
+                    Value::U16(i16::from(int(x) as u8 as i8).max(0) as u16),
+                )),
                 id::CH_SAMPLE_SETTINGS if version < (24, 2) => {
                     let mut x = x.clone();
                     if let Some(d) = x.data().filter(|d| d.len() >= 100) {
@@ -227,7 +258,9 @@ fn channel_blocks(ev: &mut Vec<Event>, version: (u32, u32)) -> Dots {
                 id::PAT_START => pattern = int(x) as u16,
                 DOT_ON | DOT_VELOCITY | DOT_SHIFT => {
                     let v = int(x);
-                    let d = dots.entry((pattern, channel, v as u8)).or_insert((false, None, None));
+                    let d = dots
+                        .entry((pattern, channel, v as u8))
+                        .or_insert((false, None, None));
                     let high = (v >> 8) as u8;
                     match x.id {
                         DOT_ON => d.0 = high != 0,
@@ -256,7 +289,13 @@ fn channel_blocks(ev: &mut Vec<Event>, version: (u32, u32)) -> Dots {
 /// A dot as the note FL 26 writes for it: length 0 on key 60 at `step * PPQ / 4 + trunc(shift * PPQ / 192)` with the
 /// dot's velocity (100 without one), flags 0x4000, fine pitch 120, pan 64, mod X and mod Y 128, byte 18 at 64 (spec:
 /// flp/layouts.md "Older files").
-fn dot_note(channel: u16, step: u8, velocity: Option<u8>, shift: Option<u8>, ppq: u16) -> [u8; NOTE_LEN] {
+fn dot_note(
+    channel: u16,
+    step: u8,
+    velocity: Option<u8>,
+    shift: Option<u8>,
+    ppq: u16,
+) -> [u8; NOTE_LEN] {
     let ppq = u32::from(ppq);
     let position = u32::from(step) * ppq / 4 + u32::from(shift.unwrap_or(0)) * ppq / 192;
     let mut r = [0u8; NOTE_LEN];
@@ -279,17 +318,35 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
     let mut by_pattern: BTreeMap<u16, Vec<[u8; NOTE_LEN]>> = BTreeMap::new();
     for (&(pattern, channel, step), &(on, velocity, shift)) in dots.iter().rev() {
         if on {
-            by_pattern.entry(pattern).or_default().push(dot_note(channel, step, velocity, shift, ppq));
+            by_pattern
+                .entry(pattern)
+                .or_default()
+                .push(dot_note(channel, step, velocity, shift, ppq));
         }
     }
     for (pattern, mut notes) in by_pattern {
         notes.sort_by_key(|r| u32::from_le_bytes(r[0..4].try_into().expect("four bytes")));
-        let prelude = ev.iter().position(|e| e.id == id::CH_START).unwrap_or(ev.len());
-        let found = (0..prelude).find(|&i| ev[i].id == id::PAT_START && int(&ev[i]) as u16 == pattern);
-        let at = found.map(|i| if ev.get(i + 1).is_some_and(|e| e.id == id::PAT_CONTROLS) { i + 2 } else { i + 1 });
+        let prelude = ev
+            .iter()
+            .position(|e| e.id == id::CH_START)
+            .unwrap_or(ev.len());
+        let found =
+            (0..prelude).find(|&i| ev[i].id == id::PAT_START && int(&ev[i]) as u16 == pattern);
+        let at = found.map(|i| {
+            if ev.get(i + 1).is_some_and(|e| e.id == id::PAT_CONTROLS) {
+                i + 2
+            } else {
+                i + 1
+            }
+        });
         match at {
             Some(k) if ev.get(k).is_some_and(|e| e.id == id::PAT_NOTES) => {
-                let mut all: Vec<[u8; NOTE_LEN]> = ev[k].data().unwrap_or(&[]).as_chunks::<NOTE_LEN>().0.to_vec();
+                let mut all: Vec<[u8; NOTE_LEN]> = ev[k]
+                    .data()
+                    .unwrap_or(&[])
+                    .as_chunks::<NOTE_LEN>()
+                    .0
+                    .to_vec();
                 all.extend(notes);
                 all.sort_by_key(|r| u32::from_le_bytes(r[0..4].try_into().expect("four bytes")));
                 set_data(&mut ev[k], all.concat());
@@ -298,15 +355,22 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
             None => {
                 // Before the first note block of a later pattern, else behind the last one, else before the links and
                 // the channels.
-                let later = (0..prelude).find(|&i| ev[i].id == id::PAT_START && int(&ev[i]) as u16 > pattern);
+                let later = (0..prelude)
+                    .find(|&i| ev[i].id == id::PAT_START && int(&ev[i]) as u16 > pattern);
                 let behind = (0..prelude).rev().find(|&i| {
                     matches!(
                         ev[i].id,
-                        id::PAT_START | id::PAT_CONTROLS | id::PAT_NOTES | id::LOOP_CHANNEL | id::LOOP_STEPS
+                        id::PAT_START
+                            | id::PAT_CONTROLS
+                            | id::PAT_NOTES
+                            | id::LOOP_CHANNEL
+                            | id::LOOP_STEPS
                     )
                 });
                 let k = later.or(behind.map(|i| i + 1)).unwrap_or_else(|| {
-                    (0..prelude).find(|&i| matches!(ev[i].id, 226 | id::AUTO_LINK)).unwrap_or(prelude)
+                    (0..prelude)
+                        .find(|&i| matches!(ev[i].id, 226 | id::AUTO_LINK))
+                        .unwrap_or(prelude)
                 });
                 ev.splice(
                     k..k,
@@ -322,8 +386,12 @@ fn add_dot_notes(ev: &mut Vec<Event>, dots: Dots, ppq: u16) {
 
 /// 3x Osc's channel settings that became its own parameters in FL 21: filter cutoff (2), resonance (3), the pitch
 /// envelope's amount (0x1408) and one more envelope field (0x120B) (spec: flp/layouts.md "Older files").
-const THREE_OSC: [(u16, u16); 4] =
-    [(2, PLUGIN_PARAM + 110), (3, PLUGIN_PARAM + 111), (0x1408, PLUGIN_PARAM + 99), (0x120B, PLUGIN_PARAM + 68)];
+const THREE_OSC: [(u16, u16); 4] = [
+    (2, PLUGIN_PARAM + 110),
+    (3, PLUGIN_PARAM + 111),
+    (0x1408, PLUGIN_PARAM + 99),
+    (0x120B, PLUGIN_PARAM + 68),
+];
 
 /// Automation links and control points on those settings of a 3x Osc channel, rewritten to its parameters as FL 26
 /// does when it opens a file older than FL 21. Runs after [`channel_blocks`] (each block ends with 51) and on UTF-16
@@ -349,20 +417,30 @@ fn three_osc(ev: &mut [Event]) {
         return;
     }
     let map = |target: u16, pid: u16| -> u16 {
-        if osc.contains(&target) { THREE_OSC.iter().find(|m| m.0 == pid).map_or(pid, |m| m.1) } else { pid }
+        if osc.contains(&target) {
+            THREE_OSC.iter().find(|m| m.0 == pid).map_or(pid, |m| m.1)
+        } else {
+            pid
+        }
     };
     for e in ev.iter_mut() {
         let Some(d) = e.data() else { continue };
         let mut d = d.to_vec();
         match e.id {
             id::AUTO_LINK if d.len() >= 12 => {
-                let pid = map(u16::from_le_bytes([d[10], d[11]]), u16::from_le_bytes([d[8], d[9]]));
+                let pid = map(
+                    u16::from_le_bytes([d[10], d[11]]),
+                    u16::from_le_bytes([d[8], d[9]]),
+                );
                 d[8..10].copy_from_slice(&pid.to_le_bytes());
             }
             id::PAT_CONTROLS => {
                 let whole = d.len() - d.len() % CONTROL_LEN;
                 for r in d[..whole].as_chunks_mut::<CONTROL_LEN>().0.iter_mut() {
-                    let pid = map(u16::from_le_bytes([r[6], r[7]]), u16::from_le_bytes([r[4], r[5]]));
+                    let pid = map(
+                        u16::from_le_bytes([r[6], r[7]]),
+                        u16::from_le_bytes([r[4], r[5]]),
+                    );
                     r[4..6].copy_from_slice(&pid.to_le_bytes());
                 }
             }
@@ -383,14 +461,23 @@ const ARRANGEMENT_END: [u8; 14] = [100, 242, 29, 31, 38, 39, 40, 103, 149, 42, 2
 /// track records at 70 bytes and 500 of them, and the current arrangement (100) (spec: flp/events/playlist.md,
 /// flp/layouts.md "Playlist clip records").
 fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
-    let channels_end = ev.iter().rposition(|e| e.id == id::CH_END).map_or(0, |i| i + 1);
+    let channels_end = ev
+        .iter()
+        .rposition(|e| e.id == id::CH_END)
+        .map_or(0, |i| i + 1);
     if !ev.iter().any(|e| e.id == id::ARR_START) {
         let at = (channels_end..ev.len())
-            .find(|&k| matches!(ev[k].id, id::ARR_CLIPS | id::PL_TRACK) || ARRANGEMENT_END.contains(&ev[k].id))
+            .find(|&k| {
+                matches!(ev[k].id, id::ARR_CLIPS | id::PL_TRACK)
+                    || ARRANGEMENT_END.contains(&ev[k].id)
+            })
             .unwrap_or(ev.len());
         let mut head = vec![
             Event::new(id::ARR_START, Value::U16(0)),
-            Event::new(id::ARR_NAME, Value::var(encode_text("Arrangement", TextEnc::Utf16))),
+            Event::new(
+                id::ARR_NAME,
+                Value::var(encode_text("Arrangement", TextEnc::Utf16)),
+            ),
             Event::new(id::ARR_UNKNOWN, Value::U8(0)),
         ];
         if ev.get(at).is_none_or(|e| e.id != id::ARR_CLIPS) {
@@ -402,7 +489,9 @@ fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
     let old_tracks = version < (12, 9);
     for e in ev.iter_mut().filter(|e| e.id == id::ARR_CLIPS) {
         let Some(d) = e.data() else { continue };
-        let Some(len) = list_clip_len(d) else { continue };
+        let Some(len) = list_clip_len(d) else {
+            continue;
+        };
         if len == CLIP_LEN && !old_tracks {
             continue;
         }
@@ -430,7 +519,9 @@ fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
     }
     // Track records: the shorter ones are the first bytes of the current one; the rest as a new track has it.
     for e in ev.iter_mut().filter(|e| e.id == id::PL_TRACK) {
-        let Some(d) = e.data().filter(|d| d.len() >= 4 && d.len() < 70) else { continue };
+        let Some(d) = e.data().filter(|d| d.len() >= 4 && d.len() < 70) else {
+            continue;
+        };
         let number = u32::from_le_bytes(d[0..4].try_into().expect("four bytes"));
         let mut r = d.to_vec();
         r.extend_from_slice(&track_record(&PlaylistTrack::new(number))[d.len()..]);
@@ -441,32 +532,50 @@ fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
     let mut k = 0;
     while k < ev.len() {
         if ev[k].id == id::PL_TRACK && ev.get(k + 1).is_none_or(|e| e.id != id::PL_COLOR_FLAG) {
-            let old_default = ev[k].data().is_some_and(|d| d.len() >= 8 && d[4..8] == OLD_TRACK_COLOR.to_le_bytes());
+            let old_default = ev[k]
+                .data()
+                .is_some_and(|d| d.len() >= 8 && d[4..8] == OLD_TRACK_COLOR.to_le_bytes());
             if old_default {
                 patch_bytes(&mut ev[k], 4, &PATTERN_COLOR_DEFAULT.to_le_bytes());
             }
-            ev.insert(k + 1, Event::new(id::PL_COLOR_FLAG, Value::U8(u8::from(!old_default))));
+            ev.insert(
+                k + 1,
+                Event::new(id::PL_COLOR_FLAG, Value::U8(u8::from(!old_default))),
+            );
         }
         k += 1;
     }
     // Each arrangement gets its tracks up to 500.
-    let starts: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::ARR_START).map(|(i, _)| i).collect();
+    let starts: Vec<usize> = ev
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.id == id::ARR_START)
+        .map(|(i, _)| i)
+        .collect();
     for &s in starts.iter().rev() {
         let end = (s + 1..ev.len())
             .find(|&k| ev[k].id == id::ARR_START || ARRANGEMENT_END.contains(&ev[k].id))
             .unwrap_or(ev.len());
         let last = (s..end).rev().find(|&k| ev[k].id == id::PL_TRACK);
         // A record too short for its number counts as track 0, as `load` reads it.
-        let have =
-            last.and_then(|k| ev[k].data()?.get(0..4)).map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]));
+        let have = last
+            .and_then(|k| ev[k].data()?.get(0..4))
+            .map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]));
         let mut at = last.map_or(end, |k| k + 1);
-        while ev.get(at).is_some_and(|e| matches!(e.id, id::PL_COLOR_FLAG | id::PL_NAME)) && at < end {
+        while ev
+            .get(at)
+            .is_some_and(|e| matches!(e.id, id::PL_COLOR_FLAG | id::PL_NAME))
+            && at < end
+        {
             at += 1;
         }
         let more: Vec<Event> = (have + 1..=PLAYLIST_TRACKS)
             .flat_map(|n| {
                 [
-                    Event::new(id::PL_TRACK, Value::var(track_record(&PlaylistTrack::new(n)))),
+                    Event::new(
+                        id::PL_TRACK,
+                        Value::var(track_record(&PlaylistTrack::new(n))),
+                    ),
                     Event::new(id::PL_COLOR_FLAG, Value::U8(0)),
                 ]
             })
@@ -475,7 +584,9 @@ fn playlist(ev: &mut Vec<Event>, version: (u32, u32)) {
     }
     if !ev.iter().any(|e| e.id == id::CURRENT_ARRANGEMENT) {
         let last = ev.iter().rposition(|e| e.id == id::ARR_START).unwrap_or(0);
-        let at = (last + 1..ev.len()).find(|&k| ARRANGEMENT_END.contains(&ev[k].id)).unwrap_or(ev.len());
+        let at = (last + 1..ev.len())
+            .find(|&k| ARRANGEMENT_END.contains(&ev[k].id))
+            .unwrap_or(ev.len());
         ev.insert(at, Event::new(id::CURRENT_ARRANGEMENT, Value::U16(0)));
     }
 }
@@ -492,7 +603,12 @@ fn header_start(ev: &[Event], flags: usize) -> usize {
 /// The mixer in the current form (spec: flp/layouts.md "Mixer places", "A mixer track's record", "Older files";
 /// flp/events/mixer.md).
 fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
-    let flags: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::MX_FLAGS).map(|(i, _)| i).collect();
+    let flags: Vec<usize> = ev
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.id == id::MX_FLAGS)
+        .map(|(i, _)| i)
+        .collect();
     let count = flags.len();
     if count == 0 {
         return;
@@ -503,12 +619,19 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     // Older files address the mixer from 0x2000 (the master's records sit there); FL 24.2's betas already from 0x7000.
     let old_base = params.and_then(|i| ev[i].data()).is_some_and(|d| {
         let places: Vec<u16> = mixer_param_records(d).map(|r| r.3).collect();
-        places.iter().any(|p| (OLD_BASE..PROJECT_PLACE).contains(p)) && !places.iter().any(|&p| p >= 0x7000)
+        places.iter().any(|p| (OLD_BASE..PROJECT_PLACE).contains(p))
+            && !places.iter().any(|&p| p >= 0x7000)
     });
     let grow = count == OLD_MIXER;
     // A track's new number: the last stored track is the "current" one, track 501 in the records, 126 as a send
     // destination of a mixer grown to 127 tracks.
-    let dest = |d: u16| if grow && d == last { (MIXER - 1) as u16 } else { d };
+    let dest = |d: u16| {
+        if grow && d == last {
+            (MIXER - 1) as u16
+        } else {
+            d
+        }
+    };
     let place = |p: u16| -> u16 {
         if !old_base || !(OLD_BASE..PROJECT_PLACE).contains(&p) {
             return p;
@@ -516,7 +639,13 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
         let (t, s) = ((p - OLD_BASE) / 64, (p - OLD_BASE) % 64);
         mixer_location(if t == last { MX_SPECIAL_TRACK } else { t }, s)
     };
-    let param_id = |v: u16| if OLD_SEND.contains(&v) { SEND + dest(v - OLD_SEND.start()) } else { v };
+    let param_id = |v: u16| {
+        if OLD_SEND.contains(&v) {
+            SEND + dest(v - OLD_SEND.start())
+        } else {
+            v
+        }
+    };
 
     // Files up to FL 11: the routes to the four send tracks (100..103) are at 0 without a level record.
     if version.0 <= 11
@@ -525,14 +654,20 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
         let mut data = ev[pi].data().unwrap_or(&[]).to_vec();
         for (t, &f) in flags.iter().enumerate() {
             let next = flags.get(t + 1).copied().unwrap_or(ev.len());
-            let Some(routes) = (f..next).find(|&k| ev[k].id == id::MX_ROUTES).and_then(|k| ev[k].data()) else {
+            let Some(routes) = (f..next)
+                .find(|&k| ev[k].id == id::MX_ROUTES)
+                .and_then(|k| ev[k].data())
+            else {
                 continue;
             };
             let loc = OLD_BASE + t as u16 * 64;
             for d in 100..=103usize {
                 let on = routes.get(d).is_some_and(|&b| b != 0);
                 let pid = 64 + d as u8;
-                if on && !mixer_param_records(&data).any(|r| r.1 == pid && r.2 == MX_KIND_PARAM && r.3 == loc) {
+                if on
+                    && !mixer_param_records(&data)
+                        .any(|r| r.1 == pid && r.2 == MX_KIND_PARAM && r.3 == loc)
+                {
                     set_record(&mut data, MX_KIND_PARAM, loc, pid, 0);
                 }
             }
@@ -556,7 +691,9 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
                 set_data(e, d);
             }
             id::AUTO_LINK => {
-                let Some(d) = e.data().filter(|d| d.len() >= 12) else { continue };
+                let Some(d) = e.data().filter(|d| d.len() >= 12) else {
+                    continue;
+                };
                 let mut d = d.to_vec();
                 let target = u16::from_le_bytes([d[10], d[11]]);
                 let mut pid = u16::from_le_bytes([d[8], d[9]]);
@@ -583,10 +720,19 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     if let Some(pi) = params {
         let d = ev[pi].data().unwrap_or(&[]).to_vec();
         let whole = d.len() - d.len() % MIXER_REC_LEN;
-        let mut recs: Vec<&[u8]> = d[..whole].as_chunks::<MIXER_REC_LEN>().0.iter().map(|r| r.as_slice()).collect();
+        let mut recs: Vec<&[u8]> = d[..whole]
+            .as_chunks::<MIXER_REC_LEN>()
+            .0
+            .iter()
+            .map(|r| r.as_slice())
+            .collect();
         recs.sort_by_key(|r| {
             let send = r[5] == MX_KIND_ROUTE;
-            (u16::from_le_bytes([r[6], r[7]]), send, if send { r[4] } else { 0 })
+            (
+                u16::from_le_bytes([r[6], r[7]]),
+                send,
+                if send { r[4] } else { 0 },
+            )
         });
         let mut out: Vec<u8> = recs.concat();
         out.extend_from_slice(&d[whole..]);
@@ -597,7 +743,10 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     // track's events run to the next track's header.
     let heads: Vec<usize> = flags.iter().map(|&f| header_start(ev, f)).collect();
     // A slot marker holds the slot's number; one FL 20.8 file has 0x106 and 0x107 for slots 6 and 7.
-    for e in ev[flags[0]..].iter_mut().filter(|e| e.id == id::MX_SLOT && int(e) > 0xFF) {
+    for e in ev[flags[0]..]
+        .iter_mut()
+        .filter(|e| e.id == id::MX_SLOT && int(e) > 0xFF)
+    {
         let slot = int(e) & 0xFF;
         set_int(e, slot);
     }
@@ -605,27 +754,41 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     for t in (0..count).rev() {
         let f = flags[t];
         // Parameters (225) out of place, before the last track's record, leave that track no events after it.
-        let mut next = heads.get(t + 1).copied().unwrap_or_else(|| params.unwrap_or(ev.len())).max(f + 1);
+        let mut next = heads
+            .get(t + 1)
+            .copied()
+            .unwrap_or_else(|| params.unwrap_or(ev.len()))
+            .max(f + 1);
         let master_like = t == 0 || t + 1 == count;
         // The record at 12 bytes (spec: flp/layouts.md "A mixer track's record (event 236)").
         if let Some(d) = ev[f].data().filter(|d| d.len() < 12) {
             let (out, inp) = track_latency(d, old_latency);
             let mut r = [0u8; 12];
             let fl = if d.len() >= 8 {
-                u32::from_le_bytes(d[4..8].try_into().expect("four bytes")) & !u32::from(MX_FLAG_LATE_OUT)
+                u32::from_le_bytes(d[4..8].try_into().expect("four bytes"))
+                    & !u32::from(MX_FLAG_LATE_OUT)
             } else {
-                u32::from(if master_like { MX_FLAGS_MASTER } else { MX_FLAGS_INSERT })
+                u32::from(if master_like {
+                    MX_FLAGS_MASTER
+                } else {
+                    MX_FLAGS_INSERT
+                })
             };
             r[..4].copy_from_slice(&out.to_le_bytes());
             r[4..8].copy_from_slice(&fl.to_le_bytes());
             r[8..].copy_from_slice(&inp.to_le_bytes());
             set_data(&mut ev[f], r.to_vec());
         }
-        let area_end = (f + 1..next).find(|&k| SLOTS_END.contains(&ev[k].id)).unwrap_or(next);
+        let area_end = (f + 1..next)
+            .find(|&k| SLOTS_END.contains(&ev[k].id))
+            .unwrap_or(next);
         // Every track has its routes (235) where any has: a track without them (the master of some FL 24.2 betas) gets
         // an empty one, which routes nowhere.
         if any_routes && !ev[f..next].iter().any(|e| e.id == id::MX_ROUTES) {
-            ev.insert(area_end, Event::new(id::MX_ROUTES, Value::var(route_bytes(&[]))));
+            ev.insert(
+                area_end,
+                Event::new(id::MX_ROUTES, Value::var(route_bytes(&[]))),
+            );
             next += 1;
         }
         // Routes to the old last track go to its new place.
@@ -640,27 +803,37 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
         }
         // Slot plugins of the last track name it as track 501.
         if old_base && t + 1 == count && t > 0 {
-            for e in ev[f + 1..area_end].iter_mut().filter(|e| e.id == id::PLUGIN_REC) {
+            for e in ev[f + 1..area_end]
+                .iter_mut()
+                .filter(|e| e.id == id::PLUGIN_REC)
+            {
                 patch_bytes(e, 0, &u32::from(MX_SPECIAL_TRACK).to_le_bytes());
             }
         }
         // Slot markers (98) after each slot, filled or not; files up to FL 12.4 have none.
         if !ev[f + 1..area_end].iter().any(|e| e.id == id::MX_SLOT) {
             let area: Vec<Event> = ev.drain(f + 1..area_end).collect();
-            let first = area.iter().position(|e| e.id == id::PLUGIN_NAME).unwrap_or(area.len());
+            let first = area
+                .iter()
+                .position(|e| e.id == id::PLUGIN_NAME)
+                .unwrap_or(area.len());
             let mut out: Vec<Event> = area[..first].to_vec();
             let mut runs: [Vec<Event>; 10] = Default::default();
             let mut k = first;
             let mut next_slot = 0usize;
             while k < area.len() {
-                let end = (k + 1..area.len()).find(|&j| area[j].id == id::PLUGIN_NAME).unwrap_or(area.len());
+                let end = (k + 1..area.len())
+                    .find(|&j| area[j].id == id::PLUGIN_NAME)
+                    .unwrap_or(area.len());
                 let run = &area[k..end];
                 let slot = run
                     .iter()
                     .find(|e| e.id == id::PLUGIN_REC)
                     .and_then(Event::data)
                     .filter(|d| d.len() >= 8)
-                    .map_or(next_slot, |d| u32::from_le_bytes(d[4..8].try_into().expect("four bytes")) as usize);
+                    .map_or(next_slot, |d| {
+                        u32::from_le_bytes(d[4..8].try_into().expect("four bytes")) as usize
+                    });
                 match runs.get_mut(slot).filter(|r| r.is_empty()) {
                     Some(r) => r.extend_from_slice(run),
                     None => out.extend_from_slice(run),
@@ -679,14 +852,22 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
         if !ev[h..f].iter().any(|e| e.id == id::MX_COLOR_FLAG) {
             let color = ev[h..f].iter().position(|e| e.id == id::MX_COLOR);
             let at = color.map_or(h, |c| h + c + 1);
-            ev.insert(at, Event::new(id::MX_COLOR_FLAG, Value::U8(u8::from(color.is_some()))));
+            ev.insert(
+                at,
+                Event::new(id::MX_COLOR_FLAG, Value::U8(u8::from(color.is_some()))),
+            );
         }
     }
 
     // A 105-track mixer grows to 127: tracks 104..125 are new, before the old last track.
     let mut total = count;
     if grow {
-        let flags: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::MX_FLAGS).map(|(i, _)| i).collect();
+        let flags: Vec<usize> = ev
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.id == id::MX_FLAGS)
+            .map(|(i, _)| i)
+            .collect();
         let at = header_start(ev, flags[count - 1]);
         let blocks: Vec<Event> = (last..(MIXER - 1) as u16)
             .flat_map(|t| track_block_events(&MixerTrack::new(t), false, TextEnc::Utf16))
@@ -697,7 +878,9 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
             let pos = mixer_param_records(&data)
                 .find(|r| r.3 >= mixer_location(last, 0) && r.3 != PROJECT_PLACE)
                 .map_or(data.len() - data.len() % MIXER_REC_LEN, |r| r.0);
-            let recs: Vec<u8> = (last..(MIXER - 1) as u16).flat_map(|t| track_records(t, None)).collect();
+            let recs: Vec<u8> = (last..(MIXER - 1) as u16)
+                .flat_map(|t| track_records(t, None))
+                .collect();
             data.splice(pos..pos, recs);
             set_data(&mut ev[pi], data);
         }
@@ -707,7 +890,10 @@ fn mixer(ev: &mut Vec<Event>, version: (u32, u32)) {
     match ev.iter().position(|e| e.id == id::MX_COUNT) {
         Some(i) => set_int(&mut ev[i], total as u32),
         None => {
-            let first = ev.iter().position(|e| e.id == id::MX_FLAGS).expect("a track");
+            let first = ev
+                .iter()
+                .position(|e| e.id == id::MX_FLAGS)
+                .expect("a track");
             let at = header_start(ev, first);
             ev.insert(at, Event::new(id::MX_COUNT, Value::U16(total as u16)));
         }
@@ -749,16 +935,32 @@ mod tests {
             }
             let _ = channel_blocks(&mut ev, v);
             let enc = TextEnc::Utf16;
-            let starts: Vec<usize> =
-                ev.iter().enumerate().filter(|(_, e)| e.id == id::CH_START).map(|(k, _)| k).collect();
-            let ends: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::CH_END).map(|(k, _)| k).collect();
+            let starts: Vec<usize> = ev
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.id == id::CH_START)
+                .map(|(k, _)| k)
+                .collect();
+            let ends: Vec<usize> = ev
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.id == id::CH_END)
+                .map(|(k, _)| k)
+                .collect();
             starts
                 .iter()
                 .zip(&ends)
-                .map(|(&a, &b)| scan_channel(&ev, a, b).name.and_then(|i| ev[i].data().map(|d| decode_text(d, enc))))
+                .map(|(&a, &b)| {
+                    scan_channel(&ev, a, b)
+                        .name
+                        .and_then(|i| ev[i].data().map(|d| decode_text(d, enc)))
+                })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names("11.0.3"), [Some("Bass".to_string()), Some("Lead".to_string())]);
+        assert_eq!(
+            names("11.0.3"),
+            [Some("Bass".to_string()), Some("Lead".to_string())]
+        );
         assert!(names("12.0.0")[0].is_some(), "a later file keeps its 203");
     }
 
@@ -784,7 +986,11 @@ mod tests {
 
     #[test]
     fn current_files_are_left_alone() {
-        let mut file = create(&Project { ppq: 96, ..Default::default() }).unwrap();
+        let mut file = create(&Project {
+            ppq: 96,
+            ..Default::default()
+        })
+        .unwrap();
         assert!(!is_legacy(&file.events().cloned().collect::<Vec<_>>()));
         let before = file.to_bytes().unwrap();
         assert!(!upgrade(&mut file).unwrap());
@@ -795,7 +1001,10 @@ mod tests {
     fn the_generation_shows_in_the_version_or_the_missing_end_events() {
         let old = [Event::new(id::VERSION, ansi("12.3.0.71"))];
         assert!(is_legacy(&old));
-        let beta = [Event::new(id::VERSION, ansi("24.2.99.4123")), Event::new(id::CH_START, Value::U16(0))];
+        let beta = [
+            Event::new(id::VERSION, ansi("24.2.99.4123")),
+            Event::new(id::CH_START, Value::U16(0)),
+        ];
         assert!(is_legacy(&beta));
         let current = [
             Event::new(id::VERSION, ansi("24.2.99.4123")),
@@ -824,13 +1033,19 @@ mod tests {
             Event::new(id::ARR_CLIPS, Value::var(Vec::new())),
         ];
         let dots = channel_blocks(&mut ev, (12, 3));
-        assert_eq!(ids(&ev), [199, 64, 104, 128, 41, 51, 64, 104, 128, 41, 51, 233]);
+        assert_eq!(
+            ids(&ev),
+            [199, 64, 104, 128, 41, 51, 64, 104, 128, 41, 51, 233]
+        );
         // The mixer track as an unsigned word (-1, no track, as 0); the old default colour is the current default,
         // unflagged, a chosen one is kept and flagged.
         assert_eq!((int(&ev[2]), int(&ev[7])), (3, 0));
         assert_eq!((int(&ev[3]), int(&ev[4])), (CHANNEL_COLOR_DEFAULT, 0));
         assert_eq!((int(&ev[8]), int(&ev[9])), (0x0011_2233, 1));
-        assert_eq!(dots.into_iter().collect::<Vec<_>>(), [((1, 0, 4), (true, Some(80), None))]);
+        assert_eq!(
+            dots.into_iter().collect::<Vec<_>>(),
+            [((1, 0, 4), (true, Some(80), None))]
+        );
     }
 
     /// An on dot becomes a note of length 0 on key 60 at its step, in a pattern block before the channels.
@@ -850,7 +1065,10 @@ mod tests {
         let n = ev[2].data().unwrap();
         assert_eq!(n.len(), NOTE_LEN);
         // Step 4 (a sixteenth each) and a shift of 96 / 192 of a beat.
-        assert_eq!(u32::from_le_bytes(n[0..4].try_into().unwrap()), 4 * 96 / 4 + 48);
+        assert_eq!(
+            u32::from_le_bytes(n[0..4].try_into().unwrap()),
+            4 * 96 / 4 + 48
+        );
         assert_eq!((u16::from_le_bytes([n[12], n[13]]), n[21]), (60, 80));
     }
 
@@ -861,18 +1079,28 @@ mod tests {
         let mut ev = vec![
             Event::new(id::CH_START, Value::U16(0)),
             Event::new(id::CH_END, Value::U8(0)),
-            Event::new(id::ARR_CLIPS, Value::var([clip_32(0, 0x5001, 198), clip_32(96, 0x5002, 196)].concat())),
+            Event::new(
+                id::ARR_CLIPS,
+                Value::var([clip_32(0, 0x5001, 198), clip_32(96, 0x5002, 196)].concat()),
+            ),
         ];
         playlist(&mut ev, (12, 3));
         assert_eq!(ids(&ev)[..6], [64, 51, 99, 241, 36, 233]);
         let clips = ev[5].data().unwrap();
         assert_eq!(clips.len(), 2 * CLIP_LEN);
-        let track = |n: usize| u16::from_le_bytes([clips[n * CLIP_LEN + 12], clips[n * CLIP_LEN + 13]]);
+        let track =
+            |n: usize| u16::from_le_bytes([clips[n * CLIP_LEN + 12], clips[n * CLIP_LEN + 13]]);
         assert_eq!((track(0), track(1)), (499, 497));
         // The clip's id where the record had none, and the bytes the current record ends with.
-        assert_eq!(u32::from_le_bytes(clips[CLIP_LEN + 32..CLIP_LEN + 36].try_into().unwrap()), 2);
+        assert_eq!(
+            u32::from_le_bytes(clips[CLIP_LEN + 32..CLIP_LEN + 36].try_into().unwrap()),
+            2
+        );
         assert_eq!(clips[76..80], [0xff; 4]);
-        assert_eq!(ev.iter().filter(|e| e.id == id::PL_TRACK).count(), PLAYLIST_TRACKS as usize);
+        assert_eq!(
+            ev.iter().filter(|e| e.id == id::PL_TRACK).count(),
+            PLAYLIST_TRACKS as usize
+        );
         assert_eq!(ev.last().map(|e| e.id), Some(id::CURRENT_ARRANGEMENT));
     }
 
@@ -883,28 +1111,50 @@ mod tests {
         let track = |n: u8| -> Vec<Event> {
             vec![
                 Event::new(id::MX_FLAGS, Value::var(vec![0, 0, 0, 0, 0])),
-                Event::new(id::MX_ROUTES, Value::var(if n == 1 { vec![0, 0, 1] } else { vec![0, 0, 0] })),
+                Event::new(
+                    id::MX_ROUTES,
+                    Value::var(if n == 1 { vec![0, 0, 1] } else { vec![0, 0, 0] }),
+                ),
             ]
         };
         let mut ev: Vec<Event> = (0..3).flat_map(track).collect();
         // Track 1's volume, its send level to track 2 (kind 0x1F, id 64 + 2) and the last track's volume.
-        let params =
-            [rec(0x1F00, 0x2040, 12800), rec(0x1F00 + 64 + 2, 0x2040, 6400), rec(0x1F00, 0x2080, 12800)].concat();
+        let params = [
+            rec(0x1F00, 0x2040, 12800),
+            rec(0x1F00 + 64 + 2, 0x2040, 6400),
+            rec(0x1F00, 0x2080, 12800),
+        ]
+        .concat();
         ev.push(Event::new(id::MX_PARAMS, Value::var(params)));
         mixer(&mut ev, (11, 0));
         // 103 first; each track: 42, 236, ten slot markers, 235.
         assert_eq!((ev[0].id, int(&ev[0])), (id::MX_COUNT, 3));
-        let tracks: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.id == id::MX_FLAGS).map(|(i, _)| i).collect();
+        let tracks: Vec<usize> = ev
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.id == id::MX_FLAGS)
+            .map(|(i, _)| i)
+            .collect();
         assert_eq!(tracks.len(), 3);
         for &f in &tracks {
             assert_eq!(ev[f - 1].id, id::MX_COLOR_FLAG);
             assert_eq!(ev[f].data().unwrap().len(), 12);
             assert!(ev[f + 1..f + 11].iter().all(|e| e.id == id::MX_SLOT));
-            assert_eq!(ev[f + 1..f + 11].iter().map(int).collect::<Vec<u32>>(), (0..10).collect::<Vec<u32>>());
+            assert_eq!(
+                ev[f + 1..f + 11].iter().map(int).collect::<Vec<u32>>(),
+                (0..10).collect::<Vec<u32>>()
+            );
             assert_eq!(ev[f + 11].id, id::MX_ROUTES);
         }
-        let d = ev.iter().find(|e| e.id == id::MX_PARAMS).unwrap().data().unwrap();
-        let recs: Vec<(u8, u8, u16, i32)> = mixer_param_records(d).map(|r| (r.1, r.2, r.3, r.4)).collect();
+        let d = ev
+            .iter()
+            .find(|e| e.id == id::MX_PARAMS)
+            .unwrap()
+            .data()
+            .unwrap();
+        let recs: Vec<(u8, u8, u16, i32)> = mixer_param_records(d)
+            .map(|r| (r.1, r.2, r.3, r.4))
+            .collect();
         assert_eq!(
             recs,
             [
@@ -920,15 +1170,26 @@ mod tests {
     fn a_closed_layout_is_current_whatever_its_version() {
         let ev = |id: u8, v: Value| Event::new(id, v);
         let version = |t: &str| ev(id::VERSION, Value::var(format!("{t}\0").into_bytes()));
-        let closed = [version("20.7.1.1773"), ev(id::CH_START, Value::U16(0)), ev(id::CH_END, Value::U8(0))];
+        let closed = [
+            version("20.7.1.1773"),
+            ev(id::CH_START, Value::U16(0)),
+            ev(id::CH_END, Value::U8(0)),
+        ];
         assert!(!is_legacy(&closed));
         assert!(
-            is_legacy(&[version("11.1.1"), ev(id::CH_START, Value::U16(0)), ev(id::CH_END, Value::U8(0))]),
+            is_legacy(&[
+                version("11.1.1"),
+                ev(id::CH_START, Value::U16(0)),
+                ev(id::CH_END, Value::U8(0))
+            ]),
             "8-bit text goes by the version"
         );
         let open = [version("26.1.7.5653"), ev(id::CH_START, Value::U16(0))];
         assert!(is_legacy(&open), "blocks not closed");
-        assert!(is_legacy(&[version("24.1.1.4285")]), "an older version with no channels");
+        assert!(
+            is_legacy(&[version("24.1.1.4285")]),
+            "an older version with no channels"
+        );
         assert!(!is_legacy(&[version("26.1.7.5653")]));
     }
 
@@ -946,14 +1207,28 @@ mod tests {
         ];
         for n in 0..3u8 {
             ev.push(Event::new(id::MX_FLAGS, Value::var(vec![0, 0, 0, 0, 0])));
-            ev.push(Event::new(id::MX_ROUTES, Value::var(vec![u8::from(n == 1), 0, 0])));
+            ev.push(Event::new(
+                id::MX_ROUTES,
+                Value::var(vec![u8::from(n == 1), 0, 0]),
+            ));
         }
-        ev.push(Event::new(id::MX_PARAMS, Value::var(rec(0x1F00, 0x2040, 6400))));
-        let header = Header { raw: [0u16, 1, 96].iter().flat_map(|v| v.to_le_bytes()).collect() };
+        ev.push(Event::new(
+            id::MX_PARAMS,
+            Value::var(rec(0x1F00, 0x2040, 6400)),
+        ));
+        let header = Header {
+            raw: [0u16, 1, 96].iter().flat_map(|v| v.to_le_bytes()).collect(),
+        };
         let mut file = FlpFile {
             chunks: vec![
-                Chunk { tag: Tag::HEADER, body: ChunkBody::Header(header) },
-                Chunk { tag: Tag::DATA, body: ChunkBody::Events(ev) },
+                Chunk {
+                    tag: Tag::HEADER,
+                    body: ChunkBody::Header(header),
+                },
+                Chunk {
+                    tag: Tag::DATA,
+                    body: ChunkBody::Events(ev),
+                },
             ],
             trailing: Vec::new(),
         };
@@ -963,7 +1238,13 @@ mod tests {
         let p = load(&file).unwrap();
         assert_eq!(p.info.title.as_deref(), Some("Caf\u{e9}"));
         assert_eq!((p.channels.len(), p.channels[0].mixer_track), (1, 1));
-        assert_eq!(p.patterns.iter().find(|p| p.number == 1).map(|p| p.notes.len()), Some(1));
+        assert_eq!(
+            p.patterns
+                .iter()
+                .find(|p| p.number == 1)
+                .map(|p| p.notes.len()),
+            Some(1)
+        );
         assert_eq!(p.arrangements[0].clips.len(), 1);
         assert_eq!(p.mixer.len(), 3);
         // Loading the unconverted file converts a copy the same way.

@@ -26,7 +26,11 @@ pub const FILE_NAME: &str = "MIDI out";
 
 /// Whether a channel holds a MIDI Out.
 pub fn is_midi_out(ch: &Channel) -> bool {
-    ch.kind == ChannelKind::Plugin && ch.plugin.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(FILE_NAME))
+    ch.kind == ChannelKind::Plugin
+        && ch
+            .plugin
+            .as_deref()
+            .is_some_and(|n| n.eq_ignore_ascii_case(FILE_NAME))
 }
 
 // The state's fields (spec §2).
@@ -85,7 +89,15 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { channel: 0, port: 0, patch: 1, bank: [-1, -1], send_levels: true, map_color: false, unticked: 0 }
+        Settings {
+            channel: 0,
+            port: 0,
+            patch: 1,
+            bank: [-1, -1],
+            send_levels: true,
+            map_color: false,
+            unticked: 0,
+        }
     }
 }
 
@@ -172,8 +184,16 @@ pub fn default_state() -> Vec<u8> {
         pascal(&mut b, short);
     }
     b.push(0xff);
-    for name in ["Basic controllers", "Boolean controllers", "Page 3", "Page 4", "Page 5", "Page 6", "Page 7", "Page 8"]
-    {
+    for name in [
+        "Basic controllers",
+        "Boolean controllers",
+        "Page 3",
+        "Page 4",
+        "Page 5",
+        "Page 6",
+        "Page 7",
+        "Page 8",
+    ] {
         pascal(&mut b, name);
     }
     b.extend_from_slice(&0u32.to_le_bytes());
@@ -384,8 +404,16 @@ pub struct Live {
 impl Live {
     /// Channel `ch`'s (a MIDI Out channel).
     pub fn of(ch: &Channel) -> Live {
-        let settings = ch.plugin_state.as_deref().map_or_else(Settings::default, settings);
-        Live { settings, volume: ch.volume, pan: ch.pan, bend_range: ch.misc.pitch_range }
+        let settings = ch
+            .plugin_state
+            .as_deref()
+            .map_or_else(Settings::default, settings);
+        Live {
+            settings,
+            volume: ch.volume,
+            pan: ch.pan,
+            bend_range: ch.misc.pitch_range,
+        }
     }
 }
 
@@ -399,7 +427,10 @@ pub fn reset_messages(l: &Live) -> Vec<([u8; 3], u8)> {
     let cc = |n: u8, v: u8| ([0xb0 | ch, n, v.min(127)], 3u8);
     let mut v = Vec::new();
     if s.send_levels && on(RESET_PAN) {
-        v.push(cc(10, (64.0 + l.pan * 64.0).round().clamp(0.0, 127.0) as u8));
+        v.push(cc(
+            10,
+            (64.0 + l.pan * 64.0).round().clamp(0.0, 127.0) as u8,
+        ));
     }
     if s.send_levels && on(RESET_VOLUME) {
         v.push(cc(7, (l.volume * 128.0).round().clamp(0.0, 127.0) as u8));
@@ -469,7 +500,11 @@ impl MidiOutInstrument {
 
     fn route_note(&mut self, offset: u32, port: u8, bytes: [u8; 3], external: bool) {
         if self.mixer_midi.len() < MIXER_MIDI_LIMIT {
-            self.mixer_midi.push(MixerMidi { offset, port, bytes });
+            self.mixer_midi.push(MixerMidi {
+                offset,
+                port,
+                bytes,
+            });
         }
         if external {
             self.push(port, bytes, 3);
@@ -635,7 +670,13 @@ impl MoKnob {
 
     /// Its value as the window shows it: "10", "1 Acoustic Grand Piano", "---".
     pub fn value(self, s: &Settings) -> String {
-        let bank = |b: i32| if b < 0 { "---".to_string() } else { b.to_string() };
+        let bank = |b: i32| {
+            if b < 0 {
+                "---".to_string()
+            } else {
+                b.to_string()
+            }
+        };
         let on = |b: bool| if b { "on" } else { "off" }.to_string();
         match self {
             MoKnob::Channel => (s.channel + 1).to_string(),
@@ -665,12 +706,18 @@ impl MoKnob {
 /// The settings of rack row `row` when it is a MIDI Out channel.
 pub fn row_settings(p: &model::Project, row: usize) -> Option<Settings> {
     let ch = p.channels.get(row).filter(|c| is_midi_out(c))?;
-    Some(ch.plugin_state.as_deref().map_or_else(Settings::default, settings))
+    Some(
+        ch.plugin_state
+            .as_deref()
+            .map_or_else(Settings::default, settings),
+    )
 }
 
 /// Writes `s` into rack row `row`'s state (a MIDI Out channel); whether anything changed.
 pub fn set_row_settings(p: &mut model::Project, row: usize, s: &Settings) -> bool {
-    let Some(ch) = p.channels.get_mut(row).filter(|c| is_midi_out(c)) else { return false };
+    let Some(ch) = p.channels.get_mut(row).filter(|c| is_midi_out(c)) else {
+        return false;
+    };
     let st = ch.plugin_state.get_or_insert_with(default_state);
     let before = settings(st);
     write(st, s);
@@ -680,8 +727,14 @@ pub fn set_row_settings(p: &mut model::Project, row: usize, s: &Settings) -> boo
 /// Every MIDI Out channel has its instrument, with the channel's settings and levels; rows that are no longer MIDI
 /// Out channels lose theirs. Runs every tick.
 pub fn sync_midi_outs(s: &mut crate::session::Session) {
-    let rows: Vec<(usize, Live)> =
-        s.project.channels.iter().enumerate().filter(|(_, c)| is_midi_out(c)).map(|(r, c)| (r, Live::of(c))).collect();
+    let rows: Vec<(usize, Live)> = s
+        .project
+        .channels
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| is_midi_out(c))
+        .map(|(r, c)| (r, Live::of(c)))
+        .collect();
     let outs = &mut s.plugins.midi_outs;
     if rows.is_empty() && outs.is_empty() {
         return;
@@ -699,7 +752,13 @@ pub fn sync_midi_outs(s: &mut crate::session::Session) {
                 }
             }
             None => {
-                outs.insert(row, Arc::new(std::sync::Mutex::new(MidiOutInstrument::new(live, queue().clone()))));
+                outs.insert(
+                    row,
+                    Arc::new(std::sync::Mutex::new(MidiOutInstrument::new(
+                        live,
+                        queue().clone(),
+                    ))),
+                );
                 changed = true;
             }
         }
@@ -712,8 +771,7 @@ pub fn sync_midi_outs(s: &mut crate::session::Session) {
 /// TOOLS' entry and its undo step.
 pub const PREP_LABEL: &str = "Set up for MIDI export";
 /// The question it asks (the original's words, without "(no undo)": here it is one undo step).
-pub const PREP_CONFIRM: &str =
-    "All of the channels are about to be turned into MIDI Out channels in order to allow output to a MIDI file.";
+pub const PREP_CONFIRM: &str = "All of the channels are about to be turned into MIDI Out channels in order to allow output to a MIDI file.";
 /// A MIDI Out channel's colour (spec: ui/menus.md, event 128 = 0x0073725E).
 pub const COLOR: model::Rgb = model::Rgb::new(0x5e, 0x72, 0x73);
 
@@ -734,8 +792,10 @@ pub fn make_midi_out(ch: &mut Channel, s: &Settings) {
 pub fn cut_groups(now: &[u32]) -> Vec<u32> {
     let n = now.len() as u32;
     let mut taken = std::collections::BTreeSet::new();
-    let mut out: Vec<Option<u32>> =
-        now.iter().map(|&g| ((1..=n).contains(&g) && taken.insert(g)).then_some(g)).collect();
+    let mut out: Vec<Option<u32>> = now
+        .iter()
+        .map(|&g| ((1..=n).contains(&g) && taken.insert(g)).then_some(g))
+        .collect();
     let mut free = (1..).filter(|g| !taken.contains(g));
     for g in out.iter_mut().filter(|g| g.is_none()) {
         *g = free.next();
@@ -755,16 +815,16 @@ mod tests {
         assert_eq!(
             &b[..32],
             &[
-                7, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0,
-                0, 0, 0, 0, 0, 0, 1, 0, 1, 0
+                7, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0
             ]
         );
         assert!(b[32..RECORDS].iter().all(|&x| x == 0));
         assert_eq!(
             &b[RECORDS..RECORDS + 28],
             &[
-                0, 1, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x10,
-                b'M', b'o'
+                0, 1, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0,
+                0, 0, 0, 0x10, b'M', b'o'
             ]
         );
         assert_eq!(&b[b.len() - 11..], b"\x06Page 8\0\0\0\0");
@@ -792,8 +852,8 @@ mod tests {
         assert_eq!(
             &b[..32],
             &[
-                7, 0, 0, 0, 2, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 1,
-                126, 0
+                7, 0, 0, 0, 2, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+                5, 0, 0, 0, 0, 1, 126, 0
             ]
         );
         assert_eq!(u32_at(&b, b.len() - 4), Some(40));
@@ -802,14 +862,22 @@ mod tests {
     }
 
     fn live() -> Live {
-        Live { settings: Settings::default(), volume: 0.78125, pan: -0.5, bend_range: 12 }
+        Live {
+            settings: Settings::default(),
+            volume: 0.78125,
+            pan: -0.5,
+            bend_range: 12,
+        }
     }
 
     /// The bundle of the measured export (spec §3): pan 32 for -50 %, volume 100 for 78 %, centre bend, RPN 0 = 12,
     /// program 0.
     #[test]
     fn reset_bundle() {
-        let v: Vec<Vec<u8>> = reset_messages(&live()).into_iter().map(|(b, n)| b[..usize::from(n)].to_vec()).collect();
+        let v: Vec<Vec<u8>> = reset_messages(&live())
+            .into_iter()
+            .map(|(b, n)| b[..usize::from(n)].to_vec())
+            .collect();
         assert_eq!(
             v,
             vec![
@@ -831,7 +899,10 @@ mod tests {
             unticked: RESET_RANGE,
             ..Settings::default()
         };
-        let v: Vec<Vec<u8>> = reset_messages(&l).into_iter().map(|(b, n)| b[..usize::from(n)].to_vec()).collect();
+        let v: Vec<Vec<u8>> = reset_messages(&l)
+            .into_iter()
+            .map(|(b, n)| b[..usize::from(n)].to_vec())
+            .collect();
         assert_eq!(v, vec![vec![0xb9, 0, 1], vec![0xc9, 33]]);
     }
 
@@ -883,8 +954,16 @@ mod tests {
         assert_eq!(
             events,
             [
-                MixerMidi { offset: 12, port: 7, bytes: [0x93, 60, 64] },
-                MixerMidi { offset: 22, port: 7, bytes: [0x83, 60, 64] },
+                MixerMidi {
+                    offset: 12,
+                    port: 7,
+                    bytes: [0x93, 60, 64]
+                },
+                MixerMidi {
+                    offset: 22,
+                    port: 7,
+                    bytes: [0x83, 60, 64]
+                },
             ]
         );
     }
@@ -892,12 +971,16 @@ mod tests {
     #[cfg(feature = "stock-vocal-tune")]
     #[test]
     fn tune_targets_notes_from_its_midi_out_port_only() {
-        let effect =
-            crate::plugins::builtin_effects().into_iter().find(|effect| effect.desc.id == haze_tune::CLAP_ID).unwrap();
+        let effect = crate::plugins::builtin_effects()
+            .into_iter()
+            .find(|effect| effect.desc.id == haze_tune::CLAP_ID)
+            .unwrap();
         let instance = effect.lib.create(&effect.desc.id).unwrap();
         let mut tune = instance.lock().unwrap();
         let parameter = |t: &dyn host::Plugin, name| {
-            (0..t.param_count()).find_map(|i| t.param_info(i).filter(|p| p.name == name)).unwrap()
+            (0..t.param_count())
+                .find_map(|i| t.param_info(i).filter(|p| p.name == name))
+                .unwrap()
         };
         assert!(tune.activate(48000));
         let port = parameter(&*tune, "MIDI Port");
@@ -943,7 +1026,10 @@ mod tests {
     /// The groups of the measured conversion (spec §4): 1, 2 and 4 kept, none, 15 and 19 given 3, 5, 6, 7, 8.
     #[test]
     fn cut_groups_as_measured() {
-        assert_eq!(cut_groups(&[0, 4, 15, 0, 1, 0, 19, 2]), vec![3, 4, 5, 6, 1, 7, 8, 2]);
+        assert_eq!(
+            cut_groups(&[0, 4, 15, 0, 1, 0, 19, 2]),
+            vec![3, 4, 5, 6, 1, 7, 8, 2]
+        );
         assert_eq!(cut_groups(&[2, 2]), vec![2, 1]);
     }
 }

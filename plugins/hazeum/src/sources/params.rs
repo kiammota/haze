@@ -18,7 +18,10 @@ fn mode() -> IntParam {
     IntParam::new("Source mode", 0, IntRange::Linear { min: 0, max: 4 })
         .with_value_to_string(Arc::new(|v| MODES[v.clamp(0, 4) as usize].into()))
         .with_string_to_value(Arc::new(|s| {
-            MODES.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|v| v as i32)
+            MODES
+                .iter()
+                .position(|v| v.eq_ignore_ascii_case(s.trim()))
+                .map(|v| v as i32)
         }))
 }
 

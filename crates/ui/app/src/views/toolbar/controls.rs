@@ -9,7 +9,11 @@ use super::*;
 /// Match the dark input surface used by Settings search.
 pub(super) fn value_field(ui: &mut Ui, r: Rect, hovered: bool) {
     let t = ui.t;
-    let border = if hovered { t.window_border } else { t.window_border.mix(t.window_body, 0.55) };
+    let border = if hovered {
+        t.window_border
+    } else {
+        t.window_border.mix(t.window_body, 0.55)
+    };
     ui::kit::bordered(ui.c, r, ui::kit::METRICS.radius, border, t.sunken_dark);
 }
 
@@ -18,7 +22,10 @@ pub(super) fn value_field(ui: &mut Ui, r: Rect, hovered: bool) {
 pub(super) fn shown_on_band(ui: &Ui, s: &State, id: crate::knobs::KnobId, cx: f32, cy: f32) -> f32 {
     let k = ui.k;
     let r = 16.0;
-    s.knob_in(id, Rect::new((cx - r) * k, (cy - r) * k, 2.0 * r * k, 2.0 * r * k))
+    s.knob_in(
+        id,
+        Rect::new((cx - r) * k, (cy - r) * k, 2.0 * r * k, 2.0 * r * k),
+    )
 }
 
 /// Main volume (project value; spec: audio/mixer.md "Main volume"), anchored to its panel slot centre.
@@ -27,7 +34,11 @@ pub(super) fn volume(ui: &mut Ui, c: &Ctx) {
     let (a, s) = (c.a, c.s);
     let slot = a.span(300.0, 339.0, 41.0, 82.0);
     let (cx, cy) = (slot.cx().round(), slot.cy().round());
-    ui.hit(slot.inset(2.0), Action::Knob(KnobId::MasterVol), s.knob_text(KnobId::MasterVol));
+    ui.hit(
+        slot.inset(2.0),
+        Action::Knob(KnobId::MasterVol),
+        s.knob_text(KnobId::MasterVol),
+    );
     let shown = shown_on_band(ui, s, KnobId::MasterVol, cx, cy);
     super::super::knob(ui, cx, cy, 14.0, shown, false);
 }
@@ -38,7 +49,11 @@ pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
     let (a, s) = (c.a, c.s);
     let slot = a.span(339.0, 378.0, 41.0, 82.0);
     let (cx, cy) = (slot.cx().round(), slot.cy().round());
-    ui.hit(slot.inset(2.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
+    ui.hit(
+        slot.inset(2.0),
+        Action::Knob(KnobId::MasterPitch),
+        s.knob_text(KnobId::MasterPitch),
+    );
     let shown = shown_on_band(ui, s, KnobId::MasterPitch, cx, cy);
     super::super::knob(ui, cx, cy, 14.0, shown, true);
 }
@@ -73,7 +88,9 @@ pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
             ui.c.fill_rect(Rect::new(hx, y(58.0), 1.0, 7.0), green);
             ui.c.fill_rect(Rect::new(hx, y(65.0), 1.0, 3.0), ui.t.s(0x686b6d));
         }
-        None => ui.c.fill_rect(a.r(Rect::new(395.0, 56.0, 1.0, 12.0)), ui.t.s(0x282b2d)),
+        None => {
+            ui.c.fill_rect(a.r(Rect::new(395.0, 56.0, 1.0, 12.0)), ui.t.s(0x282b2d))
+        }
     }
 }
 
@@ -83,8 +100,14 @@ pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
 pub(super) fn modes(ui: &mut Ui, c: &Ctx) -> bool {
     let (a, s) = (c.a, c.s);
     for (i, (icon, hint)) in [
-        (Icon::TypingKeyboard, "Typing keyboard to piano keyboard (Ctrl+T)"),
-        (Icon::AutoScroll, "Auto scrolling - right-click for continuous scrolling"),
+        (
+            Icon::TypingKeyboard,
+            "Typing keyboard to piano keyboard (Ctrl+T)",
+        ),
+        (
+            Icon::AutoScroll,
+            "Auto scrolling - right-click for continuous scrolling",
+        ),
         (Icon::StepEdit, "Step editing (Ctrl+E)"),
         (Icon::Link, "Enable groups (Shift+Alt+G)"),
         (Icon::MidiControl, "Multilink to controllers (Ctrl+J)"),
@@ -99,7 +122,10 @@ pub(super) fn modes(ui: &mut Ui, c: &Ctx) -> bool {
         let (on, action) = match i {
             0 => (s.toggles.contains(&"typing"), Action::Typing),
             1 => (crate::autoscroll::on(), Action::AutoScroll),
-            2 => (crate::step_edit::on(&crate::settings_file::store()), Action::StepEdit),
+            2 => (
+                crate::step_edit::on(&crate::settings_file::store()),
+                Action::StepEdit,
+            ),
             3 => (crate::enable_groups::on(), Action::EnableGroups),
             _ => (s.multilink.on, Action::Multilink),
         };
@@ -110,7 +136,14 @@ pub(super) fn modes(ui: &mut Ui, c: &Ctx) -> bool {
             4 => "global_multilink",
             _ => "",
         };
-        tool_button(ui, r, icon, on, action, c.s.settings.bindings.hint(id, hint));
+        tool_button(
+            ui,
+            r,
+            icon,
+            on,
+            action,
+            c.s.settings.bindings.hint(id, hint),
+        );
     }
     true
 }
@@ -120,7 +153,11 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
     let global = s.global_snap.now;
     let on = global != crate::playlist::Snap::None;
-    ui.hit(a.span(746.0, 767.0, 50.0, 72.0), Action::GlobalSnapToggle, crate::snap::MAGNET_HINT);
+    ui.hit(
+        a.span(746.0, 767.0, 50.0, 72.0),
+        Action::GlobalSnapToggle,
+        crate::snap::MAGNET_HINT,
+    );
     let magnet = t.tx(if on { 0x8b959c } else { 0x52585c });
     icons::draw(ui.c, Icon::Magnet, a.span(748.0, 766.0, 52.0, 70.0), magnet);
     let snap = a.span(768.0, 830.0, 50.0, 72.0);
@@ -129,10 +166,22 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     // The longest labels ("1/6 step") are narrowed to fit before the arrow.
     let label = global.label();
     let room = snap.w - 5.0 - 14.0;
-    let font = if ui.c.text_width(Font::new(16), label) <= room { Font::new(16) } else { Font::condensed(16, 6) };
+    let font = if ui.c.text_width(Font::new(16), label) <= room {
+        Font::new(16)
+    } else {
+        Font::condensed(16, 6)
+    };
     ui.c.text_mid(font, snap.x + 5.0, snap.cy(), t.glyph, label);
     let open = ui.menu_open_at(snap);
-    ui.menu_arrow(snap.right() - 8.0, snap.cy(), ui::kit::MenuIndicator::triangle(3.5), snap, hov, open, t.glyph_dim);
+    ui.menu_arrow(
+        snap.right() - 8.0,
+        snap.cy(),
+        ui::kit::MenuIndicator::triangle(3.5),
+        snap,
+        hov,
+        open,
+        t.glyph_dim,
+    );
 }
 
 /// Pattern selector (to the "+", x 962).
@@ -144,7 +193,11 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     let open = s.menu_open == Some(menus::PROJECT_MENU) && s.pat_ui.menu_at.is_some();
     ui.menu_caret(prev.inset(2.0), prev, hov, open, ink);
     let pb = a.span(855.0, 948.0, 47.0, 76.0);
-    let hov = ui.hit(pb, Action::PatternNext, crate::patterns::name_of(&s.session, s.pattern().max(1)));
+    let hov = ui.hit(
+        pb,
+        Action::PatternNext,
+        crate::patterns::name_of(&s.session, s.pattern().max(1)),
+    );
     value_field(ui, pb, hov);
     let name = s
         .session
@@ -168,7 +221,12 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
         ui.c.text_clip(pf, pb.x + 4.0, ty, end - (pb.x + 4.0), t.glyph, &name);
     }
     let add = Rect::new(pb.right() + 2.0, pb.y + 3.0, 16.0, (pb.h - 6.0).max(16.0));
-    crate::views::plus_button(ui, add, Action::PatternAdd, "New pattern (find first / next empty)");
+    crate::views::plus_button(
+        ui,
+        add,
+        Action::PatternAdd,
+        "New pattern (find first / next empty)",
+    );
 }
 
 /// Window buttons `which` of the row of nine (spec: ui/toolbar-buttons.md §2; right clicks in `App::toolbar_right`):
@@ -176,18 +234,50 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
 pub(super) fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
     let a = c.a;
     let wins = [
-        (Icon::Playlist, Action::ToggleWin(Win::Playlist), "Arranger / Maximize arranger (F5)"),
-        (Icon::PianoRoll, Action::ToggleWin(Win::PianoRoll), "Piano roll / Maximize Piano roll (F7)"),
-        (Icon::ChannelRack, Action::ToggleWin(Win::ChannelRack), "Channel rack (F6)"),
+        (
+            Icon::Playlist,
+            Action::ToggleWin(Win::Playlist),
+            "Arranger / Maximize arranger (F5)",
+        ),
+        (
+            Icon::PianoRoll,
+            Action::ToggleWin(Win::PianoRoll),
+            "Piano roll / Maximize Piano roll (F7)",
+        ),
+        (
+            Icon::ChannelRack,
+            Action::ToggleWin(Win::ChannelRack),
+            "Channel rack (F6)",
+        ),
         (Icon::Mixer, Action::ToggleWin(Win::Mixer), "Mixer (F9)"),
-        (Icon::Browser, Action::ToggleWin(Win::Browser), "Browser / Plugin palette (Alt+F8)"),
-        (Icon::Project, Action::ProjectPicker, "Clip palette / Plugin palette (Ctrl+F8)"),
+        (
+            Icon::Browser,
+            Action::ToggleWin(Win::Browser),
+            "Browser / Plugin palette (Alt+F8)",
+        ),
+        (
+            Icon::Project,
+            Action::ProjectPicker,
+            "Clip palette / Plugin palette (Ctrl+F8)",
+        ),
         (Icon::Plug, Action::PickerOpen, "Plugin palette (F8)"),
-        (Icon::Kick, Action::ToggleWin(Win::Tapper), "Tap tempo (Ctrl+F5)"),
-        (Icon::Touch, Action::ToggleWin(Win::Touch), "Touch controller (Alt+F7)"),
+        (
+            Icon::Kick,
+            Action::ToggleWin(Win::Tapper),
+            "Tap tempo (Ctrl+F5)",
+        ),
+        (
+            Icon::Touch,
+            Action::ToggleWin(Win::Touch),
+            "Touch controller (Alt+F7)",
+        ),
         (Icon::Settings, Action::OpenSettings, "Settings (Ctrl+,)"),
     ];
-    for (i, (icon, action, hint)) in wins.into_iter().enumerate().filter(|(i, _)| which.contains(i)) {
+    for (i, (icon, action, hint)) in wins
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| which.contains(i))
+    {
         let r = a.r(btn(973.0 + 33.0 * i as f32, 45.0));
         if r.right() > c.fit {
             return false;
@@ -210,7 +300,11 @@ pub(super) fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool 
             ui,
             r,
             icon,
-            if active { super::super::Look::Hot } else { super::super::Look::Off },
+            if active {
+                super::super::Look::Hot
+            } else {
+                super::super::Look::Off
+            },
             super::super::Look::Hot,
             hov && !active,
         );

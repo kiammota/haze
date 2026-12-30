@@ -40,7 +40,10 @@ pub fn vals(misc: &ChannelMisc) -> MiscVals {
 
 /// The page values of channel `ch`: "Add to key" plays only on sampler channels (`set`).
 pub fn vals_of(ch: &Channel) -> MiscVals {
-    MiscVals { sampler: ch.kind.is_sampler(), ..vals(&ch.misc) }
+    MiscVals {
+        sampler: ch.kind.is_sampler(),
+        ..vals(&ch.misc)
+    }
 }
 
 /// One page value of `misc`.
@@ -96,7 +99,11 @@ pub fn get(misc: &ChannelMisc, m: M) -> f32 {
 /// Sets one page value in `misc` (clamped to the value's range).
 pub fn put(misc: &mut ChannelMisc, m: M, v: f32) {
     let (lo, hi) = range_of(m);
-    let v = if v.is_finite() { v.clamp(lo, hi) } else { default_of(m) };
+    let v = if v.is_finite() {
+        v.clamp(lo, hi)
+    } else {
+        default_of(m)
+    };
     let key = |v: f32| v.round().clamp(0.0, 131.0) as u8;
     match m {
         M::LevelPan => misc.levels[0] = bi_in(v),
@@ -150,7 +157,10 @@ pub fn sampler_param(misc: &ChannelMisc, m: M) -> Option<(&'static str, f64)> {
     Some(match m {
         M::Root => ("Root note", f64::from(misc.root)),
         M::Fine => ("Fine tuning", f64::from(misc.fine)),
-        M::MainPitch => ("Affected by the main pitch", f64::from(flag(misc.main_pitch))),
+        M::MainPitch => (
+            "Affected by the main pitch",
+            f64::from(flag(misc.main_pitch)),
+        ),
         M::AddKey => ("Add root note to key", f64::from(flag(misc.add_key))),
         _ => return None,
     })
@@ -164,7 +174,9 @@ pub fn follow_in(s: &mut crate::session::Session, row: usize) {
 
 /// Rack row `row`'s Lemon Sampler takes Misc values `ms` it plays.
 pub fn sync(s: &mut crate::session::Session, row: usize, ms: &[M]) {
-    let Some(ch) = s.project.channels.get(row).filter(|c| c.kind.is_sampler()) else { return };
+    let Some(ch) = s.project.channels.get(row).filter(|c| c.kind.is_sampler()) else {
+        return;
+    };
     let misc = ch.misc;
     for &m in ms {
         if let Some((name, plain)) = sampler_param(&misc, m) {
@@ -412,7 +424,12 @@ mod tests {
         let mut misc = ChannelMisc::default();
         // Defaults agree with the page's defaults.
         for m in M::ALL {
-            assert!((get(&misc, m) - default_of(m)).abs() < 1e-6, "{m:?}: {} vs {}", get(&misc, m), default_of(m));
+            assert!(
+                (get(&misc, m) - default_of(m)).abs() < 1e-6,
+                "{m:?}: {} vs {}",
+                get(&misc, m),
+                default_of(m)
+            );
         }
         for m in M::ALL {
             let (lo, hi) = range_of(m);

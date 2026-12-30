@@ -56,7 +56,11 @@ impl Q2Editor {
 }
 
 impl Editor for Q2Editor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         #[cfg(any(windows, target_os = "linux"))]
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let view = View::new(self.state.clone(), Some(context));
@@ -64,7 +68,9 @@ impl Editor for Q2Editor {
             #[cfg(windows)]
             ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win::open(hwnd, scale, view)),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(unix::open(window, scale, view, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(unix::open(window, scale, view, &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(window) => {
                 let scale = plugkit::gui::backing_scale(window as usize);
@@ -90,8 +96,15 @@ impl Editor for Q2Editor {
 }
 
 enum Drag {
-    Graph { x: f32, y: f32, bands: Vec<(usize, f32, f32, bool)> },
-    Control { values: Vec<(String, f32)>, y: f32 },
+    Graph {
+        x: f32,
+        y: f32,
+        bands: Vec<(usize, f32, f32, bool)>,
+    },
+    Control {
+        values: Vec<(String, f32)>,
+        y: f32,
+    },
 }
 
 enum NativeAction {
@@ -177,7 +190,11 @@ impl View {
     }
     fn high(&self) -> f32 {
         let rate = self.rate();
-        if rate.is_nan() { 20000.0 } else { (rate * 0.49).clamp(21.0, 20000.0) }
+        if rate.is_nan() {
+            20000.0
+        } else {
+            (rate * 0.49).clamp(21.0, 20000.0)
+        }
     }
     fn frequency(&self, x: f32) -> f32 {
         let g = Self::graph();
@@ -239,7 +256,11 @@ impl View {
             self.selected = 1 << i;
         }
         if self.selected != 0 {
-            self.primary = if self.selected & (1 << i) != 0 { i } else { self.selected.trailing_zeros() as usize };
+            self.primary = if self.selected & (1 << i) != 0 {
+                i
+            } else {
+                self.selected.trailing_zeros() as usize
+            };
         }
     }
     fn selected_indices(&self) -> impl Iterator<Item = usize> + '_ {
@@ -247,7 +268,10 @@ impl View {
     }
     fn control_ids(&self, i: usize) -> Vec<String> {
         if self.dynamic_panel && i < params::DYNAMIC_FIELDS.len() && self.selected != 0 {
-            return self.selected_indices().map(|k| params::id(k, params::DYNAMIC_FIELDS[i])).collect();
+            return self
+                .selected_indices()
+                .map(|k| params::id(k, params::DYNAMIC_FIELDS[i]))
+                .collect();
         }
         if self.dynamic_panel {
             return vec![self.id(i)];
@@ -255,7 +279,9 @@ impl View {
         if self.spectral_panel || i >= 8 || self.selected == 0 {
             return vec![self.id(i)];
         }
-        self.selected_indices().map(|k| params::id(k, Self::field(i))).collect()
+        self.selected_indices()
+            .map(|k| params::id(k, Self::field(i)))
+            .collect()
     }
     fn begin_drag(&mut self, ids: Vec<String>, drag: Drag) {
         for id in &ids {
@@ -267,7 +293,11 @@ impl View {
     pub fn command(&self, x: f32, y: f32) -> Option<usize> {
         let i = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y))?;
         let id = self.id(i);
-        self.state.params.param_map().iter().position(|(name, _, _)| name == &id)
+        self.state
+            .params
+            .param_map()
+            .iter()
+            .position(|(name, _, _)| name == &id)
     }
 
     fn control_count(&self) -> usize {
@@ -315,7 +345,10 @@ impl View {
         let current = self.vals.plain(&self.id(field)) as usize;
         if let Some(labels) = self.menu_labels(field) {
             for (i, label) in labels.iter().enumerate() {
-                menu.add(MenuItem::item(label).mark(Mark::Radio(i == current)), 1000 + field as u32 * 100 + i as u32);
+                menu.add(
+                    MenuItem::item(label).mark(Mark::Radio(i == current)),
+                    1000 + field as u32 * 100 + i as u32,
+                );
             }
         }
         menu
@@ -328,7 +361,10 @@ impl View {
         }
         let field = ((choice - 1000) / 100) as usize;
         let value = ((choice - 1000) % 100) as usize;
-        if self.menu_labels(field).is_none_or(|labels| value >= labels.len()) {
+        if self
+            .menu_labels(field)
+            .is_none_or(|labels| value >= labels.len())
+        {
             return;
         }
         for id in self.control_ids(field) {
@@ -433,7 +469,10 @@ impl View {
                     }
                 }
                 _ => {
-                    let values = ids.iter().map(|id| (id.clone(), self.vals.norm(id))).collect();
+                    let values = ids
+                        .iter()
+                        .map(|id| (id.clone(), self.vals.norm(id)))
+                        .collect();
                     self.begin_drag(ids, Drag::Control { values, y });
                 }
             }
@@ -455,7 +494,13 @@ impl View {
                 }
                 _ => {
                     let value = self.vals.norm(&id);
-                    self.begin_drag(vec![id.clone()], Drag::Control { values: vec![(id, value)], y });
+                    self.begin_drag(
+                        vec![id.clone()],
+                        Drag::Control {
+                            values: vec![(id, value)],
+                            y,
+                        },
+                    );
                 }
             }
             return;
@@ -481,7 +526,10 @@ impl View {
                 }
             }
             _ => {
-                let values = ids.iter().map(|id| (id.clone(), self.vals.norm(id))).collect();
+                let values = ids
+                    .iter()
+                    .map(|id| (id.clone(), self.vals.norm(id)))
+                    .collect();
                 self.begin_drag(ids, Drag::Control { values, y });
             }
         }
@@ -493,7 +541,11 @@ impl View {
             return;
         };
         match &drag {
-            Drag::Graph { x: x0, y: y0, bands } => {
+            Drag::Graph {
+                x: x0,
+                y: y0,
+                bands,
+            } => {
                 let ratio = self.frequency(x) / self.frequency(*x0);
                 let dy = Self::db(y) - Self::db(*y0);
                 for &(i, hz, gain, has_gain) in bands {
@@ -505,7 +557,11 @@ impl View {
             }
             Drag::Control { values, y: start } => {
                 for (id, value) in values {
-                    self.set(id.clone(), value + (start - y) / if fine { 1200.0 } else { 240.0 }, false);
+                    self.set(
+                        id.clone(),
+                        value + (start - y) / if fine { 1200.0 } else { 240.0 },
+                        false,
+                    );
                 }
             }
         }
@@ -526,15 +582,21 @@ impl View {
             {
                 self.select(i, false);
             }
-            let ids: Vec<_> = self.selected_indices().map(|i| params::id(i, "q")).collect();
+            let ids: Vec<_> = self
+                .selected_indices()
+                .map(|i| params::id(i, "q"))
+                .collect();
             for id in ids {
                 let value = self.vals.norm(&id) + delta * if fine { 0.002 } else { 0.02 };
                 self.set(id, value, true);
             }
-        } else if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) {
+        } else if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y))
+        {
             let ids = self.control_ids(i);
             for id in ids {
-                if (self.dynamic_panel && matches!(i, 0 | 6)) || (self.spectral_panel && matches!(i, 0 | 1 | 10)) {
+                if (self.dynamic_panel && matches!(i, 0 | 6))
+                    || (self.spectral_panel && matches!(i, 0 | 1 | 10))
+                {
                     self.set(id, if delta > 0.0 { 1.0 } else { 0.0 }, true);
                 } else if !self.spectral_panel && !self.dynamic_panel && (3..=5).contains(&i) {
                     let max = [7.0, 4.0, 3.0][i - 3];
@@ -586,7 +648,8 @@ impl View {
             }
             let response = band.response(f64::from(self.rate()));
             for p in 0..POINTS {
-                let hz = visualization::log_frequency(p as f32 / (POINTS - 1) as f32, 20.0, self.high());
+                let hz =
+                    visualization::log_frequency(p as f32 / (POINTS - 1) as f32, 20.0, self.high());
                 let db = response.db(f64::from(hz)) as f32;
                 self.curves[i][p] = db;
             }
@@ -596,12 +659,18 @@ impl View {
         }
         let output = self.state.params.output_db();
         for p in 0..POINTS {
-            let hz = visualization::log_frequency(p as f32 / (POINTS - 1) as f32, 20.0, self.high());
+            let hz =
+                visualization::log_frequency(p as f32 / (POINTS - 1) as f32, 20.0, self.high());
             let response = responses
                 .iter()
-                .fold(StereoResponse::UNITY, |sum, (band, route)| sum.then(band.stereo(f64::from(hz), *route)));
+                .fold(StereoResponse::UNITY, |sum, (band, route)| {
+                    sum.then(band.stereo(f64::from(hz), *route))
+                });
             self.combined[p] = response.db(Routing::Stereo) as f32 + output;
-            for (ch, route) in [Routing::Left, Routing::Right, Routing::Mid, Routing::Side].into_iter().enumerate() {
+            for (ch, route) in [Routing::Left, Routing::Right, Routing::Mid, Routing::Side]
+                .into_iter()
+                .enumerate()
+            {
                 self.components[ch][p] = response.db(route) as f32 + output;
             }
         }
@@ -615,11 +684,28 @@ impl View {
         let small = Font::new(11);
         let text = Font::new(13);
         c.text(Font::condensed(30, 0).bold(), 22.0, 12.0, t.text, "HazeQ2");
-        c.text(small.bold(), 150.0, 27.0, t.text_dim, "PARAMETRIC EQUALIZER");
+        c.text(
+            small.bold(),
+            150.0,
+            27.0,
+            t.text_dim,
+            "PARAMETRIC EQUALIZER",
+        );
         let linear = Rect::new(280.0, 18.0, 110.0, 26.0);
         let linear_enabled = self.state.params.linear_phase();
-        c.fill_rrect(linear, 5.0, if linear_enabled { t.accent_dim } else { t.window_body });
-        let linear_label = match (linear_enabled, self.state.scope.phase.load(Ordering::Relaxed)) {
+        c.fill_rrect(
+            linear,
+            5.0,
+            if linear_enabled {
+                t.accent_dim
+            } else {
+                t.window_body
+            },
+        );
+        let linear_label = match (
+            linear_enabled,
+            self.state.scope.phase.load(Ordering::Relaxed),
+        ) {
             (true, 3) => "Unavailable",
             (true, 2) | (false, _) => "Linear phase",
             _ => "Preparing...",
@@ -627,24 +713,54 @@ impl View {
         c.text_center(small.bold(), linear, t.text, linear_label);
         let mode = Rect::new(400.0, 18.0, 106.0, 26.0);
         c.fill_rrect(mode, 5.0, t.window_body);
-        c.text_center(small.bold(), mode, t.text, ["Stereo", "Left / Right", "Mid / Side"][self.display as usize]);
+        c.text_center(
+            small.bold(),
+            mode,
+            t.text,
+            ["Stereo", "Left / Right", "Mid / Side"][self.display as usize],
+        );
         let spectral = Rect::new(516.0, 18.0, 94.0, 26.0);
-        c.fill_rrect(spectral, 5.0, if self.spectral_panel { t.accent_dim } else { t.window_body });
+        c.fill_rrect(
+            spectral,
+            5.0,
+            if self.spectral_panel {
+                t.accent_dim
+            } else {
+                t.window_body
+            },
+        );
         c.text_center(small.bold(), spectral, t.text, "Spectral");
         let dynamic = Rect::new(616.0, 18.0, 94.0, 26.0);
-        c.fill_rrect(dynamic, 5.0, if self.dynamic_panel { t.accent_dim } else { t.window_body });
+        c.fill_rrect(
+            dynamic,
+            5.0,
+            if self.dynamic_panel {
+                t.accent_dim
+            } else {
+                t.window_body
+            },
+        );
         c.text_center(small.bold(), dynamic, t.text, "Dynamics");
         c.text(small, 718.0, 27.0, t.text_dim, "Shift select · Wheel Q");
         let g = Self::graph();
         c.fill_rrect(g.outset(5.0), 9.0, t.sunken_dark);
         c.push_clip(g);
-        for hz in [20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0] {
+        for hz in [
+            20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0,
+        ] {
             let x = self.fx(hz);
             c.line(x, g.y, x, g.bottom(), 1.0, t.text_dim.with_alpha(40));
         }
         for db in [-30.0, -18.0, -6.0, 0.0, 6.0, 18.0, 30.0] {
             let y = Self::gy(db);
-            c.line(g.x, y, g.right(), y, 1.0, t.text_dim.with_alpha(if db == 0.0 { 105 } else { 35 }));
+            c.line(
+                g.x,
+                y,
+                g.right(),
+                y,
+                1.0,
+                t.text_dim.with_alpha(if db == 0.0 { 105 } else { 35 }),
+            );
         }
         let rate = self.rate();
         for ch in 0..2 {
@@ -661,7 +777,11 @@ impl View {
                 &db,
                 -80.0,
                 0.0,
-                if ch == 0 { t.text_dim.with_alpha(85) } else { t.accent.with_alpha(135) },
+                if ch == 0 {
+                    t.text_dim.with_alpha(85)
+                } else {
+                    t.accent.with_alpha(135)
+                },
             );
         }
         for i in 0..MAX_BANDS {
@@ -672,11 +792,15 @@ impl View {
             }
         }
         if self.display == 0 {
-            visualization::plot_series(c, g, POINTS, 2.4, t.text, |p| Some((self.combined[p] + 36.0) / 72.0));
+            visualization::plot_series(c, g, POINTS, 2.4, t.text, |p| {
+                Some((self.combined[p] + 36.0) / 72.0)
+            });
         } else {
             let first = if self.display == 1 { 0 } else { 2 };
             for (ch, color) in [(first, t.text), (first + 1, t.accent)] {
-                visualization::plot_series(c, g, POINTS, 2.0, color, |p| Some((self.components[ch][p] + 36.0) / 72.0));
+                visualization::plot_series(c, g, POINTS, 2.0, color, |p| {
+                    Some((self.components[ch][p] + 36.0) / 72.0)
+                });
             }
         }
         for i in 0..MAX_BANDS {
@@ -691,7 +815,16 @@ impl View {
                 c.line(x, y, x, end, 3.0, color.with_alpha(180));
                 c.fill_circle(x, end, 3.0, color);
             }
-            c.fill_circle(x, y, if self.selected & (1 << i) != 0 { 9.0 } else { 7.0 }, color);
+            c.fill_circle(
+                x,
+                y,
+                if self.selected & (1 << i) != 0 {
+                    9.0
+                } else {
+                    7.0
+                },
+                color,
+            );
             c.stroke_circle(x, y, 10.0, 1.0, t.sunken_dark);
             c.text_center(
                 small.bold(),
@@ -715,7 +848,12 @@ impl View {
         ] {
             if hz <= self.high() {
                 let x = self.fx(hz);
-                c.text_center(small, Rect::new(x - 15.0, 431.0, 30.0, 16.0), t.text_dim, label);
+                c.text_center(
+                    small,
+                    Rect::new(x - 15.0, 431.0, 30.0, 16.0),
+                    t.text_dim,
+                    label,
+                );
             }
         }
         let caption = if self.spectral_panel {
@@ -741,18 +879,51 @@ impl View {
                 "Sidechain",
             ]
         } else if self.dynamic_panel {
-            &["Enabled", "Threshold", "Range", "Ratio", "Attack", "Release", "Sidechain"]
+            &[
+                "Enabled",
+                "Threshold",
+                "Range",
+                "Ratio",
+                "Attack",
+                "Release",
+                "Sidechain",
+            ]
         } else {
-            &["Frequency", "Gain", "Q", "Shape", "Routing", "Slope", "Enabled", "Solo", "Output", "Auto gain"]
+            &[
+                "Frequency",
+                "Gain",
+                "Q",
+                "Shape",
+                "Routing",
+                "Slope",
+                "Enabled",
+                "Solo",
+                "Output",
+                "Auto gain",
+            ]
         };
         for (i, label) in labels.iter().enumerate() {
             let r = Self::control(i);
             c.fill_rrect(r, 6.0, t.sunken_dark);
-            c.text_center(small.bold(), Rect::new(r.x, r.y + 6.0, r.w, 16.0), t.text_dim, label);
+            c.text_center(
+                small.bold(),
+                Rect::new(r.x, r.y + 6.0, r.w, 16.0),
+                t.text_dim,
+                label,
+            );
             let id = self.id(i);
             let value = self.vals.text(&id);
-            c.fill_rrect(Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0), 4.0, t.window_body);
-            c.text_center(text, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0), t.text, &value);
+            c.fill_rrect(
+                Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0),
+                4.0,
+                t.window_body,
+            );
+            c.text_center(
+                text,
+                Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 33.0),
+                t.text,
+                &value,
+            );
         }
         if let Some((x, y)) = self.hover
             && linear.contains(x, y)
@@ -770,11 +941,26 @@ impl View {
         {
             let b = self.state.params.band(i);
             let label = if self.state.params.dynamics(i).enabled {
-                format!("{} Hz  {:+.1} dB  Δ {:+.1}", b.frequency.round(), b.gain_db, self.state.scope.activity(i))
+                format!(
+                    "{} Hz  {:+.1} dB  Δ {:+.1}",
+                    b.frequency.round(),
+                    b.gain_db,
+                    self.state.scope.activity(i)
+                )
             } else {
-                format!("{} Hz  {:+.1} dB  Q {:.2}", b.frequency.round(), b.gain_db, b.q)
+                format!(
+                    "{} Hz  {:+.1} dB  Q {:.2}",
+                    b.frequency.round(),
+                    b.gain_db,
+                    b.q
+                )
             };
-            let r = Rect::new((x + 14.0).min(680.0), (y - 26.0).max(g.y + 2.0), 184.0, 22.0);
+            let r = Rect::new(
+                (x + 14.0).min(680.0),
+                (y - 26.0).max(g.y + 2.0),
+                184.0,
+                22.0,
+            );
             c.fill_rrect(r, 4.0, t.window_body);
             c.text_center(small, r, t.text, &label);
         }
@@ -789,5 +975,8 @@ impl Drop for View {
 }
 
 fn pixel_size(scale: f32) -> (u32, u32) {
-    ((SIZE.0 as f32 * scale).round() as u32, (SIZE.1 as f32 * scale).round() as u32)
+    (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    )
 }

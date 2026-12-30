@@ -72,14 +72,29 @@ pub fn parse(bytes: &[u8]) -> Option<Msg> {
     let d2 = rest.get(1).map_or(0, |b| b & 0x7f);
     let ch = status & 0x0f;
     Some(match status {
-        0x80..=0x8f => Msg::Off { ch, key: d1, vel: d2 },
-        0x90..=0x9f if d2 == 0 => Msg::Off { ch, key: d1, vel: 64 },
-        0x90..=0x9f => Msg::On { ch, key: d1, vel: d2 },
+        0x80..=0x8f => Msg::Off {
+            ch,
+            key: d1,
+            vel: d2,
+        },
+        0x90..=0x9f if d2 == 0 => Msg::Off {
+            ch,
+            key: d1,
+            vel: 64,
+        },
+        0x90..=0x9f => Msg::On {
+            ch,
+            key: d1,
+            vel: d2,
+        },
         0xa0..=0xaf => Msg::Poly { ch, key: d1, v: d2 },
         0xb0..=0xbf => Msg::Cc { ch, n: d1, v: d2 },
         0xc0..=0xcf => Msg::Program { ch, p: d1 },
         0xd0..=0xdf => Msg::Pressure { ch, v: d1 },
-        0xe0..=0xef => Msg::Bend { ch, v: u16::from(d1) | u16::from(d2) << 7 },
+        0xe0..=0xef => Msg::Bend {
+            ch,
+            v: u16::from(d1) | u16::from(d2) << 7,
+        },
         0xf2 => Msg::Spp(u16::from(d1) | u16::from(d2) << 7),
         0xfa => Msg::Start,
         0xfb => Msg::Continue,
@@ -192,7 +207,9 @@ struct ExtClock(Mutex<ClockState>);
 impl ExtClock {
     /// Driver thread: a real-time message from `dev`. Returns whether it is the chosen device's.
     fn feed(&self, dev: &str, status: u8, bytes: &[u8], active: &AtomicBool, wake: fn()) -> bool {
-        let Ok(mut c) = self.0.lock() else { return false };
+        let Ok(mut c) = self.0.lock() else {
+            return false;
+        };
         if !active.load(Ordering::Acquire) || c.device.as_deref() != Some(dev) {
             return false;
         }
@@ -224,10 +241,20 @@ impl ExtClock {
     }
 
     fn status(&self) -> ExtStatus {
-        let Ok(c) = self.0.lock() else { return ExtStatus { on: false, beat: None, tempo: None } };
+        let Ok(c) = self.0.lock() else {
+            return ExtStatus {
+                on: false,
+                beat: None,
+                tempo: None,
+            };
+        };
         let fresh = c.times.back().is_some_and(|t| t.elapsed() < CLOCK_GONE);
         let tempo = (fresh && c.times.len() > 2).then(|| {
-            let span = c.times.back().zip(c.times.front()).map_or(0.0, |(b, a)| b.duration_since(*a).as_secs_f64());
+            let span = c
+                .times
+                .back()
+                .zip(c.times.front())
+                .map_or(0.0, |(b, a)| b.duration_since(*a).as_secs_f64());
             60.0 / (span / (c.times.len() - 1) as f64 * CLOCKS_PER_BEAT as f64)
         });
         ExtStatus {
@@ -241,7 +268,10 @@ impl ExtClock {
         if let Ok(mut c) = self.0.lock()
             && c.device != dev
         {
-            *c = ClockState { device: dev, ..ClockState::default() };
+            *c = ClockState {
+                device: dev,
+                ..ClockState::default()
+            };
         }
     }
 
@@ -251,7 +281,10 @@ impl ExtClock {
             && c.device.as_deref() == Some(dev)
         {
             let device = c.device.take();
-            *c = ClockState { device, ..ClockState::default() };
+            *c = ClockState {
+                device,
+                ..ClockState::default()
+            };
         }
     }
 }
@@ -278,7 +311,8 @@ pub const CLIENT: &str = "Haze";
 /// Whether `name` is one of Haze's own ports (ALSA lists the ports of its output connections as inputs too):
 /// read, it would hear everything Haze sends (its MIDI out, the clock) as if a device had played it.
 pub fn own(name: &str) -> bool {
-    name.strip_prefix(CLIENT).is_some_and(|rest| rest.starts_with(':'))
+    name.strip_prefix(CLIENT)
+        .is_some_and(|rest| rest.starts_with(':'))
 }
 
 /// How often the watcher lists the devices.
@@ -288,8 +322,15 @@ const WATCH: Duration = Duration::from_secs(2);
 pub fn unique(names: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(names.len());
     for n in names {
-        let seen = out.iter().filter(|o| **o == n || o.starts_with(&format!("{n} #"))).count();
-        out.push(if seen == 0 { n } else { format!("{n} #{}", seen + 1) });
+        let seen = out
+            .iter()
+            .filter(|o| **o == n || o.starts_with(&format!("{n} #")))
+            .count();
+        out.push(if seen == 0 {
+            n
+        } else {
+            format!("{n} #{}", seen + 1)
+        });
     }
     out
 }
@@ -299,7 +340,10 @@ fn input_names() -> Vec<String> {
 }
 
 fn output_names() -> Vec<String> {
-    unique(crate::midi_ports::output_names()).into_iter().filter(|n| !own(n)).collect()
+    unique(crate::midi_ports::output_names())
+        .into_iter()
+        .filter(|n| !own(n))
+        .collect()
 }
 
 impl MidiIn {
@@ -312,20 +356,27 @@ impl MidiIn {
         m.refresh(st);
         // The watcher must not keep the input alive after its session has closed.
         let changed = Arc::downgrade(&m.changed);
-        let (ins, outs) = (m.inputs.iter().map(|i| i.name.clone()).collect::<Vec<_>>(), m.outputs.clone());
-        let _ = std::thread::Builder::new().name("midi-watch".into()).spawn(move || {
-            let mut last = (ins, outs);
-            loop {
-                std::thread::sleep(WATCH);
-                let Some(changed) = changed.upgrade() else { break };
-                let now = (input_names(), output_names());
-                if now != last {
-                    last = now;
-                    changed.store(true, Ordering::Release);
-                    wake();
+        let (ins, outs) = (
+            m.inputs.iter().map(|i| i.name.clone()).collect::<Vec<_>>(),
+            m.outputs.clone(),
+        );
+        let _ = std::thread::Builder::new()
+            .name("midi-watch".into())
+            .spawn(move || {
+                let mut last = (ins, outs);
+                loop {
+                    std::thread::sleep(WATCH);
+                    let Some(changed) = changed.upgrade() else {
+                        break;
+                    };
+                    let now = (input_names(), output_names());
+                    if now != last {
+                        last = now;
+                        changed.store(true, Ordering::Release);
+                        wake();
+                    }
                 }
-            }
-        });
+            });
         m
     }
 
@@ -347,7 +398,11 @@ impl MidiIn {
 
     /// Tests: message `msg` arrives from device `dev`.
     pub fn arrive(&self, dev: &str, msg: Msg) {
-        let ev = Ev { dev: Arc::from(dev), msg, at: Instant::now() };
+        let ev = Ev {
+            dev: Arc::from(dev),
+            msg,
+            at: Instant::now(),
+        };
         if self.tx.send(Queued { ev, active: None }).is_ok() {
             (self.wake)();
         }
@@ -357,7 +412,11 @@ impl MidiIn {
     pub fn poll(&self) -> Vec<Ev> {
         self.rx
             .try_iter()
-            .filter(|q| q.active.as_ref().is_none_or(|active| active.load(Ordering::Acquire)))
+            .filter(|q| {
+                q.active
+                    .as_ref()
+                    .is_none_or(|active| active.load(Ordering::Acquire))
+            })
             .map(|q| q.ev)
             .collect()
     }
@@ -374,7 +433,9 @@ impl MidiIn {
         self.outputs = output_names();
         let mut changes = Changes::default();
         self.conns.retain(|c| {
-            let keep = names.contains(&c.name) && crate::midi_cfg::input(st, &c.name).enabled && !own(&c.name);
+            let keep = names.contains(&c.name)
+                && crate::midi_cfg::input(st, &c.name).enabled
+                && !own(&c.name);
             if !keep {
                 c.active.store(false, Ordering::Release);
                 self.clock.disconnected(&c.name);
@@ -393,20 +454,32 @@ impl MidiIn {
                 let active = Arc::new(AtomicBool::new(true));
                 match self.connect(name, active.clone()) {
                     Some(port) => {
-                        self.conns.push(Conn { name: name.clone(), active, _port: port });
+                        self.conns.push(Conn {
+                            name: name.clone(),
+                            active,
+                            _port: port,
+                        });
                         changes.opened.push(name.clone());
                     }
                     None => failed = true,
                 }
             }
-            inputs.push(InPort { name: name.clone(), open: self.conns.iter().any(|c| &c.name == name), failed });
+            inputs.push(InPort {
+                name: name.clone(),
+                open: self.conns.iter().any(|c| &c.name == name),
+                failed,
+            });
         }
         self.inputs = inputs;
         changes
     }
 
     /// Opens the input named `name` in the current device list.
-    fn connect(&self, name: &str, active: Arc<AtomicBool>) -> Option<crate::midi_ports::InConn<()>> {
+    fn connect(
+        &self,
+        name: &str,
+        active: Arc<AtomicBool>,
+    ) -> Option<crate::midi_ports::InConn<()>> {
         // SysEx and active sensing never reach the UI; the clock does (External clock sync).
         let (tx, wake, clock) = (self.tx.clone(), self.wake, self.clock.clone());
         let dev: Arc<str> = Arc::from(name);
@@ -422,7 +495,16 @@ impl MidiIn {
                 return;
             }
             if let Some(msg) = parse(bytes)
-                && tx.send(Queued { ev: Ev { dev: dev.clone(), msg, at }, active: Some(active.clone()) }).is_ok()
+                && tx
+                    .send(Queued {
+                        ev: Ev {
+                            dev: dev.clone(),
+                            msg,
+                            at,
+                        },
+                        active: Some(active.clone()),
+                    })
+                    .is_ok()
             {
                 wake();
             }
@@ -442,7 +524,11 @@ impl MidiIn {
     /// Names of the open inputs (the loopback test).
     #[cfg(any(test, feature = "test-util"))]
     pub fn open_names(&self) -> Vec<String> {
-        self.inputs.iter().filter(|i| i.open).map(|i| i.name.clone()).collect()
+        self.inputs
+            .iter()
+            .filter(|i| i.open)
+            .map(|i| i.name.clone())
+            .collect()
     }
 }
 
@@ -452,13 +538,53 @@ mod tests {
 
     #[test]
     fn messages() {
-        assert_eq!(parse(&[0x90, 60, 100]), Some(Msg::On { ch: 0, key: 60, vel: 100 }));
-        assert_eq!(parse(&[0x93, 61, 1]), Some(Msg::On { ch: 3, key: 61, vel: 1 }), "any MIDI channel");
-        assert_eq!(parse(&[0x90, 60, 0]), Some(Msg::Off { ch: 0, key: 60, vel: 64 }), "velocity 0 = note off");
-        assert_eq!(parse(&[0x85, 60, 30]), Some(Msg::Off { ch: 5, key: 60, vel: 30 }));
-        assert_eq!(parse(&[0xb0, 7, 100]), Some(Msg::Cc { ch: 0, n: 7, v: 100 }));
+        assert_eq!(
+            parse(&[0x90, 60, 100]),
+            Some(Msg::On {
+                ch: 0,
+                key: 60,
+                vel: 100
+            })
+        );
+        assert_eq!(
+            parse(&[0x93, 61, 1]),
+            Some(Msg::On {
+                ch: 3,
+                key: 61,
+                vel: 1
+            }),
+            "any MIDI channel"
+        );
+        assert_eq!(
+            parse(&[0x90, 60, 0]),
+            Some(Msg::Off {
+                ch: 0,
+                key: 60,
+                vel: 64
+            }),
+            "velocity 0 = note off"
+        );
+        assert_eq!(
+            parse(&[0x85, 60, 30]),
+            Some(Msg::Off {
+                ch: 5,
+                key: 60,
+                vel: 30
+            })
+        );
+        assert_eq!(
+            parse(&[0xb0, 7, 100]),
+            Some(Msg::Cc {
+                ch: 0,
+                n: 7,
+                v: 100
+            })
+        );
         assert_eq!(parse(&[0xe1, 0, 64]), Some(Msg::Bend { ch: 1, v: 8192 }));
-        assert_eq!(parse(&[0xe0, 0x7f, 0x7f]), Some(Msg::Bend { ch: 0, v: 16383 }));
+        assert_eq!(
+            parse(&[0xe0, 0x7f, 0x7f]),
+            Some(Msg::Bend { ch: 0, v: 16383 })
+        );
         assert_eq!(parse(&[0xd2, 99]), Some(Msg::Pressure { ch: 2, v: 99 }));
         assert_eq!(parse(&[0xc0, 5]), Some(Msg::Program { ch: 0, p: 5 }));
         assert_eq!(parse(&[0xf2, 0x10, 0x01]), Some(Msg::Spp(144)));
@@ -469,8 +595,20 @@ mod tests {
         );
         assert_eq!(parse(&[0xfa]), Some(Msg::Start));
         assert_eq!(parse(&[0xf8]), None, "the clock is not a message here");
-        assert_eq!(Msg::Bend { ch: 4, v: 8192 }.bytes(), Some([0xe0, 0, 64]), "sent on channel 1");
-        assert_eq!(Msg::On { ch: 0, key: 1, vel: 2 }.bytes(), None);
+        assert_eq!(
+            Msg::Bend { ch: 4, v: 8192 }.bytes(),
+            Some([0xe0, 0, 64]),
+            "sent on channel 1"
+        );
+        assert_eq!(
+            Msg::On {
+                ch: 0,
+                key: 1,
+                vel: 2
+            }
+            .bytes(),
+            None
+        );
     }
 
     #[test]
@@ -490,12 +628,26 @@ mod tests {
         WAKES.store(0, Ordering::Relaxed);
         let mut midi = MidiIn::none();
         midi.wake = wake;
-        midi.arrive("Keys", Msg::On { ch: 0, key: 64, vel: 100 });
+        midi.arrive(
+            "Keys",
+            Msg::On {
+                ch: 0,
+                key: 64,
+                vel: 100,
+            },
+        );
 
         assert_eq!(WAKES.load(Ordering::Relaxed), 1);
         assert_eq!(
-            midi.poll().into_iter().map(|event| event.msg).collect::<Vec<_>>(),
-            [Msg::On { ch: 0, key: 64, vel: 100 }]
+            midi.poll()
+                .into_iter()
+                .map(|event| event.msg)
+                .collect::<Vec<_>>(),
+            [Msg::On {
+                ch: 0,
+                key: 64,
+                vel: 100
+            }]
         );
         assert!(midi.poll().is_empty(), "the event is consumed exactly once");
     }
@@ -505,12 +657,41 @@ mod tests {
         let midi = MidiIn::none();
         let old = Arc::new(AtomicBool::new(true));
         let new = Arc::new(AtomicBool::new(true));
-        let event = || Ev { dev: Arc::from("Keys"), msg: Msg::On { ch: 0, key: 60, vel: 100 }, at: Instant::now() };
-        assert!(midi.tx.send(Queued { ev: event(), active: Some(old.clone()) }).is_ok());
+        let event = || Ev {
+            dev: Arc::from("Keys"),
+            msg: Msg::On {
+                ch: 0,
+                key: 60,
+                vel: 100,
+            },
+            at: Instant::now(),
+        };
+        assert!(
+            midi.tx
+                .send(Queued {
+                    ev: event(),
+                    active: Some(old.clone())
+                })
+                .is_ok()
+        );
         old.store(false, Ordering::Release);
         // A callback can race the close and enqueue another message afterwards.
-        assert!(midi.tx.send(Queued { ev: event(), active: Some(old) }).is_ok());
-        assert!(midi.tx.send(Queued { ev: event(), active: Some(new) }).is_ok());
+        assert!(
+            midi.tx
+                .send(Queued {
+                    ev: event(),
+                    active: Some(old)
+                })
+                .is_ok()
+        );
+        assert!(
+            midi.tx
+                .send(Queued {
+                    ev: event(),
+                    active: Some(new)
+                })
+                .is_ok()
+        );
         assert_eq!(midi.poll().len(), 1);
         assert!(midi.poll().is_empty());
     }
@@ -521,7 +702,10 @@ mod tests {
         let c = ExtClock::default();
         let active = AtomicBool::new(true);
         assert_eq!(c.status().text(), "Status: off");
-        assert!(!c.feed("Keys", 0xf8, &[0xf8], &active, nothing), "no device chosen");
+        assert!(
+            !c.feed("Keys", 0xf8, &[0xf8], &active, nothing),
+            "no device chosen"
+        );
         c.choose(Some("Keys".into()));
         assert_eq!(c.status().text(), "Status: ready");
         c.feed("Keys", 0xfa, &[0xfa], &active, nothing);
@@ -535,17 +719,31 @@ mod tests {
         assert_eq!(s.beat, Some(2), "30 clocks after Start: beat 2");
         // The tempo of the clocks as they came: at least 2 ms apart (1250 BPM at most), and on a loaded machine
         // perhaps much further, but never slower than the whole loop's time gives.
-        assert!(s.tempo.is_some_and(|t| t < 1300.0 && t >= 0.999 * 60.0 / took), "{s:?} over {took} s");
+        assert!(
+            s.tempo
+                .is_some_and(|t| t < 1300.0 && t >= 0.999 * 60.0 / took),
+            "{s:?} over {took} s"
+        );
         c.feed("Keys", 0xfc, &[0xfc], &active, nothing);
         assert_eq!(c.status().text(), "Status: ready");
-        assert!(!c.feed("Other", 0xfa, &[0xfa], &active, nothing), "another device's clock is not followed");
+        assert!(
+            !c.feed("Other", 0xfa, &[0xfa], &active, nothing),
+            "another device's clock is not followed"
+        );
         c.feed("Keys", 0xfa, &[0xfa], &active, nothing);
         active.store(false, Ordering::Release);
         c.disconnected("Keys");
-        assert!(!c.feed("Keys", 0xfa, &[0xfa], &active, nothing), "a closed callback cannot restart the clock");
+        assert!(
+            !c.feed("Keys", 0xfa, &[0xfa], &active, nothing),
+            "a closed callback cannot restart the clock"
+        );
         let reconnected = AtomicBool::new(true);
         c.feed("Keys", 0xf8, &[0xf8], &reconnected, nothing);
-        assert_eq!(c.status().beat, None, "a reconnected clock must start again");
+        assert_eq!(
+            c.status().beat,
+            None,
+            "a reconnected clock must start again"
+        );
     }
 
     /// Messages sent to a loopback MIDI port (an output that is also an input: a loopMIDI port on Windows, ALSA's
@@ -564,9 +762,16 @@ mod tests {
         let midi = MidiIn::open(&crate::settings_file::SettingsStore::memory(), wake);
         let names = midi.open_names();
         let out = midir::MidiOutput::new("Haze test").expect("MIDI output");
-        let port = out.ports().into_iter().find(|p| out.port_name(p).is_ok_and(|n| names.contains(&n)));
-        let Some(port) = port else { panic!("no loopback port among the inputs {names:?}") };
-        let mut conn = out.connect(&port, "loopback").expect("open the loopback output");
+        let port = out
+            .ports()
+            .into_iter()
+            .find(|p| out.port_name(p).is_ok_and(|n| names.contains(&n)));
+        let Some(port) = port else {
+            panic!("no loopback port among the inputs {names:?}")
+        };
+        let mut conn = out
+            .connect(&port, "loopback")
+            .expect("open the loopback output");
         conn.send(&[0x90, 60, 100]).unwrap();
         conn.send(&[0xb0, 1, 64]).unwrap();
         conn.send(&[0x80, 60, 0]).unwrap();
@@ -576,11 +781,22 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                Msg::On { ch: 0, key: 60, vel: 100 },
+                Msg::On {
+                    ch: 0,
+                    key: 60,
+                    vel: 100
+                },
                 Msg::Cc { ch: 0, n: 1, v: 64 },
-                Msg::Off { ch: 0, key: 60, vel: 0 }
+                Msg::Off {
+                    ch: 0,
+                    key: 60,
+                    vel: 0
+                }
             ]
         );
-        assert!(WAKES.load(Ordering::Relaxed) >= 3, "each message wakes the UI");
+        assert!(
+            WAKES.load(Ordering::Relaxed) >= 3,
+            "each message wakes the UI"
+        );
     }
 }

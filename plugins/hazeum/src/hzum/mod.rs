@@ -19,11 +19,13 @@ mod sources;
 pub use value::{Map, Value};
 pub use model::*;
 pub use prepare::{
-    prepare_preset, validate_preset, validate_preset_with_resources, validate_resources, validate_selected_resources,
-    ParameterRegistry, PreparedPreset, ValidatedResources,
+    prepare_preset, validate_preset, validate_preset_with_resources, validate_resources,
+    validate_selected_resources, ParameterRegistry, PreparedPreset, ValidatedResources,
 };
 pub use registry::{capture, capture_preset, capture_preset_with, WaveRegistry};
-pub use io::{inspect, inspect_bank, read, write_atomic, write_atomic_new, BankIndex, BankPresetSummary};
+pub use io::{
+    inspect, inspect_bank, read, write_atomic, write_atomic_new, BankIndex, BankPresetSummary,
+};
 pub use wire::{decode, encode};
 
 pub const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
@@ -53,13 +55,36 @@ pub struct ValidationIssue {
 
 impl ValidationIssue {
     pub fn fatal(path: impl Into<String>, code: &'static str, message: impl Into<String>) -> Self {
-        Self { severity: Severity::Fatal, path: path.into(), code, message: message.into() }
+        Self {
+            severity: Severity::Fatal,
+            path: path.into(),
+            code,
+            message: message.into(),
+        }
     }
-    pub fn rejected(path: impl Into<String>, code: &'static str, message: impl Into<String>) -> Self {
-        Self { severity: Severity::ItemRejected, path: path.into(), code, message: message.into() }
+    pub fn rejected(
+        path: impl Into<String>,
+        code: &'static str,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            severity: Severity::ItemRejected,
+            path: path.into(),
+            code,
+            message: message.into(),
+        }
     }
-    pub fn warning(path: impl Into<String>, code: &'static str, message: impl Into<String>) -> Self {
-        Self { severity: Severity::Warning, path: path.into(), code, message: message.into() }
+    pub fn warning(
+        path: impl Into<String>,
+        code: &'static str,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            severity: Severity::Warning,
+            path: path.into(),
+            code,
+            message: message.into(),
+        }
     }
 }
 
@@ -74,7 +99,10 @@ pub fn valid_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id)
 }
 pub fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 pub fn digest(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
@@ -98,7 +126,11 @@ pub fn migrate(bytes: &[u8]) -> Result<Container, ValidationIssue> {
         ));
     }
     let decoded = decode(bytes)?;
-    if decoded.issues.iter().any(|issue| issue.code == "container_hash") {
+    if decoded
+        .issues
+        .iter()
+        .any(|issue| issue.code == "container_hash")
+    {
         return Err(ValidationIssue::fatal(
             "integrity.container_hash",
             "container_hash",
@@ -132,7 +164,10 @@ pub fn migrate(bytes: &[u8]) -> Result<Container, ValidationIssue> {
                 };
                 if !valid_hash(&hash)
                     || !preset.resources.contains(&hash)
-                    || !container.resources.get(&hash).is_some_and(|r| r.kind == ResourceKind::Wavetable)
+                    || !container
+                        .resources
+                        .get(&hash)
+                        .is_some_and(|r| r.kind == ResourceKind::Wavetable)
                     || !matches!(old.get("version"), Some(Value::UInt(1)))
                     || old.contains_key("slots")
                 {

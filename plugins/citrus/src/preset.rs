@@ -12,7 +12,10 @@ use crate::state::State;
 /// The patch of a fresh instance: operator 1, a sine at full volume with a pitch range of 1200 cents, straight to the
 /// output.
 pub fn default_patch() -> State {
-    let mut st = State { name: "Init".into(), ..State::default() };
+    let mut st = State {
+        name: "Init".into(),
+        ..State::default()
+    };
     st.matrix[8] = 256;
     st.modules[0].header[1] = 256;
     st.modules[0].header[2] = 1200;
@@ -92,7 +95,11 @@ pub fn test_state(levels: &[f32]) -> Vec<u8> {
     }
     b.extend_from_slice(&[0, 0]); // reverb off, not tempo-based
     int(&mut b, 0); // equaliser off
-    for band in [[0, 5777, 17500, 0], [0, 33145, 17500, 1], [0, 55825, 17500, 2]] {
+    for band in [
+        [0, 5777, 17500, 0],
+        [0, 33145, 17500, 1],
+        [0, 55825, 17500, 2],
+    ] {
         for v in band {
             int(&mut b, v);
         }
@@ -152,7 +159,10 @@ mod tests {
     fn test_states_read_back() {
         let fl = test_state(&[1.0, 0.5]);
         let st = State::from_bytes(&fl).expect("state");
-        assert_eq!((st.version, st.matrix[8], st.name.as_str()), (25, 256, "Test"));
+        assert_eq!(
+            (st.version, st.matrix[8], st.name.as_str()),
+            (25, 256, "Test")
+        );
         assert_eq!(&st.modules[0].op.levels[..3], &[1.0, 0.5, 0.0]);
         assert_eq!(st.modules[0].header[1], 256);
         assert_eq!(state_from_fst(&test_fst(&fl)), Some(fl));
@@ -164,11 +174,24 @@ mod tests {
     fn short_states_and_the_default_patch_sound() {
         use crate::engine::{Citrus, NoteOn};
         use crate::voice::Levels;
-        for st in [default_patch(), State::from_bytes(&test_state(&[1.0])).unwrap()] {
+        for st in [
+            default_patch(),
+            State::from_bytes(&test_state(&[1.0])).unwrap(),
+        ] {
             let mut c = Citrus::new(48000);
             c.set_state(st);
-            let levels = Levels { vol: 1.0, pan: 0.0, pitch: 0.0, mod_x: 0.0, mod_y: 0.0 };
-            c.note_on(NoteOn { levels, velocity: 100.0 / 128.0, release: 0.5 });
+            let levels = Levels {
+                vol: 1.0,
+                pan: 0.0,
+                pitch: 0.0,
+                mod_x: 0.0,
+                mod_y: 0.0,
+            };
+            c.note_on(NoteOn {
+                levels,
+                velocity: 100.0 / 128.0,
+                release: 0.5,
+            });
             let (mut l, mut r) = (vec![0.0f32; 4800], vec![0.0f32; 4800]);
             c.render(&mut l, &mut r);
             let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));

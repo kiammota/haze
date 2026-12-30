@@ -9,7 +9,9 @@ use plugkit::inline::{Button, Editor, Gesture, Input, MenuItem, Output};
 use super::{FileRequest, UiEvent, View, AUDIO_EXTENSIONS, SIZE};
 
 fn param_hash(id: &str) -> u32 {
-    id.bytes().fold(0u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(u32::from(byte))) & 0x7fff_ffff
+    id.bytes().fold(0u32, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+    }) & 0x7fff_ffff
 }
 
 impl View {
@@ -17,9 +19,15 @@ impl View {
         let mut outputs = Vec::new();
         for event in self.take_events() {
             match event {
-                UiEvent::Begin(id) => outputs.push(Output::Gesture { id, phase: Gesture::Begin }),
+                UiEvent::Begin(id) => outputs.push(Output::Gesture {
+                    id,
+                    phase: Gesture::Begin,
+                }),
                 UiEvent::Value(id, value) => outputs.push(Output::Param { id, value }),
-                UiEvent::End(id) => outputs.push(Output::Gesture { id, phase: Gesture::End }),
+                UiEvent::End(id) => outputs.push(Output::Gesture {
+                    id,
+                    phase: Gesture::End,
+                }),
                 UiEvent::Edited => outputs.push(Output::Edited),
                 UiEvent::TypeIn(id, x, y) => outputs.push(Output::TypeIn { id, x, y }),
                 UiEvent::Menu(menu) => {
@@ -36,23 +44,37 @@ impl View {
                             children: Vec::new(),
                         })
                         .collect();
-                    outputs.push(Output::Menu { x: menu.anchor.x, y: menu.anchor.bottom(), items });
+                    outputs.push(Output::Menu {
+                        x: menu.anchor.x,
+                        y: menu.anchor.bottom(),
+                        items,
+                    });
                 }
             }
         }
         if let Some(request) = self.take_file_request() {
             let id = request.id();
             match request {
-                FileRequest::Audio { .. } | FileRequest::Source { .. } => outputs.push(Output::OpenFile {
-                    id,
-                    extensions: AUDIO_EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
-                }),
-                FileRequest::PresetOpen => outputs.push(Output::OpenFile { id, extensions: vec!["hzum".into()] }),
-                FileRequest::PresetSave | FileRequest::PresetExport(_) => outputs.push(Output::SaveFile {
+                FileRequest::Audio { .. } | FileRequest::Source { .. } => {
+                    outputs.push(Output::OpenFile {
+                        id,
+                        extensions: AUDIO_EXTENSIONS
+                            .iter()
+                            .map(|ext| (*ext).to_owned())
+                            .collect(),
+                    })
+                }
+                FileRequest::PresetOpen => outputs.push(Output::OpenFile {
                     id,
                     extensions: vec!["hzum".into()],
-                    name: "Hazeum Preset.hzum".into(),
                 }),
+                FileRequest::PresetSave | FileRequest::PresetExport(_) => {
+                    outputs.push(Output::SaveFile {
+                        id,
+                        extensions: vec!["hzum".into()],
+                        name: "Hazeum Preset.hzum".into(),
+                    })
+                }
             }
         }
         outputs
@@ -71,7 +93,13 @@ impl Editor for View {
         let tick = matches!(&event, Input::Tick);
         let mut search_changed = false;
         match event {
-            Input::Down { x, y, button, mods, double } => {
+            Input::Down {
+                x,
+                y,
+                button,
+                mods,
+                double,
+            } => {
                 if button == Button::Left || button == Button::Right {
                     self.down(x, y, button == Button::Right, double, mods.shift);
                 }
@@ -82,7 +110,12 @@ impl Editor for View {
             Input::Wheel { x, y, delta, mods } => self.wheel(x, y, delta, mods.shift),
             Input::MenuPick(index) => self.menu_pick(index as usize),
             Input::Text { id, value } => {
-                let name = self.vals.ptrs.keys().find(|name| param_hash(name) == id).cloned();
+                let name = self
+                    .vals
+                    .ptrs
+                    .keys()
+                    .find(|name| param_hash(name) == id)
+                    .cloned();
                 if let Some(name) = name {
                     self.accept_text(&name, &value);
                 }
@@ -90,7 +123,10 @@ impl Editor for View {
             Input::TextNamed { id, value } => self.accept_text(&id, &value),
             Input::File { id, path } => self.file_chosen(id, path),
             Input::DroppedFile(path) => self.drop_file(path),
-            Input::Key { key: plugkit::inline::EditorKey::Escape, .. } if self.captured() || self.menu.is_some() => {
+            Input::Key {
+                key: plugkit::inline::EditorKey::Escape,
+                ..
+            } if self.captured() || self.menu.is_some() => {
                 self.cancel_interaction();
             }
             Input::Key { key, mods } => self.browser_key(key, mods),
@@ -141,8 +177,12 @@ impl Editor for View {
             ^ self.shape_signature().rotate_left(29)
             ^ self.ui_revision.rotate_left(7)
             ^ self.wave.revision().rotate_left(13)
-            ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(std::sync::atomic::Ordering::Acquire)))
-                .rotate_left(59)
+            ^ u64::from(
+                self.import
+                    .as_ref()
+                    .is_some_and(|j| j.done.load(std::sync::atomic::Ordering::Acquire)),
+            )
+            .rotate_left(59)
             ^ (self.events.len() as u64).rotate_left(41)
             ^ (active as u64).rotate_left(31)
             ^ ((active >> 64) as u64).rotate_left(47)

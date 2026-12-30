@@ -45,19 +45,54 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &MidiForm) {
     section(ui, g, "Source");
     let cx = g.x + 180.0;
     let b = Rect::new(cx, g.y + 29.0, g.right() - 12.0 - cx, 22.0);
-    label(ui, g.x + 12.0, (b.cy() - lh / 2.0).round(), mf::TRACKS_LABEL, true);
-    combo(ui, f, b, 0, "Import every track, or only this one", &mut boxes);
+    label(
+        ui,
+        g.x + 12.0,
+        (b.cy() - lh / 2.0).round(),
+        mf::TRACKS_LABEL,
+        true,
+    );
+    combo(
+        ui,
+        f,
+        b,
+        0,
+        "Import every track, or only this one",
+        &mut boxes,
+    );
     label(ui, g.x + 12.0, g.y + 62.0, mf::CHANNELS_LABEL, true);
     let tw = ((g.w - 24.0 - 7.0 * 4.0) / 8.0).floor();
     for c in 0..16u8 {
         let (row, col) = (f32::from(c / 8), f32::from(c % 8));
-        let tile = Rect::new(g.x + 12.0 + col * (tw + 4.0), g.y + 84.0 + row * 28.0, tw, 24.0);
+        let tile = Rect::new(
+            g.x + 12.0 + col * (tw + 4.0),
+            g.y + 84.0 + row * 28.0,
+            tw,
+            24.0,
+        );
         let on = f.o.channels[usize::from(c)];
-        let hov = hit(ui, tile, DHit::Form(FHit::Tile(c)), "Import this MIDI channel's notes, or leave them out");
+        let hov = hit(
+            ui,
+            tile,
+            DHit::Form(FHit::Tile(c)),
+            "Import this MIDI channel's notes, or leave them out",
+        );
         if !on {
-            ui.c.stroke_rrect(tile.inset(0.5), 12.0, 1.0, if hov { t.glyph_dim } else { t.text_faint });
+            ui.c.stroke_rrect(
+                tile.inset(0.5),
+                12.0,
+                1.0,
+                if hov { t.glyph_dim } else { t.text_faint },
+            );
         }
-        kit::pill(ui.c, t, tile, &(c + 1).to_string(), font, kit::State::new(hov, false, on));
+        kit::pill(
+            ui.c,
+            t,
+            tile,
+            &(c + 1).to_string(),
+            font,
+            kit::State::new(hov, false, on),
+        );
     }
     // Options: the channel type, then the lamps in two columns (the piano roll's form has four).
     let g = Rect::new(g.x, g.bottom() + GAP, g.w, options_h(f.piano));
@@ -65,15 +100,37 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &MidiForm) {
     let mut y = g.y + 42.0;
     if !f.piano {
         let b = Rect::new(cx, g.y + 29.0, g.right() - 12.0 - cx, 22.0);
-        label(ui, g.x + 12.0, (b.cy() - lh / 2.0).round(), mf::TYPE_LABEL, true);
-        combo(ui, f, b, 1, "The instrument the new channels play", &mut boxes);
+        label(
+            ui,
+            g.x + 12.0,
+            (b.cy() - lh / 2.0).round(),
+            mf::TYPE_LABEL,
+            true,
+        );
+        combo(
+            ui,
+            f,
+            b,
+            1,
+            "The instrument the new channels play",
+            &mut boxes,
+        );
         y += 28.0;
     }
-    let lamps: Vec<(u8, &str, &'static str)> =
-        (0..6u8).filter_map(|k| f.lamp(k).map(|(text, hint)| (k, text, hint))).collect();
+    let lamps: Vec<(u8, &str, &'static str)> = (0..6u8)
+        .filter_map(|k| f.lamp(k).map(|(text, hint)| (k, text, hint)))
+        .collect();
     let col_x = [g.x + 12.0, g.x + 12.0 + (g.w / 2.0).round()];
     for (i, (k, text, hint)) in lamps.into_iter().enumerate() {
-        check(ui, (col_x[i / 3], y + (i % 3) as f32 * 26.0), text, f.o.check(k, f.piano), true, FHit::Check(k), hint);
+        check(
+            ui,
+            (col_x[i / 3], y + (i % 3) as f32 * 26.0),
+            text,
+            f.o.check(k, f.piano),
+            true,
+            FHit::Check(k),
+            hint,
+        );
     }
     // Accept (Esc and the caption's × import nothing).
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
@@ -89,8 +146,21 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &MidiForm) {
 }
 
 /// Combo `k` in `b`; remembered in `boxes` for its list.
-fn combo(ui: &mut Ui, f: &MidiForm, b: Rect, k: u8, hint: &'static str, boxes: &mut Vec<(u8, Rect)>) {
+fn combo(
+    ui: &mut Ui,
+    f: &MidiForm,
+    b: Rect,
+    k: u8,
+    hint: &'static str,
+    boxes: &mut Vec<(u8, Rect)>,
+) {
     let hov = hit(ui, b, DHit::Form(FHit::Combo(k)), hint);
-    crate::views::menu_combo(ui, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    crate::views::menu_combo(
+        ui,
+        b,
+        &f.combo_text(k),
+        Font::new(13),
+        kit::State::new(hov, f.list == Some(k), false),
+    );
     boxes.push((k, b));
 }

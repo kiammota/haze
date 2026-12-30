@@ -40,7 +40,12 @@ impl Mode {
         }
     }
     fn weights(self) -> [f64; 3] {
-        [self == Self::Frequency, self == Self::Phase, self == Self::Ring].map(f64::from)
+        [
+            self == Self::Frequency,
+            self == Self::Phase,
+            self == Self::Ring,
+        ]
+        .map(f64::from)
     }
 }
 
@@ -56,8 +61,14 @@ impl Warp {
         }
     }
     fn weights(self) -> [f64; 5] {
-        [self == Self::Bend, self == Self::Asymmetric, self == Self::Fold, self == Self::Sync, self == Self::Shape]
-            .map(f64::from)
+        [
+            self == Self::Bend,
+            self == Self::Asymmetric,
+            self == Self::Fold,
+            self == Self::Sync,
+            self == Self::Shape,
+        ]
+        .map(f64::from)
     }
 }
 
@@ -79,7 +90,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mode: Mode::Off, ratio: 1.0, depth: 0.0, warp: Warp::Off, amount: 0.0 }
+        Self {
+            mode: Mode::Off,
+            ratio: 1.0,
+            depth: 0.0,
+            warp: Warp::Off,
+            amount: 0.0,
+        }
     }
 }
 
@@ -113,19 +130,38 @@ impl Frame {
         if self.amount == 0.0 || self.warp == [0.0; 5] {
             return p;
         }
-        let bend = if self.warp[0] != 0.0 { (TAU * p).sin() / TAU } else { 0.0 };
+        let bend = if self.warp[0] != 0.0 {
+            (TAU * p).sin() / TAU
+        } else {
+            0.0
+        };
         let asym = if p < 0.5 { p } else { 1.0 - p };
         // A periodic phase displacement can fold locally without introducing a
         // discontinuity at the cycle boundary at intermediate amounts.
-        let fold = if self.warp[2] != 0.0 { 0.2 * (2.0 * TAU * p).sin() } else { 0.0 };
+        let fold = if self.warp[2] != 0.0 {
+            0.2 * (2.0 * TAU * p).sin()
+        } else {
+            0.0
+        };
         // Windowed hard-sync multiplier: smooth integer-bounded ratio shift.
         let sync_ratio = 1.0 + 3.0 * self.amount * self.warp[3];
-        let base = if self.warp[3] != 0.0 { (p * sync_ratio).rem_euclid(1.0) } else { p };
+        let base = if self.warp[3] != 0.0 {
+            (p * sync_ratio).rem_euclid(1.0)
+        } else {
+            p
+        };
         // Cubic waveshaping phase distortion, periodic and zero at cycle boundaries.
-        let shape = if self.warp[4] != 0.0 { 0.14 * (3.0 * TAU * p).sin() } else { 0.0 };
+        let shape = if self.warp[4] != 0.0 {
+            0.14 * (3.0 * TAU * p).sin()
+        } else {
+            0.0
+        };
         (base
             + self.amount
-                * (self.warp[0] * bend + self.warp[1] * 0.9 * asym + self.warp[2] * fold + self.warp[4] * shape))
+                * (self.warp[0] * bend
+                    + self.warp[1] * 0.9 * asym
+                    + self.warp[2] * fold
+                    + self.warp[4] * shape))
             .rem_euclid(1.0)
     }
 }
@@ -141,7 +177,13 @@ pub struct Modulator {
 
 impl Modulator {
     pub fn set(&mut self, s: Settings, rate: f64) {
-        let bounded = |v: f32, lo, hi, fallback| if v.is_finite() { f64::from(v).clamp(lo, hi) } else { fallback };
+        let bounded = |v: f32, lo, hi, fallback| {
+            if v.is_finite() {
+                f64::from(v).clamp(lo, hi)
+            } else {
+                fallback
+            }
+        };
         self.target = Shape {
             mode: s.mode.weights(),
             warp: s.warp.weights(),
@@ -181,11 +223,19 @@ impl Modulator {
             && self.current.warp == [0.0; 5]
             && self.target.warp == [0.0; 5]
         {
-            return Frame { frequency: 1.0, ring: 1.0, ..Frame::default() };
+            return Frame {
+                frequency: 1.0,
+                ring: 1.0,
+                ..Frame::default()
+            };
         }
         let k = self.smoothing;
         let glide = |v: &mut f64, target: f64| {
-            *v = if (target - *v).abs() < 1e-7 { target } else { *v + (target - *v) * k };
+            *v = if (target - *v).abs() < 1e-7 {
+                target
+            } else {
+                *v + (target - *v) * k
+            };
         };
         for i in 0..3 {
             glide(&mut self.current.mode[i], self.target.mode[i]);
@@ -197,7 +247,11 @@ impl Modulator {
         glide(&mut self.current.depth, self.target.depth);
         glide(&mut self.current.amount, self.target.amount);
         let s = self.current;
-        let modulator = if s.mode[0] + s.mode[1] + s.mode[2] > 0.0 { (TAU * self.phase).sin() } else { 0.0 };
+        let modulator = if s.mode[0] + s.mode[1] + s.mode[2] > 0.0 {
+            (TAU * self.phase).sin()
+        } else {
+            0.0
+        };
         self.phase = (self.phase + base * s.ratio / rate).rem_euclid(1.0);
         Frame {
             frequency: 1.0 + 1.5 * s.mode[0] * s.depth * modulator,
@@ -215,9 +269,23 @@ mod tests {
 
     #[test]
     fn phase_warps_wrap_and_remain_finite() {
-        for warp in [Warp::Bend, Warp::Asymmetric, Warp::Fold, Warp::Sync, Warp::Shape] {
+        for warp in [
+            Warp::Bend,
+            Warp::Asymmetric,
+            Warp::Fold,
+            Warp::Sync,
+            Warp::Shape,
+        ] {
             let mut m = Modulator::default();
-            m.set(Settings { warp, amount: 1.0, ratio: 1.0, ..Settings::default() }, 48000.0);
+            m.set(
+                Settings {
+                    warp,
+                    amount: 1.0,
+                    ratio: 1.0,
+                    ..Settings::default()
+                },
+                48000.0,
+            );
             let f = m.next(440.0, 48000.0);
             for i in 0..1000 {
                 let p = i as f64 / 1000.0;
@@ -235,19 +303,36 @@ mod tests {
         for warp in [Warp::Bend, Warp::Asymmetric, Warp::Fold, Warp::Shape] {
             for amount in [0.25, 0.5, 0.75, 1.0] {
                 let mut m = Modulator::default();
-                m.set(Settings { warp, amount, ..Settings::default() }, 48000.0);
+                m.set(
+                    Settings {
+                        warp,
+                        amount,
+                        ..Settings::default()
+                    },
+                    48000.0,
+                );
                 let bound = m.bandwidth();
                 let f = m.next(440.0, 48000.0);
                 assert!(distance(f.phase(1.0 - eps), f.phase(0.0)).abs() <= bound * eps + 1e-10);
                 for i in 0..1000 {
                     let p = i as f64 / 1000.0;
                     let speed = distance(f.phase(p), f.phase(p + eps)).abs() / eps;
-                    assert!(speed <= bound + 1e-5, "{warp:?} {amount}: {speed} > {bound}");
+                    assert!(
+                        speed <= bound + 1e-5,
+                        "{warp:?} {amount}: {speed} > {bound}"
+                    );
                 }
             }
         }
         let mut m = Modulator::default();
-        m.set(Settings { warp: Warp::Fold, amount: 1.0, ..Settings::default() }, 48000.0);
+        m.set(
+            Settings {
+                warp: Warp::Fold,
+                amount: 1.0,
+                ..Settings::default()
+            },
+            48000.0,
+        );
         let f = m.next(440.0, 48000.0);
         assert!(distance(f.phase(0.25), f.phase(0.25 + eps)) < 0.0);
     }
@@ -256,7 +341,15 @@ mod tests {
     fn modes_modulate_frequency_phase_and_amplitude_separately() {
         for mode in [Mode::Frequency, Mode::Phase, Mode::Ring] {
             let mut m = Modulator::default();
-            m.set(Settings { mode, ratio: 2.0, depth: 0.8, ..Settings::default() }, 48000.0);
+            m.set(
+                Settings {
+                    mode,
+                    ratio: 2.0,
+                    depth: 0.8,
+                    ..Settings::default()
+                },
+                48000.0,
+            );
             let mut changed = [false; 3];
             for _ in 0..1000 {
                 let f = m.next(440.0, 48000.0);
@@ -264,16 +357,37 @@ mod tests {
                 changed[1] |= f.offset.abs() > 0.1;
                 changed[2] |= (f.ring - 1.0).abs() > 0.1;
             }
-            assert_eq!(changed, [mode == Mode::Frequency, mode == Mode::Phase, mode == Mode::Ring]);
+            assert_eq!(
+                changed,
+                [
+                    mode == Mode::Frequency,
+                    mode == Mode::Phase,
+                    mode == Mode::Ring
+                ]
+            );
         }
     }
 
     #[test]
     fn mode_automation_is_smoothed() {
         let mut m = Modulator::default();
-        m.set(Settings { ratio: 1.0, ..Settings::default() }, 48000.0);
+        m.set(
+            Settings {
+                ratio: 1.0,
+                ..Settings::default()
+            },
+            48000.0,
+        );
         m.next(440.0, 48000.0);
-        m.set(Settings { mode: Mode::Ring, ratio: 1.0, depth: 1.0, ..Settings::default() }, 48000.0);
+        m.set(
+            Settings {
+                mode: Mode::Ring,
+                ratio: 1.0,
+                depth: 1.0,
+                ..Settings::default()
+            },
+            48000.0,
+        );
         let first = m.next(440.0, 48000.0);
         assert!((first.ring - 1.0).abs() < 0.01);
         let mut last = first;

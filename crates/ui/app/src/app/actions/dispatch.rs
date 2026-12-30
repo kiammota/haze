@@ -20,7 +20,9 @@ impl App {
             return self.scrollbar_press(t, false);
         }
         if let Action::ScrollStep(t, dir) = a {
-            let step = self.bar(t).map_or(48.0, |b| (b.view / 8.0).max(18.0).round());
+            let step = self
+                .bar(t)
+                .map_or(48.0, |b| (b.view / 8.0).max(18.0).round());
             return self.eased(|app| app.scroll_set(t, app.scroll_get(t) + dir as f32 * step));
         }
         self.note_host_tweak(&a);
@@ -36,13 +38,17 @@ impl App {
         if a == Action::PianoSplitter {
             return self.piano_split_press();
         }
-        if matches!(a, Action::PianoGrid | Action::PianoNote(_) | Action::PianoVelocity | Action::PianoKeys) {
+        if matches!(
+            a,
+            Action::PianoGrid | Action::PianoNote(_) | Action::PianoVelocity | Action::PianoKeys
+        ) {
             self.piano_click(&a);
             return;
         }
         if a == Action::PianoRuler {
             if let Some(g) = self.piano_geom() {
-                let t = crate::piano_snap::place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+                let t =
+                    crate::piano_snap::place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
                 if self.state.song_mode() && self.piano_song_seek(t, true) {
                     self.drag = Some(Drag::SongRuler);
                 } else {
@@ -80,7 +86,9 @@ impl App {
             // spec: ui/main-window.md §13: a double click opens the Plugin performance monitor; one click does nothing.
             Action::CpuPanel => {
                 let now = crate::anim::now();
-                let double = self.cpu_click.is_some_and(|t| now.duration_since(t).as_millis() < 400);
+                let double = self
+                    .cpu_click
+                    .is_some_and(|t| now.duration_since(t).as_millis() < 400);
                 self.cpu_click = if double { None } else { Some(now) };
                 if double {
                     self.open_perf();
@@ -102,7 +110,11 @@ impl App {
                 self.damage_band(MONITOR_RECT);
                 // The hint (frequency read-out) follows the new mode.
                 let (x, _) = self.panel_mouse(crate::toolbar::Panel::Monitor);
-                self.hint = Cow::Owned(self.state.monitor.hint((x - MONITOR_RECT.x - 1.0).max(0.0) as usize));
+                self.hint = Cow::Owned(
+                    self.state
+                        .monitor
+                        .hint((x - MONITOR_RECT.x - 1.0).max(0.0) as usize),
+                );
                 self.damage_band(HINT_RECT);
             }
             Action::Minimize => self.want_minimize = true,
@@ -191,7 +203,11 @@ impl App {
                         crate::control::command::Region::Settings,
                     );
                 }
-                self.drag = Some(Drag::Tempo { y0: self.mouse.1, t0: s.tempo(), step });
+                self.drag = Some(Drag::Tempo {
+                    y0: self.mouse.1,
+                    t0: s.tempo(),
+                    step,
+                });
             }
             Action::SongPos => self.song_pos_press(),
             Action::Clock => {
@@ -214,7 +230,11 @@ impl App {
                 crate::focus::blur_inline_text_inputs_except(self, None);
                 let s = &mut self.state;
                 s.pat_ui.menu_at = None;
-                s.menu_open = if s.menu_open == Some(i) { None } else { Some(i) };
+                s.menu_open = if s.menu_open == Some(i) {
+                    None
+                } else {
+                    Some(i)
+                };
                 s.menu_sub = None;
                 s.menu_sel = None;
             }
@@ -275,11 +295,21 @@ impl App {
                 s.menu_sub = None;
                 s.menu_sel = None;
             }
-            Action::PatternNext => self.drag = Some(Drag::PatternBox { y0: self.mouse.1, p0: s.pattern().max(1) }),
+            Action::PatternNext => {
+                self.drag = Some(Drag::PatternBox {
+                    y0: self.mouse.1,
+                    p0: s.pattern().max(1),
+                })
+            }
             Action::PatternAdd => {
                 let at = views::band_rect(
                     s,
-                    Rect::new(crate::patterns::PLUS_BOX_AT.0, crate::patterns::PLUS_BOX_AT.1, 0.0, 0.0),
+                    Rect::new(
+                        crate::patterns::PLUS_BOX_AT.0,
+                        crate::patterns::PLUS_BOX_AT.1,
+                        0.0,
+                        0.0,
+                    ),
                 );
                 crate::patterns::run(s, crate::patterns::Cmd::FindFirst, (at.x, at.y));
             }
@@ -298,8 +328,10 @@ impl App {
             }
             Action::Mix(crate::mixer::MHit::EqGraph) => {
                 if let Some(g) = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect) {
-                    let (track, band) =
-                        (self.state.selected_mixer, crate::mixer::eq_band_at(&self.state, g, self.mouse.0));
+                    let (track, band) = (
+                        self.state.selected_mixer,
+                        crate::mixer::eq_band_at(&self.state, g, self.mouse.0),
+                    );
                     crate::control::edit_press(
                         &mut self.state.session,
                         "Mixer track equalizer",
@@ -316,7 +348,8 @@ impl App {
                 }
             }
             Action::Mix(h) => {
-                let plain_strip = matches!(h, crate::mixer::MHit::Strip(_)) && !self.ctrl && !self.shift;
+                let plain_strip =
+                    matches!(h, crate::mixer::MHit::Strip(_)) && !self.ctrl && !self.shift;
                 let sweep = match h {
                     crate::mixer::MHit::Strip(n) if self.shift => Some(n),
                     _ => None,
@@ -353,9 +386,16 @@ impl App {
                 let in_group = crate::mixer::in_group(s, t);
                 crate::mixer::select(s, t, in_group);
                 crate::control_ui::settle_ids(s);
-                let (rate, same) = (if self.ctrl && in_group { 0.25 } else { 1.0 }, self.shift && in_group);
+                let (rate, same) = (
+                    if self.ctrl && in_group { 0.25 } else { 1.0 },
+                    self.shift && in_group,
+                );
                 let v0 = crate::edit::mixer::volume(&s.session, t);
-                let mut others = if in_group { crate::mixer::group_levels(s) } else { Vec::new() };
+                let mut others = if in_group {
+                    crate::mixer::group_levels(s)
+                } else {
+                    Vec::new()
+                };
                 let level = others.iter().find(|o| o.0 == t).map_or(v0, |o| o.1);
                 others.retain(|o| o.0 != t);
                 // One undo step for the drag, whatever it moves (none when it doesn't move a fader, nor with Undo knob
@@ -368,8 +408,18 @@ impl App {
                         tracks.map(crate::control::command::Region::Track),
                     );
                 }
-                let detent = (v0 - views::mixer::FADER_DETENT_POS).abs() <= views::mixer::FADER_DETENT_ENTER;
-                self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0, level, others, rate, same, detent });
+                let detent =
+                    (v0 - views::mixer::FADER_DETENT_POS).abs() <= views::mixer::FADER_DETENT_ENTER;
+                self.drag = Some(Drag::Fader {
+                    track: t,
+                    y0: self.mouse.1,
+                    v0,
+                    level,
+                    others,
+                    rate,
+                    same,
+                    detent,
+                });
             }
             Action::ChannelSelect(_) | Action::RackSelect(_) => {}
             Action::RackRollView => s.rack_roll_view = !s.rack_roll_view,
@@ -389,13 +439,17 @@ impl App {
             // Under the button (spec: ui/plugin-menu.md §1).
             Action::PickerOpen => {
                 let (x, y) = self.mouse;
-                let at = self.top_hit(x, y).map_or((x, y), |h| (h.rect.x, h.rect.bottom() + 2.0));
+                let at = self
+                    .top_hit(x, y)
+                    .map_or((x, y), |h| (h.rect.x, h.rect.bottom() + 2.0));
                 self.open_plugin_palette(crate::plugin_menu::Target::All, at, None);
             }
             // Under the button (spec: ui/project-picker.md §2).
             Action::ProjectPicker => {
                 let (x, y) = self.mouse;
-                let at = self.top_hit(x, y).map_or((x, y), |h| (h.rect.x, h.rect.bottom() + 2.0));
+                let at = self
+                    .top_hit(x, y)
+                    .map_or((x, y), |h| (h.rect.x, h.rect.bottom() + 2.0));
                 self.open_project_picker(at);
             }
             // An automation clip LFO's switch and mode: a click flips them, one undo step.
@@ -412,23 +466,35 @@ impl App {
             }
             // Alt+click on a mixer track's pan or stereo separation knob: back to the default as one undo step, and no drag
             // follows. Only that knob resets, whatever is selected, and the selection stays (spec: ui/mixer.md §4).
-            Action::Knob(id @ (crate::knobs::KnobId::MixPan(_) | crate::knobs::KnobId::MixSep(_))) if self.alt => {
+            Action::Knob(
+                id @ (crate::knobs::KnobId::MixPan(_) | crate::knobs::KnobId::MixSep(_)),
+            ) if self.alt => {
                 self.reset_control(crate::knobs::Control::Knob(id));
             }
             Action::Knob(id) => {
                 crate::history::knob(&mut s.session, id, false);
                 let fine = self.ctrl && matches!(id, crate::knobs::KnobId::MixPan(_));
-                self.drag = Some(Drag::Knob { id, y0: self.mouse.1, v0: s.knob(id), fine });
+                self.drag = Some(Drag::Knob {
+                    id,
+                    y0: self.mouse.1,
+                    v0: s.knob(id),
+                    fine,
+                });
                 self.hint = Cow::Owned(s.knob_text(id));
             }
             Action::PianoLaneMenu => s.lane_menu = true,
             Action::PianoNewType(slide) => {
-                let cmd = if slide { crate::piano_tools::NCmd::NewSlide } else { crate::piano_tools::NCmd::NewPorta };
+                let cmd = if slide {
+                    crate::piano_tools::NCmd::NewSlide
+                } else {
+                    crate::piano_tools::NCmd::NewPorta
+                };
                 self.state.message = crate::piano_tools::run(self, cmd);
                 self.invalidate();
             }
             Action::PianoScaleSnap => {
-                self.state.message = crate::piano_tools::run(self, crate::piano_tools::NCmd::ScaleSnapNotes);
+                self.state.message =
+                    crate::piano_tools::run(self, crate::piano_tools::NCmd::ScaleSnapNotes);
                 self.invalidate();
             }
             Action::PianoStampMenu => {
@@ -438,8 +504,11 @@ impl App {
                     .rev()
                     .find(|h| h.action == Action::PianoStampMenu)
                     .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
-                self.state.playlist.popup =
-                    Some(crate::piano_tools::stamp_menu(&self.state, b.cx() - 11.0, b.cy() + 11.0));
+                self.state.playlist.popup = Some(crate::piano_tools::stamp_menu(
+                    &self.state,
+                    b.cx() - 11.0,
+                    b.cy() + 11.0,
+                ));
                 self.invalidate();
             }
             Action::PianoOptionsMenu => {
@@ -453,28 +522,48 @@ impl App {
             }
             Action::PianoZoomFit => {
                 let now = crate::anim::now();
-                let double =
-                    self.state.piano.zoom_click.is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                let double = self
+                    .state
+                    .piano
+                    .zoom_click
+                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
                 if double {
                     self.state.piano.zoom_click = None;
                     self.drag = None;
                     self.state.message = Some(piano::menus::zoom_fit(self));
                 } else {
                     self.state.piano.zoom_click = Some(now);
-                    let anchor_y = self.piano_grid.unwrap_or_else(|| views::piano::grid_rect(&self.state)).cy();
+                    let anchor_y = self
+                        .piano_grid
+                        .unwrap_or_else(|| views::piano::grid_rect(&self.state))
+                        .cy();
                     let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
-                    self.drag = Some(Drag::PianoRowZoom { y0: self.mouse.1, row0, anchor_y });
+                    self.drag = Some(Drag::PianoRowZoom {
+                        y0: self.mouse.1,
+                        row0,
+                        anchor_y,
+                    });
                 }
             }
             Action::PlTrackResize(row) => {
                 let h0 = crate::playlist::Rows::new(&self.state).height(row);
-                self.drag = Some(Drag::PlTrackResize { row, y0: self.mouse.1, h0, moved: false });
+                self.drag = Some(Drag::PlTrackResize {
+                    row,
+                    y0: self.mouse.1,
+                    h0,
+                    moved: false,
+                });
             }
             Action::PlaylistZoomFit => {
                 let now = crate::anim::now();
-                let double =
-                    self.state.playlist.zoom_click.is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
-                let grid = self.pl_grid.or_else(|| views::playlist::grid_of(&self.state));
+                let double = self
+                    .state
+                    .playlist
+                    .zoom_click
+                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                let grid = self
+                    .pl_grid
+                    .or_else(|| views::playlist::grid_of(&self.state));
                 let anchor_y = grid.map_or(self.mouse.1, |g| g.cy());
                 if double {
                     self.state.playlist.zoom_click = None;
@@ -486,7 +575,8 @@ impl App {
                         let clips = crate::playlist::clips(&self.state.session);
                         let max_tr = clips.iter().map(|c| c.track).max().unwrap_or(0);
                         let n = f32::from(max_tr.saturating_add(1)).max(1.0);
-                        let fit = crate::playlist::ROW_MIN + ((g.h / n - crate::playlist::ROW_MIN) / 2.0).floor() * 2.0;
+                        let fit = crate::playlist::ROW_MIN
+                            + ((g.h / n - crate::playlist::ROW_MIN) / 2.0).floor() * 2.0;
                         fit.clamp(crate::playlist::ROW_MIN, crate::playlist::ROW_MAX)
                     } else {
                         crate::playlist::ROW_H
@@ -495,7 +585,11 @@ impl App {
                 } else {
                     self.state.playlist.zoom_click = Some(now);
                     let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Playlist);
-                    self.drag = Some(Drag::PlaylistRowZoom { y0: self.mouse.1, row0, anchor_y });
+                    self.drag = Some(Drag::PlaylistRowZoom {
+                        y0: self.mouse.1,
+                        row0,
+                        anchor_y,
+                    });
                 }
             }
             Action::PianoToolsMenu => {
@@ -510,7 +604,11 @@ impl App {
                     .rev()
                     .find(|h| h.action == Action::PianoTarget)
                     .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
-                s.playlist.popup = Some(crate::piano_tools::target_menu(s, b.x + 2.0 - 4.0, b.cy() + 11.0));
+                s.playlist.popup = Some(crate::piano_tools::target_menu(
+                    s,
+                    b.x + 2.0 - 4.0,
+                    b.cy() + 11.0,
+                ));
             }
             Action::PianoSnapMenu => {
                 // Top-left 11 px left of and below the button's centre (spec: ui/piano-snap.md §1).
@@ -520,10 +618,15 @@ impl App {
                     .rev()
                     .find(|h| h.action == Action::PianoSnapMenu)
                     .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
-                s.playlist.popup = Some(crate::piano_snap::snap_menu(s, b.cx() - 11.0, b.cy() + 11.0));
+                s.playlist.popup = Some(crate::piano_snap::snap_menu(
+                    s,
+                    b.cx() - 11.0,
+                    b.cy() + 11.0,
+                ));
             }
             Action::PitchStep(dir) => {
-                s.piano.pitch_center = piano::clamp_pitch_center(s.piano.pitch_center + dir * piano::PITCH_STEP);
+                s.piano.pitch_center =
+                    piano::clamp_pitch_center(s.piano.pitch_center + dir * piano::PITCH_STEP);
             }
             Action::PianoLanePick(i) => {
                 s.piano.lane = piano::Lane::ALL[i.min(piano::Lane::ALL.len() - 1)];
@@ -543,9 +646,10 @@ impl App {
             | Action::RackGraphArea
             | Action::RackGraphTab(_)
             | Action::RackFill(_) => {}
-            Action::InlinePlugin(row) => {
-                self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Left, false))
-            }
+            Action::InlinePlugin(row) => self.inline_input(
+                row,
+                InlineInput::Down(haze_sampler::editor::Btn::Left, false),
+            ),
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).
                 let now = crate::anim::now();
@@ -581,10 +685,16 @@ impl App {
                         (r.x, r.y)
                     }
                 };
-                self.drag = Some(Drag::Window { win, dx: self.mouse.0 - pos.0, dy: self.mouse.1 - pos.1 });
+                self.drag = Some(Drag::Window {
+                    win,
+                    dx: self.mouse.0 - pos.0,
+                    dy: self.mouse.1 - pos.1,
+                });
             }
             // A detached window's frame, buttons and edges work its native window.
-            Action::WinResize(win, edges) if s.is_detached(win) => self.native.push((win, Native::Resize(edges))),
+            Action::WinResize(win, edges) if s.is_detached(win) => {
+                self.native.push((win, Native::Resize(edges)))
+            }
             Action::MinWin(w) if s.is_detached(w) => self.native.push((w, Native::Minimize)),
             Action::MaxWin(w) if s.is_detached(w) => self.native.push((w, Native::Maximize)),
             Action::WinResize(win, edges) => {
@@ -592,7 +702,12 @@ impl App {
                     return;
                 }
                 let r0 = s.float_rect(win);
-                self.drag = Some(Drag::WinResize { win, edges, m0: self.mouse, r0 });
+                self.drag = Some(Drag::WinResize {
+                    win,
+                    edges,
+                    m0: self.mouse,
+                    r0,
+                });
             }
             Action::MinWin(w) => {
                 s.update_window(w, |ws| ws.mini = !ws.mini);
@@ -603,14 +718,23 @@ impl App {
                 }
                 if let Some(ws) = s.window_state(w) {
                     let restoring = ws.maxed;
-                    let target = if restoring { s.float_rect(w) } else { s.work_rect() };
+                    let target = if restoring {
+                        s.float_rect(w)
+                    } else {
+                        s.work_rect()
+                    };
                     let target = s.constrain_window_size(w, (target.w, target.h), EDGE_R | EDGE_B);
-                    let requested =
-                        ((target.0 - 14.0).round().max(1.0) as u32, (target.1 - 35.0).round().max(1.0) as u32);
+                    let requested = (
+                        (target.0 - 14.0).round().max(1.0) as u32,
+                        (target.1 - 35.0).round().max(1.0) as u32,
+                    );
                     let accepted = s.resize_hosted_editor(w, requested);
                     if !restoring && let Win::Hosted(row) = w {
                         let actual = accepted.unwrap_or_else(|| {
-                            s.editor_host.inline(row).map(|editor| editor.borrow().size()).unwrap_or(requested)
+                            s.editor_host
+                                .inline(row)
+                                .map(|editor| editor.borrow().size())
+                                .unwrap_or(requested)
                         });
                         if actual != requested {
                             s.update_window(w, |ws| {

@@ -21,7 +21,8 @@ const MAX_STREAM_BYTES: usize = 256 * 1024 * 1024;
 
 #[repr(C)]
 struct StreamVtbl {
-    query_interface: unsafe extern "system" fn(*mut MemStream, *const c_void, *mut *mut c_void) -> i32,
+    query_interface:
+        unsafe extern "system" fn(*mut MemStream, *const c_void, *mut *mut c_void) -> i32,
     add_ref: unsafe extern "system" fn(*mut MemStream) -> u32,
     release: unsafe extern "system" fn(*mut MemStream) -> u32,
     read: unsafe extern "system" fn(*mut MemStream, *mut c_void, u32, *mut u32) -> i32,
@@ -49,7 +50,12 @@ pub struct MemStream {
 
 impl MemStream {
     pub fn new(data: Vec<u8>) -> Box<MemStream> {
-        Box::new(MemStream { vtbl: &VTBL, refs: 1, data, pos: 0 })
+        Box::new(MemStream {
+            vtbl: &VTBL,
+            refs: 1,
+            data,
+            pos: 0,
+        })
     }
 
     pub fn as_ptr(&mut self) -> *mut c_void {
@@ -57,7 +63,11 @@ impl MemStream {
     }
 }
 
-unsafe extern "system" fn query_interface(_s: *mut MemStream, _iid: *const c_void, out: *mut *mut c_void) -> i32 {
+unsafe extern "system" fn query_interface(
+    _s: *mut MemStream,
+    _iid: *const c_void,
+    out: *mut *mut c_void,
+) -> i32 {
     if !out.is_null() {
         // SAFETY: the caller supplies a writable interface pointer.
         unsafe { *out = std::ptr::null_mut() };
@@ -82,7 +92,12 @@ unsafe extern "system" fn release(s: *mut MemStream) -> u32 {
     s.refs = s.refs.saturating_sub(1);
     s.refs
 }
-unsafe extern "system" fn read(s: *mut MemStream, buf: *mut c_void, cb: u32, read: *mut u32) -> i32 {
+unsafe extern "system" fn read(
+    s: *mut MemStream,
+    buf: *mut c_void,
+    cb: u32,
+    read: *mut u32,
+) -> i32 {
     if s.is_null() || (cb > 0 && buf.is_null()) {
         return E_POINTER;
     }
@@ -100,7 +115,12 @@ unsafe extern "system" fn read(s: *mut MemStream, buf: *mut c_void, cb: u32, rea
     }
     S_OK
 }
-unsafe extern "system" fn write(s: *mut MemStream, buf: *const c_void, cb: u32, written: *mut u32) -> i32 {
+unsafe extern "system" fn write(
+    s: *mut MemStream,
+    buf: *const c_void,
+    cb: u32,
+    written: *mut u32,
+) -> i32 {
     if s.is_null() || (cb > 0 && buf.is_null()) {
         return E_POINTER;
     }
@@ -115,7 +135,9 @@ unsafe extern "system" fn write(s: *mut MemStream, buf: *const c_void, cb: u32, 
     }
     if n > 0 {
         // SAFETY: the destination was resized to end; the caller provides cb readable bytes.
-        unsafe { std::ptr::copy_nonoverlapping(buf as *const u8, s.data.as_mut_ptr().add(s.pos), n) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(buf as *const u8, s.data.as_mut_ptr().add(s.pos), n)
+        };
     }
     s.pos = end;
     if !written.is_null() {
@@ -124,7 +146,12 @@ unsafe extern "system" fn write(s: *mut MemStream, buf: *const c_void, cb: u32, 
     }
     S_OK
 }
-unsafe extern "system" fn seek(s: *mut MemStream, offset: i64, origin: u32, new_pos: *mut u64) -> i32 {
+unsafe extern "system" fn seek(
+    s: *mut MemStream,
+    offset: i64,
+    origin: u32,
+    new_pos: *mut u64,
+) -> i32 {
     if s.is_null() {
         return E_POINTER;
     }
@@ -136,12 +163,18 @@ unsafe extern "system" fn seek(s: *mut MemStream, offset: i64, origin: u32, new_
         2 => i64::try_from(s.data.len()),
         _ => return STG_E_INVALIDFUNCTION,
     };
-    let Ok(base) = base else { return STG_E_INVALIDFUNCTION };
-    let Some(p) = base.checked_add(offset) else { return STG_E_INVALIDFUNCTION };
+    let Ok(base) = base else {
+        return STG_E_INVALIDFUNCTION;
+    };
+    let Some(p) = base.checked_add(offset) else {
+        return STG_E_INVALIDFUNCTION;
+    };
     if p < 0 {
         return STG_E_INVALIDFUNCTION;
     }
-    let Ok(pos) = usize::try_from(p) else { return STG_E_INVALIDFUNCTION };
+    let Ok(pos) = usize::try_from(p) else {
+        return STG_E_INVALIDFUNCTION;
+    };
     s.pos = pos;
     if !new_pos.is_null() {
         // SAFETY: the caller supplies a writable position pointer or null.
@@ -153,7 +186,9 @@ unsafe extern "system" fn set_size(s: *mut MemStream, size: u64) -> i32 {
     if s.is_null() {
         return E_POINTER;
     }
-    let Ok(n) = usize::try_from(size) else { return E_OUTOFMEMORY };
+    let Ok(n) = usize::try_from(size) else {
+        return E_OUTOFMEMORY;
+    };
     if n > MAX_STREAM_BYTES {
         return E_OUTOFMEMORY;
     }
@@ -218,7 +253,15 @@ mod tests {
         let mut n = 0u32;
         let mut pos = 0u64;
         unsafe {
-            assert_eq!(read(std::ptr::null_mut(), std::ptr::null_mut(), 0, std::ptr::null_mut()), E_POINTER);
+            assert_eq!(
+                read(
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut()
+                ),
+                E_POINTER
+            );
             assert_eq!(read(ptr, std::ptr::null_mut(), 4, &mut n), E_POINTER);
             assert_eq!(write(ptr, std::ptr::null(), 4, &mut n), E_POINTER);
             // Zero-length read/write with null buffer succeeds without UB.

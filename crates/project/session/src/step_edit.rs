@@ -31,7 +31,11 @@ pub enum Src {
     /// A typing-keyboard key, by the interface's id for it (`step_edit_ui::typing`).
     Typing(u64),
     /// A key on an input device and MIDI channel. Omni preview uses the same physical identity.
-    Midi { device: std::sync::Arc<str>, channel: u8, key: u8 },
+    Midi {
+        device: std::sync::Arc<str>,
+        channel: u8,
+        key: u8,
+    },
     /// A Touch controller pad or key (spec: ui/touch-controller.md §2).
     Touch(u8),
 }

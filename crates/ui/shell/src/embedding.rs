@@ -19,7 +19,9 @@ pub enum NativeHandle {
 pub fn native_handle(window: &Window) -> Option<NativeHandle> {
     match window.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(NativeHandle::Win32(handle.hwnd.get())),
-        RawWindowHandle::AppKit(handle) => Some(NativeHandle::AppKit(handle.ns_view.as_ptr() as isize)),
+        RawWindowHandle::AppKit(handle) => {
+            Some(NativeHandle::AppKit(handle.ns_view.as_ptr() as isize))
+        }
         RawWindowHandle::Xlib(handle) => {
             #[cfg(any(windows, target_pointer_width = "32"))]
             let window = u64::from(handle.window);
@@ -33,7 +35,8 @@ pub fn native_handle(window: &Window) -> Option<NativeHandle> {
 }
 
 pub fn can_embed_plugins(window: &Window) -> bool {
-    crate::display::PlatformCapabilities::for_window(window).plugin_embedding && native_handle(window).is_some()
+    crate::display::PlatformCapabilities::for_window(window).plugin_embedding
+        && native_handle(window).is_some()
 }
 
 pub fn clip_plugin_children(window: &Window) -> bool {

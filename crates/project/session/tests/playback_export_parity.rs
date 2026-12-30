@@ -13,10 +13,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::effects::{delay, eq, filter, reverb, soft_clipper};
-use engine::{Engine, HostedEffect, Instrument, PlayMode, RenderMode, SampleLibrary, SharedEffect, SharedInstrument};
+use engine::{
+    Engine, HostedEffect, Instrument, PlayMode, RenderMode, SampleLibrary, SharedEffect,
+    SharedInstrument,
+};
 use model::target;
 use model::{
-    AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, SlotPlugin,
+    AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern,
+    Project, SlotPlugin,
 };
 use session::export::{Job, Options, Tail};
 use session::transport::{Export, Transport};
@@ -73,7 +77,13 @@ fn db(x: f64) -> f64 {
 }
 
 fn compare_buffers(live: &[f32], export: &[f32]) -> Comparison {
-    assert_eq!(live.len(), export.len(), "frame length mismatch: {} vs {}", live.len(), export.len());
+    assert_eq!(
+        live.len(),
+        export.len(),
+        "frame length mismatch: {} vs {}",
+        live.len(),
+        export.len()
+    );
     assert!(live.len().is_multiple_of(2));
     let frames = (live.len() / 2).max(1);
     let (mut lp_l, mut lp_r, mut ep_l, mut ep_r) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -81,7 +91,12 @@ fn compare_buffers(live: &[f32], export: &[f32]) -> Comparison {
     let (mut lclip, mut eclip) = (0usize, 0usize);
     let (mut max_diff, mut null_peak, mut null_sq) = (0.0f32, 0.0f64, 0.0f64);
 
-    for (a, b) in live.as_chunks::<2>().0.iter().zip(export.as_chunks::<2>().0.iter()) {
+    for (a, b) in live
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(export.as_chunks::<2>().0.iter())
+    {
         let (al, ar) = (f64::from(a[0]), f64::from(a[1]));
         let (bl, br) = (f64::from(b[0]), f64::from(b[1]));
         assert!(al.is_finite() && ar.is_finite() && bl.is_finite() && br.is_finite());
@@ -162,7 +177,12 @@ fn read_wav_as_f32(path: &Path) -> (u16, u16, u32, Vec<f32>) {
     let bits = u16::from_le_bytes(fmt[14..16].try_into().unwrap());
     let raw = data.unwrap();
     let samples = match (tag, bits) {
-        (3, 32) => raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect(),
+        (3, 32) => raw
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect(),
         (1, 24) => raw
             .as_chunks::<3>()
             .0
@@ -254,7 +274,11 @@ struct LookaheadPad {
 
 impl LookaheadPad {
     fn new(frames: usize) -> Self {
-        Self { line: vec![[0.0; 2]; frames], at: 0, frames: frames as u32 }
+        Self {
+            line: vec![[0.0; 2]; frames],
+            at: 0,
+            frames: frames as u32,
+        }
     }
 }
 
@@ -314,7 +338,8 @@ fn write_test_wav(path: &Path, frames: usize, hz: f64) {
             [s, s * 0.9]
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), RATE, &samples).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), RATE, &samples)
+        .unwrap();
 }
 
 fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Project {
@@ -331,13 +356,20 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[1].pan = Some(-0.25);
     mixer[1].routes = vec![4, 0];
     mixer[1].send_levels = vec![(4, 0.7), (0, 0.35)];
-    let eq_state = eq::Settings { main_db: 2.0, ..eq::Settings::default() };
+    let eq_state = eq::Settings {
+        main_db: 2.0,
+        ..eq::Settings::default()
+    };
     let mut eq_bytes = Vec::new();
     eq_bytes.extend_from_slice(&0i32.to_le_bytes());
     for p in eq_state.params() {
         eq_bytes.extend_from_slice(&p.to_le_bytes());
     }
-    mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Parametric EQ 2".into(), state: eq_bytes });
+    mixer[1].slots[0] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: "Fruity Parametric EQ 2".into(),
+        state: eq_bytes,
+    });
     mixer[2].volume = Some(0.78);
     mixer[2].pan = Some(0.3);
     mixer[2].stereo_separation = Some(0.25);
@@ -345,8 +377,11 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[2].send_levels = vec![(4, 0.85)];
     mixer[3].volume = Some(0.72);
     mixer[3].routes = vec![0];
-    mixer[3].slots[0] =
-        Some(SlotPlugin { id: Id::NONE, name: "Fruity Delay 3".into(), state: delay::Settings::default().to_state() });
+    mixer[3].slots[0] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: "Fruity Delay 3".into(),
+        state: delay::Settings::default().to_state(),
+    });
     mixer[3].slots[1] = Some(SlotPlugin {
         id: Id::NONE,
         name: "Fruity Reeverb 2".into(),
@@ -356,8 +391,11 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[4].volume = Some(0.74);
     mixer[4].polarity = true;
     mixer[4].routes = vec![0];
-    mixer[4].slots[0] =
-        Some(SlotPlugin { id: Id::NONE, name: "Fruity Filter".into(), state: filter::Settings::default().to_state() });
+    mixer[4].slots[0] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: "Fruity Filter".into(),
+        state: filter::Settings::default().to_state(),
+    });
     // Muted track 5 must stay silent in both playback and export.
     mixer[5].enabled = false;
     mixer[5].routes = vec![0];
@@ -389,8 +427,15 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
 
     let auto = Automation {
         channel: 5,
-        targets: vec![target::mixer(1, target::MIXER_VOLUME), target::channel(0, target::CHANNEL_PAN)],
-        points: vec![AutoPoint::new(0.0, 0.5), AutoPoint::new(1.0, 0.9), AutoPoint::new(2.0, 0.65)],
+        targets: vec![
+            target::mixer(1, target::MIXER_VOLUME),
+            target::channel(0, target::CHANNEL_PAN),
+        ],
+        points: vec![
+            AutoPoint::new(0.0, 0.5),
+            AutoPoint::new(1.0, 0.9),
+            AutoPoint::new(2.0, 0.65),
+        ],
         header: Vec::new(),
         tail: Vec::new(),
         lfo: Default::default(),
@@ -399,10 +444,30 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     let pat1 = Pattern {
         number: 1,
         notes: vec![
-            Note { length: 72, key: 60, velocity: 100, ..Note::step(0, 0) },
-            Note { length: 64, key: 64, velocity: 90, ..Note::step(2, 24) },
-            Note { length: 48, key: 67, velocity: 110, ..Note::step(3, 0) },
-            Note { length: 48, key: 60, velocity: 100, ..Note::step(4, 0) },
+            Note {
+                length: 72,
+                key: 60,
+                velocity: 100,
+                ..Note::step(0, 0)
+            },
+            Note {
+                length: 64,
+                key: 64,
+                velocity: 90,
+                ..Note::step(2, 24)
+            },
+            Note {
+                length: 48,
+                key: 67,
+                velocity: 110,
+                ..Note::step(3, 0)
+            },
+            Note {
+                length: 48,
+                key: 60,
+                velocity: 100,
+                ..Note::step(4, 0)
+            },
         ],
         ..Default::default()
     };
@@ -441,16 +506,33 @@ fn multi_channel_routing_fx_automation_pdc_and_main_volume_null_parity() {
     for main_vol in [6400u16, model::Project::MAIN_VOLUME_DEFAULT, 15200u16] {
         let project = complex_multi_channel_project(&wav_path, main_vol);
 
-        let live_inst: Vec<(usize, SharedInstrument)> =
-            vec![(2, Arc::new(Mutex::new(DetSynth { phase: 0.0, active: false })))];
-        let live_fx: Vec<(usize, usize, SharedEffect)> = vec![(3, 2, Arc::new(Mutex::new(LookaheadPad::new(320))))];
+        let live_inst: Vec<(usize, SharedInstrument)> = vec![(
+            2,
+            Arc::new(Mutex::new(DetSynth {
+                phase: 0.0,
+                active: false,
+            })),
+        )];
+        let live_fx: Vec<(usize, usize, SharedEffect)> =
+            vec![(3, 2, Arc::new(Mutex::new(LookaheadPad::new(320))))];
         let live = render_live_engine(&project, PlayMode::Song, song_frames, &live_inst, &live_fx);
 
         let transport = Transport::new(None);
-        transport.set_instruments(vec![(2, Arc::new(Mutex::new(DetSynth { phase: 0.0, active: false })))]);
+        transport.set_instruments(vec![(
+            2,
+            Arc::new(Mutex::new(DetSynth {
+                phase: 0.0,
+                active: false,
+            })),
+        )]);
         transport.set_effects(vec![(3, 2, Arc::new(Mutex::new(LookaheadPad::new(320))))]);
 
-        let opts = Options { tail: Tail::Cut, markers: false, loops: false, ..Default::default() };
+        let opts = Options {
+            tail: Tail::Cut,
+            markers: false,
+            loops: false,
+            ..Default::default()
+        };
         let exported = export_wav(
             &transport,
             &project,
@@ -462,13 +544,39 @@ fn multi_channel_routing_fx_automation_pdc_and_main_volume_null_parity() {
         );
 
         let cmp = compare_buffers(&live, &exported);
-        assert!(cmp.export_peak_l > 0.01 && cmp.live_peak_l > 0.01, "main_vol {main_vol}: silent output {cmp:?}");
-        assert!(cmp.peak_diff_db < 1e-3, "main_vol {main_vol}: peak diff {} dB ({cmp:?})", cmp.peak_diff_db);
-        assert!(cmp.rms_diff_db < 1e-3, "main_vol {main_vol}: RMS diff {} dB ({cmp:?})", cmp.rms_diff_db);
-        assert_eq!(cmp.live_clipped, cmp.export_clipped, "main_vol {main_vol}: clipped sample mismatch ({cmp:?})");
-        assert!(cmp.max_sample_diff < 5e-5, "main_vol {main_vol}: sample diff {} ({cmp:?})", cmp.max_sample_diff);
-        assert!(cmp.null_rms_db < -95.0, "main_vol {main_vol}: null RMS {} dBFS ({cmp:?})", cmp.null_rms_db);
-        assert!(cmp.null_peak_db < -85.0, "main_vol {main_vol}: null peak {} dBFS ({cmp:?})", cmp.null_peak_db);
+        assert!(
+            cmp.export_peak_l > 0.01 && cmp.live_peak_l > 0.01,
+            "main_vol {main_vol}: silent output {cmp:?}"
+        );
+        assert!(
+            cmp.peak_diff_db < 1e-3,
+            "main_vol {main_vol}: peak diff {} dB ({cmp:?})",
+            cmp.peak_diff_db
+        );
+        assert!(
+            cmp.rms_diff_db < 1e-3,
+            "main_vol {main_vol}: RMS diff {} dB ({cmp:?})",
+            cmp.rms_diff_db
+        );
+        assert_eq!(
+            cmp.live_clipped, cmp.export_clipped,
+            "main_vol {main_vol}: clipped sample mismatch ({cmp:?})"
+        );
+        assert!(
+            cmp.max_sample_diff < 5e-5,
+            "main_vol {main_vol}: sample diff {} ({cmp:?})",
+            cmp.max_sample_diff
+        );
+        assert!(
+            cmp.null_rms_db < -95.0,
+            "main_vol {main_vol}: null RMS {} dBFS ({cmp:?})",
+            cmp.null_rms_db
+        );
+        assert!(
+            cmp.null_peak_db < -85.0,
+            "main_vol {main_vol}: null peak {} dBFS ({cmp:?})",
+            cmp.null_peak_db
+        );
     }
 }
 
@@ -487,7 +595,12 @@ fn pcm_bit_depth_and_float_export_integrity() {
         mixer: vec![MixerTrack::new(0), MixerTrack::new(1)],
         patterns: vec![Pattern {
             number: 1,
-            notes: vec![Note { length: 48, key: 60, velocity: 128, ..Note::step(0, 0) }],
+            notes: vec![Note {
+                length: 48,
+                key: 60,
+                velocity: 128,
+                ..Note::step(0, 0)
+            }],
             ..Default::default()
         }],
         ..Default::default()
@@ -500,13 +613,36 @@ fn pcm_bit_depth_and_float_export_integrity() {
 
     let live_hot = render_live_engine(&hot, PlayMode::Pattern(1), 12_000, &[], &[]);
     let tp = Transport::new(None);
-    let opts_f32 = Options { tail: Tail::Cut, markers: false, loops: false, wav_depth: 2, ..Default::default() };
-    let exp_f32 = export_wav(&tp, &hot, PlayMode::Pattern(1), &dir.0, "hot_f32", opts_f32, Some((0, 48)));
+    let opts_f32 = Options {
+        tail: Tail::Cut,
+        markers: false,
+        loops: false,
+        wav_depth: 2,
+        ..Default::default()
+    };
+    let exp_f32 = export_wav(
+        &tp,
+        &hot,
+        PlayMode::Pattern(1),
+        &dir.0,
+        "hot_f32",
+        opts_f32,
+        Some((0, 48)),
+    );
 
     let cmp_hot = compare_buffers(&live_hot, &exp_f32);
-    assert!(cmp_hot.live_peak_l > 1.2 && cmp_hot.export_peak_l > 1.2, "must retain true >0 dBFS headroom: {cmp_hot:?}");
-    assert!(cmp_hot.live_clipped > 0 && cmp_hot.live_clipped == cmp_hot.export_clipped, "{cmp_hot:?}");
-    assert!(cmp_hot.null_rms_db < -110.0, "float parity on hot signal: {cmp_hot:?}");
+    assert!(
+        cmp_hot.live_peak_l > 1.2 && cmp_hot.export_peak_l > 1.2,
+        "must retain true >0 dBFS headroom: {cmp_hot:?}"
+    );
+    assert!(
+        cmp_hot.live_clipped > 0 && cmp_hot.live_clipped == cmp_hot.export_clipped,
+        "{cmp_hot:?}"
+    );
+    assert!(
+        cmp_hot.null_rms_db < -110.0,
+        "float parity on hot signal: {cmp_hot:?}"
+    );
 
     // 16-bit PCM hard-clips at 0 dBFS on hot signal while keeping clean < 0 dBFS signal within quantization floor.
     let mut clean = hot;
@@ -515,12 +651,31 @@ fn pcm_bit_depth_and_float_export_integrity() {
     clean.channels[0].volume = 0.78;
     let live_clean = render_live_engine(&clean, PlayMode::Pattern(1), 12_000, &[], &[]);
 
-    for (depth, max_quant_err, min_null_db) in [(1usize, 1e-6f32, -135.0f64), (0usize, 4e-5f32, -90.0f64)] {
-        let opts = Options { tail: Tail::Cut, markers: false, loops: false, wav_depth: depth, ..Default::default() };
-        let pcm = export_wav(&tp, &clean, PlayMode::Pattern(1), &dir.0, &format!("clean_{depth}"), opts, Some((0, 48)));
+    for (depth, max_quant_err, min_null_db) in
+        [(1usize, 1e-6f32, -135.0f64), (0usize, 4e-5f32, -90.0f64)]
+    {
+        let opts = Options {
+            tail: Tail::Cut,
+            markers: false,
+            loops: false,
+            wav_depth: depth,
+            ..Default::default()
+        };
+        let pcm = export_wav(
+            &tp,
+            &clean,
+            PlayMode::Pattern(1),
+            &dir.0,
+            &format!("clean_{depth}"),
+            opts,
+            Some((0, 48)),
+        );
         let cmp = compare_buffers(&live_clean, &pcm);
         assert_eq!(cmp.export_clipped, 0);
-        assert!(cmp.max_sample_diff < max_quant_err, "depth {depth}: {cmp:?}");
+        assert!(
+            cmp.max_sample_diff < max_quant_err,
+            "depth {depth}: {cmp:?}"
+        );
         assert!(cmp.null_rms_db < min_null_db, "depth {depth}: {cmp:?}");
     }
 }
@@ -549,11 +704,17 @@ fn offline_quality_mode_and_nondeterministic_plugin_audit() {
     let mut p = Project {
         ppq: 96,
         tempo: Some(120.0),
-        channels: vec![Channel { kind: ChannelKind::Plugin, ..session::projects::sampler_channel(0, "Probe", 1) }],
+        channels: vec![Channel {
+            kind: ChannelKind::Plugin,
+            ..session::projects::sampler_channel(0, "Probe", 1)
+        }],
         mixer: vec![MixerTrack::new(0), MixerTrack::new(1)],
         patterns: vec![Pattern {
             number: 1,
-            notes: vec![Note { length: 48, ..Note::step(0, 0) }],
+            notes: vec![Note {
+                length: 48,
+                ..Note::step(0, 0)
+            }],
             ..Default::default()
         }],
         ..Default::default()
@@ -562,25 +723,69 @@ fn offline_quality_mode_and_nondeterministic_plugin_audit() {
     p.channels[0].volume = 1.0;
 
     let tp = Transport::new(None);
-    tp.set_instruments(vec![(0, Arc::new(Mutex::new(ModeSwitchProbe { mode: RenderMode::Live })))]);
+    tp.set_instruments(vec![(
+        0,
+        Arc::new(Mutex::new(ModeSwitchProbe {
+            mode: RenderMode::Live,
+        })),
+    )]);
 
     // When `hq = false`, export uses `RenderMode::Offline { high_quality: false }` -> exact null with live!
-    let opts_no_hq = Options { tail: Tail::Cut, markers: false, loops: false, hq: false, ..Default::default() };
-    let exp_no_hq = export_wav(&tp, &p, PlayMode::Pattern(1), &dir.0, "no_hq", opts_no_hq, Some((0, 48)));
+    let opts_no_hq = Options {
+        tail: Tail::Cut,
+        markers: false,
+        loops: false,
+        hq: false,
+        ..Default::default()
+    };
+    let exp_no_hq = export_wav(
+        &tp,
+        &p,
+        PlayMode::Pattern(1),
+        &dir.0,
+        "no_hq",
+        opts_no_hq,
+        Some((0, 48)),
+    );
     let live_probe = render_live_engine(
         &p,
         PlayMode::Pattern(1),
         12_000,
-        &[(0, Arc::new(Mutex::new(ModeSwitchProbe { mode: RenderMode::Live })))],
+        &[(
+            0,
+            Arc::new(Mutex::new(ModeSwitchProbe {
+                mode: RenderMode::Live,
+            })),
+        )],
         &[],
     );
     let cmp_same = compare_buffers(&live_probe, &exp_no_hq);
-    assert!(cmp_same.null_rms_db < -120.0, "hq=false must match live mode identically: {cmp_same:?}");
+    assert!(
+        cmp_same.null_rms_db < -120.0,
+        "hq=false must match live mode identically: {cmp_same:?}"
+    );
 
     // When `hq = true`, plugin switches to its offline high-quality path cleanly without hanging or leaking state.
-    let opts_hq = Options { tail: Tail::Cut, markers: false, loops: false, hq: true, ..Default::default() };
-    let exp_hq = export_wav(&tp, &p, PlayMode::Pattern(1), &dir.0, "with_hq", opts_hq, Some((0, 48)));
-    assert!((exp_hq[0] / exp_no_hq[0] - 1.6).abs() < 1e-5, "hq=true activates plugin offline mode");
+    let opts_hq = Options {
+        tail: Tail::Cut,
+        markers: false,
+        loops: false,
+        hq: true,
+        ..Default::default()
+    };
+    let exp_hq = export_wav(
+        &tp,
+        &p,
+        PlayMode::Pattern(1),
+        &dir.0,
+        "with_hq",
+        opts_hq,
+        Some((0, 48)),
+    );
+    assert!(
+        (exp_hq[0] / exp_no_hq[0] - 1.6).abs() < 1e-5,
+        "hq=true activates plugin offline mode"
+    );
 }
 
 #[cfg(feature = "stock-trio")]
@@ -592,8 +797,12 @@ fn stock_synth_and_haze_sampler_playback_vs_export_parity() {
 
     let mut live_plugins = session::plugins::Plugins::builtins();
     live_plugins.set_rate(RATE);
-    let trio_idx = live_plugins.index_of(session::osc3::LEMON_TRIO).expect("Lemon Trio");
-    let smp_idx = live_plugins.index_of(session::plugins::HAZE_SAMPLER).expect("Haze Sampler");
+    let trio_idx = live_plugins
+        .index_of(session::osc3::LEMON_TRIO)
+        .expect("Lemon Trio");
+    let smp_idx = live_plugins
+        .index_of(session::plugins::HAZE_SAMPLER)
+        .expect("Haze Sampler");
     live_plugins.create(0, trio_idx).unwrap();
     live_plugins.create(1, smp_idx).unwrap();
     assert!(live_plugins.load_sample(1, &wav_path.to_string_lossy()));
@@ -621,8 +830,18 @@ fn stock_synth_and_haze_sampler_playback_vs_export_parity() {
         patterns: vec![Pattern {
             number: 1,
             notes: vec![
-                Note { length: 24, key: 60, velocity: 100, ..Note::step(0, 0) },
-                Note { length: 24, key: 64, velocity: 100, ..Note::step(1, 0) },
+                Note {
+                    length: 24,
+                    key: 60,
+                    velocity: 100,
+                    ..Note::step(0, 0)
+                },
+                Note {
+                    length: 24,
+                    key: 64,
+                    velocity: 100,
+                    ..Note::step(1, 0)
+                },
             ],
             ..Default::default()
         }],
@@ -631,11 +850,31 @@ fn stock_synth_and_haze_sampler_playback_vs_export_parity() {
     project.mixer[1].routes = vec![0];
     project.mixer[2].routes = vec![0];
 
-    let live = render_live_engine(&project, PlayMode::Pattern(1), 12_000, &live_plugins.instruments(), &[]);
+    let live = render_live_engine(
+        &project,
+        PlayMode::Pattern(1),
+        12_000,
+        &live_plugins.instruments(),
+        &[],
+    );
     let tp = Transport::new(None);
     tp.set_instruments(exp_plugins.instruments());
-    let opts = Options { tail: Tail::Cut, markers: false, loops: false, hq: true, ..Default::default() };
-    let exported = export_wav(&tp, &project, PlayMode::Pattern(1), &dir.0, "stock", opts, Some((0, 48)));
+    let opts = Options {
+        tail: Tail::Cut,
+        markers: false,
+        loops: false,
+        hq: true,
+        ..Default::default()
+    };
+    let exported = export_wav(
+        &tp,
+        &project,
+        PlayMode::Pattern(1),
+        &dir.0,
+        "stock",
+        opts,
+        Some((0, 48)),
+    );
 
     let cmp = compare_buffers(&live, &exported);
     assert!(cmp.live_peak_l > 0.01 && cmp.live_peak_r > 0.01);
@@ -649,5 +888,8 @@ fn stock_synth_and_haze_sampler_playback_vs_export_parity() {
     assert!(cmp.max_sample_diff < 1e-4, "stock max sample diff: {cmp:?}");
     assert!(cmp.null_peak_db < -80.0, "stock null peak: {cmp:?}");
     // Haze Sampler uses Exact sinc offline vs Table sinc live (< 2e-6 coefficient error).
-    assert!(cmp.null_rms_db < -90.0, "stock synth + sampler null RMS: {cmp:?}");
+    assert!(
+        cmp.null_rms_db < -90.0,
+        "stock synth + sampler null RMS: {cmp:?}"
+    );
 }

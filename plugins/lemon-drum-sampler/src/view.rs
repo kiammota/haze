@@ -56,7 +56,12 @@ const BOX_X: [f32; 3] = [384.0, 474.0, 564.0];
 const KNOB_X: [f32; 3] = [384.0, 474.0, 564.0];
 const KNOB_R: f32 = 17.0;
 /// The pad's name and the layer's sample fields; the layer's arrows and its load button.
-pub const NAME: Rect = edges(COL.0 + 8.0, COL.1 - 8.0, HEAD.1 + GAP + BAND + 6.0, HEAD.1 + GAP + BAND + 24.0);
+pub const NAME: Rect = edges(
+    COL.0 + 8.0,
+    COL.1 - 8.0,
+    HEAD.1 + GAP + BAND + 6.0,
+    HEAD.1 + GAP + BAND + 24.0,
+);
 pub const PREV: Rect = edges(COL.0 + 6.0, COL.0 + 30.0, 199.0, 198.0 + BAND);
 pub const NEXT: Rect = edges(COL.1 - 30.0, COL.1 - 6.0, 199.0, 198.0 + BAND);
 pub const SAMPLE: Rect = edges(COL.0 + 8.0, 534.0, 198.0 + BAND + 6.0, 198.0 + BAND + 24.0);
@@ -94,7 +99,10 @@ impl Field {
     }
 
     pub fn bipolar(self) -> bool {
-        matches!(self, Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune)
+        matches!(
+            self,
+            Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune
+        )
     }
 
     /// The hint's name.
@@ -125,7 +133,9 @@ impl Field {
                     (v + 1).to_string()
                 }
             }
-            Field::PadVolume | Field::LayerVolume => format!("{}%", (v as f32 * 100.0 / 128.0).round()),
+            Field::PadVolume | Field::LayerVolume => {
+                format!("{}%", (v as f32 * 100.0 / 128.0).round())
+            }
             Field::PadPan | Field::LayerPan => match v {
                 0 => "Centered".into(),
                 v if v < 0 => format!("{}% left", (-v as f32 * 100.0 / 128.0).round()),
@@ -133,7 +143,11 @@ impl Field {
             },
             Field::PadTune | Field::LayerTune => {
                 let c = crate::dsp::tune_cents(v);
-                if c == 0.0 { "0 cents".into() } else { format!("{c:+.0} cents") }
+                if c == 0.0 {
+                    "0 cents".into()
+                } else {
+                    format!("{c:+.0} cents")
+                }
             }
             Field::VelLo | Field::VelHi => v.to_string(),
         }
@@ -142,7 +156,9 @@ impl Field {
 
 /// The name of key `k` (60 = C5).
 pub fn key_name(k: i32) -> String {
-    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
     format!("{}{}", NAMES[k.rem_euclid(12) as usize], k.div_euclid(12))
 }
 
@@ -200,8 +216,14 @@ impl Ui<'_> {
     }
     fn state(&self, r: Rect, t: &Target) -> Kst {
         let pressed = self.st.pressed.as_ref() == Some(t);
-        let hover = !pressed && self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-        Kst { hover, pressed, ..Kst::NORMAL }
+        let hover = !pressed
+            && self.st.pressed.is_none()
+            && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
+        Kst {
+            hover,
+            pressed,
+            ..Kst::NORMAL
+        }
     }
 }
 
@@ -209,7 +231,12 @@ impl Ui<'_> {
 pub fn pad_rect(n: usize) -> Rect {
     let i = n % 16;
     let (col, row) = ((i % 4) as f32, (3 - i / 4) as f32);
-    Rect::new(GRID.x + GAP + col * (PAD + GAP), GRID.y + GAP + row * (PAD + GAP), PAD, PAD)
+    Rect::new(
+        GRID.x + GAP + col * (PAD + GAP),
+        GRID.y + GAP + row * (PAD + GAP),
+        PAD,
+        PAD,
+    )
 }
 
 /// The value of a field of a pad and layer.
@@ -232,7 +259,9 @@ pub fn value(p: &Pad, layer: usize, f: Field) -> Option<i32> {
 
 /// A pad's colour: the stored Windows colour (0x00bbggrr), or the panel's face when none.
 fn pad_color(p: &Pad) -> Option<Color> {
-    (p.color != 0).then(|| Color::rgb(((p.color & 0xff) << 16) | (p.color & 0xff00) | ((p.color >> 16) & 0xff)))
+    (p.color != 0).then(|| {
+        Color::rgb(((p.color & 0xff) << 16) | (p.color & 0xff00) | ((p.color >> 16) & 0xff))
+    })
 }
 
 /// The file name of a stored path.
@@ -242,7 +271,12 @@ pub fn file_name(path: &str) -> &str {
 
 /// Paints the editor. `hint` (not hosted: the host shows it otherwise) goes in the head, right of the banks.
 pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &str) -> Vec<Hit> {
-    let mut ui = Ui { c, t, st, hits: Vec::new() };
+    let mut ui = Ui {
+        c,
+        t,
+        st,
+        hits: Vec::new(),
+    };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
     header(&mut ui, hint);
@@ -271,7 +305,11 @@ pub fn elide(c: &mut Canvas, f: Font, s: &str, max_w: f32) -> String {
     let (mut lo, mut hi) = (0, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if c.text_width(f, &cut(mid)) <= max_w { lo = mid } else { hi = mid - 1 }
+        if c.text_width(f, &cut(mid)) <= max_w {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
     }
     cut(lo)
 }
@@ -284,7 +322,15 @@ fn header(ui: &mut Ui, hint: &str) {
     let x = LOGO.x + 4.0;
     let lh = ui.c.line_height(f);
     lemon::lemon_mark(ui.c, x + wl / 2.0, HEAD_Y, s, brand::MAIN);
-    lemon::spaced(ui.c, f, x + wl + gap, (HEAD_Y - lh / 2.0).round(), plug::WORDMARK, "DRUMS", 3.0);
+    lemon::spaced(
+        ui.c,
+        f,
+        x + wl + gap,
+        (HEAD_Y - lh / 2.0).round(),
+        plug::WORDMARK,
+        "DRUMS",
+        3.0,
+    );
     ui.hit(LOGO, Target::Logo);
     for (b, r, label) in [(0, BANK_A, "BANK A"), (1, BANK_B, "BANK B")] {
         let t = Target::Bank(b);
@@ -296,7 +342,11 @@ fn header(ui: &mut Ui, hint: &str) {
     }
     if !hint.is_empty() {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
-        let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
+        let s = if right.is_empty() {
+            left.to_string()
+        } else {
+            format!("{left}  ({right})")
+        };
         let s = elide(ui.c, SMALL, &s, HINT.w);
         let lh = ui.c.line_height(SMALL);
         ui.c.text(SMALL, HINT.x, (HEAD_Y - lh / 2.0).round(), plug::DIM, &s);
@@ -320,7 +370,13 @@ fn grid(ui: &mut Ui, look: &Look) {
         }
         let loaded = look.loaded.get(n).copied().unwrap_or(false);
         let has = p.sounding().next().is_some();
-        ui.c.text(SMALL.bold(), r.x + 6.0, r.y + 5.0, ink, &(i + 1).to_string());
+        ui.c.text(
+            SMALL.bold(),
+            r.x + 6.0,
+            r.y + 5.0,
+            ink,
+            &(i + 1).to_string(),
+        );
         let kn = key_name(p.key);
         let kw = ui.c.text_width(SMALL, &kn);
         ui.c.text(SMALL, r.right() - 6.0 - kw, r.y + 5.0, ink, &kn);
@@ -347,8 +403,16 @@ fn grid(ui: &mut Ui, look: &Look) {
 /// A card with its title centred in a band and a line under the band.
 fn titled(ui: &mut Ui, r: Rect, title: &str) {
     lemon::plug_panel(ui.c, r);
-    ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + BAND, r.w - 2.0, 1.0), plug::PANEL_LINE);
-    ui.c.text_center(SMALL.bold(), Rect::new(r.x, r.y, r.w, BAND), plug::DIM, title);
+    ui.c.fill_rect(
+        Rect::new(r.x + 1.0, r.y + BAND, r.w - 2.0, 1.0),
+        plug::PANEL_LINE,
+    );
+    ui.c.text_center(
+        SMALL.bold(),
+        Rect::new(r.x, r.y, r.w, BAND),
+        plug::DIM,
+        title,
+    );
 }
 
 /// A value box (drag, wheel, type-in) with its caption under it.
@@ -359,8 +423,16 @@ fn value_box(ui: &mut Ui, cx: f32, y: f32, f: Field, v: Option<i32>, caption: &s
     kst.disabled = v.is_none();
     lemon::field(ui.c, r, kst);
     if let Some(v) = v {
-        let col = if kst.hover || kst.pressed { brand::TEXT } else { brand::MAIN };
-        let s = if f == Field::Key { key_name(v) } else { f.text(v) };
+        let col = if kst.hover || kst.pressed {
+            brand::TEXT
+        } else {
+            brand::MAIN
+        };
+        let s = if f == Field::Key {
+            key_name(v)
+        } else {
+            f.text(v)
+        };
         ui.c.text_center(SMALL.bold(), r, col, &s);
     }
     inst::caption(ui.c, ui.t, cx, y + 16.0, caption, v.is_none());
@@ -370,41 +442,110 @@ fn value_box(ui: &mut Ui, cx: f32, y: f32, f: Field, v: Option<i32>, caption: &s
 /// A knob (hit area 40 px across), caption under it.
 fn knob(ui: &mut Ui, cx: f32, cy: f32, f: Field, v: Option<i32>, caption: &str) {
     let t = Target::Value(f);
-    let hr = Rect::new(cx - KNOB_R - 3.0, cy - KNOB_R - 3.0, 2.0 * KNOB_R + 6.0, 2.0 * KNOB_R + 6.0);
+    let hr = Rect::new(
+        cx - KNOB_R - 3.0,
+        cy - KNOB_R - 3.0,
+        2.0 * KNOB_R + 6.0,
+        2.0 * KNOB_R + 6.0,
+    );
     let mut kst = ui.state(hr, &t);
     kst.disabled = v.is_none();
     let (lo, hi) = f.range();
     let norm = v.map_or(0.0, |v| (v.clamp(lo, hi) - lo) as f32 / (hi - lo) as f32);
-    lemon::dial(ui.c, cx, cy, KNOB_R, 2.8, norm, f.bipolar(), brand::MAIN, kst);
+    lemon::dial(
+        ui.c,
+        cx,
+        cy,
+        KNOB_R,
+        2.8,
+        norm,
+        f.bipolar(),
+        brand::MAIN,
+        kst,
+    );
     inst::caption(ui.c, ui.t, cx, cy + KNOB_R + 8.0, caption, v.is_none());
     ui.hit(hr, t);
 }
 
 /// The chosen pad: its name, key and cut groups, and its volume, pan and tune.
 fn pad_card(ui: &mut Ui, pad: Option<&Pad>, n: usize) {
-    titled(ui, PAD_CARD, &format!("PAD {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1));
-    lemon::field(ui.c, NAME, Kst { disabled: pad.is_none(), ..Kst::NORMAL });
-    let name = pad.map(|p| p.name.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "(no name)".into());
+    titled(
+        ui,
+        PAD_CARD,
+        &format!("PAD {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1),
+    );
+    lemon::field(
+        ui.c,
+        NAME,
+        Kst {
+            disabled: pad.is_none(),
+            ..Kst::NORMAL
+        },
+    );
+    let name = pad
+        .map(|p| p.name.clone())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "(no name)".into());
     ui.c.text_center(
         LABEL,
         NAME,
-        if pad.is_some_and(|p| !p.name.is_empty()) { brand::TEXT } else { plug::FAINT },
+        if pad.is_some_and(|p| !p.name.is_empty()) {
+            brand::TEXT
+        } else {
+            plug::FAINT
+        },
         &name,
     );
     let v = |f: Field| pad.and_then(|p| value(p, 0, f));
     value_box(ui, BOX_X[0], PAD_BOX_Y, Field::Key, v(Field::Key), "KEY");
     value_box(ui, BOX_X[1], PAD_BOX_Y, Field::Cut, v(Field::Cut), "CUT");
-    value_box(ui, BOX_X[2], PAD_BOX_Y, Field::CutBy, v(Field::CutBy), "CUT BY");
-    knob(ui, KNOB_X[0], PAD_KNOB_Y, Field::PadVolume, v(Field::PadVolume), "VOLUME");
-    knob(ui, KNOB_X[1], PAD_KNOB_Y, Field::PadPan, v(Field::PadPan), "PAN");
-    knob(ui, KNOB_X[2], PAD_KNOB_Y, Field::PadTune, v(Field::PadTune), "TUNE");
+    value_box(
+        ui,
+        BOX_X[2],
+        PAD_BOX_Y,
+        Field::CutBy,
+        v(Field::CutBy),
+        "CUT BY",
+    );
+    knob(
+        ui,
+        KNOB_X[0],
+        PAD_KNOB_Y,
+        Field::PadVolume,
+        v(Field::PadVolume),
+        "VOLUME",
+    );
+    knob(
+        ui,
+        KNOB_X[1],
+        PAD_KNOB_Y,
+        Field::PadPan,
+        v(Field::PadPan),
+        "PAN",
+    );
+    knob(
+        ui,
+        KNOB_X[2],
+        PAD_KNOB_Y,
+        Field::PadTune,
+        v(Field::PadTune),
+        "TUNE",
+    );
 }
 
 /// The chosen layer: which of the pad's layers, its sample and load button, its velocity range and its levels.
 fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
     let n = pad.map_or(0, |p| p.layers.len());
     let layer = layer.min(n.saturating_sub(1));
-    titled(ui, LAYER_CARD, &if n == 0 { "LAYER".to_string() } else { format!("LAYER {} OF {n}", layer + 1) });
+    titled(
+        ui,
+        LAYER_CARD,
+        &if n == 0 {
+            "LAYER".to_string()
+        } else {
+            format!("LAYER {} OF {n}", layer + 1)
+        },
+    );
     for (r, t, left) in [(PREV, Target::Prev, true), (NEXT, Target::Next, false)] {
         let enabled = if left { layer > 0 } else { layer + 1 < n };
         let kst = ui.state(r, &t);
@@ -417,32 +558,88 @@ fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
         };
         let (x, y) = (r.cx(), r.cy());
         let d = if left { -1.0 } else { 1.0 };
-        ui.c.fill_polygon(&[(x - 3.0 * d, y - 4.0), (x - 3.0 * d, y + 4.0), (x + 3.0 * d, y)], col);
+        ui.c.fill_polygon(
+            &[
+                (x - 3.0 * d, y - 4.0),
+                (x - 3.0 * d, y + 4.0),
+                (x + 3.0 * d, y),
+            ],
+            col,
+        );
         if enabled {
             ui.hit(r, t);
         }
     }
     let l = pad.and_then(|p| p.layers.get(layer));
-    lemon::field(ui.c, SAMPLE, Kst { disabled: l.is_none(), ..Kst::NORMAL });
-    let file = l.map(|l| file_name(&l.path).to_string()).filter(|s| !s.is_empty());
+    lemon::field(
+        ui.c,
+        SAMPLE,
+        Kst {
+            disabled: l.is_none(),
+            ..Kst::NORMAL
+        },
+    );
+    let file = l
+        .map(|l| file_name(&l.path).to_string())
+        .filter(|s| !s.is_empty());
     // A file that did not open is red, as on its pad.
     let col = match &file {
         None => plug::FAINT,
         Some(_) if !loaded => MISSING,
         Some(_) => brand::TEXT,
     };
-    let s = elide(ui.c, LABEL, file.as_deref().unwrap_or("No sample: LOAD opens one"), SAMPLE.w - 12.0);
+    let s = elide(
+        ui.c,
+        LABEL,
+        file.as_deref().unwrap_or("No sample: LOAD opens one"),
+        SAMPLE.w - 12.0,
+    );
     ui.c.text(LABEL, SAMPLE.x + 6.0, SAMPLE.cy() - 7.0, col, &s);
     let kst = ui.state(LOAD, &Target::Load);
     let ink = lemon::plug_button(ui.c, LOAD, 6.0, kst);
     ui.c.text_center(PILL, LOAD, ink, "LOAD");
     ui.hit(LOAD, Target::Load);
     let v = |f: Field| pad.and_then(|p| value(p, layer, f));
-    value_box(ui, BOX_X[0], LAYER_BOX_Y, Field::VelLo, v(Field::VelLo), "VEL LOW");
-    value_box(ui, BOX_X[1], LAYER_BOX_Y, Field::VelHi, v(Field::VelHi), "VEL HIGH");
-    knob(ui, KNOB_X[0], LAYER_KNOB_Y, Field::LayerVolume, v(Field::LayerVolume), "VOLUME");
-    knob(ui, KNOB_X[1], LAYER_KNOB_Y, Field::LayerPan, v(Field::LayerPan), "PAN");
-    knob(ui, KNOB_X[2], LAYER_KNOB_Y, Field::LayerTune, v(Field::LayerTune), "TUNE");
+    value_box(
+        ui,
+        BOX_X[0],
+        LAYER_BOX_Y,
+        Field::VelLo,
+        v(Field::VelLo),
+        "VEL LOW",
+    );
+    value_box(
+        ui,
+        BOX_X[1],
+        LAYER_BOX_Y,
+        Field::VelHi,
+        v(Field::VelHi),
+        "VEL HIGH",
+    );
+    knob(
+        ui,
+        KNOB_X[0],
+        LAYER_KNOB_Y,
+        Field::LayerVolume,
+        v(Field::LayerVolume),
+        "VOLUME",
+    );
+    knob(
+        ui,
+        KNOB_X[1],
+        LAYER_KNOB_Y,
+        Field::LayerPan,
+        v(Field::LayerPan),
+        "PAN",
+    );
+    knob(
+        ui,
+        KNOB_X[2],
+        LAYER_KNOB_Y,
+        Field::LayerTune,
+        v(Field::LayerTune),
+        "TUNE",
+    );
 }
 
 #[cfg(test)]
@@ -454,7 +651,10 @@ mod tests {
     fn the_layout_keeps_its_grid() {
         assert_eq!((W % 6, H % 6), (0, 0));
         for r in [LOGO, GRID, PAD_CARD, LAYER_CARD, BANK_A, BANK_B] {
-            assert!(r.x >= GAP && r.right() <= RIGHT && r.y >= GAP && r.bottom() <= BOTTOM, "{r:?}");
+            assert!(
+                r.x >= GAP && r.right() <= RIGHT && r.y >= GAP && r.bottom() <= BOTTOM,
+                "{r:?}"
+            );
             assert_eq!(r.x % 6.0, 0.0, "{r:?}");
         }
         assert_eq!(PAD_CARD.x - GRID.right(), GAP);
@@ -467,7 +667,10 @@ mod tests {
         assert_eq!(pad_rect(1).x - p1.right(), GAP);
         assert_eq!(pad_rect(16), p1);
         assert_eq!((key_name(60), key_name(36)), ("C5".into(), "C3".into()));
-        assert_eq!((Field::Cut.text(-1), Field::Cut.text(0)), ("--".into(), "1".into()));
+        assert_eq!(
+            (Field::Cut.text(-1), Field::Cut.text(0)),
+            ("--".into(), "1".into())
+        );
     }
 
     /// Names too long for their room end in an ellipsis inside it; short ones stay whole.
@@ -477,7 +680,10 @@ mod tests {
         let long = "Kick_Hard_Room_Long_Tail_Version_Two.wav";
         for (f, w) in [(SMALL, PAD - 12.0), (LABEL, SAMPLE.w - 12.0)] {
             let s = elide(&mut c, f, long, w);
-            assert!(s.ends_with('…') && c.text_width(f, &s) <= w && s.chars().count() > 5, "{s:?}");
+            assert!(
+                s.ends_with('…') && c.text_width(f, &s) <= w && s.chars().count() > 5,
+                "{s:?}"
+            );
             assert!(long.starts_with(s.trim_end_matches('…')));
         }
         assert_eq!(elide(&mut c, SMALL, "Kick", PAD - 12.0), "Kick");

@@ -30,27 +30,54 @@ const ALSA_CONFIG: &str = "pcm.!default { type null }\n";
 
 /// Refuse to open *any* stream unless the entire endpoint is the private null server.
 fn private_endpoint() -> (PathBuf, String, cpal::Device, AudioCfg) {
-    let socket = PathBuf::from(std::env::var_os("HAZE_VIRTUAL_AUDIO_SOCKET").expect("run the validation wrapper"));
+    let socket = PathBuf::from(
+        std::env::var_os("HAZE_VIRTUAL_AUDIO_SOCKET").expect("run the validation wrapper"),
+    );
     assert!(socket.is_absolute(), "private socket must be absolute");
     let root = socket.parent().expect("socket directory");
     let meta = std::fs::symlink_metadata(&socket).expect("private socket metadata");
     let dir = std::fs::symlink_metadata(root).expect("private directory metadata");
     // SAFETY: geteuid has no preconditions.
     let uid = unsafe { libc::geteuid() };
-    assert!(meta.file_type().is_socket() && meta.uid() == uid, "expected a private Unix socket");
-    assert!(dir.is_dir() && dir.uid() == uid && dir.mode() & 0o077 == 0, "expected a private directory");
-    assert_eq!(std::env::var("PULSE_SERVER").as_deref(), Ok(&format!("unix:{}", socket.display())[..]));
+    assert!(
+        meta.file_type().is_socket() && meta.uid() == uid,
+        "expected a private Unix socket"
+    );
+    assert!(
+        dir.is_dir() && dir.uid() == uid && dir.mode() & 0o077 == 0,
+        "expected a private directory"
+    );
+    assert_eq!(
+        std::env::var("PULSE_SERVER").as_deref(),
+        Ok(&format!("unix:{}", socket.display())[..])
+    );
     // If PulseAudio fails, Haze can fall back to ALSA. Its only PCM must be null.
-    assert_eq!(std::env::var_os("ALSA_CONFIG_PATH").as_deref(), Some(root.join("alsa.conf").as_os_str()));
-    assert_eq!(std::fs::read_to_string(root.join("alsa.conf")).expect("private ALSA configuration"), ALSA_CONFIG);
-    assert!(session::device::sim::config().is_none(), "simulated output is not a real playback test");
+    assert_eq!(
+        std::env::var_os("ALSA_CONFIG_PATH").as_deref(),
+        Some(root.join("alsa.conf").as_os_str())
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("alsa.conf")).expect("private ALSA configuration"),
+        ALSA_CONFIG
+    );
+    assert!(
+        session::device::sim::config().is_none(),
+        "simulated output is not a real playback test"
+    );
     let sink = std::env::var("HAZE_VIRTUAL_AUDIO_SINK").expect("private sink name");
     let suffix = sink.strip_prefix("haze_probe_").expect("private sink name");
-    assert!(suffix.len() == 16 && suffix.bytes().all(|c| c.is_ascii_hexdigit()), "invalid private sink name");
+    assert!(
+        suffix.len() == 16 && suffix.bytes().all(|c| c.is_ascii_hexdigit()),
+        "invalid private sink name"
+    );
     let monitor_name = format!("{sink}.monitor");
     let host = cpal::host_from_id(cpal::HostId::PulseAudio).expect("private PulseAudio server");
     let devices: Vec<_> = host.devices().expect("enumerate private server").collect();
-    assert_eq!(devices.len(), 2, "private server must expose only the null sink and monitor");
+    assert_eq!(
+        devices.len(),
+        2,
+        "private server must expose only the null sink and monitor"
+    );
     let mut output = None;
     let mut input = None;
     for device in devices {
@@ -65,11 +92,26 @@ fn private_endpoint() -> (PathBuf, String, cpal::Device, AudioCfg) {
     }
     let output = output.expect("private null sink");
     let input = input.expect("private null sink monitor");
-    let cfg = AudioCfg { device: Some(audio_cfg::device_name(&output)), rate: Some(RATE), ..AudioCfg::default() };
+    let cfg = AudioCfg {
+        device: Some(audio_cfg::device_name(&output)),
+        rate: Some(RATE),
+        ..AudioCfg::default()
+    };
     let resolved = audio_cfg::output(&cfg).expect("resolve Haze output");
-    assert_eq!(resolved.host, cpal::HostId::PulseAudio.name(), "Haze selected another host");
-    assert_eq!(resolved.device.id().expect("resolved device ID").id(), sink, "Haze selected another sink");
-    assert_eq!(resolved.config.sample_rate, RATE, "private sink must run at 48 kHz");
+    assert_eq!(
+        resolved.host,
+        cpal::HostId::PulseAudio.name(),
+        "Haze selected another host"
+    );
+    assert_eq!(
+        resolved.device.id().expect("resolved device ID").id(),
+        sink,
+        "Haze selected another sink"
+    );
+    assert_eq!(
+        resolved.config.sample_rate, RATE,
+        "private sink must run at 48 kHz"
+    );
     (root.to_owned(), sink, input, cfg)
 }
 
@@ -102,7 +144,12 @@ fn project(sample: &Path) -> Project {
         tempo: Some(120.0),
         channels,
         mixer: (0..=TRACKS).map(MixerTrack::new).collect(),
-        patterns: vec![Pattern { number: 1, length: Some(1536), notes, ..Pattern::default() }],
+        patterns: vec![Pattern {
+            number: 1,
+            length: Some(1536),
+            notes,
+            ..Pattern::default()
+        }],
         ..Project::default()
     }
 }
@@ -125,11 +172,17 @@ struct Resources {
 fn resources() -> Resources {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
     // SAFETY: getrusage initializes the provided buffer on success.
-    assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) }, 0, "getrusage");
+    assert_eq!(
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) },
+        0,
+        "getrusage"
+    );
     let usage = unsafe { usage.assume_init() };
     let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1_000_000.0;
     let status = std::fs::read_to_string("/proc/self/status").expect("process status");
-    let threads = status.lines().find_map(|line| line.strip_prefix("Threads:")?.trim().parse().ok());
+    let threads = status
+        .lines()
+        .find_map(|line| line.strip_prefix("Threads:")?.trim().parse().ok());
     Resources {
         cpu_seconds: seconds(usage.ru_utime) + seconds(usage.ru_stime),
         peak_rss_kib: usage.ru_maxrss as u64,
@@ -141,16 +194,23 @@ fn resources() -> Resources {
 #[ignore = "requires the private PulseAudio server started by linux_playback_stress"]
 fn playback_during_live_edits() {
     let seconds = match std::env::var("HAZE_PLAYBACK_STRESS_SECONDS") {
-        Ok(value) => value.parse::<u64>().expect("playback duration in whole seconds"),
+        Ok(value) => value
+            .parse::<u64>()
+            .expect("playback duration in whole seconds"),
         Err(std::env::VarError::NotPresent) => TARGET_SECONDS,
         Err(error) => panic!("invalid playback duration: {error}"),
     };
-    assert!((1..=TARGET_SECONDS).contains(&seconds), "playback duration must be 1..=600 seconds");
+    assert!(
+        (1..=TARGET_SECONDS).contains(&seconds),
+        "playback duration must be 1..=600 seconds"
+    );
     let duration = Duration::from_secs(seconds);
     // Native audio operations and stream destruction may block. Keep a hard bound on them.
     let (done, watchdog) = mpsc::channel::<()>();
     std::thread::spawn(move || {
-        if let Err(mpsc::RecvTimeoutError::Timeout) = watchdog.recv_timeout(duration + Duration::from_secs(120)) {
+        if let Err(mpsc::RecvTimeoutError::Timeout) =
+            watchdog.recv_timeout(duration + Duration::from_secs(120))
+        {
             eprintln!("PLAYBACK_STRESS=FAIL reason=watchdog_timeout");
             std::process::exit(1);
         }
@@ -163,16 +223,26 @@ fn playback_during_live_edits() {
     // test-util suppresses writes to the user's audio settings.
     let expected_name = cfg.device.clone().expect("private sink name");
     cfg.apply();
-    let scratch = tempfile::Builder::new().prefix("playback-").tempdir_in(root).expect("private scratch directory");
+    let scratch = tempfile::Builder::new()
+        .prefix("playback-")
+        .tempdir_in(root)
+        .expect("private scratch directory");
     let sample = scratch.path().join("stress.wav");
     let audio: Vec<_> = (0..RATE * 2)
         .flat_map(|i| {
             let t = f64::from(i) / f64::from(RATE);
-            [(0.10 * (TAU * 110.0 * t).sin()) as f32, (0.10 * (TAU * 165.0 * t).sin()) as f32]
+            [
+                (0.10 * (TAU * 110.0 * t).sin()) as f32,
+                (0.10 * (TAU * 165.0 * t).sin()) as f32,
+            ]
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&sample).expect("create sample"), RATE, &audio)
-        .expect("write sample");
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&sample).expect("create sample"),
+        RATE,
+        &audio,
+    )
+    .expect("write sample");
     drop(audio);
     let mut project = project(&sample);
     let transport = Transport::new(None);
@@ -180,7 +250,11 @@ fn playback_during_live_edits() {
     let (errors, received) = mpsc::sync_channel::<String>(4);
     let stream = input
         .build_input_stream(
-            cpal::StreamConfig { channels: 2, sample_rate: RATE, buffer_size: cpal::BufferSize::Default },
+            cpal::StreamConfig {
+                channels: 2,
+                sample_rate: RATE,
+                buffer_size: cpal::BufferSize::Default,
+            },
             {
                 let monitor = monitor.clone();
                 move |data: &[f32], _| {
@@ -199,7 +273,9 @@ fn playback_during_live_edits() {
                         }
                         audible += u64::from(signal);
                     }
-                    monitor.frames.fetch_add((data.len() / 2) as u64, Ordering::Relaxed);
+                    monitor
+                        .frames
+                        .fetch_add((data.len() / 2) as u64, Ordering::Relaxed);
                     monitor.audible.fetch_add(audible, Ordering::Relaxed);
                     monitor.non_finite.fetch_add(invalid, Ordering::Relaxed);
                     monitor.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
@@ -220,12 +296,17 @@ fn playback_during_live_edits() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let info = transport.opened().expect("Haze did not open its output");
-    assert_eq!(info.host, cpal::HostId::PulseAudio.name(), "unexpected output host");
+    assert_eq!(
+        info.host,
+        cpal::HostId::PulseAudio.name(),
+        "unexpected output host"
+    );
     assert_eq!(info.name, expected_name, "unexpected output device");
     assert_eq!(info.rate, RATE, "unexpected output rate");
     stream.play().expect("start private monitor");
     let warmup = Instant::now();
-    while monitor.audible.load(Ordering::Relaxed) == 0 && warmup.elapsed() < Duration::from_secs(15) {
+    while monitor.audible.load(Ordering::Relaxed) == 0 && warmup.elapsed() < Duration::from_secs(15)
+    {
         if let Ok(error) = received.try_recv() {
             panic!("private monitor failed: {error}");
         }
@@ -234,7 +315,10 @@ fn playback_during_live_edits() {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(monitor.audible.load(Ordering::Relaxed) > 0, "no playback reached the private monitor");
+    assert!(
+        monitor.audible.load(Ordering::Relaxed) > 0,
+        "no playback reached the private monitor"
+    );
 
     let start = Instant::now();
     let startup_callback = session::device::take_callback_timing();
@@ -243,7 +327,11 @@ fn playback_during_live_edits() {
     let initial = resources();
     let mut max_threads = initial.threads;
     let mut peak_rss = initial.peak_rss_kib;
-    let (underruns, heard, guard) = (transport.underruns(), transport.heard_dropouts(), session::device::guard_trips());
+    let (underruns, heard, guard) = (
+        transport.underruns(),
+        transport.heard_dropouts(),
+        session::device::guard_trips(),
+    );
     let initial_drops = transport.drops();
     let frames = monitor.frames.load(Ordering::Relaxed);
     let mut last_audible = monitor.audible.load(Ordering::Relaxed);
@@ -271,7 +359,10 @@ fn playback_during_live_edits() {
                 "priority_inheritance": slot.priority_inheritance,
                 "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
             }));
-            eprintln!("playback stress first dropout: {}", first_dropout.as_ref().unwrap());
+            eprintln!(
+                "playback stress first dropout: {}",
+                first_dropout.as_ref().unwrap()
+            );
         }
         if let Ok(error) = received.try_recv() {
             failure = Some(format!("private monitor: {error}"));
@@ -282,7 +373,9 @@ fn playback_during_live_edits() {
             break;
         }
         if !transport.playing()
-            || transport.opened().is_none_or(|d| d.host != cpal::HostId::PulseAudio.name() || d.name != expected_name)
+            || transport.opened().is_none_or(|d| {
+                d.host != cpal::HostId::PulseAudio.name() || d.name != expected_name
+            })
         {
             failure = Some("playback stopped or output changed".to_owned());
             break;
@@ -294,9 +387,14 @@ fn playback_during_live_edits() {
         if now >= next_edit {
             // Mixer faders use the live-edit path. Note edits also exercise graph rebuilding.
             let track = (edits as usize % usize::from(TRACKS)) + 1;
-            project.mixer[track].volume = Some(if (edits / u64::from(TRACKS)).is_multiple_of(2) { 0.68 } else { 0.78 });
+            project.mixer[track].volume = Some(if (edits / u64::from(TRACKS)).is_multiple_of(2) {
+                0.68
+            } else {
+                0.78
+            });
             if edits.is_multiple_of(8) {
-                project.patterns[0].notes[0].key = if note_edits.is_multiple_of(2) { 67 } else { 60 };
+                project.patterns[0].notes[0].key =
+                    if note_edits.is_multiple_of(2) { 67 } else { 60 };
                 note_edits += 1;
             }
             transport.update(&project);
@@ -336,19 +434,25 @@ fn playback_during_live_edits() {
     let measured_heard = transport.heard_dropouts().saturating_sub(heard);
     let drops = transport.drops();
     let guard_trips = session::device::guard_trips().saturating_sub(guard);
-    let monitor_frames = monitor.frames.load(Ordering::Relaxed).saturating_sub(frames);
+    let monitor_frames = monitor
+        .frames
+        .load(Ordering::Relaxed)
+        .saturating_sub(frames);
     if failure.is_none()
         && (measured_underruns != 0
             || measured_heard != 0
             || guard_trips != 0
             || monitor.non_finite.load(Ordering::Relaxed) != 0)
     {
-        failure = Some("underruns, heard dropouts, listening guard trips, or non-finite samples".to_owned());
+        failure = Some(
+            "underruns, heard dropouts, listening guard trips, or non-finite samples".to_owned(),
+        );
     }
     let expected_frames = u64::from(RATE) * seconds;
     // Allow one second (or 1% on long runs) for monitor block latency, with a 90% minimum.
-    let minimum_frames =
-        expected_frames.saturating_sub((expected_frames / 100).max(u64::from(RATE))).max(expected_frames * 9 / 10);
+    let minimum_frames = expected_frames
+        .saturating_sub((expected_frames / 100).max(u64::from(RATE)))
+        .max(expected_frames * 9 / 10);
     let minimum_edits = seconds * 3;
     if failure.is_none()
         && (elapsed < duration.as_secs_f64()
@@ -396,7 +500,9 @@ fn playback_during_live_edits() {
             "process_peak_rss_kib_lifetime": peak_rss, "process_max_observed_threads": max_threads,
         }),
     ] {
-        let serde_json::Value::Object(fields) = section else { unreachable!("report section must be an object") };
+        let serde_json::Value::Object(fields) = section else {
+            unreachable!("report section must be an object")
+        };
         report.extend(fields);
     }
     let report = serde_json::Value::Object(report);

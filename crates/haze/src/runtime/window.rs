@@ -31,7 +31,9 @@ impl Grab {
         use ResizeDirection::*;
         let (dx, dy) = (cursor.0 - self.cursor.0, cursor.1 - self.cursor.1);
         let (mut l, mut t, mut r, mut b) = self.rect;
-        let Some(e) = self.edge else { return (l + dx, t + dy, r + dx, b + dy) };
+        let Some(e) = self.edge else {
+            return (l + dx, t + dy, r + dx, b + dy);
+        };
         if matches!(e, West | NorthWest | SouthWest) {
             l = (l + dx).min(r - min.0);
         }
@@ -96,7 +98,10 @@ pub(crate) fn window_system(window: &Window) -> ::app::viewport::WindowSystem {
 /// The main window's outer top-left and inner size in the window system's own units (`place_k`);
 /// `None` where a window has no global position (Wayland).
 pub(crate) fn frame_of(window: &Window) -> Option<((i32, i32), (u32, u32))> {
-    shell::display::frame(window, shell::display::placement_scale(window.scale_factor()))
+    shell::display::frame(
+        window,
+        shell::display::placement_scale(window.scale_factor()),
+    )
 }
 
 pub(crate) fn place_k(scale: f64) -> f64 {
@@ -230,7 +235,11 @@ impl Runtime {
         let size = window.inner_size();
         let (w, h) = (f64::from(size.width), f64::from(size.height));
         let k = ui_scale(window);
-        let (l, r, b) = (f64::from(self.inset.0), f64::from(self.inset.2), f64::from(self.inset.3));
+        let (l, r, b) = (
+            f64::from(self.inset.0),
+            f64::from(self.inset.2),
+            f64::from(self.inset.3),
+        );
         let t = f64::from(TOP_GRIP) * k;
         let c = f64::from(CORNER) * k;
         let (left, right, top, bottom) = (x < l, x >= w - r, y < t, y >= h - b);
@@ -297,17 +306,28 @@ impl Runtime {
         let position = (window_system(window) != ::app::viewport::WindowSystem::Wayland)
             .then(|| moved_to.or_else(|| window.outer_position().ok()))
             .flatten()
-            .map(|p| ((f64::from(p.x) / place).round() as i32, (f64::from(p.y) / place).round() as i32));
+            .map(|p| {
+                (
+                    (f64::from(p.x) / place).round() as i32,
+                    (f64::from(p.y) / place).round() as i32,
+                )
+            });
         let monitor_size = window.current_monitor().map(|m| {
             let size = m.size();
             let k = place_k(m.scale_factor());
-            ((f64::from(size.width) / k).round() as u32, (f64::from(size.height) / k).round() as u32)
+            (
+                (f64::from(size.width) / k).round() as u32,
+                (f64::from(size.height) / k).round() as u32,
+            )
         });
         let metrics = WindowMetrics {
             system: window_system(window),
             window_size_px: (native_size.width, native_size.height),
             canvas_size_px: canvas_size,
-            logical_size: (canvas_size.0 as f32 / scale.max(0.01), canvas_size.1 as f32 / scale.max(0.01)),
+            logical_size: (
+                canvas_size.0 as f32 / scale.max(0.01),
+                canvas_size.1 as f32 / scale.max(0.01),
+            ),
             position,
             monitor_size,
             system_scale: window.scale_factor() as f32,
@@ -323,14 +343,21 @@ impl Runtime {
 
     /// Paints damaged regions of the main window and presents them through either the Linux GPU
     /// backend or the cross-platform `softbuffer` presenter.
-    pub(crate) fn render_main_window(&mut self, el: &ActiveEventLoop, window: &std::rc::Rc<Window>, scale: f32) {
+    pub(crate) fn render_main_window(
+        &mut self,
+        el: &ActiveEventLoop,
+        window: &std::rc::Rc<Window>,
+        scale: f32,
+    ) {
         if self.main_render_suspended() {
             self.deferred_redraw = true;
             return;
         }
         self.deferred_redraw = false;
         let size = window.inner_size();
-        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            return;
+        };
         let inset = insets(window);
         if inset != self.inset {
             self.inset = inset;
@@ -355,7 +382,10 @@ impl Runtime {
         if canvas.pixmap.width() != cw || canvas.pixmap.height() != ch || canvas.scale != scale {
             canvas.resize(cw, ch, scale);
             self.app.invalidate();
-            self.app.state.editor_host.set_scale(&mut self.app.state.session.plugins, scale);
+            self.app
+                .state
+                .editor_host
+                .set_scale(&mut self.app.state.session.plugins, scale);
         }
         self.gfx.resources.record_canvas_size(cw, ch);
 
@@ -383,7 +413,9 @@ impl Runtime {
             .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
             match result {
                 Ok(crate::gfx::linux_gpu::PresentOutcome::Presented) => {
-                    self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
+                    self.gfx
+                        .resources
+                        .record_gpu_texture_size(gpu.texture_bytes());
                     if matches!(damage, Some(None)) {
                         self.gfx.damage.mark_full();
                     } else if damage.is_none() {
@@ -394,12 +426,16 @@ impl Runtime {
                 Ok(crate::gfx::linux_gpu::PresentOutcome::Skipped) => {
                     // Swapchain acquisition timed out (e.g. hidden Wayland workspace). Keep the
                     // GPU backend alive and present once the window becomes visible again.
-                    self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
+                    self.gfx
+                        .resources
+                        .record_gpu_texture_size(gpu.texture_bytes());
                     self.deferred_redraw = true;
                     false
                 }
                 Err(error) => {
-                    eprintln!("Haze graphics: GPU presentation failed ({error}); switching to softbuffer");
+                    eprintln!(
+                        "Haze graphics: GPU presentation failed ({error}); switching to softbuffer"
+                    );
                     self.gpu = None;
                     self.gfx.resources.record_gpu_texture_size(0);
                     self.surface = shell::surface::create_window_surface(window.clone()).ok();
@@ -464,7 +500,14 @@ impl Runtime {
 
         if let Some(log) = &mut self.frames {
             let snap = self.gfx.snapshot();
-            log.record_frame(snap, (cw, ch), damage.is_none(), matches!(damage, Some(None)), moved.len(), painted);
+            log.record_frame(
+                snap,
+                (cw, ch),
+                damage.is_none(),
+                matches!(damage, Some(None)),
+                moved.len(),
+                painted,
+            );
         }
 
         if self.app.want_minimize {

@@ -18,7 +18,10 @@ fn reverse_undo_redo_updates_each_instance_and_its_audio() {
 
     let render = |r: &mut Rig| {
         r.engine = dsp::Engine::new(48000.0);
-        take(&mut r.engine, r.shared.processed.lock().unwrap().as_ref().unwrap());
+        take(
+            &mut r.engine,
+            r.shared.processed.lock().unwrap().as_ref().unwrap(),
+        );
         r.play(&[(0, Ev::On(60, 1))], 4)
     };
     let forward = render(&mut forward_reference);
@@ -36,11 +39,20 @@ fn reverse_undo_redo_updates_each_instance_and_its_audio() {
         #[cfg(feature = "editor")]
         {
             let shown = editor::Shown::of(&changed.shared, &view::ViewState::default(), None);
-            let editor::Shown::Ram(shown) = shown else { panic!("a memory waveform") };
-            let reference = if on { &reverse_reference } else { &forward_reference };
+            let editor::Shown::Ram(shown) = shown else {
+                panic!("a memory waveform")
+            };
+            let reference = if on {
+                &reverse_reference
+            } else {
+                &forward_reference
+            };
             let processed = reference.shared.processed.lock().unwrap();
             let reference = processed.as_ref().unwrap().sample.as_ref().unwrap();
-            assert_eq!(shown.left, reference.left, "editor waveform follows Reverse");
+            assert_eq!(
+                shown.left, reference.left,
+                "editor waveform follows Reverse"
+            );
         }
         same("changed instance", &render(&mut changed), expected);
         same("unmodified instance", &render(&mut other), &forward);
@@ -50,7 +62,13 @@ fn reverse_undo_redo_updates_each_instance_and_its_audio() {
 
 #[test]
 fn replacing_a_sustained_source_ramps_without_a_step() {
-    let constant = |value| Arc::new(Sample { rate: 48000, left: vec![value; 48000], right: vec![value; 48000] });
+    let constant = |value| {
+        Arc::new(Sample {
+            rate: 48000,
+            left: vec![value; 48000],
+            right: vec![value; 48000],
+        })
+    };
     let mut engine = dsp::Engine::new(48000.0);
     let block = dsp::Block::default();
     engine.set_samples(Some(constant(0.5)), None);
@@ -63,7 +81,10 @@ fn replacing_a_sustained_source_ramps_without_a_step() {
     left.fill(0.0);
     right.fill(0.0);
     engine.render(&mut left, &mut right, &block);
-    assert!((left[0] - last).abs() < 0.03, "the first frame remains continuous");
+    assert!(
+        (left[0] - last).abs() < 0.03,
+        "the first frame remains continuous"
+    );
     assert!(left[127] < -0.1, "the new source is audible after the ramp");
     engine.set_samples(Some(constant(0.5)), None);
     let last = left[511];

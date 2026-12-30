@@ -121,7 +121,15 @@ pub trait Frames {
     }
     /// The floating copy of the main window's popup over the frames (Linux, macOS), its input, and where screen points
     /// are in the main window.
-    fn lift_show(&self, _main: isize, _frame: isize, _origin: (i32, i32), _size: (i32, i32), _pixels: Vec<u32>) {}
+    fn lift_show(
+        &self,
+        _main: isize,
+        _frame: isize,
+        _origin: (i32, i32),
+        _size: (i32, i32),
+        _pixels: Vec<u32>,
+    ) {
+    }
     fn lift_hide(&self) {}
     fn take_lift_input(&self) -> Vec<LiftInput> {
         Vec::new()
@@ -196,7 +204,10 @@ pub fn set_editor_keys(on: bool) {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn moved_to(p: (i32, i32), from: [i32; 4], to: [i32; 4], keep: (i32, i32)) -> (i32, i32) {
     let (x, y) = (to[0] + p.0 - from[0], to[1] + p.1 - from[1]);
-    (x.min(to[2] - keep.0).max(to[0]), y.min(to[3] - keep.1).max(to[1]))
+    (
+        x.min(to[2] - keep.0).max(to[0]),
+        y.min(to[3] - keep.1).max(to[1]),
+    )
 }
 
 /// A message a Lemon plugin's editor sent to its frame (host link, plugin -> host).
@@ -571,10 +582,13 @@ impl State {
             Knob::Pan => FrameEvent::Pan(f64::from(v.clamp(0.0, 1.0)) * 2.0 - 1.0),
             Knob::Vol => FrameEvent::Volume(f64::from(v.clamp(0.0, 1.0))),
             Knob::Pitch => FrameEvent::PitchCents(
-                ((v.clamp(0.0, 1.0) - 0.5) * 2.0 * self.info.range.max(1) as f32 * 100.0).round() as i32,
+                ((v.clamp(0.0, 1.0) - 0.5) * 2.0 * self.info.range.max(1) as f32 * 100.0).round()
+                    as i32,
             ),
             Knob::Range => FrameEvent::PitchRange((v.round() as i32).clamp(1, RANGE_MAX)),
-            Knob::Track => FrameEvent::Track((v.round() as i32).clamp(0, i32::from(self.info.max_track)) as u16),
+            Knob::Track => {
+                FrameEvent::Track((v.round() as i32).clamp(0, i32::from(self.info.max_track)) as u16)
+            }
         };
         match e {
             FrameEvent::Pan(p) => self.info.pan = p,
@@ -600,7 +614,10 @@ impl State {
     pub fn box_text(&self, k: Knob) -> String {
         match k {
             Knob::Range => format!("Pitch range: \u{b1}{} semitones", self.info.range),
-            _ => format!("Target mixer track: {} (scroll, drag or double-click to edit)", self.info.target),
+            _ => format!(
+                "Target mixer track: {} (scroll, drag or double-click to edit)",
+                self.info.target
+            ),
         }
     }
     pub fn size(&self) -> (f32, f32) {
@@ -677,20 +694,32 @@ pub fn subtract(rect: [i32; 4], cut: [i32; 4]) -> Vec<[i32; 4]> {
     if cl >= cr || ct >= cb {
         return vec![rect];
     }
-    [[l, t, cl, b], [cr, t, r, b], [cl, t, cr, ct], [cl, cb, cr, b]]
-        .into_iter()
-        .filter(|q| q[0] < q[2] && q[1] < q[3])
-        .collect()
+    [
+        [l, t, cl, b],
+        [cr, t, r, b],
+        [cl, t, cr, ct],
+        [cl, cb, cr, b],
+    ]
+    .into_iter()
+    .filter(|q| q[0] < q[2] && q[1] < q[3])
+    .collect()
 }
 
 /// The parts of window rect `me` inside `work` and outside every cover (a docked frame's clip, off Windows).
 #[cfg(not(windows))]
 pub fn visible(me: [i32; 4], work: [i32; 4], covers: &[[i32; 4]]) -> Vec<[i32; 4]> {
-    let start = [me[0].max(work[0]), me[1].max(work[1]), me[2].min(work[2]), me[3].min(work[3])];
+    let start = [
+        me[0].max(work[0]),
+        me[1].max(work[1]),
+        me[2].min(work[2]),
+        me[3].min(work[3]),
+    ];
     if start[0] >= start[2] || start[1] >= start[3] {
         return Vec::new();
     }
-    covers.iter().fold(vec![start], |parts, &c| parts.into_iter().flat_map(|p| subtract(p, c)).collect())
+    covers.iter().fold(vec![start], |parts, &c| {
+        parts.into_iter().flat_map(|p| subtract(p, c)).collect()
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -734,9 +763,16 @@ impl State {
     /// Maximize or restore. Maximized, the frame goes back to where it was (`top_left`'s answer then) at the editor's
     /// size then. Otherwise it fills `target` (top-left in screen px, size in logical px), its editor as large as that
     /// leaves; `None` when there is no target (or a fixed size). The answer: where the frame's top-left goes.
-    pub fn maximize(&mut self, top_left: (i32, i32), target: Option<((i32, i32), (f32, f32))>) -> Option<(i32, i32)> {
+    pub fn maximize(
+        &mut self,
+        top_left: (i32, i32),
+        target: Option<((i32, i32), (f32, f32))>,
+    ) -> Option<(i32, i32)> {
         if let Some((at, editor)) = self.maxed.take() {
-            self.events.push(FrameEvent::Resize(editor.0.round() as u32, editor.1.round() as u32));
+            self.events.push(FrameEvent::Resize(
+                editor.0.round() as u32,
+                editor.1.round() as u32,
+            ));
             clap::wake();
             return Some(at);
         }
@@ -778,7 +814,12 @@ impl State {
                 return Reply::None;
             }
             Some(Part::PresetPrev | Part::PresetNext) => {
-                self.events.push(FrameEvent::PresetStep(if part == Some(Part::PresetPrev) { -1 } else { 1 }));
+                self.events
+                    .push(FrameEvent::PresetStep(if part == Some(Part::PresetPrev) {
+                        -1
+                    } else {
+                        1
+                    }));
                 clap::wake();
                 return Reply::None;
             }
@@ -832,7 +873,11 @@ impl State {
                 Reply::Repaint
             }
             Some(Part::Range | Part::Track) => {
-                let k = if part == Some(Part::Range) { Knob::Range } else { Knob::Track };
+                let k = if part == Some(Part::Range) {
+                    Knob::Range
+                } else {
+                    Knob::Track
+                };
                 self.drag = Some((k, y, self.knob_value(k)));
                 self.box_hint = Some(k);
                 Reply::Hold
@@ -885,7 +930,8 @@ impl State {
         // No channel behind the window: the strip's knobs do nothing.
         if let (Some(Part::Knob(i)), Some(_)) = (part_at(self, x, y), self.info.misc) {
             let (sx, sy) = screen(x, y);
-            self.events.push(FrameEvent::KnobMenu(KNOBS[usize::from(i)], sx, sy));
+            self.events
+                .push(FrameEvent::KnobMenu(KNOBS[usize::from(i)], sx, sy));
             clap::wake();
         }
         Reply::None
@@ -916,8 +962,16 @@ impl State {
         if let Some(mut s) = self.sizing {
             // The frame's top-left stays put, so window coordinates stay comparable while it grows.
             let (min_w, min_h) = self.resize_min.unwrap_or(s.editor);
-            let w = if s.right { (s.editor.0 + x - s.x).max(min_w) } else { s.editor.0 };
-            let h = if s.bottom { (s.editor.1 + y - s.y).max(min_h) } else { s.editor.1 };
+            let w = if s.right {
+                (s.editor.0 + x - s.x).max(min_w)
+            } else {
+                s.editor.0
+            };
+            let h = if s.bottom {
+                (s.editor.1 + y - s.y).max(min_h)
+            } else {
+                s.editor.1
+            };
             let want = (w.round() as u32, h.round() as u32);
             if want != s.asked {
                 s.asked = want;
@@ -935,7 +989,8 @@ impl State {
             }
             if self.misc_ui.drag.is_some() {
                 let ay = self.area_y();
-                if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine)
+                if let Some((m, v)) =
+                    crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine)
                     && self.info.misc.is_some_and(|vals| vals.get(m) != v)
                 {
                     misc_set(self, m, v);
@@ -970,7 +1025,8 @@ impl State {
             // Value boxes: one step per BOX_DRAG px, up = higher.
             let v = if k == Knob::Pitch {
                 let span = self.info.range.max(1) as f32 * 200.0;
-                0.5 + ui::magnetic_pitch((v0 - 0.5) * span, (y0 - y) / 1024.0 * span, span / 2.0) / span
+                0.5 + ui::magnetic_pitch((v0 - 0.5) * span, (y0 - y) / 1024.0 * span, span / 2.0)
+                    / span
             } else if k.stepped() {
                 v0 + ((y0 - y) / BOX_DRAG).round()
             } else {
@@ -1063,9 +1119,14 @@ impl State {
         {
             return r;
         }
-        if matches!(part, Some(Part::Presets | Part::PresetPrev | Part::PresetNext)) && notches != 0.0 {
+        if matches!(
+            part,
+            Some(Part::Presets | Part::PresetPrev | Part::PresetNext)
+        ) && notches != 0.0
+        {
             // Wheel down = next preset.
-            self.events.push(FrameEvent::PresetStep(if notches < 0.0 { 1 } else { -1 }));
+            self.events
+                .push(FrameEvent::PresetStep(if notches < 0.0 { 1 } else { -1 }));
             clap::wake();
             return Reply::None;
         }
@@ -1080,7 +1141,11 @@ impl State {
         }
         if matches!(part, Some(Part::Range | Part::Track)) && notches != 0.0 {
             // One step per notch, up = higher.
-            let k = if part == Some(Part::Range) { Knob::Range } else { Knob::Track };
+            let k = if part == Some(Part::Range) {
+                Knob::Range
+            } else {
+                Knob::Track
+            };
             self.set_knob(k, self.knob_value(k) + notches.signum());
             self.box_hint = Some(k);
             return Reply::Repaint;
@@ -1090,7 +1155,10 @@ impl State {
 
     /// A wheel notch over a strip control at `now`: after a pause (`history::WHEEL_PAUSE`) the run before ends.
     fn wheel_pause(&mut self, now: std::time::Instant) {
-        if self.wheel_at.is_some_and(|t| now.duration_since(t) >= crate::history::WHEEL_PAUSE) {
+        if self
+            .wheel_at
+            .is_some_and(|t| now.duration_since(t) >= crate::history::WHEEL_PAUSE)
+        {
             self.events.push(FrameEvent::RunEnd);
             clap::wake();
         }
@@ -1114,7 +1182,9 @@ impl State {
         match (b, h) {
             (Btn::Middle, Hit::Value(m)) => misc_set(self, m, mp::default_of(m)),
             // A list, or a knob's or slider's menu (Reset, `misc::menu`).
-            (Btn::Right, Hit::Value(m) | Hit::Step(m, _)) if mp::list_on_right(m) || mp::draggable(m) => {
+            (Btn::Right, Hit::Value(m) | Hit::Step(m, _))
+                if mp::list_on_right(m) || mp::draggable(m) =>
+            {
                 let (sx, sy) = screen(x, y);
                 self.events.push(FrameEvent::MiscMenu(m, sx, sy));
                 clap::wake();
@@ -1126,7 +1196,11 @@ impl State {
                 clap::wake();
             }
             (Btn::Left, Hit::Value(m)) if mp::draggable(m) => {
-                self.misc_ui.drag = Some((m, mp::drag_start(m, x - BORDER, y - self.area_y()), vals.get(m)));
+                self.misc_ui.drag = Some((
+                    m,
+                    mp::drag_start(m, x - BORDER, y - self.area_y()),
+                    vals.get(m),
+                ));
                 reply = Reply::Capture;
             }
             (Btn::Left, Hit::Value(m)) => {
@@ -1142,7 +1216,11 @@ impl State {
             (Btn::Left, Hit::TrackTab(k)) => self.misc_ui.track_key = k,
             (Btn::Left, Hit::CutSelf) => {
                 // The channel cuts itself: cut and cut-by the same group (spec: ui/plugin-window.md "Misc tab").
-                let g = if vals.get(M::Cut) >= 1.0 { vals.get(M::Cut) } else { 1.0 };
+                let g = if vals.get(M::Cut) >= 1.0 {
+                    vals.get(M::Cut)
+                } else {
+                    1.0
+                };
                 misc_set(self, M::Cut, g);
                 misc_set(self, M::CutBy, g);
             }
@@ -1169,7 +1247,11 @@ impl State {
     pub fn misc_wheel(&mut self, x: f32, y: f32, notches: f32) -> Option<Reply> {
         use crate::misc_page::{self as mp, Hit};
         let h = misc_hit(self, x, y)?;
-        if self.info.misc.is_some_and(|v| mp::off_name(h, &v).is_some()) {
+        if self
+            .info
+            .misc
+            .is_some_and(|v| mp::off_name(h, &v).is_some())
+        {
             return Some(Reply::None);
         }
         match h {
@@ -1180,7 +1262,9 @@ impl State {
                     clap::wake();
                 }
             }
-            Hit::Key(_) | Hit::Keyboard | Hit::ScrollBar => mp::scroll_keyboard(&mut self.misc_ui, notches),
+            Hit::Key(_) | Hit::Keyboard | Hit::ScrollBar => {
+                mp::scroll_keyboard(&mut self.misc_ui, notches)
+            }
             _ => {}
         }
         Some(Reply::Repaint)
@@ -1213,12 +1297,27 @@ pub fn misc_hint(st: &mut State, h: Option<crate::misc_page::Hit>) {
         return;
     }
     st.misc_ui.hint = match (h, &st.info.misc) {
-        (Some(Hit::Value(m) | Hit::Step(m, _)), Some(v)) => format!("{}: {}", m.label(), value_text(m, v.get(m))),
-        (Some(Hit::ArpDir(i)), _) => format!("Arpeggio direction: {}", value_text(M::ArpDir, f32::from(i))),
-        (Some(Hit::Key(k)), _) => format!("{} (right click sets the root note)", note_name(i32::from(k))),
-        (Some(Hit::CutSelf), _) => "Chokes itself: a new note stops the channel's playing notes".into(),
+        (Some(Hit::Value(m) | Hit::Step(m, _)), Some(v)) => {
+            format!("{}: {}", m.label(), value_text(m, v.get(m)))
+        }
+        (Some(Hit::ArpDir(i)), _) => format!(
+            "Arpeggio direction: {}",
+            value_text(M::ArpDir, f32::from(i))
+        ),
+        (Some(Hit::Key(k)), _) => format!(
+            "{} (right click sets the root note)",
+            note_name(i32::from(k))
+        ),
+        (Some(Hit::CutSelf), _) => {
+            "Chokes itself: a new note stops the channel's playing notes".into()
+        }
         (Some(Hit::Reset), _) => "Reset the root note and fine tuning".into(),
-        (Some(Hit::TrackTab(k)), _) => (if k { "Key tracking" } else { "Velocity tracking" }).into(),
+        (Some(Hit::TrackTab(k)), _) => (if k {
+            "Key tracking"
+        } else {
+            "Velocity tracking"
+        })
+        .into(),
         _ => String::new(),
     };
 }
@@ -1241,7 +1340,10 @@ mod tests {
             misc: Some(Default::default()),
             icon: None,
         };
-        State { strip, ..State::new(info, (480.0, 270.0), false) }
+        State {
+            strip,
+            ..State::new(info, (480.0, 270.0), false)
+        }
     }
 
     #[test]
@@ -1275,9 +1377,20 @@ mod tests {
     fn first_detached_window_moves_between_monitors() {
         let primary = [0, 0, 1920, 1040];
         let second = [1920, -200, 4480, 1240];
-        assert_eq!(moved_to((2340, -40), second, second, (200, 100)), (2340, -40), "the same monitor: unchanged");
-        assert_eq!(moved_to((2340, -40), second, primary, (200, 100)), (420, 160));
-        assert_eq!(moved_to((4400, 1200), second, primary, (200, 100)), (1720, 940), "kept on the smaller monitor");
+        assert_eq!(
+            moved_to((2340, -40), second, second, (200, 100)),
+            (2340, -40),
+            "the same monitor: unchanged"
+        );
+        assert_eq!(
+            moved_to((2340, -40), second, primary, (200, 100)),
+            (420, 160)
+        );
+        assert_eq!(
+            moved_to((4400, 1200), second, primary, (200, 100)),
+            (1720, 940),
+            "kept on the smaller monitor"
+        );
     }
 
     /// A resizable plugin's frame (Tesla): its right and bottom edges and their corner drag the editor's size, never
@@ -1288,22 +1401,59 @@ mod tests {
         let (w, h) = st.size();
         assert_eq!(part_at(&st, w - 2.0, h - 2.0), None, "a fixed size");
         st.resize_min = Some((400.0, 200.0));
-        assert_eq!(part_at(&st, w - 2.0, h - 2.0), Some(Part::Edge { right: true, bottom: true }));
-        assert_eq!(part_at(&st, w - 2.0, 200.0), Some(Part::Edge { right: true, bottom: false }));
-        assert_eq!(part_at(&st, 100.0, h - 2.0), Some(Part::Edge { right: false, bottom: true }));
-        assert_eq!(part_at(&st, w - 15.0, 15.0), Some(Part::Close), "the title bar keeps its buttons");
+        assert_eq!(
+            part_at(&st, w - 2.0, h - 2.0),
+            Some(Part::Edge {
+                right: true,
+                bottom: true
+            })
+        );
+        assert_eq!(
+            part_at(&st, w - 2.0, 200.0),
+            Some(Part::Edge {
+                right: true,
+                bottom: false
+            })
+        );
+        assert_eq!(
+            part_at(&st, 100.0, h - 2.0),
+            Some(Part::Edge {
+                right: false,
+                bottom: true
+            })
+        );
+        assert_eq!(
+            part_at(&st, w - 15.0, 15.0),
+            Some(Part::Close),
+            "the title bar keeps its buttons"
+        );
         let screen = |x: f32, y: f32| (x as i32, y as i32);
         assert_eq!(st.left_down(w - 2.0, 200.0, false, &screen), Reply::Capture);
         st.motion(w + 98.0, 260.0, false);
-        assert_eq!(st.events.pop(), Some(FrameEvent::Resize(580, 270)), "the right edge: wider only");
+        assert_eq!(
+            st.events.pop(),
+            Some(FrameEvent::Resize(580, 270)),
+            "the right edge: wider only"
+        );
         st.motion(w - 300.0, 200.0, false);
-        assert_eq!(st.events.pop(), Some(FrameEvent::Resize(400, 270)), "not below the smallest");
+        assert_eq!(
+            st.events.pop(),
+            Some(FrameEvent::Resize(400, 270)),
+            "not below the smallest"
+        );
         st.motion(w - 300.0, 200.0, false);
         assert!(st.events.is_empty(), "nothing new to ask");
         st.left_up(w - 300.0, 200.0);
-        assert_eq!(st.left_down(w - 2.0, h - 2.0, false, &screen), Reply::Capture);
+        assert_eq!(
+            st.left_down(w - 2.0, h - 2.0, false, &screen),
+            Reply::Capture
+        );
         st.motion(w + 18.0, h + 48.0, false);
-        assert_eq!(st.events.pop(), Some(FrameEvent::Resize(500, 320)), "the corner: both ways");
+        assert_eq!(
+            st.events.pop(),
+            Some(FrameEvent::Resize(500, 320)),
+            "the corner: both ways"
+        );
     }
 
     /// A resizable editor's frame maximizes to a target and restores to where it was, at the editor's size then; a
@@ -1311,26 +1461,52 @@ mod tests {
     #[test]
     fn frames_maximize_and_restore() {
         let mut st = state(true, "Master");
-        assert_eq!(st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0)))), None, "a fixed size");
+        assert_eq!(
+            st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0)))),
+            None,
+            "a fixed size"
+        );
         st.resize_min = Some((400.0, 200.0));
-        assert_eq!(st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0)))), Some((0, 100)));
+        assert_eq!(
+            st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0)))),
+            Some((0, 100))
+        );
         let (aw, ah) = (1200.0 - 2.0 * BORDER, 700.0 - st.area_y() - BORDER);
-        assert_eq!(st.events.pop(), Some(FrameEvent::Resize(aw as u32, ah as u32)));
-        assert_eq!(st.maximize((0, 100), None), Some((50, 60)), "restored to where it was");
+        assert_eq!(
+            st.events.pop(),
+            Some(FrameEvent::Resize(aw as u32, ah as u32))
+        );
+        assert_eq!(
+            st.maximize((0, 100), None),
+            Some((50, 60)),
+            "restored to where it was"
+        );
         assert_eq!(st.events.pop(), Some(FrameEvent::Resize(480, 270)));
-        assert_eq!(st.maximize((50, 60), None), None, "no target, nothing to do");
+        assert_eq!(
+            st.maximize((50, 60), None),
+            None,
+            "no target, nothing to do"
+        );
         let (w, _) = st.size();
         assert_eq!(part_at(&st, w - 35.0, 15.0), Some(Part::Maximize));
         assert_eq!(part_at(&st, w - 54.0, 15.0), Some(Part::Minimize));
         let screen = |x: f32, y: f32| (x as i32, y as i32);
-        assert_eq!(st.left_down(200.0, 15.0, true, &screen), Reply::Maximize, "a double-click on the title bar");
+        assert_eq!(
+            st.left_down(200.0, 15.0, true, &screen),
+            Reply::Maximize,
+            "a double-click on the title bar"
+        );
         // A double-click's first press is a plain one (a move), which unmaximizes; the second press restores.
         st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0))));
         st.events.clear();
         assert_eq!(st.left_down(200.0, 15.0, false, &screen), Reply::Move);
         st.left_up(200.0, 15.0);
         assert_eq!(st.left_down(200.0, 15.0, true, &screen), Reply::Maximize);
-        assert_eq!(st.maximize((0, 100), Some(((0, 100), (1200.0, 700.0)))), Some((50, 60)), "restored");
+        assert_eq!(
+            st.maximize((0, 100), Some(((0, 100), (1200.0, 700.0)))),
+            Some((50, 60)),
+            "restored"
+        );
         // Moved by the title bar (one press), it stays as it is: a later double-click maximizes it again.
         st.maximize((50, 60), Some(((0, 100), (1200.0, 700.0))));
         st.left_down(200.0, 15.0, false, &screen);
@@ -1338,7 +1514,11 @@ mod tests {
         st.left_down(200.0, 15.0, false, &screen);
         st.left_up(200.0, 15.0);
         assert_eq!(st.left_down(200.0, 15.0, true, &screen), Reply::Maximize);
-        assert_eq!(st.maximize((300, 300), Some(((0, 100), (1200.0, 700.0)))), Some((0, 100)), "maximized again");
+        assert_eq!(
+            st.maximize((300, 300), Some(((0, 100), (1200.0, 700.0)))),
+            Some((0, 100)),
+            "maximized again"
+        );
     }
 
     #[test]
@@ -1360,19 +1540,32 @@ mod tests {
         // cancels.
         let mut st = state(true, "Master");
         let screen = |_: f32, _: f32| (0, 0);
-        let closes = |st: &State| st.events.iter().filter(|e| matches!(e, FrameEvent::Close)).count();
+        let closes = |st: &State| {
+            st.events
+                .iter()
+                .filter(|e| matches!(e, FrameEvent::Close))
+                .count()
+        };
         assert_eq!(st.left_down(479.0, 15.0, false, &screen), Reply::Capture);
         assert_eq!(closes(&st), 0, "the press does not close");
         assert_eq!(st.left_up(200.0, 15.0), Reply::Repaint);
         assert_eq!(closes(&st), 0, "released off the button");
         st.left_down(479.0, 15.0, false, &screen);
         st.release();
-        assert_eq!(st.left_up(479.0, 15.0), Reply::None, "the mouse was lost first");
+        assert_eq!(
+            st.left_up(479.0, 15.0),
+            Reply::None,
+            "the mouse was lost first"
+        );
         st.left_down(479.0, 15.0, false, &screen);
         assert_eq!(st.left_up(479.0, 15.0), Reply::Repaint);
         assert_eq!(closes(&st), 1);
         st.left_down(460.0, 15.0, false, &screen);
-        assert_eq!(st.left_up(479.0, 15.0), Reply::Repaint, "pressed on minimize, released on close: nothing");
+        assert_eq!(
+            st.left_up(479.0, 15.0),
+            Reply::Repaint,
+            "pressed on minimize, released on close: nothing"
+        );
         assert_eq!(closes(&st), 1);
         st.left_down(460.0, 15.0, false, &screen);
         assert_eq!(st.left_up(460.0, 15.0), Reply::Minimize);
@@ -1385,13 +1578,18 @@ mod tests {
     #[test]
     #[ignore]
     fn frame_shots() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+            return;
+        };
         let dir = std::path::PathBuf::from(dir);
         let misc = |sampler: bool| {
             let mut st = state(true, "Bus 1");
             st.misc = true;
             st.editor = (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H);
-            st.info.misc = Some(crate::misc_page::MiscVals { sampler, ..Default::default() });
+            st.info.misc = Some(crate::misc_page::MiscVals {
+                sampler,
+                ..Default::default()
+            });
             st
         };
         let effect = || {
@@ -1419,18 +1617,47 @@ mod tests {
         let st = state(true, "Master");
         let (w, _) = st.size();
         let dx = w - STRIP_RIGHT;
-        assert_eq!(part_at(&st, 383.0 + dx, 47.0), Some(Part::Knob(0)), "PAN works");
-        assert_eq!(part_at(&st, 417.0 + dx, 47.0), Some(Part::Knob(1)), "VOL works");
+        assert_eq!(
+            part_at(&st, 383.0 + dx, 47.0),
+            Some(Part::Knob(0)),
+            "PAN works"
+        );
+        assert_eq!(
+            part_at(&st, 417.0 + dx, 47.0),
+            Some(Part::Knob(1)),
+            "VOL works"
+        );
         assert_eq!(part_at(&st, 349.0 + dx, 47.0), Some(Part::On));
-        assert_eq!(part_at(&st, 455.0 + dx, 47.0), Some(Part::Knob(2)), "PITCH works");
-        assert_eq!(part_at(&st, 485.0 + dx, 47.0), Some(Part::Range), "RANGE works");
-        assert_eq!(part_at(&st, 537.0 + dx, 47.0), Some(Part::Track), "TRACK works");
+        assert_eq!(
+            part_at(&st, 455.0 + dx, 47.0),
+            Some(Part::Knob(2)),
+            "PITCH works"
+        );
+        assert_eq!(
+            part_at(&st, 485.0 + dx, 47.0),
+            Some(Part::Range),
+            "RANGE works"
+        );
+        assert_eq!(
+            part_at(&st, 537.0 + dx, 47.0),
+            Some(Part::Track),
+            "TRACK works"
+        );
         let mut fx = state(true, "Master");
         fx.info.misc = None;
         assert_eq!(part_at(&fx, 383.0 + dx, 47.0), Some(Part::Off("Panning")));
-        assert_eq!(part_at(&fx, 349.0 + dx, 47.0), Some(Part::Off("Effect on / off")));
-        assert_eq!(part_at(&fx, 485.0 + dx, 47.0), Some(Part::Off("Pitch range")));
-        assert_eq!(part_at(&fx, 537.0 + dx, 47.0), Some(Part::Off("Mixer track number")));
+        assert_eq!(
+            part_at(&fx, 349.0 + dx, 47.0),
+            Some(Part::Off("Effect on / off"))
+        );
+        assert_eq!(
+            part_at(&fx, 485.0 + dx, 47.0),
+            Some(Part::Off("Pitch range"))
+        );
+        assert_eq!(
+            part_at(&fx, 537.0 + dx, 47.0),
+            Some(Part::Off("Mixer track number"))
+        );
     }
 
     /// RANGE and TRACK: a held drag steps one per 10 px (up = higher) within their limits, the wheel one per notch,
@@ -1473,7 +1700,11 @@ mod tests {
         st.motion(tx, y - 30.0, false);
         st.left_up(tx, y - 30.0);
         assert_eq!((st.info.track, st.info.target.as_str()), (3, "Bus 3"));
-        assert_eq!(st.events.last(), Some(&FrameEvent::RunEnd), "the drag's run ends with its release");
+        assert_eq!(
+            st.events.last(),
+            Some(&FrameEvent::RunEnd),
+            "the drag's run ends with its release"
+        );
         st.wheel(tx, y, 100.0);
         assert_eq!(st.info.track, 4, "one per notch");
         st.left_down(tx, y, false, &screen);
@@ -1482,16 +1713,31 @@ mod tests {
         assert_eq!(st.info.track, 20, "the highest insert");
         st.events.clear();
         st.wheel(tx, y, 1.0);
-        assert!(!st.events.iter().any(|e| matches!(e, FrameEvent::Track(_))), "no event at the limit");
+        assert!(
+            !st.events.iter().any(|e| matches!(e, FrameEvent::Track(_))),
+            "no event at the limit"
+        );
         st.motion(tx, y, false);
-        assert!(st.box_text(Knob::Track).starts_with("Target mixer track: Bus 20"));
+        assert!(
+            st.box_text(Knob::Track)
+                .starts_with("Target mixer track: Bus 20")
+        );
         st.info.target = "Drum bus".into();
-        assert!(st.box_text(Knob::Track).starts_with("Target mixer track: Drum bus"));
+        assert!(
+            st.box_text(Knob::Track)
+                .starts_with("Target mixer track: Drum bus")
+        );
         st.left_down(tx, y, true, &screen);
-        assert_eq!(st.events.last(), Some(&FrameEvent::EditTrack(tx as i32, y as i32)));
+        assert_eq!(
+            st.events.last(),
+            Some(&FrameEvent::EditTrack(tx as i32, y as i32))
+        );
         assert!(st.drag.is_none());
         st.right_down(tx, y, &screen);
-        assert_eq!(st.events.last(), Some(&FrameEvent::EditTrack(tx as i32, y as i32)));
+        assert_eq!(
+            st.events.last(),
+            Some(&FrameEvent::EditTrack(tx as i32, y as i32))
+        );
     }
 
     /// The frame fits the tab shown: the Misc page's size while it is open (larger or smaller than the plugin's
@@ -1507,12 +1753,26 @@ mod tests {
             let at = |i: usize| (tab_rect(i).cx(), tab_rect(i).cy());
             let (x, y) = at(st.pages.len());
             assert_eq!(st.left_down(x, y, false, &screen), Reply::Relayout);
-            assert_eq!(st.size(), (PAGE_W + 2.0 * BORDER, st.area_y() + PAGE_H + BORDER));
-            assert!(!parts(&st).iter().any(|(_, p)| matches!(p, Part::Edge { .. } | Part::Maximize)));
+            assert_eq!(
+                st.size(),
+                (PAGE_W + 2.0 * BORDER, st.area_y() + PAGE_H + BORDER)
+            );
+            assert!(
+                !parts(&st)
+                    .iter()
+                    .any(|(_, p)| matches!(p, Part::Edge { .. } | Part::Maximize))
+            );
             let (x, y) = at(0);
             assert_eq!(st.left_down(x, y, false, &screen), Reply::Relayout);
-            assert_eq!(st.size(), (editor.0 + 2.0 * BORDER, st.area_y() + editor.1 + BORDER));
-            assert!(parts(&st).iter().any(|(_, p)| matches!(p, Part::Edge { .. })));
+            assert_eq!(
+                st.size(),
+                (editor.0 + 2.0 * BORDER, st.area_y() + editor.1 + BORDER)
+            );
+            assert!(
+                parts(&st)
+                    .iter()
+                    .any(|(_, p)| matches!(p, Part::Edge { .. }))
+            );
         }
     }
 
@@ -1549,7 +1809,9 @@ mod tests {
         let (w, h) = st.size();
         let vals = st.info.misc.unwrap();
         let mut knobs: Vec<(mp::M, f32, f32)> = Vec::new();
-        for (x, y) in (0..w as i32).step_by(2).flat_map(|x| (0..h as i32).step_by(2).map(move |y| (x as f32, y as f32)))
+        for (x, y) in (0..w as i32)
+            .step_by(2)
+            .flat_map(|x| (0..h as i32).step_by(2).map(move |y| (x as f32, y as f32)))
         {
             if let Some(h @ Hit::Value(m)) = misc_hit(&st, x, y)
                 && mp::draggable(m)
@@ -1561,12 +1823,19 @@ mod tests {
             }
         }
         for m in [mp::M::LevelPan, mp::M::PolySlide, mp::M::Fine] {
-            assert!(knobs.iter().any(|k| k.0 == m), "{m:?} among the page's knobs and sliders: {knobs:?}");
+            assert!(
+                knobs.iter().any(|k| k.0 == m),
+                "{m:?} among the page's knobs and sliders: {knobs:?}"
+            );
         }
         for (m, x, y) in knobs {
             st.events.clear();
             st.right_down(x, y, &screen);
-            assert_eq!(st.events, [FrameEvent::MiscMenu(m, x as i32, y as i32)], "{m:?}");
+            assert_eq!(
+                st.events,
+                [FrameEvent::MiscMenu(m, x as i32, y as i32)],
+                "{m:?}"
+            );
         }
     }
 
@@ -1588,13 +1857,23 @@ mod tests {
         let (c, cs) = (find(&st, 60), find(&st, 61));
         let screen = |_: f32, _: f32| (0, 0);
         assert_eq!(st.left_down(c.0, c.1, false, &screen), Reply::Capture);
-        assert_eq!(st.motion(c.0, c.1, false), Reply::None, "the held key keeps sounding");
+        assert_eq!(
+            st.motion(c.0, c.1, false),
+            Reply::None,
+            "the held key keeps sounding"
+        );
         assert_eq!(st.motion(cs.0, cs.1, false), Reply::Repaint);
         st.release();
         let notes: Vec<(u8, bool)> = st
             .events
             .iter()
-            .filter_map(|e| if let FrameEvent::Note(k, _, on) = e { Some((*k, *on)) } else { None })
+            .filter_map(|e| {
+                if let FrameEvent::Note(k, _, on) = e {
+                    Some((*k, *on))
+                } else {
+                    None
+                }
+            })
             .collect();
         assert_eq!(notes, [(60, true), (60, false), (61, true), (61, false)]);
         assert_eq!(st.misc_ui.held, None);

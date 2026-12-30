@@ -26,7 +26,11 @@ pub fn paint_delete_fx(ui: &mut Ui, r: Rect, progress: f32, base_color: Color, r
         let tint = base_color.mix(Color::rgb(0xff4a44), 0.35 + 0.45 * ease_out);
         let body_a = (110.0 * fade * (1.0 - t)).round().clamp(0.0, 255.0) as u8;
         if body_a > 0 {
-            ui.c.fill_rrect(body, (radius - shrink * 0.3).max(0.5), tint.with_alpha(body_a));
+            ui.c.fill_rrect(
+                body,
+                (radius - shrink * 0.3).max(0.5),
+                tint.with_alpha(body_a),
+            );
         }
     }
 

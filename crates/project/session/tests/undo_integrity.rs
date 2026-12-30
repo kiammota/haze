@@ -16,7 +16,9 @@ fn fixture() -> Session {
     let mut project = projects::default_project(&settings);
     projects::add_channel(&mut project);
     project.patterns[0].notes = vec![model::Note::step(0, 0), model::Note::step(1, 96)];
-    project.arrangements.push(flp::project::default_arrangement());
+    project
+        .arrangements
+        .push(flp::project::default_arrangement());
     let mut session = Session::new(project, Transport::new(None), settings);
     control::settle_in(&mut session);
     session
@@ -63,15 +65,27 @@ fn snapshot(session: &Session) -> Snapshot {
     for automation in &p.automations {
         ids.extend(automation.points.iter().map(|p| p.id.0));
     }
-    Snapshot { project: p.clone(), ids, tempo: session.tempo() }
+    Snapshot {
+        project: p.clone(),
+        ids,
+        tempo: session.tempo(),
+    }
 }
 
 fn round_trip(session: &mut Session, before: Snapshot, after: Snapshot) {
     assert_ne!(before, after, "the edit must change something");
     assert!(history::undo_in(session).is_some());
-    assert_eq!(snapshot(session), before, "undo must restore values and numeric identities");
+    assert_eq!(
+        snapshot(session),
+        before,
+        "undo must restore values and numeric identities"
+    );
     assert!(history::redo_in(session).is_some());
-    assert_eq!(snapshot(session), after, "redo must restore values and numeric identities");
+    assert_eq!(
+        snapshot(session),
+        after,
+        "redo must restore values and numeric identities"
+    );
 }
 
 #[test]
@@ -81,14 +95,21 @@ fn piano_notes_controls_and_routing_are_one_atomic_step() {
     let channels: Vec<_> = s.project.channels.iter().map(|c| c.id.0).collect();
     let tracks: Vec<_> = s.project.mixer.iter().map(|m| m.id.0).collect();
     let before = snapshot(&s);
-    let mut notes: Vec<_> =
-        s.project.patterns[0].notes.iter().map(|n| NoteIn::of(n, channels[n.channel as usize])).collect();
+    let mut notes: Vec<_> = s.project.patterns[0]
+        .notes
+        .iter()
+        .map(|n| NoteIn::of(n, channels[n.channel as usize]))
+        .collect();
     notes[0].key = 67;
     notes[0].position = 24;
     apply(
         &mut s,
         vec![
-            Command::SetNotes { pattern, channel: None, notes },
+            Command::SetNotes {
+                pattern,
+                channel: None,
+                notes,
+            },
             command(
                 json!({"op":"set_controls","pattern":pattern,"controls":[{"position":24,"value":6400,"channel":channels[0],"param":0}]}),
             ),
@@ -98,12 +119,23 @@ fn piano_notes_controls_and_routing_are_one_atomic_step() {
     );
     assert_eq!(s.history.done(), 1);
     assert_eq!(s.project.channels[0].mixer_track, 2);
-    assert_eq!(s.project.patterns[0].notes[0].id.0, before.project.patterns[0].notes[0].id.0);
+    assert_eq!(
+        s.project.patterns[0].notes[0].id.0,
+        before.project.patterns[0].notes[0].id.0
+    );
     let after = snapshot(&s);
     round_trip(&mut s, before, after);
     assert!(history::undo_in(&mut s).is_some());
-    apply(&mut s, vec![command(json!({"op":"set_channel","channel":channels[1],"pan":0.25}))]);
-    assert!(history::redo_in(&mut s).is_none(), "a new edit invalidates the redo branch");
+    apply(
+        &mut s,
+        vec![command(
+            json!({"op":"set_channel","channel":channels[1],"pan":0.25}),
+        )],
+    );
+    assert!(
+        history::redo_in(&mut s).is_none(),
+        "a new edit invalidates the redo branch"
+    );
 }
 
 #[test]
@@ -117,7 +149,14 @@ fn channel_scoped_set_notes_does_not_take_an_untouched_note_id() {
     // Copy a note from another channel into the channel being replaced.
     let mut copy = NoteIn::of(&untouched, channel);
     copy.position = 48;
-    let result = apply(&mut s, vec![Command::SetNotes { pattern, channel: Some(channel), notes: vec![copy] }]);
+    let result = apply(
+        &mut s,
+        vec![Command::SetNotes {
+            pattern,
+            channel: Some(channel),
+            notes: vec![copy],
+        }],
+    );
     let copy_id = u32::try_from(result[0]["notes"][0].as_u64().unwrap()).unwrap();
     assert_ne!(copy_id, 0);
     assert_ne!(copy_id, untouched.id.0);
@@ -138,7 +177,9 @@ fn playlist_gesture_preserves_clip_identity_and_undoes_as_one_step() {
         &mut s,
         vec![
             command(json!({"op":"add_clip","track":1,"position":0,"length":384,"pattern":pattern})),
-            command(json!({"op":"add_clip","track":2,"position":384,"length":384,"pattern":pattern})),
+            command(
+                json!({"op":"add_clip","track":2,"position":384,"length":384,"pattern":pattern}),
+            ),
         ],
     );
     let clips = [id(&result[0], "clip"), id(&result[1], "clip")];
@@ -160,7 +201,10 @@ fn playlist_gesture_preserves_clip_identity_and_undoes_as_one_step() {
     control::end_in(&mut s, gesture).unwrap();
     assert_eq!(s.history.done(), 1);
     let p = s.project.arrangement().unwrap();
-    assert_eq!((p.clips[0].id.0, p.clips[0].position, p.clips[0].track), (clips[0], 96, 2));
+    assert_eq!(
+        (p.clips[0].id.0, p.clips[0].position, p.clips[0].track),
+        (clips[0], 96, 2)
+    );
     assert_eq!((p.clips[1].id.0, p.clips[1].position), (clips[1], 480));
     let after = snapshot(&s);
     round_trip(&mut s, before, after);
@@ -172,11 +216,16 @@ fn mixer_fader_uses_a_small_undo_and_coalesces_mixed_track_edits() {
     let track = s.project.mixer[1].id.0;
     let volume = |v| command(json!({"op":"set_track","track":track,"volume":v}));
     let undo = volume(0.4).undo_now(&s).unwrap();
-    assert!(matches!(undo, Command::Put(t) if matches!(*t, Taken::TrackVolume(id, _) if id == track)));
+    assert!(
+        matches!(undo, Command::Put(t) if matches!(*t, Taken::TrackVolume(id, _) if id == track))
+    );
     let before = snapshot(&s);
     let gesture = control::begin_in(&mut s, Some("Move mixer fader"));
-    for edit in [volume(0.4), command(json!({"op":"set_track","track":track,"name":"Drums","volume":0.5})), volume(0.7)]
-    {
+    for edit in [
+        volume(0.4),
+        command(json!({"op":"set_track","track":track,"name":"Drums","volume":0.5})),
+        volume(0.7),
+    ] {
         control::apply_run_in(&mut s, &By::User, gesture, vec![edit]).unwrap();
     }
     control::end_in(&mut s, gesture).unwrap();
@@ -214,7 +263,14 @@ fn bulk_clip_marker_and_point_copies_keep_unique_ids() {
     clips.push(clip);
     let mut markers = vec![MarkerIn::of(&arr.markers[0])];
     markers.push(marker);
-    let mut points: Vec<_> = s.project.automation(index).unwrap().points.iter().map(PointIn::of).collect();
+    let mut points: Vec<_> = s
+        .project
+        .automation(index)
+        .unwrap()
+        .points
+        .iter()
+        .map(PointIn::of)
+        .collect();
     let original_point = points[0].id.unwrap();
     let mut point = points[0].clone();
     point.beat = 2.0;
@@ -226,7 +282,10 @@ fn bulk_clip_marker_and_point_copies_keep_unique_ids() {
         vec![
             Command::SetClips { clips },
             Command::SetMarkers { markers },
-            Command::SetPoints { channel: automation, points },
+            Command::SetPoints {
+                channel: automation,
+                points,
+            },
         ],
     );
     let arr = s.project.arrangement().unwrap();
@@ -248,18 +307,46 @@ fn rack_reorder_keeps_automation_target_and_point_ids() {
     let channels: Vec<_> = s.project.channels.iter().map(|c| c.id.0).collect();
     let target0 = target::channel(0, target::CHANNEL_VOLUME);
     let target1 = target::channel(1, target::CHANNEL_PAN);
-    let result = apply(&mut s, vec![command(json!({"op":"add_channel","kind":"automation","target":target0}))]);
+    let result = apply(
+        &mut s,
+        vec![command(
+            json!({"op":"add_channel","kind":"automation","target":target0}),
+        )],
+    );
     let automation = id(&result[0], "channel");
-    apply(&mut s, vec![command(json!({"op":"set_targets","channel":automation,"targets":[target0,target1]}))]);
+    apply(
+        &mut s,
+        vec![command(
+            json!({"op":"set_targets","channel":automation,"targets":[target0,target1]}),
+        )],
+    );
     let row = control::command::channel_row(&s.project, automation).unwrap();
     let auto_index = s.project.channels[row].index;
-    let mut points: Vec<_> = s.project.automation(auto_index).unwrap().points.iter().map(PointIn::of).collect();
+    let mut points: Vec<_> = s
+        .project
+        .automation(auto_index)
+        .unwrap()
+        .points
+        .iter()
+        .map(PointIn::of)
+        .collect();
     assert!(points.len() >= 2);
     points[0].value = 0.2;
-    apply(&mut s, vec![Command::SetPoints { channel: automation, points }]);
+    apply(
+        &mut s,
+        vec![Command::SetPoints {
+            channel: automation,
+            points,
+        }],
+    );
     s.history.reset();
     let before = snapshot(&s);
-    apply(&mut s, vec![command(json!({"op":"move_channel","channel":channels[0],"row":1}))]);
+    apply(
+        &mut s,
+        vec![command(
+            json!({"op":"move_channel","channel":channels[0],"row":1}),
+        )],
+    );
     let row0 = control::command::channel_row(&s.project, channels[0]).unwrap();
     let row1 = control::command::channel_row(&s.project, channels[1]).unwrap();
     assert_eq!((row0, row1), (1, 0));
@@ -281,11 +368,23 @@ fn structural_copies_get_distinct_ids_and_keep_them_through_history() {
     let channel = s.project.channels[0].id.0;
     let pattern = s.project.patterns[0].id.0;
     let target = target::channel(s.project.channels[0].index, target::CHANNEL_VOLUME);
-    let result = apply(&mut s, vec![command(json!({"op":"add_channel","kind":"automation","target":target}))]);
+    let result = apply(
+        &mut s,
+        vec![command(
+            json!({"op":"add_channel","kind":"automation","target":target}),
+        )],
+    );
     let automation = id(&result[0], "channel");
     let row = control::command::channel_row(&s.project, automation).unwrap();
     let original_index = s.project.channels[row].index;
-    let original_points: Vec<_> = s.project.automation(original_index).unwrap().points.iter().map(|p| p.id.0).collect();
+    let original_points: Vec<_> = s
+        .project
+        .automation(original_index)
+        .unwrap()
+        .points
+        .iter()
+        .map(|p| p.id.0)
+        .collect();
     s.history.reset();
     let before = snapshot(&s);
 
@@ -302,22 +401,38 @@ fn structural_copies_get_distinct_ids_and_keep_them_through_history() {
         &mut s,
         vec![
             command(json!({"op":"clone_channel","channel":automation,"at_end":true})),
-            Command::SetNotes { pattern, channel: None, notes },
+            Command::SetNotes {
+                pattern,
+                channel: None,
+                notes,
+            },
         ],
     );
     let copy_id = id(&results[0], "channel");
     assert_ne!(copy_id, automation);
     assert_eq!(s.project.channels[0].id.0, channel);
     let copy_row = control::command::channel_row(&s.project, copy_id).unwrap();
-    let copy_auto = s.project.automation(s.project.channels[copy_row].index).unwrap();
+    let copy_auto = s
+        .project
+        .automation(s.project.channels[copy_row].index)
+        .unwrap();
     assert_eq!(copy_auto.targets, [target]);
     assert_eq!(copy_auto.points.len(), original_points.len());
     for (point, original) in copy_auto.points.iter().zip(original_points) {
-        assert_ne!(point.id.0, original, "copied automation points need their own ids");
+        assert_ne!(
+            point.id.0, original,
+            "copied automation points need their own ids"
+        );
     }
     let note_ids: Vec<_> = s.project.patterns[0].notes.iter().map(|n| n.id.0).collect();
     assert_eq!(note_ids[0], original_note);
-    assert_eq!(note_ids.iter().collect::<std::collections::HashSet<_>>().len(), note_ids.len());
+    assert_eq!(
+        note_ids
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        note_ids.len()
+    );
     assert_eq!(s.history.done(), 1);
     let after = snapshot(&s);
     round_trip(&mut s, before, after);
@@ -339,10 +454,28 @@ fn large_pattern_edits_preserve_note_data_and_ids() {
     let before = snapshot(&s);
     let channel = s.project.channels[0].id.0;
     let pattern = s.project.patterns[0].id.0;
-    let notes: Vec<_> = s.project.patterns[0].notes.iter().rev().map(|n| NoteIn::of(n, channel)).collect();
-    apply(&mut s, vec![Command::SetNotes { pattern, channel: None, notes }]);
-    assert_eq!(s.project.patterns[0].notes[0].id.0, before.project.patterns[0].notes[8191].id.0);
-    assert_eq!(s.project.patterns[0].notes[0].velocity, before.project.patterns[0].notes[8191].velocity);
+    let notes: Vec<_> = s.project.patterns[0]
+        .notes
+        .iter()
+        .rev()
+        .map(|n| NoteIn::of(n, channel))
+        .collect();
+    apply(
+        &mut s,
+        vec![Command::SetNotes {
+            pattern,
+            channel: None,
+            notes,
+        }],
+    );
+    assert_eq!(
+        s.project.patterns[0].notes[0].id.0,
+        before.project.patterns[0].notes[8191].id.0
+    );
+    assert_eq!(
+        s.project.patterns[0].notes[0].velocity,
+        before.project.patterns[0].notes[8191].velocity
+    );
     let after = snapshot(&s);
     round_trip(&mut s, before, after);
 }
@@ -357,7 +490,11 @@ fn failed_composite_and_dry_run_leave_no_edit_or_history() {
     assert!(control::apply_in(&mut s, &By::User, None, vec![valid(), invalid()]).is_err());
     assert_eq!(snapshot(&s), before);
     assert_eq!(s.history.done(), 0);
-    assert!(!control::dry_run_in(&mut s, vec![valid()], 0).unwrap().is_empty());
+    assert!(
+        !control::dry_run_in(&mut s, vec![valid()], 0)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(snapshot(&s), before);
     assert_eq!(s.history.done(), 0);
 }
@@ -374,15 +511,30 @@ fn watched_dry_runs_failed_edits_and_noops_do_not_report_project_changes() {
     let valid = || command(json!({"op":"set_channel","channel":channel,"volume":0.4}));
     let invalid = || command(json!({"op":"set_channel","channel":u32::MAX,"volume":0.3}));
     control::dry_run_in(&mut s, vec![valid()], 0).unwrap();
-    assert!(!s.control.changed_since_seen(&s.project, tempo), "dry run must not emit a change");
+    assert!(
+        !s.control.changed_since_seen(&s.project, tempo),
+        "dry run must not emit a change"
+    );
     assert!(control::apply_in(&mut s, &By::User, None, vec![valid(), invalid()]).is_err());
-    assert!(!s.control.changed_since_seen(&s.project, tempo), "rollback must not emit a change");
+    assert!(
+        !s.control.changed_since_seen(&s.project, tempo),
+        "rollback must not emit a change"
+    );
     s.project.set_tempo(tempo);
-    assert!(!s.control.changed_since_seen(&s.project, tempo), "setting the current value is a no-op");
+    assert!(
+        !s.control.changed_since_seen(&s.project, tempo),
+        "setting the current value is a no-op"
+    );
 
     s.project.set_tempo(tempo + 1.0);
-    assert!(s.control.changed_since_seen(&s.project, tempo + 1.0), "real edits are reported");
-    assert!(!s.control.changed_since_seen(&s.project, tempo + 1.0), "a change is reported once");
+    assert!(
+        s.control.changed_since_seen(&s.project, tempo + 1.0),
+        "real edits are reported"
+    );
+    assert!(
+        !s.control.changed_since_seen(&s.project, tempo + 1.0),
+        "a change is reported once"
+    );
 }
 
 #[cfg(feature = "stock-trio")]
@@ -419,7 +571,15 @@ fn hosted_plugin_parameter_and_state_follow_undo_redo() {
     let old = s.plugins.param_value(row, info.id).unwrap();
     let requested = if old < 0.5 { 0.8 } else { 0.2 };
     s.control.saw_param(owner, info.id, old);
-    apply(&mut s, vec![Command::SetParam { owner, param: info.id, value: requested, from: Some(old) }]);
+    apply(
+        &mut s,
+        vec![Command::SetParam {
+            owner,
+            param: info.id,
+            value: requested,
+            from: Some(old),
+        }],
+    );
     control::host::host_commands(&mut s);
     idle_plugin(&s, row);
     let new = s.plugins.param_value(row, info.id).unwrap();
@@ -445,7 +605,10 @@ fn hosted_plugin_parameter_and_state_follow_undo_redo() {
         plugin.flush_pending();
     }
     let restored = s.plugins.param_value(row, info.id).unwrap();
-    assert!((restored - new).abs() < 1e-5, "state supersedes queued edits: restored {restored}, expected {new}");
+    assert!(
+        (restored - new).abs() < 1e-5,
+        "state supersedes queued edits: restored {restored}, expected {new}"
+    );
     {
         let mut plugin = s.plugins.hosted[&row].plugin.lock().unwrap();
         assert!(plugin.set_param(info.id, requested));
@@ -456,7 +619,13 @@ fn hosted_plugin_parameter_and_state_follow_undo_redo() {
     assert!((other - new).abs() > 0.1);
     let new_state = s.plugins.state(row).unwrap();
     assert!(s.plugins.set_state(row, &old_state));
-    apply(&mut s, vec![Command::SetPluginState { owner, state: new_state }]);
+    apply(
+        &mut s,
+        vec![Command::SetPluginState {
+            owner,
+            state: new_state,
+        }],
+    );
     control::host::host_commands(&mut s);
     assert!((s.plugins.param_value(row, info.id).unwrap() - other).abs() < 1e-5);
     assert!(history::undo_in(&mut s).is_some());
@@ -497,12 +666,24 @@ fn saving_immediately_captures_pending_hosted_parameters() {
     let old = s.plugins.param_value(row, info.id).unwrap();
     let requested = if old < 0.5 { 0.8 } else { 0.2 };
     s.control.saw_param(owner, info.id, old);
-    apply(&mut s, vec![Command::SetParam { owner, param: info.id, value: requested, from: Some(old) }]);
+    apply(
+        &mut s,
+        vec![Command::SetParam {
+            owner,
+            param: info.id,
+            value: requested,
+            from: Some(old),
+        }],
+    );
 
     // Save before a host tick or audio block has delivered the command to the plugin.
     let path = std::env::temp_dir().join(format!("haze-pending-param-{}.hz", std::process::id()));
-    let snapshot = project_io::prepare_save_snapshot(&mut s, &path, 1, Vec::new(), &mut |_| {}).unwrap();
-    let fl = snapshot.project.channels[row].plugin_state.as_deref().unwrap();
+    let snapshot =
+        project_io::prepare_save_snapshot(&mut s, &path, 1, Vec::new(), &mut |_| {}).unwrap();
+    let fl = snapshot.project.channels[row]
+        .plugin_state
+        .as_deref()
+        .unwrap();
     let state = lemon_3x_osc::params::plugin_state_from_fl(fl);
     s.plugins.create_with(row + 1, index, Some(&state)).unwrap();
     let saved = s.plugins.param_value(row + 1, info.id).unwrap();

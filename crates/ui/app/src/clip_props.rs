@@ -19,7 +19,12 @@ pub const REVERSE_STEP: &str = "Reverse clips";
 /// The selected clips that are audio clips (the keys act on them only, §1).
 pub fn selected_audio(s: &State) -> Vec<usize> {
     let all = clips(&s.session);
-    s.playlist.sel.iter().copied().filter(|&i| all.get(i).is_some_and(|c| is_audio(s, c))).collect()
+    s.playlist
+        .sel
+        .iter()
+        .copied()
+        .filter(|&i| all.get(i).is_some_and(|c| is_audio(s, c)))
+        .collect()
 }
 
 fn is_audio(s: &State, c: &Clip) -> bool {
@@ -71,7 +76,13 @@ pub fn reset_pitch(s: &mut State, idx: &[usize]) -> bool {
 /// Switches Reverse of clips `idx`: every one to the opposite of the first's state, so a mixed selection ends up
 /// alike (spec: ui/audio-clip-pitch-reverse.md "Several clips"). True when there was one.
 pub fn reverse(s: &mut State, idx: &[usize]) -> bool {
-    let Some(on) = idx.first().and_then(|&i| clips(&s.session).get(i)).map(|c| !c.reversed()) else { return false };
+    let Some(on) = idx
+        .first()
+        .and_then(|&i| clips(&s.session).get(i))
+        .map(|c| !c.reversed())
+    else {
+        return false;
+    };
     arr_edit(s, REVERSE_STEP, |s| {
         let arr = arr_mut(&mut s.session);
         for &i in idx {
@@ -88,7 +99,11 @@ pub fn menu_targets(s: &State, i: usize) -> Vec<usize> {
     if s.playlist.sel.contains(&i) {
         selected_audio(s)
     } else {
-        clips(&s.session).get(i).filter(|c| is_audio(s, c)).map(|_| vec![i]).unwrap_or_default()
+        clips(&s.session)
+            .get(i)
+            .filter(|c| is_audio(s, c))
+            .map(|_| vec![i])
+            .unwrap_or_default()
     }
 }
 
@@ -100,7 +115,9 @@ pub fn menu_items(c: &Clip, i: usize) -> Vec<crate::playlist::PItem> {
         PItem::sep(),
         PItem::new("Pitch one semitone down", Cmd::ClipPitch(i, -1)).key("7"),
         PItem::new("Pitch one semitone up", Cmd::ClipPitch(i, 1)).key("8"),
-        PItem::new("Reverse", Cmd::ClipReverse(i)).key("9").mark(Mark::Check(c.reversed())),
+        PItem::new("Reverse", Cmd::ClipReverse(i))
+            .key("9")
+            .mark(Mark::Check(c.reversed())),
     ];
     if c.pitch_cents() != 0 {
         items.insert(3, PItem::new("Reset pitch", Cmd::ClipResetPitch(i)));
@@ -144,7 +161,10 @@ mod tests {
     }
 
     fn pitches(app: &App) -> Vec<i32> {
-        clips(&app.state.session).iter().map(Clip::pitch_semitones).collect()
+        clips(&app.state.session)
+            .iter()
+            .map(Clip::pitch_semitones)
+            .collect()
     }
 
     /// 7 and 8 pitch the selected audio clips a semitone down / up, each from its own pitch; the pattern clip stays.
@@ -171,7 +191,11 @@ mod tests {
         assert_eq!(pitches(&app)[0], Clip::PITCH_RANGE);
         let steps = app.state.session.history.done();
         crate::playlist::key(&mut app, &key("8"), false, false);
-        assert_eq!(app.state.session.history.done(), steps, "no step at the end of the range");
+        assert_eq!(
+            app.state.session.history.done(),
+            steps,
+            "no step at the end of the range"
+        );
         assert_eq!(app.state.session.history.newest_done(), Some(PITCH_STEP));
     }
 
@@ -188,9 +212,16 @@ mod tests {
         crate::playlist::key(&mut app, &key("è"), false, true);
         crate::playlist::key(&mut app, &key("è"), false, true);
         assert_eq!(clips(&app.state.session)[0].pitch_cents(), -1);
-        assert_eq!(pitch_label(&clips(&app.state.session)[0]).as_deref(), Some("-0.0"));
+        assert_eq!(
+            pitch_label(&clips(&app.state.session)[0]).as_deref(),
+            Some("-0.0")
+        );
         crate::playlist::key(&mut app, &key("è"), false, false);
-        assert_eq!(clips(&app.state.session)[0].pitch_cents(), -101, "a semitone down from -1 cent");
+        assert_eq!(
+            clips(&app.state.session)[0].pitch_cents(),
+            -101,
+            "a semitone down from -1 cent"
+        );
         app.code = Some(crate::keys::KeyCode::Digit9);
         crate::playlist::key(&mut app, &key("ç"), false, false);
         assert!(clips(&app.state.session)[0].reversed());
@@ -202,7 +233,12 @@ mod tests {
     #[test]
     fn reverse_on_a_mixed_selection_follows_the_first_clip() {
         let mut app = app();
-        let rev = |app: &App| clips(&app.state.session).iter().map(Clip::reversed).collect::<Vec<_>>();
+        let rev = |app: &App| {
+            clips(&app.state.session)
+                .iter()
+                .map(Clip::reversed)
+                .collect::<Vec<_>>()
+        };
         arr_mut(&mut app.state.session).clips[1].set_reversed(true);
         app.state.playlist.sel = vec![0, 1];
         run(&mut app, Cmd::ReverseSelected);
@@ -211,19 +247,31 @@ mod tests {
         app.state.playlist.sel = vec![1, 0];
         arr_mut(&mut app.state.session).clips[0].set_reversed(false);
         run(&mut app, Cmd::ReverseSelected);
-        assert_eq!(rev(&app), [false, false, false], "clip 1 (selected first) was on: both go off");
+        assert_eq!(
+            rev(&app),
+            [false, false, false],
+            "clip 1 (selected first) was on: both go off"
+        );
     }
 
     /// The clip menu has Reset pitch while the clip has a pitch; it acts on the selection the clip is in.
     #[test]
     fn reset_pitch_entry() {
         let mut app = app();
-        let has = |app: &App| clip_menu(&app.state.session, 0, 0.0, 0.0).items.iter().any(|i| i.label == "Reset pitch");
+        let has = |app: &App| {
+            clip_menu(&app.state.session, 0, 0.0, 0.0)
+                .items
+                .iter()
+                .any(|i| i.label == "Reset pitch")
+        };
         assert!(!has(&app));
         run(&mut app, Cmd::PitchSelectedCents(-250));
         assert!(has(&app));
-        let entry =
-            clip_menu(&app.state.session, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Reset pitch").unwrap();
+        let entry = clip_menu(&app.state.session, 0, 0.0, 0.0)
+            .items
+            .into_iter()
+            .find(|i| i.label == "Reset pitch")
+            .unwrap();
         run(&mut app, entry.cmd);
         assert_eq!(pitches(&app), [0, 0, 0]);
         assert_eq!(clips(&app.state.session)[0].pitch_cents(), 0);
@@ -236,7 +284,12 @@ mod tests {
         let mut app = app();
         let nine = crate::keys::Key::Character("9".into());
         crate::playlist::key(&mut app, &nine, false, false);
-        let rev = |app: &App| clips(&app.state.session).iter().map(Clip::reversed).collect::<Vec<_>>();
+        let rev = |app: &App| {
+            clips(&app.state.session)
+                .iter()
+                .map(Clip::reversed)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(rev(&app), [true, true, false]);
         app.state.playlist.sel = vec![0];
         crate::playlist::key(&mut app, &nine, false, false);
@@ -254,18 +307,36 @@ mod tests {
         let mut app = app();
         app.state.playlist.sel = vec![1];
         let m = clip_menu(&app.state.session, 0, 0.0, 0.0);
-        let rev = m.items.iter().find(|i| i.label == "Reverse").expect("Reverse").clone();
+        let rev = m
+            .items
+            .iter()
+            .find(|i| i.label == "Reverse")
+            .expect("Reverse")
+            .clone();
         assert_eq!(rev.mark, Mark::Check(false));
         run(&mut app, rev.cmd);
         assert_eq!(
-            clips(&app.state.session).iter().map(Clip::reversed).collect::<Vec<_>>(),
+            clips(&app.state.session)
+                .iter()
+                .map(Clip::reversed)
+                .collect::<Vec<_>>(),
             [true, false, false],
             "clip 0 alone"
         );
         let m = clip_menu(&app.state.session, 0, 0.0, 0.0);
-        assert_eq!(m.items.iter().find(|i| i.label == "Reverse").expect("Reverse").mark, Mark::Check(true));
+        assert_eq!(
+            m.items
+                .iter()
+                .find(|i| i.label == "Reverse")
+                .expect("Reverse")
+                .mark,
+            Mark::Check(true)
+        );
         assert!(
-            !clip_menu(&app.state.session, 2, 0.0, 0.0).items.iter().any(|i| i.label == "Reverse"),
+            !clip_menu(&app.state.session, 2, 0.0, 0.0)
+                .items
+                .iter()
+                .any(|i| i.label == "Reverse"),
             "not on a pattern clip"
         );
     }
@@ -288,7 +359,11 @@ mod tests {
         for (name, kept) in [("Props.lemon", true), ("Props.flp", false)] {
             app.save_to(d.join(name));
             let said = app.state.message.clone().unwrap_or_default();
-            assert_eq!(said.contains("not stored yet: audio clip pitch, pan and reverse"), !kept, "{name}: {said}");
+            assert_eq!(
+                said.contains("not stored yet: audio clip pitch, pan and reverse"),
+                !kept,
+                "{name}: {said}"
+            );
             let mut back = App::new(None);
             back.open(d.join(name));
             // The file keeps clips sorted by position, not in the project's order: find each clip by where it is.
@@ -296,19 +371,26 @@ mod tests {
             let at = |pos: u32, pattern: bool| {
                 back_clips
                     .iter()
-                    .find(|c| c.position == pos && matches!(c.source, ClipSource::Pattern(_)) == pattern)
+                    .find(|c| {
+                        c.position == pos && matches!(c.source, ClipSource::Pattern(_)) == pattern
+                    })
                     .unwrap_or_else(|| panic!("{name}: no clip at {pos}"))
                     .props
             };
-            assert_eq!(at(384, false), if kept { want } else { Default::default() }, "{name}");
+            assert_eq!(
+                at(384, false),
+                if kept { want } else { Default::default() },
+                "{name}"
+            );
             assert_eq!(at(0, false), Default::default(), "{name}");
             assert_eq!(at(0, true), Default::default(), "{name}");
         }
         // A build without the settings warns that the file uses them.
         app.save_to(d.join("Props.lemon"));
         let bytes = std::fs::read(d.join("Props.lemon")).unwrap();
-        let named =
-            bytes.windows(session::clip_reverse::FEATURE.len()).any(|w| w == session::clip_reverse::FEATURE.as_bytes());
+        let named = bytes
+            .windows(session::clip_reverse::FEATURE.len())
+            .any(|w| w == session::clip_reverse::FEATURE.as_bytes());
         assert!(named, "the file names the feature");
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -329,21 +411,35 @@ mod tests {
         };
         let render = |rev: bool, semis: i32, reopen: bool| -> Vec<f32> {
             let mut a = fresh();
-            let wav = std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}.wav", std::process::id()));
+            let wav = std::env::temp_dir().join(format!(
+                "app-clip-rev-{}-{rev}-{semis}.wav",
+                std::process::id()
+            ));
             let ramp: Vec<f32> = (0..24000).flat_map(|k| [k as f32 / 24000.0; 2]).collect();
-            engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
-            crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+            engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp)
+                .unwrap();
+            crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+                .expect("audio clip added");
             let row = a.state.session.project.channels.len() - 1;
             a.plugin_tick();
-            assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
-            a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
+            assert!(
+                a.state.session.hosted_rows.contains(&row),
+                "Haze Sampler hosts the audio clip channel"
+            );
+            a.state
+                .session
+                .transport
+                .set_instruments(a.state.session.plugins.instruments());
             a.state.playlist.sel = vec![clips(&a.state.session).len() - 1];
             if rev {
                 run(&mut a, Cmd::ReverseSelected);
             }
             run(&mut a, Cmd::PitchSelected(semis));
             session::clip_reverse::sync(&a.state.session);
-            let saved = std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}.lemon", std::process::id()));
+            let saved = std::env::temp_dir().join(format!(
+                "app-clip-rev-{}-{rev}-{semis}.lemon",
+                std::process::id()
+            ));
             if reopen {
                 a.save_to(saved.clone());
                 a = fresh();
@@ -354,13 +450,23 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 a.plugin_tick();
-                assert!(clips(&a.state.session).iter().any(|c| c.reversed() == rev), "settings read back");
+                assert!(
+                    clips(&a.state.session).iter().any(|c| c.reversed() == rev),
+                    "settings read back"
+                );
             }
             let p = crate::rack::play_project(&a.state);
-            let out =
-                std::env::temp_dir().join(format!("app-clip-rev-{}-{rev}-{semis}-export.wav", std::process::id()));
+            let out = std::env::temp_dir().join(format!(
+                "app-clip-rev-{}-{rev}-{semis}-export.wav",
+                std::process::id()
+            ));
             a.state.session.plugins.set_offline(true);
-            a.state.session.transport.export(&p, engine::PlayMode::Song, 48000, crate::export::Job::wav(&out));
+            a.state.session.transport.export(
+                &p,
+                engine::PlayMode::Song,
+                48000,
+                crate::export::Job::wav(&out),
+            );
             let t0 = std::time::Instant::now();
             loop {
                 match a.state.session.transport.export_status() {
@@ -370,18 +476,35 @@ mod tests {
                 }
             }
             let bytes = std::fs::read(&out).expect("file written");
-            let _ = (std::fs::remove_file(&out), std::fs::remove_file(&wav), std::fs::remove_file(&saved));
-            bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+            let _ = (
+                std::fs::remove_file(&out),
+                std::fs::remove_file(&wav),
+                std::fs::remove_file(&saved),
+            );
+            bytes[44..]
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect()
         };
         let plain = render(false, 0, false);
         let k = 0.2 / plain[4800];
         assert!(plain[4800] > 0.05, "forward plays: {}", plain[4800]);
         for reopen in [false, true] {
             let rev = render(true, 0, reopen);
-            assert!((rev[4800] * k - 0.8).abs() < 0.02, "reversed (reopened: {reopen}), 0.1 s in: {}", rev[4800] * k);
+            assert!(
+                (rev[4800] * k - 0.8).abs() < 0.02,
+                "reversed (reopened: {reopen}), 0.1 s in: {}",
+                rev[4800] * k
+            );
             assert!(rev[9600] < rev[4800], "falling");
             let up = render(false, 12, reopen);
-            assert!((up[4800] * k - 0.4).abs() < 0.02, "an octave up (reopened: {reopen}), 0.1 s in: {}", up[4800] * k);
+            assert!(
+                (up[4800] * k - 0.4).abs() < 0.02,
+                "an octave up (reopened: {reopen}), 0.1 s in: {}",
+                up[4800] * k
+            );
         }
     }
 
@@ -409,8 +532,14 @@ mod tests {
         };
         let mut a = fresh();
         let wav = std::env::temp_dir().join(format!("app-rev-copy-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
-        let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&wav).unwrap(),
+            48000,
+            &[0.5; 9600],
+        )
+        .unwrap();
+        let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+            .expect("audio clip added");
         let row = a.state.session.project.channels.len() - 1;
         a.plugin_tick();
         assert!(!copy_on(&a, row), "a new instance starts without it");
@@ -428,12 +557,21 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         b.plugin_tick();
-        let row =
-            b.state.session.project.channels.iter().rposition(|c| c.sample_path.is_some()).expect("the clip's channel");
+        let row = b
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .rposition(|c| c.sample_path.is_some())
+            .expect("the clip's channel");
         assert!(copy_on(&b, row), "on in the reopened project");
         run(&mut a, Cmd::ReverseSelected);
         session::clip_reverse::sync(&a.state.session);
-        assert!(!copy_on(&a, a.state.session.project.channels.len() - 1), "off with no reversed clip left");
+        assert!(
+            !copy_on(&a, a.state.session.project.channels.len() - 1),
+            "off with no reversed clip left"
+        );
         let _ = (std::fs::remove_file(&wav), std::fs::remove_file(&saved));
     }
 
@@ -443,8 +581,14 @@ mod tests {
     fn make_unique_as_sample_bakes_the_settings_in() {
         let mut a = App::new(None);
         let wav = std::env::temp_dir().join(format!("app-unique-props-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
-        let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&wav).unwrap(),
+            48000,
+            &[0.5; 96000],
+        )
+        .unwrap();
+        let i = crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+            .expect("audio clip added");
         a.state.playlist.sel = vec![i];
         run(&mut a, Cmd::ReverseSelected);
         run(&mut a, Cmd::PitchSelected(3));
@@ -454,7 +598,16 @@ mod tests {
         let c = clips(&a.state.session)[i];
         assert_ne!(c.source, ClipSource::Channel(0));
         assert_eq!(c.props, Default::default());
-        let made = a.state.session.project.channels.last().unwrap().sample_path.clone().unwrap();
+        let made = a
+            .state
+            .session
+            .project
+            .channels
+            .last()
+            .unwrap()
+            .sample_path
+            .clone()
+            .unwrap();
         let _ = (std::fs::remove_file(&wav), std::fs::remove_file(&made));
     }
 
@@ -482,12 +635,15 @@ mod tests {
     #[test]
     #[ignore]
     fn write_check_projects() {
-        let Ok(dir) = std::env::var("OS_PLAYLIST_CHECK_DIR") else { return };
+        let Ok(dir) = std::env::var("OS_PLAYLIST_CHECK_DIR") else {
+            return;
+        };
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("ramp.wav");
         let ramp: Vec<f32> = (0..96000).flat_map(|k| [k as f32 / 96000.0; 2]).collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp)
+            .unwrap();
         let wav = wav.to_string_lossy().to_string();
         let save = |app: &mut App, name: &str| {
             // Windows are kept as f32 in the file, as in FL's.
@@ -499,7 +655,14 @@ mod tests {
                 let mut v: Vec<_> = clips(&a.state.session)
                     .iter()
                     .map(|c| {
-                        (c.position, c.track, c.length, c.window.map(|(a, b)| (a as f32, b as f32)), c.source, c.props)
+                        (
+                            c.position,
+                            c.track,
+                            c.length,
+                            c.window.map(|(a, b)| (a as f32, b as f32)),
+                            c.source,
+                            c.props,
+                        )
                     })
                     .collect();
                 v.sort_by_key(|x| (x.0, x.1));
@@ -513,7 +676,8 @@ mod tests {
         let audio = |tracks: &[(bool, i32, f32)]| {
             let mut a = App::new(None);
             for (t, &(rev, semis, pan)) in tracks.iter().enumerate() {
-                let i = crate::playlist::add_audio_clip(&mut a.state, &wav, t as u16, 0).expect("audio clip added");
+                let i = crate::playlist::add_audio_clip(&mut a.state, &wav, t as u16, 0)
+                    .expect("audio clip added");
                 let c = &mut arr_mut(&mut a.state.session).clips[i];
                 c.set_reversed(rev);
                 c.set_pitch_semitones(semis);
@@ -521,7 +685,10 @@ mod tests {
             }
             a
         };
-        save(&mut audio(&[(false, 0, 0.0), (true, 0, -0.5), (false, 12, 0.0)]), "props");
+        save(
+            &mut audio(&[(false, 0, 0.0), (true, 0, -0.5), (false, 12, 0.0)]),
+            "props",
+        );
         save(&mut audio(&[(true, 0, 0.0)]), "reversed");
         save(&mut audio(&[(false, 12, 0.0)]), "pitched");
         let mut a = audio(&[(false, 0, 0.0)]);
@@ -539,10 +706,17 @@ mod tests {
                     notes: vec![model::Note::step(ch, 0), model::Note::step(ch, 96)],
                     ..Default::default()
                 },
-                model::Pattern { number: 2, notes: vec![model::Note::step(ch, 48)], ..Default::default() },
+                model::Pattern {
+                    number: 2,
+                    notes: vec![model::Note::step(ch, 48)],
+                    ..Default::default()
+                },
             ];
             a.state.session.project = crate::locked::Locked::new(p);
-            a.state.session.control.settle(a.state.session.project.project_mut_for_test());
+            a.state
+                .session
+                .control
+                .settle(a.state.session.project.project_mut_for_test());
             arr_mut(&mut a.state.session).clips = vec![
                 Clip::new(0, 384, 0, ClipSource::Pattern(1)),
                 Clip::new(384, 384, 0, ClipSource::Pattern(2)),
@@ -554,7 +728,12 @@ mod tests {
         let mut a = patterns();
         a.state.playlist.sel = vec![0, 1];
         run(&mut a, Cmd::MergeClips(false));
-        assert!(clips(&a.state.session).iter().any(|c| c.source == ClipSource::Pattern(3)), "merged");
+        assert!(
+            clips(&a.state.session)
+                .iter()
+                .any(|c| c.source == ClipSource::Pattern(3)),
+            "merged"
+        );
         save(&mut a, "merge");
         let mut a = patterns();
         run(&mut a, Cmd::CloneTrack(0));

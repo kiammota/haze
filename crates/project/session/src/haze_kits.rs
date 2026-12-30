@@ -73,9 +73,17 @@ impl Sample {
 
     /// Show the catalog label, or the original filename for older catalogs.
     pub fn display_filename(&self) -> String {
-        self.display_name.as_ref().filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| {
-            Path::new(&self.path).file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned()
-        })
+        self.display_name
+            .as_ref()
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or_else(|| {
+                Path::new(&self.path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            })
     }
 }
 
@@ -114,7 +122,11 @@ fn historical_kit_relative(path: &Path) -> Option<PathBuf> {
         return None;
     }
     // Manifest paths use forward slashes even when the project was saved on Windows.
-    let relative = format!("{}/{}", path.parent()?.file_name()?.to_str()?, path.file_name()?.to_str()?);
+    let relative = format!(
+        "{}/{}",
+        path.parent()?.file_name()?.to_str()?,
+        path.file_name()?.to_str()?
+    );
     kit_path(&relative).map(Path::to_owned)
 }
 
@@ -136,7 +148,9 @@ impl Kit {
             let (prefix, number) = sample.id.rsplit_once('-')?;
             if !BROWSE_CATEGORIES.contains(&sample.category.as_str())
                 || category.as_os_str() != sample.category.as_str()
-                || !CATEGORIES.iter().any(|c| c.to_ascii_lowercase().replace(' ', "-") == prefix)
+                || !CATEGORIES
+                    .iter()
+                    .any(|c| c.to_ascii_lowercase().replace(' ', "-") == prefix)
                 || number.len() != 3
                 || !number.bytes().all(|b| b.is_ascii_digit())
                 || number == "000"
@@ -149,7 +163,10 @@ impl Kit {
         for (i, sample) in manifest.samples.iter().enumerate() {
             for alias in &sample.aliases {
                 let path = kit_path(alias)?;
-                if paths.insert(path.to_owned(), i).is_some_and(|previous| previous != i) {
+                if paths
+                    .insert(path.to_owned(), i)
+                    .is_some_and(|previous| previous != i)
+                {
                     return None;
                 }
             }
@@ -158,17 +175,39 @@ impl Kit {
             .samples
             .iter()
             .map(|s| {
-                [&s.id, &s.name, &s.category, &s.path, &s.original_name, &s.original_path, &s.kind]
-                    .into_iter()
-                    .map(String::as_str)
-                    .chain([s.browse_category(), s.display_name.as_deref().unwrap_or_default()])
-                    .chain(s.aliases.iter().map(String::as_str))
-                    .map(|text| text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" "))
-                    .collect::<Vec<_>>()
-                    .join("\n")
+                [
+                    &s.id,
+                    &s.name,
+                    &s.category,
+                    &s.path,
+                    &s.original_name,
+                    &s.original_path,
+                    &s.kind,
+                ]
+                .into_iter()
+                .map(String::as_str)
+                .chain([
+                    s.browse_category(),
+                    s.display_name.as_deref().unwrap_or_default(),
+                ])
+                .chain(s.aliases.iter().map(String::as_str))
+                .map(|text| {
+                    text.to_lowercase()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
             })
             .collect();
-        Some(Self { root, samples: manifest.samples, ids, paths, search })
+        Some(Self {
+            root,
+            samples: manifest.samples,
+            ids,
+            paths,
+            search,
+        })
     }
 
     fn resolve(&self, id: &str) -> Option<PathBuf> {
@@ -181,7 +220,8 @@ impl Kit {
         // Keep native absolute paths intact, including Windows verbatim paths.
         // Normalize foreign Windows paths when opening a project on another OS.
         let native = Path::new(path);
-        let normalized = (!native.is_absolute() && path.contains('\\')).then(|| path.replace('\\', "/"));
+        let normalized =
+            (!native.is_absolute() && path.contains('\\')).then(|| path.replace('\\', "/"));
         let path = normalized.as_deref().map_or(native, Path::new);
         let canonical = path.canonicalize().ok();
         let relative = if let Some(path) = canonical.as_ref() {
@@ -193,7 +233,11 @@ impl Kit {
                 .map(Path::to_owned)
                 .or_else(|| historical_kit_relative(path))?
         } else {
-            if self.paths.contains_key(path) { path.to_owned() } else { historical_kit_relative(path)? }
+            if self.paths.contains_key(path) {
+                path.to_owned()
+            } else {
+                historical_kit_relative(path)?
+            }
         };
         let sample = &self.samples[*self.paths.get(&relative)?];
         Some(format!("{PREFIX}{}", sample.id))
@@ -203,7 +247,11 @@ impl Kit {
         let Some(&index) = self.ids.get(id) else {
             return false;
         };
-        let query = query.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+        let query = query
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         !query.is_empty() && self.search[index].contains(&query)
     }
 }
@@ -212,9 +260,13 @@ fn kit() -> Option<&'static Kit> {
     static KIT: OnceLock<Option<Kit>> = OnceLock::new();
     KIT.get_or_init(|| {
         let installed = paths::bundled_resources().map(|p| p.join("haze-kits/essentials"));
-        let development = cfg!(debug_assertions)
-            .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/haze-kits/essentials"));
-        installed.into_iter().chain(development).find_map(|p| Kit::read(&p))
+        let development = cfg!(debug_assertions).then(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../assets/haze-kits/essentials")
+        });
+        installed
+            .into_iter()
+            .chain(development)
+            .find_map(|p| Kit::read(&p))
     })
     .as_ref()
 }
@@ -250,7 +302,9 @@ pub fn matches(id: &str, query: &str) -> bool {
 
 /// Convert a selected kit file to a portable project identity. Other paths remain unchanged.
 pub fn reference(path: &str) -> String {
-    kit().and_then(|kit| kit.reference(path)).unwrap_or_else(|| path.to_owned())
+    kit()
+        .and_then(|kit| kit.reference(path))
+        .unwrap_or_else(|| path.to_owned())
 }
 
 #[cfg(test)]
@@ -268,18 +322,43 @@ mod tests {
                 {"id": "kicks-001", "name": "New kick", "category": "Kicks", "path": path}
             ]})
         };
-        std::fs::write(root.join("manifest.json"), manifest("Kicks/New kick [001].wav").to_string()).unwrap();
+        std::fs::write(
+            root.join("manifest.json"),
+            manifest("Kicks/New kick [001].wav").to_string(),
+        )
+        .unwrap();
         let kit = Kit::read(&root).unwrap();
         let resolved = kit.resolve("kicks-001").unwrap();
         assert!(resolved.ends_with("Kicks/New kick [001].wav"));
-        assert_eq!(kit.reference(resolved.to_str().unwrap()).as_deref(), Some("haze-kit:kicks-001"));
+        assert_eq!(
+            kit.reference(resolved.to_str().unwrap()).as_deref(),
+            Some("haze-kit:kicks-001")
+        );
         assert!(kit.resolve("../kicks-001").is_none());
         std::fs::rename(&resolved, root.join("Kicks/Another name [001].wav")).unwrap();
-        std::fs::write(root.join("manifest.json"), manifest("Kicks/Another name [001].wav").to_string()).unwrap();
-        assert!(Kit::read(&root).unwrap().resolve("kicks-001").unwrap().ends_with("Another name [001].wav"));
-        std::fs::write(root.join("manifest.json"), manifest("../outside.wav").to_string()).unwrap();
+        std::fs::write(
+            root.join("manifest.json"),
+            manifest("Kicks/Another name [001].wav").to_string(),
+        )
+        .unwrap();
+        assert!(
+            Kit::read(&root)
+                .unwrap()
+                .resolve("kicks-001")
+                .unwrap()
+                .ends_with("Another name [001].wav")
+        );
+        std::fs::write(
+            root.join("manifest.json"),
+            manifest("../outside.wav").to_string(),
+        )
+        .unwrap();
         assert!(Kit::read(&root).is_none());
-        std::fs::write(root.join("manifest.json"), manifest("Kicks/../outside.wav").to_string()).unwrap();
+        std::fs::write(
+            root.join("manifest.json"),
+            manifest("Kicks/../outside.wav").to_string(),
+        )
+        .unwrap();
         assert!(Kit::read(&root).is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -300,8 +379,15 @@ mod tests {
         std::fs::write(root.join("manifest.json"), manifest.to_string()).unwrap();
         let kit = Kit::read(&root).unwrap();
         let old = kit.root.join("Bass/Fx fall bass drop [008].wav");
-        assert_eq!(kit.reference(old.to_str().unwrap()).as_deref(), Some("haze-kit:bass-008"));
-        assert!(kit.resolve("bass-008").unwrap().ends_with("FX fall bass drop [001].wav"));
+        assert_eq!(
+            kit.reference(old.to_str().unwrap()).as_deref(),
+            Some("haze-kit:bass-008")
+        );
+        assert!(
+            kit.resolve("bass-008")
+                .unwrap()
+                .ends_with("FX fall bass drop [001].wav")
+        );
         assert!(kit.matches("bass-008", "FALL (7)"));
         assert!(kit.matches("bass-008", "one-shot"));
         assert!(kit.matches("bass-008", "[008]"));
@@ -323,11 +409,20 @@ mod tests {
         }]});
         std::fs::write(root.join("manifest.json"), manifest.to_string()).unwrap();
         let kit = Kit::read(&root).unwrap();
-        let previous_install = root.join("old/share/haze-kits/essentials/Percussion/5 bouns chant [001].wav");
-        assert_eq!(kit.reference(previous_install.to_str().unwrap()).as_deref(), Some("haze-kit:percussion-001"));
-        assert!(kit.resolve("percussion-001").unwrap().ends_with("Vocals/Bounce Chant [001].wav"));
+        let previous_install =
+            root.join("old/share/haze-kits/essentials/Percussion/5 bouns chant [001].wav");
         assert_eq!(
-            kit.reference(r"C:\Old\share\haze-kits\essentials\Percussion\5 bouns chant [001].wav").as_deref(),
+            kit.reference(previous_install.to_str().unwrap()).as_deref(),
+            Some("haze-kit:percussion-001")
+        );
+        assert!(
+            kit.resolve("percussion-001")
+                .unwrap()
+                .ends_with("Vocals/Bounce Chant [001].wav")
+        );
+        assert_eq!(
+            kit.reference(r"C:\Old\share\haze-kits\essentials\Percussion\5 bouns chant [001].wav")
+                .as_deref(),
             Some("haze-kit:percussion-001")
         );
         let unrelated = root.join("old/other/essentials/Percussion/5 bouns chant [001].wav");
@@ -357,7 +452,11 @@ mod tests {
         assert!(kit.matches("percussion-001", "vocals"));
         assert!(kit.matches("percussion-001", "bounce"));
         assert!(kit.matches("percussion-001", "bouns"));
-        assert!(kit.resolve("percussion-001").unwrap().ends_with("Percussion/5 bouns chant [001].wav"));
+        assert!(
+            kit.resolve("percussion-001")
+                .unwrap()
+                .ends_with("Percussion/5 bouns chant [001].wav")
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

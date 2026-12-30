@@ -51,9 +51,22 @@ impl App {
             Action::BrowserList => {}
             Action::BrowserMenu => {
                 let (x, y) = view::menu_at(s);
-                let open = s.playlist.popup.as_ref().is_some_and(|p| p.x == x && p.y == y);
-                s.playlist.popup =
-                    if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
+                let open = s
+                    .playlist
+                    .popup
+                    .as_ref()
+                    .is_some_and(|p| p.x == x && p.y == y);
+                s.playlist.popup = if open {
+                    None
+                } else {
+                    Some(Popup {
+                        x,
+                        y,
+                        items: options_menu(s),
+                        sub: None,
+                        scroll: [0; 2],
+                    })
+                };
             }
             // The cross that stands in for the magnifier while there is text (spec §5).
             Action::BrowserClear => {
@@ -63,10 +76,15 @@ impl App {
             }
             Action::BrowserRow(i) => {
                 let rows = view::rows(s);
-                let Some(row) = rows.get(i).cloned() else { return true };
+                let Some(row) = rows.get(i).cloned() else {
+                    return true;
+                };
                 // Ctrl and Shift select several rows; a double click opens a project or MIDI file (spec §12).
                 let click = crate::browser_pick::click(s, &rows, i, self.ctrl, self.shift);
-                let several = matches!(click, crate::browser_pick::Click::Extend | crate::browser_pick::Click::Keep);
+                let several = matches!(
+                    click,
+                    crate::browser_pick::Click::Extend | crate::browser_pick::Click::Keep
+                );
                 if click == crate::browser_pick::Click::Double
                     && let Some(path) = crate::browser_pick::openable(&row)
                 {
@@ -101,8 +119,12 @@ impl App {
                 let s = &mut self.state;
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
                 if !matches!(row.item, Item::None | Item::File(_) | Item::History(_)) {
-                    self.drag =
-                        Some(Drag::Transfer { item: row.item, label: row.label, m0: self.mouse, started: false });
+                    self.drag = Some(Drag::Transfer {
+                        item: row.item,
+                        label: row.label,
+                        m0: self.mouse,
+                        started: false,
+                    });
                 }
             }
             _ => return false,
@@ -142,7 +164,11 @@ impl App {
             }
             BCmd::History(dir) => {
                 let pos = s.browser_hist_pos as isize + dir;
-                let Some(key) = usize::try_from(pos).ok().and_then(|p| s.browser_hist.get(p)).cloned() else {
+                let Some(key) = usize::try_from(pos)
+                    .ok()
+                    .and_then(|p| s.browser_hist.get(p))
+                    .cloned()
+                else {
                     return Some("No more browser history".into());
                 };
                 s.browser_hist_pos = pos as usize;
@@ -163,7 +189,9 @@ impl App {
             // File ▸ Browser extra search folders (spec §4).
             BCmd::Configure => self.open_settings(crate::views::settings::FILE),
             BCmd::Star(key) => {
-                let Some(d) = self.state.session.plugins.descriptor(key) else { return Some("No plugin here".into()) };
+                let Some(d) = self.state.session.plugins.descriptor(key) else {
+                    return Some("No plugin here".into());
+                };
                 return Some(self.star_plugin(&d.uid(), &d.name));
             }
         }
@@ -175,7 +203,9 @@ impl App {
         self.state.plugdb.prefs.toggle_favorite(uid);
         self.prefs_changed();
         if self.state.plugdb.prefs.is_favorite(uid) {
-            format!("{name} is a favorite: listed first in the plugin menus and in the browser's Favorites")
+            format!(
+                "{name} is a favorite: listed first in the plugin menus and in the browser's Favorites"
+            )
         } else {
             format!("{name} is no longer a favorite")
         }
@@ -186,8 +216,11 @@ impl App {
         let s = &mut self.state;
         let path = match &row.item {
             Item::Generator(i) | Item::Effect(i) => {
-                let list =
-                    if matches!(row.item, Item::Generator(_)) { &s.plugdb.lists.gens } else { &s.plugdb.lists.fx };
+                let list = if matches!(row.item, Item::Generator(_)) {
+                    &s.plugdb.lists.gens
+                } else {
+                    &s.plugdb.lists.fx
+                };
                 let e = list.iter().find(|e| e.index == *i)?;
                 let (uid, name) = (e.uid.clone(), e.label.clone());
                 return Some(self.star_plugin(&uid, &name));
@@ -199,7 +232,10 @@ impl App {
             s.browser_favs.remove(i);
             false
         } else {
-            s.browser_favs.push(Fav { path, label: row.label.clone() });
+            s.browser_favs.push(Fav {
+                path,
+                label: row.label.clone(),
+            });
             true
         };
         save_favs(&s.browser_favs);
@@ -252,13 +288,18 @@ impl App {
             // §1: the Current project tab with that section alone open, and selected. The search is cleared so that it
             // shows (as Browse parameters does).
             Jump::Section(name) => {
-                let Some(key) = view::section_key(name) else { return };
+                let Some(key) = view::section_key(name) else {
+                    return;
+                };
                 if s.browser_tab != view::PROJECT_TAB {
                     s.browser_tab = view::PROJECT_TAB;
                     s.browser_scroll = 0.0;
                 }
                 clear_search(s);
-                for other in view::sections().filter(|&l| l != name).filter_map(view::section_key) {
+                for other in view::sections()
+                    .filter(|&l| l != name)
+                    .filter_map(view::section_key)
+                {
                     s.browser_open.remove(&other);
                 }
                 s.browser_open.insert(view::project_root());
@@ -288,10 +329,14 @@ impl App {
             // node of its tab opened and selected.
             Jump::Installed | Jump::DbEffects | Jump::Presets => {
                 let (tab, key) = match j {
-                    Jump::Installed => {
-                        (view::PLUGIN_TAB, format!("{}:Plugin library/{}", view::PLUGIN_TAB, view::INSTALLED))
-                    }
-                    Jump::DbEffects => (view::PLUGIN_TAB, format!("{}:Plugin library/Effects", view::PLUGIN_TAB)),
+                    Jump::Installed => (
+                        view::PLUGIN_TAB,
+                        format!("{}:Plugin library/{}", view::PLUGIN_TAB, view::INSTALLED),
+                    ),
+                    Jump::DbEffects => (
+                        view::PLUGIN_TAB,
+                        format!("{}:Plugin library/Effects", view::PLUGIN_TAB),
+                    ),
                     _ => (0, view::presets_key()),
                 };
                 if s.browser_tab != tab {
@@ -308,7 +353,9 @@ impl App {
             }
             // §4-5: Patterns opened, the current pattern's row selected when listed (else the section's).
             Jump::Patterns => {
-                let Some(key) = view::section_key("Patterns") else { return };
+                let Some(key) = view::section_key("Patterns") else {
+                    return;
+                };
                 if s.browser_tab != view::PROJECT_TAB {
                     s.browser_tab = view::PROJECT_TAB;
                     s.browser_scroll = 0.0;
@@ -317,7 +364,10 @@ impl App {
                 s.browser_open.insert(view::project_root());
                 s.browser_open.insert(key.clone());
                 let cur = view::Item::Pattern(s.pattern());
-                let row = view::rows(s).into_iter().find(|r| r.item == cur).map(|r| r.key);
+                let row = view::rows(s)
+                    .into_iter()
+                    .find(|r| r.item == cur)
+                    .map(|r| r.key);
                 select(s, row.as_ref().unwrap_or(&key));
                 reveal(s);
             }

@@ -29,7 +29,11 @@ pub(super) struct DeviceIo {
 pub fn input_channels(n: i32, channels: usize) -> Option<(usize, usize)> {
     let n = usize::try_from(n).ok()?;
     let pairs = channels / 2;
-    if n < pairs { Some((2 * n, 2 * n + 1)) } else { (n - pairs < channels).then_some((n - pairs, n - pairs)) }
+    if n < pairs {
+        Some((2 * n, 2 * n + 1))
+    } else {
+        (n - pairs < channels).then_some((n - pairs, n - pairs))
+    }
 }
 
 impl Engine {
@@ -39,10 +43,16 @@ impl Engine {
     pub fn set_device(&mut self, pairs: usize, input: Option<Box<dyn DeviceInput>>) {
         let pairs = pairs.max(1);
         let outputs = self.max_frames.saturating_mul(2).saturating_mul(pairs);
-        let inputs = self.max_frames.saturating_mul(input.as_ref().map_or(0, |i| i.channels()));
+        let inputs = self
+            .max_frames
+            .saturating_mul(input.as_ref().map_or(0, |i| i.channels()));
         self.out.reserve(outputs.saturating_sub(self.out.len()));
-        self.io =
-            Some(DeviceIo { input, pairs, inputs: Vec::with_capacity(inputs), direct: Vec::with_capacity(outputs) });
+        self.io = Some(DeviceIo {
+            input,
+            pairs,
+            inputs: Vec::with_capacity(inputs),
+            direct: Vec::with_capacity(outputs),
+        });
     }
 
     /// Samples in a frame of what the engine hands out: 2, or 2 × the device's output pairs (`set_device`).

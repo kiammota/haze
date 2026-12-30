@@ -36,7 +36,11 @@ pub fn ink_on_lemon() -> Color {
 
 /// Text colour that reads on `col` (dark on light faces, light on dark ones).
 pub fn ink_on(col: Color) -> Color {
-    if col.hsl().2 > 0.62 { brand::COLORED_DARK } else { Color::rgb(0xf4f4f4) }
+    if col.hsl().2 > 0.62 {
+        brand::COLORED_DARK
+    } else {
+        Color::rgb(0xf4f4f4)
+    }
 }
 
 /// Lit (lemon) face: a soft top-light gradient from the highlight to the main colour (the plugin editors' brand look).
@@ -96,7 +100,17 @@ pub mod plug {
 /// Plugin knob: a full track ring, the value as an arc in `arc` over 270° (from the centre when `bipolar`), a dark disc
 /// and a light pointer. `r` = outer radius, `w` = ring width. Disabled: no arc, a faint pointer.
 #[allow(clippy::too_many_arguments)]
-pub fn dial(c: &mut Canvas, cx: f32, cy: f32, r: f32, w: f32, value: f32, bipolar: bool, arc: Color, st: State) {
+pub fn dial(
+    c: &mut Canvas,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    w: f32,
+    value: f32,
+    bipolar: bool,
+    arc: Color,
+    st: State,
+) {
     let v = value.clamp(0.0, 1.0);
     let (start, sweep) = (0.75 * PI, 1.5 * PI);
     let a = start + sweep * v;
@@ -104,12 +118,20 @@ pub fn dial(c: &mut Canvas, cx: f32, cy: f32, r: f32, w: f32, value: f32, bipola
     c.arc(cx, cy, ring, start, sweep, w, plug::TRACK);
     let a0 = if bipolar { start + sweep / 2.0 } else { start };
     if !st.disabled && (a - a0).abs() > 0.01 {
-        let col = if st.hover || st.pressed { arc.mix(Color::rgb(0xffffff), 0.2) } else { arc };
+        let col = if st.hover || st.pressed {
+            arc.mix(Color::rgb(0xffffff), 0.2)
+        } else {
+            arc
+        };
         c.arc(cx, cy, ring, a0.min(a), (a - a0).abs(), w, col);
     }
     let disc = r - w - 1.5;
     dial_disc(c, cx, cy, disc, st);
-    let pc = if st.disabled { plug::FAINT } else { Color::rgb(0xe6e6e6) };
+    let pc = if st.disabled {
+        plug::FAINT
+    } else {
+        Color::rgb(0xe6e6e6)
+    };
     let (p0, p1) = (disc * 0.25, (disc - 1.5).max(1.0));
     c.line(
         cx + p0 * a.cos(),
@@ -123,8 +145,11 @@ pub fn dial(c: &mut Canvas, cx: f32, cy: f32, r: f32, w: f32, value: f32, bipola
 
 /// The dark disc of a plugin knob (lighter on hover).
 pub fn dial_disc(c: &mut Canvas, cx: f32, cy: f32, disc: f32, st: State) {
-    let (top, bottom) =
-        if (st.hover || st.pressed) && !st.disabled { (0x5c5c5c, 0x404040) } else { (0x525252, 0x383838) };
+    let (top, bottom) = if (st.hover || st.pressed) && !st.disabled {
+        (0x5c5c5c, 0x404040)
+    } else {
+        (0x525252, 0x383838)
+    };
     c.fill_rect_gradient(
         Rect::new(cx - disc, cy - disc, 2.0 * disc, 2.0 * disc),
         Color::rgb(top),
@@ -138,7 +163,16 @@ pub fn dial_disc(c: &mut Canvas, cx: f32, cy: f32, disc: f32, st: State) {
 pub fn toggle(c: &mut Canvas, cx: f32, cy: f32, on: bool, st: State) {
     let r = Rect::new(cx - 6.0, cy - 6.0, 12.0, 12.0);
     if st.disabled {
-        c.stroke_rrect(r.inset(0.5), 3.5, 1.0, if st.hover { Color::rgb(0x5f5f5f) } else { Color::rgb(0x4f4f4f) });
+        c.stroke_rrect(
+            r.inset(0.5),
+            3.5,
+            1.0,
+            if st.hover {
+                Color::rgb(0x5f5f5f)
+            } else {
+                Color::rgb(0x4f4f4f)
+            },
+        );
         if on {
             c.fill_rrect(r.inset(3.0), 2.0, Color::rgb(0x6e6436));
         }
@@ -147,14 +181,33 @@ pub fn toggle(c: &mut Canvas, cx: f32, cy: f32, on: bool, st: State) {
     if on {
         c.fill_rrect(r, 4.0, brand::DEEP);
         let (top, bottom) = if st.hover {
-            (Color::rgb(0xffffff).mix(brand::HIGHLIGHT, 0.5), brand::HIGHLIGHT.mix(brand::MAIN, 0.5))
+            (
+                Color::rgb(0xffffff).mix(brand::HIGHLIGHT, 0.5),
+                brand::HIGHLIGHT.mix(brand::MAIN, 0.5),
+            )
         } else {
             (brand::HIGHLIGHT, brand::MAIN)
         };
         c.fill_rect_gradient(r.inset(1.0), top, bottom, 3.0);
     } else {
-        c.fill_rrect(r, 4.0, if st.hover { Color::rgb(0x111111) } else { plug::FIELD_LINE });
-        c.fill_rrect(r.inset(1.0), 3.0, if st.hover { Color::rgb(0x363636) } else { Color::rgb(0x2a2a2a) });
+        c.fill_rrect(
+            r,
+            4.0,
+            if st.hover {
+                Color::rgb(0x111111)
+            } else {
+                plug::FIELD_LINE
+            },
+        );
+        c.fill_rrect(
+            r.inset(1.0),
+            3.0,
+            if st.hover {
+                Color::rgb(0x363636)
+            } else {
+                Color::rgb(0x2a2a2a)
+            },
+        );
     }
 }
 
@@ -194,7 +247,11 @@ pub fn plug_button(c: &mut Canvas, r: Rect, radius: f32, st: State) -> Color {
             r.inset(0.5),
             (radius - 0.5).max(0.0),
             1.0,
-            if st.on { Color::rgb(0x6e6436) } else { plug::FACE },
+            if st.on {
+                Color::rgb(0x6e6436)
+            } else {
+                plug::FACE
+            },
         );
         return plug::OFF;
     }
@@ -211,7 +268,11 @@ pub fn plug_button(c: &mut Canvas, r: Rect, radius: f32, st: State) -> Color {
         plug::FACE
     };
     outlined(c, r, radius, plug::FACE_LINE, fill);
-    if st.hover { Color::rgb(0xffffff) } else { brand::TEXT }
+    if st.hover {
+        Color::rgb(0xffffff)
+    } else {
+        brand::TEXT
+    }
 }
 
 /// Text drawn letter by letter with `track` px between letters, left edge at `x`, top at `y`; returns its width.
@@ -232,7 +293,10 @@ pub fn spaced(c: &mut Canvas, f: Font, x: f32, y: f32, col: Color, s: &str, trac
 /// Width of [`spaced`] text.
 pub fn spaced_width(c: &mut Canvas, f: Font, s: &str, track: f32) -> f32 {
     let n = s.chars().count();
-    s.chars().map(|ch| c.text_width(f, ch.encode_utf8(&mut [0; 4]))).sum::<f32>() + track * n.saturating_sub(1) as f32
+    s.chars()
+        .map(|ch| c.text_width(f, ch.encode_utf8(&mut [0; 4])))
+        .sum::<f32>()
+        + track * n.saturating_sub(1) as f32
 }
 
 /// The small lemon drawn next to plugin wordmarks: a tilted oval with a nub at each end, `s` = half its length.
@@ -255,10 +319,17 @@ pub fn lemon_mark(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Color) {
 /// A plugin wordmark: the lemon mark and "LEMON" small in lemon above `name` large and grey, right-aligned at
 /// `right` (or left-aligned at `right` when `left`). `top` = top of the small line.
 pub fn wordmark(c: &mut Canvas, x: f32, top: f32, left: bool, name: &str, big: Font, small: Font) {
-    let (wn, ws) = (spaced_width(c, big, name, 3.0), spaced_width(c, small, "LEMON", 3.0));
+    let (wn, ws) = (
+        spaced_width(c, big, name, 3.0),
+        spaced_width(c, small, "LEMON", 3.0),
+    );
     let lh_s = c.line_height(small);
     let x0 = if left { x } else { x - wn };
-    let sx = if left { x0 + 12.0 } else { (x - ws).max(x0 + 12.0) };
+    let sx = if left {
+        x0 + 12.0
+    } else {
+        (x - ws).max(x0 + 12.0)
+    };
     lemon_mark(c, sx - 8.0, top + lh_s / 2.0, 4.5, brand::MAIN);
     spaced(c, small, sx, top, brand::MAIN, "LEMON", 3.0);
     spaced(c, big, x0, top + lh_s - 2.0, plug::WORDMARK, name, 3.0);
@@ -267,7 +338,16 @@ pub fn wordmark(c: &mut Canvas, x: f32, top: f32, left: bool, name: &str, big: F
 /// A text tab of a set (envelope targets), `x` = the text's left edge: the chosen one is a dark rounded pill with its
 /// name in `col`.
 #[allow(clippy::too_many_arguments)]
-pub fn text_tab(c: &mut Canvas, cell: Rect, x: f32, name: &str, font: Font, col: Color, active: bool, st: State) {
+pub fn text_tab(
+    c: &mut Canvas,
+    cell: Rect,
+    x: f32,
+    name: &str,
+    font: Font,
+    col: Color,
+    active: bool,
+    st: State,
+) {
     let pill = Rect::new(cell.x, cell.y + 4.0, cell.w, cell.h - 8.0);
     if active {
         outlined(c, pill, 7.0, plug::FIELD_LINE, plug::FIELD);

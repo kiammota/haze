@@ -26,7 +26,9 @@ pub fn encode_wavetable(table: &Wavetable) -> Result<Vec<u8>, ValidationIssue> {
     out.extend_from_slice(&(table.len() as u16).to_le_bytes());
     out.extend_from_slice(&(TABLE_SIZE as u32).to_le_bytes());
     for i in 0..table.len() {
-        let frame = table.frame(i).ok_or_else(|| invalid("frame", "Missing frame"))?;
+        let frame = table
+            .frame(i)
+            .ok_or_else(|| invalid("frame", "Missing frame"))?;
         if frame.len() != TABLE_SIZE {
             return Err(invalid("frame_size", "Invalid frame size"));
         }
@@ -82,7 +84,18 @@ pub fn validate_wavetable(bytes: &[u8]) -> Result<(), ValidationIssue> {
 pub fn decode_wavetable(bytes: &[u8]) -> Result<Wavetable, ValidationIssue> {
     let frames = dimensions(bytes)?;
     validate_wavetable(bytes)?;
-    let samples: Vec<f32> = bytes[HEADER..].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-    let periods: Vec<&[f32]> = samples.as_chunks::<TABLE_SIZE>().0.iter().take(frames).map(|p| &p[..]).collect();
+    let samples: Vec<f32> = bytes[HEADER..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect();
+    let periods: Vec<&[f32]> = samples
+        .as_chunks::<TABLE_SIZE>()
+        .0
+        .iter()
+        .take(frames)
+        .map(|p| &p[..])
+        .collect();
     Wavetable::from_frames(&periods).map_err(|e| invalid("table", e.to_string()))
 }

@@ -62,13 +62,28 @@ impl BufferManager {
         );
 
         let tex_capacity = 512;
-        let tex_buffer =
-            Self::alloc_instance_buffer(device, "haze-tex-instances", tex_capacity, std::mem::size_of::<TexInstance>());
+        let tex_buffer = Self::alloc_instance_buffer(
+            device,
+            "haze-tex-instances",
+            tex_capacity,
+            std::mem::size_of::<TexInstance>(),
+        );
 
-        Self { globals_buffer, rect_buffer, rect_capacity, tex_buffer, tex_capacity }
+        Self {
+            globals_buffer,
+            rect_buffer,
+            rect_capacity,
+            tex_buffer,
+            tex_capacity,
+        }
     }
 
-    fn alloc_instance_buffer(device: &wgpu::Device, label: &str, count: usize, elem_size: usize) -> wgpu::Buffer {
+    fn alloc_instance_buffer(
+        device: &wgpu::Device,
+        label: &str,
+        count: usize,
+        elem_size: usize,
+    ) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: (count.max(1) * elem_size) as u64,
@@ -78,11 +93,19 @@ impl BufferManager {
     }
 
     pub fn write_globals(&self, queue: &wgpu::Queue, width: f32, height: f32) {
-        let u = GlobalsUniform { viewport: [width, height], _pad: [0.0, 0.0] };
+        let u = GlobalsUniform {
+            viewport: [width, height],
+            _pad: [0.0, 0.0],
+        };
         queue.write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(&u));
     }
 
-    pub fn upload_rects(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, rects: &[RectInstance]) {
+    pub fn upload_rects(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        rects: &[RectInstance],
+    ) {
         if rects.is_empty() {
             return;
         }
@@ -98,7 +121,12 @@ impl BufferManager {
         queue.write_buffer(&self.rect_buffer, 0, bytemuck::cast_slice(rects));
     }
 
-    pub fn upload_tex(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, quads: &[TexInstance]) {
+    pub fn upload_tex(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        quads: &[TexInstance],
+    ) {
         if quads.is_empty() {
             return;
         }

@@ -12,22 +12,39 @@ fn rejected(error: ValidationIssue, path: impl Into<String>) -> ValidationIssue 
     ValidationIssue::rejected(path, error.code, error.message)
 }
 fn map(v: Value) -> Result<Map, ValidationIssue> {
-    if let Value::Map(m) = v { Ok(m) } else { Err(error("field_type", "Expected a map")) }
+    if let Value::Map(m) = v {
+        Ok(m)
+    } else {
+        Err(error("field_type", "Expected a map"))
+    }
 }
 fn array(v: Value) -> Result<Vec<Value>, ValidationIssue> {
-    if let Value::Array(a) = v { Ok(a) } else { Err(error("field_type", "Expected an array")) }
+    if let Value::Array(a) = v {
+        Ok(a)
+    } else {
+        Err(error("field_type", "Expected an array"))
+    }
 }
 fn string(v: Value) -> Result<String, ValidationIssue> {
-    if let Value::String(s) = v { Ok(s) } else { Err(error("field_type", "Expected a string")) }
+    if let Value::String(s) = v {
+        Ok(s)
+    } else {
+        Err(error("field_type", "Expected a string"))
+    }
 }
 fn uint(v: Value) -> Result<u64, ValidationIssue> {
-    if let Value::UInt(n) = v { Ok(n) } else { Err(error("field_type", "Expected an unsigned integer")) }
+    if let Value::UInt(n) = v {
+        Ok(n)
+    } else {
+        Err(error("field_type", "Expected an unsigned integer"))
+    }
 }
 fn u32_value(v: Value) -> Result<u32, ValidationIssue> {
     u32::try_from(uint(v)?).map_err(|_| error("integer_range", "Integer exceeds u32"))
 }
 fn required(m: &mut Map, key: &str) -> Result<Value, ValidationIssue> {
-    m.remove(key).ok_or_else(|| error("missing_field", format!("Missing {key}")))
+    m.remove(key)
+        .ok_or_else(|| error("missing_field", format!("Missing {key}")))
 }
 fn text(m: &mut Map, key: &str) -> Result<String, ValidationIssue> {
     string(required(m, key)?)
@@ -45,14 +62,25 @@ fn string_array(v: &[String]) -> Value {
     Value::Array(v.iter().cloned().map(Value::String).collect())
 }
 fn text_id(s: &str) -> Result<(), ValidationIssue> {
-    if valid_id(s) { Ok(()) } else { Err(error("uuid", "Expected a canonical lowercase UUID")) }
+    if valid_id(s) {
+        Ok(())
+    } else {
+        Err(error("uuid", "Expected a canonical lowercase UUID"))
+    }
 }
 fn hash_id(s: &str) -> Result<(), ValidationIssue> {
-    if valid_hash(s) { Ok(()) } else { Err(error("hash", "Expected a lowercase BLAKE3 digest")) }
+    if valid_hash(s) {
+        Ok(())
+    } else {
+        Err(error("hash", "Expected a lowercase BLAKE3 digest"))
+    }
 }
 fn put(m: &mut Map, key: &str, v: Value) -> Result<(), ValidationIssue> {
     if m.contains_key(key) {
-        return Err(error("field_collision", format!("Duplicate known field {key}")));
+        return Err(error(
+            "field_collision",
+            format!("Duplicate known field {key}"),
+        ));
     }
     m.insert(key.into(), v);
     Ok(())
@@ -65,13 +93,21 @@ pub(super) fn header(bytes: &[u8]) -> Result<Header, ValidationIssue> {
     if bytes.len() < HEADER_BYTES || &bytes[..5] != b"HZUM\x1a" {
         return Err(error("header", "Invalid HZUM header"));
     }
-    Ok(Header { version: SchemaVersion { major: bytes[5], minor: bytes[6] }, flags: bytes[7] })
+    Ok(Header {
+        version: SchemaVersion {
+            major: bytes[5],
+            minor: bytes[6],
+        },
+        flags: bytes[7],
+    })
 }
 
 fn parse_version(v: Value) -> Result<(SchemaVersion, Map), ValidationIssue> {
     let mut m = map(v)?;
-    let major = u8::try_from(uint(required(&mut m, "major")?)?).map_err(|_| error("version", "Invalid major"))?;
-    let minor = u8::try_from(uint(required(&mut m, "minor")?)?).map_err(|_| error("version", "Invalid minor"))?;
+    let major = u8::try_from(uint(required(&mut m, "major")?)?)
+        .map_err(|_| error("version", "Invalid major"))?;
+    let minor = u8::try_from(uint(required(&mut m, "minor")?)?)
+        .map_err(|_| error("version", "Invalid minor"))?;
     Ok((SchemaVersion { major, minor }, m))
 }
 fn version_value(version: SchemaVersion, mut extra: Map) -> Result<Value, ValidationIssue> {
@@ -157,14 +193,18 @@ fn categories_valid(categories: &[Category]) -> Result<(), ValidationIssue> {
                 break;
             }
             if state[i] == 1 {
-                return Err(error("category_cycle", "Category hierarchy contains a cycle"));
+                return Err(error(
+                    "category_cycle",
+                    "Category hierarchy contains a cycle",
+                ));
             }
             state[i] = 1;
             path.push(i);
             at = match categories[i].parent.as_deref() {
-                Some(parent) => {
-                    Some(*ids.get(parent).ok_or_else(|| error("category_parent", "Missing category parent"))?)
-                }
+                Some(parent) => Some(
+                    *ids.get(parent)
+                        .ok_or_else(|| error("category_parent", "Missing category parent"))?,
+                ),
                 None => None,
             };
         }
@@ -174,10 +214,16 @@ fn categories_valid(categories: &[Category]) -> Result<(), ValidationIssue> {
     }
     Ok(())
 }
-fn category_matches(id: Option<&str>, path: &[String], categories: &BTreeMap<&str, &Category>) -> bool {
+fn category_matches(
+    id: Option<&str>,
+    path: &[String],
+    categories: &BTreeMap<&str, &Category>,
+) -> bool {
     let mut id = id;
     for part in path.iter().rev() {
-        let Some(c) = id.and_then(|id| categories.get(id)) else { return false };
+        let Some(c) = id.and_then(|id| categories.get(id)) else {
+            return false;
+        };
         if &c.name != part {
             return false;
         }
@@ -216,14 +262,21 @@ fn parse_preset_meta(v: Value) -> Result<PresetMeta, ValidationIssue> {
 }
 fn origin_value(origin: &Origin) -> Result<Value, ValidationIssue> {
     let mut m = origin.unknown.clone();
-    put(&mut m, "container_id", Value::String(origin.container_id.clone()))?;
+    put(
+        &mut m,
+        "container_id",
+        Value::String(origin.container_id.clone()),
+    )?;
     put(&mut m, "preset_id", Value::String(origin.preset_id.clone()))?;
     Ok(Value::Map(m))
 }
 fn parse_origin(v: Value) -> Result<Origin, ValidationIssue> {
     let mut m = map(v)?;
-    let origin =
-        Origin { container_id: text(&mut m, "container_id")?, preset_id: text(&mut m, "preset_id")?, unknown: m };
+    let origin = Origin {
+        container_id: text(&mut m, "container_id")?,
+        preset_id: text(&mut m, "preset_id")?,
+        unknown: m,
+    };
     text_id(&origin.container_id)?;
     text_id(&origin.preset_id)?;
     Ok(origin)
@@ -235,9 +288,14 @@ fn preset_value(p: &Preset) -> Result<Value, ValidationIssue> {
         .iter()
         .map(|(k, v)| {
             let v = match v {
-                ParamValue::Normalized(n) if n.is_finite() && (0.0..=1.0).contains(n) => Value::F32(*n),
+                ParamValue::Normalized(n) if n.is_finite() && (0.0..=1.0).contains(n) => {
+                    Value::F32(*n)
+                }
                 ParamValue::Normalized(_) => {
-                    return Err(error("parameter_range", "Parameter must be finite and normalized"));
+                    return Err(error(
+                        "parameter_range",
+                        "Parameter must be finite and normalized",
+                    ));
                 }
                 ParamValue::Enum(s) => Value::String(s.clone()),
             };
@@ -284,9 +342,16 @@ fn parse_preset(bytes: &[u8], budget: &mut usize) -> Result<Preset, ValidationIs
         .into_iter()
         .map(|(id, v)| {
             let value = match v {
-                Value::F32(n) if n.is_finite() && (0.0..=1.0).contains(&n) => ParamValue::Normalized(n),
+                Value::F32(n) if n.is_finite() && (0.0..=1.0).contains(&n) => {
+                    ParamValue::Normalized(n)
+                }
                 Value::String(s) => ParamValue::Enum(s),
-                _ => return Err(error("parameter_value", "Expected normalized float32 or enum name")),
+                _ => {
+                    return Err(error(
+                        "parameter_value",
+                        "Expected normalized float32 or enum name",
+                    ));
+                }
             };
             Ok((id, value))
         })
@@ -394,7 +459,11 @@ fn parse_resource(hash: &str, v: Value) -> Result<Resource, ValidationIssue> {
     if kind == ResourceKind::Wavetable {
         resource::validate_wavetable(&data)?;
     }
-    Ok(Resource { kind, data, unknown: m })
+    Ok(Resource {
+        kind,
+        data,
+        unknown: m,
+    })
 }
 
 pub fn encode(container: &Container) -> Result<Vec<u8>, ValidationIssue> {
@@ -418,14 +487,25 @@ pub fn encode(container: &Container) -> Result<Vec<u8>, ValidationIssue> {
         .iter()
         .map(|(hash, r)| Ok((hash.clone(), resource_value(r)?)))
         .collect::<Result<Map, ValidationIssue>>()?;
-    let categories = container.categories.iter().map(category_value).collect::<Result<_, _>>()?;
+    let categories = container
+        .categories
+        .iter()
+        .map(category_value)
+        .collect::<Result<_, _>>()?;
     let mut integrity = container.integrity_extra.clone();
     put(&mut integrity, "algo", Value::String("blake3".into()))?;
-    put(&mut integrity, "container_hash", Value::String(ZERO_HASH.into()))?;
+    put(
+        &mut integrity,
+        "container_hash",
+        Value::String(ZERO_HASH.into()),
+    )?;
     let mut m = container.unknown.clone();
     for (k, v) in [
         ("format", Value::String("hazeum-container".into())),
-        ("schema_version", version_value(container.version, container.version_extra.clone())?),
+        (
+            "schema_version",
+            version_value(container.version, container.version_extra.clone())?,
+        ),
         ("id", Value::String(container.id.clone())),
         ("meta", meta_value(&container.meta)?),
         ("categories", Value::Array(categories)),
@@ -439,14 +519,31 @@ pub fn encode(container: &Container) -> Result<Vec<u8>, ValidationIssue> {
     }
     let mut root = Value::Map(m);
     let hash = value::hash(&root)?;
-    let Value::Map(ref mut m) = root else { unreachable!() };
-    let Some(Value::Map(integrity)) = m.get_mut("integrity") else { unreachable!() };
+    let Value::Map(ref mut m) = root else {
+        unreachable!()
+    };
+    let Some(Value::Map(integrity)) = m.get_mut("integrity") else {
+        unreachable!()
+    };
     integrity.insert("container_hash".into(), Value::String(hash));
-    let prefix = [b'H', b'Z', b'U', b'M', 0x1a, container.version.major, container.version.minor, 0];
+    let prefix = [
+        b'H',
+        b'Z',
+        b'U',
+        b'M',
+        0x1a,
+        container.version.major,
+        container.version.minor,
+        0,
+    ];
     let out = value::encode_prefixed(&root, &prefix)?;
     drop(root);
     let verified = decode_impl(&out, false)?;
-    if let Some(issue) = verified.issues.iter().find(|i| i.severity == Severity::ItemRejected) {
+    if let Some(issue) = verified
+        .issues
+        .iter()
+        .find(|i| i.severity == Severity::ItemRejected)
+    {
         return Err(issue.clone());
     }
     Ok(out)
@@ -478,7 +575,9 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
     let (root, hash_range) = value::decode_root(body, &mut value_budget)?;
     let mut m = map(root)?;
     let mut issues = Vec::new();
-    let mut integrity = map(m.remove("integrity").ok_or_else(|| error("integrity", "Missing integrity"))?)?;
+    let mut integrity = map(m
+        .remove("integrity")
+        .ok_or_else(|| error("integrity", "Missing integrity"))?)?;
     if text(&mut integrity, "algo")? != "blake3" {
         return Err(error("integrity", "Unsupported integrity algorithm"));
     }
@@ -495,7 +594,11 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
     hasher.update(&body[range.end..]);
     let actual_hash = hasher.finalize().to_hex().to_string();
     if stored_hash != actual_hash {
-        issues.push(ValidationIssue::warning("integrity.container_hash", "container_hash", "Container hash mismatch"));
+        issues.push(ValidationIssue::warning(
+            "integrity.container_hash",
+            "container_hash",
+            "Container hash mismatch",
+        ));
     }
     if text(&mut m, "format")? != "hazeum-container" {
         return Err(error("format", "Unexpected HZUM format"));
@@ -505,13 +608,19 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
         return Err(error("version", "Header and schema version differ"));
     }
     if version.minor > 1 {
-        issues.push(ValidationIssue::warning("schema_version", "newer_minor", "Newer compatible minor version"));
+        issues.push(ValidationIssue::warning(
+            "schema_version",
+            "newer_minor",
+            "Newer compatible minor version",
+        ));
     }
     let id = text(&mut m, "id")?;
     text_id(&id)?;
     let meta = parse_meta(required(&mut m, "meta")?)?;
-    let categories =
-        array(required(&mut m, "categories")?)?.into_iter().map(parse_category).collect::<Result<Vec<_>, _>>()?;
+    let categories = array(required(&mut m, "categories")?)?
+        .into_iter()
+        .map(parse_category)
+        .collect::<Result<Vec<_>, _>>()?;
     categories_valid(&categories)?;
     let category_index: BTreeMap<_, _> = categories.iter().map(|c| (c.id.as_str(), c)).collect();
     let indices = array(required(&mut m, "index")?)?;
@@ -526,7 +635,9 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
         if let Value::Map(ref r) = value
             && let Some(Value::UInt(size)) = r.get("raw_size")
         {
-            total = total.checked_add(*size).ok_or_else(|| error("resource_limit", "Resource size overflow"))?;
+            total = total
+                .checked_add(*size)
+                .ok_or_else(|| error("resource_limit", "Resource size overflow"))?;
             if total > MAX_RAW_RESOURCES {
                 return Err(error("resource_limit", "Declared resources exceed 1 GiB"));
             }
@@ -561,11 +672,18 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
             {
                 return Err(error("index_mismatch", "Preset and index differ"));
             }
-            if !category_matches(index.category.as_deref(), &p.meta.category_path, &category_index) {
+            if !category_matches(
+                index.category.as_deref(),
+                &p.meta.category_path,
+                &category_index,
+            ) {
                 return Err(error("category", "Preset category path and index differ"));
             }
             if p.resources.iter().any(|hash| !resources.contains_key(hash)) {
-                return Err(error("missing_resource", "Preset references a missing or rejected resource"));
+                return Err(error(
+                    "missing_resource",
+                    "Preset references a missing or rejected resource",
+                ));
             }
             p.category_id = index.category;
             p.index_extra = index.extra;
@@ -582,7 +700,11 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
     let mut presets = Vec::new();
     for (i, p) in candidates {
         if counts[&p.id] > 1 {
-            issues.push(ValidationIssue::rejected(format!("presets[{i}]"), "duplicate_id", "Duplicate preset ID"));
+            issues.push(ValidationIssue::rejected(
+                format!("presets[{i}]"),
+                "duplicate_id",
+                "Duplicate preset ID",
+            ));
         } else {
             presets.push(p);
         }
@@ -599,6 +721,10 @@ fn decode_impl(bytes: &[u8], retain_original: bool) -> Result<Decoded, Validatio
         extra,
         unknown: m,
         integrity_extra: integrity,
-        original: if retain_original { bytes.to_vec() } else { Vec::new() },
+        original: if retain_original {
+            bytes.to_vec()
+        } else {
+            Vec::new()
+        },
     })
 }

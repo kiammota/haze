@@ -8,14 +8,25 @@ use super::{SIZE, View};
 
 fn edit(id: String, value: f32) -> [Output; 3] {
     [
-        Output::Gesture { id: id.clone(), phase: Gesture::Begin },
-        Output::Param { id: id.clone(), value },
-        Output::Gesture { id, phase: Gesture::End },
+        Output::Gesture {
+            id: id.clone(),
+            phase: Gesture::Begin,
+        },
+        Output::Param {
+            id: id.clone(),
+            value,
+        },
+        Output::Gesture {
+            id,
+            phase: Gesture::End,
+        },
     ]
 }
 
 fn hash(id: &str) -> u32 {
-    id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff
+    id.bytes()
+        .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)))
+        & 0x7fff_ffff
 }
 
 impl View {
@@ -37,7 +48,10 @@ impl View {
     }
 
     fn edits(&self) -> Vec<Output> {
-        self.last_edits.iter().flat_map(|(id, value)| edit(id.clone(), *value)).collect()
+        self.last_edits
+            .iter()
+            .flat_map(|(id, value)| edit(id.clone(), *value))
+            .collect()
     }
 }
 
@@ -51,13 +65,27 @@ impl Editor for View {
 
     fn input(&mut self, event: Input) -> Vec<Output> {
         match event {
-            Input::Down { x, y, button: Button::Right, .. } => {
-                if let Some(i) = (0..self.control_count()).find(|&i| Self::control(i).contains(x, y)) {
+            Input::Down {
+                x,
+                y,
+                button: Button::Right,
+                ..
+            } => {
+                if let Some(i) =
+                    (0..self.control_count()).find(|&i| Self::control(i).contains(x, y))
+                {
                     if let Some(menu) = self.menu(i, x, y) {
                         return vec![menu];
                     }
-                    if matches!(self.native_action(x, y), Some(super::NativeAction::TypeIn(_))) {
-                        return vec![Output::TypeIn { id: self.id(i), x, y }];
+                    if matches!(
+                        self.native_action(x, y),
+                        Some(super::NativeAction::TypeIn(_))
+                    ) {
+                        return vec![Output::TypeIn {
+                            id: self.id(i),
+                            x,
+                            y,
+                        }];
                     }
                 }
                 if let Some(i) = self.hit(x, y) {
@@ -66,23 +94,44 @@ impl Editor for View {
                 }
                 Vec::new()
             }
-            Input::Down { x, y, button: Button::Left, mods, double } => {
+            Input::Down {
+                x,
+                y,
+                button: Button::Left,
+                mods,
+                double,
+            } => {
                 self.down(x, y, false, double, mods.shift);
                 let mut out = self.edits();
-                out.extend(self.drag_ids.iter().map(|id| Output::Gesture { id: id.clone(), phase: Gesture::Begin }));
+                out.extend(self.drag_ids.iter().map(|id| Output::Gesture {
+                    id: id.clone(),
+                    phase: Gesture::Begin,
+                }));
                 out.push(Output::Repaint);
                 out
             }
             Input::Move { x, y, mods, .. } => {
                 self.move_to(x, y, mods.shift);
-                let mut out: Vec<_> =
-                    self.last_edits.iter().map(|(id, value)| Output::Param { id: id.clone(), value: *value }).collect();
+                let mut out: Vec<_> = self
+                    .last_edits
+                    .iter()
+                    .map(|(id, value)| Output::Param {
+                        id: id.clone(),
+                        value: *value,
+                    })
+                    .collect();
                 out.push(Output::Repaint);
                 out
             }
             Input::Up(_) | Input::Cancel => {
-                let mut out: Vec<_> =
-                    self.drag_ids.iter().map(|id| Output::Gesture { id: id.clone(), phase: Gesture::End }).collect();
+                let mut out: Vec<_> = self
+                    .drag_ids
+                    .iter()
+                    .map(|id| Output::Gesture {
+                        id: id.clone(),
+                        phase: Gesture::End,
+                    })
+                    .collect();
                 self.up();
                 out.push(Output::Repaint);
                 out
@@ -107,7 +156,10 @@ impl Editor for View {
                 let Some(norm) = self.vals.parse(&name, &value) else {
                     return Vec::new();
                 };
-                edit(name, norm).into_iter().chain([Output::Repaint]).collect()
+                edit(name, norm)
+                    .into_iter()
+                    .chain([Output::Repaint])
+                    .collect()
             }
             Input::Tick => vec![Output::Repaint],
             _ => Vec::new(),
@@ -129,7 +181,10 @@ mod tests {
     #[test]
     fn graph_edits_reach_the_audio_and_host_gestures() {
         let mut plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         let g = View::graph();
         let down = view.input(Input::Down {
@@ -140,18 +195,37 @@ mod tests {
             double: false,
         });
         assert!(state.params.band(0).enabled);
-        assert!(down.iter().any(|o| matches!(o, Output::Gesture { phase: Gesture::Begin, .. })));
-        view.input(Input::Move { x: g.cx() + 40.0, y: g.cy() - 40.0, dx: 40.0, dy: -20.0, mods: Default::default() });
+        assert!(down.iter().any(|o| matches!(
+            o,
+            Output::Gesture {
+                phase: Gesture::Begin,
+                ..
+            }
+        )));
+        view.input(Input::Move {
+            x: g.cx() + 40.0,
+            y: g.cy() - 40.0,
+            dx: 40.0,
+            dy: -20.0,
+            mods: Default::default(),
+        });
         assert!(state.params.band(0).gain_db > 7.0);
         let up = view.input(Input::Up(Button::Left));
-        assert!(up.iter().any(|o| matches!(o, Output::Gesture { phase: Gesture::End, .. })));
+        assert!(up.iter().any(|o| matches!(
+            o,
+            Output::Gesture {
+                phase: Gesture::End,
+                ..
+            }
+        )));
         assert!(!view.capturing());
         plugin.apply();
         plugin.eq.snap();
         let band = state.params.band(0);
         let (mut dry, mut wet) = (0.0_f64, 0.0_f64);
         for i in 0..48_000 {
-            let x = (std::f64::consts::TAU * band.frequency * i as f64 / 48_000.0).sin() as f32 * 0.1;
+            let x =
+                (std::f64::consts::TAU * band.frequency * i as f64 / 48_000.0).sin() as f32 * 0.1;
             let y = plugin.frame([x, x], None, false)[0];
             if i >= 24_000 {
                 dry += f64::from(x).powi(2);
@@ -167,7 +241,10 @@ mod tests {
     #[test]
     fn menu_updates_selected_band_shape() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         view.select(2, false);
         let r = View::control(3);
@@ -186,11 +263,20 @@ mod tests {
     #[test]
     fn dynamic_controls_edit_selected_bands_and_render_activity() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         view.select(0, false);
         view.select(1, true);
-        view.input(Input::Down { x: 650.0, y: 30.0, button: Button::Left, mods: Default::default(), double: false });
+        view.input(Input::Down {
+            x: 650.0,
+            y: 30.0,
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
         let enabled = View::control(0);
         view.input(Input::Down {
             x: enabled.cx(),
@@ -201,7 +287,9 @@ mod tests {
         });
         assert!(state.params.dynamics(0).enabled && state.params.dynamics(1).enabled);
         let threshold = View::control(1);
-        let Some(super::super::NativeAction::TypeIn(id)) = view.native_action(threshold.cx(), threshold.cy()) else {
+        let Some(super::super::NativeAction::TypeIn(id)) =
+            view.native_action(threshold.cx(), threshold.cy())
+        else {
             panic!()
         };
         view.typed(&id, "-32");
@@ -223,7 +311,10 @@ mod tests {
     #[test]
     fn linear_phase_button_is_automatable() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         let out = view.input(Input::Down {
             x: 335.0,
@@ -233,7 +324,10 @@ mod tests {
             double: false,
         });
         assert!(state.params.linear_phase());
-        assert!(out.iter().any(|o| matches!(o, Output::Param { id, .. } if id == "linear-phase")));
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Output::Param { id, .. } if id == "linear-phase"))
+        );
         let mut canvas = ui::Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
         view.paint(&mut canvas, &theme::current());
     }
@@ -241,32 +335,56 @@ mod tests {
     #[test]
     fn native_menu_and_type_in_use_the_same_parameter_path() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         view.select(1, false);
         let r = View::control(3);
-        assert!(matches!(view.native_action(r.cx(), r.cy()), Some(super::super::NativeAction::Menu(3))));
+        assert!(matches!(
+            view.native_action(r.cx(), r.cy()),
+            Some(super::super::NativeAction::Menu(3))
+        ));
         let choice = view.menu_def(3).find("High shelf").unwrap();
         view.picked(choice);
-        assert_eq!(state.params.band(1).shape, dsp::parametric::Shape::HighShelf);
+        assert_eq!(
+            state.params.band(1).shape,
+            dsp::parametric::Shape::HighShelf
+        );
         let r = View::control(0);
-        let Some(super::super::NativeAction::TypeIn(id)) = view.native_action(r.cx(), r.cy()) else { panic!() };
+        let Some(super::super::NativeAction::TypeIn(id)) = view.native_action(r.cx(), r.cy())
+        else {
+            panic!()
+        };
         view.typed(&id, "1500");
         assert!((state.params.band(1).frequency - 1500.0).abs() < 0.1);
         let palette = theme::current();
         let stamp = view.stamp(&palette);
-        state.scope.rate.store(96_000.0_f32.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        state
+            .scope
+            .rate
+            .store(96_000.0_f32.to_bits(), std::sync::atomic::Ordering::Relaxed);
         assert_ne!(stamp, view.stamp(&palette));
     }
 
     #[test]
     fn selected_bands_move_together() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
         let g = View::graph();
         for x in [g.x + g.w * 0.25, g.x + g.w * 0.75] {
-            view.input(Input::Down { x, y: g.cy(), button: Button::Left, mods: Default::default(), double: false });
+            view.input(Input::Down {
+                x,
+                y: g.cy(),
+                button: Button::Left,
+                mods: Default::default(),
+                double: false,
+            });
             view.input(Input::Up(Button::Left));
         }
         let (x, y) = view.node(0);
@@ -274,11 +392,20 @@ mod tests {
             x,
             y,
             button: Button::Left,
-            mods: plugkit::inline::Mods { shift: true, ..Default::default() },
+            mods: plugkit::inline::Mods {
+                shift: true,
+                ..Default::default()
+            },
             double: false,
         });
         assert_eq!(view.selected.count_ones(), 2);
-        view.input(Input::Move { x: x + 20.0, y: y - 20.0, dx: 20.0, dy: -20.0, mods: Default::default() });
+        view.input(Input::Move {
+            x: x + 20.0,
+            y: y - 20.0,
+            dx: 20.0,
+            dy: -20.0,
+            mods: Default::default(),
+        });
         let a = state.params.band(0);
         let b = state.params.band(1);
         assert!((a.gain_db - b.gain_db).abs() < 0.01 && a.gain_db > 3.0);
@@ -289,12 +416,27 @@ mod tests {
     #[test]
     fn spectral_controls_update_processing_parameters() {
         let plugin = HazeQ2::default();
-        let state = Q2State { params: plugin.params.clone(), scope: plugin.scope.clone() };
+        let state = Q2State {
+            params: plugin.params.clone(),
+            scope: plugin.scope.clone(),
+        };
         let mut view = View::new(state.clone(), None);
-        view.input(Input::Down { x: 550.0, y: 30.0, button: Button::Left, mods: Default::default(), double: false });
+        view.input(Input::Down {
+            x: 550.0,
+            y: 30.0,
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
         assert!(view.spectral_panel);
         let r = View::control(0);
-        view.input(Input::Down { x: r.cx(), y: r.cy(), button: Button::Left, mods: Default::default(), double: false });
+        view.input(Input::Down {
+            x: r.cx(),
+            y: r.cy(),
+            button: Button::Left,
+            mods: Default::default(),
+            double: false,
+        });
         assert!(state.params.spectral_settings().0.enabled);
         let r = View::control(1);
         let menu = view.input(Input::Down {
@@ -306,6 +448,9 @@ mod tests {
         });
         assert!(matches!(&menu[0], Output::Menu { .. }));
         view.input(Input::MenuPick(1101));
-        assert_eq!(state.params.spectral_settings().0.mode, dsp::spectral::Mode::Upward);
+        assert_eq!(
+            state.params.spectral_settings().0.mode,
+            dsp::spectral::Mode::Upward
+        );
     }
 }

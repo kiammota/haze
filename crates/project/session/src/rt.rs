@@ -58,7 +58,10 @@ pub fn refused() -> usize {
 
 /// How many threads were promoted, and how many of them demoted since (`demote_all`).
 pub fn counts() -> (usize, usize) {
-    (COUNT.load(Ordering::Acquire), DEMOTED.load(Ordering::Acquire))
+    (
+        COUNT.load(Ordering::Acquire),
+        DEMOTED.load(Ordering::Acquire),
+    )
 }
 
 #[cfg(any(test, feature = "test-util"))]
@@ -112,9 +115,13 @@ pub fn promote(tid: i32) -> Result<(), String> {
     ensure_watchdog();
     // Known before it is real-time: a SIGXCPU while rtkit answers must find it.
     remember(tid);
-    let param = libc::sched_param { sched_priority: PRIORITY };
+    let param = libc::sched_param {
+        sched_priority: PRIORITY,
+    };
     // SAFETY: sets the scheduling policy of a thread of this process.
-    let direct = unsafe { libc::sched_setscheduler(tid, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK, &param) } == 0;
+    let direct = unsafe {
+        libc::sched_setscheduler(tid, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK, &param)
+    } == 0;
     if !direct {
         // Only for rtkit, which refuses a process without the cap: the processes this one starts inherit it (a bridged
         // plugin's Wine host), and their own real-time threads are killed by it. Again at every promotion: the kernel
@@ -133,7 +140,9 @@ fn ensure_watchdog() {
     static HANDLER: Once = Once::new();
     HANDLER.call_once(|| {
         install_handler();
-        let _ = std::thread::Builder::new().name("rt watchdog".into()).spawn(watch);
+        let _ = std::thread::Builder::new()
+            .name("rt watchdog".into())
+            .spawn(watch);
     });
 }
 
@@ -143,28 +152,63 @@ pub fn promote_bridge_thread(pid: u32, tid: u32) -> Result<(), String> {
     ensure_watchdog();
     // The Wine host may have started before this process first requested RTKit.
     // RTKit requires a bounded hard limit on the target process.
-    let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    let result = unsafe { libc::prlimit(pid as libc::pid_t, libc::RLIMIT_RTTIME, std::ptr::null(), &mut limits) };
+    let mut limits = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    let result = unsafe {
+        libc::prlimit(
+            pid as libc::pid_t,
+            libc::RLIMIT_RTTIME,
+            std::ptr::null(),
+            &mut limits,
+        )
+    };
     if result != 0 {
-        return Err(format!("cannot read Wine realtime limit: {}", std::io::Error::last_os_error()));
+        return Err(format!(
+            "cannot read Wine realtime limit: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     if limits.rlim_cur < RTTIME_SOFT || limits.rlim_max < RTTIME_SOFT {
         return Err("Wine realtime limit is below the watchdog budget".into());
     }
-    let capped = libc::rlimit { rlim_cur: RTTIME_SOFT, rlim_max: limits.rlim_max.min(RTTIME_HARD) };
-    if unsafe { libc::prlimit(pid as libc::pid_t, libc::RLIMIT_RTTIME, &capped, std::ptr::null_mut()) } != 0 {
-        return Err(format!("cannot cap Wine realtime limit: {}", std::io::Error::last_os_error()));
+    let capped = libc::rlimit {
+        rlim_cur: RTTIME_SOFT,
+        rlim_max: limits.rlim_max.min(RTTIME_HARD),
+    };
+    if unsafe {
+        libc::prlimit(
+            pid as libc::pid_t,
+            libc::RLIMIT_RTTIME,
+            &capped,
+            std::ptr::null_mut(),
+        )
+    } != 0
+    {
+        return Err(format!(
+            "cannot cap Wine realtime limit: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     let key = (u64::from(pid) << 32) | u64::from(tid);
-    if BRIDGE_THREADS.iter().any(|slot| slot.load(Ordering::Acquire) == key) {
+    if BRIDGE_THREADS
+        .iter()
+        .any(|slot| slot.load(Ordering::Acquire) == key)
+    {
         return Ok(());
     }
     let slot = BRIDGE_THREADS
         .iter()
-        .find(|slot| slot.compare_exchange(0, key, Ordering::AcqRel, Ordering::Acquire).is_ok())
+        .find(|slot| {
+            slot.compare_exchange(0, key, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        })
         .ok_or_else(|| "bridge watchdog is full".to_string())?;
     let result = zbus::block_on(async {
-        let conn = zbus::Connection::system().await.map_err(|e| e.to_string())?;
+        let conn = zbus::Connection::system()
+            .await
+            .map_err(|e| e.to_string())?;
         let proxy = zbus::Proxy::new(
             &conn,
             "org.freedesktop.RealtimeKit1",
@@ -173,10 +217,16 @@ pub fn promote_bridge_thread(pid: u32, tid: u32) -> Result<(), String> {
         )
         .await
         .map_err(|e| e.to_string())?;
-        let max: i32 = proxy.get_property("MaxRealtimePriority").await.unwrap_or(PRIORITY);
+        let max: i32 = proxy
+            .get_property("MaxRealtimePriority")
+            .await
+            .unwrap_or(PRIORITY);
         let priority = PRIORITY.min(max).max(1) as u32;
         proxy
-            .call::<_, _, ()>("MakeThreadRealtimeWithPID", &(u64::from(pid), u64::from(tid), priority))
+            .call::<_, _, ()>(
+                "MakeThreadRealtimeWithPID",
+                &(u64::from(pid), u64::from(tid), priority),
+            )
             .await
             .map_err(|e| format!("rtkit: {e}"))
     });
@@ -194,7 +244,11 @@ fn remember(tid: i32) {
     }
     for slot in &PROMOTED {
         let t = slot.load(Ordering::Acquire);
-        if (t == 0 || ended(t)) && slot.compare_exchange(t, tid, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+        if (t == 0 || ended(t))
+            && slot
+                .compare_exchange(t, tid, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
             return;
         }
     }
@@ -211,23 +265,35 @@ pub fn is_realtime(tid: i32) -> bool {
     // SAFETY: reads a thread's scheduling policy.
     let p = unsafe { libc::sched_getscheduler(tid) };
     // rtkit gives SCHED_RR, the kernel's own path SCHED_FIFO.
-    p >= 0 && matches!(p & !libc::SCHED_RESET_ON_FORK, libc::SCHED_FIFO | libc::SCHED_RR)
+    p >= 0
+        && matches!(
+            p & !libc::SCHED_RESET_ON_FORK,
+            libc::SCHED_FIFO | libc::SCHED_RR
+        )
 }
 
 fn cap_rttime() {
-    let mut cur = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    let mut cur = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
     // SAFETY: reads and sets this process's own limit.
     unsafe {
         libc::getrlimit(libc::RLIMIT_RTTIME, &mut cur);
         let hard = cur.rlim_max.min(RTTIME_HARD);
-        let lim = libc::rlimit { rlim_cur: RTTIME_SOFT.min(hard), rlim_max: hard };
+        let lim = libc::rlimit {
+            rlim_cur: RTTIME_SOFT.min(hard),
+            rlim_max: hard,
+        };
         libc::setrlimit(libc::RLIMIT_RTTIME, &lim);
     }
 }
 
 fn rtkit(tid: i32) -> Result<(), String> {
     zbus::block_on(async {
-        let conn = zbus::Connection::system().await.map_err(|e| format!("no system bus: {e}"))?;
+        let conn = zbus::Connection::system()
+            .await
+            .map_err(|e| format!("no system bus: {e}"))?;
         let p = zbus::Proxy::new(
             &conn,
             "org.freedesktop.RealtimeKit1",
@@ -236,9 +302,14 @@ fn rtkit(tid: i32) -> Result<(), String> {
         )
         .await
         .map_err(|e| e.to_string())?;
-        let max: i32 = p.get_property("MaxRealtimePriority").await.unwrap_or(PRIORITY);
+        let max: i32 = p
+            .get_property("MaxRealtimePriority")
+            .await
+            .unwrap_or(PRIORITY);
         let prio = PRIORITY.min(max).max(1) as u32;
-        p.call::<_, _, ()>("MakeThreadRealtime", &(tid as u64, prio)).await.map_err(|e| format!("rtkit: {e}"))
+        p.call::<_, _, ()>("MakeThreadRealtime", &(tid as u64, prio))
+            .await
+            .map_err(|e| format!("rtkit: {e}"))
     })
 }
 
@@ -247,7 +318,10 @@ fn rtkit(tid: i32) -> Result<(), String> {
 extern "C" fn demote_all(_: libc::c_int) {
     // SAFETY: a system call, safe in a signal handler.
     unsafe {
-        let lim = libc::rlimit { rlim_cur: RTTIME_SOFT, rlim_max: RTTIME_HARD };
+        let lim = libc::rlimit {
+            rlim_cur: RTTIME_SOFT,
+            rlim_max: RTTIME_HARD,
+        };
         libc::setrlimit(libc::RLIMIT_RTTIME, &lim);
     }
     let normal = libc::sched_param { sched_priority: 0 };
@@ -275,7 +349,12 @@ fn waits_and_cpu(tid: i32) -> Option<(u64, u64)> {
 
 fn waits_and_cpu_at(process: &str, tid: i32) -> Option<(u64, u64)> {
     let status = std::fs::read_to_string(format!("{process}/task/{tid}/status")).ok()?;
-    let waits = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))?.trim().parse().ok()?;
+    let waits = status
+        .lines()
+        .find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))?
+        .trim()
+        .parse()
+        .ok()?;
     let sched = std::fs::read_to_string(format!("{process}/task/{tid}/schedstat")).ok()?;
     let cpu = sched.split_whitespace().next()?.parse().ok()?;
     Some((waits, cpu))
@@ -307,7 +386,11 @@ const CALM_RUN_NS: u64 = 20_000_000;
 /// How long a thread waits to ask again after `why`: rtkit being busy passes within its 20 s, what else went wrong
 /// (no rtkit on this machine) is asked about less and less.
 fn after_refusal(calm_for: Duration, why: &str) -> Duration {
-    if why.contains("busy") { calm_for } else { (calm_for * 2).min(CALM_MAX) }
+    if why.contains("busy") {
+        calm_for
+    } else {
+        (calm_for * 2).min(CALM_MAX)
+    }
 }
 
 /// The watchdog's loop: per promoted thread, its waits and its CPU time when it was last seen to have waited; one
@@ -316,8 +399,15 @@ fn after_refusal(calm_for: Duration, why: &str) -> Duration {
 /// audio at normal priority for the rest of the session. One refused (`promote` failed) is asked for again the same way.
 fn watch() {
     let normal = libc::sched_param { sched_priority: 0 };
-    let fresh =
-        |tid: i32| Watched { tid, waits: 0, cpu: 0, rt: false, calm_since: None, calm_for: CALM_FIRST, refused: false };
+    let fresh = |tid: i32| Watched {
+        tid,
+        waits: 0,
+        cpu: 0,
+        rt: false,
+        calm_since: None,
+        calm_for: CALM_FIRST,
+        refused: false,
+    };
     let mut seen: [Watched; 64] = [fresh(0); 64];
     let mut bridge_seen: [Watched; 64] = [fresh(0); 64];
     loop {
@@ -337,18 +427,30 @@ fn watch() {
                 continue;
             };
             if w.tid != tid || w.waits != waits {
-                *w = Watched { waits, cpu, ..fresh(tid) };
+                *w = Watched {
+                    waits,
+                    cpu,
+                    ..fresh(tid)
+                };
             } else if cpu.saturating_sub(w.cpu) >= 40_000_000 && is_realtime(tid) {
                 demote(tid, &normal);
-                crate::dropout_log::write("yabridge audio thread exceeded its continuous CPU budget");
+                crate::dropout_log::write(
+                    "yabridge audio thread exceeded its continuous CPU budget",
+                );
                 // Leave it at normal priority until the worker is restarted.
             }
         }
         for (slot, w) in PROMOTED.iter().zip(seen.iter_mut()) {
             let t = slot.load(Ordering::Acquire);
-            let Some((waits, cpu)) = (t != 0).then(|| waits_and_cpu(t)).flatten() else { continue };
+            let Some((waits, cpu)) = (t != 0).then(|| waits_and_cpu(t)).flatten() else {
+                continue;
+            };
             if w.tid != t {
-                *w = Watched { waits, cpu, ..fresh(t) };
+                *w = Watched {
+                    waits,
+                    cpu,
+                    ..fresh(t)
+                };
             }
             let run = if w.waits != waits {
                 (w.waits, w.cpu) = (waits, cpu);
@@ -390,9 +492,12 @@ fn watch() {
                             "a real-time thread calm for {} s: real-time priority again",
                             w.calm_for.as_secs()
                         ));
-                        (w.rt, w.calm_since, w.calm_for) = (true, None, (w.calm_for * 2).min(CALM_MAX));
+                        (w.rt, w.calm_since, w.calm_for) =
+                            (true, None, (w.calm_for * 2).min(CALM_MAX));
                     }
-                    Err(e) => (w.calm_since, w.calm_for) = (Some(now), after_refusal(w.calm_for, &e)),
+                    Err(e) => {
+                        (w.calm_since, w.calm_for) = (Some(now), after_refusal(w.calm_for, &e))
+                    }
                 }
             }
         }
@@ -447,7 +552,10 @@ mod tests {
         enable_in_tests();
         let h = std::thread::spawn(|| {
             promote(tid()).expect("real-time priority");
-            let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            let mut lim = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
             unsafe { libc::getrlimit(libc::RLIMIT_RTTIME, &mut lim) };
             println!("RLIMIT_RTTIME soft {} hard {}", lim.rlim_cur, lim.rlim_max);
             let t0 = Instant::now();
@@ -467,7 +575,10 @@ mod tests {
         enable_in_tests();
         let h = std::thread::spawn(|| {
             promote(tid()).expect("real-time priority");
-            let lim = libc::rlimit { rlim_cur: RTTIME_HARD, rlim_max: RTTIME_HARD };
+            let lim = libc::rlimit {
+                rlim_cur: RTTIME_HARD,
+                rlim_max: RTTIME_HARD,
+            };
             unsafe { libc::setrlimit(libc::RLIMIT_RTTIME, &lim) };
             let t0 = Instant::now();
             while t0.elapsed() < Duration::from_millis(1000) {
@@ -482,10 +593,16 @@ mod tests {
     #[test]
     fn asking_again_after_a_refusal() {
         assert_eq!(
-            after_refusal(CALM_FIRST, "rtkit: org.freedesktop.DBus.Error.AccessDenied: Device or resource busy"),
+            after_refusal(
+                CALM_FIRST,
+                "rtkit: org.freedesktop.DBus.Error.AccessDenied: Device or resource busy"
+            ),
             CALM_FIRST
         );
-        assert_eq!(after_refusal(CALM_FIRST, "no system bus: x"), CALM_FIRST * 2);
+        assert_eq!(
+            after_refusal(CALM_FIRST, "no system bus: x"),
+            CALM_FIRST * 2
+        );
         assert_eq!(after_refusal(CALM_MAX, "no system bus: x"), CALM_MAX);
     }
 
@@ -498,7 +615,9 @@ mod tests {
         // Threads that ask and end, until rtkit says no.
         let mut asked = 0;
         loop {
-            let refused = std::thread::spawn(|| promote(tid()).is_err()).join().unwrap();
+            let refused = std::thread::spawn(|| promote(tid()).is_err())
+                .join()
+                .unwrap();
             asked += 1;
             if refused {
                 break;
@@ -549,7 +668,12 @@ mod tests {
     fn deadlines_under_load() {
         enable_in_tests();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let env = |k: &str, d: u64| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(d)
+        };
         // OS_RT_LOAD busy threads per core, OS_RT_WORK µs of work per 5333 µs block.
         let (per_core, work) = (env("OS_RT_LOAD", 2) as usize, env("OS_RT_WORK", 1500));
         let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -605,6 +729,9 @@ mod tests {
                 w.as_secs_f64() * 1000.0
             );
         }
-        assert!(realtime.0 <= normal.0, "real-time misses no more: {realtime:?} vs {normal:?}");
+        assert!(
+            realtime.0 <= normal.0,
+            "real-time misses no more: {realtime:?} vs {normal:?}"
+        );
     }
 }

@@ -27,7 +27,10 @@ impl App {
 
     /// Scroll velocity `(dx, dy)` in logical px/s combining edge proximity and real pointer drag velocity.
     fn drag_scroll_velocity(&self) -> (f32, f32) {
-        let piano = matches!(self.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. }));
+        let piano = matches!(
+            self.drag,
+            Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })
+        );
         let (ax_x, ax_y, allow_outside) = if piano {
             (true, true, true)
         } else if let Some(Drag::Pl(ref d)) = self.drag {
@@ -38,14 +41,19 @@ impl App {
             (x, y, true)
         } else {
             let transferring = matches!(self.drag, Some(Drag::Transfer { started: true, .. }))
-                && self.state.drop_on.is_some_and(|(win, _)| win == Win::Playlist);
+                && self
+                    .state
+                    .drop_on
+                    .is_some_and(|(win, _)| win == Win::Playlist);
             if !transferring && self.external_drop_preview.is_none() {
                 return (0.0, 0.0);
             }
             (true, true, false)
         };
         let grid = if piano { self.piano_grid } else { self.pl_grid };
-        let Some(grid) = grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1)) else {
+        let Some(grid) =
+            grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1))
+        else {
             return (0.0, 0.0);
         };
         let axis_speed = |p: f32, start: f32, end: f32, base_speed: f32, vel: f32| {
@@ -61,14 +69,40 @@ impl App {
                 return 0.0;
             };
             let activation = intensity.min(1.0);
-            let boost = if vel * dir > 0.0 { vel.abs() * 1.5 * activation } else { 0.0 };
+            let boost = if vel * dir > 0.0 {
+                vel.abs() * 1.5 * activation
+            } else {
+                0.0
+            };
             dir * (base_speed * intensity + boost)
         };
-        let mut dx =
-            if ax_x { axis_speed(self.mouse.0, grid.x, grid.right(), 640.0, self.drag_pointer_vel.0) } else { 0.0 };
-        let mut dy =
-            if ax_y { axis_speed(self.mouse.1, grid.y, grid.bottom(), 480.0, self.drag_pointer_vel.1) } else { 0.0 };
-        let axes = if piano { [Scroll::PianoX, Scroll::PianoY] } else { [Scroll::PlaylistX, Scroll::PlaylistY] };
+        let mut dx = if ax_x {
+            axis_speed(
+                self.mouse.0,
+                grid.x,
+                grid.right(),
+                640.0,
+                self.drag_pointer_vel.0,
+            )
+        } else {
+            0.0
+        };
+        let mut dy = if ax_y {
+            axis_speed(
+                self.mouse.1,
+                grid.y,
+                grid.bottom(),
+                480.0,
+                self.drag_pointer_vel.1,
+            )
+        } else {
+            0.0
+        };
+        let axes = if piano {
+            [Scroll::PianoX, Scroll::PianoY]
+        } else {
+            [Scroll::PlaylistX, Scroll::PlaylistY]
+        };
         for (v, axis) in [(&mut dx, axes[0]), (&mut dy, axes[1])] {
             let position = self.scroll_get(axis);
             let max = self.bar(axis).map_or(0.0, |bar| bar.max);
@@ -85,7 +119,8 @@ impl App {
             self.playlist_drag_scroll_at = None;
             self.drag_pointer_vel = (0.0, 0.0);
         } else {
-            self.playlist_drag_scroll_at.get_or_insert_with(crate::anim::now);
+            self.playlist_drag_scroll_at
+                .get_or_insert_with(crate::anim::now);
         }
     }
 
@@ -125,7 +160,10 @@ impl App {
     /// Prepare a Browser sample's duration and waveform on the existing preview worker as soon as a sample drag begins.
     pub(crate) fn transfer_sample_preview(&mut self, path: &str) {
         if self.external_file_hover.is_none() {
-            let resolved = PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, path));
+            let resolved = PathBuf::from(crate::plugins::resolve_sample(
+                &self.state.session.settings,
+                path,
+            ));
             self.hover_file(resolved);
         }
     }
@@ -146,11 +184,20 @@ impl App {
                 let decay = (-elapsed / 0.12).exp();
                 app.drag_pointer_vel.0 *= decay;
                 app.drag_pointer_vel.1 *= decay;
-                if matches!(app.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })) {
-                    let before = (app.scroll_get(Scroll::PianoX), app.scroll_get(Scroll::PianoY));
+                if matches!(
+                    app.drag,
+                    Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })
+                ) {
+                    let before = (
+                        app.scroll_get(Scroll::PianoX),
+                        app.scroll_get(Scroll::PianoY),
+                    );
                     app.scroll_set(Scroll::PianoX, before.0 + dx * elapsed);
                     app.scroll_set(Scroll::PianoY, before.1 + dy * elapsed);
-                    let delta = (app.scroll_get(Scroll::PianoX) - before.0, app.scroll_get(Scroll::PianoY) - before.1);
+                    let delta = (
+                        app.scroll_get(Scroll::PianoX) - before.0,
+                        app.scroll_get(Scroll::PianoY) - before.1,
+                    );
                     if delta != (0.0, 0.0) {
                         match &mut app.drag {
                             Some(Drag::NoteMove { x0, y0, .. }) => {
@@ -161,9 +208,15 @@ impl App {
                             _ => {}
                         }
                         match app.drag.clone() {
-                            Some(Drag::NoteMove { x0, y0, orig }) => app.drag_notes(x0, y0, &orig, None),
+                            Some(Drag::NoteMove { x0, y0, orig }) => {
+                                app.drag_notes(x0, y0, &orig, None)
+                            }
                             Some(Drag::NoteResize { x0, left, orig }) => {
-                                let edge = if left { piano::NoteEdge::Left } else { piano::NoteEdge::Right };
+                                let edge = if left {
+                                    piano::NoteEdge::Left
+                                } else {
+                                    piano::NoteEdge::Right
+                                };
                                 app.drag_notes(x0, 0.0, &orig, Some(edge));
                             }
                             _ => {}
@@ -181,7 +234,13 @@ impl App {
                     let ds_y = app.state.playlist_scroll.1 - before.1;
                     app.damage_win(Win::Playlist);
                     app.refresh_external_drop_preview();
-                    if let Some(Drag::Transfer { item, label, m0, started: true }) = app.drag.clone() {
+                    if let Some(Drag::Transfer {
+                        item,
+                        label,
+                        m0,
+                        started: true,
+                    }) = app.drag.clone()
+                    {
                         app.browser_drag_move(label, m0, true, item);
                     } else if let Some(Drag::Pl(d)) = &mut app.drag {
                         d.offset_scroll(ds_x, ds_y);
@@ -194,7 +253,10 @@ impl App {
             }
             app.update_playlist_drag_scroll();
         };
-        let window = if matches!(self.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })) {
+        let window = if matches!(
+            self.drag,
+            Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })
+        ) {
             Win::PianoRoll
         } else {
             Win::Playlist
@@ -208,7 +270,11 @@ impl App {
 
     /// Continue scrolling when a held drag rests near the edge of the Rack.
     pub(in crate::app) fn rack_drag_scroll_tick(&mut self, now: std::time::Instant) {
-        if !self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+        if !self
+            .state
+            .drop_on
+            .is_some_and(|(w, _)| w == Win::ChannelRack)
+        {
             self.rack_drag_scroll_at = None;
             return;
         }
@@ -228,7 +294,13 @@ impl App {
             app.scroll_set(Scroll::RackY, old + d);
             if app.scroll_get(Scroll::RackY) != old {
                 let replace = app.external_file_hover.is_some()
-                    || matches!(app.drag, Some(Drag::Transfer { item: views::browser::Item::Sample(_), .. }));
+                    || matches!(
+                        app.drag,
+                        Some(Drag::Transfer {
+                            item: views::browser::Item::Sample(_),
+                            ..
+                        })
+                    );
                 app.state.drop_on = views::rack::insertion::at(&app.state, x, y, replace)
                     .and_then(|t| views::rack::insertion::indicator(&app.state, t))
                     .map(|r| (Win::ChannelRack, r));
@@ -252,10 +324,13 @@ impl App {
             return;
         }
         if self.external_file_hover.as_ref() != Some(&path) {
-            self.external_preview_generation = self.external_preview_generation.wrapping_add(1).max(1);
+            self.external_preview_generation =
+                self.external_preview_generation.wrapping_add(1).max(1);
             self.external_preview_data = None;
             self.external_file_hover = Some(path.clone());
-            let _ = self.drop_imports.preview(path, self.external_preview_generation);
+            let _ = self
+                .drop_imports
+                .preview(path, self.external_preview_generation);
         }
         self.refresh_external_drop_preview();
     }
@@ -266,7 +341,9 @@ impl App {
         {
             return;
         }
-        let Ok((sample, wave)) = ready.result else { return };
+        let Ok((sample, wave)) = ready.result else {
+            return;
+        };
         let ms_per_tick = crate::playlist::fade_ms_per_tick(&self.state.session);
         if !ms_per_tick.is_finite() || ms_per_tick <= 0.0 {
             return;
@@ -282,8 +359,12 @@ impl App {
             _sample: sample,
         });
         self.refresh_external_drop_preview();
-        if let Some(Drag::Transfer { item: item @ views::browser::Item::Sample(_), label, m0, started: true }) =
-            self.drag.clone()
+        if let Some(Drag::Transfer {
+            item: item @ views::browser::Item::Sample(_),
+            label,
+            m0,
+            started: true,
+        }) = self.drag.clone()
         {
             self.browser_drag_move(label, m0, true, item);
         }
@@ -304,7 +385,11 @@ impl App {
             self.state.drop_track = None;
             self.damage_win(Win::Playlist);
         }
-        if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+        if self
+            .state
+            .drop_on
+            .is_some_and(|(w, _)| w == Win::ChannelRack)
+        {
             self.state.drop_on = None;
             self.damage_win(Win::ChannelRack);
         }
@@ -317,24 +402,35 @@ impl App {
     /// project. When the sample waveform is already cached in `Samples` or decoded by `preview_data`, uses its real duration.
     pub(in crate::app) fn refresh_external_drop_preview(&mut self) {
         use crate::views::drag_preview::DropStatus;
-        let Some(path) = self.external_file_hover.clone() else { return };
+        let Some(path) = self.external_file_hover.clone() else {
+            return;
+        };
         let path_str = path.to_string_lossy();
-        let details = self
-            .external_preview_data
-            .as_ref()
-            .filter(|details| details.path == path && details.generation == self.external_preview_generation);
+        let details = self.external_preview_data.as_ref().filter(|details| {
+            details.path == path && details.generation == self.external_preview_generation
+        });
         let cached_wave = if details.is_none() {
-            self.state.session.samples.display_wave(&self.state.session.settings, &path_str)
+            self.state
+                .session
+                .samples
+                .display_wave(&self.state.session.settings, &path_str)
         } else {
             None
         };
-        if !crate::file_drop::has_audio_extension(&path) && details.is_none() && cached_wave.is_none() {
+        if !crate::file_drop::has_audio_extension(&path)
+            && details.is_none()
+            && cached_wave.is_none()
+        {
             self.playlist_drag_scroll_at = None;
             if self.external_drop_preview.take().is_some() || self.state.drop_track.is_some() {
                 self.state.drop_track = None;
                 self.damage_win(Win::Playlist);
             }
-            if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+            if self
+                .state
+                .drop_on
+                .is_some_and(|(w, _)| w == Win::ChannelRack)
+            {
                 self.state.drop_on = None;
                 self.damage_win(Win::ChannelRack);
             }
@@ -353,10 +449,13 @@ impl App {
             )
         });
         let preview_wave = details.map(|d| d.wave.clone()).or(cached_wave);
-        let hit_win = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win);
+        let hit_win = self
+            .top_hit(self.mouse.0, self.mouse.1)
+            .and_then(|hit| hit.win);
         let over_rack = hit_win == Some(Win::ChannelRack);
-        let rack_drop =
-            over_rack.then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true)).flatten();
+        let rack_drop = over_rack
+            .then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true))
+            .flatten();
         let rack = rack_drop
             .and_then(|target| views::rack::insertion::indicator(&self.state, target))
             .map(|r| (Win::ChannelRack, r));
@@ -406,7 +505,9 @@ impl App {
             })
         } else {
             if hit_win == Some(Win::Playlist)
-                && let Some(grid) = self.pl_grid().filter(|g| g.contains(self.mouse.0, self.mouse.1))
+                && let Some(grid) = self
+                    .pl_grid()
+                    .filter(|g| g.contains(self.mouse.0, self.mouse.1))
             {
                 let tr = crate::playlist::PGeom::new(&self.state, grid).track_at(self.mouse.1);
                 if tr < crate::playlist::TRACKS {
@@ -450,7 +551,8 @@ impl App {
         match kind {
             crate::file_drop::Kind::Directory => self.add_browser_folder(path),
             crate::file_drop::Kind::Archive
-                if self.state.settings.open && self.state.settings.tab == views::settings::PLUGINS =>
+                if self.state.settings.open
+                    && self.state.settings.tab == views::settings::PLUGINS =>
             {
                 self.install_plugin_path(&path);
             }
@@ -491,7 +593,8 @@ impl App {
                 // worker. A text/document file therefore never becomes a clip just because it was dropped on the grid.
                 let Some(target) = self.file_drop_target() else {
                     self.state.message = Some(if kind == crate::file_drop::Kind::Audio {
-                        "Drop audio on the Playlist, Channel Rack, or a compatible plugin window".into()
+                        "Drop audio on the Playlist, Channel Rack, or a compatible plugin window"
+                            .into()
                     } else {
                         format!("Unsupported file type: {}", path.display())
                     });
@@ -505,14 +608,22 @@ impl App {
 
     /// Route one native batch through the shared importer at its release position. Wayland reports a whole URI list
     /// in one drop; X11 and Windows may deliver one path per event, but use the same entry point.
-    pub fn drop_files_at(&mut self, paths: impl IntoIterator<Item = PathBuf>, position: Option<(f32, f32)>) {
+    pub fn drop_files_at(
+        &mut self,
+        paths: impl IntoIterator<Item = PathBuf>,
+        position: Option<(f32, f32)>,
+    ) {
         if let Some((x, y)) = position {
             self.mouse_move(x, y);
         }
         let paths = paths.into_iter().collect::<Vec<_>>();
         let (x, y) = self.mouse;
         self.cancel_hovered_file();
-        if !self.modal_open() && paths.len() > 1 && paths.iter().all(|path| crate::file_drop::has_audio_extension(path))
+        if !self.modal_open()
+            && paths.len() > 1
+            && paths
+                .iter()
+                .all(|path| crate::file_drop::has_audio_extension(path))
         {
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::ChannelRack) {
                 // A highlighted sampler receives the first file. Remaining files go immediately after it.
@@ -520,7 +631,11 @@ impl App {
                     Some(target @ crate::file_drop::Target::Rack { channel, before }) => {
                         let next = channel.and_then(|id| {
                             let channels = &self.state.session.project.channels;
-                            channels.iter().position(|c| c.id.0 == id).and_then(|i| channels.get(i + 1)).map(|c| c.id.0)
+                            channels
+                                .iter()
+                                .position(|c| c.id.0 == id)
+                                .and_then(|i| channels.get(i + 1))
+                                .map(|c| c.id.0)
                         });
                         (target, if channel.is_some() { next } else { before })
                     }
@@ -531,26 +646,47 @@ impl App {
                     self.queue_audio_drop(path, first);
                 }
                 for path in paths {
-                    self.queue_audio_drop(path, crate::file_drop::Target::Rack { channel: None, before });
+                    self.queue_audio_drop(
+                        path,
+                        crate::file_drop::Target::Rack {
+                            channel: None,
+                            before,
+                        },
+                    );
                 }
                 return;
             }
 
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::Playlist)
-                && let Some(crate::file_drop::Target::Playlist { fallback_track, ppq, tick, .. }) =
-                    self.playlist_insert_target()
+                && let Some(crate::file_drop::Target::Playlist {
+                    fallback_track,
+                    ppq,
+                    tick,
+                    ..
+                }) = self.playlist_insert_target()
             {
-                if usize::from(fallback_track) + paths.len() > usize::from(crate::playlist::TRACKS) {
-                    self.state.message =
-                        Some("There are not enough Playlist tracks for all dropped audio files".into());
+                if usize::from(fallback_track) + paths.len() > usize::from(crate::playlist::TRACKS)
+                {
+                    self.state.message = Some(
+                        "There are not enough Playlist tracks for all dropped audio files".into(),
+                    );
                     self.invalidate();
                     return;
                 }
                 let end_track = fallback_track + paths.len() as u16;
-                let needs_ids = self.state.session.project.arrangement().is_some_and(|arrangement| {
-                    (fallback_track..end_track)
-                        .any(|track| arrangement.tracks.get(usize::from(track)).is_some_and(|entry| entry.id.is_none()))
-                });
+                let needs_ids =
+                    self.state
+                        .session
+                        .project
+                        .arrangement()
+                        .is_some_and(|arrangement| {
+                            (fallback_track..end_track).any(|track| {
+                                arrangement
+                                    .tracks
+                                    .get(usize::from(track))
+                                    .is_some_and(|entry| entry.id.is_none())
+                            })
+                        });
                 if needs_ids {
                     crate::control_ui::settle_ids(&mut self.state);
                 }
@@ -565,7 +701,12 @@ impl App {
                         .map(|entry| entry.id.0);
                     self.queue_audio_drop(
                         path,
-                        crate::file_drop::Target::Playlist { track_id, fallback_track: track, ppq, tick },
+                        crate::file_drop::Target::Playlist {
+                            track_id,
+                            fallback_track: track,
+                            ppq,
+                            tick,
+                        },
                     );
                 }
                 return;
@@ -648,7 +789,8 @@ impl App {
             let wave = match (&result, target) {
                 (
                     Ok(sample),
-                    crate::file_drop::Target::Playlist { .. } | crate::file_drop::Target::PlaylistReplace { .. },
+                    crate::file_drop::Target::Playlist { .. }
+                    | crate::file_drop::Target::PlaylistReplace { .. },
                 ) => Some(crate::file_drop::waveform_shared(sample)),
                 _ => None,
             };
@@ -668,7 +810,8 @@ impl App {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path.display().to_string());
-            self.state.message = match self.drop_imports.submit(path, target, self.drop_generation) {
+            self.state.message = match self.drop_imports.submit(path, target, self.drop_generation)
+            {
                 Ok(()) => Some(format!("Checking audio file {name}â€¦")),
                 Err(e) => Some(format!("Could not queue audio import: {e}")),
             };
@@ -687,15 +830,27 @@ impl App {
             Ok(sample) => sample,
             Err(error) => {
                 let detail: String = error.chars().take(220).collect();
-                self.state.message = Some(format!("Could not import {} as audio: {detail}", completed.path.display()));
+                self.state.message = Some(format!(
+                    "Could not import {} as audio: {detail}",
+                    completed.path.display()
+                ));
                 self.invalidate();
                 return;
             }
         };
         let path = completed.path.to_string_lossy().into_owned();
-        let name = completed.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = completed
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         match completed.target {
-            crate::file_drop::Target::Playlist { track_id, fallback_track, ppq, tick } => {
+            crate::file_drop::Target::Playlist {
+                track_id,
+                fallback_track,
+                ppq,
+                tick,
+            } => {
                 let track = match track_id {
                     Some(id) => self
                         .state
@@ -714,10 +869,14 @@ impl App {
                 };
                 if let Some(wave) = completed.wave {
                     let stored = session::haze_kits::reference(&path);
-                    self.state.session.samples.install_wave(&[&path, &stored], std::rc::Rc::new(wave));
+                    self.state
+                        .session
+                        .samples
+                        .install_wave(&[&path, &stored], std::rc::Rc::new(wave));
                 }
                 let tick = model::rescale_tick(tick, ppq, self.state.session.project.ppq.max(4));
-                let added = crate::playlist::add_audio_clip(&mut self.state, &path, track, tick).is_some();
+                let added =
+                    crate::playlist::add_audio_clip(&mut self.state, &path, track, tick).is_some();
                 self.state.message = Some(if added {
                     format!("Added audio clip {name}")
                 } else {
@@ -730,11 +889,23 @@ impl App {
             }
             crate::file_drop::Target::Rack { channel, before } => {
                 let row = channel.and_then(|id| {
-                    self.state.session.project.channels.iter().position(|c| c.id.0 == id && c.kind.is_sampler())
+                    self.state
+                        .session
+                        .project
+                        .channels
+                        .iter()
+                        .position(|c| c.id.0 == id && c.kind.is_sampler())
                 });
-                let insertion =
-                    before.and_then(|id| self.state.session.project.channels.iter().position(|c| c.id.0 == id));
-                if (channel.is_some() && row.is_none()) || (before.is_some() && insertion.is_none()) {
+                let insertion = before.and_then(|id| {
+                    self.state
+                        .session
+                        .project
+                        .channels
+                        .iter()
+                        .position(|c| c.id.0 == id)
+                });
+                if (channel.is_some() && row.is_none()) || (before.is_some() && insertion.is_none())
+                {
                     self.state.message =
                         Some("The target channel was removed or changed before the audio import finished".into());
                     self.invalidate();
@@ -742,7 +913,9 @@ impl App {
                     self.sample_to_channel_at(path, row, insertion);
                 }
             }
-            crate::file_drop::Target::Plugin { channel } => self.file_on_plugin_window_audio(channel, completed.path),
+            crate::file_drop::Target::Plugin { channel } => {
+                self.file_on_plugin_window_audio(channel, completed.path)
+            }
         }
         drop(sample);
     }
@@ -758,20 +931,33 @@ impl App {
         sample: &engine::Sample,
         wave: Option<crate::playlist::Wave>,
     ) {
-        let Some(row) =
-            self.state.session.project.channels.iter().position(|c| c.id.0 == channel && c.kind.is_sampler())
+        let Some(row) = self
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .position(|c| c.id.0 == channel && c.kind.is_sampler())
         else {
-            self.state.message =
-                Some("The target clip's channel was removed or changed before the audio import finished".into());
+            self.state.message = Some(
+                "The target clip's channel was removed or changed before the audio import finished"
+                    .into(),
+            );
             self.invalidate();
             return;
         };
         let adopted = crate::data_folder_ui::adopt(&self.state, &path);
         let stored = session::haze_kits::reference(&adopted);
         if let Some(wave) = wave {
-            self.state.session.samples.install_wave(&[&path, &adopted, &stored], std::rc::Rc::new(wave));
+            self.state
+                .session
+                .samples
+                .install_wave(&[&path, &adopted, &stored], std::rc::Rc::new(wave));
         } else {
-            self.state.session.samples.invalidate_paths(&[&path, &adopted, &stored]);
+            self.state
+                .session
+                .samples
+                .invalidate_paths(&[&path, &adopted, &stored]);
         }
         crate::mixer::track_ids(&mut self.state);
 
@@ -779,15 +965,23 @@ impl App {
         let (ch_index, new_ticks) = {
             let s = &self.state.session;
             let ch = &s.project.channels[row];
-            (ch.index, crate::playlist::audio_ticks_for_secs(s, ch, new_ms / 1000.0))
+            (
+                ch.index,
+                crate::playlist::audio_ticks_for_secs(s, ch, new_ms / 1000.0),
+            )
         };
         let needs_window_clamp = crate::playlist::clips(&self.state.session).iter().any(|c| {
             c.source == model::ClipSource::Channel(ch_index)
-                && c.window.is_some_and(|w| crate::playlist::clamp_window_to_duration(w, new_ms).is_some())
+                && c.window
+                    .is_some_and(|w| crate::playlist::clamp_window_to_duration(w, new_ms).is_some())
         });
 
         use crate::control::command::{ClipIn, Command};
-        let mut cmds = vec![Command::LoadSample { channel, path: adopted, preserve_tuning: true }];
+        let mut cmds = vec![Command::LoadSample {
+            channel,
+            path: adopted,
+            preserve_tuning: true,
+        }];
         if needs_window_clamp {
             crate::control_ui::settle_ids(&mut self.state);
             let p = &self.state.session.project;
@@ -799,12 +993,18 @@ impl App {
                         let mut updated = *c;
                         if updated.source == model::ClipSource::Channel(ch_index)
                             && let Some(w) = updated.window
-                            && let Some(clamped) = crate::playlist::clamp_window_to_duration(w, new_ms)
+                            && let Some(clamped) =
+                                crate::playlist::clamp_window_to_duration(w, new_ms)
                         {
                             updated.window = Some(clamped);
-                            if updated.subticks == [0; 2] && new_ms > 0.0 && new_ticks > 0.0 && new_ticks.is_finite() {
+                            if updated.subticks == [0; 2]
+                                && new_ms > 0.0
+                                && new_ticks > 0.0
+                                && new_ticks.is_finite()
+                            {
                                 let tick = |v: f64| (v * new_ticks / new_ms).round();
-                                updated.length = (tick(clamped.1) - tick(clamped.0)).max(1.0) as u32;
+                                updated.length =
+                                    (tick(clamped.1) - tick(clamped.0)).max(1.0) as u32;
                             }
                         }
                         ClipIn::of(&updated, p)
@@ -835,7 +1035,8 @@ impl App {
     /// sample(s)" (`Command::LoadSample`).
     pub fn sample_to_rack(&mut self, path: String, y: f32) {
         let s = &self.state;
-        let row = views::rack::row_at(s, y).filter(|&r| s.session.project.channels[r].kind.is_sampler());
+        let row =
+            views::rack::row_at(s, y).filter(|&r| s.session.project.channels[r].kind.is_sampler());
         self.sample_to_channel(path, row);
     }
 
@@ -846,9 +1047,16 @@ impl App {
     }
 
     /// Insert a new sampler before `before`, or replace `row` when it is a sampler.
-    pub(crate) fn sample_to_channel_at(&mut self, path: String, row: Option<usize>, before: Option<usize>) {
+    pub(crate) fn sample_to_channel_at(
+        &mut self,
+        path: String,
+        row: Option<usize>,
+        before: Option<usize>,
+    ) {
         let s = &mut self.state;
-        let stem = std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned());
+        let stem = std::path::Path::new(&path)
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned());
         // With Copy used samples to the project folder: the sample's copy in the data folder (`data_folder::adopt`).
         let path = crate::data_folder_ui::adopt(s, &path);
         crate::mixer::track_ids(s);
@@ -858,7 +1066,11 @@ impl App {
                 s,
                 crate::history::LOAD_SAMPLE,
                 None,
-                vec![Command::LoadSample { channel, path, preserve_tuning: false }],
+                vec![Command::LoadSample {
+                    channel,
+                    path,
+                    preserve_tuning: false,
+                }],
             )
             .map(|_| r),
             // A new channel named after the file; undone, it goes.
@@ -875,16 +1087,31 @@ impl App {
                     children: Vec::new(),
                     state: None,
                 };
-                crate::control_ui::command_then(s, crate::history::LOAD_SAMPLE, vec![c], |_, results| {
-                    let id = results.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
-                    match (id, before) {
-                        (Some(channel), Some(row)) => vec![Command::MoveChannel { channel, row }],
-                        _ => Vec::new(),
-                    }
-                })
+                crate::control_ui::command_then(
+                    s,
+                    crate::history::LOAD_SAMPLE,
+                    vec![c],
+                    |_, results| {
+                        let id = results
+                            .first()
+                            .and_then(|v| v["channel"].as_u64())
+                            .map(|id| id as u32);
+                        match (id, before) {
+                            (Some(channel), Some(row)) => {
+                                vec![Command::MoveChannel { channel, row }]
+                            }
+                            _ => Vec::new(),
+                        }
+                    },
+                )
                 .map(|r| {
                     let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
-                    s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(0)
+                    s.session
+                        .project
+                        .channels
+                        .iter()
+                        .position(|c| c.id.0 == id)
+                        .unwrap_or(0)
                 })
             }
         };
@@ -898,7 +1125,10 @@ impl App {
         s.selected_channel = row;
         s.rack.select_only(row);
         s.session.dirty = true;
-        s.message = Some(format!("{} loaded in Haze Sampler", stem.unwrap_or_default()));
+        s.message = Some(format!(
+            "{} loaded in Haze Sampler",
+            stem.unwrap_or_default()
+        ));
         self.invalidate();
     }
 
@@ -909,8 +1139,10 @@ impl App {
     pub fn sample_to_slicer(&mut self, path: String) {
         #[cfg(feature = "stock-slicer")]
         {
-            let stem =
-                std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = std::path::Path::new(&path)
+                .file_stem()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let path = crate::data_folder_ui::adopt(&self.state, &path);
             let st = match lemon_slicer::file_state(&path, lemon_slicer::state::State::default()) {
                 Ok((st, _)) => st,
@@ -938,14 +1170,20 @@ impl App {
                     s.session.dirty = true;
                 },
             );
-            self.state.message = Some(format!("{stem} loaded in {} ({n} slices)", crate::slicer::LEMON_SLICER));
+            self.state.message = Some(format!(
+                "{stem} loaded in {} ({n} slices)",
+                crate::slicer::LEMON_SLICER
+            ));
             self.sync_slicer();
             self.invalidate();
         }
         #[cfg(not(feature = "stock-slicer"))]
         {
             let _ = path;
-            self.state.message = Some(format!("{} is not in this build", crate::slicer::LEMON_SLICER));
+            self.state.message = Some(format!(
+                "{} is not in this build",
+                crate::slicer::LEMON_SLICER
+            ));
             self.invalidate()
         }
     }
@@ -957,27 +1195,39 @@ impl App {
         if self.state.session.plugins.slicer_file_state(row).is_none() {
             return false;
         }
-        let stem = std::path::Path::new(path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = std::path::Path::new(path)
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         // With Copy used samples to the project folder: the sample's copy in the data folder (`data_folder::adopt`).
         let path = crate::data_folder_ui::adopt(&self.state, path);
-        self.state.message = Some(match self.state.session.plugins.slicer_loop_state(row, &path) {
-            // One undo step, the state the plugin had before as its undo.
-            Some(Ok((state, n))) => {
-                crate::control_ui::settle_ids(&mut self.state);
-                let owner = self.state.session.project.channels[row].id.0;
-                let c = crate::control::command::Command::SetPluginState { owner, state };
-                match crate::control_ui::command(&mut self.state, crate::control::command::PLUGIN_STATE, None, vec![c])
-                {
-                    Ok(_) => {
-                        self.state.session.mark_plugin_edited();
-                        format!("{stem} loaded in {} ({n} slices)", crate::slicer::LEMON_SLICER)
+        self.state.message = Some(
+            match self.state.session.plugins.slicer_loop_state(row, &path) {
+                // One undo step, the state the plugin had before as its undo.
+                Some(Ok((state, n))) => {
+                    crate::control_ui::settle_ids(&mut self.state);
+                    let owner = self.state.session.project.channels[row].id.0;
+                    let c = crate::control::command::Command::SetPluginState { owner, state };
+                    match crate::control_ui::command(
+                        &mut self.state,
+                        crate::control::command::PLUGIN_STATE,
+                        None,
+                        vec![c],
+                    ) {
+                        Ok(_) => {
+                            self.state.session.mark_plugin_edited();
+                            format!(
+                                "{stem} loaded in {} ({n} slices)",
+                                crate::slicer::LEMON_SLICER
+                            )
+                        }
+                        Err(e) => e,
                     }
-                    Err(e) => e,
                 }
-            }
-            Some(Err(e)) => format!("{}: {e}", crate::slicer::LEMON_SLICER),
-            None => return false,
-        });
+                Some(Err(e)) => format!("{}: {e}", crate::slicer::LEMON_SLICER),
+                None => return false,
+            },
+        );
         self.invalidate();
         true
     }

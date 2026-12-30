@@ -20,7 +20,10 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { on: false, continuous: true }
+        Settings {
+            on: false,
+            continuous: true,
+        }
     }
 }
 
@@ -44,7 +47,10 @@ fn with<R>(f: impl FnOnce(&mut Settings) -> R) -> R {
     });
     #[cfg(not(any(test, feature = "test-util")))]
     {
-        let mut s = SETTINGS.get_or_init(|| Mutex::new(load())).lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = SETTINGS
+            .get_or_init(|| Mutex::new(load()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let before = *s;
         let r = f(&mut s);
         if *s != before {
@@ -107,7 +113,9 @@ pub fn follow(left: f32, w: f32, x: f32, continuous: bool) -> Option<f32> {
 pub fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         match k.trim() {
             "on" => s.on = v.trim() == "1",
             "continuous" => s.continuous = v.trim() == "1",
@@ -118,7 +126,11 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn text(s: &Settings) -> String {
-    format!("on={}\ncontinuous={}\n", u8::from(s.on), u8::from(s.continuous))
+    format!(
+        "on={}\ncontinuous={}\n",
+        u8::from(s.on),
+        u8::from(s.continuous)
+    )
 }
 
 #[cfg(not(any(test, feature = "test-util")))]
@@ -143,9 +155,21 @@ mod tests {
 
     #[test]
     fn settings_file_round_trips_and_defaults_to_off_continuous() {
-        assert_eq!(parse(""), Settings { on: false, continuous: true });
+        assert_eq!(
+            parse(""),
+            Settings {
+                on: false,
+                continuous: true
+            }
+        );
         let s = parse("on=1\ncontinuous=0\njunk\nother=3\n");
-        assert_eq!(s, Settings { on: true, continuous: false });
+        assert_eq!(
+            s,
+            Settings {
+                on: true,
+                continuous: false
+            }
+        );
         assert_eq!(text(&s), "on=1\ncontinuous=0\n");
     }
 

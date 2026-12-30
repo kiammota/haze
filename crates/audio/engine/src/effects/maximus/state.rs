@@ -102,7 +102,13 @@ pub struct MapPoint {
 
 impl MapPoint {
     pub fn new(dist: f64, level: f64) -> MapPoint {
-        MapPoint { dist, level, tension: 0.0, mode: 0, rest: [0; 3] }
+        MapPoint {
+            dist,
+            level,
+            tension: 0.0,
+            mode: 0,
+            rest: [0; 3],
+        }
     }
 }
 
@@ -118,12 +124,21 @@ pub struct Map {
 impl Map {
     /// The factory map: rising one to one up to 0 dB, then flat.
     pub fn default_map() -> Map {
-        let mut p = vec![MapPoint::new(0.0, 0.0), MapPoint::new(0.5, 0.5), MapPoint::new(0.5, 0.5)];
+        let mut p = vec![
+            MapPoint::new(0.0, 0.0),
+            MapPoint::new(0.5, 0.5),
+            MapPoint::new(0.5, 0.5),
+        ];
         p[1].rest[2] = 2;
         p[2].rest[2] = 2;
         let mut tail = [0xff; 20];
         tail[..4].fill(0);
-        Map { kind: 3, sub: 3, points: p, tail }
+        Map {
+            kind: 3,
+            sub: 3,
+            points: p,
+            tail,
+        }
     }
 
     fn read(r: &mut Reader) -> Option<Map> {
@@ -140,10 +155,21 @@ impl Map {
             let tension = r.f32()?;
             let mode = r.u8()?;
             let rest = r.bytes(3)?.try_into().ok()?;
-            points.push(MapPoint { dist, level, tension, mode, rest });
+            points.push(MapPoint {
+                dist,
+                level,
+                tension,
+                mode,
+                rest,
+            });
         }
         let tail = r.bytes(20)?.try_into().ok()?;
-        Some(Map { kind, sub, points, tail })
+        Some(Map {
+            kind,
+            sub,
+            points,
+            tail,
+        })
     }
 
     fn write(&self, w: &mut Vec<u8>) {
@@ -163,7 +189,11 @@ impl Map {
     /// Each point's place along the input axis (0..1, the distances scaled to add up to 1) and its level.
     pub fn places(&self) -> Vec<(f64, f64)> {
         let total: f64 = self.points.iter().map(|p| p.dist.max(0.0)).sum();
-        let k = if total > 0.0 && total != 1.0 { 1.0 / total } else { 1.0 };
+        let k = if total > 0.0 && total != 1.0 {
+            1.0 / total
+        } else {
+            1.0
+        };
         let mut x = 0.0;
         self.points
             .iter()
@@ -388,7 +418,11 @@ impl State {
     /// Sets the full ceiling; a state older than version 14 has no place for it and stays at 0.975.
     pub fn set_full_ceiling(&mut self, on: bool) {
         if let Some(e) = self.ext.as_mut() {
-            e[8] = if on { e[8] | FLAG_FULL_CEILING } else { e[8] & !FLAG_FULL_CEILING };
+            e[8] = if on {
+                e[8] | FLAG_FULL_CEILING
+            } else {
+                e[8] & !FLAG_FULL_CEILING
+            };
         }
     }
 
@@ -425,7 +459,11 @@ impl State {
 }
 
 fn version_of(stored: i32) -> i32 {
-    if stored >= 0x10000 { stored >> 16 } else { stored }
+    if stored >= 0x10000 {
+        stored >> 16
+    } else {
+        stored
+    }
 }
 
 /// The block's length (parameters, twin and the rest) in version `v` (3 and later).
@@ -456,7 +494,10 @@ mod tests {
         assert_eq!(st.version(), 14);
         assert_eq!(st.shown(), MASTER);
         assert!(!st.full_ceiling());
-        assert_eq!(st.map(LOW).places(), vec![(0.0, 0.0), (0.5, 0.5), (1.0, 0.5)]);
+        assert_eq!(
+            st.map(LOW).places(),
+            vec![(0.0, 0.0), (0.5, 0.5), (1.0, 0.5)]
+        );
     }
 
     #[test]

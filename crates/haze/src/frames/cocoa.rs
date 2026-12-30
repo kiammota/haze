@@ -29,11 +29,14 @@ use std::rc::{Rc, Weak};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
+use objc2::{
+    define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
+};
 use objc2_app_kit::{
-    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent, NSEventMask,
-    NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView,
-    NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition,
+    NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen,
+    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFRetained, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
@@ -66,7 +69,9 @@ pub fn take_keys() -> Vec<KeyMsg> {
 
 /// Return keyboard focus to the main window without closing the plugin editor.
 pub fn focus_main() {
-    let Some(owner) = (unsafe { view_of(OWNER.with(Cell::get)) }) else { return };
+    let Some(owner) = (unsafe { view_of(OWNER.with(Cell::get)) }) else {
+        return;
+    };
     if let Some(window) = owner.window() {
         window.makeKeyAndOrderFront(None);
         window.makeFirstResponder(Some(owner));
@@ -75,7 +80,9 @@ pub fn focus_main() {
 
 /// Only reclaim the keyboard from one of our own plugin views.
 pub fn focus_main_if_plugin() {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     if app.isActive() && app.keyWindow().as_deref().is_some_and(keys_in_frame) {
         focus_main();
@@ -94,12 +101,17 @@ pub fn take_exposed() -> bool {
 
 /// Height of the primary screen (the one AppKit's screen coordinates start from), points.
 fn primary_height(mtm: MainThreadMarker) -> CGFloat {
-    NSScreen::screens(mtm).firstObject().map_or(0.0, |s| s.frame().size.height)
+    NSScreen::screens(mtm)
+        .firstObject()
+        .map_or(0.0, |s| s.frame().size.height)
 }
 
 /// An AppKit screen point as a screen point at scale `k`.
 fn to_px(mtm: MainThreadMarker, p: NSPoint, k: CGFloat) -> (i32, i32) {
-    ((p.x * k).round() as i32, ((primary_height(mtm) - p.y) * k).round() as i32)
+    (
+        (p.x * k).round() as i32,
+        ((primary_height(mtm) - p.y) * k).round() as i32,
+    )
 }
 
 /// A screen point at scale `k` as an AppKit screen point.
@@ -128,7 +140,9 @@ fn owner_to_screen(owner: &NSView, p: NSPoint) -> NSPoint {
 
 /// An AppKit screen point in the main window's view (points; the view is flipped: top-left origin).
 fn screen_to_owner(owner: &NSView, p: NSPoint) -> NSPoint {
-    let w = owner.window().map_or(p, |win| win.convertPointFromScreen(p));
+    let w = owner
+        .window()
+        .map_or(p, |win| win.convertPointFromScreen(p));
     owner.convertPoint_fromView(w, None)
 }
 
@@ -151,9 +165,18 @@ pub fn pointer() -> Option<(i32, i32)> {
 /// Screen position for a new plugin window: right of the main window's left edge, below its toolbar (screen px; the
 /// offset is logical, so the window lands on the same part of the layout at every scale).
 pub fn default_position(owner: isize, scale: f32) -> (i32, i32) {
-    let (Some(mtm), Some(view)) = (MainThreadMarker::new(), unsafe { view_of(owner) }) else { return (0, 0) };
-    let (x, y) = to_px(mtm, owner_to_screen(view, NSPoint::new(0.0, 0.0)), f64::from(scale));
-    (x + (420.0 * scale).round() as i32, y + (160.0 * scale).round() as i32)
+    let (Some(mtm), Some(view)) = (MainThreadMarker::new(), unsafe { view_of(owner) }) else {
+        return (0, 0);
+    };
+    let (x, y) = to_px(
+        mtm,
+        owner_to_screen(view, NSPoint::new(0.0, 0.0)),
+        f64::from(scale),
+    );
+    (
+        x + (420.0 * scale).round() as i32,
+        y + (160.0 * scale).round() as i32,
+    )
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -437,13 +460,20 @@ impl FrameWindow {
         let state = State::new(info, editor, detached);
         let (w, h) = state.size();
         let ay = state.area_y();
-        let main_k = owner_view.as_deref().map_or(f64::from(scale.max(1.0)), scale_of);
+        let main_k = owner_view
+            .as_deref()
+            .map_or(f64::from(scale.max(1.0)), scale_of);
         let f = Rc::new_cyclic(|me: &Weak<Frame>| {
             let view = FrameView::new(mtm, me.clone(), rect(0.0, 0.0, f64::from(w), f64::from(h)));
             view.setWantsLayer(true);
             let area = NSView::initWithFrame(
                 NSView::alloc(mtm),
-                rect(f64::from(BORDER), f64::from(ay), f64::from(editor.0), f64::from(editor.1)),
+                rect(
+                    f64::from(BORDER),
+                    f64::from(ay),
+                    f64::from(editor.0),
+                    f64::from(editor.1),
+                ),
             );
             view.addSubview(&area);
             // Hover over the frame (hints, the Misc page), whether or not its window has the keyboard.
@@ -483,13 +513,20 @@ impl FrameWindow {
                 f.view.setFrameOrigin(screen_to_owner(o, at));
             }
             _ => {
-                let p = FramePanel::new(mtm, rect(at.x, at.y - f64::from(h), f64::from(w), f64::from(h)));
+                let p = FramePanel::new(
+                    mtm,
+                    rect(at.x, at.y - f64::from(h), f64::from(w), f64::from(h)),
+                );
                 p.setContentView(Some(&f.view));
                 p.setFrameTopLeftPoint(at);
                 *f.panel.borrow_mut() = Some(p);
             }
         }
-        f.scale.set(f.view.window().map_or(scale, |w| w.backingScaleFactor() as f32));
+        f.scale.set(
+            f.view
+                .window()
+                .map_or(scale, |w| w.backingScaleFactor() as f32),
+        );
         f.layout();
         FRAMES.with(|fr| fr.borrow_mut().push(Rc::downgrade(&f)));
         Ok(FrameWindow { f })
@@ -504,7 +541,13 @@ impl FrameWindow {
     /// own). The plugin's editor stays embedded.
     pub fn set_detached(&self, owner: isize, on: bool) {
         let f = &self.f;
-        let Some(o) = f.owner.clone().filter(|o| Retained::as_ptr(o) as isize == owner) else { return };
+        let Some(o) = f
+            .owner
+            .clone()
+            .filter(|o| Retained::as_ptr(o) as isize == owner)
+        else {
+            return;
+        };
         if f.state.borrow().detached == on {
             return;
         }
@@ -519,7 +562,10 @@ impl FrameWindow {
             let at = owner_to_screen(&o, f.view.frame().origin);
             f.unmask();
             f.view.removeFromSuperview();
-            let p = FramePanel::new(f.mtm, rect(at.x, at.y - f64::from(h), f64::from(w), f64::from(h)));
+            let p = FramePanel::new(
+                f.mtm,
+                rect(at.x, at.y - f64::from(h), f64::from(w), f64::from(h)),
+            );
             p.setContentView(Some(&f.view));
             p.setFrameTopLeftPoint(at);
             *f.panel.borrow_mut() = Some(p);
@@ -541,7 +587,13 @@ impl FrameWindow {
         if self.detached() {
             return;
         }
-        let changed = self.f.state.borrow().clip.as_ref().is_none_or(|c| c.0 != work);
+        let changed = self
+            .f
+            .state
+            .borrow()
+            .clip
+            .as_ref()
+            .is_none_or(|c| c.0 != work);
         self.f.state.borrow_mut().clip = Some((work, covers.to_vec()));
         if changed {
             self.f.refit();
@@ -686,7 +738,10 @@ impl FrameWindow {
 impl Drop for FrameWindow {
     fn drop(&mut self) {
         let f = &self.f;
-        FRAMES.with(|fr| fr.borrow_mut().retain(|w| w.upgrade().is_some_and(|g| !Rc::ptr_eq(&g, f))));
+        FRAMES.with(|fr| {
+            fr.borrow_mut()
+                .retain(|w| w.upgrade().is_some_and(|g| !Rc::ptr_eq(&g, f)))
+        });
         // An editor that held the main window's keyboard gives it back to the main window's view (the typing keyboard).
         let window = f.view.window();
         let held = window
@@ -708,7 +763,9 @@ impl Drop for FrameWindow {
 /// Puts the main window's docked frames `hwnds` (bottom to top) in that order when they are not already: the subview
 /// order (clicks) and the layers' (drawing, above the app's own layer).
 pub fn stack(parent: isize, hwnds: &[isize]) {
-    let Some(owner) = (unsafe { view_of(parent) }) else { return };
+    let Some(owner) = (unsafe { view_of(parent) }) else {
+        return;
+    };
     order(owner, hwnds);
 }
 
@@ -720,22 +777,41 @@ fn order(owner: &NSView, hwnds: &[isize]) {
         ctx: *mut c_void,
     ) -> NSComparisonResult {
         let order = unsafe { &*(ctx as *const Vec<isize>) };
-        let at = |v: NonNull<NSView>| order.iter().position(|&h| h == v.as_ptr() as isize).map_or(-1, |i| i as isize);
+        let at = |v: NonNull<NSView>| {
+            order
+                .iter()
+                .position(|&h| h == v.as_ptr() as isize)
+                .map_or(-1, |i| i as isize)
+        };
         match at(a).cmp(&at(b)) {
             std::cmp::Ordering::Less => NSComparisonResult::Ascending,
             std::cmp::Ordering::Equal => NSComparisonResult::Same,
             std::cmp::Ordering::Greater => NSComparisonResult::Descending,
         }
     }
-    let now: Vec<isize> =
-        owner.subviews().iter().map(|v| Retained::as_ptr(&v) as isize).filter(|h| hwnds.contains(h)).collect();
+    let now: Vec<isize> = owner
+        .subviews()
+        .iter()
+        .map(|v| Retained::as_ptr(&v) as isize)
+        .filter(|h| hwnds.contains(h))
+        .collect();
     if now != hwnds {
         let want = hwnds.to_vec();
-        unsafe { owner.sortSubviewsUsingFunction_context(by_order, &want as *const Vec<isize> as *mut c_void) };
+        unsafe {
+            owner.sortSubviewsUsingFunction_context(
+                by_order,
+                &want as *const Vec<isize> as *mut c_void,
+            )
+        };
     }
     // softbuffer draws the app in a layer of the same view: the frames' layers go above it, in this order.
     for v in owner.subviews().iter() {
-        let Some(n) = hwnds.iter().position(|&h| h == Retained::as_ptr(&v) as isize) else { continue };
+        let Some(n) = hwnds
+            .iter()
+            .position(|&h| h == Retained::as_ptr(&v) as isize)
+        else {
+            continue;
+        };
         if let Some(l) = v.layer() {
             let z = 1.0 + n as CGFloat;
             if l.zPosition() != z {
@@ -748,9 +824,15 @@ fn order(owner: &NSView, hwnds: &[isize]) {
 impl Frame {
     /// The docked frames of the same main window, bottom to top.
     fn siblings(&self) -> Vec<isize> {
-        let Some(o) = &self.owner else { return Vec::new() };
+        let Some(o) = &self.owner else {
+            return Vec::new();
+        };
         let frames: Vec<isize> = FRAMES.with(|fr| {
-            fr.borrow().iter().filter_map(Weak::upgrade).map(|f| Retained::as_ptr(&f.view) as isize).collect()
+            fr.borrow()
+                .iter()
+                .filter_map(Weak::upgrade)
+                .map(|f| Retained::as_ptr(&f.view) as isize)
+                .collect()
         });
         o.subviews()
             .iter()
@@ -761,7 +843,9 @@ impl Frame {
 
     /// A docked frame goes in front of the other docked frames at once (the app restacks on its tick).
     fn front(&self) {
-        let (Some(o), false) = (&self.owner, self.state.borrow().detached) else { return };
+        let (Some(o), false) = (&self.owner, self.state.borrow().detached) else {
+            return;
+        };
         let me = Retained::as_ptr(&self.view) as isize;
         let mut v = self.siblings();
         v.retain(|&h| h != me);
@@ -771,13 +855,20 @@ impl Frame {
 
     /// The main window's scale (screen points are measured at it).
     fn main_scale(&self) -> CGFloat {
-        self.owner.as_deref().map_or(f64::from(self.scale.get()), scale_of)
+        self.owner
+            .as_deref()
+            .map_or(f64::from(self.scale.get()), scale_of)
     }
 
     /// A frame point (logical px) on the screen (screen px).
     fn to_screen(&self, x: f32, y: f32) -> (i32, i32) {
-        let w = self.view.convertPoint_toView(NSPoint::new(f64::from(x), f64::from(y)), None);
-        let s = self.view.window().map_or(w, |win| win.convertPointToScreen(w));
+        let w = self
+            .view
+            .convertPoint_toView(NSPoint::new(f64::from(x), f64::from(y)), None);
+        let s = self
+            .view
+            .window()
+            .map_or(w, |win| win.convertPointToScreen(w));
         to_px(self.mtm, s, self.main_scale())
     }
 
@@ -807,12 +898,20 @@ impl Frame {
             // Panels grow from their bottom-left: keep the top-left where it is.
             Some(p) => {
                 let fr = p.frame();
-                p.setFrame_display(rect(fr.origin.x, fr.origin.y + fr.size.height - h, w, h), true);
+                p.setFrame_display(
+                    rect(fr.origin.x, fr.origin.y + fr.size.height - h, w, h),
+                    true,
+                );
             }
             // Docked: the main window's view is flipped, the top-left stays.
             None => self.view.setFrameSize(NSSize::new(w, h)),
         }
-        self.area.setFrame(rect(f64::from(BORDER), f64::from(ay), f64::from(ed.0), f64::from(ed.1)));
+        self.area.setFrame(rect(
+            f64::from(BORDER),
+            f64::from(ay),
+            f64::from(ed.0),
+            f64::from(ed.1),
+        ));
         self.pin_editor();
         self.area.setHidden(!show);
         let k = self.scale.get();
@@ -850,7 +949,10 @@ impl Frame {
     fn render(&self) {
         let mut canvas = self.canvas.borrow_mut();
         super::paint(&mut canvas, &self.state.borrow());
-        let (w, h) = (canvas.pixmap.width() as usize, canvas.pixmap.height() as usize);
+        let (w, h) = (
+            canvas.pixmap.width() as usize,
+            canvas.pixmap.height() as usize,
+        );
         let mut xrgb = vec![0u32; w * h];
         canvas.copy_to_xrgb(&mut xrgb);
         drop(canvas);
@@ -896,20 +998,29 @@ impl Frame {
         ];
         let rects = {
             let mut st = self.state.borrow_mut();
-            let Some((work, covers)) = st.clip.as_ref() else { return };
+            let Some((work, covers)) = st.clip.as_ref() else {
+                return;
+            };
             // Only what overlaps the window matters.
             let hit = |c: &[i32; 4]| c[0] < me[2] && c[2] > me[0] && c[1] < me[3] && c[3] > me[1];
             let covers: Vec<[i32; 4]> = covers.iter().copied().filter(hit).collect();
             let work = *work;
-            let key: Vec<i32> = me.into_iter().chain(work).chain(covers.iter().flatten().copied()).collect();
+            let key: Vec<i32> = me
+                .into_iter()
+                .chain(work)
+                .chain(covers.iter().flatten().copied())
+                .collect();
             if st.clip_key.as_ref() == Some(&key) {
                 return;
             }
             st.clip_key = Some(key);
-            let inside = work[0] <= me[0] && work[1] <= me[1] && work[2] >= me[2] && work[3] >= me[3];
+            let inside =
+                work[0] <= me[0] && work[1] <= me[1] && work[2] >= me[2] && work[3] >= me[3];
             (!inside || !covers.is_empty()).then(|| visible(me, work, &covers))
         };
-        let Some(layer) = self.view.layer() else { return };
+        let Some(layer) = self.view.layer() else {
+            return;
+        };
         // The mask's own changes must not animate.
         CATransaction::begin();
         CATransaction::setDisableActions(true);
@@ -937,7 +1048,10 @@ impl Frame {
                         CGMutablePath::add_rect(
                             Some(&path),
                             std::ptr::null(),
-                            CGRect::new(CGPoint::new(r.origin.x, r.origin.y), CGSize::new(r.size.width, r.size.height)),
+                            CGRect::new(
+                                CGPoint::new(r.origin.x, r.origin.y),
+                                CGSize::new(r.size.width, r.size.height),
+                            ),
                         )
                     };
                 }
@@ -990,7 +1104,12 @@ impl Frame {
     fn wheel(&self, e: &NSEvent) {
         // Trackpads scroll by pixels: 40 to the notch, as in the main window.
         let d = e.scrollingDeltaY() as f32;
-        let total = self.wheel.get() + if e.hasPreciseScrollingDeltas() { d / 40.0 } else { d };
+        let total = self.wheel.get()
+            + if e.hasPreciseScrollingDeltas() {
+                d / 40.0
+            } else {
+                d
+            };
         let notches = total.trunc();
         self.wheel.set(total - notches);
         if notches != 0.0 {
@@ -1043,13 +1162,23 @@ impl Frame {
         let k = self.main_scale();
         if let Some(panel) = self.panel.borrow().as_ref() {
             let v = panel.screen()?.visibleFrame();
-            let at = to_px(self.mtm, NSPoint::new(v.origin.x, v.origin.y + v.size.height), k);
+            let at = to_px(
+                self.mtm,
+                NSPoint::new(v.origin.x, v.origin.y + v.size.height),
+                k,
+            );
             return Some((at, (v.size.width as f32, v.size.height as f32)));
         }
         let owner = self.owner.as_deref()?;
         let work = self.state.borrow().clip.as_ref()?.0;
-        let p = owner_to_screen(owner, NSPoint::new(f64::from(work[0]) / k, f64::from(work[1]) / k));
-        let size = (((work[2] - work[0]) as f64 / k) as f32, ((work[3] - work[1]) as f64 / k) as f32);
+        let p = owner_to_screen(
+            owner,
+            NSPoint::new(f64::from(work[0]) / k, f64::from(work[1]) / k),
+        );
+        let size = (
+            ((work[2] - work[0]) as f64 / k) as f32,
+            ((work[3] - work[1]) as f64 / k) as f32,
+        );
         Some((to_px(self.mtm, p, k), size))
     }
 
@@ -1059,7 +1188,9 @@ impl Frame {
         if self.panel.borrow().is_some() || self.state.borrow().maxed.is_none() {
             return;
         }
-        let Some((at, size)) = self.max_target() else { return };
+        let Some((at, size)) = self.max_target() else {
+            return;
+        };
         let fill = {
             let mut st = self.state.borrow_mut();
             let fill = st.fill(size);
@@ -1089,16 +1220,28 @@ fn resize_cursor(right: bool, bottom: bool) -> Retained<NSCursor> {
         (true, false) => NSCursorFrameResizePosition::Right,
         _ => NSCursorFrameResizePosition::Bottom,
     };
-    if <NSCursor as objc2::ClassType>::class().responds_to(objc2::sel!(frameResizeCursorFromPosition:inDirections:)) {
-        return NSCursor::frameResizeCursorFromPosition_inDirections(position, NSCursorFrameResizeDirections::All);
+    if <NSCursor as objc2::ClassType>::class()
+        .responds_to(objc2::sel!(frameResizeCursorFromPosition:inDirections:))
+    {
+        return NSCursor::frameResizeCursorFromPosition_inDirections(
+            position,
+            NSCursorFrameResizeDirections::All,
+        );
     }
     legacy_resize_cursor(bottom && !right)
 }
 
 /// Older macOS versions lack frame-resize cursors.
-#[expect(deprecated, reason = "the legacy cursors support macOS versions before frame-resize cursors")]
+#[expect(
+    deprecated,
+    reason = "the legacy cursors support macOS versions before frame-resize cursors"
+)]
 fn legacy_resize_cursor(vertical: bool) -> Retained<NSCursor> {
-    if vertical { NSCursor::resizeUpDownCursor() } else { NSCursor::resizeLeftRightCursor() }
+    if vertical {
+        NSCursor::resizeUpDownCursor()
+    } else {
+        NSCursor::resizeLeftRightCursor()
+    }
 }
 
 /// A view as the owner of its tracking area (it gets the mouse moves).
@@ -1119,7 +1262,8 @@ fn image(xrgb: Vec<u32>, w: usize, h: usize) -> Option<CFRetained<CGImage>> {
     let len = w * h * 4;
     let data = Box::into_raw(xrgb.into_boxed_slice()).cast::<c_void>();
     // SAFETY: `data` holds `len` bytes until `release` frees it.
-    let provider = unsafe { CGDataProvider::with_data(std::ptr::null_mut(), data, len, Some(release)) }?;
+    let provider =
+        unsafe { CGDataProvider::with_data(std::ptr::null_mut(), data, len, Some(release)) }?;
     let space = CGColorSpace::new_device_rgb()?;
     // 32-bit little-endian XRGB, as the canvas copies it out (and softbuffer shows the main window).
     let info = CGBitmapInfo(
@@ -1151,7 +1295,12 @@ fn image(xrgb: Vec<u32>, w: usize, h: usize) -> Option<CFRetained<CGImage>> {
 /// The frame a press at window point `p` of `window` lands in (its editor included), as AppKit would deliver it.
 fn frame_at(window: &NSWindow, p: NSPoint) -> Option<Rc<Frame>> {
     let hit = view_at(window, p)?;
-    FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).find(|f| hit.isDescendantOf(&f.view)))
+    FRAMES.with(|fr| {
+        fr.borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|f| hit.isDescendantOf(&f.view))
+    })
 }
 
 /// The view AppKit would deliver a pointer event to.
@@ -1166,24 +1315,38 @@ fn view_at(window: &NSWindow, p: NSPoint) -> Option<Retained<NSView>> {
 
 /// Whether the keyboard goes into a frame of `window` (a plugin's editor, in the main window or a panel).
 fn keys_in_frame(window: &NSWindow) -> bool {
-    let Some(v) = window.firstResponder().and_then(|r| r.downcast::<NSView>().ok()) else {
+    let Some(v) = window
+        .firstResponder()
+        .and_then(|r| r.downcast::<NSView>().ok())
+    else {
         // The panel itself (no view has the keyboard): still a frame's.
         return FRAMES.with(|fr| {
             fr.borrow().iter().filter_map(Weak::upgrade).any(|f| {
-                f.panel.borrow().as_ref().is_some_and(|p| std::ptr::eq(Retained::as_ptr(p).cast::<NSWindow>(), window))
+                f.panel
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|p| std::ptr::eq(Retained::as_ptr(p).cast::<NSWindow>(), window))
             })
         });
     };
-    FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).any(|f| v.isDescendantOf(&f.view)))
+    FRAMES.with(|fr| {
+        fr.borrow()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .any(|f| v.isDescendantOf(&f.view))
+    })
 }
 
 /// True for a key meant for a plugin's editor.
 fn monitor(e: &NSEvent) -> bool {
-    let Some(window) = MainThreadMarker::new().and_then(|mtm| e.window(mtm)) else { return false };
+    let Some(window) = MainThreadMarker::new().and_then(|mtm| e.window(mtm)) else {
+        return false;
+    };
     let t = e.r#type();
     if t == NSEventType::MouseMoved {
         if let Some(hit) = view_at(&window, e.locationInWindow())
-            && frame_at(&window, e.locationInWindow()).is_some_and(|frame| !hit.isDescendantOf(&frame.area))
+            && frame_at(&window, e.locationInWindow())
+                .is_some_and(|frame| !hit.isDescendantOf(&frame.area))
         {
             focus_main_if_plugin();
             return false;
@@ -1359,7 +1522,10 @@ fn lift_input(view: &LiftView, e: &NSEvent, then: Option<LiftInput>) {
     let p = view.convertPoint_fromView(e.locationInWindow(), None);
     let Some(at) = LIFT.with(|l| {
         l.borrow().as_ref().map(|l| {
-            LiftInput::Move(l.origin.0 + (p.x * l.scale).round() as i32, l.origin.1 + (p.y * l.scale).round() as i32)
+            LiftInput::Move(
+                l.origin.0 + (p.x * l.scale).round() as i32,
+                l.origin.1 + (p.y * l.scale).round() as i32,
+            )
         })
     }) else {
         return;
@@ -1369,13 +1535,24 @@ fn lift_input(view: &LiftView, e: &NSEvent, then: Option<LiftInput>) {
 }
 
 /// Shows `pixels` (`size`, XRGB) above the detached window, at `origin` in main window `main` (its view; physical px).
-pub fn lift_show(main: isize, _frame: isize, origin: (i32, i32), size: (i32, i32), pixels: Vec<u32>) {
-    let (Some(mtm), Some(owner)) = (MainThreadMarker::new(), unsafe { view_of(main) }) else { return };
+pub fn lift_show(
+    main: isize,
+    _frame: isize,
+    origin: (i32, i32),
+    size: (i32, i32),
+    pixels: Vec<u32>,
+) {
+    let (Some(mtm), Some(owner)) = (MainThreadMarker::new(), unsafe { view_of(main) }) else {
+        return;
+    };
     if size.0 <= 0 || size.1 <= 0 {
         return;
     }
     let k = scale_of(owner);
-    let at = owner_to_screen(owner, NSPoint::new(f64::from(origin.0) / k, f64::from(origin.1) / k));
+    let at = owner_to_screen(
+        owner,
+        NSPoint::new(f64::from(origin.0) / k, f64::from(origin.1) / k),
+    );
     let (w, h) = (f64::from(size.0) / k, f64::from(size.1) / k);
     let img = image(pixels, size.0 as usize, size.1 as usize);
     // The panel and view are taken out before AppKit is called: showing the panel draws it (`update_layer`), which reads

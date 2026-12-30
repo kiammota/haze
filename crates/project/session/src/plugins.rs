@@ -92,7 +92,10 @@ impl EditorSnapshot {
     }
 
     fn read(p: &dyn host::Plugin) -> Self {
-        Self { values: Self::values(p), state: p.save_state().filter(|s| s.len() <= 1 << 20) }
+        Self {
+            values: Self::values(p),
+            state: p.save_state().filter(|s| s.len() <= 1 << 20),
+        }
     }
 }
 
@@ -106,7 +109,10 @@ pub struct Look {
 impl Look {
     /// Never looked at yet: due at once.
     pub fn never() -> Look {
-        Look { count: u64::MAX, at: Instant::now() }
+        Look {
+            count: u64::MAX,
+            at: Instant::now(),
+        }
     }
 }
 
@@ -136,8 +142,10 @@ pub fn lock_for_tick<'a, T: ?Sized>(
         return m.try_lock().ok();
     }
     let t0 = Instant::now();
-    let (start, waited) =
-        TICK_WAITED.get().filter(|(s, _)| t0.duration_since(*s) < TICK_WINDOW).unwrap_or((t0, Duration::ZERO));
+    let (start, waited) = TICK_WAITED
+        .get()
+        .filter(|(s, _)| t0.duration_since(*s) < TICK_WINDOW)
+        .unwrap_or((t0, Duration::ZERO));
     let got = lock_between_blocks(m, meter, TICK_BUDGET.saturating_sub(waited));
     TICK_WAITED.set(Some((start, waited + t0.elapsed())));
     got
@@ -195,7 +203,9 @@ impl Hosted {
             .unwrap_or_default();
         Hosted {
             plugin,
-            name: descriptor.as_ref().map_or_else(String::new, |d| d.name.clone()),
+            name: descriptor
+                .as_ref()
+                .map_or_else(String::new, |d| d.name.clone()),
             descriptor,
             mailbox,
             ui_callback_pump,
@@ -218,9 +228,15 @@ impl Hosted {
 
     pub fn with_inline(plugin: SharedPlugin, inline: Option<plugkit::inline::InlineState>) -> Self {
         let mut hosted = Self::new(plugin);
-        if inline.as_ref().is_some_and(|s| s.is::<plugkit::inline::EditorFactory>()) {
+        if inline
+            .as_ref()
+            .is_some_and(|s| s.is::<plugkit::inline::EditorFactory>())
+        {
             let snapshot = hosted.plugin.lock().ok().map(|p| EditorSnapshot::read(&*p));
-            *hosted.editor_snapshot.get_mut().expect("editor snapshot poisoned") = snapshot;
+            *hosted
+                .editor_snapshot
+                .get_mut()
+                .expect("editor snapshot poisoned") = snapshot;
         }
         hosted.inline = inline;
         hosted
@@ -231,7 +247,11 @@ impl Hosted {
         self.editor_snapshot.lock().ok()?.clone()
     }
 
-    fn refresh_editor_snapshot(&self, p: &dyn host::Plugin, state: impl FnOnce() -> Option<Vec<u8>>) {
+    fn refresh_editor_snapshot(
+        &self,
+        p: &dyn host::Plugin,
+        state: impl FnOnce() -> Option<Vec<u8>>,
+    ) {
         if let Ok(mut snapshot) = self.editor_snapshot.lock()
             && snapshot.is_some()
         {
@@ -252,7 +272,9 @@ impl Hosted {
 
     /// Locks the instance for a UI call that may hold it a few ms (reading its state), between two of its blocks
     /// ([`lock_between_blocks`]).
-    pub fn lock_between_blocks(&self) -> Option<std::sync::MutexGuard<'_, dyn host::Plugin + 'static>> {
+    pub fn lock_between_blocks(
+        &self,
+    ) -> Option<std::sync::MutexGuard<'_, dyn host::Plugin + 'static>> {
         lock_between_blocks(&self.plugin, self.meter.as_deref(), STATE_WAIT)
     }
 
@@ -323,9 +345,12 @@ pub fn fx_key(track: u16, slot: u8) -> usize {
 
 /// The mixer (track, slot) of a `hosted` key, `None` for rack rows and container members.
 pub fn fx_of(key: usize) -> Option<(u16, u8)> {
-    (FX_KEY..MEMBER_KEY)
-        .contains(&key)
-        .then(|| (((key - FX_KEY) / FX_STRIDE) as u16, ((key - FX_KEY) % FX_STRIDE) as u8))
+    (FX_KEY..MEMBER_KEY).contains(&key).then(|| {
+        (
+            ((key - FX_KEY) / FX_STRIDE) as u16,
+            ((key - FX_KEY) % FX_STRIDE) as u8,
+        )
+    })
 }
 
 #[derive(Default)]
@@ -372,7 +397,8 @@ pub struct Plugins {
     /// The next container member's key, counted from `MEMBER_KEY`.
     pub next_member: usize,
     /// The Lemon MIDI Out instruments, by rack row (`App::sync_midi_outs`; spec: plugins/midi-out.md §6).
-    pub midi_outs: BTreeMap<usize, std::sync::Arc<std::sync::Mutex<crate::lemon_midi_out::MidiOutInstrument>>>,
+    pub midi_outs:
+        BTreeMap<usize, std::sync::Arc<std::sync::Mutex<crate::lemon_midi_out::MidiOutInstrument>>>,
     /// Sampler channel rows whose Haze Sampler instance could not be created (not retried).
     pub sampler_failed: Vec<usize>,
     /// Mixer slots (`plugins::fx_key`) whose Lemon Parametric EQ could not start (not retried).
@@ -463,20 +489,27 @@ impl Plugins {
     }
 
     /// Build an editor undo snapshot on a detached instance, leaving the playing instance untouched.
-    pub fn editor_state_with_values(&self, key: usize, base: &[u8], values: &BTreeMap<u32, f64>) -> Option<Vec<u8>> {
+    pub fn editor_state_with_values(
+        &self,
+        key: usize,
+        base: &[u8],
+        values: &BTreeMap<u32, f64>,
+    ) -> Option<Vec<u8>> {
         let hosted = self.hosted.get(&key).filter(|h| h.linked)?;
-        let available = self
-            .available
-            .iter()
-            .chain(&self.effects)
-            .find(|a| a.desc.name == hosted.name && crate::project_plugins::is_builtin(&a.desc))?;
+        let available =
+            self.available.iter().chain(&self.effects).find(|a| {
+                a.desc.name == hosted.name && crate::project_plugins::is_builtin(&a.desc)
+            })?;
         let plugin = available.lib.clone().create(&available.desc.id).ok()?;
         let mut plugin = plugin.lock().ok()?;
         if !plugin.activate(48_000) || !plugin.load_state(base) {
             return None;
         }
         for (&id, &value) in values {
-            if plugin.param_value(id).is_some_and(|old| (old - value).abs() > 1e-7) {
+            if plugin
+                .param_value(id)
+                .is_some_and(|old| (old - value).abs() > 1e-7)
+            {
                 plugin.set_param(id, value);
             }
         }
@@ -568,7 +601,9 @@ impl Plugins {
 
     /// While a project loads, the hosting of this tick is over (`host_deadline`): it goes on at the next.
     pub fn past_deadline(&mut self) -> bool {
-        let Some(deadline) = self.host_deadline else { return false };
+        let Some(deadline) = self.host_deadline else {
+            return false;
+        };
         // Preparing the candidate lists can itself consume the budget. Always allow
         // one attempt, otherwise the same first instance can starve every tick.
         if !self.host_attempted {
@@ -608,11 +643,31 @@ pub fn builtin() -> Vec<Available> {
     static SLICER: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static DRUMS: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static SOUNDFONT: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
-    let mut v = linked(&LIB, &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, HAZE_SAMPLER);
-    v.extend(stock!("stock-hazeum", hazeum).map(|e| linked(&HAZEUM_LIB, e, HAZEUM)).unwrap_or_default());
-    v.extend(stock!("stock-trio", lemon_3x_osc).map(|e| linked(&OSC3, e, crate::osc3::LEMON_TRIO)).unwrap_or_default());
-    v.extend(stock!("stock-citrus", citrus).map(|e| linked(&CITRUS, e, crate::citrus::CITRUS)).unwrap_or_default());
-    v.extend(stock!("stock-smith", smith).map(|e| linked(&SMITH, e, crate::smith::SMITH)).unwrap_or_default());
+    let mut v = linked(
+        &LIB,
+        &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+        HAZE_SAMPLER,
+    );
+    v.extend(
+        stock!("stock-hazeum", hazeum)
+            .map(|e| linked(&HAZEUM_LIB, e, HAZEUM))
+            .unwrap_or_default(),
+    );
+    v.extend(
+        stock!("stock-trio", lemon_3x_osc)
+            .map(|e| linked(&OSC3, e, crate::osc3::LEMON_TRIO))
+            .unwrap_or_default(),
+    );
+    v.extend(
+        stock!("stock-citrus", citrus)
+            .map(|e| linked(&CITRUS, e, crate::citrus::CITRUS))
+            .unwrap_or_default(),
+    );
+    v.extend(
+        stock!("stock-smith", smith)
+            .map(|e| linked(&SMITH, e, crate::smith::SMITH))
+            .unwrap_or_default(),
+    );
     v.extend(
         stock!("stock-slicer", lemon_slicer)
             .map(|e| linked(&SLICER, e, crate::slicer::LEMON_SLICER))
@@ -659,7 +714,11 @@ pub fn builtin_effects() -> Vec<Available> {
 }
 
 /// The plugins of a CLAP entry table linked into this program.
-fn linked(cell: &OnceLock<Option<Arc<clap::Library>>>, entry: *const std::ffi::c_void, name: &str) -> Vec<Available> {
+fn linked(
+    cell: &OnceLock<Option<Arc<clap::Library>>>,
+    entry: *const std::ffi::c_void,
+    name: &str,
+) -> Vec<Available> {
     let lib = cell.get_or_init(|| {
         let path = std::env::current_exe().unwrap_or_default();
         // SAFETY: `entry` is a linked plugin's static CLAP entry table.
@@ -671,7 +730,14 @@ fn linked(cell: &OnceLock<Option<Arc<clap::Library>>>, entry: *const std::ffi::c
             }
         }
     });
-    lib.iter().flat_map(|l| l.plugins.iter().map(|d| Available { lib: l.clone(), desc: d.clone() })).collect()
+    lib.iter()
+        .flat_map(|l| {
+            l.plugins.iter().map(|d| Available {
+                lib: l.clone(),
+                desc: d.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Loads plugin file `path` of `format` under the crash guard (spec: plugins/plugin-formats.md, "Crash containment").
@@ -688,13 +754,23 @@ pub fn load_file(path: &Path, format: host::Format) -> Result<Arc<dyn Library>, 
             #[cfg(not(feature = "vst2"))]
             host::Format::Vst2 => Err(format!("{}: VST 2 is not in this build", path.display())),
             #[cfg(feature = "fl-native")]
-            host::Format::Native => native::NativeLibrary::load(path).map(|l| l as Arc<dyn Library>),
+            host::Format::Native => {
+                native::NativeLibrary::load(path).map(|l| l as Arc<dyn Library>)
+            }
             #[cfg(not(feature = "fl-native"))]
-            host::Format::Native => Err(format!("{}: native plugins are not in this build", path.display())),
+            host::Format::Native => Err(format!(
+                "{}: native plugins are not in this build",
+                path.display()
+            )),
         }
     };
-    host::guard::catch(load)
-        .unwrap_or_else(|c| Err(format!("{}: crashed while loading ({})", path.display(), host::guard::describe(c))))
+    host::guard::catch(load).unwrap_or_else(|c| {
+        Err(format!(
+            "{}: crashed while loading ({})",
+            path.display(),
+            host::guard::describe(c)
+        ))
+    })
 }
 
 /// The installed native plugin files (generators and effects), when the experimental native host is opted into
@@ -728,9 +804,15 @@ impl Library for LazyLibrary {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<SharedPlugin, String> {
-        let real = self.real.get_or_init(|| load_file(&self.path, self.format)).clone()?;
+        let real = self
+            .real
+            .get_or_init(|| load_file(&self.path, self.format))
+            .clone()?;
         if !real.plugins().iter().any(|d| d.id == id) {
-            return Err(format!("{} no longer offers this plugin: scan for plugins again", self.path.display()));
+            return Err(format!(
+                "{} no longer offers this plugin: scan for plugins again",
+                self.path.display()
+            ));
         }
         real.create(id)
     }
@@ -773,15 +855,33 @@ impl Plugins {
             .map(|a| a.desc.uid())
             .collect();
         let mut seen: HashSet<String> = builtin.clone();
-        for f in cache.files.iter().filter(|f| f.status == crate::plugin_db::Status::Ok) {
-            let Some(format) = host::Format::parse(&f.format) else { continue };
+        for f in cache
+            .files
+            .iter()
+            .filter(|f| f.status == crate::plugin_db::Status::Ok)
+        {
+            let Some(format) = host::Format::parse(&f.format) else {
+                continue;
+            };
             let path = PathBuf::from(&f.path);
-            let descs: Vec<Descriptor> = f.plugins.iter().map(|r| r.descriptor(format, &path)).collect();
-            let in_process: Arc<dyn Library> =
-                Arc::new(LazyLibrary { path: path.clone(), format, plugins: descs.clone(), real: OnceLock::new() });
-            let force_in_process = std::env::var_os("HAZE_CLAP_IN_PROCESS").is_some_and(|value| value == "1");
+            let descs: Vec<Descriptor> = f
+                .plugins
+                .iter()
+                .map(|r| r.descriptor(format, &path))
+                .collect();
+            let in_process: Arc<dyn Library> = Arc::new(LazyLibrary {
+                path: path.clone(),
+                format,
+                plugins: descs.clone(),
+                real: OnceLock::new(),
+            });
+            let force_in_process =
+                std::env::var_os("HAZE_CLAP_IN_PROCESS").is_some_and(|value| value == "1");
             let isolated = (format == host::Format::Clap && !force_in_process).then(|| {
-                Arc::new(clap::isolation::IsolatedLibrary::new(path.clone(), descs.clone())) as Arc<dyn Library>
+                Arc::new(clap::isolation::IsolatedLibrary::new(
+                    path.clone(),
+                    descs.clone(),
+                )) as Arc<dyn Library>
             });
             for d in descs {
                 let uid = d.uid();
@@ -801,14 +901,27 @@ impl Plugins {
                 };
                 match list.iter().position(|a| a.desc.uid() == uid) {
                     Some(i) if self.stamps.get(&uid) == Some(&stamp) && list[i].desc == d => {}
-                    Some(i) => list[i] = Available { lib: lib.clone(), desc: d },
-                    None => list.push(Available { lib: lib.clone(), desc: d }),
+                    Some(i) => {
+                        list[i] = Available {
+                            lib: lib.clone(),
+                            desc: d,
+                        }
+                    }
+                    None => list.push(Available {
+                        lib: lib.clone(),
+                        desc: d,
+                    }),
                 }
                 self.stamps.insert(uid, stamp);
             }
         }
-        self.missing =
-            self.available.iter().chain(&self.effects).map(|a| a.desc.uid()).filter(|u| !seen.contains(u)).collect();
+        self.missing = self
+            .available
+            .iter()
+            .chain(&self.effects)
+            .map(|a| a.desc.uid())
+            .filter(|u| !seen.contains(u))
+            .collect();
         if std::env::var_os("OS_DEBUG").is_some() {
             eprintln!(
                 "[plugins] {} instruments, {} effects, {} missing",
@@ -826,13 +939,21 @@ impl Plugins {
             return Ok(());
         }
         #[cfg(not(feature = "fl-native"))]
-        return Err(format!("{}: native plugins are not in this build", desc.name));
+        return Err(format!(
+            "{}: native plugins are not in this build",
+            desc.name
+        ));
         #[cfg(feature = "fl-native")]
         {
-            let (Some(checks), Ok(program)) = (&mut self.native_checks, std::env::current_exe()) else { return Ok(()) };
+            let (Some(checks), Ok(program)) = (&mut self.native_checks, std::env::current_exe())
+            else {
+                return Ok(());
+            };
             match checks.verdict(&program, &desc.path) {
                 native::check::Verdict::Works => Ok(()),
-                native::check::Verdict::Fails(why) => Err(format!("{} can't load ({why})", desc.name)),
+                native::check::Verdict::Fails(why) => {
+                    Err(format!("{} can't load ({why})", desc.name))
+                }
             }
         }
     }
@@ -840,15 +961,21 @@ impl Plugins {
     /// Whether effect `index` can be created without waiting: anything but a native effect whose check has not run
     /// yet. That check is started in the background; ask again on a later tick.
     pub fn effect_ready(&mut self, index: usize) -> bool {
-        let path =
-            self.effects.get(index).filter(|a| a.desc.format == host::Format::Native).map(|a| a.desc.path.clone());
+        let path = self
+            .effects
+            .get(index)
+            .filter(|a| a.desc.format == host::Format::Native)
+            .map(|a| a.desc.path.clone());
         path.is_none_or(|p| self.native_ready(&p))
     }
 
     /// `effect_ready` for instrument `index` (of `available`).
     pub fn instrument_ready(&mut self, index: usize) -> bool {
-        let path =
-            self.available.get(index).filter(|a| a.desc.format == host::Format::Native).map(|a| a.desc.path.clone());
+        let path = self
+            .available
+            .get(index)
+            .filter(|a| a.desc.format == host::Format::Native)
+            .map(|a| a.desc.path.clone());
         path.is_none_or(|p| self.native_ready(&p))
     }
 
@@ -860,7 +987,10 @@ impl Plugins {
         };
         #[cfg(feature = "fl-native")]
         {
-            let (Some(checks), Ok(program)) = (&mut self.native_checks, std::env::current_exe()) else { return true };
+            let (Some(checks), Ok(program)) = (&mut self.native_checks, std::env::current_exe())
+            else {
+                return true;
+            };
             checks.ready(&program, dll)
         }
     }
@@ -872,7 +1002,15 @@ impl Plugins {
         let prefs = db::Prefs::default();
         let found = db::discover(&db::search_dirs(&prefs), native_files());
         let scan = |p: &Path, f: host::Format| crate::plugin_scan::scan_here(p, f);
-        let cache = db::sweep(&found, &db::Cache::default(), db::Mode::All, false, 1, &scan, &|_, _, _| {});
+        let cache = db::sweep(
+            &found,
+            &db::Cache::default(),
+            db::Mode::All,
+            false,
+            1,
+            &scan,
+            &|_, _, _| {},
+        );
         let mut pl = Plugins::builtins();
         pl.merge(&cache);
         pl
@@ -884,7 +1022,12 @@ impl Plugins {
     }
 
     /// `create` with a starting state (the plugin's own saved state format).
-    pub fn create_with(&mut self, row: usize, index: usize, state: Option<&[u8]>) -> Result<String, String> {
+    pub fn create_with(
+        &mut self,
+        row: usize,
+        index: usize,
+        state: Option<&[u8]>,
+    ) -> Result<String, String> {
         let (plugin, name, inline) = self.instantiate(index, state)?;
         self.hosted.insert(row, Hosted::with_inline(plugin, inline));
         Ok(name)
@@ -924,7 +1067,9 @@ impl Plugins {
                 // A reversed clip's voice plays backwards, in the sampler (spec: ui/audio-clip-pitch-reverse.md).
                 p.use_reverse_param(haze_sampler::params::CLIP_REVERSE);
             }
-            if [HAZE_SAMPLER, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS].contains(&a.desc.name.as_str()) {
+            if [HAZE_SAMPLER, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS]
+                .contains(&a.desc.name.as_str())
+            {
                 p.use_channel_levels();
             }
             if a.desc.name == crate::citrus::CITRUS {
@@ -953,7 +1098,8 @@ impl Plugins {
     ) -> Result<String, String> {
         self.drop_key(fx_key(track, slot));
         let (plugin, name, inline) = self.instantiate_effect(index, state)?;
-        self.hosted.insert(fx_key(track, slot), Hosted::with_inline(plugin, inline));
+        self.hosted
+            .insert(fx_key(track, slot), Hosted::with_inline(plugin, inline));
         Ok(name)
     }
 
@@ -978,7 +1124,12 @@ impl Plugins {
     /// gives the plugin its sample rate and block size and turns it on (VST 2 `effSetSampleRate`, `effSetBlockSize`,
     /// `effMainsChanged`; VST 3 `setupProcessing`, `setActive`; CLAP `activate`), and every format takes a state while
     /// active: a plugin that works its state out at the rate it was given (one divided by it) needs that rate first.
-    fn start(&mut self, p: &mut dyn host::Plugin, name: &str, state: Option<&[u8]>) -> Result<(), String> {
+    fn start(
+        &mut self,
+        p: &mut dyn host::Plugin,
+        name: &str,
+        state: Option<&[u8]>,
+    ) -> Result<(), String> {
         if self.rate == 0 {
             self.rate = crate::transport::Transport::device_rate().unwrap_or(48000);
         }
@@ -1071,8 +1222,13 @@ impl Plugins {
     /// The state of the instance under `key` kept in `stash` for `owner` too (a cloned channel, hosted from it on the
     /// next tick as a channel back from an undo is: `control::host::follow_apply`).
     pub fn stash_copy(&mut self, key: usize, owner: model::Id) {
-        let Some(h) = self.hosted.get(&key).filter(|h| !h.stopped()) else { return };
-        let Some((uid, state)) = h.lock_for_state().and_then(|p| Some((p.desc().uid(), p.save_state()?))) else {
+        let Some(h) = self.hosted.get(&key).filter(|h| !h.stopped()) else {
+            return;
+        };
+        let Some((uid, state)) = h
+            .lock_for_state()
+            .and_then(|p| Some((p.desc().uid(), p.save_state()?)))
+        else {
             return;
         };
         self.stash.retain(|e| e.0.0 != owner.0);
@@ -1087,7 +1243,10 @@ impl Plugins {
         if h.owner.is_none() || h.stopped() {
             return;
         }
-        let Some((uid, state)) = h.lock_for_state().and_then(|p| Some((p.desc().uid(), p.save_state()?))) else {
+        let Some((uid, state)) = h
+            .lock_for_state()
+            .and_then(|p| Some((p.desc().uid(), p.save_state()?)))
+        else {
             return;
         };
         let owner = h.owner;
@@ -1109,26 +1268,36 @@ impl Plugins {
 
     /// The name of the preset the instance under `key` holds.
     pub fn preset_name(&self, key: usize) -> Option<String> {
-        self.presets.get(&key).map(|p| crate::presets::shown_name(p))
+        self.presets
+            .get(&key)
+            .map(|p| crate::presets::shown_name(p))
     }
 
     /// What the window's Presets box of the instance under `key` shows: its preset's name, none while "Display preset
     /// name in preset selector" is unticked.
     pub fn shown_preset(&self, key: usize) -> Option<String> {
-        self.preset_name(key).filter(|_| !self.hosted.get(&key).is_some_and(|h| h.hide_preset))
+        self.preset_name(key)
+            .filter(|_| !self.hosted.get(&key).is_some_and(|h| h.hide_preset))
     }
 
     /// Window or slot menu ▸ Display preset name in preset selector: ticks (`show`) or unticks it for the instance under
     /// `key`; the open window's Presets box follows.
     pub fn show_preset_name(&mut self, key: usize, show: bool) {
-        let Some(h) = self.hosted.get_mut(&key) else { return };
+        let Some(h) = self.hosted.get_mut(&key) else {
+            return;
+        };
         h.hide_preset = !show;
         self.editor_events.push(EditorEvent::PresetShown(key));
     }
 
     /// Moves mixer slot instances: `m(track, slot)` gives the new place, `None` drops the instance.
     pub fn remap_fx(&mut self, m: &dyn Fn(u16, u8) -> Option<(u16, u8)>) {
-        let keys: Vec<usize> = self.hosted.keys().copied().filter(|&k| fx_of(k).is_some()).collect();
+        let keys: Vec<usize> = self
+            .hosted
+            .keys()
+            .copied()
+            .filter(|&k| fx_of(k).is_some())
+            .collect();
         let mut moved = Vec::new();
         for k in keys {
             let (t, s) = fx_of(k).unwrap();
@@ -1146,7 +1315,9 @@ impl Plugins {
                 }
             }
         }
-        self.editor_events.push(EditorEvent::FxMoves(moved.iter().map(|&(k, _, from)| (from, k)).collect()));
+        self.editor_events.push(EditorEvent::FxMoves(
+            moved.iter().map(|&(k, _, from)| (from, k)).collect(),
+        ));
         for (k, h, _) in moved {
             if let Some(old) = self.hosted.insert(k, h) {
                 self.keep_hosted(&old, true);
@@ -1156,10 +1327,16 @@ impl Plugins {
 
     /// The mixer slot instances for the transport: (track, slot, effect).
     pub fn effects(&self) -> Vec<(usize, usize, SharedEffect)> {
-        let hosted = self.hosted.range(FX_KEY..MEMBER_KEY).map(|(&k, h)| (k, h.plugin.clone() as SharedEffect));
+        let hosted = self
+            .hosted
+            .range(FX_KEY..MEMBER_KEY)
+            .map(|(&k, h)| (k, h.plugin.clone() as SharedEffect));
         // A container's chain plays its slot (after a hosted instance still under the key, which it replaces); a
         // channel's container is an instrument (`instruments`).
-        let chains = self.containers.range(FX_KEY..).map(|(&k, c)| (k, c.fx.clone() as SharedEffect));
+        let chains = self
+            .containers
+            .range(FX_KEY..)
+            .map(|(&k, c)| (k, c.fx.clone() as SharedEffect));
         hosted
             .chain(chains)
             .map(|(k, fx)| {
@@ -1174,7 +1351,11 @@ impl Plugins {
         self.available
             .iter()
             .position(|a| a.desc.name == name)
-            .or_else(|| self.available.iter().position(|a| a.desc.name == canonical_plugin_name(name)))
+            .or_else(|| {
+                self.available
+                    .iter()
+                    .position(|a| a.desc.name == canonical_plugin_name(name))
+            })
     }
 
     /// Index of the effect plugin called `name`.
@@ -1184,12 +1365,16 @@ impl Plugins {
 
     /// Index of the available instrument with identity `uid` (`Descriptor::uid`, e.g. `vst3:<class id>`).
     pub fn index_of_uid(&self, uid: &str) -> Option<usize> {
-        self.available.iter().position(|a| same_uid(&a.desc.uid(), uid))
+        self.available
+            .iter()
+            .position(|a| same_uid(&a.desc.uid(), uid))
     }
 
     /// Index of the effect plugin with identity `uid`.
     pub fn effect_index_of_uid(&self, uid: &str) -> Option<usize> {
-        self.effects.iter().position(|a| same_uid(&a.desc.uid(), uid))
+        self.effects
+            .iter()
+            .position(|a| same_uid(&a.desc.uid(), uid))
     }
 
     /// What the instance under `key` (rack row or `fx_key`) is: format, id, name, file (for project files).
@@ -1213,17 +1398,30 @@ impl Plugins {
             return Ok(state);
         }
         if let Some(hosted) = self.hosted.get(&key)
-            && hosted.plugin.try_lock().map_or(true, |plugin| plugin.can_recover())
+            && hosted
+                .plugin
+                .try_lock()
+                .map_or(true, |plugin| plugin.can_recover())
         {
-            let name = hosted.descriptor.as_ref().map_or("Plugin", |d| d.name.as_str());
-            return Err(format!("Could not capture the state of {name}. The project was not saved."));
+            let name = hosted
+                .descriptor
+                .as_ref()
+                .map_or("Plugin", |d| d.name.as_str());
+            return Err(format!(
+                "Could not capture the state of {name}. The project was not saved."
+            ));
         }
         Ok(None)
     }
 
     /// Reads the latest available state without waiting for a plugin during recovery capture.
     pub fn cached_state(&self, key: usize) -> Option<Vec<u8>> {
-        self.hosted.get(&key)?.plugin.try_lock().ok()?.cached_state()
+        self.hosted
+            .get(&key)?
+            .plugin
+            .try_lock()
+            .ok()?
+            .cached_state()
     }
 
     /// Marks the instance under `key`, just created, as a copy standing in for a plugin in another format
@@ -1245,13 +1443,21 @@ impl Plugins {
     /// The names of the instance's outputs past its main one (spec: audio/multi-output.md); empty when it has none or
     /// nothing is hosted under `key`.
     pub fn extra_output_names(&self, key: usize) -> Vec<String> {
-        self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).map(|p| p.extra_output_names()).unwrap_or_default()
+        self.hosted
+            .get(&key)
+            .and_then(|h| h.plugin.lock().ok())
+            .map(|p| p.extra_output_names())
+            .unwrap_or_default()
     }
 
     /// Restores a `state` blob into the instance under `key`.
     pub fn set_state(&self, key: usize, data: &[u8]) -> bool {
-        let Some(h) = self.hosted.get(&key) else { return false };
-        let Ok(mut p) = h.plugin.lock() else { return false };
+        let Some(h) = self.hosted.get(&key) else {
+            return false;
+        };
+        let Ok(mut p) = h.plugin.lock() else {
+            return false;
+        };
         let loaded = p.load_state(data);
         if loaded {
             h.refresh_editor_snapshot(&*p, || p.save_state());
@@ -1262,18 +1468,31 @@ impl Plugins {
     /// Sets the parameter named `name` of the instance under `key` to plain value `plain` (the plugin's own range).
     /// False when the instance or the parameter is missing.
     pub fn set_param_named(&self, key: usize, name: &str, plain: f64) -> bool {
-        let Some(mut p) = self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()) else { return false };
-        let Some(info) = (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.name == name) else {
+        let Some(mut p) = self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()) else {
             return false;
         };
-        let n = if info.max > info.min { (plain - info.min) / (info.max - info.min) } else { 0.0 };
+        let Some(info) = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .find(|i| i.name == name)
+        else {
+            return false;
+        };
+        let n = if info.max > info.min {
+            (plain - info.min) / (info.max - info.min)
+        } else {
+            0.0
+        };
         p.set_param(info.id, n.clamp(0.0, 1.0))
     }
 
     /// The parameters of the instance under `key`, in the plugin's order.
     pub fn param_infos(&self, key: usize) -> Vec<host::ParamInfo> {
-        let Some(p) = self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()) else { return Vec::new() };
-        (0..p.param_count()).filter_map(|i| p.param_info(i)).collect()
+        let Some(p) = self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()) else {
+            return Vec::new();
+        };
+        (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .collect()
     }
 
     /// The normalized value of parameter `id` of the instance under `key`.
@@ -1286,7 +1505,9 @@ impl Plugins {
     /// listed names the plugin does not have; `None` when nothing is hosted under `key`.
     pub fn apply_params(&self, key: usize, list: &[(String, f64)]) -> Option<Vec<String>> {
         let mut p = self.hosted.get(&key)?.plugin.lock().ok()?;
-        let infos: Vec<host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
+        let infos: Vec<host::ParamInfo> = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .collect();
         for i in infos.iter().filter(|i| !i.read_only && !i.bypass) {
             p.set_param(i.id, i.default);
         }
@@ -1298,7 +1519,11 @@ impl Plugins {
                 .or_else(|| infos.iter().find(|i| i.name.eq_ignore_ascii_case(name)));
             match found {
                 Some(i) => {
-                    let n = if i.max > i.min { (plain - i.min) / (i.max - i.min) } else { 0.0 };
+                    let n = if i.max > i.min {
+                        (plain - i.min) / (i.max - i.min)
+                    } else {
+                        0.0
+                    };
                     p.set_param(i.id, n.clamp(0.0, 1.0));
                 }
                 None => missing.push(name.clone()),
@@ -1357,13 +1582,21 @@ impl Plugins {
 
     /// Apply model changes to hosted samplers. Only changed state fields are copied, preserving edits made
     /// directly in a plugin's editor and avoiding a sample reload for parameter-only changes.
-    pub fn sync_sampler_models(&mut self, st: &crate::settings_file::SettingsStore, channels: &[model::Channel]) {
+    pub fn sync_sampler_models(
+        &mut self,
+        st: &crate::settings_file::SettingsStore,
+        channels: &[model::Channel],
+    ) {
         for (&row, h) in &mut self.hosted {
-            let Some(ch) = channels.get(row).filter(|c| c.kind.is_sampler()) else { continue };
+            let Some(ch) = channels.get(row).filter(|c| c.kind.is_sampler()) else {
+                continue;
+            };
             if h.name != HAZE_SAMPLER {
                 continue;
             }
-            let Some(old) = h.sampler_model.as_ref() else { continue };
+            let Some(old) = h.sampler_model.as_ref() else {
+                continue;
+            };
             if old.sample_path == ch.sample_path
                 && old.sound == ch.sound
                 && old.envelopes == ch.envelopes
@@ -1375,19 +1608,35 @@ impl Plugins {
             let after = sampler_state(st, ch);
             let Ok(mut p) = h.plugin.lock() else { continue };
             p.flush_pending();
-            let Some(current) = p.save_state() else { continue };
-            let Some(next) = merge_sampler_changes(&current, &before, &after, old.sound.stretch != ch.sound.stretch)
-            else {
+            let Some(current) = p.save_state() else {
                 continue;
             };
-            let path_changed = old.sample_path != ch.sample_path && sample_path_of(&current) != sample_path_of(&next);
+            let Some(next) = merge_sampler_changes(
+                &current,
+                &before,
+                &after,
+                old.sound.stretch != ch.sound.stretch,
+            ) else {
+                continue;
+            };
+            let path_changed = old.sample_path != ch.sample_path
+                && sample_path_of(&current) != sample_path_of(&next);
             // Loading CLAP state reinitializes the plugin and clears sounding voices. Send ordinary edits as
             // parameter events and the exact file settings as a sampler message instead.
             let applied = if path_changed {
                 p.load_state(&next) && p.restart()
             } else {
-                let native = h.inline.as_ref().and_then(|s| s.downcast_ref::<SamplerInlineState>());
-                apply_sampler_parameters(&mut *p, native, &before, &after, old.sound.stretch != ch.sound.stretch)
+                let native = h
+                    .inline
+                    .as_ref()
+                    .and_then(|s| s.downcast_ref::<SamplerInlineState>());
+                apply_sampler_parameters(
+                    &mut *p,
+                    native,
+                    &before,
+                    &after,
+                    old.sound.stretch != ch.sound.stretch,
+                )
             };
             if applied {
                 h.sampler_model = Some(ch.clone());
@@ -1403,38 +1652,61 @@ impl Plugins {
 
     /// Row `row`'s Haze Sampler takes parameters `set` and, with `path`, that sample, in one change of its state:
     /// every other setting stays. False when the row hosts nothing or the plugin refused the state.
-    pub fn set_sampler(&mut self, row: usize, path: Option<&str>, set: &[(&str, serde_json::Value)]) -> bool {
-        let Some(h) = self.hosted.get(&row) else { return false };
-        let Ok(mut p) = h.plugin.lock() else { return false };
+    pub fn set_sampler(
+        &mut self,
+        row: usize,
+        path: Option<&str>,
+        set: &[(&str, serde_json::Value)],
+    ) -> bool {
+        let Some(h) = self.hosted.get(&row) else {
+            return false;
+        };
+        let Ok(mut p) = h.plugin.lock() else {
+            return false;
+        };
         p.flush_pending();
         if let Some(path) = path
             && set.is_empty()
-            && let Some(native) = h.inline.as_ref().and_then(|s| s.downcast_ref::<SamplerInlineState>())
+            && let Some(native) = h
+                .inline
+                .as_ref()
+                .and_then(|s| s.downcast_ref::<SamplerInlineState>())
         {
-            let Ok(current) = native.params.sample_path.read() else { return false };
+            let Ok(current) = native.params.sample_path.read() else {
+                return false;
+            };
             if *current == path {
                 return true;
             }
             drop(current);
             return native.load_sample(path).is_ok() && p.restart();
         }
-        let Some(mut new) = p.save_state() else { return false };
+        let Some(mut new) = p.save_state() else {
+            return false;
+        };
         let changed_path = path.is_some_and(|path| sample_path_of(&new).as_deref() != Some(path));
         if !changed_path {
-            let Some(values) =
-                set.iter().map(|(name, value)| Some((*name, sampler_plain(value)?))).collect::<Option<Vec<_>>>()
+            let Some(values) = set
+                .iter()
+                .map(|(name, value)| Some((*name, sampler_plain(value)?)))
+                .collect::<Option<Vec<_>>>()
             else {
                 return false;
             };
             let params = haze_sampler::host_parameters(&values);
-            return params.len() == values.len() && params.into_iter().all(|(id, value)| p.set_param(id, value));
+            return params.len() == values.len()
+                && params.into_iter().all(|(id, value)| p.set_param(id, value));
         }
         if let Some(path) = path {
-            let Some(b) = with_sample_path(&new, path) else { return false };
+            let Some(b) = with_sample_path(&new, path) else {
+                return false;
+            };
             new = b;
         }
         if !set.is_empty() {
-            let Some(b) = with_params(&new, set) else { return false };
+            let Some(b) = with_params(&new, set) else {
+                return false;
+            };
             new = b;
         }
         p.load_state(&new) && (!changed_path || p.restart())
@@ -1442,7 +1714,8 @@ impl Plugins {
 
     /// Closes every window and drops every instance (a new or opened project).
     pub fn clear(&mut self) {
-        self.editor_events.push(EditorEvent::Clear(self.hosted.keys().copied().collect()));
+        self.editor_events
+            .push(EditorEvent::Clear(self.hosted.keys().copied().collect()));
         self.hosted.clear();
         self.containers.clear();
         self.presets.clear();
@@ -1456,7 +1729,12 @@ impl Plugins {
     /// The sample file a Haze Sampler instance holds (its persisted `sample-path`), `Some("")` when it has none.
     pub fn sampler_path(&self, row: usize) -> Option<String> {
         if let Some(native) = self.sampler_inline(row) {
-            return native.params.sample_path.read().ok().map(|path| path.clone());
+            return native
+                .params
+                .sample_path
+                .read()
+                .ok()
+                .map(|path| path.clone());
         }
         let h = self.hosted.get(&row)?;
         let blob = h.lock_for_state()?.save_state()?;
@@ -1493,14 +1771,31 @@ impl Plugins {
 
     /// The voices of every hosted instrument, as their last processed blocks left them (spec: audio/voices.md §5).
     pub fn voices(&self) -> usize {
-        self.hosted.range(..FX_KEY).filter_map(|(_, h)| h.meter.as_ref()).map(|m| m.voices()).sum()
+        self.hosted
+            .range(..FX_KEY)
+            .filter_map(|(_, h)| h.meter.as_ref())
+            .map(|m| m.voices())
+            .sum()
     }
 
     pub fn instruments(&self) -> Vec<(usize, SharedInstrument)> {
-        let hosted = self.hosted.range(..FX_KEY).map(|(&r, h)| (r, h.plugin.clone() as SharedInstrument));
+        let hosted = self
+            .hosted
+            .range(..FX_KEY)
+            .map(|(&r, h)| (r, h.plugin.clone() as SharedInstrument));
         // A channel's container plays its channel (`crate::container`).
-        let chains = self.containers.range(..FX_KEY).map(|(&r, c)| (r, c.fx.clone() as SharedInstrument));
-        hosted.chain(self.midi_outs.iter().map(|(&r, m)| (r, m.clone() as SharedInstrument))).chain(chains).collect()
+        let chains = self
+            .containers
+            .range(..FX_KEY)
+            .map(|(&r, c)| (r, c.fx.clone() as SharedInstrument));
+        hosted
+            .chain(
+                self.midi_outs
+                    .iter()
+                    .map(|(&r, m)| (r, m.clone() as SharedInstrument)),
+            )
+            .chain(chains)
+            .collect()
     }
 
     /// Tells instance `key` that its menu `id` closed, with the entry picked: a pick runs now, on this (the UI) thread
@@ -1519,8 +1814,10 @@ impl Plugins {
     /// Rack rows were renumbered (`m(old) = new`; `None` drops the instance and its window). The presets the instances
     /// hold go with them.
     pub fn remap(&mut self, m: &dyn Fn(usize) -> Option<usize>) {
-        self.midi_outs =
-            std::mem::take(&mut self.midi_outs).into_iter().filter_map(|(r, i)| Some((m(r)?, i))).collect();
+        self.midi_outs = std::mem::take(&mut self.midi_outs)
+            .into_iter()
+            .filter_map(|(r, i)| Some((m(r)?, i)))
+            .collect();
         let rows: Vec<usize> = self.presets.range(..FX_KEY).map(|(&r, _)| r).collect();
         let presets: Vec<(usize, PathBuf)> = rows
             .into_iter()
@@ -1551,13 +1848,24 @@ impl Plugins {
 /// What the user is told when instance `name` stopped after exception `code`.
 pub fn stopped_message(name: &str, code: u32, effect: bool) -> String {
     if code == clap::isolation::STOPPED_CODE {
-        let fallback = if effect { "the effect is bypassed" } else { "the instrument is silent" };
+        let fallback = if effect {
+            "the effect is bypassed"
+        } else {
+            "the instrument is silent"
+        };
         return format!(
             "{name}: its isolated process stopped; {fallback}. The last captured plugin state is available for reload."
         );
     }
-    let now = if effect { "its slot passes the sound through" } else { "its channel is silent" };
-    format!("{}: {now}. Save your project and restart Haze to use it again", host::guard::stopped_text(name, code))
+    let now = if effect {
+        "its slot passes the sound through"
+    } else {
+        "its channel is silent"
+    };
+    format!(
+        "{}: {now}. Save your project and restart Haze to use it again",
+        host::guard::stopped_text(name, code)
+    )
 }
 
 impl Drop for Hosted {
@@ -1582,7 +1890,9 @@ pub fn sweep_retired() {
     let gone: Vec<SharedPlugin> = RETIRED
         .try_with(|r| {
             let mut r = r.borrow_mut();
-            let (gone, kept) = std::mem::take(&mut *r).into_iter().partition(|p| Arc::strong_count(p) == 1);
+            let (gone, kept) = std::mem::take(&mut *r)
+                .into_iter()
+                .partition(|p| Arc::strong_count(p) == 1);
             *r = kept;
             gone
         })
@@ -1615,8 +1925,18 @@ pub const HAZE_WAVE: &str = "HazeWave";
 /// Haze's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 10] =
-    [HAZE_COMP, HAZE_VERB, HAZE_LAY, HAZE_CLIP, HAZE_FILTER, HAZE_WAVE, HAZE_PEAK, HAZE_TUNE, HAZE_SATURATE, HAZE_Q2];
+pub const LINKED_EFFECTS: [&str; 10] = [
+    HAZE_COMP,
+    HAZE_VERB,
+    HAZE_LAY,
+    HAZE_CLIP,
+    HAZE_FILTER,
+    HAZE_WAVE,
+    HAZE_PEAK,
+    HAZE_TUNE,
+    HAZE_SATURATE,
+    HAZE_Q2,
+];
 /// Built-in instruments whose state is stored in the plugin wrapper.
 pub const LINKED_INSTRUMENTS: [&str; 1] = [HAZEUM];
 
@@ -1692,33 +2012,39 @@ pub fn same_plugin_name(a: &str, b: &str) -> bool {
 pub fn canonical_uid(uid: &str) -> std::borrow::Cow<'_, str> {
     use std::borrow::Cow;
     let (prefix, rest) = match uid.split_once(':') {
-        Some((p, r)) if p.eq_ignore_ascii_case("clap") || p.eq_ignore_ascii_case("vst3") => (Some(p), r),
+        Some((p, r)) if p.eq_ignore_ascii_case("clap") || p.eq_ignore_ascii_case("vst3") => {
+            (Some(p), r)
+        }
         _ => (None, uid),
     };
-    let mapped: Option<Cow<'static, str>> = if rest.eq_ignore_ascii_case("org.openstudio.open-sampler") {
-        Some(Cow::Borrowed("org.lemonstudio.lemon-sampler"))
-    } else if rest.eq_ignore_ascii_case("org.openstudio.open-parametric-eq-2") {
-        Some(Cow::Borrowed("org.lemonstudio.lemon-parametric-eq"))
-    } else if rest.eq_ignore_ascii_case("org.openstudio.open-3x-osc") {
-        Some(Cow::Borrowed("org.lemonstudio.lemon-trio"))
-    } else if rest.len() > "org.openstudio.".len()
-        && rest[.."org.openstudio.".len()].eq_ignore_ascii_case("org.openstudio.")
-    {
-        Some(Cow::Owned(format!("org.lemonstudio.{}", &rest["org.openstudio.".len()..])))
-    } else if rest.eq_ignore_ascii_case("4F70656E53747564696F53616D706C72")
-        || rest.eq_ignore_ascii_case("4C656D6F6E53747564696F536D706C72")
-    {
-        // OpenStudioSamplr and LemonStudioSmplr identify the current sampler.
-        Some(Cow::Borrowed("48617A6553747564696F5F536D706C72"))
-    } else if rest.eq_ignore_ascii_case("4F70656E53747564696F506172455132") {
-        // Legacy VST3 FUID for "OpenStudioParEQ2" -> "HazeParEQ"
-        Some(Cow::Borrowed("4C656D6F6E53747564696F5061724551"))
-    } else if rest.eq_ignore_ascii_case("4F70656E53747564696F33784F736321") {
-        // Legacy VST3 FUID for "OpenStudio3xOsc!" -> "HazeTrio!"
-        Some(Cow::Borrowed("4C656D6F6E53747564696F5472696F21"))
-    } else {
-        None
-    };
+    let mapped: Option<Cow<'static, str>> =
+        if rest.eq_ignore_ascii_case("org.openstudio.open-sampler") {
+            Some(Cow::Borrowed("org.lemonstudio.lemon-sampler"))
+        } else if rest.eq_ignore_ascii_case("org.openstudio.open-parametric-eq-2") {
+            Some(Cow::Borrowed("org.lemonstudio.lemon-parametric-eq"))
+        } else if rest.eq_ignore_ascii_case("org.openstudio.open-3x-osc") {
+            Some(Cow::Borrowed("org.lemonstudio.lemon-trio"))
+        } else if rest.len() > "org.openstudio.".len()
+            && rest[.."org.openstudio.".len()].eq_ignore_ascii_case("org.openstudio.")
+        {
+            Some(Cow::Owned(format!(
+                "org.lemonstudio.{}",
+                &rest["org.openstudio.".len()..]
+            )))
+        } else if rest.eq_ignore_ascii_case("4F70656E53747564696F53616D706C72")
+            || rest.eq_ignore_ascii_case("4C656D6F6E53747564696F536D706C72")
+        {
+            // OpenStudioSamplr and LemonStudioSmplr identify the current sampler.
+            Some(Cow::Borrowed("48617A6553747564696F5F536D706C72"))
+        } else if rest.eq_ignore_ascii_case("4F70656E53747564696F506172455132") {
+            // Legacy VST3 FUID for "OpenStudioParEQ2" -> "HazeParEQ"
+            Some(Cow::Borrowed("4C656D6F6E53747564696F5061724551"))
+        } else if rest.eq_ignore_ascii_case("4F70656E53747564696F33784F736321") {
+            // Legacy VST3 FUID for "OpenStudio3xOsc!" -> "HazeTrio!"
+            Some(Cow::Borrowed("4C656D6F6E53747564696F5472696F21"))
+        } else {
+            None
+        };
     match (prefix, mapped) {
         (Some(p), Some(m)) => Cow::Owned(format!("{}:{m}", p.to_ascii_lowercase())),
         (None, Some(m)) => m,
@@ -1755,7 +2081,10 @@ pub fn eq_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
 /// The Haze effect of `FL_RECREATIONS` that plays slots stored as `file` (any case: files may spell the id
 /// differently).
 pub fn recreation_of(file: &str) -> Option<&'static str> {
-    FL_RECREATIONS.iter().find(|(f, _)| f.eq_ignore_ascii_case(file)).map(|&(_, lemon)| lemon)
+    FL_RECREATIONS
+        .iter()
+        .find(|(f, _)| f.eq_ignore_ascii_case(file))
+        .map(|&(_, lemon)| lemon)
 }
 
 /// Haze effect `plugin`'s state for an FL slot state of the effect it recreates (`FL_RECREATIONS`).
@@ -1810,7 +2139,11 @@ pub fn new_slot(name: &str) -> model::SlotPlugin {
             state: haze_eq::params::default_state(),
         };
     }
-    model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() }
+    model::SlotPlugin {
+        id: model::Id::NONE,
+        name: name.into(),
+        state: Vec::new(),
+    }
 }
 /// File (in the user folder) remembering which native plugins passed the child-process check.
 #[cfg(feature = "fl-native")]
@@ -1871,18 +2204,33 @@ pub fn sampler_state_with_resolved_path_and_tempo(
             ("rel", time(e.release)),
             ("att_t", f(e.attack_tension.clamp(-128, 128) as f32 / 128.0)),
             ("dec_t", f(e.decay_tension.clamp(-128, 128) as f32 / 128.0)),
-            ("rel_t", f(e.release_tension.clamp(-128, 128) as f32 / 128.0)),
-            ("amt", f(e.amount.clamp(-scale, scale) as f32 / scale as f32)),
+            (
+                "rel_t",
+                f(e.release_tension.clamp(-128, 128) as f32 / 128.0),
+            ),
+            (
+                "amt",
+                f(e.amount.clamp(-scale, scale) as f32 / scale as f32),
+            ),
             ("lfo_delay", time(e.lfo_delay)),
             ("lfo_att", time(e.lfo_attack)),
             ("lfo_speed", time(e.lfo_speed)),
-            ("lfo_amt", f(e.lfo_amount.clamp(-scale, scale) as f32 / scale as f32)),
+            (
+                "lfo_amt",
+                f(e.lfo_amount.clamp(-scale, scale) as f32 / scale as f32),
+            ),
         ] {
             params.push(format!("\"{pre}_{id}\":{v}"));
         }
-        params.push(format!("\"{pre}_lfo_shape\":{{\"i32\":{}}}", e.lfo_shape.clamp(0, 2)));
+        params.push(format!(
+            "\"{pre}_lfo_shape\":{{\"i32\":{}}}",
+            e.lfo_shape.clamp(0, 2)
+        ));
         for (bit, id) in ENV_FLAGS {
-            params.push(format!("\"{pre}_{id}\":{{\"bool\":{}}}", e.flags & bit != 0));
+            params.push(format!(
+                "\"{pre}_{id}\":{{\"bool\":{}}}",
+                e.flags & bit != 0
+            ));
         }
     }
     // Stretch settings (spec: audio/time-stretch.md "Fields"; Haze Sampler stretches for the channel).
@@ -1895,8 +2243,9 @@ pub fn sampler_state_with_resolved_path_and_tempo(
         params.push(format!("\"{id}\":{v}"));
     }
     // Factory placeholders (`%FLStudioFactoryData%`...) become real paths: the plugin opens files directly.
-    let path =
-        resolved_path.map(str::to_owned).unwrap_or_else(|| resolve_sample(st, ch.sample_path.as_deref().unwrap_or("")));
+    let path = resolved_path
+        .map(str::to_owned)
+        .unwrap_or_else(|| resolve_sample(st, ch.sample_path.as_deref().unwrap_or("")));
     let path = path.as_str();
     for (id, v) in channel_params(ch, || sample_frames(path), force_disk) {
         params.push(format!("\"{id}\":{v}"));
@@ -1924,16 +2273,27 @@ pub fn sampler_state_with_resolved_path_and_tempo(
 /// plugins/lemon-sampler.md §7). A value whose knob still stands where the channel's value puts it keeps the channel's
 /// value, so an untouched setting is saved as the file had it. The stretch settings follow the editor's edits as they
 /// happen (`params_tick`).
-pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, state: &[u8]) {
+pub fn store_sampler(
+    _st: &crate::settings_file::SettingsStore,
+    ch: &mut model::Channel,
+    state: &[u8],
+) {
     use haze_sampler::params as sp;
     let (_, json) = state_json(state);
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else { return };
-    let Some(params) = v.get("params").and_then(|p| p.as_object()) else { return };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else {
+        return;
+    };
+    let Some(params) = v.get("params").and_then(|p| p.as_object()) else {
+        return;
+    };
     let f = |id: &str| params.get(id)?.get("f32")?.as_f64().map(|x| x as f32);
     let i = |id: &str| params.get(id)?.get("i32")?.as_i64().map(|x| x as i32);
     let b = |id: &str| params.get(id)?.get("bool")?.as_bool();
     // The channel's value while the knob stands where it puts it, else the knob's.
-    let keep = |cur: i32, knob: Option<f32>, to_knob: &dyn Fn(i32) -> f32, from_knob: &dyn Fn(f32) -> i32| match knob {
+    let keep = |cur: i32,
+                knob: Option<f32>,
+                to_knob: &dyn Fn(i32) -> f32,
+                from_knob: &dyn Fn(f32) -> i32| match knob {
         Some(k) if to_knob(cur) != k => from_knob(k),
         _ => cur,
     };
@@ -1958,15 +2318,19 @@ pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::
         ] {
             *val = keep(*val, f(&id(s)), &time_knob, &field);
         }
-        for (val, s) in
-            [(&mut e.lfo_delay, "lfo_delay"), (&mut e.lfo_attack, "lfo_att"), (&mut e.lfo_speed, "lfo_speed")]
-        {
+        for (val, s) in [
+            (&mut e.lfo_delay, "lfo_delay"),
+            (&mut e.lfo_attack, "lfo_att"),
+            (&mut e.lfo_speed, "lfo_speed"),
+        ] {
             *val = keep(*val, f(&id(s)), &time_knob, &field);
         }
         e.sustain = keep(e.sustain, f(&id("sus")), &sus_knob, &units);
-        for (val, s) in
-            [(&mut e.attack_tension, "att_t"), (&mut e.decay_tension, "dec_t"), (&mut e.release_tension, "rel_t")]
-        {
+        for (val, s) in [
+            (&mut e.attack_tension, "att_t"),
+            (&mut e.decay_tension, "dec_t"),
+            (&mut e.release_tension, "rel_t"),
+        ] {
             *val = keep(*val, f(&id(s)), &unit_knob, &units);
         }
         for (val, s) in [(&mut e.amount, "amt"), (&mut e.lfo_amount, "lfo_amt")] {
@@ -1990,12 +2354,20 @@ pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::
         s.filter_type = t;
     }
     // Mode 6 plays (and is shown) as mode 0: it stays 6 until another mode is picked.
-    if let Some(d) = i("declick").filter(|&d| d != if s.declick <= 5 { i32::from(s.declick) } else { 0 }) {
+    if let Some(d) = i("declick").filter(|&d| {
+        d != if s.declick <= 5 {
+            i32::from(s.declick)
+        } else {
+            0
+        }
+    }) {
         s.declick = d.clamp(0, 5) as u8;
     }
     // A channel without sampler flags has those of FL's new channel (Load regions, Use loop points); it gets the
     // event when one of them changes.
-    let flags = s.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
+    let flags = s
+        .sampler_flags
+        .unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
     let mut new = flags;
     for (bit, id) in SAMPLER_FLAGS {
         if let Some(on) = b(id) {
@@ -2011,9 +2383,15 @@ pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::
     // Loop points: frames of the file, the knobs fractions of it (the file is read only when they matter).
     let (ls, le) = (f("loop_start").unwrap_or(0.0), f("loop_end").unwrap_or(1.0));
     if s.loop_points.is_some() || ls > 0.0 || le < 1.0 {
-        let path = v.get("fields").and_then(|x| x.get("sample-path")).and_then(|x| x.as_str());
-        let path = path.and_then(|p| serde_json::from_str::<String>(p).ok()).unwrap_or_default();
-        if let Some(n) = sample_frames(&path).filter(|&n| (ls, le) != loop_knobs(s.loop_points, n)) {
+        let path = v
+            .get("fields")
+            .and_then(|x| x.get("sample-path"))
+            .and_then(|x| x.as_str());
+        let path = path
+            .and_then(|p| serde_json::from_str::<String>(p).ok())
+            .unwrap_or_default();
+        if let Some(n) = sample_frames(&path).filter(|&n| (ls, le) != loop_knobs(s.loop_points, n))
+        {
             s.loop_points = Some([loop_frame(ls, n), loop_frame(le, n)]);
         }
     }
@@ -2080,12 +2458,20 @@ const SAMPLER_FLAGS: [(u32, &str); 5] = [
 /// Units of envelope record `k`'s amounts at full scale: 128, the pitch record's 2400 cents (spec:
 /// audio/envelopes-and-lfos.md).
 fn amount_scale(k: usize) -> i32 {
-    if k == model::Envelope::PITCH { 2400 } else { 128 }
+    if k == model::Envelope::PITCH {
+        2400
+    } else {
+        128
+    }
 }
 
 /// The stored key zone end for Haze Sampler's key: its highest key is FL's "no zone" 256.
 fn zone_units(key: i32) -> i32 {
-    if key >= haze_sampler::params::KEY_MAX { 256 } else { key.max(0) }
+    if key >= haze_sampler::params::KEY_MAX {
+        256
+    } else {
+        key.max(0)
+    }
 }
 
 /// Frames of the sample file at `path` (placeholders resolved), when it can be read.
@@ -2104,9 +2490,18 @@ fn sample_frames(path: &str) -> Option<u64> {
 /// last frame's index, where FL's END knob stops; -1, `i64::MAX` and points past it are the sample's ends.
 fn loop_knobs(points: Option<[i64; 2]>, n: u64) -> (f32, f32) {
     let last = n.saturating_sub(1);
-    let Some([s, e]) = points.filter(|_| last > 0) else { return (0.0, 1.0) };
+    let Some([s, e]) = points.filter(|_| last > 0) else {
+        return (0.0, 1.0);
+    };
     let share = |v: i64| (v as f64 / last as f64).clamp(0.0, 1.0) as f32;
-    (if s < 0 { 0.0 } else { share(s) }, if e < 0 || e as u64 >= last { 1.0 } else { share(e) })
+    (
+        if s < 0 { 0.0 } else { share(s) },
+        if e < 0 || e as u64 >= last {
+            1.0
+        } else {
+            share(e)
+        },
+    )
 }
 
 /// The stored frame of loop knob position `k` for a sample of `n` frames (the inverse of [`loop_knobs`]).
@@ -2126,16 +2521,34 @@ fn channel_params(
     use serde_json::json;
     let (m, s) = (&ch.misc, &ch.sound);
     let mut out = vec![
-        ("root", json!({ "i32": i32::from(m.root).clamp(0, KEY_MAX) })),
+        (
+            "root",
+            json!({ "i32": i32::from(m.root).clamp(0, KEY_MAX) }),
+        ),
         ("fine", json!({ "i32": m.fine.clamp(-100, 100) })),
         ("main_pitch", json!({ "bool": m.main_pitch })),
         ("add_key", json!({ "bool": m.add_key })),
-        ("zone_lo", json!({ "i32": m.key_range[0].clamp(0, KEY_MAX) })),
-        ("zone_hi", json!({ "i32": m.key_range[1].clamp(0, KEY_MAX) })),
-        ("start_offset", json!({ "f32": s.start_offset().clamp(0.0, 1.0) as f32 })),
+        (
+            "zone_lo",
+            json!({ "i32": m.key_range[0].clamp(0, KEY_MAX) }),
+        ),
+        (
+            "zone_hi",
+            json!({ "i32": m.key_range[1].clamp(0, KEY_MAX) }),
+        ),
+        (
+            "start_offset",
+            json!({ "f32": s.start_offset().clamp(0.0, 1.0) as f32 }),
+        ),
     ];
-    let flags = s.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS)
-        | if force_disk { model::ChannelSound::KEEP_ON_DISK } else { 0 };
+    let flags = s
+        .sampler_flags
+        .unwrap_or(model::ChannelSound::DEFAULT_FLAGS)
+        | if force_disk {
+            model::ChannelSound::KEEP_ON_DISK
+        } else {
+            0
+        };
     // "Use loop points" only when the file has the flags (`sample_params`).
     out.extend(
         SAMPLER_FLAGS
@@ -2159,8 +2572,14 @@ pub fn tag_params(ch: &model::Channel) -> Vec<(&'static str, serde_json::Value)>
     let root = i32::from(ch.misc.root).clamp(0, haze_sampler::params::KEY_MAX);
     let mut set = vec![("root", serde_json::json!({ "i32": root }))];
     set.extend(stretch_params(&ch.sound));
-    let flags = ch.sound.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
-    set.push(("keep_disk", serde_json::json!({ "bool": flags & model::ChannelSound::KEEP_ON_DISK != 0 })));
+    let flags = ch
+        .sound
+        .sampler_flags
+        .unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
+    set.push((
+        "keep_disk",
+        serde_json::json!({ "bool": flags & model::ChannelSound::KEEP_ON_DISK != 0 }),
+    ));
     set
 }
 
@@ -2221,10 +2640,22 @@ fn stretch_params(sound: &model::ChannelSound) -> [(&'static str, serde_json::Va
     use haze_sampler::params as sp;
     let steps = sound.stretch_time().map_or(0.0, |beats| beats * 4.0);
     [
-        ("ts_mode", serde_json::json!({ "i32": sp::stretch_index(sound.stretch_mode()) })),
-        ("ts_mul", serde_json::json!({ "f32": stretch_mul_norm(sound.stretch_multiplier()) })),
-        ("ts_pitch", serde_json::json!({ "f32": ((sound.stretch_cents() + 1200.0) / 2400.0).clamp(0.0, 1.0) as f32 })),
-        ("ts_time", serde_json::json!({ "f32": sp::time_norm(steps) })),
+        (
+            "ts_mode",
+            serde_json::json!({ "i32": sp::stretch_index(sound.stretch_mode()) }),
+        ),
+        (
+            "ts_mul",
+            serde_json::json!({ "f32": stretch_mul_norm(sound.stretch_multiplier()) }),
+        ),
+        (
+            "ts_pitch",
+            serde_json::json!({ "f32": ((sound.stretch_cents() + 1200.0) / 2400.0).clamp(0.0, 1.0) as f32 }),
+        ),
+        (
+            "ts_time",
+            serde_json::json!({ "f32": sp::time_norm(steps) }),
+        ),
     ]
 }
 
@@ -2236,15 +2667,29 @@ mod stretch_mapping_tests {
     fn fl_stretch_fields_round_trip_in_every_processing_mode() {
         use haze_sampler::params as sp;
         for (index, mode) in sp::STRETCH_FILE.into_iter().enumerate() {
-            let stored = [(768.0f32).to_bits(), (-700i32) as u32, (-10000i32) as u32, mode as u32];
-            let sound = model::ChannelSound { stretch: stored, ..Default::default() };
+            let stored = [
+                (768.0f32).to_bits(),
+                (-700i32) as u32,
+                (-10000i32) as u32,
+                mode as u32,
+            ];
+            let sound = model::ChannelSound {
+                stretch: stored,
+                ..Default::default()
+            };
             let params = stretch_params(&sound);
             assert_eq!(params[0].1["i32"].as_i64(), Some(index as i64));
             let mut back = [0; 4];
             for (name, value) in params {
                 let (label, norm) = match name {
-                    "ts_mode" => ("Stretching method", index as f64 / (sp::STRETCH_FILE.len() - 1) as f64),
-                    "ts_mul" => ("Time stretch (multiplicator)", value["f32"].as_f64().unwrap()),
+                    "ts_mode" => (
+                        "Stretching method",
+                        index as f64 / (sp::STRETCH_FILE.len() - 1) as f64,
+                    ),
+                    "ts_mul" => (
+                        "Time stretch (multiplicator)",
+                        value["f32"].as_f64().unwrap(),
+                    ),
                     "ts_pitch" => ("Pitch shift", value["f32"].as_f64().unwrap()),
                     "ts_time" => ("Time stretch (time)", value["f32"].as_f64().unwrap()),
                     _ => unreachable!(),
@@ -2260,7 +2705,10 @@ mod stretch_mapping_tests {
 /// options (spec: audio/precomputed-effects.md "Settings"), the channel filter (audio/channel-filter.md: knob
 /// positions = stored / 256) and the declick mode (audio/declick.md). "Use loop points" only when the file has the
 /// sampler flags (value 8), or off on an audio clip channel (`clip`) without them: FL's clips never loop.
-fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, serde_json::Value)> {
+fn sample_params(
+    sound: &model::ChannelSound,
+    clip: bool,
+) -> Vec<(&'static str, serde_json::Value)> {
     use haze_sampler::params::{unit, Unit};
     use model::SampleFx;
     use serde_json::json;
@@ -2283,8 +2731,14 @@ fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, 
         ("fx_cut", knob(&unit::CUTOFF, fx.cutoff.into())),
         ("fx_res", knob(&unit::RESONANCE, fx.resonance.into())),
         ("fx_reverb", knob(&unit::REVERB, fx.reverb.into())),
-        ("fx_reverb_type", json!({ "i32": i32::from(fx.reverb_type.min(1)) })),
-        ("fx_sdelay", knob(&unit::STEREO_DELAY, fx.stereo_delay.into())),
+        (
+            "fx_reverb_type",
+            json!({ "i32": i32::from(fx.reverb_type.min(1)) }),
+        ),
+        (
+            "fx_sdelay",
+            knob(&unit::STEREO_DELAY, fx.stereo_delay.into()),
+        ),
         ("fx_pogo", knob(&unit::POGO, fx.pogo.into())),
         ("fx_dc", b(fx.remove_dc)),
         ("fx_normalize", b(fx.normalize)),
@@ -2299,7 +2753,10 @@ fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, 
         ("f_res", f(sound.resonance.clamp(0, 256) as f32 / 256.0)),
         ("f_type", json!({ "i32": sound.filter_type.clamp(0, 7) })),
         // Haze Sampler's list holds modes 0 to 5: mode 6 (valid only as stored data) plays as mode 0 (Haze).
-        ("declick", json!({ "i32": if sound.declick <= 5 { i32::from(sound.declick) } else { 0 } })),
+        (
+            "declick",
+            json!({ "i32": if sound.declick <= 5 { i32::from(sound.declick) } else { 0 } }),
+        ),
     ];
     match sound.sampler_flags {
         Some(flags) => out.push(("loop_use", b(flags & model::ChannelSound::USE_LOOP != 0))),
@@ -2319,7 +2776,9 @@ pub fn stretch_param(name: &str, norm: f64, stretch: &mut [u32; 4]) -> bool {
             stretch[0] = if units >= 1.0 { units.to_bits() } else { 0 };
         }
         "Pitch shift" => stretch[1] = sp::ts_cents(v) as i32 as u32,
-        "Time stretch (multiplicator)" => stretch[2] = (sp::mul_of(v).log2() * 10000.0).round() as i32 as u32,
+        "Time stretch (multiplicator)" => {
+            stretch[2] = (sp::mul_of(v).log2() * 10000.0).round() as i32 as u32
+        }
         "Stretching method" => {
             let last = sp::STRETCH_FILE.len() - 1;
             let i = ((f64::from(v) * last as f64).round() as usize).min(last);
@@ -2338,32 +2797,49 @@ fn apply_sampler_parameters(
     after: &[u8],
     stretch_changed: bool,
 ) -> bool {
-    let Some(target) = merge_sampler_changes(before, before, after, stretch_changed) else { return false };
-    let Ok(before): Result<serde_json::Value, _> = serde_json::from_slice(state_json(before).1) else { return false };
-    let Ok(target): Result<serde_json::Value, _> = serde_json::from_slice(state_json(&target).1) else { return false };
-    let (Some(old), Some(new)) = (before["params"].as_object(), target["params"].as_object()) else { return false };
+    let Some(target) = merge_sampler_changes(before, before, after, stretch_changed) else {
+        return false;
+    };
+    let Ok(before): Result<serde_json::Value, _> = serde_json::from_slice(state_json(before).1)
+    else {
+        return false;
+    };
+    let Ok(target): Result<serde_json::Value, _> = serde_json::from_slice(state_json(&target).1)
+    else {
+        return false;
+    };
+    let (Some(old), Some(new)) = (before["params"].as_object(), target["params"].as_object())
+    else {
+        return false;
+    };
     let mut values = Vec::new();
     for (name, value) in new {
         if old.get(name) == Some(value) {
             continue;
         }
-        let Some(plain) = sampler_plain(value) else { return false };
+        let Some(plain) = sampler_plain(value) else {
+            return false;
+        };
         values.push((name.as_str(), plain));
     }
     let params = haze_sampler::host_parameters(&values);
-    if params.len() != values.len() || !params.into_iter().all(|(id, value)| p.set_param(id, value)) {
+    if params.len() != values.len() || !params.into_iter().all(|(id, value)| p.set_param(id, value))
+    {
         return false;
     }
     if before["fields"]["file-settings"] != target["fields"]["file-settings"] {
-        let Some(text) =
-            target["fields"]["file-settings"].as_str().and_then(|s| serde_json::from_str::<String>(s).ok())
+        let Some(text) = target["fields"]["file-settings"]
+            .as_str()
+            .and_then(|s| serde_json::from_str::<String>(s).ok())
         else {
             return false;
         };
         if let Some(native) = native {
             return native.set_file_settings(&text);
         }
-        let Some(message) = haze_sampler::file_settings_message(&text) else { return false };
+        let Some(message) = haze_sampler::file_settings_message(&text) else {
+            return false;
+        };
         return p.send_sysex(&message);
     }
     true
@@ -2375,11 +2851,21 @@ fn sampler_plain(value: &serde_json::Value) -> Option<f32> {
         .or_else(|| value.get("i32"))
         .and_then(|v| v.as_f64())
         .map(|v| v as f32)
-        .or_else(|| value.get("bool").and_then(|v| v.as_bool()).map(|v| if v { 1.0 } else { 0.0 }))
+        .or_else(|| {
+            value
+                .get("bool")
+                .and_then(|v| v.as_bool())
+                .map(|v| if v { 1.0 } else { 0.0 })
+        })
 }
 
 /// Copy only model fields that changed, keeping plugin-owned values that the model did not edit.
-fn merge_sampler_changes(current: &[u8], before: &[u8], after: &[u8], stretch_changed: bool) -> Option<Vec<u8>> {
+fn merge_sampler_changes(
+    current: &[u8],
+    before: &[u8],
+    after: &[u8],
+    stretch_changed: bool,
+) -> Option<Vec<u8>> {
     let (prefixed, bytes) = state_json(current);
     let mut current: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let before: serde_json::Value = serde_json::from_slice(state_json(before).1).ok()?;
@@ -2410,7 +2896,11 @@ fn merge_sampler_changes(current: &[u8], before: &[u8], after: &[u8], stretch_ch
         }
     }
     let bytes = serde_json::to_vec(&current).ok()?;
-    let mut out = if prefixed { (bytes.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+    let mut out = if prefixed {
+        (bytes.len() as u64).to_le_bytes().to_vec()
+    } else {
+        Vec::new()
+    };
     out.extend_from_slice(&bytes);
     Some(out)
 }
@@ -2424,7 +2914,11 @@ pub fn with_params(blob: &[u8], set: &[(&str, serde_json::Value)]) -> Option<Vec
         params.insert((*k).to_string(), val.clone());
     }
     let out = serde_json::to_vec(&v).ok()?;
-    let mut b = if prefixed { (out.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+    let mut b = if prefixed {
+        (out.len() as u64).to_le_bytes().to_vec()
+    } else {
+        Vec::new()
+    };
     b.extend_from_slice(&out);
     Some(b)
 }
@@ -2433,9 +2927,15 @@ pub fn with_sample_path(blob: &[u8], path: &str) -> Option<Vec<u8>> {
     let (prefixed, json) = state_json(blob);
     let mut v: serde_json::Value = serde_json::from_slice(json).ok()?;
     let inner = serde_json::to_string(path).ok()?;
-    v.get_mut("fields")?.as_object_mut()?.insert("sample-path".into(), serde_json::Value::String(inner));
+    v.get_mut("fields")?
+        .as_object_mut()?
+        .insert("sample-path".into(), serde_json::Value::String(inner));
     let out = serde_json::to_vec(&v).ok()?;
-    let mut b = if prefixed { (out.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+    let mut b = if prefixed {
+        (out.len() as u64).to_le_bytes().to_vec()
+    } else {
+        Vec::new()
+    };
     b.extend_from_slice(&out);
     Some(b)
 }
@@ -2457,7 +2957,10 @@ mod slot_tests {
     fn renamed_effect_names_and_fl_names_resolve_to_haze_names() {
         for (old, current) in PLUGIN_NAME_ALIASES {
             assert_eq!(canonical_plugin_name(old), current, "{old}");
-            assert!(same_plugin_name(&old.to_ascii_lowercase(), current), "{old}");
+            assert!(
+                same_plugin_name(&old.to_ascii_lowercase(), current),
+                "{old}"
+            );
         }
         for retired in [
             "Lemon Chorus",
@@ -2474,7 +2977,11 @@ mod slot_tests {
             "Lemon Drop",
             "Lemon Formula Controller",
         ] {
-            assert_eq!(canonical_plugin_name(retired), retired, "{retired} is not a retained plugin alias");
+            assert_eq!(
+                canonical_plugin_name(retired),
+                retired,
+                "{retired} is not a retained plugin alias"
+            );
         }
     }
 
@@ -2505,15 +3012,25 @@ mod slot_tests {
         std::thread::sleep(Duration::from_millis(2));
         let fast = std::sync::Mutex::new(());
         let t0 = Instant::now();
-        assert!(lock_for_tick(&fast, Some(&meter)).is_some(), "short holds: taken at once");
+        assert!(
+            lock_for_tick(&fast, Some(&meter)).is_some(),
+            "short holds: taken at once"
+        );
         assert!(t0.elapsed() < Duration::from_millis(2));
         meter.note_hold(Duration::from_millis(3));
         assert!(meter.holds_long());
         let t0 = Instant::now();
         for _ in 0..30 {
-            assert!(lock_for_tick(&fast, Some(&meter)).is_none(), "not between blocks");
+            assert!(
+                lock_for_tick(&fast, Some(&meter)).is_none(),
+                "not between blocks"
+            );
         }
-        assert!(t0.elapsed() < Duration::from_millis(16), "{:?}: the budget, not 30 waits", t0.elapsed());
+        assert!(
+            t0.elapsed() < Duration::from_millis(16),
+            "{:?}: the budget, not 30 waits",
+            t0.elapsed()
+        );
     }
 
     /// A long hold is remembered for a while, then fades.
@@ -2544,9 +3061,13 @@ mod slot_tests {
         fn run(between: bool) -> u32 {
             let plugin = Arc::new(Mutex::new(()));
             let meter = Arc::new(host::Meter::default());
-            let (late, stop) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(false)));
+            let (late, stop) = (
+                Arc::new(AtomicU32::new(0)),
+                Arc::new(AtomicBool::new(false)),
+            );
             let audio = {
-                let (plugin, meter, late, stop) = (plugin.clone(), meter.clone(), late.clone(), stop.clone());
+                let (plugin, meter, late, stop) =
+                    (plugin.clone(), meter.clone(), late.clone(), stop.clone());
                 std::thread::spawn(move || {
                     let (period, start) = (Duration::from_micros(5333), Instant::now());
                     for n in 1u32.. {
@@ -2557,7 +3078,9 @@ mod slot_tests {
                         let got = loop {
                             match plugin.try_lock() {
                                 Ok(g) => break Some(g),
-                                Err(_) if waited.elapsed() >= Duration::from_millis(2) => break None,
+                                Err(_) if waited.elapsed() >= Duration::from_millis(2) => {
+                                    break None;
+                                }
                                 Err(_) => std::thread::yield_now(),
                             }
                         };
@@ -2586,8 +3109,11 @@ mod slot_tests {
             }
             let t0 = Instant::now();
             while t0.elapsed() < Duration::from_secs(3) {
-                let g =
-                    if between { lock_between_blocks(&plugin, Some(&meter), STATE_WAIT) } else { plugin.lock().ok() };
+                let g = if between {
+                    lock_between_blocks(&plugin, Some(&meter), STATE_WAIT)
+                } else {
+                    plugin.lock().ok()
+                };
                 if let Some(_g) = g {
                     std::thread::sleep(Duration::from_millis(3));
                 }
@@ -2598,8 +3124,13 @@ mod slot_tests {
             late.load(Ordering::Relaxed)
         }
         let (any, between) = (run(false), run(true));
-        println!("late blocks in 3 s: {any} with the lock taken at any moment, {between} between blocks");
-        assert!(any > 0, "the plain lock makes it late (else the test shows nothing)");
+        println!(
+            "late blocks in 3 s: {any} with the lock taken at any moment, {between} between blocks"
+        );
+        assert!(
+            any > 0,
+            "the plain lock makes it late (else the test shows nothing)"
+        );
         assert_eq!(between, 0);
     }
 }
@@ -2621,8 +3152,18 @@ mod state_order_tests {
 
     fn probes(format: Format, log: &Log) -> Plugins {
         Plugins {
-            available: vec![order_probe::available("Probe Synth", format, Kind::Instrument, log)],
-            effects: vec![order_probe::available("Probe Fx", format, Kind::Effect, log)],
+            available: vec![order_probe::available(
+                "Probe Synth",
+                format,
+                Kind::Instrument,
+                log,
+            )],
+            effects: vec![order_probe::available(
+                "Probe Fx",
+                format,
+                Kind::Effect,
+                log,
+            )],
             rate: 48000,
             ..Plugins::default()
         }
@@ -2643,15 +3184,35 @@ mod state_order_tests {
             let mut pl = probes(format, &log);
             let st = [9u8, 9, 9];
             pl.create_with(0, 0, Some(&st)).unwrap();
-            assert_eq!(take(&log), ["activate 48000", "state"], "{format:?} channel");
-            assert_eq!(pl.state(0), Some(st.to_vec()), "{format:?}: the channel's instance holds its state");
+            assert_eq!(
+                take(&log),
+                ["activate 48000", "state"],
+                "{format:?} channel"
+            );
+            assert_eq!(
+                pl.state(0),
+                Some(st.to_vec()),
+                "{format:?}: the channel's instance holds its state"
+            );
             pl.create_effect(2, 1, 0, Some(&st)).unwrap();
-            assert_eq!(take(&log), ["activate 48000", "state"], "{format:?} mixer slot");
+            assert_eq!(
+                take(&log),
+                ["activate 48000", "state"],
+                "{format:?} mixer slot"
+            );
             assert_eq!(pl.state(fx_key(2, 1)), Some(st.to_vec()));
             pl.instantiate(0, Some(&st)).unwrap();
-            assert_eq!(take(&log), ["activate 48000", "state"], "{format:?} container instrument");
+            assert_eq!(
+                take(&log),
+                ["activate 48000", "state"],
+                "{format:?} container instrument"
+            );
             pl.instantiate_effect(0, Some(&st)).unwrap();
-            assert_eq!(take(&log), ["activate 48000", "state"], "{format:?} container effect");
+            assert_eq!(
+                take(&log),
+                ["activate 48000", "state"],
+                "{format:?} container effect"
+            );
             // Without a state: activation only.
             pl.create_with(1, 0, None).unwrap();
             assert_eq!(take(&log), ["activate 48000"]);
@@ -2672,21 +3233,35 @@ mod inline_editor_tests {
         let hosted = plugins.hosted.get_mut(&0).unwrap();
         assert!(hosted.linked);
         let attention = hosted.attention.as_ref().unwrap();
-        let last = Look { count: attention.count(), at: Instant::now() - LOOK_EVERY * 2 };
+        let last = Look {
+            count: attention.count(),
+            at: Instant::now() - LOOK_EVERY * 2,
+        };
         assert!(hosted.due(last, false).is_none());
         attention.raise();
         assert!(hosted.due(last, false).is_some());
         hosted.linked = false;
-        assert!(hosted.due(last, false).is_some(), "external instances retain periodic polling");
+        assert!(
+            hosted.due(last, false).is_some(),
+            "external instances retain periodic polling"
+        );
     }
 
     #[test]
     fn linked_sampler_exposes_its_editor_state() {
         let mut plugins = Plugins::builtins();
-        let index = plugins.available.iter().position(|p| p.desc.name == HAZE_SAMPLER).unwrap();
+        let index = plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == HAZE_SAMPLER)
+            .unwrap();
         plugins.create(0, index).unwrap();
         assert!(
-            plugins.hosted[&0].inline.as_ref().and_then(|state| state.downcast_ref::<SamplerInlineState>()).is_some()
+            plugins.hosted[&0]
+                .inline
+                .as_ref()
+                .and_then(|state| state.downcast_ref::<SamplerInlineState>())
+                .is_some()
         );
     }
 
@@ -2696,8 +3271,14 @@ mod inline_editor_tests {
         let index = plugins.index_of(HAZE_SAMPLER).unwrap();
         assert_eq!(plugins.index_of("Lemon Sampler"), Some(index));
         assert_eq!(plugins.index_of("Open Sampler"), Some(index));
-        assert_eq!(plugins.index_of_uid("clap:org.lemonstudio.lemon-sampler"), Some(index));
-        assert_eq!(plugins.index_of_uid("clap:org.openstudio.open-sampler"), Some(index));
+        assert_eq!(
+            plugins.index_of_uid("clap:org.lemonstudio.lemon-sampler"),
+            Some(index)
+        );
+        assert_eq!(
+            plugins.index_of_uid("clap:org.openstudio.open-sampler"),
+            Some(index)
+        );
         let vst3 = "vst3:48617A6553747564696F5F536D706C72";
         assert!(same_uid("vst3:4F70656E53747564696F53616D706C72", vst3));
         assert!(same_uid("vst3:4C656D6F6E53747564696F536D706C72", vst3));
@@ -2705,7 +3286,8 @@ mod inline_editor_tests {
 
     #[test]
     fn linked_sampler_loads_and_persists_native_state() {
-        let path = std::env::temp_dir().join(format!("haze-sampler-native-{}.wav", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("haze-sampler-native-{}.wav", std::process::id()));
         let mut file = std::fs::File::create(&path).unwrap();
         engine::wav::write_f32_stereo(&mut file, 48000, &[0.25, -0.25, 0.5, -0.5]).unwrap();
         drop(file);
@@ -2720,12 +3302,16 @@ mod inline_editor_tests {
         assert_eq!(plugins.sampler_path(0).as_deref(), Some(path));
 
         let native = plugins.sampler_inline(0).unwrap();
-        let settings = haze_sampler::params::fx_text(&model::SampleFx { normalize: true, ..Default::default() });
+        let settings = haze_sampler::params::fx_text(&model::SampleFx {
+            normalize: true,
+            ..Default::default()
+        });
         assert!(!native.set_file_settings("invalid"));
         assert!(native.set_file_settings(&settings));
         let saved = plugins.state(0).unwrap();
         let json: serde_json::Value = serde_json::from_slice(state_json(&saved).1).unwrap();
-        let stored: String = serde_json::from_str(json["fields"]["file-settings"].as_str().unwrap()).unwrap();
+        let stored: String =
+            serde_json::from_str(json["fields"]["file-settings"].as_str().unwrap()).unwrap();
         assert_eq!(stored, settings);
         assert!(plugins.load_sample(0, ""));
         assert_eq!(plugins.sampler_path(0).as_deref(), Some(""));
@@ -2756,11 +3342,16 @@ mod inline_editor_tests {
         let state = sampler_state(&settings, &project.channels[0]);
         plugins.create_with(0, index, Some(&state)).unwrap();
         let mut samples = engine::SampleLibrary::new(None);
-        let mut playback = engine::Engine::new(&project, &mut samples, 48000, engine::PlayMode::Song);
+        let mut playback =
+            engine::Engine::new(&project, &mut samples, 48000, engine::PlayMode::Song);
         playback.set_instrument(0, plugins.instruments().remove(0).1);
         let audio = playback.render_all(480);
         let midpoint = 2 * 12000;
-        let level = audio[midpoint..midpoint + 2].iter().copied().map(f32::abs).fold(0.0, f32::max);
+        let level = audio[midpoint..midpoint + 2]
+            .iter()
+            .copied()
+            .map(f32::abs)
+            .fold(0.0, f32::max);
         assert!((level - 0.25).abs() < 0.002, "source 0.25, output {level}");
         drop(playback);
         drop(plugins);

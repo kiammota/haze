@@ -111,9 +111,11 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id) | Target::Slider(id) | Target::Switch(id) | Target::Choice(id, _) => {
-                id
-            }
+            Target::Knob(id)
+            | Target::Fader(id)
+            | Target::Slider(id)
+            | Target::Switch(id)
+            | Target::Choice(id, _) => id,
             Target::Logo => "",
         }
     }
@@ -146,8 +148,15 @@ impl Ui<'_> {
     }
     fn state(&self, r: Rect, t: &Target, disabled: bool) -> State {
         let pressed = self.st.pressed.as_ref() == Some(t);
-        let hover = !pressed && self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-        State { hover, pressed, disabled, ..State::NORMAL }
+        let hover = !pressed
+            && self.st.pressed.is_none()
+            && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
+        State {
+            hover,
+            pressed,
+            disabled,
+            ..State::NORMAL
+        }
     }
     fn plain(&self, id: &str) -> i32 {
         self.m.plain(id).round() as i32
@@ -166,7 +175,13 @@ pub fn values(m: &dyn Model) -> [i32; PARAMS] {
 
 /// Paints the editor; `hint` (empty when the host shows it) goes in the well at the foot.
 pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &str) -> Vec<Hit> {
-    let mut ui = Ui { c, t, m, st, hits: Vec::new() };
+    let mut ui = Ui {
+        c,
+        t,
+        m,
+        st,
+        hits: Vec::new(),
+    };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
     for (x0, x1, y0, y1, s) in CARDS {
@@ -182,40 +197,130 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     // INPUT
     fader(&mut ui, "in", "WET");
     // DELAY TIME
-    knob(&mut ui, "time", 102.0, ROW1 - 3.0, BIG, "TIME", false, off, mod_time);
+    knob(
+        &mut ui,
+        "time",
+        102.0,
+        ROW1 - 3.0,
+        BIG,
+        "TIME",
+        false,
+        off,
+        mod_time,
+    );
     switch(&mut ui, "sync", 132.0, 46.0, "TEMPO SYNC", off);
     switch(&mut ui, "keep", 132.0, 66.0, "KEEP PITCH", off);
     slider(&mut ui, "smooth", "SMOOTHING", off);
     let pan = v[dsp::TYPE] == dsp::PING_PONG;
-    knob(&mut ui, "offset", 240.0, ROW1, SMALL, if pan { "PAN" } else { "OFFSET" }, true, off, false);
+    knob(
+        &mut ui,
+        "offset",
+        240.0,
+        ROW1,
+        SMALL,
+        if pan { "PAN" } else { "OFFSET" },
+        true,
+        off,
+        false,
+    );
     // DELAY MODEL
-    choices(&mut ui, "type", 282.0, 346.0, ROW1 - 24.0, &["MONO", "STEREO", "PING PONG", "OFF"], false);
-    knob(&mut ui, "spread", 372.0, ROW1, SMALL, "STEREO", false, off, false);
+    choices(
+        &mut ui,
+        "type",
+        282.0,
+        346.0,
+        ROW1 - 24.0,
+        &["MONO", "STEREO", "PING PONG", "OFF"],
+        false,
+    );
+    knob(
+        &mut ui, "spread", 372.0, ROW1, SMALL, "STEREO", false, off, false,
+    );
     // FEEDBACK
-    knob(&mut ui, "fb", 438.0, ROW1 - 3.0, BIG, "LEVEL", false, false, false);
-    knob(&mut ui, "cutoff", 490.0, ROW1, SMALL, "CUTOFF", false, no_filter, mod_cut);
-    knob(&mut ui, "res", 538.0, ROW1, SMALL, "RES", false, no_filter, false);
-    choices(&mut ui, "filter", 568.0, 608.0, ROW1 - 24.0, &["LP", "HP", "BP", "OFF"], false);
-    knob(&mut ui, "srate", 636.0, ROW1, SMALL, "SMP RATE", false, false, false);
-    knob(&mut ui, "bits", 684.0, ROW1, SMALL, "BITS", false, false, false);
+    knob(
+        &mut ui,
+        "fb",
+        438.0,
+        ROW1 - 3.0,
+        BIG,
+        "LEVEL",
+        false,
+        false,
+        false,
+    );
+    knob(
+        &mut ui, "cutoff", 490.0, ROW1, SMALL, "CUTOFF", false, no_filter, mod_cut,
+    );
+    knob(
+        &mut ui, "res", 538.0, ROW1, SMALL, "RES", false, no_filter, false,
+    );
+    choices(
+        &mut ui,
+        "filter",
+        568.0,
+        608.0,
+        ROW1 - 24.0,
+        &["LP", "HP", "BP", "OFF"],
+        false,
+    );
+    knob(
+        &mut ui, "srate", 636.0, ROW1, SMALL, "SMP RATE", false, false, false,
+    );
+    knob(
+        &mut ui, "bits", 684.0, ROW1, SMALL, "BITS", false, false, false,
+    );
     // OUTPUT
-    knob(&mut ui, "wet", 747.0, 58.0, SMALL, "WET", false, false, false);
-    knob(&mut ui, "tone", 747.0, 126.0, SMALL, "TONE", true, false, false);
-    knob(&mut ui, "dry", 747.0, 194.0, SMALL, "DRY", false, false, false);
+    knob(
+        &mut ui, "wet", 747.0, 58.0, SMALL, "WET", false, false, false,
+    );
+    knob(
+        &mut ui, "tone", 747.0, 126.0, SMALL, "TONE", true, false, false,
+    );
+    knob(
+        &mut ui, "dry", 747.0, 194.0, SMALL, "DRY", false, false, false,
+    );
     // MODULATION: the rate drives the time and the cutoff (the arrow).
-    knob(&mut ui, "mrate", 104.0, ROW2, SMALL, "RATE", false, false, false);
+    knob(
+        &mut ui, "mrate", 104.0, ROW2, SMALL, "RATE", false, false, false,
+    );
     let ax = 134.0;
-    ui.c.polyline(&[(ax, ROW2 - 5.0), (ax + 6.0, ROW2), (ax, ROW2 + 5.0)], 1.5, plug::FAINT);
-    knob(&mut ui, "mtime", 170.0, ROW2, SMALL, "TIME", false, false, mod_time);
-    knob(&mut ui, "mcut", 230.0, ROW2, SMALL, "CUTOFF", false, false, mod_cut);
+    ui.c.polyline(
+        &[(ax, ROW2 - 5.0), (ax + 6.0, ROW2), (ax, ROW2 + 5.0)],
+        1.5,
+        plug::FAINT,
+    );
+    knob(
+        &mut ui, "mtime", 170.0, ROW2, SMALL, "TIME", false, false, mod_time,
+    );
+    knob(
+        &mut ui, "mcut", 230.0, ROW2, SMALL, "CUTOFF", false, false, mod_cut,
+    );
     // DIFFUSION
-    knob(&mut ui, "dlevel", 308.0, ROW2, SMALL, "LEVEL", false, false, false);
-    knob(&mut ui, "dspread", 364.0, ROW2, SMALL, "SPREAD", false, false, false);
+    knob(
+        &mut ui, "dlevel", 308.0, ROW2, SMALL, "LEVEL", false, false, false,
+    );
+    knob(
+        &mut ui, "dspread", 364.0, ROW2, SMALL, "SPREAD", false, false, false,
+    );
     // FEEDBACK DISTORTION
-    choices(&mut ui, "dtype", 416.0, 460.0, ROW2 - 16.0, &["LIMIT", "SAT"], false);
-    knob(&mut ui, "drive", 490.0, ROW2, SMALL, "LEVEL", false, false, false);
-    knob(&mut ui, "knee", 538.0, ROW2, SMALL, "KNEE", false, limit, false);
-    knob(&mut ui, "sym", 586.0, ROW2, SMALL, "SYMMETRY", false, limit, false);
+    choices(
+        &mut ui,
+        "dtype",
+        416.0,
+        460.0,
+        ROW2 - 16.0,
+        &["LIMIT", "SAT"],
+        false,
+    );
+    knob(
+        &mut ui, "drive", 490.0, ROW2, SMALL, "LEVEL", false, false, false,
+    );
+    knob(
+        &mut ui, "knee", 538.0, ROW2, SMALL, "KNEE", false, limit, false,
+    );
+    knob(
+        &mut ui, "sym", 586.0, ROW2, SMALL, "SYMMETRY", false, limit, false,
+    );
     curve(&mut ui, &v);
     // The foot.
     let mark_left = logo(&mut ui);
@@ -223,7 +328,14 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     lemon::plug_well(ui.c, well, 6.0);
     if !hint.is_empty() {
         let lh = ui.c.line_height(HINT);
-        ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, hint);
+        ui.c.text_clip(
+            HINT,
+            well.x + 8.0,
+            (well.cy() - lh / 2.0).round(),
+            well.w - 16.0,
+            brand::TEXT,
+            hint,
+        );
     }
     ui.hits
 }
@@ -246,17 +358,42 @@ fn caption(ui: &mut Ui, cx: f32, y: f32, s: &str, disabled: bool, boxed: bool) {
     inst::caption(ui.c, ui.t, cx, y, s, disabled);
     if boxed {
         let w = inst::caption_width(ui.c, s, 1.0) + 10.0;
-        ui.c.stroke_rrect(Rect::new((cx - w / 2.0).round() + 0.5, y - 2.5, w.round(), 14.0), 4.0, 1.0, plug::FAINT);
+        ui.c.stroke_rrect(
+            Rect::new((cx - w / 2.0).round() + 0.5, y - 2.5, w.round(), 14.0),
+            4.0,
+            1.0,
+            plug::FAINT,
+        );
     }
 }
 
 /// A pith dial of radius `r` (hit area 3 px around it), caption under it.
 #[allow(clippy::too_many_arguments)]
-fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: bool, disabled: bool, boxed: bool) {
+fn knob(
+    ui: &mut Ui,
+    id: &str,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    cap: &str,
+    bipolar: bool,
+    disabled: bool,
+    boxed: bool,
+) {
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - r - 3.0, cy - r - 3.0, 2.0 * r + 6.0, 2.0 * r + 6.0);
     let st = ui.state(hr, &target, disabled);
-    lemon::dial(ui.c, cx, cy, r, if r > SMALL { 3.2 } else { 2.8 }, ui.m.norm(id), bipolar, brand::MAIN, st);
+    lemon::dial(
+        ui.c,
+        cx,
+        cy,
+        r,
+        if r > SMALL { 3.2 } else { 2.8 },
+        ui.m.norm(id),
+        bipolar,
+        brand::MAIN,
+        st,
+    );
     caption(ui, cx, cy + r + 7.0, cap, disabled, boxed);
     ui.hit(hr, target);
 }
@@ -300,12 +437,25 @@ fn choices(ui: &mut Ui, id: &str, x0: f32, x1: f32, top: f32, names: &[&str], di
 fn fader(ui: &mut Ui, id: &str, cap: &str) {
     let target = Target::Fader(id.into());
     let cx = FADER_X;
-    let hr = Rect::new(cx - 11.0, FADER_TOP - 8.0, 22.0, FADER_BOT - FADER_TOP + 16.0);
+    let hr = Rect::new(
+        cx - 11.0,
+        FADER_TOP - 8.0,
+        22.0,
+        FADER_BOT - FADER_TOP + 16.0,
+    );
     let st = ui.state(hr, &target, false);
-    keq::slot(ui.c, Rect::new(cx - 3.0, FADER_TOP - 4.0, 6.0, FADER_BOT - FADER_TOP + 8.0), st);
+    keq::slot(
+        ui.c,
+        Rect::new(cx - 3.0, FADER_TOP - 4.0, 6.0, FADER_BOT - FADER_TOP + 8.0),
+        st,
+    );
     let y = fader_y(ui.m.norm(id));
     if FADER_BOT - y > 1.0 {
-        ui.c.fill_rrect(Rect::span(cx - 1.0, cx + 1.0, y, FADER_BOT), 1.0, brand::MAIN.with_alpha(170));
+        ui.c.fill_rrect(
+            Rect::span(cx - 1.0, cx + 1.0, y, FADER_BOT),
+            1.0,
+            brand::MAIN.with_alpha(170),
+        );
     }
     keq::handle(ui.c, cx, y.round(), brand::MAIN, st);
     caption(ui, cx, FADER_BOT + 14.0, cap, false, false);
@@ -316,20 +466,58 @@ fn fader(ui: &mut Ui, id: &str, cap: &str) {
 /// caption under it.
 fn slider(ui: &mut Ui, id: &str, cap: &str, disabled: bool) {
     let target = Target::Slider(id.into());
-    let hr = Rect::span(SLIDER_X0 - 6.0, SLIDER_X1 + 6.0, SLIDER_Y - 8.0, SLIDER_Y + 8.0);
+    let hr = Rect::span(
+        SLIDER_X0 - 6.0,
+        SLIDER_X1 + 6.0,
+        SLIDER_Y - 8.0,
+        SLIDER_Y + 8.0,
+    );
     let st = ui.state(hr, &target, disabled);
-    keq::slot(ui.c, Rect::span(SLIDER_X0 - 4.0, SLIDER_X1 + 4.0, SLIDER_Y - 3.0, SLIDER_Y + 3.0), st);
+    keq::slot(
+        ui.c,
+        Rect::span(
+            SLIDER_X0 - 4.0,
+            SLIDER_X1 + 4.0,
+            SLIDER_Y - 3.0,
+            SLIDER_Y + 3.0,
+        ),
+        st,
+    );
     let x = SLIDER_X0 + (SLIDER_X1 - SLIDER_X0) * ui.m.norm(id).clamp(0.0, 1.0);
     let line = if disabled { plug::OFF } else { brand::MAIN };
     if x - SLIDER_X0 > 1.0 {
-        ui.c.fill_rrect(Rect::span(SLIDER_X0, x, SLIDER_Y - 1.0, SLIDER_Y + 1.0), 1.0, line.with_alpha(170));
+        ui.c.fill_rrect(
+            Rect::span(SLIDER_X0, x, SLIDER_Y - 1.0, SLIDER_Y + 1.0),
+            1.0,
+            line.with_alpha(170),
+        );
     }
     let x = x.round();
-    ui.c.fill_rrect(Rect::new(x - 5.0, SLIDER_Y - 6.5, 10.0, 13.0), 3.5, Color::rgb(0x151515));
-    let (a, b) = if (st.hover || st.pressed) && !disabled { (0x7d7d7d, 0x575757) } else { (0x6f6f6f, 0x4c4c4c) };
-    ui.c.fill_rect_gradient(Rect::new(x - 4.0, SLIDER_Y - 5.5, 8.0, 11.0), Color::rgb(a), Color::rgb(b), 2.5);
+    ui.c.fill_rrect(
+        Rect::new(x - 5.0, SLIDER_Y - 6.5, 10.0, 13.0),
+        3.5,
+        Color::rgb(0x151515),
+    );
+    let (a, b) = if (st.hover || st.pressed) && !disabled {
+        (0x7d7d7d, 0x575757)
+    } else {
+        (0x6f6f6f, 0x4c4c4c)
+    };
+    ui.c.fill_rect_gradient(
+        Rect::new(x - 4.0, SLIDER_Y - 5.5, 8.0, 11.0),
+        Color::rgb(a),
+        Color::rgb(b),
+        2.5,
+    );
     ui.c.fill_rect(Rect::new(x - 0.5, SLIDER_Y - 3.5, 1.2, 7.0), line);
-    caption(ui, (SLIDER_X0 + SLIDER_X1) / 2.0, SLIDER_Y + 11.0, cap, disabled, false);
+    caption(
+        ui,
+        (SLIDER_X0 + SLIDER_X1) / 2.0,
+        SLIDER_Y + 11.0,
+        cap,
+        disabled,
+        false,
+    );
     ui.hit(hr, target);
 }
 
@@ -340,12 +528,31 @@ fn logo(ui: &mut Ui) -> f32 {
     let ws = lemon::spaced_width(ui.c, MARK_SMALL, "LEMON", 2.5);
     let (lh_b, lh_s) = (ui.c.line_height(MARK_BIG), ui.c.line_height(MARK_SMALL));
     let bx = (RIGHT - wb).round();
-    lemon::spaced(ui.c, MARK_BIG, bx, (FOOT - lh_b / 2.0).round(), plug::WORDMARK, "DELAY", 2.0);
+    lemon::spaced(
+        ui.c,
+        MARK_BIG,
+        bx,
+        (FOOT - lh_b / 2.0).round(),
+        plug::WORDMARK,
+        "DELAY",
+        2.0,
+    );
     let sx = (bx - 8.0 - ws).round();
-    lemon::spaced(ui.c, MARK_SMALL, sx, (FOOT - lh_s / 2.0).round() + 1.0, brand::MAIN, "LEMON", 2.5);
+    lemon::spaced(
+        ui.c,
+        MARK_SMALL,
+        sx,
+        (FOOT - lh_s / 2.0).round() + 1.0,
+        brand::MAIN,
+        "LEMON",
+        2.5,
+    );
     let left = sx - 14.0;
     lemon::lemon_mark(ui.c, left + 5.0, FOOT, 4.0, brand::MAIN);
-    ui.hit(Rect::span(left - 2.0, RIGHT, FOOT - 12.0, FOOT + 12.0), Target::Logo);
+    ui.hit(
+        Rect::span(left - 2.0, RIGHT, FOOT - 12.0, FOOT + 12.0),
+        Target::Logo,
+    );
     left
 }
 
@@ -353,14 +560,23 @@ fn logo(ui: &mut Ui) -> f32 {
 fn curve(ui: &mut Ui, v: &[i32; PARAMS]) {
     lemon::plug_well(ui.c, CURVE, 6.0);
     let (cx, cy, half) = (CURVE.cx(), CURVE.cy(), CURVE.w / 2.0 - 6.0);
-    ui.c.fill_rect(Rect::new(CURVE.x + 6.0, cy.round(), CURVE.w - 12.0, 1.0), plug::GRID);
-    ui.c.fill_rect(Rect::new(cx.round(), CURVE.y + 6.0, 1.0, CURVE.h - 12.0), plug::GRID);
+    ui.c.fill_rect(
+        Rect::new(CURVE.x + 6.0, cy.round(), CURVE.w - 12.0, 1.0),
+        plug::GRID,
+    );
+    ui.c.fill_rect(
+        Rect::new(cx.round(), CURVE.y + 6.0, 1.0, CURVE.h - 12.0),
+        plug::GRID,
+    );
     let d = Distortion::of(v);
     let saturate = v[dsp::DIST_TYPE] != 0;
     let pts: Vec<(f32, f32)> = (0..=64)
         .map(|i| {
             let x = i as f32 / 32.0 - 1.0;
-            (cx + x * half, cy - d.curve(saturate, x).clamp(-1.0, 1.0) * half)
+            (
+                cx + x * half,
+                cy - d.curve(saturate, x).clamp(-1.0, 1.0) * half,
+            )
         })
         .collect();
     ui.c.polyline(&pts, 1.5, brand::MAIN);
@@ -372,7 +588,9 @@ fn curve(ui: &mut Ui, v: &[i32; PARAMS]) {
 /// A setting's hint name: the R/L offset reads as a pan in ping pong.
 pub fn name(id: &str, m: &dyn Model) -> String {
     match params::index(id) {
-        Some(dsp::OFFSET) if m.plain("type").round() as i32 == dsp::PING_PONG => params::PAN_NAME.into(),
+        Some(dsp::OFFSET) if m.plain("type").round() as i32 == dsp::PING_PONG => {
+            params::PAN_NAME.into()
+        }
         Some(k) => DEFS[k].name.into(),
         None => id.into(),
     }

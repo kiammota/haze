@@ -11,7 +11,10 @@ use crate::control::*;
 
 /// Applies `commands` in order, all or none; returns each one's result and the commands that undo them all (in the
 /// order to apply them). Records nothing.
-pub fn run(s: &mut State, commands: Vec<Command>) -> Result<(Vec<serde_json::Value>, Vec<Command>), String> {
+pub fn run(
+    s: &mut State,
+    commands: Vec<Command>,
+) -> Result<(Vec<serde_json::Value>, Vec<Command>), String> {
     crate::follow::around(s, |s| run_in(&mut s.session, commands))
 }
 
@@ -31,7 +34,12 @@ pub fn apply(
 /// when nothing changed). The interface's edits thus have the commands' undo: what was taken is put back by
 /// `Command::Put`, as a command's own undo is.
 #[cfg(test)]
-pub fn edit<R>(s: &mut State, name: &'static str, region: command::Region, f: impl FnOnce(&mut State) -> R) -> R {
+pub fn edit<R>(
+    s: &mut State,
+    name: &'static str,
+    region: command::Region,
+    f: impl FnOnce(&mut State) -> R,
+) -> R {
     s.session.link_moves.clear();
     // A pressed step that changed nothing goes before this edit, judged on the project as it is now: after the edit
     // its region may name other things (tracks renumbered by a delete).
@@ -63,11 +71,17 @@ pub fn command(
     }
     s.session.link_moves.clear();
     crate::history::settle(&mut s.session);
-    let taken =
-        |s: &State, commands: &[Command]| commands.iter().map(|c| c.undo_now(&s.session).ok()).collect::<Vec<_>>();
+    let taken = |s: &State, commands: &[Command]| {
+        commands
+            .iter()
+            .map(|c| c.undo_now(&s.session).ok())
+            .collect::<Vec<_>>()
+    };
     let before = taken(s, &commands);
     // An add, or a plugin state (its undo is the instance's, read later): a step whatever the project says.
-    let adds = commands.iter().any(|c| c.adds() || matches!(c, Command::SetPluginState { .. }));
+    let adds = commands
+        .iter()
+        .any(|c| c.adds() || matches!(c, Command::SetPluginState { .. }));
     let (results, undo) = crate::follow::around(s, |s| run_in(&mut s.session, commands.clone()))?;
     if adds || taken(s, &commands) != before {
         s.session.dirty = true;
@@ -126,10 +140,18 @@ pub fn knob_command(
     if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
         return command(s, name, run, commands);
     }
-    let before: Vec<_> = commands.iter().map(|c| c.undo_now(&s.session).ok()).collect();
+    let before: Vec<_> = commands
+        .iter()
+        .map(|c| c.undo_now(&s.session).ok())
+        .collect();
     let check = commands.clone();
     let (results, _) = crate::follow::around(s, |s| run_in(&mut s.session, commands))?;
-    if check.iter().map(|c| c.undo_now(&s.session).ok()).collect::<Vec<_>>() != before {
+    if check
+        .iter()
+        .map(|c| c.undo_now(&s.session).ok())
+        .collect::<Vec<_>>()
+        != before
+    {
         s.session.dirty = true;
     }
     Ok(results)
@@ -165,9 +187,13 @@ pub fn param_set(s: &mut State, key: usize, index: usize, before: Option<f64>, t
 
 /// Record related parameter edits together, including an envelope switch and its edited controls.
 pub fn param_set_many(s: &mut State, key: usize, edits: Vec<(usize, Option<f64>, f64)>) {
-    let Some(list) = s.session.params.lists.get(&key) else { return };
-    let edits: Vec<_> =
-        edits.into_iter().filter_map(|(index, before, to)| Some((list.params.get(index)?.id, before, to))).collect();
+    let Some(list) = s.session.params.lists.get(&key) else {
+        return;
+    };
+    let edits: Vec<_> = edits
+        .into_iter()
+        .filter_map(|(index, before, to)| Some((list.params.get(index)?.id, before, to)))
+        .collect();
     if edits.is_empty() {
         return;
     }
@@ -175,12 +201,17 @@ pub fn param_set_many(s: &mut State, key: usize, edits: Vec<(usize, Option<f64>,
     if command::key_owner(&s.session, key) == Some(0) {
         crate::control::settle_in(&mut s.session);
     }
-    let Some(owner) = command::key_owner(&s.session, key) else { return };
+    let Some(owner) = command::key_owner(&s.session, key) else {
+        return;
+    };
     // Known for the undo's other side (`Command::apply`).
     for &(param, _, to) in &edits {
         s.session.control.saw_param(owner, param, to);
     }
-    if edits.iter().any(|&(_, before, to)| before.is_none_or(|v| v != to)) {
+    if edits
+        .iter()
+        .any(|&(_, before, to)| before.is_none_or(|v| v != to))
+    {
         s.session.plugins.mark_edited(key);
         s.session.mark_plugin_edited();
     }
@@ -188,7 +219,12 @@ pub fn param_set_many(s: &mut State, key: usize, edits: Vec<(usize, Option<f64>,
         .into_iter()
         .filter_map(|(param, before, to)| {
             let from = before.filter(|&v| v != to)?;
-            Some(Command::SetParam { owner, param, value: to, from: Some(from) })
+            Some(Command::SetParam {
+                owner,
+                param,
+                value: to,
+                from: Some(from),
+            })
         })
         .collect();
     if commands.is_empty() {
@@ -200,7 +236,11 @@ pub fn param_set_many(s: &mut State, key: usize, edits: Vec<(usize, Option<f64>,
     match run(s, commands) {
         Ok((_, undo)) => {
             if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
-                crate::history::record(&mut s.session, command::PLUGIN_PARAMETER, crate::history::Snap::Commands(undo));
+                crate::history::record(
+                    &mut s.session,
+                    command::PLUGIN_PARAMETER,
+                    crate::history::Snap::Commands(undo),
+                );
                 crate::history::done_with(&mut s.session);
             }
         }
@@ -225,7 +265,9 @@ pub fn propose(
     commands: Vec<Command>,
 ) -> Result<(u64, Vec<query::Change>), String> {
     let selected = s.selected_channel;
-    crate::follow::around(s, |s| propose_in(&mut s.session, by, name, commands, selected))
+    crate::follow::around(s, |s| {
+        propose_in(&mut s.session, by, name, commands, selected)
+    })
 }
 
 /// Accepts proposal `n`: applied as one step named after it and its client.

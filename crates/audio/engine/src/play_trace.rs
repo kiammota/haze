@@ -109,7 +109,12 @@ const OUTPUT_FRAMES: usize = 1024;
 static OUTPUT: [AtomicU32; OUTPUT_FRAMES] = [const { AtomicU32::new(0) }; OUTPUT_FRAMES];
 static OUTPUT_COUNT: AtomicUsize = AtomicUsize::new(0);
 static METRICS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-const METRIC_NAMES: [&str; 4] = ["PDC head frames", "PDC lag frames", "PDC manual", "isolated pipeline frames"];
+const METRIC_NAMES: [&str; 4] = [
+    "PDC head frames",
+    "PDC lag frames",
+    "PDC manual",
+    "isolated pipeline frames",
+];
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -123,8 +128,12 @@ pub enum Metric {
 /// Record the first observed value in a Play trace, including zero.
 pub fn metric(metric: Metric, value: u64) {
     if active() {
-        let _ =
-            METRICS[metric as usize].compare_exchange(0, value.saturating_add(1), Ordering::Relaxed, Ordering::Relaxed);
+        let _ = METRICS[metric as usize].compare_exchange(
+            0,
+            value.saturating_add(1),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
     }
 }
 static ENABLED: OnceLock<bool> = OnceLock::new();
@@ -141,7 +150,10 @@ fn clock() -> Instant {
 }
 
 fn stamp(at: Instant) -> u64 {
-    at.saturating_duration_since(clock()).as_nanos().min(u128::from(u64::MAX - 1)) as u64 + 1
+    at.saturating_duration_since(clock())
+        .as_nanos()
+        .min(u128::from(u64::MAX - 1)) as u64
+        + 1
 }
 
 /// Called at the window event boundary for a key or pointer press.
@@ -170,7 +182,10 @@ pub fn begin() {
         value.store(0, Ordering::Relaxed);
     }
     let now = Instant::now();
-    let input = INPUT.with(|input| input.take()).filter(|t| now.duration_since(*t).as_secs() < 2).unwrap_or(now);
+    let input = INPUT
+        .with(|input| input.take())
+        .filter(|t| now.duration_since(*t).as_secs() < 2)
+        .unwrap_or(now);
     TIMES[Mark::Input as usize].store(stamp(input), Ordering::Relaxed);
     TIMES[Mark::UiPlay as usize].store(stamp(now), Ordering::Relaxed);
     ACTIVE.store(true, Ordering::Release);
@@ -222,13 +237,23 @@ pub fn capture_output(output: &[f32], width: usize) {
 /// Read outside the callback after the capture has completed.
 pub fn captured_output() -> Vec<f32> {
     let count = OUTPUT_COUNT.load(Ordering::Acquire);
-    OUTPUT[..count].iter().map(|sample| f32::from_bits(sample.load(Ordering::Relaxed))).collect()
+    OUTPUT[..count]
+        .iter()
+        .map(|sample| f32::from_bits(sample.load(Ordering::Relaxed)))
+        .collect()
 }
 
 /// Position of the first rendered signal, in frames from the new stream's start.
 pub fn rendered_signal(frame: u64) {
     if active()
-        && SIGNAL_FRAME.compare_exchange(0, frame.saturating_add(1), Ordering::Relaxed, Ordering::Relaxed).is_ok()
+        && SIGNAL_FRAME
+            .compare_exchange(
+                0,
+                frame.saturating_add(1),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
+            .is_ok()
     {
         mark(Mark::RenderedSignal);
     }
@@ -236,7 +261,12 @@ pub fn rendered_signal(frame: u64) {
 
 pub fn mark_at(point: Mark, at: Instant) {
     if ACTIVE.load(Ordering::Acquire) {
-        let _ = TIMES[point as usize].compare_exchange(0, stamp(at), Ordering::Relaxed, Ordering::Relaxed);
+        let _ = TIMES[point as usize].compare_exchange(
+            0,
+            stamp(at),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -245,8 +275,8 @@ pub struct Span(Option<(Work, Instant)>);
 
 impl Span {
     pub fn new(work: Work) -> Self {
-        let measuring =
-            ACTIVE.load(Ordering::Acquire) && TIMES[Mark::FirstSample as usize].load(Ordering::Relaxed) == 0;
+        let measuring = ACTIVE.load(Ordering::Acquire)
+            && TIMES[Mark::FirstSample as usize].load(Ordering::Relaxed) == 0;
         Self(measuring.then(|| (work, Instant::now())))
     }
 }
@@ -254,7 +284,8 @@ impl Span {
 impl Drop for Span {
     fn drop(&mut self) {
         if let Some((work, start)) = self.0 {
-            DURATIONS[work as usize].fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            DURATIONS[work as usize]
+                .fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
         }
     }
 }
@@ -267,7 +298,10 @@ pub fn report() {
     let start = TIMES[Mark::Input as usize].load(Ordering::Relaxed);
     let signal_frame = SIGNAL_FRAME.load(Ordering::Relaxed);
     if signal_frame != 0 {
-        eprintln!("[play trace] first rendered signal frame: {}", signal_frame - 1);
+        eprintln!(
+            "[play trace] first rendered signal frame: {}",
+            signal_frame - 1
+        );
     }
     for (name, value) in METRIC_NAMES.iter().zip(&METRICS) {
         let value = value.load(Ordering::Relaxed);
@@ -285,12 +319,18 @@ pub fn report() {
         .collect();
     points.sort_unstable_by_key(|p| p.0);
     for (time, name) in points {
-        eprintln!("[play trace] {name}: {:.3} ms", time.saturating_sub(start) as f64 / 1_000_000.0);
+        eprintln!(
+            "[play trace] {name}: {:.3} ms",
+            time.saturating_sub(start) as f64 / 1_000_000.0
+        );
     }
     for (name, time) in WORK.iter().zip(&DURATIONS) {
         let ns = time.load(Ordering::Relaxed);
         if ns != 0 {
-            eprintln!("[play trace] {name} work: {:.3} ms", ns as f64 / 1_000_000.0);
+            eprintln!(
+                "[play trace] {name} work: {:.3} ms",
+                ns as f64 / 1_000_000.0
+            );
         }
     }
 }

@@ -17,22 +17,30 @@ impl App {
     /// `load_theme_file`; `remember` = keep it for the next start. A `.flstheme` colours the skin in use; a `theme.txt`
     /// sets Citrus's tokens, so it switches to Citrus.
     pub fn load_theme_file_ex(&mut self, path: &std::path::Path, remember: bool) {
-        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let fl = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme"));
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let fl = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("flstheme"));
         let loaded = if fl {
-            std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| e.to_string()).map(
-                |text| {
+            std::fs::read(path)
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .map_err(|e| e.to_string())
+                .map(|text| {
                     // A picture named relative to the theme file stays found once the theme is kept elsewhere
                     // (`wallpaper::absolute_names`).
-                    let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+                    let dir = std::path::absolute(path)
+                        .ok()
+                        .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
                     let text = match dir {
                         Some(d) => crate::wallpaper::absolute_names(&text, &d),
                         None => text,
                     };
                     let t = citrus_theme(&name, Some(&text));
                     (t, Some(text))
-                },
-            )
+                })
         } else {
             theme_from_file(path).map(|t| (t, None))
         };
@@ -69,7 +77,11 @@ impl App {
     pub fn toggle_theme_option(&mut self, label: &str) {
         self.theme_mark(crate::theme_library::Step::Other);
         let on = !self.state.fl_theme().override_clips;
-        let text = self.state.fl_text.as_deref().unwrap_or(theme::fl::DARK_TEXT);
+        let text = self
+            .state
+            .fl_text
+            .as_deref()
+            .unwrap_or(theme::fl::DARK_TEXT);
         let text = theme::fl::set_key(text, "OverrideClips", if on { "1" } else { "0" });
         let palette = theme::design::palette(Some(&theme::FlTheme::parse(&text)));
         self.theme = theme::Theme::new(&self.theme.name.clone(), palette, self.theme.adjust);
@@ -93,18 +105,35 @@ impl App {
         // The tile the theme was chosen from stays framed while Adjustments change it (`State::theme_base`).
         let chosen = self.state.theme_base.as_deref().map(theme::FlTheme::parse);
         let st = &mut self.state.settings;
-        let themes: Vec<_> = st.themes.iter().map(|(_, t)| theme::FlTheme::parse(t)).collect();
-        let own = st.themes.iter().position(|(name, _)| name == "Citrus").unwrap_or(0);
+        let themes: Vec<_> = st
+            .themes
+            .iter()
+            .map(|(_, t)| theme::FlTheme::parse(t))
+            .collect();
+        let own = st
+            .themes
+            .iter()
+            .position(|(name, _)| name == "Citrus")
+            .unwrap_or(0);
         st.preset = match (&chosen, &applied) {
-            (None, None) if self.theme.colors == theme::design::palette(Some(&theme::FlTheme::dark())) => own,
+            (None, None)
+                if self.theme.colors == theme::design::palette(Some(&theme::FlTheme::dark())) =>
+            {
+                own
+            }
             (None, None) => usize::MAX,
             (None, Some(_)) => own,
-            (Some(th), _) => {
-                themes.iter().position(|t| t.same_colours(th)).or(th.is_stock().then_some(own)).unwrap_or(usize::MAX)
-            }
+            (Some(th), _) => themes
+                .iter()
+                .position(|t| t.same_colours(th))
+                .or(th.is_stock().then_some(own))
+                .unwrap_or(usize::MAX),
         };
         if st.open {
-            st.theme_previews = themes.iter().map(|th| theme::design::palette(Some(th))).collect();
+            st.theme_previews = themes
+                .iter()
+                .map(|th| theme::design::palette(Some(th)))
+                .collect();
         }
         self.check_readable();
     }
@@ -146,7 +175,10 @@ impl App {
         st.find.clear();
         st.find_cursor = 0;
         st.find_anchor = None;
-        if let Some(gr) = views::settings::page(tab, &self.state).into_iter().find(|gr| gr.title == group && gr.fold) {
+        if let Some(gr) = views::settings::page(tab, &self.state)
+            .into_iter()
+            .find(|gr| gr.title == group && gr.fold)
+        {
             if gr.closed {
                 self.state.settings.folded.insert(gr.title);
             } else {
@@ -168,24 +200,41 @@ impl App {
         let (devices, default) = crate::audio_cfg::devices(&cfg);
         let drivers = crate::device::asio_drivers();
         let st = &mut self.state.settings;
-        let listed = if cfg.asio_driver().is_some() { &drivers } else { &devices };
+        let listed = if cfg.asio_driver().is_some() {
+            &drivers
+        } else {
+            &devices
+        };
         st.device = match &cfg.device {
             Some(d) if listed.contains(d) => d.clone(),
             Some(d) => format!("{d} (not found: default device)"),
-            None => format!("Default ({})", default.as_deref().unwrap_or("no output device")),
+            None => format!(
+                "Default ({})",
+                default.as_deref().unwrap_or("no output device")
+            ),
         };
         st.devices = devices;
         st.asio_drivers = drivers;
-        let (inputs, default_input) =
-            if cfg.asio_driver().is_some() { (Vec::new(), None) } else { crate::audio_cfg::input_devices(&cfg) };
+        let (inputs, default_input) = if cfg.asio_driver().is_some() {
+            (Vec::new(), None)
+        } else {
+            crate::audio_cfg::input_devices(&cfg)
+        };
         st.input = match &cfg.input {
             Some(d) if inputs.contains(d) => d.clone(),
             Some(d) => format!("{d} (not found: default device)"),
-            None => format!("Default ({})", default_input.as_deref().unwrap_or("no input device")),
+            None => format!(
+                "Default ({})",
+                default_input.as_deref().unwrap_or("no input device")
+            ),
         };
         st.inputs = inputs;
         // What the Windows device offers for short buffers (spec: audio/wasapi-low-latency.md 4.3).
-        st.periods = if cfg.asio_driver().is_some() { None } else { crate::device::periods(cfg.device.as_deref()) };
+        st.periods = if cfg.asio_driver().is_some() {
+            None
+        } else {
+            crate::device::periods(cfg.device.as_deref())
+        };
         st.audio = cfg;
         st.rate = Transport::device_rate();
         self.audio_status();
@@ -199,15 +248,19 @@ impl App {
         let asio_open = opened.as_ref().is_some_and(|o| o.host == ASIO);
         let instead = opened.as_ref().and_then(|o| o.instead.clone());
         let chosen = self.state.settings.audio.asio_driver().map(str::to_string);
-        let driver = chosen.and_then(|name| crate::device::last().filter(|i| i.host == ASIO && i.name == name));
+        let driver = chosen
+            .and_then(|name| crate::device::last().filter(|i| i.host == ASIO && i.name == name));
         let first = match opened {
             // An ASIO driver's blocks are its buffer (spec: audio/devices.md, "Status lines"), as are those of a device in
             // exclusive mode (audio/wasapi-low-latency.md 4.6).
             Some(o) if o.host == ASIO || o.host == WASAPI_EXCLUSIVE => {
-                let blocks = o
-                    .fixed
-                    .map_or(String::new(), |b| format!(", blocks of {}", views::settings::buffer_text(b, o.rate)));
-                format!("Status: {} open at {} Hz{blocks} ({})", o.name, o.rate, o.host)
+                let blocks = o.fixed.map_or(String::new(), |b| {
+                    format!(", blocks of {}", views::settings::buffer_text(b, o.rate))
+                });
+                format!(
+                    "Status: {} open at {} Hz{blocks} ({})",
+                    o.name, o.rate, o.host
+                )
             }
             Some(o) => {
                 let rate = o.rate;
@@ -215,9 +268,13 @@ impl App {
                     0 => String::new(),
                     b => format!(", blocks of {}", views::settings::buffer_text(b, rate)),
                 };
-                let buffer =
-                    o.fixed.map_or(String::new(), |b| format!(", buffer {}", views::settings::buffer_text(b, rate)));
-                format!("Status: {} open at {rate} Hz{block}{buffer} ({})", o.name, o.host)
+                let buffer = o.fixed.map_or(String::new(), |b| {
+                    format!(", buffer {}", views::settings::buffer_text(b, rate))
+                });
+                format!(
+                    "Status: {} open at {rate} Hz{block}{buffer} ({})",
+                    o.name, o.host
+                )
             }
             None => {
                 let cfg = &self.state.settings.audio;
@@ -234,7 +291,9 @@ impl App {
         let second = match tp.underruns() {
             0 => "No dropouts so far.".to_string(),
             n => {
-                format!("Dropouts so far: {n} (device blocks the engine could not fill in time; a longer buffer helps)")
+                format!(
+                    "Dropouts so far: {n} (device blocks the engine could not fill in time; a longer buffer helps)"
+                )
             }
         };
         let st = &mut self.state.settings;
@@ -251,7 +310,8 @@ impl App {
         use crate::audio_cfg::{Set, BUFFERS, RATES, SMALLEST};
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         use views::settings::{
-            ANIMATIONS, BUFFER_LENGTH, INPUT_DEVICE, MODE, MODE_EXCLUSIVE, MODE_SHARED, OUTPUT_DEVICE, SAMPLE_RATE,
+            ANIMATIONS, BUFFER_LENGTH, INPUT_DEVICE, MODE, MODE_EXCLUSIVE, MODE_SHARED,
+            OUTPUT_DEVICE, SAMPLE_RATE,
         };
         let st = &self.state.settings;
         let cfg = &st.audio;
@@ -262,15 +322,19 @@ impl App {
                 let now = self.state.session.project.ppq;
                 views::settings::TIMEBASES
                     .iter()
-                    .map(|&v| PItem::new(v.to_string(), Cmd::Timebase(v)).mark(Mark::Radio(v == now)))
+                    .map(|&v| {
+                        PItem::new(v.to_string(), Cmd::Timebase(v)).mark(Mark::Radio(v == now))
+                    })
                     .collect()
             }
             // The "Set as" mode (event 35), in FL's order.
             views::settings::SET_AS => {
                 let sig = self.state.session.project.bar_is_signature();
                 vec![
-                    PItem::new(views::settings::SET_AS_DIVISION, Cmd::TimeMode(false)).mark(Mark::Radio(!sig)),
-                    PItem::new(views::settings::SET_AS_SIGNATURE, Cmd::TimeMode(true)).mark(Mark::Radio(sig)),
+                    PItem::new(views::settings::SET_AS_DIVISION, Cmd::TimeMode(false))
+                        .mark(Mark::Radio(!sig)),
+                    PItem::new(views::settings::SET_AS_SIGNATURE, Cmd::TimeMode(true))
+                        .mark(Mark::Radio(sig)),
                 ]
             }
             // Project â–¸ Advanced â–¸ Panning law (event 23), FL's two choices.
@@ -278,7 +342,9 @@ impl App {
                 let now = self.state.session.project.panning_law.unwrap_or(0);
                 views::settings::PANNING_LAWS
                     .iter()
-                    .map(|&(name, v)| PItem::new(name, Cmd::PanningLaw(v)).mark(Mark::Radio(v == now)))
+                    .map(|&(name, v)| {
+                        PItem::new(name, Cmd::PanningLaw(v)).mark(Mark::Radio(v == now))
+                    })
                     .collect()
             }
             // One of the time signature's two numbers: a numerator is the beats per bar (the steps per beat stay), a
@@ -286,12 +352,21 @@ impl App {
             views::settings::NUMERATOR | views::settings::DENOMINATOR => {
                 let now = self.state.session.project.bar();
                 let numerator = label == views::settings::NUMERATOR;
-                let choices = if numerator { views::settings::NUMERATORS } else { views::settings::DENOMINATORS };
+                let choices = if numerator {
+                    views::settings::NUMERATORS
+                } else {
+                    views::settings::DENOMINATORS
+                };
                 choices
                     .iter()
                     .map(|&v| {
-                        let bar = if numerator { (v, now.1) } else { (now.0, 16 / v.max(1)) };
-                        PItem::new(v.to_string(), Cmd::Bar(bar.0, bar.1)).mark(Mark::Radio(bar == now))
+                        let bar = if numerator {
+                            (v, now.1)
+                        } else {
+                            (now.0, 16 / v.max(1))
+                        };
+                        PItem::new(v.to_string(), Cmd::Bar(bar.0, bar.1))
+                            .mark(Mark::Radio(bar == now))
                     })
                     .collect()
             }
@@ -299,7 +374,9 @@ impl App {
             // device menu"). The ASIO heading has the Â® its first use needs (the ASIO SDK's usage guidelines Â§15).
             OUTPUT_DEVICE => {
                 let asio = cfg.asio_driver().is_some();
-                let on = |d: &String, driver: bool| Mark::Radio(asio == driver && cfg.device.as_ref() == Some(d));
+                let on = |d: &String, driver: bool| {
+                    Mark::Radio(asio == driver && cfg.device.as_ref() == Some(d))
+                };
                 cfg!(windows)
                     .then(|| PItem::head("Windows devices"))
                     .into_iter()
@@ -307,22 +384,20 @@ impl App {
                         PItem::new("Default device", Cmd::Audio(Set::Device(None)))
                             .mark(Mark::Radio(cfg.device.is_none())),
                     ))
-                    .chain(
-                        st.devices.iter().map(|d| {
-                            PItem::new(d.clone(), Cmd::Audio(Set::Device(Some(d.clone())))).mark(on(d, false))
-                        }),
-                    )
+                    .chain(st.devices.iter().map(|d| {
+                        PItem::new(d.clone(), Cmd::Audio(Set::Device(Some(d.clone()))))
+                            .mark(on(d, false))
+                    }))
                     .chain((!st.asio_drivers.is_empty()).then(|| PItem::head("ASIOÂ® devices")))
-                    .chain(
-                        st.asio_drivers
-                            .iter()
-                            .map(|d| PItem::new(d.clone(), Cmd::Audio(Set::Asio(d.clone()))).mark(on(d, true))),
-                    )
+                    .chain(st.asio_drivers.iter().map(|d| {
+                        PItem::new(d.clone(), Cmd::Audio(Set::Asio(d.clone()))).mark(on(d, true))
+                    }))
                     .collect()
             }
             // The system's default input (followed when it changes), then each input device.
             INPUT_DEVICE => std::iter::once(
-                PItem::new("Default device", Cmd::Audio(Set::Input(None))).mark(Mark::Radio(cfg.input.is_none())),
+                PItem::new("Default device", Cmd::Audio(Set::Input(None)))
+                    .mark(Mark::Radio(cfg.input.is_none())),
             )
             .chain(st.inputs.iter().map(|d| {
                 PItem::new(d.clone(), Cmd::Audio(Set::Input(Some(d.clone()))))
@@ -332,33 +407,44 @@ impl App {
             // Windows devices: shared or exclusive mode (spec: audio/wasapi-low-latency.md 4.2). Linux: the sound server,
             // or an ALSA device directly.
             MODE => [
-                PItem::new(MODE_SHARED, Cmd::Audio(Set::Mode(false))).mark(Mark::Radio(!cfg.exclusive && !cfg.jack)),
-                PItem::new(MODE_EXCLUSIVE, Cmd::Audio(Set::Mode(true))).mark(Mark::Radio(cfg.exclusive && !cfg.jack)),
+                PItem::new(MODE_SHARED, Cmd::Audio(Set::Mode(false)))
+                    .mark(Mark::Radio(!cfg.exclusive && !cfg.jack)),
+                PItem::new(MODE_EXCLUSIVE, Cmd::Audio(Set::Mode(true)))
+                    .mark(Mark::Radio(cfg.exclusive && !cfg.jack)),
             ]
             .into_iter()
             // Linux: as a client of the JACK server (spec: audio/linux-output.md "JACK").
-            .chain(
-                cfg!(target_os = "linux")
-                    .then(|| PItem::new(views::settings::MODE_JACK, Cmd::Audio(Set::Jack)).mark(Mark::Radio(cfg.jack))),
-            )
+            .chain(cfg!(target_os = "linux").then(|| {
+                PItem::new(views::settings::MODE_JACK, Cmd::Audio(Set::Jack))
+                    .mark(Mark::Radio(cfg.jack))
+            }))
             .collect(),
             // Under an ASIO driver: the driver's own, then what it takes, once it has opened (spec: audio/devices.md,
             // "Sample rate and buffer length under ASIO"). In exclusive mode: the rates the device runs at itself
             // (audio/wasapi-low-latency.md 4.4).
             SAMPLE_RATE => {
-                let exclusive_rates =
-                    st.periods.as_ref().map(|p| p.exclusive_rates.clone()).filter(|r| cfg.exclusive() && !r.is_empty());
+                let exclusive_rates = st
+                    .periods
+                    .as_ref()
+                    .map(|p| p.exclusive_rates.clone())
+                    .filter(|r| cfg.exclusive() && !r.is_empty());
                 let (own, rates) = match (cfg.asio_driver(), &st.driver) {
                     (Some(_), Some(d)) => (format!("Driver ({rate})"), d.rates.clone()),
                     (Some(_), None) => (format!("Driver ({rate})"), RATES.to_vec()),
-                    (None, _) => ("Device rate".to_string(), exclusive_rates.unwrap_or_else(|| RATES.to_vec())),
+                    (None, _) => (
+                        "Device rate".to_string(),
+                        exclusive_rates.unwrap_or_else(|| RATES.to_vec()),
+                    ),
                 };
-                std::iter::once(PItem::new(own, Cmd::Audio(Set::Rate(None))).mark(Mark::Radio(cfg.rate.is_none())))
-                    .chain(rates.into_iter().map(|r| {
-                        PItem::new(format!("{r} Hz"), Cmd::Audio(Set::Rate(Some(r))))
-                            .mark(Mark::Radio(cfg.rate == Some(r)))
-                    }))
-                    .collect()
+                std::iter::once(
+                    PItem::new(own, Cmd::Audio(Set::Rate(None)))
+                        .mark(Mark::Radio(cfg.rate.is_none())),
+                )
+                .chain(rates.into_iter().map(|r| {
+                    PItem::new(format!("{r} Hz"), Cmd::Audio(Set::Rate(Some(r))))
+                        .mark(Mark::Radio(cfg.rate == Some(r)))
+                }))
+                .collect()
             }
             // A Windows device: its own period, in exclusive mode its smallest, then the lengths that change something
             // in the mode (spec: audio/wasapi-low-latency.md 4.3).
@@ -367,7 +453,10 @@ impl App {
                 let mut smallest = None;
                 let (own, sizes) = match (cfg.asio_driver(), &st.driver, &st.periods) {
                     (Some(_), Some(d), _) => match d.fixed {
-                        Some(b) => (format!("Driver ({})", views::settings::buffer_text(b, d.rate)), d.sizes.clone()),
+                        Some(b) => (
+                            format!("Driver ({})", views::settings::buffer_text(b, d.rate)),
+                            d.sizes.clone(),
+                        ),
                         None => ("Driver".to_string(), d.sizes.clone()),
                     },
                     (Some(_), None, _) => ("Driver".to_string(), Vec::new()),
@@ -380,30 +469,46 @@ impl App {
                             );
                             smallest = Some(item.mark(Mark::Radio(cfg.buffer == Some(SMALLEST))));
                         }
-                        (format!("Device ({})", text(p.own(x, rate))), p.sizes(x, rate))
+                        (
+                            format!("Device ({})", text(p.own(x, rate))),
+                            p.sizes(x, rate),
+                        )
                     }
                     (None, _, None) => ("Device default".to_string(), BUFFERS.to_vec()),
                 };
-                std::iter::once(PItem::new(own, Cmd::Audio(Set::Buffer(None))).mark(Mark::Radio(cfg.buffer.is_none())))
-                    .chain(smallest)
-                    .chain(sizes.into_iter().map(|b| {
-                        PItem::new(views::settings::buffer_text(b, rate), Cmd::Audio(Set::Buffer(Some(b))))
-                            .mark(Mark::Radio(cfg.buffer == Some(b)))
-                    }))
-                    .collect()
+                std::iter::once(
+                    PItem::new(own, Cmd::Audio(Set::Buffer(None)))
+                        .mark(Mark::Radio(cfg.buffer.is_none())),
+                )
+                .chain(smallest)
+                .chain(sizes.into_iter().map(|b| {
+                    PItem::new(
+                        views::settings::buffer_text(b, rate),
+                        Cmd::Audio(Set::Buffer(Some(b))),
+                    )
+                    .mark(Mark::Radio(cfg.buffer == Some(b)))
+                }))
+                .collect()
             }
             ANIMATIONS => {
                 let now = crate::anim::level();
                 crate::anim::Level::MENU
                     .into_iter()
                     .map(|l| {
-                        PItem::new(l.name(), Cmd::Mixer(crate::mixer::MCmd::Animations(l))).mark(Mark::Radio(l == now))
+                        PItem::new(l.name(), Cmd::Mixer(crate::mixer::MCmd::Animations(l)))
+                            .mark(Mark::Radio(l == now))
                     })
                     .collect()
             }
             _ => return,
         };
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -451,7 +556,10 @@ impl App {
     /// counts as changed.
     pub fn set_bar(&mut self, beats: u16, steps: u16) -> Option<String> {
         let r = self.bar_edit((beats, steps), None, None);
-        Some(r.err().unwrap_or_else(|| bar_text(&self.state.session.project)))
+        Some(
+            r.err()
+                .unwrap_or_else(|| bar_text(&self.state.session.project)),
+        )
     }
 
     /// The bar set to `bar` and, when given, shown as a time `signature` or a division: one undo step, "Time
@@ -473,7 +581,12 @@ impl App {
             data_folder_use: None,
             data_folder: None,
         };
-        let r = crate::control_ui::command(&mut self.state, crate::control::command::TIME_SIGNATURE, run, vec![c]);
+        let r = crate::control_ui::command(
+            &mut self.state,
+            crate::control::command::TIME_SIGNATURE,
+            run,
+            vec![c],
+        );
         self.invalidate();
         r.map(|_| ())
     }
@@ -493,7 +606,11 @@ impl App {
             }
         }
         self.invalidate();
-        let mode = if signature { views::settings::SET_AS_SIGNATURE } else { views::settings::SET_AS_DIVISION };
+        let mode = if signature {
+            views::settings::SET_AS_SIGNATURE
+        } else {
+            views::settings::SET_AS_DIVISION
+        };
         Some(format!("{mode}: {}", bar_text(&self.state.session.project)))
     }
 
@@ -505,12 +622,21 @@ impl App {
         if let Some(n) = crate::prefs::find_number(label) {
             // Audio â–¸ Browser preview track and Metronome track offer "---" and the open project's insert tracks; one
             // past them comes back in range (spec: ui/settings-choices.md "Mixer: Browser preview track").
-            let track = n == &crate::prefs::BROWSER_PREVIEW_TRACK || n == &crate::prefs::METRONOME_TRACK;
-            let max = if track { n.max.min(crate::edit::mixer::inserts(&self.state.session)) } else { n.max };
+            let track =
+                n == &crate::prefs::BROWSER_PREVIEW_TRACK || n == &crate::prefs::METRONOME_TRACK;
+            let max = if track {
+                n.max.min(crate::edit::mixer::inserts(&self.state.session))
+            } else {
+                n.max
+            };
             // The threshold is stored as a magnitude, so wheel-up raises its signed dBFS value.
-            let delta = if n == &crate::prefs::ACTIVATION_WINDOW { -delta } else { delta };
-            let v =
-                (i32::from(crate::prefs::number(n)) + delta).clamp(i32::from(n.min), i32::from(max.max(n.min))) as u16;
+            let delta = if n == &crate::prefs::ACTIVATION_WINDOW {
+                -delta
+            } else {
+                delta
+            };
+            let v = (i32::from(crate::prefs::number(n)) + delta)
+                .clamp(i32::from(n.min), i32::from(max.max(n.min))) as u16;
             crate::prefs::set_number(n, v);
             if n == &crate::prefs::METRONOME_TRACK {
                 // The playing engines hear it from their next tick.
@@ -526,11 +652,15 @@ impl App {
         let (beats, steps) = self.state.session.project.bar();
         let beat_box = label == views::settings::BEATS_PER_BAR;
         let now = if beat_box { beats } else { steps };
-        let v = (i32::from(now) + delta).clamp(i32::from(lo.min(now)), i32::from(hi.max(now))) as u16;
+        let v =
+            (i32::from(now) + delta).clamp(i32::from(lo.min(now)), i32::from(hi.max(now))) as u16;
         // Wheel notches in a row make one undo step.
         let bar = if beat_box { (v, steps) } else { (beats, v) };
         let r = self.bar_edit(bar, None, Some(crate::history::Run::Bar));
-        Some(r.err().unwrap_or_else(|| bar_text(&self.state.session.project)))
+        Some(
+            r.err()
+                .unwrap_or_else(|| bar_text(&self.state.session.project)),
+        )
     }
 
     /// Settings > Project â–¸ Timebase (PPQ): the project's ticks per quarter (the file header's PPQ). Every tick count
@@ -568,7 +698,10 @@ impl App {
         };
         let _ = crate::control_ui::command(&mut self.state, "Panning law", None, vec![c]);
         self.invalidate();
-        Some(format!("Panning law: {}", views::settings::panning_text(Some(law))))
+        Some(format!(
+            "Panning law: {}",
+            views::settings::panning_text(Some(law))
+        ))
     }
 
     /// Settings > Project â–¸ Advanced â–¸ Play truncated notes in clips (spec: audio/song-structure.md "Play truncated
@@ -586,8 +719,16 @@ impl App {
             data_folder_use: None,
             data_folder: None,
         };
-        let _ = crate::control_ui::command(&mut self.state, "Play truncated notes in clips", None, vec![c]);
-        self.state.message = Some(format!("Play truncated notes in clips: {}", if on { "on" } else { "off" }));
+        let _ = crate::control_ui::command(
+            &mut self.state,
+            "Play truncated notes in clips",
+            None,
+            vec![c],
+        );
+        self.state.message = Some(format!(
+            "Play truncated notes in clips: {}",
+            if on { "on" } else { "off" }
+        ));
     }
 
     /// Settings > Project â–¸ Playlist â–¸ Automatic crossfades: switched for the project (event 44), which counts as
@@ -605,7 +746,10 @@ impl App {
         ) {
             self.state.message = Some(e);
         }
-        self.state.message = Some(format!("Automatic crossfades: {}", if on { "on" } else { "off" }));
+        self.state.message = Some(format!(
+            "Automatic crossfades: {}",
+            if on { "on" } else { "off" }
+        ));
     }
 
     pub fn settings_act(&mut self, a: views::settings::SAct) {
@@ -613,7 +757,12 @@ impl App {
         // A click anywhere but the colour picker and the colour circles closes the picker.
         if !matches!(
             a,
-            SAct::Swatch(..) | SAct::PickBody | SAct::PickPart(_) | SAct::PickSv | SAct::PickHue | SAct::PickRevert
+            SAct::Swatch(..)
+                | SAct::PickBody
+                | SAct::PickPart(_)
+                | SAct::PickSv
+                | SAct::PickHue
+                | SAct::PickRevert
         ) {
             self.picker_close();
         }
@@ -632,18 +781,29 @@ impl App {
             SAct::Caption => {
                 let r = views::settings::rect(&self.state);
                 let (x, y) = self.mouse;
-                self.drag = Some(Drag::Settings { dx: x - r.x, dy: y - r.y });
+                self.drag = Some(Drag::Settings {
+                    dx: x - r.x,
+                    dy: y - r.y,
+                });
             }
             SAct::Resize(edges) => {
                 let r0 = views::settings::rect(&self.state);
-                self.drag = Some(Drag::SettingsResize { edges, m0: self.mouse, r0 });
+                self.drag = Some(Drag::SettingsResize {
+                    edges,
+                    m0: self.mouse,
+                    r0,
+                });
             }
             // The name panel (`crate::theme_library`).
             SAct::NameOk => return self.name_ok(),
             SAct::NameCancel => return self.name_close(),
             SAct::Button(views::settings::SAVE_PRESET) => return self.theme_save_open(),
-            SAct::Button(views::settings::THEME_UNDO) => self.state.message = Some(self.theme_undo(false)),
-            SAct::Button(views::settings::THEME_REDO) => self.state.message = Some(self.theme_undo(true)),
+            SAct::Button(views::settings::THEME_UNDO) => {
+                self.state.message = Some(self.theme_undo(false))
+            }
+            SAct::Button(views::settings::THEME_REDO) => {
+                self.state.message = Some(self.theme_undo(true))
+            }
             SAct::Button(views::settings::FIX_TEXT) => self.theme_fix_text(),
             // Theme â–¸ Adjustments (spec: ui/theme-presets.md Â§C).
             SAct::ThemeKnob(i) => return self.theme_knob_press(usize::from(i)),
@@ -675,7 +835,12 @@ impl App {
             }
             SAct::PickPart(k) => return self.picker_part(usize::from(k)),
             SAct::PickSv | SAct::PickHue => {
-                let r = self.hits.iter().rev().find(|h| h.action == Action::Settings(a.clone())).map(|h| h.rect);
+                let r = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::Settings(a.clone()))
+                    .map(|h| h.rect);
                 let Some(r) = r else { return };
                 self.theme_mark(crate::theme_library::Step::Other);
                 let (x, y) = self.mouse;
@@ -691,7 +856,9 @@ impl App {
             SAct::PickRevert => return self.picker_revert(),
             SAct::Close => st.open = false,
             // The program settings declared in `crate::prefs`.
-            SAct::Combo(views::settings::DEFAULT_TEMPLATE, x, y) => return self.template_menu(x, y),
+            SAct::Combo(views::settings::DEFAULT_TEMPLATE, x, y) => {
+                return self.template_menu(x, y);
+            }
             SAct::Combo(crate::data_folder::COMBO, x, y) => return self.data_folder_menu(x, y),
             SAct::Combo(label, x, y) if crate::editor_settings::is_combo(label) => {
                 return crate::editor_settings::combo_menu(self, label, x, y);
@@ -747,7 +914,10 @@ impl App {
             }
             SAct::ResetBinding(slot) => {
                 use crate::shortcuts::bindings::{Chord, COMMANDS};
-                let default = COMMANDS[slot.command].defaults.get(slot.index).and_then(|v| Chord::parse(v));
+                let default = COMMANDS[slot.command]
+                    .defaults
+                    .get(slot.index)
+                    .and_then(|v| Chord::parse(v));
                 st.bindings.recording = None;
                 if let Some(chord) = default.as_ref()
                     && let Some(other) = st.bindings.conflict(slot, chord)
@@ -755,7 +925,8 @@ impl App {
                     st.bindings.pending = Some((slot, chord.clone(), other));
                 } else {
                     st.bindings.pending = None;
-                    st.bindings.set(&crate::settings_file::store(), slot, default);
+                    st.bindings
+                        .set(&crate::settings_file::store(), slot, default);
                 }
             }
             SAct::ResolveBinding(accept) => {
@@ -788,7 +959,10 @@ impl App {
                 session::native::set_prefer_native(on);
                 let n = self.swap_builtin_overrides();
                 self.state.message = Some(match (on, n) {
-                    (true, 0) => "Opened projects play their own native plugins, not the Lemon recreations".into(),
+                    (true, 0) => {
+                        "Opened projects play their own native plugins, not the Lemon recreations"
+                            .into()
+                    }
                     (true, n) => format!(
                         "Opened projects play their own native plugins: {n} channels / slots switched from the Lemon recreations"
                     ),
@@ -801,20 +975,28 @@ impl App {
             // The plugin manager (spec: ui/plugin-manager.md Â§2).
             SAct::Check(k) if views::settings::plugin_check(k) => self.plugin_check(k),
             SAct::Plug(p) => self.plugin_act(p),
-            SAct::Check(k) if k == crate::prefs::COPY_USED_SAMPLES.label => self.toggle_copy_samples(),
+            SAct::Check(k) if k == crate::prefs::COPY_USED_SAMPLES.label => {
+                self.toggle_copy_samples()
+            }
             SAct::Check(k) if crate::editor_settings::is_check(k) => {
                 crate::editor_settings::toggle(self, k);
             }
             SAct::Check(k) if crate::prefs::find_check(k).is_some() => self.pref_toggle(k),
             SAct::Check(k) if k == views::settings::TRUNCATED_CHECK => self.toggle_play_truncated(),
-            SAct::Check(k) if k == views::settings::CROSSFADES_CHECK => self.toggle_auto_crossfades(),
+            SAct::Check(k) if k == views::settings::CROSSFADES_CHECK => {
+                self.toggle_auto_crossfades()
+            }
             SAct::Check(k) if k == views::settings::SHOW_INFO_CHECK => self.toggle_show_info(),
-            SAct::Check(k) if k == views::settings::NOTE_COLORS_CHECK => self.toggle_theme_option(k),
+            SAct::Check(k) if k == views::settings::NOTE_COLORS_CHECK => {
+                self.toggle_theme_option(k)
+            }
             // The only place that writes the registry (`crate::file_assoc`).
             #[cfg(windows)]
             SAct::Check(k) if k == views::settings::ASSOCIATE_CHECK => self.assoc_click(),
             // A time division's value box: the mouse wheel changes it (`wheel_act`).
-            SAct::Number(label) => self.state.message = Some(format!("{label}: the mouse wheel changes it")),
+            SAct::Number(label) => {
+                self.state.message = Some(format!("{label}: the mouse wheel changes it"))
+            }
             // Checks and buttons outside `settings::LIVE` are drawn greyed out with an `Action::Placeholder` hit instead.
             SAct::Check(k) => self.state.message = Some(off_text(k)),
             SAct::Group(k) => {
@@ -859,14 +1041,20 @@ impl App {
             SAct::MotionSlider(idx, x, w) => return self.motion_slider_press(idx, x, w),
             SAct::MotionStep(idx, dir) => return self.motion_param_step(idx, i32::from(dir)),
             SAct::MotionEdit(idx) => return self.motion_edit_start(idx),
-            SAct::Button(views::settings::SHOW_ASIO_PANEL) => self.state.session.transport.asio_panel(),
+            SAct::Button(views::settings::SHOW_ASIO_PANEL) => {
+                self.state.session.transport.asio_panel()
+            }
             SAct::Button(views::settings::CHECK_UPDATES) => self.check_updates_now(),
             SAct::Button(views::settings::WEBSITE) => self.open_web(crate::help_links::WEBSITE_URL),
             SAct::Button(views::settings::WIKI) => self.open_web(crate::help_links::HELP_INDEX_URL),
-            SAct::Button(views::settings::SOURCE_CODE) => self.open_web(crate::help_links::SOURCE_CODE_URL),
+            SAct::Button(views::settings::SOURCE_CODE) => {
+                self.open_web(crate::help_links::SOURCE_CODE_URL)
+            }
             SAct::Button("Manage plugins") => self.open_settings(views::settings::PLUGINS),
             SAct::Button("Manage messages") => return self.messages_menu(),
-            SAct::Button("Scan for new plugins") => self.start_scan(crate::plugin_db::Mode::Changed),
+            SAct::Button("Scan for new plugins") => {
+                self.start_scan(crate::plugin_db::Mode::Changed)
+            }
             SAct::Button("Rescan all") => self.start_scan(crate::plugin_db::Mode::All),
             SAct::Button("Cancel scan") => self.cancel_scan(),
             SAct::Button("Add folder...") => self.add_plugin_folder(),
@@ -902,15 +1090,25 @@ impl App {
 
     fn open_shortcut_menu(&mut self, row: usize, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let Some(combo) = crate::shortcuts::ROWS.get(row) else { return };
+        let Some(combo) = crate::shortcuts::ROWS.get(row) else {
+            return;
+        };
         let current = crate::prefs::index(combo);
         let items = combo
             .choices
             .iter()
             .enumerate()
-            .map(|(i, &label)| PItem::new(label, Cmd::ShortcutPick(row, i)).mark(Mark::Radio(i == current)))
+            .map(|(i, &label)| {
+                PItem::new(label, Cmd::ShortcutPick(row, i)).mark(Mark::Radio(i == current))
+            })
             .collect();
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -929,7 +1127,10 @@ impl App {
 
     /// Resets all configurable shortcuts to defaults and persists them immediately.
     pub fn reset_shortcuts(&mut self) {
-        self.state.settings.bindings.reset_all(&crate::settings_file::store());
+        self.state
+            .settings
+            .bindings
+            .reset_all(&crate::settings_file::store());
         let mut form = crate::shortcuts::Form::applied();
         form.reset();
         for (combo, &value) in crate::shortcuts::ROWS[4..].iter().zip(&form.vals[4..]) {
@@ -1023,7 +1224,13 @@ impl App {
     }
 
     /// Keyboard input for the unified Settings search bar (`Ctrl+F`, typing, `Esc`) and active smooth-tuning inputs.
-    pub fn settings_find_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+    pub fn settings_find_key(
+        &mut self,
+        key: &crate::keys::Key,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+    ) -> bool {
         use crate::keys::{Key, NamedKey};
         if !self.state.settings.open {
             self.state.settings.finding = false;
@@ -1044,7 +1251,11 @@ impl App {
                 Key::Named(NamedKey::Tab) => {
                     self.commit_motion_edit();
                     let n = crate::motion::TUNING_PARAMS.len();
-                    let next = if shift { (idx + n - 1) % n } else { (idx + 1) % n };
+                    let next = if shift {
+                        (idx + n - 1) % n
+                    } else {
+                        (idx + 1) % n
+                    };
                     self.motion_edit_start(next);
                     return true;
                 }
@@ -1059,8 +1270,11 @@ impl App {
                     return true;
                 }
                 _ => {
-                    if let Some((idx, ref mut buf, ref mut cur, ref mut anc)) = self.state.settings.motion_edit {
-                        let outcome = crate::line_edit::handle_key(buf, cur, anc, key, ctrl, alt, shift);
+                    if let Some((idx, ref mut buf, ref mut cur, ref mut anc)) =
+                        self.state.settings.motion_edit
+                    {
+                        let outcome =
+                            crate::line_edit::handle_key(buf, cur, anc, key, ctrl, alt, shift);
                         if outcome == crate::line_edit::KeyOutcome::Changed
                             && let Some(v) = crate::motion::parse_tuning_input(buf)
                         {
@@ -1126,18 +1340,26 @@ impl App {
 
     /// Updates a live smooth/animation tuning parameter while dragging its slider track.
     pub fn motion_slider_drag(&mut self, idx: usize, x: f32, w: f32) {
-        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else {
+            return;
+        };
         let at = ((self.mouse.0 - x) / w.max(1.0)).clamp(0.0, 1.0);
         let raw = p.min + at * (p.max - p.min);
         let snapped = (raw / p.step).round() * p.step;
         let v = crate::motion::tuning_set(idx, snapped);
-        self.hint = Cow::Owned(format!("{}: {}", p.label, crate::motion::tuning_format(idx, v)));
+        self.hint = Cow::Owned(format!(
+            "{}: {}",
+            p.label,
+            crate::motion::tuning_format(idx, v)
+        ));
         self.invalidate();
     }
 
     /// Steps a live smooth/animation tuning parameter by `notches` (wheel or `-`/`+` button).
     pub fn motion_param_step(&mut self, idx: usize, notches: i32) {
-        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else {
+            return;
+        };
         let v = crate::motion::tuning_step(idx, notches);
         let msg = format!("{}: {}", p.label, crate::motion::tuning_format(idx, v));
         self.state.settings.feedback = Some(msg.clone());
@@ -1159,11 +1381,19 @@ impl App {
 
     /// Commits the active controlled smooth-tuning input box, clamping to valid range and saving to `settings.toml`.
     pub fn commit_motion_edit(&mut self) {
-        let Some((idx, buf, _, _)) = self.state.settings.motion_edit.take() else { return };
-        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        let Some((idx, buf, _, _)) = self.state.settings.motion_edit.take() else {
+            return;
+        };
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else {
+            return;
+        };
         if let Some(v) = crate::motion::parse_tuning_input(&buf) {
             let applied = crate::motion::tuning_set(idx, v);
-            let msg = format!("{}: {} (applied live)", p.label, crate::motion::tuning_format(idx, applied));
+            let msg = format!(
+                "{}: {} (applied live)",
+                p.label,
+                crate::motion::tuning_format(idx, applied)
+            );
             self.state.settings.feedback = Some(msg.clone());
             self.state.message = Some(msg);
         } else {
@@ -1240,7 +1470,8 @@ impl App {
         }
         // Reload all live caches & UI state immediately without restart.
         crate::shortcuts::bindings::Bindings::migrate_legacy(&crate::settings_file::store());
-        self.state.settings.bindings = crate::shortcuts::bindings::Bindings::load(&crate::settings_file::store());
+        self.state.settings.bindings =
+            crate::shortcuts::bindings::Bindings::load(&crate::settings_file::store());
         crate::motion::tuning_reload();
         crate::anim::set_level(crate::anim::load());
         let snap = crate::snap::load();
@@ -1251,8 +1482,10 @@ impl App {
         self.state.browser_opts = crate::browser::load_opts();
         crate::mix_threads::apply(&self.state.session.settings);
         self.state.settings.motion_edit = None;
-        let name =
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
         let mut msg = format!("Imported {count} settings from {name} (applied live)");
         if let Some(warning) = warnings.first() {
             msg.push_str(&format!(" · {warning}"));
@@ -1293,8 +1526,11 @@ impl App {
         use model::target;
         let s = &self.state;
         let chan = |row: usize| s.session.project.channels.get(row);
-        let chan_name =
-            |row: usize| chan(row).and_then(|c| c.name.clone()).unwrap_or_else(|| format!("Channel {}", row + 1));
+        let chan_name = |row: usize| {
+            chan(row)
+                .and_then(|c| c.name.clone())
+                .unwrap_or_else(|| format!("Channel {}", row + 1))
+        };
         let mix_name = |t: u16| {
             s.session
                 .project
@@ -1302,7 +1538,13 @@ impl App {
                 .iter()
                 .find(|m| m.index == t)
                 .and_then(|m| m.name.clone())
-                .unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") })
+                .unwrap_or_else(|| {
+                    if t == 0 {
+                        "Master".into()
+                    } else {
+                        format!("Bus {t}")
+                    }
+                })
         };
         Some(match *a {
             Action::Knob(crate::knobs::KnobId::ChanVol(row)) => (
@@ -1316,8 +1558,19 @@ impl App {
                 0.5 + chan(row)?.pan / 2.0,
             ),
             Action::Knob(crate::knobs::KnobId::MixPan(t)) => {
-                let pan = s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.pan).unwrap_or(0.0);
-                (target::mixer(t, target::MIXER_PAN), format!("{} - Pan", mix_name(t)), 0.5 + pan / 2.0)
+                let pan = s
+                    .session
+                    .project
+                    .mixer
+                    .iter()
+                    .find(|m| m.index == t)
+                    .and_then(|m| m.pan)
+                    .unwrap_or(0.0);
+                (
+                    target::mixer(t, target::MIXER_PAN),
+                    format!("{} - Pan", mix_name(t)),
+                    0.5 + pan / 2.0,
+                )
             }
             // The stereo separation knob, a send level knob and an effect slot's mix knob, named as the original names
             // their clips ("Delay - Stereo separation", "Delay - To Master", "Fruity delay bank (Delay) - Mix level",
@@ -1331,27 +1584,48 @@ impl App {
                 crate::mixer::track(&s.session, t)?;
                 let tgt = match k {
                     crate::knobs::KnobId::Send(_, d) => target::send(t, d),
-                    crate::knobs::KnobId::SlotMix(_, slot) => target::slot(t, slot, target::SLOT_MIX),
+                    crate::knobs::KnobId::SlotMix(_, slot) => {
+                        target::slot(t, slot, target::SLOT_MIX)
+                    }
                     _ => target::mixer(t, target::MIXER_SEPARATION),
                 };
                 (tgt, crate::init_ui::name(s, tgt), f64::from(s.knob(k)))
             }
             // The toolbar's master pitch knob, "Master pitch" at its level (0 cents = 0.5). The main volume knob has no
             // automation in the original (its menu is Reset, Copy value, Paste value, Type in value...).
-            Action::Knob(k @ crate::knobs::KnobId::MasterPitch) => {
-                (target::MAIN_PITCH, "Master pitch".into(), f64::from(s.knob(k)))
-            }
+            Action::Knob(k @ crate::knobs::KnobId::MasterPitch) => (
+                target::MAIN_PITCH,
+                "Master pitch".into(),
+                f64::from(s.knob(k)),
+            ),
             Action::Fader(t) => {
-                let v = s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.volume).unwrap_or(0.8);
-                (target::mixer(t, target::MIXER_VOLUME), format!("{} - Volume", mix_name(t)), v)
+                let v = s
+                    .session
+                    .project
+                    .mixer
+                    .iter()
+                    .find(|m| m.index == t)
+                    .and_then(|m| m.volume)
+                    .unwrap_or(0.8);
+                (
+                    target::mixer(t, target::MIXER_VOLUME),
+                    format!("{} - Volume", mix_name(t)),
+                    v,
+                )
             }
-            Action::Tempo => (target::TEMPO, "Tempo".into(), crate::playlist::tempo_value(s.tempo())),
+            Action::Tempo => (
+                target::TEMPO,
+                "Tempo".into(),
+                crate::playlist::tempo_value(s.tempo()),
+            ),
             // The channel rack's swing knob, mixer box and LED, named as the original names their clips (spec:
             // ui/channel-rack.md Â§19, measured 2026-11-02); a new clip stores the knob's level, the track over 500
             // (Insert 2 â†’ 0.004) and 1 for a channel that is on.
-            Action::Knob(crate::knobs::KnobId::Swing) => {
-                (target::MAIN_SWING, "Main swing".into(), f64::from(s.knob(crate::knobs::KnobId::Swing)))
-            }
+            Action::Knob(crate::knobs::KnobId::Swing) => (
+                target::MAIN_SWING,
+                "Main swing".into(),
+                f64::from(s.knob(crate::knobs::KnobId::Swing)),
+            ),
             Action::RackMixer(row) => (
                 target::channel(chan(row)?.index, target::CHANNEL_MIXER_TRACK),
                 format!("{} - Target mixer track", chan_name(row)),
@@ -1364,10 +1638,16 @@ impl App {
             ),
             Action::Knob(k @ crate::knobs::KnobId::Eq(t, b, f)) => {
                 s.session.project.mixer.iter().find(|m| m.index == t)?;
-                let param = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH][usize::from(f.min(2))] + b.min(2);
+                let param = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH]
+                    [usize::from(f.min(2))]
+                    + b.min(2);
                 let text = s.knob_text(k);
                 let label = text.split_once(':').map_or(text.as_str(), |(a, _)| a);
-                (target::mixer(t, param), format!("{} - {label}", mix_name(t)), f64::from(s.knob(k)))
+                (
+                    target::mixer(t, param),
+                    format!("{} - {label}", mix_name(t)),
+                    f64::from(s.knob(k)),
+                )
             }
             _ => return None,
         })

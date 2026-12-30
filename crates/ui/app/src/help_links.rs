@@ -10,19 +10,36 @@ const REPOSITORY_URL: &str = "https://github.com/kiammota/LemonStudioFork";
 
 pub const WEBSITE_URL: &str = REPOSITORY_URL;
 pub const HELP_INDEX_URL: &str = "https://github.com/kiammota/LemonStudioFork/tree/main/docs";
-pub const SHORTCUTS_URL: &str = "https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md";
-pub const TROUBLESHOOTING_URL: &str = "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md";
+pub const SHORTCUTS_URL: &str =
+    "https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md";
+pub const TROUBLESHOOTING_URL: &str =
+    "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md";
 pub const WHATS_NEW_URL: &str = "https://github.com/kiammota/LemonStudioFork/releases";
 pub const REPORT_BUG_URL: &str = "https://github.com/kiammota/LemonStudioFork/issues/new/choose";
 pub const SOURCE_CODE_URL: &str = REPOSITORY_URL;
 
 /// HELP ▸ Tutorials ▸, as (entry, page): documentation pages for getting started.
 pub const TUTORIALS: [(&str, &str); 5] = [
-    ("Start here", "https://github.com/kiammota/LemonStudioFork/blob/main/README.md"),
-    ("Set up your audio", "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md"),
-    ("A tour of the window", "https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md"),
-    ("Your first song", "https://github.com/kiammota/LemonStudioFork/blob/main/README.md"),
-    ("Command-line rendering", "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md"),
+    (
+        "Start here",
+        "https://github.com/kiammota/LemonStudioFork/blob/main/README.md",
+    ),
+    (
+        "Set up your audio",
+        "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md",
+    ),
+    (
+        "A tour of the window",
+        "https://github.com/kiammota/LemonStudioFork/blob/main/docs/status.md",
+    ),
+    (
+        "Your first song",
+        "https://github.com/kiammota/LemonStudioFork/blob/main/README.md",
+    ),
+    (
+        "Command-line rendering",
+        "https://github.com/kiammota/LemonStudioFork/blob/main/docs/development.md",
+    ),
 ];
 
 /// Haze's built-in plugin sources.
@@ -62,7 +79,10 @@ pub fn plugin_page(name: &str) -> String {
 
 /// HELP ▸ Tutorials ▸'s entries.
 pub fn tutorial_items() -> Vec<crate::playlist::PItem> {
-    TUTORIALS.iter().map(|&(label, url)| crate::playlist::PItem::new(label, crate::playlist::Cmd::Web(url))).collect()
+    TUTORIALS
+        .iter()
+        .map(|&(label, url)| crate::playlist::PItem::new(label, crate::playlist::Cmd::Web(url)))
+        .collect()
 }
 
 /// Opens `url` in the default web browser (tests: nothing).
@@ -94,7 +114,11 @@ mod tests {
     #[test]
     fn help_entries_open_their_pages() {
         let mut app = crate::app::App::new(None);
-        let at = |label: &str| (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+        let at = |label: &str| {
+            (0..20)
+                .find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == label))
+                .unwrap()
+        };
         for (label, url) in [
             ("Help index", super::HELP_INDEX_URL),
             ("Keyboard shortcuts", super::SHORTCUTS_URL),
@@ -105,16 +129,30 @@ mod tests {
         ] {
             assert!(works(HELP_MENU, item_at(HELP_MENU, at(label)).unwrap()));
             app.menu_item(HELP_MENU, at(label));
-            assert_eq!(app.state.message.as_deref(), Some(format!("Opening {url}").as_str()));
+            assert_eq!(
+                app.state.message.as_deref(),
+                Some(format!("Opening {url}").as_str())
+            );
         }
     }
 
     /// Help entries link to the repository's docs and plugin sources.
     #[test]
     fn help_goes_to_the_website() {
-        let pages = [super::HELP_INDEX_URL, super::SHORTCUTS_URL, super::TROUBLESHOOTING_URL, super::PLUGINS_URL];
-        for url in pages.into_iter().chain(super::TUTORIALS.map(|(_, url)| url)) {
-            assert!(url.starts_with("https://github.com/kiammota/LemonStudioFork/"), "{url}");
+        let pages = [
+            super::HELP_INDEX_URL,
+            super::SHORTCUTS_URL,
+            super::TROUBLESHOOTING_URL,
+            super::PLUGINS_URL,
+        ];
+        for url in pages
+            .into_iter()
+            .chain(super::TUTORIALS.map(|(_, url)| url))
+        {
+            assert!(
+                url.starts_with("https://github.com/kiammota/LemonStudioFork/"),
+                "{url}"
+            );
         }
     }
 
@@ -123,16 +161,27 @@ mod tests {
     fn tutorials_open_their_pages() {
         use crate::views::menus::submenu;
         let mut app = crate::app::App::new(None);
-        let at = (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == "Tutorials")).unwrap();
+        let at = (0..20)
+            .find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == "Tutorials"))
+            .unwrap();
         assert!(works(HELP_MENU, item_at(HELP_MENU, at).unwrap()));
         let items = submenu(HELP_MENU, "Tutorials").unwrap()(&app.state);
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(
             labels,
-            ["Start here", "Set up your audio", "A tour of the window", "Your first song", "Command-line rendering"]
+            [
+                "Start here",
+                "Set up your audio",
+                "A tour of the window",
+                "Your first song",
+                "Command-line rendering"
+            ]
         );
         crate::playlist::run(&mut app, items[0].cmd.clone());
-        assert_eq!(app.state.message.as_deref(), Some(format!("Opening {}", super::TUTORIALS[0].1).as_str()));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some(format!("Opening {}", super::TUTORIALS[0].1).as_str())
+        );
     }
 
     /// About... opens the settings window on its About page, however it's reached.
@@ -153,21 +202,37 @@ mod tests {
     fn about_page_buttons_open_the_project_pages() {
         use crate::views::settings::{SAct, SOURCE_CODE, WEBSITE, WIKI};
         let mut app = crate::app::App::new(None);
-        for (label, url) in
-            [(WEBSITE, super::WEBSITE_URL), (WIKI, super::HELP_INDEX_URL), (SOURCE_CODE, super::SOURCE_CODE_URL)]
-        {
+        for (label, url) in [
+            (WEBSITE, super::WEBSITE_URL),
+            (WIKI, super::HELP_INDEX_URL),
+            (SOURCE_CODE, super::SOURCE_CODE_URL),
+        ] {
             app.settings_act(SAct::Button(label));
-            assert_eq!(app.state.message.as_deref(), Some(format!("Opening {url}").as_str()));
+            assert_eq!(
+                app.state.message.as_deref(),
+                Some(format!("Opening {url}").as_str())
+            );
         }
     }
 
     /// Every built-in plugin has a source folder link; internal tools fall back to the plugin overview.
     #[test]
     fn built_in_plugins_have_their_pages() {
-        for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()) {
-            assert_ne!(super::plugin_page(&a.desc.name), super::PLUGINS_URL, "{}", a.desc.name);
+        for a in crate::plugins::builtin()
+            .iter()
+            .chain(&crate::plugins::builtin_effects())
+        {
+            assert_ne!(
+                super::plugin_page(&a.desc.name),
+                super::PLUGINS_URL,
+                "{}",
+                a.desc.name
+            );
         }
-        assert_eq!(super::plugin_page(crate::container::CONTAINER), super::PLUGINS_URL);
+        assert_eq!(
+            super::plugin_page(crate::container::CONTAINER),
+            super::PLUGINS_URL
+        );
         assert_eq!(super::plugin_page("Not a plugin"), super::PLUGINS_URL);
     }
 }

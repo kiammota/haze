@@ -55,12 +55,22 @@ impl Keyboard {
             self.release_held();
             return;
         }
-        let periodic = has_frames && self.last_probe.get().is_none_or(|t| t.elapsed() >= Duration::from_millis(60));
+        let periodic = has_frames
+            && self
+                .last_probe
+                .get()
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(60));
         if !self.dirty.replace(false) && !periodic {
             return;
         }
         self.last_probe.set(Some(Instant::now()));
-        let Some(focus) = conn.c.get_input_focus().ok().and_then(|r| r.reply().ok()).map(|r| r.focus) else {
+        let Some(focus) = conn
+            .c
+            .get_input_focus()
+            .ok()
+            .and_then(|r| r.reply().ok())
+            .map(|r| r.focus)
+        else {
             return;
         };
         if self.seen_focus.replace(focus) == focus {
@@ -68,17 +78,30 @@ impl Keyboard {
         }
         self.release_held();
         if let Some((old, mask)) = self.target.take() {
-            let _ = conn.c.change_window_attributes(old, &ChangeWindowAttributesAux::new().event_mask(mask));
+            let _ = conn
+                .c
+                .change_window_attributes(old, &ChangeWindowAttributesAux::new().event_mask(mask));
         }
         if focus <= 1 || !in_frame(conn, focus) {
             return;
         }
-        let Some(attributes) = conn.c.get_window_attributes(focus).ok().and_then(|r| r.reply().ok()) else { return };
+        let Some(attributes) = conn
+            .c
+            .get_window_attributes(focus)
+            .ok()
+            .and_then(|r| r.reply().ok())
+        else {
+            return;
+        };
         let mask = attributes.your_event_mask;
-        let selection = mask | EventMask::KEY_PRESS | EventMask::KEY_RELEASE | EventMask::FOCUS_CHANGE;
+        let selection =
+            mask | EventMask::KEY_PRESS | EventMask::KEY_RELEASE | EventMask::FOCUS_CHANGE;
         if conn
             .c
-            .change_window_attributes(focus, &ChangeWindowAttributesAux::new().event_mask(selection))
+            .change_window_attributes(
+                focus,
+                &ChangeWindowAttributesAux::new().event_mask(selection),
+            )
             .ok()
             .and_then(|r| r.check().ok())
             .is_some()
@@ -99,7 +122,9 @@ impl Keyboard {
             // If we have not seen the initial press yet, drop only the stray release so
             // the following press starts the note cleanly.
             if !pressed
-                && keys.peek().is_some_and(|(next, down)| *down && next.detail == detail && next.time == event.time)
+                && keys.peek().is_some_and(|(next, down)| {
+                    *down && next.detail == detail && next.time == event.time
+                })
             {
                 if held.contains(&detail) {
                     keys.next();
@@ -134,7 +159,9 @@ impl Keyboard {
         if self.held.borrow().is_empty() {
             return;
         }
-        let Ok(cookie) = conn.c.query_keymap() else { return };
+        let Ok(cookie) = conn.c.query_keymap() else {
+            return;
+        };
         let Ok(reply) = cookie.reply() else { return };
         self.reconcile_with_keymap(&reply.keys, fresh_presses);
     }
@@ -181,7 +208,12 @@ pub(super) fn collect(conn: &Conn, event: &Event, keys: &mut Vec<(KeyPressEvent,
         Event::KeyRelease(key) => (key, false),
         _ => return false,
     };
-    if !conn.keyboard.target.get().is_some_and(|(target, _)| target == key.event) {
+    if !conn
+        .keyboard
+        .target
+        .get()
+        .is_some_and(|(target, _)| target == key.event)
+    {
         return false;
     }
     keys.push((*key, pressed));
@@ -190,7 +222,13 @@ pub(super) fn collect(conn: &Conn, event: &Event, keys: &mut Vec<(KeyPressEvent,
 
 fn release_msg(detail: u8) -> Option<KeyMsg> {
     let scancode = u32::from(detail).checked_sub(8)?;
-    Some(KeyMsg { code: crate::winit_keys::scancode(scancode), pressed: false, ctrl: false, alt: false, shift: false })
+    Some(KeyMsg {
+        code: crate::winit_keys::scancode(scancode),
+        pressed: false,
+        ctrl: false,
+        alt: false,
+        shift: false,
+    })
 }
 
 fn key_message(event: KeyPressEvent, pressed: bool) -> Option<KeyMsg> {

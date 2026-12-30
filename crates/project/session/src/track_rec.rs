@@ -64,7 +64,9 @@ impl TrackRing {
             dropped: AtomicU64::new(0),
             taken: AtomicU64::new(0),
             last: AtomicU64::new(u64::MAX),
-            cuts: (0..PASSES).map(|_| (AtomicU64::new(0), AtomicU64::new(0))).collect(),
+            cuts: (0..PASSES)
+                .map(|_| (AtomicU64::new(0), AtomicU64::new(0)))
+                .collect(),
             passes: AtomicUsize::new(0),
             late: AtomicU32::new(0),
         }
@@ -77,7 +79,11 @@ impl TrackRing {
 
     /// Passes begun so far.
     fn begun(&self) -> usize {
-        if self.first.load(Ordering::Acquire) == u64::MAX { 0 } else { 1 + self.passes.load(Ordering::Acquire) }
+        if self.first.load(Ordering::Acquire) == u64::MAX {
+            0
+        } else {
+            1 + self.passes.load(Ordering::Acquire)
+        }
     }
 
     /// Pass `k`'s first frame in the file and its first tick, once it has begun.
@@ -87,7 +93,10 @@ impl TrackRing {
         }
         Some(match k {
             0 => (0, self.first.load(Ordering::Acquire)),
-            k => (self.cuts[k - 1].0.load(Ordering::Acquire), self.cuts[k - 1].1.load(Ordering::Acquire)),
+            k => (
+                self.cuts[k - 1].0.load(Ordering::Acquire),
+                self.cuts[k - 1].1.load(Ordering::Acquire),
+            ),
         })
     }
 }
@@ -97,21 +106,28 @@ impl engine::RecordTap for Takes {
         if !self.on.load(Ordering::Acquire) {
             return;
         }
-        let Some(r) = self.tracks.iter().find(|r| r.track == track) else { return };
+        let Some(r) = self.tracks.iter().find(|r| r.track == track) else {
+            return;
+        };
         // Playback went back: a new pass starts here (one producer per track, so plain loads and stores do).
         let last = r.last.swap(tick, Ordering::AcqRel);
         if last != u64::MAX && tick < last {
             let n = r.passes.load(Ordering::Relaxed);
             if n < PASSES {
-                r.cuts[n].0.store(r.taken.load(Ordering::Relaxed), Ordering::Relaxed);
+                r.cuts[n]
+                    .0
+                    .store(r.taken.load(Ordering::Relaxed), Ordering::Relaxed);
                 r.cuts[n].1.store(tick, Ordering::Relaxed);
                 r.passes.store(n + 1, Ordering::Release);
             }
         }
-        let _ = r.first.compare_exchange(u64::MAX, tick, Ordering::AcqRel, Ordering::Relaxed);
+        let _ = r
+            .first
+            .compare_exchange(u64::MAX, tick, Ordering::AcqRel, Ordering::Relaxed);
         let went = r.ring.push_with(frames.len(), |k| frames[k]);
         r.taken.fetch_add((went / 2) as u64, Ordering::Release);
-        r.dropped.fetch_add(((frames.len() - went) / 2) as u64, Ordering::Relaxed);
+        r.dropped
+            .fetch_add(((frames.len() - went) / 2) as u64, Ordering::Relaxed);
     }
 
     fn late(&self, track: usize, frames: u32) {
@@ -159,17 +175,16 @@ struct Lane {
 /// The take's file for a track: "<project>_<YYYY-MM-DD HH-MM-SS>_<track name>.wav" (spec: audio/track-io.md §1.5), the
 /// name with the characters a file name can't hold replaced.
 pub fn file_name(project: &str, now: chrono::NaiveDateTime, track: &str) -> String {
-    let track: String =
-        track
-            .chars()
-            .map(|c| {
-                if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
+    let track: String = track
+        .chars()
+        .map(|c| {
+            if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
     format!("{project}_{}_{track}.wav", now.format("%Y-%m-%d %H-%M-%S"))
 }
 
@@ -198,7 +213,11 @@ fn pass_file(file: &std::path::Path, k: usize, used: &[PathBuf]) -> PathBuf {
         (k, Some(stem)) => {
             let dir = file.parent().unwrap_or(std::path::Path::new(""));
             let not: Vec<&std::path::Path> = used.iter().map(PathBuf::as_path).collect();
-            free_file(dir, &format!("{}_{}.wav", stem.to_string_lossy(), k + 1), &not)
+            free_file(
+                dir,
+                &format!("{}_{}.wav", stem.to_string_lossy(), k + 1),
+                &not,
+            )
         }
     }
 }
@@ -226,7 +245,11 @@ fn rec_bits(s: &Session) -> u32 {
 /// Whether the armed tracks record now: Record armed with Audio in the filter, playing, not paused or counting in.
 fn live(s: &Session) -> bool {
     let r = &s.rec;
-    r.armed && r.count.is_none() && Opt::Audio.on(&s.settings) && s.transport.playing() && !s.transport.paused()
+    r.armed
+        && r.count.is_none()
+        && Opt::Audio.on(&s.settings)
+        && s.transport.playing()
+        && !s.transport.paused()
 }
 
 /// Every tick: starts a take when the armed tracks start recording, makes the passes that have ended into clips, ends
@@ -239,18 +262,36 @@ pub fn tick_in(s: &mut Session, pos: u32, brush: Option<crate::edit::playlist::B
         None if live => begin(s, pos),
         Some(r) if !r.ending && !live => end(s),
         Some(r) if !r.ending => {
-            if r.takes.tracks.iter().zip(&r.lanes).any(|(t, l)| t.begun() > l.made + 1) {
+            if r.takes
+                .tracks
+                .iter()
+                .zip(&r.lanes)
+                .any(|(t, l)| t.begun() > l.made + 1)
+            {
                 passes(s, brush);
             }
         }
-        Some(r) if r.ending && r.recs.iter().all(|(_, w)| w.as_ref().is_none_or(Recorder::done)) => place(s, brush),
+        Some(r)
+            if r.ending
+                && r.recs
+                    .iter()
+                    .all(|(_, w)| w.as_ref().is_none_or(Recorder::done)) =>
+        {
+            place(s, brush)
+        }
         _ => {}
     }
 }
 
 /// A take of the tracks armed now (none armed: nothing starts, and a track armed later starts one).
 fn begin(s: &mut Session, pos: u32) {
-    let armed: Vec<u16> = s.project.mixer.iter().filter(|m| m.armed).map(|m| m.index).collect();
+    let armed: Vec<u16> = s
+        .project
+        .mixer
+        .iter()
+        .filter(|m| m.armed)
+        .map(|m| m.index)
+        .collect();
     if armed.is_empty() {
         return;
     }
@@ -258,13 +299,23 @@ fn begin(s: &mut Session, pos: u32) {
     let dir = folder(s);
     let now = chrono::Local::now().naive_local();
     let project = crate::backup::project_name(s.path.as_deref());
-    let tracks = armed.iter().map(|&t| TrackRing::new(usize::from(t), RING)).collect();
-    let takes = Arc::new(Takes { on: AtomicBool::new(true), tracks });
+    let tracks = armed
+        .iter()
+        .map(|&t| TrackRing::new(usize::from(t), RING))
+        .collect();
+    let takes = Arc::new(Takes {
+        on: AtomicBool::new(true),
+        tracks,
+    });
     let mut names: Vec<String> = Vec::new();
     for &t in &armed {
         // Two tracks of one name get files of their own.
         let name = crate::edit::mixer::name(s, t);
-        names.push(if names.contains(&name) { format!("{name} ({t})") } else { name });
+        names.push(if names.contains(&name) {
+            format!("{name} ({t})")
+        } else {
+            name
+        });
     }
     let mut recs = Vec::new();
     let mut lanes = Vec::new();
@@ -276,19 +327,38 @@ fn begin(s: &mut Session, pos: u32) {
             free_file(&dir, &file_name(&project, now, name), &not)
         });
         used.push(file.clone());
-        match Recorder::start_from(file.clone(), rate, move |out| takes.tracks[i].ring.pop_into(out)) {
+        match Recorder::start_from(file.clone(), rate, move |out| {
+            takes.tracks[i].ring.pop_into(out)
+        }) {
             Ok(w) => recs.push((t, Some(w))),
             Err(e) => {
-                s.touched.views.push(View::Message(format!("Disk recording: {e}")));
+                s.touched
+                    .views
+                    .push(View::Message(format!("Disk recording: {e}")));
                 recs.push((t, None));
             }
         }
-        lanes.push(Lane { mixer: t, name: name.clone(), files: vec![file.clone()], file, ..Lane::default() });
+        lanes.push(Lane {
+            mixer: t,
+            name: name.clone(),
+            files: vec![file.clone()],
+            file,
+            ..Lane::default()
+        });
     }
     let song_pos = (!s.song_mode()).then_some(pos);
     let looping = Opt::Loop.on(&s.settings);
     s.transport.record_tracks(Some(takes.clone()));
-    s.track_rec = Some(TrackRec { takes, recs, lanes, looping, used, rate, song_pos, ending: false });
+    s.track_rec = Some(TrackRec {
+        takes,
+        recs,
+        lanes,
+        looping,
+        used,
+        rate,
+        song_pos,
+        ending: false,
+    });
     s.touched.repaint = true;
 }
 
@@ -299,9 +369,20 @@ fn begin(s: &mut Session, pos: u32) {
 /// only; the track's own setting and its plugins still apply (audio/disk-recording.md §2).
 fn head_of(s: &Session, rate: u32, t: u16, plugins: u32) -> i64 {
     let p = &s.project;
-    let Some(m) = p.mixer.iter().find(|m| m.index == t).filter(|m| m.audio_in >= 0) else { return 0 };
+    let Some(m) = p
+        .mixer
+        .iter()
+        .find(|m| m.index == t)
+        .filter(|m| m.audio_in >= 0)
+    else {
+        return 0;
+    };
     let own = (f64::from(m.latency_in) * f64::from(rate) / 1000.0).round() as i64;
-    let own = if m.adjust_recorded { own + i64::from(plugins) } else { own };
+    let own = if m.adjust_recorded {
+        own + i64::from(plugins)
+    } else {
+        own
+    };
     if !s.settings.check(&crate::prefs::REC_LATENCY_COMP) {
         return own;
     }
@@ -345,7 +426,9 @@ fn make_pass(
 /// While the take goes on: the passes that have ended and whose frames are on disk become files and clips, one undo
 /// step "Recorded items" (spec: audio/disk-recording.md §1).
 fn passes(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
-    let Some(mut r) = s.track_rec.take() else { return };
+    let Some(mut r) = s.track_rec.take() else {
+        return;
+    };
     let mut made = Vec::new();
     for i in 0..r.lanes.len() {
         let t = r.recs[i].0;
@@ -360,7 +443,10 @@ fn passes(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
             let file = pass_path(&mut r, i, k);
             match make_pass(s, &r, i, k, &raw, file) {
                 Some(Ok(m)) => made.push(m),
-                Some(Err(e)) => s.touched.views.push(View::Message(format!("Disk recording: {e}"))),
+                Some(Err(e)) => s
+                    .touched
+                    .views
+                    .push(View::Message(format!("Disk recording: {e}"))),
                 None => break,
             }
             r.lanes[i].made += 1;
@@ -377,7 +463,9 @@ fn passes(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
 /// left out of a track that records an input (spec: audio/track-io.md §2.5 "Where the take goes").
 fn end(s: &mut Session) {
     s.transport.record_tracks(None);
-    let Some(mut r) = s.track_rec.take() else { return };
+    let Some(mut r) = s.track_rec.take() else {
+        return;
+    };
     r.takes.on.store(false, Ordering::Release);
     for i in 0..r.recs.len() {
         let last = r.takes.tracks[i].begun().max(1) - 1;
@@ -402,7 +490,9 @@ fn end(s: &mut Session) {
 /// grouped track, audio/disk-recording.md §1), its channel on the mixer track it was recorded on: one undo step (or, with Auto-create audio
 /// clips off, only the files).
 fn place(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
-    let Some(mut r) = s.track_rec.take() else { return };
+    let Some(mut r) = s.track_rec.take() else {
+        return;
+    };
     let mut made: Vec<Made> = Vec::new();
     let mut errors = Vec::new();
     let mut lost = 0;
@@ -446,7 +536,10 @@ fn place(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
     let auto = s.settings.check(&crate::prefs::AUTO_AUDIO_CLIPS);
     let mut msg = match (made.len(), auto) {
         (0, _) if r.lanes.iter().any(|l| !l.channels.is_empty()) => "Recording stopped".to_string(),
-        (0, _) => errors.first().map_or_else(|| "Nothing was recorded".to_string(), |e| format!("Disk recording: {e}")),
+        (0, _) => errors.first().map_or_else(
+            || "Nothing was recorded".to_string(),
+            |e| format!("Disk recording: {e}"),
+        ),
         (_, false) => format!("Recorded {} file(s) into the Recorded folder", made.len()),
         (_, true) => put(s, &mut r, made, brush),
     };
@@ -467,7 +560,12 @@ fn place(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
 /// over it. A loop take of several passes (Loop record on) goes, with Group loop recorded takes on, on tracks grouped
 /// under its first pass's (or the audio track's when that is taken), named after the mixer track with Auto name playlist
 /// tracks, all its passes muted unless Blend is on (spec: audio/disk-recording.md §1). Returns the message to show.
-fn put(s: &mut Session, r: &mut TrackRec, made: Vec<Made>, brush: Option<crate::edit::playlist::Brush>) -> String {
+fn put(
+    s: &mut Session,
+    r: &mut TrackRec,
+    made: Vec<Made>,
+    brush: Option<crate::edit::playlist::Brush>,
+) -> String {
     if !s.settings.check(&crate::prefs::AUTO_AUDIO_CLIPS) {
         return format!("Recorded {} file(s) into the Recorded folder", made.len());
     }
@@ -489,28 +587,42 @@ fn put(s: &mut Session, r: &mut TrackRec, made: Vec<Made>, brush: Option<crate::
         let end = at + len.max(1);
         // The lane's first pass, on whatever track it is now.
         let first = lane.channels.first().and_then(|&ch| {
-            crate::edit::playlist::clips(s).iter().find(|c| c.source == model::ClipSource::Channel(ch)).map(|c| c.track)
+            crate::edit::playlist::clips(s)
+                .iter()
+                .find(|c| c.source == model::ClipSource::Channel(ch))
+                .map(|c| c.track)
         });
         // Into the mixer track's audio track when it has one free over the take (spec: ui/playlist.md §6c); a loop take
         // with Group loop recorded takes on, else onto a track grouped under it (or under the take's first pass),
         // after the group.
-        let lead = crate::track_links::audio_tracks_of(s, t).first().copied().or(first);
+        let lead = crate::track_links::audio_tracks_of(s, t)
+            .first()
+            .copied()
+            .or(first);
         let track = match lead {
             Some(lead)
                 if group
                     && looped
-                    && (lead != crate::track_links::record_track(s, t, *at, end) || !lane.channels.is_empty()) =>
+                    && (lead != crate::track_links::record_track(s, t, *at, end)
+                        || !lane.channels.is_empty()) =>
             {
                 crate::loop_takes::take_track(s, crate::loop_takes::group_end(s, lead) + 1)
             }
             _ => crate::track_links::record_track(s, t, *at, end),
         };
-        let Some(clip) =
-            crate::edit::playlist::add_audio_clip_on(s, &path.to_string_lossy(), track, *at, Some(t), brush)
-        else {
+        let Some(clip) = crate::edit::playlist::add_audio_clip_on(
+            s,
+            &path.to_string_lossy(),
+            track,
+            *at,
+            Some(t),
+            brush,
+        ) else {
             continue;
         };
-        let Some(model::ClipSource::Channel(ch)) = crate::edit::playlist::clips(s).get(clip).map(|c| c.source) else {
+        let Some(model::ClipSource::Channel(ch)) =
+            crate::edit::playlist::clips(s).get(clip).map(|c| c.source)
+        else {
             continue;
         };
         lane.channels.push(ch);
@@ -523,7 +635,10 @@ fn put(s: &mut Session, r: &mut TrackRec, made: Vec<Made>, brush: Option<crate::
             crate::loop_takes::name_take_track(s, track, &lane.name);
         }
         placed += 1;
-        last_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        last_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
     }
     s.dirty = true;
     match placed {
@@ -539,15 +654,27 @@ mod tests {
 
     #[test]
     fn file_names_carry_the_track() {
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 10, 29).unwrap().and_hms_opt(14, 5, 9).unwrap();
-        assert_eq!(file_name("Song", at, "Vocals"), "Song_2026-10-29 14-05-09_Vocals.wav");
-        assert_eq!(file_name("Song", at, "A/B: mic?"), "Song_2026-10-29 14-05-09_A_B_ mic_.wav");
+        let at = chrono::NaiveDate::from_ymd_opt(2026, 10, 29)
+            .unwrap()
+            .and_hms_opt(14, 5, 9)
+            .unwrap();
+        assert_eq!(
+            file_name("Song", at, "Vocals"),
+            "Song_2026-10-29 14-05-09_Vocals.wav"
+        );
+        assert_eq!(
+            file_name("Song", at, "A/B: mic?"),
+            "Song_2026-10-29 14-05-09_A_B_ mic_.wav"
+        );
     }
 
     /// The tap: only its tracks, only while on, the first tick kept, what has no room counted.
     #[test]
     fn the_tap_fills_each_tracks_ring() {
-        let takes = Takes { on: AtomicBool::new(true), tracks: vec![TrackRing::new(1, 8), TrackRing::new(3, 8)] };
+        let takes = Takes {
+            on: AtomicBool::new(true),
+            tracks: vec![TrackRing::new(1, 8), TrackRing::new(3, 8)],
+        };
         takes.push(3, 40, &[0.5, 0.25]);
         takes.push(1, 41, &[0.1, 0.2, 0.3, 0.4]);
         takes.push(2, 41, &[1.0, 1.0]);
@@ -559,7 +686,10 @@ mod tests {
         takes.tracks[1].ring.pop_into(&mut out);
         assert_eq!(out.len(), 8, "the ring holds 8");
         assert_eq!(
-            (takes.tracks[1].first.load(Ordering::Relaxed), takes.tracks[1].dropped.load(Ordering::Relaxed)),
+            (
+                takes.tracks[1].first.load(Ordering::Relaxed),
+                takes.tracks[1].dropped.load(Ordering::Relaxed)
+            ),
             (40, 1)
         );
         takes.on.store(false, Ordering::Release);
@@ -572,7 +702,10 @@ mod tests {
     /// A loop (the tick going back) starts a pass where the file is then; the same tick twice does not.
     #[test]
     fn going_back_starts_a_pass() {
-        let takes = Takes { on: AtomicBool::new(true), tracks: vec![TrackRing::new(1, 1 << 10)] };
+        let takes = Takes {
+            on: AtomicBool::new(true),
+            tracks: vec![TrackRing::new(1, 1 << 10)],
+        };
         let r = &takes.tracks[0];
         assert_eq!((r.begun(), r.pass(0)), (0, None));
         takes.push(1, 96, &[0.0; 20]);
@@ -594,7 +727,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.wav"), b"").unwrap();
         let mine = dir.join("a (2).wav");
-        assert_eq!(free_file(&dir, "a.wav", &[mine.as_path()]), dir.join("a (3).wav"));
+        assert_eq!(
+            free_file(&dir, "a.wav", &[mine.as_path()]),
+            dir.join("a (3).wav")
+        );
         assert_eq!(free_file(&dir, "b.wav", &[]), dir.join("b.wav"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -604,8 +740,18 @@ mod tests {
     fn latency_compensation_off_keeps_the_tracks_own_latency() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
-        let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
-        let m = s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap();
+        let mut s = Session::new(
+            crate::projects::test_project(),
+            crate::transport::Transport::new(dir),
+            settings,
+        );
+        let m = s
+            .project
+            .project_mut_for_test()
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == 1)
+            .unwrap();
         m.audio_in = 0;
         m.latency_in = 10.0;
         s.settings.set_check(&crate::prefs::REC_LATENCY_COMP, false);
@@ -621,14 +767,30 @@ mod tests {
     fn adjust_position_leaves_out_the_plugins_delay() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
-        let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
+        let mut s = Session::new(
+            crate::projects::test_project(),
+            crate::transport::Transport::new(dir),
+            settings,
+        );
         s.settings.set_check(&crate::prefs::REC_LATENCY_COMP, false);
-        let m = s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap();
+        let m = s
+            .project
+            .project_mut_for_test()
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == 1)
+            .unwrap();
         m.audio_in = 0;
         m.latency_in = 10.0;
         assert!(m.adjust_recorded, "on by default");
         assert_eq!(head_of(&s, 48000, 1, 64), 480 + 64);
-        s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap().adjust_recorded = false;
+        s.project
+            .project_mut_for_test()
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == 1)
+            .unwrap()
+            .adjust_recorded = false;
         assert_eq!(head_of(&s, 48000, 1, 64), 480);
     }
 
@@ -636,7 +798,10 @@ mod tests {
     #[test]
     fn the_engine_tells_a_ring_its_plugin_delay() {
         use engine::RecordTap;
-        let takes = Takes { on: AtomicBool::new(true), tracks: vec![TrackRing::new(1, 8), TrackRing::new(3, 8)] };
+        let takes = Takes {
+            on: AtomicBool::new(true),
+            tracks: vec![TrackRing::new(1, 8), TrackRing::new(3, 8)],
+        };
         takes.late(3, 128);
         takes.late(2, 7);
         assert_eq!((takes.tracks[0].late(), takes.tracks[1].late()), (0, 128));
@@ -651,8 +816,16 @@ mod tests {
         std::fs::write(dir.join("Vox_2.wav"), b"keep").unwrap();
         let take = dir.join("Vox.wav");
         assert_eq!(pass_file(&take, 0, &[]), take);
-        assert_eq!(pass_file(&take, 1, &[]), dir.join("Vox_2 (2).wav"), "on disk");
-        assert_eq!(pass_file(&take, 2, &[dir.join("Vox_3.wav")]), dir.join("Vox_3 (2).wav"), "used by the take");
+        assert_eq!(
+            pass_file(&take, 1, &[]),
+            dir.join("Vox_2 (2).wav"),
+            "on disk"
+        );
+        assert_eq!(
+            pass_file(&take, 2, &[dir.join("Vox_3.wav")]),
+            dir.join("Vox_3 (2).wav"),
+            "used by the take"
+        );
         assert_eq!(pass_file(&take, 3, &[]), dir.join("Vox_4.wav"));
         assert_eq!(std::fs::read(dir.join("Vox_2.wav")).unwrap(), b"keep");
         let _ = std::fs::remove_dir_all(&dir);

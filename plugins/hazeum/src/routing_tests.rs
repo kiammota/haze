@@ -31,9 +31,20 @@ fn render(factor: Factor, route: SourceRoute) -> Buses {
         tempo_bpm: 120.0,
     };
     let mut renderer = Renderer::new(factor);
-    renderer.note_on(Note { channel: 0, key: 69, id: None }, 1.0, &settings, |_| {});
-    let mut buses =
-        Buses { main: std::array::from_fn(|_| vec![0.0; 2048]), direct: std::array::from_fn(|_| vec![0.0; 2048]) };
+    renderer.note_on(
+        Note {
+            channel: 0,
+            key: 69,
+            id: None,
+        },
+        1.0,
+        &settings,
+        |_| {},
+    );
+    let mut buses = Buses {
+        main: std::array::from_fn(|_| vec![0.0; 2048]),
+        direct: std::array::from_fn(|_| vec![0.0; 2048]),
+    };
     let [left, right] = &mut buses.main;
     let [direct_left, direct_right] = &mut buses.direct;
     renderer.render_routed(context, (left, right), (direct_left, direct_right), |_| {});
@@ -60,13 +71,30 @@ fn direct_audio_bypasses_distortion_while_filtered_audio_reaches_it() {
     let mut filtered = render(Factor::X1, SourceRoute::Filter1);
     let mut direct = render(Factor::X1, SourceRoute::Direct);
     let original = direct.direct[0].clone();
-    let settings = crate::effects::Settings { distortion_mix: 1.0, distortion_drive: 8.0, ..Default::default() };
+    let settings = crate::effects::Settings {
+        distortion_mix: 1.0,
+        distortion_drive: 8.0,
+        ..Default::default()
+    };
     let [l, r] = &mut filtered.main;
     let [dl, dr] = &mut filtered.direct;
-    crate::process_effect_buses(&mut crate::effects::Effects::new(48000.0, settings), (l, r), (dl, dr));
+    crate::process_effect_buses(
+        &mut crate::effects::Effects::new(48000.0, settings),
+        (l, r),
+        (dl, dr),
+    );
     let [l, r] = &mut direct.main;
     let [dl, dr] = &mut direct.direct;
-    crate::process_effect_buses(&mut crate::effects::Effects::new(48000.0, settings), (l, r), (dl, dr));
+    crate::process_effect_buses(
+        &mut crate::effects::Effects::new(48000.0, settings),
+        (l, r),
+        (dl, dr),
+    );
     assert_eq!(direct.main[0], original);
-    assert!(filtered.main[0].iter().zip(original).any(|(a, b)| (a - b).abs() > 0.01));
+    assert!(
+        filtered.main[0]
+            .iter()
+            .zip(original)
+            .any(|(a, b)| (a - b).abs() > 0.01)
+    );
 }

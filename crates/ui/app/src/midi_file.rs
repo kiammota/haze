@@ -64,7 +64,12 @@ pub enum Instrument {
 }
 
 impl Instrument {
-    pub const ALL: [Instrument; 4] = [Instrument::Trio, Instrument::Citrus, Instrument::Sampler, Instrument::SoundFont];
+    pub const ALL: [Instrument; 4] = [
+        Instrument::Trio,
+        Instrument::Citrus,
+        Instrument::Sampler,
+        Instrument::SoundFont,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -164,20 +169,29 @@ thread_local! {
 fn options_for(f: &Smf) -> Options {
     let last = LAST.with_borrow(Clone::clone).unwrap_or_default();
     let realign = last.realign || leading_silence(f);
-    Options { track: None, channels: [true; 16], per_track: f.format == 1, realign, ..last }
+    Options {
+        track: None,
+        channels: [true; 16],
+        per_track: f.format == 1,
+        realign,
+        ..last
+    }
 }
 
 /// Whether file `f`'s first note starts at or after the end of its first bar, as the time signature at tick 0 sets
 /// it (4/4 without one): a MIDI pack's loop placed hundreds of bars in (spec §10.5). A pickup is not one.
 pub fn leading_silence(f: &Smf) -> bool {
     let events = || f.tracks.iter().flat_map(|t| &t.events);
-    let first =
-        events().filter(|e| matches!(e.kind, Ev::NoteOn { velocity, .. } if velocity > 0)).map(|e| e.tick).min();
+    let first = events()
+        .filter(|e| matches!(e.kind, Ev::NoteOn { velocity, .. } if velocity > 0))
+        .map(|e| e.tick)
+        .min();
     let (num, den) = events()
         .find_map(|e| match e.kind {
-            Ev::TimeSignature { numerator, denominator } if e.tick == 0 && numerator > 0 && denominator > 0 => {
-                Some((numerator, denominator))
-            }
+            Ev::TimeSignature {
+                numerator,
+                denominator,
+            } if e.tick == 0 && numerator > 0 && denominator > 0 => Some((numerator, denominator)),
             _ => None,
         })
         .unwrap_or((4, 4));
@@ -201,7 +215,10 @@ impl MidiForm {
     /// The tracks combo's entries: All tracks, then "1. name" per track.
     pub fn track_items(&self) -> Vec<String> {
         std::iter::once("All tracks".to_string())
-            .chain((0..self.smf.tracks.len()).map(|i| format!("{}. {}", i + 1, track_name(&self.smf, i))))
+            .chain(
+                (0..self.smf.tracks.len())
+                    .map(|i| format!("{}. {}", i + 1, track_name(&self.smf, i))),
+            )
             .collect()
     }
 
@@ -210,8 +227,17 @@ impl MidiForm {
         if k == 0 {
             (self.track_items(), self.o.track.map_or(0, |t| t + 1))
         } else {
-            let now = Instrument::ALL.iter().position(|&i| i == self.o.instrument).unwrap_or(0);
-            (Instrument::ALL.iter().map(|i| i.label().to_string()).collect(), now)
+            let now = Instrument::ALL
+                .iter()
+                .position(|&i| i == self.o.instrument)
+                .unwrap_or(0);
+            (
+                Instrument::ALL
+                    .iter()
+                    .map(|i| i.label().to_string())
+                    .collect(),
+                now,
+            )
         }
     }
 
@@ -226,7 +252,10 @@ impl MidiForm {
         match k {
             0 if self.piano => Some((BLEND, BLEND_HINT)),
             3 | 4 if self.piano => None,
-            k => Some((CHECKS[usize::from(k).min(5)], CHECK_HINTS[usize::from(k).min(5)])),
+            k => Some((
+                CHECKS[usize::from(k).min(5)],
+                CHECK_HINTS[usize::from(k).min(5)],
+            )),
         }
     }
 
@@ -244,7 +273,13 @@ pub fn track_name(f: &Smf, i: usize) -> String {
     f.tracks
         .get(i)
         .and_then(|t| {
-            t.events.iter().find_map(|e| if let Ev::TrackName(n) = &e.kind { Some(n.trim().to_string()) } else { None })
+            t.events.iter().find_map(|e| {
+                if let Ev::TrackName(n) = &e.kind {
+                    Some(n.trim().to_string())
+                } else {
+                    None
+                }
+            })
         })
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| format!("Track {}", i + 1))
@@ -297,42 +332,87 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
         let mut open: BTreeMap<(u8, u8), Vec<(u32, u8)>> = BTreeMap::new();
         for e in &t.events {
             let (channel, key, end_vel) = match e.kind {
-                Ev::NoteOn { channel, key, velocity } if velocity > 0 || o.zero_velocity => {
-                    open.entry((channel, key)).or_default().push((e.tick, velocity));
+                Ev::NoteOn {
+                    channel,
+                    key,
+                    velocity,
+                } if velocity > 0 || o.zero_velocity => {
+                    open.entry((channel, key))
+                        .or_default()
+                        .push((e.tick, velocity));
                     continue;
                 }
                 Ev::NoteOn { channel, key, .. } => (channel, key, 0),
-                Ev::NoteOff { channel, key, velocity } => (channel, key, velocity),
+                Ev::NoteOff {
+                    channel,
+                    key,
+                    velocity,
+                } => (channel, key, velocity),
                 _ => continue,
             };
             if let Some((start, velocity)) = open.get_mut(&(channel, key)).and_then(Vec::pop)
                 && on(channel)
             {
-                raw.push(Raw { start, end: e.tick, key, velocity, release: end_vel, channel, track: ti });
+                raw.push(Raw {
+                    start,
+                    end: e.tick,
+                    key,
+                    velocity,
+                    release: end_vel,
+                    channel,
+                    track: ti,
+                });
             }
         }
     }
     raw.sort_by_key(|r| (r.start, r.track));
-    let shift = if o.realign { raw.iter().map(|r| r.start).min().unwrap_or(0) } else { 0 };
+    let shift = if o.realign {
+        raw.iter().map(|r| r.start).min().unwrap_or(0)
+    } else {
+        0
+    };
     // Ticks round down; a note's start and end each, its length at least 1 (§4).
-    let at = |t: u32| (u64::from(t.saturating_sub(shift)) * u64::from(ppq) / u64::from(f.ppq.max(1))) as u32;
-    let part_of = |track: usize, channel: u8| if o.per_track { track } else { usize::from(channel) };
+    let at = |t: u32| {
+        (u64::from(t.saturating_sub(shift)) * u64::from(ppq) / u64::from(f.ppq.max(1))) as u32
+    };
+    let part_of = |track: usize, channel: u8| {
+        if o.per_track {
+            track
+        } else {
+            usize::from(channel)
+        }
+    };
     let mut parts: BTreeMap<usize, Part> = BTreeMap::new();
     for r in &raw {
         let k = part_of(r.track, r.channel);
-        let name = if o.per_track { track_name(f, r.track) } else { format!("Channel #{}", r.channel + 1) };
+        let name = if o.per_track {
+            track_name(f, r.track)
+        } else {
+            format!("Channel #{}", r.channel + 1)
+        };
         // The part's first note (`raw` is in start order) sets its MIDI channel's bank and program.
         let part = parts.entry(k).or_insert_with(|| {
-            let program = value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Program { .. })).unwrap_or(0);
+            let program = value_at(f, r.track, r.channel, r.start, |k| {
+                matches!(k, Ev::Program { .. })
+            })
+            .unwrap_or(0);
             let bank = if r.channel & 15 == DRUM_CHANNEL {
                 DRUM_BANK
             } else {
                 u16::from(
-                    value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Controller { number: 0, .. }))
-                        .unwrap_or(0),
+                    value_at(f, r.track, r.channel, r.start, |k| {
+                        matches!(k, Ev::Controller { number: 0, .. })
+                    })
+                    .unwrap_or(0),
                 )
             };
-            Part { name, notes: Vec::new(), controls: Vec::new(), bank, program }
+            Part {
+                name,
+                notes: Vec::new(),
+                controls: Vec::new(),
+                bank,
+                program,
+            }
         });
         let (s, e) = (at(r.start), at(r.end));
         part.notes.push(Note {
@@ -348,19 +428,29 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
     // Channel volume, pan and pitch from controllers 7 and 10 and the pitch bend, for the channels made (§3).
     for (ti, t) in f.tracks.iter().enumerate().filter(|(i, _)| chosen(*i)) {
         for e in &t.events {
-            let Some(ch) = e.kind.channel().filter(|&c| on(c)) else { continue };
+            let Some(ch) = e.kind.channel().filter(|&c| on(c)) else {
+                continue;
+            };
             let (param, value) = match e.kind {
-                Ev::Controller { number: 7, value, .. } => (ControlPoint::VOLUME, i32::from(value) * 100),
-                Ev::Controller { number: 10, value, .. } => (ControlPoint::PAN, i32::from(value) * 100),
+                Ev::Controller {
+                    number: 7, value, ..
+                } => (ControlPoint::VOLUME, i32::from(value) * 100),
+                Ev::Controller {
+                    number: 10, value, ..
+                } => (ControlPoint::PAN, i32::from(value) * 100),
                 Ev::PitchBend { value, .. } => (ControlPoint::PITCH, i32::from(value) * 200 / 8192),
                 _ => continue,
             };
             if let Some(p) = parts.get_mut(&part_of(ti, ch)) {
-                p.controls.push(ControlPoint::new(at(e.tick), 0, param, value));
+                p.controls
+                    .push(ControlPoint::new(at(e.tick), 0, param, value));
             }
         }
     }
-    let mut imp = Imported { parts: parts.into_values().collect(), ..Imported::default() };
+    let mut imp = Imported {
+        parts: parts.into_values().collect(),
+        ..Imported::default()
+    };
     // The tempo from every track, whichever are chosen (§5); signatures likewise; markers from the chosen tracks. Of
     // tempo changes that land on one tick (Realign puts those before the first note at 0), the last holds (§10.4).
     let mut tempos: Vec<(u32, f64)> = Vec::new();
@@ -368,8 +458,13 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
         for e in &t.events {
             match &e.kind {
                 // In thousandths of a BPM, as the project and its tempo points keep it.
-                Ev::Tempo(us) => tempos.push((e.tick, (smf::bpm_of_tempo(*us) * 1000.0).round() / 1000.0)),
-                Ev::TimeSignature { numerator, denominator } if o.signatures && *numerator > 0 && *denominator > 0 => {
+                Ev::Tempo(us) => {
+                    tempos.push((e.tick, (smf::bpm_of_tempo(*us) * 1000.0).round() / 1000.0))
+                }
+                Ev::TimeSignature {
+                    numerator,
+                    denominator,
+                } if o.signatures && *numerator > 0 && *denominator > 0 => {
                     let pos = at(e.tick);
                     imp.signatures.retain(|m| m.position != pos);
                     imp.signatures.push(TimeMarker {
@@ -379,7 +474,9 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
                         ..TimeMarker::new(pos, &format!("{numerator}/{denominator}"))
                     });
                 }
-                Ev::Marker(text) if chosen(ti) => imp.markers.push(TimeMarker::new(at(e.tick), text)),
+                Ev::Marker(text) if chosen(ti) => {
+                    imp.markers.push(TimeMarker::new(at(e.tick), text))
+                }
                 _ => {}
             }
         }
@@ -395,7 +492,14 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
     imp.tempo = placed.first().map(|t| t.1);
     imp.tempos = placed
         .iter()
-        .map(|&(pos, bpm)| ControlPoint::new(pos, TEMPO_CHANNEL, TEMPO_PARAM, (bpm * 1000.0).round() as i32))
+        .map(|&(pos, bpm)| {
+            ControlPoint::new(
+                pos,
+                TEMPO_CHANNEL,
+                TEMPO_PARAM,
+                (bpm * 1000.0).round() as i32,
+            )
+        })
         .collect();
     imp.signatures.sort_by_key(|m| m.position);
     imp.markers.sort_by_key(|m| m.position);
@@ -405,11 +509,21 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
 /// What MIDI channel `channel` holds of events `kind` (program changes, a controller) when a note of track `track`
 /// starts at `tick`: the last at or before it (the track's own on a tie), else the first after it; from any track,
 /// as a MIDI channel is one whichever track sends to it. `None` without one.
-fn value_at(f: &Smf, track: usize, channel: u8, tick: u32, kind: impl Fn(&Ev) -> bool) -> Option<u8> {
+fn value_at(
+    f: &Smf,
+    track: usize,
+    channel: u8,
+    tick: u32,
+    kind: impl Fn(&Ev) -> bool,
+) -> Option<u8> {
     let mut before: Option<((u32, bool), u8)> = None;
     let mut after: Option<(u32, u8)> = None;
     for (ti, t) in f.tracks.iter().enumerate() {
-        for e in t.events.iter().filter(|e| kind(&e.kind) && e.kind.channel() == Some(channel)) {
+        for e in t
+            .events
+            .iter()
+            .filter(|e| kind(&e.kind) && e.kind.channel() == Some(channel))
+        {
             let v = match e.kind {
                 Ev::Program { program, .. } => program,
                 Ev::Controller { value, .. } => value,
@@ -439,7 +553,9 @@ pub fn necessary(f: &Smf) -> bool {
     for t in &f.tracks {
         let mut has = false;
         for e in &t.events {
-            if let Ev::NoteOn { channel, velocity, .. } = e.kind
+            if let Ev::NoteOn {
+                channel, velocity, ..
+            } = e.kind
                 && velocity > 0
             {
                 has = true;
@@ -469,10 +585,14 @@ pub fn show_for(alt: bool, shift: bool) -> Show {
     } else {
         "(none)"
     };
-    [(MIDI_WHEN_NECESSARY, Show::WhenNecessary), (MIDI_EVERY_TIME, Show::Always), (MIDI_NEVER, Show::Never)]
-        .into_iter()
-        .find(|(c, _)| crate::prefs::choice(c) == held)
-        .map_or(Show::WhenNecessary, |(_, s)| s)
+    [
+        (MIDI_WHEN_NECESSARY, Show::WhenNecessary),
+        (MIDI_EVERY_TIME, Show::Always),
+        (MIDI_NEVER, Show::Never),
+    ]
+    .into_iter()
+    .find(|(c, _)| crate::prefs::choice(c) == held)
+    .map_or(Show::WhenNecessary, |(_, s)| s)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -489,8 +609,22 @@ fn note_events<'a>(notes: impl Iterator<Item = (u32, u32, &'a Note)>) -> Vec<Eve
     let mut v = Vec::new();
     for (s, e, n) in notes.filter(|(_, _, n)| !n.muted()) {
         let (channel, key) = (midi_channel(n), n.key.min(127) as u8);
-        v.push(Event { tick: s, kind: Ev::NoteOn { channel, key, velocity: n.velocity.clamp(1, 127) } });
-        v.push(Event { tick: e.max(s + 1), kind: Ev::NoteOff { channel, key, velocity: n.release.min(127) } });
+        v.push(Event {
+            tick: s,
+            kind: Ev::NoteOn {
+                channel,
+                key,
+                velocity: n.velocity.clamp(1, 127),
+            },
+        });
+        v.push(Event {
+            tick: e.max(s + 1),
+            kind: Ev::NoteOff {
+                channel,
+                key,
+                velocity: n.release.min(127),
+            },
+        });
     }
     v.sort_by_key(|e| (e.tick, matches!(e.kind, Ev::NoteOn { .. })));
     v
@@ -498,7 +632,12 @@ fn note_events<'a>(notes: impl Iterator<Item = (u32, u32, &'a Note)>) -> Vec<Eve
 
 /// A note's end tick: its length, one step for a step.
 fn end_of(n: &Note, ppq: u16) -> u32 {
-    n.position + if n.length == 0 { (u32::from(ppq) / 4).max(1) } else { n.length }
+    n.position
+        + if n.length == 0 {
+            (u32::from(ppq) / 4).max(1)
+        } else {
+            n.length
+        }
 }
 
 /// The project's time signature at 0, when its bar is one.
@@ -506,40 +645,79 @@ fn start_signature(p: &Project) -> Option<Event> {
     let (num, den) = p.signature().unwrap_or((4, 4));
     p.bar_is_signature().then(|| Event {
         tick: 0,
-        kind: Ev::TimeSignature { numerator: num.min(255) as u8, denominator: den.min(255) as u8 },
+        kind: Ev::TimeSignature {
+            numerator: num.min(255) as u8,
+            denominator: den.min(255) as u8,
+        },
     })
 }
 
 fn signature_event(m: &TimeMarker, tick: u32) -> Event {
-    Event { tick, kind: Ev::TimeSignature { numerator: m.numerator, denominator: m.denominator } }
+    Event {
+        tick,
+        kind: Ev::TimeSignature {
+            numerator: m.numerator,
+            denominator: m.denominator,
+        },
+    }
 }
 
 /// Piano roll ▸ Export as MIDI file...: the channel with index `ch`'s notes in pattern `n` (spec §9). A type 1 file:
 /// the tempo and the pattern's time signatures, then the notes in a track named "<channel> <MIDI channel>".
 pub fn pattern_file(p: &Project, n: u16, ch: u16, tempo: f64) -> Smf {
     let pat = p.pattern(n);
-    let mut conductor = vec![Event { tick: 0, kind: Ev::Tempo(smf::tempo_of_bpm(tempo)) }];
-    let sigs: Vec<&TimeMarker> =
-        pat.map(|q| q.markers.iter().filter(|m| m.kind == TimeMarker::SIGNATURE).collect()).unwrap_or_default();
+    let mut conductor = vec![Event {
+        tick: 0,
+        kind: Ev::Tempo(smf::tempo_of_bpm(tempo)),
+    }];
+    let sigs: Vec<&TimeMarker> = pat
+        .map(|q| {
+            q.markers
+                .iter()
+                .filter(|m| m.kind == TimeMarker::SIGNATURE)
+                .collect()
+        })
+        .unwrap_or_default();
     if !sigs.iter().any(|m| m.position == 0) {
         conductor.extend(start_signature(p));
     }
     conductor.extend(sigs.iter().map(|m| signature_event(m, m.position)));
-    let notes: Vec<&Note> = pat.map(|q| q.notes.iter().filter(|x| x.channel == ch).collect()).unwrap_or_default();
-    let name = p.channel(ch).and_then(|c| c.name.clone()).unwrap_or_else(|| format!("Channel {}", ch + 1));
-    let midi = notes.iter().find(|x| !x.muted()).map_or(0, |x| midi_channel(x));
-    let mut events = vec![Event { tick: 0, kind: Ev::TrackName(format!("{name} {}", midi + 1)) }];
-    events.extend(note_events(notes.iter().map(|x| (x.position, end_of(x, p.ppq), *x))));
-    Smf { format: 1, ppq: p.ppq, tracks: vec![Track { events: conductor }, Track { events }] }
+    let notes: Vec<&Note> = pat
+        .map(|q| q.notes.iter().filter(|x| x.channel == ch).collect())
+        .unwrap_or_default();
+    let name = p
+        .channel(ch)
+        .and_then(|c| c.name.clone())
+        .unwrap_or_else(|| format!("Channel {}", ch + 1));
+    let midi = notes
+        .iter()
+        .find(|x| !x.muted())
+        .map_or(0, |x| midi_channel(x));
+    let mut events = vec![Event {
+        tick: 0,
+        kind: Ev::TrackName(format!("{name} {}", midi + 1)),
+    }];
+    events.extend(note_events(
+        notes.iter().map(|x| (x.position, end_of(x, p.ppq), *x)),
+    ));
+    Smf {
+        format: 1,
+        ppq: p.ppq,
+        tracks: vec![Track { events: conductor }, Track { events }],
+    }
 }
 
 /// The user folder's "Clipboard files" (tests: a temporary folder of the test's own thread, so that two tests saving
 /// clipboards never share one).
 pub fn clipboard_dir() -> Option<PathBuf> {
     if cfg!(test) {
-        let thread =
-            format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
-        return Some(std::env::temp_dir().join(format!("lemon-clipboard-{}-{thread}", std::process::id())));
+        let thread = format!("{:?}", std::thread::current().id())
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>();
+        return Some(
+            std::env::temp_dir().join(format!("lemon-clipboard-{}-{thread}", std::process::id())),
+        );
     }
     paths::user_dir().map(|d| d.join("Clipboard files"))
 }
@@ -548,9 +726,20 @@ pub fn clipboard_dir() -> Option<PathBuf> {
 /// the first note at the start.
 pub fn clipboard_file(notes: &[Note], ppq: u16, tempo: f64) -> Smf {
     let first = notes.iter().map(|n| n.position).min().unwrap_or(0);
-    let conductor = vec![Event { tick: 0, kind: Ev::Tempo(smf::tempo_of_bpm(tempo)) }];
-    let events = note_events(notes.iter().map(|n| (n.position - first, end_of(n, ppq) - first, n)));
-    Smf { format: 1, ppq, tracks: vec![Track { events: conductor }, Track { events }] }
+    let conductor = vec![Event {
+        tick: 0,
+        kind: Ev::Tempo(smf::tempo_of_bpm(tempo)),
+    }];
+    let events = note_events(
+        notes
+            .iter()
+            .map(|n| (n.position - first, end_of(n, ppq) - first, n)),
+    );
+    Smf {
+        format: 1,
+        ppq,
+        tracks: vec![Track { events: conductor }, Track { events }],
+    }
 }
 
 /// FILE ▸ Export MIDI...: the project's notes as a type 1 file (spec §10.8): a conductor track (the tempo, tempo
@@ -565,21 +754,29 @@ pub fn project_file(p: &Project, song: bool, n: u16, tempo: f64) -> Smf {
         let inside = |t: u32| t >= from && to.is_none_or(|e| t < e);
         for x in pat.notes.iter().filter(|x| inside(x.position)) {
             let end = end_of(x, p.ppq).min(to.unwrap_or(u32::MAX));
-            by_ch.entry(x.channel).or_default().push((at + x.position - from, at + end - from, *x));
+            by_ch
+                .entry(x.channel)
+                .or_default()
+                .push((at + x.position - from, at + end - from, *x));
         }
-        for c in pat
-            .controls
-            .iter()
-            .filter(|c| c.channel() == TEMPO_CHANNEL && c.param() == TEMPO_PARAM && inside(c.position))
-        {
+        for c in pat.controls.iter().filter(|c| {
+            c.channel() == TEMPO_CHANNEL && c.param() == TEMPO_PARAM && inside(c.position)
+        }) {
             tempos.push((at + c.position - from, c.value));
         }
     };
     if song {
         if let Some(a) = p.arrangement() {
-            let track_on = |t: u16| a.tracks.iter().find(|x| x.number == u32::from(t) + 1).is_none_or(|x| x.enabled);
+            let track_on = |t: u16| {
+                a.tracks
+                    .iter()
+                    .find(|x| x.number == u32::from(t) + 1)
+                    .is_none_or(|x| x.enabled)
+            };
             for c in a.clips.iter().filter(|c| !c.muted && track_on(c.track)) {
-                let model::ClipSource::Pattern(k) = c.source else { continue };
+                let model::ClipSource::Pattern(k) = c.source else {
+                    continue;
+                };
                 let Some(pat) = p.pattern(k) else { continue };
                 let from = c.window.map_or(0, |(s, _)| s.max(0.0) as u32);
                 place(pat, c.position, from, Some(from + c.length));
@@ -587,7 +784,10 @@ pub fn project_file(p: &Project, song: bool, n: u16, tempo: f64) -> Smf {
             for m in &a.markers {
                 conductor.push(match m.kind {
                     TimeMarker::SIGNATURE => signature_event(m, m.position),
-                    _ => Event { tick: m.position, kind: Ev::Marker(m.name.clone()) },
+                    _ => Event {
+                        tick: m.position,
+                        kind: Ev::Marker(m.name.clone()),
+                    },
                 });
             }
         }
@@ -596,27 +796,52 @@ pub fn project_file(p: &Project, song: bool, n: u16, tempo: f64) -> Smf {
         for m in &pat.markers {
             conductor.push(match m.kind {
                 TimeMarker::SIGNATURE => signature_event(m, m.position),
-                _ => Event { tick: m.position, kind: Ev::Marker(m.name.clone()) },
+                _ => Event {
+                    tick: m.position,
+                    kind: Ev::Marker(m.name.clone()),
+                },
             });
         }
     }
     tempos.sort_by_key(|t| t.0);
     // The project's tempo opens the song, unless a tempo point does.
     if tempos.first().is_none_or(|t| t.0 > 0) {
-        conductor.insert(0, Event { tick: 0, kind: Ev::Tempo(smf::tempo_of_bpm(tempo)) });
+        conductor.insert(
+            0,
+            Event {
+                tick: 0,
+                kind: Ev::Tempo(smf::tempo_of_bpm(tempo)),
+            },
+        );
     }
-    conductor.extend(
-        tempos.iter().map(|&(t, v)| Event { tick: t, kind: Ev::Tempo(smf::tempo_of_bpm(f64::from(v) / 1000.0)) }),
-    );
+    conductor.extend(tempos.iter().map(|&(t, v)| Event {
+        tick: t,
+        kind: Ev::Tempo(smf::tempo_of_bpm(f64::from(v) / 1000.0)),
+    }));
     let mut tracks = vec![Track { events: conductor }];
     for c in &p.channels {
-        let Some(notes) = by_ch.get(&c.index).filter(|v| v.iter().any(|(_, _, x)| !x.muted())) else { continue };
-        let name = c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1));
-        let mut events = vec![Event { tick: 0, kind: Ev::TrackName(name) }];
+        let Some(notes) = by_ch
+            .get(&c.index)
+            .filter(|v| v.iter().any(|(_, _, x)| !x.muted()))
+        else {
+            continue;
+        };
+        let name = c
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("Channel {}", c.index + 1));
+        let mut events = vec![Event {
+            tick: 0,
+            kind: Ev::TrackName(name),
+        }];
         events.extend(note_events(notes.iter().map(|(s, e, x)| (*s, *e, x))));
         tracks.push(Track { events });
     }
-    Smf { format: 1, ppq: p.ppq, tracks }
+    Smf {
+        format: 1,
+        ppq: p.ppq,
+        tracks,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -631,18 +856,30 @@ fn top(app: &mut App) -> Option<&mut MidiForm> {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 fn stem(path: &Path) -> String {
-    path.file_stem().map_or_else(|| "MIDI file".to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_stem().map_or_else(
+        || "MIDI file".to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// The channels' notes go into pattern `n` with the import's control points and signature markers, the markers into
 /// the playlist; the new channels into a filter group named after the file, which the rack then shows (spec §3, §7).
 /// One undo step `IMPORT_STEP`, or (`step` false: a new project's first content) none.
 /// `states`: each part's channel's saved plugin state (Lemon SoundFont Player's), else none.
-fn place(s: &mut State, imp: Imported, o: &Options, states: Vec<Vec<u8>>, name: &str, n: u16, step: bool) {
+fn place(
+    s: &mut State,
+    imp: Imported,
+    o: &Options,
+    states: Vec<Vec<u8>>,
+    name: &str,
+    n: u16,
+    step: bool,
+) {
     use crate::control::command::Command;
     crate::control_ui::settle_ids(s);
     let base = s.session.project.channels.len();
@@ -666,10 +903,16 @@ fn place(s: &mut State, imp: Imported, o: &Options, states: Vec<Vec<u8>>, name: 
         })
         .collect();
     if s.session.project.pattern(n).is_none() {
-        first.push(Command::AddPattern { name: Some(name.to_string()), color: None, number: Some(n) });
+        first.push(Command::AddPattern {
+            name: Some(name.to_string()),
+            color: None,
+            number: Some(n),
+        });
     }
     let parts = imp.parts.len();
-    let then = |s: &State, _: &[serde_json::Value]| import_commands(s, &imp, o, name, n, base..base + parts);
+    let then = |s: &State, _: &[serde_json::Value]| {
+        import_commands(s, &imp, o, name, n, base..base + parts)
+    };
     let r = if step {
         crate::control_ui::command_then(s, IMPORT_STEP, first, then).map(drop)
     } else {
@@ -700,21 +943,35 @@ fn import_commands(
 ) -> Vec<crate::control::command::Command> {
     use crate::control::command::{Command, ControlIn, GroupIn, MarkerIn, NoteIn};
     let p = &s.session.project;
-    let Some(pat) = p.pattern(n) else { return Vec::new() };
+    let Some(pat) = p.pattern(n) else {
+        return Vec::new();
+    };
     let id = |ch: u16| p.channels.iter().find(|c| c.index == ch).map(|c| c.id.0);
     let new: Vec<u32> = p.channels[rows.clone()].iter().map(|c| c.id.0).collect();
     let mut v = Vec::new();
     if pat.name.is_none() {
-        v.push(Command::SetPattern { pattern: pat.id.0, name: Some(name.to_string()), color: None, length: None });
+        v.push(Command::SetPattern {
+            pattern: pat.id.0,
+            name: Some(name.to_string()),
+            color: None,
+            length: None,
+        });
     }
     // The pattern's notes, then the file's, in position order.
-    let mut notes: Vec<(u32, NoteIn)> =
-        pat.notes.iter().filter_map(|x| Some((x.position, NoteIn::of(x, id(x.channel)?)))).collect();
+    let mut notes: Vec<(u32, NoteIn)> = pat
+        .notes
+        .iter()
+        .filter_map(|x| Some((x.position, NoteIn::of(x, id(x.channel)?))))
+        .collect();
     for (part, &ch) in imp.parts.iter().zip(&new) {
         notes.extend(part.notes.iter().map(|x| (x.position, NoteIn::of(x, ch))));
     }
     notes.sort_by_key(|x| x.0);
-    v.push(Command::SetNotes { pattern: pat.id.0, channel: None, notes: notes.into_iter().map(|x| x.1).collect() });
+    v.push(Command::SetNotes {
+        pattern: pat.id.0,
+        channel: None,
+        notes: notes.into_iter().map(|x| x.1).collect(),
+    });
     if imp.parts.iter().any(|x| !x.controls.is_empty()) || !imp.tempos.is_empty() {
         let kept = |c: &ControlPoint| ControlIn {
             position: c.position,
@@ -724,7 +981,8 @@ fn import_commands(
             kind: Some(c.kind),
             id: (c.id.0 != 0).then_some(c.id.0),
         };
-        let mut list: Vec<(u32, ControlIn)> = pat.controls.iter().map(|c| (c.position, kept(c))).collect();
+        let mut list: Vec<(u32, ControlIn)> =
+            pat.controls.iter().map(|c| (c.position, kept(c))).collect();
         for (part, &ch) in imp.parts.iter().zip(&new) {
             list.extend(part.controls.iter().map(|c| {
                 (
@@ -742,24 +1000,46 @@ fn import_commands(
         }
         list.extend(imp.tempos.iter().map(|c| (c.position, kept(c))));
         list.sort_by_key(|x| x.0);
-        v.push(Command::SetControls { pattern: pat.id.0, controls: list.into_iter().map(|x| x.1).collect() });
+        v.push(Command::SetControls {
+            pattern: pat.id.0,
+            controls: list.into_iter().map(|x| x.1).collect(),
+        });
     }
     if o.signatures && !imp.signatures.is_empty() {
-        let kept = pat
-            .markers
-            .iter()
-            .filter(|m| !(m.kind == TimeMarker::SIGNATURE && imp.signatures.iter().any(|x| x.position == m.position)));
+        let kept = pat.markers.iter().filter(|m| {
+            !(m.kind == TimeMarker::SIGNATURE
+                && imp.signatures.iter().any(|x| x.position == m.position))
+        });
         let markers = kept.chain(&imp.signatures).map(MarkerIn::of).collect();
-        v.push(Command::SetPatternMarkers { pattern: pat.id.0, markers });
+        v.push(Command::SetPatternMarkers {
+            pattern: pat.id.0,
+            markers,
+        });
     }
     if !imp.markers.is_empty() {
-        let held = p.arrangement().map(|a| a.markers.clone()).unwrap_or_default();
-        v.push(Command::SetMarkers { markers: held.iter().chain(&imp.markers).map(MarkerIn::of).collect() });
+        let held = p
+            .arrangement()
+            .map(|a| a.markers.clone())
+            .unwrap_or_default();
+        v.push(Command::SetMarkers {
+            markers: held.iter().chain(&imp.markers).map(MarkerIn::of).collect(),
+        });
     }
     let mut q: Project = (**p).clone();
     crate::edit::rack::import_group_in(&mut q, name, rows);
-    let channels = q.channels.iter().map(|c| GroupIn { channel: c.id.0, group: c.rack.group }).collect();
-    v.push(Command::SetGroups { groups: q.groups, channels, shown: q.current_group });
+    let channels = q
+        .channels
+        .iter()
+        .map(|c| GroupIn {
+            channel: c.id.0,
+            group: c.rack.group,
+        })
+        .collect();
+    v.push(Command::SetGroups {
+        groups: q.groups,
+        channels,
+        shown: q.current_group,
+    });
     v
 }
 
@@ -776,20 +1056,38 @@ fn piano_commands(
 ) -> Vec<crate::control::command::Command> {
     use crate::control::command::{Command, MarkerIn, NoteIn};
     let p = &s.session.project;
-    let Some(pat) = p.pattern(n) else { return Vec::new() };
+    let Some(pat) = p.pattern(n) else {
+        return Vec::new();
+    };
     let id = |ch: u16| p.channels.iter().find(|c| c.index == ch).map(|c| c.id.0);
-    let mut all: Vec<(&Note, bool)> =
-        pat.notes.iter().filter(|x| o.blend || x.channel != ch).map(|x| (x, false)).collect();
+    let mut all: Vec<(&Note, bool)> = pat
+        .notes
+        .iter()
+        .filter(|x| o.blend || x.channel != ch)
+        .map(|x| (x, false))
+        .collect();
     all.extend(new.iter().map(|x| (x, true)));
     all.sort_by_key(|(x, _)| x.position);
-    *sel = all.iter().enumerate().filter(|(_, (_, new))| *new).map(|(i, _)| i).collect();
-    let notes = all.iter().filter_map(|(x, _)| Some(NoteIn::of(x, id(x.channel)?))).collect();
-    let mut v = vec![Command::SetNotes { pattern: pat.id.0, channel: None, notes }];
+    *sel = all
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, new))| *new)
+        .map(|(i, _)| i)
+        .collect();
+    let notes = all
+        .iter()
+        .filter_map(|(x, _)| Some(NoteIn::of(x, id(x.channel)?)))
+        .collect();
+    let mut v = vec![Command::SetNotes {
+        pattern: pat.id.0,
+        channel: None,
+        notes,
+    }];
     if o.signatures && !imp.signatures.is_empty() {
-        let kept = pat
-            .markers
-            .iter()
-            .filter(|m| !(m.kind == TimeMarker::SIGNATURE && imp.signatures.iter().any(|x| x.position == m.position)));
+        let kept = pat.markers.iter().filter(|m| {
+            !(m.kind == TimeMarker::SIGNATURE
+                && imp.signatures.iter().any(|x| x.position == m.position))
+        });
         v.push(Command::SetPatternMarkers {
             pattern: pat.id.0,
             markers: kept.chain(&imp.signatures).map(MarkerIn::of).collect(),
@@ -802,8 +1100,13 @@ impl App {
     /// FILE ▸ Import ▸ MIDI file... (`piano` = false) and the piano roll's Import MIDI file...: the open dialog (spec §1).
     pub fn import_midi_dialog(&mut self, piano: bool) {
         use crate::filedlg::{FileDlg, Mode};
-        let dlg = FileDlg::new(Mode::Open, "Import MIDI file", "midi", Then::MidiImport(piano))
-            .filter("MIDI file", &["mid", "midi"]);
+        let dlg = FileDlg::new(
+            Mode::Open,
+            "Import MIDI file",
+            "midi",
+            Then::MidiImport(piano),
+        )
+        .filter("MIDI file", &["mid", "midi"]);
         self.file_dialog(dlg);
     }
 
@@ -830,7 +1133,13 @@ impl App {
             Show::WhenNecessary => necessary(&smf),
         };
         if show {
-            self.show_form(Body::Project(Form::Midi(Box::new(MidiForm { path, smf, piano, o, list: None }))));
+            self.show_form(Body::Project(Form::Midi(Box::new(MidiForm {
+                path,
+                smf,
+                piano,
+                o,
+                list: None,
+            }))));
         } else {
             self.midi_accepted(path, smf, o, piano, false);
         }
@@ -853,9 +1162,20 @@ impl App {
 
     /// The font's open dialog closed: the waiting import plays the font chosen; cancelled, nothing is imported.
     pub fn midi_font_chosen(&mut self, font: Option<PathBuf>) {
-        let Some((path, smf, o)) = FONT_WAIT.take() else { return };
+        let Some((path, smf, o)) = FONT_WAIT.take() else {
+            return;
+        };
         match font {
-            Some(font) => self.midi_accepted(path, smf, Options { font: Some(font), ..o }, false, false),
+            Some(font) => self.midi_accepted(
+                path,
+                smf,
+                Options {
+                    font: Some(font),
+                    ..o
+                },
+                false,
+                false,
+            ),
             None => {
                 self.state.message = Some(format!("Did not import {}", file_name(&path)));
                 self.invalidate();
@@ -867,14 +1187,23 @@ impl App {
     /// once unsaved changes are answered. FILE's import with Lemon SoundFont Player asks for the font first when
     /// `ask` (the form was shown) or the last one is gone.
     fn midi_accepted(&mut self, path: PathBuf, smf: Smf, o: Options, piano: bool, ask: bool) {
-        if !piano && o.instrument == Instrument::SoundFont && (ask || !o.font.as_deref().is_some_and(Path::is_file)) {
+        if !piano
+            && o.instrument == Instrument::SoundFont
+            && (ask || !o.font.as_deref().is_some_and(Path::is_file))
+        {
             return self.ask_font(path, smf, o);
         }
         // Realign for a file with a leading silence is not remembered: the next file opens as the last other import
         // left it (spec §10.5).
-        let realign =
-            if leading_silence(&smf) { LAST.with_borrow(|l| l.as_ref().is_some_and(|l| l.realign)) } else { o.realign };
-        LAST.set(Some(Options { realign, ..o.clone() }));
+        let realign = if leading_silence(&smf) {
+            LAST.with_borrow(|l| l.as_ref().is_some_and(|l| l.realign))
+        } else {
+            o.realign
+        };
+        LAST.set(Some(Options {
+            realign,
+            ..o.clone()
+        }));
         if piano {
             return self.import_into_piano(&path, &smf, &o);
         }
@@ -882,31 +1211,49 @@ impl App {
             return self.import_into_project(&path, &smf, &o);
         }
         PENDING.set(Some((path.clone(), o)));
-        self.ask_discard("importing a MIDI file", crate::dialog::Next::ImportMidi(path));
+        self.ask_discard(
+            "importing a MIDI file",
+            crate::dialog::Next::ImportMidi(path),
+        );
     }
 
     /// The save-changes question was answered: the import that waited for it (`Next::ImportMidi`).
     pub fn import_pending(&mut self, path: PathBuf) {
-        let Some((p, o)) = PENDING.take().filter(|(p, _)| *p == path) else { return };
-        match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| smf::read(&b).map_err(|e| e.to_string())) {
+        let Some((p, o)) = PENDING.take().filter(|(p, _)| *p == path) else {
+            return;
+        };
+        match std::fs::read(&p)
+            .map_err(|e| e.to_string())
+            .and_then(|b| smf::read(&b).map_err(|e| e.to_string()))
+        {
             Ok(f) => self.import_into_project(&p, &f, &o),
-            Err(e) => {
-                self.tell(Kind::Warning, TITLE, spans(&["Could not import ", &file_name(&p), &format!(": {e}.")]))
-            }
+            Err(e) => self.tell(
+                Kind::Warning,
+                TITLE,
+                spans(&["Could not import ", &file_name(&p), &format!(": {e}.")]),
+            ),
         }
     }
 
     /// FILE's import (spec §3 to §7): into a new project in pattern mode at PPQ 96, or added to this one as one undo
     /// step.
     fn import_into_project(&mut self, path: &Path, f: &Smf, o: &Options) {
-        let ppq = if o.new_project { 96 } else { self.state.session.project.ppq.max(1) };
+        let ppq = if o.new_project {
+            96
+        } else {
+            self.state.session.project.ppq.max(1)
+        };
         let imp = convert(f, o, ppq);
         let name = stem(path);
         if imp.parts.is_empty() {
             return self.tell(
                 Kind::Info,
                 TITLE,
-                spans(&["", &file_name(path), " has no notes in the tracks and channels chosen."]),
+                spans(&[
+                    "",
+                    &file_name(path),
+                    " has no notes in the tracks and channels chosen.",
+                ]),
             );
         }
         // Lemon SoundFont Player's states come first: a font that can't be used stops the import before anything changes.
@@ -940,7 +1287,12 @@ impl App {
             s.set_tempo(tempo);
             s.set_pattern(1);
             s.set_song_mode(false);
-            s.session.control.event(&crate::control::By::User, "opened", "New project", Vec::new());
+            s.session.control.event(
+                &crate::control::By::User,
+                "opened",
+                "New project",
+                Vec::new(),
+            );
             crate::playlist::load_view(s);
             // A project with nothing in it counts as saved; the import is its first change.
             self.mark_saved();
@@ -951,8 +1303,11 @@ impl App {
         }
         let s = &mut self.state;
         crate::piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
-        s.message =
-            Some(format!("Imported {} ({parts} channel{})", file_name(path), if parts == 1 { "" } else { "s" }));
+        s.message = Some(format!(
+            "Imported {} ({parts} channel{})",
+            file_name(path),
+            if parts == 1 { "" } else { "s" }
+        ));
         self.invalidate();
     }
 
@@ -960,33 +1315,59 @@ impl App {
     /// the channel's notes there unless Blend is on; the imported notes selected. One undo step.
     fn import_into_piano(&mut self, path: &Path, f: &Smf, o: &Options) {
         let s = &mut self.state;
-        let Some(ch) = crate::piano::channel(s) else { return };
-        let imp = convert(f, &Options { per_track: true, ..o.clone() }, s.session.project.ppq.max(1));
-        let new: Vec<Note> =
-            imp.parts.iter().flat_map(|p| p.notes.iter()).map(|x| Note { channel: ch, ..*x }).collect();
+        let Some(ch) = crate::piano::channel(s) else {
+            return;
+        };
+        let imp = convert(
+            f,
+            &Options {
+                per_track: true,
+                ..o.clone()
+            },
+            s.session.project.ppq.max(1),
+        );
+        let new: Vec<Note> = imp
+            .parts
+            .iter()
+            .flat_map(|p| p.notes.iter())
+            .map(|x| Note { channel: ch, ..*x })
+            .collect();
         if new.is_empty() {
             return self.tell(
                 Kind::Info,
                 TITLE,
-                spans(&["", &file_name(path), " has no notes in the tracks and channels chosen."]),
+                spans(&[
+                    "",
+                    &file_name(path),
+                    " has no notes in the tracks and channels chosen.",
+                ]),
             );
         }
         let n = s.pattern();
         crate::control_ui::settle_ids(s);
         let first = if s.session.project.pattern(n).is_none() {
-            vec![crate::control::command::Command::AddPattern { name: None, color: None, number: Some(n) }]
+            vec![crate::control::command::Command::AddPattern {
+                name: None,
+                color: None,
+                number: Some(n),
+            }]
         } else {
             Vec::new()
         };
         let mut sel = Vec::new();
-        let then = |s: &State, _: &[serde_json::Value]| piano_commands(s, n, ch, &new, &imp, o, &mut sel);
+        let then =
+            |s: &State, _: &[serde_json::Value]| piano_commands(s, n, ch, &new, &imp, o, &mut sel);
         if let Err(e) = crate::control_ui::command_then(s, IMPORT_STEP, first, then) {
             s.message = Some(e);
             return;
         }
         s.piano.select(n, ch, sel);
         s.session.dirty = true;
-        s.message = Some(format!("Imported {} into the piano roll ({} notes)", file_name(path), new.len()));
+        s.message = Some(format!(
+            "Imported {} into the piano roll ({} notes)",
+            file_name(path),
+            new.len()
+        ));
         self.invalidate();
     }
 
@@ -1043,8 +1424,16 @@ impl App {
     pub fn export_midi_dialog(&mut self, piano: bool) {
         use crate::filedlg::{FileDlg, Mode};
         let s = &self.state;
-        let file = if piano { self.piano_midi() } else { self.project_midi() };
-        if !file.tracks.iter().any(|t| t.events.iter().any(|e| matches!(e.kind, Ev::NoteOn { .. }))) {
+        let file = if piano {
+            self.piano_midi()
+        } else {
+            self.project_midi()
+        };
+        if !file
+            .tracks
+            .iter()
+            .any(|t| t.events.iter().any(|e| matches!(e.kind, Ev::NoteOn { .. })))
+        {
             let what = if piano {
                 "The piano roll's channel has no notes in this pattern."
             } else {
@@ -1055,18 +1444,34 @@ impl App {
         let name = if piano {
             "untitled.mid".to_string()
         } else {
-            format!("{}.mid", s.session.path.as_deref().map_or_else(|| "Untitled".to_string(), stem))
+            format!(
+                "{}.mid",
+                s.session
+                    .path
+                    .as_deref()
+                    .map_or_else(|| "Untitled".to_string(), stem)
+            )
         };
-        let dlg = FileDlg::new(Mode::Save, "Export MIDI file", "midi", Then::MidiExport(piano))
-            .filter("MIDI file", &["mid"])
-            .start(s.session.path.as_deref().and_then(Path::parent))
-            .name(&name);
+        let dlg = FileDlg::new(
+            Mode::Save,
+            "Export MIDI file",
+            "midi",
+            Then::MidiExport(piano),
+        )
+        .filter("MIDI file", &["mid"])
+        .start(s.session.path.as_deref().and_then(Path::parent))
+        .name(&name);
         self.file_dialog(dlg);
     }
 
     fn piano_midi(&self) -> Smf {
         let s = &self.state;
-        pattern_file(&s.session.project, s.pattern(), crate::piano::channel(s).unwrap_or(0), s.tempo())
+        pattern_file(
+            &s.session.project,
+            s.pattern(),
+            crate::piano::channel(s).unwrap_or(0),
+            s.tempo(),
+        )
     }
 
     fn project_midi(&self) -> Smf {
@@ -1082,9 +1487,12 @@ impl App {
         let s = &self.state;
         let Some(dir) = clipboard_dir() else { return };
         let file = clipboard_file(&s.piano.clipboard, s.session.project.ppq, s.tempo());
-        let path =
-            (1..).map(|n| dir.join(format!("MIDI clipboard {n}.mid"))).find(|p| !p.exists()).expect("a free name");
-        match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, smf::write(&file))) {
+        let path = (1..)
+            .map(|n| dir.join(format!("MIDI clipboard {n}.mid")))
+            .find(|p| !p.exists())
+            .expect("a free name");
+        match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, smf::write(&file)))
+        {
             Ok(()) => {
                 self.add_browser_folder(dir);
                 self.state.message = Some(format!("Saved {}", path.display()));
@@ -1096,8 +1504,16 @@ impl App {
 
     /// The save dialog's file: written.
     pub fn midi_export_chosen(&mut self, path: PathBuf, piano: bool) {
-        let path = if path.extension().is_none() { path.with_extension("mid") } else { path };
-        let file = if piano { self.piano_midi() } else { self.project_midi() };
+        let path = if path.extension().is_none() {
+            path.with_extension("mid")
+        } else {
+            path
+        };
+        let file = if piano {
+            self.piano_midi()
+        } else {
+            self.project_midi()
+        };
         self.state.message = Some(match std::fs::write(&path, smf::write(&file)) {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Could not write {}: {e}", path.display()),
@@ -1120,13 +1536,32 @@ mod tests {
     fn save_midi_clipboard_to_browser() {
         use crate::views::menus::{active, item_at, EDIT_MENU, SAVE_MIDI_CLIP_LABEL};
         let mut app = App::new(None);
-        let at = (0..60).find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == SAVE_MIDI_CLIP_LABEL)).unwrap();
-        assert!(!active(&app.state, EDIT_MENU, item_at(EDIT_MENU, at).unwrap()), "nothing copied");
+        let at = (0..60)
+            .find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == SAVE_MIDI_CLIP_LABEL))
+            .unwrap();
+        assert!(
+            !active(&app.state, EDIT_MENU, item_at(EDIT_MENU, at).unwrap()),
+            "nothing copied"
+        );
         app.state.piano.clipboard = vec![
-            Note { position: 192, length: 96, key: 60, ..Note::step(0, 0) },
-            Note { position: 288, length: 48, key: 64, ..Note::step(0, 0) },
+            Note {
+                position: 192,
+                length: 96,
+                key: 60,
+                ..Note::step(0, 0)
+            },
+            Note {
+                position: 288,
+                length: 48,
+                key: 64,
+                ..Note::step(0, 0)
+            },
         ];
-        assert!(active(&app.state, EDIT_MENU, item_at(EDIT_MENU, at).unwrap()));
+        assert!(active(
+            &app.state,
+            EDIT_MENU,
+            item_at(EDIT_MENU, at).unwrap()
+        ));
         let dir = clipboard_dir().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         app.menu_item(EDIT_MENU, at);
@@ -1145,16 +1580,32 @@ mod tests {
             })
             .collect();
         assert_eq!(ons, [(0, 60), (96, 64)]);
-        assert!(dir.join("MIDI clipboard 1.mid").exists() && app.state.browser_folders.contains(&dir));
+        assert!(
+            dir.join("MIDI clipboard 1.mid").exists() && app.state.browser_folders.contains(&dir)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn on(tick: u32, channel: u8, key: u8, velocity: u8) -> Event {
-        ev(tick, Ev::NoteOn { channel, key, velocity })
+        ev(
+            tick,
+            Ev::NoteOn {
+                channel,
+                key,
+                velocity,
+            },
+        )
     }
 
     fn off(tick: u32, channel: u8, key: u8, velocity: u8) -> Event {
-        ev(tick, Ev::NoteOff { channel, key, velocity })
+        ev(
+            tick,
+            Ev::NoteOff {
+                channel,
+                key,
+                velocity,
+            },
+        )
     }
 
     fn name(n: &str) -> Event {
@@ -1167,17 +1618,49 @@ mod tests {
         let conductor = vec![
             name("Song title"),
             ev(0, Ev::Tempo(500_000)),
-            ev(0, Ev::TimeSignature { numerator: 4, denominator: 4 }),
+            ev(
+                0,
+                Ev::TimeSignature {
+                    numerator: 4,
+                    denominator: 4,
+                },
+            ),
             ev(b(2.0), Ev::Marker("Verse".into())),
             ev(b(8.0), Ev::Tempo(smf::tempo_of_bpm(140.0))),
-            ev(b(16.0), Ev::TimeSignature { numerator: 3, denominator: 4 }),
+            ev(
+                b(16.0),
+                Ev::TimeSignature {
+                    numerator: 3,
+                    denominator: 4,
+                },
+            ),
         ];
         let piano = vec![
             name("Piano"),
-            ev(0, Ev::Controller { channel: 0, number: 7, value: 100 }),
-            ev(0, Ev::Controller { channel: 0, number: 10, value: 32 }),
+            ev(
+                0,
+                Ev::Controller {
+                    channel: 0,
+                    number: 7,
+                    value: 100,
+                },
+            ),
+            ev(
+                0,
+                Ev::Controller {
+                    channel: 0,
+                    number: 10,
+                    value: 32,
+                },
+            ),
             on(0, 0, 60, 100),
-            ev(b(1.0), Ev::PitchBend { channel: 0, value: 4096 }),
+            ev(
+                b(1.0),
+                Ev::PitchBend {
+                    channel: 0,
+                    value: 4096,
+                },
+            ),
             off(b(1.0), 0, 60, 64),
             on(b(1.0), 0, 64, 127),
             off(b(2.0), 0, 64, 10),
@@ -1187,30 +1670,73 @@ mod tests {
         Smf {
             format: 1,
             ppq,
-            tracks: [conductor, piano, bass, drums].into_iter().map(|events| Track { events }).collect(),
+            tracks: [conductor, piano, bass, drums]
+                .into_iter()
+                .map(|events| Track { events })
+                .collect(),
         }
     }
 
     #[test]
     fn the_default_import_makes_a_channel_per_track_with_notes() {
         let imp = convert(&three(96), &Options::default(), 96);
-        assert_eq!(imp.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Piano", "Bass", "Drums"]);
+        assert_eq!(
+            imp.parts
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Piano", "Bass", "Drums"]
+        );
         let piano = &imp.parts[0];
         let n = piano.notes[1];
         assert_eq!(
-            (n.position, n.length, n.key, n.velocity, n.release, n.group, n.pan, n.fine_pitch),
+            (
+                n.position,
+                n.length,
+                n.key,
+                n.velocity,
+                n.release,
+                n.group,
+                n.pan,
+                n.fine_pitch
+            ),
             (96, 96, 64, 127, 10, 0, 64, 120)
         );
-        assert_eq!(imp.parts[2].notes[0].group, 9, "the colour is the MIDI channel minus one");
-        let c: Vec<(u32, u16, i32)> = piano.controls.iter().map(|c| (c.position, c.param(), c.value)).collect();
-        assert_eq!(c, [(0, ControlPoint::VOLUME, 10000), (0, ControlPoint::PAN, 3200), (96, ControlPoint::PITCH, 100)]);
-        let t: Vec<(u32, u32, i32)> = imp.tempos.iter().map(|c| (c.position, c.kind, c.value)).collect();
+        assert_eq!(
+            imp.parts[2].notes[0].group, 9,
+            "the colour is the MIDI channel minus one"
+        );
+        let c: Vec<(u32, u16, i32)> = piano
+            .controls
+            .iter()
+            .map(|c| (c.position, c.param(), c.value))
+            .collect();
+        assert_eq!(
+            c,
+            [
+                (0, ControlPoint::VOLUME, 10000),
+                (0, ControlPoint::PAN, 3200),
+                (96, ControlPoint::PITCH, 100)
+            ]
+        );
+        let t: Vec<(u32, u32, i32)> = imp
+            .tempos
+            .iter()
+            .map(|c| (c.position, c.kind, c.value))
+            .collect();
         assert_eq!(t, [(0, 0x4000_0005, 120_000), (768, 0x4000_0005, 140_000)]);
         assert_eq!(imp.tempo, Some(120.0));
-        let sigs: Vec<(u32, &str, u8)> = imp.signatures.iter().map(|m| (m.position, m.name.as_str(), m.kind)).collect();
+        let sigs: Vec<(u32, &str, u8)> = imp
+            .signatures
+            .iter()
+            .map(|m| (m.position, m.name.as_str(), m.kind))
+            .collect();
         assert_eq!(sigs, [(0, "4/4", 8), (1536, "3/4", 8)]);
         assert_eq!(
-            imp.markers.iter().map(|m| (m.position, m.name.as_str(), m.kind)).collect::<Vec<_>>(),
+            imp.markers
+                .iter()
+                .map(|m| (m.position, m.name.as_str(), m.kind))
+                .collect::<Vec<_>>(),
             [(192, "Verse", 0)]
         );
         // At 480 ticks per quarter the same project.
@@ -1242,50 +1768,111 @@ mod tests {
             }],
         };
         let notes = |o: &Options| {
-            let mut v: Vec<(u32, u32, u16, u8)> =
-                convert(&odd, o, 96).parts[0].notes.iter().map(|n| (n.position, n.length, n.key, n.velocity)).collect();
+            let mut v: Vec<(u32, u32, u16, u8)> = convert(&odd, o, 96).parts[0]
+                .notes
+                .iter()
+                .map(|n| (n.position, n.length, n.key, n.velocity))
+                .collect();
             v.sort();
             v
         };
         assert_eq!(
             notes(&Options::default()),
-            [(0, 1, 0, 1), (48, 96, 60, 100), (192, 148, 62, 50), (200, 100, 62, 70), (384, 384, 127, 127)]
+            [
+                (0, 1, 0, 1),
+                (48, 96, 60, 100),
+                (192, 148, 62, 50),
+                (200, 100, 62, 70),
+                (384, 384, 127, 127)
+            ]
         );
-        let realign = Options { realign: true, ..Options::default() };
+        let realign = Options {
+            realign: true,
+            ..Options::default()
+        };
         assert_eq!(
             notes(&realign),
-            [(0, 1, 0, 1), (48, 95, 60, 100), (192, 147, 62, 50), (199, 100, 62, 70), (383, 384, 127, 127)]
+            [
+                (0, 1, 0, 1),
+                (48, 95, 60, 100),
+                (192, 147, 62, 50),
+                (199, 100, 62, 70),
+                (383, 384, 127, 127)
+            ]
         );
         // Realign moves everything by the same shift; a tempo change before the first note holds at 0.
         let mut late = three(96);
         for t in &mut late.tracks[1..] {
-            t.events.iter_mut().filter(|e| e.kind.channel().is_some()).for_each(|e| e.tick += 9 * 96);
+            t.events
+                .iter_mut()
+                .filter(|e| e.kind.channel().is_some())
+                .for_each(|e| e.tick += 9 * 96);
         }
         let imp = convert(&late, &realign, 96);
         assert_eq!(imp.parts[0].notes[0].position, 0);
-        assert_eq!(imp.tempos.iter().map(|c| (c.position, c.value)).collect::<Vec<_>>(), [(0, 140_000)]);
+        assert_eq!(
+            imp.tempos
+                .iter()
+                .map(|c| (c.position, c.value))
+                .collect::<Vec<_>>(),
+            [(0, 140_000)]
+        );
         assert_eq!(imp.tempo, Some(140.0));
         assert_eq!(
-            imp.signatures.iter().map(|m| (m.position, m.name.as_str())).collect::<Vec<_>>(),
+            imp.signatures
+                .iter()
+                .map(|m| (m.position, m.name.as_str()))
+                .collect::<Vec<_>>(),
             [(0, "4/4"), (7 * 96, "3/4")]
         );
         // With zero-velocity note-ons as notes, the two notes they ended never end.
-        let zero = Options { zero_velocity: true, ..Options::default() };
-        assert_eq!(notes(&zero), [(192, 148, 62, 50), (200, 100, 62, 70), (384, 384, 127, 127)]);
+        let zero = Options {
+            zero_velocity: true,
+            ..Options::default()
+        };
+        assert_eq!(
+            notes(&zero),
+            [(192, 148, 62, 50), (200, 100, 62, 70), (384, 384, 127, 127)]
+        );
     }
 
     /// §5, §6: one track or some channels; a type 0 file split per MIDI channel keeps every note (FL loses some).
     #[test]
     fn tracks_channels_and_type_0() {
-        let only_bass = convert(&three(96), &Options { track: Some(2), ..Options::default() }, 96);
+        let only_bass = convert(
+            &three(96),
+            &Options {
+                track: Some(2),
+                ..Options::default()
+            },
+            96,
+        );
         assert_eq!(only_bass.parts.len(), 1);
         assert_eq!(only_bass.parts[0].name, "Bass");
-        assert_eq!(only_bass.tempos.len(), 2, "the tempo comes whichever track is chosen");
+        assert_eq!(
+            only_bass.tempos.len(),
+            2,
+            "the tempo comes whichever track is chosen"
+        );
         assert!(only_bass.markers.is_empty());
         let mut channels = [true; 16];
         channels[9] = false;
-        let no_drums = convert(&three(96), &Options { channels, ..Options::default() }, 96);
-        assert_eq!(no_drums.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Piano", "Bass"]);
+        let no_drums = convert(
+            &three(96),
+            &Options {
+                channels,
+                ..Options::default()
+            },
+            96,
+        );
+        assert_eq!(
+            no_drums
+                .parts
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Piano", "Bass"]
+        );
         let t0 = Smf {
             format: 0,
             ppq: 96,
@@ -1304,34 +1891,65 @@ mod tests {
             }],
         };
         let per_channel = convert(&t0, &options_for(&t0), 96);
-        let got: Vec<(&str, usize)> = per_channel.parts.iter().map(|p| (p.name.as_str(), p.notes.len())).collect();
-        assert_eq!(got, [("Channel #1", 2), ("Channel #2", 1), ("Channel #10", 1)]);
-        let per_track = convert(&t0, &Options { per_track: true, ..Options::default() }, 96);
+        let got: Vec<(&str, usize)> = per_channel
+            .parts
+            .iter()
+            .map(|p| (p.name.as_str(), p.notes.len()))
+            .collect();
+        assert_eq!(
+            got,
+            [("Channel #1", 2), ("Channel #2", 1), ("Channel #10", 1)]
+        );
+        let per_track = convert(
+            &t0,
+            &Options {
+                per_track: true,
+                ..Options::default()
+            },
+            96,
+        );
         assert_eq!(per_track.parts.len(), 1);
         assert_eq!(per_track.parts[0].notes.len(), 4);
         assert!(necessary(&t0) && necessary(&three(96)));
-        let single =
-            Smf { format: 1, ppq: 96, tracks: vec![Track { events: vec![on(0, 0, 60, 100), off(96, 0, 60, 0)] }] };
+        let single = Smf {
+            format: 1,
+            ppq: 96,
+            tracks: vec![Track {
+                events: vec![on(0, 0, 60, 100), off(96, 0, 60, 0)],
+            }],
+        };
         assert!(!necessary(&single));
     }
 
     /// Issue #159's file: type 0, 480 PPQ, 110 BPM, 4/4, one note at tick 384000 (bar 201), as a MIDI pack places a
     /// loop.
     const LATE_NOTE: [u8; 71] = [
-        0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 0x31, 0, 0xff, 3,
-        0x0f, b'L', b'a', b't', b'e', b' ', b'M', b'I', b'D', b'I', b' ', b'r', b'e', b'p', b'r', b'o', 0, 0xff, 0x51,
-        3, 0x08, 0x52, 0x2f, 0, 0xff, 0x58, 4, 4, 2, 0x18, 8, 0x97, 0xb8, 0, 0x90, 0x3c, 0x64, 0x81, 0x70, 0x80, 0x3c,
-        0x40, 0, 0xff, 0x2f, 0,
+        0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0, 0x4d, 0x54, 0x72, 0x6b, 0, 0,
+        0, 0x31, 0, 0xff, 3, 0x0f, b'L', b'a', b't', b'e', b' ', b'M', b'I', b'D', b'I', b' ',
+        b'r', b'e', b'p', b'r', b'o', 0, 0xff, 0x51, 3, 0x08, 0x52, 0x2f, 0, 0xff, 0x58, 4, 4, 2,
+        0x18, 8, 0x97, 0xb8, 0, 0x90, 0x3c, 0x64, 0x81, 0x70, 0x80, 0x3c, 0x40, 0, 0xff, 0x2f, 0,
     ];
 
     /// One note on channel 1 at `tick`, after a time signature at 0 when given.
     fn one_note(tick: u32, signature: Option<(u8, u8)>) -> Smf {
         let mut events: Vec<Event> = signature
-            .map(|(numerator, denominator)| ev(0, Ev::TimeSignature { numerator, denominator }))
+            .map(|(numerator, denominator)| {
+                ev(
+                    0,
+                    Ev::TimeSignature {
+                        numerator,
+                        denominator,
+                    },
+                )
+            })
             .into_iter()
             .collect();
         events.extend([on(tick, 0, 60, 100), off(tick + 240, 0, 60, 0)]);
-        Smf { format: 0, ppq: 480, tracks: vec![Track { events }] }
+        Smf {
+            format: 0,
+            ppq: 480,
+            tracks: vec![Track { events }],
+        }
     }
 
     /// §10.5: a first note a bar or more in is a leading silence; the form shows for it with Realign on, and the
@@ -1340,7 +1958,10 @@ mod tests {
     fn leading_silence_shows_the_form_with_realign_on() {
         let late = smf::read(&LATE_NOTE).unwrap();
         assert!(leading_silence(&late));
-        assert!(necessary(&late), "one track and one channel, but the silence is a choice to make");
+        assert!(
+            necessary(&late),
+            "one track and one channel, but the silence is a choice to make"
+        );
         let o = options_for(&late);
         assert!(o.realign);
         assert_eq!(
@@ -1358,7 +1979,11 @@ mod tests {
             (5 * 480, Some((7, 4)), false),
         ] {
             let f = one_note(tick, signature);
-            assert_eq!(leading_silence(&f), silent, "first note at {tick}, signature {signature:?}");
+            assert_eq!(
+                leading_silence(&f),
+                silent,
+                "first note at {tick}, signature {signature:?}"
+            );
             assert_eq!(necessary(&f), silent);
             assert_eq!(options_for(&f).realign, silent);
         }
@@ -1376,15 +2001,45 @@ mod tests {
             tracks: vec![Track {
                 events: vec![
                     on(0, 2, 60, 100),
-                    ev(1, Ev::PitchBend { channel: 2, value: 8191 }),
-                    ev(2, Ev::PitchBend { channel: 2, value: -8192 }),
-                    ev(3, Ev::Controller { channel: 2, number: 10, value: 127 }),
-                    ev(4, Ev::Controller { channel: 2, number: 1, value: 64 }),
+                    ev(
+                        1,
+                        Ev::PitchBend {
+                            channel: 2,
+                            value: 8191,
+                        },
+                    ),
+                    ev(
+                        2,
+                        Ev::PitchBend {
+                            channel: 2,
+                            value: -8192,
+                        },
+                    ),
+                    ev(
+                        3,
+                        Ev::Controller {
+                            channel: 2,
+                            number: 10,
+                            value: 127,
+                        },
+                    ),
+                    ev(
+                        4,
+                        Ev::Controller {
+                            channel: 2,
+                            number: 1,
+                            value: 64,
+                        },
+                    ),
                     off(96, 2, 60, 0),
                 ],
             }],
         };
-        let c: Vec<i32> = convert(&f, &Options::default(), 96).parts[0].controls.iter().map(|c| c.value).collect();
+        let c: Vec<i32> = convert(&f, &Options::default(), 96).parts[0]
+            .controls
+            .iter()
+            .map(|c| c.value)
+            .collect();
         assert_eq!(c, [199, -200, 12700]);
     }
 
@@ -1393,25 +2048,104 @@ mod tests {
     #[test]
     fn parts_take_their_channels_program_and_bank() {
         let ids = |f: &Smf, o: &Options| {
-            convert(f, o, 96).parts.iter().map(|p| (p.name.clone(), p.bank, p.program)).collect::<Vec<_>>()
+            convert(f, o, 96)
+                .parts
+                .iter()
+                .map(|p| (p.name.clone(), p.bank, p.program))
+                .collect::<Vec<_>>()
         };
         let n = |s: &str| s.to_string();
-        assert_eq!(ids(&three(96), &Options::default()), [(n("Piano"), 0, 0), (n("Bass"), 0, 0), (n("Drums"), 128, 0)]);
+        assert_eq!(
+            ids(&three(96), &Options::default()),
+            [(n("Piano"), 0, 0), (n("Bass"), 0, 0), (n("Drums"), 128, 0)]
+        );
         let mut f = three(96);
         // The conductor track sets the bass's program; the bass track's own change at the same tick wins.
-        f.tracks[0].events.push(ev(0, Ev::Program { channel: 1, program: 40 }));
-        f.tracks[2].events.insert(1, ev(0, Ev::Program { channel: 1, program: 33 }));
-        f.tracks[2].events.insert(1, ev(0, Ev::Controller { channel: 1, number: 0, value: 8 }));
+        f.tracks[0].events.push(ev(
+            0,
+            Ev::Program {
+                channel: 1,
+                program: 40,
+            },
+        ));
+        f.tracks[2].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Program {
+                    channel: 1,
+                    program: 33,
+                },
+            ),
+        );
+        f.tracks[2].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Controller {
+                    channel: 1,
+                    number: 0,
+                    value: 8,
+                },
+            ),
+        );
         // The piano's program comes after its first note; a later change on its channel is not the one.
-        f.tracks[1].events.push(ev(200, Ev::Program { channel: 0, program: 4 }));
-        f.tracks[1].events.push(ev(300, Ev::Program { channel: 0, program: 5 }));
+        f.tracks[1].events.push(ev(
+            200,
+            Ev::Program {
+                channel: 0,
+                program: 4,
+            },
+        ));
+        f.tracks[1].events.push(ev(
+            300,
+            Ev::Program {
+                channel: 0,
+                program: 5,
+            },
+        ));
         // A kit on the drum channel keeps the drum bank whatever bank it selects.
-        f.tracks[3].events.insert(1, ev(0, Ev::Program { channel: 9, program: 16 }));
-        f.tracks[3].events.insert(1, ev(0, Ev::Controller { channel: 9, number: 0, value: 1 }));
-        assert_eq!(ids(&f, &Options::default()), [(n("Piano"), 0, 4), (n("Bass"), 8, 33), (n("Drums"), 128, 16)]);
+        f.tracks[3].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Program {
+                    channel: 9,
+                    program: 16,
+                },
+            ),
+        );
+        f.tracks[3].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Controller {
+                    channel: 9,
+                    number: 0,
+                    value: 1,
+                },
+            ),
+        );
+        assert_eq!(
+            ids(&f, &Options::default()),
+            [
+                (n("Piano"), 0, 4),
+                (n("Bass"), 8, 33),
+                (n("Drums"), 128, 16)
+            ]
+        );
         // Per MIDI channel, the same.
-        let per_channel = Options { per_track: false, ..Options::default() };
-        assert_eq!(ids(&f, &per_channel).iter().map(|x| (x.1, x.2)).collect::<Vec<_>>(), [(0, 4), (8, 33), (128, 16)]);
+        let per_channel = Options {
+            per_track: false,
+            ..Options::default()
+        };
+        assert_eq!(
+            ids(&f, &per_channel)
+                .iter()
+                .map(|x| (x.1, x.2))
+                .collect::<Vec<_>>(),
+            [(0, 4), (8, 33), (128, 16)]
+        );
     }
 
     fn test_app() -> App {
@@ -1443,27 +2177,53 @@ mod tests {
         crate::dialog::fake::answer(Some(path.clone()));
         app.import_midi_dialog(false);
         let f = form(&app).expect("the form shows for a file of three tracks with notes");
-        assert_eq!(f.track_items(), ["All tracks", "1. Song title", "2. Piano", "3. Bass", "4. Drums"]);
+        assert_eq!(
+            f.track_items(),
+            [
+                "All tracks",
+                "1. Song title",
+                "2. Piano",
+                "3. Bass",
+                "4. Drums"
+            ]
+        );
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         let p = &app.state.session.project;
         assert_eq!(p.ppq, 96);
         assert_eq!(
-            p.channels.iter().map(|c| c.name.as_deref().unwrap_or("")).collect::<Vec<_>>(),
+            p.channels
+                .iter()
+                .map(|c| c.name.as_deref().unwrap_or(""))
+                .collect::<Vec<_>>(),
             ["Piano", "Bass", "Drums"]
         );
-        assert_eq!(p.channels.iter().map(|c| c.mixer_track).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(
+            p.channels.iter().map(|c| c.mixer_track).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
         assert!(
-            p.channels.iter().all(|c| c.plugin.as_deref() == Some(crate::osc3::FILE_NAME)),
+            p.channels
+                .iter()
+                .all(|c| c.plugin.as_deref() == Some(crate::osc3::FILE_NAME)),
             "Lemon Trio plays them"
         );
         assert_eq!(p.patterns.len(), 1);
         assert_eq!(p.patterns[0].name.as_deref(), Some(stem(&path).as_str()));
         assert_eq!(p.patterns[0].notes.len(), 4);
-        assert!(p.arrangement().is_none_or(|a| a.clips.is_empty()), "nothing on the playlist");
+        assert!(
+            p.arrangement().is_none_or(|a| a.clips.is_empty()),
+            "nothing on the playlist"
+        );
         assert_eq!(app.state.tempo(), 120.0);
         assert!(!app.state.song_mode());
-        assert_eq!(crate::rack::groups(&app.state.session.project)[0].name, stem(&path));
-        assert_eq!(crate::rack::filter(&app.state.session.project), crate::rack::Filter::Group(0));
+        assert_eq!(
+            crate::rack::groups(&app.state.session.project)[0].name,
+            stem(&path)
+        );
+        assert_eq!(
+            crate::rack::filter(&app.state.session.project),
+            crate::rack::Filter::Group(0)
+        );
         assert!(app.unsaved());
         let _ = std::fs::remove_file(path);
     }
@@ -1483,15 +2243,27 @@ mod tests {
         assert!(!form(&app).unwrap().o.new_project);
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         assert_eq!(app.state.session.project.channels.len(), rows + 3);
-        assert_eq!(app.state.session.project.channels[rows].name.as_deref(), Some("Piano"));
-        assert_eq!(app.state.session.project.channels[rows].mixer_track, 1, "routing starts again at track 1");
+        assert_eq!(
+            app.state.session.project.channels[rows].name.as_deref(),
+            Some("Piano")
+        );
+        assert_eq!(
+            app.state.session.project.channels[rows].mixer_track, 1,
+            "routing starts again at track 1"
+        );
         let notes = app.state.session.project.pattern(1).unwrap().notes.len();
         assert_eq!(notes, before.pattern(1).map_or(0, |p| p.notes.len()) + 4);
         let after = app.state.session.project.clone();
-        assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(IMPORT_STEP));
+        assert_eq!(
+            crate::history_ui::undo(&mut app.state).as_deref(),
+            Some(IMPORT_STEP)
+        );
         assert_eq!(app.state.session.project, before);
         crate::history_ui::redo(&mut app.state);
-        assert_eq!(app.state.session.project.channels.len(), after.channels.len());
+        assert_eq!(
+            app.state.session.project.channels.len(),
+            after.channels.len()
+        );
         assert_eq!(app.state.session.project.pattern(1), after.pattern(1));
         let _ = std::fs::remove_file(path);
     }
@@ -1528,8 +2300,26 @@ mod tests {
     #[test]
     fn soundfont_channel_type_plays_one_font_at_each_program() {
         let mut f = three(96);
-        f.tracks[2].events.insert(1, ev(0, Ev::Program { channel: 1, program: 33 }));
-        f.tracks[1].events.insert(1, ev(0, Ev::Program { channel: 0, program: 90 }));
+        f.tracks[2].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Program {
+                    channel: 1,
+                    program: 33,
+                },
+            ),
+        );
+        f.tracks[1].events.insert(
+            1,
+            ev(
+                0,
+                Ev::Program {
+                    channel: 0,
+                    program: 90,
+                },
+            ),
+        );
         let path = std::env::temp_dir().join(format!("os_midi_gm_{}.mid", std::process::id()));
         std::fs::write(&path, smf::write(&f)).unwrap();
         let font = write_font("gm", &[(0, 0), (0, 33), (128, 0)]);
@@ -1538,7 +2328,10 @@ mod tests {
             app.import_midi_dialog(false);
             app.dialog_click(crate::dialog::DHit::Form(FHit::Combo(1)));
             app.dialog_click(crate::dialog::DHit::Form(FHit::Item(3)));
-            assert_eq!(form(app).unwrap().combo_text(1), crate::soundfont::LEMON_SOUNDFONT);
+            assert_eq!(
+                form(app).unwrap().combo_text(1),
+                crate::soundfont::LEMON_SOUNDFONT
+            );
         };
         // Cancelled: nothing changes.
         let mut app = test_app();
@@ -1547,14 +2340,24 @@ mod tests {
         let picks = crate::dialog::fake::shown().0;
         crate::dialog::fake::answer(None);
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
-        assert_eq!(crate::dialog::fake::shown().0, picks + 1, "the font's open dialog showed");
+        assert_eq!(
+            crate::dialog::fake::shown().0,
+            picks + 1,
+            "the font's open dialog showed"
+        );
         assert_eq!(app.state.session.project, before);
         // Not a font: a warning, nothing changes.
         open(&mut app);
         crate::dialog::fake::answer(Some(path.clone()));
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         assert_eq!(app.state.session.project, before);
-        assert!(app.state.dialogs.last().is_some_and(|d| matches!(d.body, Body::Msg(_))), "the warning shows");
+        assert!(
+            app.state
+                .dialogs
+                .last()
+                .is_some_and(|d| matches!(d.body, Body::Msg(_))),
+            "the warning shows"
+        );
         // The font.
         let mut app = test_app();
         app.state.session.plugins.available = crate::plugins::builtin();
@@ -1563,7 +2366,10 @@ mod tests {
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         let p = &app.state.session.project;
         assert_eq!(
-            p.channels.iter().map(|c| c.name.as_deref().unwrap_or("")).collect::<Vec<_>>(),
+            p.channels
+                .iter()
+                .map(|c| c.name.as_deref().unwrap_or(""))
+                .collect::<Vec<_>>(),
             ["Piano", "Bass", "Drums"]
         );
         let got: Vec<(String, u32, u32)> = p
@@ -1579,12 +2385,18 @@ mod tests {
             .collect();
         let fp = font.to_string_lossy().into_owned();
         assert_eq!(got, [(fp.clone(), 0, 0), (fp.clone(), 0, 33), (fp, 128, 0)]);
-        assert!(app.state.session.control.host.is_empty(), "the players start from their states, not as new instances");
+        assert!(
+            app.state.session.control.host.is_empty(),
+            "the players start from their states, not as new instances"
+        );
         // The app hosts each from its state; the step's undo and redo keep the states.
         let rows: Vec<usize> = (0..3).collect();
         app.sync_soundfont();
         for &r in &rows {
-            assert!(app.state.session.hosted_rows.contains(&r), "row {r} is hosted");
+            assert!(
+                app.state.session.hosted_rows.contains(&r),
+                "row {r} is hosted"
+            );
             assert_eq!(
                 app.state.session.plugins.soundfont_file_state(r),
                 app.state.session.project.channels[r].plugin_state,
@@ -1594,10 +2406,14 @@ mod tests {
         let after = app.state.session.project.channels.clone();
         let _ = crate::history_ui::undo(&mut app.state);
         crate::history_ui::redo(&mut app.state);
-        let states = |c: &[model::Channel]| c.iter().map(|c| c.plugin_state.clone()).collect::<Vec<_>>();
+        let states =
+            |c: &[model::Channel]| c.iter().map(|c| c.plugin_state.clone()).collect::<Vec<_>>();
         assert_eq!(states(&app.state.session.project.channels), states(&after));
         // The next import offers the same font.
-        assert_eq!(LAST.with_borrow(|l| l.as_ref().and_then(|o| o.font.clone())), Some(font.clone()));
+        assert_eq!(
+            LAST.with_borrow(|l| l.as_ref().and_then(|o| o.font.clone())),
+            Some(font.clone())
+        );
         let _ = std::fs::remove_file(path);
         let _ = std::fs::remove_file(font);
     }
@@ -1609,7 +2425,8 @@ mod tests {
         let mut app = test_app();
         app.state.selected_channel = 1;
         let ch = app.state.session.project.channels[1].index;
-        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes = vec![Note::step(ch, 0), Note::step(0, 0)];
+        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes =
+            vec![Note::step(ch, 0), Note::step(0, 0)];
         crate::dialog::fake::answer(Some(path.clone()));
         app.import_midi_dialog(true);
         let f = form(&app).unwrap();
@@ -1617,8 +2434,16 @@ mod tests {
         assert!(f.lamp(3).is_none());
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         let pat = app.state.session.project.pattern(1).unwrap();
-        assert_eq!(pat.notes.iter().filter(|n| n.channel == ch).count(), 4, "the step was replaced");
-        assert_eq!(pat.notes.iter().filter(|n| n.channel == 0).count(), 1, "other channels keep theirs");
+        assert_eq!(
+            pat.notes.iter().filter(|n| n.channel == ch).count(),
+            4,
+            "the step was replaced"
+        );
+        assert_eq!(
+            pat.notes.iter().filter(|n| n.channel == 0).count(),
+            1,
+            "other channels keep theirs"
+        );
         assert_eq!(app.state.piano.selection(1, Some(ch)).len(), 4);
         let _ = std::fs::remove_file(path);
     }
@@ -1628,7 +2453,10 @@ mod tests {
     #[test]
     fn shortcut_and_drop() {
         let mut app = test_app();
-        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes = vec![Note { length: 48, ..Note::step(0, 0) }];
+        crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes = vec![Note {
+            length: 48,
+            ..Note::step(0, 0)
+        }];
         let out = std::env::temp_dir().join(format!("os_midi_export_{}", std::process::id()));
         crate::dialog::fake::answer(Some(out.clone()));
         app.shift = true;
@@ -1641,7 +2469,10 @@ mod tests {
         // The piano roll's channel without notes: a message, no save dialog.
         app.state.selected_channel = 1;
         app.export_midi_dialog(true);
-        assert!(matches!(app.state.dialogs.last().map(|d| &d.body), Some(crate::dialog::Body::Msg(_))));
+        assert!(matches!(
+            app.state.dialogs.last().map(|d| &d.body),
+            Some(crate::dialog::Body::Msg(_))
+        ));
         app.key(&Key::Named(NamedKey::Escape), false, false);
         let path = write_three("drop");
         let before = app.state.session.project.clone();
@@ -1661,18 +2492,51 @@ mod tests {
         std::fs::write(&path, LATE_NOTE).unwrap();
         let mut app = test_app();
         app.drop_file(path.clone());
-        assert!(form(&app).expect("the form shows for the late file").o.realign);
+        assert!(
+            form(&app)
+                .expect("the form shows for the late file")
+                .o
+                .realign
+        );
         app.dialog_click(crate::dialog::DHit::Form(FHit::Main));
         let notes = &app.state.session.project.patterns[0].notes;
-        assert_eq!(notes.iter().map(|n| (n.position, n.length, n.key)).collect::<Vec<_>>(), [(0, 48, 60)]);
+        assert_eq!(
+            notes
+                .iter()
+                .map(|n| (n.position, n.length, n.key))
+                .collect::<Vec<_>>(),
+            [(0, 48, 60)]
+        );
         assert_eq!(app.state.tempo(), 110.026);
-        assert_eq!(LAST.with_borrow(|l| l.as_ref().map(|o| o.realign)), Some(false));
-        assert!(!options_for(&one_note(3 * 480, None)).realign, "a pickup imports where it is");
+        assert_eq!(
+            LAST.with_borrow(|l| l.as_ref().map(|o| o.realign)),
+            Some(false)
+        );
+        assert!(
+            !options_for(&one_note(3 * 480, None)).realign,
+            "a pickup imports where it is"
+        );
         // Realign chosen for an ordinary file is remembered, as the other settings are.
-        LAST.set(Some(Options { realign: true, ..Options::default() }));
-        let into_this = Options { realign: false, new_project: false, ..Options::default() };
-        app.midi_accepted(path.clone(), smf::read(&LATE_NOTE).unwrap(), into_this, false, false);
-        assert_eq!(LAST.with_borrow(|l| l.as_ref().map(|o| o.realign)), Some(true));
+        LAST.set(Some(Options {
+            realign: true,
+            ..Options::default()
+        }));
+        let into_this = Options {
+            realign: false,
+            new_project: false,
+            ..Options::default()
+        };
+        app.midi_accepted(
+            path.clone(),
+            smf::read(&LATE_NOTE).unwrap(),
+            into_this,
+            false,
+            false,
+        );
+        assert_eq!(
+            LAST.with_borrow(|l| l.as_ref().map(|o| o.realign)),
+            Some(true)
+        );
         let _ = std::fs::remove_file(path);
     }
 
@@ -1682,8 +2546,16 @@ mod tests {
         let path = write_three("open");
         let mut app = test_app();
         app.open(path.clone());
-        assert!(form(&app).is_some(), "the form shows for the three-track file");
-        assert!(app.state.message.as_deref().is_none_or(|m| !m.starts_with("Could not open")));
+        assert!(
+            form(&app).is_some(),
+            "the form shows for the three-track file"
+        );
+        assert!(
+            app.state
+                .message
+                .as_deref()
+                .is_none_or(|m| !m.starts_with("Could not open"))
+        );
         let _ = std::fs::remove_file(path);
     }
 
@@ -1695,12 +2567,20 @@ mod tests {
         assert_eq!(show_for(true, false), Show::Always);
         assert_eq!(show_for(false, true), Show::Never);
         let path = std::env::temp_dir().join(format!("os_midi_empty_{}.mid", std::process::id()));
-        let f = Smf { format: 1, ppq: 96, tracks: vec![Track { events: vec![ev(0, Ev::Tempo(500_000))] }] };
+        let f = Smf {
+            format: 1,
+            ppq: 96,
+            tracks: vec![Track {
+                events: vec![ev(0, Ev::Tempo(500_000))],
+            }],
+        };
         std::fs::write(&path, smf::write(&f)).unwrap();
         let mut app = test_app();
         let before = app.state.session.project.clone();
         app.midi_file_chosen(path.clone(), false);
-        let Some(crate::dialog::Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else { panic!("a message") };
+        let Some(crate::dialog::Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else {
+            panic!("a message")
+        };
         assert!(m.plain().contains("has no notes"), "{}", m.plain());
         assert_eq!(app.state.session.project, before);
         let _ = std::fs::remove_file(path);
@@ -1721,19 +2601,36 @@ mod tests {
             .collect();
         let pat = &mut p.patterns[0];
         for (i, part) in imp.parts.iter().enumerate() {
-            pat.notes.extend(part.notes.iter().map(|x| Note { channel: i as u16, ..*x }));
+            pat.notes.extend(part.notes.iter().map(|x| Note {
+                channel: i as u16,
+                ..*x
+            }));
         }
         pat.markers = imp.signatures.clone();
         pat.controls = imp.tempos.clone();
         let drums = pattern_file(&p, 1, 2, 120.0);
-        assert_eq!(drums.tracks[1].events[0].kind, Ev::TrackName("Drums 10".into()));
-        let sigs: Vec<&Ev> =
-            drums.tracks[0].events.iter().map(|e| &e.kind).filter(|k| matches!(k, Ev::TimeSignature { .. })).collect();
+        assert_eq!(
+            drums.tracks[1].events[0].kind,
+            Ev::TrackName("Drums 10".into())
+        );
+        let sigs: Vec<&Ev> = drums.tracks[0]
+            .events
+            .iter()
+            .map(|e| &e.kind)
+            .filter(|k| matches!(k, Ev::TimeSignature { .. }))
+            .collect();
         assert_eq!(sigs.len(), 2);
         let back = smf::read(&smf::write(&project_file(&p, false, 1, 120.0))).unwrap();
         assert_eq!(back.tracks.len(), 4);
         let again = convert(&back, &Options::default(), 96);
-        assert_eq!(again.parts.iter().map(|q| q.name.as_str()).collect::<Vec<_>>(), ["Piano", "Bass", "Drums"]);
+        assert_eq!(
+            again
+                .parts
+                .iter()
+                .map(|q| q.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Piano", "Bass", "Drums"]
+        );
         for (a, b) in again.parts.iter().zip(&imp.parts) {
             assert_eq!(a.notes, b.notes);
         }

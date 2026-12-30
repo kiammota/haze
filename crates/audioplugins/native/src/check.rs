@@ -41,9 +41,18 @@ pub(crate) fn isolated_test(name: &str) -> bool {
         return true;
     }
     let exe = std::env::current_exe().expect("test executable");
-    let args = [OsStr::new("--exact"), OsStr::new(name), OsStr::new("--skip"), OsStr::new(CHILD)];
+    let args = [
+        OsStr::new("--exact"),
+        OsStr::new(name),
+        OsStr::new("--skip"),
+        OsStr::new(CHILD),
+    ];
     let status = win::run_hidden(&exe, &args, Duration::from_secs(60));
-    assert_eq!(status, Some(Some(0)), "native test {name} failed or timed out on the isolated desktop");
+    assert_eq!(
+        status,
+        Some(Some(0)),
+        "native test {name} failed or timed out on the isolated desktop"
+    );
     false
 }
 
@@ -60,7 +69,9 @@ pub enum Verdict {
 /// standard output without one) and returns 2. End the process with [`crate::guard::exit`] (the host's guard): a
 /// stopped plugin's library can crash while a normal exit unloads it.
 pub fn run(args: &[String]) -> i32 {
-    let Some(dll) = args.first().map(Path::new) else { return 2 };
+    let Some(dll) = args.first().map(Path::new) else {
+        return 2;
+    };
     let out = args.get(1).map(PathBuf::from);
     #[cfg(windows)]
     win::quiet(out.clone());
@@ -72,7 +83,9 @@ pub fn run(args: &[String]) -> i32 {
         Ok(l) => l,
         Err(e) => return fail(reason_of(&e)),
     };
-    let Some(desc) = lib.plugins().first().cloned() else { return fail("no plugin in the file".into()) };
+    let Some(desc) = lib.plugins().first().cloned() else {
+        return fail("no plugin in the file".into());
+    };
     let plugin = match lib.create(&desc.id) {
         Ok(p) => p,
         Err(e) => return fail(reason_of(&e)),
@@ -103,7 +116,9 @@ pub fn run(args: &[String]) -> i32 {
     if p.stopped().is_some() {
         return fail(stop_reason(p.stopped(), " while processing sound"));
     }
-    let Some(state) = p.save_state() else { return fail(stop_reason(p.stopped(), " while saving its state")) };
+    let Some(state) = p.save_state() else {
+        return fail(stop_reason(p.stopped(), " while saving its state"));
+    };
     if !p.load_state(&state) {
         return fail(stop_reason(p.stopped(), " while reading its state"));
     }
@@ -126,7 +141,10 @@ fn report(out: Option<&Path>, why: &str) {
 /// one thread, so the guard's last message is its).
 fn stop_reason(code: Option<u32>, when: &str) -> String {
     let code = code.unwrap_or(crate::guard::RUNTIME_ERROR);
-    format!("{}{when}", crate::guard::describe_with(code, &crate::guard::last_message()))
+    format!(
+        "{}{when}",
+        crate::guard::describe_with(code, &crate::guard::last_message())
+    )
 }
 
 /// A load error as a short reason: without the DLL path, and loading goes without saying ("plugin error").
@@ -154,15 +172,25 @@ struct Known {
 impl Checks {
     /// The verdicts remembered in `file` (none when it is missing or `None`).
     pub fn load(file: Option<PathBuf>) -> Checks {
-        let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+        let text = file
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .unwrap_or_default();
         let known = text.lines().filter_map(parse).collect();
-        Checks { file, known, running: Vec::new() }
+        Checks {
+            file,
+            known,
+            running: Vec::new(),
+        }
     }
 
     /// The remembered verdict for this version of `dll`, if it was checked.
     pub fn known(&self, dll: &Path) -> Option<Verdict> {
         let stamp = stamp(dll)?;
-        self.known.iter().find(|k| k.dll == dll && k.stamp == stamp).map(|k| k.verdict.clone())
+        self.known
+            .iter()
+            .find(|k| k.dll == dll && k.stamp == stamp)
+            .map(|k| k.verdict.clone())
     }
 
     /// The verdict for `dll`: remembered, or found now by running `program` (the host's own executable) as a child
@@ -172,7 +200,9 @@ impl Checks {
         if let Some(v) = self.known(dll) {
             return v;
         }
-        let Some(verdict) = try_in_child(program, dll) else { return Verdict::Works };
+        let Some(verdict) = try_in_child(program, dll) else {
+            return Verdict::Works;
+        };
         self.remember(dll, &verdict);
         verdict
     }
@@ -195,14 +225,21 @@ impl Checks {
             return true;
         }
         let (program, path) = (program.to_path_buf(), dll.to_path_buf());
-        self.running.push((dll.to_path_buf(), std::thread::spawn(move || try_in_child(&program, &path))));
+        self.running.push((
+            dll.to_path_buf(),
+            std::thread::spawn(move || try_in_child(&program, &path)),
+        ));
         false
     }
 
     fn remember(&mut self, dll: &Path, verdict: &Verdict) {
         if let Some(stamp) = stamp(dll) {
             self.known.retain(|k| k.dll != dll);
-            self.known.push(Known { dll: dll.to_path_buf(), stamp, verdict: verdict.clone() });
+            self.known.push(Known {
+                dll: dll.to_path_buf(),
+                stamp,
+                verdict: verdict.clone(),
+            });
             self.save();
         }
     }
@@ -215,7 +252,12 @@ impl Checks {
                 Verdict::Works => ("works", ""),
                 Verdict::Fails(why) => ("fails", why.as_str()),
             };
-            text += &format!("{state}\t{}\t{}\t{}\t{why}\n", k.stamp.0, k.stamp.1, k.dll.display());
+            text += &format!(
+                "{state}\t{}\t{}\t{}\t{why}\n",
+                k.stamp.0,
+                k.stamp.1,
+                k.dll.display()
+            );
         }
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -237,13 +279,22 @@ fn parse(line: &str) -> Option<Known> {
         Verdict::Fails(_) => Verdict::Fails(f.next().unwrap_or_default().to_string()),
         v => v,
     };
-    Some(Known { dll, stamp, verdict })
+    Some(Known {
+        dll,
+        stamp,
+        verdict,
+    })
 }
 
 /// Size and modification time (seconds) of `dll`.
 fn stamp(dll: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(dll).ok()?;
-    let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let t = m
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
     Some((m.len(), t))
 }
 
@@ -251,14 +302,18 @@ fn stamp(dll: &Path) -> Option<(u64, u64)> {
 fn try_in_child(program: &Path, dll: &Path) -> Option<Verdict> {
     static N: AtomicU32 = AtomicU32::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed);
-    let out = std::env::temp_dir().join(format!("lemon-native-check-{}-{n}.txt", std::process::id()));
+    let out =
+        std::env::temp_dir().join(format!("lemon-native-check-{}-{n}.txt", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let args = [CHECK_ARG.as_ref(), dll.as_os_str(), out.as_os_str()];
     #[cfg(windows)]
     let code = win::run_hidden(program, &args, TIMEOUT)?;
     #[cfg(not(windows))]
     let code = run_plain(program, &args, TIMEOUT)?;
-    let why = std::fs::read_to_string(&out).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let why = std::fs::read_to_string(&out)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let _ = std::fs::remove_file(&out);
     Some(match code {
         Some(0) => Verdict::Works,
@@ -314,11 +369,12 @@ mod win {
     };
     use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, CreateDesktopW};
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, TerminateProcess,
-        WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
+        CreateProcessW, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess,
+        TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumChildWindows, EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+        EnumChildWindows, EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId,
+        IsWindowVisible,
     };
 
     fn wide(s: &OsStr) -> Vec<u16> {
@@ -342,8 +398,14 @@ mod win {
         }
         let mut line = wide(&line);
         unsafe {
-            let desk =
-                CreateDesktopW(name.as_ptr(), std::ptr::null(), std::ptr::null(), 0, GENERIC_ALL, std::ptr::null());
+            let desk = CreateDesktopW(
+                name.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                GENERIC_ALL,
+                std::ptr::null(),
+            );
             if desk.is_null() {
                 return None;
             }
@@ -367,15 +429,16 @@ mod win {
                 CloseDesktop(desk);
                 return None;
             }
-            let code = if WaitForSingleObject(pi.hProcess, timeout.as_millis() as u32) == WAIT_OBJECT_0 {
-                let mut c = 0u32;
-                GetExitCodeProcess(pi.hProcess, &mut c);
-                Some(c)
-            } else {
-                TerminateProcess(pi.hProcess, 1);
-                WaitForSingleObject(pi.hProcess, 5000);
-                None
-            };
+            let code =
+                if WaitForSingleObject(pi.hProcess, timeout.as_millis() as u32) == WAIT_OBJECT_0 {
+                    let mut c = 0u32;
+                    GetExitCodeProcess(pi.hProcess, &mut c);
+                    Some(c)
+                } else {
+                    TerminateProcess(pi.hProcess, 1);
+                    WaitForSingleObject(pi.hProcess, 5000);
+                    None
+                };
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
             CloseDesktop(desk);
@@ -386,7 +449,9 @@ mod win {
     /// The child's side: no Windows error dialogs, and a watcher that ends the check when the plugin shows a message
     /// box (it would wait for a click nobody can give), with the box's text as the reason.
     pub fn quiet(out: Option<PathBuf>) {
-        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX) };
+        unsafe {
+            SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX)
+        };
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_millis(50));
@@ -435,9 +500,17 @@ mod win {
         let h = *found.first()?;
         let mut lines: Vec<String> = Vec::new();
         unsafe { EnumChildWindows(h, Some(statics), &mut lines as *mut _ as LPARAM) };
-        let t = if lines.is_empty() { text(h) } else { lines.join(" ") };
+        let t = if lines.is_empty() {
+            text(h)
+        } else {
+            lines.join(" ")
+        };
         let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-        Some(if t.is_empty() { "a message".into() } else { t.chars().take(120).collect() })
+        Some(if t.is_empty() {
+            "a message".into()
+        } else {
+            t.chars().take(120).collect()
+        })
     }
 }
 
@@ -460,11 +533,22 @@ mod tests {
         });
         c.save();
         let again = Checks::load(Some(file));
-        assert_eq!(again.known(&dll), Some(Verdict::Fails("plugin error while saving its state".into())));
+        assert_eq!(
+            again.known(&dll),
+            Some(Verdict::Fails("plugin error while saving its state".into()))
+        );
         // Another version of the file (a different stamp) has no verdict.
         let mut old = again.known.clone();
         old[0].stamp.0 += 1;
-        assert_eq!(Checks { file: None, known: old, running: Vec::new() }.known(&dll), None);
+        assert_eq!(
+            Checks {
+                file: None,
+                known: old,
+                running: Vec::new()
+            }
+            .known(&dll),
+            None
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -473,33 +557,53 @@ mod tests {
     /// verdict per plugin; nothing shows on screen. Set both environment variables to run it.
     #[test]
     fn checks_in_a_hidden_child() {
-        let (program, names) = (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok());
+        let (program, names) = (
+            std::env::var_os("OS_NATIVE_CHECK_PROGRAM"),
+            std::env::var("OS_NATIVE_CHECK").ok(),
+        );
         if program.is_none() && names.is_none() {
             eprintln!("native check requires OS_NATIVE_CHECK_PROGRAM and OS_NATIVE_CHECK");
             return;
         }
-        let (program, names) = (program.expect("OS_NATIVE_CHECK_PROGRAM"), names.expect("OS_NATIVE_CHECK"));
+        let (program, names) = (
+            program.expect("OS_NATIVE_CHECK_PROGRAM"),
+            names.expect("OS_NATIVE_CHECK"),
+        );
         let dlls: Vec<PathBuf> = if names == "all" {
             crate::dll_files()
         } else {
-            names.split(',').filter_map(|n| crate::find_plugin(&paths::default_fl_dir(), n.trim())).collect()
+            names
+                .split(',')
+                .filter_map(|n| crate::find_plugin(&paths::default_fl_dir(), n.trim()))
+                .collect()
         };
         assert!(!dlls.is_empty(), "no plugin found");
         for dll in dlls {
             let start = std::time::Instant::now();
             let v = try_in_child(Path::new(&program), &dll).expect("the child starts");
-            let name = dll.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = dll
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             println!("{:>5} ms  {name:40} {v:?}", start.elapsed().as_millis());
         }
     }
 
     #[test]
     fn a_load_error_becomes_a_short_reason() {
-        let e = crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error".into()).to_string();
+        let e =
+            crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error".into())
+                .to_string();
         assert_eq!(reason_of(&e), "plugin error");
-        let e = crate::NativeError::Crashed(PathBuf::from(r"C:\x\Y_x64.dll"), "plugin error: No file: x".into())
-            .to_string();
+        let e = crate::NativeError::Crashed(
+            PathBuf::from(r"C:\x\Y_x64.dll"),
+            "plugin error: No file: x".into(),
+        )
+        .to_string();
         assert_eq!(reason_of(&e), "plugin error: No file: x");
-        assert_eq!(reason_of(r"C:\x\Y_x64.dll: GetProcAddress failed"), "GetProcAddress failed");
+        assert_eq!(
+            reason_of(r"C:\x\Y_x64.dll: GetProcAddress failed"),
+            "GetProcAddress failed"
+        );
     }
 }

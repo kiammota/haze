@@ -20,7 +20,9 @@ use ui::Rect;
 
 /// The applied theme's text: with no theme, Citrus's own colours as a theme.
 pub fn applied_text(s: &State) -> String {
-    s.fl_text.clone().unwrap_or_else(theme::design::default_text)
+    s.fl_text
+        .clone()
+        .unwrap_or_else(theme::design::default_text)
 }
 
 /// One adjustment knob: its key, caption, file range, wheel step and the name its hint gives it.
@@ -36,11 +38,46 @@ pub struct Knob {
 /// Hue, Saturation, Brightness (the `Lightness` key), Contrast and Text (browser text brightness), with the ranges of
 /// ui/flstheme.md §3.
 pub const KNOBS: [Knob; 5] = [
-    Knob { key: "Hue", label: "Hue", min: -180.0, max: 180.0, notch: 5.0, name: "Hue" },
-    Knob { key: "Saturation", label: "Saturation", min: -256.0, max: 256.0, notch: 8.0, name: "Saturation" },
-    Knob { key: "Lightness", label: "Brightness", min: -255.0, max: 255.0, notch: 8.0, name: "Brightness" },
-    Knob { key: "Contrast", label: "Contrast", min: -100.0, max: 100.0, notch: 4.0, name: "Contrast" },
-    Knob { key: "Text", label: "Text", min: -255.0, max: 255.0, notch: 8.0, name: "Browser text" },
+    Knob {
+        key: "Hue",
+        label: "Hue",
+        min: -180.0,
+        max: 180.0,
+        notch: 5.0,
+        name: "Hue",
+    },
+    Knob {
+        key: "Saturation",
+        label: "Saturation",
+        min: -256.0,
+        max: 256.0,
+        notch: 8.0,
+        name: "Saturation",
+    },
+    Knob {
+        key: "Lightness",
+        label: "Brightness",
+        min: -255.0,
+        max: 255.0,
+        notch: 8.0,
+        name: "Brightness",
+    },
+    Knob {
+        key: "Contrast",
+        label: "Contrast",
+        min: -100.0,
+        max: 100.0,
+        notch: 4.0,
+        name: "Contrast",
+    },
+    Knob {
+        key: "Text",
+        label: "Text",
+        min: -255.0,
+        max: 255.0,
+        notch: 8.0,
+        name: "Browser text",
+    },
 ];
 
 /// Knob travel per pixel of vertical drag: 300 px sweep the whole range.
@@ -76,14 +113,25 @@ pub fn knob_value(th: &FlTheme, i: usize) -> f32 {
 }
 
 /// The colour circles' captions.
-pub const SWATCHES: [&str; 8] = ["Selection", "Highlight", "Mute", "Option", "Steps", "Meters", "Waves", "Text"];
+pub const SWATCHES: [&str; 8] = [
+    "Selection",
+    "Highlight",
+    "Mute",
+    "Option",
+    "Steps",
+    "Meters",
+    "Waves",
+    "Text",
+];
 /// Circle index of Steps, Meters and Waves.
 pub const STEPS: usize = 4;
 pub const METERS: usize = 5;
 pub const WAVES: usize = 6;
 
 /// The stock Dark theme's meter gradient (spec: ui/theme-presets.md "Dark"), shown and edited when a theme has none.
-const STOCK_METERS: [i64; 6] = [-11608904, -12526432, -12534787, -11614738, -13600515, -13600515];
+const STOCK_METERS: [i64; 6] = [
+    -11608904, -12526432, -12534787, -11614738, -13600515, -13600515,
+];
 
 /// One colour a circle edits: its key, its chip label and its colour now.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,8 +150,15 @@ fn num(text: &str, key: &str) -> Option<i64> {
 pub fn parts(text: &str, i: usize) -> Vec<Part> {
     let dark = fl::DARK_TEXT;
     let one = |key: &str, label: &str, fallback: Option<i64>| {
-        let v = num(text, key).or_else(|| num(dark, key)).or(fallback).unwrap_or(0);
-        Part { key: key.to_string(), label: label.to_string(), colour: fl::colour_of(key, v) }
+        let v = num(text, key)
+            .or_else(|| num(dark, key))
+            .or(fallback)
+            .unwrap_or(0);
+        Part {
+            key: key.to_string(),
+            label: label.to_string(),
+            colour: fl::colour_of(key, v),
+        }
     };
     match i {
         0 => vec![one("Selected", "", None)],
@@ -111,21 +166,37 @@ pub fn parts(text: &str, i: usize) -> Vec<Part> {
         2 => vec![one("Mute", "", None)],
         3 => vec![one("Option", "", None)],
         STEPS => vec![one("StepEven", "Even", None), one("StepOdd", "Odd", None)],
-        METERS => (0..6).map(|k| one(&format!("Meter{k}"), &(k + 1).to_string(), Some(STOCK_METERS[k]))).collect(),
+        METERS => (0..6)
+            .map(|k| {
+                one(
+                    &format!("Meter{k}"),
+                    &(k + 1).to_string(),
+                    Some(STOCK_METERS[k]),
+                )
+            })
+            .collect(),
         WAVES => {
             let own: Vec<usize> = (0..6)
                 .filter(|k| {
-                    num(text, &format!("WaveClr{k}")).is_some() && fl::get_key(text, &format!("WaveSpc{k}")).is_some()
+                    num(text, &format!("WaveClr{k}")).is_some()
+                        && fl::get_key(text, &format!("WaveSpc{k}")).is_some()
                 })
                 .collect();
             if own.is_empty() {
                 theme::waves::STOCK
                     .iter()
                     .enumerate()
-                    .map(|(k, (_, c))| Part { key: format!("WaveClr{k}"), label: (k + 1).to_string(), colour: *c })
+                    .map(|(k, (_, c))| Part {
+                        key: format!("WaveClr{k}"),
+                        label: (k + 1).to_string(),
+                        colour: *c,
+                    })
                     .collect()
             } else {
-                own.iter().enumerate().map(|(n, &k)| one(&format!("WaveClr{k}"), &(n + 1).to_string(), None)).collect()
+                own.iter()
+                    .enumerate()
+                    .map(|(n, &k)| one(&format!("WaveClr{k}"), &(n + 1).to_string(), None))
+                    .collect()
             }
         }
         _ => vec![one("TextColor", "", None)],
@@ -141,10 +212,18 @@ pub fn set_part(text: &str, i: usize, key: &str, c: Color) -> String {
             out = fl::set_key(&out, &format!("Meter{k}"), &v.to_string());
         }
     }
-    if i == WAVES && parts(text, WAVES).iter().all(|p| num(text, &p.key).is_none()) {
+    if i == WAVES
+        && parts(text, WAVES)
+            .iter()
+            .all(|p| num(text, &p.key).is_none())
+    {
         for (k, (at, col)) in theme::waves::STOCK.iter().enumerate() {
             out = fl::set_key(&out, &format!("WaveSpc{k}"), &at.to_string());
-            out = fl::set_key(&out, &format!("WaveClr{k}"), &fl::colour_value("WaveClr", *col).to_string());
+            out = fl::set_key(
+                &out,
+                &format!("WaveClr{k}"),
+                &fl::colour_value("WaveClr", *col).to_string(),
+            );
         }
     }
     fl::set_key(&out, key, &fl::colour_value(key, c).to_string())
@@ -171,7 +250,11 @@ pub fn wave_frequency_label(position: f32) -> String {
     let hz = theme::waves::frequency_at(position);
     if hz >= 1000.0 {
         let khz = (hz / 100.0).round() / 10.0;
-        if khz.fract() == 0.0 { format!("{khz:.0} kHz") } else { format!("{khz:.1} kHz") }
+        if khz.fract() == 0.0 {
+            format!("{khz:.0} kHz")
+        } else {
+            format!("{khz:.1} kHz")
+        }
     } else {
         format!("{hz:.0} Hz")
     }
@@ -180,14 +263,24 @@ pub fn wave_frequency_label(position: f32) -> String {
 /// Move a colour stop, materializing the stock gradient when the theme has none.
 pub fn set_wave_position(text: &str, part: usize, position: f32) -> String {
     let stops = wave_stops(text);
-    let Some(&(index, _, color)) = stops.get(part) else { return text.to_string() };
+    let Some(&(index, _, color)) = stops.get(part) else {
+        return text.to_string();
+    };
     let text = set_part(text, WAVES, &format!("WaveClr{index}"), color);
-    fl::set_key(&text, &format!("WaveSpc{index}"), &position.clamp(0.0, 1.0).to_string())
+    fl::set_key(
+        &text,
+        &format!("WaveSpc{index}"),
+        &position.clamp(0.0, 1.0).to_string(),
+    )
 }
 
 /// HSV (h in degrees, s and v 0..1) from a colour.
 pub fn hsv(c: Color) -> [f32; 3] {
-    let (r, g, b) = (f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0);
+    let (r, g, b) = (
+        f32::from(c.r) / 255.0,
+        f32::from(c.g) / 255.0,
+        f32::from(c.b) / 255.0,
+    );
     let max = r.max(g).max(b);
     let d = max - r.min(g).min(b);
     let h = if d == 0.0 {
@@ -209,7 +302,12 @@ pub fn from_hsv([h, s, v]: [f32; 3]) -> Color {
         let x = v - v * s * k.min(4.0 - k).clamp(0.0, 1.0);
         (x * 255.0).round().clamp(0.0, 255.0) as u8
     };
-    Color { r: f(5.0), g: f(3.0), b: f(1.0), a: 255 }
+    Color {
+        r: f(5.0),
+        g: f(3.0),
+        b: f(1.0),
+        a: 255,
+    }
 }
 
 /// The open colour picker (`SettingsUi::picker`).
@@ -246,9 +344,16 @@ pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
     let chips_h = if n_parts > 1 { 26.0 } else { 0.0 };
     let h = 34.0 + chips_h + 110.0 + 10.0;
     let (cx, cy, r) = p.at;
-    let x = (cx - PICKER_W / 2.0).clamp(win.x + 6.0, (win.right() - PICKER_W - 6.0).max(win.x + 6.0)).round();
+    let x = (cx - PICKER_W / 2.0)
+        .clamp(win.x + 6.0, (win.right() - PICKER_W - 6.0).max(win.x + 6.0))
+        .round();
     let below = cy + r + 6.0;
-    let y = if below + h <= win.bottom() - 6.0 { below } else { (cy - r - 6.0 - h).max(win.y + 6.0) }.round();
+    let y = if below + h <= win.bottom() - 6.0 {
+        below
+    } else {
+        (cy - r - 6.0 - h).max(win.y + 6.0)
+    }
+    .round();
     let panel = Rect::new(x, y, PICKER_W, h);
     let chips = (0..if n_parts > 1 { n_parts } else { 0 })
         .map(|k| Rect::new(x + 10.0 + k as f32 * 40.0, y + 32.0, 36.0, 20.0))
@@ -319,7 +424,11 @@ impl App {
         self.theme_mark(crate::theme_library::Step::Other);
         let th = FlTheme::parse(&self.theme_text());
         let k = &KNOBS[i];
-        self.drag = Some(Drag::ThemeKnob { i, y0: self.mouse.1, p0: k.pos(knob_value(&th, i)) });
+        self.drag = Some(Drag::ThemeKnob {
+            i,
+            y0: self.mouse.1,
+            p0: k.pos(knob_value(&th, i)),
+        });
         self.hint = std::borrow::Cow::Owned(k.text(knob_value(&th, i)));
     }
 
@@ -339,7 +448,11 @@ impl App {
     /// A middle click: knob `i` goes back to the value of the theme as it was chosen.
     pub fn theme_knob_reset(&mut self, i: usize) {
         self.theme_mark(crate::theme_library::Step::Other);
-        let base = self.state.theme_base.clone().unwrap_or_else(theme::design::default_text);
+        let base = self
+            .state
+            .theme_base
+            .clone()
+            .unwrap_or_else(theme::design::default_text);
         self.knob_set(i, knob_value(&FlTheme::parse(&base), i));
         self.theme_store();
     }
@@ -353,7 +466,13 @@ impl App {
             _ => self.state.fl_text.clone(),
         };
         let hint = format!("{}: pick a colour", SWATCHES[i]);
-        self.state.settings.picker = Some(Picker { swatch: i, part, hsv: hsv(parts[part].colour), before, at });
+        self.state.settings.picker = Some(Picker {
+            swatch: i,
+            part,
+            hsv: hsv(parts[part].colour),
+            before,
+            at,
+        });
         self.state.message = Some(hint);
         self.invalidate();
     }
@@ -372,12 +491,19 @@ impl App {
 
     /// Sets the picked colour from the picker's HSV and applies it.
     fn picker_apply(&mut self) {
-        let Some(p) = self.state.settings.picker.clone() else { return };
+        let Some(p) = self.state.settings.picker.clone() else {
+            return;
+        };
         let text = self.theme_text();
-        let Some(part) = parts(&text, p.swatch).get(p.part).cloned() else { return };
+        let Some(part) = parts(&text, p.swatch).get(p.part).cloned() else {
+            return;
+        };
         let c = from_hsv(p.hsv);
         self.theme_edit(set_part(&text, p.swatch, &part.key, c));
-        self.hint = std::borrow::Cow::Owned(format!("{}: #{:02x}{:02x}{:02x}", SWATCHES[p.swatch], c.r, c.g, c.b));
+        self.hint = std::borrow::Cow::Owned(format!(
+            "{}: #{:02x}{:02x}{:02x}",
+            SWATCHES[p.swatch], c.r, c.g, c.b
+        ));
     }
 
     /// The saturation / brightness square `r` was pressed or dragged to (`x`, `y`): saturation left to right,
@@ -400,7 +526,9 @@ impl App {
 
     /// Revert (or a click on the old colour): the theme goes back to how it was when the picker opened.
     pub fn picker_revert(&mut self) {
-        let Some(p) = self.state.settings.picker.clone() else { return };
+        let Some(p) = self.state.settings.picker.clone() else {
+            return;
+        };
         self.theme_mark(crate::theme_library::Step::Other);
         match p.before.clone() {
             Some(text) => self.theme_edit(text),
@@ -444,17 +572,34 @@ mod tests {
     #[test]
     fn knob_ranges_and_texts() {
         let hue = &KNOBS[0];
-        assert_eq!((hue.pos(-180.0), hue.pos(0.0), hue.pos(180.0), hue.pos(999.0)), (0.0, 0.5, 1.0, 1.0));
-        assert_eq!((hue.at(0.5), hue.at(0.25), hue.at(-1.0)), (0.0, -90.0, -180.0));
+        assert_eq!(
+            (
+                hue.pos(-180.0),
+                hue.pos(0.0),
+                hue.pos(180.0),
+                hue.pos(999.0)
+            ),
+            (0.0, 0.5, 1.0, 1.0)
+        );
+        assert_eq!(
+            (hue.at(0.5), hue.at(0.25), hue.at(-1.0)),
+            (0.0, -90.0, -180.0)
+        );
         assert_eq!(hue.text(-20.0), "Hue: -20°");
         assert_eq!(KNOBS[2].text(-153.0), "Brightness: -153");
         let th = FlTheme::dark();
-        assert_eq!((0..5).map(|i| knob_value(&th, i)).collect::<Vec<_>>(), vec![0.0, 0.0, -153.0, -8.0, 0.0]);
+        assert_eq!(
+            (0..5).map(|i| knob_value(&th, i)).collect::<Vec<_>>(),
+            vec![0.0, 0.0, -153.0, -8.0, 0.0]
+        );
     }
 
     #[test]
     fn hsv_round_trips() {
-        for c in [0xa8e44a, 0xfb9244, 0x000000, 0xffffff, 0x808080, 0x123456, 0xff0000, 0x00ff00, 0x0000ff, 0xc0ffee] {
+        for c in [
+            0xa8e44a, 0xfb9244, 0x000000, 0xffffff, 0x808080, 0x123456, 0xff0000, 0x00ff00,
+            0x0000ff, 0xc0ffee,
+        ] {
             let c = Color::rgb(c);
             assert_eq!(from_hsv(hsv(c)), c);
         }
@@ -484,8 +629,15 @@ mod tests {
         assert_eq!(parts(dark, 0)[0].colour, Color::rgb(0xa8e44a));
         assert_eq!(parts(dark, 1)[0].colour, Color::rgb(0xfb9244));
         let steps = parts(dark, STEPS);
-        assert_eq!(steps.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), vec!["Even", "Odd"]);
-        assert_eq!(parts(dark, METERS).len(), 6, "the stock meters when the theme has none");
+        assert_eq!(
+            steps.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(),
+            vec!["Even", "Odd"]
+        );
+        assert_eq!(
+            parts(dark, METERS).len(),
+            6,
+            "the stock meters when the theme has none"
+        );
         let t = set_part(dark, 0, "Selected", Color::rgb(0x2d7cd0));
         assert_eq!(FlTheme::parse(&t).selected, Some(Color::rgb(0x2d7cd0)));
         let t = set_part(dark, METERS, "Meter2", Color::rgb(0x010203));
@@ -504,7 +656,11 @@ mod tests {
         assert_eq!(th.waves[3].1, Color::rgb(0x00ff00));
         assert_eq!(th.waves[0], theme::waves::STOCK[0]);
         // A theme with its own Waves edits those.
-        let moos = theme::presets::PRESETS.iter().find(|(n, _)| *n == "Moos").unwrap().1;
+        let moos = theme::presets::PRESETS
+            .iter()
+            .find(|(n, _)| *n == "Moos")
+            .unwrap()
+            .1;
         let own = parts(moos, WAVES);
         assert!(!own.is_empty() && own.len() <= 6);
         let t = set_part(moos, WAVES, &own[0].key, Color::rgb(0x112233));

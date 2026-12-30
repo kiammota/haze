@@ -26,13 +26,22 @@ mod tests {
     #[test]
     fn the_switches_reach_the_engines() {
         apply(&crate::settings_file::store());
-        assert_eq!((parallel::mixer_on(), parallel::generators_on()), (true, true));
+        assert_eq!(
+            (parallel::mixer_on(), parallel::generators_on()),
+            (true, true)
+        );
         let mut app = crate::app::App::new(None);
         app.pref_toggle(MULTITHREADED_MIXER.label);
-        assert_eq!((parallel::mixer_on(), parallel::generators_on()), (false, true));
+        assert_eq!(
+            (parallel::mixer_on(), parallel::generators_on()),
+            (false, true)
+        );
         app.pref_toggle(MULTITHREADED_MIXER.label);
         app.pref_toggle(MULTITHREADED_GENERATORS.label);
-        assert_eq!((parallel::mixer_on(), parallel::generators_on()), (true, false));
+        assert_eq!(
+            (parallel::mixer_on(), parallel::generators_on()),
+            (true, false)
+        );
         set_check(&MULTITHREADED_GENERATORS, true);
         apply(&crate::settings_file::store());
     }

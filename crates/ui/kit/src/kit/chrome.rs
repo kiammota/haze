@@ -13,11 +13,23 @@ use super::METRICS;
 // ---------------------------------------------------------------- windows and popups
 
 /// Title bar of a docked / framed window: gradient bar, separator, title text. Returns the client top y.
-pub fn title_bar(c: &mut Canvas, t: &Palette, r: Rect, title: &str, title_x: f32, flat: bool) -> f32 {
+pub fn title_bar(
+    c: &mut Canvas,
+    t: &Palette,
+    r: Rect,
+    title: &str,
+    title_x: f32,
+    flat: bool,
+) -> f32 {
     let h = METRICS.title_h;
     let bar = Rect::new(r.x, r.y, r.w, h);
     if !flat {
-        c.fill_rect_gradient(bar, t.window_title.shade(0.04), t.window_title.shade(-0.03), 0.0);
+        c.fill_rect_gradient(
+            bar,
+            t.window_title.shade(0.04),
+            t.window_title.shade(-0.03),
+            0.0,
+        );
         c.fill_rect(Rect::new(r.x, r.y + h - 1.0, r.w, 1.0), t.splitter_dark);
     }
     c.text(Font::new(17), r.x + title_x, r.y + 1.0, t.text, title);
@@ -32,9 +44,15 @@ pub fn float_frame(c: &mut Canvas, t: &Palette, r: Rect) -> Rect {
     }
     c.fill_rect(r, t.window_border);
     c.fill_rect(r.inset(1.0), t.window_title);
-    c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0), t.window_title_hi.shade(0.04));
+    c.fill_rect(
+        Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0),
+        t.window_title_hi.shade(0.04),
+    );
     let inner = Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
-    c.fill_rect(Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0), t.s(0x131718));
+    c.fill_rect(
+        Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0),
+        t.s(0x131718),
+    );
     inner
 }
 
@@ -56,13 +74,28 @@ pub fn row_highlight(c: &mut Canvas, t: &Palette, r: Rect) {
 }
 
 /// Tooltip bubble: dark, rounded, name line and optional caption line. `at` = top-left; kept inside `bounds`.
-pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption: &str, bounds: Rect) -> Rect {
+pub fn tooltip(
+    c: &mut Canvas,
+    t: &Palette,
+    at: (f32, f32),
+    name: &str,
+    caption: &str,
+    bounds: Rect,
+) -> Rect {
     let (nf, cf) = (Font::new(17), Font::new(14));
-    let w =
-        (c.text_width(nf, name).max(if caption.is_empty() { 0.0 } else { c.text_width(cf, caption) }) + 18.0).round();
+    let w = (c.text_width(nf, name).max(if caption.is_empty() {
+        0.0
+    } else {
+        c.text_width(cf, caption)
+    }) + 18.0)
+        .round();
     let h = if caption.is_empty() { 26.0 } else { 46.0 };
     let x = at.0.min(bounds.right() - w - 4.0).max(bounds.x + 4.0);
-    let y = if at.1 + h > bounds.bottom() { at.1 - h - 24.0 } else { at.1 };
+    let y = if at.1 + h > bounds.bottom() {
+        at.1 - h - 24.0
+    } else {
+        at.1
+    };
     let b = Rect::new(x, y, w, h);
     c.fill_rrect(b.outset(1.0), 7.0, Color::rgb(0).with_alpha(90));
     c.fill_rrect(b, 6.0, t.s(0x090909).with_alpha(245));
@@ -75,7 +108,14 @@ pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption:
 
 /// Unified hover / pressed highlight for title-bar and chrome buttons (minimize, maximize, close,
 /// preset arrows, menu arrow, gear). Pressed buttons have a brighter rim than hovered buttons.
-pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hover: bool, down: bool) {
+pub fn title_button_back(
+    c: &mut Canvas,
+    t: &Palette,
+    b: Rect,
+    close: bool,
+    hover: bool,
+    down: bool,
+) {
     if !hover && !down {
         return;
     }
@@ -84,18 +124,30 @@ pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hove
         return;
     }
     let rad = 3.0_f32.min(box_r.w * 0.3).min(box_r.h * 0.3).max(0.0);
-    let (accent, bright) =
-        if close { (t.record, t.record.mix(t.tx(0xffffff), 0.35)) } else { (t.h(0xf5b338), t.h(0xffe69c)) };
+    let (accent, bright) = if close {
+        (t.record, t.record.mix(t.tx(0xffffff), 0.35))
+    } else {
+        (t.h(0xf5b338), t.h(0xffe69c))
+    };
     if down {
         c.fill_rrect(box_r, rad, accent.with_alpha(if close { 165 } else { 56 }));
         let inner = box_r.inset(1.0);
         if inner.w > 1.0 && inner.h > 1.0 {
-            c.fill_rrect(inner, (rad - 1.0).max(0.0), bright.with_alpha(if close { 40 } else { 30 }));
+            c.fill_rrect(
+                inner,
+                (rad - 1.0).max(0.0),
+                bright.with_alpha(if close { 40 } else { 30 }),
+            );
         }
         c.stroke_rrect(box_r, rad, 1.0, bright.with_alpha(215));
     } else {
         c.fill_rrect(box_r, rad, accent.with_alpha(if close { 115 } else { 34 }));
-        c.stroke_rrect(box_r, rad, 1.0, accent.with_alpha(if close { 205 } else { 155 }));
+        c.stroke_rrect(
+            box_r,
+            rad,
+            1.0,
+            accent.with_alpha(if close { 205 } else { 155 }),
+        );
     }
 }
 

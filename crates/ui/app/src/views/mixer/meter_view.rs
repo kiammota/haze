@@ -7,7 +7,9 @@ use super::*;
 
 /// Recent stereo peaks scroll down from the top.
 pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) -> bool {
-    let Some(w) = s.mixer.waves.get(usize::from(n)) else { return false };
+    let Some(w) = s.mixer.waves.get(usize::from(n)) else {
+        return false;
+    };
     let m = &s.mixer;
     use meters::k;
     let yellow = 10.0_f32.powf(m.meter_cfg.v[k::YELLOW_DB] / 20.0);
@@ -31,7 +33,11 @@ pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) -> bool {
 
 /// Map the peak amplitude from -48..0 dBFS to the full half-width of the meter.
 fn wave_level(peak: f32) -> f32 {
-    if peak <= 0.0 { 0.0 } else { ((20.0 * peak.log10() + 48.0) / 48.0).clamp(0.0, 1.0) }
+    if peak <= 0.0 {
+        0.0
+    } else {
+        ((20.0 * peak.log10() + 48.0) / 48.0).clamp(0.0, 1.0)
+    }
 }
 
 /// Colour only the portions outside each amplitude threshold.
@@ -108,7 +114,9 @@ pub(super) fn wave_outline(
 /// Quiet divisions keep an idle meter readable and remain visible over its level bars.
 pub(super) fn meter_grid(ui: &mut Ui, r: Rect, ys: &dyn Fn(f32) -> f32, floor: f32) {
     let ink = ui.t.sunken_dark.mix(ui.t.text_faint, 0.22);
-    for db in [0.0, -3.0, -6.0, -12.0, -18.0, -24.0, -30.0, -36.0, -42.0, -48.0] {
+    for db in [
+        0.0, -3.0, -6.0, -12.0, -18.0, -24.0, -30.0, -36.0, -42.0, -48.0,
+    ] {
         if db <= floor {
             continue;
         }
@@ -142,7 +150,11 @@ pub(super) fn meter_bar(
     let y_red = ys(cfg.v[k::RED_DB].max(cfg.v[k::YELLOW_DB]));
     if db > meters::SILENT {
         let top = ys(db).min(bottom);
-        for (z0, z1, (ct, cb)) in [(y_yel, bottom, green), (y_red, y_yel, yellow), (full_top, y_red, red)] {
+        for (z0, z1, (ct, cb)) in [
+            (y_yel, bottom, green),
+            (y_red, y_yel, yellow),
+            (full_top, y_red, red),
+        ] {
             let (a, b) = (top.max(z0), z1.min(bottom));
             if b - a < 0.5 {
                 continue;
@@ -155,8 +167,18 @@ pub(super) fn meter_bar(
             if w >= 4.0 {
                 let hl = |c: Color| c.shade(0.04);
                 ui.c.fill_rect_gradient(Rect::new(x + 1.0, a, 1.0, b - a), hl(ca), hl(cb2), 0.0);
-                ui.c.fill_rect_gradient(Rect::new(x + w - 2.0, a, 1.0, b - a), hl(ca), hl(cb2), 0.0);
-                ui.c.fill_rect_gradient(Rect::new(x, a, 1.0, b - a), ca.shade(edge - 1.0), cb2.shade(edge - 1.0), 0.0);
+                ui.c.fill_rect_gradient(
+                    Rect::new(x + w - 2.0, a, 1.0, b - a),
+                    hl(ca),
+                    hl(cb2),
+                    0.0,
+                );
+                ui.c.fill_rect_gradient(
+                    Rect::new(x, a, 1.0, b - a),
+                    ca.shade(edge - 1.0),
+                    cb2.shade(edge - 1.0),
+                    0.0,
+                );
                 ui.c.fill_rect_gradient(
                     Rect::new(x + w - 1.0, a, 1.0, b - a),
                     ca.shade(edge - 1.0),
@@ -171,7 +193,11 @@ pub(super) fn meter_bar(
     }
     if cfg.v[k::HOLD_ON] >= 0.5 && hold > meters::SILENT {
         let y = ys(hold).min(bottom - hold_h);
-        let c = if hold > 0.0 { t.meter_clip } else { t.meter_high };
+        let c = if hold > 0.0 {
+            t.meter_clip
+        } else {
+            t.meter_high
+        };
         ui.c.fill_rect(Rect::new(x, y, w, hold_h), c);
         if w >= 4.0 {
             ui.c.fill_rect(Rect::new(x, y, 1.0, hold_h), c.shade(edge - 1.0));

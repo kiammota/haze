@@ -17,21 +17,27 @@ use std::sync::{Arc, Mutex};
 
 use vst3_sys as vst3_com;
 use vst3_sys::base::{
-    kInvalidArgument, kNoInterface, kNotImplemented, kResultFalse, kResultOk, tresult, FIDString, IBStream,
-    IPluginBase, IPluginFactory, IPluginFactory2, IUnknown, PClassInfo, PClassInfo2, PFactoryInfo, TBool,
+    kInvalidArgument, kNoInterface, kNotImplemented, kResultFalse, kResultOk, tresult, FIDString,
+    IBStream, IPluginBase, IPluginFactory, IPluginFactory2, IUnknown, PClassInfo, PClassInfo2,
+    PFactoryInfo, TBool,
 };
 use vst3_sys::utils::SharedVstPtr;
 use vst3_sys::vst::{
-    BusDirection, BusInfo, IAttributeList, IAudioProcessor, IComponent, IComponentHandler, IConnectionPoint,
-    IContextMenu, IContextMenuTarget, IEditController, IHostApplication, IMessage, IParamValueQueue, IParameterChanges,
-    IoMode, MediaType, ParameterInfo, ProcessData, ProcessSetup, RoutingInfo, SpeakerArrangement, TChar,
+    BusDirection, BusInfo, IAttributeList, IAudioProcessor, IComponent, IComponentHandler,
+    IConnectionPoint, IContextMenu, IContextMenuTarget, IEditController, IHostApplication,
+    IMessage, IParamValueQueue, IParameterChanges, IoMode, MediaType, ParameterInfo, ProcessData,
+    ProcessSetup, RoutingInfo, SpeakerArrangement, TChar,
 };
 use vst3_sys::{c_void, ComInterface, VstPtr, IID, VST3};
 
 use crate::context_menu::IComponentHandler3;
 
-pub const COMPONENT_CID: IID = IID { data: *b"OSTestGainComp\0\x01" };
-pub const CONTROLLER_CID: IID = IID { data: *b"OSTestGainCtrl\0\x02" };
+pub const COMPONENT_CID: IID = IID {
+    data: *b"OSTestGainComp\0\x01",
+};
+pub const CONTROLLER_CID: IID = IID {
+    data: *b"OSTestGainCtrl\0\x02",
+};
 
 /// Parameters: gain (-24..+24 dB), mode (three choices), peak (read only, reported by the processor), and an extra
 /// one that appears after a "titles changed" restart.
@@ -68,7 +74,13 @@ impl Probe {
     }
 
     pub fn logged(&self, prefix: &str) -> Vec<String> {
-        self.log.lock().unwrap().iter().filter(|l| l.starts_with(prefix)).cloned().collect()
+        self.log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.starts_with(prefix))
+            .cloned()
+            .collect()
     }
 
     /// The controller (valid while the instance lives).
@@ -113,7 +125,10 @@ fn copy_c(dst: &mut [std::ffi::c_char], s: &str) {
 }
 
 fn copy_w(dst: &mut [TChar], s: &str) {
-    for (d, c) in dst.iter_mut().zip(s.encode_utf16().chain(std::iter::once(0))) {
+    for (d, c) in dst
+        .iter_mut()
+        .zip(s.encode_utf16().chain(std::iter::once(0)))
+    {
         *d = c as TChar;
     }
 }
@@ -122,11 +137,14 @@ unsafe fn read_f64(s: &SharedVstPtr<dyn IBStream>) -> Option<f64> {
     let s = s.upgrade()?;
     let mut b = [0u8; 8];
     let mut n = 0;
-    (unsafe { s.read(b.as_mut_ptr() as *mut c_void, 8, &mut n) } == kResultOk && n == 8).then(|| f64::from_le_bytes(b))
+    (unsafe { s.read(b.as_mut_ptr() as *mut c_void, 8, &mut n) } == kResultOk && n == 8)
+        .then(|| f64::from_le_bytes(b))
 }
 
 unsafe fn write_bytes(s: &SharedVstPtr<dyn IBStream>, b: &[u8]) -> tresult {
-    let Some(s) = s.upgrade() else { return kInvalidArgument };
+    let Some(s) = s.upgrade() else {
+        return kInvalidArgument;
+    };
     let mut n = 0;
     unsafe { s.write(b.as_ptr() as *const c_void, b.len() as i32, &mut n) }
 }
@@ -174,7 +192,11 @@ impl IPluginFactory for Factory {
         let info = unsafe { &mut *info };
         let (cid, cat, name) = match index {
             0 => (COMPONENT_CID, "Audio Module Class", "Test Gain"),
-            1 => (CONTROLLER_CID, "Component Controller Class", "Test Gain Controller"),
+            1 => (
+                CONTROLLER_CID,
+                "Component Controller Class",
+                "Test Gain Controller",
+            ),
             _ => return kInvalidArgument,
         };
         info.cid = cid;
@@ -184,7 +206,12 @@ impl IPluginFactory for Factory {
         kResultOk
     }
 
-    unsafe fn create_instance(&self, cid: *const IID, iid: *const IID, obj: *mut *mut c_void) -> tresult {
+    unsafe fn create_instance(
+        &self,
+        cid: *const IID,
+        iid: *const IID,
+        obj: *mut *mut c_void,
+    ) -> tresult {
         unsafe {
             *obj = std::ptr::null_mut();
             if *cid == COMPONENT_CID {
@@ -192,7 +219,9 @@ impl IPluginFactory for Factory {
             }
             if *cid == CONTROLLER_CID {
                 let c = Controller::new(&self.probe);
-                self.probe.controller.store(&*c as *const Controller as usize, Ordering::Release);
+                self.probe
+                    .controller
+                    .store(&*c as *const Controller as usize, Ordering::Release);
                 return hand_out(c, iid, obj);
             }
         }
@@ -204,8 +233,18 @@ impl IPluginFactory2 for Factory {
     unsafe fn get_class_info2(&self, index: i32, info: *mut PClassInfo2) -> tresult {
         let info = unsafe { &mut *info };
         let (cid, cat, name, sub) = match index {
-            0 => (COMPONENT_CID, "Audio Module Class", "Test Gain", "Fx|Dynamics"),
-            1 => (CONTROLLER_CID, "Component Controller Class", "Test Gain Controller", ""),
+            0 => (
+                COMPONENT_CID,
+                "Audio Module Class",
+                "Test Gain",
+                "Fx|Dynamics",
+            ),
+            1 => (
+                CONTROLLER_CID,
+                "Component Controller Class",
+                "Test Gain Controller",
+                "",
+            ),
             _ => return kInvalidArgument,
         };
         info.cid = cid;
@@ -232,12 +271,21 @@ pub struct Component {
 
 impl Component {
     fn new(probe: &Arc<Probe>) -> Box<Component> {
-        Component::allocate(probe.clone(), RefCell::new(None), RefCell::new(None), Cell::new(0.5), Live::new(probe))
+        Component::allocate(
+            probe.clone(),
+            RefCell::new(None),
+            RefCell::new(None),
+            Cell::new(0.5),
+            Live::new(probe),
+        )
     }
 
     /// Tells the controller something through a message the host creates.
     unsafe fn send(&self, id: &CStr, latency: i64) {
-        let (Some(host), Some(peer)) = (self.host.borrow().clone(), self.peer.borrow().clone()) else { return };
+        let (Some(host), Some(peer)) = (self.host.borrow().clone(), self.peer.borrow().clone())
+        else {
+            return;
+        };
         let mut obj: *mut c_void = std::ptr::null_mut();
         unsafe {
             if host.create_instance(
@@ -248,7 +296,9 @@ impl Component {
             {
                 return;
             }
-            let Some(msg) = VstPtr::<dyn IMessage>::owned(obj as *mut *mut _) else { return };
+            let Some(msg) = VstPtr::<dyn IMessage>::owned(obj as *mut *mut _) else {
+                return;
+            };
             msg.set_message_id(id.as_ptr());
             if let Some(a) = msg.get_attributes().upgrade() {
                 a.set_int(c"latency".as_ptr(), latency);
@@ -262,7 +312,8 @@ impl IPluginBase for Component {
     unsafe fn initialize(&self, context: *mut c_void) -> tresult {
         let host = unsafe { VstPtr::<dyn IUnknown>::shared(context as *mut *mut _) }
             .and_then(|u| u.cast::<dyn IHostApplication>());
-        self.probe.log(format!("comp.initialize host={}", host.is_some()));
+        self.probe
+            .log(format!("comp.initialize host={}", host.is_some()));
         *self.host.borrow_mut() = host;
         kResultOk
     }
@@ -289,7 +340,13 @@ impl IComponent for Component {
         i32::from(type_ == 0)
     }
 
-    unsafe fn get_bus_info(&self, type_: MediaType, dir: BusDirection, index: i32, info: *mut BusInfo) -> tresult {
+    unsafe fn get_bus_info(
+        &self,
+        type_: MediaType,
+        dir: BusDirection,
+        index: i32,
+        info: *mut BusInfo,
+    ) -> tresult {
         if type_ != 0 || index != 0 {
             return kInvalidArgument;
         }
@@ -303,19 +360,35 @@ impl IComponent for Component {
         kResultOk
     }
 
-    unsafe fn get_routing_info(&self, _in_info: *mut RoutingInfo, _out_info: *mut RoutingInfo) -> tresult {
+    unsafe fn get_routing_info(
+        &self,
+        _in_info: *mut RoutingInfo,
+        _out_info: *mut RoutingInfo,
+    ) -> tresult {
         kNotImplemented
     }
 
-    unsafe fn activate_bus(&self, type_: MediaType, dir: BusDirection, index: i32, state: TBool) -> tresult {
-        self.probe.log(format!("comp.activate_bus {type_} {dir} {index} {state}"));
+    unsafe fn activate_bus(
+        &self,
+        type_: MediaType,
+        dir: BusDirection,
+        index: i32,
+        state: TBool,
+    ) -> tresult {
+        self.probe
+            .log(format!("comp.activate_bus {type_} {dir} {index} {state}"));
         kResultOk
     }
 
     unsafe fn set_active(&self, state: TBool) -> tresult {
         self.probe.log(format!("comp.set_active {state}"));
         if state != 0 {
-            unsafe { self.send(c"activated", i64::from(self.probe.latency.load(Ordering::Acquire))) };
+            unsafe {
+                self.send(
+                    c"activated",
+                    i64::from(self.probe.latency.load(Ordering::Acquire)),
+                )
+            };
         }
         kResultOk
     }
@@ -353,7 +426,12 @@ impl IAudioProcessor for Component {
         }
     }
 
-    unsafe fn get_bus_arrangement(&self, _dir: BusDirection, index: i32, arr: *mut SpeakerArrangement) -> tresult {
+    unsafe fn get_bus_arrangement(
+        &self,
+        _dir: BusDirection,
+        index: i32,
+        arr: *mut SpeakerArrangement,
+    ) -> tresult {
         if index != 0 {
             return kInvalidArgument;
         }
@@ -405,7 +483,9 @@ impl IAudioProcessor for Component {
         unsafe {
             if let Some(pc) = d.input_param_changes.upgrade() {
                 for i in 0..pc.get_parameter_count() {
-                    let Some(q) = pc.get_parameter_data(i).upgrade() else { continue };
+                    let Some(q) = pc.get_parameter_data(i).upgrade() else {
+                        continue;
+                    };
                     let id = q.get_parameter_id();
                     for k in 0..q.get_point_count() {
                         let (mut o, mut v) = (0, 0.0);
@@ -416,7 +496,11 @@ impl IAudioProcessor for Component {
                 }
             }
         }
-        self.probe.gain_points.lock().unwrap().extend_from_slice(&points);
+        self.probe
+            .gain_points
+            .lock()
+            .unwrap()
+            .extend_from_slice(&points);
         let n = d.num_samples.max(0) as usize;
         let mut peak = 0f32;
         let mut g = self.gain.get();
@@ -425,7 +509,8 @@ impl IAudioProcessor for Component {
                 let (ib, ob) = (&*d.inputs, &*d.outputs);
                 for c in 0..2 {
                     let i = std::slice::from_raw_parts(*(ib.buffers as *mut *mut f32).add(c), n);
-                    let o = std::slice::from_raw_parts_mut(*(ob.buffers as *mut *mut f32).add(c), n);
+                    let o =
+                        std::slice::from_raw_parts_mut(*(ob.buffers as *mut *mut f32).add(c), n);
                     let (mut gc, mut p) = (self.gain.get(), 0);
                     for s in 0..n {
                         while p < points.len() && points[p].0 as usize <= s {
@@ -530,7 +615,10 @@ impl Controller {
 
     /// The component handler as `IComponentHandler3` (spec §9).
     pub fn handler3(&self) -> Option<VstPtr<dyn IComponentHandler3>> {
-        self.handler.borrow().as_ref()?.cast::<dyn IComponentHandler3>()
+        self.handler
+            .borrow()
+            .as_ref()?
+            .cast::<dyn IComponentHandler3>()
     }
 
     /// A right-click in the editor: the host's menu for parameter `id` (`None`: not on a parameter), with the
@@ -557,7 +645,8 @@ impl MenuTarget {
     /// A new target with the plug-in's one reference.
     pub fn create(probe: &Arc<Probe>, name: &'static str) -> VstPtr<dyn IContextMenuTarget> {
         let t = MenuTarget::allocate(probe.clone(), Freed(probe.clone(), name), Live::new(probe));
-        unsafe { VstPtr::<dyn IContextMenuTarget>::owned(Box::into_raw(t) as *mut *mut _) }.expect("a target")
+        unsafe { VstPtr::<dyn IContextMenuTarget>::owned(Box::into_raw(t) as *mut *mut _) }
+            .expect("a target")
     }
 }
 
@@ -570,7 +659,8 @@ impl IContextMenuTarget for MenuTarget {
 
 impl IPluginBase for Controller {
     unsafe fn initialize(&self, context: *mut c_void) -> tresult {
-        self.probe.log(format!("ctrl.initialize host={}", !context.is_null()));
+        self.probe
+            .log(format!("ctrl.initialize host={}", !context.is_null()));
         kResultOk
     }
 
@@ -595,7 +685,9 @@ impl IEditController for Controller {
 
     unsafe fn set_state(&self, state: SharedVstPtr<dyn IBStream>) -> tresult {
         // "MODE" + the mode value.
-        let Some(s) = state.upgrade() else { return kInvalidArgument };
+        let Some(s) = state.upgrade() else {
+            return kInvalidArgument;
+        };
         let mut b = [0u8; 12];
         let mut n = 0;
         unsafe { s.read(b.as_mut_ptr() as *mut c_void, 12, &mut n) };
@@ -623,7 +715,9 @@ impl IEditController for Controller {
     }
 
     unsafe fn get_parameter_info(&self, index: i32, info: *mut ParameterInfo) -> tresult {
-        self.probe.parameter_info_reads.fetch_add(1, Ordering::Relaxed);
+        self.probe
+            .parameter_info_reads
+            .fetch_add(1, Ordering::Relaxed);
         if index < 0 || index >= unsafe { self.get_parameter_count() } {
             return kInvalidArgument;
         }
@@ -655,7 +749,12 @@ impl IEditController for Controller {
         kResultOk
     }
 
-    unsafe fn get_param_value_by_string(&self, _id: u32, _string: *const TChar, _value: *mut f64) -> tresult {
+    unsafe fn get_param_value_by_string(
+        &self,
+        _id: u32,
+        _string: *const TChar,
+        _value: *mut f64,
+    ) -> tresult {
         kNotImplemented
     }
 
@@ -689,8 +788,12 @@ impl IEditController for Controller {
         }
     }
 
-    unsafe fn set_component_handler(&self, handler: SharedVstPtr<dyn IComponentHandler>) -> tresult {
-        self.probe.log(format!("ctrl.set_component_handler {}", !handler.is_null()));
+    unsafe fn set_component_handler(
+        &self,
+        handler: SharedVstPtr<dyn IComponentHandler>,
+    ) -> tresult {
+        self.probe
+            .log(format!("ctrl.set_component_handler {}", !handler.is_null()));
         *self.handler.borrow_mut() = handler.upgrade();
         kResultOk
     }
@@ -714,9 +817,13 @@ impl IConnectionPoint for Controller {
     }
 
     unsafe fn notify(&self, message: SharedVstPtr<dyn IMessage>) -> tresult {
-        let Some(m) = message.upgrade() else { return kInvalidArgument };
+        let Some(m) = message.upgrade() else {
+            return kInvalidArgument;
+        };
         unsafe {
-            let id = CStr::from_ptr(m.get_message_id()).to_string_lossy().into_owned();
+            let id = CStr::from_ptr(m.get_message_id())
+                .to_string_lossy()
+                .into_owned();
             let mut latency = -1;
             if let Some(a) = m.get_attributes().upgrade() {
                 a.get_int(c"latency".as_ptr(), &mut latency);

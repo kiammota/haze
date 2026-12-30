@@ -32,8 +32,14 @@ fn file(events: Vec<Event>) -> FlpFile {
     header.extend(96u16.to_le_bytes());
     FlpFile {
         chunks: vec![
-            Chunk { tag: Tag::HEADER, body: ChunkBody::Header(Header { raw: header }) },
-            Chunk { tag: Tag::DATA, body: ChunkBody::Events(events) },
+            Chunk {
+                tag: Tag::HEADER,
+                body: ChunkBody::Header(Header { raw: header }),
+            },
+            Chunk {
+                tag: Tag::DATA,
+                body: ChunkBody::Events(events),
+            },
         ],
         trailing: Vec::new(),
     }
@@ -45,7 +51,10 @@ fn version(v: &str) -> Event {
 
 /// A mixer track's header and record, as the current layout has them.
 fn mixer_track() -> [Event; 2] {
-    [Event::new(MX_COLOR_FLAG, Value::U8(0)), Event::new(MX_FLAGS, Value::var(vec![0; 12]))]
+    [
+        Event::new(MX_COLOR_FLAG, Value::U8(0)),
+        Event::new(MX_FLAGS, Value::var(vec![0; 12])),
+    ]
 }
 
 // ---- one stream per panic -----------------------------------------------------------------------------------------
@@ -189,8 +198,11 @@ fn fixtures() -> Vec<Vec<Event>> {
     ];
     let mut mixer: Vec<MixerTrack> = (0..4).map(MixerTrack::new).collect();
     mixer[1].name = Some("Drums".into());
-    mixer[1].slots[0] =
-        Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![1, 2, 3, 4] });
+    mixer[1].slots[0] = Some(SlotPlugin {
+        id: model::Id::NONE,
+        name: "Fruity Limiter".into(),
+        state: vec![1, 2, 3, 4],
+    });
     mixer[2].routes = vec![0, 3];
     mixer[2].send_levels = vec![(3, 0.5)];
     let project = Project {
@@ -206,22 +218,41 @@ fn fixtures() -> Vec<Vec<Event>> {
                 notes: vec![Note::step(0, 0), Note::step(1, 4)],
                 ..Pattern::default()
             },
-            Pattern { number: 2, notes: vec![Note::step(0, 8)], length: Some(384), ..Pattern::default() },
+            Pattern {
+                number: 2,
+                notes: vec![Note::step(0, 8)],
+                length: Some(384),
+                ..Pattern::default()
+            },
         ],
         arrangements: vec![arrangement],
         mixer,
         ..Project::default()
     };
-    let current: Vec<Event> = create(&project).expect("fixture").events().cloned().collect();
+    let current: Vec<Event> = create(&project)
+        .expect("fixture")
+        .events()
+        .cloned()
+        .collect();
     let with_version = |v: &str, keep_ends: bool| -> Vec<Event> {
         current
             .iter()
             .filter(|e| keep_ends || e.id != CH_END)
-            .map(|e| if e.id == VERSION { version(v) } else { e.clone() })
+            .map(|e| {
+                if e.id == VERSION {
+                    version(v)
+                } else {
+                    e.clone()
+                }
+            })
             .collect()
     };
     // FL 20 (channel blocks without 51) and FL 11 (8-bit text).
-    vec![current.clone(), with_version("20.8.4.2576", false), with_version("11.5.0", false)]
+    vec![
+        current.clone(),
+        with_version("20.8.4.2576", false),
+        with_version("11.5.0", false),
+    ]
 }
 
 /// One change of the kind a damaged file has: an event lost, repeated, moved or changed, or its data cut short.
@@ -306,7 +337,10 @@ fn damaged_and_random_streams_never_panic() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().name() == Some("flp-damage-run") {
-            let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+            let at = info
+                .location()
+                .map(|l| format!("{}:{}", l.file(), l.line()))
+                .unwrap_or_default();
             *hook_found.lock().unwrap() = Some(at);
         } else {
             previous(info);
@@ -319,8 +353,10 @@ fn damaged_and_random_streams_never_panic() {
             for f in &fixtures {
                 load(&file(f.clone())).expect("fixture loads");
             }
-            let encoded: Vec<Vec<u8>> =
-                fixtures.iter().map(|f| file(f.clone()).to_bytes().expect("fixture writes")).collect();
+            let encoded: Vec<Vec<u8>> = fixtures
+                .iter()
+                .map(|f| file(f.clone()).to_bytes().expect("fixture writes"))
+                .collect();
             let mut rng = Rng(SEED);
             let mut panics: BTreeMap<String, (usize, usize)> = BTreeMap::new();
             let (mut ok, mut err) = (0, 0);
@@ -366,8 +402,19 @@ fn damaged_and_random_streams_never_panic() {
         .unwrap()
         .join()
         .unwrap();
-    let report: Vec<String> =
-        panics.iter().map(|(at, (first, n))| format!("{at}: {n} runs, first run {first}")).collect();
-    eprintln!("{RUNS} streams: {} loaded, {} refused, {} panicked", stats.0, stats.1, RUNS - stats.0 - stats.1);
-    assert!(panics.is_empty(), "streams that panicked (seed {SEED:#x}):\n{}", report.join("\n"));
+    let report: Vec<String> = panics
+        .iter()
+        .map(|(at, (first, n))| format!("{at}: {n} runs, first run {first}"))
+        .collect();
+    eprintln!(
+        "{RUNS} streams: {} loaded, {} refused, {} panicked",
+        stats.0,
+        stats.1,
+        RUNS - stats.0 - stats.1
+    );
+    assert!(
+        panics.is_empty(),
+        "streams that panicked (seed {SEED:#x}):\n{}",
+        report.join("\n")
+    );
 }

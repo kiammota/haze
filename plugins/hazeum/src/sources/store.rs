@@ -60,7 +60,12 @@ impl SourceStore {
 
     /// Replace one oscillator's bank if the editor has not changed it since
     /// the operation began. Sample decoding happens before this call.
-    pub fn publish_slot(&self, index: usize, bank: SampleBank, expected: Option<u64>) -> Result<(), &'static str> {
+    pub fn publish_slot(
+        &self,
+        index: usize,
+        bank: SampleBank,
+        expected: Option<u64>,
+    ) -> Result<(), &'static str> {
         if index >= OSCILLATORS {
             return Err("Invalid oscillator");
         }
@@ -82,7 +87,14 @@ impl SourceStore {
         let mut published = self.published.lock().expect("source lock poisoned");
         let revisions = published.revisions.map(|revision| revision.wrapping_add(1));
         let hashes = banks.each_ref().map(bank_hash);
-        self.publish_locked(&mut published, SourceSnapshot { banks, revisions, hashes });
+        self.publish_locked(
+            &mut published,
+            SourceSnapshot {
+                banks,
+                revisions,
+                hashes,
+            },
+        );
     }
 
     fn publish_locked(&self, published: &mut Arc<SourceSnapshot>, next: SourceSnapshot) {
@@ -94,7 +106,11 @@ impl SourceStore {
     }
 
     /// Audio thread only. Retain ownership if the retirement queue is full.
-    pub fn take(&self, current: &mut Arc<SourceSnapshot>, fallback: &mut Option<Arc<SourceSnapshot>>) {
+    pub fn take(
+        &self,
+        current: &mut Arc<SourceSnapshot>,
+        fallback: &mut Option<Arc<SourceSnapshot>>,
+    ) {
         if let Some(old) = fallback.take()
             && let Err(old) = self.retired.push(old)
         {
@@ -140,7 +156,11 @@ fn bank_hash(bank: &SampleBank) -> u64 {
 // outside the callback, and a corrupt bank never partially replaces state.
 impl<'a> PersistentField<'a, Vec<Vec<u8>>> for SourceStore {
     fn set(&self, bytes: Vec<Vec<u8>>) {
-        let Ok(banks) = bytes.iter().map(|bytes| SampleBank::decode(bytes)).collect::<Result<Vec<_>, _>>() else {
+        let Ok(banks) = bytes
+            .iter()
+            .map(|bytes| SampleBank::decode(bytes))
+            .collect::<Result<Vec<_>, _>>()
+        else {
             return;
         };
         let Ok(banks) = banks.try_into() else { return };
@@ -152,7 +172,11 @@ impl<'a> PersistentField<'a, Vec<Vec<u8>>> for SourceStore {
         F: Fn(&Vec<Vec<u8>>) -> R,
     {
         let snapshot = self.snapshot();
-        let bytes = snapshot.banks.iter().map(|bank| bank.encode().expect("validated sample bank")).collect();
+        let bytes = snapshot
+            .banks
+            .iter()
+            .map(|bank| bank.encode().expect("validated sample bank"))
+            .collect();
         f(&bytes)
     }
 }

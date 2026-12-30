@@ -19,7 +19,9 @@ use crate::playlist::Part;
 
 /// The playlist's track groups, in order: each a leading track and the grouped tracks right under it.
 pub fn groups(s: &State) -> Vec<Vec<u16>> {
-    let Some(arr) = s.session.project.arrangement() else { return Vec::new() };
+    let Some(arr) = s.session.project.arrangement() else {
+        return Vec::new();
+    };
     let mut v: Vec<Vec<u16>> = Vec::new();
     for (i, t) in arr.tracks.iter().enumerate() {
         match v.last_mut() {
@@ -38,19 +40,36 @@ pub fn parts(s: &State, audible: &[Clip]) -> Vec<Part> {
         .path
         .as_ref()
         .and_then(|p| p.file_stem())
-        .map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
+        .map_or_else(
+            || "Untitled".to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
     let mut taken: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
     for g in groups(s) {
-        let Some(end) = audible.iter().filter(|c| g.contains(&c.track)).map(|c| c.end()).max() else { continue };
-        let base =
-            crate::playlist::file_safe(&format!("{project} - {}", crate::edit::playlist::track_name(&s.session, g[0])));
+        let Some(end) = audible
+            .iter()
+            .filter(|c| g.contains(&c.track))
+            .map(|c| c.end())
+            .max()
+        else {
+            continue;
+        };
+        let base = crate::playlist::file_safe(&format!(
+            "{project} - {}",
+            crate::edit::playlist::track_name(&s.session, g[0])
+        ));
         let name = std::iter::once(base.clone())
             .chain((2..).map(|k| format!("{base}_{k}")))
             .find(|n| !taken.contains(&n.to_lowercase()))
             .unwrap_or(base);
         taken.insert(name.to_lowercase());
-        out.push(Part { tracks: g, name, end, ring: true });
+        out.push(Part {
+            tracks: g,
+            name,
+            end,
+            ring: true,
+        });
     }
     out
 }
@@ -60,8 +79,13 @@ pub fn ask_folder(app: &mut App) {
     use crate::filedlg::{FileDlg, Mode};
     let start = crate::playlist::render_dir(&app.state);
     let start = start.is_dir().then_some(start);
-    let dlg = FileDlg::new(Mode::Folder, "Select rendering folder", "export", crate::dialog::Then::GroupExport)
-        .start(start.as_deref());
+    let dlg = FileDlg::new(
+        Mode::Folder,
+        "Select rendering folder",
+        "export",
+        crate::dialog::Then::GroupExport,
+    )
+    .start(start.as_deref());
     app.file_dialog(dlg);
 }
 
@@ -90,12 +114,18 @@ fn start(app: &mut App, dir: PathBuf, over: bool) -> String {
     if todo.is_empty() {
         return "Export track groups: the playlist has no clips to play".into();
     }
-    let targets: Vec<PathBuf> = todo.iter().map(|p| dir.join(format!("{}.wav", p.name))).collect();
+    let targets: Vec<PathBuf> = todo
+        .iter()
+        .map(|p| dir.join(format!("{}.wav", p.name)))
+        .collect();
     if let Some(text) = crate::export_safety::in_use_text(&targets) {
         app.tell(Kind::Error, "Error", spans(&[&text]));
         return "Export track groups: a file is in use".into();
     }
-    if !over && let Some(m) = crate::export_safety::replace_msg(&targets, Then::GroupReplace(dir.clone())) {
+    if !over
+        && let Some(m) =
+            crate::export_safety::replace_msg(&targets, Then::GroupReplace(dir.clone()))
+    {
         app.show_msg(m);
         return "Export track groups: some files are there already".into();
     }
@@ -118,7 +148,13 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.set_song_mode(true);
         for (track, at) in [(0u16, 0u32), (2, 960), (4, 0), (6, 192)] {
-            crate::edit::playlist::place_in(&mut app.state.session, ClipSource::Pattern(1), track, at, None);
+            crate::edit::playlist::place_in(
+                &mut app.state.session,
+                ClipSource::Pattern(1),
+                track,
+                at,
+                None,
+            );
         }
         {
             let p = app.state.session.project.project_mut_for_test();
@@ -139,7 +175,11 @@ mod tests {
         let audible = crate::edit::playlist::clips(&app.state.session).to_vec();
         let parts = parts(&app.state, &audible);
         let names: Vec<_> = parts.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Untitled - Vox", "Untitled - vox_2", "Untitled - Vox_3"], "no two files of one name");
+        assert_eq!(
+            names,
+            ["Untitled - Vox", "Untitled - vox_2", "Untitled - Vox_3"],
+            "no two files of one name"
+        );
         assert!(parts.iter().all(|p| p.ring), "with the tail");
         let job = crate::playlist::render_job(&app.state, std::path::Path::new("."), "x", 96, true);
         assert_eq!(job.options.tail, crate::export::Tail::Ring);
@@ -158,15 +198,22 @@ mod tests {
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.set_song_mode(true);
         crate::edit::playlist::place_in(&mut app.state.session, ClipSource::Pattern(1), 0, 0, None);
-        let name = parts(&app.state, crate::edit::playlist::clips(&app.state.session))[0].name.clone();
+        let name = parts(&app.state, crate::edit::playlist::clips(&app.state.session))[0]
+            .name
+            .clone();
         let file = dir.join(format!("{name}.wav"));
         std::fs::write(&file, b"old").unwrap();
         export(&mut app, dir.clone());
-        let Some(crate::dialog::Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else { panic!("a message") };
+        let Some(crate::dialog::Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else {
+            panic!("a message")
+        };
         assert_eq!((m.title.as_str(), m.focus), ("Confirm save as", 1));
         assert!(app.state.session.export.is_none(), "nothing rendered yet");
         app.dialog_click(crate::dialog::DHit::Button(1));
-        assert!(app.state.dialogs.is_empty() && app.state.session.export.is_none(), "No: nothing");
+        assert!(
+            app.state.dialogs.is_empty() && app.state.session.export.is_none(),
+            "No: nothing"
+        );
         export(&mut app, dir.clone());
         app.dialog_click(crate::dialog::DHit::Button(0));
         assert!(app.state.session.export.is_some(), "Yes renders");

@@ -14,9 +14,18 @@ impl App {
         self.piano_grid = find(Action::PianoGrid);
         self.piano_panel = find(Action::PianoVelocity);
         self.pl_grid = find(Action::PlaylistArea);
-        self.pl_covers = if self.state.surface.is_some() { Vec::new() } else { self.playlist_covers() };
+        self.pl_covers = if self.state.surface.is_some() {
+            Vec::new()
+        } else {
+            self.playlist_covers()
+        };
         self.piano_win = match (self.piano_grid, self.piano_panel) {
-            (Some(g), Some(p)) => Some(Rect::new(g.x - 73.0, g.y - 41.0, g.w + 96.0, p.bottom() - g.y + 41.0)),
+            (Some(g), Some(p)) => Some(Rect::new(
+                g.x - 73.0,
+                g.y - 41.0,
+                g.w + 96.0,
+                p.bottom() - g.y + 41.0,
+            )),
             _ => None,
         };
     }
@@ -30,7 +39,10 @@ impl App {
     pub fn paint_detached(&mut self, w: Win, canvas: &mut Canvas) {
         self.state.note_closed_menus();
         let dragging = self.drag.is_some();
-        self.state.motion.get_mut().before_paint(canvas, Some(w), dragging);
+        self.state
+            .motion
+            .get_mut()
+            .before_paint(canvas, Some(w), dragging);
         if w != Win::ChannelRack
             && let Some(d) = self.state.detached.iter_mut().find(|d| d.0 == w)
         {
@@ -45,7 +57,10 @@ impl App {
             app.hits.clear();
             app.bars.clear();
             app.live.clear();
-            app.keep = Keep { full: true, ..Keep::default() };
+            app.keep = Keep {
+                full: true,
+                ..Keep::default()
+            };
             let mut ui = Ui {
                 c: canvas,
                 t: &app.theme.colors,
@@ -65,7 +80,10 @@ impl App {
             let overlays = views::paint_detached(&mut ui, &app.state, &info, w);
             app.update_editor_regions();
             app.keep.next.clear();
-            app.overlays = app.hits[overlays.min(app.hits.len())..].iter().map(|h| h.rect).collect();
+            app.overlays = app.hits[overlays.min(app.hits.len())..]
+                .iter()
+                .map(|h| h.rect)
+                .collect();
         });
         if let Some(d) = self.screens.iter_mut().find(|d| d.0 == w) {
             d.1.dirty = false;
@@ -75,7 +93,10 @@ impl App {
     pub fn paint_region(&mut self, canvas: &mut Canvas, damage: Option<&[Rect]>) {
         self.state.note_closed_menus();
         let dragging = self.drag.is_some();
-        self.state.motion.get_mut().before_paint(canvas, None, dragging);
+        self.state
+            .motion
+            .get_mut()
+            .before_paint(canvas, None, dragging);
         // The CPU panel's View FPS counts painted frames.
         self.state.cpu.frame();
         // A playlist scroll's moves (`take_damage`) go first; the damage they left is painted with the rest.
@@ -112,7 +133,8 @@ impl App {
         }
         // Plugin editors in this process colour their waveforms as the views do (spec: ui/settings-choices.md
         // "Display: Colorful waveforms (2026-10-16)").
-        self.theme.colors.style.borderless = crate::prefs::index(&crate::prefs::INTERFACE_BORDERS) == 0;
+        self.theme.colors.style.borderless =
+            crate::prefs::index(&crate::prefs::INTERFACE_BORDERS) == 0;
         crate::waves::publish(&self.theme.colors);
         // The widget kit's scroll bars follow High visibility (spec: ui/settings-choices.md "Display: PPI ruler, Force
         // refreshes, Thick lines, High visibility").
@@ -151,15 +173,29 @@ impl App {
         self.keep.prev.clear();
         self.keep.prev_bars.clear();
         self.keep.prev_live.clear();
-        self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
+        self.overlays = self.hits[overlays.min(self.hits.len())..]
+            .iter()
+            .map(|h| h.rect)
+            .collect();
         #[cfg(plugin_windows)]
         self.clip_docked();
         self.update_editor_regions();
-        self.keep.playlist_view =
-            self.pl_grid.map(|_| (self.state.playlist_bar_w, self.state.playlist_scroll.1, self.state.playlist.row_h));
+        self.keep.playlist_view = self.pl_grid.map(|_| {
+            (
+                self.state.playlist_bar_w,
+                self.state.playlist_scroll.1,
+                self.state.playlist.row_h,
+            )
+        });
         if self.opening.is_some() {
             if let Some((progress, status)) = self.project_loading() {
-                crate::loading_ui::panel(canvas, &self.theme.colors, "Opening project", &status, progress);
+                crate::loading_ui::panel(
+                    canvas,
+                    &self.theme.colors,
+                    "Opening project",
+                    &status,
+                    progress,
+                );
             }
         } else if let Some(l) = &self.state.session.loading {
             crate::loading_ui::paint(canvas, &self.theme.colors, l);
@@ -173,7 +209,8 @@ impl App {
         if let Some((name, p)) = &self.state.session.export {
             let status = format!("Rendering {name}   {:.0} %", p * 100.0);
             crate::loading_ui::panel(canvas, &self.theme.colors, "Exporting", &status, *p);
-            let hover = crate::export_abort::button_rect(canvas.size()).contains(self.mouse.0, self.mouse.1);
+            let hover = crate::export_abort::button_rect(canvas.size())
+                .contains(self.mouse.0, self.mouse.1);
             crate::export_abort::paint(canvas, &self.theme.colors, hover);
         }
         if let Some((status, text)) = self.project_save_indicator()
@@ -204,11 +241,22 @@ impl App {
                 _ => self.theme.colors.s(0x30343a),
             };
             canvas.fill_rect(rect, background);
-            canvas.fill_rect(Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0), self.theme.colors.rack_inset_border);
+            canvas.fill_rect(
+                Rect::new(rect.x, rect.bottom() - 2.0, rect.w, 2.0),
+                self.theme.colors.rack_inset_border,
+            );
             canvas.text_center(font, rect, self.theme.colors.text, &text);
             if let Some(button) = cancel {
                 let hover = button.contains(self.mouse.0, self.mouse.1);
-                ui::kit::button(canvas, &self.theme.colors, button, ui::kit::State { hover, ..ui::kit::State::NORMAL });
+                ui::kit::button(
+                    canvas,
+                    &self.theme.colors,
+                    button,
+                    ui::kit::State {
+                        hover,
+                        ..ui::kit::State::NORMAL
+                    },
+                );
                 canvas.text_center(font, button, self.theme.colors.text, "Cancel");
             }
         }

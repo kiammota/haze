@@ -8,7 +8,9 @@
 //! turning it on does nothing.
 
 #[cfg(feature = "fl-native")]
-pub use native::{enabled, prefer_native, prefer_native_set, set_enabled, set_prefer_native, settings_shown};
+pub use native::{
+    enabled, prefer_native, prefer_native_set, set_enabled, set_prefer_native, settings_shown,
+};
 
 /// The native-plugin host is not in this build: never on.
 #[cfg(not(feature = "fl-native"))]

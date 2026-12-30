@@ -23,12 +23,14 @@ pub(crate) fn value_groups(
     // piano roll has no lane for the main swing, a channel's mixer track or its switch, so it stays greyed on the swing
     // knob, the mixer box and the LED.
     let piano = match knob {
-        Some(KnobId::ChanVol(r)) => {
-            Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanVolume)))
-        }
-        Some(KnobId::ChanPan(r)) => {
-            Some(it("Edit automation in piano roll", RCmd::EventsInPiano(r, crate::piano::Lane::ChanPan)))
-        }
+        Some(KnobId::ChanVol(r)) => Some(it(
+            "Edit automation in piano roll",
+            RCmd::EventsInPiano(r, crate::piano::Lane::ChanVolume),
+        )),
+        Some(KnobId::ChanPan(r)) => Some(it(
+            "Edit automation in piano roll",
+            RCmd::EventsInPiano(r, crate::piano::Lane::ChanPan),
+        )),
         _ => None,
     };
     let mut v = vec![
@@ -43,17 +45,25 @@ pub(crate) fn value_groups(
     ];
     let driven = control.and_then(|c| crate::params::driving_clip(&s.session, c.0));
     v.push(match auto {
-        Some((tgt, name, val)) => PItem::new("Create automation clip", Cmd::CreateAutomation(tgt, name, val)),
+        Some((tgt, name, val)) => PItem::new(
+            "Create automation clip",
+            Cmd::CreateAutomation(tgt, name, val),
+        ),
         None => PItem::new("Create automation clip", Cmd::Nothing).off(),
     });
     // Enabled while a clip drives the control; it shows that clip in the playlist, as on a plugin parameter (spec:
     // plugins/plugin-parameters.md §5.1, measured there on the channel volume knob).
     v.push(match driven {
-        Some(ch) => PItem::new("Edit automation clip...", Cmd::Param(crate::params::PCmd::EditClip(ch))),
+        Some(ch) => PItem::new(
+            "Edit automation clip...",
+            Cmd::Param(crate::params::PCmd::EditClip(ch)),
+        ),
         None => PItem::new("Edit automation clip...", Cmd::Nothing).off(),
     });
     // The mixer box and the LED take a controller too (Haze's design, ui/remote-control.md §1).
-    v.extend(crate::remote_ui::menu_items(knob.map(crate::typein::Target::Knob).or(other)));
+    v.extend(crate::remote_ui::menu_items(
+        knob.map(crate::typein::Target::Knob).or(other),
+    ));
     v.push(PItem::head("Value"));
     match knob {
         Some(k) => {
@@ -67,12 +77,18 @@ pub(crate) fn value_groups(
                 let p = it(crate::playlist::paste_label(s), RCmd::PasteBox(t));
                 v.push(if s.value_clip.is_some() { p } else { p.off() });
             }
-            None => v.extend([PItem::not_yet("Copy value"), PItem::new("Paste value", Cmd::Nothing).off()]),
+            None => v.extend([
+                PItem::not_yet("Copy value"),
+                PItem::new("Paste value", Cmd::Nothing).off(),
+            ]),
         },
     }
     // spec: ui/type-in-value.md §8
     v.push(match knob {
-        Some(k) => PItem::new("Enter value...", Cmd::TypeIn(crate::typein::Target::Knob(k))),
+        Some(k) => PItem::new(
+            "Enter value...",
+            Cmd::TypeIn(crate::typein::Target::Knob(k)),
+        ),
         None => match other {
             Some(t) => PItem::new("Enter value...", Cmd::TypeIn(t)),
             None => PItem::not_yet("Enter value..."),
@@ -108,21 +124,23 @@ pub(super) fn box_set_items(s: &State, t: crate::typein::Target) -> Vec<PItem> {
         it(label, RCmd::SetBox(t, v)).mark(Mark::Radio(now == Some(v)))
     };
     let default = match t {
-        Target::RackTrack(r) => f64::from(
-            s.session
-                .project
-                .channels
-                .get(r)
-                .map_or(0, |c| (c.index + 1).min(crate::mixer::max_insert(&s.session.project))),
-        ),
+        Target::RackTrack(r) => f64::from(s.session.project.channels.get(r).map_or(0, |c| {
+            (c.index + 1).min(crate::mixer::max_insert(&s.session.project))
+        })),
         Target::Tempo => crate::typein_ui::TEMPO_DEFAULT,
         _ => 1.0,
     };
     let mut v = vec![item("Default", default), PItem::sep()];
     match t {
         Target::RackTrack(_) | Target::Tempo => v.extend(
-            [("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)]
-                .map(|(name, p)| item(name, at_position(s, t, p))),
+            [
+                ("Minimum", 0.0),
+                ("25%", 0.25),
+                ("50%", 0.5),
+                ("75%", 0.75),
+                ("Maximum", 1.0),
+            ]
+            .map(|(name, p)| item(name, at_position(s, t, p))),
         ),
         _ => v.extend([item("Off", 0.0), item("On", 1.0)]),
     }
@@ -139,12 +157,22 @@ pub(super) fn set_items(s: &State, k: KnobId) -> Vec<PItem> {
         Some(t.find(": ").map_or(t.clone(), |i| t[i + 2..].to_string()))
     };
     let item = |name: &str, v: f32| {
-        it(at(v).map_or_else(|| name.to_string(), |t| format!("{name} ({t})")), RCmd::SetValue(k, v))
-            .mark(Mark::Radio((now - v).abs() < 1e-6))
+        it(
+            at(v).map_or_else(|| name.to_string(), |t| format!("{name} ({t})")),
+            RCmd::SetValue(k, v),
+        )
+        .mark(Mark::Radio((now - v).abs() < 1e-6))
     };
     let mut v = vec![item("Default", s.knob_default(k)), PItem::sep()];
     v.extend(
-        [("Minimum", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Maximum", 1.0)].map(|(name, x)| item(name, x)),
+        [
+            ("Minimum", 0.0),
+            ("25%", 0.25),
+            ("50%", 0.5),
+            ("75%", 0.75),
+            ("Maximum", 1.0),
+        ]
+        .map(|(name, x)| item(name, x)),
     );
     v
 }
@@ -153,16 +181,33 @@ pub(super) fn set_items(s: &State, k: KnobId) -> Vec<PItem> {
 pub fn knob_menu(s: &State, k: KnobId, auto: Option<(u32, String, f64)>, x: f32, y: f32) -> Popup {
     let mut items = vec![it("Reset", RCmd::Reset(k))];
     items.extend(value_groups(s, Some(k), None, auto));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Right click on the mixer box (§12). `auto`: its automation target, clip name and value (`App::automation_target`).
 pub fn mixer_menu(s: &State, r: usize, auto: Option<(u32, String, f64)>, x: f32, y: f32) -> Popup {
     let mut items = vec![it("Reset", RCmd::MixerReset(r))];
-    items.extend(value_groups(s, None, Some(crate::typein::Target::RackTrack(r)), auto));
+    items.extend(value_groups(
+        s,
+        None,
+        Some(crate::typein::Target::RackTrack(r)),
+        auto,
+    ));
     items.push(PItem::sep());
     items.push(it("Assign to free mixer track", RCmd::AssignFree(r)));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Right click on a LED (§10). `auto`: its automation target, clip name and value (`App::automation_target`).
@@ -172,16 +217,32 @@ pub fn led_menu(s: &State, r: usize, auto: Option<(u32, String, f64)>, x: f32, y
         it("Solo", RCmd::Solo(r)).mark(Mark::Check(soloed)),
         it("Lock active/mute state", RCmd::Lock(r)).mark(Mark::Check(is_locked(&s.session, r))),
     ];
-    items.extend(value_groups(s, None, Some(crate::typein::Target::RackLed(r)), auto));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    items.extend(value_groups(
+        s,
+        None,
+        Some(crate::typein::Target::RackLed(r)),
+        auto,
+    ));
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Loop button right click (§7).
 pub fn loop_menu(s: &State, x: f32, y: f32) -> Popup {
     let t = loop_type(&s.session);
     let on = loop_mode(&s.session);
-    let burn =
-        |label: &'static str, all: bool| if on { it(label, RCmd::Burn(all)) } else { it(label, RCmd::Burn(all)).off() };
+    let burn = |label: &'static str, all: bool| {
+        if on {
+            it(label, RCmd::Burn(all))
+        } else {
+            it(label, RCmd::Burn(all)).off()
+        }
+    };
     let items = vec![
         PItem::head("Loop type"),
         it("Loop step channels", RCmd::LoopType(0)).mark(Mark::Radio(t == 0)),
@@ -193,7 +254,13 @@ pub fn loop_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::head("Options"),
         opt(s, "Always show advanced controls"),
     ];
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -201,7 +268,8 @@ pub fn loop_menu(s: &State, x: f32, y: f32) -> Popup {
 
 /// Where the rack's name boxes open: over a row's name button, else near the mouse.
 pub(super) fn box_at_row(s: &State, r: usize, mouse: (f32, f32)) -> (f32, f32) {
-    crate::views::rack::name_rect(s, r).map_or(crate::patterns::box_at_mouse(mouse), |nb| (nb.x, nb.y))
+    crate::views::rack::name_rect(s, r)
+        .map_or(crate::patterns::box_at_mouse(mouse), |nb| (nb.x, nb.y))
 }
 
 /// The sample chosen in Load sample...: row `r`'s channel takes it (and its name, `auto_name`, and what the file says,
@@ -212,9 +280,15 @@ pub fn sample_chosen(app: &mut App, r: usize, p: std::path::PathBuf) {
     let path = crate::data_folder_ui::adopt(s, &p.to_string_lossy());
     crate::mixer::track_ids(s);
     let Some(channel) = ch_id(s, r) else { return };
-    if let Some(e) =
-        apply(s, crate::history::LOAD_SAMPLE, vec![Command::LoadSample { channel, path, preserve_tuning: false }])
-    {
+    if let Some(e) = apply(
+        s,
+        crate::history::LOAD_SAMPLE,
+        vec![Command::LoadSample {
+            channel,
+            path,
+            preserve_tuning: false,
+        }],
+    ) {
         s.message = Some(e);
     }
 }

@@ -20,11 +20,19 @@ fn find_rc() -> Option<PathBuf> {
         Ok("x86") => "x86",
         _ => "x64",
     };
-    let pf = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
+    let pf =
+        std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
     let bin = PathBuf::from(pf).join(r"Windows Kits\10\bin");
-    let mut vers: Vec<PathBuf> = std::fs::read_dir(&bin).ok()?.flatten().map(|e| e.path()).collect();
+    let mut vers: Vec<PathBuf> = std::fs::read_dir(&bin)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
     vers.sort();
-    vers.into_iter().rev().map(|v| v.join(arch).join("rc.exe")).find(|p| p.exists())
+    vers.into_iter()
+        .rev()
+        .map(|v| v.join(arch).join("rc.exe"))
+        .find(|p| p.exists())
 }
 
 /// The program's version: the release workflow's `HAZE_VERSION`, else the workspace's (`crate::version`).
@@ -50,8 +58,13 @@ fn nightly() -> bool {
 /// Windows: the resource script, the icon and the version resource (four numbers: a nightly's `YEAR.MONTH.DAY.N`
 /// fits as it is, a semantic version gets a 0 at the end). `name` is the program's (`crate::version::NAME`).
 fn resource_script(ico: &std::path::Path, version: &str, name: &str) -> String {
-    let mut n: Vec<u16> =
-        version.split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    let mut n: Vec<u16> = version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect();
     n.resize(4, 0);
     let nums = format!("{},{},{},{}", n[0], n[1], n[2], n[3]);
     let ico = ico.display().to_string().replace('\\', "\\\\");
@@ -94,7 +107,10 @@ fn main() {
     // `plugin_windows`: plugin editors open in Haze's frame windows (Win32 on Windows, X11 on Linux, AppKit on
     // macOS), with the `plugin-windows` feature.
     println!("cargo::rustc-check-cfg=cfg(plugin_windows)");
-    let os = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "linux" | "macos"));
+    let os = matches!(
+        std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
+        Ok("windows" | "linux" | "macos")
+    );
     if os && std::env::var_os("CARGO_FEATURE_PLUGIN_WINDOWS").is_some() {
         println!("cargo::rustc-cfg=plugin_windows");
     }
@@ -120,7 +136,12 @@ fn main() {
     let ico = std::path::absolute(ico).expect("icon path");
     let script = out_dir.join("haze.rc");
     std::fs::write(&script, resource_script(&ico, &version, name)).expect("resource script");
-    let ok = Command::new(&rc).args(["/nologo", "/fo"]).arg(&out).arg(&script).status().is_ok_and(|s| s.success());
+    let ok = Command::new(&rc)
+        .args(["/nologo", "/fo"])
+        .arg(&out)
+        .arg(&script)
+        .status()
+        .is_ok_and(|s| s.success());
     if ok {
         println!("cargo:rustc-link-arg-bins={}", out.display());
     } else {

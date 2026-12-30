@@ -37,14 +37,22 @@ fn menu_caret_stays_turned_until_escape_then_returns() {
     assert_ne!(open, rest);
     app.mouse_move(700.0, 880.0);
     frame(&mut app, &mut canvas, None);
-    assert_eq!(pixels(&canvas), open, "the open menu keeps its caret turned");
+    assert_eq!(
+        pixels(&canvas),
+        open,
+        "the open menu keeps its caret turned"
+    );
     app.mouse_move(combo.cx(), combo.cy());
     app.key(&Key::Named(NamedKey::Escape), false, false);
     assert!(app.state.playlist.popup.is_none());
     frame(&mut app, &mut canvas, None);
     crate::anim::advance(1000);
     frame(&mut app, &mut canvas, None);
-    assert_eq!(pixels(&canvas), rest, "Escape returns the caret even under the pointer");
+    assert_eq!(
+        pixels(&canvas),
+        rest,
+        "Escape returns the caret even under the pointer"
+    );
     crate::anim::set_level(crate::anim::Level::Playful);
     crate::anim::set_clock(false);
 }
@@ -72,12 +80,21 @@ fn a_browser_drag_lights_where_it_would_drop() {
     frame(&mut app, &mut c, None);
     let r0 = hit_rect(&app, &Action::BrowserTab(1));
     click(&mut app, &mut c, r0);
-    let pi = rows(&app.state).iter().position(|r| r.item == Item::Pattern(1)).expect("pattern row");
+    let pi = rows(&app.state)
+        .iter()
+        .position(|r| r.item == Item::Pattern(1))
+        .expect("pattern row");
     let src = hit_rect(&app, &Action::BrowserRow(pi));
     let grid = app.pl_grid().expect("grid");
     crate::anim::set_clock(true);
     crate::anim::set_level(Level::Polished);
-    fn settle(app: &mut App, c: &mut Canvas, whole: &mut Canvas, what: &str, mut each: impl FnMut(&Canvas)) -> usize {
+    fn settle(
+        app: &mut App,
+        c: &mut Canvas,
+        whole: &mut Canvas,
+        what: &str,
+        mut each: impl FnMut(&Canvas),
+    ) -> usize {
         let d = app.take_damage();
         frame_damage(app, c, d);
         let mut frames = 0;
@@ -104,7 +121,11 @@ fn a_browser_drag_lights_where_it_would_drop() {
     app.mouse_move(drop_x, grid.y + 8.0);
     let target = app.state.drop_on.expect("over the playlist");
     assert_eq!(target.0, Win::Playlist);
-    assert!(target.1.h < 120.0 && target.1.w < grid.w, "a clip preview rather than the full track: {:?}", target.1);
+    assert!(
+        target.1.h < 120.0 && target.1.w < grid.w,
+        "a clip preview rather than the full track: {:?}",
+        target.1
+    );
     let (spot_x, spot_y) = (target.1.x as u32 + 2, target.1.cy() as u32);
     let before = c.pixmap.pixel(spot_x, spot_y);
     let mut seen = 0;
@@ -118,7 +139,13 @@ fn a_browser_drag_lights_where_it_would_drop() {
     // Off the playlist, nothing takes it: it fades out.
     app.mouse_move(src.cx() + 30.0, src.cy() + 10.0);
     assert!(app.state.drop_on.is_none());
-    let frames = settle(&mut app, &mut c, &mut whole, "the preview fading out", |_| {});
+    let frames = settle(
+        &mut app,
+        &mut c,
+        &mut whole,
+        "the preview fading out",
+        |_| {},
+    );
     assert!(frames >= 4, "it fades out crisply: {frames} frames");
     assert_eq!(c.pixmap.pixel(spot_x, spot_y), before, "and leaves nothing");
     // Released over the playlist, it goes too.
@@ -126,17 +153,34 @@ fn a_browser_drag_lights_where_it_would_drop() {
     settle(&mut app, &mut c, &mut whole, "the glow again", |_| {});
     app.mouse_up();
     assert!(app.state.drop_on.is_none(), "dropped");
-    settle(&mut app, &mut c, &mut whole, "the glow after the drop", |_| {});
+    settle(
+        &mut app,
+        &mut c,
+        &mut whole,
+        "the glow after the drop",
+        |_| {},
+    );
     // An effect lights the slot under the mouse in the mixer.
     crate::anim::set_level(Level::Off);
     app.state.z = vec![Win::Mixer];
     app.invalidate();
     settle(&mut app, &mut c, &mut whole, "the mixer", |_| {});
-    let (name, arrow) =
-        (hit_rect(&app, &Action::Mix(MHit::SlotName(2))), hit_rect(&app, &Action::Mix(MHit::SlotArrow(2))));
-    app.drag = Some(Drag::Transfer { item: Item::Effect(0), label: "Effect".into(), m0: (0.0, 0.0), started: true });
+    let (name, arrow) = (
+        hit_rect(&app, &Action::Mix(MHit::SlotName(2))),
+        hit_rect(&app, &Action::Mix(MHit::SlotArrow(2))),
+    );
+    app.drag = Some(Drag::Transfer {
+        item: Item::Effect(0),
+        label: "Effect".into(),
+        m0: (0.0, 0.0),
+        started: true,
+    });
     app.mouse_move(name.cx(), name.cy());
-    assert_eq!(app.state.drop_on, Some((Win::Mixer, arrow.union(&name))), "the slot under the mouse");
+    assert_eq!(
+        app.state.drop_on,
+        Some((Win::Mixer, arrow.union(&name))),
+        "the slot under the mouse"
+    );
     app.drag = None;
     app.state.browser_drag = None;
     app.state.drop_on = None;
@@ -194,26 +238,55 @@ fn toolbar_buttons_and_slot_arrows_fade() {
     let away = (700.0, 880.0);
     crate::anim::set_level(Level::Polished);
     go(&mut app, &mut c, away.0, away.1, "away");
-    let frames = go(&mut app, &mut c, button.cx(), button.cy(), "a button lighting");
+    let frames = go(
+        &mut app,
+        &mut c,
+        button.cx(),
+        button.cy(),
+        "a button lighting",
+    );
     assert!((8..=11).contains(&frames), "about 145 ms: {frames} frames");
     // Past a long rest it still fades out.
     crate::anim::advance(5000);
     let frames = go(&mut app, &mut c, away.0, away.1, "a button going out");
     assert!((20..=23).contains(&frames), "about 340 ms: {frames} frames");
     // So do the toolbar's other kinds of button.
-    for action in [Action::ToggleWin(Win::ChannelRack), Action::Play, Action::Stop, Action::Record] {
+    for action in [
+        Action::ToggleWin(Win::ChannelRack),
+        Action::Play,
+        Action::Stop,
+        Action::Record,
+    ] {
         let r = hit_rect(&app, &action);
         let frames = go(&mut app, &mut c, r.cx(), r.cy(), "a button lighting");
-        assert!((8..=11).contains(&frames), "{action:?}, about 145 ms: {frames} frames");
+        assert!(
+            (8..=11).contains(&frames),
+            "{action:?}, about 145 ms: {frames} frames"
+        );
         let frames = go(&mut app, &mut c, away.0, away.1, "a button going out");
-        assert!((20..=23).contains(&frames), "{action:?}, about 340 ms: {frames} frames");
+        assert!(
+            (20..=23).contains(&frames),
+            "{action:?}, about 340 ms: {frames} frames"
+        );
     }
     // An empty slot's arrow turns a quarter of the way round, and back.
     let rest = arrow_ink(&c);
-    let frames = go(&mut app, &mut c, arrow.cx(), arrow.cy(), "a slot's arrow turning");
+    let frames = go(
+        &mut app,
+        &mut c,
+        arrow.cx(),
+        arrow.cy(),
+        "a slot's arrow turning",
+    );
     assert!((8..=11).contains(&frames), "about 145 ms: {frames} frames");
     assert_ne!(arrow_ink(&c), rest, "it points down");
-    let frames = go(&mut app, &mut c, away.0, away.1, "a slot's arrow turning back");
+    let frames = go(
+        &mut app,
+        &mut c,
+        away.0,
+        away.1,
+        "a slot's arrow turning back",
+    );
     assert!((20..=23).contains(&frames), "about 340 ms: {frames} frames");
     assert_eq!(arrow_ink(&c), rest, "and is as it was");
     crate::anim::set_level(Level::Off);
@@ -307,15 +380,29 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     app.mouse_move(5.0, 790.0);
     frame(&mut app, &mut c, None);
     let inner = vec![PItem::new("Inner", Cmd::Nothing)];
-    let mut items: Vec<PItem> = (0..8).map(|i| PItem::new(format!("Entry number {i}"), Cmd::Nothing)).collect();
+    let mut items: Vec<PItem> = (0..8)
+        .map(|i| PItem::new(format!("Entry number {i}"), Cmd::Nothing))
+        .collect();
     items.push(PItem::sub("More", inner));
     crate::anim::set_clock(true);
     crate::anim::set_level(Level::Playful);
-    app.state.playlist.popup = Some(Popup { x: 400.0, y: 300.0, items, sub: None, scroll: [0; 2] });
+    app.state.playlist.popup = Some(Popup {
+        x: 400.0,
+        y: 300.0,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    });
     app.invalidate();
     let d = app.take_damage();
     frame_damage(&mut app, &mut c, d);
-    fn settle(app: &mut App, c: &mut Canvas, whole: &mut Canvas, what: &str, mut each: impl FnMut(&App)) -> usize {
+    fn settle(
+        app: &mut App,
+        c: &mut Canvas,
+        whole: &mut Canvas,
+        what: &str,
+        mut each: impl FnMut(&App),
+    ) -> usize {
         let mut frames = 0;
         while app.state.motion.borrow().moving() {
             crate::anim::advance(16);
@@ -363,8 +450,18 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     };
     advance_fade(&mut app, &mut c);
     let faded = c.pixmap.pixel(spot.0, spot.1);
-    settle(&mut app, &mut c, &mut whole, "the menu fading behind its submenu", |_| {});
-    assert_eq!(c.pixmap.pixel(spot.0, spot.1), faded, "fade finishes within 128 ms");
+    settle(
+        &mut app,
+        &mut c,
+        &mut whole,
+        "the menu fading behind its submenu",
+        |_| {},
+    );
+    assert_eq!(
+        c.pixmap.pixel(spot.0, spot.1),
+        faded,
+        "fade finishes within 128 ms"
+    );
     assert_ne!(c.pixmap.pixel(spot.0, spot.1), open, "see-through");
     // It closes: back.
     app.state.playlist.popup.as_mut().expect("open").sub = None;
@@ -374,7 +471,11 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     advance_fade(&mut app, &mut c);
     let restored = c.pixmap.pixel(spot.0, spot.1);
     settle(&mut app, &mut c, &mut whole, "the menu coming back", |_| {});
-    assert_eq!(c.pixmap.pixel(spot.0, spot.1), restored, "return finishes within 128 ms");
+    assert_eq!(
+        c.pixmap.pixel(spot.0, spot.1),
+        restored,
+        "return finishes within 128 ms"
+    );
     assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque again");
     // Transparent menus off: it stays.
     crate::prefs::set_check(&crate::prefs::TRANSPARENT_MENUS, false);
@@ -387,7 +488,11 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
         app.tick();
         let damage = app.take_damage();
         frame_damage(&mut app, &mut c, damage);
-        assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque throughout submenu opening");
+        assert_eq!(
+            c.pixmap.pixel(spot.0, spot.1),
+            open,
+            "opaque throughout submenu opening"
+        );
     }
     settle(&mut app, &mut c, &mut whole, "no see-through", |_| {});
     assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque");
@@ -442,7 +547,10 @@ fn inactive_windows_go_see_through() {
     // A spot of the mixer that the palette doesn't cover.
     let mixer = app.state.win_rect(Win::Mixer);
     let spot = (mixer.x as u32 + 40, mixer.y as u32 + 8);
-    assert!(!crate::views::plugin_palette::rect(&app.state).contains(spot.0 as f32, spot.1 as f32), "the mixer shows");
+    assert!(
+        !crate::views::plugin_palette::rect(&app.state).contains(spot.0 as f32, spot.1 as f32),
+        "the mixer shows"
+    );
     let opaque = c.pixmap.pixel(spot.0, spot.1);
     crate::prefs::set_choice(&TRANSPARENT_WINDOWS, 1);
     app.invalidate();
@@ -514,7 +622,10 @@ fn nothing_of_the_drag_tag_shows_above_its_card() {
     frame(&mut app, &mut c, None);
     let r0 = hit_rect(&app, &Action::BrowserTab(1));
     click(&mut app, &mut c, r0);
-    let pi = rows(&app.state).iter().position(|r| r.item == Item::Pattern(1)).expect("pattern row");
+    let pi = rows(&app.state)
+        .iter()
+        .position(|r| r.item == Item::Pattern(1))
+        .expect("pattern row");
     let src = hit_rect(&app, &Action::BrowserRow(pi));
     let grid = app.pl_grid().expect("grid");
     crate::anim::set_level(Level::Off);
@@ -525,7 +636,11 @@ fn nothing_of_the_drag_tag_shows_above_its_card() {
     let top = (y + CARD_PIN.1).round() as u32 - 1;
     let above = |c: &Canvas| {
         (x as u32 - 60..x as u32 + 60)
-            .map(|x| c.pixmap.pixel(x, top).map(|p| (p.red(), p.green(), p.blue())))
+            .map(|x| {
+                c.pixmap
+                    .pixel(x, top)
+                    .map(|p| (p.red(), p.green(), p.blue()))
+            })
             .collect::<Vec<_>>()
     };
     app.mouse_move(x, y);
@@ -560,7 +675,10 @@ fn a_scroll_under_a_falling_tag_leaves_nothing_behind() {
     frame(&mut app, &mut c, None);
     let r0 = hit_rect(&app, &Action::BrowserTab(1));
     click(&mut app, &mut c, r0);
-    let pi = rows(&app.state).iter().position(|r| r.item == Item::Pattern(1)).expect("pattern row");
+    let pi = rows(&app.state)
+        .iter()
+        .position(|r| r.item == Item::Pattern(1))
+        .expect("pattern row");
     let src = hit_rect(&app, &Action::BrowserRow(pi));
     let grid = app.pl_grid().expect("grid");
     crate::anim::set_clock(true);
@@ -598,7 +716,10 @@ fn a_scroll_under_a_falling_tag_leaves_nothing_behind() {
         assert_same(c, whole, what);
         moved
     };
-    assert!(!scroll(&mut app, &mut c, &mut whole, "the scroll during the fall"), "repainted");
+    assert!(
+        !scroll(&mut app, &mut c, &mut whole, "the scroll during the fall"),
+        "repainted"
+    );
     let mut frames = 0;
     while app.animating() {
         step(&mut app, &mut c, &mut whole, "the rest of the fall");
@@ -661,10 +782,17 @@ fn settings_scroll_bars_drag() {
     let after = app.state.settings.scroll;
     assert!(after > 0.0, "the page scrolled");
     drag(&mut app, &mut c, Scroll::Settings, -1000.0);
-    assert_eq!(app.state.settings.scroll, 0.0, "back to the top, no further");
+    assert_eq!(
+        app.state.settings.scroll, 0.0,
+        "back to the top, no further"
+    );
     // A press low on the track jumps there.
     let b = app.bar(Scroll::Settings).unwrap();
-    click(&mut app, &mut c, Rect::new(b.track.x, b.track.bottom() - 4.0, b.track.w, 1.0));
+    click(
+        &mut app,
+        &mut c,
+        Rect::new(b.track.x, b.track.bottom() - 4.0, b.track.w, 1.0),
+    );
     assert!(app.state.settings.scroll > after);
 
     app.open_settings(PLUGINS);
@@ -691,7 +819,11 @@ fn settings_scroll_bars_drag() {
     assert!(top > 0, "the table scrolled by whole rows");
     assert!(top + crate::views::settings::TABLE_ROWS <= 80);
     drag(&mut app, &mut c, Scroll::PlugTable, 2000.0);
-    assert_eq!(app.state.plugdb.top, 80 - crate::views::settings::TABLE_ROWS, "to the last row, no further");
+    assert_eq!(
+        app.state.plugdb.top,
+        80 - crate::views::settings::TABLE_ROWS,
+        "to the last row, no further"
+    );
 }
 
 /// The system's close shortcut closes the settings window, then the tool window in front, one per press; a
@@ -708,7 +840,10 @@ fn close_shortcut_closes_dialog_windows_first() {
         "only the settings window closed"
     );
     app.close_requested();
-    assert!(!app.state.z.contains(&Win::Tapper) && !app.want_exit, "then the tapper");
+    assert!(
+        !app.state.z.contains(&Win::Tapper) && !app.want_exit,
+        "then the tapper"
+    );
     assert_eq!(app.state.z.last(), Some(&Win::Mixer));
     app.close_requested();
     assert!(app.want_exit, "then the app");
@@ -721,7 +856,9 @@ fn settings_window() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
-    let audio = (0..40).find(|&i| item_at(FILE_MENU, i).is_some_and(|it| it.label == "Audio settings...")).unwrap();
+    let audio = (0..40)
+        .find(|&i| item_at(FILE_MENU, i).is_some_and(|it| it.label == "Audio settings..."))
+        .unwrap();
     app.menu_item(FILE_MENU, audio);
     assert!(app.state.settings.open);
     assert_eq!(app.state.settings.tab, 1);
@@ -738,12 +875,24 @@ fn settings_window() {
     let r = hit_rect(&app, &Action::Settings(SAct::Check("Soft takeover")));
     click(&mut app, &mut c, r);
     assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
-    assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Haze has no MIDI scripts"));
-    assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
+    assert!(
+        app.hits
+            .iter()
+            .any(|h| h.action == Action::Settings(SAct::Body)
+                && h.hint == "Haze has no MIDI scripts")
+    );
+    assert!(
+        app.hits
+            .iter()
+            .any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel")))
+    );
     let r = hit_rect(&app, &Action::Settings(SAct::Tab(FILE)));
     click(&mut app, &mut c, r);
     assert!(
-        app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Ask for data folder", ..)))),
+        app.hits.iter().any(|h| matches!(
+            h.action,
+            Action::Settings(SAct::Combo("Ask for data folder", ..))
+        )),
         "Ask for data folder works"
     );
     let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
@@ -758,7 +907,10 @@ fn settings_window() {
     ]);
     frame(&mut app, &mut c, None);
     assert!(
-        app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Timebase (PPQ)", ..)))),
+        app.hits.iter().any(|h| matches!(
+            h.action,
+            Action::Settings(SAct::Combo("Timebase (PPQ)", ..))
+        )),
         "the PPQ combo works"
     );
     app.state.settings.scroll = crate::views::settings::scroll_to_group(&app.state, "Advanced");
@@ -767,19 +919,32 @@ fn settings_window() {
     let r = hit_rect(&app, &adv);
     click(&mut app, &mut c, r);
     assert!(
-        app.hits.iter().any(|h| h.action == Action::Placeholder("Fast fade for choke groups")),
+        app.hits
+            .iter()
+            .any(|h| h.action == Action::Placeholder("Fast fade for choke groups")),
         "Advanced unfolded"
     );
     // The native host toggle shows only with `HAZE_NATIVE_SETTINGS` (`SettingsUi::native`); the
     // real-native-plugins toggle only while the native host is on too (off in tests).
-    let shown = |app: &App, k| app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(k)));
+    let shown = |app: &App, k| {
+        app.hits
+            .iter()
+            .any(|h| h.action == Action::Settings(SAct::Check(k)))
+    };
     let r = hit_rect(&app, &Action::Settings(SAct::Tab(PLUGINS)));
     for native in [false, true] {
         app.state.settings.native = native;
         click(&mut app, &mut c, r);
-        assert_eq!(shown(&app, NATIVE_HOST_CHECK), native, "native host toggle shown: {native}");
+        assert_eq!(
+            shown(&app, NATIVE_HOST_CHECK),
+            native,
+            "native host toggle shown: {native}"
+        );
         if !session::native::enabled() {
-            assert!(!shown(&app, crate::views::settings::NATIVE_FIRST_CHECK), "hidden");
+            assert!(
+                !shown(&app, crate::views::settings::NATIVE_FIRST_CHECK),
+                "hidden"
+            );
         }
     }
     // The working controls keep their actions.
@@ -797,20 +962,40 @@ fn settings_window() {
     ] {
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(tab)));
         click(&mut app, &mut c, r);
-        if !app.hits.iter().any(|h| h.action == Action::Settings(live.clone())) {
+        if !app
+            .hits
+            .iter()
+            .any(|h| h.action == Action::Settings(live.clone()))
+        {
             // Below the fold (the Theme page's tiles fill more than a 1080 px window): scroll to the end.
             app.wheel(0.0, -40.0, false, false);
             frame(&mut app, &mut c, None);
         }
-        assert!(app.hits.iter().any(|h| h.action == Action::Settings(live.clone())), "{live:?} works");
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::Settings(live.clone())),
+            "{live:?} works"
+        );
     }
-    let r = hit_rect(&app, &Action::Settings(SAct::Tab(crate::views::settings::SESSION)));
+    let r = hit_rect(
+        &app,
+        &Action::Settings(SAct::Tab(crate::views::settings::SESSION)),
+    );
     click(&mut app, &mut c, r);
     app.wheel(0.0, -3.0, false, false);
     assert!(app.state.settings.scroll > 0.0);
     frame(&mut app, &mut c, None);
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     assert!(!app.state.settings.open);
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::F10), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::F10),
+        false,
+        false,
+    );
     assert!(app.state.settings.open && app.state.settings.tab == MIDI);
 }

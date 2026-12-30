@@ -20,8 +20,15 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
 
     // Performance mode: a click on a clip in the zone launches it, a right click stops its track (spec:
     // ui/performance-mode.md §3).
-    if let Some((ci, (t, _))) = hit.and_then(|ci| crate::perform_ui::slot_of(s, ci).map(|slot| (ci, slot))) {
-        let now = app.state.session.transport.playing().then(|| app.state.session.transport.tick().max(0.0) as u32);
+    if let Some((ci, (t, _))) =
+        hit.and_then(|ci| crate::perform_ui::slot_of(s, ci).map(|slot| (ci, slot)))
+    {
+        let now = app
+            .state
+            .session
+            .transport
+            .playing()
+            .then(|| app.state.session.transport.tick().max(0.0) as u32);
         let s = &mut app.state;
         if right {
             crate::perform_ui::stop(s, t, now, alt);
@@ -41,13 +48,19 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
 
     // Points have a larger hit area than the clip body, including at its first and last edges.
     if !app.ctrl && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
-        let point = clips(&s.session).iter().enumerate().rev().find_map(|(ci, c)| {
-            let ClipSource::Channel(ch) = c.source else { return None };
-            if !g.body(c).outset(11.0).contains(x, y) {
-                return None;
-            }
-            point_near(&s.session, &g, ci, x, y).map(|i| (ci, ch, i))
-        });
+        let point = clips(&s.session)
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(ci, c)| {
+                let ClipSource::Channel(ch) = c.source else {
+                    return None;
+                };
+                if !g.body(c).outset(11.0).contains(x, y) {
+                    return None;
+                }
+                point_near(&s.session, &g, ci, x, y).map(|i| (ci, ch, i))
+            });
         if let Some((ci, ch, i)) = point {
             if right {
                 s.playlist.popup = Some(point_menu(s, ch, i, x, y));
@@ -55,8 +68,16 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             }
             let p = s.session.project.automation(ch).unwrap().points[i];
             auto_begin(s, ch, ARRANGER_EDIT);
-            app.drag =
-                Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: p.beat, v0: p.value, lock: None }));
+            app.drag = Some(Drag::Pl(PlDrag::Point {
+                ch,
+                clip: ci,
+                i,
+                x0: x,
+                y0: y,
+                beat0: p.beat,
+                v0: p.value,
+                lock: None,
+            }));
             app.hint = Cow::Owned(value_text(s, ch, p.value));
             return;
         }
@@ -76,20 +97,47 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     }
     // Audio clip handles: fades, fade tensions, gain (§9a).
     if let (Some(ci), false) = (hit, right)
-        && !(s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&ci) && g.clip_rect(&clips(&s.session)[ci]).w < 32.0)
+        && !(s.playlist.sel.len() >= 2
+            && s.playlist.sel.contains(&ci)
+            && g.clip_rect(&clips(&s.session)[ci]).w < 32.0)
         && let Some(h) = handle_at(s, &g, ci, x, y)
     {
         arr_begin(s, ARRANGER_EDIT);
         let c = clips(&s.session)[ci];
         app.drag = Some(Drag::Pl(match h {
-            Handle::FadeIn => PlDrag::Fade { clip: ci, out: false },
-            Handle::FadeOut => PlDrag::Fade { clip: ci, out: true },
-            Handle::TensionIn => PlDrag::FadeTension { clip: ci, out: false, y0: y, t0: c.fade_in_tension() },
-            Handle::TensionOut => PlDrag::FadeTension { clip: ci, out: true, y0: y, t0: c.fade_out_tension() },
-            Handle::Gain => PlDrag::Gain { clip: ci, y0: y, db0: 20.0 * c.gain().log10() },
+            Handle::FadeIn => PlDrag::Fade {
+                clip: ci,
+                out: false,
+            },
+            Handle::FadeOut => PlDrag::Fade {
+                clip: ci,
+                out: true,
+            },
+            Handle::TensionIn => PlDrag::FadeTension {
+                clip: ci,
+                out: false,
+                y0: y,
+                t0: c.fade_in_tension(),
+            },
+            Handle::TensionOut => PlDrag::FadeTension {
+                clip: ci,
+                out: true,
+                y0: y,
+                t0: c.fade_out_tension(),
+            },
+            Handle::Gain => PlDrag::Gain {
+                clip: ci,
+                y0: y,
+                db0: 20.0 * c.gain().log10(),
+            },
             Handle::Crossfade => {
                 let a = crossfade(&s.session, &g, ci).map_or(ci, |xf| xf.a);
-                PlDrag::Crossfade { a, b: ci, y0: y, m0: model::fade_curve(0.5, f64::from(c.fade_in_tension())) }
+                PlDrag::Crossfade {
+                    a,
+                    b: ci,
+                    y0: y,
+                    m0: model::fade_curve(0.5, f64::from(c.fade_in_tension())),
+                }
             }
         }));
         app.hint = Cow::Owned(handle_hint(&c, h));
@@ -111,22 +159,31 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             // ui/automation-targets.md §2).
             let auto = match c.source {
                 ClipSource::Channel(ch)
-                    if s.session.project.automation(ch).is_some() && point_near(&s.session, &g, ci, x, y).is_none() =>
+                    if s.session.project.automation(ch).is_some()
+                        && point_near(&s.session, &g, ci, x, y).is_none() =>
                 {
-                    s.session.project.channels.iter().position(|k| k.index == ch)
+                    s.session
+                        .project
+                        .channels
+                        .iter()
+                        .position(|k| k.index == ch)
                 }
                 _ => None,
             };
             if audio.is_some() || auto.is_some() || matches!(c.source, ClipSource::Pattern(_)) {
                 let now = crate::anim::now();
-                let double =
-                    s.playlist.last_clip.is_some_and(|(i, t)| i == ci && now.duration_since(t).as_millis() < 450);
+                let double = s
+                    .playlist
+                    .last_clip
+                    .is_some_and(|(i, t)| i == ci && now.duration_since(t).as_millis() < 450);
                 s.playlist.last_clip = (!double).then_some((ci, now));
                 let opens = audio.map(|_| crate::shortcuts::clip_double_click(alt));
                 if double && opens != Some(None) {
                     clip_ids(s);
                     let clicked = clips(&s.session)[ci];
-                    if let Some(key) = clip_flash_key(s.session.project.current_arrangement, &clicked) {
+                    if let Some(key) =
+                        clip_flash_key(s.session.project.current_arrangement, &clicked)
+                    {
                         s.motion.get_mut().flash(key);
                     }
                     if let Some(row) = audio {
@@ -154,21 +211,37 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             && !app.ctrl
             && g.body(&c).contains(x, y)
         {
-            let ClipSource::Channel(ch) = c.source else { return };
+            let ClipSource::Channel(ch) = c.source else {
+                return;
+            };
             if !right && let Some(i) = handle_near(&s.session, &g, ci, x, y) {
                 auto_begin(s, ch, ARRANGER_EDIT);
-                let t0 = s.session.project.automation(ch).map_or(0.0, |a| a.points[i].tension);
+                let t0 = s
+                    .session
+                    .project
+                    .automation(ch)
+                    .map_or(0.0, |a| a.points[i].tension);
                 app.drag = Some(Drag::Pl(PlDrag::Tension { ch, i, y0: y, t0 }));
                 return;
             }
-            if edge(g.clip_rect(&c), x) == 0 && curve_dist(&s.session, &g, ci, x, y).is_some_and(|d| d <= 6.0) {
+            if edge(g.clip_rect(&c), x) == 0
+                && curve_dist(&s.session, &g, ci, x, y).is_some_and(|d| d <= 6.0)
+            {
                 // Left-click on the curve adds a point (owner); FL's right-click adds one too.
                 auto_begin(s, ch, ARRANGER_EDIT);
                 let beat = beat_at(&s.session, &g, &c, x);
                 let v = value_at_y(g.body(&c), y);
                 if let Some(i) = add_point(&mut s.session, ch, beat, v) {
-                    app.drag =
-                        Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: beat, v0: v, lock: None }));
+                    app.drag = Some(Drag::Pl(PlDrag::Point {
+                        ch,
+                        clip: ci,
+                        i,
+                        x0: x,
+                        y0: y,
+                        beat0: beat,
+                        v0: v,
+                        lock: None,
+                    }));
                     app.hint = Cow::Owned(value_text(s, ch, v));
                 }
                 app.invalidate();
@@ -192,16 +265,23 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 if s.playlist.sel.contains(&i) {
                     s.playlist.sel.retain(|j| !group.contains(j));
                 } else {
-                    s.playlist
-                        .sel
-                        .extend(group.into_iter().filter(|j| !s.playlist.sel.contains(j)).collect::<Vec<_>>());
+                    s.playlist.sel.extend(
+                        group
+                            .into_iter()
+                            .filter(|j| !s.playlist.sel.contains(j))
+                            .collect::<Vec<_>>(),
+                    );
                 }
             }
             None => {
                 let base = s.playlist.sel.clone();
                 let original = base.clone();
-                app.drag =
-                    Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle: false, original }));
+                app.drag = Some(Drag::Pl(PlDrag::Marquee {
+                    anchor: g.selection_point(x, y),
+                    base,
+                    toggle: false,
+                    original,
+                }));
             }
         }
         app.invalidate();
@@ -265,7 +345,11 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         PlTool::Slice => {
             app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y }));
             let t = snap_round(s, &g, tick, alt);
-            s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
+            s.playlist.overlay = Some(Overlay::Slice {
+                tick: t,
+                t0: track,
+                t1: track,
+            });
         }
         PlTool::Zoom => app.drag = Some(Drag::Pl(PlDrag::ZoomBox { x0: x, y0: y })),
         PlTool::Playback => {
@@ -279,8 +363,14 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         PlTool::Select => {
             let toggle = app.shift;
             let original = s.playlist.sel.clone();
-            let base = if toggle { s.playlist.sel.clone() } else { Vec::new() };
-            let under = hit.map(|i| with_groups(&s.session, vec![i])).unwrap_or_default();
+            let base = if toggle {
+                s.playlist.sel.clone()
+            } else {
+                Vec::new()
+            };
+            let under = hit
+                .map(|i| with_groups(&s.session, vec![i]))
+                .unwrap_or_default();
             s.playlist.sel = base.clone();
             for i in under {
                 match s.playlist.sel.iter().position(|&j| j == i) {
@@ -291,14 +381,23 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     None => s.playlist.sel.push(i),
                 }
             }
-            app.drag = Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle, original }));
+            app.drag = Some(Drag::Pl(PlDrag::Marquee {
+                anchor: g.selection_point(x, y),
+                base,
+                toggle,
+                original,
+            }));
         }
         PlTool::Draw | PlTool::Paint => match hit {
             // Right-Shift+drag on empty grid with Draw / Paint: a quick slice line, as the Slice tool (§3).
             None if app.rshift => {
                 app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y }));
                 let t = snap_round(s, &g, tick, alt);
-                s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
+                s.playlist.overlay = Some(Overlay::Slice {
+                    tick: t,
+                    t0: track,
+                    t1: track,
+                });
             }
             // Clicking anywhere inside a multi-clip selection's bounding box (including gaps between
             // zoomed-out clips) grabs and moves/duplicates the whole selection instead of requiring a
@@ -308,8 +407,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let mut group = with_groups(&s.session, s.playlist.sel.clone());
                 if let Some(&anchor) = group.iter().min_by(|&&a, &&b| {
                     let list = clips(&s.session);
-                    let ka = list.get(a).map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
-                    let kb = list.get(b).map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
+                    let ka = list
+                        .get(a)
+                        .map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
+                    let kb = list
+                        .get(b)
+                        .map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
                     ka.0.total_cmp(&kb.0).then_with(|| ka.1.cmp(&kb.1))
                 }) {
                     group.retain(|&j| j != anchor);
@@ -318,7 +421,10 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 if app.shift {
                     let arr = arr_mut(&mut s.session);
                     let first = arr.clips.len();
-                    let copies: Vec<Clip> = group.iter().filter_map(|&j| arr.clips.get(j).copied()).collect();
+                    let copies: Vec<Clip> = group
+                        .iter()
+                        .filter_map(|&j| arr.clips.get(j).copied())
+                        .collect();
                     for mut cp in copies {
                         cp.set_id(0);
                         arr.clips.push(cp);
@@ -328,9 +434,16 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     s.playlist.sel = group.clone();
                     s.session.dirty = true;
                 }
-                let orig: Vec<(usize, Clip)> =
-                    group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
-                app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig, fresh: app.shift }));
+                let orig: Vec<(usize, Clip)> = group
+                    .iter()
+                    .filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c)))
+                    .collect();
+                app.drag = Some(Drag::Pl(PlDrag::Move {
+                    x0: x,
+                    y0: y,
+                    orig,
+                    fresh: app.shift,
+                }));
                 if !app.shift {
                     app.hold_start(crate::hold::Kind::Clips);
                 }
@@ -349,7 +462,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     app.drag = Some(Drag::Pl(PlDrag::Paint { last: (x, y) }));
                 } else if let Some(i) = place_at(s, &g, x, y, alt) {
                     let c = clips(&s.session)[i];
-                    app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig: vec![(i, c)], fresh: true }));
+                    app.drag = Some(Drag::Pl(PlDrag::Move {
+                        x0: x,
+                        y0: y,
+                        orig: vec![(i, c)],
+                        fresh: true,
+                    }));
                 }
             }
             Some(i) => {
@@ -371,8 +489,14 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 set_brush(s, c);
                 // Grouped clips go along (§3a); clicking one selects its whole group.
                 let grouped = clips(&s.session)[i].group() != 0;
-                let mut group =
-                    with_groups(&s.session, if s.playlist.sel.contains(&i) { s.playlist.sel.clone() } else { vec![i] });
+                let mut group = with_groups(
+                    &s.session,
+                    if s.playlist.sel.contains(&i) {
+                        s.playlist.sel.clone()
+                    } else {
+                        vec![i]
+                    },
+                );
                 if !s.playlist.sel.contains(&i) {
                     s.playlist.sel = if grouped { group.clone() } else { Vec::new() };
                 }
@@ -382,13 +506,19 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let r = g.clip_rect(&c);
                 // When zoomed out on a multi-clip selection of narrow clips, prefer moving the selection
                 // over accidentally hitting a 2px resize edge.
-                let e =
-                    if s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i) && r.w < 32.0 { 0 } else { edge(r, x) };
+                let e = if s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i) && r.w < 32.0 {
+                    0
+                } else {
+                    edge(r, x)
+                };
                 if app.shift && e == 0 {
                     // Shift+drag copies: the copies move, the originals stay.
                     let arr = arr_mut(&mut s.session);
                     let first = arr.clips.len();
-                    let copies: Vec<Clip> = group.iter().filter_map(|&j| arr.clips.get(j).copied()).collect();
+                    let copies: Vec<Clip> = group
+                        .iter()
+                        .filter_map(|&j| arr.clips.get(j).copied())
+                        .collect();
                     for mut cp in copies {
                         cp.set_id(0);
                         arr.clips.push(cp);
@@ -397,19 +527,24 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     regroup_copies(&mut s.session, first);
                     s.session.dirty = true;
                 }
-                let orig: Vec<(usize, Clip)> =
-                    group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
+                let orig: Vec<(usize, Clip)> = group
+                    .iter()
+                    .filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c)))
+                    .collect();
                 s.playlist.stretch_base = if s.playlist.stretch && e != 0 {
                     orig.iter()
                         .filter_map(|(_, c)| match c.source {
-                            ClipSource::Channel(ch) if source_kind(&s.session, c.source) == PickKind::Audio => {
+                            ClipSource::Channel(ch)
+                                if source_kind(&s.session, c.source) == PickKind::Audio =>
+                            {
                                 // The whole sample's length in beats as the clip shows it (unknown until its waveform is
                                 // in): its stretched length, and the channel's pitch where that applies (OS: the clip then
                                 // stays under the mouse).
                                 let x = channel_of(&s.session, ch)?;
                                 let secs = sample_secs(&s.session, x);
                                 let k = to_src(&s.session, c.source, 1.0);
-                                (secs > 0.0 && k > 0.0).then(|| (ch, secs * 1000.0 / k / f64::from(ppq(&s.session))))
+                                (secs > 0.0 && k > 0.0)
+                                    .then(|| (ch, secs * 1000.0 / k / f64::from(ppq(&s.session))))
                             }
                             _ => None,
                         })
@@ -420,7 +555,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 app.drag = Some(Drag::Pl(match e {
                     -1 => PlDrag::ResizeL { x0: x, orig },
                     1 => PlDrag::ResizeR { x0: x, orig },
-                    _ => PlDrag::Move { x0: x, y0: y, orig, fresh: app.shift },
+                    _ => PlDrag::Move {
+                        x0: x,
+                        y0: y,
+                        orig,
+                        fresh: app.shift,
+                    },
                 }));
                 // Held without a move, the clips are cloned (Click-and-hold & special gesture functions).
                 if e == 0 && !app.shift {
@@ -440,7 +580,10 @@ pub(super) fn snap_round(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
 /// Whether the pointer segment crosses a clip. The endpoints are in screen coordinates.
 fn crosses(r: Rect, a: (f32, f32), b: (f32, f32)) -> bool {
     let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
-    for (start, delta, lo, hi) in [(a.0, b.0 - a.0, r.x, r.right()), (a.1, b.1 - a.1, r.y, r.bottom())] {
+    for (start, delta, lo, hi) in [
+        (a.0, b.0 - a.0, r.x, r.right()),
+        (a.1, b.1 - a.1, r.y, r.bottom()),
+    ] {
         if delta.abs() < f32::EPSILON {
             if start < lo || start > hi {
                 return false;
@@ -462,7 +605,9 @@ pub(super) fn erase_to(app: &mut App, grid: Rect, from: (f32, f32)) {
     let to = app.mouse;
     let g = PGeom::new(&app.state, grid);
     let idx: Vec<usize> = if from == to {
-        clip_at(&app.state.session, &g, to.0, to.1).into_iter().collect()
+        clip_at(&app.state.session, &g, to.0, to.1)
+            .into_iter()
+            .collect()
     } else {
         clips(&app.state.session)
             .iter()
@@ -508,8 +653,12 @@ pub(super) fn zoom_to(app: &mut App, grid: Rect, x0: f32, y0: f32) {
         s.playlist_bar_w = (s.playlist_bar_w * 2.0).min(super::MAX_BAR_W);
         s.playlist_scroll.0 = (t / bar * s.playlist_bar_w - (x1 - grid.x)).max(0.0);
     } else {
-        let (t0, t1) = (g.tick_at(x0.min(x1)).max(0.0), g.tick_at(x0.max(x1)).max(0.0));
-        s.playlist_bar_w = (grid.w / ((t1 - t0).max(1.0) / bar)).clamp(super::MIN_BAR_W, super::MAX_BAR_W);
+        let (t0, t1) = (
+            g.tick_at(x0.min(x1)).max(0.0),
+            g.tick_at(x0.max(x1)).max(0.0),
+        );
+        s.playlist_bar_w =
+            (grid.w / ((t1 - t0).max(1.0) / bar)).clamp(super::MIN_BAR_W, super::MAX_BAR_W);
         s.playlist_scroll.0 = t0 / bar * s.playlist_bar_w;
         s.playlist_scroll.1 = (s.playlist_scroll.1 + y0.min(y1) - grid.y).max(0.0);
     }
@@ -533,8 +682,16 @@ pub(super) fn zoom_toggle(app: &mut App) {
 
 /// Zoom so the clips `idx` (or all) fill the view (Shift+Z, "Zoom on selection").
 pub fn zoom_on(s: &mut State, grid: (f32, f32), idx: &[usize]) {
-    let cs: Vec<Clip> = idx.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
-    let (Some(a), Some(b)) = (cs.iter().map(|c| c.position).min(), cs.iter().map(|c| c.end()).max()) else { return };
+    let cs: Vec<Clip> = idx
+        .iter()
+        .filter_map(|&i| clips(&s.session).get(i).copied())
+        .collect();
+    let (Some(a), Some(b)) = (
+        cs.iter().map(|c| c.position).min(),
+        cs.iter().map(|c| c.end()).max(),
+    ) else {
+        return;
+    };
     let bar = ref_bar(&s.session) as f32;
     let span = ((b - a) as f32 / bar).max(1.0);
     s.playlist_bar_w = (grid.0 / span).clamp(super::MIN_BAR_W, super::MAX_BAR_W);
@@ -573,7 +730,9 @@ pub fn arrangement_menu(s: &State, x: f32, y: f32) -> Popup {
     let mut items = vec![PItem::head("Arrangements")];
     for a in &s.session.project.arrangements {
         let name = a.name.clone().unwrap_or_else(|| "Arrangement".into());
-        items.push(PItem::new(name, Cmd::ArrSelect(a.number)).mark(Mark::Radio(Some(a.number) == cur)));
+        items.push(
+            PItem::new(name, Cmd::ArrSelect(a.number)).mark(Mark::Radio(Some(a.number) == cur)),
+        );
     }
     let others: Vec<PItem> = s
         .session
@@ -581,13 +740,22 @@ pub fn arrangement_menu(s: &State, x: f32, y: f32) -> Popup {
         .arrangements
         .iter()
         .filter(|a| Some(a.number) != cur)
-        .map(|a| PItem::new(a.name.clone().unwrap_or_else(|| "Arrangement".into()), Cmd::ArrMerge(a.number)))
+        .map(|a| {
+            PItem::new(
+                a.name.clone().unwrap_or_else(|| "Arrangement".into()),
+                Cmd::ArrMerge(a.number),
+            )
+        })
         .collect();
     items.push(PItem::head("Current Arrangement"));
     items.push(PItem::new("Clone...", Cmd::ArrClone));
     items.push(PItem::new("Rename...", Cmd::ArrRename));
     let delete = PItem::new("Delete", Cmd::ArrDelete);
-    items.push(if s.session.project.arrangements.len() > 1 { delete } else { delete.off() });
+    items.push(if s.session.project.arrangements.len() > 1 {
+        delete
+    } else {
+        delete.off()
+    });
     items.push(if others.is_empty() {
         PItem::new("Merge with...", Cmd::Nothing).off()
     } else {
@@ -595,5 +763,11 @@ pub fn arrangement_menu(s: &State, x: f32, y: f32) -> Popup {
     });
     items.push(PItem::sep());
     items.push(PItem::new("Add one...", Cmd::ArrAdd));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }

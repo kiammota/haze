@@ -135,7 +135,18 @@ impl TextureManager {
         rgba: &[u8],
     ) -> u64 {
         let (width, height) = dimensions;
-        self.create_rgba8_sampled(device, queue, layout, TexturePixels { label, width, height, rgba, nearest: false })
+        self.create_rgba8_sampled(
+            device,
+            queue,
+            layout,
+            TexturePixels {
+                label,
+                width,
+                height,
+                rgba,
+                nearest: false,
+            },
+        )
     }
 
     fn create_rgba8_sampled(
@@ -145,8 +156,18 @@ impl TextureManager {
         layout: &wgpu::BindGroupLayout,
         pixels: TexturePixels<'_>,
     ) -> u64 {
-        let TexturePixels { label, width, height, rgba, nearest } = pixels;
-        let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+        let TexturePixels {
+            label,
+            width,
+            height,
+            rgba,
+            nearest,
+        } = pixels;
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size,
@@ -156,7 +177,11 @@ impl TextureManager {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
-                | if nearest { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() },
+                | if nearest {
+                    wgpu::TextureUsages::COPY_SRC
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
         });
         queue.write_texture(
@@ -167,7 +192,11 @@ impl TextureManager {
                 aspect: wgpu::TextureAspect::All,
             },
             rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * width),
+                rows_per_image: Some(height),
+            },
             size,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -175,7 +204,10 @@ impl TextureManager {
             label: Some(label),
             layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::Sampler(if nearest {
@@ -186,11 +218,23 @@ impl TextureManager {
                 },
             ],
         });
-        let bytes = (width as usize).saturating_mul(height as usize).saturating_mul(4);
+        let bytes = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(4);
         let id = self.next_id;
         self.next_id += 1;
         self.total_bytes = self.total_bytes.saturating_add(bytes);
-        self.textures.insert(id, GpuTexture { texture, view, bind_group, width, height, bytes });
+        self.textures.insert(
+            id,
+            GpuTexture {
+                texture,
+                view,
+                bind_group,
+                width,
+                height,
+                bytes,
+            },
+        );
         id
     }
 
@@ -215,22 +259,34 @@ impl TextureManager {
         }
         let (width, height) = (image.width, image.height);
         let max = device.limits().max_texture_dimension_2d;
-        let bytes = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        let bytes = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         if width > max || height > max || bytes > MAX_RASTER_BYTES {
             return None;
         }
         self.raster_upload.clear();
         self.raster_upload.reserve(bytes);
         for &pixel in image.pixels.iter() {
-            self.raster_upload.extend_from_slice(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8, 255]);
+            self.raster_upload.extend_from_slice(&[
+                (pixel >> 16) as u8,
+                (pixel >> 8) as u8,
+                pixel as u8,
+                255,
+            ]);
         }
         // Reuse the previous texture for this identity if no earlier command in
         // this frame still references it. Distinct snapshots in one frame stay distinct.
-        let previous =
-            self.rasters.iter().find_map(|(&k, e)| (k.0 == image.id && e.used != self.raster_frame).then_some(k));
+        let previous = self
+            .rasters
+            .iter()
+            .find_map(|(&k, e)| (k.0 == image.id && e.used != self.raster_frame).then_some(k));
         if let Some(old) = previous {
             let entry = self.rasters.remove(&old).expect("raster entry exists");
-            let texture = self.textures.get(&entry.texture).expect("raster texture exists");
+            let texture = self
+                .textures
+                .get(&entry.texture)
+                .expect("raster texture exists");
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &texture.texture,
@@ -239,14 +295,30 @@ impl TextureManager {
                     aspect: wgpu::TextureAspect::All,
                 },
                 &self.raster_upload,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) },
-                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * width),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
             );
             let id = entry.texture;
-            self.rasters.insert(key, RasterEntry { texture: id, used: self.raster_frame });
+            self.rasters.insert(
+                key,
+                RasterEntry {
+                    texture: id,
+                    used: self.raster_frame,
+                },
+            );
             return Some(id);
         }
-        while self.raster_bytes.saturating_add(bytes) > MAX_RASTER_BYTES || self.rasters.len() >= MAX_RASTERS {
+        while self.raster_bytes.saturating_add(bytes) > MAX_RASTER_BYTES
+            || self.rasters.len() >= MAX_RASTERS
+        {
             let oldest = self
                 .rasters
                 .iter()
@@ -263,11 +335,23 @@ impl TextureManager {
             device,
             queue,
             layout,
-            TexturePixels { label: "haze-raster", width, height, rgba: &upload, nearest: true },
+            TexturePixels {
+                label: "haze-raster",
+                width,
+                height,
+                rgba: &upload,
+                nearest: true,
+            },
         );
         self.raster_upload = upload;
         self.raster_bytes += bytes;
-        self.rasters.insert(key, RasterEntry { texture: id, used: self.raster_frame });
+        self.rasters.insert(
+            key,
+            RasterEntry {
+                texture: id,
+                used: self.raster_frame,
+            },
+        );
         Some(id)
     }
 
@@ -295,8 +379,20 @@ impl TextureManager {
         size: u32,
     ) -> u64 {
         let rgba = vec![0u8; size as usize * size as usize * 4];
-        let id = self.create_rgba8(device, queue, layout, "haze-glyph-atlas", (size, size), &rgba);
-        self.glyph_pages.push(GlyphPage { id, size, shelf: Shelf::default(), used: self.glyph_frame });
+        let id = self.create_rgba8(
+            device,
+            queue,
+            layout,
+            "haze-glyph-atlas",
+            (size, size),
+            &rgba,
+        );
+        self.glyph_pages.push(GlyphPage {
+            id,
+            size,
+            shelf: Shelf::default(),
+            used: self.glyph_frame,
+        });
         id
     }
 
@@ -308,9 +404,15 @@ impl TextureManager {
     }
 
     fn trim_glyph_pages(&mut self, budget: usize) {
-        let mut bytes: usize = self.glyph_pages.iter().map(|p| p.size as usize * p.size as usize * 4).sum();
+        let mut bytes: usize = self
+            .glyph_pages
+            .iter()
+            .map(|p| p.size as usize * p.size as usize * 4)
+            .sum();
         while bytes > budget {
-            let Some(page) = self.glyph_pages.iter().min_by_key(|p| p.used) else { break };
+            let Some(page) = self.glyph_pages.iter().min_by_key(|p| p.used) else {
+                break;
+            };
             let (id, cost) = (page.id, page.size as usize * page.size as usize * 4);
             self.remove(id);
             bytes = bytes.saturating_sub(cost);
@@ -334,8 +436,13 @@ impl TextureManager {
             page.used = self.glyph_frame;
             return Some((id, uv));
         }
-        let needed = width.max(height).checked_add(2)?.checked_next_power_of_two()?.max(GLYPH_PAGE_SIZE);
-        if width == 0 || height == 0 || needed > device.limits().max_texture_dimension_2d.min(4096) {
+        let needed = width
+            .max(height)
+            .checked_add(2)?
+            .checked_next_power_of_two()?
+            .max(GLYPH_PAGE_SIZE);
+        if width == 0 || height == 0 || needed > device.limits().max_texture_dimension_2d.min(4096)
+        {
             return None;
         }
         let allocation = self.glyph_pages.last_mut().and_then(|page| {
@@ -360,8 +467,16 @@ impl TextureManager {
                 aspect: wgpu::TextureAspect::All,
             },
             rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * width), rows_per_image: Some(height) },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * width),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         let uv = [
             x as f32 / size as f32,
@@ -409,11 +524,14 @@ mod tests {
     #[test]
     fn glyph_pages_upload_and_reuse_on_a_headless_device() {
         let instance = wgpu::Instance::default();
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
             eprintln!("HAZE_TEST_SKIP kind=hardware reason=gpu_adapter_unavailable");
             return;
         };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
@@ -438,17 +556,33 @@ mod tests {
         let mut textures = TextureManager::new(&device);
         textures.begin_glyph_frame();
         let rgba = vec![255; 900 * 900 * 4];
-        let first = textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap();
-        let second = textures.glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba).unwrap();
+        let first = textures
+            .glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba)
+            .unwrap();
+        let second = textures
+            .glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba)
+            .unwrap();
         assert_ne!(first.0, second.0);
-        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap(), first);
+        assert_eq!(
+            textures
+                .glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba)
+                .unwrap(),
+            first
+        );
         textures.begin_glyph_frame();
         // Touch the first page so the second is evicted by the reduced test budget.
-        assert_eq!(textures.glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba).unwrap(), first);
+        assert_eq!(
+            textures
+                .glyph_uv(&device, &queue, &layout, 1, (900, 900), &rgba)
+                .unwrap(),
+            first
+        );
         textures.trim_glyph_pages((GLYPH_PAGE_SIZE * GLYPH_PAGE_SIZE * 4) as usize);
         assert!(textures.glyph_uv.contains_key(&1));
         assert!(!textures.glyph_uv.contains_key(&2));
-        let reloaded = textures.glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba).unwrap();
+        let reloaded = textures
+            .glyph_uv(&device, &queue, &layout, 2, (900, 900), &rgba)
+            .unwrap();
         assert_ne!(reloaded.0, second.0);
         textures.remove(first.0);
         assert!(!textures.glyph_uv.contains_key(&1));
@@ -474,9 +608,17 @@ mod tests {
             },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(1) },
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(256),
+                    rows_per_image: Some(1),
+                },
             },
-            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
         );
         queue.submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -493,11 +635,14 @@ mod tests {
     #[test]
     fn raster_upload_reuses_texture_and_preserves_frame_snapshots() {
         let instance = wgpu::Instance::default();
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
             eprintln!("HAZE_TEST_SKIP kind=hardware reason=gpu_adapter_unavailable");
             return;
         };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
         eprintln!("Raster upload adapter {}", adapter.get_info().name);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
@@ -528,21 +673,43 @@ mod tests {
         list.push_raster(&raster, bounds, bounds);
         raster.pixels_mut()[0] = 0xabcdef;
         list.push_raster(&raster, bounds, bounds);
-        let [DrawCommand::Raster(first), DrawCommand::Raster(second)] = list.commands() else { panic!() };
+        let [DrawCommand::Raster(first), DrawCommand::Raster(second)] = list.commands() else {
+            panic!()
+        };
         manager.begin_rasters();
-        let a = manager.raster_texture(&device, &queue, &layout, first).unwrap();
-        assert_eq!(manager.raster_texture(&device, &queue, &layout, first), Some(a));
-        let b = manager.raster_texture(&device, &queue, &layout, second).unwrap();
+        let a = manager
+            .raster_texture(&device, &queue, &layout, first)
+            .unwrap();
+        assert_eq!(
+            manager.raster_texture(&device, &queue, &layout, first),
+            Some(a)
+        );
+        let b = manager
+            .raster_texture(&device, &queue, &layout, second)
+            .unwrap();
         assert_ne!(a, b);
-        assert_eq!(read_pixel(&device, &queue, &manager.get(a).unwrap().texture), [0x12, 0x34, 0x56, 255]);
-        assert_eq!(read_pixel(&device, &queue, &manager.get(b).unwrap().texture), [0xab, 0xcd, 0xef, 255]);
+        assert_eq!(
+            read_pixel(&device, &queue, &manager.get(a).unwrap().texture),
+            [0x12, 0x34, 0x56, 255]
+        );
+        assert_eq!(
+            read_pixel(&device, &queue, &manager.get(b).unwrap().texture),
+            [0xab, 0xcd, 0xef, 255]
+        );
         manager.begin_rasters();
         raster.pixels_mut()[0] = 0x123456;
         list.clear();
         list.push_raster(&raster, bounds, bounds);
-        let [DrawCommand::Raster(third)] = list.commands() else { panic!() };
-        let reused = manager.raster_texture(&device, &queue, &layout, third).unwrap();
+        let [DrawCommand::Raster(third)] = list.commands() else {
+            panic!()
+        };
+        let reused = manager
+            .raster_texture(&device, &queue, &layout, third)
+            .unwrap();
         assert!(reused == a || reused == b);
-        assert_eq!(read_pixel(&device, &queue, &manager.get(reused).unwrap().texture), [0x12, 0x34, 0x56, 255]);
+        assert_eq!(
+            read_pixel(&device, &queue, &manager.get(reused).unwrap().texture),
+            [0x12, 0x34, 0x56, 255]
+        );
     }
 }

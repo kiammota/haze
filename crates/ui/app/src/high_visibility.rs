@@ -68,7 +68,10 @@ mod tests {
     /// visibility"): off by default, a program setting; its row on the Display page is live and toggles it at once.
     #[test]
     fn the_setting_and_its_row() {
-        assert_eq!(find_check("High visibility").map(|c| (c.key, c.default)), Some(("high_visibility", false)));
+        assert_eq!(
+            find_check("High visibility").map(|c| (c.key, c.default)),
+            Some(("high_visibility", false))
+        );
         assert!(!check(&HIGH_VISIBILITY) && !on(), "off by default");
         let mut app = App::new(None);
         let row = Action::Settings(SAct::Check(HIGH_VISIBILITY.label));
@@ -77,7 +80,11 @@ mod tests {
             app.open_settings(settings::APPEARANCE);
             app.paint(&mut c, None);
             assert!(app.hits.iter().any(|h| h.action == row), "the row is live");
-            assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("High visibility")));
+            assert!(
+                !app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Placeholder("High visibility"))
+            );
         }
         app.act(row.clone());
         assert!(on());
@@ -93,17 +100,35 @@ mod tests {
     #[test]
     fn the_colours_off_and_on() {
         let fl = Palette::default();
-        assert_eq!((record_dot(&fl, false), record_dot(&fl, true)), (fl.record, Color::rgb(0xdce7e8)));
-        assert_eq!((rack_name(&fl, false, false), rack_name(&fl, false, true)), (fl.name_text, Color::rgb(0xededde)));
         assert_eq!(
-            (rack_number(&fl, false, false), rack_number(&fl, false, true)),
+            (record_dot(&fl, false), record_dot(&fl, true)),
+            (fl.record, Color::rgb(0xdce7e8))
+        );
+        assert_eq!(
+            (rack_name(&fl, false, false), rack_name(&fl, false, true)),
+            (fl.name_text, Color::rgb(0xededde))
+        );
+        assert_eq!(
+            (
+                rack_number(&fl, false, false),
+                rack_number(&fl, false, true)
+            ),
             (fl.text_dim.shade(0.08), Color::rgb(0xb2a9b6))
         );
         let normal = ui::kit::State::NORMAL;
-        assert_eq!(ui::kit::scroll_thumb(&fl, normal, true), Color::rgb(0xb9bfc3));
-        assert_eq!(ui::kit::scroll_arrow(&fl, normal, true), Some(Color::rgb(0xadb3b7)));
         assert_eq!(
-            (ui::kit::scroll_thumb(&fl, normal, false), ui::kit::scroll_arrow(&fl, normal, false)),
+            ui::kit::scroll_thumb(&fl, normal, true),
+            Color::rgb(0xb9bfc3)
+        );
+        assert_eq!(
+            ui::kit::scroll_arrow(&fl, normal, true),
+            Some(Color::rgb(0xadb3b7))
+        );
+        assert_eq!(
+            (
+                ui::kit::scroll_thumb(&fl, normal, false),
+                ui::kit::scroll_arrow(&fl, normal, false)
+            ),
             (fl.overview, None)
         );
     }

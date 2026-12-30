@@ -58,13 +58,26 @@ pub fn stack_bounds(s: &State) -> Option<Rect> {
     let pad = slide_px(level) + 8.0;
     let top_y = super::work_y(s) + MARGIN_TOP;
     let base_x = (s.screen.0 - CARD_W - MARGIN_RIGHT).max(12.0);
-    let max_bottom = items.iter().map(|n| top_y + n.y_pos + n.card_height()).fold(top_y, f32::max);
-    Some(Rect::new((base_x - 6.0).max(0.0), (top_y - 6.0).max(0.0), CARD_W + pad + 12.0, (max_bottom - top_y) + 14.0))
+    let max_bottom = items
+        .iter()
+        .map(|n| top_y + n.y_pos + n.card_height())
+        .fold(top_y, f32::max);
+    Some(Rect::new(
+        (base_x - 6.0).max(0.0),
+        (top_y - 6.0).max(0.0),
+        CARD_W + pad + 12.0,
+        (max_bottom - top_y) + 14.0,
+    ))
 }
 
 fn scale_alpha(c: Color, alpha: f32) -> Color {
     let a = ((f32::from(c.a) * alpha).round()).clamp(0.0, 255.0) as u8;
-    Color { r: c.r, g: c.g, b: c.b, a }
+    Color {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a,
+    }
 }
 
 pub fn paint(ui: &mut Ui, s: &State) {
@@ -85,7 +98,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
         // Subtle shadow + compact theme-derived surface.
         let shadow = Rect::new(card.x + 1.0, card.y + 2.0, card.w, card.h);
-        ui.c.fill_rrect(shadow, 6.0, scale_alpha(Color::rgb(0x000000).with_alpha(88), alpha));
+        ui.c.fill_rrect(
+            shadow,
+            6.0,
+            scale_alpha(Color::rgb(0x000000).with_alpha(88), alpha),
+        );
 
         let bg = t.window_body.mix(t.window_border, 0.14).with_alpha(244);
         let border = t.window_border.mix(accent, 0.28);
@@ -98,7 +115,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
         // Action controls on the top-right: optional details toggle + compact close button.
         let close_r = Rect::new(card.right() - 22.0, card.y + 6.0, 16.0, 16.0);
-        let details_r = n.details.as_ref().map(|_| Rect::new(close_r.x - 46.0, card.y + 6.0, 42.0, 16.0));
+        let details_r = n
+            .details
+            .as_ref()
+            .map(|_| Rect::new(close_r.x - 46.0, card.y + 6.0, 42.0, 16.0));
 
         let mut close_hov = false;
         let mut details_hov = false;
@@ -109,7 +129,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
                 details_hov = ui.hit(
                     dr,
                     Action::NotifyToggleDetails(n.id),
-                    if n.details_expanded { "Hide technical details" } else { "Show technical details" },
+                    if n.details_expanded {
+                        "Hide technical details"
+                    } else {
+                        "Show technical details"
+                    },
                 );
             }
             close_hov = ui.hit(close_r, Action::NotifyDismiss(n.id), "Dismiss");
@@ -119,8 +143,19 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let text_x = card.x + 12.0;
         let right_reserved = if details_r.is_some() { 76.0 } else { 30.0 };
         let title_w = (card.w - 14.0 - right_reserved).max(40.0);
-        let title_text = if n.count > 1 { format!("{}  (×{})", n.title, n.count) } else { n.title.clone() };
-        ui.c.text_clip(Font::new(11).bold(), text_x, card.y + 7.0, title_w, scale_alpha(t.text, alpha), &title_text);
+        let title_text = if n.count > 1 {
+            format!("{}  (×{})", n.title, n.count)
+        } else {
+            n.title.clone()
+        };
+        ui.c.text_clip(
+            Font::new(11).bold(),
+            text_x,
+            card.y + 7.0,
+            title_w,
+            scale_alpha(t.text, alpha),
+            &title_text,
+        );
         ui.c.text_clip(
             Font::new(10),
             text_x,
@@ -132,14 +167,28 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
         // On-demand technical details pill.
         if let Some(dr) = details_r {
-            let pill_bg =
-                if details_hov || n.details_expanded { accent.with_alpha(46) } else { t.window_border.with_alpha(64) };
+            let pill_bg = if details_hov || n.details_expanded {
+                accent.with_alpha(46)
+            } else {
+                t.window_border.with_alpha(64)
+            };
             ui.c.fill_rrect(dr, 3.0, scale_alpha(pill_bg, alpha));
             ui.c.text_center(
                 Font::new(9),
                 dr,
-                scale_alpha(if n.details_expanded { accent } else { t.text_dim }, alpha),
-                if n.details_expanded { "Hide" } else { "Details" },
+                scale_alpha(
+                    if n.details_expanded {
+                        accent
+                    } else {
+                        t.text_dim
+                    },
+                    alpha,
+                ),
+                if n.details_expanded {
+                    "Hide"
+                } else {
+                    "Details"
+                },
             );
         }
 
@@ -151,10 +200,20 @@ pub fn paint(ui: &mut Ui, s: &State) {
         if n.details_expanded
             && let Some(details) = &n.details
         {
-            let drawer = Rect::new(card.x + 8.0, card.y + CARD_H, card.w - 16.0, DETAILS_H - 6.0);
+            let drawer = Rect::new(
+                card.x + 8.0,
+                card.y + CARD_H,
+                card.w - 16.0,
+                DETAILS_H - 6.0,
+            );
             let drawer_bg = t.window_body.mix(Color::rgb(0x000000), 0.25);
             ui.c.fill_rrect(drawer, 4.0, scale_alpha(drawer_bg, alpha));
-            ui.c.stroke_rrect(drawer, 4.0, 1.0, scale_alpha(t.window_border.with_alpha(120), alpha));
+            ui.c.stroke_rrect(
+                drawer,
+                4.0,
+                1.0,
+                scale_alpha(t.window_border.with_alpha(120), alpha),
+            );
             let mut ly = drawer.y + 5.0;
             for line in details.lines().take(3) {
                 ui.c.text_clip(
@@ -174,7 +233,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
         if n.kind == NotificationKind::Progress {
             let frac = n.progress.unwrap_or(0.35).clamp(0.05, 1.0);
             let track = Rect::new(card.x + 6.0, bar_y, card.w - 12.0, 2.0);
-            ui.c.fill_rrect(track, 1.0, scale_alpha(t.window_border.with_alpha(90), alpha));
+            ui.c.fill_rrect(
+                track,
+                1.0,
+                scale_alpha(t.window_border.with_alpha(90), alpha),
+            );
             let fill = Rect::new(track.x, track.y, (track.w * frac).max(4.0), 2.0);
             ui.c.fill_rrect(fill, 1.0, scale_alpha(accent, alpha));
         } else if let Some(frac) = n.remaining_frac(now) {

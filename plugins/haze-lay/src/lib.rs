@@ -33,7 +33,10 @@ pub struct Shared {
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false) }
+        Shared {
+            rate: AtomicU32::new(44100),
+            editor_open: AtomicBool::new(false),
+        }
     }
 }
 
@@ -103,7 +106,10 @@ impl Plugin for HazeLay {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::DelayEditor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::DelayEditor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -112,7 +118,9 @@ impl Plugin for HazeLay {
         config: &BufferConfig,
         _ctx: &mut impl InitContext<Self>,
     ) -> bool {
-        self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
+        self.shared
+            .rate
+            .store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
         let rate = config.sample_rate.round() as u32;
@@ -139,7 +147,9 @@ impl Plugin for HazeLay {
         ctx: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let s = self.settings();
-        let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
+        let Some(dsp) = &mut self.dsp else {
+            return ProcessStatus::Normal;
+        };
         dsp.set(&s);
         if let Some(bpm) = ctx.transport().tempo {
             dsp.set_tempo(bpm);
@@ -160,12 +170,17 @@ impl ClapPlugin for HazeLay {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's stereo delay");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Delay, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Delay,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeLay {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Delay";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -192,7 +207,10 @@ mod tests {
         params::set_field(&mut fl, TIME + 1, 0);
         let p = DelayParams::default();
         p.set_raw(fl.clone());
-        let mut d = HazeLay { params: Arc::new(p), ..HazeLay::default() };
+        let mut d = HazeLay {
+            params: Arc::new(p),
+            ..HazeLay::default()
+        };
         // The parameter is at its default, the stored field differs: the parameter wins (it was edited).
         assert_eq!(d.settings().v[TIME], params::START[TIME]);
         // Once the parameter shows the stored value's knob position, the stored value plays.

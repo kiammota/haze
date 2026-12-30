@@ -20,8 +20,11 @@ use model::{DataFolder, Project};
 /// The Data folder combo's key (no label is drawn beside it: the group's title names it) and its choices, in the order
 /// of event 167's values.
 pub const COMBO: &str = "Data folder";
-pub const CHOICES: [&str; 3] =
-    ["Don't use a data folder", "Store data relative to the project file", "Store data in the specified folder"];
+pub const CHOICES: [&str; 3] = [
+    "Don't use a data folder",
+    "Store data relative to the project file",
+    "Store data in the specified folder",
+];
 /// The Rename button and the folder button (with the path beside it), by their `SAct::Button` keys.
 pub const RENAME: &str = "Rename";
 pub const SET_FOLDER: &str = "Set data folder...";
@@ -58,7 +61,10 @@ pub enum DThen {
     /// The question after a folder was picked: Yes saves the project there.
     Changed(PathBuf),
     /// Rename's confirmation: the project's new name and, with Rename data folder ticked, the folder's.
-    Rename { name: String, folder: Option<String> },
+    Rename {
+        name: String,
+        folder: Option<String>,
+    },
     /// The Save as and New project forms' folder button: the picker of their root folder (`crate::save_form`).
     FormRoot,
 }
@@ -72,12 +78,17 @@ pub enum DCmd {
 
 /// The project's choice (event 167): `DataFolder::NONE` when the file has none.
 pub fn choice(p: &Project) -> u32 {
-    p.data_folder.as_ref().map_or(DataFolder::NONE, |d| d.choice)
+    p.data_folder
+        .as_ref()
+        .map_or(DataFolder::NONE, |d| d.choice)
 }
 
 /// The Data folder combo's text for the project's choice (a value FL does not write shows as the first).
 pub fn choice_text(p: &Project) -> &'static str {
-    CHOICES.get(choice(p) as usize).copied().unwrap_or(CHOICES[0])
+    CHOICES
+        .get(choice(p) as usize)
+        .copied()
+        .unwrap_or(CHOICES[0])
 }
 
 /// A folder as event 202 holds it: the path with a trailing backslash (the file format's, on every system).
@@ -97,7 +108,10 @@ pub fn from_text(text: &str) -> Option<PathBuf> {
 pub fn resolve(p: &Project, path: Option<&Path>) -> Option<PathBuf> {
     let df = p.data_folder.as_ref()?;
     match df.choice {
-        DataFolder::RELATIVE => path?.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf),
+        DataFolder::RELATIVE => path?
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(Path::to_path_buf),
         DataFolder::SPECIFIED => from_text(&df.folder),
         _ => None,
     }
@@ -113,7 +127,9 @@ pub fn backup_folder(s: &crate::session::Session, path: Option<&Path>) -> Option
     #[cfg(any(test, feature = "test-util"))]
     let dir = dir.filter(|d| d.starts_with(std::env::temp_dir()));
     match dir {
-        Some(dir) if s.settings.index(&crate::prefs::BACKUP_LOCATION) == 1 => Some(dir.join(BACKUP_DIR)),
+        Some(dir) if s.settings.index(&crate::prefs::BACKUP_LOCATION) == 1 => {
+            Some(dir.join(BACKUP_DIR))
+        }
         _ => crate::backup::folder(),
     }
 }
@@ -124,9 +140,15 @@ pub fn backup_folder(s: &crate::session::Session, path: Option<&Path>) -> Option
 pub fn copy_target(src: &Path, samples: &Path) -> Option<(PathBuf, bool)> {
     let size = std::fs::metadata(src).ok().filter(|m| m.is_file())?.len();
     let stem = src.file_stem()?.to_string_lossy().into_owned();
-    let ext = src.extension().map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
+    let ext = src
+        .extension()
+        .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
     for n in 1u32.. {
-        let to = if n == 1 { samples.join(src.file_name()?) } else { samples.join(format!("{stem} ({n}){ext}")) };
+        let to = if n == 1 {
+            samples.join(src.file_name()?)
+        } else {
+            samples.join(format!("{stem} ({n}){ext}"))
+        };
         match std::fs::metadata(&to) {
             Ok(m) if m.is_file() && m.len() == size => return Some((to, false)),
             Ok(_) => continue,
@@ -152,13 +174,18 @@ pub fn copy_keeping_times(src: &Path, to: &Path) -> std::io::Result<()> {
         use std::os::windows::fs::FileTimesExt;
         times = times.set_created(t);
     }
-    std::fs::OpenOptions::new().write(true).open(to)?.set_times(times)
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(to)?
+        .set_times(times)
 }
 
 /// Copies sample `src` into `<dir>/Samples` (`copy_target`): where the channel finds it now.
 pub fn copy_sample(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     let samples = dir.join(SAMPLES_DIR);
-    let Some((to, copy)) = copy_target(src, &samples) else { return Err(std::io::ErrorKind::NotFound.into()) };
+    let Some((to, copy)) = copy_target(src, &samples) else {
+        return Err(std::io::ErrorKind::NotFound.into());
+    };
     if copy {
         std::fs::create_dir_all(&samples)?;
         copy_keeping_times(src, &to)?;
@@ -171,7 +198,9 @@ pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty()
         && !n.chars().all(|c| c == '.')
-        && !n.chars().any(|c| matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
+        && !n.chars().any(|c| {
+            matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control()
+        })
 }
 
 #[cfg(test)]
@@ -184,8 +213,14 @@ mod tests {
         assert_eq!(folder_text(Path::new("C:\\Songs\\T2")), "C:\\Songs\\T2\\");
         assert_eq!(folder_text(Path::new("C:\\Songs\\T2\\")), "C:\\Songs\\T2\\");
         assert_eq!(folder_text(Path::new("/home/me/songs")), "/home/me/songs\\");
-        assert_eq!(from_text("C:\\Songs\\T2\\"), Some(PathBuf::from("C:\\Songs\\T2")));
-        assert_eq!(from_text("/home/me/songs\\"), Some(PathBuf::from("/home/me/songs")));
+        assert_eq!(
+            from_text("C:\\Songs\\T2\\"),
+            Some(PathBuf::from("C:\\Songs\\T2"))
+        );
+        assert_eq!(
+            from_text("/home/me/songs\\"),
+            Some(PathBuf::from("/home/me/songs"))
+        );
         assert_eq!((from_text(""), from_text("\\")), (None, None));
     }
 }

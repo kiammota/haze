@@ -30,12 +30,22 @@ fn tiles_preserve_pixels_and_only_changed_textures_are_updated() {
             _ => None,
         })
         .collect();
-    assert_eq!(rectangles, vec![Rect::new(10.0, 3.0, TILE_EDGE as f32, 2.0), Rect::new(1034.0, 3.0, 2.0, 2.0)]);
+    assert_eq!(
+        rectangles,
+        vec![
+            Rect::new(10.0, 3.0, TILE_EDGE as f32, 2.0),
+            Rect::new(1034.0, 3.0, 2.0, 2.0)
+        ]
+    );
 
     canvas.begin_gpu_draws();
     raster.update(width, 2, &pixels);
     raster.draw(&mut canvas, viewport);
-    assert_eq!(first.commands(), canvas.take_gpu_draws().commands(), "unchanged tiles reuse their GPU revisions");
+    assert_eq!(
+        first.commands(),
+        canvas.take_gpu_draws().commands(),
+        "unchanged tiles reuse their GPU revisions"
+    );
 
     pixels[TILE_EDGE as usize] = 0x654321;
     canvas.begin_gpu_draws();

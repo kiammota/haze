@@ -28,7 +28,11 @@ pub(crate) fn install_proxy(proxy: EventLoopProxy<()>) {
 /// Safe to call from background workers and real-time-adjacent callbacks: performs a single
 /// atomic swap and only enqueues into winit when transitioning from idle to pending.
 pub(crate) fn wake_ui() {
-    request_ui_wake(&WAKE_PENDING, || PROXY.get().is_some_and(|proxy| proxy.send_event(()).is_ok()));
+    request_ui_wake(&WAKE_PENDING, || {
+        PROXY
+            .get()
+            .is_some_and(|proxy| proxy.send_event(()).is_ok())
+    });
 }
 
 /// Alias used by non-blocking audio/UI waker hooks.
@@ -108,7 +112,10 @@ mod tests {
 
         clear_ui_wake(&pending);
         request_ui_wake(&pending, || false);
-        assert!(!pending.load(Ordering::Acquire), "failed enqueue must not strand the gate");
+        assert!(
+            !pending.load(Ordering::Acquire),
+            "failed enqueue must not strand the gate"
+        );
         request_ui_wake(&pending, || {
             sends.fetch_add(1, Ordering::Relaxed);
             true
@@ -128,8 +135,13 @@ mod tests {
         let finished = Arc::new(Barrier::new(3));
 
         let producer = {
-            let (pending, work, round_sends, start, finished) =
-                (pending.clone(), work.clone(), round_sends.clone(), start.clone(), finished.clone());
+            let (pending, work, round_sends, start, finished) = (
+                pending.clone(),
+                work.clone(),
+                round_sends.clone(),
+                start.clone(),
+                finished.clone(),
+            );
             std::thread::spawn(move || {
                 for _ in 0..ROUNDS {
                     start.wait();
@@ -143,8 +155,13 @@ mod tests {
             })
         };
         let consumer = {
-            let (pending, work, processed, start, finished) =
-                (pending.clone(), work.clone(), processed.clone(), start.clone(), finished.clone());
+            let (pending, work, processed, start, finished) = (
+                pending.clone(),
+                work.clone(),
+                processed.clone(),
+                start.clone(),
+                finished.clone(),
+            );
             std::thread::spawn(move || {
                 for _ in 0..ROUNDS {
                     start.wait();
@@ -159,7 +176,10 @@ mod tests {
         let mut every_publication_accounted = true;
         for _ in 0..ROUNDS {
             if work.load(Ordering::Acquire) != 0 {
-                assert!(pending.load(Ordering::Acquire), "queued work must retain a wake");
+                assert!(
+                    pending.load(Ordering::Acquire),
+                    "queued work must retain a wake"
+                );
                 clear_ui_wake(&pending);
                 let queued = work.swap(0, Ordering::AcqRel);
                 processed.fetch_add(queued, Ordering::Relaxed);
@@ -168,18 +188,25 @@ mod tests {
             round_sends.store(0, Ordering::Relaxed);
             start.wait();
             finished.wait();
-            every_publication_accounted &= work.load(Ordering::Acquire) == 0 || round_sends.load(Ordering::Relaxed) > 0;
+            every_publication_accounted &=
+                work.load(Ordering::Acquire) == 0 || round_sends.load(Ordering::Relaxed) > 0;
         }
 
         producer.join().unwrap();
         consumer.join().unwrap();
         if work.load(Ordering::Acquire) != 0 {
-            assert!(pending.load(Ordering::Acquire), "queued work must retain its follow-up wake");
+            assert!(
+                pending.load(Ordering::Acquire),
+                "queued work must retain its follow-up wake"
+            );
             clear_ui_wake(&pending);
             let queued = work.swap(0, Ordering::AcqRel);
             processed.fetch_add(queued, Ordering::Relaxed);
         }
         assert_eq!(processed.load(Ordering::Relaxed), ROUNDS);
-        assert!(every_publication_accounted, "a boundary race lost both work and its wake");
+        assert!(
+            every_publication_accounted,
+            "a boundary race lost both work and its wake"
+        );
     }
 }

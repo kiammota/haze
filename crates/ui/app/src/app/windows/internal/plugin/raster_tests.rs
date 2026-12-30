@@ -23,27 +23,51 @@ fn raster_command(canvas: &mut Canvas, editor: &mut InlineSampler, body: Rect) -
 
 #[test]
 fn hosted_sampler_records_its_bitmap_and_reuses_unchanged_pixels() {
-    let mut editor = InlineSampler::new(Arc::new(SamplerParams::default()), Arc::new(Shared::default()), 0.0);
+    let mut editor = InlineSampler::new(
+        Arc::new(SamplerParams::default()),
+        Arc::new(Shared::default()),
+        0.0,
+    );
     let mut canvas = Canvas::new(1200, 900, 1.25).unwrap();
     let body = Rect::new(50.0, 70.0, 620.0, 500.0);
     let first = raster_command(&mut canvas, &mut editor, body);
     let second = raster_command(&mut canvas, &mut editor, body);
-    assert_eq!(first, second, "unchanged frames must reuse the GPU texture revision");
+    assert_eq!(
+        first, second,
+        "unchanged frames must reuse the GPU texture revision"
+    );
     assert_eq!(first.rect, editor.viewport.get());
-    assert!(editor.raster.as_ref().unwrap().pixels().iter().any(|pixel| *pixel != 0));
+    assert!(
+        editor
+            .raster
+            .as_ref()
+            .unwrap()
+            .pixels()
+            .iter()
+            .any(|pixel| *pixel != 0)
+    );
 
     editor.logic.view.tab = 1;
     let changed = raster_command(&mut canvas, &mut editor, body);
-    assert_ne!(first, changed, "changing the editor page must update the GPU texture");
+    assert_ne!(
+        first, changed,
+        "changing the editor page must update the GPU texture"
+    );
 }
 
 #[test]
 fn sampler_viewport_keeps_controls_and_bitmap_aligned_when_resized() {
-    for body in
-        [Rect::new(30.0, 50.0, 560.0, 437.0), Rect::new(10.0, 20.0, 780.0, 500.0), Rect::new(10.0, 20.0, 420.0, 360.0)]
-    {
+    for body in [
+        Rect::new(30.0, 50.0, 560.0, 437.0),
+        Rect::new(10.0, 20.0, 780.0, 500.0),
+        Rect::new(10.0, 20.0, 420.0, 360.0),
+    ] {
         let viewport = SamplerViewport::new(body).unwrap();
-        let mut editor = InlineSampler::new(Arc::new(SamplerParams::default()), Arc::new(Shared::default()), 0.0);
+        let mut editor = InlineSampler::new(
+            Arc::new(SamplerParams::default()),
+            Arc::new(Shared::default()),
+            0.0,
+        );
         let mut canvas = Canvas::new(1200, 900, 1.25).unwrap();
         let raster = raster_command(&mut canvas, &mut editor, body);
         assert_eq!(raster.rect, viewport.rect);

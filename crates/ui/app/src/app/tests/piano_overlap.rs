@@ -11,15 +11,24 @@ fn check_grid(app: &mut App, partial: &Canvas, full: &mut Canvas, what: &str) {
     let grid = app.piano_grid.expect("Piano Roll grid");
     let scale = partial.scale;
     let x0 = (grid.x * scale).ceil().max(0.0) as usize;
-    let x1 = (grid.right() * scale).floor().min(partial.pixmap.width() as f32) as usize;
+    let x1 = (grid.right() * scale)
+        .floor()
+        .min(partial.pixmap.width() as f32) as usize;
     let y0 = (grid.y * scale).ceil().max(0.0) as usize;
-    let y1 = (grid.bottom() * scale).floor().min(partial.pixmap.height() as f32) as usize;
+    let y1 = (grid.bottom() * scale)
+        .floor()
+        .min(partial.pixmap.height() as f32) as usize;
     let width = partial.pixmap.width() as usize;
     let bad = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (y * width + x) * 4))
-        .filter(|&i| (0..4).any(|c| partial.pixmap.data()[i + c].abs_diff(full.pixmap.data()[i + c]) > 3))
+        .filter(|&i| {
+            (0..4).any(|c| partial.pixmap.data()[i + c].abs_diff(full.pixmap.data()[i + c]) > 3)
+        })
         .count();
-    assert_eq!(bad, 0, "{what}: {bad} grid pixels differ from a full render at {scale}x");
+    assert_eq!(
+        bad, 0,
+        "{what}: {bad} grid pixels differ from a full render at {scale}x"
+    );
 }
 
 #[test]
@@ -39,9 +48,21 @@ fn overlapping_notes_keep_full_height_during_move_and_undo() {
         let key = grid.key_at(grid.grid.cy()) as u16;
         let channel = piano::channel(&app.state).unwrap();
         let notes = [
-            Note { key, length: 200, ..Note::step(channel, 100) },
-            Note { key, length: 80, ..Note::step(channel, 140) },
-            Note { key, length: 150, ..Note::step(channel, 180) },
+            Note {
+                key,
+                length: 200,
+                ..Note::step(channel, 100)
+            },
+            Note {
+                key,
+                length: 80,
+                ..Note::step(channel, 140)
+            },
+            Note {
+                key,
+                length: 150,
+                ..Note::step(channel, 180)
+            },
         ];
         piano::pattern_mut(&mut app.state.session).notes = notes.to_vec();
         frame(&mut app, &mut partial, None);
@@ -50,17 +71,26 @@ fn overlapping_notes_keep_full_height_during_move_and_undo() {
         if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
             let dir = std::path::PathBuf::from(dir);
             std::fs::create_dir_all(&dir).unwrap();
-            full.pixmap.save_png(dir.join(format!("piano_overlap_{scale}x.png"))).unwrap();
+            full.pixmap
+                .save_png(dir.join(format!("piano_overlap_{scale}x.png")))
+                .unwrap();
         }
         let layout = piano::NoteLayout::new(&grid, piano::notes(&app.state.session), Some(channel));
         let y = layout.rect(0).expect("visible note").cy();
         for (tick, expected) in [(110.0, 0), (150.0, 1), (200.0, 2)] {
             let x = grid.x_of(tick);
-            assert_eq!(piano::note_at(&app.state, &grid, x, y), Some(expected), "topmost at tick {tick}");
+            assert_eq!(
+                piano::note_at(&app.state, &grid, x, y),
+                Some(expected),
+                "topmost at tick {tick}"
+            );
         }
 
         let (x, y) = (grid.x_of(150.0), y);
-        assert_eq!(app.top_hit(x, y).map(|h| &h.action), Some(&Action::PianoNote(1)));
+        assert_eq!(
+            app.top_hit(x, y).map(|h| &h.action),
+            Some(&Action::PianoNote(1))
+        );
         app.mouse_move(x, y);
         app.mouse_down();
         let damage = app.take_damage();

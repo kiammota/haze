@@ -32,15 +32,36 @@ fn slot_at(app: &App, x: f32, y: f32) -> Option<u8> {
 /// While the slot menu's "Save preset as..." is pressed (`armed`), the mouse leaving its row starts the drag of slot
 /// `key`: the menu closes and the hint names the plugin (§2). True when it started (the press is then disarmed).
 pub fn arm_move(app: &mut App, armed: Option<Action>) -> bool {
-    let Some(Action::PlPopup(i)) = armed else { return false };
-    let Some(item) = app.state.playlist.popup.as_ref().and_then(|p| p.items.get(i)) else { return false };
-    let crate::playlist::Cmd::Preset(crate::presets::PCmd::SaveAs(key)) = item.cmd else { return false };
-    let Some((t, k)) = crate::plugins::fx_of(key) else { return false };
+    let Some(Action::PlPopup(i)) = armed else {
+        return false;
+    };
+    let Some(item) = app
+        .state
+        .playlist
+        .popup
+        .as_ref()
+        .and_then(|p| p.items.get(i))
+    else {
+        return false;
+    };
+    let crate::playlist::Cmd::Preset(crate::presets::PCmd::SaveAs(key)) = item.cmd else {
+        return false;
+    };
+    let Some((t, k)) = crate::plugins::fx_of(key) else {
+        return false;
+    };
     let (x, y) = app.mouse;
-    if app.hits.iter().any(|h| h.action == Action::PlPopup(i) && h.rect.contains(x, y)) {
+    if app
+        .hits
+        .iter()
+        .any(|h| h.action == Action::PlPopup(i) && h.rect.contains(x, y))
+    {
         return false;
     }
-    let Some(p) = track(&app.state.session, t).and_then(|m| m.slots.get(usize::from(k))?.clone()) else { return false };
+    let Some(p) = track(&app.state.session, t).and_then(|m| m.slots.get(usize::from(k))?.clone())
+    else {
+        return false;
+    };
     app.state.playlist.popup = None;
     app.drag = Some(Drag::SlotCopy { track: t, slot: k });
     app.hint = std::borrow::Cow::Owned(format!("Dragging {}.fst", p.name));
@@ -52,7 +73,11 @@ pub fn arm_move(app: &mut App, armed: Option<Action>) -> bool {
 fn source(s: &State, t: u16, k: u8) -> Option<(usize, Vec<u8>)> {
     let p = track(&s.session, t)?.slots.get(usize::from(k))?.clone()?;
     let index = s.session.plugins.effect_index(&p.name)?;
-    let state = s.session.plugins.state(crate::plugins::fx_key(t, k)).unwrap_or(p.state);
+    let state = s
+        .session
+        .plugins
+        .state(crate::plugins::fx_key(t, k))
+        .unwrap_or(p.state);
     Some((index, state))
 }
 
@@ -72,7 +97,9 @@ pub fn drop_slot(app: &mut App, t: u16, k: u8) -> Option<String> {
         (None, Some(n)) => {
             let tracks = if in_group(s, n) { selected(s) } else { vec![n] };
             let free = |s: &State, t: u16| {
-                track(&s.session, t).and_then(|m| m.slots.iter().position(Option::is_none)).map(|k| (t, k as u8))
+                track(&s.session, t)
+                    .and_then(|m| m.slots.iter().position(Option::is_none))
+                    .map(|k| (t, k as u8))
             };
             let places: Vec<_> = tracks.iter().filter_map(|&t| free(s, t)).collect();
             select(s, n, in_group(s, n));
@@ -88,13 +115,20 @@ pub fn drop_slot(app: &mut App, t: u16, k: u8) -> Option<String> {
     let mut c = Vec::new();
     for &(to, slot) in &places {
         let id = id_of(s, to)?;
-        if track(&s.session, to).and_then(|m| m.slots.get(usize::from(slot))?.as_ref()).is_some() {
+        if track(&s.session, to)
+            .and_then(|m| m.slots.get(usize::from(slot))?.as_ref())
+            .is_some()
+        {
             // Its removal takes the slot's name and colour with it, and the undo brings them back.
             c.push(Command::RemoveEffect { track: id, slot });
         } else {
             forget_slot_ui(&mut s.session, to, slot);
         }
-        c.push(Command::AddEffect { track: id, slot: Some(slot), plugin: plugin.clone() });
+        c.push(Command::AddEffect {
+            track: id,
+            slot: Some(slot),
+            plugin: plugin.clone(),
+        });
     }
     if let Err(e) = crate::control_ui::command(s, "Add effect", None, c) {
         return Some(e);
@@ -109,7 +143,9 @@ pub fn drop_slot(app: &mut App, t: u16, k: u8) -> Option<String> {
 /// playing into track `n`, which becomes the selected track. One undo step, "Load sample".
 pub fn sample_to_strip(app: &mut App, path: String, n: u16) -> Option<String> {
     let s = &mut app.state;
-    let stem = std::path::Path::new(&path).file_stem().map(|f| f.to_string_lossy().into_owned());
+    let stem = std::path::Path::new(&path)
+        .file_stem()
+        .map(|f| f.to_string_lossy().into_owned());
     let path = crate::data_folder_ui::adopt(s, &path);
     track_ids(s);
     let c = Command::AddChannel {
@@ -135,7 +171,11 @@ pub fn sample_to_strip(app: &mut App, path: String, n: u16) -> Option<String> {
     }
     select(s, n, false);
     s.session.dirty = true;
-    Some(format!("{} loaded in Haze Sampler, into {}", stem.unwrap_or_default(), name(&s.session, n)))
+    Some(format!(
+        "{} loaded in Haze Sampler, into {}",
+        stem.unwrap_or_default(),
+        name(&s.session, n)
+    ))
 }
 
 #[cfg(test)]
@@ -157,14 +197,22 @@ mod tests {
     }
 
     fn rect(a: &App, act: &Action) -> ui::Rect {
-        a.hits.iter().rev().find(|h| &h.action == act).map(|h| h.rect).unwrap_or_else(|| panic!("no {act:?}"))
+        a.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == act)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no {act:?}"))
     }
 
     /// An effect in slot 0 of track 2, its saved state `[1, 2, 3]`; its plugin list index.
     fn effect_on_2(a: &mut App) -> usize {
         let name = a.state.session.plugins.effects[0].desc.name.clone();
-        track_mut(&mut a.state.session, 2).unwrap().slots[0] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name, state: vec![1, 2, 3] });
+        track_mut(&mut a.state.session, 2).unwrap().slots[0] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name,
+            state: vec![1, 2, 3],
+        });
         0
     }
 
@@ -174,7 +222,9 @@ mod tests {
             .fx_requests
             .iter()
             .filter_map(|r| match r {
-                FxReq::Create { track, slot, state, .. } => Some((*track, *slot, state.clone())),
+                FxReq::Create {
+                    track, slot, state, ..
+                } => Some((*track, *slot, state.clone())),
                 _ => None,
             })
             .collect()
@@ -210,7 +260,11 @@ mod tests {
         a.mouse_move(strip.cx(), strip.cy());
         assert!(matches!(a.drag, Some(Drag::SlotCopy { track: 2, slot: 0 })));
         assert!(a.state.playlist.popup.is_none(), "the menu closes");
-        assert!(a.hint.starts_with("Dragging ") && a.hint.ends_with(".fst"), "{}", a.hint);
+        assert!(
+            a.hint.starts_with("Dragging ") && a.hint.ends_with(".fst"),
+            "{}",
+            a.hint
+        );
         paint(&mut a, &mut c);
         a.mouse_up();
         assert!(a.drag.is_none());
@@ -226,12 +280,17 @@ mod tests {
         assert_eq!(a.state.selected_mixer, 5);
         assert_eq!(a.state.session.history.at(), steps + 1);
         crate::history_ui::undo(&mut a.state);
-        assert!(track(&a.state.session, 5).unwrap().slots[0].is_none(), "undone");
+        assert!(
+            track(&a.state.session, 5).unwrap().slots[0].is_none(),
+            "undone"
+        );
     }
 
     /// The plugin's name in slot `k` of track `t`.
     fn slot(a: &App, t: u16, k: usize) -> Option<String> {
-        track(&a.state.session, t).unwrap().slots[k].as_ref().map(|p| p.name.clone())
+        track(&a.state.session, t).unwrap().slots[k]
+            .as_ref()
+            .map(|p| p.name.clone())
     }
 
     /// Released on a slot row of the shown track, the copy goes into that slot, replacing what is there, in one undo
@@ -254,23 +313,37 @@ mod tests {
         assert_eq!(a.state.session.history.at(), steps + 1);
         // Again on the row, now holding another plugin: that one goes first, in the same one step.
         let other = a.state.session.plugins.effects[1].desc.name.clone();
-        track_mut(&mut a.state.session, 2).unwrap().slots[4] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: other.clone(), state: Vec::new() });
+        track_mut(&mut a.state.session, 2).unwrap().slots[4] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: other.clone(),
+            state: Vec::new(),
+        });
         a.state.session.fx_requests.clear();
         paint(&mut a, &mut c);
         a.mouse = (r.cx(), r.cy());
         assert_eq!(drop_slot(&mut a, 2, 0), None);
         assert!(
-            a.state.session.fx_requests.contains(&FxReq::Delete { track: 2, slot: 4 }),
+            a.state
+                .session
+                .fx_requests
+                .contains(&FxReq::Delete { track: 2, slot: 4 }),
             "{:?}",
             a.state.session.fx_requests
         );
         assert_eq!(created(&a), vec![(2, 4, Some(vec![1, 2, 3]))]);
         assert_eq!(slot(&a, 2, 4), copy);
-        assert_eq!(a.state.session.history.at(), steps + 2, "one step for the replacement");
+        assert_eq!(
+            a.state.session.history.at(),
+            steps + 2,
+            "one step for the replacement"
+        );
         assert_eq!(a.state.session.history.newest_done(), Some("Add effect"));
         crate::history_ui::undo(&mut a.state);
-        assert_eq!(slot(&a, 2, 4), Some(other), "one undo: the replaced plugin is back");
+        assert_eq!(
+            slot(&a, 2, 4),
+            Some(other),
+            "one undo: the replaced plugin is back"
+        );
         crate::history_ui::undo(&mut a.state);
         assert_eq!(slot(&a, 2, 4), None);
         assert_eq!(slot(&a, 2, 0), name, "the source stays");
@@ -285,13 +358,23 @@ mod tests {
         let r = rect(&a, &Action::Mix(MHit::Strip(5)));
         assert_eq!(strip_at(&a, r.cx(), r.cy()), Some(5));
         let above = r.y - 4.0;
-        assert_eq!(a.top_hit(r.cx(), above).and_then(|h| h.win), Some(Win::Mixer), "still over the mixer");
+        assert_eq!(
+            a.top_hit(r.cx(), above).and_then(|h| h.win),
+            Some(Win::Mixer),
+            "still over the mixer"
+        );
         assert_eq!(strip_at(&a, r.cx(), above), None);
         // A strip scrolled part way under the master strip takes the pointer only where it shows.
         a.state.mixer_scroll = rect(&a, &Action::Mix(MHit::Strip(1))).w / 2.0;
         paint(&mut a, &mut c);
-        let (s1, m) = (rect(&a, &Action::Mix(MHit::Strip(1))), rect(&a, &Action::Mix(MHit::Strip(0))));
-        assert!(s1.x >= m.right() - 1.0, "clipped to the strips area: {s1:?} {m:?}");
+        let (s1, m) = (
+            rect(&a, &Action::Mix(MHit::Strip(1))),
+            rect(&a, &Action::Mix(MHit::Strip(0))),
+        );
+        assert!(
+            s1.x >= m.right() - 1.0,
+            "clipped to the strips area: {s1:?} {m:?}"
+        );
     }
 
     /// Released on a strip of a multi-selection, every selected track gets a copy in its first free slot.
@@ -300,7 +383,8 @@ mod tests {
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         effect_on_2(&mut a);
-        track_mut(&mut a.state.session, 6).unwrap().slots[0] = track(&a.state.session, 2).unwrap().slots[0].clone();
+        track_mut(&mut a.state.session, 6).unwrap().slots[0] =
+            track(&a.state.session, 2).unwrap().slots[0].clone();
         select(&mut a.state, 3, false);
         select(&mut a.state, 6, true);
         paint(&mut a, &mut c);
@@ -310,12 +394,27 @@ mod tests {
         assert_eq!(drop_slot(&mut a, 2, 0), None);
         let mut got = created(&a);
         got.sort();
-        assert_eq!(got, vec![(3, 0, Some(vec![1, 2, 3])), (6, 1, Some(vec![1, 2, 3]))]);
-        assert_eq!(selected(&a.state), vec![6, 3], "the selection stays, the strip dropped on first");
+        assert_eq!(
+            got,
+            vec![(3, 0, Some(vec![1, 2, 3])), (6, 1, Some(vec![1, 2, 3]))]
+        );
+        assert_eq!(
+            selected(&a.state),
+            vec![6, 3],
+            "the selection stays, the strip dropped on first"
+        );
         assert_eq!(a.state.selected_mixer, 6);
-        assert_eq!(a.state.session.history.at(), steps + 1, "one step for every copy");
+        assert_eq!(
+            a.state.session.history.at(),
+            steps + 1,
+            "one step for every copy"
+        );
         crate::history_ui::undo(&mut a.state);
-        assert_eq!((slot(&a, 3, 0), slot(&a, 6, 1)), (None, None), "one undo takes both");
+        assert_eq!(
+            (slot(&a, 3, 0), slot(&a, 6, 1)),
+            (None, None),
+            "one undo takes both"
+        );
         assert!(slot(&a, 6, 0).is_some());
         // Off the mixer, nothing happens.
         a.state.session.fx_requests.clear();
@@ -332,12 +431,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("os_slot_drag_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("Grv Clap 03.wav");
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 44100, &[0.0; 8]).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 44100, &[0.0; 8])
+            .unwrap();
         let path = p.to_string_lossy().into_owned();
         let mut a = app();
         paint(&mut a, &mut c);
         let r = rect(&a, &Action::Mix(MHit::Strip(4)));
-        let (n, steps) = (a.state.session.project.channels.len(), a.state.session.history.at());
+        let (n, steps) = (
+            a.state.session.project.channels.len(),
+            a.state.session.history.at(),
+        );
         a.drag = Some(Drag::Transfer {
             item: Item::Sample(path.clone()),
             label: "Grv Clap 03".into(),
@@ -349,11 +452,19 @@ mod tests {
         let chans = &a.state.session.project.channels;
         assert_eq!(chans.len(), n + 1, "{:?}", a.state.message);
         let ch = &chans[a.state.selected_channel];
-        assert_eq!((ch.name.as_deref(), ch.mixer_track), (Some("Grv Clap 03"), 4));
+        assert_eq!(
+            (ch.name.as_deref(), ch.mixer_track),
+            (Some("Grv Clap 03"), 4)
+        );
         assert!(ch.kind.is_sampler());
         assert_eq!(a.state.selected_mixer, 4);
         assert_eq!(a.state.session.history.at(), steps + 1);
-        assert!(a.state.message.as_deref().is_some_and(|m| m.contains("Grv Clap 03")));
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("Grv Clap 03"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

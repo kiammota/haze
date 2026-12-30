@@ -10,9 +10,18 @@ use crate::sources::spectral::Spectrum;
 use crate::sources::{SourceMode, SourceSnapshot};
 
 fn bank() -> SampleBank {
-    let wave = (0..8192).map(|frame| (TAU * frame as f64 / 100.0).sin() as f32).collect();
-    let zone =
-        SampleZone::new(SampleZoneSpec { root_key: 69, sample_rate: 48_000.0, ..Default::default() }, wave).unwrap();
+    let wave = (0..8192)
+        .map(|frame| (TAU * frame as f64 / 100.0).sin() as f32)
+        .collect();
+    let zone = SampleZone::new(
+        SampleZoneSpec {
+            root_key: 69,
+            sample_rate: 48_000.0,
+            ..Default::default()
+        },
+        wave,
+    )
+    .unwrap();
     SampleBank::new(vec![zone]).unwrap()
 }
 
@@ -23,9 +32,23 @@ fn render_source(mode: SourceMode, sources: &SourceSnapshot) -> Vec<f32> {
     settings.sources[0].mode = mode;
     settings.sources[0].looping = true;
     settings.position = 0.7;
-    settings.matrix.envelopes[0] = matrix::Adsr { attack: 0.001, decay: 0.001, sustain: 1.0, ..Default::default() };
+    settings.matrix.envelopes[0] = matrix::Adsr {
+        attack: 0.001,
+        decay: 0.001,
+        sustain: 1.0,
+        ..Default::default()
+    };
     let mut synth = Synth::default();
-    synth.note_on(Note { channel: 0, key: 69, id: Some(1) }, 1.0, &settings, |_| {});
+    synth.note_on(
+        Note {
+            channel: 0,
+            key: 69,
+            id: Some(1),
+        },
+        1.0,
+        &settings,
+        |_| {},
+    );
     let (mut left, mut right) = (vec![0.0; 8192], vec![0.0; 8192]);
     synth.render(
         RenderContext {
@@ -51,7 +74,12 @@ fn rms(samples: &[f32]) -> f32 {
 fn alternate_modes_render_audio_through_the_voice() {
     let mut sources = SourceSnapshot::default();
     sources.banks[0] = bank();
-    for mode in [SourceMode::Sample, SourceMode::Multisample, SourceMode::Granular, SourceMode::Spectral] {
+    for mode in [
+        SourceMode::Sample,
+        SourceMode::Multisample,
+        SourceMode::Granular,
+        SourceMode::Spectral,
+    ] {
         let audio = render_source(mode, &sources);
         assert!(audio.iter().all(|sample| sample.is_finite()), "{mode:?}");
         assert!(rms(&audio[2048..]) > 0.001, "{mode:?} is silent");
@@ -61,12 +89,21 @@ fn alternate_modes_render_audio_through_the_voice() {
 #[test]
 fn multisample_uses_the_zone_for_the_played_key() {
     let silent = SampleZone::new(
-        SampleZoneSpec { key_high: 60, root_key: 60, sample_rate: 48_000.0, ..Default::default() },
+        SampleZoneSpec {
+            key_high: 60,
+            root_key: 60,
+            sample_rate: 48_000.0,
+            ..Default::default()
+        },
         vec![0.0; 8192],
     )
     .unwrap();
     let mut sources = SourceSnapshot::default();
-    sources.banks[0] = SampleBank::new(vec![silent, bank().zones()[0].with_mapping(61, 127, 69).unwrap()]).unwrap();
+    sources.banks[0] = SampleBank::new(vec![
+        silent,
+        bank().zones()[0].with_mapping(61, 127, 69).unwrap(),
+    ])
+    .unwrap();
     let single = render_source(SourceMode::Sample, &sources);
     let mapped = render_source(SourceMode::Multisample, &sources);
     assert!(rms(&single[2048..]) < 1e-6);
@@ -76,17 +113,34 @@ fn multisample_uses_the_zone_for_the_played_key() {
 #[test]
 fn legato_reselects_the_zone_when_crossing_a_key_range() {
     let silent = SampleZone::new(
-        SampleZoneSpec { key_high: 60, root_key: 60, sample_rate: 48_000.0, ..Default::default() },
+        SampleZoneSpec {
+            key_high: 60,
+            root_key: 60,
+            sample_rate: 48_000.0,
+            ..Default::default()
+        },
         vec![0.0; 8192],
     )
     .unwrap();
     let mut sources = SourceSnapshot::default();
-    sources.banks[0] = SampleBank::new(vec![silent, bank().zones()[0].with_mapping(61, 127, 69).unwrap()]).unwrap();
+    sources.banks[0] = SampleBank::new(vec![
+        silent,
+        bank().zones()[0].with_mapping(61, 127, 69).unwrap(),
+    ])
+    .unwrap();
     let table = factory_table();
-    let mut settings = Settings { voice_mode: VoiceMode::Legato, ..Default::default() };
+    let mut settings = Settings {
+        voice_mode: VoiceMode::Legato,
+        ..Default::default()
+    };
     settings.sources[0].mode = SourceMode::Multisample;
     settings.sources[0].looping = true;
-    settings.matrix.envelopes[0] = matrix::Adsr { attack: 0.001, decay: 0.001, sustain: 1.0, ..Default::default() };
+    settings.matrix.envelopes[0] = matrix::Adsr {
+        attack: 0.001,
+        decay: 0.001,
+        sustain: 1.0,
+        ..Default::default()
+    };
     let context = RenderContext {
         spectra: [None; 3],
         sources: Some(&sources),
@@ -96,8 +150,16 @@ fn legato_reselects_the_zone_when_crossing_a_key_range() {
         noise_scale: 1.0,
         tempo_bpm: 120.0,
     };
-    let low = Note { channel: 0, key: 55, id: Some(1) };
-    let high = Note { channel: 0, key: 69, id: Some(2) };
+    let low = Note {
+        channel: 0,
+        key: 55,
+        id: Some(1),
+    };
+    let high = Note {
+        channel: 0,
+        key: 69,
+        id: Some(2),
+    };
     let mut synth = Synth::default();
     let (mut left, mut right) = ([0.0; 2048], [0.0; 2048]);
     synth.note_on(low, 1.0, &settings, |_| {});

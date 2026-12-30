@@ -57,9 +57,15 @@ impl Split {
     /// spare split (the default when that is collapsed too).
     pub fn toggled(self) -> Split {
         if self.panel_collapsed() {
-            Split { f: self.spare.filter(|&s| s < 1.0), spare: self.spare }
+            Split {
+                f: self.spare.filter(|&s| s < 1.0),
+                spare: self.spare,
+            }
         } else {
-            Split { f: Some(1.0), spare: self.f }
+            Split {
+                f: Some(1.0),
+                spare: self.f,
+            }
         }
     }
 }
@@ -69,8 +75,14 @@ impl Split {
 fn parse(text: &str) -> Split {
     let mut s = Split::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
-        let v = v.trim().parse::<f32>().ok().filter(|v| (0.0..=1.0).contains(v));
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let v = v
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| (0.0..=1.0).contains(v));
         match k.trim() {
             "split" => s.f = v,
             "spare" => s.spare = v,
@@ -119,13 +131,20 @@ mod tests {
     #[test]
     fn split_rules() {
         let h = 700.0;
-        assert_eq!(Split::default().grid_h(h), h - DEFAULT_PANEL, "the default keeps a 177 px panel");
+        assert_eq!(
+            Split::default().grid_h(h),
+            h - DEFAULT_PANEL,
+            "the default keeps a 177 px panel"
+        );
         let s = Split::default().dragged(500.0, h);
         assert_eq!(s.grid_h(h), 500.0);
         // The fraction is kept when the window grows; the panel keeps its minimum when it shrinks.
         assert_eq!(s.grid_h(h + 100.0), (500.0f32 / 700.0 * 800.0).round());
         assert_eq!(s.grid_h(500.0), 357.0);
-        assert_eq!(Split::default().dragged(650.0, h).grid_h(400.0), 400.0 - PANEL_MIN);
+        assert_eq!(
+            Split::default().dragged(650.0, h).grid_h(400.0),
+            400.0 - PANEL_MIN
+        );
         // Near the bottom: 45 px of panel, then collapsed below 22.5 px; the same for the grid at the top.
         assert_eq!(s.dragged(h - 30.0, h).grid_h(h), h - PANEL_MIN);
         assert_eq!(s.dragged(h - 22.0, h).grid_h(h), h);
@@ -139,7 +158,10 @@ mod tests {
         assert!(top.toggled().panel_collapsed());
         assert_eq!(top.toggled().toggled().grid_h(h), 0.0);
         // Collapsed by dragging with nothing kept: back to the default.
-        assert_eq!(Split::default().dragged(h, h).toggled().grid_h(h), h - DEFAULT_PANEL);
+        assert_eq!(
+            Split::default().dragged(h, h).toggled().grid_h(h),
+            h - DEFAULT_PANEL
+        );
         // Saved and read back.
         assert_eq!(parse(&text(c)), c);
         assert_eq!(parse("split=2\nspare=x\nother=1"), Split::default());

@@ -17,13 +17,24 @@ pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {
     let target = target.clamp(0.0, 1.0);
     let tau = if target > current { 0.008 } else { 0.050 };
     let value = target + (current - target) * (-dt.max(0.0) / tau).exp();
-    if target == 0.0 && value < 0.001 { 0.0 } else { value }
+    if target == 0.0 && value < 0.001 {
+        0.0
+    } else {
+        value
+    }
 }
 
 /// Dropdown combo: dark box, text, right arrow.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     combo_body(c, t, r, text, font, st);
-    triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.glyph_dim });
+    triangle(
+        c,
+        r.right() - 10.0,
+        r.cy(),
+        4.0,
+        Dir::Right,
+        if st.hover { t.glyph } else { t.glyph_dim },
+    );
 }
 
 /// Paints the combo face and label, leaving the indicator to the caller.
@@ -35,7 +46,14 @@ pub fn combo_body(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, 
         bordered(c, r, m.radius, t.toolbar_edge, face(t.slot, st));
     }
     let lh = c.line_height(font);
-    c.text_clip(font, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, t.text, text);
+    c.text_clip(
+        font,
+        r.x + 5.0,
+        (r.cy() - lh / 2.0).round(),
+        r.w - 22.0,
+        t.text,
+        text,
+    );
 }
 
 /// Number box (step counts, track numbers): rounded, light text, spin mark.
@@ -46,7 +64,13 @@ pub fn value_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, s
         bordered(c, r, METRICS.radius, t.s(0x4d545a), face(t.s(0x222427), st));
     }
     let lh = c.line_height(font);
-    c.text_right(font, r.right() - 9.0, (r.cy() - lh / 2.0).round(), if st.hover { t.glyph } else { t.text }, text);
+    c.text_right(
+        font,
+        r.right() - 9.0,
+        (r.cy() - lh / 2.0).round(),
+        if st.hover { t.glyph } else { t.text },
+        text,
+    );
     spin_mark(c, r.right() - 4.5, r.cy(), t.text_dim);
 }
 
@@ -107,15 +131,31 @@ pub fn led_status(
         return;
     }
     let rim = t.splitter_dark;
-    let dark = if hover { t.glyph_dim.mix(t.text_dim, 0.35) } else { t.glyph_dim };
-    let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
+    let dark = if hover {
+        t.glyph_dim.mix(t.text_dim, 0.35)
+    } else {
+        t.glyph_dim
+    };
+    let level = if level.is_finite() {
+        level.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     if status == LedStatus::Muted || (status == LedStatus::Signal && level == 0.0) {
         c.fill_circle(cx, cy, radius, rim);
         c.fill_circle(cx, cy, radius * 0.82, dark);
         return;
     }
-    let color = if status == LedStatus::Solo { solo_led_color(t) } else { t.accent };
-    let strength = if status == LedStatus::Signal { level } else { 1.0 };
+    let color = if status == LedStatus::Solo {
+        solo_led_color(t)
+    } else {
+        t.accent
+    };
+    let strength = if status == LedStatus::Signal {
+        level
+    } else {
+        1.0
+    };
     let halo = radius.min(6.0) / 6.0;
     for (spread, alpha) in [(3.0, 8.0), (2.0, 12.0), (1.0, 18.0)] {
         c.fill_circle(
@@ -126,14 +166,23 @@ pub fn led_status(
         );
     }
     c.fill_circle(cx, cy, radius, rim);
-    c.fill_circle(cx, cy, radius * 0.82, dark.mix(color.mix(rim, 0.18), strength));
+    c.fill_circle(
+        cx,
+        cy,
+        radius * 0.82,
+        dark.mix(color.mix(rim, 0.18), strength),
+    );
     let core = dark.mix(color.mix(t.text, 0.25 + 0.38 * level), strength);
     c.fill_circle(cx, cy, radius * 0.52, core);
 }
 
 /// Round enable LED used by rack and other switches.
 pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
-    let status = if st.on && !st.disabled { LedStatus::Enabled } else { LedStatus::Muted };
+    let status = if st.on && !st.disabled {
+        LedStatus::Enabled
+    } else {
+        LedStatus::Muted
+    };
     led_status(c, t, (cx, cy), radius, status, 0.0, st.hover);
 }
 
@@ -156,9 +205,20 @@ mod led_status_tests {
     #[test]
     fn led_uses_the_active_theme_accent() {
         let render = |accent| {
-            let palette = Palette { accent, ..Palette::default() };
+            let palette = Palette {
+                accent,
+                ..Palette::default()
+            };
             let mut canvas = Canvas::new(24, 24, 1.0).unwrap();
-            led_status(&mut canvas, &palette, (12.0, 12.0), 5.0, LedStatus::Enabled, 1.0, false);
+            led_status(
+                &mut canvas,
+                &palette,
+                (12.0, 12.0),
+                5.0,
+                LedStatus::Enabled,
+                1.0,
+                false,
+            );
             canvas.pixmap.pixel(12, 12)
         };
         assert_ne!(render(Color::rgb(0x22aaff)), render(Color::rgb(0xff9922)));
@@ -170,7 +230,15 @@ mod led_status_tests {
         let render = |status, level, background| {
             let mut canvas = Canvas::new(24, 24, 1.0).unwrap();
             canvas.fill_rect(Rect::new(0.0, 0.0, 24.0, 24.0), background);
-            led_status(&mut canvas, &palette, (12.0, 12.0), 5.0, status, level, false);
+            led_status(
+                &mut canvas,
+                &palette,
+                (12.0, 12.0),
+                5.0,
+                status,
+                level,
+                false,
+            );
             canvas.pixmap
         };
         for background in [Color::rgb(0x151719), Color::rgb(0xf0f0f0)] {
@@ -187,13 +255,35 @@ mod led_status_tests {
 
 /// Square check mark / tick (menus).
 pub fn tick(c: &mut Canvas, r: Rect, col: Color) {
-    c.polyline(&[(r.x + 3.0, r.cy()), (r.x + r.w * 0.42, r.bottom() - 3.0), (r.right() - 3.0, r.y + 3.0)], 1.8, col);
+    c.polyline(
+        &[
+            (r.x + 3.0, r.cy()),
+            (r.x + r.w * 0.42, r.bottom() - 3.0),
+            (r.right() - 3.0, r.y + 3.0),
+        ],
+        1.8,
+        col,
+    );
 }
 
 /// Cross (close glyph drawn without an icon).
 pub fn cross(c: &mut Canvas, r: Rect, col: Color) {
-    c.line(r.x + 4.0, r.y + 4.0, r.right() - 4.0, r.bottom() - 4.0, 1.5, col);
-    c.line(r.right() - 4.0, r.y + 4.0, r.x + 4.0, r.bottom() - 4.0, 1.5, col);
+    c.line(
+        r.x + 4.0,
+        r.y + 4.0,
+        r.right() - 4.0,
+        r.bottom() - 4.0,
+        1.5,
+        col,
+    );
+    c.line(
+        r.right() - 4.0,
+        r.y + 4.0,
+        r.x + 4.0,
+        r.bottom() - 4.0,
+        1.5,
+        col,
+    );
 }
 
 /// Selection frame (accent outline).
@@ -236,7 +326,11 @@ pub fn knob(
     let start = 0.75 * PI;
     let sweep = 1.5 * PI;
     let a = start + sweep * v;
-    let (a0, a1) = if bipolar { (start + sweep / 2.0, a) } else { (start, a) };
+    let (a0, a1) = if bipolar {
+        (start + sweep / 2.0, a)
+    } else {
+        (start, a)
+    };
     let lift = |col: Color| if st.hover { col.shade(0.08) } else { col };
     match look {
         KnobLook::Ring => {
@@ -259,8 +353,17 @@ pub fn knob(
             c.fill_circle(cx, cy, r, t.toolbar_line.shade(-0.3));
             c.fill_circle(cx, cy, r - 1.0, lift(t.button_hi.shade(0.02)));
             c.fill_circle(cx, cy + 0.6, r - 2.2, lift(t.sunken_dark.shade(-0.1)));
-            c.fill_circle(cx - r * 0.25, cy - r * 0.35, r * 0.35, Color::rgb(0xffffff).with_alpha(14));
-            let pc = if st.hover { t.glyph } else { t.glyph.shade(-0.15) };
+            c.fill_circle(
+                cx - r * 0.25,
+                cy - r * 0.35,
+                r * 0.35,
+                Color::rgb(0xffffff).with_alpha(14),
+            );
+            let pc = if st.hover {
+                t.glyph
+            } else {
+                t.glyph.shade(-0.15)
+            };
             c.line(
                 cx + r * 0.3 * a.cos(),
                 cy + r * 0.3 * a.sin(),
@@ -274,8 +377,19 @@ pub fn knob(
             c.fill_circle(cx, cy, r, t.s(0x1e2022));
             c.fill_circle(cx, cy - 0.5, r - 1.0, lift(t.s(0x303234)));
             c.fill_circle(cx, cy + 0.3, r - 1.7, lift(t.s(0x232527)));
-            let pc = if st.hover { t.tx(0xffffff) } else { t.tx(0xadb2b6) };
-            c.line(cx + 1.2 * a.cos(), cy + 1.2 * a.sin(), cx + (r - 1.9) * a.cos(), cy + (r - 1.9) * a.sin(), 2.0, pc);
+            let pc = if st.hover {
+                t.tx(0xffffff)
+            } else {
+                t.tx(0xadb2b6)
+            };
+            c.line(
+                cx + 1.2 * a.cos(),
+                cy + 1.2 * a.sin(),
+                cx + (r - 1.9) * a.cos(),
+                cy + (r - 1.9) * a.sin(),
+                2.0,
+                pc,
+            );
         }
     }
 }
@@ -292,15 +406,31 @@ pub fn fader_handle_in(c: &mut Canvas, t: &Palette, h: Rect, selected: bool, st:
     let (top, mid, low) = if selected {
         (t.accent.mix(t.text, 0.4), t.accent, t.accent_dim)
     } else if st.hover || st.pressed {
-        (t.fader_handle.mix(t.text, 0.35), t.fader_handle.mix(t.button_hi, 0.3), t.mixer_strip_dark)
+        (
+            t.fader_handle.mix(t.text, 0.35),
+            t.fader_handle.mix(t.button_hi, 0.3),
+            t.mixer_strip_dark,
+        )
     } else {
-        (t.fader_handle.mix(t.text, 0.25), t.fader_handle, t.mixer_strip_dark)
+        (
+            t.fader_handle.mix(t.text, 0.25),
+            t.fader_handle,
+            t.mixer_strip_dark,
+        )
     };
     let split = h.h * (10.0 / 23.0);
     c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, split), top, mid, 2.5);
-    c.fill_rect_gradient(Rect::new(h.x, h.y + split, h.w, h.h - split), mid.shade(-0.25), low, 2.5);
+    c.fill_rect_gradient(
+        Rect::new(h.x, h.y + split, h.w, h.h - split),
+        mid.shade(-0.25),
+        low,
+        2.5,
+    );
     c.fill_rect(Rect::new(h.x, h.y + split - 2.0, h.w, 4.0), mid.shade(-0.1));
-    c.fill_rect(Rect::new(h.x + 2.0, h.y + h.h * (16.0 / 23.0), h.w - 4.0, 1.0), low.shade(-0.4));
+    c.fill_rect(
+        Rect::new(h.x + 2.0, h.y + h.h * (16.0 / 23.0), h.w - 4.0, 1.0),
+        low.shade(-0.4),
+    );
 }
 
 /// Canonical round switch LED backed by [`theme::design::LedPalette`].
@@ -323,7 +453,11 @@ pub fn led_switch(
         c.fill_circle(cx, cy, 4.2 * k, t.h(palette.on_inner));
         c.fill_circle(cx - 1.3 * k, cy - 1.5 * k, 1.8 * k, t.h(palette.on_spec));
     } else {
-        let outer = if st.hover && !st.disabled { palette.off_hover } else { palette.off_outer };
+        let outer = if st.hover && !st.disabled {
+            palette.off_hover
+        } else {
+            palette.off_outer
+        };
         c.fill_circle(cx, cy, 6.0 * k, t.s(outer));
         c.fill_circle(cx, cy, 4.2 * k, t.s(palette.off_inner));
     }

@@ -33,7 +33,13 @@ impl Spec {
         // sample rates. The block length scales too, keeping partition count
         // constant and avoiding quadratic convolution cost at high rates.
         let exponent = (valid_rate(rate) / 48000.0).log2().round().clamp(-3.0, 3.0) as i32;
-        let scale = |n: usize| if exponent < 0 { n >> -exponent } else { n << exponent };
+        let scale = |n: usize| {
+            if exponent < 0 {
+                n >> -exponent
+            } else {
+                n << exponent
+            }
+        };
         let hop = scale(512);
         let fft = 2 * hop;
         let center = scale(65536);
@@ -111,8 +117,11 @@ impl LinearKernel {
         let rate = valid_rate(rate);
         let spec = Spec::for_rate(rate);
         let solo = bands.iter().any(|b| b.enabled && b.solo);
-        let responses: Vec<_> =
-            bands.iter().filter(|b| b.enabled && (!solo || b.solo)).map(|b| (b.response(rate), b.routing)).collect();
+        let responses: Vec<_> = bands
+            .iter()
+            .filter(|b| b.enabled && (!solo || b.solo))
+            .map(|b| (b.response(rate), b.routing))
+            .collect();
         if responses.is_empty() {
             return Some(Self::unity(spec));
         }
@@ -178,7 +187,11 @@ impl LinearKernel {
                     // Keep the central 80% unattenuated. A full Hann window
                     // shortens the impulse and loses narrow low-frequency gain.
                     let distance = offset.unsigned_abs() as f64 / spec.center as f64;
-                    let window = if distance <= 0.8 { 1.0 } else { 0.5 + 0.5 * (PI * (distance - 0.8) / 0.2).cos() };
+                    let window = if distance <= 0.8 {
+                        1.0
+                    } else {
+                        0.5 + 0.5 * (PI * (distance - 0.8) / 0.2).cos()
+                    };
                     *dst = re[source] * window as f32;
                     peak = peak.max(dst.abs());
                 }
@@ -358,7 +371,8 @@ impl LinearPhase {
             self.overlap[ch].copy_from_slice(&self.input[ch]);
             self.im.fill(0.0);
             self.fft.run(&mut self.re, &mut self.im);
-            let dest = &mut self.history[ch][self.history_head * spec.bins..(self.history_head + 1) * spec.bins];
+            let dest = &mut self.history[ch]
+                [self.history_head * spec.bins..(self.history_head + 1) * spec.bins];
             for (k, value) in dest.iter_mut().enumerate() {
                 *value = (self.re[k], self.im[k]);
             }
@@ -393,8 +407,8 @@ impl LinearPhase {
                 for ch in 0..2 {
                     for i in 0..spec.hop {
                         let mix = (start + i + 1) as f32 / (FADE_HOPS * spec.hop) as f32;
-                        self.output[ch][i] =
-                            self.old_output[ch][i] + mix * (self.output[ch][i] - self.old_output[ch][i]);
+                        self.output[ch][i] = self.old_output[ch][i]
+                            + mix * (self.output[ch][i] - self.old_output[ch][i]);
                     }
                 }
                 self.fade -= 1;
@@ -410,7 +424,10 @@ impl LinearPhase {
     }
 
     fn advance(&mut self, input: [f32; 2], render: bool) -> [f32; 2] {
-        let result = [self.output[0][self.block_pos], self.output[1][self.block_pos]];
+        let result = [
+            self.output[0][self.block_pos],
+            self.output[1][self.block_pos],
+        ];
         for (ch, &value) in input.iter().enumerate() {
             self.input[ch][self.block_pos] = value;
         }
@@ -446,12 +463,24 @@ mod tests {
 
     #[test]
     fn reset_keeps_the_latest_queued_kernel_even_during_a_crossfade() {
-        let band = Band { enabled: true, frequency: 1000.0, gain_db: 12.0, q: 1.0, ..Band::default() };
+        let band = Band {
+            enabled: true,
+            frequency: 1000.0,
+            gain_db: 12.0,
+            q: 1.0,
+            ..Band::default()
+        };
         let kernel = LinearKernel::design(48000.0, &[band]);
         for during_fade in [false, true] {
             let mut eq = LinearPhase::new(48000.0);
             if during_fade {
-                eq.set_kernel(&LinearKernel::design(48000.0, &[Band { gain_db: -6.0, ..band }]));
+                eq.set_kernel(&LinearKernel::design(
+                    48000.0,
+                    &[Band {
+                        gain_db: -6.0,
+                        ..band
+                    }],
+                ));
                 for _ in 0..eq.block_size() {
                     eq.process([0.0; 2]);
                 }
@@ -514,14 +543,31 @@ mod tests {
             assert!((output[center - offset][0] - output[center + offset][0]).abs() < 2e-6);
         }
         assert!((output[center][1] - 1.0).abs() < 1e-6);
-        assert!(output.iter().enumerate().all(|(i, x)| i == center || x[1].abs() < 1e-6));
+        assert!(
+            output
+                .iter()
+                .enumerate()
+                .all(|(i, x)| i == center || x[1].abs() < 1e-6)
+        );
     }
 
     #[test]
     fn measures_narrow_and_low_frequency_bands() {
-        for (frequency, q) in [(40.0, 0.707), (40.0, 10.0), (100.0, 10.0), (1000.0, 24.0), (1000.0, 1.0), (20.0, 24.0)]
-        {
-            let band = Band { enabled: true, frequency, gain_db: 12.0, q, ..Band::default() };
+        for (frequency, q) in [
+            (40.0, 0.707),
+            (40.0, 10.0),
+            (100.0, 10.0),
+            (1000.0, 24.0),
+            (1000.0, 1.0),
+            (20.0, 24.0),
+        ] {
+            let band = Band {
+                enabled: true,
+                frequency,
+                gain_db: 12.0,
+                q,
+                ..Band::default()
+            };
             let mut eq = LinearPhase::new(48000.0);
             eq.snap_kernel(&LinearKernel::design(48000.0, &[band]));
             let (mut input, mut output) = (0.0_f64, 0.0_f64);
@@ -540,7 +586,13 @@ mod tests {
 
     #[test]
     fn extreme_cascades_remain_finite() {
-        let band = Band { enabled: true, frequency: 1000.0, gain_db: 36.0, q: 0.1, ..Band::default() };
+        let band = Band {
+            enabled: true,
+            frequency: 1000.0,
+            gain_db: 36.0,
+            q: 0.1,
+            ..Band::default()
+        };
         let mut eq = LinearPhase::new(48000.0);
         eq.snap_kernel(&LinearKernel::design(48000.0, &[band; 24]));
         for i in 0..2 * eq.latency() {
@@ -558,7 +610,10 @@ mod tests {
             if !kernel.active[0][part] {
                 continue;
             }
-            for (k, &(r, i)) in kernel.spectra[0][part * spec.bins..(part + 1) * spec.bins].iter().enumerate() {
+            for (k, &(r, i)) in kernel.spectra[0][part * spec.bins..(part + 1) * spec.bins]
+                .iter()
+                .enumerate()
+            {
                 re[k] = r;
                 im[k] = i;
             }
@@ -580,7 +635,13 @@ mod tests {
     #[test]
     fn kernel_response_is_measured_at_multiple_sample_rates() {
         for rate in [44100.0, 48000.0, 96000.0, 192000.0] {
-            let band = Band { enabled: true, frequency: 20.0, gain_db: 12.0, q: 24.0, ..Band::default() };
+            let band = Band {
+                enabled: true,
+                frequency: 20.0,
+                gain_db: 12.0,
+                q: 24.0,
+                ..Band::default()
+            };
             let kernel = LinearKernel::design(rate, &[band]);
             let gain = kernel_gain(&kernel, rate, band.frequency);
             assert!((gain - 12.0).abs() < 1.0, "{rate} Hz, 20 Hz/Q24: {gain} dB");
@@ -604,7 +665,11 @@ mod tests {
     #[test]
     fn obsolete_designs_can_be_cancelled() {
         let calls = std::cell::Cell::new(0);
-        let band = Band { enabled: true, gain_db: 12.0, ..Band::default() };
+        let band = Band {
+            enabled: true,
+            gain_db: 12.0,
+            ..Band::default()
+        };
         let kernel = LinearKernel::design_until(48000.0, &[band], || {
             calls.set(calls.get() + 1);
             calls.get() >= 3
@@ -614,7 +679,13 @@ mod tests {
 
     #[test]
     fn kernel_changes_are_crossfaded() {
-        let band = Band { enabled: true, frequency: 1000.0, gain_db: 12.0, q: 1.0, ..Band::default() };
+        let band = Band {
+            enabled: true,
+            frequency: 1000.0,
+            gain_db: 12.0,
+            q: 1.0,
+            ..Band::default()
+        };
         let mut eq = LinearPhase::new(48000.0);
         eq.snap_kernel(&LinearKernel::design(48000.0, &[band]));
         let mut previous = 0.0_f32;
@@ -637,8 +708,21 @@ mod tests {
     fn linear_benchmark() {
         let rate = 48000.0;
         let bands = [
-            Band { enabled: true, frequency: 40.0, gain_db: 12.0, q: 10.0, ..Band::default() },
-            Band { enabled: true, frequency: 1000.0, gain_db: -6.0, q: 2.0, routing: Routing::Mid, ..Band::default() },
+            Band {
+                enabled: true,
+                frequency: 40.0,
+                gain_db: 12.0,
+                q: 10.0,
+                ..Band::default()
+            },
+            Band {
+                enabled: true,
+                frequency: 1000.0,
+                gain_db: -6.0,
+                q: 2.0,
+                routing: Routing::Mid,
+                ..Band::default()
+            },
         ];
         let start = std::time::Instant::now();
         let kernel = LinearKernel::design(rate, &bands);

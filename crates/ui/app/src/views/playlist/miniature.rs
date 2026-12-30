@@ -29,31 +29,53 @@ fn span(map: Map, clip: &Clip, color: Color) -> OverviewSpan {
     let span = (u32::from(map.bottom) - u32::from(map.top) + 1) as f32;
     let row_h = ((map.over.h - 6.0) / span).clamp(1.0, 3.0);
     let k = map.over.w / map.total.max(1.0);
-    let y = map.over.y + 3.0 + (i32::from(clip.track) - i32::from(map.top)) as f32 / span * (map.over.h - 6.0);
-    let (x0, x1) = ui::snap_span(map.over.x + clip.position as f32 * k, (clip.length as f32 * k).max(1.0), map.scale);
+    let y = map.over.y
+        + 3.0
+        + (i32::from(clip.track) - i32::from(map.top)) as f32 / span * (map.over.h - 6.0);
+    let (x0, x1) = ui::snap_span(
+        map.over.x + clip.position as f32 * k,
+        (clip.length as f32 * k).max(1.0),
+        map.scale,
+    );
     let (y0, y1) = ui::snap_span(y, row_h, map.scale);
     let (ox, oy) = map.origin;
     let (w, h) = (map.size.0 as i32, map.size.1 as i32);
     OverviewSpan {
-        rect: [(x0 - ox).clamp(0, w), (y0 - oy).clamp(0, h), (x1 - ox).clamp(0, w), (y1 - oy).clamp(0, h)],
+        rect: [
+            (x0 - ox).clamp(0, w),
+            (y0 - oy).clamp(0, h),
+            (x1 - ox).clamp(0, w),
+            (y1 - oy).clamp(0, h),
+        ],
         color,
     }
 }
 
 fn color(s: &State, clip: &Clip, fallback: Color) -> Color {
-    pl::source_color(&s.session, clip.source).map(super::rgb).map_or(fallback, |c| c.shade(0.2)).with_alpha(170)
+    pl::source_color(&s.session, clip.source)
+        .map(super::rgb)
+        .map_or(fallback, |c| c.shade(0.2))
+        .with_alpha(170)
 }
 
 /// Canvas rectangle fills use integer alpha blending on opaque pixels.
 /// The overview's alpha is 170, so the exact result is (2 * src + dst) / 3.
 fn blend(dst: u32, src: Color) -> u32 {
     let channel = |d: u32, s: u8| (d + 2 * u32::from(s)) / 3;
-    (channel((dst >> 16) & 255, src.r) << 16) | (channel((dst >> 8) & 255, src.g) << 8) | channel(dst & 255, src.b)
+    (channel((dst >> 16) & 255, src.r) << 16)
+        | (channel((dst >> 8) & 255, src.g) << 8)
+        | channel(dst & 255, src.b)
 }
 
 /// Draw the cached miniature. Return false when the image would exceed its
 /// allocation limit, allowing the caller to use the original rectangles.
-pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State, over: Rect, total: f32) -> bool {
+pub(super) fn paint(
+    canvas: &mut ui::Canvas,
+    palette: &theme::Palette,
+    s: &State,
+    over: Rect,
+    total: f32,
+) -> bool {
     let clips = pl::clips(&s.session);
     if clips.is_empty() {
         return true;
@@ -65,7 +87,12 @@ pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State
     let (cw, ch) = (canvas.pixmap.width() as i32, canvas.pixmap.height() as i32);
     let (x0, x1) = ui::snap_span(over.x, over.w, scale);
     let (y0, y1) = ui::snap_span(over.y, over.h, scale);
-    let (x0, x1, y0, y1) = (x0.clamp(0, cw), x1.clamp(0, cw), y0.clamp(0, ch), y1.clamp(0, ch));
+    let (x0, x1, y0, y1) = (
+        x0.clamp(0, cw),
+        x1.clamp(0, cw),
+        y0.clamp(0, ch),
+        y1.clamp(0, ch),
+    );
     if x1 <= x0 || y1 <= y0 {
         return true;
     }
@@ -73,7 +100,15 @@ pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State
     let preview = &s.playlist.move_preview;
     let (_, _, top, bottom) = s.playlist.render_index.borrow().summary(clips, preview);
     let (top, bottom) = (top.unwrap_or(0), bottom.unwrap_or(0));
-    let map = Map { over, scale, total, top, bottom, origin: (x0, y0), size: (w, h) };
+    let map = Map {
+        over,
+        scale,
+        total,
+        top,
+        bottom,
+        origin: (x0, y0),
+        size: (w, h),
+    };
     let fallback = palette.clip.shade(0.2).with_alpha(170);
     let key = OverviewKey {
         revision: s.session.project.revision(),
@@ -92,7 +127,11 @@ pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State
         fallback,
     };
     let mut cache = s.playlist.overview_cache.borrow_mut();
-    if cache.image.as_ref().is_none_or(|image| image.dimensions() != (w, h)) {
+    if cache
+        .image
+        .as_ref()
+        .is_none_or(|image| image.dimensions() != (w, h))
+    {
         cache.image = RasterImage::new(w, h);
         if cache.image.is_none() {
             return false;
@@ -125,12 +164,17 @@ pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State
     for y in 0..h as usize {
         let start = ((y + y0 as usize) * stride + x0 as usize) * 4;
         let row = &rgba[start..start + width * 4];
-        for (dst, p) in pixels[y * width..(y + 1) * width].iter_mut().zip(row.as_chunks::<4>().0) {
+        for (dst, p) in pixels[y * width..(y + 1) * width]
+            .iter_mut()
+            .zip(row.as_chunks::<4>().0)
+        {
             *dst = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
         }
     }
     for (i, &cached) in cache.spans.iter().enumerate() {
-        let current = preview.get(&i).map_or(cached, |c| span(map, c, color(s, c, fallback)));
+        let current = preview
+            .get(&i)
+            .map_or(cached, |c| span(map, c, color(s, c, fallback)));
         let [a, b, c, d] = current.rect;
         if a >= c || b >= d {
             continue;
@@ -141,7 +185,12 @@ pub(super) fn paint(canvas: &mut ui::Canvas, palette: &theme::Palette, s: &State
             }
         }
     }
-    let rect = Rect::new(x0 as f32 / scale, y0 as f32 / scale, w as f32 / scale, h as f32 / scale);
+    let rect = Rect::new(
+        x0 as f32 / scale,
+        y0 as f32 / scale,
+        w as f32 / scale,
+        h as f32 / scale,
+    );
     canvas.raster(rect, image);
     true
 }

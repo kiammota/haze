@@ -53,8 +53,14 @@ pub(super) fn set_icon(s: &mut State, key: usize, icon: Option<usize>) {
         crate::container_ui::edit_own(s, t, k, id, crate::container::ICON, |m| m.icon = icon);
         return;
     }
-    let Some(owner) = icon_owner(&s.session.project, key) else { return };
-    put_icon(&mut s.session, owner, icon.and_then(|i| ICONS.get(i)).map(|&(_, i)| i));
+    let Some(owner) = icon_owner(&s.session.project, key) else {
+        return;
+    };
+    put_icon(
+        &mut s.session,
+        owner,
+        icon.and_then(|i| ICONS.get(i)).map(|&(_, i)| i),
+    );
 }
 
 /// The clip drawn during a drag, or its committed value.
@@ -103,8 +109,12 @@ pub(super) fn add_every(s: &mut State, n: u32, base: &str) {
 
 /// Markers `all` added, one step.
 pub(super) fn add_markers(s: &mut State, all: Vec<TimeMarker>) {
-    let commands =
-        all.iter().map(|m| Command::AddMarker { marker: crate::control::command::MarkerIn::of(m) }).collect();
+    let commands = all
+        .iter()
+        .map(|m| Command::AddMarker {
+            marker: crate::control::command::MarkerIn::of(m),
+        })
+        .collect();
     if let Some(e) = arr_apply(s, ARRANGER_EDIT, commands) {
         s.message = Some(e);
     }
@@ -135,7 +145,13 @@ pub fn selected_tracks(s: &State) -> Vec<u16> {
     if s.playlist.track_sel.is_empty() {
         return vec![s.playlist.track.min(TRACKS - 1)];
     }
-    let mut tracks: Vec<u16> = s.playlist.track_sel.iter().copied().filter(|&t| t < TRACKS).collect();
+    let mut tracks: Vec<u16> = s
+        .playlist
+        .track_sel
+        .iter()
+        .copied()
+        .filter(|&t| t < TRACKS)
+        .collect();
     tracks.sort_unstable();
     tracks.dedup();
     if tracks.is_empty() {
@@ -146,7 +162,11 @@ pub fn selected_tracks(s: &State) -> Vec<u16> {
 
 /// Whether playlist track `t` is currently selected.
 pub fn is_track_selected(s: &State, t: u16) -> bool {
-    if s.playlist.track_sel.is_empty() { s.playlist.track == t } else { s.playlist.track_sel.contains(&t) }
+    if s.playlist.track_sel.is_empty() {
+        s.playlist.track == t
+    } else {
+        s.playlist.track_sel.contains(&t)
+    }
 }
 
 /// Select a single playlist track `t`, clearing any multi-track selection.
@@ -165,12 +185,16 @@ pub fn select_track_range(s: &mut State, to: u16) {
 
 /// The current clip source (the current pattern unless another was picked).
 pub fn source(s: &State) -> ClipSource {
-    s.playlist.source.unwrap_or(ClipSource::Pattern(s.pattern().max(1)))
+    s.playlist
+        .source
+        .unwrap_or(ClipSource::Pattern(s.pattern().max(1)))
 }
 
 /// The source Draw and Paint place on `track`: the one it is locked to, else the current one (`source`).
 pub fn source_for(s: &State, track: u16) -> ClipSource {
-    track_info(&s.session, track).and_then(|t| t.clip_lock).unwrap_or_else(|| source(s))
+    track_info(&s.session, track)
+        .and_then(|t| t.clip_lock)
+        .unwrap_or_else(|| source(s))
 }
 
 /// Unique animation key for an individual playlist clip instance, keyed by the clip's own identifier
@@ -181,7 +205,10 @@ pub fn clip_flash_key(arrangement: Option<u16>, clip: &Clip) -> Option<u64> {
 
 /// The playlist's snap setting with Main read as the global snap (§4); Events and Markers have no unit, as (none).
 pub fn grid_snap(s: &State) -> Snap {
-    s.playlist.snap.grid(s.global_snap.now).unwrap_or(Snap::None)
+    s.playlist
+        .snap
+        .grid(s.global_snap.now)
+        .unwrap_or(Snap::None)
 }
 
 /// The interval shared by the visual grid and placement. `ppt` is logical pixels per tick.
@@ -267,7 +294,10 @@ pub fn snap_place_precise(s: &State, g: &PGeom, tick: f64, alt: bool) -> f64 {
     }
     let bars = Bars::new(&s.session);
     let origin = bars.floor(t as u32);
-    let len = bars.lines(origin, origin.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
+    let len = bars
+        .lines(origin, origin.saturating_add(1))
+        .first()
+        .map_or(1, |&(_, _, len)| len);
     if sn == Snap::Bar {
         return if t - f64::from(origin) >= f64::from(len) / 2.0 {
             f64::from(origin.saturating_add(len))
@@ -277,12 +307,23 @@ pub fn snap_place_precise(s: &State, g: &PGeom, tick: f64, alt: bool) -> f64 {
     }
     let unit = grid_interval(sn, bars.beat_ticks(origin), len, f64::from(g.ppt));
     let n = (t - f64::from(origin)).max(0.0) / unit;
-    let n = if sn == Snap::Cell { n.floor() } else { n.round() };
+    let n = if sn == Snap::Cell {
+        n.floor()
+    } else {
+        n.round()
+    };
     (f64::from(origin) + n * unit).min(f64::from(origin.saturating_add(len)))
 }
 
 /// The movement of a fractional audio edge, respecting event targets and the current snap.
-pub(super) fn snap_edge_precise(s: &State, g: &PGeom, from: f64, dt: f64, alt: bool, skip: &[usize]) -> f64 {
+pub(super) fn snap_edge_precise(
+    s: &State,
+    g: &PGeom,
+    from: f64,
+    dt: f64,
+    alt: bool,
+    skip: &[usize],
+) -> f64 {
     if dt.abs() < f64::EPSILON {
         return 0.0;
     }
@@ -317,7 +358,9 @@ fn catch_precise(s: &State, g: &PGeom, tick: f64, skip: &[usize]) -> Option<f64>
                 }
             }
         }
-        EditorSnap::Markers => markers(&s.session).iter().for_each(|m| consider(f64::from(m.position))),
+        EditorSnap::Markers => markers(&s.session)
+            .iter()
+            .for_each(|m| consider(f64::from(m.position))),
         _ => {}
     }
     best.map(|(t, _)| t)
@@ -327,8 +370,16 @@ fn catch_precise(s: &State, g: &PGeom, tick: f64, skip: &[usize]) -> Option<f64>
 pub fn snap_ticks_at(s: &State, sn: Snap, bar_w: f32, at: u32) -> u32 {
     let bars = Bars::new(&s.session);
     let start = bars.floor(at);
-    let bar = bars.lines(start, start.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
-    grid_unit(sn, bars.beat_ticks(at), bar, f64::from(bar_w) / (f64::from(ppq(&s.session)) * 4.0))
+    let bar = bars
+        .lines(start, start.saturating_add(1))
+        .first()
+        .map_or(1, |&(_, _, len)| len);
+    grid_unit(
+        sn,
+        bars.beat_ticks(at),
+        bar,
+        f64::from(bar_w) / (f64::from(ppq(&s.session)) * 4.0),
+    )
 }
 
 /// The interval at the start of the song. Use `snap_ticks_at` when a position is known.
@@ -361,14 +412,19 @@ pub(super) fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u
             let excluded: Option<std::collections::HashSet<usize>> =
                 (skip.len() >= 16).then(|| skip.iter().copied().collect());
             for (i, c) in clips(&s.session).iter().enumerate() {
-                if excluded.as_ref().map_or_else(|| skip.contains(&i), |set| set.contains(&i)) {
+                if excluded
+                    .as_ref()
+                    .map_or_else(|| skip.contains(&i), |set| set.contains(&i))
+                {
                     continue;
                 }
                 consider(c.position);
                 consider(c.end());
             }
         }
-        EditorSnap::Markers => markers(&s.session).iter().for_each(|m| consider(m.position)),
+        EditorSnap::Markers => markers(&s.session)
+            .iter()
+            .for_each(|m| consider(m.position)),
         _ => return None,
     }
     best.map(|(t, _)| t)
@@ -379,7 +435,11 @@ pub(super) fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u
 pub fn snap_place(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
     let t = f64::from(tick.max(0.0));
     let result = snap_place_precise(s, g, t, alt);
-    if alt || grid_snap(s) == Snap::None { result as u32 } else { result.round() as u32 }
+    if alt || grid_snap(s) == Snap::None {
+        result as u32
+    } else {
+        result.round() as u32
+    }
 }
 
 /// The song position set on the ruler: down to the unit (Alt: the tick under the pointer).
@@ -393,7 +453,10 @@ pub(super) fn snap_down(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
     }
     let bars = Bars::new(&s.session);
     let o = bars.floor(t);
-    let len = bars.lines(o, o.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
+    let len = bars
+        .lines(o, o.saturating_add(1))
+        .first()
+        .map_or(1, |&(_, _, len)| len);
     let u = grid_interval(grid_snap(s), bars.beat_ticks(o), len, f64::from(g.ppt));
     (f64::from(o) + (f64::from(t - o) / u).floor() * u).round() as u32
 }
@@ -401,12 +464,23 @@ pub(super) fn snap_down(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
 /// The ruler follows the nearest grid line, with Alt placing the cursor at the nearest tick.
 pub(super) fn song_position_at(s: &State, g: &PGeom, x: f32, alt: bool) -> u32 {
     let tick = g.tick_at(x).max(0.0);
-    if alt { tick.round() as u32 } else { snap_place(s, g, tick, false) }
+    if alt {
+        tick.round() as u32
+    } else {
+        snap_place(s, g, tick, false)
+    }
 }
 
 /// A drag's delta for the edge at `from` (a moved clip's start, a resized edge): under Events and Markers the edge goes
 /// to a clip edge or marker within 7 px (`skip`: the dragged clips); otherwise [`snap_delta`].
-pub(super) fn snap_edge(s: &State, g: &PGeom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
+pub(super) fn snap_edge(
+    s: &State,
+    g: &PGeom,
+    from: u32,
+    dt: f32,
+    alt: bool,
+    skip: &[usize],
+) -> i64 {
     if dt.abs() < 0.5 {
         return 0;
     }
@@ -442,7 +516,11 @@ const MAGNET_RESIST_PX: f64 = 18.0;
 
 #[inline]
 fn magnet_limits(len: f64, other_len: f64, ppt: f64) -> (f64, f64) {
-    let min_len = if len > 0.0 { len.min(other_len) } else { other_len };
+    let min_len = if len > 0.0 {
+        len.min(other_len)
+    } else {
+        other_len
+    };
     let cap = (min_len * ppt * 0.45).max(2.0);
     (MAGNET_PULL_PX.min(cap), MAGNET_RESIST_PX.min(cap))
 }
@@ -473,14 +551,23 @@ pub(super) fn magnet_move_delta(
     if all.is_empty() {
         return None;
     }
-    let excluded: Option<std::collections::HashSet<usize>> = (skip.len() >= 16).then(|| skip.iter().copied().collect());
-    let is_skipped = |j: usize| excluded.as_ref().map_or_else(|| skip.contains(&j), |set| set.contains(&j));
+    let excluded: Option<std::collections::HashSet<usize>> =
+        (skip.len() >= 16).then(|| skip.iter().copied().collect());
+    let is_skipped = |j: usize| {
+        excluded
+            .as_ref()
+            .map_or_else(|| skip.contains(&j), |set| set.contains(&j))
+    };
     let pad = (MAGNET_RESIST_PX / ppt).ceil() as u32 + 2;
 
     let mut best: Option<(f64, f64)> = None;
     for &(_, c) in orig {
         let cand_t = (i32::from(c.track) + dk) as u16;
-        let target_track = if crate::track_links::fits(&s.session, c.source, cand_t) { cand_t } else { c.track };
+        let target_track = if crate::track_links::fits(&s.session, c.source, cand_t) {
+            cand_t
+        } else {
+            c.track
+        };
         let (a, b) = c.precise_range();
         let len = (b - a).max(1.0);
         let raw_a = (a + raw_dt).max(0.0);
@@ -529,7 +616,14 @@ pub(super) fn magnet_move_delta(
 /// Magnetic edge pull and overlap resistance when placing or dropping a clip at `raw_tick` on `track`.
 ///
 /// Pass `len = 0.0` when the incoming clip's length is not yet known (snaps left edge only).
-pub(super) fn magnet_place_pos(s: &State, g: &PGeom, track: u16, raw_tick: f64, len: f64, alt: bool) -> Option<f64> {
+pub(super) fn magnet_place_pos(
+    s: &State,
+    g: &PGeom,
+    track: u16,
+    raw_tick: f64,
+    len: f64,
+    alt: bool,
+) -> Option<f64> {
     let ppt = f64::from(g.ppt);
     if alt || ppt <= 0.0 {
         return None;
@@ -606,7 +700,10 @@ pub fn place_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         _ => f64::from(source_len(&s.session, src).max(1)),
     };
     let magnet = magnet_place_pos(s, g, track, raw_tick, dur, alt);
-    let start = magnet.map_or_else(|| snap_place(s, g, raw_tick as f32, alt), |p| p.round().max(0.0) as u32);
+    let start = magnet.map_or_else(
+        || snap_place(s, g, raw_tick as f32, alt),
+        |p| p.round().max(0.0) as u32,
+    );
     let i = place(s, track, start);
     if source_kind(&s.session, src) == PickKind::Audio {
         let precise = magnet.unwrap_or_else(|| snap_place_precise(s, g, raw_tick, alt));
@@ -643,16 +740,19 @@ pub fn paint_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         }
     });
     let end = pos + dur;
-    if s.playlist
-        .paint_placed
-        .get(&track)
-        .is_some_and(|list| list.iter().any(|&(a, b)| pos < b - OVERLAP_EPS && end > a + OVERLAP_EPS))
-    {
+    if s.playlist.paint_placed.get(&track).is_some_and(|list| {
+        list.iter()
+            .any(|&(a, b)| pos < b - OVERLAP_EPS && end > a + OVERLAP_EPS)
+    }) {
         return None;
     }
     let i = place_at(s, g, x, y, alt)?;
     let (placed_a, placed_b) = clips(&s.session)[i].precise_range();
-    s.playlist.paint_placed.entry(track).or_default().push((placed_a, placed_b));
+    s.playlist
+        .paint_placed
+        .entry(track)
+        .or_default()
+        .push((placed_a, placed_b));
     Some(i)
 }
 
@@ -672,7 +772,14 @@ pub fn brush(s: &State) -> Option<crate::edit::playlist::Brush> {
 /// The brush's source and the length its next clip gets (the one-click take, `one_click::tick_in`).
 pub fn brush_len(s: &State) -> Option<(ClipSource, u32)> {
     let b = s.playlist.brush?;
-    Some((b.source, if s.playlist.brush_whole { source_len(&s.session, b.source) } else { b.length }))
+    Some((
+        b.source,
+        if s.playlist.brush_whole {
+            source_len(&s.session, b.source)
+        } else {
+            b.length
+        },
+    ))
 }
 
 /// Clip `c` becomes the brush (§3).
@@ -690,9 +797,11 @@ pub fn pick_source(s: &mut State, src: ClipSource) {
         s.set_pattern(n);
     }
     s.playlist.brush = match s.playlist.brush {
-        Some(b) if b.source == src => {
-            Some(Clip { window: b.window, subticks: b.subticks, ..fresh_clip(&s.session, src, b.length) })
-        }
+        Some(b) if b.source == src => Some(Clip {
+            window: b.window,
+            subticks: b.subticks,
+            ..fresh_clip(&s.session, src, b.length)
+        }),
         _ => None,
     };
 }

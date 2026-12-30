@@ -30,8 +30,22 @@ pub struct Param {
     pub unit: &'static str,
 }
 
-const fn p(name: &'static str, default: f32, min: f32, max: f32, decimals: usize, unit: &'static str) -> Param {
-    Param { name, default, min, max, decimals, unit }
+const fn p(
+    name: &'static str,
+    default: f32,
+    min: f32,
+    max: f32,
+    decimals: usize,
+    unit: &'static str,
+) -> Param {
+    Param {
+        name,
+        default,
+        min,
+        max,
+        decimals,
+        unit,
+    }
 }
 
 /// Indices into `Settings::v`.
@@ -85,7 +99,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         // Through `set`, so defaults sit on the same step grid as loaded values.
-        let mut s = Settings { v: [0.0; PARAMS.len()] };
+        let mut s = Settings {
+            v: [0.0; PARAMS.len()],
+        };
         (0..PARAMS.len()).for_each(|i| s.set(i, PARAMS[i].default));
         s
     }
@@ -103,17 +119,30 @@ impl Settings {
     }
     pub fn text(&self, i: usize) -> String {
         let p = &PARAMS[i];
-        let n = if i == k::FFT_BITS { format!(" = {}", 1u32 << self.v[i] as u32) } else { String::new() };
+        let n = if i == k::FFT_BITS {
+            format!(" = {}", 1u32 << self.v[i] as u32)
+        } else {
+            String::new()
+        };
         format!("{:.*} {}{n}", p.decimals, self.v[i], p.unit)
     }
     /// One `name = value` line per parameter (what the debug panel's Save writes).
     pub fn dump(&self) -> String {
-        PARAMS.iter().zip(self.v).map(|(p, v)| format!("{} = {v:.*}\n", p.name, p.decimals)).collect()
+        PARAMS
+            .iter()
+            .zip(self.v)
+            .map(|(p, v)| format!("{} = {v:.*}\n", p.name, p.decimals))
+            .collect()
     }
     pub fn load(&mut self, text: &str) {
         for line in text.lines() {
-            let Some((name, val)) = line.split_once('=') else { continue };
-            if let (Some(i), Ok(x)) = (PARAMS.iter().position(|p| p.name == name.trim()), val.trim().parse::<f32>()) {
+            let Some((name, val)) = line.split_once('=') else {
+                continue;
+            };
+            if let (Some(i), Ok(x)) = (
+                PARAMS.iter().position(|p| p.name == name.trim()),
+                val.trim().parse::<f32>(),
+            ) {
                 self.set(i, x);
             }
         }
@@ -195,16 +224,27 @@ impl Default for Monitor {
 }
 
 fn db(x: f32) -> f32 {
-    if x > 1e-10 { 20.0 * x.log10() } else { SILENT_DB }
+    if x > 1e-10 {
+        20.0 * x.log10()
+    } else {
+        SILENT_DB
+    }
 }
 
 impl Monitor {
     pub fn with_cfg(cfg: Settings) -> Self {
-        Monitor { cfg, ..Default::default() }
+        Monitor {
+            cfg,
+            ..Default::default()
+        }
     }
 
     pub fn toggle(&mut self) {
-        self.mode = if self.mode == Mode::Scope { Mode::Spectrum } else { Mode::Scope };
+        self.mode = if self.mode == Mode::Scope {
+            Mode::Spectrum
+        } else {
+            Mode::Scope
+        };
         self.last_step = None;
     }
 
@@ -255,7 +295,10 @@ impl Monitor {
     }
 
     fn edge(&self, c: f32) -> f32 {
-        let (lo, hi) = (self.cfg.v[k::F_LO], self.cfg.v[k::F_HI].max(self.cfg.v[k::F_LO] * 2.0));
+        let (lo, hi) = (
+            self.cfg.v[k::F_LO],
+            self.cfg.v[k::F_HI].max(self.cfg.v[k::F_LO] * 2.0),
+        );
         lo * (hi / lo).powf(c / COLS as f32)
     }
 
@@ -265,7 +308,11 @@ impl Monitor {
             Mode::Spectrum => {
                 let c = c.min(COLS - 1);
                 let f = self.column_freq(c);
-                let fs = if f >= 1000.0 { format!("{:.2} kHz", f / 1000.0) } else { format!("{f:.0} Hz") };
+                let fs = if f >= 1000.0 {
+                    format!("{:.2} kHz", f / 1000.0)
+                } else {
+                    format!("{f:.0} Hz")
+                };
                 if self.bar(c) <= 0.0 {
                     format!("{fs}  (click: oscilloscope)")
                 } else {
@@ -286,7 +333,9 @@ impl Monitor {
         peaks: impl FnOnce() -> (f32, f32),
         tap: impl FnOnce(&mut [f32]) -> u64,
     ) -> bool {
-        let dt = self.last_step.map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f32().min(0.1));
+        let dt = self.last_step.map_or(0.0, |prev| {
+            now.saturating_duration_since(prev).as_secs_f32().min(0.1)
+        });
         self.last_step = Some(now);
         let before = (self.wave, self.bars_db, self.meter_db, self.hold, self.clip);
         if rate > 0 {
@@ -318,7 +367,15 @@ impl Monitor {
                 self.clip[ch] = None;
             }
         }
-        self.meter(now, if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] }, dt);
+        self.meter(
+            now,
+            if live {
+                [db(pl), db(pr)]
+            } else {
+                [SILENT_DB; 2]
+            },
+            dt,
+        );
         match self.mode {
             Mode::Scope => self.scope(live),
             Mode::Spectrum => self.spectrum(live, dt),
@@ -332,7 +389,11 @@ impl Monitor {
         let fall = self.cfg.v[k::METER_FALL] * dt;
         let hold_dur = Duration::from_secs_f32((self.cfg.v[k::METER_HOLD] / 1000.0).max(0.0));
         for (ch, raw) in new.into_iter().enumerate() {
-            let target = if raw < floor || raw <= SILENT_DB { SILENT_DB } else { raw };
+            let target = if raw < floor || raw <= SILENT_DB {
+                SILENT_DB
+            } else {
+                raw
+            };
             let cur = self.meter_db[ch];
             let next = if target >= cur {
                 target
@@ -354,7 +415,11 @@ impl Monitor {
             {
                 let fallen = self.hold[ch].0 - fall;
                 if fallen < floor || fallen <= next {
-                    self.hold[ch] = if next > SILENT_DB { (next, Some(now)) } else { (SILENT_DB, None) };
+                    self.hold[ch] = if next > SILENT_DB {
+                        (next, Some(now))
+                    } else {
+                        (SILENT_DB, None)
+                    };
                 } else {
                     self.hold[ch].0 = fallen;
                 }
@@ -377,7 +442,10 @@ impl Monitor {
         if self.cfg.v[k::TRIGGER] >= 0.5 {
             let s = &self.input;
             let lo = len.saturating_sub(n + n.max(rate as usize / 20));
-            if let Some(i) = (lo + 1..=len - n).rev().find(|&i| s[i - 1] < 0.0 && s[i] >= 0.0) {
+            if let Some(i) = (lo + 1..=len - n)
+                .rev()
+                .find(|&i| s[i - 1] < 0.0 && s[i] >= 0.0)
+            {
                 start = i;
             }
         }
@@ -391,14 +459,24 @@ impl Monitor {
             }
             *wave = ((lo * gain).clamp(-1.0, 1.0), (hi * gain).clamp(-1.0, 1.0));
         }
-        if self.wave.iter().all(|w| w.0.abs() < 1e-5 && w.1.abs() < 1e-5) {
+        if self
+            .wave
+            .iter()
+            .all(|w| w.0.abs() < 1e-5 && w.1.abs() < 1e-5)
+        {
             self.wave = [(0.0, 0.0); COLS];
         }
     }
 
     fn build(&mut self) {
         let fft = self.cfg.fft();
-        let key = (self.rate, fft, self.cfg.v[k::F_LO], self.cfg.v[k::F_HI], self.cfg.v[k::TILT]);
+        let key = (
+            self.rate,
+            fft,
+            self.cfg.v[k::F_LO],
+            self.cfg.v[k::F_HI],
+            self.cfg.v[k::TILT],
+        );
         if key == self.built || self.rate == 0 {
             return;
         }
@@ -413,7 +491,11 @@ impl Monitor {
             })
             .collect();
         let wsum: f32 = self.window.iter().sum();
-        self.window_norm = if wsum > 0.0 { 2.0 / wsum } else { 4.0 / fft as f32 };
+        self.window_norm = if wsum > 0.0 {
+            2.0 / wsum
+        } else {
+            4.0 / fft as f32
+        };
         self.re = vec![0.0; fft / 2];
         self.im = vec![0.0; fft / 2];
         self.power = vec![0.0; fft / 2];
@@ -433,7 +515,11 @@ impl Monitor {
                 let frac_bin = (self.column_freq(c) / bin_hz).clamp(0.0, (fft / 2 - 1) as f32);
                 // A level tilt per octave around 1 kHz makes music look level, as analyzers usually do.
                 let col_tilt = tilt * (self.column_freq(c) / 1000.0).log2();
-                if a < b { (a, b, frac_bin, col_tilt) } else { (a, a, frac_bin, col_tilt) }
+                if a < b {
+                    (a, b, frac_bin, col_tilt)
+                } else {
+                    (a, a, frac_bin, col_tilt)
+                }
             })
             .collect();
     }
@@ -455,7 +541,14 @@ impl Monitor {
         }
         let fft = self.window.len();
         let s = &self.input[self.input.len() - fft..];
-        real_power(s, &self.window, &self.twiddle, &mut self.re, &mut self.im, &mut self.power);
+        real_power(
+            s,
+            &self.window,
+            &self.twiddle,
+            &mut self.re,
+            &mut self.im,
+            &mut self.power,
+        );
         // A full-scale sine reads 0 dB: amplitude = 2 |X| / sum(window).
         let norm = self.window_norm;
         let avg = self.cfg.v[k::PEAK_MODE] >= 0.5;
@@ -489,10 +582,18 @@ impl Monitor {
         }
         let rise = self.cfg.v[k::ATTACK].clamp(0.05, 1.0);
         for (bar, &target) in self.bars_db.iter_mut().zip(&shaped) {
-            let target = if target <= floor + 0.01 { SILENT_DB } else { target };
+            let target = if target <= floor + 0.01 {
+                SILENT_DB
+            } else {
+                target
+            };
             let cur = *bar;
             *bar = if target >= cur {
-                if cur <= floor || rise >= 0.999 { target } else { cur + (target - cur) * rise }
+                if cur <= floor || rise >= 0.999 {
+                    target
+                } else {
+                    cur + (target - cur) * rise
+                }
             } else if cur <= floor {
                 SILENT_DB
             } else {
@@ -507,7 +608,14 @@ impl Monitor {
 /// The power of bins 0..n/2 of the FFT of `x` times `window` (both n long, n a power of two), from an FFT of half the
 /// size: the even samples as the real part, the odd ones as the imaginary, then split (about half the work of a full
 /// complex FFT of real input). `re`, `im` and `power` are n/2 long; `twiddle[k]` is e^(-2 pi i k / n).
-fn real_power(x: &[f32], window: &[f32], twiddle: &[(f32, f32)], re: &mut [f32], im: &mut [f32], power: &mut [f32]) {
+fn real_power(
+    x: &[f32],
+    window: &[f32],
+    twiddle: &[(f32, f32)],
+    re: &mut [f32],
+    im: &mut [f32],
+    power: &mut [f32],
+) {
     let h = re.len();
     for k in 0..h {
         re[k] = x[2 * k] * window[2 * k];
@@ -573,11 +681,17 @@ mod tests {
         for bits in [9usize, 12, 14] {
             let n = 1 << bits;
             let x: Vec<f32> = (0..n)
-                .map(|i| ((i as f32) * 0.37).sin() * 0.6 + ((i * 7919 % 101) as f32 / 101.0 - 0.5) * 0.3)
+                .map(|i| {
+                    ((i as f32) * 0.37).sin() * 0.6 + ((i * 7919 % 101) as f32 / 101.0 - 0.5) * 0.3
+                })
                 .collect();
-            let window: Vec<f32> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / n as f32).cos()).collect();
-            let (mut fr, mut fi): (Vec<f32>, Vec<f32>) =
-                (x.iter().zip(&window).map(|(a, w)| a * w).collect(), vec![0.0; n]);
+            let window: Vec<f32> = (0..n)
+                .map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / n as f32).cos())
+                .collect();
+            let (mut fr, mut fi): (Vec<f32>, Vec<f32>) = (
+                x.iter().zip(&window).map(|(a, w)| a * w).collect(),
+                vec![0.0; n],
+            );
             fft_in_place(&mut fr, &mut fi);
             let tw: Vec<(f32, f32)> = (0..n / 2)
                 .map(|k| {
@@ -587,10 +701,16 @@ mod tests {
                 .collect();
             let (mut re, mut im, mut p) = (vec![0.0; n / 2], vec![0.0; n / 2], vec![0.0; n / 2]);
             real_power(&x, &window, &tw, &mut re, &mut im, &mut p);
-            let top = (0..n / 2).map(|k| fr[k] * fr[k] + fi[k] * fi[k]).fold(0.0f32, f32::max);
+            let top = (0..n / 2)
+                .map(|k| fr[k] * fr[k] + fi[k] * fi[k])
+                .fold(0.0f32, f32::max);
             for k in 0..n / 2 {
                 let full = fr[k] * fr[k] + fi[k] * fi[k];
-                assert!((p[k] - full).abs() <= top * 1e-4 + full * 1e-3, "n {n} bin {k}: {} vs {full}", p[k]);
+                assert!(
+                    (p[k] - full).abs() <= top * 1e-4 + full * 1e-3,
+                    "n {n} bin {k}: {} vs {full}",
+                    p[k]
+                );
             }
         }
     }
@@ -644,11 +764,17 @@ mod tests {
             },
         );
         assert!(changed);
-        let top = (0..COLS).max_by(|&a, &b| m.bars_db[a].total_cmp(&m.bars_db[b])).unwrap();
+        let top = (0..COLS)
+            .max_by(|&a, &b| m.bars_db[a].total_cmp(&m.bars_db[b]))
+            .unwrap();
         let f = m.column_freq(top);
         assert!((f / 1000.0).log2().abs() < 0.2, "peak column is at {f} Hz");
         // 0.5 amplitude = -6 dB (tilt ~0 at 1 kHz).
-        assert!((m.bars_db[top] + 6.0).abs() < 1.5, "level {}", m.bars_db[top]);
+        assert!(
+            (m.bars_db[top] + 6.0).abs() < 1.5,
+            "level {}",
+            m.bars_db[top]
+        );
     }
 
     #[test]
@@ -675,8 +801,13 @@ mod tests {
                 1
             },
         );
-        let top = (0..COLS).max_by(|&a, &b| bars[a].total_cmp(&bars[b])).unwrap();
-        assert!((m.bars_db[top] - bars[top]).abs() < 0.5, "held while signal active");
+        let top = (0..COLS)
+            .max_by(|&a, &b| bars[a].total_cmp(&bars[b]))
+            .unwrap();
+        assert!(
+            (m.bars_db[top] - bars[top]).abs() < 0.5,
+            "held while signal active"
+        );
     }
 
     #[test]
@@ -718,7 +849,12 @@ mod tests {
         assert!(peak_after_50ms < peak_before && peak_after_50ms > m.cfg.v[k::DB_FLOOR]);
         // After ~1.5 s of silence in 50 ms steps, everything settles cleanly to SILENT_DB.
         for i in 2..=35u32 {
-            m.update(t0 + Duration::from_millis(50 * u64::from(i)), 48000, || (0.0, 0.0), |_| 1);
+            m.update(
+                t0 + Duration::from_millis(50 * u64::from(i)),
+                48000,
+                || (0.0, 0.0),
+                |_| 1,
+            );
         }
         assert!(!m.active(), "decays smoothly to rest");
         assert_eq!(m.meter_db, [SILENT_DB; 2]);
@@ -734,12 +870,19 @@ mod tests {
         // 100 ms later at lower signal: falls by ~METER_FALL * 0.1 s (~6.5 dB), not an abrupt jump.
         m.update(t0 + Duration::from_millis(100), 48000, || (0.1, 0.0), |_| 2);
         assert!((m.meter_db[0] + 6.5).abs() < 0.5, "got {}", m.meter_db[0]);
-        assert!(m.meter_db[1] < -12.0 && m.meter_db[1] > -13.5, "got {}", m.meter_db[1]);
+        assert!(
+            m.meter_db[1] < -12.0 && m.meter_db[1] > -13.5,
+            "got {}",
+            m.meter_db[1]
+        );
     }
 
     #[test]
     fn scope_follows_the_wave() {
-        let mut m = Monitor { mode: Mode::Scope, ..Monitor::default() };
+        let mut m = Monitor {
+            mode: Mode::Scope,
+            ..Monitor::default()
+        };
         m.update(
             Instant::now(),
             48000,
@@ -775,7 +918,10 @@ mod tests {
         );
         assert!(changed);
         let peak_bar = (0..COLS).map(|c| m.bar(c)).fold(0.0f32, f32::max);
-        assert!(peak_bar > 0.5, "recent 20 ms transient must clearly register (bar={peak_bar})");
+        assert!(
+            peak_bar > 0.5,
+            "recent 20 ms transient must clearly register (bar={peak_bar})"
+        );
     }
 
     #[test]

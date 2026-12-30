@@ -146,12 +146,32 @@ pub const TABS: [(&str, &str, Scope); 9] = [
     ("General", "System, undo & editors", Scope::Global),
     ("Audio", "Audio devices, mixer & recording", Scope::Global),
     ("MIDI", "MIDI controllers, ports & sync", Scope::Global),
-    ("Plugins", "Plugin manager, folders & scanner", Scope::Global),
-    ("Appearance", "Themes, colours, scaling & look", Scope::Global),
+    (
+        "Plugins",
+        "Plugin manager, folders & scanner",
+        Scope::Global,
+    ),
+    (
+        "Appearance",
+        "Themes, colours, scaling & look",
+        Scope::Global,
+    ),
     ("Files", "Data folders, backups & browser", Scope::Global),
-    ("Performance", "CPU, multithreading, GPU & diagnostics", Scope::Global),
-    ("Shortcuts", "Keyboard shortcuts & input modifiers", Scope::Global),
-    ("Session", "Project, arrangement & mixer settings", Scope::Project),
+    (
+        "Performance",
+        "CPU, multithreading, GPU & diagnostics",
+        Scope::Global,
+    ),
+    (
+        "Shortcuts",
+        "Keyboard shortcuts & input modifiers",
+        Scope::Global,
+    ),
+    (
+        "Session",
+        "Project, arrangement & mixer settings",
+        Scope::Project,
+    ),
 ];
 pub const GENERAL: usize = 0;
 pub const AUDIO: usize = 1;
@@ -179,7 +199,8 @@ pub const DEBUG: usize = PERFORMANCE;
 pub const NATIVE_HOST_CHECK: &str = "Experimental: host installed native plugins";
 /// Shown only while the native host is on: an opened project's native plugins are played by the installed plugins,
 /// never by the built-in Lemon recreations (spec plugins/fruity-abi.md "Opened projects").
-pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead of Lemon recreations";
+pub const NATIVE_FIRST_CHECK: &str =
+    "Experimental: real native plugins instead of Lemon recreations";
 /// Plugin manager checks (spec: ui/plugin-manager.md §2).
 pub const STARTUP_CHECK: &str = "Scan for new plugins at startup";
 pub const ERRORS_CHECK: &str = "Rescan plugins with errors";
@@ -196,9 +217,11 @@ pub fn plugin_check(key: &str) -> bool {
 pub const ASSOCIATE_CHECK: &str = "Associate project files with application";
 /// Its hint where the system's own "Open with" settings decide (spec).
 #[cfg(target_os = "macos")]
-const ASSOCIATE_ELSEWHERE: &str = "The app bundle declares .flp files; the system's Open with settings decide";
+const ASSOCIATE_ELSEWHERE: &str =
+    "The app bundle declares .flp files; the system's Open with settings decide";
 #[cfg(all(not(windows), not(target_os = "macos")))]
-const ASSOCIATE_ELSEWHERE: &str = "The system's Open with settings decide which program opens .flp files";
+const ASSOCIATE_ELSEWHERE: &str =
+    "The system's Open with settings decide which program opens .flp files";
 
 /// The checks and buttons that work (by label, handled in `App::settings_act`). Apart from these, `LIVE_COMBOS` and the
 /// program settings declared in `crate::prefs`, every other check, combo, value box, slider and button is not available
@@ -255,9 +278,17 @@ pub const SOURCE_CODE: &str = "Source code";
 /// About: which build this is and how it is kept up to date (`crate::update`).
 fn update_lines() -> Vec<Row> {
     let how = match (crate::version::CHANNEL, crate::update::enabled()) {
-        (Some("nightly"), true) => "A nightly build of main. It updates itself from the nightly releases.".to_string(),
-        (Some(_), true) => format!("It updates itself from the {} releases.", crate::version::releases()),
-        _ => "Built from its source code: it doesn't update itself (git pull, then build it again).".to_string(),
+        (Some("nightly"), true) => {
+            "A nightly build of main. It updates itself from the nightly releases.".to_string()
+        }
+        (Some(_), true) => format!(
+            "It updates itself from the {} releases.",
+            crate::version::releases()
+        ),
+        _ => {
+            "Built from its source code: it doesn't update itself (git pull, then build it again)."
+                .to_string()
+        }
     };
     vec![txt(&how), Row::Buttons(vec![(CHECK_UPDATES, 130.0)])]
 }
@@ -269,11 +300,20 @@ const NO_SCRIPTS: &str = "Haze has no MIDI scripts";
 // MIDI: Performance mode MIDI channel stays greyed with its reason.
 /// `LIVE`, and the checks declared in `crate::prefs`.
 fn live(key: &str) -> bool {
-    LIVE.contains(&key) || crate::prefs::find_check(key).is_some() || crate::editor_settings::is_check(key)
+    LIVE.contains(&key)
+        || crate::prefs::find_check(key).is_some()
+        || crate::editor_settings::is_check(key)
 }
 
 /// The combos that work (they open a menu of choices, `App::audio_menu`).
-pub const LIVE_COMBOS: [&str; 6] = [OUTPUT_DEVICE, INPUT_DEVICE, MODE, SAMPLE_RATE, BUFFER_LENGTH, ANIMATIONS];
+pub const LIVE_COMBOS: [&str; 6] = [
+    OUTPUT_DEVICE,
+    INPUT_DEVICE,
+    MODE,
+    SAMPLE_RATE,
+    BUFFER_LENGTH,
+    ANIMATIONS,
+];
 /// General ▸ Display: the level of every animation (`crate::anim`): Playful, Polished, Subtle or Off.
 pub const ANIMATIONS: &str = "Animations";
 pub const OUTPUT_DEVICE: &str = "Output device";
@@ -301,8 +341,7 @@ pub const SHOW_ASIO_PANEL: &str = "Show ASIO panel";
 const PANEL_WAITS: &str = "Show ASIO panel: the ASIO driver's own settings, while one is open";
 /// The Audio page's line under Show ASIO panel on Windows while no ASIO driver is installed (the page is filled again
 /// each time Settings opens, so a driver installed meanwhile is listed then).
-pub const NO_ASIO_DRIVER: &str =
-    "No ASIO driver is installed. For lower latency, install one (ASIO4ALL is free), then reopen Settings.";
+pub const NO_ASIO_DRIVER: &str = "No ASIO driver is installed. For lower latency, install one (ASIO4ALL is free), then reopen Settings.";
 
 /// Project ▸ Time settings (spec: ui/settings-choices.md "Project"): the timebase, the "Set as" mode (event 35; the
 /// combo has no label beside it), and the bar (events 17, 18) as a time signature (Numerator / Denominator, FL's
@@ -371,7 +410,10 @@ fn live_combo(label: &str) -> bool {
 
 /// A buffer length as the Audio page shows it: frames and milliseconds at `rate`.
 pub fn buffer_text(frames: u32, rate: u32) -> String {
-    format!("{frames} frames ({:.1} ms)", f64::from(frames) * 1000.0 / f64::from(rate.max(1)))
+    format!(
+        "{frames} frames ({:.1} ms)",
+        f64::from(frames) * 1000.0 / f64::from(rate.max(1))
+    )
 }
 
 /// Plugin table rows shown at once (sized so Search folders, Scanning, Filter pills, Table, Find & Inspector fit cleanly).
@@ -404,7 +446,11 @@ const TABS_B: f32 = HEADER_H;
 
 /// Responsive sidebar width for a Settings window `win_w` px wide.
 pub(super) fn sidebar_w(win_w: f32) -> f32 {
-    if win_w >= 680.0 { SIDEBAR_W } else { (win_w * 0.24).clamp(124.0, SIDEBAR_W).round() }
+    if win_w >= 680.0 {
+        SIDEBAR_W
+    } else {
+        (win_w * 0.24).clamp(124.0, SIDEBAR_W).round()
+    }
 }
 
 /// Content card `(x, width)` inside a Settings window `r`, leaving symmetric padding and scrollbar clearance.
@@ -440,7 +486,9 @@ pub fn rect(s: &State) -> Rect {
     let default_y = 70.0_f32.min(sh - h - 10.0).max(0.0);
     let (x, y) = match s.settings.at {
         Some((x, y)) => (
-            x.min(sw - KEEP_ON_SCREEN.min(w)).max(KEEP_ON_SCREEN.min(w) - w).round(),
+            x.min(sw - KEEP_ON_SCREEN.min(w))
+                .max(KEEP_ON_SCREEN.min(w) - w)
+                .round(),
             y.min(sh - CAPTION_H).max(0.0).round(),
         ),
         None => (((sw - w) / 2.0).max(0.0).round(), default_y.round()),
@@ -531,7 +579,8 @@ pub enum TileList {
 
 /// Theme tiles, five to a row: size, pitch, the preview's height (the miniature's shape) and the name strip under it.
 const TILE_W: f32 = 110.0;
-const TILE_PREVIEW_H: f32 = ((TILE_W - 4.0) * super::theme_preview::H / super::theme_preview::W) as i32 as f32;
+const TILE_PREVIEW_H: f32 =
+    ((TILE_W - 4.0) * super::theme_preview::H / super::theme_preview::W) as i32 as f32;
 const TILE_NAME_H: f32 = 18.0;
 const TILE_H: f32 = TILE_PREVIEW_H + TILE_NAME_H + 4.0;
 const TILE_PITCH_X: f32 = TILE_W + 8.0;
@@ -570,4 +619,6 @@ pub use rows::asio_logo;
 use rows::paint_row;
 pub use widgets::{thick_lines_live, wrap};
 pub(super) use widgets::{grey, led, value_red};
-use widgets::{check, check_greyed, folders, info_box, ppi_ruler, prefer, search_folders, slider_track, table};
+use widgets::{
+    check, check_greyed, folders, info_box, ppi_ruler, prefer, search_folders, slider_track, table,
+};

@@ -39,13 +39,25 @@ pub struct Log {
 
 impl Log {
     pub fn down(&mut self, src: Src, key: u16, velocity: u8, channel: u16, now: Instant) {
-        self.notes.retain(|n| now.saturating_duration_since(n.down) < KEEP);
+        self.notes
+            .retain(|n| now.saturating_duration_since(n.down) < KEEP);
         self.up(src.clone(), now);
-        self.notes.push(Logged { src, key, velocity, channel, down: now, up: None });
+        self.notes.push(Logged {
+            src,
+            key,
+            velocity,
+            channel,
+            down: now,
+            up: None,
+        });
     }
 
     pub fn up(&mut self, src: Src, now: Instant) {
-        for n in self.notes.iter_mut().filter(|n| n.src == src && n.up.is_none()) {
+        for n in self
+            .notes
+            .iter_mut()
+            .filter(|n| n.src == src && n.up.is_none())
+        {
             n.up = Some(now);
         }
     }
@@ -58,16 +70,26 @@ impl Log {
     /// their time after it at `ticks_per_second`, as long as they were held (one still held: until now).
     pub fn notes(&self, minutes: u32, now: Instant, ticks_per_second: f64) -> Vec<Note> {
         let since = Duration::from_secs(u64::from(minutes) * 60);
-        let recent: Vec<&Logged> =
-            self.notes.iter().filter(|n| now.saturating_duration_since(n.down) <= since).collect();
-        let Some(first) = recent.iter().map(|n| n.down).min() else { return Vec::new() };
+        let recent: Vec<&Logged> = self
+            .notes
+            .iter()
+            .filter(|n| now.saturating_duration_since(n.down) <= since)
+            .collect();
+        let Some(first) = recent.iter().map(|n| n.down).min() else {
+            return Vec::new();
+        };
         let ticks = |d: Duration| (d.as_secs_f64() * ticks_per_second).round() as u32;
         recent
             .iter()
             .map(|n| {
                 let at = ticks(n.down - first);
                 let length = ticks(n.up.unwrap_or(now).saturating_duration_since(n.down)).max(1);
-                Note { length, key: n.key, velocity: n.velocity, ..Note::step(n.channel, at) }
+                Note {
+                    length,
+                    key: n.key,
+                    velocity: n.velocity,
+                    ..Note::step(n.channel, at)
+                }
             })
             .collect()
     }

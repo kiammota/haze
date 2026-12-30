@@ -71,10 +71,18 @@ pub type Control = unsafe extern "C" fn(
     opt: f32,
 ) -> isize;
 /// Processing: `inputs` / `outputs` are `num_inputs` / `num_outputs` channel pointers of `frames` samples each.
-pub type Process =
-    unsafe extern "C" fn(effect: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32);
-pub type ProcessDouble =
-    unsafe extern "C" fn(effect: *mut Effect, inputs: *const *const f64, outputs: *mut *mut f64, frames: i32);
+pub type Process = unsafe extern "C" fn(
+    effect: *mut Effect,
+    inputs: *const *const f32,
+    outputs: *mut *mut f32,
+    frames: i32,
+);
+pub type ProcessDouble = unsafe extern "C" fn(
+    effect: *mut Effect,
+    inputs: *const *const f64,
+    outputs: *mut *mut f64,
+    frames: i32,
+);
 pub type SetParameter = unsafe extern "C" fn(effect: *mut Effect, index: i32, value: f32);
 pub type GetParameter = unsafe extern "C" fn(effect: *mut Effect, index: i32) -> f32;
 /// The plugin file's entry point (`VSTPluginMain`): a new effect, or null.

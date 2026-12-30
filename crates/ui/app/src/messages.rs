@@ -38,21 +38,33 @@ pub const GROUPS: [&str; 5] = ["Audio", "Behavior", "File/Data", "Notifications"
 /// The channel rack's delete confirmation: Delete..., Delete selected... and Purge unused audio clips
 /// (`rack::ask_delete`).
 pub const DELETE_CHANNEL: Message = Message {
-    check: Check { key: "msg_delete_channel", label: "Delete channel", default: true },
+    check: Check {
+        key: "msg_delete_channel",
+        label: "Delete channel",
+        default: true,
+    },
     group: "File/Data",
     kind: Kind::Question,
 };
 
 /// PATTERNS > Delete's confirmation (`patterns::run`).
 pub const DELETE_PATTERN: Message = Message {
-    check: Check { key: "msg_delete_pattern", label: "Delete pattern", default: true },
+    check: Check {
+        key: "msg_delete_pattern",
+        label: "Delete pattern",
+        default: true,
+    },
     group: "File/Data",
     kind: Kind::Question,
 };
 
 /// The notice after a save over the Project data size warning (`App::size_notice`).
 pub const PROJECT_DATA_SIZE: Message = Message {
-    check: Check { key: "msg_project_data_size_warning", label: "Project data size warning", default: true },
+    check: Check {
+        key: "msg_project_data_size_warning",
+        label: "Project data size warning",
+        default: true,
+    },
     group: "File/Data",
     kind: Kind::Notice,
 };
@@ -60,7 +72,11 @@ pub const PROJECT_DATA_SIZE: Message = Message {
 /// The mixer's External input question (`mixer::ask_external`). Not listed: Remember my choice keeps its answer,
 /// either one, in `prefs::EXTERNAL_INPUT` instead (Settings ▸ Recording) (spec: audio/track-io.md §2.3).
 pub const EXT_INPUT: Message = Message {
-    check: Check { key: "msg_ext_input", label: "External input", default: true },
+    check: Check {
+        key: "msg_ext_input",
+        label: "External input",
+        default: true,
+    },
     group: "Audio",
     kind: Kind::Question,
 };
@@ -98,13 +114,22 @@ pub fn pick(p: Pick) -> String {
             "Messages: all shown".into()
         }
         Pick::ShowNone => {
-            MESSAGES.iter().filter(|m| m.kind == Kind::Notice).for_each(|m| set(m, false));
+            MESSAGES
+                .iter()
+                .filter(|m| m.kind == Kind::Notice)
+                .for_each(|m| set(m, false));
             "Messages: notices skipped, questions still ask".into()
         }
         Pick::Toggle(i) => {
-            let Some(m) = MESSAGES.get(i) else { return String::new() };
+            let Some(m) = MESSAGES.get(i) else {
+                return String::new();
+            };
             let now = prefs::toggle(&m.check);
-            format!("{}: {}", m.check.label, if now { "shown" } else { "skipped" })
+            format!(
+                "{}: {}",
+                m.check.label,
+                if now { "shown" } else { "skipped" }
+            )
         }
     }
 }
@@ -118,8 +143,12 @@ pub fn menu() -> Vec<PItem> {
         PItem::new("Show none", Cmd::Messages(Pick::ShowNone)),
     ];
     for g in GROUPS {
-        let mut entries: Vec<(usize, &Message)> =
-            MESSAGES.iter().copied().enumerate().filter(|(_, m)| m.group == g).collect();
+        let mut entries: Vec<(usize, &Message)> = MESSAGES
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, m)| m.group == g)
+            .collect();
         if entries.is_empty() {
             continue;
         }
@@ -127,7 +156,11 @@ pub fn menu() -> Vec<PItem> {
         items.push(PItem::head(g));
         for (i, m) in entries {
             let shown = on(m);
-            items.push(PItem::new(m.check.label, Cmd::Messages(Pick::Toggle(i))).mark(Mark::Check(shown)).dim(!shown));
+            items.push(
+                PItem::new(m.check.label, Cmd::Messages(Pick::Toggle(i)))
+                    .mark(Mark::Check(shown))
+                    .dim(!shown),
+            );
         }
     }
     let half = items.len().div_ceil(2);
@@ -139,13 +172,25 @@ pub fn menu() -> Vec<PItem> {
 
 /// Project data size warning: the limit of each choice of `prefs::PROJECT_DATA_SIZE_WARNING` in MB (1024 × 1024
 /// bytes); None: "Don't warn me".
-pub const LIMIT_MB: [Option<u64>; 7] = [Some(50), Some(100), Some(250), Some(500), Some(1024), Some(1536), None];
+pub const LIMIT_MB: [Option<u64>; 7] = [
+    Some(50),
+    Some(100),
+    Some(250),
+    Some(500),
+    Some(1024),
+    Some(1536),
+    None,
+];
 
 const MB: u64 = 1024 * 1024;
 
 /// A limit as the warning names it: "100 MB", "1 GB", "1.5 GB".
 fn size_text(mb: u64) -> String {
-    if mb >= 1024 { format!("{} GB", mb as f64 / 1024.0) } else { format!("{mb} MB") }
+    if mb >= 1024 {
+        format!("{} GB", mb as f64 / 1024.0)
+    } else {
+        format!("{mb} MB")
+    }
 }
 
 /// The notice after a save wrote a project file of `bytes` with the warning's choice `choice`: None at or under the
@@ -166,9 +211,19 @@ impl App {
     /// painted).
     pub fn messages_menu(&mut self) {
         let button = Action::Settings(SAct::Button("Manage messages"));
-        let (x, y) =
-            self.hits.iter().rev().find(|h| h.action == button).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom()));
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items: menu(), sub: None, scroll: [0; 2] });
+        let (x, y) = self
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == button)
+            .map_or(self.mouse, |h| (h.rect.x, h.rect.bottom()));
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items: menu(),
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -179,8 +234,17 @@ impl App {
         if !on(&PROJECT_DATA_SIZE) {
             return;
         }
-        let Some(text) = size_warning(bytes, prefs::index(&prefs::PROJECT_DATA_SIZE_WARNING)) else { return };
-        let mut m = Msg::new(crate::dialog::Kind::Info, "Information", spans(&[&text]), &[Answer::Ok], Then::Nothing);
+        let Some(text) = size_warning(bytes, prefs::index(&prefs::PROJECT_DATA_SIZE_WARNING))
+        else {
+            return;
+        };
+        let mut m = Msg::new(
+            crate::dialog::Kind::Info,
+            "Information",
+            spans(&[&text]),
+            &[Answer::Ok],
+            Then::Nothing,
+        );
         m.remember = Some((&PROJECT_DATA_SIZE, false));
         self.show_msg(m);
     }
@@ -193,7 +257,12 @@ mod tests {
     use ui::{Canvas, Rect};
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn click(app: &mut App, c: &mut Canvas, r: Rect) {
@@ -217,13 +286,24 @@ mod tests {
         keys.extend(prefs::NUMBERS.iter().map(|n| n.key));
         keys.extend(prefs::SLIDERS.iter().map(|s| s.key));
         for m in MESSAGES {
-            assert!(GROUPS.contains(&m.group), "{}: one of FL's groups", m.check.label);
-            assert!(!keys.contains(&m.check.key), "key {} declared twice", m.check.key);
+            assert!(
+                GROUPS.contains(&m.group),
+                "{}: one of FL's groups",
+                m.check.label
+            );
+            assert!(
+                !keys.contains(&m.check.key),
+                "key {} declared twice",
+                m.check.key
+            );
             assert!(m.check.default, "{} is on at first", m.check.label);
             assert!(!m.check.label.contains("FL Studio"));
             keys.push(m.check.key);
         }
-        assert_eq!(LIMIT_MB.len(), prefs::PROJECT_DATA_SIZE_WARNING.choices.len());
+        assert_eq!(
+            LIMIT_MB.len(),
+            prefs::PROJECT_DATA_SIZE_WARNING.choices.len()
+        );
     }
 
     /// The menu: Show all, Show none, the File/Data header (not clickable), then its entries in alphabetical order;
@@ -232,8 +312,10 @@ mod tests {
     fn the_menu_lists_the_entries_with_their_marks() {
         set(&DELETE_PATTERN, false);
         let items = menu();
-        let rows: Vec<(&str, bool, Mark, bool)> =
-            items.iter().map(|it| (&*it.label, it.head, it.mark, it.dim)).collect();
+        let rows: Vec<(&str, bool, Mark, bool)> = items
+            .iter()
+            .map(|it| (&*it.label, it.head, it.mark, it.dim))
+            .collect();
         assert_eq!(
             rows,
             vec![
@@ -258,7 +340,10 @@ mod tests {
         assert!(MESSAGES.iter().all(|m| on(m)));
         pick(Pick::ShowNone);
         assert!(!on(&PROJECT_DATA_SIZE));
-        assert!(on(&DELETE_CHANNEL) && on(&DELETE_PATTERN), "questions stay on");
+        assert!(
+            on(&DELETE_CHANNEL) && on(&DELETE_PATTERN),
+            "questions stay on"
+        );
         pick(Pick::ShowAll);
         assert!(on(&PROJECT_DATA_SIZE));
     }
@@ -268,8 +353,22 @@ mod tests {
     #[test]
     fn size_warning_over_the_limit_only() {
         let choices = prefs::PROJECT_DATA_SIZE_WARNING.choices;
-        assert_eq!(choices, ["50MB", "100MB (default)", "250MB", "500MB", "1GB", "1.5GB", "Don't warn me"]);
-        assert_eq!(choices[prefs::PROJECT_DATA_SIZE_WARNING.default], "100MB (default)");
+        assert_eq!(
+            choices,
+            [
+                "50MB",
+                "100MB (default)",
+                "250MB",
+                "500MB",
+                "1GB",
+                "1.5GB",
+                "Don't warn me"
+            ]
+        );
+        assert_eq!(
+            choices[prefs::PROJECT_DATA_SIZE_WARNING.default],
+            "100MB (default)"
+        );
         assert_eq!(
             size_warning(120 * MB, 1).as_deref(),
             Some(
@@ -277,10 +376,22 @@ mod tests {
             )
         );
         assert_eq!(size_warning(100 * MB, 1), None);
-        assert_eq!(size_warning(100 * MB + 1, 1).map(|t| t.contains("101 MB")), Some(true));
-        assert_eq!(size_warning(60 * MB, 0).map(|t| t.contains("over the 50 MB warning")), Some(true));
-        assert_eq!(size_warning(1100 * MB, 4).map(|t| t.contains("over the 1 GB warning")), Some(true));
-        assert_eq!(size_warning(1600 * MB, 5).map(|t| t.contains("over the 1.5 GB warning")), Some(true));
+        assert_eq!(
+            size_warning(100 * MB + 1, 1).map(|t| t.contains("101 MB")),
+            Some(true)
+        );
+        assert_eq!(
+            size_warning(60 * MB, 0).map(|t| t.contains("over the 50 MB warning")),
+            Some(true)
+        );
+        assert_eq!(
+            size_warning(1100 * MB, 4).map(|t| t.contains("over the 1 GB warning")),
+            Some(true)
+        );
+        assert_eq!(
+            size_warning(1600 * MB, 5).map(|t| t.contains("over the 1.5 GB warning")),
+            Some(true)
+        );
         assert_eq!(size_warning(1500 * MB, 5), None);
         assert_eq!(size_warning(u64::MAX / 2, 6), None, "Don't warn me");
     }
@@ -292,19 +403,39 @@ mod tests {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(crate::views::settings::GENERAL);
-        app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history"]);
+        app.state
+            .settings
+            .folded
+            .extend(["Display", "Language", "Input", "Undo history"]);
         app.paint(&mut c, None);
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Manage messages")), "not greyed out");
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("Manage messages")),
+            "not greyed out"
+        );
         let b = hit_rect(&app, &Action::Settings(SAct::Button("Manage messages")));
         click(&mut app, &mut c, b);
         let popup = app.state.playlist.popup.as_ref().expect("its menu");
-        assert_eq!((popup.x, popup.y), (b.x, b.bottom() + 1.0), "under the button");
+        assert_eq!(
+            (popup.x, popup.y),
+            (b.x, b.bottom() + 1.0),
+            "under the button"
+        );
         assert_eq!(popup.items, menu());
-        let i = popup.items.iter().position(|it| it.label == "Delete channel").expect("listed");
+        let i = popup
+            .items
+            .iter()
+            .position(|it| it.label == "Delete channel")
+            .expect("listed");
         press(&mut app, &mut c, &Action::PlPopup(i));
         assert!(app.state.playlist.popup.is_none(), "the menu closes");
         assert!(!on(&DELETE_CHANNEL));
-        assert_eq!(prefs::text("msg_delete_channel").as_deref(), Some("0"), "kept in settings.txt");
+        assert_eq!(
+            prefs::text("msg_delete_channel").as_deref(),
+            Some("0"),
+            "kept in settings.txt"
+        );
         click(&mut app, &mut c, b);
         let it = &app.state.playlist.popup.as_ref().expect("its menu").items[i];
         assert_eq!((it.mark, it.dim), (Mark::Check(false), true));
@@ -324,7 +455,10 @@ mod tests {
         assert_eq!(app.top_message().map(|(_, t)| t).as_deref(), Some(text));
         app.paint(&mut c, None);
         press(&mut app, &mut c, &Action::Dlg(DHit::Button(0)));
-        assert!(app.top_message().is_none() && on(&PROJECT_DATA_SIZE), "Ok alone keeps it on");
+        assert!(
+            app.top_message().is_none() && on(&PROJECT_DATA_SIZE),
+            "Ok alone keeps it on"
+        );
 
         app.size_notice(120 * MB);
         app.paint(&mut c, None);
@@ -341,14 +475,28 @@ mod tests {
         assert!(app.top_message().is_none(), "Don't warn me");
         prefs::set_choice(&prefs::PROJECT_DATA_SIZE_WARNING, 0);
         app.size_notice(60 * MB);
-        assert!(app.top_message().is_some_and(|(_, t)| t.contains("over the 50 MB warning")));
+        assert!(
+            app.top_message()
+                .is_some_and(|(_, t)| t.contains("over the 50 MB warning"))
+        );
         app.state.dialogs.clear();
 
         let path = std::env::temp_dir().join(format!("os_size_notice_{}.flp", std::process::id()));
         app.save_to(path.clone());
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")));
-        assert!(app.top_message().is_none(), "a small project is under every limit");
+        assert!(
+            app.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Saved"))
+        );
+        assert!(
+            app.top_message().is_none(),
+            "a small project is under every limit"
+        );
         let _ = std::fs::remove_file(path);
-        prefs::set_choice(&prefs::PROJECT_DATA_SIZE_WARNING, prefs::PROJECT_DATA_SIZE_WARNING.default);
+        prefs::set_choice(
+            &prefs::PROJECT_DATA_SIZE_WARNING,
+            prefs::PROJECT_DATA_SIZE_WARNING.default,
+        );
     }
 }

@@ -15,8 +15,14 @@ use crate::data_folder::*;
 /// project with no undo step of its own.
 pub fn put(s: &mut State, choice: Option<u32>, folder: Option<String>) {
     let mut c = crate::control::command::Command::set_project();
-    if let crate::control::command::Command::SetProject { data_folder_use, data_folder, .. } = &mut c {
-        *data_folder_use = choice.map(|c| ["none", "relative", "specified"][c.min(2) as usize].to_string());
+    if let crate::control::command::Command::SetProject {
+        data_folder_use,
+        data_folder,
+        ..
+    } = &mut c
+    {
+        *data_folder_use =
+            choice.map(|c| ["none", "relative", "specified"][c.min(2) as usize].to_string());
         *data_folder = folder;
     }
     if let Err(e) = crate::control_ui::run(s, vec![c]) {
@@ -27,7 +33,9 @@ pub fn put(s: &mut State, choice: Option<u32>, folder: Option<String>) {
 /// Channel `row`'s sample file becomes `path`, the path alone (the file moved or was found), with no undo step.
 pub fn put_sample_path(s: &mut State, row: usize, path: &str) {
     crate::control::settle_in(&mut s.session);
-    let Some(id) = s.session.project.channels.get(row).map(|c| c.id.0) else { return };
+    let Some(id) = s.session.project.channels.get(row).map(|c| c.id.0) else {
+        return;
+    };
     let mut c = crate::control::command::Command::set_channel(id);
     if let crate::control::command::Command::SetChannel { sample_path, .. } = &mut c {
         *sample_path = Some(path.to_string());
@@ -44,12 +52,17 @@ pub fn folder(s: &State) -> Option<PathBuf> {
 
 /// The path the Project page shows beside the folder button: the data folder with a trailing separator, or `(none)`.
 pub fn path_text(s: &State) -> String {
-    folder(s).map_or_else(|| NONE_TEXT.to_string(), |d| format!("{}{}", d.display(), std::path::MAIN_SEPARATOR))
+    folder(s).map_or_else(
+        || NONE_TEXT.to_string(),
+        |d| format!("{}{}", d.display(), std::path::MAIN_SEPARATOR),
+    )
 }
 
 /// Whether Rename can be used: the project has a data folder and was saved (spec: ui/data-folder.md §1).
 pub fn can_rename(s: &State) -> bool {
-    s.session.path.is_some() && choice(&s.session.project) != DataFolder::NONE && folder(s).is_some()
+    s.session.path.is_some()
+        && choice(&s.session.project) != DataFolder::NONE
+        && folder(s).is_some()
 }
 
 /// What a save writes into event 202 (`App::write_project`): the data folder in use, which for "relative" is the
@@ -70,10 +83,15 @@ pub fn adopt(s: &State, path: &str) -> String {
     if !crate::prefs::check(&crate::prefs::COPY_USED_SAMPLES) {
         return path.to_string();
     }
-    let Some(dir) = folder(s) else { return path.to_string() };
+    let Some(dir) = folder(s) else {
+        return path.to_string();
+    };
     reread(s);
-    copy_sample(Path::new(&crate::plugins::resolve_sample(&s.session.settings, path)), &dir)
-        .map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned())
+    copy_sample(
+        Path::new(&crate::plugins::resolve_sample(&s.session.settings, path)),
+        &dir,
+    )
+    .map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
 /// Files were made or renamed in the data folder: the browser reads its folders again (`views::browser::list_dir`).
@@ -87,9 +105,18 @@ impl App {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         let now = choice(&self.state.session.project);
         let items = (0..CHOICES.len() as u32)
-            .map(|i| PItem::new(CHOICES[i as usize], Cmd::DataFolder(DCmd::Choice(i))).mark(Mark::Radio(i == now)))
+            .map(|i| {
+                PItem::new(CHOICES[i as usize], Cmd::DataFolder(DCmd::Choice(i)))
+                    .mark(Mark::Radio(i == now))
+            })
             .collect();
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -128,7 +155,9 @@ impl App {
                 .as_deref()
                 .filter(|p| !p.is_empty())
                 .map(|p| crate::plugins::resolve_sample(&self.state.session.settings, p));
-            let Some(src) = hosted.clone().filter(|p| !p.is_empty()).or(listed) else { continue };
+            let Some(src) = hosted.clone().filter(|p| !p.is_empty()).or(listed) else {
+                continue;
+            };
             match copy_sample(Path::new(&src), dir) {
                 Ok(to) => {
                     let to = to.to_string_lossy().into_owned();
@@ -146,7 +175,10 @@ impl App {
         let to = dir.join(SAMPLES_DIR);
         match failed {
             0 => format!("Copied {copied} samples to {}", to.display()),
-            n => format!("Copied {copied} samples to {} ({n} not found or not copied)", to.display()),
+            n => format!(
+                "Copied {copied} samples to {} ({n} not found or not copied)",
+                to.display()
+            ),
         }
     }
 
@@ -155,14 +187,23 @@ impl App {
     pub fn data_folder_pick(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
         let start = folder(&self.state).filter(|d| d.is_dir());
-        let dlg = FileDlg::new(Mode::Folder, PICK_TITLE, "data folder", Then::DataFolder(DThen::Picked))
-            .start(start.as_deref());
+        let dlg = FileDlg::new(
+            Mode::Folder,
+            PICK_TITLE,
+            "data folder",
+            Then::DataFolder(DThen::Picked),
+        )
+        .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
     /// The data folder becomes `dir`, with the choice "Store data in the specified folder" (a change of the project).
     pub fn set_data_folder(&mut self, dir: &Path) {
-        put(&mut self.state, Some(DataFolder::SPECIFIED), Some(folder_text(dir)));
+        put(
+            &mut self.state,
+            Some(DataFolder::SPECIFIED),
+            Some(folder_text(dir)),
+        );
         self.invalidate();
     }
 
@@ -217,32 +258,42 @@ impl App {
     /// project file is renamed, in its folder (Haze rule). Then the project is saved (the file it replaces goes
     /// to the backups, as on any save). A name that is taken is refused with a message, and nothing changes.
     pub fn rename_project(&mut self, name: &str, folder_name: Option<&str>) {
-        let Some(file) = self.state.session.path.clone() else { return };
+        let Some(file) = self.state.session.path.clone() else {
+            return;
+        };
         // The folder's rename (old, new), where the project file is after it, and its new name.
         let folder_move = match folder_name.map(str::trim) {
             Some(f) => {
-                let Some(old) = folder(&self.state) else { return };
+                let Some(old) = folder(&self.state) else {
+                    return;
+                };
                 let new = old.with_file_name(f);
                 (new != old).then_some((old, new))
             }
             None => None,
         };
         let file_after = match &folder_move {
-            Some((old, new)) => file.strip_prefix(old).map_or_else(|_| file.clone(), |rel| new.join(rel)),
+            Some((old, new)) => file
+                .strip_prefix(old)
+                .map_or_else(|_| file.clone(), |rel| new.join(rel)),
             None => file.clone(),
         };
         let target = file_after.with_file_name(format!(
             "{}.{}",
             name.trim(),
-            file.extension()
-                .map_or_else(|| crate::project_files::EXT.to_string(), |e| e.to_string_lossy().into_owned())
+            file.extension().map_or_else(
+                || crate::project_files::EXT.to_string(),
+                |e| e.to_string_lossy().into_owned()
+            )
         ));
         // Both names are checked before anything is renamed (the file's new name where the file is now).
         if let Some((_, new)) = folder_move.as_ref().filter(|(_, new)| new.exists()) {
             return self.rename_refused(new);
         }
         let target_now = match &folder_move {
-            Some((old, new)) => target.strip_prefix(new).map_or_else(|_| target.clone(), |rel| old.join(rel)),
+            Some((old, new)) => target
+                .strip_prefix(new)
+                .map_or_else(|_| target.clone(), |rel| old.join(rel)),
             None => target.clone(),
         };
         if target_now != file && target_now.exists() {
@@ -258,11 +309,15 @@ impl App {
                 let hosted = self.state.session.plugins.sampler_path(row);
                 let ch = &self.state.session.project.channels[row];
                 let Some(p) = hosted.clone().filter(|p| !p.is_empty()).or_else(|| {
-                    ch.sample_path.as_deref().map(|p| crate::plugins::resolve_sample(&self.state.session.settings, p))
+                    ch.sample_path
+                        .as_deref()
+                        .map(|p| crate::plugins::resolve_sample(&self.state.session.settings, p))
                 }) else {
                     continue;
                 };
-                let Ok(rel) = Path::new(&p).strip_prefix(old) else { continue };
+                let Ok(rel) = Path::new(&p).strip_prefix(old) else {
+                    continue;
+                };
                 let moved = new.join(rel).to_string_lossy().into_owned();
                 put_sample_path(&mut self.state, row, &moved);
                 if hosted.is_some() {
@@ -284,13 +339,25 @@ impl App {
     }
 
     fn rename_refused(&mut self, taken: &Path) {
-        let n = taken.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        self.tell(Kind::Warning, "Rename project", spans(&["", &n, " already exists. Nothing was renamed."]));
+        let n = taken
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        self.tell(
+            Kind::Warning,
+            "Rename project",
+            spans(&["", &n, " already exists. Nothing was renamed."]),
+        );
     }
 
     fn rename_failed(&mut self, what: &Path, e: &std::io::Error) {
-        let n = what.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        self.tell(Kind::Error, "Rename project", spans(&["", &n, &format!(" could not be renamed: {e}")]));
+        let n = what
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        self.tell(
+            Kind::Error,
+            "Rename project",
+            spans(&["", &n, &format!(" could not be renamed: {e}")]),
+        );
     }
 
     /// A pick in one of the data folder's menus (`Cmd::DataFolder`); returns the message.
@@ -312,7 +379,11 @@ impl App {
                 DataFolder::NONE => Some(String::new()),
                 // Relative: the project file's folder; specified: the folder in use, else the one 202 holds.
                 _ => if i == DataFolder::RELATIVE {
-                    s.session.path.as_deref().and_then(Path::parent).map(Path::to_path_buf)
+                    s.session
+                        .path
+                        .as_deref()
+                        .and_then(Path::parent)
+                        .map(Path::to_path_buf)
                 } else {
                     now
                 }
@@ -353,13 +424,25 @@ mod tests {
         let mut p = Project::default();
         let file = Path::new("/music/song/song.hz");
         assert_eq!(resolve(&p, Some(file)), None);
-        p.data_folder = Some(DataFolder { choice: DataFolder::RELATIVE, folder: "C:\\Elsewhere\\".into() });
+        p.data_folder = Some(DataFolder {
+            choice: DataFolder::RELATIVE,
+            folder: "C:\\Elsewhere\\".into(),
+        });
         assert_eq!(resolve(&p, Some(file)), Some(PathBuf::from("/music/song")));
         assert_eq!(resolve(&p, None), None, "never saved");
-        p.data_folder = Some(DataFolder { choice: DataFolder::SPECIFIED, folder: "C:\\Elsewhere\\".into() });
-        assert_eq!(resolve(&p, Some(file)), Some(PathBuf::from("C:\\Elsewhere")));
+        p.data_folder = Some(DataFolder {
+            choice: DataFolder::SPECIFIED,
+            folder: "C:\\Elsewhere\\".into(),
+        });
+        assert_eq!(
+            resolve(&p, Some(file)),
+            Some(PathBuf::from("C:\\Elsewhere"))
+        );
         assert_eq!(resolve(&p, None), Some(PathBuf::from("C:\\Elsewhere")));
-        p.data_folder = Some(DataFolder { choice: DataFolder::NONE, folder: "C:\\Elsewhere\\".into() });
+        p.data_folder = Some(DataFolder {
+            choice: DataFolder::NONE,
+            folder: "C:\\Elsewhere\\".into(),
+        });
         assert_eq!(resolve(&p, Some(file)), None);
     }
 
@@ -371,7 +454,10 @@ mod tests {
         let dir = scratch("choose");
         let mut app = App::new(None);
         assert_eq!(
-            (choice_text(&app.state.session.project), path_text(&app.state)),
+            (
+                choice_text(&app.state.session.project),
+                path_text(&app.state)
+            ),
             (CHOICES[0], NONE_TEXT.to_string())
         );
         app.set_data_folder_choice(DataFolder::RELATIVE);
@@ -380,13 +466,19 @@ mod tests {
         let song = dir.join("song.hz");
         app.save_to_for_test(song.clone());
         assert_eq!(folder(&app.state), Some(dir.clone()));
-        assert_eq!(path_text(&app.state), format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR));
+        assert_eq!(
+            path_text(&app.state),
+            format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR)
+        );
         app.save_to_for_test(song.clone());
         let mut opened = App::new(Some(song.clone()));
         opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.data_folder,
-            Some(DataFolder { choice: DataFolder::RELATIVE, folder: folder_text(&dir) })
+            Some(DataFolder {
+                choice: DataFolder::RELATIVE,
+                folder: folder_text(&dir)
+            })
         );
         // A copy elsewhere still names `dir` in 202: opened, its data folder is its own folder; saved, 202 follows.
         let other = dir.join("moved");
@@ -398,13 +490,36 @@ mod tests {
         moved.save_to_for_test(other.join("song.hz"));
         let mut reopened = App::new(Some(other.join("song.hz")));
         reopened.wait_for_project_open();
-        assert_eq!(reopened.state.session.project.data_folder.clone().unwrap().folder, folder_text(&other));
+        assert_eq!(
+            reopened
+                .state
+                .session
+                .project
+                .data_folder
+                .clone()
+                .unwrap()
+                .folder,
+            folder_text(&other)
+        );
         // Specified keeps the folder; none empties 202.
         moved.set_data_folder_choice(DataFolder::SPECIFIED);
-        assert_eq!(moved.state.session.project.data_folder.as_ref().unwrap().folder, folder_text(&other));
+        assert_eq!(
+            moved
+                .state
+                .session
+                .project
+                .data_folder
+                .as_ref()
+                .unwrap()
+                .folder,
+            folder_text(&other)
+        );
         assert_eq!(folder(&moved.state), Some(other.clone()));
         moved.set_data_folder_choice(DataFolder::NONE);
-        assert_eq!(moved.state.session.project.data_folder, Some(DataFolder::default()));
+        assert_eq!(
+            moved.state.session.project.data_folder,
+            Some(DataFolder::default())
+        );
         assert_eq!(path_text(&moved.state), NONE_TEXT);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -424,13 +539,24 @@ mod tests {
         app.state.set_tempo(99.0);
         app.save_to_for_test(work.join("t.hz"));
         let count = |d: &Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
-        assert_eq!((count(&global), count(&work.join(BACKUP_DIR))), (1, 0), "no data folder: the global folder");
+        assert_eq!(
+            (count(&global), count(&work.join(BACKUP_DIR))),
+            (1, 0),
+            "no data folder: the global folder"
+        );
         app.set_data_folder_choice(DataFolder::RELATIVE);
         app.state.set_tempo(98.0);
         app.save_to_for_test(work.join("t.hz"));
-        assert_eq!((count(&global), count(&work.join(BACKUP_DIR))), (1, 1), "into <data folder>/Backup");
+        assert_eq!(
+            (count(&global), count(&work.join(BACKUP_DIR))),
+            (1, 1),
+            "into <data folder>/Backup"
+        );
         let path = app.state.session.path.clone();
-        assert_eq!(backup_folder(&app.state.session, path.as_deref()), Some(work.join(BACKUP_DIR)));
+        assert_eq!(
+            backup_folder(&app.state.session, path.as_deref()),
+            Some(work.join(BACKUP_DIR))
+        );
         crate::prefs::set_choice(&crate::prefs::BACKUP_LOCATION, 0);
         assert_eq!(
             backup_folder(&app.state.session, path.as_deref()),
@@ -439,15 +565,24 @@ mod tests {
         );
         crate::prefs::set_choice(&crate::prefs::BACKUP_LOCATION, 1);
         // A specified folder that does not exist (a project from another computer): the global folder.
-        app.state.session.project.project_mut_for_test().data_folder =
-            Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&dir.join("gone")) });
-        assert_eq!(backup_folder(&app.state.session, path.as_deref()), Some(global.clone()));
+        app.state.session.project.project_mut_for_test().data_folder = Some(DataFolder {
+            choice: DataFolder::SPECIFIED,
+            folder: folder_text(&dir.join("gone")),
+        });
+        assert_eq!(
+            backup_folder(&app.state.session, path.as_deref()),
+            Some(global.clone())
+        );
         crate::backup::TEST_DIR.with(|d| *d.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn hit(app: &App, a: &Action) -> Option<ui::Rect> {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect)
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
     }
 
     fn click(app: &mut App, c: &mut ui::Canvas, r: ui::Rect) {
@@ -473,34 +608,58 @@ mod tests {
             .find(|h| matches!(h.action, Action::Settings(SAct::Combo(COMBO, ..))))
             .expect("the combo works");
         assert_eq!(combo.hint, COMBO_HINT);
-        assert!(hit(&app, &Action::Settings(SAct::Button(RENAME))).is_none(), "Rename is greyed");
         assert!(
-            hit(&app, &Action::Settings(SAct::Check(crate::prefs::COPY_USED_SAMPLES.label))).is_none(),
+            hit(&app, &Action::Settings(SAct::Button(RENAME))).is_none(),
+            "Rename is greyed"
+        );
+        assert!(
+            hit(
+                &app,
+                &Action::Settings(SAct::Check(crate::prefs::COPY_USED_SAMPLES.label))
+            )
+            .is_none(),
             "Copy is greyed"
         );
-        assert!(hit(&app, &Action::Settings(SAct::Button(SET_FOLDER))).is_some(), "the folder button works");
+        assert!(
+            hit(&app, &Action::Settings(SAct::Button(SET_FOLDER))).is_some(),
+            "the folder button works"
+        );
         let ask = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Combo(l, ..)) if l == crate::prefs::ASK_DATA_FOLDER.label)).expect("Ask works");
         assert_eq!(ask.hint, ASK_HINT);
-        assert_eq!(crate::prefs::choice(&crate::prefs::ASK_DATA_FOLDER), "When saving unsaved projects only");
+        assert_eq!(
+            crate::prefs::choice(&crate::prefs::ASK_DATA_FOLDER),
+            "When saving unsaved projects only"
+        );
         // The combo's menu: three choices, the project's marked; a pick sets it.
         let r = combo.rect;
         click(&mut app, &mut c, r);
         let p = app.state.playlist.popup.as_ref().expect("its menu");
-        assert_eq!(p.items.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), CHOICES);
+        assert_eq!(
+            p.items.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(),
+            CHOICES
+        );
         assert_eq!(p.items[0].mark, crate::playlist::Mark::Radio(true));
         let r = hit(&app, &Action::PlPopup(1)).unwrap();
         click(&mut app, &mut c, r);
         assert_eq!(choice(&app.state.session.project), DataFolder::RELATIVE);
-        assert_eq!(app.state.message.as_deref(), Some("Data folder: Store data relative to the project file"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Data folder: Store data relative to the project file")
+        );
         // Saved: Rename and Copy work; the path shows the folder.
         app.save_to_for_test(dir.join("p.hz"));
         app.paint(&mut c, None);
         let r = hit(&app, &Action::Settings(SAct::Button(RENAME))).expect("Rename works");
-        assert_eq!(app.hits.iter().rev().find(|h| h.rect == r).unwrap().hint, RENAME_HINT);
+        assert_eq!(
+            app.hits.iter().rev().find(|h| h.rect == r).unwrap().hint,
+            RENAME_HINT
+        );
         let copy = app
             .hits
             .iter()
-            .find(|h| h.action == Action::Settings(SAct::Check(crate::prefs::COPY_USED_SAMPLES.label)))
+            .find(|h| {
+                h.action == Action::Settings(SAct::Check(crate::prefs::COPY_USED_SAMPLES.label))
+            })
             .expect("Copy works");
         assert_eq!(copy.hint, COPY_HINT);
         let _ = std::fs::remove_dir_all(&dir);
@@ -519,9 +678,11 @@ mod tests {
     /// The top message box's title, text and button labels.
     fn top_msg(app: &App) -> Option<(String, String, Vec<&'static str>)> {
         match &app.state.dialogs.last()?.body {
-            crate::dialog::Body::Msg(m) => {
-                Some((m.title.clone(), m.plain(), (0..m.buttons.len()).map(|i| m.label(i)).collect()))
-            }
+            crate::dialog::Body::Msg(m) => Some((
+                m.title.clone(),
+                m.plain(),
+                (0..m.buttons.len()).map(|i| m.label(i)).collect(),
+            )),
             _ => None,
         }
     }
@@ -540,10 +701,16 @@ mod tests {
         app.mark_saved();
         // Don't copy.
         app.toggle_copy_samples();
-        assert_eq!(top_msg(&app), Some((ATTENTION.into(), COPY_QUESTION.into(), COPY_LABELS.to_vec())));
+        assert_eq!(
+            top_msg(&app),
+            Some((ATTENTION.into(), COPY_QUESTION.into(), COPY_LABELS.to_vec()))
+        );
         app.dialog_click(crate::dialog::DHit::Button(1));
         assert!(app.state.dialogs.is_empty());
-        assert!(crate::prefs::check(&crate::prefs::COPY_USED_SAMPLES), "stays ticked");
+        assert!(
+            crate::prefs::check(&crate::prefs::COPY_USED_SAMPLES),
+            "stays ticked"
+        );
         assert!(!dir.join("song").join(SAMPLES_DIR).exists() && !app.unsaved());
         // Off, then on again: Copy to the data folder.
         app.toggle_copy_samples();
@@ -552,14 +719,19 @@ mod tests {
         app.dialog_click(crate::dialog::DHit::Button(0));
         let copy = dir.join("song").join(SAMPLES_DIR).join("kick.wav");
         assert!(copy.is_file());
-        assert_eq!(app.state.session.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));
+        assert_eq!(
+            app.state.session.project.channels[0].sample_path.as_deref(),
+            Some(copy.to_string_lossy().as_ref())
+        );
         assert!(app.unsaved(), "a change of the project");
         // The next save writes the new path.
         app.save_to_for_test(dir.join("song").join("song.hz"));
         let mut opened = App::new(Some(dir.join("song").join("song.hz")));
         opened.wait_for_project_open();
         assert_eq!(
-            opened.state.session.project.channels[0].sample_path.as_deref(),
+            opened.state.session.project.channels[0]
+                .sample_path
+                .as_deref(),
             Some(copy.to_string_lossy().as_ref())
         );
         // A sample loaded while it is ticked.
@@ -568,7 +740,10 @@ mod tests {
         crate::rack::sample_chosen(&mut app, 0, snare.clone());
         let copy = dir.join("song").join(SAMPLES_DIR).join("snare.wav");
         assert!(copy.is_file());
-        assert_eq!(app.state.session.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));
+        assert_eq!(
+            app.state.session.project.channels[0].sample_path.as_deref(),
+            Some(copy.to_string_lossy().as_ref())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -588,13 +763,27 @@ mod tests {
         // Don't save to the folder.
         crate::dialog::fake::answer(Some(picked.clone()));
         app.data_folder_pick();
-        assert_eq!(top_msg(&app), Some((ATTENTION.into(), CHANGED_QUESTION.into(), CHANGED_LABELS.to_vec())));
+        assert_eq!(
+            top_msg(&app),
+            Some((
+                ATTENTION.into(),
+                CHANGED_QUESTION.into(),
+                CHANGED_LABELS.to_vec()
+            ))
+        );
         app.dialog_click(crate::dialog::DHit::Button(1));
         assert_eq!(
             app.state.session.project.data_folder,
-            Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&picked) })
+            Some(DataFolder {
+                choice: DataFolder::SPECIFIED,
+                folder: folder_text(&picked)
+            })
         );
-        assert_eq!(app.state.session.path, Some(dir.join("song").join("song.hz")), "nothing saved");
+        assert_eq!(
+            app.state.session.path,
+            Some(dir.join("song").join("song.hz")),
+            "nothing saved"
+        );
         assert!(std::fs::read_dir(&picked).unwrap().next().is_none());
         // Save to the folder, with Copy ticked.
         crate::prefs::set_check(&crate::prefs::COPY_USED_SAMPLES, true);
@@ -609,14 +798,22 @@ mod tests {
         opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.data_folder,
-            Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&other) })
+            Some(DataFolder {
+                choice: DataFolder::SPECIFIED,
+                folder: folder_text(&other)
+            })
         );
         let copy = other.join(SAMPLES_DIR).join("kick.wav");
         assert_eq!(
-            opened.state.session.project.channels[0].sample_path.as_deref(),
+            opened.state.session.project.channels[0]
+                .sample_path
+                .as_deref(),
             Some(copy.to_string_lossy().as_ref())
         );
-        assert!(dir.join("song").join("song.hz").is_file(), "the old file stays");
+        assert!(
+            dir.join("song").join("song.hz").is_file(),
+            "the old file stays"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -642,7 +839,13 @@ mod tests {
         };
         let f = form(&app);
         assert_eq!(
-            (f.name.text.as_str(), f.name.all, f.folder.text.as_str(), f.rename_folder, f.use_name),
+            (
+                f.name.text.as_str(),
+                f.name.all,
+                f.folder.text.as_str(),
+                f.rename_folder,
+                f.use_name
+            ),
             ("t2spec", true, "t2spec", true, false)
         );
         // Use the project name: the folder's name follows the project's.
@@ -652,21 +855,37 @@ mod tests {
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(
             top_msg(&app).map(|m| (m.0, m.1)),
-            Some(("Confirmation".into(), "Are you sure you want to rename this project and its data folder?".into()))
+            Some((
+                "Confirmation".into(),
+                "Are you sure you want to rename this project and its data folder?".into()
+            ))
         );
         app.dialog_click(crate::dialog::DHit::Button(0));
         let new = dir.join("T3");
-        assert!(!dir.join("t2spec").exists() && new.join("T3.hz").is_file() && !new.join("t2spec.hz").exists());
+        assert!(
+            !dir.join("t2spec").exists()
+                && new.join("T3.hz").is_file()
+                && !new.join("t2spec.hz").exists()
+        );
         assert_eq!(app.state.session.path, Some(new.join("T3.hz")));
         let moved = new.join(SAMPLES_DIR).join("kick.wav");
         let mut opened = App::new(Some(new.join("T3.hz")));
         opened.wait_for_project_open();
         assert_eq!(
-            opened.state.session.project.channels[0].sample_path.as_deref(),
+            opened.state.session.project.channels[0]
+                .sample_path
+                .as_deref(),
             Some(moved.to_string_lossy().as_ref())
         );
         assert_eq!(
-            opened.state.session.project.data_folder.clone().unwrap().folder,
+            opened
+                .state
+                .session
+                .project
+                .data_folder
+                .clone()
+                .unwrap()
+                .folder,
             folder_text(&new),
             "the save wrote the folder"
         );
@@ -690,14 +909,21 @@ mod tests {
         app.form_click(crate::project_forms::FHit::Check(0));
         app.key(&Key::Character("T4".into()), false, false);
         app.key(&Key::Named(NamedKey::Enter), false, false);
-        assert_eq!(top_msg(&app).map(|m| m.1), Some("Are you sure you want to rename this project?".into()));
+        assert_eq!(
+            top_msg(&app).map(|m| m.1),
+            Some("Are you sure you want to rename this project?".into())
+        );
         app.dialog_click(crate::dialog::DHit::Button(0));
         assert!(new.join("T4.hz").is_file() && !new.join("T3.hz").exists());
         // Cancel and an empty name do nothing.
         app.open_rename();
         app.key(&Key::Named(NamedKey::Backspace), false, false);
         app.key(&Key::Named(NamedKey::Enter), false, false);
-        assert_eq!(top_msg(&app).map(|m| m.0), Some(Rename::TITLE.to_string()), "an empty name is refused");
+        assert_eq!(
+            top_msg(&app).map(|m| m.0),
+            Some(Rename::TITLE.to_string()),
+            "an empty name is refused"
+        );
         app.dialog_click(crate::dialog::DHit::Button(0));
         app.key(&Key::Named(NamedKey::Escape), false, false);
         assert!(app.state.dialogs.is_empty());
@@ -746,22 +972,40 @@ mod tests {
             app.state.browser_open.insert(view::project_root());
             view::rows(&app.state)
         };
-        assert!(!shown(&mut app).iter().any(|r| r.key == key), "no data folder: no entry");
+        assert!(
+            !shown(&mut app).iter().any(|r| r.key == key),
+            "no data folder: no entry"
+        );
         let mut app = saved_with_folder(&dir, "song");
         file(&dir.join("song").join(SAMPLES_DIR).join("kick.wav"), 4);
         let rows = shown(&mut app);
-        let i = rows.iter().position(|r| r.key == key).expect("Project data");
+        let i = rows
+            .iter()
+            .position(|r| r.key == key)
+            .expect("Project data");
         assert_eq!(
             (rows[i].label.as_str(), rows[i].open, rows[i].path.clone()),
             (view::PROJECT_DATA, Some(false), Some(dir.join("song")))
         );
         assert_eq!(rows[i + 1].label, "Samples", "just before Samples");
         app.state.browser_open.insert(key.clone());
-        app.state.browser_open.insert(format!("{key}/{SAMPLES_DIR}"));
+        app.state
+            .browser_open
+            .insert(format!("{key}/{SAMPLES_DIR}"));
         let rows = shown(&mut app);
-        let inside: Vec<_> =
-            rows.iter().filter(|r| r.key.starts_with(&format!("{key}/"))).map(|r| (r.depth, r.label.clone())).collect();
-        assert_eq!(inside, vec![(2, SAMPLES_DIR.to_string()), (3, "kick".to_string()), (2, "song.hz".to_string())]);
+        let inside: Vec<_> = rows
+            .iter()
+            .filter(|r| r.key.starts_with(&format!("{key}/")))
+            .map(|r| (r.depth, r.label.clone()))
+            .collect();
+        assert_eq!(
+            inside,
+            vec![
+                (2, SAMPLES_DIR.to_string()),
+                (3, "kick".to_string()),
+                (2, "song.hz".to_string())
+            ]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -774,24 +1018,49 @@ mod tests {
         let kick = dir.join("a").join("kick.wav");
         file(&kick, 10);
         let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
-        std::fs::OpenOptions::new().write(true).open(&kick).unwrap().set_modified(old).unwrap();
-        assert_eq!(copy_target(&kick, &samples), Some((samples.join("kick.wav"), true)));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&kick)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert_eq!(
+            copy_target(&kick, &samples),
+            Some((samples.join("kick.wav"), true))
+        );
         let to = copy_sample(&kick, &dir.join("df")).unwrap();
         assert_eq!(to, samples.join("kick.wav"));
-        assert_eq!(std::fs::metadata(&to).unwrap().modified().unwrap(), old, "the copy keeps the file time");
+        assert_eq!(
+            std::fs::metadata(&to).unwrap().modified().unwrap(),
+            old,
+            "the copy keeps the file time"
+        );
         assert_eq!(
             copy_target(&kick, &samples),
             Some((samples.join("kick.wav"), false)),
             "same name and size: used as it is"
         );
-        assert_eq!(copy_target(&to, &samples), Some((to.clone(), false)), "a sample already there");
+        assert_eq!(
+            copy_target(&to, &samples),
+            Some((to.clone(), false)),
+            "a sample already there"
+        );
         let other = dir.join("b").join("kick.wav");
         file(&other, 20);
-        assert_eq!(copy_sample(&other, &dir.join("df")).unwrap(), samples.join("kick (2).wav"));
+        assert_eq!(
+            copy_sample(&other, &dir.join("df")).unwrap(),
+            samples.join("kick (2).wav")
+        );
         let third = dir.join("c").join("kick.wav");
         file(&third, 30);
-        assert_eq!(copy_target(&third, &samples), Some((samples.join("kick (3).wav"), true)));
-        assert_eq!(copy_target(&other, &samples), Some((samples.join("kick (2).wav"), false)));
+        assert_eq!(
+            copy_target(&third, &samples),
+            Some((samples.join("kick (3).wav"), true))
+        );
+        assert_eq!(
+            copy_target(&other, &samples),
+            Some((samples.join("kick (2).wav"), false))
+        );
         assert_eq!(copy_target(&dir.join("missing.wav"), &samples), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -12,7 +12,9 @@ pub struct History {
 
 impl Default for History {
     fn default() -> Self {
-        Self { bins: [[0.0; 2]; BINS] }
+        Self {
+            bins: [[0.0; 2]; BINS],
+        }
     }
 }
 
@@ -48,7 +50,9 @@ mod tests {
 
     #[test]
     fn buffer_boundaries_do_not_change_peaks() {
-        let samples: Vec<_> = (0..83).flat_map(|n| [n as f32 / 100.0, -(n as f32) / 200.0]).collect();
+        let samples: Vec<_> = (0..83)
+            .flat_map(|n| [n as f32 / 100.0, -(n as f32) / 200.0])
+            .collect();
         let mut whole = History::default();
         whole.capture(0, 10, &samples);
         let mut split = History::default();

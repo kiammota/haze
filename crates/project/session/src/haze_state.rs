@@ -67,12 +67,16 @@ fn used(s: &crate::session::Session) -> Vec<&'static str> {
 
 /// The features `file` names that this version does not know: the parts of the project it does not play.
 pub fn unknown_features(file: &flp::FlpFile) -> Vec<String> {
-    let Some(d) = lemon::data(file, lemon::FEATURES).filter(|d| d.first() == Some(&LAYOUT)) else { return Vec::new() };
+    let Some(d) = lemon::data(file, lemon::FEATURES).filter(|d| d.first() == Some(&LAYOUT)) else {
+        return Vec::new();
+    };
     let mut r = Reader(&d[1..]);
     let mut out = Vec::new();
     for _ in 0..r.u32().unwrap_or(0) {
         let Some(len) = r.u16() else { break };
-        let Some(name) = r.take(usize::from(len)) else { break };
+        let Some(name) = r.take(usize::from(len)) else {
+            break;
+        };
         let name = String::from_utf8_lossy(name).into_owned();
         if !FEATURES.contains(&name.as_str()) && !out.contains(&name) {
             out.push(name);
@@ -145,7 +149,10 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
         channel_checks(s, looks),
     ];
     #[cfg(any(windows, target_os = "macos"))]
-    v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(looks.editor_keys)])));
+    v.push(Event::new(
+        lemon::KEY_FOCUS,
+        Value::var([LAYOUT, u8::from(looks.editor_keys)]),
+    ));
     v.push(track_locks(s));
     v.push(track_opacities(s));
     v.push(crate::clip_reverse::event(&s.project));
@@ -160,7 +167,9 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
 /// `saved_form` on the session, with the interface's choices `looks`.
 pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) -> Vec<u8> {
     let mut b = Vec::new();
-    for e in events_in(s, plugins, looks).into_iter().filter(|e| e.id != lemon::KEY_FOCUS && e.id != lemon::OBJECT_IDS)
+    for e in events_in(s, plugins, looks)
+        .into_iter()
+        .filter(|e| e.id != lemon::KEY_FOCUS && e.id != lemon::OBJECT_IDS)
     {
         b.push(e.id);
         b.extend_from_slice(e.data().unwrap_or_default());
@@ -178,7 +187,9 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     let load = &HazeLoad(());
     if !lemon::is_lemon(file) {
         from_flp(s, load);
-        s.project.for_haze_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
+        s.project
+            .for_haze_load(load)
+            .ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
         return;
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
@@ -196,7 +207,10 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::SCALING) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(kind), Some(n), Some(k), Some(pct)) = (r.u8(), r.u16(), r.u8(), r.u16()) else { break };
+            let (Some(kind), Some(n), Some(k), Some(pct)) = (r.u8(), r.u16(), r.u8(), r.u16())
+            else {
+                break;
+            };
             let key = match kind {
                 CHANNEL => usize::from(n),
                 SLOT => crate::plugins::fx_key(n, k),
@@ -210,7 +224,10 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::TRACK_LOCKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(a), Some(t), Some(kind), Some(v)) = (r.u16(), r.u16(), r.u8(), r.u16()) else { break };
+            let (Some(a), Some(t), Some(kind), Some(v)) = (r.u16(), r.u16(), r.u8(), r.u16())
+            else {
+                break;
+            };
             let src = match kind {
                 PATTERN => model::ClipSource::Pattern(v),
                 CLIP_CHANNEL => model::ClipSource::Channel(v),
@@ -230,7 +247,9 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::TRACK_OPACITY) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(a), Some(t), Some(opacity)) = (r.u16(), r.u16(), r.u8()) else { break };
+            let (Some(a), Some(t), Some(opacity)) = (r.u16(), r.u16(), r.u8()) else {
+                break;
+            };
             if opacity <= 100
                 && let Some(track) = s
                     .project
@@ -255,10 +274,19 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::SLOT_NAMES) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
-            let Some(text) = r.take(usize::from(len)) else { break };
+            let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else {
+                break;
+            };
+            let Some(text) = r.take(usize::from(len)) else {
+                break;
+            };
             if usize::from(k) < model::MAX_MIXER_SLOTS
-                && let Some(m) = s.project.for_haze_load(load).mixer.iter_mut().find(|m| m.index == t)
+                && let Some(m) = s
+                    .project
+                    .for_haze_load(load)
+                    .mixer
+                    .iter_mut()
+                    .find(|m| m.index == t)
             {
                 m.ensure_slots(usize::from(k) + 1);
                 m.slot_names[usize::from(k)] = Some(String::from_utf8_lossy(text).into_owned());
@@ -268,23 +296,37 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::SLOT_COLORS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
+            let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else {
+                break;
+            };
             if usize::from(k) < model::MAX_MIXER_SLOTS
-                && let Some(m) = s.project.for_haze_load(load).mixer.iter_mut().find(|m| m.index == t)
+                && let Some(m) = s
+                    .project
+                    .for_haze_load(load)
+                    .mixer
+                    .iter_mut()
+                    .find(|m| m.index == t)
             {
                 m.ensure_slots(usize::from(k) + 1);
                 m.slot_colors[usize::from(k)] = Some(model::Rgb::new(c[0], c[1], c[2]));
             }
         }
     }
-    s.project.for_haze_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
+    s.project
+        .for_haze_load(load)
+        .ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
 }
 
 /// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
 /// the Change icon... list ([`crate::edit::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
 /// choice made in Haze, None too, wins over the numbers its FLP events keep.
 fn from_flp(s: &mut crate::session::Session, load: &HazeLoad) {
-    let name = |i: crate::icon::Icon| ICONS.iter().find(|(_, x)| *x == i).map(|&(n, _)| n.to_string());
+    let name = |i: crate::icon::Icon| {
+        ICONS
+            .iter()
+            .find(|(_, x)| *x == i)
+            .map(|&(n, _)| n.to_string())
+    };
     s.project.write_for_haze_load(load, |p| {
         let mut changed = false;
         for c in &mut p.channels {
@@ -294,7 +336,11 @@ fn from_flp(s: &mut crate::session::Session, load: &HazeLoad) {
             }
         }
         for m in &mut p.mixer {
-            if let Some(n) = m.icon.and_then(|i| crate::edit::playlist::flp_icon(u32::from(i))).and_then(name) {
+            if let Some(n) = m
+                .icon
+                .and_then(|i| crate::edit::playlist::flp_icon(u32::from(i)))
+                .and_then(name)
+            {
                 m.lemon_icon = Some(n);
                 changed = true;
             }
@@ -338,14 +384,27 @@ fn icons(s: &crate::session::Session) -> Event {
 fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else { break };
-        let Some(name) = r.take(usize::from(len)) else { break };
+        let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else {
+            break;
+        };
+        let Some(name) = r.take(usize::from(len)) else {
+            break;
+        };
         // A name this version does not know (one added later) is left out.
-        let Some(&(name, _)) = ICONS.iter().find(|(nm, _)| nm.as_bytes() == name) else { continue };
+        let Some(&(name, _)) = ICONS.iter().find(|(nm, _)| nm.as_bytes() == name) else {
+            continue;
+        };
         let p = s.project.for_haze_load(load);
         let to = match kind {
-            CHANNEL => p.channels.get_mut(usize::from(n)).map(|c| &mut c.lemon_icon),
-            TRACK => p.mixer.iter_mut().find(|m| m.index == n).map(|m| &mut m.lemon_icon),
+            CHANNEL => p
+                .channels
+                .get_mut(usize::from(n))
+                .map(|c| &mut c.lemon_icon),
+            TRACK => p
+                .mixer
+                .iter_mut()
+                .find(|m| m.index == n)
+                .map(|m| &mut m.lemon_icon),
             SLOT => (usize::from(k) < model::MAX_MIXER_SLOTS)
                 .then(|| {
                     p.mixer.iter_mut().find(|m| m.index == n).map(|m| {
@@ -366,7 +425,12 @@ fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
 fn slot_names(s: &crate::session::Session) -> Event {
     let mut v: Vec<((u16, u8), &String)> = Vec::new();
     for m in &s.project.mixer {
-        v.extend(m.slot_names.iter().enumerate().filter_map(|(k, n)| Some(((m.index, k as u8), n.as_ref()?))));
+        v.extend(
+            m.slot_names
+                .iter()
+                .enumerate()
+                .filter_map(|(k, n)| Some(((m.index, k as u8), n.as_ref()?))),
+        );
     }
     v.sort();
     let mut b = start(v.len());
@@ -384,7 +448,12 @@ fn slot_names(s: &crate::session::Session) -> Event {
 pub fn slot_colors(s: &crate::session::Session) -> Event {
     let mut v: Vec<((u16, u8), &model::Rgb)> = Vec::new();
     for m in &s.project.mixer {
-        v.extend(m.slot_colors.iter().enumerate().filter_map(|(k, c)| Some(((m.index, k as u8), c.as_ref()?))));
+        v.extend(
+            m.slot_colors
+                .iter()
+                .enumerate()
+                .filter_map(|(k, c)| Some(((m.index, k as u8), c.as_ref()?))),
+        );
     }
     v.sort_by_key(|(k, _)| *k);
     let mut b = start(v.len());
@@ -398,14 +467,30 @@ pub fn slot_colors(s: &crate::session::Session) -> Event {
 /// [`lemon::PERFORMANCE`]: one u8 of flags: 1 Performance clip progress, 2 Performance track progress, 4 Ctrl+click
 /// triggers +Scene, 8 Velocity picks sub-clips. The next byte holds the song-jump quantization unit.
 pub fn performance(looks: &Looks) -> Event {
-    Event::new(lemon::PERFORMANCE, Value::var([LAYOUT, looks.performance, looks.jump_quantize]))
+    Event::new(
+        lemon::PERFORMANCE,
+        Value::var([LAYOUT, looks.performance, looks.jump_quantize]),
+    )
 }
 
 /// [`lemon::MIXER`]: one u8 of flags: 1 Plugin delay compensation ▸ Automatic, 2 View ▸ Waveforms, 4 View ▸ Extra
 /// properties.
 pub fn mixer(s: &crate::session::Session, looks: &Looks) -> Event {
-    let flags = [(!s.project.pdc_off, PDC_AUTO), (looks.waveforms, WAVEFORMS), (looks.extra, EXTRA_PROPS)];
-    Event::new(lemon::MIXER, Value::var([LAYOUT, flags.iter().filter(|(on, _)| *on).fold(0, |f, (_, bit)| f | bit)]))
+    let flags = [
+        (!s.project.pdc_off, PDC_AUTO),
+        (looks.waveforms, WAVEFORMS),
+        (looks.extra, EXTRA_PROPS),
+    ];
+    Event::new(
+        lemon::MIXER,
+        Value::var([
+            LAYOUT,
+            flags
+                .iter()
+                .filter(|(on, _)| *on)
+                .fold(0, |f, (_, bit)| f | bit),
+        ]),
+    )
 }
 
 /// [`lemon::SCALING`]: a u32 count, then per plugin window its owner's kind (u8: 0 a channel, 2 an effect slot, as in
@@ -459,7 +544,9 @@ fn track_locks(s: &crate::session::Session) -> Event {
         for (t, tr) in arr.tracks.iter().enumerate() {
             match tr.clip_lock {
                 Some(model::ClipSource::Pattern(p)) => v.push((a as u16, t as u16, PATTERN, p)),
-                Some(model::ClipSource::Channel(c)) => v.push((a as u16, t as u16, CLIP_CHANNEL, c)),
+                Some(model::ClipSource::Channel(c)) => {
+                    v.push((a as u16, t as u16, CLIP_CHANNEL, c))
+                }
                 None => {}
             }
         }
@@ -502,8 +589,12 @@ fn track_opacities(s: &crate::session::Session) -> Event {
 /// [`lemon::NOTE_LOCKS`]: a u32 count, then per locked note source its kind (u8: 0 the computer keyboard, 1 the Touch
 /// controller, as `rack::NoteSrc` orders them) and the channel's rack position (u16).
 fn note_locks(looks: &Looks) -> Event {
-    let locks: Vec<(u8, u16)> =
-        looks.note_lock.iter().enumerate().filter_map(|(src, row)| Some((src as u8, (*row)? as u16))).collect();
+    let locks: Vec<(u8, u16)> = looks
+        .note_lock
+        .iter()
+        .enumerate()
+        .filter_map(|(src, row)| Some((src as u8, (*row)? as u16)))
+        .collect();
     let mut b = start(locks.len());
     for (src, row) in locks {
         b.push(src);
@@ -527,7 +618,12 @@ fn mixer_slots(s: &crate::session::Session) -> Event {
             let on = m.slot_on(k);
             let mix = m.slot_mix(k);
             if !on || (mix - 1.0).abs() > f64::EPSILON {
-                extra.push((m.index, k as u8, u8::from(on), (mix.clamp(0.0, 1.0) * 12800.0).round() as i32));
+                extra.push((
+                    m.index,
+                    k as u8,
+                    u8::from(on),
+                    (mix.clamp(0.0, 1.0) * 12800.0).round() as i32,
+                ));
             }
         }
     }
@@ -544,13 +640,17 @@ fn mixer_slots(s: &crate::session::Session) -> Event {
 fn read_mixer_slots(p: &mut model::Project, d: &[u8]) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(idx), Some(count)) = (r.u16(), r.u16()) else { return };
+        let (Some(idx), Some(count)) = (r.u16(), r.u16()) else {
+            return;
+        };
         if let Some(m) = p.mixer.iter_mut().find(|m| m.index == idx) {
             m.ensure_slots(usize::from(count).max(model::DEFAULT_MIXER_SLOTS));
         }
     }
     for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(idx), Some(k), Some(on), Some(mix)) = (r.u16(), r.u8(), r.u8(), r.u32()) else { return };
+        let (Some(idx), Some(k), Some(on), Some(mix)) = (r.u16(), r.u8(), r.u8(), r.u32()) else {
+            return;
+        };
         if let Some(m) = p.mixer.iter_mut().find(|m| m.index == idx) {
             m.ensure_slots(usize::from(k) + 1);
             let s = usize::from(k);
@@ -596,8 +696,12 @@ fn object_ids(s: &crate::session::Session) -> Event {
     for m in &p.mixer {
         push_u16(&mut b, m.index);
         push_u32(&mut b, m.id.0);
-        let occupied: Vec<(u8, u32)> =
-            m.slots.iter().enumerate().filter_map(|(k, sl)| Some((k as u8, sl.as_ref()?.id.0))).collect();
+        let occupied: Vec<(u8, u32)> = m
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(k, sl)| Some((k as u8, sl.as_ref()?.id.0)))
+            .collect();
         b.push(occupied.len() as u8);
         for (k, id) in occupied {
             b.push(k);
@@ -656,7 +760,9 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
         // Patterns + notes & controls.
         let Some(n_pat) = r.u32() else { return };
         for _ in 0..n_pat {
-            let (Some(num), Some(pid), Some(n_notes)) = (r.u16(), r.u32(), r.u32()) else { return };
+            let (Some(num), Some(pid), Some(n_notes)) = (r.u16(), r.u32(), r.u32()) else {
+                return;
+            };
             let mut note_ids = Vec::with_capacity((n_notes as usize).min(1024));
             for _ in 0..n_notes {
                 let Some(id) = r.u32() else { return };
@@ -681,10 +787,14 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
         // Mixer tracks + slots.
         let Some(n_mix) = r.u32() else { return };
         for _ in 0..n_mix {
-            let (Some(idx), Some(mid), Some(n_slots)) = (r.u16(), r.u32(), r.u8()) else { return };
+            let (Some(idx), Some(mid), Some(n_slots)) = (r.u16(), r.u32(), r.u8()) else {
+                return;
+            };
             let mut slot_ids = Vec::with_capacity(usize::from(n_slots));
             for _ in 0..n_slots {
-                let (Some(k), Some(sid)) = (r.u8(), r.u32()) else { return };
+                let (Some(k), Some(sid)) = (r.u8(), r.u32()) else {
+                    return;
+                };
                 slot_ids.push((k, sid));
             }
             if let Some(m) = p.mixer.iter_mut().find(|m| m.index == idx) {
@@ -699,7 +809,9 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
         // Arrangements + clips, markers, tracks.
         let Some(n_arr) = r.u32() else { return };
         for a_idx in 0..n_arr as usize {
-            let (Some(aid), Some(n_clips)) = (r.u32(), r.u32()) else { return };
+            let (Some(aid), Some(n_clips)) = (r.u32(), r.u32()) else {
+                return;
+            };
             let mut clip_ids = Vec::with_capacity((n_clips as usize).min(1024));
             for _ in 0..n_clips {
                 let Some(id) = r.u32() else { return };
@@ -777,7 +889,8 @@ impl<'a> Reader<'a> {
     }
 
     pub fn u32(&mut self) -> Option<u32> {
-        self.take(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        self.take(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 }
 
@@ -837,8 +950,14 @@ mod tests {
         assert_eq!(reopened.project.channels[1].id.0, 88);
         assert_eq!(reopened.project.patterns[0].id.0, 123);
         assert_eq!(reopened.project.mixer[0].id.0, 456);
-        assert_eq!(reopened.project.patterns[0].notes[0].id.0, crate::control::ids::PARTS + 42);
-        assert_eq!(reopened.project.patterns[0].notes[1].id.0, crate::control::ids::PARTS + 99);
+        assert_eq!(
+            reopened.project.patterns[0].notes[0].id.0,
+            crate::control::ids::PARTS + 42
+        );
+        assert_eq!(
+            reopened.project.patterns[0].notes[1].id.0,
+            crate::control::ids::PARTS + 99
+        );
         // Newly allocated ids after reopen must sit strictly above all restored ids.
         assert!(reopened.control.ids.fresh().0 > 456);
         assert!(reopened.control.ids.part().0 > crate::control::ids::PARTS + 99);
@@ -859,8 +978,16 @@ mod tests {
         {
             let tpl = crate::projects::test_project().channels[0].clone();
             let p = s.project.project_mut_for_test();
-            p.channels.push(model::Channel { index: 1, kind: model::ChannelKind::Automation, ..tpl.clone() });
-            p.channels.push(model::Channel { index: 2, kind: model::ChannelKind::Automation, ..tpl });
+            p.channels.push(model::Channel {
+                index: 1,
+                kind: model::ChannelKind::Automation,
+                ..tpl.clone()
+            });
+            p.channels.push(model::Channel {
+                index: 2,
+                kind: model::ChannelKind::Automation,
+                ..tpl
+            });
             // Insert notes & controls out of chronological order.
             let mut late_note = model::Note::step(0, 192);
             late_note.id = model::Id(base_part + 200);
@@ -891,8 +1018,12 @@ mod tests {
             let mut a2 = flp::project::new_automation(2, model::target::TEMPO, 0.4, 4.0);
             a2.points[0].id = model::Id(base_part + 801);
             a2.points[1].id = model::Id(base_part + 802);
-            let mut a1 =
-                flp::project::new_automation(1, model::target::mixer(0, model::target::MIXER_VOLUME), 0.7, 4.0);
+            let mut a1 = flp::project::new_automation(
+                1,
+                model::target::mixer(0, model::target::MIXER_VOLUME),
+                0.7,
+                4.0,
+            );
             a1.points[0].id = model::Id(base_part + 701);
             a1.points[1].id = model::Id(base_part + 702);
             p.automations.extend([a2, a1]);
@@ -910,27 +1041,54 @@ mod tests {
 
         let p = &reopened.project;
         assert_eq!(
-            p.patterns[0].notes.iter().map(|n| (n.position, n.id.0)).collect::<Vec<_>>(),
+            p.patterns[0]
+                .notes
+                .iter()
+                .map(|n| (n.position, n.id.0))
+                .collect::<Vec<_>>(),
             [(24, base_part + 100), (192, base_part + 200),]
         );
         assert_eq!(
-            p.patterns[0].controls.iter().map(|c| (c.position, c.id.0)).collect::<Vec<_>>(),
+            p.patterns[0]
+                .controls
+                .iter()
+                .map(|c| (c.position, c.id.0))
+                .collect::<Vec<_>>(),
             [(24, base_part + 300), (192, base_part + 400),]
         );
         assert_eq!(
             p.arrangements[0]
                 .clips
                 .iter()
-                .map(|c| (c.position, c.id.0, c.props.reverse, c.props.semitones, c.subticks))
+                .map(|c| (
+                    c.position,
+                    c.id.0,
+                    c.props.reverse,
+                    c.props.semitones,
+                    c.subticks
+                ))
                 .collect::<Vec<_>>(),
-            [(96, base_part + 500, true, 0, [1234, 5678]), (768, base_part + 600, false, 3, [0, 0]),]
+            [
+                (96, base_part + 500, true, 0, [1234, 5678]),
+                (768, base_part + 600, false, 3, [0, 0]),
+            ]
         );
         assert_eq!(
-            p.automation(1).unwrap().points.iter().map(|pt| pt.id.0).collect::<Vec<_>>(),
+            p.automation(1)
+                .unwrap()
+                .points
+                .iter()
+                .map(|pt| pt.id.0)
+                .collect::<Vec<_>>(),
             [base_part + 701, base_part + 702]
         );
         assert_eq!(
-            p.automation(2).unwrap().points.iter().map(|pt| pt.id.0).collect::<Vec<_>>(),
+            p.automation(2)
+                .unwrap()
+                .points
+                .iter()
+                .map(|pt| pt.id.0)
+                .collect::<Vec<_>>(),
             [base_part + 801, base_part + 802]
         );
         let _ = std::fs::remove_dir_all(&d);
@@ -941,16 +1099,22 @@ mod tests {
         let d = dir("ext_slots");
         let path = d.join("ExtendedSlots.hz");
         let st = crate::settings_file::SettingsStore::memory();
-        let mut s =
-            crate::session::Session::new(crate::projects::test_project(), crate::transport::Transport::new(None), st);
+        let mut s = crate::session::Session::new(
+            crate::projects::test_project(),
+            crate::transport::Transport::new(None),
+            st,
+        );
         crate::control::settle_in(&mut s);
         let t1 = s.project.mixer[1].id.0;
         let t2 = s.project.mixer[2].id.0;
 
         // Track 1 gets 34 slots via control command, track 2 gets 70 slots with slot 68 customized.
         for _ in 0..4 {
-            crate::control::run_in(&mut s, vec![crate::control::command::Command::AddEffectSlot { track: t1 }])
-                .expect("add slot");
+            crate::control::run_in(
+                &mut s,
+                vec![crate::control::command::Command::AddEffectSlot { track: t1 }],
+            )
+            .expect("add slot");
         }
         assert_eq!(s.project.mixer[1].slots.len(), 34);
         assert_eq!(s.project.mixer[2].slots.len(), 30);
@@ -1012,7 +1176,13 @@ mod tests {
         assert!((m1.slot_mix(32) - 0.35).abs() < 0.005);
         assert_eq!(m1.slot_names[32].as_deref(), Some("Extended EQ"));
         assert_eq!(m1.slot_colors[32], Some(model::Rgb::new(0x11, 0x22, 0x33)));
-        assert_eq!(m1.slot_cpu(32), model::PluginCpu { threaded: false, smart_disable: true });
+        assert_eq!(
+            m1.slot_cpu(32),
+            model::PluginCpu {
+                threaded: false,
+                smart_disable: true
+            }
+        );
         assert_eq!(m2.slots.len(), 70);
         assert!(!m2.slot_on(68));
         assert!((m2.slot_mix(68) - 0.25).abs() < 0.005);

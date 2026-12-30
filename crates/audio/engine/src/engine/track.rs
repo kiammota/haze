@@ -273,7 +273,9 @@ impl MixTrack {
     /// Slot `slot`'s switch. A slot switched on empties its effect first; neither way fades (spec: audio/mixer.md
     /// "Changes while the song plays").
     pub(super) fn set_slot_on(&mut self, slot: usize, on: bool) {
-        let Some(s) = self.slot_on.get_mut(slot) else { return };
+        let Some(s) = self.slot_on.get_mut(slot) else {
+            return;
+        };
         *s = on;
         for fx in self.effects.iter_mut().filter(|f| f.slot == slot) {
             fx.fresh |= on && !fx.on;
@@ -283,7 +285,9 @@ impl MixTrack {
 
     /// Slot `slot`'s stored mix level (0..12800); its dry level glides there.
     pub(super) fn set_slot_mix(&mut self, slot: usize, mix: i32) {
-        let Some(m) = self.slot_mix.get_mut(slot) else { return };
+        let Some(m) = self.slot_mix.get_mut(slot) else {
+            return;
+        };
         *m = mix;
         for fx in self.effects.iter_mut().filter(|f| f.slot == slot) {
             fx.mix = mix;
@@ -294,7 +298,8 @@ impl MixTrack {
     /// "Fader matrix", audio/gain-laws.md "Panning law: Triangular") with swap and polarity on top, as
     /// `[[L←L, L←R], [R←L, R←R]]`.
     pub(super) fn compute_matrix(&self) -> [[f32; 2]; 2] {
-        let [ll, rl, rr, lr] = dsp::mixer::fader_matrix_law(self.vol, self.pan, self.sep, true, self.law);
+        let [ll, rl, rr, lr] =
+            dsp::mixer::fader_matrix_law(self.vol, self.pan, self.sep, true, self.law);
         let mut m = [[ll, rl], [lr, rr]];
         // Swap exchanges the two outputs after pan and separation, not the inputs: (LL, RR, RL, LR) become
         // (LR, RL, RR, LL).

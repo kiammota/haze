@@ -23,15 +23,26 @@ pub(super) fn clip_intersects_grid_x(g: &PGeom, c: &Clip) -> bool {
 /// `c` with `d` added to each component, clamped (spec: ui/playlist.md §2, "Channel-colour rule").
 pub(super) fn offset(c: Color, d: i16) -> Color {
     let f = |v: u8| (i16::from(v) + d).clamp(0, 255) as u8;
-    Color { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
+    Color {
+        r: f(c.r),
+        g: f(c.g),
+        b: f(c.b),
+        a: c.a,
+    }
 }
 
 /// Explicit sample colours are drawn as chosen. Generated pastel colours retain the brighter waveform treatment.
-pub(super) fn sample_wave_color(s: &crate::session::Session, source: ClipSource, t: &theme::Palette) -> Color {
+pub(super) fn sample_wave_color(
+    s: &crate::session::Session,
+    source: ClipSource,
+    t: &theme::Palette,
+) -> Color {
     if let Some(color) = pl::source_color(s, source) {
         return rgb(color);
     }
-    pl::clip_tint(s, source).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80))
+    pl::clip_tint(s, source)
+        .map(rgb)
+        .map_or(cc(t, WAVE), |c| offset(c, 80))
 }
 
 #[cfg(test)]
@@ -42,8 +53,13 @@ mod sample_color_tests {
     fn sample_wave_uses_the_exact_channel_colour() {
         let mut app = crate::app::App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.project_mut_for_test().channels[0].color = Some(model::Rgb::new(18, 52, 171));
-        let color = sample_wave_color(&app.state.session, ClipSource::Channel(0), &theme::Palette::default());
+        app.state.session.project.project_mut_for_test().channels[0].color =
+            Some(model::Rgb::new(18, 52, 171));
+        let color = sample_wave_color(
+            &app.state.session,
+            ClipSource::Channel(0),
+            &theme::Palette::default(),
+        );
         assert_eq!(color, Color::rgb(0x1234ab));
     }
 }
@@ -61,7 +77,9 @@ pub(super) fn clip_gliding(
 ) {
     let r = g.clip_rect(c);
     let drawn = Rect::span(r.x + left, r.right() + right, r.y + down, r.bottom() + down);
-    s.motion.borrow_mut().live(r.union(&drawn).outset(2.0).intersect(&g.grid));
+    s.motion
+        .borrow_mut()
+        .live(r.union(&drawn).outset(2.0).intersect(&g.grid));
     if !ui.c.visible(drawn.outset(2.0)) {
         return;
     }
@@ -107,7 +125,10 @@ pub(super) fn stack_edges(ui: &mut Ui, g: &PGeom, grid: Rect, clips: &[VisibleCl
     let t = ui.t;
     // Clips in view, by track, in painting order (a collapsed group's strip shows none).
     let mut tracks: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for VisibleClip { clip: c, rect: r, .. } in clips {
+    for VisibleClip {
+        clip: c, rect: r, ..
+    } in clips
+    {
         if !g.rows.strip(c.track)
             && r.right() > grid.x
             && r.x < grid.right()
@@ -152,7 +173,9 @@ pub(super) fn clip_paint(
     let full_w = clip_rect.w;
     // On a collapsed group's strip a clip is a bar in its colour (§6a).
     if g.rows.strip(c.track) {
-        let is_selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
+        let is_selected = selected
+            .as_ref()
+            .map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
         let opacity = pl::track_info(&s.session, c.track).map_or(100, |track| track.opacity);
         let col = if is_selected {
             cc(t, SEL_TITLE)
@@ -163,7 +186,11 @@ pub(super) fn clip_paint(
                 .map_or(cc(t, TITLE_TOP), rgb)
         };
         let col = apply_track_opacity(
-            if c.muted || !pl::track_on(&s.session, c.track) { col.mix(t.grid, 0.6) } else { col },
+            if c.muted || !pl::track_on(&s.session, c.track) {
+                col.mix(t.grid, 0.6)
+            } else {
+                col
+            },
             opacity,
         );
         ui.c.fill_rrect(r, 1.5, col);
@@ -173,31 +200,62 @@ pub(super) fn clip_paint(
         return;
     }
     let kind = pl::source_kind(&s.session, c.source);
-    let selected = selected.as_ref().map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
+    let selected = selected
+        .as_ref()
+        .map_or_else(|| s.playlist.sel.contains(&i), |set| set.contains(&i));
     let track_on = pl::track_on(&s.session, c.track);
     let dim = |col: Color| if track_on { col } else { col.mix(t.grid, 0.5) };
     let track = pl::track_info(&s.session, c.track);
     let opacity = track.map_or(100, |track| track.opacity);
     let body_color = |col| apply_track_opacity(dim(col), opacity);
     // Body colour: the track's colour, else the source's (§2 "Body colour source").
-    let color = track.and_then(|t| t.color).or_else(|| pl::source_color(&s.session, c.source)).map(rgb);
+    let color = track
+        .and_then(|t| t.color)
+        .or_else(|| pl::source_color(&s.session, c.source))
+        .map(rgb);
     let darken = |c: Color| c.mix(ui.t.s(0x000000), 0.55);
     let tint = pl::clip_tint(&s.session, c.source).map(rgb);
 
     // Title strip: (edge rows, highlight row, gradient top, gradient bottom, text).
     let (edge, high, top, bottom, text, body) = if selected {
         let sel = cc(t, SEL_TITLE);
-        (sel.shade(-0.25), sel.shade(0.08), sel, sel.shade(-0.1), cc(t, SEL_TEXT), cc(t, SEL_BODY))
+        (
+            sel.shade(-0.25),
+            sel.shade(0.08),
+            sel,
+            sel.shade(-0.1),
+            cc(t, SEL_TEXT),
+            cc(t, SEL_BODY),
+        )
     } else if c.muted {
         let m = cc(t, MUTED_TITLE);
-        (m.shade(-0.2), m, m, m, cc(t, MUTED_TEXT), cc(t, DEFAULT_BODY))
+        (
+            m.shade(-0.2),
+            m,
+            m,
+            m,
+            cc(t, MUTED_TEXT),
+            cc(t, DEFAULT_BODY),
+        )
     } else {
         let body = color.map_or(cc(t, DEFAULT_BODY), darken);
         match (kind, tint) {
-            (PickKind::Audio | PickKind::Automation, Some(c)) => {
-                (offset(c, -42), offset(c, -8), offset(c, -17), offset(c, -26), cc(t, TITLE_TEXT), body)
-            }
-            _ => (cc(t, CLIP_BORDER), cc(t, TITLE_TOP), cc(t, TITLE_TOP), cc(t, TITLE_BOTTOM), cc(t, TITLE_TEXT), body),
+            (PickKind::Audio | PickKind::Automation, Some(c)) => (
+                offset(c, -42),
+                offset(c, -8),
+                offset(c, -17),
+                offset(c, -26),
+                cc(t, TITLE_TEXT),
+                body,
+            ),
+            _ => (
+                cc(t, CLIP_BORDER),
+                cc(t, TITLE_TOP),
+                cc(t, TITLE_TOP),
+                cc(t, TITLE_BOTTOM),
+                cc(t, TITLE_TEXT),
+                body,
+            ),
         }
     };
     // Outline (rounded at the top only); a clip a few pixels wide keeps its colours to its edges.
@@ -213,22 +271,37 @@ pub(super) fn clip_paint(
     };
     // Rect fills with the top corners knocked out (cheaper than rounded paths for hundreds of clips).
     ui.c.fill_rect(r, see(outline));
-    let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
+    let row = if track_on {
+        t.grid
+    } else {
+        t.grid.mix(t.grid_gap, 0.5)
+    };
     if !narrow {
         ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, 1.0), row);
         ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, 1.0), row);
     }
     let side = if narrow { 0.0 } else { 1.0 };
-    let inner = Rect::new(r.x + side, r.y + 1.0, (r.w - 2.0 * side).max(1.0), r.h - 2.0);
+    let inner = Rect::new(
+        r.x + side,
+        r.y + 1.0,
+        (r.w - 2.0 * side).max(1.0),
+        r.h - 2.0,
+    );
     let title_h = TITLE_H - 2.0;
     // Edge colour behind the strip (its top corners in the outline's colour), then the highlight row and the gradient.
-    ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
+    ui.c.fill_rect(
+        Rect::new(inner.x, inner.y, inner.w, title_h + 1.0),
+        dim(edge),
+    );
     if !narrow && inner.w > 4.0 {
         ui.c.fill_rect(Rect::new(inner.x, inner.y, 1.0, 1.0), outline);
         ui.c.fill_rect(Rect::new(inner.right() - 1.0, inner.y, 1.0, 1.0), outline);
     }
     if inner.w > 3.0 {
-        ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
+        ui.c.fill_rect(
+            Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0),
+            dim(high),
+        );
         ui.c.fill_rect_gradient(
             Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0),
             dim(top),
@@ -240,14 +313,24 @@ pub(super) fn clip_paint(
     let body_r = g.body(c);
     let body_r = Rect::new(inner.x, body_r.y, inner.w, inner.bottom() - body_r.y);
     // The content is measured from the body's true edges (the drawn ones may be pulled in, `clip_draw_rect`).
-    let body_at = Body { r: body_r, x: clip_x + f64::from(side), w: f64::from((full_w - 2.0 * side).max(1.0)) };
+    let body_at = Body {
+        r: body_r,
+        x: clip_x + f64::from(side),
+        w: f64::from((full_w - 2.0 * side).max(1.0)),
+    };
     if kind == PickKind::Automation {
         // One see-through fill: the outline under it is see-through too, and two would darken the clip behind.
         ui.c.fill_rect(body_r, see(body_color(body)));
     } else {
         ui.c.fill_rect(body_r, body_color(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), body_color(body.shade(-0.08)));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), body_color(body.shade(-0.3)));
+        ui.c.fill_rect(
+            Rect::new(body_r.x, body_r.y, body_r.w, 1.0),
+            body_color(body.shade(-0.08)),
+        );
+        ui.c.fill_rect(
+            Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0),
+            body_color(body.shade(-0.3)),
+        );
     }
 
     ui.c.push_clip(inner.intersect(&g.grid));
@@ -280,13 +363,26 @@ pub(super) fn clip_paint(
         if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
             name = format!("{name} {p}");
         }
-        ui.c.text_clip(nf, title_left + 14.0, ty, (title_width - 16.0).max(0.0), ic, &name);
+        ui.c.text_clip(
+            nf,
+            title_left + 14.0,
+            ty,
+            (title_width - 16.0).max(0.0),
+            ic,
+            &name,
+        );
     }
     // Content.
-    let content = if c.muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
+    let content = if c.muted {
+        dim(text).with_alpha(90)
+    } else {
+        dim(cc(t, NOTE))
+    };
     if !(c.muted && kind == PickKind::Pattern) {
         match (kind, c.source) {
-            (PickKind::Pattern, ClipSource::Pattern(n)) => pattern_notes(ui, s, g, c, n, body_at, content),
+            (PickKind::Pattern, ClipSource::Pattern(n)) => {
+                pattern_notes(ui, s, g, c, n, body_at, content)
+            }
             (PickKind::Audio, ClipSource::Channel(ch)) => {
                 let wave = sample_wave_color(&s.session, c.source, t);
                 let col = if c.muted { content } else { dim(wave) };
@@ -329,14 +425,21 @@ fn loading(ui: &mut Ui, s: &State, body: Rect) {
     if body.w < 8.0 {
         return;
     }
-    let Some(u) = s.motion.borrow_mut().sweep(body) else { return };
+    let Some(u) = s.motion.borrow_mut().sweep(body) else {
+        return;
+    };
     let band = (body.w * 0.35).clamp(24.0, 140.0).round();
     let x0 = (body.x - band + u * (body.w + band)).round();
     let white = ui.t.tx(0xffffff);
     // 2 px columns, brightest in the middle.
     for k in 0..(band / 2.0) as usize {
         let x = x0 + 2.0 * k as f32;
-        let col = Rect::new(x.max(body.x), body.y, (x + 2.0).min(body.right()) - x.max(body.x), body.h);
+        let col = Rect::new(
+            x.max(body.x),
+            body.y,
+            (x + 2.0).min(body.right()) - x.max(body.x),
+            body.h,
+        );
         if col.w <= 0.0 {
             continue;
         }
@@ -348,7 +451,9 @@ fn loading(ui: &mut Ui, s: &State, body: Rect) {
 /// Discreetly highlights only the specific double-clicked clip instance (concentrated on its title strip
 /// and subtle inner rim rather than flooding the body), held still at Animations Off.
 fn flash(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, r: Rect, strip_only: bool) {
-    let Some(key) = pl::clip_flash_key(s.session.project.current_arrangement, c) else { return };
+    let Some(key) = pl::clip_flash_key(s.session.project.current_arrangement, c) else {
+        return;
+    };
     let a = s.motion.borrow_mut().flash_of(key, r);
     if a <= 0.0 {
         return;
@@ -358,9 +463,19 @@ fn flash(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, r: Rect, strip_only: bool)
     if strip_only || r.h <= TITLE_H + 2.0 {
         ui.c.fill_rrect(r, 1.5, white.with_alpha((a * 255.0).round() as u8));
     } else {
-        let header = Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(1.0), (TITLE_H - 1.0).min(r.h - 2.0));
+        let header = Rect::new(
+            r.x + 1.0,
+            r.y + 1.0,
+            (r.w - 2.0).max(1.0),
+            (TITLE_H - 1.0).min(r.h - 2.0),
+        );
         ui.c.fill_rect(header, white.with_alpha((a * 255.0).round() as u8));
-        ui.c.stroke_rrect(r.inset(0.5), 1.5, 1.0, white.with_alpha((a * 0.85 * 255.0).round() as u8));
+        ui.c.stroke_rrect(
+            r.inset(0.5),
+            1.5,
+            1.0,
+            white.with_alpha((a * 0.85 * 255.0).round() as u8),
+        );
     }
     ui.c.pop_clip();
 }
@@ -376,19 +491,25 @@ struct Body {
 }
 
 fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body, col: Color) {
-    let Some(p) = s.session.project.pattern(n) else { return };
+    let Some(p) = s.session.project.pattern(n) else {
+        return;
+    };
     if p.notes.is_empty() {
         return;
     }
     let br = body.r;
     let (w0, wl) = pl::window(&s.session, c);
-    let (lo, hi) = p.notes.iter().fold((u16::MAX, 0u16), |(lo, hi), n| (lo.min(n.key), hi.max(n.key)));
+    let (lo, hi) = p.notes.iter().fold((u16::MAX, 0u16), |(lo, hi), n| {
+        (lo.min(n.key), hi.max(n.key))
+    });
     let span = f32::from(hi - lo + 1);
     let h = ((br.h - 4.0) / span).clamp(1.0, 3.0);
     let usable = br.h - 4.0 - h;
     let step = (g.ppq / 4).max(1);
     // Only the notes reaching the painted part of the body.
-    let Some(area) = ui.c.paint_regions_in(br).reduce(|a, b| a.union(&b)) else { return };
+    let Some(area) = ui.c.paint_regions_in(br).reduce(|a, b| a.union(&b)) else {
+        return;
+    };
     let (x_min, x_max) = (area.x.max(br.x), area.right().min(br.right()));
     let ppt = f64::from(g.ppt);
     for note in &p.notes {
@@ -404,7 +525,11 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
         if x1 < x_min || x0 > x_max {
             continue;
         }
-        let k = if span <= 1.0 { 0.5 } else { f32::from(note.key - lo) / (span - 1.0) };
+        let k = if span <= 1.0 {
+            0.5
+        } else {
+            f32::from(note.key - lo) / (span - 1.0)
+        };
         let y = pl::snap(f64::from(br.y) + 2.0 + f64::from(usable * (1.0 - k)));
         let y1 = pl::snap(f64::from(y) + f64::from(h));
         ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), col);
@@ -430,14 +555,21 @@ fn fade_points(
     }
     let n = ((right - left) / 2.0).ceil().max(2.0) as usize;
     let step = (right - left) / n as f64;
-    let first = ((f64::from(paint.x) - 4.0 - left) / step).floor().clamp(0.0, n as f64) as usize;
-    let last = ((f64::from(paint.right()) + 4.0 - left) / step).ceil().clamp(0.0, n as f64) as usize;
+    let first = ((f64::from(paint.x) - 4.0 - left) / step)
+        .floor()
+        .clamp(0.0, n as f64) as usize;
+    let last = ((f64::from(paint.right()) + 4.0 - left) / step)
+        .ceil()
+        .clamp(0.0, n as f64) as usize;
     (first..=last)
         .map(|k| {
             let x = left + (right - left) * k as f64 / n as f64;
             let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
             let u = if out { 1.0 - u } else { u };
-            (pl::snap(x), pl::snap(bottom - model::fade_curve(u, f64::from(tension)) * height))
+            (
+                pl::snap(x),
+                pl::snap(bottom - model::fade_curve(u, f64::from(tension)) * height),
+            )
         })
         .collect()
 }
@@ -446,7 +578,9 @@ fn fade_points(
 /// index to avoid searching the full arrangement for each visible clip.
 fn drawn_crossfade(s: &State, g: &PGeom, b: usize) -> Option<pl::Xfade> {
     let all = pl::clips(&s.session);
-    let c = all.get(b).filter(|c| !c.muted && !c.fade_in_set() && pl::is_audio_clip(&s.session, g, c))?;
+    let c = all
+        .get(b)
+        .filter(|c| !c.muted && !c.fade_in_set() && pl::is_audio_clip(&s.session, g, c))?;
     let index = s.playlist.render_index.borrow();
     let (a, _) = index.overlap(b).fade_in?;
     let prev = all.get(a).filter(|a| !a.muted && !a.fade_out_set())?;
@@ -454,7 +588,14 @@ fn drawn_crossfade(s: &State, g: &PGeom, b: usize) -> Option<pl::Xfade> {
         return None;
     }
     let (_, t_in) = c.stored_fade_in()?;
-    Some(pl::Xfade { a, b, x0: g.body(c).x, x1: pl::fade_xs(&s.session, g, c).0, t_in, t_out: prev.fade_out_tension() })
+    Some(pl::Xfade {
+        a,
+        b,
+        x0: g.body(c).x,
+        x1: pl::fade_xs(&s.session, g, c).0,
+        t_in,
+        t_out: prev.fade_out_tension(),
+    })
 }
 
 /// An audio clip's fade curves, and its handles while the mouse is over it (§9a): fade triangles at the top
@@ -473,7 +614,9 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     // Points on the drawing grid, from the body's true edges (`Body`).
     let (bottom, h) = (f64::from(body.bottom()), f64::from(body.h));
     let curve = |ui: &mut Ui, xa: f64, xb: f64, t: f32, out: bool| {
-        let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else { return };
+        let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else {
+            return;
+        };
         let pts = fade_points(xa, xb, t, out, g.grid, paint, bottom, h);
         if pts.len() > 1 {
             ui.c.polyline(&pts, 1.4, white.with_alpha(230));
@@ -499,7 +642,10 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
         if later.is_none() {
             curve(ui, f64::from(fx_out), edges.x + edges.w, t, true);
         }
-        ui.c.fill_rect(Rect::new(fx_out - 1.0, body.y, 1.0, body.h), white.with_alpha(50));
+        ui.c.fill_rect(
+            Rect::new(fx_out - 1.0, body.y, 1.0, body.h),
+            white.with_alpha(50),
+        );
     }
     if let Some(xf) = xf {
         curve(ui, edges.x, f64::from(xf.x1), xf.t_in, false);
@@ -540,8 +686,14 @@ fn handles(
     let (fx_in, fx_out) = pl::fade_xs(&s.session, g, c);
     let col = |h: pl::Handle| if lit(h) { white } else { white.with_alpha(215) };
     let k = 6.0;
-    ui.c.fill_polygon(&[(fx_in, body.y), (fx_in + k, body.y), (fx_in, body.y + k)], col(pl::Handle::FadeIn));
-    ui.c.fill_polygon(&[(fx_out, body.y), (fx_out - k, body.y), (fx_out, body.y + k)], col(pl::Handle::FadeOut));
+    ui.c.fill_polygon(
+        &[(fx_in, body.y), (fx_in + k, body.y), (fx_in, body.y + k)],
+        col(pl::Handle::FadeIn),
+    );
+    ui.c.fill_polygon(
+        &[(fx_out, body.y), (fx_out - k, body.y), (fx_out, body.y + k)],
+        col(pl::Handle::FadeOut),
+    );
     // The gain handle: a half disc on the body's bottom edge (a shape, not a clipped circle: clips are costly).
     if let Some((gx, gy)) = pl::gain_handle_pos(g.body(c), g.grid) {
         let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
@@ -558,21 +710,28 @@ fn handles(
     if let Some(xf) = xf.filter(|xf| xf.x1 - xf.x0 > 10.0) {
         let (hx, hy, ry) = pl::xfade_handle(g, c, &xf);
         let on = lit(pl::Handle::Crossfade);
-        ui.c.fill_circle(hx, hy, if on { pl::XFADE_R + 1.0 } else { pl::XFADE_R }, col(pl::Handle::Crossfade));
+        ui.c.fill_circle(
+            hx,
+            hy,
+            if on { pl::XFADE_R + 1.0 } else { pl::XFADE_R },
+            col(pl::Handle::Crossfade),
+        );
         ui.c.fill_circle(hx, ry, 2.5, ui.t.s(0x1c2328).with_alpha(200));
         ui.c.stroke_circle(hx, ry, 2.5, 1.1, white);
     }
     for (h, on, xa, xb, out) in [
         (
             pl::Handle::TensionIn,
-            c.stored_fade_in().filter(|_| !pl::managed(&s.session, c, false)),
+            c.stored_fade_in()
+                .filter(|_| !pl::managed(&s.session, c, false)),
             body.x,
             fx_in,
             false,
         ),
         (
             pl::Handle::TensionOut,
-            c.stored_fade_out().filter(|_| !pl::managed(&s.session, c, true)),
+            c.stored_fade_out()
+                .filter(|_| !pl::managed(&s.session, c, true)),
             fx_out,
             body.right(),
             true,
@@ -628,13 +787,27 @@ pub(super) fn with_points(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: Body, bg: Color, col: Color) {
-    let Some(a) = s.session.project.automation(ch) else { return };
+fn curve(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    i: usize,
+    c: &Clip,
+    ch: u16,
+    edges: Body,
+    bg: Color,
+    col: Color,
+) {
+    let Some(a) = s.session.project.automation(ch) else {
+        return;
+    };
     if a.points.is_empty() {
         return;
     }
     let body = edges.r;
-    let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else { return };
+    let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else {
+        return;
+    };
     // A point every 2 px from the body's left edge (so a repaint of a strip draws the points a whole repaint draws),
     // over the painted part and a few points beyond it (the line's ends change the pixels next to them).
     let (lo, hi) = (f64::from(paint.x) - 8.0, f64::from(paint.right()) + 8.0);
@@ -648,7 +821,12 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
     let (w0, _) = pl::window(&s.session, c);
     let clip_x = g.x64(c.precise_range().0);
     let beat = |x: f64| w0 + (x - clip_x) / f64::from(g.ppt) / f64::from(g.ppq);
-    let point = |x: f64| (pl::snap(x), pl::value_y(body, a.value_at(beat(x)).unwrap_or(0.0)));
+    let point = |x: f64| {
+        (
+            pl::snap(x),
+            pl::value_y(body, a.value_at(beat(x)).unwrap_or(0.0)),
+        )
+    };
     let mut pts = Vec::new();
     let mut k = k0;
     while edges.x + 2.0 * k <= x1 {
@@ -656,8 +834,13 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
         k += 1.0;
     }
     pts.push(point(x1));
-    let pts =
-        with_points(pts, a, (x0 as f32, x1 as f32), |b| pl::point_x(&s.session, g, c, b), |v| pl::value_y(body, v));
+    let pts = with_points(
+        pts,
+        a,
+        (x0 as f32, x1 as f32),
+        |b| pl::point_x(&s.session, g, c, b),
+        |v| pl::value_y(body, v),
+    );
     let (x0, x1) = (pl::snap(x0), pl::snap(x1));
     let mut area = pts.clone();
     area.push((x1, body.bottom()));
@@ -693,32 +876,68 @@ mod waveform_tests {
     #[test]
     fn fade_curve_samples_only_visible_width() {
         let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
-        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, grid, 60.0, 40.0);
+        let pts = super::fade_points(
+            -1_000_000.0,
+            1_000_000.0,
+            0.0,
+            false,
+            grid,
+            grid,
+            60.0,
+            40.0,
+        );
         assert!(pts.len() <= 202);
-        assert_eq!((pts.first().unwrap().0, pts.last().unwrap().0), (100.0, 500.0));
+        assert_eq!(
+            (pts.first().unwrap().0, pts.last().unwrap().0),
+            (100.0, 500.0)
+        );
         assert!((pts[0].1 - 40.0).abs() < 0.01);
         assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, grid, 60.0, 40.0).is_empty());
         let strip = ui::Rect::new(300.0, 0.0, 12.0, 80.0);
-        let partial = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, strip, 60.0, 40.0);
+        let partial = super::fade_points(
+            -1_000_000.0,
+            1_000_000.0,
+            0.0,
+            false,
+            grid,
+            strip,
+            60.0,
+            40.0,
+        );
         assert!(partial.len() < 20);
-        assert!(partial.iter().all(|p| pts.contains(p)), "partial points match the full curve");
+        assert!(
+            partial.iter().all(|p| pts.contains(p)),
+            "partial points match the full curve"
+        );
     }
 
     #[test]
     fn gain_handle_tracks_visible_clip() {
         let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
-        for (x, width, expected) in [(-500.0, 1200.0, 300.0), (50.0, 150.0, 150.0), (400.0, 250.0, 450.0)] {
+        for (x, width, expected) in [
+            (-500.0, 1200.0, 300.0),
+            (50.0, 150.0, 150.0),
+            (400.0, 250.0, 450.0),
+        ] {
             let pos = crate::playlist::gain_handle_pos(ui::Rect::new(x, 0.0, width, 40.0), grid);
             assert_eq!(pos, Some((expected, 40.0)));
         }
         for x in [-300.0, 500.0, 900.0] {
-            assert_eq!(crate::playlist::gain_handle_pos(ui::Rect::new(x, 0.0, 200.0, 40.0), grid), None);
+            assert_eq!(
+                crate::playlist::gain_handle_pos(ui::Rect::new(x, 0.0, 200.0, 40.0), grid),
+                None
+            );
         }
     }
     #[test]
     fn activity_strip_follows_full_track_height_at_grid_edge() {
         for y in [-12.5, 0.0, 103.0] {
-            for height in [crate::playlist::STRIP_H, crate::playlist::ROW_MIN, crate::playlist::ROW_H, 96.0] {
+            for height in [
+                crate::playlist::STRIP_H,
+                crate::playlist::ROW_MIN,
+                crate::playlist::ROW_H,
+                96.0,
+            ] {
                 let header = ui::Rect::new(100.0, y, 122.0, height);
                 let strip = super::activity_rect(header);
                 assert_eq!(strip.right(), header.right());
@@ -732,24 +951,45 @@ mod waveform_tests {
     #[test]
     #[ignore]
     fn activity_strip_visual_review() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+            return;
+        };
         let mut canvas = ui::Canvas::new(360, 240, 1.0).unwrap();
         let base = ui::Color::rgb(0x42494d);
         let lit = ui::Color::rgb(0xa0dd48);
-        for (y, height, active) in [(10.0, 16.0, true), (26.0, 32.0, false), (58.0, 64.0, true), (122.0, 96.0, true)] {
+        for (y, height, active) in [
+            (10.0, 16.0, true),
+            (26.0, 32.0, false),
+            (58.0, 64.0, true),
+            (122.0, 96.0, true),
+        ] {
             let header = ui::Rect::new(10.0, y, 122.0, height);
             canvas.fill_rect(header, base);
-            canvas.fill_rect(ui::Rect::new(132.0, y, 220.0, height), ui::Color::rgb(0x272d30));
+            canvas.fill_rect(
+                ui::Rect::new(132.0, y, 220.0, height),
+                ui::Color::rgb(0x272d30),
+            );
             canvas.fill_circle(header.right() - 25.0, header.cy(), 5.0, lit);
-            super::paint_activity(&mut canvas, super::activity_rect(header), if active { 1.0 } else { 0.0 }, base, lit);
+            super::paint_activity(
+                &mut canvas,
+                super::activity_rect(header),
+                if active { 1.0 } else { 0.0 },
+                base,
+                lit,
+            );
         }
-        canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("activity-strip.png")).unwrap();
+        canvas
+            .pixmap
+            .save_png(std::path::PathBuf::from(dir).join("activity-strip.png"))
+            .unwrap();
     }
 
     #[test]
     #[ignore]
     fn signal_light_playback_visual_review() {
-        let Some(path) = std::env::var_os("HAZE_LIGHT_REVIEW") else { return };
+        let Some(path) = std::env::var_os("HAZE_LIGHT_REVIEW") else {
+            return;
+        };
         let mut canvas = ui::Canvas::new(420, 160, 1.0).unwrap();
         let base = ui::Color::rgb(0x42494d);
         let lit = ui::Color::rgb(0xa0dd48);
@@ -766,10 +1006,19 @@ mod waveform_tests {
             let x = i as f32 * 10.0;
             let header = ui::Rect::new(x, 10.0, 10.0, 65.0);
             canvas.fill_rect(header, base);
-            super::paint_activity(&mut canvas, super::activity_rect(header), level.sqrt(), base, lit);
+            super::paint_activity(
+                &mut canvas,
+                super::activity_rect(header),
+                level.sqrt(),
+                base,
+                lit,
+            );
             ui::kit::led_level(&mut canvas, &palette, x + 5.0, 110.0, 4.0, level.sqrt());
         }
-        canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
+        canvas
+            .pixmap
+            .save_png(std::path::PathBuf::from(path))
+            .unwrap();
     }
 
     #[test]
@@ -801,20 +1050,41 @@ mod waveform_tests {
         app.state.playlist_bar_w = 384.0;
         let grid = ui::Rect::new(0.0, 0.0, 200.0, 100.0);
         let g = crate::playlist::PGeom::new(&app.state, grid);
-        let clips: Vec<_> =
-            (0..10_000).map(|i| model::Clip::new(i * 24, 12, 0, model::ClipSource::Pattern(0))).collect();
-        let visible = clips.iter().filter(|c| super::clip_intersects_grid_x(&g, c)).count();
+        let clips: Vec<_> = (0..10_000)
+            .map(|i| model::Clip::new(i * 24, 12, 0, model::ClipSource::Pattern(0)))
+            .collect();
+        let visible = clips
+            .iter()
+            .filter(|c| super::clip_intersects_grid_x(&g, c))
+            .count();
         assert!(visible <= 10, "{visible} clips reach a 200 px grid");
-        assert!(super::clip_intersects_grid_x(&g, &model::Clip::new(199, 1, 0, model::ClipSource::Pattern(0))));
-        assert!(!super::clip_intersects_grid_x(&g, &model::Clip::new(202, 1, 0, model::ClipSource::Pattern(0))));
+        assert!(super::clip_intersects_grid_x(
+            &g,
+            &model::Clip::new(199, 1, 0, model::ClipSource::Pattern(0))
+        ));
+        assert!(!super::clip_intersects_grid_x(
+            &g,
+            &model::Clip::new(202, 1, 0, model::ClipSource::Pattern(0))
+        ));
     }
 
     #[test]
     fn waveform_preserves_stereo_peaks_and_level() {
-        let sample = engine::Sample { rate: 48000, left: vec![0.75, -0.25], right: vec![-0.75, 0.25] };
+        let sample = engine::Sample {
+            rate: 48000,
+            left: vec![0.75, -0.25],
+            right: vec![-0.75, 0.25],
+        };
         let wave = crate::file_drop::waveform(&sample);
         assert_eq!(wave.range(0, 1), Some((-0.75, 0.75)));
-        let quiet = engine::Sample { rate: 48000, left: vec![0.125], right: vec![-0.125] };
-        assert_eq!(crate::file_drop::waveform(&quiet).range(0, 1), Some((-0.125, 0.125)));
+        let quiet = engine::Sample {
+            rate: 48000,
+            left: vec![0.125],
+            right: vec![-0.125],
+        };
+        assert_eq!(
+            crate::file_drop::waveform(&quiet).range(0, 1),
+            Some((-0.125, 0.125))
+        );
     }
 }

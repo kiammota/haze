@@ -34,12 +34,17 @@ pub fn open_folder(path: &Path) -> OpenFolderResult {
     #[cfg(all(unix, not(target_os = "macos")))]
     let status = if Command::new("gio").arg("open").arg(path).status().is_ok() {
         return OpenFolderResult::Started;
-    } else if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    } else if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+    {
         Command::new("xdg-open").arg(path).spawn()
     } else {
         return OpenFolderResult::Unavailable;
     };
-    if status.is_ok() { OpenFolderResult::Started } else { OpenFolderResult::Unavailable }
+    if status.is_ok() {
+        OpenFolderResult::Started
+    } else {
+        OpenFolderResult::Unavailable
+    }
 }
 
 pub fn reveal_file(path: &Path) -> OpenFolderResult {
@@ -47,14 +52,26 @@ pub fn reveal_file(path: &Path) -> OpenFolderResult {
         return OpenFolderResult::Unavailable;
     }
     #[cfg(windows)]
-    let status = Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    let status = Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn();
     #[cfg(target_os = "macos")]
     let status = Command::new("open").arg("-R").arg(path).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let status = path.parent().map_or(Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no parent")), |dir| {
-        (open_folder(dir) == OpenFolderResult::Started)
-            .then_some(())
-            .ok_or_else(|| std::io::Error::other("unavailable"))
-    });
-    if status.is_ok() { OpenFolderResult::Started } else { OpenFolderResult::Unavailable }
+    let status = path.parent().map_or(
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no parent",
+        )),
+        |dir| {
+            (open_folder(dir) == OpenFolderResult::Started)
+                .then_some(())
+                .ok_or_else(|| std::io::Error::other("unavailable"))
+        },
+    );
+    if status.is_ok() {
+        OpenFolderResult::Started
+    } else {
+        OpenFolderResult::Unavailable
+    }
 }

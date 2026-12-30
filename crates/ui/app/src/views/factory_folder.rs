@@ -39,13 +39,27 @@ pub fn paint_row(ui: &mut Ui, g: Rect, x0: f32, y: f32, h: f32) {
     // The folder button and the path beside it both pick the folder.
     let fb = Rect::new(b.right() + 8.0, y + 4.0, 26.0, 24.0);
     let path = ff::path_text(&crate::settings_file::store());
-    let pr = Rect::new(fb.right() + 8.0, y + 4.0, (g.right() - 12.0 - (fb.right() + 8.0)).max(0.0), 24.0);
+    let pr = Rect::new(
+        fb.right() + 8.0,
+        y + 4.0,
+        (g.right() - 12.0 - (fb.right() + 8.0)).max(0.0),
+        24.0,
+    );
     let hov_f = ui.hit(fb, Action::Settings(SAct::Button(SET_FOLDER)), FOLDER_HINT);
     let pw = ui.c.text_width(f, &path).min(pr.w);
-    let hov_p = ui.hit(Rect::new(pr.x, pr.y, pw, pr.h), Action::Settings(SAct::Button(SET_FOLDER)), FOLDER_HINT);
+    let hov_p = ui.hit(
+        Rect::new(pr.x, pr.y, pw, pr.h),
+        Action::Settings(SAct::Button(SET_FOLDER)),
+        FOLDER_HINT,
+    );
     let lit = hov_f || hov_p;
     super::data_folder::button_face(ui, fb, lit);
     let icon = Rect::new(fb.cx() - 6.5, fb.cy() - 6.5, 13.0, 13.0);
-    crate::icons::draw(ui.c, crate::icons::Icon::Folder, icon, if lit { t.glyph } else { t.text });
+    crate::icons::draw(
+        ui.c,
+        crate::icons::Icon::Folder,
+        icon,
+        if lit { t.glyph } else { t.text },
+    );
     ui.c.text_clip(f, pr.x, ty, pr.w, if lit { t.glyph } else { t.text }, &path);
 }

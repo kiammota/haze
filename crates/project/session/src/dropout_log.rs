@@ -32,7 +32,9 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 fn path() -> Option<PathBuf> {
     #[cfg(any(test, feature = "test-util"))]
-    return TEST_DIR.with(|d| d.borrow().clone()).map(|d| d.join("audio.log"));
+    return TEST_DIR
+        .with(|d| d.borrow().clone())
+        .map(|d| d.join("audio.log"));
     #[cfg(not(any(test, feature = "test-util")))]
     Some(paths::user_dir()?.join("Logs").join("audio.log"))
 }
@@ -57,7 +59,11 @@ pub fn write(line: &str) {
     if std::fs::metadata(&p).is_ok_and(|m| m.len() >= CAP) {
         let _ = std::fs::rename(&p, p.with_extension("log.1"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+    {
         let _ = writeln!(f, "{} {line}", now());
     }
 }
@@ -71,7 +77,10 @@ pub struct Hold {
 
 impl Hold {
     pub fn start() -> Hold {
-        Hold { at: Instant::now(), cpu: thread_cpu() }
+        Hold {
+            at: Instant::now(),
+            cpu: thread_cpu(),
+        }
     }
 
     pub fn elapsed(&self) -> Duration {
@@ -87,7 +96,10 @@ impl Hold {
 /// The calling thread's own running time.
 #[cfg(unix)]
 fn thread_cpu() -> Option<Duration> {
-    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY: clock_gettime fills the struct given.
     (unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) } == 0)
         .then(|| Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
@@ -131,15 +143,20 @@ fn held_line(
     *last = Some(now);
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     Some(match ran {
-        Some(r) => format!("{plugin}: held {:.1} ms by {what}, running {:.1} ms of it", ms(held), ms(r.min(held))),
+        Some(r) => format!(
+            "{plugin}: held {:.1} ms by {what}, running {:.1} ms of it",
+            ms(held),
+            ms(r.min(held))
+        ),
         None => format!("{plugin}: held {:.1} ms by {what}", ms(held)),
     })
 }
 
 /// The local time, `YYYY-MM-DD HH:MM:SS`.
 fn now() -> String {
-    let t =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as libc::time_t;
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs()) as libc::time_t;
     // SAFETY: localtime_r fills the struct given.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&t, &mut tm) };
@@ -164,7 +181,11 @@ pub struct Drops {
 
 impl From<crate::transport::Drops> for Drops {
     fn from(d: crate::transport::Drops) -> Drops {
-        Drops { empty: d.feeder, plugin: d.plugin, device: d.device }
+        Drops {
+            empty: d.feeder,
+            plugin: d.plugin,
+            device: d.device,
+        }
     }
 }
 
@@ -201,7 +222,10 @@ impl Watch {
         if new.total() == 0 && demotions == 0 {
             return None;
         }
-        if self.last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1)) {
+        if self
+            .last
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1))
+        {
             return None;
         }
         self.seen = now;
@@ -226,9 +250,15 @@ impl Watch {
             if !line.is_empty() {
                 line.push_str("; ");
             }
-            line.push_str(&format!("{demotions} audio threads taken back to normal priority by the safety cap"));
+            line.push_str(&format!(
+                "{demotions} audio threads taken back to normal priority by the safety cap"
+            ));
         }
-        Some(format!("{line}; feeder {}, device callback {}; {context}", state(rt.0), state(rt.1)))
+        Some(format!(
+            "{line}; feeder {}, device callback {}; {context}",
+            state(rt.0),
+            state(rt.1)
+        ))
     }
 }
 
@@ -239,20 +269,55 @@ mod tests {
     #[test]
     fn a_line_per_burst_with_its_kinds() {
         let mut w = Watch::default();
-        assert_eq!(w.check(Drops::default(), 0, (Some(true), Some(true)), "x"), None, "nothing new");
-        let l = w.check(Drops { empty: 3, plugin: 1, device: 0 }, 0, (Some(true), Some(false)), "buffer 256").unwrap();
+        assert_eq!(
+            w.check(Drops::default(), 0, (Some(true), Some(true)), "x"),
+            None,
+            "nothing new"
+        );
+        let l = w
+            .check(
+                Drops {
+                    empty: 3,
+                    plugin: 1,
+                    device: 0,
+                },
+                0,
+                (Some(true), Some(false)),
+                "buffer 256",
+            )
+            .unwrap();
         assert!(
             l.starts_with("dropouts +4 (3 empty blocks")
                 && l.contains("feeder real-time, device callback normal priority; buffer 256"),
             "{l}"
         );
         assert_eq!(
-            w.check(Drops { empty: 5, plugin: 1, device: 0 }, 0, (Some(true), Some(true)), "x"),
+            w.check(
+                Drops {
+                    empty: 5,
+                    plugin: 1,
+                    device: 0
+                },
+                0,
+                (Some(true), Some(true)),
+                "x"
+            ),
             None,
             "within the second"
         );
         w.last = None;
-        let l = w.check(Drops { empty: 5, plugin: 1, device: 2 }, 1, (Some(false), None), "x").unwrap();
+        let l = w
+            .check(
+                Drops {
+                    empty: 5,
+                    plugin: 1,
+                    device: 2,
+                },
+                1,
+                (Some(false), None),
+                "x",
+            )
+            .unwrap();
         assert!(
             l.starts_with("dropouts +4 (2 empty")
                 && l.contains("1 audio threads taken back")
@@ -265,18 +330,55 @@ mod tests {
     fn a_long_hold_is_written_at_most_once_a_second() {
         let (mut last, t0) = (None, Instant::now());
         let ran = Some(Duration::from_micros(300));
-        assert_eq!(held_line(&mut last, t0, "Zest", "the UI's tick", Duration::from_micros(1500), ran), None, "short");
         assert_eq!(
-            held_line(&mut last, t0, "Zest", "the UI's tick", Duration::from_micros(4250), ran).as_deref(),
+            held_line(
+                &mut last,
+                t0,
+                "Zest",
+                "the UI's tick",
+                Duration::from_micros(1500),
+                ran
+            ),
+            None,
+            "short"
+        );
+        assert_eq!(
+            held_line(
+                &mut last,
+                t0,
+                "Zest",
+                "the UI's tick",
+                Duration::from_micros(4250),
+                ran
+            )
+            .as_deref(),
             Some("Zest: held 4.2 ms by the UI's tick, running 0.3 ms of it")
         );
         assert_eq!(
-            held_line(&mut last, t0 + Duration::from_millis(500), "Zest", "x", Duration::from_millis(9), ran),
+            held_line(
+                &mut last,
+                t0 + Duration::from_millis(500),
+                "Zest",
+                "x",
+                Duration::from_millis(9),
+                ran
+            ),
             None,
             "within the second"
         );
-        let l = held_line(&mut last, t0 + Duration::from_secs(1), "Zest", "x", Duration::from_millis(9), None);
-        assert_eq!(l.as_deref(), Some("Zest: held 9.0 ms by x"), "no running time where the system gives none");
+        let l = held_line(
+            &mut last,
+            t0 + Duration::from_secs(1),
+            "Zest",
+            "x",
+            Duration::from_millis(9),
+            None,
+        );
+        assert_eq!(
+            l.as_deref(),
+            Some("Zest: held 9.0 ms by x"),
+            "no running time where the system gives none"
+        );
     }
 
     /// A thread that sleeps holds without running; one that works runs the whole time.
@@ -285,7 +387,11 @@ mod tests {
     fn a_hold_tells_running_from_waiting() {
         let h = Hold::start();
         std::thread::sleep(Duration::from_millis(20));
-        assert!(h.ran().unwrap() < Duration::from_millis(5), "asleep: {:?}", h.ran());
+        assert!(
+            h.ran().unwrap() < Duration::from_millis(5),
+            "asleep: {:?}",
+            h.ran()
+        );
         // Works until it has run 10 ms: a loaded machine (CI) takes the thread off the CPU for part of any fixed span
         // (20 ms of work once ran 9.9 ms), so the span is not fixed; a running time that never grows fails at 2 s.
         let h = Hold::start();
@@ -294,7 +400,12 @@ mod tests {
                 std::hint::black_box(0u64);
             }
         }
-        assert!(h.ran().unwrap() >= Duration::from_millis(10), "working: {:?} in {:?}", h.ran(), h.elapsed());
+        assert!(
+            h.ran().unwrap() >= Duration::from_millis(10),
+            "working: {:?} in {:?}",
+            h.ran(),
+            h.elapsed()
+        );
     }
 
     #[test]
@@ -308,7 +419,10 @@ mod tests {
         }
         let main = std::fs::metadata(dir.join("audio.log")).unwrap().len();
         let old = std::fs::metadata(dir.join("audio.log.1")).unwrap().len();
-        assert!(main < CAP && (CAP..CAP + 2000).contains(&old), "{main} {old}");
+        assert!(
+            main < CAP && (CAP..CAP + 2000).contains(&old),
+            "{main} {old}"
+        );
         set_test_dir(None);
         let _ = std::fs::remove_dir_all(&dir);
     }

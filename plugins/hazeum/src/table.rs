@@ -89,14 +89,21 @@ fn factory_tables() -> &'static [Arc<Wavetable>; TABLE_SLOTS] {
     use crate::presets::TableShape;
     static FACTORY: OnceLock<[Arc<Wavetable>; TABLE_SLOTS]> = OnceLock::new();
     FACTORY.get_or_init(|| {
-        [TableShape::Legacy, TableShape::Round, TableShape::Reed, TableShape::Glass]
-            .map(|shape| Arc::new(shape.build()))
+        [
+            TableShape::Legacy,
+            TableShape::Round,
+            TableShape::Reed,
+            TableShape::Glass,
+        ]
+        .map(|shape| Arc::new(shape.build()))
     })
 }
 
 fn factory_spectra() -> &'static [Arc<Spectrum>; TABLE_SLOTS] {
     static FACTORY: OnceLock<[Arc<Spectrum>; TABLE_SLOTS]> = OnceLock::new();
-    FACTORY.get_or_init(|| std::array::from_fn(|slot| Arc::new(Spectrum::from_table(factory_tables()[slot].as_ref()))))
+    FACTORY.get_or_init(|| {
+        std::array::from_fn(|slot| Arc::new(Spectrum::from_table(factory_tables()[slot].as_ref())))
+    })
 }
 
 impl Default for TableStore {
@@ -136,7 +143,8 @@ impl Core {
         self.collect();
         let mut published = self.published.lock().expect("wavetable lock poisoned");
         if expected_global.is_some_and(|revision| published.revision != revision)
-            || expected_slot.is_some_and(|(slot, revision)| published.slot_revisions[slot] != revision)
+            || expected_slot
+                .is_some_and(|(slot, revision)| published.slot_revisions[slot] != revision)
         {
             return Err(TableError::StaleRevision);
         }
@@ -166,13 +174,19 @@ impl Core {
 impl TableStore {
     /// Create the persistence view before placing both handles in the plugin parameters.
     pub fn extra_handle(&self) -> ExtraTables {
-        ExtraTables { core: self.core.clone() }
+        ExtraTables {
+            core: self.core.clone(),
+        }
     }
 
     /// Current editor view. Call only outside the audio callback.
     pub fn snapshot_bank(&self) -> Arc<TableSnapshot> {
         self.core.collect();
-        self.core.published.lock().expect("wavetable lock poisoned").clone()
+        self.core
+            .published
+            .lock()
+            .expect("wavetable lock poisoned")
+            .clone()
     }
 
     /// Read a slot and its matching revision atomically.
@@ -207,10 +221,11 @@ impl TableStore {
             return Err(TableError::InvalidSlot);
         }
         let table = Arc::new(table);
-        self.core.update(None, expected.map(|revision| (slot, revision)), |next| {
-            next.slots[slot] = table;
-            next.slot_revisions[slot] = next.slot_revisions[slot].wrapping_add(1);
-        })
+        self.core
+            .update(None, expected.map(|revision| (slot, revision)), |next| {
+                next.slots[slot] = table;
+                next.slot_revisions[slot] = next.slot_revisions[slot].wrapping_add(1);
+            })
     }
 
     /// Replace all slots together, optionally checking the library revision.
@@ -286,7 +301,11 @@ impl TableStore {
 
     /// Audio-thread only. Ownership is moved to the retirement queue without dropping a table.
     /// If the queue is full, retain ownership and retry in the next block.
-    pub fn take_bank(&self, current: &mut Arc<TableSnapshot>, fallback: &mut Option<Arc<TableSnapshot>>) {
+    pub fn take_bank(
+        &self,
+        current: &mut Arc<TableSnapshot>,
+        fallback: &mut Option<Arc<TableSnapshot>>,
+    ) {
         if let Some(old) = fallback.take()
             && let Err(old) = self.core.retired.push(old)
         {
@@ -314,12 +333,16 @@ fn build_persisted(frames: &[Vec<f32>]) -> Result<Wavetable, TableError> {
 }
 
 fn frame_data(table: &Wavetable) -> Vec<Vec<f32>> {
-    (0..table.len()).map(|i| table.frame(i).expect("valid frame").to_vec()).collect()
+    (0..table.len())
+        .map(|i| table.frame(i).expect("valid frame").to_vec())
+        .collect()
 }
 
 impl<'a> PersistentField<'a, Vec<Vec<f32>>> for TableStore {
     fn set(&self, frames: Vec<Vec<f32>>) {
-        let Ok(table) = build_persisted(&frames) else { return };
+        let Ok(table) = build_persisted(&frames) else {
+            return;
+        };
         // Legacy projects do not contain the extra field. Reset its slots before
         // that field is restored, if present, in the serialized BTreeMap.
         let _ = self.core.update(None, None, |next| {
@@ -344,10 +367,16 @@ impl<'a> PersistentField<'a, Vec<Vec<Vec<f32>>>> for ExtraTables {
         if tables.len() != TABLE_SLOTS - 1 {
             return;
         }
-        let Ok(tables) = tables.iter().map(|frames| build_persisted(frames)).collect::<Result<Vec<_>, _>>() else {
+        let Ok(tables) = tables
+            .iter()
+            .map(|frames| build_persisted(frames))
+            .collect::<Result<Vec<_>, _>>()
+        else {
             return;
         };
-        let Ok(tables): Result<[Wavetable; TABLE_SLOTS - 1], _> = tables.try_into() else { return };
+        let Ok(tables): Result<[Wavetable; TABLE_SLOTS - 1], _> = tables.try_into() else {
+            return;
+        };
         let _ = self.core.update(None, None, |next| {
             for (slot, table) in tables.into_iter().enumerate() {
                 let slot = slot + 1;
@@ -362,8 +391,16 @@ impl<'a> PersistentField<'a, Vec<Vec<Vec<f32>>>> for ExtraTables {
         F: Fn(&Vec<Vec<Vec<f32>>>) -> R,
     {
         self.core.collect();
-        let bank = self.core.published.lock().expect("wavetable lock poisoned").clone();
-        let tables = bank.slots[1..].iter().map(|table| frame_data(table)).collect();
+        let bank = self
+            .core
+            .published
+            .lock()
+            .expect("wavetable lock poisoned")
+            .clone();
+        let tables = bank.slots[1..]
+            .iter()
+            .map(|table| frame_data(table))
+            .collect();
         f(&tables)
     }
 }
@@ -386,12 +423,18 @@ mod tests {
                 let second = original.table(b).unwrap();
                 let x = first.frame(first.len() - 1).unwrap();
                 let y = second.frame(second.len() - 1).unwrap();
-                assert!(x.iter().zip(y).any(|(x, y)| (x - y).abs() > 0.1), "slots {a} and {b}");
+                assert!(
+                    x.iter().zip(y).any(|(x, y)| (x - y).abs() > 0.1),
+                    "slots {a} and {b}"
+                );
             }
         }
         store.publish_slot_if_revision(2, flat(0.2), None).unwrap();
         store.restore_slot_factory(2).unwrap();
-        assert_eq!(frame_data(store.snapshot_slot(2).unwrap().0.as_ref()), frame_data(original.table(2).unwrap()));
+        assert_eq!(
+            frame_data(store.snapshot_slot(2).unwrap().0.as_ref()),
+            frame_data(original.table(2).unwrap())
+        );
     }
 
     #[test]
@@ -400,30 +443,73 @@ mod tests {
         let mut audio = store.snapshot_bank();
         let original = audio.clone();
         let (_, revision) = store.snapshot_slot(2).unwrap();
-        store.edit_slot_frame_if_revision(2, 0, &[0.0; 16], Some(revision)).unwrap();
+        store
+            .edit_slot_frame_if_revision(2, 0, &[0.0; 16], Some(revision))
+            .unwrap();
         let latest = store.snapshot_bank();
         assert!(Arc::ptr_eq(&original.slots[0], &latest.slots[0]));
         assert!(!Arc::ptr_eq(&original.slots[2], &latest.slots[2]));
-        assert!(audio.table(2).unwrap().frame(0).unwrap().iter().any(|v| v.abs() > 0.5));
+        assert!(
+            audio
+                .table(2)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .any(|v| v.abs() > 0.5)
+        );
         let mut fallback = None;
         store.take_bank(&mut audio, &mut fallback);
-        assert!(audio.table(2).unwrap().frame(0).unwrap().iter().all(|v| *v == 0.0));
+        assert!(
+            audio
+                .table(2)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .all(|v| *v == 0.0)
+        );
         assert!(fallback.is_none());
-        assert!(original.table(2).unwrap().frame(0).unwrap().iter().any(|v| v.abs() > 0.5));
+        assert!(
+            original
+                .table(2)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .any(|v| v.abs() > 0.5)
+        );
     }
 
     #[test]
     fn stale_operations_cannot_overwrite_a_newer_slot() {
         let store = TableStore::default();
         let revision = store.slot_revision(1).unwrap();
-        store.publish_slot_if_revision(1, flat(0.25), Some(revision)).unwrap();
-        assert_eq!(store.publish_slot_if_revision(1, flat(0.75), Some(revision)), Err(TableError::StaleRevision));
+        store
+            .publish_slot_if_revision(1, flat(0.25), Some(revision))
+            .unwrap();
+        assert_eq!(
+            store.publish_slot_if_revision(1, flat(0.75), Some(revision)),
+            Err(TableError::StaleRevision)
+        );
         assert_eq!(
             store.edit_slot_frame_if_revision(1, 0, &[0.75; 16], Some(revision)),
             Err(TableError::StaleRevision)
         );
-        assert!(store.snapshot_slot(1).unwrap().0.frame(0).unwrap().iter().all(|v| (*v - 0.25).abs() < 1e-6));
-        assert_eq!(store.publish_slot_if_revision(TABLE_SLOTS, flat(0.0), None), Err(TableError::InvalidSlot));
+        assert!(
+            store
+                .snapshot_slot(1)
+                .unwrap()
+                .0
+                .frame(0)
+                .unwrap()
+                .iter()
+                .all(|v| (*v - 0.25).abs() < 1e-6)
+        );
+        assert_eq!(
+            store.publish_slot_if_revision(TABLE_SLOTS, flat(0.0), None),
+            Err(TableError::InvalidSlot)
+        );
         assert!(store.snapshot_slot(TABLE_SLOTS).is_none());
     }
 
@@ -432,14 +518,18 @@ mod tests {
         let store = TableStore::default();
         let revision = store.slot_revision(2).unwrap();
         store.publish_slot_if_revision(1, flat(0.25), None).unwrap();
-        store.publish_slot_if_revision(2, flat(0.75), Some(revision)).unwrap();
+        store
+            .publish_slot_if_revision(2, flat(0.75), Some(revision))
+            .unwrap();
     }
 
     #[test]
     fn persistence_restores_all_slots_and_legacy_resets_extras() {
         let store = TableStore::default();
         for slot in 0..TABLE_SLOTS {
-            store.publish_slot_if_revision(slot, flat(slot as f32 * 0.2), None).unwrap();
+            store
+                .publish_slot_if_revision(slot, flat(slot as f32 * 0.2), None)
+                .unwrap();
         }
         let extra = store.extra_handle();
         let legacy_data = store.map(Clone::clone);
@@ -460,20 +550,40 @@ mod tests {
         restored_extra.set(invalid);
         assert_eq!(restored.revision(), before);
         restored.set(legacy_data);
-        assert!(restored.snapshot_slot(2).unwrap().0.frame(0).unwrap().iter().any(|v| v.abs() > 0.5));
+        assert!(
+            restored
+                .snapshot_slot(2)
+                .unwrap()
+                .0
+                .frame(0)
+                .unwrap()
+                .iter()
+                .any(|v| v.abs() > 0.5)
+        );
     }
 
     #[test]
     fn plugin_state_roundtrip_restores_all_slots() {
         use nih_plug::prelude::Params;
         let params = crate::params::WaveParams::default();
-        params.table.publish_slot_if_revision(3, flat(0.5), None).unwrap();
+        params
+            .table
+            .publish_slot_if_revision(3, flat(0.5), None)
+            .unwrap();
         let state = params.serialize_fields();
         let restored = crate::params::WaveParams::default();
         let mut audio = restored.table.snapshot_bank();
         restored.deserialize_fields(&state);
         restored.table.take_bank(&mut audio, &mut None);
-        assert!(audio.table(3).unwrap().frame(0).unwrap().iter().all(|v| (*v - 0.5).abs() < 1e-6));
+        assert!(
+            audio
+                .table(3)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .all(|v| (*v - 0.5).abs() < 1e-6)
+        );
     }
 
     #[test]
@@ -482,10 +592,20 @@ mod tests {
         let mut audio = store.snapshot_bank();
         let mut retired = None;
         for value in 1..=24 {
-            store.publish_slot_if_revision(3, flat(value as f32 / 24.0), None).unwrap();
+            store
+                .publish_slot_if_revision(3, flat(value as f32 / 24.0), None)
+                .unwrap();
         }
         store.take_bank(&mut audio, &mut retired);
-        assert!(audio.table(3).unwrap().frame(0).unwrap().iter().all(|v| (*v - 1.0).abs() < 1e-6));
+        assert!(
+            audio
+                .table(3)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .all(|v| (*v - 1.0).abs() < 1e-6)
+        );
         assert!(retired.is_none());
     }
 
@@ -508,6 +628,14 @@ mod tests {
         store.take_bank(&mut audio, &mut fallback);
         assert!(fallback.is_none());
         assert!(!Arc::ptr_eq(&audio, &original));
-        assert!(audio.table(1).unwrap().frame(0).unwrap().iter().all(|v| (*v - 0.75).abs() < 1e-6));
+        assert!(
+            audio
+                .table(1)
+                .unwrap()
+                .frame(0)
+                .unwrap()
+                .iter()
+                .all(|v| (*v - 0.75).abs() < 1e-6)
+        );
     }
 }

@@ -25,7 +25,9 @@ pub struct Spectrogram {
 
 impl Spectrogram {
     pub fn new(columns: usize, bands: usize, floor: f32, ceiling: f32) -> Self {
-        assert!(columns > 0 && bands > 0 && floor.is_finite() && ceiling.is_finite() && ceiling > floor);
+        assert!(
+            columns > 0 && bands > 0 && floor.is_finite() && ceiling.is_finite() && ceiling > floor
+        );
         Self {
             columns,
             bands,
@@ -68,7 +70,10 @@ impl Spectrogram {
         for band in 0..self.bands {
             let low = log_frequency(band as f32 / self.bands as f32, 20.0, high);
             let high = log_frequency((band + 1) as f32 / self.bands as f32, 20.0, high);
-            let amplitude = spectra.iter().map(|s| s.band(low, high, rate)).fold(0.0_f32, f32::max);
+            let amplitude = spectra
+                .iter()
+                .map(|s| s.band(low, high, rate))
+                .fold(0.0_f32, f32::max);
             let db = 20.0 * amplitude.max(1e-10).log10();
             self.values[offset + band] = db.clamp(self.floor, self.ceiling);
         }
@@ -88,8 +93,11 @@ impl Spectrogram {
             // A fixed palette limits color conversions while preserving the log-frequency history.
             let palette: [u32; 17] = std::array::from_fn(|i| {
                 let t = i as f32 / 16.0;
-                let color =
-                    if t < 0.5 { colors[0].mix(colors[1], t * 2.0) } else { colors[1].mix(colors[2], t * 2.0 - 1.0) };
+                let color = if t < 0.5 {
+                    colors[0].mix(colors[1], t * 2.0)
+                } else {
+                    colors[1].mix(colors[2], t * 2.0 - 1.0)
+                };
                 u32::from(color.r) << 16 | u32::from(color.g) << 8 | u32::from(color.b)
             });
             let pixels = self.raster.pixels_mut();
@@ -100,7 +108,8 @@ impl Spectrogram {
                 for band in 0..self.bands {
                     let db = self.values[slot * self.bands + band];
                     let t = ((db - self.floor) / (self.ceiling - self.floor)).clamp(0.0, 1.0);
-                    pixels[(self.bands - 1 - band) * self.columns + screen_x] = palette[(t * 16.0).round() as usize];
+                    pixels[(self.bands - 1 - band) * self.columns + screen_x] =
+                        palette[(t * 16.0).round() as usize];
                 }
             }
             self.colors = Some(colors);
@@ -116,8 +125,9 @@ mod tests {
 
     fn tone(bin: usize) -> Spectrum {
         let n = 1024;
-        let samples: Vec<_> =
-            (0..n).map(|i| 0.5 * (std::f32::consts::TAU * bin as f32 * i as f32 / n as f32).sin()).collect();
+        let samples: Vec<_> = (0..n)
+            .map(|i| 0.5 * (std::f32::consts::TAU * bin as f32 * i as f32 / n as f32).sin())
+            .collect();
         let mut spectrum = Spectrum::new(n);
         spectrum.analyze(&samples);
         spectrum
@@ -134,8 +144,14 @@ mod tests {
             assert!(history.push(&[s], 48000.0));
         }
         assert_eq!((history.next, history.count), (1, 3));
-        let low_peak = history.values[24..48].iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        let high_peak = history.values[48..72].iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let low_peak = history.values[24..48]
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
+        let high_peak = history.values[48..72]
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
         assert!(low_peak > -15.0 && high_peak > -15.0);
         history.push(&[&a], 44100.0);
         assert_eq!((history.next, history.count), (1, 1));
@@ -168,7 +184,9 @@ mod tests {
     fn raster_clips_and_records_one_revisioned_command() {
         let mut canvas = Canvas::new(12, 8, 1.0).unwrap();
         let mut raster = RasterImage::new(3, 2).unwrap();
-        raster.pixels_mut().copy_from_slice(&[0xff0000, 0xff0000, 0x00ff00, 0xff0000, 0xff0000, 0x00ff00]);
+        raster
+            .pixels_mut()
+            .copy_from_slice(&[0xff0000, 0xff0000, 0x00ff00, 0xff0000, 0xff0000, 0x00ff00]);
         canvas.clear(Color::rgb(0));
         canvas.begin_gpu_draws();
         canvas.push_clip(Rect::new(2.0, 1.0, 8.0, 6.0));
@@ -196,7 +214,11 @@ mod tests {
         history.count = 64;
         history.dirty = true;
         let mut canvas = Canvas::new(660, 735, 1.0).unwrap();
-        let colors = [Color::rgb(0x121212), Color::rgb(0xe75320), Color::rgb(0xffffff)];
+        let colors = [
+            Color::rgb(0x121212),
+            Color::rgb(0xe75320),
+            Color::rgb(0xffffff),
+        ];
         let start = std::time::Instant::now();
         let mut commands = 0;
         for _ in 0..100 {

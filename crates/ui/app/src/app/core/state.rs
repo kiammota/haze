@@ -142,9 +142,12 @@ pub struct State {
     /// the folder's name.
     pub browser_names: std::collections::BTreeMap<PathBuf, String>,
     /// Directory listings of dropped folders, until reread.
-    pub browser_dirs: std::cell::RefCell<std::collections::HashMap<PathBuf, std::rc::Rc<Vec<crate::browser::Entry>>>>,
+    pub browser_dirs: std::cell::RefCell<
+        std::collections::HashMap<PathBuf, std::rc::Rc<Vec<crate::browser::Entry>>>,
+    >,
     /// Cached visible browser rows keyed by a fast state fingerprint so scrolling never rebuilds/re-searches the tree.
-    pub browser_rows_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<crate::browser::Row>>)>>,
+    pub browser_rows_cache:
+        std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<crate::browser::Row>>)>>,
     /// The mixer's routing cables, hung by the mixer view as it paints and swung on the tick.
     pub cables: std::cell::RefCell<crate::cable::Cables>,
     /// The interface's motions between frames (menus appearing, the drag tag, hover fades, flashes), moved as they
@@ -186,7 +189,8 @@ pub struct State {
     pub browser_fade: Option<crate::browser::Play>,
     pub browser_wave_rect: std::cell::Cell<Option<Rect>>,
     /// The WAV facts of the sample the waveform panel last showed (its path, read once).
-    pub browser_facts: std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
+    pub browser_facts:
+        std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
     /// Favorite files (spec: ui/browser.md §10) and the index of the browser's disk folders (§11).
     pub browser_favs: Vec<crate::browser::Fav>,
     pub browser_index: crate::browser_index::Index,
@@ -263,7 +267,11 @@ impl State {
         let popup = self.playlist.popup.as_ref();
         let has_floating = self.lane_menu
             || self.settings.picker.is_some()
-            || self.pat_ui.name_box.as_ref().is_some_and(|b| b.suggestions || b.palette)
+            || self
+                .pat_ui
+                .name_box
+                .as_ref()
+                .is_some_and(|b| b.suggestions || b.palette)
             || self.dialogs.iter().any(|m| match &m.body {
                 crate::dialog::Body::File(f) => f.filter_open,
                 crate::dialog::Body::Shortcuts(f) => f.open.is_some(),
@@ -291,7 +299,9 @@ impl State {
     /// The applied `.flstheme` (the stock Dark theme when there is none): its option `override_clips` ("Audio and
     /// automation clips use note colors"; spec: ui/settings-choices.md "Light mode and clip note colours").
     pub fn fl_theme(&self) -> theme::FlTheme {
-        self.fl_text.as_deref().map_or_else(theme::FlTheme::dark, theme::FlTheme::parse)
+        self.fl_text
+            .as_deref()
+            .map_or_else(theme::FlTheme::dark, theme::FlTheme::parse)
     }
 
     /// Whether the browser panel is on screen: switched on, and not put away by Auto-hide.

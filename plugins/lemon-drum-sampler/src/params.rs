@@ -33,7 +33,11 @@ pub struct DrumParams {
 
 impl Default for DrumParams {
     fn default() -> Self {
-        DrumParams { raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), paths: RwLock::default() }
+        DrumParams {
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            paths: RwLock::default(),
+        }
     }
 }
 
@@ -44,17 +48,30 @@ unsafe impl Params for DrumParams {
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
         let hex = self.raw.read().map(|b| hex(&b)).unwrap_or_default();
-        let paths = self.paths.read().map(|p| serde_json::to_string(&*p).unwrap_or_default()).unwrap_or_default();
-        BTreeMap::from([(STATE_FIELD.to_string(), format!("\"{hex}\"")), (PATHS_FIELD.to_string(), paths)])
+        let paths = self
+            .paths
+            .read()
+            .map(|p| serde_json::to_string(&*p).unwrap_or_default())
+            .unwrap_or_default();
+        BTreeMap::from([
+            (STATE_FIELD.to_string(), format!("\"{hex}\"")),
+            (PATHS_FIELD.to_string(), paths),
+        ])
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(bytes);
         }
-        if let (Some(p), Ok(mut sp)) =
-            (serialized.get(PATHS_FIELD).and_then(|s| serde_json::from_str::<Vec<String>>(s).ok()), self.paths.write())
-        {
+        if let (Some(p), Ok(mut sp)) = (
+            serialized
+                .get(PATHS_FIELD)
+                .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok()),
+            self.paths.write(),
+        ) {
             *sp = p;
         }
     }
@@ -69,7 +86,10 @@ impl DrumParams {
     }
 
     pub fn raw_copy(&self) -> Vec<u8> {
-        self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state())
+        self.raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state())
     }
 
     /// The saved state parsed (a new instance's when it cannot be read).
@@ -79,13 +99,20 @@ impl DrumParams {
 
     /// The file given for layer `n` (state order), "" when none.
     pub fn given_path(&self, n: usize) -> String {
-        self.paths.read().ok().and_then(|p| p.get(n).cloned()).unwrap_or_default()
+        self.paths
+            .read()
+            .ok()
+            .and_then(|p| p.get(n).cloned())
+            .unwrap_or_default()
     }
 }
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -100,9 +127,14 @@ pub fn default_state() -> Vec<u8> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a channel's saved
 /// state `fl` (a new instance's when empty) and the files to open for its layers.
 pub fn plugin_state_from_fl(fl: &[u8], paths: &[String]) -> Vec<u8> {
-    let b = if fl.is_empty() { default_state() } else { fl.to_vec() };
+    let b = if fl.is_empty() {
+        default_state()
+    } else {
+        fl.to_vec()
+    };
     let paths =
-        serde_json::to_string(&serde_json::to_string(paths).unwrap_or_else(|_| "[]".into())).unwrap_or_default();
+        serde_json::to_string(&serde_json::to_string(paths).unwrap_or_else(|_| "[]".into()))
+            .unwrap_or_default();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\",\"{PATHS_FIELD}\":{paths}}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -117,13 +149,23 @@ pub fn plugin_state_from_fl(fl: &[u8], paths: &[String]) -> Vec<u8> {
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))
+    from_hex(
+        v.get("fields")?
+            .get(STATE_FIELD)?
+            .as_str()?
+            .trim_matches('"'),
+    )
 }
 
 /// The stored sample paths of a saved state, one per layer in state order.
 pub fn stored_paths(fl: &[u8]) -> Vec<String> {
     State::parse(fl)
-        .map(|s| s.pads().into_iter().flat_map(|p| p.layers.into_iter().map(|l| l.path)).collect())
+        .map(|s| {
+            s.pads()
+                .into_iter()
+                .flat_map(|p| p.layers.into_iter().map(|l| l.path))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -133,7 +175,9 @@ mod tests {
 
     #[test]
     fn the_state_and_paths_survive_the_plugin_state() {
-        let st = crate::state::tests::kit("%FLStudioFactoryData%\\Data\\kick.wav", "s.wav", "h.wav").to_bytes();
+        let st =
+            crate::state::tests::kit("%FLStudioFactoryData%\\Data\\kick.wav", "s.wav", "h.wav")
+                .to_bytes();
         let paths = vec!["".to_string(), "C:\\FL\\Data\\kick.wav".into()];
         let blob = plugin_state_from_fl(&st, &paths);
         assert_eq!(fl_from_plugin_state(&blob), Some(st.clone()));
@@ -150,7 +194,10 @@ mod tests {
         assert_eq!(p.raw_copy(), st);
         assert_eq!(p.given_path(1), "C:\\FL\\Data\\kick.wav");
         assert_eq!(p.serialize_fields(), fields);
-        assert_eq!(fl_from_plugin_state(&plugin_state_from_fl(&[], &[])), Some(default_state()));
+        assert_eq!(
+            fl_from_plugin_state(&plugin_state_from_fl(&[], &[])),
+            Some(default_state())
+        );
         assert_eq!(stored_paths(&st)[0], "s.wav");
     }
 }

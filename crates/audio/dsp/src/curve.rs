@@ -74,7 +74,10 @@ impl Curve {
         let level = if kind == LFO { 0.5 } else { 0.0 };
         let mut c = Curve {
             kind,
-            points: vec![Point { level, ..Point::default() }],
+            points: vec![Point {
+                level,
+                ..Point::default()
+            }],
             flags: 0,
             enabled: false,
             decay: -1,
@@ -137,7 +140,8 @@ impl Curve {
         let sustain = r.i32()?;
         let mut c = Curve::default_of(kind);
         c.points = points;
-        (c.flags, c.enabled, c.decay, c.loop_start, c.sustain) = (flags, enabled, decay, loop_start, sustain);
+        (c.flags, c.enabled, c.decay, c.loop_start, c.sustain) =
+            (flags, enabled, decay, loop_start, sustain);
         if kind == ENVELOPE {
             for v in c.scales.iter_mut() {
                 *v = r.i32()?;
@@ -168,7 +172,13 @@ impl Curve {
             w.extend_from_slice(&p.tension.to_le_bytes());
             w.extend_from_slice(&[p.mode, p.step, 0, 0]);
         }
-        for v in [i32::from(self.flags), i32::from(self.enabled), self.decay, self.loop_start, self.sustain] {
+        for v in [
+            i32::from(self.flags),
+            i32::from(self.enabled),
+            self.decay,
+            self.loop_start,
+            self.sustain,
+        ] {
             int(w, v);
         }
         let tail: &[i32] = match self.kind {
@@ -223,7 +233,11 @@ impl Curve {
     /// Fitting a map to the length 1.
     fn fit_map(&mut self) {
         if self.points[0].dist > 0.0 {
-            let first = Point { dist: 0.0, level: self.points[0].level, ..Point::default() };
+            let first = Point {
+                dist: 0.0,
+                level: self.points[0].level,
+                ..Point::default()
+            };
             self.points.insert(0, first);
         }
         let total: f64 = self.points.iter().map(|p| f64::from(p.dist)).sum();
@@ -234,7 +248,11 @@ impl Curve {
             }
         } else if total == 0.0 {
             let last = self.points[self.points.len() - 1].level;
-            self.points.push(Point { dist: 1.0, level: last, ..Point::default() });
+            self.points.push(Point {
+                dist: 1.0,
+                level: last,
+                ..Point::default()
+            });
         }
     }
 
@@ -255,12 +273,25 @@ impl Curve {
         };
         self.loop_empty = false;
         if self.hold >= 0 && self.loop_start >= 0 {
-            let to = |m: i32| -> f64 { self.points[..=(m as usize)].iter().map(|p| f64::from(p.dist)).sum() };
+            let to = |m: i32| -> f64 {
+                self.points[..=(m as usize)]
+                    .iter()
+                    .map(|p| f64::from(p.dist))
+                    .sum()
+            };
             if to(self.hold) - to(self.loop_start) <= 0.0 {
                 self.loop_empty = true;
             }
         }
-        self.coef = (0..n).map(|i| if i == 0 { ([0.0; 3], true) } else { self.coefficients(i) }).collect();
+        self.coef = (0..n)
+            .map(|i| {
+                if i == 0 {
+                    ([0.0; 3], true)
+                } else {
+                    self.coefficients(i)
+                }
+            })
+            .collect();
         self.weights = self.offset_weights();
         self.has_steps = !self.loop_empty
             && self
@@ -344,9 +375,17 @@ impl Curve {
             }
             k
         };
-        let at = |k: i64| -> Option<Point> { if (0..n).contains(&k) { Some(self.points[k as usize]) } else { None } };
+        let at = |k: i64| -> Option<Point> {
+            if (0..n).contains(&k) {
+                Some(self.points[k as usize])
+            } else {
+                None
+            }
+        };
         let me = self.points[i];
-        let Some(prev) = at(fold(i as i64 - 1)) else { return ([0.0; 3], true) };
+        let Some(prev) = at(fold(i as i64 - 1)) else {
+            return ([0.0; 3], true);
+        };
         let (y0, y1) = (f64::from(prev.level), f64::from(me.level));
         let len = f64::from(me.dist).max(TINY24);
         let rise = y1 - y0;
@@ -388,10 +427,21 @@ impl Curve {
         let n = self.points.len();
         let last = n as i32 - 1;
         let a = self.decay.max(0);
-        let sp = if self.sustain >= 0 { self.sustain } else { last };
-        let d = if self.loop_start >= 0 { self.loop_start } else { sp };
+        let sp = if self.sustain >= 0 {
+            self.sustain
+        } else {
+            last
+        };
+        let d = if self.loop_start >= 0 {
+            self.loop_start
+        } else {
+            sp
+        };
         let sum = |from: i32, to: i32| -> f64 {
-            (from..=to).filter(|&k| k >= 0 && k <= last).map(|k| f64::from(self.points[k as usize].dist)).sum()
+            (from..=to)
+                .filter(|&k| k >= 0 && k <= last)
+                .map(|k| f64::from(self.points[k as usize].dist))
+                .sum()
         };
         let div = |x: f64| if x > W16 { x } else { W16 };
         let big_a = div(sum(0, a));
@@ -496,7 +546,9 @@ impl Curve {
             }
             10 => {
                 let x2 = x * x;
-                x + ((((3.0 * x2 - (2.0 * x2) * x) + (x2 * (x - 1.0)) * c0d) + ((x * (x - 1.0)) * (x - 1.0)) * c1d) - x)
+                x + ((((3.0 * x2 - (2.0 * x2) * x) + (x2 * (x - 1.0)) * c0d)
+                    + ((x * (x - 1.0)) * (x - 1.0)) * c1d)
+                    - x)
                     * c2d
             }
             11 => {
@@ -520,7 +572,10 @@ impl Curve {
 
     /// The summed distances of points `0..=m`.
     pub fn time_to(&self, m: usize) -> f64 {
-        self.points[..=m.min(self.points.len() - 1)].iter().map(|p| f64::from(p.dist)).sum()
+        self.points[..=m.min(self.points.len() - 1)]
+            .iter()
+            .map(|p| f64::from(p.dist))
+            .sum()
     }
 
     /// True when every point has one level.
@@ -543,8 +598,16 @@ mod tests {
 
     fn env(points: &[(f32, f32, u8, f32)], decay: i32, sustain: i32) -> Curve {
         let mut c = Curve::default_of(ENVELOPE);
-        c.points =
-            points.iter().map(|&(dist, level, mode, tension)| Point { dist, level, tension, mode, step: 0 }).collect();
+        c.points = points
+            .iter()
+            .map(|&(dist, level, mode, tension)| Point {
+                dist,
+                level,
+                tension,
+                mode,
+                step: 0,
+            })
+            .collect();
         (c.enabled, c.decay, c.sustain) = (true, decay, sustain);
         c.keep_sytrus();
         c
@@ -569,7 +632,11 @@ mod tests {
 
     #[test]
     fn a_sustain_point_holds_until_note_off() {
-        let c = env(&[(0.0, 0.0, 0, 0.0), (0.5, 1.0, 0, 0.0), (0.5, 0.0, 0, 0.0)], -1, 1);
+        let c = env(
+            &[(0.0, 0.0, 0, 0.0), (0.5, 1.0, 0, 0.0), (0.5, 0.0, 0, 0.0)],
+            -1,
+            1,
+        );
         let mut w = Walk::new(&c, 0.25, 0.0, true);
         for _ in 0..10 {
             w.advance(&c, 1.0);

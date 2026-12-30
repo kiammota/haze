@@ -25,9 +25,15 @@ impl App {
         if let Some(root) = db::managed_plugins_dir() {
             let _ = db::try_recover_managed_installs(&root);
         }
-        let (owner, scale) = (self.state.session.plugins.owner, self.state.session.plugins.scale);
+        let (owner, scale) = (
+            self.state.session.plugins.owner,
+            self.state.session.plugins.scale,
+        );
         self.state.session.plugins = crate::plugins::Plugins::builtins();
-        (self.state.session.plugins.owner, self.state.session.plugins.scale) = (owner, scale);
+        (
+            self.state.session.plugins.owner,
+            self.state.session.plugins.scale,
+        ) = (owner, scale);
         let db = &mut self.state.plugdb;
         db.prefs = db::Prefs::load();
         let cached = db::Cache::load();
@@ -42,16 +48,27 @@ impl App {
     pub fn start_scan(&mut self, mode: Mode) {
         if self.sweep.is_some() {
             let q = &mut self.scan_queued;
-            *q = Some(if *q == Some(Mode::All) { Mode::All } else { mode });
+            *q = Some(if *q == Some(Mode::All) {
+                Mode::All
+            } else {
+                mode
+            });
             return;
         }
         let db = &mut self.state.plugdb;
         let first = db.cache.files.is_empty();
-        db.progress = Some(db::Progress { first, ..db::Progress::default() });
+        db.progress = Some(db::Progress {
+            first,
+            ..db::Progress::default()
+        });
         if first {
             self.state.message = Some("Looking for plugins...".into());
         }
-        self.sweep = Some(start(&self.state.plugdb.prefs, self.state.plugdb.cache.clone(), mode));
+        self.sweep = Some(start(
+            &self.state.plugdb.prefs,
+            self.state.plugdb.cache.clone(),
+            mode,
+        ));
         self.invalidate();
     }
 
@@ -73,7 +90,11 @@ impl App {
         let mut moved = false;
         while let Ok(m) = sw.rx.try_recv() {
             match m {
-                Msg::Progress { done: d, total, file } => {
+                Msg::Progress {
+                    done: d,
+                    total,
+                    file,
+                } => {
                     if let Some(p) = &mut self.state.plugdb.progress {
                         (p.done, p.total, p.file) = (d, total, file);
                     }
@@ -119,8 +140,11 @@ impl App {
         db.cache = cache;
         db.progress = None;
         db.rebuild(&self.state.session.plugins);
-        self.state.message =
-            Some(if cancelled { "Plugin scan cancelled (partial results kept)".into() } else { report.message() });
+        self.state.message = Some(if cancelled {
+            "Plugin scan cancelled (partial results kept)".into()
+        } else {
+            report.message()
+        });
         self.invalidate();
     }
 

@@ -120,9 +120,13 @@ pub fn raw(st: &State, c: Control) -> i32 {
 
 /// A control's value text.
 pub fn text(c: Control, v: Option<i32>, mode: Mode) -> String {
-    let Some(v) = v else { return "Off (the font's)".into() };
+    let Some(v) = v else {
+        return "Off (the font's)".into();
+    };
     match c {
-        Control::ReverbLevel | Control::ChorusLevel => format!("{}%", (f64::from(v) * 100.0 / 128.0).round()),
+        Control::ReverbLevel | Control::ChorusLevel => {
+            format!("{}%", (f64::from(v) * 100.0 / 128.0).round())
+        }
         Control::Attack => format!("{v} ms"),
         Control::Decay | Control::Release | Control::LfoDelay => format!("{} ms", v * 4),
         Control::LfoSpeed => format!("{:.2} Hz", mode.lfo_rate(v)),
@@ -152,7 +156,11 @@ pub fn name(c: Control) -> &'static str {
 fn norm(st: &State, c: Control) -> f32 {
     let (lo, hi) = c.range();
     // The levels' knobs travel to 200 % (higher values can be typed).
-    let hi = if matches!(c, Control::ReverbLevel | Control::ChorusLevel) { 256 } else { hi };
+    let hi = if matches!(c, Control::ReverbLevel | Control::ChorusLevel) {
+        256
+    } else {
+        hi
+    };
     let lo = if c.can_be_off() { c.off() } else { lo };
     ((raw(st, c) - lo) as f32 / (hi - lo) as f32).clamp(0.0, 1.0)
 }
@@ -170,8 +178,14 @@ impl Ui<'_> {
     }
     fn state(&self, r: Rect, t: &Target) -> Kst {
         let pressed = self.st.pressed.as_ref() == Some(t);
-        let hover = !pressed && self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-        Kst { hover, pressed, ..Kst::NORMAL }
+        let hover = !pressed
+            && self.st.pressed.is_none()
+            && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
+        Kst {
+            hover,
+            pressed,
+            ..Kst::NORMAL
+        }
     }
 }
 
@@ -185,7 +199,11 @@ pub fn elide(c: &mut Canvas, f: Font, s: &str, max_w: f32) -> String {
     let (mut lo, mut hi) = (0, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if c.text_width(f, &cut(mid)) <= max_w { lo = mid } else { hi = mid - 1 }
+        if c.text_width(f, &cut(mid)) <= max_w {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
     }
     cut(lo)
 }
@@ -198,7 +216,12 @@ pub fn file_name(path: &str) -> &str {
 const MISSING: Color = Color::rgb(0xd06050);
 
 pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &str) -> Vec<Hit> {
-    let mut ui = Ui { c, t, st, hits: Vec::new() };
+    let mut ui = Ui {
+        c,
+        t,
+        st,
+        hits: Vec::new(),
+    };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
     font_card(&mut ui, look);
@@ -207,8 +230,13 @@ pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &st
     envelope(&mut ui, look);
     titled(&mut ui, LFO, "LFO");
     let y = LFO.y + 54.0;
-    for (i, (ctl, cap)) in
-        [(Control::LfoDelay, "DEL"), (Control::LfoAmount, "AMT"), (Control::LfoSpeed, "SPD")].into_iter().enumerate()
+    for (i, (ctl, cap)) in [
+        (Control::LfoDelay, "DEL"),
+        (Control::LfoAmount, "AMT"),
+        (Control::LfoSpeed, "SPD"),
+    ]
+    .into_iter()
+    .enumerate()
     {
         knob(&mut ui, LFO.x + 45.0 + 66.0 * i as f32, y, ctl, cap, look);
     }
@@ -223,7 +251,10 @@ pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &st
 /// A card with its title in a band and a line under the band.
 fn titled(ui: &mut Ui, r: Rect, title: &str) {
     lemon::plug_panel(ui.c, r);
-    ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + BAND, r.w - 2.0, 1.0), plug::PANEL_LINE);
+    ui.c.fill_rect(
+        Rect::new(r.x + 1.0, r.y + BAND, r.w - 2.0, 1.0),
+        plug::PANEL_LINE,
+    );
     ui.c.text(SMALL.bold(), r.x + 8.0, r.y + 3.0, plug::DIM, title);
 }
 
@@ -244,7 +275,13 @@ fn font_card(ui: &mut Ui, look: &Look) {
     } else if !look.error.is_empty() {
         (format!("{} (not found)", file_name(&file)), MISSING)
     } else {
-        (look.font.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| file_name(&file).to_string()), brand::TEXT)
+        (
+            look.font
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| file_name(&file).to_string()),
+            brand::TEXT,
+        )
     };
     let s = elide(ui.c, LABEL.bold(), &s, FILE.w - 16.0);
     ui.c.text(LABEL.bold(), FILE.x + 8.0, FILE.cy() - 7.0, col, &s);
@@ -253,17 +290,27 @@ fn font_card(ui: &mut Ui, look: &Look) {
         ui.c.text(Font::new(8).bold(), r.x + 1.0, r.y - 11.0, plug::FAINT, cap);
     }
     let p = look.preset.as_ref();
-    for (r, t, v) in [(PATCH, Target::Patch, p.map(|p| p.1 + 1)), (BANK, Target::Bank, p.map(|p| p.0))] {
+    for (r, t, v) in [
+        (PATCH, Target::Patch, p.map(|p| p.1 + 1)),
+        (BANK, Target::Bank, p.map(|p| p.0)),
+    ] {
         let mut kst = ui.state(r, &t);
         kst.disabled = v.is_none();
         lemon::field(ui.c, r, kst);
         if let Some(v) = v {
-            let col = if kst.hover || kst.pressed { brand::TEXT } else { brand::MAIN };
+            let col = if kst.hover || kst.pressed {
+                brand::TEXT
+            } else {
+                brand::MAIN
+            };
             ui.c.text_center(LABEL.bold(), r, col, &v.to_string());
         }
         ui.hit(r, t);
     }
-    let kst = Kst { disabled: p.is_none(), ..ui.state(NAME, &Target::Name) };
+    let kst = Kst {
+        disabled: p.is_none(),
+        ..ui.state(NAME, &Target::Name)
+    };
     lemon::field(ui.c, NAME, kst);
     if let Some((_, _, n)) = p {
         let s = elide(ui.c, LABEL.bold(), n, NAME.w - 16.0);
@@ -271,11 +318,21 @@ fn font_card(ui: &mut Ui, look: &Look) {
     }
     ui.hit(NAME, Target::Name);
     for (r, t, left) in [(PREV, Target::Prev, true), (NEXT, Target::Next, false)] {
-        let kst = Kst { disabled: p.is_none(), ..ui.state(r, &t) };
+        let kst = Kst {
+            disabled: p.is_none(),
+            ..ui.state(r, &t)
+        };
         let ink = lemon::plug_button(ui.c, r, 5.0, kst);
         let (x, y) = (r.cx(), r.cy());
         let d = if left { -1.0 } else { 1.0 };
-        ui.c.fill_polygon(&[(x - 3.0 * d, y - 4.0), (x - 3.0 * d, y + 4.0), (x + 3.0 * d, y)], ink);
+        ui.c.fill_polygon(
+            &[
+                (x - 3.0 * d, y - 4.0),
+                (x - 3.0 * d, y + 4.0),
+                (x + 3.0 * d, y),
+            ],
+            ink,
+        );
         ui.hit(r, t);
     }
 }
@@ -283,14 +340,34 @@ fn font_card(ui: &mut Ui, look: &Look) {
 /// A knob of a control (hit area 40 px across), its caption under it; off shows an empty ring.
 fn knob(ui: &mut Ui, cx: f32, cy: f32, ctl: Control, caption: &str, look: &Look) {
     let t = Target::Value(ctl);
-    let hr = Rect::new(cx - KNOB_R - 3.0, cy - KNOB_R - 3.0, 2.0 * KNOB_R + 6.0, 2.0 * KNOB_R + 6.0);
+    let hr = Rect::new(
+        cx - KNOB_R - 3.0,
+        cy - KNOB_R - 3.0,
+        2.0 * KNOB_R + 6.0,
+        2.0 * KNOB_R + 6.0,
+    );
     let kst = ui.state(hr, &t);
     let v = look.state.control(ctl);
     let bipolar = ctl == Control::LfoAmount;
-    let n = if bipolar { v.map_or(0.5, |v| (v + 127) as f32 / 254.0) } else { norm(look.state, ctl) };
-    let arc = if v.is_none() && ctl.can_be_off() { plug::OFF } else { brand::MAIN };
+    let n = if bipolar {
+        v.map_or(0.5, |v| (v + 127) as f32 / 254.0)
+    } else {
+        norm(look.state, ctl)
+    };
+    let arc = if v.is_none() && ctl.can_be_off() {
+        plug::OFF
+    } else {
+        brand::MAIN
+    };
     lemon::dial(ui.c, cx, cy, KNOB_R, 2.8, n, bipolar, arc, kst);
-    inst::caption(ui.c, ui.t, cx, cy + KNOB_R + 8.0, caption, v.is_none() && ctl.can_be_off());
+    inst::caption(
+        ui.c,
+        ui.t,
+        cx,
+        cy + KNOB_R + 8.0,
+        caption,
+        v.is_none() && ctl.can_be_off(),
+    );
     ui.hit(hr, t);
 }
 
@@ -298,30 +375,58 @@ fn effect_card(ui: &mut Ui, r: Rect, title: &str, fx: usize, level: Control, loo
     titled(ui, r, title);
     // Send to: a mixer track box.
     let send = Rect::new(r.x + 66.0, r.y + 28.0, 54.0, 20.0);
-    ui.c.text(Font::new(9).bold(), r.x + 10.0, send.cy() - 6.0, plug::DIM, "SEND TO");
+    ui.c.text(
+        Font::new(9).bold(),
+        r.x + 10.0,
+        send.cy() - 6.0,
+        plug::DIM,
+        "SEND TO",
+    );
     let t = Target::Send(fx);
     let kst = ui.state(send, &t);
     lemon::field(ui.c, send, kst);
     let tr = look.state.send(fx);
-    let s = if tr < 0 { "---".to_string() } else { tr.to_string() };
-    ui.c.text_center(SMALL.bold(), send, if tr < 0 { plug::FAINT } else { brand::MAIN }, &s);
+    let s = if tr < 0 {
+        "---".to_string()
+    } else {
+        tr.to_string()
+    };
+    ui.c.text_center(
+        SMALL.bold(),
+        send,
+        if tr < 0 { plug::FAINT } else { brand::MAIN },
+        &s,
+    );
     ui.hit(send, t);
     // Built-in: a switch.
     let led = Rect::new(r.x + 10.0, r.bottom() - 22.0, 76.0, 16.0);
     let t = Target::BuiltIn(fx);
-    let kst = Kst { on: look.state.built_in(fx), ..ui.state(led, &t) };
+    let kst = Kst {
+        on: look.state.built_in(fx),
+        ..ui.state(led, &t)
+    };
     lemon::toggle(ui.c, led.x + 6.0, led.cy(), kst.on, kst);
-    ui.c.text(Font::new(9).bold(), led.x + 16.0, led.cy() - 6.0, plug::DIM, "BUILT-IN");
+    ui.c.text(
+        Font::new(9).bold(),
+        led.x + 16.0,
+        led.cy() - 6.0,
+        plug::DIM,
+        "BUILT-IN",
+    );
     ui.hit(led, t);
     knob(ui, r.right() - 36.0, r.y + 42.0, level, "LEVEL", look);
 }
 
 fn envelope(ui: &mut Ui, look: &Look) {
     titled(ui, ENVELOPE, "ENVELOPE");
-    for (i, (ctl, cap)) in
-        [(Control::Attack, "A"), (Control::Decay, "D"), (Control::Sustain, "S"), (Control::Release, "R")]
-            .into_iter()
-            .enumerate()
+    for (i, (ctl, cap)) in [
+        (Control::Attack, "A"),
+        (Control::Decay, "D"),
+        (Control::Sustain, "S"),
+        (Control::Release, "R"),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let x = SLIDER_X[i];
         let t = Target::Value(ctl);
@@ -333,7 +438,11 @@ fn envelope(ui: &mut Ui, look: &Look) {
             ui.c.fill_rect(Rect::new(x - 12.0, y, 5.0, 1.0), plug::TICK);
             ui.c.fill_rect(Rect::new(x + 7.0, y, 5.0, 1.0), plug::TICK);
         }
-        ui.c.fill_rrect(Rect::new(x - 2.0, SLIDER_TOP, 4.0, SLIDER_BOTTOM - SLIDER_TOP), 2.0, plug::TRACK);
+        ui.c.fill_rrect(
+            Rect::new(x - 2.0, SLIDER_TOP, 4.0, SLIDER_BOTTOM - SLIDER_TOP),
+            2.0,
+            plug::TRACK,
+        );
         let v = look.state.control(ctl);
         let n = norm(look.state, ctl);
         let y = SLIDER_BOTTOM - (SLIDER_BOTTOM - SLIDER_TOP) * n;
@@ -353,8 +462,17 @@ fn envelope(ui: &mut Ui, look: &Look) {
 
 fn strip(ui: &mut Ui, look: &Look, hint: &str) {
     lemon::plug_panel(ui.c, STRIP);
-    ui.c.text(Font::new(9).bold(), STRIP.x + 8.0, CLASSIC.cy() - 6.0, plug::DIM, "MODE");
-    for (r, m, label) in [(CLASSIC, Mode::Classic, "CLASSIC"), (MODERN, Mode::Modern, "MODERN")] {
+    ui.c.text(
+        Font::new(9).bold(),
+        STRIP.x + 8.0,
+        CLASSIC.cy() - 6.0,
+        plug::DIM,
+        "MODE",
+    );
+    for (r, m, label) in [
+        (CLASSIC, Mode::Classic, "CLASSIC"),
+        (MODERN, Mode::Modern, "MODERN"),
+    ] {
         let t = Target::Mode(m);
         let mut kst = ui.state(r, &t);
         kst.on = look.mode == m;
@@ -374,7 +492,11 @@ fn strip(ui: &mut Ui, look: &Look, hint: &str) {
         );
     } else {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
-        let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
+        let s = if right.is_empty() {
+            left.to_string()
+        } else {
+            format!("{left}  ({right})")
+        };
         let s = elide(ui.c, SMALL, &s, HINT.w);
         let lh = ui.c.line_height(SMALL);
         ui.c.text(SMALL, HINT.x, (HINT.cy() - lh / 2.0).round(), plug::DIM, &s);
@@ -390,7 +512,10 @@ mod tests {
     fn the_layout_keeps_its_grid() {
         assert_eq!((W % 6, H % 6), (0, 0));
         for r in [FONT_CARD, REVERB, CHORUS, ENVELOPE, LFO, MISC, STRIP] {
-            assert!(r.x >= GAP && r.right() <= RIGHT && r.y >= GAP && r.bottom() <= BOTTOM, "{r:?}");
+            assert!(
+                r.x >= GAP && r.right() <= RIGHT && r.y >= GAP && r.bottom() <= BOTTOM,
+                "{r:?}"
+            );
             assert_eq!((r.x % 6.0, r.y % 6.0), (0.0, 0.0), "{r:?}");
         }
         assert_eq!(CHORUS.x - REVERB.right(), GAP);

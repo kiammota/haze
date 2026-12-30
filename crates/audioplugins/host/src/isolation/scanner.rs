@@ -25,11 +25,20 @@ pub const SCAN_ARG: &str = "--haze-plugin-scan";
 ///
 /// If the plugin binary segfaults, aborts, or hangs beyond `timeout`, the child is terminated
 /// and an error is returned while the host process remains unaffected.
-pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Vec<Descriptor>, String> {
+pub fn scan_library(
+    format: Format,
+    path: &Path,
+    timeout: Duration,
+) -> Result<Vec<Descriptor>, String> {
     scan_with_executable(&super::worker_executable()?, format, path, timeout)
 }
 
-fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Duration) -> Result<Vec<Descriptor>, String> {
+fn scan_with_executable(
+    exe: &Path,
+    format: Format,
+    path: &Path,
+    timeout: Duration,
+) -> Result<Vec<Descriptor>, String> {
     let deadline = Instant::now() + timeout;
     let mut child = Command::new(exe)
         .arg(SCAN_ARG)
@@ -39,7 +48,13 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("cannot start {} scanner for {}: {e}", format.as_str(), path.display()))?;
+        .map_err(|e| {
+            format!(
+                "cannot start {} scanner for {}: {e}",
+                format.as_str(),
+                path.display()
+            )
+        })?;
 
     let stdout = match child.stdout.take() {
         Some(s) => s,
@@ -51,12 +66,14 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
     };
     let stderr = child.stderr.take();
     let stderr_reader = stderr.map(|err| {
-        std::thread::Builder::new().name("haze-plugin-scan-err".into()).spawn(move || {
-            use std::io::Read;
-            let mut buf = Vec::new();
-            let _ = err.take(4096).read_to_end(&mut buf);
-            String::from_utf8_lossy(&buf).trim().to_string()
-        })
+        std::thread::Builder::new()
+            .name("haze-plugin-scan-err".into())
+            .spawn(move || {
+                use std::io::Read;
+                let mut buf = Vec::new();
+                let _ = err.take(4096).read_to_end(&mut buf);
+                String::from_utf8_lossy(&buf).trim().to_string()
+            })
     });
 
     let mut guard = ChildGuard(child);
@@ -70,9 +87,14 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
         })
         .map_err(|e| format!("cannot spawn scanner reader thread: {e}"))?;
 
-    let collect_stderr = |handle: Option<std::io::Result<std::thread::JoinHandle<String>>>| -> String {
-        handle.and_then(|r| r.ok()).filter(|h| h.is_finished()).and_then(|h| h.join().ok()).unwrap_or_default()
-    };
+    let collect_stderr =
+        |handle: Option<std::io::Result<std::thread::JoinHandle<String>>>| -> String {
+            handle
+                .and_then(|r| r.ok())
+                .filter(|h| h.is_finished())
+                .and_then(|h| h.join().ok())
+                .unwrap_or_default()
+        };
 
     let frame = match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         Ok(Ok(frame)) => frame,
@@ -96,7 +118,11 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
             // the reader here could turn a bounded scan into an unbounded wait.
             drop(reader);
             let _ = collect_stderr(stderr_reader);
-            return Err(format!("{}: plugin scan timed out after {} ms", path.display(), timeout.as_millis()));
+            return Err(format!(
+                "{}: plugin scan timed out after {} ms",
+                path.display(),
+                timeout.as_millis()
+            ));
         }
     };
 
@@ -106,7 +132,10 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
         match guard.0.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5).min(deadline.saturating_duration_since(Instant::now())));
+                std::thread::sleep(
+                    Duration::from_millis(5)
+                        .min(deadline.saturating_duration_since(Instant::now())),
+                );
             }
             Ok(None) => {
                 drop(guard);
@@ -117,7 +146,12 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
                     timeout.as_millis()
                 ));
             }
-            Err(error) => return Err(format!("{}: cannot monitor plugin scanner: {error}", path.display())),
+            Err(error) => {
+                return Err(format!(
+                    "{}: cannot monitor plugin scanner: {error}",
+                    path.display()
+                ));
+            }
         }
     };
     drop(guard);
@@ -125,9 +159,10 @@ fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Durati
     let stderr_text = collect_stderr(stderr_reader);
     let (kind, payload) = frame;
     match kind {
-        MSG_SCAN_RESULT if !status.success() => {
-            Err(format!("{}: plugin scanner exited with {status}: {stderr_text}", path.display()))
-        }
+        MSG_SCAN_RESULT if !status.success() => Err(format!(
+            "{}: plugin scanner exited with {status}: {stderr_text}",
+            path.display()
+        )),
         MSG_SCAN_RESULT => decode_descriptors(&payload),
         MSG_ERROR => {
             let mut msg = String::from_utf8_lossy(&payload).into_owned();
@@ -150,13 +185,29 @@ mod tests {
 
     #[test]
     fn scanner_deadline_covers_exit_after_a_result() {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("haze-scan-exit-test-{}-{nonce}", std::process::id()));
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "haze-scan-exit-test-{}-{nonce}",
+            std::process::id()
+        ));
         // Send a complete control frame, then simulate a hung plugin destructor.
-        let mut script = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path).unwrap();
+        let mut script = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o700)
+            .open(&path)
+            .unwrap();
         script.write_all(b"#!/bin/sh\nprintf 'HZPI\\001\\000\\167\\000\\000\\000\\000\\000'\nexec sleep 10\n").unwrap();
         drop(script);
-        let result = scan_with_executable(&path, Format::Clap, Path::new("test.clap"), Duration::from_millis(200));
+        let result = scan_with_executable(
+            &path,
+            Format::Clap,
+            Path::new("test.clap"),
+            Duration::from_millis(200),
+        );
         let _ = std::fs::remove_file(&path);
         assert!(result.unwrap_err().contains("did not exit"));
     }

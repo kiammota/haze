@@ -30,7 +30,10 @@ impl PlaylistSpot {
         let magnet = super::magnet_place_pos(s, &g, track, raw_tick, 0.0, alt);
         (track < TRACKS).then(|| Self {
             track,
-            tick: magnet.map_or_else(|| super::snap_place(s, &g, g.tick_at(x), alt), |p| p.round().max(0.0) as u32),
+            tick: magnet.map_or_else(
+                || super::snap_place(s, &g, g.tick_at(x), alt),
+                |p| p.round().max(0.0) as u32,
+            ),
             precise_tick: magnet.unwrap_or_else(|| super::snap_place_precise(s, &g, raw_tick, alt)),
         })
     }
@@ -39,9 +42,16 @@ impl PlaylistSpot {
 /// New audio files follow the free-track rule used by audio clip creation.
 pub(crate) fn audio_spot(s: &State, mut spot: PlaylistSpot) -> Option<PlaylistSpot> {
     let session = &s.session;
-    spot.track = crate::track_links::audio_drop_track(session, spot.track, spot.tick, spot.tick.saturating_add(1));
+    spot.track = crate::track_links::audio_drop_track(
+        session,
+        spot.track,
+        spot.tick,
+        spot.tick.saturating_add(1),
+    );
     if crate::track_links::is_instrument(session, spot.track)
-        || super::track_info(session, spot.track).and_then(|t| t.clip_lock).is_some()
+        || super::track_info(session, spot.track)
+            .and_then(|t| t.clip_lock)
+            .is_some()
     {
         return None;
     }
@@ -64,15 +74,16 @@ impl PlaylistDrop {
         let session = &s.session;
         let valid = match source {
             ClipSource::Pattern(number) => session.project.pattern(number).is_some(),
-            ClipSource::Channel(index) => session
-                .project
-                .channels
-                .iter()
-                .any(|c| c.index == index && matches!(c.kind, ChannelKind::AudioClip | ChannelKind::Automation)),
+            ClipSource::Channel(index) => session.project.channels.iter().any(|c| {
+                c.index == index
+                    && matches!(c.kind, ChannelKind::AudioClip | ChannelKind::Automation)
+            }),
         };
         if !valid
             || !crate::track_links::fits(session, source, spot.track)
-            || super::track_info(session, spot.track).and_then(|t| t.clip_lock).is_some_and(|lock| lock != source)
+            || super::track_info(session, spot.track)
+                .and_then(|t| t.clip_lock)
+                .is_some_and(|lock| lock != source)
         {
             return None;
         }
@@ -96,7 +107,13 @@ pub(crate) fn commit_transfer(s: &mut State, target: PlaylistDrop) {
     super::snapshot(&mut s.session);
     super::pick_source(s, target.source);
     s.playlist.picker = super::source_kind(&s.session, target.source);
-    let index = super::place_in(&mut s.session, target.source, target.track, target.tick, None);
+    let index = super::place_in(
+        &mut s.session,
+        target.source,
+        target.track,
+        target.tick,
+        None,
+    );
     if s.playlist.picker == PickKind::Audio {
         let clip = &mut super::arr_mut(&mut s.session).clips[index];
         let (start, end) = clip.precise_range();
@@ -107,12 +124,20 @@ pub(crate) fn commit_transfer(s: &mut State, target: PlaylistDrop) {
 
 /// A parameter creates an automation clip whose length follows the current time selection.
 pub(crate) fn parameter_drop_len(s: &State) -> u32 {
-    let (a, b) = s.playlist.range.filter(|(a, b)| b > a).unwrap_or_else(|| super::automation_span(s));
+    let (a, b) = s
+        .playlist
+        .range
+        .filter(|(a, b)| b > a)
+        .unwrap_or_else(|| super::automation_span(s));
     b.saturating_sub(a).max(1)
 }
 
 /// Place multiple selected Picker Panel sources on consecutive valid tracks in a single undoable edit.
-pub(crate) fn commit_transfer_many(s: &mut State, sources: &[ClipSource], spot: PlaylistSpot) -> usize {
+pub(crate) fn commit_transfer_many(
+    s: &mut State,
+    sources: &[ClipSource],
+    spot: PlaylistSpot,
+) -> usize {
     if sources.is_empty() {
         return 0;
     }
@@ -121,7 +146,10 @@ pub(crate) fn commit_transfer_many(s: &mut State, sources: &[ClipSource], spot: 
     for &src in sources {
         let mut chosen = None;
         while next_track < TRACKS {
-            let candidate = PlaylistSpot { track: next_track, ..spot };
+            let candidate = PlaylistSpot {
+                track: next_track,
+                ..spot
+            };
             next_track += 1;
             if let Some(drop) = PlaylistDrop::resolve(s, src, candidate) {
                 chosen = Some(drop);
@@ -138,7 +166,13 @@ pub(crate) fn commit_transfer_many(s: &mut State, sources: &[ClipSource], spot: 
     super::snapshot(&mut s.session);
     let mut placed = Vec::with_capacity(plan.len());
     for target in &plan {
-        let index = super::place_in(&mut s.session, target.source, target.track, target.tick, None);
+        let index = super::place_in(
+            &mut s.session,
+            target.source,
+            target.track,
+            target.tick,
+            None,
+        );
         if super::source_kind(&s.session, target.source) == PickKind::Audio {
             let clip = &mut super::arr_mut(&mut s.session).clips[index];
             let (start, end) = clip.precise_range();

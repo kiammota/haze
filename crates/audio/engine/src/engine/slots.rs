@@ -73,8 +73,16 @@ pub(super) fn run_slot(
     let (tail_gap, retrigger, quiet_in, delay) = match &mut fx.fx {
         Fx::Own(e) => {
             let (tail_gap, retrigger, tail_input) = if fx.mix != 0 || uncompensated > 0 {
-                let (gap, retrigger) = if fx.mix != 0 { e.tail_gap() } else { (0, false) };
-                (gap.saturating_add(u64::from(uncompensated)), retrigger, !auto_bypass::silent(buf))
+                let (gap, retrigger) = if fx.mix != 0 {
+                    e.tail_gap()
+                } else {
+                    (0, false)
+                };
+                (
+                    gap.saturating_add(u64::from(uncompensated)),
+                    retrigger,
+                    !auto_bypass::silent(buf),
+                )
             } else {
                 (0, false, false)
             };
@@ -95,7 +103,10 @@ pub(super) fn run_slot(
             if smart {
                 let hold = e.quiet_hold();
                 if fx.tail_frames == 0
-                    && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)))
+                    && fx.quiet.skip(
+                        quiet_in,
+                        hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)),
+                    )
                 {
                     return true;
                 }
@@ -126,7 +137,8 @@ pub(super) fn run_slot(
                 // part when the slot's mix level is below 100 %.
                 let dest = output(routes, t, k);
                 if dest != t {
-                    out.put(multicore::Dest::Track(dest)).extend_from_slice(signal);
+                    out.put(multicore::Dest::Track(dest))
+                        .extend_from_slice(signal);
                 } else {
                     let into: &mut [f32] = if blend { &mut dry[..] } else { &mut *buf };
                     for (d, s) in into.iter_mut().zip(signal) {
@@ -146,7 +158,11 @@ pub(super) fn run_slot(
                     fx.quiet.note(false, n);
                     return false;
                 };
-                let (gap, _) = if fx.mix != 0 { g.tail_gap_fx() } else { (0, false) };
+                let (gap, _) = if fx.mix != 0 {
+                    g.tail_gap_fx()
+                } else {
+                    (0, false)
+                };
                 let gap = hosted_hold(gap, uncompensated, rate);
                 let input = !auto_bypass::silent(main.unwrap_or(buf))
                     || key.is_some_and(|k| !auto_bypass::silent(k))
@@ -172,7 +188,10 @@ pub(super) fn run_slot(
             if smart {
                 let hold = Some(auto_bypass::HOSTED_HOLD);
                 if fx.tail_frames == 0
-                    && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)))
+                    && fx.quiet.skip(
+                        quiet_in,
+                        hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)),
+                    )
                 {
                     return true;
                 }
@@ -199,7 +218,21 @@ pub(super) fn run_slot(
                     g
                 }
             };
-            let delay = run_hosted_fx(&mut *h, fresh, rate, song, midi, buf, main, key, l, r, n, buffered, preparation);
+            let delay = run_hosted_fx(
+                &mut *h,
+                fresh,
+                rate,
+                song,
+                midi,
+                buf,
+                main,
+                key,
+                l,
+                r,
+                n,
+                buffered,
+                preparation,
+            );
             (tail_gap, false, quiet_in, delay)
         }
     };
@@ -214,7 +247,8 @@ pub(super) fn run_slot(
         fx.tail_frames = tail_gap.saturating_add(n as u64);
     }
     if smart {
-        fx.quiet.note(quiet_in && !loud_extra && auto_bypass::silent(buf), n);
+        fx.quiet
+            .note(quiet_in && !loud_extra && auto_bypass::silent(buf), n);
     }
     false
 }
@@ -272,7 +306,11 @@ fn run_hosted_fx(
         f[0] = l[i];
         f[1] = r[i];
     }
-    let delay = if buffered { h.reported_delay_fx_buffered() } else { h.reported_delay_fx() };
+    let delay = if buffered {
+        h.reported_delay_fx_buffered()
+    } else {
+        h.reported_delay_fx()
+    };
     preparation.observe(h.needs_prepare_fx(), delay);
     delay
 }
@@ -312,7 +350,16 @@ mod tests {
 
     #[test]
     fn live_smart_bypass_preserves_a_delayed_echo() {
-        let mut fx = FxSlot::new(0, true, 12800, true, Fx::Own(Box::new(LongDelay { line: [[0.0; 2]; 40], pos: 0 })));
+        let mut fx = FxSlot::new(
+            0,
+            true,
+            12800,
+            true,
+            Fx::Own(Box::new(LongDelay {
+                line: [[0.0; 2]; 40],
+                pos: 0,
+            })),
+        );
         let song = TransportInfo {
             playing: true,
             tempo: 120.0,
@@ -325,7 +372,8 @@ mod tests {
             looping: None,
         };
         let (mut dry, mut left, mut right) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut until, mut missed, mut moved, mut out) = (None, 0, false, multicore::Outbox::default());
+        let (mut until, mut missed, mut moved, mut out) =
+            (None, 0, false, multicore::Outbox::default());
         let mut echo = false;
         for block in 0..=5 {
             let mut buf = [0.0; 16];

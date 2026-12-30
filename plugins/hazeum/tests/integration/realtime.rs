@@ -94,7 +94,9 @@ fn callback_events_oversampling_fx_and_publication_do_not_allocate_or_destroy() 
     let mut current = store.snapshot_bank();
     let mut retired = None;
     // Publishing and building resources happen on the producer thread.
-    store.publish_slot_if_revision(1, table.clone(), None).unwrap();
+    store
+        .publish_slot_if_revision(1, table.clone(), None)
+        .unwrap();
     let shape_store = ShapeStore::default();
     let mut shape = shape_store.snapshot();
     let mut next_shape = shape;
@@ -110,7 +112,11 @@ fn callback_events_oversampling_fx_and_publication_do_not_allocate_or_destroy() 
     settings.matrix.envelopes[0].attack = 0.001;
     settings.matrix.envelopes[0].release = 0.001;
     let mut renderer = Renderer::new(Factor::X1);
-    let fx_settings = EffectSettings { delay_mix: 0.3, reverb_mix: 0.4, ..Default::default() };
+    let fx_settings = EffectSettings {
+        delay_mix: 0.3,
+        reverb_mix: 0.4,
+        ..Default::default()
+    };
     let mut effects = Effects::new(RATE, fx_settings);
     let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
     let mut ended = 0;
@@ -119,15 +125,28 @@ fn callback_events_oversampling_fx_and_publication_do_not_allocate_or_destroy() 
         store.take_bank(&mut current, &mut retired);
         shape_store.take(&mut shape);
         for key in 69..73 {
-            renderer.note_on(Note { key, id: Some(i32::from(key)), ..NOTE }, 0.8, &settings, |_| {});
+            renderer.note_on(
+                Note {
+                    key,
+                    id: Some(i32::from(key)),
+                    ..NOTE
+                },
+                0.8,
+                &settings,
+                |_| {},
+            );
         }
         for factor in [Factor::X1, Factor::X2, Factor::X4] {
             renderer.set_factor(factor);
             for _ in 0..3 {
-                renderer.render(context(&settings, [&table; 3], RATE), (&mut left, &mut right), |n| {
-                    black_box(n);
-                    ended += 1;
-                });
+                renderer.render(
+                    context(&settings, [&table; 3], RATE),
+                    (&mut left, &mut right),
+                    |n| {
+                        black_box(n);
+                        ended += 1;
+                    },
+                );
                 effects.set(fx_settings);
                 for (l, r) in left.iter_mut().zip(&mut right) {
                     [*l, *r] = effects.process([*l, *r]);
@@ -140,13 +159,21 @@ fn callback_events_oversampling_fx_and_publication_do_not_allocate_or_destroy() 
             ended += 1;
         });
         for _ in 0..3 {
-            renderer.render(context(&settings, [&table; 3], RATE), (&mut left, &mut right), |n| {
-                black_box(n);
-                ended += 1;
-            });
+            renderer.render(
+                context(&settings, [&table; 3], RATE),
+                (&mut left, &mut right),
+                |n| {
+                    black_box(n);
+                    ended += 1;
+                },
+            );
         }
     });
-    assert_eq!(counts, (0, 0), "callback allocated or destroyed heap storage");
+    assert_eq!(
+        counts,
+        (0, 0),
+        "callback allocated or destroyed heap storage"
+    );
     assert_eq!(shape, next_shape);
     assert_eq!(ended, 4);
 }
@@ -159,15 +186,29 @@ fn alternate_sources_and_bank_publication_do_not_allocate_in_the_callback() {
     let mut current = store.snapshot();
     let mut retired = None;
     let samples = (0..4096).map(|i| (i as f32 * 0.1).sin()).collect();
-    let zone = SampleZone::new(SampleZoneSpec { sample_rate: RATE, ..Default::default() }, samples).unwrap();
-    store.publish_slot(0, SampleBank::new(vec![zone]).unwrap(), None).unwrap();
+    let zone = SampleZone::new(
+        SampleZoneSpec {
+            sample_rate: RATE,
+            ..Default::default()
+        },
+        samples,
+    )
+    .unwrap();
+    store
+        .publish_slot(0, SampleBank::new(vec![zone]).unwrap(), None)
+        .unwrap();
     let mut settings = Settings::default();
     settings.sources[0].looping = true;
     let mut renderer = Renderer::new(Factor::X1);
     let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
     let counts = measure(|| {
         store.take(&mut current, &mut retired);
-        for mode in [SourceMode::Sample, SourceMode::Multisample, SourceMode::Granular, SourceMode::Spectral] {
+        for mode in [
+            SourceMode::Sample,
+            SourceMode::Multisample,
+            SourceMode::Granular,
+            SourceMode::Spectral,
+        ] {
             settings.sources[0].mode = mode;
             renderer.note_on(NOTE, 0.8, &settings, |_| {});
             let context = RenderContext {
@@ -180,5 +221,9 @@ fn alternate_sources_and_bank_publication_do_not_allocate_in_the_callback() {
             renderer.all_off(0, true, &settings, |_| {});
         }
     });
-    assert_eq!(counts, (0, 0), "alternate source callback allocated or destroyed heap storage");
+    assert_eq!(
+        counts,
+        (0, 0),
+        "alternate source callback allocated or destroyed heap storage"
+    );
 }

@@ -30,17 +30,24 @@ pub struct PendingNativeDialog {
 #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
 fn xdg_portal_installed() -> bool {
     let has_bus = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
-        || std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|d| std::path::PathBuf::from(d).join("bus").exists());
+        || std::env::var_os("XDG_RUNTIME_DIR")
+            .is_some_and(|d| std::path::PathBuf::from(d).join("bus").exists());
     if !has_bus {
         return false;
     }
-    let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let data_dirs =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     data_dirs
         .split(':')
         .filter(|d| !d.is_empty())
         .map(std::path::PathBuf::from)
-        .chain(std::iter::once(std::path::PathBuf::from("/run/current-system/sw/share")))
-        .any(|dir| dir.join("dbus-1/services/org.freedesktop.portal.Desktop.service").exists())
+        .chain(std::iter::once(std::path::PathBuf::from(
+            "/run/current-system/sw/share",
+        )))
+        .any(|dir| {
+            dir.join("dbus-1/services/org.freedesktop.portal.Desktop.service")
+                .exists()
+        })
 }
 
 #[cfg(not(any(test, feature = "test-util")))]
@@ -76,7 +83,11 @@ impl NativeDialogRequest {
             title: dlg.title.clone(),
             directory: dlg.native_directory().map(std::path::Path::to_path_buf),
             initial_name: dlg.native_initial_name().map(str::to_owned),
-            filters: dlg.filters.iter().map(|f| (f.name.clone(), f.exts.clone())).collect(),
+            filters: dlg
+                .filters
+                .iter()
+                .map(|f| (f.name.clone(), f.exts.clone()))
+                .collect(),
             mode: dlg.mode,
         }
     }
@@ -311,7 +322,13 @@ pub struct Msg {
 }
 
 impl Msg {
-    pub fn new(kind: Kind, title: &str, text: Vec<(String, bool)>, buttons: &[Answer], then: Then) -> Msg {
+    pub fn new(
+        kind: Kind,
+        title: &str,
+        text: Vec<(String, bool)>,
+        buttons: &[Answer],
+        then: Then,
+    ) -> Msg {
         Msg {
             kind,
             title: title.into(),
@@ -332,7 +349,11 @@ impl Msg {
 
     /// Button `i`'s label.
     pub fn label(&self, i: usize) -> &'static str {
-        self.labels.get(i).copied().or_else(|| self.buttons.get(i).map(|b| b.label())).unwrap_or("")
+        self.labels
+            .get(i)
+            .copied()
+            .or_else(|| self.buttons.get(i).map(|b| b.label()))
+            .unwrap_or("")
     }
 
     /// The button Esc and the caption's × press: Cancel, else No, else the last one.
@@ -353,7 +374,12 @@ impl Msg {
 
 /// Text runs for `Msg::text`: `parts` alternate plain and highlighted, starting plain.
 pub fn spans(parts: &[&str]) -> Vec<(String, bool)> {
-    parts.iter().enumerate().filter(|(_, p)| !p.is_empty()).map(|(i, p)| (p.to_string(), i % 2 == 1)).collect()
+    parts
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.is_empty())
+        .map(|(i, p)| (p.to_string(), i % 2 == 1))
+        .collect()
 }
 
 pub enum Body {
@@ -380,7 +406,11 @@ pub struct Modal {
 
 impl Modal {
     pub fn new(body: Body) -> Modal {
-        Modal { body, at: None, rect: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)) }
+        Modal {
+            body,
+            at: None,
+            rect: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
+        }
     }
 }
 
@@ -460,12 +490,17 @@ impl Field {
     /// Resolved anchor (keeps `all` in sync if a caller flipped `self.all` directly).
     pub fn resolved_anchor(&self) -> Option<usize> {
         let len = self.len();
-        if self.all { (len > 0).then_some(0) } else { self.anchor.map(|a| a.min(len)) }
+        if self.all {
+            (len > 0).then_some(0)
+        } else {
+            self.anchor.map(|a| a.min(len))
+        }
     }
 
     fn sync_all(&mut self) {
         let len = self.len();
-        self.all = len > 0 && crate::line_edit::selection(&self.text, self.caret, self.anchor) == Some((0, len));
+        self.all = len > 0
+            && crate::line_edit::selection(&self.text, self.caret, self.anchor) == Some((0, len));
     }
 
     /// The text up to the caret (where it is drawn).
@@ -488,8 +523,15 @@ impl Field {
             self.anchor = (!self.is_empty()).then_some(0);
             self.caret = self.len();
         }
-        let outcome =
-            crate::line_edit::handle_key(&mut self.text, &mut self.caret, &mut self.anchor, key, ctrl, alt, shift);
+        let outcome = crate::line_edit::handle_key(
+            &mut self.text,
+            &mut self.caret,
+            &mut self.anchor,
+            key,
+            ctrl,
+            alt,
+            shift,
+        );
         if !outcome.handled() {
             return false;
         }
@@ -530,7 +572,11 @@ fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool, shift: bool) -> F
         Key::Named(N::Enter) if f.focus == Focus::Path => f.path_enter(),
         Key::Named(N::Enter) => return FileKey::Outcome(f.accept()),
         Key::Named(N::Tab) => {
-            f.focus = if f.focus == Focus::Name { Focus::Path } else { Focus::Name };
+            f.focus = if f.focus == Focus::Name {
+                Focus::Path
+            } else {
+                Focus::Name
+            };
             if f.focus == Focus::Path {
                 f.path.select_all();
             }
@@ -607,23 +653,30 @@ impl App {
                 })
                 .is_ok()
             {
-                self.pending_native_dialog = Some(PendingNativeDialog { rx, dlg: Box::new(dlg) });
+                self.pending_native_dialog = Some(PendingNativeDialog {
+                    rx,
+                    dlg: Box::new(dlg),
+                });
                 return;
             }
         }
         #[cfg(all(not(target_os = "linux"), not(any(test, feature = "test-util"))))]
         if native_file_dialog_available() {
-            let answer = NativeDialogRequest::from_dlg(&dlg).run().filter(|p| match dlg.mode {
-                crate::filedlg::Mode::Open => p.is_file(),
-                crate::filedlg::Mode::Folder => p.is_dir(),
-                crate::filedlg::Mode::Save => true,
-            });
+            let answer = NativeDialogRequest::from_dlg(&dlg)
+                .run()
+                .filter(|p| match dlg.mode {
+                    crate::filedlg::Mode::Open => p.is_file(),
+                    crate::filedlg::Mode::Folder => p.is_dir(),
+                    crate::filedlg::Mode::Save => true,
+                });
             if let Some(ref p) = answer {
                 dlg.remember(p);
             }
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
-        self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+        self.state
+            .dialogs
+            .push(Modal::new(Body::File(Box::new(dlg.opened()))));
         self.modal_changed();
     }
 
@@ -642,16 +695,22 @@ impl App {
                 None => None,
             };
             let Some(result) = result else { return };
-            let Some(pending) = self.pending_native_dialog.take() else { return };
+            let Some(pending) = self.pending_native_dialog.take() else {
+                return;
+            };
             let dlg = *pending.dlg;
             match result {
                 Ok((None, elapsed)) if elapsed < std::time::Duration::from_millis(80) => {
                     // System portal returned immediately without showing a dialog: fall back to Haze's own FileDlg.
-                    self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+                    self.state
+                        .dialogs
+                        .push(Modal::new(Body::File(Box::new(dlg.opened()))));
                     self.modal_changed();
                 }
                 Err(()) => {
-                    self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+                    self.state
+                        .dialogs
+                        .push(Modal::new(Body::File(Box::new(dlg.opened()))));
                     self.modal_changed();
                 }
                 Ok((raw, _)) => {
@@ -672,18 +731,29 @@ impl App {
 
     /// Closes the top dialog with `reply` and carries out what waited for it.
     fn answer(&mut self, reply: Reply) {
-        let Some(m) = self.state.dialogs.pop() else { return };
-        if matches!(self.drag, Some(Drag::Dialog { .. } | Drag::DialogBar { .. })) {
+        let Some(m) = self.state.dialogs.pop() else {
+            return;
+        };
+        if matches!(
+            self.drag,
+            Some(Drag::Dialog { .. } | Drag::DialogBar { .. })
+        ) {
             self.drag = None;
         }
         self.modal_changed();
         let then = match m.body {
             Body::Msg(m) => {
                 // The External input question remembers either answer (`prefs::EXTERNAL_INPUT`, Settings ▸ Recording).
-                if let (Then::ExtInput(_), Some((_, true)), Reply::Button(a @ (Answer::Yes | Answer::No))) =
-                    (&m.then, m.remember, &reply)
+                if let (
+                    Then::ExtInput(_),
+                    Some((_, true)),
+                    Reply::Button(a @ (Answer::Yes | Answer::No)),
+                ) = (&m.then, m.remember, &reply)
                 {
-                    crate::prefs::set_choice(&crate::prefs::EXTERNAL_INPUT, if *a == Answer::Yes { 1 } else { 2 });
+                    crate::prefs::set_choice(
+                        &crate::prefs::EXTERNAL_INPUT,
+                        if *a == Answer::Yes { 1 } else { 2 },
+                    );
                 }
                 // Ok with Remember my choice ticked turns the message off; Cancel never does.
                 else if let Some((entry, true)) = m.remember
@@ -699,7 +769,9 @@ impl App {
                 }
                 f.then
             }
-            Body::Shortcuts(f) => return self.shortcuts_closed(&f, reply == Reply::Button(Answer::Ok)),
+            Body::Shortcuts(f) => {
+                return self.shortcuts_closed(&f, reply == Reply::Button(Answer::Ok));
+            }
             Body::Project(f) => return self.form_closed(f, reply),
             Body::TimeSig(f) => {
                 // Its value list goes with it.
@@ -738,7 +810,11 @@ impl App {
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+            Body::Msg(_)
+            | Body::Shortcuts(_)
+            | Body::TimeSig(_)
+            | Body::Markers(_)
+            | Body::Project(_) => None,
         }
     }
 
@@ -747,7 +823,9 @@ impl App {
             Outcome::Stay => {}
             Outcome::Done(p) => self.answer(Reply::File(Some(p))),
             Outcome::Replace(p) => {
-                let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let name = p
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 let mut m = Msg::new(
                     Kind::Warning,
                     "Confirm save as",
@@ -766,7 +844,9 @@ impl App {
     pub fn dialog_click(&mut self, h: DHit) {
         self.invalidate();
         let (x, y) = self.mouse;
-        let Some(m) = self.state.dialogs.last_mut() else { return };
+        let Some(m) = self.state.dialogs.last_mut() else {
+            return;
+        };
         let r = m.rect.get();
         // The type list closes on a click anywhere else.
         if let Body::File(f) = &mut m.body
@@ -786,21 +866,34 @@ impl App {
         }
         match h {
             DHit::Body | DHit::List if !matches!(m.body, Body::File(_)) => {}
-            DHit::Caption => self.drag = Some(Drag::Dialog { dx: x - r.x, dy: y - r.y }),
+            DHit::Caption => {
+                self.drag = Some(Drag::Dialog {
+                    dx: x - r.x,
+                    dy: y - r.y,
+                })
+            }
             DHit::Close | DHit::Cancel => {
                 if let Some(reply) = self.escape_reply() {
                     self.answer(reply);
                 }
             }
             DHit::Remember => {
-                if let Body::Msg(Msg { remember: Some((_, ticked)), .. }) = &mut m.body {
+                if let Body::Msg(Msg {
+                    remember: Some((_, ticked)),
+                    ..
+                }) = &mut m.body
+                {
                     *ticked = !*ticked;
                 }
             }
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied(),
-                    Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+                    Body::File(_)
+                    | Body::Shortcuts(_)
+                    | Body::TimeSig(_)
+                    | Body::Markers(_)
+                    | Body::Project(_) => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -810,9 +903,13 @@ impl App {
             // (a swap within its group, `Form::pick`); Reset all fills in the defaults.
             DHit::Apply => self.answer(Reply::Button(Answer::Ok)),
             DHit::Shortcut(_) | DHit::ShortcutChoice(_) | DHit::ResetAll => {
-                let Body::Shortcuts(f) = &mut m.body else { return };
+                let Body::Shortcuts(f) = &mut m.body else {
+                    return;
+                };
                 match h {
-                    DHit::Shortcut(row) => f.open = if f.open == Some(row) { None } else { Some(row) },
+                    DHit::Shortcut(row) => {
+                        f.open = if f.open == Some(row) { None } else { Some(row) }
+                    }
                     DHit::ShortcutChoice(v) => {
                         if let Some(row) = f.open.take() {
                             f.pick(row, v);
@@ -909,13 +1006,19 @@ impl App {
     pub fn dialog_key(&mut self, key: &Key, ctrl: bool, alt: bool) {
         self.invalidate();
         let shift = self.shift;
-        let Some(m) = self.state.dialogs.last_mut() else { return };
+        let Some(m) = self.state.dialogs.last_mut() else {
+            return;
+        };
         match &mut m.body {
             Body::Msg(msg) => {
                 let n = msg.buttons.len().max(1);
                 let press = match key {
                     Key::Named(NamedKey::Tab) => {
-                        msg.focus = if shift { (msg.focus + n - 1) % n } else { (msg.focus + 1) % n };
+                        msg.focus = if shift {
+                            (msg.focus + n - 1) % n
+                        } else {
+                            (msg.focus + 1) % n
+                        };
                         None
                     }
                     Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp) => {
@@ -926,11 +1029,15 @@ impl App {
                         msg.focus = (msg.focus + 1).min(n - 1);
                         None
                     }
-                    Key::Named(NamedKey::Enter | NamedKey::Space) => msg.buttons.get(msg.focus).copied(),
+                    Key::Named(NamedKey::Enter | NamedKey::Space) => {
+                        msg.buttons.get(msg.focus).copied()
+                    }
                     Key::Named(NamedKey::Escape) => Some(msg.escape()),
                     Key::Character(c) if !ctrl => {
                         let c = c.chars().next().map(|c| c.to_ascii_lowercase());
-                        (0..msg.buttons.len()).find(|&i| Some(accel(msg.label(i))) == c).map(|i| msg.buttons[i])
+                        (0..msg.buttons.len())
+                            .find(|&i| Some(accel(msg.label(i))) == c)
+                            .map(|i| msg.buttons[i])
                     }
                     _ => None,
                 };
@@ -989,7 +1096,10 @@ impl App {
         let (sw, sh) = self.state.screen;
         if let Some(m) = self.state.dialogs.last_mut() {
             let r = m.rect.get();
-            m.at = Some((x.min(sw - r.w).max(0.0).round(), y.min(sh - r.h).max(0.0).round()));
+            m.at = Some((
+                x.min(sw - r.w).max(0.0).round(),
+                y.min(sh - r.h).max(0.0).round(),
+            ));
             self.invalidate();
         }
     }
@@ -1008,7 +1118,11 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+            Body::File(_)
+            | Body::Shortcuts(_)
+            | Body::TimeSig(_)
+            | Body::Markers(_)
+            | Body::Project(_) => None,
         }
     }
 }
@@ -1078,8 +1192,16 @@ mod tests {
         let mut app = App::new(None);
         // Exercise the in-app dialog fields directly. Showing the platform file picker here can
         // block this unit test waiting for an external chooser process.
-        let dlg = FileDlg::new(Mode::Folder, "Add a plugin folder", "plugins", Then::PluginFolder).start(Some(&dir));
-        app.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+        let dlg = FileDlg::new(
+            Mode::Folder,
+            "Add a plugin folder",
+            "plugins",
+            Then::PluginFolder,
+        )
+        .start(Some(&dir));
+        app.state
+            .dialogs
+            .push(Modal::new(Body::File(Box::new(dlg.opened()))));
         app.modal_changed();
         let ch = |c: &str| Key::Character(c.into());
         // Tab to the Location box: its text starts selected.
@@ -1093,14 +1215,22 @@ mod tests {
             "the paste replaced the selection"
         );
         app.key(&Key::Named(NamedKey::Enter), false, false);
-        assert_eq!(app.top_file().unwrap().dir, crate::filedlg::clean(&dir.join("Plugins")), "Enter goes there");
+        assert_eq!(
+            app.top_file().unwrap().dir,
+            crate::filedlg::clean(&dir.join("Plugins")),
+            "Enter goes there"
+        );
         // Cut and copy, back in the Location box.
         app.key(&Key::Named(NamedKey::Tab), false, false);
         app.key(&Key::Named(NamedKey::ArrowLeft), false, false);
         let shown = app.top_file().unwrap().path.text.clone();
         crate::text_clipboard::set("before");
         app.key(&ch("c"), true, false);
-        assert_eq!(crate::text_clipboard::get().as_deref(), Some("before"), "nothing selected: nothing copied");
+        assert_eq!(
+            crate::text_clipboard::get().as_deref(),
+            Some("before"),
+            "nothing selected: nothing copied"
+        );
         app.key(&ch("a"), true, false);
         app.key(&ch("x"), true, false);
         assert_eq!(crate::text_clipboard::get(), Some(shown));

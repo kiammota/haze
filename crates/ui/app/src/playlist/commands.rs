@@ -16,7 +16,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid = app.pl_grid();
     let was = app.state.playlist.popup.take();
     if matches!(cmd, Cmd::Tool(_)) && was.as_ref().is_some_and(Popup::is_tool_menu) {
-        app.set_pointer_focus(crate::focus::PointerFocus::Window(crate::app::Win::Playlist));
+        app.set_pointer_focus(crate::focus::PointerFocus::Window(
+            crate::app::Win::Playlist,
+        ));
     }
     if let Cmd::InlinePlugin(row, index) = cmd {
         app.inline_pick(row, index);
@@ -130,8 +132,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             arr_edit(s, ARRANGER_EDIT, |s| {
                 let idx = targets(s);
                 let arr = arr_mut(&mut s.session);
-                let min =
-                    idx.iter().filter_map(|&i| arr.clips.get(i)).map(|c| i64::from(c.position)).min().unwrap_or(0);
+                let min = idx
+                    .iter()
+                    .filter_map(|&i| arr.clips.get(i))
+                    .map(|c| i64::from(c.position))
+                    .min()
+                    .unwrap_or(0);
                 let dt = (i64::from(d) * u).max(-min);
                 for &i in &idx {
                     if let Some(c) = arr.clips.get_mut(i) {
@@ -160,7 +166,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::MakeUnique => {
             let sel = s.playlist.sel.clone();
             let made = make_unique(s, &sel);
-            if made.is_empty() { Some("Make unique: select a pattern clip".into()) } else { None }
+            if made.is_empty() {
+                Some("Make unique: select a pattern clip".into())
+            } else {
+                None
+            }
         }
         Cmd::InsertSpace => {
             arr_edit(s, ARRANGER_EDIT, insert_space);
@@ -219,16 +229,27 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::InvertSelection => {
             let sel = s.playlist.sel.clone();
-            s.playlist.sel = (0..clips(&s.session).len()).filter(|i| !sel.contains(i)).collect();
+            s.playlist.sel = (0..clips(&s.session).len())
+                .filter(|i| !sel.contains(i))
+                .collect();
             None
         }
         Cmd::SelectMuted => {
-            s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.muted).map(|(i, _)| i).collect();
+            s.playlist.sel = clips(&s.session)
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.muted)
+                .map(|(i, _)| i)
+                .collect();
             None
         }
         Cmd::SelectSource => {
-            let mut sources: Vec<_> =
-                s.playlist.sel.iter().filter_map(|&i| clips(&s.session).get(i).map(|c| c.source)).collect();
+            let mut sources: Vec<_> = s
+                .playlist
+                .sel
+                .iter()
+                .filter_map(|&i| clips(&s.session).get(i).map(|c| c.source))
+                .collect();
             if sources.is_empty() {
                 sources.push(source(s));
             }
@@ -242,8 +263,16 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::SelectTime => {
             let idx = targets(s);
-            let a = idx.iter().filter_map(|&i| clips(&s.session).get(i)).map(|c| c.position).min();
-            let b = idx.iter().filter_map(|&i| clips(&s.session).get(i)).map(Clip::end).max();
+            let a = idx
+                .iter()
+                .filter_map(|&i| clips(&s.session).get(i))
+                .map(|c| c.position)
+                .min();
+            let b = idx
+                .iter()
+                .filter_map(|&i| clips(&s.session).get(i))
+                .map(Clip::end)
+                .max();
             s.playlist.range = a.zip(b);
             None
         }
@@ -265,7 +294,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::AddMarker | Cmd::MarkerAddAt(_) => {
-            let pos = if let Cmd::MarkerAddAt(t) = cmd { t } else { s.session.song_pos };
+            let pos = if let Cmd::MarkerAddAt(t) = cmd {
+                t
+            } else {
+                s.session.song_pos
+            };
             let at = grid.map_or((600.0, 200.0), |g| (PGeom::new(s, g).x_of(pos as f32), g.y));
             start_edit(s, EditTarget::NewMarker(pos), at);
             None
@@ -281,7 +314,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             add_markers(
                 s,
                 vec![
-                    TimeMarker { kind: TimeMarker::SKIP, ..TimeMarker::new(pos, " ") },
+                    TimeMarker {
+                        kind: TimeMarker::SKIP,
+                        ..TimeMarker::new(pos, " ")
+                    },
                     TimeMarker::new(pos + bar, " "),
                 ],
             );
@@ -307,15 +343,28 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::PlaceLoop | Cmd::PlaceLoopAt(_) => {
-            let pos = if let Cmd::PlaceLoopAt(t) = cmd { t } else { s.playlist.range.map_or(0, |(a, _)| a) };
+            let pos = if let Cmd::PlaceLoopAt(t) = cmd {
+                t
+            } else {
+                s.playlist.range.map_or(0, |(a, _)| a)
+            };
             // A loop marker there goes; else one comes (`place_loop`).
-            match markers(&s.session).iter().position(|m| m.kind == TimeMarker::LOOP && m.position == pos) {
+            match markers(&s.session)
+                .iter()
+                .position(|m| m.kind == TimeMarker::LOOP && m.position == pos)
+            {
                 Some(i) => {
                     let c = marker_id(s, i).map(|marker| Command::DeleteMarker { marker });
                     arr_apply(s, ARRANGER_EDIT, c.into_iter().collect())
                 }
                 None => {
-                    add_markers(s, vec![TimeMarker { kind: TimeMarker::LOOP, ..TimeMarker::new(pos, " ") }]);
+                    add_markers(
+                        s,
+                        vec![TimeMarker {
+                            kind: TimeMarker::LOOP,
+                            ..TimeMarker::new(pos, " ")
+                        }],
+                    );
                     None
                 }
             }
@@ -323,12 +372,17 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::DeleteMarkers | Cmd::ToMarkerLoop => {
             // The markers in the time selection (its start included, its end not); all of them without one.
             let range = s.playlist.range;
-            let inside = |m: &TimeMarker| range.is_none_or(|(a, b)| m.position >= a && m.position < b);
+            let inside =
+                |m: &TimeMarker| range.is_none_or(|(a, b)| m.position >= a && m.position < b);
             if !markers(&s.session).iter().any(inside) {
                 return None;
             }
-            let rows: Vec<usize> =
-                markers(&s.session).iter().enumerate().filter(|(_, m)| inside(m)).map(|(i, _)| i).collect();
+            let rows: Vec<usize> = markers(&s.session)
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| inside(m))
+                .map(|(i, _)| i)
+                .collect();
             let commands = rows
                 .into_iter()
                 .filter_map(|i| {
@@ -355,7 +409,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             let _ = arr_apply(s, ARRANGER_EDIT, c.into_iter().collect());
             None
         }
-        Cmd::MarkerAction(i, kind) if markers(&s.session).get(i).is_some_and(|m| m.kind != kind) => {
+        Cmd::MarkerAction(i, kind)
+            if markers(&s.session).get(i).is_some_and(|m| m.kind != kind) =>
+        {
             let c = marker_cmd(s, i).map(|mut c| {
                 if let Command::SetMarker { kind: k, .. } = &mut c {
                     *k = Some(kind);
@@ -372,7 +428,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::RenameMarker(i) => {
             let at = grid
                 .zip(markers(&s.session).get(i))
-                .map_or((600.0, 200.0), |(g, m)| (PGeom::new(s, g).x_of(m.position as f32), g.y - MARKER_H));
+                .map_or((600.0, 200.0), |(g, m)| {
+                    (PGeom::new(s, g).x_of(m.position as f32), g.y - MARKER_H)
+                });
             start_edit(s, EditTarget::MarkerName(i), at);
             None
         }
@@ -421,8 +479,16 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Handle(i, c) => crate::clip_handles::run(s, i, c),
         Cmd::AutoCrossfades => {
             let on = !s.session.project.auto_crossfades.unwrap_or(false);
-            match crate::control_ui::command(s, "Automatic crossfades", None, vec![Command::SetAutoCrossfades { on }]) {
-                Ok(_) => Some(format!("Automatic crossfades: {}", if on { "on" } else { "off" })),
+            match crate::control_ui::command(
+                s,
+                "Automatic crossfades",
+                None,
+                vec![Command::SetAutoCrossfades { on }],
+            ) {
+                Ok(_) => Some(format!(
+                    "Automatic crossfades: {}",
+                    if on { "on" } else { "off" }
+                )),
                 Err(e) => Some(e),
             }
         }
@@ -447,11 +513,15 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::ClipUnique(i)
-            if clips(&s.session).get(i).is_some_and(|c| source_kind(&s.session, c.source) == PickKind::Audio) =>
+            if clips(&s.session)
+                .get(i)
+                .is_some_and(|c| source_kind(&s.session, c.source) == PickKind::Audio) =>
         {
             make_unique_audio(s, i)
         }
-        Cmd::ClipUnique(i) => make_unique(s, &[i]).first().map(|n| format!("Made unique: pattern {n}")),
+        Cmd::ClipUnique(i) => make_unique(s, &[i])
+            .first()
+            .map(|n| format!("Made unique: pattern {n}")),
         Cmd::ClipUniqueSample(i) => Some(make_unique_sample(s, i)),
         Cmd::ClipAutomate(i, pan) => crate::auto_targets::automate_clip(s, i, pan),
         Cmd::ClipEditSource(i) => {
@@ -460,8 +530,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 // The piano roll shows the pattern's first channel with notes in it (in the rack's order), not the one
                 // shown last.
                 let notes = crate::piano::notes(&s.session);
-                let first =
-                    s.session.project.channels.iter().position(|c| notes.iter().any(|nt| nt.channel == c.index));
+                let first = s
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .position(|c| notes.iter().any(|nt| nt.channel == c.index));
                 if let Some(row) = first {
                     crate::piano_tools::target(s, row);
                 }
@@ -471,18 +545,24 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ClipSelectSimilar(i) => {
             if let Some(src) = clips(&s.session).get(i).map(|c| c.source) {
-                s.playlist.sel =
-                    clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
+                s.playlist.sel = clips(&s.session)
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.source == src)
+                    .map(|(i, _)| i)
+                    .collect();
             }
             None
         }
         command @ (Cmd::ClipRename(i) | Cmd::ClipChangeColor(i)) => {
             let change_color = matches!(command, Cmd::ClipChangeColor(_));
             let src = clips(&s.session).get(i).map(|c| c.source);
-            let at = grid.zip(clips(&s.session).get(i)).map_or((600.0, 200.0), |(g, c)| {
-                let r = PGeom::new(s, g).clip_rect(c);
-                (r.x, r.y)
-            });
+            let at = grid
+                .zip(clips(&s.session).get(i))
+                .map_or((600.0, 200.0), |(g, c)| {
+                    let r = PGeom::new(s, g).clip_rect(c);
+                    (r.x, r.y)
+                });
             match src {
                 Some(ClipSource::Pattern(n)) if change_color => {
                     crate::patterns::open_name_box(s, crate::patterns::BoxTarget::Name(n), at);
@@ -490,7 +570,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 Some(ClipSource::Pattern(n)) => start_edit(s, EditTarget::PatternName(n), at),
                 // An audio or automation clip is named after its channel: the rack's Rename, color and icon... box
                 // (spec: ui/playlist.md §10a, the picker's clip entries open their channel's menu).
-                Some(ClipSource::Channel(ch)) => match s.session.project.channels.iter().position(|c| c.index == ch) {
+                Some(ClipSource::Channel(ch)) => match s
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .position(|c| c.index == ch)
+                {
                     Some(r) => crate::rack::open_box(s, crate::rack::RBox::Channel(r), at),
                     None => return Some("Rename: the clip's channel is not in the rack".into()),
                 },
@@ -503,7 +589,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ClipRandomColor(i) => {
             let src = clips(&s.session).get(i).map(|c| c.source)?;
-            let seed = (clips(&s.session).len() as u32).wrapping_mul(2654435761).wrapping_add(i as u32 * 40503);
+            let seed = (clips(&s.session).len() as u32)
+                .wrapping_mul(2654435761)
+                .wrapping_add(i as u32 * 40503);
             let rgb = hsl_rgb((seed % 360) as f32, 0.45, 0.45);
             let color = crate::control::command::color_text(Some(rgb));
             crate::mixer::track_ids(s);
@@ -517,17 +605,33 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                         s,
                         "Clip color",
                         None,
-                        vec![Command::SetPattern { pattern, name: None, color, length: None }],
+                        vec![Command::SetPattern {
+                            pattern,
+                            name: None,
+                            color,
+                            length: None,
+                        }],
                     ),
                     None => crate::control_ui::command(
                         s,
                         "Clip color",
                         None,
-                        vec![Command::AddPattern { name: None, color, number: Some(n) }],
+                        vec![Command::AddPattern {
+                            name: None,
+                            color,
+                            number: Some(n),
+                        }],
                     ),
                 },
                 ClipSource::Channel(ch) => {
-                    match s.session.project.channels.iter().find(|c| c.index == ch).map(|c| c.id.0) {
+                    match s
+                        .session
+                        .project
+                        .channels
+                        .iter()
+                        .find(|c| c.index == ch)
+                        .map(|c| c.id.0)
+                    {
                         Some(channel) => {
                             let mut c = Command::set_channel(channel);
                             if let Command::SetChannel { color: col, .. } = &mut c {
@@ -546,20 +650,32 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::PointCopy(ch, i) => {
-            s.value_clip = s.session.project.automation(ch).and_then(|a| a.points.get(i)).map(|p| p.value);
+            s.value_clip = s
+                .session
+                .project
+                .automation(ch)
+                .and_then(|a| a.points.get(i))
+                .map(|p| p.value);
             None
         }
         Cmd::PointPaste(ch, i) => {
-            let (Some(v), Some(beat)) =
-                (s.value_clip, s.session.project.automation(ch).and_then(|a| a.points.get(i)).map(|p| p.beat))
-            else {
+            let (Some(v), Some(beat)) = (
+                s.value_clip,
+                s.session
+                    .project
+                    .automation(ch)
+                    .and_then(|a| a.points.get(i))
+                    .map(|p| p.beat),
+            ) else {
                 return None;
             };
             auto_edit(s, ch, |s| move_point(&mut s.session, ch, i, beat, v));
             None
         }
         Cmd::PointMode(ch, i, m) => {
-            auto_edit(s, ch, |s| crate::edit::playlist::set_point_mode(&mut s.session, ch, i, m));
+            auto_edit(s, ch, |s| {
+                crate::edit::playlist::set_point_mode(&mut s.session, ch, i, m)
+            });
             None
         }
         Cmd::TrackRename(t) => {
@@ -595,7 +711,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ArrAdd | Cmd::ArrClone => {
             let copy = if cmd_is_clone(&cmd) {
-                if s.session.project.arrangement().is_some_and(|a| a.id.is_none()) {
+                if s.session
+                    .project
+                    .arrangement()
+                    .is_some_and(|a| a.id.is_none())
+                {
                     crate::control_ui::settle_ids(s);
                 }
                 s.session.project.arrangement().map(|a| a.id.0)
@@ -603,7 +723,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 None
             };
             let name = cmd_is_clone(&cmd).then(|| format!("{} #2", arrangement_name(&s.session)));
-            match crate::control_ui::command(s, "Add arrangement", None, vec![Command::AddArrangement { name, copy }]) {
+            match crate::control_ui::command(
+                s,
+                "Add arrangement",
+                None,
+                vec![Command::AddArrangement { name, copy }],
+            ) {
                 Ok(_) => {
                     // Shown (no step of its own: an undo of the add shows the one before), then FL's "Add one..." /
                     // "Clone..." ask for the name.
@@ -623,7 +748,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::ArrDelete if s.session.project.arrangements.len() > 1 => {
-            if s.session.project.arrangement().is_some_and(|a| a.id.is_none()) {
+            if s.session
+                .project
+                .arrangement()
+                .is_some_and(|a| a.id.is_none())
+            {
                 crate::control_ui::settle_ids(s);
             }
             let arrangement = s.session.project.arrangement()?.id.0;
@@ -641,14 +770,26 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ArrDelete => Some("The only arrangement cannot be deleted".into()),
         Cmd::ArrMerge(n) => {
-            let other = s.session.project.arrangements.iter().find(|a| a.number == n).cloned()?;
+            let other = s
+                .session
+                .project
+                .arrangements
+                .iter()
+                .find(|a| a.number == n)
+                .cloned()?;
             arr_edit(s, ARRANGER_EDIT, |s| {
                 let a = arr_mut(&mut s.session);
                 // Copies: the other arrangement keeps its clips.
-                a.clips.extend(other.clips.iter().map(|c| Clip { id: model::Id::NONE, ..*c }));
+                a.clips.extend(other.clips.iter().map(|c| Clip {
+                    id: model::Id::NONE,
+                    ..*c
+                }));
                 a.clips.sort_by_key(|c| c.position);
             });
-            Some(format!("Merged the clips of {}", other.name.unwrap_or_else(|| "Arrangement".into())))
+            Some(format!(
+                "Merged the clips of {}",
+                other.name.unwrap_or_else(|| "Arrangement".into())
+            ))
         }
         Cmd::TrackUp(t) => {
             if is_track_selected(s, t) && selected_tracks(s).len() > 1 {
@@ -656,7 +797,14 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 None
             } else if t > 0 {
                 select_track_only(s, t - 1);
-                arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t }])
+                arr_apply(
+                    s,
+                    ARRANGER_EDIT,
+                    vec![Command::SwapPlaylistTracks {
+                        track: t + 1,
+                        with: t,
+                    }],
+                )
             } else {
                 None
             }
@@ -667,22 +815,41 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 None
             } else if t + 1 < TRACKS {
                 select_track_only(s, t + 1);
-                arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t + 2 }])
+                arr_apply(
+                    s,
+                    ARRANGER_EDIT,
+                    vec![Command::SwapPlaylistTracks {
+                        track: t + 1,
+                        with: t + 2,
+                    }],
+                )
             } else {
                 None
             }
         }
         Cmd::TrackInsert(t) => {
             s.playlist.track_sel.clear();
-            arr_apply(s, ARRANGER_EDIT, vec![Command::InsertPlaylistTrack { at: t + 1 }])
+            arr_apply(
+                s,
+                ARRANGER_EDIT,
+                vec![Command::InsertPlaylistTrack { at: t + 1 }],
+            )
         }
         Cmd::TrackDelete(t) => {
             s.playlist.hover_clip = None;
             s.playlist.track_sel.clear();
-            arr_apply(s, ARRANGER_EDIT, vec![Command::DeletePlaylistTrack { track: t + 1 }])
+            arr_apply(
+                s,
+                ARRANGER_EDIT,
+                vec![Command::DeletePlaylistTrack { track: t + 1 }],
+            )
         }
         Cmd::TrackReset(t) => {
-            let targets = if is_track_selected(s, t) { selected_tracks(s) } else { vec![t] };
+            let targets = if is_track_selected(s, t) {
+                selected_tracks(s)
+            } else {
+                vec![t]
+            };
             reset_tracks(s, &targets)
         }
         Cmd::TrackColor(t, c) => {
@@ -708,7 +875,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             let commands = clips(&s.session)
                 .iter()
                 .filter(|c| c.track == t && c.muted != on)
-                .map(|c| Command::SetClip { clip: c.id.0, position: None, track: None, length: None, muted: Some(on) })
+                .map(|c| Command::SetClip {
+                    clip: c.id.0,
+                    position: None,
+                    track: None,
+                    length: None,
+                    muted: Some(on),
+                })
                 .collect();
             arr_apply(s, ARRANGER_EDIT, commands)
         }
@@ -720,13 +893,21 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         // "Set as song start value": one undo step; "Remove start value": none (FL makes none). Nothing for a control
         // whose stored units aren't known (a plugin parameter).
         Cmd::InitControl(tgt, v) if model::InitControl::from_unit(tgt, v).is_some() => {
-            let c = Command::SetStartValue { target: tgt, value: Some(v.clamp(0.0, 1.0)) };
+            let c = Command::SetStartValue {
+                target: tgt,
+                value: Some(v.clamp(0.0, 1.0)),
+            };
             crate::control_ui::command(s, crate::init::INITIALIZED, None, vec![c]).err()
         }
         Cmd::InitControl(..) => None,
-        Cmd::DeleteInit(tgt) => {
-            crate::control_ui::run(s, vec![Command::SetStartValue { target: tgt, value: None }]).err()
-        }
+        Cmd::DeleteInit(tgt) => crate::control_ui::run(
+            s,
+            vec![Command::SetStartValue {
+                target: tgt,
+                value: None,
+            }],
+        )
+        .err(),
         Cmd::JumpQuantize(q) => {
             if s.playlist.jump_quantize != q {
                 s.session.dirty = true;
@@ -738,16 +919,35 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             s.activity_mode = mode;
             crate::editor_settings::remember_meter(mode);
             Some(match mode {
-                crate::activity::ActivityMode::PeakMeter => "Activity indicators: Peak meter".to_string(),
-                crate::activity::ActivityMode::ActivityLight => "Activity indicators: Activity light".to_string(),
+                crate::activity::ActivityMode::PeakMeter => {
+                    "Activity indicators: Peak meter".to_string()
+                }
+                crate::activity::ActivityMode::ActivityLight => {
+                    "Activity indicators: Activity light".to_string()
+                }
             })
         }
-        Cmd::PerfClipProgress | Cmd::PerfTrackProgress | Cmd::PerfPlusScene | Cmd::PerfVelocitySubclips => {
+        Cmd::PerfClipProgress
+        | Cmd::PerfTrackProgress
+        | Cmd::PerfPlusScene
+        | Cmd::PerfVelocitySubclips => {
             let (flag, name) = match cmd {
-                Cmd::PerfClipProgress => (&mut s.playlist.perf_clip_progress, "Performance clip progress"),
-                Cmd::PerfTrackProgress => (&mut s.playlist.perf_track_progress, "Performance track progress"),
-                Cmd::PerfVelocitySubclips => (&mut s.playlist.perf_velocity_subclips, "Velocity picks sub-clips"),
-                _ => (&mut s.playlist.perf_plus_scene, "Ctrl+click triggers +Scene"),
+                Cmd::PerfClipProgress => (
+                    &mut s.playlist.perf_clip_progress,
+                    "Performance clip progress",
+                ),
+                Cmd::PerfTrackProgress => (
+                    &mut s.playlist.perf_track_progress,
+                    "Performance track progress",
+                ),
+                Cmd::PerfVelocitySubclips => (
+                    &mut s.playlist.perf_velocity_subclips,
+                    "Velocity picks sub-clips",
+                ),
+                _ => (
+                    &mut s.playlist.perf_plus_scene,
+                    "Ctrl+click triggers +Scene",
+                ),
             };
             *flag = !*flag;
             Some(format!("{name}: {}", if *flag { "on" } else { "off" }))
@@ -756,8 +956,15 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::PerfToggle => Some(crate::perform_ui::toggle(s)),
         Cmd::PerfSet(t, which, v) => {
             let mut c = track_cmd(t);
-            if let Command::SetPlaylistTrack { press, motion, trigger_sync, position_sync, queue, tolerant, .. } =
-                &mut c
+            if let Command::SetPlaylistTrack {
+                press,
+                motion,
+                trigger_sync,
+                position_sync,
+                queue,
+                tolerant,
+                ..
+            } = &mut c
             {
                 match which {
                     0 => *press = Some(v),
@@ -772,7 +979,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ResetEmptyTracks => {
             let used: Vec<u16> = clips(&s.session).iter().map(|c| c.track).collect();
-            let n = s.session.project.arrangement().map_or(0, |a| a.tracks.len()) as u16;
+            let n = s
+                .session
+                .project
+                .arrangement()
+                .map_or(0, |a| a.tracks.len()) as u16;
             let empty: Vec<u16> = (0..n).filter(|t| !used.contains(t)).collect();
             reset_tracks(s, &empty)
         }
@@ -785,7 +996,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 .map(|a| a.tracks.iter().map(|t| t.clip_lock).collect())
                 .unwrap_or_default();
             let (want, m) = if on {
-                let mut one: std::collections::BTreeMap<u16, Option<ClipSource>> = std::collections::BTreeMap::new();
+                let mut one: std::collections::BTreeMap<u16, Option<ClipSource>> =
+                    std::collections::BTreeMap::new();
                 for c in clips(&s.session) {
                     one.entry(c.track)
                         .and_modify(|e| {
@@ -811,7 +1023,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                     (0, 0) => "No track has clips to lock to".to_string(),
                     (n, 0) => format!("Locked {n} track(s) to their clips"),
                     (n, k) => {
-                        format!("Locked {n} track(s) to their clips; {k} with clips of several sources left unlocked")
+                        format!(
+                            "Locked {n} track(s) to their clips; {k} with clips of several sources left unlocked"
+                        )
                     }
                 };
                 (want, m)
@@ -819,7 +1033,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                 let n = now.iter().filter(|l| l.is_some()).count();
                 (
                     vec![None; now.len()],
-                    if n == 0 { "No track is locked to a clip".to_string() } else { format!("Unlocked {n} track(s)") },
+                    if n == 0 {
+                        "No track is locked to a clip".to_string()
+                    } else {
+                        format!("Unlocked {n} track(s)")
+                    },
                 )
             };
             let p = &s.session.project;
@@ -831,22 +1049,32 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                     let mut c = track_cmd(t as u16);
                     if let Command::SetPlaylistTrack { clip_lock, .. } = &mut c {
                         *clip_lock = Some(match w {
-                            Some(ClipSource::Pattern(n)) => {
-                                crate::control::command::LockIn { pattern: Some(*n), channel: None }
-                            }
+                            Some(ClipSource::Pattern(n)) => crate::control::command::LockIn {
+                                pattern: Some(*n),
+                                channel: None,
+                            },
                             Some(ClipSource::Channel(i)) => crate::control::command::LockIn {
                                 pattern: None,
                                 channel: p.channels.iter().find(|c| c.index == *i).map(|c| c.id.0),
                             },
-                            None => crate::control::command::LockIn { pattern: None, channel: None },
+                            None => crate::control::command::LockIn {
+                                pattern: None,
+                                channel: None,
+                            },
                         });
                     }
                     c
                 })
                 .collect();
-            if let Some(e) =
-                arr_apply(s, if on { "Lock tracks to clips" } else { "Unlock tracks from clips" }, commands)
-            {
+            if let Some(e) = arr_apply(
+                s,
+                if on {
+                    "Lock tracks to clips"
+                } else {
+                    "Unlock tracks from clips"
+                },
+                commands,
+            ) {
                 return Some(e);
             }
             Some(m)
@@ -856,9 +1084,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Genre(_) => None,
         Cmd::Theme(_) => None,
         Cmd::Template(_) | Cmd::NewTemplate(_) => None,
-        Cmd::Arp(_) | Cmd::MidiImport(_) | Cmd::AudioImport | Cmd::MidiExport(_) | Cmd::OpenRecent(_) | Cmd::Web(_) => {
-            None
-        }
+        Cmd::Arp(_)
+        | Cmd::MidiImport(_)
+        | Cmd::AudioImport
+        | Cmd::MidiExport(_)
+        | Cmd::OpenRecent(_)
+        | Cmd::Web(_) => None,
         Cmd::FlamPreset(_) => None,
         Cmd::Limit(_) => None,
         Cmd::Claw(_) => None,
@@ -896,7 +1127,11 @@ fn reset_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
     let mut unique: Vec<u16> = tracks.iter().copied().filter(|&t| t < TRACKS).collect();
     unique.sort_unstable();
     unique.dedup();
-    if s.playlist.solo.as_ref().is_some_and(|x| unique.contains(&x.0)) {
+    if s.playlist
+        .solo
+        .as_ref()
+        .is_some_and(|x| unique.contains(&x.0))
+    {
         s.playlist.solo = None;
     }
     let commands: Vec<Command> = unique

@@ -51,7 +51,11 @@ pub fn listed(mut names: Vec<String>) -> String {
     names.sort_by_key(|n| n.to_lowercase());
     names.dedup();
     let more = names.len().saturating_sub(LISTED);
-    let mut s = names.into_iter().take(LISTED).collect::<Vec<_>>().join(", ");
+    let mut s = names
+        .into_iter()
+        .take(LISTED)
+        .collect::<Vec<_>>()
+        .join(", ");
     if more > 0 {
         s.push_str(&format!(" and {more} more"));
     }
@@ -72,7 +76,9 @@ pub fn find_in(root: &Path, mut wanted: HashSet<String>, deadline: Instant) -> V
             break;
         }
         listed += 1;
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut here = false;
         for e in entries.flatten() {
             let Ok(kind) = e.file_type() else { continue };

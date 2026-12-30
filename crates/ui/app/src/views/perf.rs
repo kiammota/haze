@@ -41,7 +41,12 @@ pub fn bounds(s: &State) -> Rect {
 /// The list area (header excluded).
 pub fn list_rect(s: &State) -> Rect {
     let w = rect(s);
-    Rect::new(w.x + 6.0, w.y + LIST_Y + ROW_H, w.w - 12.0, w.h - LIST_Y - ROW_H - 6.0)
+    Rect::new(
+        w.x + 6.0,
+        w.y + LIST_Y + ROW_H,
+        w.w - 12.0,
+        w.h - LIST_Y - ROW_H - 6.0,
+    )
 }
 
 /// Rows that fit in the list.
@@ -55,15 +60,39 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let p = &s.perf;
     ui.c.fill_rect(win, t.window_border);
     ui.c.fill_rect(win.inset(1.0), t.window_body);
-    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+    ui.c.fill_rect(
+        Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0),
+        t.window_title_hi,
+    );
     ui.hit(win, Action::Swallow, "");
     let bar = Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, TITLE_H - 2.0);
     ui.hit(bar, Action::WinDrag(Win::Perf), "Drag to move");
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
-    ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, "Plugin performance monitor");
+    icons::draw(
+        ui.c,
+        Icon::Plug,
+        Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0),
+        t.glyph,
+    );
+    ui.c.text_clip(
+        Font::new(17),
+        win.x + 30.0,
+        win.y + 5.0,
+        win.w - 60.0,
+        t.text,
+        "Plugin performance monitor",
+    );
     let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
-    let hov = ui.hit(close, Action::CloseWin(Win::Perf), "Close (the measurements are reset)");
-    icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    let hov = ui.hit(
+        close,
+        Action::CloseWin(Win::Perf),
+        "Close (the measurements are reset)",
+    );
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.inset(1.5),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
 
     // Options row (§1).
     let f = Font::new(14);
@@ -78,7 +107,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
             p.reset_on_transport,
             "Reset on transport: Play and Stop clear the peaks",
         ),
-        (PerfAct::Freeze, "Freeze", p.freeze, "Freeze: stop updating the readings"),
+        (
+            PerfAct::Freeze,
+            "Freeze",
+            p.freeze,
+            "Freeze: stop updating the readings",
+        ),
     ] {
         let w = ui.c.text_width(f, label);
         let r = Rect::new(x - 8.0, cy - 9.0, w + 26.0, 18.0);
@@ -95,7 +129,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         Action::Perf(PerfAct::Find),
         "Find: show only the plugins whose name, patch or place has this text (Esc clears)",
     );
-    let well = if p.finding || hov { t.window_body.shade(-0.25) } else { t.window_body.shade(-0.18) };
+    let well = if p.finding || hov {
+        t.window_body.shade(-0.25)
+    } else {
+        t.window_body.shade(-0.18)
+    };
     kit::sunken(ui.c, t, fbox, well);
     let style = crate::line_edit::Style {
         font: f,
@@ -108,8 +146,23 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         sel_inset_y: 1.0,
         caret_inset_y: 1.0,
     };
-    let clip = Rect::new(fbox.x + 6.0, fbox.y + 2.0, (fbox.w - 12.0).max(0.0), fbox.h - 4.0);
-    crate::line_edit::draw(ui, style, clip, ty, &p.find, s.perf_find_cursor, s.perf_find_anchor, p.finding, None);
+    let clip = Rect::new(
+        fbox.x + 6.0,
+        fbox.y + 2.0,
+        (fbox.w - 12.0).max(0.0),
+        fbox.h - 4.0,
+    );
+    crate::line_edit::draw(
+        ui,
+        style,
+        clip,
+        ty,
+        &p.find,
+        s.perf_find_cursor,
+        s.perf_find_anchor,
+        p.finding,
+        None,
+    );
 
     // The list (§2): header, then rows.
     let lx = win.x + 6.0;
@@ -123,25 +176,56 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let hy = (header.cy() - ui.c.line_height(hf) / 2.0).round();
     for (c, cx, cw) in COLS {
         let r = Rect::new(lx + cx, header.y, cw, ROW_H);
-        let hov = ui.hit(r, Action::Perf(PerfAct::Sort(c)), format!("Sort by {} (click again to reverse)", c.title()));
+        let hov = ui.hit(
+            r,
+            Action::Perf(PerfAct::Sort(c)),
+            format!("Sort by {} (click again to reverse)", c.title()),
+        );
         let sorted = p.sort == c;
         let col = if sorted || hov { t.text } else { t.text_dim };
         let w = ui.c.text_width(hf, c.title());
-        let tx = if c == Col::Plugin || c == Col::Type { r.x + 6.0 } else { r.right() - 6.0 - w };
+        let tx = if c == Col::Plugin || c == Col::Type {
+            r.x + 6.0
+        } else {
+            r.right() - 6.0 - w
+        };
         ui.c.text(hf, tx, hy, col, c.title());
         if sorted {
-            let ax = if c == Col::Plugin || c == Col::Type { tx + w + 8.0 } else { tx - 8.0 };
-            kit::triangle(ui.c, ax, header.cy(), 3.5, if p.desc { kit::Dir::Down } else { kit::Dir::Up }, t.glyph);
+            let ax = if c == Col::Plugin || c == Col::Type {
+                tx + w + 8.0
+            } else {
+                tx - 8.0
+            };
+            kit::triangle(
+                ui.c,
+                ax,
+                header.cy(),
+                3.5,
+                if p.desc { kit::Dir::Down } else { kit::Dir::Up },
+                t.glyph,
+            );
         }
         if cx > 0.0 {
-            ui.c.fill_rect(Rect::new(r.x, header.y + 3.0, 1.0, ROW_H - 6.0), t.rack_inset_border);
+            ui.c.fill_rect(
+                Rect::new(r.x, header.y + 3.0, 1.0, ROW_H - 6.0),
+                t.rack_inset_border,
+            );
         }
     }
     ui.hit(list, Action::Perf(PerfAct::List), "");
     let shown = p.shown();
     if shown.is_empty() {
-        let msg = if p.rows.is_empty() { "No plugins are hosted" } else { "No plugin matches" };
-        ui.c.text_center(f, Rect::new(list.x, list.y, list.w, ROW_H * 2.0), t.text_dim, msg);
+        let msg = if p.rows.is_empty() {
+            "No plugins are hosted"
+        } else {
+            "No plugin matches"
+        };
+        ui.c.text_center(
+            f,
+            Rect::new(list.x, list.y, list.w, ROW_H * 2.0),
+            t.text_dim,
+            msg,
+        );
         return;
     }
     let fit = rows_fit(s);
@@ -153,7 +237,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         if (i - first) % 2 == 1 {
             ui.c.fill_rect(r, t.rack_inset.shade(0.03));
         }
-        if ui.hit(r, Action::Perf(PerfAct::Row(i)), "Double-click: open the plugin's window") {
+        if ui.hit(
+            r,
+            Action::Perf(PerfAct::Row(i)),
+            "Double-click: open the plugin's window",
+        ) {
             kit::row_highlight(ui.c, t, r);
         }
         let ty = (r.cy() - lh / 2.0).round();
@@ -187,7 +275,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Where the shown rows sit when they do not all fit: a thin bar at the right.
     if shown.len() > fit {
         let k = list.h / shown.len() as f32;
-        let bar = Rect::new(list.right() - 3.0, list.y + first as f32 * k, 2.0, (fit as f32 * k).max(6.0));
+        let bar = Rect::new(
+            list.right() - 3.0,
+            list.y + first as f32 * k,
+            2.0,
+            (fit as f32 * k).max(6.0),
+        );
         ui.c.fill_rect(bar, t.glyph.with_alpha(110));
     }
 }

@@ -25,7 +25,8 @@ impl Default for HalfBandKernel {
         let mut odd = std::array::from_fn::<_, ODD, _>(|i| {
             let n = 2 * i + 1;
             let x = n as f64 - 32.0;
-            let window = 0.42 - 0.5 * (2.0 * PI * n as f64 / 64.0).cos() + 0.08 * (4.0 * PI * n as f64 / 64.0).cos();
+            let window = 0.42 - 0.5 * (2.0 * PI * n as f64 / 64.0).cos()
+                + 0.08 * (4.0 * PI * n as f64 / 64.0).cos();
             (0.5 * PI * x).sin() / (PI * x) * window
         });
         // The centre is 0.5. Normalize the odd phase to the remaining 0.5
@@ -34,7 +35,9 @@ impl Default for HalfBandKernel {
         for v in &mut odd {
             *v *= scale;
         }
-        Self { odd: odd.map(|v| v as f32) }
+        Self {
+            odd: odd.map(|v| v as f32),
+        }
     }
 }
 
@@ -47,7 +50,10 @@ struct History<const N: usize> {
 
 impl<const N: usize> Default for History<N> {
     fn default() -> Self {
-        Self { samples: [[0.0; N]; 2], pos: 0 }
+        Self {
+            samples: [[0.0; N]; 2],
+            pos: 0,
+        }
     }
 }
 
@@ -78,7 +84,13 @@ impl HalfBand {
     #[inline]
     pub fn up(&mut self, kernel: &HalfBandKernel, x: f32) -> [f32; 2] {
         self.up.push(x);
-        let odd = kernel.odd.iter().enumerate().map(|(i, h)| h * self.up.at(i)).sum::<f32>() * 2.0;
+        let odd = kernel
+            .odd
+            .iter()
+            .enumerate()
+            .map(|(i, h)| h * self.up.at(i))
+            .sum::<f32>()
+            * 2.0;
         [self.up.at(16), odd]
     }
 
@@ -109,7 +121,12 @@ mod tests {
                 stage.down(&k, pair)
             })
             .collect();
-        let peak = impulse.iter().enumerate().max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs())).unwrap().0;
+        let peak = impulse
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.abs().total_cmp(&b.abs()))
+            .unwrap()
+            .0;
         assert_eq!(peak, LATENCY);
         assert!((impulse.iter().sum::<f32>() - 1.0).abs() < 1e-5);
         let mut stage = HalfBand::default();

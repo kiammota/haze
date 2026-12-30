@@ -88,17 +88,29 @@ impl VoiceLedger {
             let extra = self.voices.len() + 1 - limit;
             self.voices.drain(..extra);
         }
-        self.voices.push(Entry { key, id, left: None });
+        self.voices.push(Entry {
+            key,
+            id,
+            left: None,
+        });
     }
 
     fn release_left(&self) -> f64 {
-        if self.reports { MAX_TAIL_SECONDS } else { self.tail }
+        if self.reports {
+            MAX_TAIL_SECONDS
+        } else {
+            self.tail
+        }
     }
 
     /// A note off: the held voices of `key` ring out.
     pub fn release(&mut self, key: u8) {
         let left = self.release_left();
-        for v in self.voices.iter_mut().filter(|v| v.key == key && v.left.is_none()) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.key == key && v.left.is_none())
+        {
             v.left = Some(left);
         }
     }
@@ -106,7 +118,11 @@ impl VoiceLedger {
     /// Releases a named note without changing other voices on the same key.
     pub fn release_voice(&mut self, id: i32) {
         let left = self.release_left();
-        for v in self.voices.iter_mut().filter(|v| v.id == id && v.left.is_none()) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.id == id && v.left.is_none())
+        {
             v.left = Some(left);
         }
     }
@@ -124,7 +140,11 @@ impl VoiceLedger {
     pub fn choke_voice(&mut self, id: i32) {
         if self.reports {
             let left = self.release_left();
-            for v in self.voices.iter_mut().filter(|v| v.id == id && v.left.is_none()) {
+            for v in self
+                .voices
+                .iter_mut()
+                .filter(|v| v.id == id && v.left.is_none())
+            {
                 v.left = Some(left);
             }
         } else {
@@ -142,7 +162,9 @@ impl VoiceLedger {
                 v.left = Some(MAX_TAIL_SECONDS);
             }
         }
-        let by_id = (id >= 0).then(|| self.voices.iter().position(|v| v.id == id)).flatten();
+        let by_id = (id >= 0)
+            .then(|| self.voices.iter().position(|v| v.id == id))
+            .flatten();
         let at = by_id.or_else(|| {
             let key = u8::try_from(key).ok()?;
             self.voices
@@ -184,7 +206,10 @@ impl VoiceLedger {
 
     /// Keys of the voices whose notes are still held, oldest first (one per voice).
     pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
-        self.voices.iter().filter(|v| v.left.is_none()).map(|v| v.key)
+        self.voices
+            .iter()
+            .filter(|v| v.left.is_none())
+            .map(|v| v.key)
     }
 
     /// Voices now, within the plugin's capacity.
@@ -269,7 +294,11 @@ mod tests {
         l.release(61);
         l.start(62, -1);
         l.quiet(false);
-        assert_eq!(l.held().collect::<Vec<_>>(), [62], "quiet output ends the released voices only");
+        assert_eq!(
+            l.held().collect::<Vec<_>>(),
+            [62],
+            "quiet output ends the released voices only"
+        );
         l.quiet(true);
         assert_eq!(l.count(), 0);
         l.set_capacity(Some(4));
@@ -277,7 +306,11 @@ mod tests {
             l.start(k, -1);
         }
         assert_eq!(l.count(), 4);
-        assert_eq!(l.held().collect::<Vec<_>>(), [6, 7, 8, 9], "the oldest leave first");
+        assert_eq!(
+            l.held().collect::<Vec<_>>(),
+            [6, 7, 8, 9],
+            "the oldest leave first"
+        );
         l.set_capacity(None);
         for k in 0..600u16 {
             l.start((k % 128) as u8, -1);

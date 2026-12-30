@@ -53,12 +53,28 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     let (track, slot) = s.container.at;
-    let title = crate::container::title(&s.session, track, slot).unwrap_or_else(|| "Container".into());
-    ui.hit(Rect::new(x0 + 1.0, y0 + 1.0, W - 30.0, TITLE_H - 4.0), Action::WinDrag(Win::Container), "");
+    let title =
+        crate::container::title(&s.session, track, slot).unwrap_or_else(|| "Container".into());
+    ui.hit(
+        Rect::new(x0 + 1.0, y0 + 1.0, W - 30.0, TITLE_H - 4.0),
+        Action::WinDrag(Win::Container),
+        "",
+    );
     super::strum::label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, -1, t.text, &title);
     let close = Rect::new(x0 + W - 20.0, y0 + 10.0, 10.0, 10.0);
-    let hov = super::close_button(ui, close.outset(4.0), close.outset(3.0), Action::CloseWin(Win::Container), "Close");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    let hov = super::close_button(
+        ui,
+        close.outset(4.0),
+        close.outset(3.0),
+        Action::CloseWin(Win::Container),
+        "Close",
+    );
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.outset(1.0),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
 
     let small = Font::new(9);
     let lf = Font::new(15);
@@ -67,7 +83,15 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     super::strum::label(ui, small, dx, y0 + TOP - 8.0, 0, t.text_dim, "DRY");
     let list = members(&s.session, track, slot).unwrap_or_default();
     if list.is_empty() {
-        super::strum::label(ui, lf, x0 + 12.0, y0 + TOP + ROW_H / 2.0, -1, t.text_faint, "(empty)");
+        super::strum::label(
+            ui,
+            lf,
+            x0 + 12.0,
+            y0 + TOP + ROW_H / 2.0,
+            -1,
+            t.text_faint,
+            "(empty)",
+        );
     }
     for (i, m) in list.iter().enumerate() {
         let row = Rect::new(x0 + 4.0, y0 + TOP + ROW_H * i as f32, W - 8.0, ROW_H);
@@ -77,7 +101,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         // The name (the one typed for it, else its plugin's), after its colour and icon: a click opens the effect's
         // window; a member whose plugin was not found is greyed.
         let name = m.shown();
-        let found = crate::container::member_key(&s.session, crate::container::place_key(track, slot), m.id).is_some();
+        let found = crate::container::member_key(
+            &s.session,
+            crate::container::place_key(track, slot),
+            m.id,
+        )
+        .is_some();
         let name_r = Rect::new(row.x, row.y, row.w - WET_X - 18.0, row.h);
         let hint = if found {
             format!("Open {name}'s window (right-click: its menu)")
@@ -94,9 +123,20 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         };
         // A coloured member: a 3 px bar of its colour at the row's left edge, as a coloured slot's.
         if let Some(c) = m.color {
-            ui.c.fill_rect(Rect::new(row.x, row.y + 6.0, 3.0, row.h - 12.0), super::rgb(c));
+            ui.c.fill_rect(
+                Rect::new(row.x, row.y + 6.0, 3.0, row.h - 12.0),
+                super::rgb(c),
+            );
         }
-        super::strum::label(ui, lf, row.x + 6.0, row.cy(), -1, t.text_dim, &format!("{}.", i + 1));
+        super::strum::label(
+            ui,
+            lf,
+            row.x + 6.0,
+            row.cy(),
+            -1,
+            t.text_dim,
+            &format!("{}.", i + 1),
+        );
         let mut nx = row.x + 26.0;
         if let Some(icon) = m.icon {
             icons::draw(ui.c, icon, Rect::new(nx, row.cy() - 7.0, 14.0, 14.0), ink);
@@ -108,15 +148,36 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         for (cx, wet) in [(wx, true), (dx, false)] {
             let id = KnobId::Member(track, slot, m.id, wet);
             let v = s.knob(id);
-            ui.hit(Rect::new(cx - 15.0, row.cy() - 15.0, 30.0, 30.0), Action::Knob(id), level_text(name, wet, v));
-            super::knob(ui, cx, row.cy(), 11.0, s.knob_at(id, cx, row.cy(), 13.0), false);
+            ui.hit(
+                Rect::new(cx - 15.0, row.cy() - 15.0, 30.0, 30.0),
+                Action::Knob(id),
+                level_text(name, wet, v),
+            );
+            super::knob(
+                ui,
+                cx,
+                row.cy(),
+                11.0,
+                s.knob_at(id, cx, row.cy(), 13.0),
+                false,
+            );
         }
         // Its menu: Open editor, the levels' parameter menus, Move up, Move down, Remove.
         let b = Rect::new(mx - 12.0, row.cy() - 11.0, 24.0, 22.0);
-        let hov = ui.hit(b, Action::Container(CAct::Menu(i)), "Menu: open, levels, move, remove");
+        let hov = ui.hit(
+            b,
+            Action::Container(CAct::Menu(i)),
+            "Menu: open, levels, move, remove",
+        );
         super::button_face(ui, b, if hov { Look::Hover } else { Look::Off });
         let open = ui.menu_open_at(b);
-        ui.menu_caret(b.inset(5.0), b, hov, open, if hov { t.tx(0xffffff) } else { t.glyph });
+        ui.menu_caret(
+            b.inset(5.0),
+            b,
+            hov,
+            open,
+            if hov { t.tx(0xffffff) } else { t.glyph },
+        );
     }
     // Add effect: the effect list of an empty slot.
     let add = Rect::new(x0 + 10.0, win.bottom() - FOOT + 8.0, 112.0, 24.0);
@@ -133,8 +194,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     super::button_face(ui, add, if hov { Look::Hover } else { Look::Off });
     let st = ui::kit::State::new(hov, pressed, full);
     let badge = Rect::new(add.x + 3.0, add.cy() - 8.0, 16.0, 16.0);
-    let hover_t =
-        ui.hover_fade(crate::motion::key(("plus_container", channel)), hov && !full, badge, crate::motion::SLOT_HOVER);
+    let hover_t = ui.hover_fade(
+        crate::motion::key(("plus_container", channel)),
+        hov && !full,
+        badge,
+        crate::motion::SLOT_HOVER,
+    );
     ui::kit::plus_button(ui.c, t, badge, st, hover_t);
     let ink = if full {
         t.text_faint
@@ -145,5 +210,13 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     } else {
         t.text
     };
-    super::strum::label(ui, lf, add.x + 22.0, add.cy(), -1, ink, if channel { "Add plugin" } else { "Add effect" });
+    super::strum::label(
+        ui,
+        lf,
+        add.x + 22.0,
+        add.cy(),
+        -1,
+        ink,
+        if channel { "Add plugin" } else { "Add effect" },
+    );
 }

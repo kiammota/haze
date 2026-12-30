@@ -92,7 +92,9 @@ pub fn open(
         return Err("not installed".into());
     }
     let driver = asio().load_driver(name).map_err(|e| match e {
-        sys::LoadDriverError::LoadDriverFailed => "in use by another program, or its device is missing".to_string(),
+        sys::LoadDriverError::LoadDriverFailed => {
+            "in use by another program, or its device is missing".to_string()
+        }
         sys::LoadDriverError::DriverAlreadyExists => "another ASIO driver is open".to_string(),
         sys::LoadDriverError::InitializationFailed(e) => format!("the driver did not start ({e})"),
     })?;
@@ -121,11 +123,15 @@ pub fn open(
         return Err("the driver has no outputs".into());
     }
     // Its outputs in pairs (one alone when it has one: both sides summed there).
-    let channels = if outs == 1 { 1 } else { (outs.min(MAX_OUTPUTS) / 2 * 2) as usize };
+    let channels = if outs == 1 {
+        1
+    } else {
+        (outs.min(MAX_OUTPUTS) / 2 * 2) as usize
+    };
     mix.set_width((channels / 2).max(1));
     let ty = driver.output_data_type().map_err(|e| e.to_string())?;
-    let (format, big) =
-        Format::of(&ty).ok_or_else(|| format!("the driver's sample format ({ty:?}) is not one Haze writes"))?;
+    let (format, big) = Format::of(&ty)
+        .ok_or_else(|| format!("the driver's sample format ({ty:?}) is not one Haze writes"))?;
     let range = driver.buffersize_range().map_err(|e| e.to_string())?;
     let sizes = sizes(&range);
     // A length it refuses after all: its own.
@@ -142,7 +148,10 @@ pub fn open(
     };
     let tries = [(ins, ask), (ins, None), (0, ask), (0, None)];
     let mut streams = Err(sys::AsioError::NoDrivers);
-    for (i, a) in tries.into_iter().filter(|&(i, _)| i == 0 || in_format.is_some()) {
+    for (i, a) in tries
+        .into_iter()
+        .filter(|&(i, _)| i == 0 || in_format.is_some())
+    {
         streams = prepare(i, a);
         if streams.is_ok() {
             break;
@@ -151,14 +160,23 @@ pub fn open(
     let streams = streams.map_err(|e| e.to_string())?;
     let input = streams.input.filter(|i| !i.buffer_infos.is_empty());
     let stream = streams.output.ok_or("the driver made no output buffers")?;
-    let in_halves = Halves(
-        input.as_ref().map_or(Vec::new(), |i| i.buffer_infos.iter().map(|b| b.buffers.map(|p| p as usize)).collect()),
-    );
+    let in_halves = Halves(input.as_ref().map_or(Vec::new(), |i| {
+        i.buffer_infos
+            .iter()
+            .map(|b| b.buffers.map(|p| p as usize))
+            .collect()
+    }));
     let inputs = in_halves.0.len() as u16;
     let (in_format, in_big) = in_format.unwrap_or((Format::F32, false));
     let frames = stream.buffer_size.max(1) as usize;
     // Each channel's two halves (the driver plays one while the callback fills the other).
-    let halves = Halves(stream.buffer_infos.iter().map(|b| b.buffers.map(|p| p as usize)).collect());
+    let halves = Halves(
+        stream
+            .buffer_infos
+            .iter()
+            .map(|b| b.buffers.map(|p| p as usize))
+            .collect(),
+    );
     let width = 2 * (channels / 2).max(1);
     input_ring().open(in_halves.0.len(), frames);
     // Capture owns a large ring. Initialize it before the driver can enter the callback.
@@ -211,18 +229,28 @@ pub fn open(
             let on = started.load(Ordering::Acquire);
             match e {
                 // The messages this host takes besides the ones asio-sys answers for itself.
-                sys::AsioDriverEvent::Message { selector: kAsioSelectorSupported, value } => {
-                    value == kAsioOverload as i32
-                }
-                sys::AsioDriverEvent::Message { selector: kAsioResetRequest, .. } if on => {
+                sys::AsioDriverEvent::Message {
+                    selector: kAsioSelectorSupported,
+                    value,
+                } => value == kAsioOverload as i32,
+                sys::AsioDriverEvent::Message {
+                    selector: kAsioResetRequest,
+                    ..
+                } if on => {
                     errors.fail("the driver asked to be reset".into());
                     true
                 }
-                sys::AsioDriverEvent::Message { selector: kAsioResyncRequest, .. } if on => {
+                sys::AsioDriverEvent::Message {
+                    selector: kAsioResyncRequest,
+                    ..
+                } if on => {
                     errors.fail("the driver lost its sync".into());
                     true
                 }
-                sys::AsioDriverEvent::Message { selector: kAsioOverload, .. } => {
+                sys::AsioDriverEvent::Message {
+                    selector: kAsioOverload,
+                    ..
+                } => {
                     errors.xrun();
                     true
                 }
@@ -234,15 +262,27 @@ pub fn open(
             }
         }
     });
-    let out = AsioOut { driver, callback, events };
+    let out = AsioOut {
+        driver,
+        callback,
+        events,
+    };
     out.driver.start().map_err(|e| e.to_string())?;
     started.store(true, Ordering::Release);
     let buffers = (range.min.max(1) as u32, range.max.max(1) as u32);
     let lat = out.driver.latencies().ok();
-    let latency = lat.as_ref().map(|l| l.output).filter(|&l| l > 0).map(|l| l as u32);
-    let input_latency = lat.map(|l| l.input).filter(|&l| l > 0 && inputs > 0).map(|l| l as u32);
-    let out_names =
-        (0..channels).map(|c| channel_name(c as i32, false).unwrap_or_else(|| format!("Out {}", c + 1))).collect();
+    let latency = lat
+        .as_ref()
+        .map(|l| l.output)
+        .filter(|&l| l > 0)
+        .map(|l| l as u32);
+    let input_latency = lat
+        .map(|l| l.input)
+        .filter(|&l| l > 0 && inputs > 0)
+        .map(|l| l as u32);
+    let out_names = (0..channels)
+        .map(|c| channel_name(c as i32, false).unwrap_or_else(|| format!("Out {}", c + 1)))
+        .collect();
     let in_names = (0..usize::from(inputs))
         .map(|c| channel_name(c as i32, true).unwrap_or_else(|| format!("In {}", c + 1)))
         .collect();
@@ -275,7 +315,10 @@ fn sizes(r: &sys::BufferSizeRange) -> Vec<u32> {
     if min >= max {
         return Vec::new();
     }
-    crate::audio_cfg::BUFFERS.into_iter().filter(|&b| (min..=max).contains(&b) && takes(b)).collect()
+    crate::audio_cfg::BUFFERS
+        .into_iter()
+        .filter(|&b| (min..=max).contains(&b) && takes(b))
+        .collect()
 }
 
 /// Opens the open driver's own settings window (the driver's panel: its buffer length, its device). A buffer length
@@ -315,13 +358,24 @@ fn channel_name(channel: i32, input: bool) -> Option<String> {
         fn asio_get_channel_info(info: *mut ChannelInfo) -> std::ffi::c_long;
     }
     asio().loaded_driver()?;
-    let mut info =
-        ChannelInfo { channel, is_input: input.into(), is_active: 0, channel_group: 0, sample_type: 0, name: [0; 32] };
+    let mut info = ChannelInfo {
+        channel,
+        is_input: input.into(),
+        is_active: 0,
+        channel_group: 0,
+        sample_type: 0,
+        name: [0; 32],
+    };
     // Safety: a driver is loaded (on this thread), and `info` is laid out as the SDK's struct.
     if unsafe { asio_get_channel_info(&mut info) } != 0 {
         return None;
     }
-    let bytes: Vec<u8> = info.name.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    let bytes: Vec<u8> = info
+        .name
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c as u8)
+        .collect();
     let name = String::from_utf8_lossy(&bytes).trim().to_string();
     (!name.is_empty()).then_some(name)
 }
@@ -425,7 +479,15 @@ enum Side {
 /// Writes `side` of `mix` (interleaved, `width` channels) into a driver buffer of `frames` samples.
 ///
 /// Safety: `dst` holds `frames` samples of `format`, and nothing else uses it meanwhile.
-unsafe fn write(dst: *mut u8, mix: &[f32], width: usize, side: Side, frames: usize, format: Format, big: bool) {
+unsafe fn write(
+    dst: *mut u8,
+    mix: &[f32],
+    width: usize,
+    side: Side,
+    frames: usize,
+    format: Format,
+    big: bool,
+) {
     let n = format.bytes();
     let out = unsafe { std::slice::from_raw_parts_mut(dst, frames * n) };
     for (i, s) in out.chunks_exact_mut(n).enumerate() {
@@ -495,7 +557,17 @@ mod tests {
     fn a_buffer_gets_its_side() {
         let mix = [0.5, -0.5, 0.25, 0.75];
         let mut buf = [0u8; 8];
-        unsafe { write(buf.as_mut_ptr(), &mix, 2, Side::One(1), 2, Format::F32, false) };
+        unsafe {
+            write(
+                buf.as_mut_ptr(),
+                &mix,
+                2,
+                Side::One(1),
+                2,
+                Format::F32,
+                false,
+            )
+        };
         assert_eq!(buf[..4], (-0.5f32).to_le_bytes());
         assert_eq!(buf[4..], 0.75f32.to_le_bytes());
         unsafe { write(buf.as_mut_ptr(), &mix, 2, Side::Both, 2, Format::F32, false) };
@@ -503,7 +575,17 @@ mod tests {
         assert_eq!(buf[4..], 0.5f32.to_le_bytes());
         // Two pairs: output 3 is the second pair's left.
         let wide = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
-        unsafe { write(buf.as_mut_ptr(), &wide, 4, Side::One(2), 2, Format::F32, false) };
+        unsafe {
+            write(
+                buf.as_mut_ptr(),
+                &wide,
+                4,
+                Side::One(2),
+                2,
+                Format::F32,
+                false,
+            )
+        };
         assert_eq!(buf[..4], 0.3f32.to_le_bytes());
         assert_eq!(buf[4..], 0.7f32.to_le_bytes());
     }
@@ -512,11 +594,47 @@ mod tests {
     #[test]
     fn a_driver_offers_the_lengths_it_takes() {
         use sys::BufferPreference::*;
-        let range = |min, max, preferred| sys::BufferSizeRange { min, max, preferred };
-        assert_eq!(sizes(&range(64, 2048, Stepped { preferred: 512, step: 8 })), [64, 128, 256, 512, 1024, 2048]);
-        assert_eq!(sizes(&range(96, 2048, Stepped { preferred: 512, step: 32 })), [128, 256, 512, 1024, 2048]);
-        assert_eq!(sizes(&range(100, 1000, Only(256))), [128, 256, 512], "powers of two");
-        assert_eq!(sizes(&range(512, 512, Preferred(512))), [] as [u32; 0], "its own only");
-        assert_eq!(sizes(&range(256, 2048, Preferred(512))), [] as [u32; 0], "no granularity: its own only");
+        let range = |min, max, preferred| sys::BufferSizeRange {
+            min,
+            max,
+            preferred,
+        };
+        assert_eq!(
+            sizes(&range(
+                64,
+                2048,
+                Stepped {
+                    preferred: 512,
+                    step: 8
+                }
+            )),
+            [64, 128, 256, 512, 1024, 2048]
+        );
+        assert_eq!(
+            sizes(&range(
+                96,
+                2048,
+                Stepped {
+                    preferred: 512,
+                    step: 32
+                }
+            )),
+            [128, 256, 512, 1024, 2048]
+        );
+        assert_eq!(
+            sizes(&range(100, 1000, Only(256))),
+            [128, 256, 512],
+            "powers of two"
+        );
+        assert_eq!(
+            sizes(&range(512, 512, Preferred(512))),
+            [] as [u32; 0],
+            "its own only"
+        );
+        assert_eq!(
+            sizes(&range(256, 2048, Preferred(512))),
+            [] as [u32; 0],
+            "no granularity: its own only"
+        );
     }
 }

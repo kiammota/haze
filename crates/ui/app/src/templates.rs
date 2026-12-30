@@ -68,7 +68,12 @@ pub fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
 /// The folders in `dir`, by name, sorted without regard to case.
 fn folders(dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir)
-        .map(|r| r.flatten().filter(|e| e.path().is_dir()).filter_map(|e| e.file_name().into_string().ok()).collect())
+        .map(|r| {
+            r.flatten()
+                .filter(|e| e.path().is_dir())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
         .unwrap_or_default();
     v.sort_by_key(|n| n.to_lowercase());
     v
@@ -80,9 +85,14 @@ pub fn scan(root: &Path) -> Vec<Category> {
     folders(root)
         .into_iter()
         .filter_map(|cat| {
-            let templates: Vec<String> =
-                folders(&root.join(&cat)).into_iter().filter(|t| file_in(root, &cat, t).is_file()).collect();
-            (!templates.is_empty()).then_some(Category { name: cat, templates })
+            let templates: Vec<String> = folders(&root.join(&cat))
+                .into_iter()
+                .filter(|t| file_in(root, &cat, t).is_file())
+                .collect();
+            (!templates.is_empty()).then_some(Category {
+                name: cat,
+                templates,
+            })
         })
         .collect()
 }
@@ -103,7 +113,9 @@ pub fn file() -> Option<PathBuf> {
 /// "Empty".
 pub fn name() -> String {
     match file() {
-        Some(_) => picked().split_once('/').map_or_else(|| EMPTY.into(), |(_, n)| n.to_string()),
+        Some(_) => picked()
+            .split_once('/')
+            .map_or_else(|| EMPTY.into(), |(_, n)| n.to_string()),
         None => EMPTY.into(),
     }
 }
@@ -133,8 +145,13 @@ impl App {
     /// submenu per category, the current pick marked.
     pub fn template_menu(&mut self, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let now = if file().is_some() { picked() } else { EMPTY.into() };
-        let mut items = vec![PItem::new(EMPTY, Cmd::Template(EMPTY.into())).mark(Mark::Radio(now == EMPTY))];
+        let now = if file().is_some() {
+            picked()
+        } else {
+            EMPTY.into()
+        };
+        let mut items =
+            vec![PItem::new(EMPTY, Cmd::Template(EMPTY.into())).mark(Mark::Radio(now == EMPTY))];
         for c in root().map(|r| scan(&r)).unwrap_or_default() {
             let children = c
                 .templates
@@ -145,9 +162,18 @@ impl App {
                     PItem::new(t.clone(), Cmd::Template(pick)).mark(Mark::Radio(on))
                 })
                 .collect();
-            items.push(PItem { children, ..PItem::new(c.name, Cmd::Nothing) });
+            items.push(PItem {
+                children,
+                ..PItem::new(c.name, Cmd::Nothing)
+            });
         }
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -223,15 +249,31 @@ mod tests {
             let mut a = App::new(None);
             a.state.set_tempo(140.0);
             let ch = a.state.session.project.channels[0].clone();
-            a.state.session.project.project_mut_for_test().channels.push(ch);
+            a.state
+                .session
+                .project
+                .project_mut_for_test()
+                .channels
+                .push(ch);
             let at = dir.join(cat).join(name);
             std::fs::create_dir_all(&at).unwrap();
             a.save_to(at.join(format!("{name}.flp")));
-            assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
+            assert!(
+                a.state
+                    .message
+                    .as_deref()
+                    .is_some_and(|m| m.starts_with("Saved")),
+                "{:?}",
+                a.state.message
+            );
         }
         std::fs::create_dir_all(dir.join("Other").join("No file")).unwrap();
         std::fs::create_dir_all(dir.join("Minimal").join("Wrong name")).unwrap();
-        std::fs::write(dir.join("Minimal").join("Wrong name").join("Other.flp"), b"x").unwrap();
+        std::fs::write(
+            dir.join("Minimal").join("Wrong name").join("Other.flp"),
+            b"x",
+        )
+        .unwrap();
         TEST_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
         // Saving those made them the last used project: start this test without one.
         restore_last(None);
@@ -240,8 +282,11 @@ mod tests {
 
     /// The FILE menu's first item as painted.
     fn file_new_label() -> String {
-        crate::views::menus::label_of(0, crate::views::menus::item_at(0, crate::views::menus::FILE_NEW).unwrap())
-            .into_owned()
+        crate::views::menus::label_of(
+            0,
+            crate::views::menus::item_at(0, crate::views::menus::FILE_NEW).unwrap(),
+        )
+        .into_owned()
     }
 
     /// The tree: "Empty" first, then a submenu per category holding its templates; folders that hold no `<name>.flp`
@@ -253,30 +298,56 @@ mod tests {
         assert_eq!(
             scan(&dir),
             vec![
-                Category { name: "Minimal".into(), templates: vec!["Basic with limiter".into()] },
-                Category { name: "Utility".into(), templates: vec!["Scoring".into()] },
+                Category {
+                    name: "Minimal".into(),
+                    templates: vec!["Basic with limiter".into()]
+                },
+                Category {
+                    name: "Utility".into(),
+                    templates: vec!["Scoring".into()]
+                },
             ]
         );
         let mut app = App::new(None);
-        assert_eq!((name(), file_new_label()), ("Empty".to_string(), "New (Empty)".to_string()));
+        assert_eq!(
+            (name(), file_new_label()),
+            ("Empty".to_string(), "New (Empty)".to_string())
+        );
         app.open_settings(settings::GENERAL);
-        app.act(Action::Settings(SAct::Combo(settings::DEFAULT_TEMPLATE, 10.0, 20.0)));
+        app.act(Action::Settings(SAct::Combo(
+            settings::DEFAULT_TEMPLATE,
+            10.0,
+            20.0,
+        )));
         let p = app.state.playlist.popup.as_ref().expect("the tree");
         let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(labels, ["Empty", "Minimal", "Utility"]);
-        assert_eq!((p.items[0].mark, p.items[1].children.len()), (Mark::Radio(true), 1));
+        assert_eq!(
+            (p.items[0].mark, p.items[1].children.len()),
+            (Mark::Radio(true), 1)
+        );
         let pick = p.items[1].children[0].clone();
         assert_eq!(
             (pick.label.as_ref(), &pick.cmd),
-            ("Basic with limiter", &Cmd::Template("Minimal/Basic with limiter".into()))
+            (
+                "Basic with limiter",
+                &Cmd::Template("Minimal/Basic with limiter".into())
+            )
         );
         let msg = crate::playlist::run(&mut app, pick.cmd);
         assert_eq!(msg.as_deref(), Some("Default template: Basic with limiter"));
         assert_eq!(name(), "Basic with limiter");
         assert_eq!(file_new_label(), "New (Basic with limiter)");
-        app.act(Action::Settings(SAct::Combo(settings::DEFAULT_TEMPLATE, 10.0, 20.0)));
+        app.act(Action::Settings(SAct::Combo(
+            settings::DEFAULT_TEMPLATE,
+            10.0,
+            20.0,
+        )));
         let p = app.state.playlist.popup.as_ref().unwrap();
-        assert_eq!((p.items[0].mark, p.items[1].children[0].mark), (Mark::Radio(false), Mark::Radio(true)));
+        assert_eq!(
+            (p.items[0].mark, p.items[1].children[0].mark),
+            (Mark::Radio(false), Mark::Radio(true))
+        );
         // The settings page's combo shows the pick and opens the tree.
         {
             let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -299,7 +370,9 @@ mod tests {
             assert!(h.is_some(), "the combo works");
             let page = settings::page(settings::GENERAL, &app.state);
             let shown = page.iter().flat_map(|g| &g.rows).find_map(|r| match r {
-                settings::Row::Combo(v, _, l) if *l == settings::DEFAULT_TEMPLATE => Some(v.clone()),
+                settings::Row::Combo(v, _, l) if *l == settings::DEFAULT_TEMPLATE => {
+                    Some(v.clone())
+                }
                 _ => None,
             });
             assert_eq!(shown.as_deref(), Some("Basic with limiter"));
@@ -319,10 +392,16 @@ mod tests {
         assert_eq!(app.state.tempo(), 140.0);
         assert_eq!(app.state.session.project.channels.len(), 6);
         assert_eq!(app.state.session.path, None, "untitled: Save asks where");
-        assert!(app.state.session.file.is_some(), "the template's events are kept for the save");
+        assert!(
+            app.state.session.file.is_some(),
+            "the template's events are kept for the save"
+        );
         assert!(!app.unsaved());
         assert_eq!(app.title(), "[untitled]");
-        assert_eq!(app.state.message.as_deref(), Some("New project from the template Basic with limiter"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("New project from the template Basic with limiter")
+        );
         assert_eq!(last_project(), None);
         let w = app.state.session.project.work_time.expect("started");
         assert_eq!(w.spent, 0.0);
@@ -338,7 +417,11 @@ mod tests {
         assert_eq!(name(), "Empty");
         app.menu_item(0, crate::views::menus::FILE_NEW);
         assert_eq!(
-            (app.state.tempo(), app.state.session.project.channels.len(), app.state.session.file.is_none()),
+            (
+                app.state.tempo(),
+                app.state.session.project.channels.len(),
+                app.state.session.file.is_none()
+            ),
             (130.0, 1, true)
         );
         assert_eq!(app.state.message.as_deref(), Some("New project"));
@@ -349,7 +432,10 @@ mod tests {
     /// last opened or saved (not a backup copy); a missing one gives the default template (spec: as above).
     #[test]
     fn startup_project_choices() {
-        assert_eq!(prefs::STARTUP_PROJECT.choices, ["Empty project", "Default template", "Last used project"]);
+        assert_eq!(
+            prefs::STARTUP_PROJECT.choices,
+            ["Empty project", "Default template", "Last used project"]
+        );
         assert_eq!(prefs::choice(&prefs::STARTUP_PROJECT), "Default template");
         let dir = templates("startup");
         let mut app = App::new(None);
@@ -357,13 +443,20 @@ mod tests {
         // Default template.
         let mut a = App::new(None);
         a.startup_project();
-        assert_eq!((a.state.tempo(), a.state.session.path.clone()), (140.0, None));
+        assert_eq!(
+            (a.state.tempo(), a.state.session.path.clone()),
+            (140.0, None)
+        );
         // Empty project.
         prefs::set_choice(&prefs::STARTUP_PROJECT, 0);
         let mut a = App::new(None);
         a.startup_project();
         assert_eq!(
-            (a.state.tempo(), a.state.session.project.channels.len(), a.state.session.file.is_none()),
+            (
+                a.state.tempo(),
+                a.state.session.project.channels.len(),
+                a.state.session.file.is_none()
+            ),
             (130.0, 5, true),
             "App::new's project, untouched"
         );
@@ -373,8 +466,15 @@ mod tests {
         app.state.set_tempo(111.0);
         app.save_to(song.clone());
         assert_eq!(last_project(), Some(std::path::absolute(&song).unwrap()));
-        assert!(app.save_copy(dir.join("copy.flp")).is_some_and(|r| r.is_ok()));
-        assert_eq!(last_project(), Some(std::path::absolute(&song).unwrap()), "a copy is not the last used project");
+        assert!(
+            app.save_copy(dir.join("copy.flp"))
+                .is_some_and(|r| r.is_ok())
+        );
+        assert_eq!(
+            last_project(),
+            Some(std::path::absolute(&song).unwrap()),
+            "a copy is not the last used project"
+        );
         let mut a = App::new(None);
         a.startup_project();
         assert_eq!(
@@ -390,11 +490,17 @@ mod tests {
         std::fs::remove_file(&other).unwrap();
         let mut a = App::new(None);
         a.startup_project();
-        assert_eq!((a.state.tempo(), a.state.session.path.clone()), (140.0, None));
+        assert_eq!(
+            (a.state.tempo(), a.state.session.path.clone()),
+            (140.0, None)
+        );
         std::fs::write(&other, b"not a project").unwrap();
         let mut a = App::new(None);
         a.startup_project();
-        assert_eq!((a.state.tempo(), a.state.session.path.clone()), (140.0, None));
+        assert_eq!(
+            (a.state.tempo(), a.state.session.path.clone()),
+            (140.0, None)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

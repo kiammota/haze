@@ -13,8 +13,13 @@ use crate::misc::*;
 pub fn set(app: &mut crate::app::App, row: usize, m: M, v: f32) {
     let s = &mut app.state;
     crate::mixer::track_ids(s);
-    let Some(channel) = s.session.project.channels.get(row).map(|c| c.id.0) else { return };
-    let c = crate::control::command::Command::SetMisc { channel, values: [(m.key(), v)].into() };
+    let Some(channel) = s.session.project.channels.get(row).map(|c| c.id.0) else {
+        return;
+    };
+    let c = crate::control::command::Command::SetMisc {
+        channel,
+        values: [(m.key(), v)].into(),
+    };
     if let Err(e) = crate::control_ui::run(s, vec![c]) {
         s.message = Some(e);
     }
@@ -41,12 +46,26 @@ pub fn menu(app: &crate::app::App, row: usize, m: M, x: f32, y: f32) -> crate::p
             scroll: [0; 2],
         };
     }
-    let cur = app.state.session.project.channels.get(row).map_or(mp::default_of(m), |ch| get(&ch.misc, m));
+    let cur = app
+        .state
+        .session
+        .project
+        .channels
+        .get(row)
+        .map_or(mp::default_of(m), |ch| get(&ch.misc, m));
     let items = mp::list_entries(m)
         .into_iter()
-        .map(|(label, v)| PItem::new(label, Cmd::Misc(row, m, v)).mark(Mark::Radio((v - cur).abs() < 0.5)))
+        .map(|(label, v)| {
+            PItem::new(label, Cmd::Misc(row, m, v)).mark(Mark::Radio((v - cur).abs() < 0.5))
+        })
         .collect();
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 #[cfg(test)]
@@ -69,7 +88,13 @@ mod tests {
                 "{m:?}"
             );
         }
-        assert!(menu(&app, 0, M::PolyMax, 0.0, 0.0).items.len() > 1, "a number box's list");
-        assert!(menu(&app, 0, M::ArpChord, 0.0, 0.0).items.len() > 1, "the chord list");
+        assert!(
+            menu(&app, 0, M::PolyMax, 0.0, 0.0).items.len() > 1,
+            "a number box's list"
+        );
+        assert!(
+            menu(&app, 0, M::ArpChord, 0.0, 0.0).items.len() > 1,
+            "the chord list"
+        );
     }
 }

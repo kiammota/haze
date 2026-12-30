@@ -51,7 +51,11 @@ pub const SMALLEST: u32 = 0;
 
 /// The buffer length until one is chosen. Linux: 512 frames, since devices' own lengths there are often short enough
 /// to pop; elsewhere the device's own.
-pub const DEFAULT_BUFFER: Option<u32> = if cfg!(target_os = "linux") { Some(512) } else { None };
+pub const DEFAULT_BUFFER: Option<u32> = if cfg!(target_os = "linux") {
+    Some(512)
+} else {
+    None
+};
 
 impl Default for AudioCfg {
     fn default() -> AudioCfg {
@@ -140,7 +144,9 @@ impl AudioCfg {
 
     /// The ASIO driver chosen (Windows; elsewhere the name is looked for among the devices and not found).
     pub fn asio_driver(&self) -> Option<&str> {
-        self.device.as_deref().filter(|_| self.asio && cfg!(windows))
+        self.device
+            .as_deref()
+            .filter(|_| self.asio && cfg!(windows))
     }
 
     /// `key=value` lines: `host` (`asio`: the device is an ASIO driver; `jack`: JACK mode), `mode` (`exclusive`; else
@@ -149,10 +155,17 @@ impl AudioCfg {
     pub fn parse(text: &str) -> AudioCfg {
         let mut c = AudioCfg::default();
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             let v = v.trim();
             match k.trim() {
-                "host" => (c.asio, c.jack) = (v.eq_ignore_ascii_case("asio"), v.eq_ignore_ascii_case("jack")),
+                "host" => {
+                    (c.asio, c.jack) = (
+                        v.eq_ignore_ascii_case("asio"),
+                        v.eq_ignore_ascii_case("jack"),
+                    )
+                }
                 "mode" => c.exclusive = v.eq_ignore_ascii_case("exclusive"),
                 "device" if !v.is_empty() => c.device = Some(v.to_string()),
                 "input" if !v.is_empty() => c.input = Some(v.to_string()),
@@ -220,7 +233,9 @@ fn save(c: &AudioCfg) {
 /// libjack when it starts), in shared mode the sound server (cpal's PulseAudio host, which PipeWire serves too), else
 /// ALSA (also when no sound server is running); elsewhere the system's own.
 #[cfg(feature = "device")]
-pub fn host(#[cfg_attr(not(target_os = "linux"), allow(unused_variables))] cfg: &AudioCfg) -> cpal::Host {
+pub fn host(
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))] cfg: &AudioCfg,
+) -> cpal::Host {
     #[cfg(target_os = "linux")]
     {
         // Without a JACK server cpal's JACK host has no devices: shared mode's then.
@@ -285,7 +300,9 @@ pub fn device_name(d: &cpal::Device) -> String {
 /// device: `find`).
 #[cfg(feature = "device")]
 fn plain_name(d: &cpal::Device) -> String {
-    d.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "(unknown device)".into())
+    d.description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_else(|_| "(unknown device)".into())
 }
 
 #[cfg(feature = "device")]
@@ -303,8 +320,17 @@ fn alsa_pcm(d: &cpal::Device) -> Option<String> {
 /// ALSA PCMs that are no device to play on or record from: plugins that only convert (rates, channels, Speex's
 /// processing), throw the sound away (`null`) or stream raw USB (`usbstream`).
 #[cfg(feature = "device")]
-const NOT_DEVICES: [&str; 9] =
-    ["null", "lavrate", "samplerate", "speexrate", "speex", "upmix", "vdownmix", "usbstream", "a52"];
+const NOT_DEVICES: [&str; 9] = [
+    "null",
+    "lavrate",
+    "samplerate",
+    "speexrate",
+    "speex",
+    "upmix",
+    "vdownmix",
+    "usbstream",
+    "a52",
+];
 
 /// A device the settings list (every one off ALSA).
 #[cfg(feature = "device")]
@@ -322,7 +348,10 @@ pub fn find(
     want: &str,
 ) -> Option<cpal::Device> {
     let devices: Vec<cpal::Device> = devices.chain(default).collect();
-    let names: Vec<(String, String)> = devices.iter().map(|d| (device_name(d), plain_name(d))).collect();
+    let names: Vec<(String, String)> = devices
+        .iter()
+        .map(|d| (device_name(d), plain_name(d)))
+        .collect();
     let i = named_index(&names, want)?;
     devices.into_iter().nth(i)
 }
@@ -330,7 +359,10 @@ pub fn find(
 /// Where `want` is among devices' (name, own description): a name first, a description only when no name is it.
 #[cfg(any(feature = "device", test))]
 fn named_index(names: &[(String, String)], want: &str) -> Option<usize> {
-    names.iter().position(|(n, _)| n == want).or_else(|| names.iter().position(|(_, p)| p == want))
+    names
+        .iter()
+        .position(|(n, _)| n == want)
+        .or_else(|| names.iter().position(|(_, p)| p == want))
 }
 
 /// The input device named `want` on `host`: among its inputs and its default input (`find`). The default is listed
@@ -338,7 +370,11 @@ fn named_index(names: &[(String, String)], want: &str) -> Option<usize> {
 #[cfg(feature = "device")]
 pub fn find_input(host: &cpal::Host, want: &str) -> Option<cpal::Device> {
     use cpal::traits::HostTrait;
-    find(host.input_devices().ok()?, host.default_input_device(), want)
+    find(
+        host.input_devices().ok()?,
+        host.default_input_device(),
+        want,
+    )
 }
 
 /// An input device to record from (the recording inputs and Settings > Audio's input list): off ALSA every one; on
@@ -361,8 +397,10 @@ pub fn devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
     #[cfg(feature = "device")]
     {
         let host = host(cfg);
-        let list =
-            host.output_devices().map(|ds| ds.filter(listed).map(|d| device_name(&d)).collect()).unwrap_or_default();
+        let list = host
+            .output_devices()
+            .map(|ds| ds.filter(listed).map(|d| device_name(&d)).collect())
+            .unwrap_or_default();
         (list, host.default_output_device().map(|d| device_name(&d)))
     }
 }
@@ -374,8 +412,10 @@ pub fn input_devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
     #[cfg(feature = "device")]
     {
         let host = host(cfg);
-        let list =
-            host.input_devices().map(|ds| ds.filter(recordable).map(|d| device_name(&d)).collect()).unwrap_or_default();
+        let list = host
+            .input_devices()
+            .map(|ds| ds.filter(recordable).map(|d| device_name(&d)).collect())
+            .unwrap_or_default();
         (list, host.default_input_device().map(|d| device_name(&d)))
     }
 }
@@ -391,8 +431,13 @@ fn no_devices(cfg: &AudioCfg) -> (Vec<String>, Option<String>) {
 #[cfg(feature = "device")]
 pub fn input_device(cfg: &AudioCfg) -> Option<cpal::Device> {
     let host = host(cfg);
-    let chosen =
-        cfg.input.as_ref().and_then(|want| find(host.input_devices().ok()?, host.default_input_device(), want));
+    let chosen = cfg.input.as_ref().and_then(|want| {
+        find(
+            host.input_devices().ok()?,
+            host.default_input_device(),
+            want,
+        )
+    });
     chosen.or_else(|| host.default_input_device())
 }
 
@@ -414,11 +459,18 @@ pub struct Output {
 #[cfg(feature = "device")]
 pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
     let host = host(cfg);
-    let chosen =
-        cfg.device.as_ref().and_then(|want| find(host.output_devices().ok()?, host.default_output_device(), want));
+    let chosen = cfg.device.as_ref().and_then(|want| {
+        find(
+            host.output_devices().ok()?,
+            host.default_output_device(),
+            want,
+        )
+    });
     let device = match chosen {
         Some(d) => d,
-        None => host.default_output_device().ok_or("no audio output device")?,
+        None => host
+            .default_output_device()
+            .ok_or("no audio output device")?,
     };
     let own = device.default_output_config().map_err(|e| e.to_string())?;
     let supported = match cfg.rate.filter(|&r| r != own.sample_rate()) {
@@ -458,7 +510,14 @@ pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
             config.buffer_size = BufferSize::Fixed(b);
         }
     }
-    Ok(Output { host: host.id().name(), name: device_name(&device), device, format, config, buffers })
+    Ok(Output {
+        host: host.id().name(),
+        name: device_name(&device),
+        device,
+        format,
+        config,
+        buffers,
+    })
 }
 
 /// The buffer length a stream asks for, `chosen` being the setting. "Smallest" is exclusive mode's; elsewhere it is the
@@ -467,7 +526,11 @@ pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
 /// pipewire-pulse keeps), so the device's own is `DEFAULT_BUFFER` there.
 #[cfg(feature = "device")]
 fn wanted_buffer(chosen: Option<u32>, through_server: bool) -> Option<u32> {
-    chosen.filter(|&b| b != SMALLEST).or(if through_server { DEFAULT_BUFFER.or(Some(512)) } else { None })
+    chosen.filter(|&b| b != SMALLEST).or(if through_server {
+        DEFAULT_BUFFER.or(Some(512))
+    } else {
+        None
+    })
 }
 
 /// The sample rate the settings' device would open at now, asking the device (`device::rate` knows it once the device
@@ -499,7 +562,9 @@ mod tests {
     fn the_default_input_is_found_by_the_name_it_is_listed_under() {
         use cpal::traits::HostTrait;
         let host = host(&AudioCfg::current());
-        let Some(d) = host.default_input_device() else { return };
+        let Some(d) = host.default_input_device() else {
+            return;
+        };
         let name = device_name(&d);
         let found = find_input(&host, &name).expect("the listed name finds a device");
         assert_eq!(device_name(&found), name);
@@ -511,12 +576,22 @@ mod tests {
     fn the_default_device_is_found_by_its_own_name() {
         let n = |a: &str, b: &str| (a.to_string(), b.to_string());
         let names = [
-            n("Default Audio Device (sysdefault:CARD=L61)", "Default Audio Device"),
-            n("Yeti Nano, USB Audio (plughw:CARD=3,DEV=0)", "Yeti Nano, USB Audio"),
+            n(
+                "Default Audio Device (sysdefault:CARD=L61)",
+                "Default Audio Device",
+            ),
+            n(
+                "Yeti Nano, USB Audio (plughw:CARD=3,DEV=0)",
+                "Yeti Nano, USB Audio",
+            ),
             n("Default Audio Device", "Default Audio Device"),
         ];
         assert_eq!(named_index(&names, "Default Audio Device"), Some(2));
-        assert_eq!(named_index(&names, "Yeti Nano, USB Audio"), Some(1), "an old name still finds its device");
+        assert_eq!(
+            named_index(&names, "Yeti Nano, USB Audio"),
+            Some(1),
+            "an old name still finds its device"
+        );
         assert_eq!(named_index(&names[..2], "Default Audio Device"), Some(0));
     }
 
@@ -565,29 +640,58 @@ mod tests {
         };
         assert_eq!(AudioCfg::parse(&c.text()), c);
         // An input device chosen, and back to the default.
-        let i = c.clone().with(Set::Input(Some("Microphone (USB Audio)".into())));
-        assert!(i.text().contains("input=Microphone (USB Audio)\n"), "{}", i.text());
+        let i = c
+            .clone()
+            .with(Set::Input(Some("Microphone (USB Audio)".into())));
+        assert!(
+            i.text().contains("input=Microphone (USB Audio)\n"),
+            "{}",
+            i.text()
+        );
         assert_eq!(AudioCfg::parse(&i.text()), i);
         assert_eq!(i.with(Set::Input(None)), c);
         // Exclusive mode and its smallest period; a file without `mode` is shared.
-        let x = c.clone().with(Set::Mode(true)).with(Set::Device(c.device.clone())).with(Set::Buffer(Some(SMALLEST)));
-        assert_eq!(x.text(), "mode=exclusive\ndevice=Speakers (USB Audio)\nrate=48000\nbuffer=smallest\n");
+        let x = c
+            .clone()
+            .with(Set::Mode(true))
+            .with(Set::Device(c.device.clone()))
+            .with(Set::Buffer(Some(SMALLEST)));
+        assert_eq!(
+            x.text(),
+            "mode=exclusive\ndevice=Speakers (USB Audio)\nrate=48000\nbuffer=smallest\n"
+        );
         assert_eq!(AudioCfg::parse(&x.text()), x);
         assert_eq!(x.exclusive(), cfg!(windows) || cfg!(target_os = "linux"));
         assert!(!AudioCfg::parse("mode=shared\n").exclusive);
-        assert!(!x.clone().with(Set::Asio("FL Studio ASIO".into())).exclusive(), "not for an ASIO driver");
+        assert!(
+            !x.clone()
+                .with(Set::Asio("FL Studio ASIO".into()))
+                .exclusive(),
+            "not for an ASIO driver"
+        );
         // An ASIO driver; a file from before there were drivers (no `host`) is a Windows device.
         let a = AudioCfg::default().with(Set::Asio("FL Studio ASIO".into()));
-        assert!(a.text().starts_with("host=asio\ndevice=FL Studio ASIO\n"), "{}", a.text());
+        assert!(
+            a.text().starts_with("host=asio\ndevice=FL Studio ASIO\n"),
+            "{}",
+            a.text()
+        );
         assert_eq!(AudioCfg::parse(&a.text()), a);
         assert!(!AudioCfg::parse("device=FL Studio ASIO\n").asio);
-        assert_eq!(a.clone().with(Set::Device(None)), AudioCfg::default(), "a Windows device again");
+        assert_eq!(
+            a.clone().with(Set::Device(None)),
+            AudioCfg::default(),
+            "a Windows device again"
+        );
         assert_eq!(a.asio_driver(), cfg!(windows).then_some("FL Studio ASIO"));
         assert_eq!(AudioCfg::parse(""), AudioCfg::default());
         // Unknown keys and nonsense values are skipped.
         let d = AudioCfg::parse("colour=red\nrate=12\nbuffer=0\ndevice=\n");
         assert_eq!(d, AudioCfg::default());
-        assert_eq!(AudioCfg::default().with(Set::Buffer(Some(512))).buffer, Some(512));
+        assert_eq!(
+            AudioCfg::default().with(Set::Buffer(Some(512))).buffer,
+            Some(512)
+        );
         // The device's own buffer length is kept as chosen, also where the default is another.
         let own = AudioCfg::default().with(Set::Buffer(None));
         assert_eq!(AudioCfg::parse(&own.text()), own);
@@ -597,11 +701,18 @@ mod tests {
     /// (elsewhere the device stays). Shared mode is the default, on the sound server when one runs.
     #[test]
     fn changing_mode_keeps_the_device_where_it_is_the_same() {
-        let c = AudioCfg { device: Some("Speakers".into()), ..AudioCfg::default() };
+        let c = AudioCfg {
+            device: Some("Speakers".into()),
+            ..AudioCfg::default()
+        };
         let x = c.clone().with(Set::Mode(true));
         assert!(x.exclusive);
         assert_eq!(x.device.is_none(), cfg!(target_os = "linux"));
-        assert_eq!(c.clone().with(Set::Mode(false)).device, c.device, "the same mode again");
+        assert_eq!(
+            c.clone().with(Set::Mode(false)).device,
+            c.device,
+            "the same mode again"
+        );
         assert!(!AudioCfg::default().exclusive);
         #[cfg(target_os = "linux")]
         assert_eq!(host_name(&x), "ALSA");
@@ -611,18 +722,30 @@ mod tests {
     /// default device); an ASIO driver or a mode leaves it.
     #[test]
     fn jack_mode() {
-        let c = AudioCfg { device: Some("Speakers".into()), ..AudioCfg::default() }.with(Set::Mode(true));
+        let c = AudioCfg {
+            device: Some("Speakers".into()),
+            ..AudioCfg::default()
+        }
+        .with(Set::Mode(true));
         let j = c.clone().with(Set::Jack);
         assert!(j.jack && !j.exclusive && !j.exclusive() && j.device.is_none());
         assert_eq!(j.jack(), cfg!(target_os = "linux"));
         assert!(j.text().starts_with("host=jack\n"), "{}", j.text());
         assert_eq!(AudioCfg::parse(&j.text()), j);
         let k = j.clone().with(Set::Device(Some("cpal_client_out".into())));
-        assert_eq!(k.clone().with(Set::Jack).device, k.device, "JACK again keeps the device");
+        assert_eq!(
+            k.clone().with(Set::Jack).device,
+            k.device,
+            "JACK again keeps the device"
+        );
         let s = k.with(Set::Mode(false));
         assert!(!s.jack);
         assert_eq!(s.device.is_none(), cfg!(target_os = "linux"));
-        assert!(!j.with(Set::Asio("FL Studio ASIO".into())).text().contains("jack"));
+        assert!(
+            !j.with(Set::Asio("FL Studio ASIO".into()))
+                .text()
+                .contains("jack")
+        );
         #[cfg(target_os = "linux")]
         assert_eq!(host_name(&AudioCfg::default().with(Set::Jack)), "JACK");
     }
@@ -631,8 +754,14 @@ mod tests {
     #[test]
     fn alsa_names_say_the_pcm() {
         let name = "HDA Intel PCH, ALC257 Analog";
-        assert_eq!(named(name, "hw:CARD=0,DEV=0"), "HDA Intel PCH, ALC257 Analog (hw:CARD=0,DEV=0)");
-        assert_ne!(named(name, "hw:CARD=0,DEV=0"), named(name, "front:CARD=PCH,DEV=0"));
+        assert_eq!(
+            named(name, "hw:CARD=0,DEV=0"),
+            "HDA Intel PCH, ALC257 Analog (hw:CARD=0,DEV=0)"
+        );
+        assert_ne!(
+            named(name, "hw:CARD=0,DEV=0"),
+            named(name, "front:CARD=PCH,DEV=0")
+        );
         assert!(NOT_DEVICES.contains(&"usbstream:CARD=PCH".split(':').next().unwrap()));
     }
 
@@ -644,25 +773,54 @@ mod tests {
     fn alsa_devices_here_are_told_apart() {
         use cpal::traits::HostTrait;
         let alsa = cpal::host_from_id(cpal::HostId::Alsa).expect("ALSA");
-        let devices: Vec<cpal::Device> = alsa.output_devices().expect("devices").filter(listed).collect();
+        let devices: Vec<cpal::Device> = alsa
+            .output_devices()
+            .expect("devices")
+            .filter(listed)
+            .collect();
         let names: Vec<String> = devices.iter().map(device_name).collect();
         println!("{names:#?}");
         let unique: std::collections::HashSet<&String> = names.iter().collect();
         assert_eq!(unique.len(), names.len(), "no two alike");
-        assert!(!names.iter().any(|n| n.ends_with("(null)") || n.contains("(samplerate)")), "no converting plugins");
-        let card = devices.iter().find(|d| alsa_pcm(d).is_some_and(|p| p.starts_with("hw:"))).expect("a card");
-        let found =
-            find(alsa.output_devices().expect("devices"), None, &plain_name(card)).expect("an old name finds a device");
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.ends_with("(null)") || n.contains("(samplerate)")),
+            "no converting plugins"
+        );
+        let card = devices
+            .iter()
+            .find(|d| alsa_pcm(d).is_some_and(|p| p.starts_with("hw:")))
+            .expect("a card");
+        let found = find(
+            alsa.output_devices().expect("devices"),
+            None,
+            &plain_name(card),
+        )
+        .expect("an old name finds a device");
         assert_eq!(plain_name(&found), plain_name(card));
-        let exact = find(alsa.output_devices().expect("devices"), None, &device_name(card)).expect("its name finds it");
+        let exact = find(
+            alsa.output_devices().expect("devices"),
+            None,
+            &device_name(card),
+        )
+        .expect("its name finds it");
         assert_eq!(alsa_pcm(&exact), alsa_pcm(card));
     }
 
     /// Linux starts at 512 frames (the devices' own lengths popped); elsewhere at the device's own.
     #[test]
     fn default_buffer_length() {
-        let want = if cfg!(target_os = "linux") { Some(512) } else { None };
+        let want = if cfg!(target_os = "linux") {
+            Some(512)
+        } else {
+            None
+        };
         assert_eq!(AudioCfg::default().buffer, want);
-        assert_eq!(AudioCfg::parse("rate=48000\n").buffer, want, "a settings file without a buffer length");
+        assert_eq!(
+            AudioCfg::parse("rate=48000\n").buffer,
+            want,
+            "a settings file without a buffer length"
+        );
     }
 }

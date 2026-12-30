@@ -78,7 +78,11 @@ impl Settings {
     pub fn from_state(b: &[u8]) -> Option<Settings> {
         let version = super::field(b, 0)?;
         let v: [i32; PARAMS] = super::ints(b, 1)?;
-        Some(if version > VERSION { Settings::default() } else { Settings { v } })
+        Some(if version > VERSION {
+            Settings::default()
+        } else {
+            Settings { v }
+        })
     }
 
     /// The saved state (52 bytes).
@@ -137,7 +141,10 @@ pub fn offset(x: f32) -> u32 {
 
 /// The shape's weights (triangle, sine): `Round(single(x * 4096))` and `Round(single(1 - x) * 4096)`.
 pub fn weights(x: f32) -> (i32, i32) {
-    (round(f64::from(x * 4096.0)) as i32, round(f64::from(1.0 - x) * 4096.0) as i32)
+    (
+        round(f64::from(x * 4096.0)) as i32,
+        round(f64::from(1.0 - x) * 4096.0) as i32,
+    )
 }
 
 /// The invert knobs are switches: on above half the knob.
@@ -209,7 +216,11 @@ pub fn waves() -> &'static [[i32; TABLE]; 2] {
                 d = -1.0;
             }
             *value = (d * 32767.0) as i32;
-            d += if (1024..3072).contains(&i) { -1.0 / 1024.0 } else { 1.0 / 1024.0 };
+            d += if (1024..3072).contains(&i) {
+                -1.0 / 1024.0
+            } else {
+                1.0 / 1024.0
+            };
         }
         // The true 2 pi (the original's is a hair off it).
         for (i, value) in w[1].iter_mut().enumerate() {
@@ -230,10 +241,18 @@ impl Table {
     pub fn new(w_tri: i32, w_sine: i32) -> Table {
         let [tri, sine] = waves();
         let next = |w: &[i32; TABLE], i: usize| w[(i + 1) % TABLE].wrapping_sub(w[i]);
-        let mut t = Table { value: Box::new([0; TABLE]), slope: Box::new([0; TABLE]) };
+        let mut t = Table {
+            value: Box::new([0; TABLE]),
+            slope: Box::new([0; TABLE]),
+        };
         for i in 0..TABLE {
-            t.value[i] = w_tri.wrapping_mul(tri[i]).wrapping_add(w_sine.wrapping_mul(sine[i]));
-            t.slope[i] = w_tri.wrapping_mul(next(tri, i)).wrapping_add(w_sine.wrapping_mul(next(sine, i))) >> 12;
+            t.value[i] = w_tri
+                .wrapping_mul(tri[i])
+                .wrapping_add(w_sine.wrapping_mul(sine[i]));
+            t.slope[i] = w_tri
+                .wrapping_mul(next(tri, i))
+                .wrapping_add(w_sine.wrapping_mul(next(sine, i)))
+                >> 12;
         }
         t
     }
@@ -374,7 +393,10 @@ impl Flanger {
             *memory += w.damp * (tap - *memory);
         }
         let [ml, mr] = self.m;
-        ((ml * w.wet + l * w.dry) + w.cross * mr, (mr * w.wet + r * w.dry) + w.cross * ml)
+        (
+            (ml * w.wet + l * w.dry) + w.cross * mr,
+            (mr * w.wet + r * w.dry) + w.cross * ml,
+        )
     }
 
     /// One block in place.
@@ -404,7 +426,9 @@ mod tests {
 
     #[test]
     fn states_round_trip_and_a_later_version_is_not_read() {
-        let s = Settings { v: [300, 4000, 1200, 360, 900, 512, 80, 0, 1024, 5000, 2500, 0] };
+        let s = Settings {
+            v: [300, 4000, 1200, 360, 900, 512, 80, 0, 1024, 5000, 2500, 0],
+        };
         let b = s.to_state();
         assert_eq!(b.len(), STATE_LEN);
         assert_eq!(Settings::from_state(&b), Some(s));
@@ -440,22 +464,40 @@ mod tests {
         let w = Working::new(&v, 48000);
         assert!(w.fb > 0.0 && w.wet < 0.0);
         // Every knob at its end at 48 kHz: 20 ms + 10 ms of centre, 10 ms of half width.
-        let w = Working::new(&[1024, 5000, 5000, 360, 5000, 1024, 100, 0, 0, 5000, 5000, 5000], 48000);
-        assert_eq!((w.centre, w.depth, w.offset, w.damp, w.w_tri, w.w_sine), (5_898_240, 480, CYCLE, 0.0, 4096, 0));
+        let w = Working::new(
+            &[
+                1024, 5000, 5000, 360, 5000, 1024, 100, 0, 0, 5000, 5000, 5000,
+            ],
+            48000,
+        );
+        assert_eq!(
+            (w.centre, w.depth, w.offset, w.damp, w.w_tri, w.w_sine),
+            (5_898_240, 480, CYCLE, 0.0, 4096, 0)
+        );
         assert_eq!(w.inc, 1748);
         assert_eq!(w.fb, 0.98);
         // Stored values past the ranges act as the ends.
         assert_eq!(position(DEPTH, 9000), 1.0);
         assert_eq!(position(DELAY, -5), 0.0);
-        assert_eq!((line_len(44100), line_len(48000), line_len(96000)), (8192, 8192, 16384));
+        assert_eq!(
+            (line_len(44100), line_len(48000), line_len(96000)),
+            (8192, 8192, 16384)
+        );
     }
 
     #[test]
     fn lfo_waves_and_table() {
         let [tri, sine] = waves();
-        let at = |w: &[i32; TABLE]| [0, 1, 1023, 1024, 1025, 2048, 3071, 3072, 3073, 4095].map(|i| w[i]);
-        assert_eq!(at(tri), [0, 31, 32735, 32767, 32735, 0, -32735, -32767, -32735, -31]);
-        assert_eq!(at(sine), [0, 50, 32766, 32767, 32766, 0, -32766, -32767, -32766, -50]);
+        let at =
+            |w: &[i32; TABLE]| [0, 1, 1023, 1024, 1025, 2048, 3071, 3072, 3073, 4095].map(|i| w[i]);
+        assert_eq!(
+            at(tri),
+            [0, 31, 32735, 32767, 32735, 0, -32735, -32767, -32735, -31]
+        );
+        assert_eq!(
+            at(sine),
+            [0, 50, 32766, 32767, 32766, 0, -32766, -32767, -32766, -50]
+        );
         // The sine alone: T = 4096 sine, and the value at a point is the sine's.
         let t = Table::new(0, 4096);
         assert_eq!(t.at(1024 << 12), 32767);
@@ -472,7 +514,12 @@ mod tests {
     /// the input times dry plus wet, plus cross times the other side.
     #[test]
     fn a_stopped_lfo_without_delay_passes_the_input() {
-        let mut f = Flanger::with_settings(44100, &Settings { v: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2500, 5000, 0] });
+        let mut f = Flanger::with_settings(
+            44100,
+            &Settings {
+                v: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2500, 5000, 0],
+            },
+        );
         let (mut l, mut r) = (vec![0.25f32, -0.5, 1.0], vec![0.5f32, 0.125, 0.0]);
         let (l0, r0) = (l.clone(), r.clone());
         f.process(&mut l, &mut r);
@@ -481,7 +528,12 @@ mod tests {
             assert_eq!(r[i], r0[i] + r0[i] * 0.5);
         }
         // Cross alone: the other side's tap.
-        let mut f = Flanger::with_settings(44100, &Settings { v: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5000] });
+        let mut f = Flanger::with_settings(
+            44100,
+            &Settings {
+                v: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5000],
+            },
+        );
         let (mut l, mut r) = (vec![0.25f32], vec![0.5f32]);
         f.process(&mut l, &mut r);
         assert_eq!((l[0], r[0]), (0.5, 0.25));

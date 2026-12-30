@@ -18,8 +18,13 @@ use super::{State, METRICS};
 pub fn thumb(track_len: f32, pos: f32, view: f32, total: f32) -> (f32, f32) {
     let total = total.max(view).max(1.0);
     let max = (total - view).max(0.0);
-    let len = (view / total * track_len).clamp(METRICS.thumb_min.min(track_len), track_len.max(0.0));
-    let off = if max > 0.0 { pos.clamp(0.0, max) / max * (track_len - len) } else { 0.0 };
+    let len =
+        (view / total * track_len).clamp(METRICS.thumb_min.min(track_len), track_len.max(0.0));
+    let off = if max > 0.0 {
+        pos.clamp(0.0, max) / max * (track_len - len)
+    } else {
+        0.0
+    };
     (off, len)
 }
 
@@ -62,7 +67,13 @@ pub fn scroll_thumb(t: &Palette, st: State, high: bool) -> Color {
 /// A scroll bar's arrow colour with `high` (high visibility): light, #adb3b7 as measured (the look's own light grey
 /// in the Lemon look), the bright glyph colour on hover. `None` without it: the look's own arrows.
 pub fn scroll_arrow(t: &Palette, st: State, high: bool) -> Option<Color> {
-    high.then(|| if st.hover || st.pressed { t.glyph } else { t.s(0xadb3b7) })
+    high.then(|| {
+        if st.hover || st.pressed {
+            t.glyph
+        } else {
+            t.s(0xadb3b7)
+        }
+    })
 }
 
 /// Scroll bar: flat track, rounded thumb that lifts on hover / drag (`scroll_thumb`).
@@ -70,7 +81,16 @@ pub fn scroll_arrow(t: &Palette, st: State, high: bool) -> Option<Color> {
     clippy::too_many_arguments,
     reason = "The scrollbar painter takes its track, orientation, scroll range and state."
 )]
-pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, st: State) {
+pub fn scrollbar(
+    c: &mut Canvas,
+    t: &Palette,
+    track: Rect,
+    vertical: bool,
+    pos: f32,
+    view: f32,
+    total: f32,
+    st: State,
+) {
     c.fill_rect(track, t.scrollbar);
     let len = if vertical { track.h } else { track.w };
     let (off, tl) = thumb(len, pos, view, total);
@@ -79,5 +99,9 @@ pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: 
     } else {
         Rect::new(track.x + off, track.y + 2.0, tl, track.h - 4.0)
     };
-    c.fill_rrect(r, 2.0_f32.min(r.w / 2.0).min(r.h / 2.0), scroll_thumb(t, st, high_visibility()));
+    c.fill_rrect(
+        r,
+        2.0_f32.min(r.w / 2.0).min(r.h / 2.0),
+        scroll_thumb(t, st, high_visibility()),
+    );
 }

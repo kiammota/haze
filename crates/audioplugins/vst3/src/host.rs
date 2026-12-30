@@ -19,14 +19,16 @@ use std::sync::{Arc, Mutex};
 
 use crossbeam_queue::ArrayQueue;
 use vst3_sys as vst3_com;
-use vst3_sys::base::{kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, FIDString, IBStream, IUnknown};
+use vst3_sys::base::{
+    kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, FIDString, IBStream, IUnknown,
+};
 use vst3_sys::gui::{IPlugFrame, IPlugView, ViewRect};
 #[cfg(target_os = "linux")]
 use vst3_sys::gui::linux::{FileDescriptor, IEventHandler, IRunLoop, ITimerHandler, TimerInterval};
 use vst3_sys::utils::{SharedVstPtr, StaticVstPtr};
 use vst3_sys::vst::{
-    Event, IAttributeList, IComponentHandler, IEventList, IHostApplication, IMessage, IParamValueQueue,
-    IParameterChanges,
+    Event, IAttributeList, IComponentHandler, IEventList, IHostApplication, IMessage,
+    IParamValueQueue, IParameterChanges,
 };
 use vst3_sys::{c_void, ComInterface, IID, VST3};
 
@@ -40,7 +42,9 @@ pub struct Com<T: IUnknown> {
 impl<T: IUnknown> Com<T> {
     /// Takes the object `allocate` returned (reference count 1).
     pub fn new(b: Box<T>) -> Com<T> {
-        Com { ptr: Box::into_raw(b) }
+        Com {
+            ptr: Box::into_raw(b),
+        }
     }
 
     pub fn get(&self) -> &T {
@@ -196,17 +200,30 @@ impl IHostApplication for HostApp {
         kResultOk
     }
 
-    unsafe fn create_instance(&self, cid: *const IID, iid: *const IID, obj: *mut *mut c_void) -> tresult {
+    unsafe fn create_instance(
+        &self,
+        cid: *const IID,
+        iid: *const IID,
+        obj: *mut *mut c_void,
+    ) -> tresult {
         if cid.is_null() || iid.is_null() || obj.is_null() {
             return kInvalidArgument;
         }
         unsafe {
             *obj = std::ptr::null_mut();
             if *cid == <dyn IMessage as ComInterface>::IID {
-                return hand_out(Message::allocate(RefCell::new(c"".to_owned()), AttributeList::create()), iid, obj);
+                return hand_out(
+                    Message::allocate(RefCell::new(c"".to_owned()), AttributeList::create()),
+                    iid,
+                    obj,
+                );
             }
             if *cid == <dyn IAttributeList as ComInterface>::IID {
-                return hand_out(AttributeList::allocate(RefCell::new(HashMap::new())), iid, obj);
+                return hand_out(
+                    AttributeList::allocate(RefCell::new(HashMap::new())),
+                    iid,
+                    obj,
+                );
             }
         }
         kNoInterface
@@ -261,7 +278,9 @@ unsafe fn key(id: *const std::ffi::c_char) -> Option<Vec<u8>> {
 
 impl IAttributeList for AttributeList {
     unsafe fn set_int(&self, id: *const std::ffi::c_char, value: i64) -> tresult {
-        let Some(k) = (unsafe { key(id) }) else { return kInvalidArgument };
+        let Some(k) = (unsafe { key(id) }) else {
+            return kInvalidArgument;
+        };
         self.map.borrow_mut().insert(k, Attr::Int(value));
         kResultOk
     }
@@ -280,7 +299,9 @@ impl IAttributeList for AttributeList {
     }
 
     unsafe fn set_float(&self, id: *const std::ffi::c_char, value: f64) -> tresult {
-        let Some(k) = (unsafe { key(id) }) else { return kInvalidArgument };
+        let Some(k) = (unsafe { key(id) }) else {
+            return kInvalidArgument;
+        };
         self.map.borrow_mut().insert(k, Attr::Float(value));
         kResultOk
     }
@@ -299,8 +320,15 @@ impl IAttributeList for AttributeList {
     }
 
     /// The documented signature has no size (the string is NUL terminated); the binding's extra argument is ignored.
-    unsafe fn set_string(&self, id: *const std::ffi::c_char, value: *const i16, _size: u32) -> tresult {
-        let Some(k) = (unsafe { key(id) }) else { return kInvalidArgument };
+    unsafe fn set_string(
+        &self,
+        id: *const std::ffi::c_char,
+        value: *const i16,
+        _size: u32,
+    ) -> tresult {
+        let Some(k) = (unsafe { key(id) }) else {
+            return kInvalidArgument;
+        };
         if value.is_null() {
             return kInvalidArgument;
         }
@@ -319,9 +347,16 @@ impl IAttributeList for AttributeList {
     }
 
     /// `size` is the buffer size in bytes.
-    unsafe fn get_string(&self, id: *const std::ffi::c_char, value: *mut i16, size: u32) -> tresult {
+    unsafe fn get_string(
+        &self,
+        id: *const std::ffi::c_char,
+        value: *mut i16,
+        size: u32,
+    ) -> tresult {
         let map = self.map.borrow();
-        let Some(Attr::Str(s)) = (unsafe { key(id) }).and_then(|k| map.get(&k)) else { return kResultFalse };
+        let Some(Attr::Str(s)) = (unsafe { key(id) }).and_then(|k| map.get(&k)) else {
+            return kResultFalse;
+        };
         let cap = (size as usize / 2).saturating_sub(1);
         if value.is_null() || size < 2 {
             return kInvalidArgument;
@@ -334,8 +369,15 @@ impl IAttributeList for AttributeList {
         kResultOk
     }
 
-    unsafe fn set_binary(&self, id: *const std::ffi::c_char, ptr: *const c_void, size: u32) -> tresult {
-        let Some(k) = (unsafe { key(id) }) else { return kInvalidArgument };
+    unsafe fn set_binary(
+        &self,
+        id: *const std::ffi::c_char,
+        ptr: *const c_void,
+        size: u32,
+    ) -> tresult {
+        let Some(k) = (unsafe { key(id) }) else {
+            return kInvalidArgument;
+        };
         let data = if ptr.is_null() || size == 0 {
             Vec::new()
         } else {
@@ -346,9 +388,16 @@ impl IAttributeList for AttributeList {
     }
 
     /// The data stays owned by the list (valid while the attribute is unchanged).
-    unsafe fn get_binary(&self, id: *const std::ffi::c_char, ptr: *const *mut c_void, size: *mut u32) -> tresult {
+    unsafe fn get_binary(
+        &self,
+        id: *const std::ffi::c_char,
+        ptr: *const *mut c_void,
+        size: *mut u32,
+    ) -> tresult {
         let map = self.map.borrow();
-        let Some(Attr::Bin(b)) = (unsafe { key(id) }).and_then(|k| map.get(&k)) else { return kResultFalse };
+        let Some(Attr::Bin(b)) = (unsafe { key(id) }).and_then(|k| map.get(&k)) else {
+            return kResultFalse;
+        };
         if ptr.is_null() || size.is_null() {
             return kInvalidArgument;
         }
@@ -419,7 +468,11 @@ impl Frame {
 
     /// Drops what a closed editor left registered with the run loop (it should have unregistered in `removed`).
     pub fn clear_run_loop(&self) {
-        let gone = self.run.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default();
+        let gone = self
+            .run
+            .lock()
+            .map(|mut r| std::mem::take(&mut *r))
+            .unwrap_or_default();
         for (_, token) in gone {
             #[cfg(target_os = "linux")]
             host::runloop::remove(token);
@@ -455,7 +508,10 @@ impl Frame {
 #[cfg(target_os = "linux")]
 fn guarded(shared: &Shared, run: &Mutex<Vec<(usize, u64)>>, f: impl FnOnce()) {
     if host::guard::call(&shared.guard, f).is_err() {
-        let gone = run.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default();
+        let gone = run
+            .lock()
+            .map(|mut r| std::mem::take(&mut *r))
+            .unwrap_or_default();
         for (_, token) in gone {
             host::runloop::remove(token);
         }
@@ -467,8 +523,14 @@ fn guarded(shared: &Shared, run: &Mutex<Vec<(usize, u64)>>, f: impl FnOnce()) {
 /// their timers (spec §6), and get the callbacks on the UI thread (`host::runloop`), under the instance's guard.
 #[cfg(target_os = "linux")]
 impl IRunLoop for Frame {
-    unsafe fn register_event_handler(&self, h: SharedVstPtr<dyn IEventHandler>, fd: FileDescriptor) -> tresult {
-        let Some(handler) = h.upgrade() else { return kInvalidArgument };
+    unsafe fn register_event_handler(
+        &self,
+        h: SharedVstPtr<dyn IEventHandler>,
+        fd: FileDescriptor,
+    ) -> tresult {
+        let Some(handler) = h.upgrade() else {
+            return kInvalidArgument;
+        };
         let key = { h }.as_ptr() as usize;
         let (shared, run) = (self.shared.clone(), self.run.clone());
         let token = host::runloop::add_fd(fd, host::runloop::READ, move |fd, _| {
@@ -483,8 +545,14 @@ impl IRunLoop for Frame {
         kResultOk
     }
 
-    unsafe fn register_timer(&self, t: SharedVstPtr<dyn ITimerHandler>, ms: TimerInterval) -> tresult {
-        let Some(timer) = t.upgrade() else { return kInvalidArgument };
+    unsafe fn register_timer(
+        &self,
+        t: SharedVstPtr<dyn ITimerHandler>,
+        ms: TimerInterval,
+    ) -> tresult {
+        let Some(timer) = t.upgrade() else {
+            return kInvalidArgument;
+        };
         let key = { t }.as_ptr() as usize;
         let (shared, run) = (self.shared.clone(), self.run.clone());
         let token = host::runloop::add_timer(std::time::Duration::from_millis(ms), move || {
@@ -501,7 +569,11 @@ impl IRunLoop for Frame {
 }
 
 impl IPlugFrame for Frame {
-    unsafe fn resize_view(&self, view: SharedVstPtr<dyn IPlugView>, new_size: *mut ViewRect) -> tresult {
+    unsafe fn resize_view(
+        &self,
+        view: SharedVstPtr<dyn IPlugView>,
+        new_size: *mut ViewRect,
+    ) -> tresult {
         if new_size.is_null() {
             return kInvalidArgument;
         }
@@ -545,7 +617,12 @@ impl Stream {
 }
 
 impl IBStream for Stream {
-    unsafe fn read(&self, buffer: *mut c_void, num_bytes: i32, num_bytes_read: *mut i32) -> tresult {
+    unsafe fn read(
+        &self,
+        buffer: *mut c_void,
+        num_bytes: i32,
+        num_bytes_read: *mut i32,
+    ) -> tresult {
         if num_bytes < 0 || (num_bytes > 0 && buffer.is_null()) {
             return kInvalidArgument;
         }
@@ -562,7 +639,12 @@ impl IBStream for Stream {
         kResultOk
     }
 
-    unsafe fn write(&self, buffer: *const c_void, num_bytes: i32, num_bytes_written: *mut i32) -> tresult {
+    unsafe fn write(
+        &self,
+        buffer: *const c_void,
+        num_bytes: i32,
+        num_bytes_written: *mut i32,
+    ) -> tresult {
         if num_bytes < 0 || (num_bytes > 0 && buffer.is_null()) {
             return kInvalidArgument;
         }
@@ -575,7 +657,9 @@ impl IBStream for Stream {
             data.resize(end, 0);
         }
         if n > 0 {
-            unsafe { std::ptr::copy_nonoverlapping(buffer as *const u8, data.as_mut_ptr().add(pos), n) };
+            unsafe {
+                std::ptr::copy_nonoverlapping(buffer as *const u8, data.as_mut_ptr().add(pos), n)
+            };
         }
         self.pos.set(end);
         if !num_bytes_written.is_null() {
@@ -591,10 +675,16 @@ impl IBStream for Stream {
             2 => i64::try_from(self.data.borrow().len()),
             _ => return kInvalidArgument,
         };
-        let Ok(base) = base else { return kInvalidArgument };
-        let Some(to) = base.checked_add(pos) else { return kInvalidArgument };
+        let Ok(base) = base else {
+            return kInvalidArgument;
+        };
+        let Some(to) = base.checked_add(pos) else {
+            return kInvalidArgument;
+        };
         let to = to.max(0);
-        let Ok(next) = usize::try_from(to) else { return kInvalidArgument };
+        let Ok(next) = usize::try_from(to) else {
+            return kInvalidArgument;
+        };
         self.pos.set(next);
         if !result.is_null() {
             unsafe { *result = to };
@@ -606,7 +696,9 @@ impl IBStream for Stream {
         if pos.is_null() {
             return kInvalidArgument;
         }
-        let Ok(cur) = i64::try_from(self.pos.get()) else { return kInvalidArgument };
+        let Ok(cur) = i64::try_from(self.pos.get()) else {
+            return kInvalidArgument;
+        };
         unsafe { *pos = cur };
         kResultOk
     }
@@ -621,7 +713,9 @@ pub struct EventList {
 
 impl EventList {
     pub fn create() -> Com<EventList> {
-        Com::new(EventList::allocate(RefCell::new(Vec::with_capacity(MAX_EVENTS))))
+        Com::new(EventList::allocate(RefCell::new(Vec::with_capacity(
+            MAX_EVENTS,
+        ))))
     }
 
     pub fn clear(&self) {
@@ -744,8 +838,11 @@ pub struct ParamChanges {
 
 impl ParamChanges {
     pub fn create() -> Com<ParamChanges> {
-        let changes =
-            Com::new(ParamChanges::allocate(RefCell::new(Vec::new()), RefCell::new(HashMap::new()), Cell::new(0)));
+        let changes = Com::new(ParamChanges::allocate(
+            RefCell::new(Vec::new()),
+            RefCell::new(HashMap::new()),
+            Cell::new(0),
+        ));
         changes.get().prepare(32);
         changes
     }
@@ -755,7 +852,10 @@ impl ParamChanges {
         let mut queues = self.queues.borrow_mut();
         let count = count.clamp(32, MAX_EVENTS);
         while queues.len() < count {
-            queues.push(Com::new(ParamQueue::allocate(Cell::new(0), RefCell::new(Vec::with_capacity(128)))));
+            queues.push(Com::new(ParamQueue::allocate(
+                Cell::new(0),
+                RefCell::new(Vec::with_capacity(128)),
+            )));
         }
         let mut indices = self.indices.borrow_mut();
         if indices.capacity() < queues.len() {
@@ -801,13 +901,20 @@ impl IParameterChanges for ParamChanges {
 
     unsafe fn get_parameter_data(&self, index: i32) -> StaticVstPtr<dyn IParamValueQueue> {
         let qs = self.queues.borrow();
-        match qs.get(index as usize).filter(|_| (index as usize) < self.used.get()) {
+        match qs
+            .get(index as usize)
+            .filter(|_| (index as usize) < self.used.get())
+        {
             Some(q) => q.static_ptr(),
             None => null_static(),
         }
     }
 
-    unsafe fn add_parameter_data(&self, id: *const u32, index: *mut i32) -> StaticVstPtr<dyn IParamValueQueue> {
+    unsafe fn add_parameter_data(
+        &self,
+        id: *const u32,
+        index: *mut i32,
+    ) -> StaticVstPtr<dyn IParamValueQueue> {
         if id.is_null() {
             return null_static();
         }
@@ -861,7 +968,10 @@ mod parameter_tests {
     #[test]
     #[ignore = "preset burst stress test; set HAZE_TEST_PRESET_CYCLES to change the cycle count"]
     fn preset_parameter_burst_stress() {
-        let cycles = std::env::var("HAZE_TEST_PRESET_CYCLES").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+        let cycles = std::env::var("HAZE_TEST_PRESET_CYCLES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(300);
         let changes = ParamChanges::create();
         changes.get().prepare(2983);
         let shared = Shared::default();
@@ -876,7 +986,10 @@ mod parameter_tests {
             changes.get().for_each_last(|_, _| count += 1);
             assert_eq!(count, 2983);
         }
-        eprintln!("{cycles} bursts of 2983 parameters in {:?}", start.elapsed());
+        eprintln!(
+            "{cycles} bursts of 2983 parameters in {:?}",
+            start.elapsed()
+        );
     }
 }
 
@@ -916,13 +1029,19 @@ mod tests {
         )]
         let shared = Arc::new(Shared::default());
         let frame = Frame::create(shared.clone());
-        let (fault, ticks) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU32::new(0)));
+        let (fault, ticks) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU32::new(0)),
+        );
         let timer = Com::new(FaultyTimer::allocate(fault.clone(), ticks.clone()));
         let tick = || {
             std::thread::sleep(std::time::Duration::from_millis(5));
             host::runloop::dispatch();
         };
-        assert_eq!(unsafe { frame.get().register_timer(timer.shared(), 1) }, kResultOk);
+        assert_eq!(
+            unsafe { frame.get().register_timer(timer.shared(), 1) },
+            kResultOk
+        );
         tick();
         assert!(ticks.load(Relaxed) >= 1, "the timer runs");
         fault.store(true, Relaxed);

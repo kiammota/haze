@@ -71,7 +71,9 @@ pub fn set_volume(db: i8) {
 pub fn parse(text: &str) -> Switch {
     let s = Switch::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         match (k.trim(), v.trim()) {
             ("on", v) => s.set_on(v == "1"),
             ("sound", v) => {
@@ -91,7 +93,12 @@ pub fn parse(text: &str) -> Switch {
 }
 
 pub fn text(s: &Switch) -> String {
-    format!("on={}\nsound={}\nvolume={}\n", u8::from(s.on()), s.sound().key(), s.volume())
+    format!(
+        "on={}\nsound={}\nvolume={}\n",
+        u8::from(s.on()),
+        s.sound().key(),
+        s.volume()
+    )
 }
 
 #[cfg(not(any(test, feature = "test-util")))]

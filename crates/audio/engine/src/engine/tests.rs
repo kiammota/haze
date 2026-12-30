@@ -52,7 +52,12 @@ fn plugin_render_mode_changes_only_outside_live_processing() {
 
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let modes = Arc::new(Mutex::new(Vec::new()));
     e.set_instrument(0, Arc::new(Mutex::new(ModeProbe(Arc::clone(&modes)))));
     let mut live = [0.0; 256];
@@ -61,7 +66,9 @@ fn plugin_render_mode_changes_only_outside_live_processing() {
     assert!(!e.render_ticks(1, &mut Vec::new()));
     assert!(!e.render_ticks(1, &mut Vec::new()));
     let hq = RenderMode::Offline { high_quality: true };
-    let standard = RenderMode::Offline { high_quality: false };
+    let standard = RenderMode::Offline {
+        high_quality: false,
+    };
     assert_eq!(*modes.lock().unwrap(), [hq]);
     e.process(&mut live);
     assert!(live.iter().all(|&v| v == 0.0));
@@ -72,7 +79,10 @@ fn plugin_render_mode_changes_only_outside_live_processing() {
     e.set_export_high_quality(false);
     assert!(!e.render_ticks(1, &mut Vec::new()));
     drop(e);
-    assert_eq!(*modes.lock().unwrap(), [hq, RenderMode::Live, standard, RenderMode::Live]);
+    assert_eq!(
+        *modes.lock().unwrap(),
+        [hq, RenderMode::Live, standard, RenderMode::Live]
+    );
 }
 
 #[derive(Default)]
@@ -85,7 +95,14 @@ impl Instrument for MidiChannelLog {
 
     fn note_off(&mut self, _offset: u32, _key: u8) {}
 
-    fn note_start(&mut self, _offset: u32, key: u8, _velocity: f32, _start: f32, levels: crate::NoteLevels) {
+    fn note_start(
+        &mut self,
+        _offset: u32,
+        key: u8,
+        _velocity: f32,
+        _start: f32,
+        levels: crate::NoteLevels,
+    ) {
         self.0.push((key, levels.channel));
     }
 
@@ -146,7 +163,12 @@ pub(super) fn project(notes: Vec<Note>, controls: Vec<ControlPoint>) -> Project 
         ppq: 96,
         tempo: Some(130.0),
         channels: vec![channel()],
-        patterns: vec![Pattern { number: 1, notes, controls, ..Pattern::default() }],
+        patterns: vec![Pattern {
+            number: 1,
+            notes,
+            controls,
+            ..Pattern::default()
+        }],
         ..Project::default()
     }
 }
@@ -160,11 +182,13 @@ struct Probe {
 
 impl crate::Instrument for Probe {
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
-        self.log.push((self.at + u64::from(offset), true, key, velocity));
+        self.log
+            .push((self.at + u64::from(offset), true, key, velocity));
         self.held.push(key);
     }
     fn note_off(&mut self, offset: u32, key: u8) {
-        self.log.push((self.at + u64::from(offset), false, key, 0.0));
+        self.log
+            .push((self.at + u64::from(offset), false, key, 0.0));
         self.held.retain(|&k| k != key);
     }
     fn process(&mut self, _rate: u32, l: &mut [f32], r: &mut [f32]) {
@@ -229,16 +253,26 @@ fn plugins_see_the_transport() {
     let bar = 4.0 * fpb;
     let end = e.length();
     assert!((end as f64 - bar).abs() < 2.0, "one bar: {end} frames");
-    for (who, seen) in [("instrument", &inst.lock().unwrap().seen), ("effect", &fx.lock().unwrap().seen)] {
+    for (who, seen) in [
+        ("instrument", &inst.lock().unwrap().seen),
+        ("effect", &fx.lock().unwrap().seen),
+    ] {
         let mut frame = 0u64;
         for (t, n) in seen.iter() {
             if frame >= end {
                 frame -= end;
             }
-            assert!(t.playing && t.tempo == 130.0 && (t.numerator, t.denominator) == (4, 4), "{who} {t:?}");
+            assert!(
+                t.playing && t.tempo == 130.0 && (t.numerator, t.denominator) == (4, 4),
+                "{who} {t:?}"
+            );
             assert_eq!(t.frame, frame, "{who}");
             assert!((t.beats - frame as f64 / fpb).abs() < 1e-9, "{who} {t:?}");
-            assert_eq!((t.bar, t.bar_start), (0, 0.0), "{who}: a one-bar loop stays in bar 0");
+            assert_eq!(
+                (t.bar, t.bar_start),
+                (0, 0.0),
+                "{who}: a one-bar loop stays in bar 0"
+            );
             // The loop is the pattern's length in beats: 384 ticks at 96 PPQ.
             let (a, b) = t.looping.expect("pattern playback loops");
             assert!(a == 0.0 && b == 4.0, "{who} {t:?}");
@@ -246,14 +280,26 @@ fn plugins_see_the_transport() {
         }
         // Every frame handed out was rendered, in whole ticks (at most one tick ahead).
         let total: usize = seen.iter().map(|s| s.1).sum();
-        assert!(total >= 512 * blocks && total < 512 * blocks + 231, "{who}: every frame is covered ({total})");
+        assert!(
+            total >= 512 * blocks && total < 512 * blocks + 231,
+            "{who}: every frame is covered ({total})"
+        );
         // 48000 * 60 / (130 * 96) = 230.77 samples per tick.
-        assert!(seen.iter().all(|s| s.1 == 230 || s.1 == 231), "{who}: one call per tick");
+        assert!(
+            seen.iter().all(|s| s.1 == 230 || s.1 == 231),
+            "{who}: one call per tick"
+        );
     }
-    let t = TransportInfo { looping: None, ..fx.lock().unwrap().seen[0].0 };
+    let t = TransportInfo {
+        looping: None,
+        ..fx.lock().unwrap().seen[0].0
+    };
     let later = t.advanced(48000 * 3, 48000);
     assert_eq!((later.frame, later.bar), (144000, 1));
-    assert!((later.beats - 6.5).abs() < 1e-9 && (later.bar_start - 4.0).abs() < 1e-9, "{later:?}");
+    assert!(
+        (later.beats - 6.5).abs() < 1e-9 && (later.bar_start - 4.0).abs() < 1e-9,
+        "{later:?}"
+    );
 }
 
 #[test]
@@ -262,7 +308,12 @@ fn plugins_see_stopped_transport_during_live_audition_and_playback_transitions()
     p.channels[0].kind = ChannelKind::Plugin;
     p.channels[0].mixer_track = 1;
     p.mixer = (0..2).map(model::MixerTrack::new).collect();
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let inst = Arc::new(Mutex::new(Clock::default()));
     let fx = Arc::new(Mutex::new(Clock::default()));
     e.set_instrument(0, inst.clone());
@@ -277,7 +328,10 @@ fn plugins_see_stopped_transport_during_live_audition_and_playback_transitions()
             let seen = &clock.lock().unwrap().seen;
             assert!(!seen.is_empty());
             assert!(seen.iter().all(|(t, _)| t.playing == playing), "{seen:?}");
-            assert!(seen.iter().all(|(t, _)| t.looping.is_some() == looping), "{seen:?}");
+            assert!(
+                seen.iter().all(|(t, _)| t.looping.is_some() == looping),
+                "{seen:?}"
+            );
         }
     };
     check(&mut e, true, true);
@@ -304,7 +358,8 @@ fn plugins_see_the_project_time_signature() {
     // signature: told as its nine sixteenths, 9/16 (2.25 quarter notes). The 130 BPM count the bar's beats, so the
     // quarter notes the transport counts go at 130 × steps / 4 a minute (spec: audio/timing.md "The tempo counts
     // the bar's beats").
-    for (bar, sig, quarters, tempo) in [((6, 2), (6, 8), 3.0, 65.0), ((3, 3), (9, 16), 2.25, 97.5)] {
+    for (bar, sig, quarters, tempo) in [((6, 2), (6, 8), 3.0, 65.0), ((3, 3), (9, 16), 2.25, 97.5)]
+    {
         let fpb = 48000.0 * 60.0 / tempo;
         let mut p = project(vec![long_note(0, 96, 0)], vec![]);
         p.bar = Some(bar);
@@ -318,9 +373,13 @@ fn plugins_see_the_project_time_signature() {
         e.process(&mut out);
         let t = inst.lock().unwrap().seen[0].0;
         // The one-bar pattern loops after a bar, and the beat after it is in bar 1.
-        assert_eq!((t.numerator, t.denominator, t.looping), (sig.0, sig.1, Some((0.0, quarters))));
+        assert_eq!(
+            (t.numerator, t.denominator, t.looping),
+            (sig.0, sig.1, Some((0.0, quarters)))
+        );
         assert_eq!(t.tempo, tempo);
-        let later = TransportInfo { looping: None, ..t }.advanced(((quarters + 1.0) * fpb) as u64, 48000);
+        let later =
+            TransportInfo { looping: None, ..t }.advanced(((quarters + 1.0) * fpb) as u64, 48000);
         assert_eq!((later.bar, later.bar_start), (1, quarters), "{later:?}");
     }
 }
@@ -352,34 +411,71 @@ fn swing_delays_played_notes() {
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let mut out = vec![0.0f32; 512 * 2];
     for _ in 0..100 {
         e.process(&mut out);
     }
-    let ons: Vec<u64> = probe.lock().unwrap().log.iter().filter(|l| l.1).map(|l| l.0).collect();
-    assert_eq!(ons[0], laws::tick_to_frame(36.0, 96, 130.0, 48000), "{ons:?}");
-    assert_eq!(ons[1], laws::tick_to_frame(48.0, 96, 130.0, 48000), "{ons:?}");
+    let ons: Vec<u64> = probe
+        .lock()
+        .unwrap()
+        .log
+        .iter()
+        .filter(|l| l.1)
+        .map(|l| l.0)
+        .collect();
+    assert_eq!(
+        ons[0],
+        laws::tick_to_frame(36.0, 96, 130.0, 48000),
+        "{ons:?}"
+    );
+    assert_eq!(
+        ons[1],
+        laws::tick_to_frame(48.0, 96, 130.0, 48000),
+        "{ons:?}"
+    );
 }
 
 // spec: audio/song-structure.md "A note": a step has no end of its own and is released with the song.
 #[test]
 fn a_step_on_an_instrument_is_released_with_the_song() {
     use model::{Clip, ClipSource};
-    let mut p = song(vec![Note::step(0, 0), long_note(96, 48, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![Note::step(0, 0), long_note(96, 48, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let end = e.end_tick();
     e.render_all(512);
     drop(e);
     let at = |t: u64| laws::tick_to_frame(t as f64, 96, 130.0, 48000);
-    let offs: Vec<(u64, u8)> = probe.lock().unwrap().log.iter().filter(|l| !l.1).map(|l| (l.0, l.2)).collect();
+    let offs: Vec<(u64, u8)> = probe
+        .lock()
+        .unwrap()
+        .log
+        .iter()
+        .filter(|l| !l.1)
+        .map(|l| (l.0, l.2))
+        .collect();
     // The long note ends at its end; the step only on the song's last tick, not after a sixteenth.
-    assert_eq!(offs, vec![(at(144), 60), (at(end - 1), 60)], "song end at tick {end}");
+    assert_eq!(
+        offs,
+        vec![(at(144), 60), (at(end - 1), 60)],
+        "song end at tick {end}"
+    );
 }
 
 /// Issue #507: a looping pattern of steps (`-*-*-*-*`) on a hosted instrument never reaches the song's end; each
@@ -388,13 +484,20 @@ fn a_step_on_an_instrument_is_released_with_the_song() {
 #[test]
 fn a_looping_pattern_ends_its_steps_every_pass() {
     let mut notes: Vec<Note> = (0..4).map(|k| Note::step(0, 24 + 48 * k)).collect();
-    notes.push(Note { key: 64, ..long_note(0, 48, 0) });
+    notes.push(Note {
+        key: 64,
+        ..long_note(0, 48, 0)
+    });
     let mut p = project(notes, vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     e.set_looping(true);
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let pass = e.end_tick();
     assert_eq!(pass, 384, "one bar");
@@ -423,7 +526,11 @@ fn a_looping_pattern_ends_its_steps_every_pass() {
     assert!(ons - offs <= 4, "{ons} ons, {offs} offs");
     // The steps' offs come at the loop point, before that tick's note on.
     let i = log.iter().position(|l| l.2 == 60 && !l.1).expect("an off");
-    assert!(log[i + 1..].iter().any(|l| l.2 == 60 && l.1 && l.0 >= log[i].0));
+    assert!(
+        log[i + 1..]
+            .iter()
+            .any(|l| l.2 == 60 && l.1 && l.0 >= log[i].0)
+    );
 }
 
 /// Truncate swing notes: a swung note with a length keeps its end; without it the whole note moves (spec:
@@ -437,7 +544,11 @@ fn truncate_swing_notes_keeps_the_end() {
         p.channels[0].misc.truncate_swing = truncate;
         let mut lib = SampleLibrary::default();
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        let probe = Arc::new(std::sync::Mutex::new(Probe {
+            log: vec![],
+            held: vec![],
+            at: 0,
+        }));
         e.set_instrument(0, probe.clone());
         let mut out = vec![0.0f32; 512 * 2];
         for _ in 0..100 {
@@ -446,8 +557,16 @@ fn truncate_swing_notes_keeps_the_end() {
         let log = probe.lock().unwrap().log.clone();
         let on = log.iter().find(|l| l.1).map(|l| l.0);
         let off = log.iter().find(|l| !l.1).map(|l| l.0);
-        assert_eq!(on, Some(laws::tick_to_frame(36.0, 96, 130.0, 48000)), "{log:?}");
-        assert_eq!(off, Some(laws::tick_to_frame(end, 96, 130.0, 48000)), "truncate {truncate}: {log:?}");
+        assert_eq!(
+            on,
+            Some(laws::tick_to_frame(36.0, 96, 130.0, 48000)),
+            "{log:?}"
+        );
+        assert_eq!(
+            off,
+            Some(laws::tick_to_frame(end, 96, 130.0, 48000)),
+            "truncate {truncate}: {log:?}"
+        );
     }
 }
 
@@ -458,7 +577,11 @@ fn instrument_channels_get_timed_notes() {
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     assert_eq!(e.report.plugin_channels_silent, 0);
     let mut out = vec![0.0f32; 512 * 2];
@@ -510,7 +633,12 @@ fn a_third_party_plugin_gets_twice_the_channel_volume() {
         let mut p = project(vec![long_note(0, 96, 0)], vec![]);
         p.channels[0].kind = ChannelKind::Plugin;
         p.channels[0].pan = pan;
-        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+        let mut e = Engine::new(
+            &p,
+            &mut SampleLibrary::default(),
+            48000,
+            PlayMode::Pattern(1),
+        );
         e.set_instrument(0, Arc::new(std::sync::Mutex::new(Steady { wrapped })));
         let mut out = vec![0.0f32; 512 * 2];
         for _ in 0..8 {
@@ -519,11 +647,25 @@ fn a_third_party_plugin_gets_twice_the_channel_volume() {
         (out[0], out[1])
     };
     let v = laws::channel_gain(0.78125) as f32;
-    let close = |(l, r): (f32, f32), want: (f32, f32)| (l - want.0).abs() < 1e-5 && (r - want.1).abs() < 1e-5;
+    let close = |(l, r): (f32, f32), want: (f32, f32)| {
+        (l - want.0).abs() < 1e-5 && (r - want.1).abs() < 1e-5
+    };
     let c = std::f32::consts::FRAC_1_SQRT_2;
-    assert!(close(run(true, 0.0), (2.0 * v * c, 2.0 * v * c)), "{:?}", run(true, 0.0));
-    assert!(close(run(false, 0.0), (v * c, v * c)), "{:?}", run(false, 0.0));
-    assert!(close(run(true, -1.0), (2.0 * v, 0.0)), "{:?}", run(true, -1.0));
+    assert!(
+        close(run(true, 0.0), (2.0 * v * c, 2.0 * v * c)),
+        "{:?}",
+        run(true, 0.0)
+    );
+    assert!(
+        close(run(false, 0.0), (v * c, v * c)),
+        "{:?}",
+        run(false, 0.0)
+    );
+    assert!(
+        close(run(true, -1.0), (2.0 * v, 0.0)),
+        "{:?}",
+        run(true, -1.0)
+    );
     assert!(close(run(false, -1.0), (v, 0.0)), "{:?}", run(false, -1.0));
 }
 
@@ -549,7 +691,10 @@ impl Instrument for LevelProbe {
 #[test]
 fn level_adjustments_scale_and_offset_the_channel() {
     use model::{AutoPoint, Automation, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].kind = ChannelKind::Plugin;
     // Pan offset 3200, multiplier 16640 (1.3: +6.6 dB), mod X offset 64, mod Y offset -128, as the model keeps them.
     p.channels[0].misc.levels = [0.5, 0.3, 0.25, -0.5];
@@ -563,7 +708,12 @@ fn level_adjustments_scale_and_offset_the_channel() {
     assert_eq!(ch.pan_of(ch.pan), 0.5);
     assert_eq!(
         ch.levels(),
-        crate::instrument::ChannelLevels { volume: ch.volume as f32, pan: 0.5, mod_x: 0.25, mod_y: -0.5 }
+        crate::instrument::ChannelLevels {
+            volume: ch.volume as f32,
+            pan: 0.5,
+            mod_x: 0.25,
+            mod_y: -0.5
+        }
     );
     // The pan and its offset are added as stored integers, then scaled once.
     assert_eq!(ch.pan_of(-0.25), f64::from(1600.0f32 * dsp::level::R6400));
@@ -584,7 +734,10 @@ fn level_adjustments_scale_and_offset_the_channel() {
     let (l, r) = (out[1000], out[1001]);
     let (pl, pr) = laws::channel_pan(0.5);
     let g = laws::channel_gain(0.78125) * f64::from(mult);
-    assert!((f64::from(l) - g * pl).abs() < 1e-6 && (f64::from(r) - g * pr).abs() < 1e-6, "{l} {r}");
+    assert!(
+        (f64::from(l) - g * pl).abs() < 1e-6 && (f64::from(r) - g * pr).abs() < 1e-6,
+        "{l} {r}"
+    );
     // Automation: the multiplier curve(Round(25600 v) / 12800), the pan offset Round(12800 v) - 6400, the cutoff
     // Round(256 v) moving mod X by its difference to the stored 200, the mod Y offset Round(512 v) - 256.
     let clips = [
@@ -610,7 +763,9 @@ fn level_adjustments_scale_and_offset_the_channel() {
             tail: vec![],
             lfo: Default::default(),
         });
-        p.arrangements[0].clips.push(Clip::new(384, 768, index, ClipSource::Channel(index)));
+        p.arrangements[0]
+            .clips
+            .push(Clip::new(384, 768, index, ClipSource::Channel(index)));
     }
     let (out, levels) = render(&p);
     let last = *levels.last().unwrap();
@@ -628,7 +783,9 @@ fn level_adjustments_scale_and_offset_the_channel() {
     assert_eq!(levels[0].pan, 0.5, "before the clips: as stored");
     let f = 2 * laws::tick_to_frame(600.0, 96, 130.0, 48000) as usize;
     let (pl, pr) = laws::channel_pan(-0.5);
-    assert!((f64::from(out[f]) - g * pl).abs() < 1e-6 && (f64::from(out[f + 1]) - g * pr).abs() < 1e-6);
+    assert!(
+        (f64::from(out[f]) - g * pl).abs() < 1e-6 && (f64::from(out[f + 1]) - g * pr).abs() < 1e-6
+    );
     // Starting before the clips: as stored again.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     while e.tick <= 600 {
@@ -637,7 +794,9 @@ fn level_adjustments_scale_and_offset_the_channel() {
     e.seek_tick(10);
     assert_eq!(e.channels[0].levels().pan, 0.5);
     // Pattern control points move the filter knobs too (0..256).
-    let mut ch = Engine::new(&p, &mut lib, 48000, PlayMode::Song).channels.remove(0);
+    let mut ch = Engine::new(&p, &mut lib, 48000, PlayMode::Song)
+        .channels
+        .remove(0);
     ch.apply(target::CHANNEL_RESONANCE, 64, 48000);
     assert_eq!(ch.levels().mod_y, -0.25);
 }
@@ -648,8 +807,10 @@ fn level_adjustments_scale_and_offset_the_channel() {
 fn instruments_get_a_control_points_value_on_its_tick() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    p.patterns[0].controls =
-        vec![ControlPoint::new(24, 0, ControlPoint::VOLUME, 3200), ControlPoint::new(48, 0, ControlPoint::PAN, 9600)];
+    p.patterns[0].controls = vec![
+        ControlPoint::new(24, 0, ControlPoint::VOLUME, 3200),
+        ControlPoint::new(48, 0, ControlPoint::PAN, 9600),
+    ];
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     let probe = Arc::new(Mutex::new(LevelProbe(vec![])));
@@ -662,8 +823,16 @@ fn instruments_get_a_control_points_value_on_its_tick() {
     let quarter = (laws::channel_gain(0.25) * f64::from(ch.adjust.mult)) as f32;
     let vols: Vec<f32> = levels.iter().map(|l| l.volume).collect();
     let pans: Vec<f32> = levels.iter().map(|l| l.pan).collect();
-    assert_eq!(vols.iter().filter(|&&v| v != vols[0]).collect::<Vec<_>>(), vec![&quarter; 2], "no value on the way");
-    assert_eq!(pans.iter().filter(|&&p| p != pans[0]).count(), 1, "{pans:?}");
+    assert_eq!(
+        vols.iter().filter(|&&v| v != vols[0]).collect::<Vec<_>>(),
+        vec![&quarter; 2],
+        "no value on the way"
+    );
+    assert_eq!(
+        pans.iter().filter(|&&p| p != pans[0]).count(),
+        1,
+        "{pans:?}"
+    );
     assert_eq!(*pans.last().unwrap(), ch.pan_of(0.5) as f32);
 }
 
@@ -672,9 +841,18 @@ fn instruments_get_a_control_points_value_on_its_tick() {
 fn a_busy_instrument_recovers_without_waiting() {
     let mut p = project(vec![long_note(0, 48, 0)], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     e.busy_wait = Duration::from_secs(30);
-    let probe = Arc::new(Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let held = probe.lock().unwrap();
     let mut out = vec![0.0; 512 * 2];
@@ -696,7 +874,11 @@ fn instruments_busy_too_long_catch_up() {
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     e.busy_wait = Duration::ZERO;
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let mut out = vec![0.0f32; 512 * 2];
     let held = probe.lock().unwrap();
@@ -726,7 +908,11 @@ fn sampler_channels_can_be_played_by_an_instrument() {
     assert_eq!(p.channels[0].kind, ChannelKind::Sampler);
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     assert!(e.has_instrument(0));
     let mut out = vec![0.0f32; 512 * 2];
@@ -740,7 +926,13 @@ fn sampler_channels_can_be_played_by_an_instrument() {
     // Only the probe's flat level: no tone voice on top of it.
     let (gl, _) = laws::channel_pan(0.0);
     let g = (laws::channel_gain(p.channels[0].volume) * gl) as f32;
-    assert!(frames.as_chunks::<2>().0.iter().all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6));
+    assert!(
+        frames
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6)
+    );
 }
 
 #[test]
@@ -749,11 +941,19 @@ fn rack_midi_reaches_inserts_in_frame_and_channel_order() {
 
     impl Instrument for RackMidi {
         fn note_on(&mut self, offset: u32, key: u8, _velocity: f32) {
-            self.1.push(MixerMidi { offset: offset + 3, port: self.0, bytes: [0x91, key, 127] });
+            self.1.push(MixerMidi {
+                offset: offset + 3,
+                port: self.0,
+                bytes: [0x91, key, 127],
+            });
         }
 
         fn note_off(&mut self, offset: u32, key: u8) {
-            self.1.push(MixerMidi { offset, port: self.0, bytes: [0x81, key, 0] });
+            self.1.push(MixerMidi {
+                offset,
+                port: self.0,
+                bytes: [0x81, key, 0],
+            });
         }
 
         fn mixer_midi(&mut self, send: &mut dyn FnMut(MixerMidi)) {
@@ -778,7 +978,10 @@ fn rack_midi_reaches_inserts_in_frame_and_channel_order() {
     }
 
     let mut p = project(vec![], vec![]);
-    p.channels.push(Channel { index: 1, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        ..channel()
+    });
     p.mixer = (0..2).map(model::MixerTrack::new).collect();
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
@@ -786,7 +989,10 @@ fn rack_midi_reaches_inserts_in_frame_and_channel_order() {
     let input = Arc::new(Mutex::new(Input::default()));
     e.set_effect(1, 0, input.clone());
     for (row, port, key) in [(0, 22, 60), (1, 11, 72)] {
-        e.set_instrument(row, Arc::new(Mutex::new(RackMidi(port, Vec::with_capacity(4)))));
+        e.set_instrument(
+            row,
+            Arc::new(Mutex::new(RackMidi(port, Vec::with_capacity(4)))),
+        );
         e.note_on(row, key, 100);
     }
     e.next_tick();
@@ -798,10 +1004,26 @@ fn rack_midi_reaches_inserts_in_frame_and_channel_order() {
     assert_eq!(
         input.lock().unwrap().0,
         [
-            MixerMidi { offset: 3, port: 22, bytes: [0x91, 60, 127] },
-            MixerMidi { offset: 3, port: 11, bytes: [0x91, 72, 127] },
-            MixerMidi { offset: 0, port: 22, bytes: [0x81, 60, 0] },
-            MixerMidi { offset: 0, port: 11, bytes: [0x81, 72, 0] },
+            MixerMidi {
+                offset: 3,
+                port: 22,
+                bytes: [0x91, 60, 127]
+            },
+            MixerMidi {
+                offset: 3,
+                port: 11,
+                bytes: [0x91, 72, 127]
+            },
+            MixerMidi {
+                offset: 0,
+                port: 22,
+                bytes: [0x81, 60, 0]
+            },
+            MixerMidi {
+                offset: 0,
+                port: 11,
+                bytes: [0x81, 72, 0]
+            },
         ]
     );
 }
@@ -829,7 +1051,12 @@ fn held_ticks_do_not_wait_for_busy_effects() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.channels[0].mixer_track = 1;
     p.mixer = (0..2).map(model::MixerTrack::new).collect();
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     e.busy_wait = Duration::from_secs(30);
     let fx = Arc::new(Mutex::new(Ring(0.0)));
     e.set_effect(1, 0, fx.clone());
@@ -857,7 +1084,11 @@ fn pause_holds_the_position_and_lets_the_plugins_ring_out() {
     p.mixer = (0..2).map(model::MixerTrack::new).collect();
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.set_effect(1, 0, Arc::new(Mutex::new(Ring(0.0))));
     let peak = |e: &mut Engine, ticks: usize| {
@@ -870,7 +1101,10 @@ fn pause_holds_the_position_and_lets_the_plugins_ring_out() {
         m
     };
     let playing = peak(&mut e, 20);
-    assert!(playing > 0.1, "the note sounds through the effect: {playing}");
+    assert!(
+        playing > 0.1,
+        "the note sounds through the effect: {playing}"
+    );
     e.pause();
     // About 6 ms of fade (a tick is about 230 frames), then the channels are held where they are.
     peak(&mut e, 4);
@@ -880,23 +1114,41 @@ fn pause_holds_the_position_and_lets_the_plugins_ring_out() {
     for _ in 0..3 {
         let (_, t, f, held, _) = e.next_tick().unwrap();
         assert_eq!((t, f, held), (tick as f64, e.frame, true), "a held tick");
-        assert_eq!((e.tick_position(), e.position()), (tick as f64, e.frame), "the position holds");
+        assert_eq!(
+            (e.tick_position(), e.position()),
+            (tick as f64, e.frame),
+            "the position holds"
+        );
     }
     let tail = peak(&mut e, 40);
-    assert!(tail > 0.01 && tail < playing, "the effect's tail rings on while paused: {tail}");
+    assert!(
+        tail > 0.01 && tail < playing,
+        "the effect's tail rings on while paused: {tail}"
+    );
     let probe_now = probe.lock().unwrap();
     assert_eq!(e.tick, tick, "the position is held");
     assert!(probe_now.at > at, "the instrument goes on being processed");
-    assert!(probe_now.held.is_empty(), "its note was let go of: {:?}", probe_now.held);
+    assert!(
+        probe_now.held.is_empty(),
+        "its note was let go of: {:?}",
+        probe_now.held
+    );
     drop(probe_now);
     // Resume: playback goes on from where it was held; the note let go of does not come back.
     e.resume();
     assert!(!e.paused());
     let frame = e.frame;
     let (_, t, f, held, _) = e.next_tick().unwrap();
-    assert_eq!((t, f, held), (tick as f64, frame, false), "goes on from the held tick and frame");
+    assert_eq!(
+        (t, f, held),
+        (tick as f64, frame, false),
+        "goes on from the held tick and frame"
+    );
     peak(&mut e, 20);
-    assert!(e.tick > tick && probe.lock().unwrap().held.is_empty(), "the note is not started again");
+    assert!(
+        e.tick > tick && probe.lock().unwrap().held.is_empty(),
+        "the note is not started again"
+    );
 }
 
 /// A key held twice at a pause (a note still sounding as another starts the same key, as two clips meeting do):
@@ -935,7 +1187,11 @@ fn a_key_held_twice_gets_two_note_offs_at_a_pause() {
         e.next_tick();
     }
     assert!(e.held());
-    assert_eq!(inst.lock().unwrap().0, Vec::<u8>::new(), "every voice let go of");
+    assert_eq!(
+        inst.lock().unwrap().0,
+        Vec::<u8>::new(),
+        "every voice let go of"
+    );
 }
 
 /// An instrument whose notes fade out over its release: a level that falls by `fall` each frame once let go of.
@@ -972,7 +1228,14 @@ fn an_instruments_release_rings_on_while_paused() {
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     // About -60 dB after one second.
     let fall = (1e-3f32).powf(1.0 / 48000.0);
-    e.set_instrument(0, Arc::new(std::sync::Mutex::new(Release { level: 0.0, on: false, fall })));
+    e.set_instrument(
+        0,
+        Arc::new(std::sync::Mutex::new(Release {
+            level: 0.0,
+            on: false,
+            fall,
+        })),
+    );
     let peaks = |e: &mut Engine, ticks: usize| -> Vec<f32> {
         let mut v = Vec::new();
         for _ in 0..ticks {
@@ -983,15 +1246,30 @@ fn an_instruments_release_rings_on_while_paused() {
         v
     };
     let playing = peaks(&mut e, 20);
-    assert!(playing.iter().all(|&v| v > 0.1), "the note sounds: {playing:?}");
+    assert!(
+        playing.iter().all(|&v| v > 0.1),
+        "the note sounds: {playing:?}"
+    );
     e.pause();
     let paused = peaks(&mut e, 60);
     assert!(e.held(), "held");
     // Every tick of the pause: no drop to silence at the fade, a release decaying smoothly.
-    assert!(paused[0] >= playing[0] * 0.99, "not faded out: {} of {}", paused[0], playing[0]);
-    assert!(paused.windows(2).all(|w| w[1] <= w[0] && w[1] > 0.0), "decays: {paused:?}");
+    assert!(
+        paused[0] >= playing[0] * 0.99,
+        "not faded out: {} of {}",
+        paused[0],
+        playing[0]
+    );
+    assert!(
+        paused.windows(2).all(|w| w[1] <= w[0] && w[1] > 0.0),
+        "decays: {paused:?}"
+    );
     let last = *paused.last().unwrap();
-    assert!(last < paused[5] * 0.9, "the release goes on while paused: {} -> {last}", paused[5]);
+    assert!(
+        last < paused[5] * 0.9,
+        "the release goes on while paused: {} -> {last}",
+        paused[5]
+    );
 }
 
 /// An instrument's editor is open: the live engine keeps processing it with no note from the host, so a note
@@ -1003,7 +1281,11 @@ fn an_awake_live_engine_processes_its_instruments() {
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     e.clear_schedule();
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     assert!(e.next_tick().is_none(), "idle live engine renders nothing");
     e.set_awake(true);
@@ -1030,7 +1312,11 @@ fn released_instrument_notes_end_once() {
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.note_on(0, 64, 100);
     let mut out = vec![0.0f32; 256];
@@ -1048,8 +1334,17 @@ fn released_instrument_notes_end_once() {
 fn pausing_does_not_block_on_a_busy_instrument() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.render_tick();
     assert_eq!(probe.lock().unwrap().held, [60]);
@@ -1075,19 +1370,33 @@ fn pitch_bend_from_a_controller() {
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     let base = e.channels[0].pitch_from_60();
-    for (bytes, cents) in
-        [([0xe0, 0x7f, 0x7f], 200.0), ([0xe0, 0, 0], -200.0), ([0xe0, 0, 0x60], 100.0), ([0xe0, 0, 0x40], 0.0)]
-    {
+    for (bytes, cents) in [
+        ([0xe0, 0x7f, 0x7f], 200.0),
+        ([0xe0, 0, 0], -200.0),
+        ([0xe0, 0, 0x60], 100.0),
+        ([0xe0, 0, 0x40], 0.0),
+    ] {
         e.midi(0, bytes, 200.0);
         let got = e.channels[0].pitch_from_60() - base;
-        assert!((got - cents).abs() < 0.1, "{bytes:?}: {got} cents, not {cents}");
+        assert!(
+            (got - cents).abs() < 0.1,
+            "{bytes:?}: {got} cents, not {cents}"
+        );
     }
     p.channels[0].kind = ChannelKind::Plugin;
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.midi(0, [0xe0, 0x7f, 0x7f], 200.0);
-    assert_eq!((e.inst_midi.len(), e.channels[0].bend), (1, 0.0), "queued for the plugin");
+    assert_eq!(
+        (e.inst_midi.len(), e.channels[0].bend),
+        (1, 0.0),
+        "queued for the plugin"
+    );
     let mut out = vec![0.0f32; 256];
     e.process(&mut out);
     assert!(e.inst_midi.is_empty(), "delivered");
@@ -1102,28 +1411,62 @@ fn a_held_engine_plays_live_notes() {
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     let peaks = |e: &mut Engine, ticks: usize| -> Vec<f32> {
-        (0..ticks).filter_map(|_| e.next_tick().map(|(s, ..)| s.iter().fold(0.0f32, |m, x| m.max(x.abs())))).collect()
+        (0..ticks)
+            .filter_map(|_| {
+                e.next_tick()
+                    .map(|(s, ..)| s.iter().fold(0.0f32, |m, x| m.max(x.abs())))
+            })
+            .collect()
     };
-    assert!(peaks(&mut e, 20).iter().any(|&v| v > 0.05), "the song sounds");
+    assert!(
+        peaks(&mut e, 20).iter().any(|&v| v > 0.05),
+        "the song sounds"
+    );
     e.pause();
     let held = peaks(&mut e, 20);
-    assert!(e.held() && held[10..].iter().all(|&v| v == 0.0), "held, silent: {held:?}");
-    let song: Vec<f64> = e.voices.iter().filter(|v| v.live.is_none()).map(|v| v.pos).collect();
+    assert!(
+        e.held() && held[10..].iter().all(|&v| v == 0.0),
+        "held, silent: {held:?}"
+    );
+    let song: Vec<f64> = e
+        .voices
+        .iter()
+        .filter(|v| v.live.is_none())
+        .map(|v| v.pos)
+        .collect();
     e.note_on(0, 72, 100);
-    assert!(peaks(&mut e, 10).iter().all(|&v| v > 0.05), "the typed note sounds");
+    assert!(
+        peaks(&mut e, 10).iter().all(|&v| v > 0.05),
+        "the typed note sounds"
+    );
     e.note_off(0, 72);
     let after = peaks(&mut e, 200);
-    assert!(*after.last().unwrap() == 0.0, "and stops: {:?}", &after[..20]);
-    let still: Vec<f64> = e.voices.iter().filter(|v| v.live.is_none()).map(|v| v.pos).collect();
+    assert!(
+        *after.last().unwrap() == 0.0,
+        "and stops: {:?}",
+        &after[..20]
+    );
+    let still: Vec<f64> = e
+        .voices
+        .iter()
+        .filter(|v| v.live.is_none())
+        .map(|v| v.pos)
+        .collect();
     assert_eq!(song, still, "the song's voices stay where they were held");
     e.tap_click(true, 0);
-    assert!(peaks(&mut e, 4).iter().any(|&v| v > 0.01), "a tap's click is heard");
+    assert!(
+        peaks(&mut e, 4).iter().any(|&v| v > 0.01),
+        "a tap's click is heard"
+    );
     // A key held through Resume is cancelled before the song comes back in.
     e.note_on(0, 76, 100);
     peaks(&mut e, 4);
     e.resume();
     peaks(&mut e, 4);
-    assert!(!e.voices.iter().any(|v| v.live == Some(76)), "the held key ends on Resume");
+    assert!(
+        !e.voices.iter().any(|v| v.live == Some(76)),
+        "the held key ends on Resume"
+    );
 }
 
 #[test]
@@ -1132,17 +1475,28 @@ fn dropping_an_engine_releases_held_instrument_notes() {
     p.channels[0].kind = ChannelKind::Plugin;
     let mut lib = SampleLibrary::default();
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.note_on(0, 64, 100);
     let mut out = vec![0.0f32; 256];
     e.process(&mut out);
     drop(e);
-    assert!(probe.lock().unwrap().held.is_empty(), "note released on drop");
+    assert!(
+        probe.lock().unwrap().held.is_empty(),
+        "note released on drop"
+    );
 }
 
 fn long_note(position: u32, length: u32, repeat: u8) -> Note {
-    Note { length, repeat, ..Note::step(0, position) }
+    Note {
+        length,
+        repeat,
+        ..Note::step(0, position)
+    }
 }
 
 fn render(p: &Project) -> Vec<f32> {
@@ -1151,7 +1505,11 @@ fn render(p: &Project) -> Vec<f32> {
 }
 
 fn peak(x: &[f32], ch: usize) -> f32 {
-    x.as_chunks::<2>().0.iter().map(|f| f[ch].abs()).fold(0.0, f32::max)
+    x.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|f| f[ch].abs())
+        .fold(0.0, f32::max)
 }
 
 // spec: audio/song-structure.md "Slide notes", audio/note-rules.md "Glides"
@@ -1164,7 +1522,14 @@ fn slide_notes_glide_the_sounding_voice_and_make_no_sound() {
         ..long_note(position, length, 0)
     };
     // A note on key 60, a slide note to 72 at tick 96 lasting 3 ticks with a lower velocity, then one back to 60.
-    let p = project(vec![long_note(0, 384, 0), slide(96, 3, 72, 50), slide(200, 0, 60, 100)], vec![]);
+    let p = project(
+        vec![
+            long_note(0, 384, 0),
+            slide(96, 3, 72, 50),
+            slide(200, 0, 60, 100),
+        ],
+        vec![],
+    );
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
     let after = |e: &mut Engine, tick: u64| {
@@ -1177,7 +1542,11 @@ fn slide_notes_glide_the_sounding_voice_and_make_no_sound() {
     let (rate, vel) = after(&mut e, 95);
     // Four steps of 300 cents, the first on the slide's own tick: an octave up after tick 99.
     let (r96, v96) = after(&mut e, 96);
-    assert!((r96 / rate - 2f64.powf(0.25)).abs() < 1e-6, "{}", r96 / rate);
+    assert!(
+        (r96 / rate - 2f64.powf(0.25)).abs() < 1e-6,
+        "{}",
+        r96 / rate
+    );
     assert!(v96 < vel);
     let (r99, v99) = after(&mut e, 99);
     assert!((r99 / rate - 2.0).abs() < 1e-5, "{}", r99 / rate);
@@ -1190,10 +1559,17 @@ fn slide_notes_glide_the_sounding_voice_and_make_no_sound() {
     let quiet = project(vec![slide(0, 96, 72, 100)], vec![]);
     assert_eq!(peak(&render(&quiet), 0), 0.0);
     // Only the voices of the slide note's colour move: one of colour 2 leaves a voice of colour 0 where it is.
-    let other = Note { group: 2, ..slide(96, 0, 72, 50) };
+    let other = Note {
+        group: 2,
+        ..slide(96, 0, 72, 50)
+    };
     let p = project(vec![long_note(0, 384, 0), other], vec![]);
     let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
-    assert_eq!(after(&mut e, 95), after(&mut e, 120), "another colour's slide moves nothing");
+    assert_eq!(
+        after(&mut e, 95),
+        after(&mut e, 120),
+        "another colour's slide moves nothing"
+    );
 }
 
 #[test]
@@ -1220,7 +1596,11 @@ fn repeat_retriggers_inside_the_note() {
 }
 
 fn last_sound(x: &[f32]) -> usize {
-    x.as_chunks::<2>().0.iter().rposition(|f| f[0].abs() > 1e-5).unwrap_or(0)
+    x.as_chunks::<2>()
+        .0
+        .iter()
+        .rposition(|f| f[0].abs() > 1e-5)
+        .unwrap_or(0)
 }
 
 fn with_envelope(index: usize, e: model::Envelope) -> Project {
@@ -1233,7 +1613,10 @@ fn with_envelope(index: usize, e: model::Envelope) -> Project {
 fn volume_envelope_shapes_and_ends_the_note() {
     // spec: audio/channel-envelopes.md
     let plain = render(&project(vec![long_note(0, 24, 0)], vec![]));
-    assert!(last_sound(&plain) > 44100, "the plain tone rings past a second");
+    assert!(
+        last_sound(&plain) > 44100,
+        "the plain tone rings past a second"
+    );
     let off = model::Envelope {
         enabled: true,
         delay: 100,
@@ -1250,11 +1633,35 @@ fn volume_envelope_shapes_and_ends_the_note() {
     assert!(end < ((0.115 + 0.02) * 44100.0) as usize, "ended at {end}");
     assert!(end > (0.115 * 44100.0) as usize, "ended at {end}");
     // A 0.83 s attack keeps the start quiet.
-    let slow = render(&with_envelope(model::Envelope::VOLUME, model::Envelope { attack: 25000, ..off }));
-    let head = |x: &[f32]| x[..4410].as_chunks::<2>().0.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
-    assert!(head(&slow) < 0.12 * head(&on), "{} vs {}", head(&slow), head(&on));
+    let slow = render(&with_envelope(
+        model::Envelope::VOLUME,
+        model::Envelope {
+            attack: 25000,
+            ..off
+        },
+    ));
+    let head = |x: &[f32]| {
+        x[..4410]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[0].abs())
+            .fold(0.0, f32::max)
+    };
+    assert!(
+        head(&slow) < 0.12 * head(&on),
+        "{} vs {}",
+        head(&slow),
+        head(&on)
+    );
     // A release of 0.47 s lets the note ring on after its length.
-    let rel = render(&with_envelope(model::Envelope::VOLUME, model::Envelope { release: 20000, ..off }));
+    let rel = render(&with_envelope(
+        model::Envelope::VOLUME,
+        model::Envelope {
+            release: 20000,
+            ..off
+        },
+    ));
     assert!(last_sound(&rel) > 44100 / 2 && last_sound(&rel) > end + 10_000);
 }
 
@@ -1284,16 +1691,27 @@ fn pitch_envelope_shifts_the_sample() {
 
 #[test]
 fn controls_are_scheduled_per_pattern_and_clip() {
-    let pts =
-        vec![ControlPoint::new(24, 0, ControlPoint::VOLUME, 6400), ControlPoint::new(96, 3, ControlPoint::PAN, 0)];
+    let pts = vec![
+        ControlPoint::new(24, 0, ControlPoint::VOLUME, 6400),
+        ControlPoint::new(96, 3, ControlPoint::PAN, 0),
+    ];
     let p = project(vec![long_note(0, 96, 0)], pts);
     let c = schedule_controls(&p, PlayMode::Pattern(1));
-    assert_eq!(c, vec![(24, u32::from(ControlPoint::VOLUME), 6400), (96, 3 << 16 | u32::from(ControlPoint::PAN), 0)]);
+    assert_eq!(
+        c,
+        vec![
+            (24, u32::from(ControlPoint::VOLUME), 6400),
+            (96, 3 << 16 | u32::from(ControlPoint::PAN), 0)
+        ]
+    );
 }
 
 #[test]
 fn song_without_clips_is_silent_and_pattern_still_plays() {
-    let mut p = project(vec![long_note(0, 96, 0)], vec![ControlPoint::new(24, 0, ControlPoint::PAN, 0)]);
+    let mut p = project(
+        vec![long_note(0, 96, 0)],
+        vec![ControlPoint::new(24, 0, ControlPoint::PAN, 0)],
+    );
     p.current_pattern = Some(1);
     let render_mode = |p: &Project, mode| {
         let mut engine = Engine::new(p, &mut SampleLibrary::new(None), 48000, mode);
@@ -1308,7 +1726,11 @@ fn song_without_clips_is_silent_and_pattern_still_plays() {
         }
         assert!(scheduled_notes(&p, PlayMode::Song).is_empty());
         assert!(schedule_controls(&p, PlayMode::Song).is_empty());
-        assert!(render_mode(&p, PlayMode::Song).iter().all(|&sample| sample == 0.0));
+        assert!(
+            render_mode(&p, PlayMode::Song)
+                .iter()
+                .all(|&sample| sample == 0.0)
+        );
         assert_eq!(scheduled_notes(&p, PlayMode::Pattern(1)).len(), 1);
         assert_eq!(schedule_controls(&p, PlayMode::Pattern(1)).len(), 1);
         assert!(peak(&render_mode(&p, PlayMode::Pattern(1)), 0) > 0.01);
@@ -1318,12 +1740,26 @@ fn song_without_clips_is_silent_and_pattern_still_plays() {
 #[test]
 fn song_places_only_explicit_pattern_clips_and_their_controls() {
     use model::{Clip, ClipSource};
-    let mut p = project(vec![long_note(0, 96, 0)], vec![ControlPoint::new(24, 0, ControlPoint::PAN, 0)]);
+    let mut p = project(
+        vec![long_note(0, 96, 0)],
+        vec![ControlPoint::new(24, 0, ControlPoint::PAN, 0)],
+    );
     p.current_pattern = Some(1);
-    p.arrangements
-        .push(model::Arrangement { clips: vec![Clip::new(192, 384, 0, ClipSource::Pattern(1))], ..Default::default() });
-    assert_eq!(scheduled_notes(&p, PlayMode::Song).iter().map(|n| n.0).collect::<Vec<_>>(), [192]);
-    assert_eq!(schedule_controls(&p, PlayMode::Song), [(216, u32::from(ControlPoint::PAN), 0)]);
+    p.arrangements.push(model::Arrangement {
+        clips: vec![Clip::new(192, 384, 0, ClipSource::Pattern(1))],
+        ..Default::default()
+    });
+    assert_eq!(
+        scheduled_notes(&p, PlayMode::Song)
+            .iter()
+            .map(|n| n.0)
+            .collect::<Vec<_>>(),
+        [192]
+    );
+    assert_eq!(
+        schedule_controls(&p, PlayMode::Song),
+        [(216, u32::from(ControlPoint::PAN), 0)]
+    );
     let mut engine = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     let mut out = vec![0.0; 2 * 60000];
     engine.process(&mut out);
@@ -1338,19 +1774,34 @@ fn song_places_only_explicit_pattern_clips_and_their_controls() {
 #[test]
 fn song_markers_remain_independent_of_clips_and_pattern_markers() {
     use model::TimeMarker;
-    let signature =
-        |numerator| TimeMarker { kind: TimeMarker::SIGNATURE, numerator, denominator: 4, ..TimeMarker::new(0, "") };
+    let signature = |numerator| TimeMarker {
+        kind: TimeMarker::SIGNATURE,
+        numerator,
+        denominator: 4,
+        ..TimeMarker::new(0, "")
+    };
     let mut p = project(vec![], vec![]);
     p.patterns[0].markers = vec![signature(5)];
     p.arrangements.push(model::Arrangement {
-        markers: vec![signature(3), TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(96, "") }],
+        markers: vec![
+            signature(3),
+            TimeMarker {
+                kind: TimeMarker::START,
+                ..TimeMarker::new(96, "")
+            },
+        ],
         ..Default::default()
     });
     assert_eq!(click_bars(&p, PlayMode::Song)[0].2, 3);
     assert_eq!(click_bars(&p, PlayMode::Pattern(1))[0].2, 5);
     let song = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     assert_eq!(song.marks.start(), Some(96));
-    let pattern = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+    let pattern = Engine::new(
+        &p,
+        &mut SampleLibrary::new(None),
+        48000,
+        PlayMode::Pattern(1),
+    );
     assert!(pattern.marks.is_empty());
 }
 
@@ -1359,18 +1810,27 @@ fn volume_point_replaces_channel_volume() {
     let note = vec![long_note(0, 96, 0)];
     let plain = render(&project(note.clone(), vec![]));
     // v = 0.5 from the first tick: the note plays at law(0.5) / law(0.78125) = 0.4204 of the default.
-    let quiet = render(&project(note.clone(), vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 6400)]));
+    let quiet = render(&project(
+        note.clone(),
+        vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 6400)],
+    ));
     let ratio = peak(&quiet, 0) / peak(&plain, 0);
     assert!((ratio - 0.4204).abs() < 0.002, "ratio {ratio}");
     // A point equal to the channel's own volume changes nothing.
-    let same = render(&project(note, vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 10000)]));
+    let same = render(&project(
+        note,
+        vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 10000)],
+    ));
     assert_eq!(same, plain);
 }
 
 #[test]
 fn pan_point_moves_the_note() {
     let note = vec![long_note(0, 96, 0)];
-    let left = render(&project(note, vec![ControlPoint::new(0, 0, ControlPoint::PAN, 0)]));
+    let left = render(&project(
+        note,
+        vec![ControlPoint::new(0, 0, ControlPoint::PAN, 0)],
+    ));
     assert!(peak(&left, 0) > 0.05);
     assert!(peak(&left, 1) < 1e-6, "right is silent at full left");
 }
@@ -1378,9 +1838,18 @@ fn pan_point_moves_the_note() {
 #[test]
 fn pitch_point_shifts_by_cents() {
     let note = vec![long_note(0, 96, 0)];
-    let end = |x: &[f32]| x.as_chunks::<2>().0.iter().rposition(|f| f[0].abs() > 1e-4).unwrap_or(0) as f64;
+    let end = |x: &[f32]| {
+        x.as_chunks::<2>()
+            .0
+            .iter()
+            .rposition(|f| f[0].abs() > 1e-4)
+            .unwrap_or(0) as f64
+    };
     let plain = render(&project(note.clone(), vec![]));
-    let up = render(&project(note, vec![ControlPoint::new(0, 0, ControlPoint::PITCH, 1200)]));
+    let up = render(&project(
+        note,
+        vec![ControlPoint::new(0, 0, ControlPoint::PITCH, 1200)],
+    ));
     // An octave up plays the sample twice as fast, so it ends in half the time.
     let ratio = end(&up) / end(&plain);
     assert!((ratio - 0.5).abs() < 0.03, "ratio {ratio}");
@@ -1388,13 +1857,19 @@ fn pitch_point_shifts_by_cents() {
 
 #[test]
 fn seeking_past_a_point_applies_it() {
-    let p = project(vec![long_note(0, 384, 0)], vec![ControlPoint::new(24, 0, ControlPoint::VOLUME, 6400)]);
+    let p = project(
+        vec![long_note(0, 384, 0)],
+        vec![ControlPoint::new(24, 0, ControlPoint::VOLUME, 6400)],
+    );
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
     e.seek(laws::tick_to_frame(48.0, 96, 130.0, 44100));
     assert!((e.channels[0].volume - laws::channel_gain(0.5)).abs() < 1e-12);
     e.seek(0);
-    assert!((e.channels[0].volume - laws::channel_gain(0.78125)).abs() < 1e-12, "back before the point");
+    assert!(
+        (e.channels[0].volume - laws::channel_gain(0.78125)).abs() < 1e-12,
+        "back before the point"
+    );
 }
 
 /// Control points on a mixer track's volume, a slot's mix level and the tempo set them in their own units from
@@ -1403,7 +1878,12 @@ fn seeking_past_a_point_applies_it() {
 #[test]
 fn points_set_mixer_values_and_the_tempo() {
     use model::target;
-    let point = |position: u32, kind: u32, value: i32| ControlPoint { id: model::Id::NONE, position, kind, value };
+    let point = |position: u32, kind: u32, value: i32| ControlPoint {
+        id: model::Id::NONE,
+        position,
+        kind,
+        value,
+    };
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.mixer = (0..3).map(model::MixerTrack::new).collect();
     p.patterns[0].controls = vec![
@@ -1418,14 +1898,21 @@ fn points_set_mixer_values_and_the_tempo() {
     while e.tick < 30 {
         e.process(&mut out);
     }
-    assert_eq!((e.tracks[1].vol, e.tracks[2].pan, e.tracks[1].slot_mix[2]), (8000, -3200, 6400));
+    assert_eq!(
+        (e.tracks[1].vol, e.tracks[2].pan, e.tracks[1].slot_mix[2]),
+        (8000, -3200, 6400)
+    );
     assert_eq!(e.tempo, 130.0);
     while e.tick < 50 {
         e.process(&mut out);
     }
     assert_eq!(e.tempo, 150.0);
     e.seek(0);
-    assert_eq!((e.tracks[1].vol, e.tracks[1].slot_mix[2]), (12800, 12800), "back before the points");
+    assert_eq!(
+        (e.tracks[1].vol, e.tracks[1].slot_mix[2]),
+        (12800, 12800),
+        "back before the points"
+    );
 }
 
 fn song(notes: Vec<Note>, clips: Vec<model::Clip>) -> Project {
@@ -1449,24 +1936,63 @@ fn pattern_length_follows_the_patterns_own_time_signature() {
         denominator: d,
         ..TimeMarker::new(position, &format!("{n}/{d}"))
     };
-    let ending = |end: u32| vec![Note { length: end - 192, ..Note::step(0, 192) }];
-    let len = |p: &Project| Engine::new(p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1)).end_tick();
+    let ending = |end: u32| {
+        vec![Note {
+            length: end - 192,
+            ..Note::step(0, 192)
+        }]
+    };
+    let len = |p: &Project| {
+        Engine::new(
+            p,
+            &mut SampleLibrary::new(None),
+            48000,
+            PlayMode::Pattern(1),
+        )
+        .end_tick()
+    };
     // The arrangement has a clip of the pattern at bar 3.
-    let at =
-        |notes: Vec<Note>, project_sig: Option<(u16, u16)>, pattern: Vec<TimeMarker>, arrangement: Vec<TimeMarker>| {
-            let mut p = song(notes, vec![Clip::new(768, 384, 0, ClipSource::Pattern(1))]);
-            p.bar = project_sig.map(|(n, d)| (n, 16 / d));
-            p.patterns[0].markers = pattern;
-            p.arrangements[0].markers = arrangement;
-            len(&p)
-        };
+    let at = |notes: Vec<Note>,
+              project_sig: Option<(u16, u16)>,
+              pattern: Vec<TimeMarker>,
+              arrangement: Vec<TimeMarker>| {
+        let mut p = song(notes, vec![Clip::new(768, 384, 0, ClipSource::Pattern(1))]);
+        p.bar = project_sig.map(|(n, d)| (n, 16 / d));
+        p.patterns[0].markers = pattern;
+        p.arrangements[0].markers = arrangement;
+        len(&p)
+    };
     assert_eq!(at(ending(300), None, vec![], vec![]), 384, "4/4, no marker");
-    assert_eq!(at(ending(300), Some((3, 4)), vec![], vec![]), 576, "project in 3/4");
-    assert_eq!(at(ending(300), None, vec![], vec![sig(0, 3, 4)]), 384, "3/4 marker in the arrangement at 0");
-    assert_eq!(at(ending(300), None, vec![], vec![sig(768, 3, 4)]), 384, "3/4 marker in the arrangement at the clip");
-    assert_eq!(at(ending(300), None, vec![sig(0, 3, 4)], vec![]), 576, "3/4 marker at the pattern's start");
-    assert_eq!(at(ending(500), None, vec![sig(0, 3, 4)], vec![]), 576, "a note ending at 500");
-    assert_eq!(at(ending(300), None, vec![sig(192, 3, 4)], vec![]), 480, "3/4 marker at tick 192: 192 + 288");
+    assert_eq!(
+        at(ending(300), Some((3, 4)), vec![], vec![]),
+        576,
+        "project in 3/4"
+    );
+    assert_eq!(
+        at(ending(300), None, vec![], vec![sig(0, 3, 4)]),
+        384,
+        "3/4 marker in the arrangement at 0"
+    );
+    assert_eq!(
+        at(ending(300), None, vec![], vec![sig(768, 3, 4)]),
+        384,
+        "3/4 marker in the arrangement at the clip"
+    );
+    assert_eq!(
+        at(ending(300), None, vec![sig(0, 3, 4)], vec![]),
+        576,
+        "3/4 marker at the pattern's start"
+    );
+    assert_eq!(
+        at(ending(500), None, vec![sig(0, 3, 4)], vec![]),
+        576,
+        "a note ending at 500"
+    );
+    assert_eq!(
+        at(ending(300), None, vec![sig(192, 3, 4)], vec![]),
+        480,
+        "3/4 marker at tick 192: 192 + 288"
+    );
     // Ending exactly on a bar line; an empty pattern is one bar of its own signature; the explicit length wins.
     assert_eq!(at(ending(384), None, vec![], vec![]), 384);
     assert_eq!(at(vec![], None, vec![sig(0, 3, 8)], vec![]), 144);
@@ -1478,7 +2004,11 @@ fn pattern_length_follows_the_patterns_own_time_signature() {
 
 fn song_triggers(p: &Project) -> Vec<u64> {
     let mut lib = SampleLibrary::new(None);
-    Engine::new(p, &mut lib, 48000, PlayMode::Song).triggers.iter().map(|t| t.tick).collect()
+    Engine::new(p, &mut lib, 48000, PlayMode::Song)
+        .triggers
+        .iter()
+        .map(|t| t.tick)
+        .collect()
 }
 
 // spec: ui/playlist.md §2, §6 (muted clips / tracks are silent), flp/events/playlist.md "Clip offsets"
@@ -1492,7 +2022,10 @@ fn song_respects_mutes_and_clip_windows() {
     assert_eq!(song_triggers(&song(notes.clone(), vec![c])), vec![384, 480]);
     let mut m = c;
     m.muted = true;
-    assert!(song_triggers(&song(notes.clone(), vec![m])).is_empty(), "muted clip");
+    assert!(
+        song_triggers(&song(notes.clone(), vec![m])).is_empty(),
+        "muted clip"
+    );
     let mut p = song(notes.clone(), vec![c]);
     p.arrangements[0].tracks[0].enabled = false;
     assert!(song_triggers(&p).is_empty(), "muted track");
@@ -1503,7 +2036,11 @@ fn song_respects_mutes_and_clip_windows() {
 
 fn song_notes(p: &Project) -> Vec<(u64, Option<u64>)> {
     let mut lib = SampleLibrary::new(None);
-    Engine::new(p, &mut lib, 48000, PlayMode::Song).triggers.iter().map(|t| (t.tick, t.end)).collect()
+    Engine::new(p, &mut lib, 48000, PlayMode::Song)
+        .triggers
+        .iter()
+        .map(|t| (t.tick, t.end))
+        .collect()
 }
 
 /// spec: audio/song-structure.md "One play position per pattern": a later clip of the same pattern takes it over
@@ -1512,19 +2049,41 @@ fn song_notes(p: &Project) -> Vec<(u64, Option<u64>)> {
 #[test]
 fn a_pattern_has_one_play_position() {
     use model::{Clip, ClipSource};
-    let notes = vec![long_note(0, 300, 0), long_note(96, 48, 0), long_note(192, 48, 0), long_note(288, 48, 0)];
+    let notes = vec![
+        long_note(0, 300, 0),
+        long_note(96, 48, 0),
+        long_note(192, 48, 0),
+        long_note(288, 48, 0),
+    ];
     // The second clip starts at 150, inside the first: the first plays 0 (keeping its 300 ticks) and 96.
     let first = Clip::new(0, 384, 0, ClipSource::Pattern(1));
     let second = Clip::new(150, 384, 1, ClipSource::Pattern(1));
     assert_eq!(
         song_notes(&song(notes.clone(), vec![first, second])),
-        vec![(0, Some(300)), (96, Some(144)), (150, Some(450)), (246, Some(294)), (342, Some(390)), (438, Some(486))]
+        vec![
+            (0, Some(300)),
+            (96, Some(144)),
+            (150, Some(450)),
+            (246, Some(294)),
+            (342, Some(390)),
+            (438, Some(486))
+        ]
     );
     // Two clips on one tick sound once.
-    assert_eq!(song_triggers(&song(notes.clone(), vec![first, first])).len(), 4);
+    assert_eq!(
+        song_triggers(&song(notes.clone(), vec![first, first])).len(),
+        4
+    );
     // Another pattern's clip does not interrupt.
-    let mut p = song(notes, vec![first, Clip::new(150, 384, 1, ClipSource::Pattern(2))]);
-    p.patterns.push(Pattern { number: 2, notes: vec![Note::step(0, 0)], ..Pattern::default() });
+    let mut p = song(
+        notes,
+        vec![first, Clip::new(150, 384, 1, ClipSource::Pattern(2))],
+    );
+    p.patterns.push(Pattern {
+        number: 2,
+        notes: vec![Note::step(0, 0)],
+        ..Pattern::default()
+    });
     assert_eq!(song_triggers(&p), vec![0, 96, 150, 192, 288]);
 }
 
@@ -1537,7 +2096,11 @@ fn truncated_notes_follow_the_option() {
     let mut c = Clip::new(384, 100, 0, ClipSource::Pattern(1));
     c.window = Some((100.0, 200.0));
     let mut p = song(notes, vec![c]);
-    assert_eq!(song_notes(&p), vec![(434, Some(634))], "off: only the note starting inside, at full length");
+    assert_eq!(
+        song_notes(&p),
+        vec![(434, Some(634))],
+        "off: only the note starting inside, at full length"
+    );
     p.play_truncated = true;
     assert_eq!(
         song_notes(&p),
@@ -1552,10 +2115,18 @@ fn audio_clips_on_instruments_start_late_and_are_choked() {
     use model::{Clip, ClipSource};
     // A one-second sample; the first clip starts 250 ms into it, the second plays it from the top.
     let wav = std::env::temp_dir().join(format!("engine-clip-start-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 96000],
+    )
+    .unwrap();
     let mut trimmed = Clip::new(0, 96, 0, ClipSource::Channel(0));
     trimmed.window = Some((250.0, 711.0));
-    let mut p = song(vec![], vec![trimmed, Clip::new(384, 96, 0, ClipSource::Channel(0))]);
+    let mut p = song(
+        vec![],
+        vec![trimmed, Clip::new(384, 96, 0, ClipSource::Channel(0))],
+    );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     let mut lib = SampleLibrary::new(None);
@@ -1565,7 +2136,15 @@ fn audio_clips_on_instruments_start_late_and_are_choked() {
     e.render_all(480);
     let f = |t: f64| laws::tick_to_frame(t, 96, 130.0, 48000);
     let got = log.lock().unwrap().0.clone();
-    assert_eq!(got, vec![(0, "from", 0.25), (f(96.0), "choke", 0.0), (f(384.0), "on", 0.0), (f(480.0), "choke", 0.0)]);
+    assert_eq!(
+        got,
+        vec![
+            (0, "from", 0.25),
+            (f(96.0), "choke", 0.0),
+            (f(384.0), "on", 0.0),
+            (f(480.0), "choke", 0.0)
+        ]
+    );
 }
 
 // spec: plugins/lemon-sampler.md "Keep on disk (Haze)"
@@ -1602,53 +2181,105 @@ fn hosted_samples_keep_only_their_length() {
     }
     // `frames` frames of a ramp at `rate`.
     let write = |wav: &std::path::Path, rate: u32, frames: u32| {
-        let ramp: Vec<f32> = (0..frames).flat_map(|i| [i as f32 / frames as f32; 2]).collect();
-        crate::wav::write_f32_stereo(&mut std::fs::File::create(wav).unwrap(), rate, &ramp).unwrap();
+        let ramp: Vec<f32> = (0..frames)
+            .flat_map(|i| [i as f32 / frames as f32; 2])
+            .collect();
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(wav).unwrap(), rate, &ramp)
+            .unwrap();
     };
     // The hosted channels' file: one second at 44.1 kHz (the output runs at 48 kHz). The channel without an
     // instrument has a file of its own.
-    let hosted_wav = std::env::temp_dir().join(format!("engine-hosted-length-{}.wav", std::process::id()));
-    let own_wav = std::env::temp_dir().join(format!("engine-hosted-own-{}.wav", std::process::id()));
+    let hosted_wav =
+        std::env::temp_dir().join(format!("engine-hosted-length-{}.wav", std::process::id()));
+    let own_wav =
+        std::env::temp_dir().join(format!("engine-hosted-own-{}.wav", std::process::id()));
     write(&hosted_wav, 44100, 44100);
     write(&own_wav, 48000, 48000);
     // Channel 0 plays audio clips: one trimmed 250 ms in, one from the top. Channel 1 is a sampler whose notes are
     // fitted to two beats, channel 2 one without an instrument.
     let mut trimmed = Clip::new(0, 96, 0, ClipSource::Channel(0));
     trimmed.window = Some((250.0, 711.0));
-    let notes = vec![Note { channel: 1, ..long_note(0, 96, 0) }, Note { channel: 2, key: 64, ..long_note(96, 96, 0) }];
+    let notes = vec![
+        Note {
+            channel: 1,
+            ..long_note(0, 96, 0)
+        },
+        Note {
+            channel: 2,
+            key: 64,
+            ..long_note(96, 96, 0)
+        },
+    ];
     let mut p = song(
         notes,
-        vec![trimmed, Clip::new(192, 192, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Pattern(1))],
+        vec![
+            trimmed,
+            Clip::new(192, 192, 0, ClipSource::Channel(0)),
+            Clip::new(0, 384, 1, ClipSource::Pattern(1)),
+        ],
     );
-    p.channels = (0..3u16).map(|i| Channel { index: i, ..channel() }).collect();
+    p.channels = (0..3u16)
+        .map(|i| Channel {
+            index: i,
+            ..channel()
+        })
+        .collect();
     p.channels[0].kind = ChannelKind::AudioClip;
     for (c, wav) in [(0, &hosted_wav), (1, &hosted_wav), (2, &own_wav)] {
         p.channels[c].sample_path = Some(wav.to_string_lossy().into_owned());
     }
     p.channels[1].sound.stretch[0] = (2.0f32 * 192.0).to_bits();
-    let logs = || [Arc::new(std::sync::Mutex::new(Log::default())), Arc::new(std::sync::Mutex::new(Log::default()))];
+    let logs = || {
+        [
+            Arc::new(std::sync::Mutex::new(Log::default())),
+            Arc::new(std::sync::Mutex::new(Log::default())),
+        ]
+    };
     // The engine with the decode (the instruments attached once it is built, as before) or with the length alone.
-    let build =
-        |p: &Project, lib: &mut SampleLibrary, hosted: bool, logs: &[Arc<std::sync::Mutex<Log>>; 2]| -> Engine {
-            let list: Vec<(usize, SharedInstrument)> =
-                logs.iter().enumerate().map(|(row, l)| (row, l.clone() as SharedInstrument)).collect();
-            if hosted {
-                return Engine::with_instruments(p, lib, 48000, PlayMode::Song, &list);
-            }
-            let mut e = Engine::new(p, lib, 48000, PlayMode::Song);
-            for (row, i) in list {
-                e.set_instrument(row, i);
-            }
-            e
-        };
+    let build = |p: &Project,
+                 lib: &mut SampleLibrary,
+                 hosted: bool,
+                 logs: &[Arc<std::sync::Mutex<Log>>; 2]|
+     -> Engine {
+        let list: Vec<(usize, SharedInstrument)> = logs
+            .iter()
+            .enumerate()
+            .map(|(row, l)| (row, l.clone() as SharedInstrument))
+            .collect();
+        if hosted {
+            return Engine::with_instruments(p, lib, 48000, PlayMode::Song, &list);
+        }
+        let mut e = Engine::new(p, lib, 48000, PlayMode::Song);
+        for (row, i) in list {
+            e.set_instrument(row, i);
+        }
+        e
+    };
     // What the channels' lengths decide, and the notes' places in their samples.
     let shape = |e: &Engine| {
-        let channels: Vec<_> =
-            e.channels.iter().map(|c| (c.played(), c.src_ratio, c.base_rate, c.from_scale, c.rules.ring)).collect();
-        let triggers: Vec<_> = e.triggers.iter().map(|t| (t.tick, t.channel, t.from, t.start)).collect();
+        let channels: Vec<_> = e
+            .channels
+            .iter()
+            .map(|c| {
+                (
+                    c.played(),
+                    c.src_ratio,
+                    c.base_rate,
+                    c.from_scale,
+                    c.rules.ring,
+                )
+            })
+            .collect();
+        let triggers: Vec<_> = e
+            .triggers
+            .iter()
+            .map(|t| (t.tick, t.channel, t.from, t.start))
+            .collect();
         (channels, triggers)
     };
-    let bits = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+    let bits = |a: &[f32], b: &[f32]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+    };
     // A realtime method the instrument plays (the host's library resamples it), and the same with the engine making
     // its copies, a method that stretches the whole sample, and resampling.
     for (mode, resample) in [
@@ -1669,33 +2300,54 @@ fn hosted_samples_keep_only_their_length() {
             let summary = shape(&e);
             if hosted {
                 assert!(
-                    e.channels[..2].iter().all(|c| c.sample.is_none() && c.keyed.is_empty()),
+                    e.channels[..2]
+                        .iter()
+                        .all(|c| c.sample.is_none() && c.keyed.is_empty()),
                     "{what}: no frames held"
                 );
             } else {
                 assert!(e.channels[..2].iter().all(|c| c.sample.is_some()), "{what}");
             }
-            assert!(e.channels[2].sample.is_some(), "{what}: the channel without an instrument decodes its sample");
+            assert!(
+                e.channels[2].sample.is_some(),
+                "{what}: the channel without an instrument decodes its sample"
+            );
             let out = e.render_all(480);
             // Started inside the second clip (ticks 192 to 384).
             let mut e = build(&p, &mut lib, hosted, &inside);
             e.seek_tick(240);
             let late = e.render_all(480);
-            let events =
-                |l: &[Arc<std::sync::Mutex<Log>>; 2]| l.iter().map(|l| l.lock().unwrap().0.clone()).collect::<Vec<_>>();
+            let events = |l: &[Arc<std::sync::Mutex<Log>>; 2]| {
+                l.iter()
+                    .map(|l| l.lock().unwrap().0.clone())
+                    .collect::<Vec<_>>()
+            };
             runs.push((summary, out, late, events(&top), events(&inside)));
         }
         let (memory, length) = (&runs[0], &runs[1]);
         assert_eq!(memory.0, length.0, "{what}: lengths, rates, trims");
-        assert!(bits(&memory.1, &length.1) && bits(&memory.2, &length.2), "{what}: the same render");
+        assert!(
+            bits(&memory.1, &length.1) && bits(&memory.2, &length.2),
+            "{what}: the same render"
+        );
         assert_eq!(memory.3, length.3, "{what}: the notes from the top");
-        assert_eq!(memory.4, length.4, "{what}: the notes started inside a clip");
-        assert_eq!(length.3[0][0], (0, "from", 60, 0.25), "{what}: the trimmed clip starts 250 ms in");
+        assert_eq!(
+            memory.4, length.4,
+            "{what}: the notes started inside a clip"
+        );
+        assert_eq!(
+            length.3[0][0],
+            (0, "from", 60, 0.25),
+            "{what}: the trimmed clip starts 250 ms in"
+        );
         assert!(
             length.4[0].iter().any(|n| n.1 == "from" && n.3 > 0.0),
             "{what}: the clip under way starts where it has got to"
         );
-        assert!(length.3[1].iter().any(|n| n.1 == "on"), "{what}: the sampler's note");
+        assert!(
+            length.3[1].iter().any(|n| n.1 == "on"),
+            "{what}: the sampler's note"
+        );
     }
 
     // The library lets go of the decode it held once a hosted channel needs only the length.
@@ -1705,9 +2357,15 @@ fn hosted_samples_keep_only_their_length() {
     let e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     let decode = Arc::downgrade(e.channels[0].sample.as_ref().unwrap());
     drop(e);
-    assert!(decode.upgrade().is_some() && crate::sample::held(&hosted_wav), "the library keeps what it decoded");
+    assert!(
+        decode.upgrade().is_some() && crate::sample::held(&hosted_wav),
+        "the library keeps what it decoded"
+    );
     let e = build(&p, &mut lib, true, &logs());
-    assert!(decode.upgrade().is_none() && !crate::sample::held(&hosted_wav), "nothing holds the decode any more");
+    assert!(
+        decode.upgrade().is_none() && !crate::sample::held(&hosted_wav),
+        "nothing holds the decode any more"
+    );
     assert_eq!(e.channels[0].played(), Some((44100, 44100)));
     // A changed file is read again.
     write(&hosted_wav, 44100, 22050);
@@ -1715,7 +2373,11 @@ fn hosted_samples_keep_only_their_length() {
     assert_eq!(e.channels[0].played(), Some((22050, 44100)));
     // Without a reader, hosted channels decode their sample.
     let e = build(&p, &mut SampleLibrary::new(None), true, &logs());
-    assert!(e.channels.iter().all(|c| c.sample.is_some() && c.length.is_none()));
+    assert!(
+        e.channels
+            .iter()
+            .all(|c| c.sample.is_some() && c.length.is_none())
+    );
     for wav in [hosted_wav, own_wav] {
         let _ = std::fs::remove_file(wav);
     }
@@ -1745,7 +2407,12 @@ fn a_looping_hosted_sampler_gets_its_note_ends() {
     }
     // 550 frames: about 11 ms, played out long before the note's end.
     let wav = std::env::temp_dir().join(format!("engine-looped-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 1100]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 1100],
+    )
+    .unwrap();
     let mut p = project(vec![long_note(0, 96, 0)], vec![]);
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     // The note ends one beat in, at 130 BPM.
@@ -1755,10 +2422,22 @@ fn a_looping_hosted_sampler_gets_its_note_ends() {
         lib.length_reader = Some(read);
         lib.loop_reader = Some(loops);
         let log = Arc::new(std::sync::Mutex::new(Log::default()));
-        let mut e =
-            Engine::with_instruments(p, &mut lib, 48000, PlayMode::Pattern(1), &[(0, log.clone() as SharedInstrument)]);
+        let mut e = Engine::with_instruments(
+            p,
+            &mut lib,
+            48000,
+            PlayMode::Pattern(1),
+            &[(0, log.clone() as SharedInstrument)],
+        );
         e.render_all(480);
-        let offs: Vec<u64> = log.lock().unwrap().0.iter().filter(|n| !n.1).map(|n| n.0).collect();
+        let offs: Vec<u64> = log
+            .lock()
+            .unwrap()
+            .0
+            .iter()
+            .filter(|n| !n.1)
+            .map(|n| n.0)
+            .collect();
         offs
     };
     let at_end = |o: &[u64]| o.len() == 1 && o[0].abs_diff(end) < 480;
@@ -1782,7 +2461,12 @@ fn a_looping_hosted_sampler_gets_its_note_ends() {
 fn a_released_pause_chokes_hosted_clips_and_resume_starts_them_again() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-pause-clip-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 4 * 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 4 * 96000],
+    )
+    .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -1801,16 +2485,27 @@ fn a_released_pause_chokes_hosted_clips_and_resume_starts_them_again() {
     e.release_instruments();
     let names = |l: &ClipEventLog| l.0.iter().map(|x| x.1).collect::<Vec<_>>();
     let before = names(&log.lock().unwrap());
-    assert_eq!(before[..2], ["on", "choke"], "the clip is choked (a note off would leave it playing)");
+    assert_eq!(
+        before[..2],
+        ["on", "choke"],
+        "the clip is choked (a note off would leave it playing)"
+    );
     let at = e.tick;
     e.resume();
     e.render_tick();
     let l = log.lock().unwrap();
-    assert_eq!(names(&l)[before.len()..], ["from"], "resuming starts the clip again");
+    assert_eq!(
+        names(&l)[before.len()..],
+        ["from"],
+        "resuming starts the clip again"
+    );
     let start = l.0[before.len()].2;
     // The 4 s sample, at the song's place (within a few ticks: 5 ms each).
     let want = at as f32 / 96.0 * 60.0 / 130.0 / 4.0;
-    assert!((start - want).abs() < 0.004, "where the song has got to: {start} vs {want}");
+    assert!(
+        (start - want).abs() < 0.004,
+        "where the song has got to: {start} vs {want}"
+    );
     drop(l);
     drop(e);
     assert!(
@@ -1822,9 +2517,20 @@ fn a_released_pause_chokes_hosted_clips_and_resume_starts_them_again() {
 // spec: audio/audio-clips.md "Level"
 #[test]
 fn playlist_pattern_activity_follows_its_track() {
-    let wav = std::env::temp_dir().join(format!("engine-pattern-activity-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 96000]).unwrap();
-    let mut p = song(vec![long_note(0, 192, 0)], vec![model::Clip::new(0, 192, 2, ClipSource::Pattern(1))]);
+    let wav = std::env::temp_dir().join(format!(
+        "engine-pattern-activity-{}.wav",
+        std::process::id()
+    ));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.5; 96000],
+    )
+    .unwrap();
+    let mut p = song(
+        vec![long_note(0, 192, 0)],
+        vec![model::Clip::new(0, 192, 2, ClipSource::Pattern(1))],
+    );
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
@@ -1832,12 +2538,31 @@ fn playlist_pattern_activity_follows_its_track() {
     assert!(e.playlist_peaks()[2] > 0.0, "{:?}", e.playlist_peaks());
     assert_eq!(e.playlist_peaks()[0], 0.0);
     assert_eq!(e.playlist_peaks()[1], 0.0);
-    assert!(e.channel_peaks()[0] > 0.0, "sample channel: {:?}", e.channel_peaks());
+    assert!(
+        e.channel_peaks()[0] > 0.0,
+        "sample channel: {:?}",
+        e.channel_peaks()
+    );
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-    e.set_instrument(0, Arc::new(Mutex::new(Probe { log: Vec::new(), held: Vec::new(), at: 0 })));
+    e.set_instrument(
+        0,
+        Arc::new(Mutex::new(Probe {
+            log: Vec::new(),
+            held: Vec::new(),
+            at: 0,
+        })),
+    );
     e.render_ticks(15, &mut Vec::new());
-    assert!(e.playlist_peaks()[2] > 0.0, "hosted instrument: {:?}", e.playlist_peaks());
-    assert!(e.channel_peaks()[0] > 0.0, "hosted channel: {:?}", e.channel_peaks());
+    assert!(
+        e.playlist_peaks()[2] > 0.0,
+        "hosted instrument: {:?}",
+        e.playlist_peaks()
+    );
+    assert!(
+        e.channel_peaks()[0] > 0.0,
+        "hosted channel: {:?}",
+        e.channel_peaks()
+    );
     let _ = std::fs::remove_file(wav);
 }
 
@@ -1851,7 +2576,8 @@ fn mixer_wave_capture_tracks_post_fader_audio_time() {
             [v, -v]
         })
         .collect();
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples)
+        .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -1862,8 +2588,14 @@ fn mixer_wave_capture_tracks_post_fader_audio_time() {
     assert!(e.wave_frame().unwrap() >= 300 * e.wave_bin_frames());
     let early = e.wave_bin(2)[0];
     let late = e.wave_bin(300)[0];
-    assert!((early[0] + 0.5).abs() < 1e-4 && (early[1] - 0.5).abs() < 1e-4, "{early:?}");
-    assert!((late[0] + 0.125).abs() < 1e-4 && (late[1] - 0.125).abs() < 1e-4, "{late:?}");
+    assert!(
+        (early[0] + 0.5).abs() < 1e-4 && (early[1] - 0.5).abs() < 1e-4,
+        "{early:?}"
+    );
+    assert!(
+        (late[0] + 0.125).abs() < 1e-4 && (late[1] - 0.125).abs() < 1e-4,
+        "{late:?}"
+    );
     e.set_wave_capture(false);
     assert!(e.wave_frame().is_none());
     let _ = std::fs::remove_file(wav);
@@ -1895,7 +2627,12 @@ fn mixer_wave_capture_follows_mute_and_volume() {
 fn playlist_activity_measures_rendered_clip_gain() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-activity-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.5; 96000],
+    )
+    .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -1903,28 +2640,52 @@ fn playlist_activity_measures_rendered_clip_gain() {
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     let mut out = Vec::new();
     e.render_ticks(30, &mut out);
-    assert!((e.playlist_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.playlist_peaks());
-    assert!((e.channel_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.channel_peaks());
+    assert!(
+        (e.playlist_peaks()[0] - 0.5).abs() < 1e-4,
+        "{:?}",
+        e.playlist_peaks()
+    );
+    assert!(
+        (e.channel_peaks()[0] - 0.5).abs() < 1e-4,
+        "{:?}",
+        e.channel_peaks()
+    );
     assert!((out.iter().copied().map(f32::abs).fold(0.0, f32::max) - 0.5).abs() < 1e-4);
     p.arrangements[0].clips[0].set_gain(0.25);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.render_ticks(30, &mut Vec::new());
-    assert!((e.playlist_peaks()[0] - 0.125).abs() < 1e-4, "{:?}", e.playlist_peaks());
-    assert!((e.channel_peaks()[0] - 0.125).abs() < 1e-4, "{:?}", e.channel_peaks());
+    assert!(
+        (e.playlist_peaks()[0] - 0.125).abs() < 1e-4,
+        "{:?}",
+        e.playlist_peaks()
+    );
+    assert!(
+        (e.channel_peaks()[0] - 0.125).abs() < 1e-4,
+        "{:?}",
+        e.channel_peaks()
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
 #[test]
 fn playlist_activity_follows_audio_inside_a_clip() {
     use model::{Clip, ClipSource};
-    let wav = std::env::temp_dir().join(format!("engine-activity-silence-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!(
+        "engine-activity-silence-{}.wav",
+        std::process::id()
+    ));
     let samples: Vec<_> = (0..48000)
         .flat_map(|frame| {
-            let value = if (12000..24000).contains(&frame) { 0.5 } else { 0.0 };
+            let value = if (12000..24000).contains(&frame) {
+                0.5
+            } else {
+                0.0
+            };
             [value, value]
         })
         .collect();
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples)
+        .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -1934,7 +2695,11 @@ fn playlist_activity_follows_audio_inside_a_clip() {
     e.render_ticks(20, &mut out);
     assert_eq!(e.playlist_peaks()[0], 0.0, "the clip starts with silence");
     e.render_ticks(50, &mut out);
-    assert!((e.playlist_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.playlist_peaks());
+    assert!(
+        (e.playlist_peaks()[0] - 0.5).abs() < 1e-4,
+        "{:?}",
+        e.playlist_peaks()
+    );
     e.render_ticks(50, &mut out);
     assert_eq!(e.playlist_peaks()[0], 0.0, "the clip returns to silence");
     let _ = std::fs::remove_file(wav);
@@ -1948,7 +2713,11 @@ fn audio_clips_play_at_unity_through_a_default_channel() {
     struct Held(bool);
     impl crate::Instrument for Held {
         fn note_on(&mut self, _o: u32, _k: u8, v: f32) {
-            assert_eq!(v, 100.0 / 128.0, "the clip's voice reaches the sampler at velocity 100");
+            assert_eq!(
+                v,
+                100.0 / 128.0,
+                "the clip's voice reaches the sampler at velocity 100"
+            );
             self.0 = true;
         }
         fn note_off(&mut self, _o: u32, _k: u8) {}
@@ -1962,27 +2731,53 @@ fn audio_clips_play_at_unity_through_a_default_channel() {
         }
     }
     let wav = std::env::temp_dir().join(format!("engine-clip-level-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.5; 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.5; 96000],
+    )
+    .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
-    assert_eq!((p.channels[0].volume, p.channels[0].pan), (0.78125, 0.0), "the channel's default volume, centred");
+    assert_eq!(
+        (p.channels[0].volume, p.channels[0].pan),
+        (0.78125, 0.0),
+        "the channel's default volume, centred"
+    );
     let mut lib = SampleLibrary::new(None);
     let mid = 2 * 24000;
     // The engine's own voice: the sample's 0.5 comes out as 0.5.
     let out = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
-    assert!((out[mid] - 0.5).abs() < 1e-4 && (out[mid + 1] - 0.5).abs() < 1e-4, "{} {}", out[mid], out[mid + 1]);
+    assert!(
+        (out[mid] - 0.5).abs() < 1e-4 && (out[mid + 1] - 0.5).abs() < 1e-4,
+        "{} {}",
+        out[mid],
+        out[mid + 1]
+    );
     // A hosted sampler on the clip's channel likewise.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.set_instrument(0, Arc::new(std::sync::Mutex::new(Held::default())));
     let out = e.render_all(480);
-    assert!((out[mid] - 0.5).abs() < 1e-4 && (out[mid + 1] - 0.5).abs() < 1e-4, "{} {}", out[mid], out[mid + 1]);
+    assert!(
+        (out[mid] - 0.5).abs() < 1e-4 && (out[mid + 1] - 0.5).abs() < 1e-4,
+        "{} {}",
+        out[mid],
+        out[mid + 1]
+    );
     // Other channel volumes scale it by curve(volume) / curve(0.78125).
     p.channels[0].volume = 1.0;
     let out = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
-    assert!((out[mid] - 0.5 / laws::channel_gain(0.78125) as f32).abs() < 1e-3, "{}", out[mid]);
+    assert!(
+        (out[mid] - 0.5 / laws::channel_gain(0.78125) as f32).abs() < 1e-3,
+        "{}",
+        out[mid]
+    );
     // A note on a sampler channel keeps its velocity level: 0.5 times the channel's 0.39.
-    let mut n = song(vec![long_note(0, 192, 0)], vec![Clip::new(0, 192, 0, ClipSource::Pattern(1))]);
+    let mut n = song(
+        vec![long_note(0, 192, 0)],
+        vec![Clip::new(0, 192, 0, ClipSource::Pattern(1))],
+    );
     n.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     let out = Engine::new(&n, &mut lib, 48000, PlayMode::Song).render_all(480);
     assert!((out[mid] - 0.5 * 0.38961).abs() < 1e-3, "{}", out[mid]);
@@ -2001,27 +2796,52 @@ fn hosted_notes_carry_their_pan_and_mods() {
             panic!("notes start with their levels");
         }
         fn note_off(&mut self, _o: u32, _k: u8) {}
-        fn note_start(&mut self, _o: u32, key: u8, _v: f32, _start: f32, levels: crate::NoteLevels) {
+        fn note_start(
+            &mut self,
+            _o: u32,
+            key: u8,
+            _v: f32,
+            _start: f32,
+            levels: crate::NoteLevels,
+        ) {
             self.0.push((key, levels));
         }
         fn process(&mut self, _rate: u32, _l: &mut [f32], _r: &mut [f32]) {}
     }
     let mut panned = long_note(0, 48, 0);
     (panned.pan, panned.mod_x, panned.mod_y) = (96, 192, 64);
-    let plain = Note { key: 62, ..long_note(48, 48, 0) };
-    let p = song(vec![panned, plain], vec![Clip::new(0, 96, 0, ClipSource::Pattern(1))]);
+    let plain = Note {
+        key: 62,
+        ..long_note(48, 48, 0)
+    };
+    let p = song(
+        vec![panned, plain],
+        vec![Clip::new(0, 96, 0, ClipSource::Pattern(1))],
+    );
     let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     let log = Arc::new(std::sync::Mutex::new(Log::default()));
     e.set_instrument(0, log.clone());
     e.render_all(480);
     let got = log.lock().unwrap().0.clone();
-    let half = crate::NoteLevels { pan: 0.5, mod_x: 0.5, mod_y: -0.5, channel: 0, reverse: false };
+    let half = crate::NoteLevels {
+        pan: 0.5,
+        mod_x: 0.5,
+        mod_y: -0.5,
+        channel: 0,
+        reverse: false,
+    };
     let centred = crate::NoteLevels::of_bytes(64, 128, 128);
     assert_eq!(centred, crate::NoteLevels::default());
     assert_eq!(got, vec![(60, half), (62, centred)]);
     assert_eq!(
         crate::NoteLevels::of_bytes(0, 0, 255),
-        crate::NoteLevels { pan: -1.0, mod_x: -1.0, mod_y: 127.0 / 128.0, channel: 0, reverse: false }
+        crate::NoteLevels {
+            pan: -1.0,
+            mod_x: -1.0,
+            mod_y: 127.0 / 128.0,
+            channel: 0,
+            reverse: false
+        }
     );
 }
 
@@ -2031,7 +2851,12 @@ fn hosted_notes_carry_their_pan_and_mods() {
 fn live_notes_carry_their_midi_channel() {
     let mut p = project(vec![], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let log = Arc::new(std::sync::Mutex::new(MidiChannelLog::default()));
     e.set_instrument(0, log.clone());
     e.note_on_midi(0, 64, 100, 5);
@@ -2039,7 +2864,11 @@ fn live_notes_carry_their_midi_channel() {
     e.note_on_midi(0, 69, 100, 0x13);
     let mut out = vec![0.0f32; 256];
     e.process(&mut out);
-    assert_eq!(log.lock().unwrap().0, [(64, 5), (67, 0), (69, 3)], "the channel's low nibble");
+    assert_eq!(
+        log.lock().unwrap().0,
+        [(64, 5), (67, 0), (69, 3)],
+        "the channel's low nibble"
+    );
 }
 
 #[test]
@@ -2054,7 +2883,16 @@ fn tagged_live_notes_release_only_their_own_voice() {
         fn note_off(&mut self, _: u32, _: u8) {
             panic!("expected a named live release");
         }
-        fn voice_start(&mut self, _: u32, key: u8, _: f32, _: f32, _: f32, _: crate::NoteLevels, id: u32) {
+        fn voice_start(
+            &mut self,
+            _: u32,
+            key: u8,
+            _: f32,
+            _: f32,
+            _: f32,
+            _: crate::NoteLevels,
+            id: u32,
+        ) {
             self.0.push((id, key));
         }
         fn voice_off(&mut self, _: u32, _: u8, id: u32) {
@@ -2071,7 +2909,12 @@ fn tagged_live_notes_release_only_their_own_voice() {
 
     let mut p = project(vec![], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let probe = Arc::new(std::sync::Mutex::new(NamedProbe::default()));
     e.set_instrument(0, probe.clone());
     e.note_on_tagged(0, 60, 100, 0, 1);
@@ -2079,7 +2922,12 @@ fn tagged_live_notes_release_only_their_own_voice() {
     e.note_on(0, 60, 100);
     e.render_tick();
     assert_eq!(probe.lock().unwrap().0.len(), 3);
-    let first = e.keyboard_voices.iter().find(|v| v.token == Some(1)).unwrap().id;
+    let first = e
+        .keyboard_voices
+        .iter()
+        .find(|v| v.token == Some(1))
+        .unwrap()
+        .id;
     e.note_off_tagged(0, 60, 2);
     e.render_tick();
     assert!(probe.lock().unwrap().0.contains(&(first, 60)));
@@ -2094,7 +2942,12 @@ fn tagged_live_notes_release_only_their_own_voice() {
 
 #[test]
 fn tagged_sampler_notes_release_only_their_own_voice() {
-    let mut e = Engine::new(&project(vec![], vec![]), &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &project(vec![], vec![]),
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     e.note_on_tagged(0, 60, 100, 0, 1);
     e.note_on_tagged(0, 60, 100, 0, 2);
     e.note_on(0, 60, 100);
@@ -2106,17 +2959,39 @@ fn tagged_sampler_notes_release_only_their_own_voice() {
     e.note_off(0, 60);
     assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 1);
     e.note_on_tagged(0, 60, 100, 0, 1);
-    assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 1, "same token retriggers its own voice");
+    assert_eq!(
+        e.voices.iter().filter(|v| held(v)).count(),
+        1,
+        "same token retriggers its own voice"
+    );
     e.note_off_tagged(0, 60, 1);
     assert_eq!(e.voices.iter().filter(|v| held(v)).count(), 0);
 }
 
 #[test]
 fn cancelling_previews_preserves_scheduled_notes() {
-    let mut p = project(vec![long_note(0, 384, 0), Note { key: 62, ..long_note(96, 96, 0) }], vec![]);
+    let mut p = project(
+        vec![
+            long_note(0, 384, 0),
+            Note {
+                key: 62,
+                ..long_note(96, 96, 0)
+            },
+        ],
+        vec![],
+    );
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     let mut out = vec![0.0; 512];
     e.process(&mut out);
@@ -2132,16 +3007,36 @@ fn cancelling_previews_preserves_scheduled_notes() {
     assert!(!e.live_notes_held());
     e.render_all(200);
     let log = &probe.lock().unwrap().log;
-    assert!(log.iter().any(|l| l.1 && l.2 == 62), "later project notes still start");
-    assert_eq!(log.iter().filter(|l| !l.1 && l.2 == 67).count(), 1, "{log:?}");
-    assert_eq!(log.iter().filter(|l| !l.1 && l.2 == 69).count(), 1, "{log:?}");
+    assert!(
+        log.iter().any(|l| l.1 && l.2 == 62),
+        "later project notes still start"
+    );
+    assert_eq!(
+        log.iter().filter(|l| !l.1 && l.2 == 67).count(),
+        1,
+        "{log:?}"
+    );
+    assert_eq!(
+        log.iter().filter(|l| !l.1 && l.2 == 69).count(),
+        1,
+        "{log:?}"
+    );
 }
 
 #[test]
 fn cancelling_sample_previews_keeps_playlist_voices() {
-    let wav = std::env::temp_dir().join(format!("engine-cancel-preview-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
-    let mut p = song(vec![long_note(0, 192, 0)], vec![model::Clip::new(0, 192, 0, ClipSource::Pattern(1))]);
+    let wav =
+        std::env::temp_dir().join(format!("engine-cancel-preview-{}.wav", std::process::id()));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 96000],
+    )
+    .unwrap();
+    let mut p = song(
+        vec![long_note(0, 192, 0)],
+        vec![model::Clip::new(0, 192, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     e.render_ticks(2, &mut Vec::new());
@@ -2158,12 +3053,26 @@ fn cancelling_sample_previews_keeps_playlist_voices() {
 /// FL 12.5.1 with a VST 2 plugin).
 #[test]
 fn pattern_notes_carry_their_colour_as_the_midi_channel() {
-    let mut notes =
-        vec![Note { key: 60, ..Note::step(0, 0) }, Note { key: 62, group: 12 | Note::PORTA, ..Note::step(0, 24) }];
+    let mut notes = vec![
+        Note {
+            key: 60,
+            ..Note::step(0, 0)
+        },
+        Note {
+            key: 62,
+            group: 12 | Note::PORTA,
+            ..Note::step(0, 24)
+        },
+    ];
     notes[0].group = 1;
     let mut p = project(notes, vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let log = Arc::new(std::sync::Mutex::new(MidiChannelLog::default()));
     e.set_instrument(0, log.clone());
     e.render_all(480);
@@ -2192,7 +3101,12 @@ fn a_bending_plugin_gets_the_bend_before_the_note() {
     let mut p = project(vec![Note::step(0, 0), Note::step(0, 24)], vec![]);
     p.channels[0].kind = ChannelKind::Plugin;
     p.channels[0].pitch_cents = -80;
-    let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::default(),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let log = Arc::new(std::sync::Mutex::new(Log::default()));
     e.set_instrument(0, log.clone());
     e.render_all(480);
@@ -2223,7 +3137,8 @@ impl crate::Instrument for Rec {
         self.held.retain(|&k| k != key);
     }
     fn tune(&mut self, o: u32, key: u8, semitones: f32) {
-        self.log.push((self.at + u64::from(o), "tune", key, semitones));
+        self.log
+            .push((self.at + u64::from(o), "tune", key, semitones));
     }
     fn process(&mut self, _rate: u32, l: &mut [f32], r: &mut [f32]) {
         let v = if self.held.is_empty() { 0.0 } else { 1.0 };
@@ -2240,14 +3155,23 @@ fn layered(flags: u32, notes: Vec<Note>, kinds: &[ChannelKind]) -> Project {
     p.channels[0].layer_children = (1..=kinds.len() as u16).collect();
     p.channels[0].misc.layer.flags = flags;
     for (i, &kind) in kinds.iter().enumerate() {
-        p.channels.push(Channel { index: i as u16 + 1, kind, ..channel() });
+        p.channels.push(Channel {
+            index: i as u16 + 1,
+            kind,
+            ..channel()
+        });
     }
     p
 }
 
 /// The engine for `p` with every channel but the first played by a recorder.
 fn recorded(p: &Project) -> (Engine, Vec<Arc<std::sync::Mutex<Rec>>>) {
-    let mut e = Engine::new(p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        p,
+        &mut SampleLibrary::new(None),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let recs: Vec<_> = (1..p.channels.len())
         .map(|c| {
             let r = Arc::new(std::sync::Mutex::new(Rec::default()));
@@ -2260,7 +3184,13 @@ fn recorded(p: &Project) -> (Engine, Vec<Arc<std::sync::Mutex<Rec>>>) {
 
 /// The events of kind `kind` a recorder got: (frame, key, value).
 fn got(r: &Arc<std::sync::Mutex<Rec>>, kind: &str) -> Vec<(u64, u8, f32)> {
-    r.lock().unwrap().log.iter().filter(|l| l.1 == kind).map(|l| (l.0, l.2, l.3)).collect()
+    r.lock()
+        .unwrap()
+        .log
+        .iter()
+        .filter(|l| l.1 == kind)
+        .map(|l| (l.0, l.2, l.3))
+        .collect()
 }
 
 /// A layer's note makes no sound of its own: every child plays it as its own note, with the layer's pitch on its
@@ -2270,7 +3200,11 @@ fn got(r: &Arc<std::sync::Mutex<Rec>>, kind: &str) -> Vec<(u64, u8, f32)> {
 fn layer_notes_play_on_every_child_with_the_layers_levels() {
     let kinds = [ChannelKind::Plugin, ChannelKind::Plugin];
     let mut p = layered(0, vec![long_note(0, 48, 0)], &kinds);
-    (p.channels[0].volume, p.channels[0].pitch_cents, p.channels[0].pan) = (1.0, 300, 0.5);
+    (
+        p.channels[0].volume,
+        p.channels[0].pitch_cents,
+        p.channels[0].pan,
+    ) = (1.0, 300, 0.5);
     let (mut e, recs) = recorded(&p);
     let out = e.render_all(512);
     let end = laws::tick_to_frame(48.0, 96, 130.0, 48000);
@@ -2281,8 +3215,16 @@ fn layer_notes_play_on_every_child_with_the_layers_levels() {
     }
     // The same notes written on the children themselves: the layer's volume and pan are what differs.
     let mut direct = p.clone();
-    direct.patterns[0].notes =
-        vec![Note { channel: 1, ..long_note(0, 48, 0) }, Note { channel: 2, ..long_note(0, 48, 0) }];
+    direct.patterns[0].notes = vec![
+        Note {
+            channel: 1,
+            ..long_note(0, 48, 0)
+        },
+        Note {
+            channel: 2,
+            ..long_note(0, 48, 0)
+        },
+    ];
     let (mut e, _) = recorded(&direct);
     let plain = e.render_all(512);
     let (pl, pr) = laws::channel_pan(0.5);
@@ -2296,16 +3238,25 @@ fn layer_notes_play_on_every_child_with_the_layers_levels() {
         out[f * 2],
         plain[f * 2]
     );
-    assert!((f64::from(out[f * 2 + 1]) - f64::from(plain[f * 2 + 1]) * layer * pr / cr).abs() < 1e-5);
+    assert!(
+        (f64::from(out[f * 2 + 1]) - f64::from(plain[f * 2 + 1]) * layer * pr / cr).abs() < 1e-5
+    );
 }
 
 /// Every note a recorder got has ended: per key, as many note offs or chokes as note ons, and none started last.
 fn all_ended(r: &Arc<std::sync::Mutex<Rec>>, what: &str) {
     let log = r.lock().unwrap().log.clone();
     for key in 0..=127u8 {
-        let of: Vec<&str> = log.iter().filter(|l| l.2 == key && l.1 != "tune").map(|l| l.1).collect();
+        let of: Vec<&str> = log
+            .iter()
+            .filter(|l| l.2 == key && l.1 != "tune")
+            .map(|l| l.1)
+            .collect();
         let ons = of.iter().filter(|k| **k == "on").count();
-        assert!(of.len() - ons >= ons && of.last() != Some(&"on"), "{what}: key {key} left sounding: {log:?}");
+        assert!(
+            of.len() - ons >= ons && of.last() != Some(&"on"),
+            "{what}: key {key} left sounding: {log:?}"
+        );
     }
 }
 
@@ -2316,7 +3267,10 @@ fn paused_at(p: &Project, tick: u64, what: &str) {
     while e.tick < tick {
         e.next_tick();
     }
-    assert!(recs.iter().any(|r| !r.lock().unwrap().held.is_empty()), "{what}: notes sound before the pause");
+    assert!(
+        recs.iter().any(|r| !r.lock().unwrap().held.is_empty()),
+        "{what}: notes sound before the pause"
+    );
     e.pause();
     for _ in 0..10 {
         e.next_tick();
@@ -2331,23 +3285,42 @@ fn paused_at(p: &Project, tick: u64, what: &str) {
 /// children): a pause in the middle of each lets go of every note.
 #[test]
 fn a_pause_lets_go_of_every_note_whatever_the_note_rules() {
-    let on = |c: u16, position: u32, length: u32, key: u16| Note { channel: c, key, ..long_note(position, length, 0) };
+    let on = |c: u16, position: u32, length: u32, key: u16| Note {
+        channel: c,
+        key,
+        ..long_note(position, length, 0)
+    };
     // One plugin channel (1) behind an unused first channel, as `recorded` plays every channel but the first.
     let plugin = |notes: Vec<Note>| {
         let mut p = project(notes, vec![]);
-        p.channels.push(Channel { index: 1, kind: ChannelKind::Plugin, ..channel() });
+        p.channels.push(Channel {
+            index: 1,
+            kind: ChannelKind::Plugin,
+            ..channel()
+        });
         p
     };
-    let mut mono = plugin(vec![on(1, 0, 384, 60), on(1, 48, 384, 64), on(1, 96, 384, 67)]);
+    let mut mono = plugin(vec![
+        on(1, 0, 384, 60),
+        on(1, 48, 384, 64),
+        on(1, 96, 384, 67),
+    ]);
     mono.channels[1].misc.mono = true;
     paused_at(&mono, 120, "mono");
     let mut porta = plugin(vec![on(1, 0, 384, 60), on(1, 48, 384, 64)]);
     porta.channels[1].misc.porta = true;
     paused_at(&porta, 120, "portamento");
-    let slide = Note { flags: 0x4000 | Note::SLIDE, ..on(1, 48, 24, 72) };
+    let slide = Note {
+        flags: 0x4000 | Note::SLIDE,
+        ..on(1, 48, 24, 72)
+    };
     paused_at(&plugin(vec![on(1, 0, 384, 60), slide]), 60, "slide");
     let kinds = [ChannelKind::Plugin, ChannelKind::Plugin];
-    paused_at(&layered(0, vec![long_note(0, 384, 0), long_note(48, 384, 0)], &kinds), 120, "layer");
+    paused_at(
+        &layered(0, vec![long_note(0, 384, 0), long_note(48, 384, 0)], &kinds),
+        120,
+        "layer",
+    );
 }
 
 /// An instrument busy (held by the UI) as a note is due misses it; the note waits for it. A pause letting go of the
@@ -2356,7 +3329,11 @@ fn a_pause_lets_go_of_every_note_whatever_the_note_rules() {
 #[test]
 fn a_note_an_instrument_missed_does_not_start_after_the_pause() {
     let mut p = project(vec![long_note(1, 384, 0)], vec![]);
-    p.channels.push(Channel { index: 1, kind: ChannelKind::Plugin, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        kind: ChannelKind::Plugin,
+        ..channel()
+    });
     p.patterns[0].notes[0].channel = 1;
     let (mut e, recs) = recorded(&p);
     e.busy_wait = Duration::ZERO;
@@ -2388,9 +3365,19 @@ fn a_note_an_instrument_missed_does_not_start_after_the_pause() {
 /// offs: a synth with a full sustain would hold it for as long as the playback stays paused.
 #[test]
 fn a_note_missed_on_the_tick_the_pause_holds_does_not_start_after_it() {
-    let riff = (0..24).map(|i| Note { channel: 1, key: 60 + (i % 2) as u16 * 2, ..long_note(i, 1, 0) }).collect();
+    let riff = (0..24)
+        .map(|i| Note {
+            channel: 1,
+            key: 60 + (i % 2) as u16 * 2,
+            ..long_note(i, 1, 0)
+        })
+        .collect();
     let mut p = project(riff, vec![]);
-    p.channels.push(Channel { index: 1, kind: ChannelKind::Plugin, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        kind: ChannelKind::Plugin,
+        ..channel()
+    });
     let (mut e, recs) = recorded(&p);
     e.busy_wait = Duration::ZERO;
     for _ in 0..3 {
@@ -2426,19 +3413,36 @@ fn a_note_missed_on_the_tick_the_pause_holds_does_not_start_after_it() {
 fn layers_hand_notes_on_in_turn_or_at_random() {
     let notes: Vec<Note> = (0..12).map(|i| long_note(i * 24, 12, 0)).collect();
     let order = |flags: u32| {
-        let p = layered(flags, notes.clone(), &[ChannelKind::Plugin, ChannelKind::Plugin, ChannelKind::Plugin]);
+        let p = layered(
+            flags,
+            notes.clone(),
+            &[
+                ChannelKind::Plugin,
+                ChannelKind::Plugin,
+                ChannelKind::Plugin,
+            ],
+        );
         let (mut e, recs) = recorded(&p);
         e.render_all(512);
-        let mut ons: Vec<(u64, usize)> =
-            recs.iter().enumerate().flat_map(|(c, r)| got(r, "on").into_iter().map(move |o| (o.0, c))).collect();
+        let mut ons: Vec<(u64, usize)> = recs
+            .iter()
+            .enumerate()
+            .flat_map(|(c, r)| got(r, "on").into_iter().map(move |o| (o.0, c)))
+            .collect();
         ons.sort_unstable();
         ons.into_iter().map(|o| o.1).collect::<Vec<usize>>()
     };
-    assert_eq!(order(model::LayerSettings::IN_TURN), [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]);
+    assert_eq!(
+        order(model::LayerSettings::IN_TURN),
+        [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]
+    );
     let mut g = layers::Mt19937::for_playback();
     let drawn: Vec<usize> = (0..12).map(|_| layers::place(g.next_u32(), 3)).collect();
     assert_eq!(order(model::LayerSettings::RANDOM), drawn);
-    assert_eq!(order(model::LayerSettings::RANDOM | model::LayerSettings::IN_TURN), drawn);
+    assert_eq!(
+        order(model::LayerSettings::RANDOM | model::LayerSettings::IN_TURN),
+        drawn
+    );
     // Flags 0: every child gets every note.
     assert_eq!(order(0).len(), 36);
 }
@@ -2450,7 +3454,11 @@ fn layers_hand_notes_on_in_turn_or_at_random() {
 fn a_layer_note_carries_its_cut_numbers_from_child_to_child() {
     let notes = vec![long_note(0, 96, 0), long_note(48, 96, 0)];
     let at = laws::tick_to_frame(48.0, 96, 130.0, 48000);
-    let mut p = layered(0, notes.clone(), &[ChannelKind::Sampler, ChannelKind::Plugin]);
+    let mut p = layered(
+        0,
+        notes.clone(),
+        &[ChannelKind::Sampler, ChannelKind::Plugin],
+    );
     (p.channels[1].misc.cut, p.channels[1].misc.cut_by) = (1, 1);
     let (mut e, recs) = recorded(&p);
     e.render_all(512);
@@ -2458,7 +3466,11 @@ fn a_layer_note_carries_its_cut_numbers_from_child_to_child() {
     assert_eq!(got(&recs[1], "off").first().map(|c| c.0), Some(at));
     assert_eq!(got(&recs[1], "on").len(), 2);
 
-    let mut p = layered(0, notes.clone(), &[ChannelKind::Plugin, ChannelKind::Plugin]);
+    let mut p = layered(
+        0,
+        notes.clone(),
+        &[ChannelKind::Plugin, ChannelKind::Plugin],
+    );
     (p.channels[0].misc.cut, p.channels[0].misc.cut_by) = (1, 1);
     let (mut e, recs) = recorded(&p);
     e.render_all(512);
@@ -2470,8 +3482,18 @@ fn a_layer_note_carries_its_cut_numbers_from_child_to_child() {
     // Channel 3 is not a child; its note at tick 48 cuts group 2, which the layer's notes belong to.
     let mut p = layered(
         0,
-        vec![long_note(0, 96, 0), Note { channel: 3, ..long_note(48, 12, 0) }],
-        &[ChannelKind::Plugin, ChannelKind::Plugin, ChannelKind::Plugin],
+        vec![
+            long_note(0, 96, 0),
+            Note {
+                channel: 3,
+                ..long_note(48, 12, 0)
+            },
+        ],
+        &[
+            ChannelKind::Plugin,
+            ChannelKind::Plugin,
+            ChannelKind::Plugin,
+        ],
     );
     p.channels[0].layer_children = vec![1, 2];
     p.channels[0].misc.cut_by = 2;
@@ -2495,14 +3517,21 @@ fn a_layers_slide_note_moves_the_voices_of_its_notes() {
     };
     let notes = vec![
         long_note(0, 192, 0),
-        Note { key: 64, channel: 1, ..long_note(0, 192, 0) },
+        Note {
+            key: 64,
+            channel: 1,
+            ..long_note(0, 192, 0)
+        },
         slide(24, 67, 0),
         slide(48, 76, 1),
     ];
     let p = layered(0, notes, &[ChannelKind::Plugin, ChannelKind::Plugin]);
     let (mut e, recs) = recorded(&p);
     e.render_all(512);
-    let (t24, t48) = (laws::tick_to_frame(24.0, 96, 130.0, 48000), laws::tick_to_frame(48.0, 96, 130.0, 48000));
+    let (t24, t48) = (
+        laws::tick_to_frame(24.0, 96, 130.0, 48000),
+        laws::tick_to_frame(48.0, 96, 130.0, 48000),
+    );
     assert_eq!(got(&recs[0], "tune"), vec![(t24, 60, 7.0), (t48, 64, 12.0)]);
     assert_eq!(got(&recs[1], "tune"), vec![(t24, 60, 7.0)]);
 }
@@ -2512,7 +3541,14 @@ fn a_layers_slide_note_moves_the_voices_of_its_notes() {
 #[test]
 fn engine_voices_of_a_layer_take_its_volume_and_crossfade() {
     let kinds = [ChannelKind::Sampler, ChannelKind::Sampler];
-    let mut alone = layered(0, vec![Note { channel: 1, ..long_note(0, 48, 0) }], &kinds);
+    let mut alone = layered(
+        0,
+        vec![Note {
+            channel: 1,
+            ..long_note(0, 48, 0)
+        }],
+        &kinds,
+    );
     alone.channels[0].volume = 1.0;
     let reference = peak(&render(&alone), 0);
     assert!(reference > 0.05);
@@ -2521,9 +3557,16 @@ fn engine_voices_of_a_layer_take_its_volume_and_crossfade() {
         let mut p = alone.clone();
         p.patterns[0].notes = vec![long_note(0, 48, 0)];
         p.channels[0].layer_children = children.clone();
-        p.channels[0].misc.layer = model::LayerSettings { flags: model::LayerSettings::CROSSFADE, crossfade: 64 };
+        p.channels[0].misc.layer = model::LayerSettings {
+            flags: model::LayerSettings::CROSSFADE,
+            crossfade: 64,
+        };
         let got = peak(&render(&p), 0);
-        assert!((got - reference * layer * want).abs() < 1e-4, "{children:?}: {got} vs {}", reference * layer * want);
+        assert!(
+            (got - reference * layer * want).abs() < 1e-4,
+            "{children:?}: {got} vs {}",
+            reference * layer * want
+        );
     }
     // Without the crossfade both children play at full level.
     let mut p = alone.clone();
@@ -2553,7 +3596,10 @@ fn hosted_instruments_get_the_channels_voicing_every_tick() {
             self.pending = true;
         }
         fn process(&mut self, _rate: u32, l: &mut [f32], _r: &mut [f32]) {
-            assert!(std::mem::take(&mut self.pending), "a tick's process call follows its voicing");
+            assert!(
+                std::mem::take(&mut self.pending),
+                "a tick's process call follows its voicing"
+            );
             self.frames.push(l.len());
         }
     }
@@ -2561,25 +3607,50 @@ fn hosted_instruments_get_the_channels_voicing_every_tick() {
     p.channels[0].kind = ChannelKind::Plugin;
     let pitch = &mut p.channels[0].envelopes[model::Envelope::PITCH];
     (pitch.enabled, pitch.amount, pitch.flags) = (true, 700, 1);
-    (p.channels[0].sound.cutoff, p.channels[0].sound.resonance, p.channels[0].sound.filter_type) = (100, 30, 6);
-    let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+    (
+        p.channels[0].sound.cutoff,
+        p.channels[0].sound.resonance,
+        p.channels[0].sound.filter_type,
+    ) = (100, 30, 6);
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::new(None),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let v = Arc::new(std::sync::Mutex::new(V::default()));
     e.set_instrument(0, v.clone());
     e.render_all(512);
     let v = v.lock().unwrap();
     assert!(v.got.len() >= 48, "{}", v.got.len());
     let spt = 48000.0 * 60.0 / 130.0 / 96.0;
-    assert!(v.frames.iter().all(|&f| (f as f64 - spt).abs() < 1.0), "{:?}", &v.frames[..4]);
+    assert!(
+        v.frames.iter().all(|&f| (f as f64 - spt).abs() < 1.0),
+        "{:?}",
+        &v.frames[..4]
+    );
     let g = v.got[0];
-    assert_eq!(g.records[Record::VOLUME], Record::new_channel(Record::VOLUME));
+    assert_eq!(
+        g.records[Record::VOLUME],
+        Record::new_channel(Record::VOLUME)
+    );
     let r = g.records[Record::PITCH];
     assert_eq!((r.on, r.amount, r.flags, r.attack), (true, 700, 1, 20000));
-    assert_eq!((g.cutoff, g.resonance, g.filter_type, g.ppq), (100, 30, 6, 96));
+    assert_eq!(
+        (g.cutoff, g.resonance, g.filter_type, g.ppq),
+        (100, 30, 6, 96)
+    );
     // A volume record from the file stays as it was.
     let mut q = p.clone();
     q.channels[0].envelopes[model::Envelope::VOLUME].flags = 2;
     let g = crate::instrument::ChannelVoicing::of(&q.channels[0], 96);
-    assert_eq!((g.records[Record::VOLUME].flags, g.records[Record::VOLUME].release_tension), (2, 0));
+    assert_eq!(
+        (
+            g.records[Record::VOLUME].flags,
+            g.records[Record::VOLUME].release_tension
+        ),
+        (2, 0)
+    );
 }
 
 /// Logs the keys of its notes (true: on) and its tunings; `tunes`: what `takes_tuning` says, `bends`: what
@@ -2617,10 +3688,16 @@ impl crate::Instrument for TuneLog {
 #[test]
 fn channel_pitch_tunes_hosted_notes() {
     use model::{Clip, ClipSource};
-    let mut p = song(vec![long_note(0, 96, 0)], vec![Clip::new(0, 96, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 96, 0)],
+        vec![Clip::new(0, 96, 0, ClipSource::Pattern(1))],
+    );
     let run = |p: &Project, tunes: bool| {
         let mut e = Engine::new(p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-        let log = Arc::new(std::sync::Mutex::new(TuneLog { tunes, ..TuneLog::default() }));
+        let log = Arc::new(std::sync::Mutex::new(TuneLog {
+            tunes,
+            ..TuneLog::default()
+        }));
         e.set_instrument(0, log.clone());
         e.render_all(480);
         let l = log.lock().unwrap();
@@ -2630,45 +3707,83 @@ fn channel_pitch_tunes_hosted_notes() {
         got.len() == 1 && got[0].0 == key && (got[0].1 - semitones).abs() < 1e-3
     };
     for tunes in [false, true] {
-        assert_eq!(run(&p, tunes), (vec![(60, true), (60, false)], vec![]), "no pitch, no tuning");
+        assert_eq!(
+            run(&p, tunes),
+            (vec![(60, true), (60, false)], vec![]),
+            "no pitch, no tuning"
+        );
     }
     p.channels[0].pitch_cents = -250;
     // A sampler channel's instrument (Lemon Sampler) takes its tuning whatever it says.
     let (keys, got) = run(&p, false);
-    assert!(keys == [(60, true), (60, false)] && close(&got, 60, -2.5), "{keys:?} {got:?}");
+    assert!(
+        keys == [(60, true), (60, false)] && close(&got, 60, -2.5),
+        "{keys:?} {got:?}"
+    );
     // It applies root note and fine tune itself: the tuning leaves them out. A plugin channel's tuning holds them.
     (p.channels[0].misc.root, p.channels[0].misc.fine) = (48, 30);
     let (_, got) = run(&p, false);
     assert!(close(&got, 60, -2.5), "{got:?}");
     p.channels[0].kind = ChannelKind::Plugin;
     let (keys, got) = run(&p, true);
-    assert!(keys == [(60, true), (60, false)] && close(&got, 60, 12.0 - 2.5 + 0.3), "{keys:?} {got:?}");
+    assert!(
+        keys == [(60, true), (60, false)] && close(&got, 60, 12.0 - 2.5 + 0.3),
+        "{keys:?} {got:?}"
+    );
     // 9.8 semitones: 10 of them move the key, -0.2 is tuned; the note off goes to the moved key.
     let (keys, got) = run(&p, false);
-    assert!(keys == [(70, true), (70, false)] && close(&got, 70, -0.2), "{keys:?} {got:?}");
+    assert!(
+        keys == [(70, true), (70, false)] && close(&got, 70, -0.2),
+        "{keys:?} {got:?}"
+    );
     // A plugin that plays its tuning as pitch bend: the root note (C4, 12 up) moves the key, the bend carries the
     // knob and fine tune (-2.2), as FL's wrapper sends them.
     let bent = |p: &Project| {
         let mut e = Engine::new(p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-        let log = Arc::new(std::sync::Mutex::new(TuneLog { bends: true, ..TuneLog::default() }));
+        let log = Arc::new(std::sync::Mutex::new(TuneLog {
+            bends: true,
+            ..TuneLog::default()
+        }));
         e.set_instrument(0, log.clone());
         e.render_all(480);
         let l = log.lock().unwrap();
         (l.keys.clone(), l.tuned.clone())
     };
     let (keys, got) = bent(&p);
-    assert!(keys == [(72, true), (72, false)] && close(&got, 72, -2.2), "{keys:?} {got:?}");
+    assert!(
+        keys == [(72, true), (72, false)] && close(&got, 72, -2.2),
+        "{keys:?} {got:?}"
+    );
     // Whole semitones only: no tuning.
     (p.channels[0].pitch_cents, p.channels[0].misc.fine) = (0, 0);
-    assert_eq!(run(&p, false), (vec![(72, true), (72, false)], vec![]), "root note C4: an octave up");
+    assert_eq!(
+        run(&p, false),
+        (vec![(72, true), (72, false)], vec![]),
+        "root note C4: an octave up"
+    );
     p.main_pitch = Some(-300);
-    assert_eq!(run(&p, false), (vec![(69, true), (69, false)], vec![]), "and the main pitch");
+    assert_eq!(
+        run(&p, false),
+        (vec![(69, true), (69, false)], vec![]),
+        "and the main pitch"
+    );
     p.channels[0].misc.main_pitch = false;
-    assert_eq!(run(&p, false).0, [(72, true), (72, false)], "unless the channel does not follow it");
+    assert_eq!(
+        run(&p, false).0,
+        [(72, true), (72, false)],
+        "unless the channel does not follow it"
+    );
     // Keys stay inside MIDI's: what is beyond is left to the tuning (72 semitones up from key 60).
-    (p.channels[0].misc.root, p.channels[0].misc.main_pitch, p.main_pitch) = (0, true, Some(1200));
+    (
+        p.channels[0].misc.root,
+        p.channels[0].misc.main_pitch,
+        p.main_pitch,
+    ) = (0, true, Some(1200));
     let (keys, got) = run(&p, false);
-    assert!(keys == [(127, true), (127, false)] && close(&got, 127, 5.0), "{keys:?} {got:?}");
+    assert!(
+        keys == [(127, true), (127, false)] && close(&got, 127, 5.0),
+        "{keys:?} {got:?}"
+    );
 }
 
 /// A note held on a moved key keeps it: a channel pitch that changes while it sounds retunes it there, and its
@@ -2698,7 +3813,10 @@ fn moved_keys_keep_their_notes() {
     e2.note_on(0, 60, 100);
     e2.process(&mut out);
     drop(e2);
-    assert_eq!(log.lock().unwrap().keys, [(69, true), (67, true), (67, false), (69, false)]);
+    assert_eq!(
+        log.lock().unwrap().keys,
+        [(69, true), (67, true), (67, false), (69, false)]
+    );
 }
 
 // spec: audio/voice-levels.md "The main pitch": sounding voices follow a change, here a hosted sampler's note
@@ -2706,7 +3824,10 @@ fn moved_keys_keep_their_notes() {
 #[test]
 fn main_pitch_moved_while_playing_retunes_hosted_notes() {
     use model::{Clip, ClipSource};
-    let mut p = song(vec![long_note(0, 384, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].sound.stretch = [0, 0, 0, model::stretch_mode::STRETCH as u32];
     let mut lib = SampleLibrary::new(None);
     lib.resample_stretches = true;
@@ -2729,7 +3850,11 @@ fn main_pitch_moved_while_playing_retunes_hosted_notes() {
     e3.set_instrument(0, log.clone());
     e3.continue_from(&mut e2);
     e3.render_ticks(48, &mut out);
-    assert_eq!(log.lock().unwrap().0, vec![(60, 3.0), (60, 0.0)], "back to its own pitch");
+    assert_eq!(
+        log.lock().unwrap().0,
+        vec![(60, 3.0), (60, 0.0)],
+        "back to its own pitch"
+    );
 }
 
 /// spec: audio/transport.md "Edits while playing": an audio clip deleted or moved while it sounds ends at once,
@@ -2738,10 +3863,20 @@ fn main_pitch_moved_while_playing_retunes_hosted_notes() {
 fn clips_deleted_or_moved_while_playing_stop_sounding() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-playing-edit-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 192000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 192000],
+    )
+    .unwrap();
     // A two-second sample in a clip from 0 to 192, and one more at 384 that keeps the song going.
     let with = |clip: Option<Clip>| {
-        let mut p = song(vec![], clip.into_iter().chain([Clip::new(384, 96, 0, ClipSource::Channel(0))]).collect());
+        let mut p = song(
+            vec![],
+            clip.into_iter()
+                .chain([Clip::new(384, 96, 0, ClipSource::Channel(0))])
+                .collect(),
+        );
         p.channels[0].kind = ChannelKind::AudioClip;
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         p
@@ -2760,12 +3895,34 @@ fn clips_deleted_or_moved_while_playing_stop_sounding() {
         out[2880..].iter().fold(0.0f32, |m, x| m.max(x.abs()))
     };
     assert!(loudest(&playing) > 0.05, "unchanged: plays on");
-    assert!(loudest(&with(Some(Clip { length: 300, ..clip }))) > 0.05, "made longer: plays on");
+    assert!(
+        loudest(&with(Some(Clip {
+            length: 300,
+            ..clip
+        }))) > 0.05,
+        "made longer: plays on"
+    );
     assert_eq!(loudest(&with(None)), 0.0, "deleted");
-    assert_eq!(loudest(&with(Some(Clip { position: 200, ..clip }))), 0.0, "moved later");
+    assert_eq!(
+        loudest(&with(Some(Clip {
+            position: 200,
+            ..clip
+        }))),
+        0.0,
+        "moved later"
+    );
     // Moved, still under the play position: it plays on from its new place; so does one added there.
-    assert!(loudest(&playing) < 0.3, "one voice, not started again on top of itself");
-    assert!(loudest(&with(Some(Clip { position: 24, ..clip }))) > 0.05, "moved under the play position");
+    assert!(
+        loudest(&playing) < 0.3,
+        "one voice, not started again on top of itself"
+    );
+    assert!(
+        loudest(&with(Some(Clip {
+            position: 24,
+            ..clip
+        }))) > 0.05,
+        "moved under the play position"
+    );
     let quiet = with(None);
     let mut e = Engine::new(&quiet, &mut lib, 48000, PlayMode::Song);
     e.render_ticks(48, &mut Vec::new());
@@ -2773,7 +3930,10 @@ fn clips_deleted_or_moved_while_playing_stop_sounding() {
     e2.continue_from(&mut e);
     let mut out = Vec::new();
     e2.render_ticks(24, &mut out);
-    assert!(out[2880..].iter().any(|x| x.abs() > 0.05), "added under the play position");
+    assert!(
+        out[2880..].iter().any(|x| x.abs() > 0.05),
+        "added under the play position"
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -2802,8 +3962,16 @@ fn hosted_notes_of_deleted_clips_end_while_playing() {
             self.1 += l.len() as u64;
         }
     }
-    let wav = std::env::temp_dir().join(format!("engine-playing-edit-hosted-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 192000]).unwrap();
+    let wav = std::env::temp_dir().join(format!(
+        "engine-playing-edit-hosted-{}.wav",
+        std::process::id()
+    ));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 192000],
+    )
+    .unwrap();
     let f = |t: f64| laws::tick_to_frame(t, 96, 130.0, 48000);
     let mut lib = SampleLibrary::new(None);
     // 48 ticks of `playing`, then `edited` takes over up to tick 400: the tick of the note's end, rounded down.
@@ -2817,20 +3985,47 @@ fn hosted_notes_of_deleted_clips_end_while_playing() {
         e2.continue_from(&mut e);
         e2.render_ticks(352, &mut Vec::new());
         let got = log.lock().unwrap().0.clone();
-        let at = got.iter().find(|g| g.1 == "off" || g.1 == "choke").map(|g| g.0);
-        at.map(|a| (0..).take_while(|&t| f(f64::from(t)) <= a).last().unwrap_or(0))
+        let at = got
+            .iter()
+            .find(|g| g.1 == "off" || g.1 == "choke")
+            .map(|g| g.0);
+        at.map(|a| {
+            (0..)
+                .take_while(|&t| f(f64::from(t)) <= a)
+                .last()
+                .unwrap_or(0)
+        })
     };
     // An audio clip from 0 to 192 and one at 384 that keeps the song going.
     let audio = |clip: Option<Clip>| {
-        let mut p = song(vec![], clip.into_iter().chain([Clip::new(384, 96, 0, ClipSource::Channel(0))]).collect());
+        let mut p = song(
+            vec![],
+            clip.into_iter()
+                .chain([Clip::new(384, 96, 0, ClipSource::Channel(0))])
+                .collect(),
+        );
         p.channels[0].kind = ChannelKind::AudioClip;
         p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
         p
     };
     let clip = Clip::new(0, 192, 0, ClipSource::Channel(0));
-    assert_eq!(end(&audio(Some(clip)), &audio(Some(clip))), Some(192), "unchanged: choked at its end");
+    assert_eq!(
+        end(&audio(Some(clip)), &audio(Some(clip))),
+        Some(192),
+        "unchanged: choked at its end"
+    );
     assert_eq!(end(&audio(Some(clip)), &audio(None)), Some(48), "deleted");
-    assert_eq!(end(&audio(Some(clip)), &audio(Some(Clip { position: 200, ..clip }))), Some(48), "moved");
+    assert_eq!(
+        end(
+            &audio(Some(clip)),
+            &audio(Some(Clip {
+                position: 200,
+                ..clip
+            }))
+        ),
+        Some(48),
+        "moved"
+    );
     // A pattern clip from 0 holding a note to 300, and one at 384.
     let pattern = |first: bool| {
         let mut p = song(
@@ -2844,7 +4039,11 @@ fn hosted_notes_of_deleted_clips_end_while_playing() {
         p.channels[0].kind = ChannelKind::Plugin;
         p
     };
-    assert_eq!(end(&pattern(true), &pattern(true)), Some(300), "unchanged: its note off at its end");
+    assert_eq!(
+        end(&pattern(true), &pattern(true)),
+        Some(300),
+        "unchanged: its note off at its end"
+    );
     assert_eq!(end(&pattern(true), &pattern(false)), Some(48), "deleted");
     let _ = std::fs::remove_file(&wav);
 }
@@ -2853,7 +4052,10 @@ fn hosted_notes_of_deleted_clips_end_while_playing() {
 #[test]
 fn deleting_a_truncated_note_before_the_seek_is_rendered_does_not_start_it() {
     use model::{Clip, ClipSource};
-    let mut playing = song(vec![long_note(0, 300, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut playing = song(
+        vec![long_note(0, 300, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     playing.channels[0].kind = ChannelKind::Plugin;
     let mut edited = playing.clone();
     edited.patterns[0].notes.clear();
@@ -2868,7 +4070,10 @@ fn deleting_a_truncated_note_before_the_seek_is_rendered_does_not_start_it() {
     new.set_instrument(0, log.clone());
     new.continue_from(&mut old);
     new.render_ticks(24, &mut Vec::new());
-    assert!(got(&log, "on").is_empty(), "a deleted note cannot start from the old seek queue");
+    assert!(
+        got(&log, "on").is_empty(),
+        "a deleted note cannot start from the old seek queue"
+    );
 }
 
 // spec: audio/voice-levels.md "The main pitch", audio/automation.md "Project targets": a control point holds the
@@ -2877,12 +4082,26 @@ fn deleting_a_truncated_note_before_the_seek_is_rendered_does_not_start_it() {
 #[test]
 fn main_pitch_automation_retunes_the_channels_that_follow_it() {
     use model::{target, Clip, ClipSource, ControlPoint};
-    assert_eq!(target::decode(target::MAIN_PITCH), target::Target::MainPitch);
-    assert_eq!([0.0, 0.25, 0.5, 0.75, 1.0].map(target::main_pitch_of), [-1200, -600, 0, 600, 1200]);
-    assert_eq!(point_level(target::Target::MainPitch, 700).map(target::main_pitch_of), Some(700));
-    let mut p = song(vec![long_note(0, 384 * 2, 0)], vec![Clip::new(0, 384 * 2, 0, ClipSource::Pattern(1))]);
+    assert_eq!(
+        target::decode(target::MAIN_PITCH),
+        target::Target::MainPitch
+    );
+    assert_eq!(
+        [0.0, 0.25, 0.5, 0.75, 1.0].map(target::main_pitch_of),
+        [-1200, -600, 0, 600, 1200]
+    );
+    assert_eq!(
+        point_level(target::Target::MainPitch, 700).map(target::main_pitch_of),
+        Some(700)
+    );
+    let mut p = song(
+        vec![long_note(0, 384 * 2, 0)],
+        vec![Clip::new(0, 384 * 2, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].sound.stretch = [0, 0, 0, model::stretch_mode::STRETCH as u32];
-    p.patterns[0].controls.push(ControlPoint::new(48, 0x4000, 2, 700));
+    p.patterns[0]
+        .controls
+        .push(ControlPoint::new(48, 0x4000, 2, 700));
     add_auto(&mut p, target::MAIN_PITCH, flat(0.25), 192, 96);
     let run = |p: &Project| {
         let mut lib = SampleLibrary::new(None);
@@ -2894,7 +4113,11 @@ fn main_pitch_automation_retunes_the_channels_that_follow_it() {
 
         log.lock().unwrap().0.clone()
     };
-    assert_eq!(run(&p), vec![(60, 7.0), (60, -6.0)], "the point's 700 cents, then the clip's -600");
+    assert_eq!(
+        run(&p),
+        vec![(60, 7.0), (60, -6.0)],
+        "the point's 700 cents, then the clip's -600"
+    );
     // Back before the point: the stored main pitch (0) again.
     let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Song);
     e.render_ticks(96, &mut Vec::new());
@@ -2905,7 +4128,11 @@ fn main_pitch_automation_retunes_the_channels_that_follow_it() {
     e.seek_tick(120);
     assert_eq!(e.channels[0].main, Some(700));
     p.channels[0].misc.main_pitch = false;
-    assert_eq!(run(&p), vec![], "a channel that does not follow the main pitch");
+    assert_eq!(
+        run(&p),
+        vec![],
+        "a channel that does not follow the main pitch"
+    );
 }
 
 // spec: audio/audio-clips.md "Starting inside a clip"
@@ -2928,10 +4155,19 @@ fn playback_started_inside_an_audio_clip_plays_it_from_there() {
     let inside = e.render_all(480);
     assert!(whole[f(96) * 2] > 0.1, "the clip sounds at tick 96");
     // After the 5 ms fade a late start begins with (240 frames at 48 kHz), the two agree.
-    let worst =
-        inside[480..2480].iter().zip(&whole[f(96) * 2 + 480..]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-    assert!(worst < 1e-6, "started inside, the clip plays from where it had got to (off by {worst})");
-    assert!(inside[0].abs() < 1e-6 && inside[240] < whole[f(96) * 2 + 240], "the late start fades in");
+    let worst = inside[480..2480]
+        .iter()
+        .zip(&whole[f(96) * 2 + 480..])
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        worst < 1e-6,
+        "started inside, the clip plays from where it had got to (off by {worst})"
+    );
+    assert!(
+        inside[0].abs() < 1e-6 && inside[240] < whole[f(96) * 2 + 240],
+        "the late start fades in"
+    );
     // A hosted sampler is told where in the sample to start.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     let log = Arc::new(std::sync::Mutex::new(ClipEventLog::default()));
@@ -2939,11 +4175,17 @@ fn playback_started_inside_an_audio_clip_plays_it_from_there() {
     e.seek_tick(96);
     e.render_all(480);
     let start = f(96) as f32 / 48000.0;
-    assert_eq!(log.lock().unwrap().0, vec![(0, "from", start), ((f(192) - f(96)) as u64, "choke", 0.0)]);
+    assert_eq!(
+        log.lock().unwrap().0,
+        vec![(0, "from", start), ((f(192) - f(96)) as u64, "choke", 0.0)]
+    );
     // A clip that is over, or whose sample has run out, does not start.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.seek_tick(192);
-    assert!(e.render_all(480).iter().all(|&v| v == 0.0), "a clip that is over stays silent");
+    assert!(
+        e.render_all(480).iter().all(|&v| v == 0.0),
+        "a clip that is over stays silent"
+    );
     p.arrangements[0].clips[0].length = 384;
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.seek_tick(300);
@@ -2971,7 +4213,12 @@ fn seeking_stretched_audio_clips_ignores_pitch_but_resample_keeps_it() {
     }
 
     let wav = std::env::temp_dir().join(format!("engine-stretch-seek-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.25; 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.25; 96000],
+    )
+    .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
     p.tempo = Some(120.0);
     p.main_pitch = Some(600);
@@ -3005,7 +4252,11 @@ fn seeking_stretched_audio_clips_ignores_pitch_but_resample_keeps_it() {
         engine.render_all(1);
         let got = starts.lock().unwrap().0.clone();
         assert_eq!(got.len(), 1, "mode {mode}: the clip should start");
-        assert!((got[0] - 0.5).abs() < 1e-6, "mode {mode}: expected source position 0.5, got {}", got[0]);
+        assert!(
+            (got[0] - 0.5).abs() < 1e-6,
+            "mode {mode}: expected source position 0.5, got {}",
+            got[0]
+        );
     }
     let _ = std::fs::remove_file(&wav);
 }
@@ -3019,7 +4270,12 @@ type NoteEvent = (u64, u8);
 
 /// `p` played by a recorder on channel 0 from tick `at`, with "Play truncated notes on transport" `on`: its note
 /// ons and note offs as (frame from the start, key).
-fn started_at(p: &Project, mode: PlayMode, on: bool, at: u64) -> (Vec<NoteEvent>, Vec<NoteEvent>, Vec<f32>) {
+fn started_at(
+    p: &Project,
+    mode: PlayMode,
+    on: bool,
+    at: u64,
+) -> (Vec<NoteEvent>, Vec<NoteEvent>, Vec<f32>) {
     let mut e = Engine::new(p, &mut SampleLibrary::default(), 48000, mode);
     let rec = Arc::new(std::sync::Mutex::new(Rec::default()));
     e.set_instrument(0, rec.clone());
@@ -3042,13 +4298,33 @@ fn truncated_notes_on_transport_start_the_notes_under_way() {
     p.patterns[0].length = Some(4 * 384);
     let (on, off, out) = started_at(&p, PlayMode::Pattern(1), true, 384);
     assert_eq!(on, vec![(0, 60)], "sounds at once");
-    assert_eq!(off, vec![(frame_48k(768) - frame_48k(384), 60)], "ends at its own end");
-    assert!(out[..1024].iter().any(|&v| v != 0.0), "heard in the first block");
+    assert_eq!(
+        off,
+        vec![(frame_48k(768) - frame_48k(384), 60)],
+        "ends at its own end"
+    );
+    assert!(
+        out[..1024].iter().any(|&v| v != 0.0),
+        "heard in the first block"
+    );
     let (on, off, out) = started_at(&p, PlayMode::Pattern(1), false, 384);
-    assert!(on.is_empty() && off.is_empty() && out.iter().all(|&v| v == 0.0), "off: skipped");
-    p.patterns[0].notes = vec![long_note(0, 96, 0), Note { key: 62, ..long_note(384, 96, 0) }];
+    assert!(
+        on.is_empty() && off.is_empty() && out.iter().all(|&v| v == 0.0),
+        "off: skipped"
+    );
+    p.patterns[0].notes = vec![
+        long_note(0, 96, 0),
+        Note {
+            key: 62,
+            ..long_note(384, 96, 0)
+        },
+    ];
     let (on, _, _) = started_at(&p, PlayMode::Pattern(1), true, 384);
-    assert_eq!(on, vec![(0, 62)], "the note that is over is not started, the one on the place plays once");
+    assert_eq!(
+        on,
+        vec![(0, 62)],
+        "the note that is over is not started, the one on the place plays once"
+    );
     // Repeats every 96 ticks (0, 96, 192, 288), all to tick 384: from 200, one note now, the next repeat at 288.
     p.patterns[0].notes = vec![long_note(0, 384, 1)];
     let (on, _, _) = started_at(&p, PlayMode::Pattern(1), true, 200);
@@ -3063,7 +4339,10 @@ fn truncated_notes_on_transport_start_the_notes_under_way() {
 fn truncated_notes_on_transport_start_afresh() {
     use model::{Clip, ClipSource};
     // A one-second ramp (each frame's value is its time): any other place in the sample sounds different.
-    let wav = std::env::temp_dir().join(format!("engine-truncated-transport-{}.wav", std::process::id()));
+    let wav = std::env::temp_dir().join(format!(
+        "engine-truncated-transport-{}.wav",
+        std::process::id()
+    ));
     let ramp: Vec<f32> = (0..48000).flat_map(|i| [i as f32 / 48000.0; 2]).collect();
     crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
     let mut p = project(vec![long_note(0, 768, 0)], vec![]);
@@ -3075,20 +4354,38 @@ fn truncated_notes_on_transport_start_afresh() {
     e.seek_tick(384);
     let inside = e.render_all(480);
     assert!(whole[4000] > 0.01, "the note sounds");
-    let worst = inside[..20000].iter().zip(&whole[..20000]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-    assert!(worst < 1e-6, "from sample frame 0, envelopes from the top (off by {worst})");
+    let worst = inside[..20000]
+        .iter()
+        .zip(&whole[..20000])
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        worst < 1e-6,
+        "from sample frame 0, envelopes from the top (off by {worst})"
+    );
     // A step and a slide note under way: nothing starts.
-    let slide = Note { key: 67, flags: 0x4000 | Note::SLIDE, ..long_note(0, 768, 0) };
+    let slide = Note {
+        key: 67,
+        flags: 0x4000 | Note::SLIDE,
+        ..long_note(0, 768, 0)
+    };
     p.patterns[0].notes = vec![Note::step(0, 0), slide];
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
     e.set_truncated_on_transport(true);
     e.seek_tick(12);
-    assert!(e.late.is_empty(), "neither the step nor the slide note starts again");
+    assert!(
+        e.late.is_empty(),
+        "neither the step nor the slide note starts again"
+    );
     assert!(e.render_all(480).iter().all(|&v| v == 0.0));
     let _ = std::fs::remove_file(&wav);
 
     // A layer's note under way: each child gets it, to its end.
-    let mut lp = layered(0, vec![long_note(0, 768, 0)], &[ChannelKind::Plugin, ChannelKind::Plugin]);
+    let mut lp = layered(
+        0,
+        vec![long_note(0, 768, 0)],
+        &[ChannelKind::Plugin, ChannelKind::Plugin],
+    );
     lp.patterns[0].length = Some(4 * 384);
     let (mut e, recs) = recorded(&lp);
     e.set_truncated_on_transport(true);
@@ -3096,7 +4393,10 @@ fn truncated_notes_on_transport_start_afresh() {
     e.render_all(512);
     for r in &recs {
         assert_eq!(got(r, "on"), vec![(0, 60, 100.0 / 128.0)]);
-        assert_eq!(got(r, "off"), vec![(frame_48k(768) - frame_48k(384), 60, 0.0)]);
+        assert_eq!(
+            got(r, "off"),
+            vec![(frame_48k(768) - frame_48k(384), 60, 0.0)]
+        );
     }
 
     // Song mode: a clip from tick 384 showing pattern ticks 100..200 (spec: audio/song-structure.md "Play truncated
@@ -3104,20 +4404,47 @@ fn truncated_notes_on_transport_start_afresh() {
     // it in the clip.
     let mut c = Clip::new(384, 100, 0, ClipSource::Pattern(1));
     c.window = Some((100.0, 200.0));
-    let mut sp = song(vec![long_note(0, 200, 0), Note { key: 62, ..long_note(150, 200, 0) }], vec![c]);
+    let mut sp = song(
+        vec![
+            long_note(0, 200, 0),
+            Note {
+                key: 62,
+                ..long_note(150, 200, 0)
+            },
+        ],
+        vec![c],
+    );
     sp.channels[0].kind = ChannelKind::Plugin;
     let later = frame_48k(434) - frame_48k(420);
-    assert_eq!(started_at(&sp, PlayMode::Song, true, 420).0, vec![(later, 62)], "event 30 off: not in the clip");
+    assert_eq!(
+        started_at(&sp, PlayMode::Song, true, 420).0,
+        vec![(later, 62)],
+        "event 30 off: not in the clip"
+    );
     sp.play_truncated = true;
-    assert_eq!(started_at(&sp, PlayMode::Song, true, 420).0, vec![(0, 60), (later, 62)], "event 30 on");
-    assert_eq!(started_at(&sp, PlayMode::Song, false, 420).0, vec![(later, 62)], "the transport setting off");
+    assert_eq!(
+        started_at(&sp, PlayMode::Song, true, 420).0,
+        vec![(0, 60), (later, 62)],
+        "event 30 on"
+    );
+    assert_eq!(
+        started_at(&sp, PlayMode::Song, false, 420).0,
+        vec![(later, 62)],
+        "the transport setting off"
+    );
 }
 
 #[test]
 fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
     use model::{Clip, ClipSource};
-    let wav = std::env::temp_dir().join(format!("engine-live-clip-gain-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
+    let wav =
+        std::env::temp_dir().join(format!("engine-live-clip-gain-{}.wav", std::process::id()));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.125; 192000],
+    )
+    .unwrap();
     let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -3128,8 +4455,9 @@ fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
     let edits = live_edits(&mut sent, &louder).expect("gain is a live edit");
     assert_eq!(sent, louder);
     assert_eq!(edits, vec![LiveEdit::ClipGain(0, gain)]);
-    let rms =
-        |samples: &[f32]| (samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64).sqrt();
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
+    };
     let take = |e: &mut Engine, ticks: usize| {
         let mut out = Vec::new();
         for _ in 0..ticks {
@@ -3139,7 +4467,12 @@ fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
     };
     for hosted in [false, true] {
         let make = |project: &Project| {
-            let mut e = Engine::new(project, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+            let mut e = Engine::new(
+                project,
+                &mut SampleLibrary::new(None),
+                48000,
+                PlayMode::Song,
+            );
             if hosted {
                 e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler::default())));
             }
@@ -3154,14 +4487,26 @@ fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
         let transition = take(&mut e, 8);
         let after = rms(&take(&mut e, 10));
         assert!(before > 0.01);
-        assert!((after / before - f64::from(gain)).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
+        assert!(
+            (after / before - f64::from(gain)).abs() < 0.001,
+            "hosted={hosted}: {before} -> {after}"
+        );
         assert!(transition.iter().all(|v| v.is_finite()));
-        let max_step = transition.windows(4).map(|w| (w[2] - w[0]).abs()).fold(0.0f32, f32::max);
-        assert!(max_step < before as f32 * 0.15, "gain should ramp: {max_step}");
+        let max_step = transition
+            .windows(4)
+            .map(|w| (w[2] - w[0]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_step < before as f32 * 0.15,
+            "gain should ramp: {max_step}"
+        );
         let plain = make(&p).render_all(480);
         let boosted = make(&louder).render_all(480);
         let ratio = rms(&boosted[10000..20000]) / rms(&plain[10000..20000]);
-        assert!((ratio - f64::from(gain)).abs() < 0.001, "export hosted={hosted}: {ratio}");
+        assert!(
+            (ratio - f64::from(gain)).abs() < 0.001,
+            "export hosted={hosted}: {ratio}"
+        );
     }
     let _ = std::fs::remove_file(wav);
 }
@@ -3170,9 +4515,19 @@ fn clip_gain_changes_rendered_amplitude_during_playback_and_export() {
 fn live_clip_gain_does_not_change_an_overlapping_clip_on_the_same_channel() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-overlap-gain-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.125; 192000]).unwrap();
-    let mut p =
-        song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(0, 384, 1, ClipSource::Channel(0))]);
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.125; 192000],
+    )
+    .unwrap();
+    let mut p = song(
+        vec![],
+        vec![
+            Clip::new(0, 384, 0, ClipSource::Channel(0)),
+            Clip::new(0, 384, 1, ClipSource::Channel(0)),
+        ],
+    );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     for hosted in [false, true] {
@@ -3189,7 +4544,10 @@ fn live_clip_gain_does_not_change_an_overlapping_clip_on_the_same_channel() {
             e.next_tick().unwrap();
         }
         let after = e.next_tick().unwrap().0[0];
-        assert!((after / before - 1.5).abs() < 0.001, "hosted={hosted}: {before} -> {after}");
+        assert!(
+            (after / before - 1.5).abs() < 0.001,
+            "hosted={hosted}: {before} -> {after}"
+        );
     }
     let _ = std::fs::remove_file(wav);
 }
@@ -3199,7 +4557,12 @@ fn live_clip_gain_does_not_change_an_overlapping_clip_on_the_same_channel() {
 fn audio_clip_fades_and_gain() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-clip-fades-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 96000],
+    )
+    .unwrap();
     // A one-bar clip (1.846 s at 130 BPM) of a one-second DC sample: plain, then with fades and gain.
     let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
     p.channels[0].kind = ChannelKind::AudioClip;
@@ -3222,7 +4585,11 @@ fn audio_clip_fades_and_gain() {
             want(f as f64 / 4800.0)
         );
     }
-    assert!((g(24000) - 2.0).abs() < 1e-4, "the gain in the middle: {}", g(24000));
+    assert!(
+        (g(24000) - 2.0).abs() < 1e-4,
+        "the gain in the middle: {}",
+        g(24000)
+    );
     // The sample ends after one second, before the clip and its fade-out: the fade-out is measured from the clip end.
     let clip_frames = crate::clock::Clock::frame_of_tick(48000, 96, 130.0, 384) as usize;
     assert!(clip_frames > 48000);
@@ -3257,11 +4624,23 @@ fn audio_clip_fades_and_gain() {
     c.set_gain(1.0);
     let plain = run(&q, &mut lib);
     let g = |f: usize| faded[f * 2] / plain[f * 2];
-    assert!((g(2400) - want(0.5)).abs() < 1e-4, "instrument fade-in midway: {}", g(2400));
-    assert!((g(24000) - 2.0).abs() < 1e-4, "instrument gain: {}", g(24000));
+    assert!(
+        (g(2400) - want(0.5)).abs() < 1e-4,
+        "instrument fade-in midway: {}",
+        g(2400)
+    );
+    assert!(
+        (g(24000) - 2.0).abs() < 1e-4,
+        "instrument gain: {}",
+        g(24000)
+    );
     let end = clip_frames - 1200; // half way through the 50 ms fade-out
     let w = 2.0 * model::fade_curve(1200.0 / 2400.0, 3.0) as f32;
-    assert!((g(end) - w).abs() < 2e-3, "instrument fade-out half way: {} vs {w}", g(end));
+    assert!(
+        (g(end) - w).abs() < 2e-3,
+        "instrument fade-out half way: {} vs {w}",
+        g(end)
+    );
     // An instrument that takes voice gains plays the same on its voice, from silence at the start.
     let voiced = |p: &Project, lib: &mut SampleLibrary| {
         let mut e = Engine::new(p, lib, 48000, PlayMode::Song);
@@ -3271,9 +4650,17 @@ fn audio_clip_fades_and_gain() {
     let (faded, plain) = (voiced(&p, &mut lib), voiced(&q, &mut lib));
     let g = |f: usize| faded[f * 2] / plain[f * 2];
     assert!(g(0).abs() < 1e-6, "voice gain at the start: {}", g(0));
-    assert!((g(2400) - want(0.5)).abs() < 1e-3, "voice fade-in midway: {}", g(2400));
+    assert!(
+        (g(2400) - want(0.5)).abs() < 1e-3,
+        "voice fade-in midway: {}",
+        g(2400)
+    );
     assert!((g(24000) - 2.0).abs() < 1e-4, "voice gain: {}", g(24000));
-    assert!((g(end) - w).abs() < 2e-3, "voice fade-out half way: {} vs {w}", g(end));
+    assert!(
+        (g(end) - w).abs() < 2e-3,
+        "voice fade-out half way: {} vs {w}",
+        g(end)
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -3299,9 +4686,15 @@ fn audio_clip_pitch_and_reverse_play() {
     assert!((rev - 0.8).abs() < 0.01, "reversed, 0.1 s in: {rev}");
     // An engine built again (after an edit) plays the same reversed copy, not one made again.
     let copy = |p: &Project, lib: &mut SampleLibrary| {
-        Engine::new(p, lib, 48000, PlayMode::Song).channels[0].reversed.first().map(|r| r.1.clone())
+        Engine::new(p, lib, 48000, PlayMode::Song).channels[0]
+            .reversed
+            .first()
+            .map(|r| r.1.clone())
     };
-    let (a, b) = (copy(&p, &mut lib).expect("a reversed copy"), copy(&p, &mut lib).expect("a reversed copy"));
+    let (a, b) = (
+        copy(&p, &mut lib).expect("a reversed copy"),
+        copy(&p, &mut lib).expect("a reversed copy"),
+    );
     assert!(Arc::ptr_eq(&a, &b), "made once");
     p.arrangements[0].clips[0].set_reversed(false);
     p.arrangements[0].clips[0].set_pitch_semitones(12);
@@ -3315,11 +4708,19 @@ fn audio_clip_pitch_and_reverse_play() {
 fn automatic_crossfades_play_at_unity() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-crossfades-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
     // Two one-bar clips of a two-second DC sample on one track, the second from beat 3: 192 ticks of overlap.
     let mut p = song(
         vec![],
-        vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(192, 384, 0, ClipSource::Channel(0))],
+        vec![
+            Clip::new(0, 384, 0, ClipSource::Channel(0)),
+            Clip::new(192, 384, 0, ClipSource::Channel(0)),
+        ],
     );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -3343,7 +4744,11 @@ fn automatic_crossfades_play_at_unity() {
         let xf = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
         for tick in [194, 220, 240, 288, 330, 380] {
             let f = at(tick);
-            assert!((xf[2 * f] - level).abs() < 2e-4, "t {t} tick {tick}: {} vs {level}", xf[2 * f]);
+            assert!(
+                (xf[2 * f] - level).abs() < 2e-4,
+                "t {t} tick {tick}: {} vs {level}",
+                xf[2 * f]
+            );
         }
         // Before the overlap the first clip is at full level. The first clip muted (it still makes the crossfade):
         // the second clip's fade-in alone, at the law's middle in the overlap's middle.
@@ -3352,14 +4757,21 @@ fn automatic_crossfades_play_at_unity() {
         q.arrangements[0].clips[0].muted = true;
         let second = Engine::new(&q, &mut lib, 48000, PlayMode::Song).render_all(480);
         let mid = level * model::fade_curve(0.5, f64::from(t)) as f32;
-        assert!((second[2 * at(288)] - mid).abs() < 2e-4, "t {t}: {} vs {mid}", second[2 * at(288)]);
+        assert!(
+            (second[2 * at(288)] - mid).abs() < 2e-4,
+            "t {t}: {} vs {mid}",
+            second[2 * at(288)]
+        );
     }
     // An edge set by hand plays as stored, and the switch leaves it: the first clip's fade-out at 50 ms.
     p.arrangements[0].clips[0].set_fade_out(Some((50.0, 0.0)));
     p.arrangements[0].clips[1].set_fade_in_tension(0.0);
     let fx = model::crossfade::playing(&p, &p.arrangements[0].clips, 130.0);
     assert_eq!(fx[0].1, Some((50.0, 0.0)));
-    assert_eq!(fx[1].0.map(|f| f.0), Some(model::crossfade::ms(192, 130.0, 96)));
+    assert_eq!(
+        fx[1].0.map(|f| f.0),
+        Some(model::crossfade::ms(192, 130.0, 96))
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -3396,7 +4808,16 @@ impl crate::Instrument for VoicedSampler {
         self.queue.push((o, VoicedEvent::Start(None)));
     }
     fn note_off(&mut self, _o: u32, _k: u8) {}
-    fn voice_start(&mut self, o: u32, _k: u8, _v: f32, _start: f32, end: f32, _l: crate::NoteLevels, voice: u32) {
+    fn voice_start(
+        &mut self,
+        o: u32,
+        _k: u8,
+        _v: f32,
+        _start: f32,
+        end: f32,
+        _l: crate::NoteLevels,
+        voice: u32,
+    ) {
         self.queue.push((o, VoicedEvent::Start(Some(voice))));
         self.stops.push(end);
     }
@@ -3465,17 +4886,28 @@ impl crate::Instrument for VoicedSampler {
 fn a_clip_voice_that_ends_itself_is_choked_only_at_the_song_end() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-clip-ends-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
     let mut first = Clip::new(0, 192, 0, ClipSource::Channel(0));
     first.window = Some((250.0, 1000.0));
-    let mut p = song(vec![], vec![first, Clip::new(384, 192, 0, ClipSource::Channel(0))]);
+    let mut p = song(
+        vec![],
+        vec![first, Clip::new(384, 192, 0, ClipSource::Channel(0))],
+    );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     let mut lib = SampleLibrary::new(None);
     let at = |t: u64| crate::clock::Clock::frame_of_tick(48000, 96, 130.0, t);
     for ends in [true, false] {
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-        let inst = Arc::new(std::sync::Mutex::new(VoicedSampler { ends, ..Default::default() }));
+        let inst = Arc::new(std::sync::Mutex::new(VoicedSampler {
+            ends,
+            ..Default::default()
+        }));
         e.set_instrument(0, inst.clone());
         e.render_all(480);
         drop(e);
@@ -3497,11 +4929,22 @@ fn a_clip_voice_that_ends_itself_is_choked_only_at_the_song_end() {
 #[test]
 fn automatic_crossfades_on_a_hosted_sampler_play_at_unity() {
     use model::{Clip, ClipSource};
-    let wav = std::env::temp_dir().join(format!("engine-hosted-crossfades-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+    let wav = std::env::temp_dir().join(format!(
+        "engine-hosted-crossfades-{}.wav",
+        std::process::id()
+    ));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
     let mut p = song(
         vec![],
-        vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(192, 384, 0, ClipSource::Channel(0))],
+        vec![
+            Clip::new(0, 384, 0, ClipSource::Channel(0)),
+            Clip::new(192, 384, 0, ClipSource::Channel(0)),
+        ],
     );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -3532,16 +4975,28 @@ fn automatic_crossfades_on_a_hosted_sampler_play_at_unity() {
             "each clip's voice has its own name: {started:?}"
         );
         // Flat from the first clip's start to the second's end: no dip in the overlap, no gap after the first ends.
-        let worst = (0..at(576)).map(|f| (xf[2 * f] - level).abs()).fold(0.0f32, f32::max);
+        let worst = (0..at(576))
+            .map(|f| (xf[2 * f] - level).abs())
+            .fold(0.0f32, f32::max);
         assert!(worst < 2e-4, "t {t}: off by {worst} (level {level})");
-        assert!(xf[2 * (at(576) + 10)].abs() < 1e-6, "silent after the second clip");
+        assert!(
+            xf[2 * (at(576) + 10)].abs() < 1e-6,
+            "silent after the second clip"
+        );
         // The second clip alone (the first muted, it still makes the crossfade): its fade-in.
         let mut q = p.clone();
         q.arrangements[0].clips[0].muted = true;
         let second = run(&q, &mut lib).0;
         let mid = level * model::fade_curve(0.5, f64::from(t)) as f32;
-        assert!((second[2 * at(288)] - mid).abs() < 2e-4, "t {t}: {} vs {mid}", second[2 * at(288)]);
-        assert!(second[2 * at(100)].abs() < 1e-6, "nothing before the second clip");
+        assert!(
+            (second[2 * at(288)] - mid).abs() < 2e-4,
+            "t {t}: {} vs {mid}",
+            second[2 * at(288)]
+        );
+        assert!(
+            second[2 * at(100)].abs() < 1e-6,
+            "nothing before the second clip"
+        );
     }
     let _ = std::fs::remove_file(&wav);
 }
@@ -3554,11 +5009,25 @@ fn automatic_crossfades_on_a_hosted_sampler_play_at_unity() {
 #[test]
 fn a_pattern_note_on_an_audio_clip_channel_plays_without_the_clips_level() {
     use model::{Clip, ClipSource};
-    let wav = std::env::temp_dir().join(format!("engine-pattern-note-level-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+    let wav = std::env::temp_dir().join(format!(
+        "engine-pattern-note-level-{}.wav",
+        std::process::id()
+    ));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
     let mut p = song(
-        vec![Note { length: 96, ..Note::step(0, 0) }],
-        vec![Clip::new(0, 96, 0, ClipSource::Channel(0)), Clip::new(384, 192, 0, ClipSource::Pattern(1))],
+        vec![Note {
+            length: 96,
+            ..Note::step(0, 0)
+        }],
+        vec![
+            Clip::new(0, 96, 0, ClipSource::Channel(0)),
+            Clip::new(384, 192, 0, ClipSource::Pattern(1)),
+        ],
     );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
@@ -3568,9 +5037,17 @@ fn a_pattern_note_on_an_audio_clip_channel_plays_without_the_clips_level() {
     let at = |t: u64| crate::clock::Clock::frame_of_tick(48000, 96, 130.0, t) as usize;
     // A voice plays 0.5 at its gain; the channel's default volume, centred, is curve(0.78125) * cos(pi / 4).
     let channel = laws::channel_gain(10000.0 / 12800.0) * std::f64::consts::FRAC_1_SQRT_2;
-    assert!((out[2 * at(48)] - 0.5).abs() < 1e-4, "the clip at unity: {}", out[2 * at(48)]);
+    assert!(
+        (out[2 * at(48)] - 0.5).abs() < 1e-4,
+        "the clip at unity: {}",
+        out[2 * at(48)]
+    );
     let note = (0.5 * channel) as f32;
-    assert!((out[2 * at(432)] - note).abs() < 1e-4, "the pattern note: {} vs {note}", out[2 * at(432)]);
+    assert!(
+        (out[2 * at(432)] - note).abs() < 1e-4,
+        "the pattern note: {} vs {note}",
+        out[2 * at(432)]
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -3582,26 +5059,54 @@ fn a_pattern_note_on_an_audio_clip_channel_plays_without_the_clips_level() {
 #[test]
 fn an_instrument_without_voice_gains_plays_the_second_clip_on() {
     use model::{Clip, ClipSource};
-    let wav = std::env::temp_dir().join(format!("engine-unvoiced-crossfades-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000]).unwrap();
+    let wav = std::env::temp_dir().join(format!(
+        "engine-unvoiced-crossfades-{}.wav",
+        std::process::id()
+    ));
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 96000],
+    )
+    .unwrap();
     let mut p = song(
         vec![],
-        vec![Clip::new(0, 384, 0, ClipSource::Channel(0)), Clip::new(192, 384, 0, ClipSource::Channel(0))],
+        vec![
+            Clip::new(0, 384, 0, ClipSource::Channel(0)),
+            Clip::new(192, 384, 0, ClipSource::Channel(0)),
+        ],
     );
     p.channels[0].kind = ChannelKind::AudioClip;
     p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     p.auto_crossfades = Some(true);
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-    e.set_instrument(0, Arc::new(std::sync::Mutex::new(VoicedSampler { no_gains: true, ..Default::default() })));
+    e.set_instrument(
+        0,
+        Arc::new(std::sync::Mutex::new(VoicedSampler {
+            no_gains: true,
+            ..Default::default()
+        })),
+    );
     let out = e.render_all(480);
     let at = |t: u64| crate::clock::Clock::frame_of_tick(48000, 96, 130.0, t) as usize;
     // A voice plays 0.5; before the overlap and after the first clip's end one voice plays at gain 1.
-    assert!((out[2 * at(100)] - 0.5).abs() < 1e-4, "before the overlap: {}", out[2 * at(100)]);
+    assert!(
+        (out[2 * at(100)] - 0.5).abs() < 1e-4,
+        "before the overlap: {}",
+        out[2 * at(100)]
+    );
     for tick in [390, 420, 480, 560] {
-        assert!((out[2 * at(tick)] - 0.5).abs() < 1e-4, "tick {tick}, after the first clip: {}", out[2 * at(tick)]);
+        assert!(
+            (out[2 * at(tick)] - 0.5).abs() < 1e-4,
+            "tick {tick}, after the first clip: {}",
+            out[2 * at(tick)]
+        );
     }
-    assert!(out[2 * (at(576) + 10)].abs() < 1e-6, "silent after the second clip");
+    assert!(
+        out[2 * (at(576) + 10)].abs() < 1e-6,
+        "silent after the second clip"
+    );
     let _ = std::fs::remove_file(&wav);
 }
 
@@ -3618,11 +5123,21 @@ fn resample_stretch_multiplier_slows_the_clip() {
     let mut lib = SampleLibrary::new(None);
     let plain = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
     p.channels[0].sound.set_stretch_multiplier(2.0);
-    assert_eq!(p.channels[0].sound.stretch, [0, 0, 10000, 0], "stored as log2(2) * 10000");
+    assert_eq!(
+        p.channels[0].sound.stretch,
+        [0, 0, 10000, 0],
+        "stored as log2(2) * 10000"
+    );
     let slow = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
     // Twice as long: frame 2f of the stretched clip is frame f of the plain one.
     for f in [1000usize, 4000, 12000] {
-        assert!((slow[4 * f] - plain[2 * f]).abs() < 1e-3, "frame {}: {} vs {}", 2 * f, slow[4 * f], plain[2 * f]);
+        assert!(
+            (slow[4 * f] - plain[2 * f]).abs() < 1e-3,
+            "frame {}: {} vs {}",
+            2 * f,
+            slow[4 * f],
+            plain[2 * f]
+        );
     }
     let _ = std::fs::remove_file(&wav);
 }
@@ -3640,7 +5155,8 @@ impl Sines {
                 frames.extend_from_slice(&[v, v]);
             }
         }
-        crate::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &frames).unwrap();
+        crate::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &frames)
+            .unwrap();
         Sines(path)
     }
 
@@ -3657,13 +5173,21 @@ impl Drop for Sines {
 
 /// The left channel of interleaved `out` (`rate` Hz) between two times in seconds.
 fn left(out: &[f32], rate: f64, from: f64, to: f64) -> Vec<f32> {
-    let (a, b) = ((from * rate) as usize, ((to * rate) as usize).min(out.len() / 2));
+    let (a, b) = (
+        (from * rate) as usize,
+        ((to * rate) as usize).min(out.len() / 2),
+    );
     (a..b).map(|i| out[2 * i]).collect()
 }
 
 /// Frequency from the rising zero crossings.
 fn hz(x: &[f32], rate: f64) -> f64 {
-    let ups: Vec<usize> = x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+    let ups: Vec<usize> = x
+        .windows(2)
+        .enumerate()
+        .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
+        .map(|(i, _)| i)
+        .collect();
     assert!(ups.len() > 2, "no tone");
     (ups.len() - 1) as f64 * rate / (ups[ups.len() - 1] - ups[0]) as f64
 }
@@ -3677,8 +5201,15 @@ fn rms(x: &[f32]) -> f32 {
 fn stretch_methods_change_the_length_not_the_pitch() {
     use model::{Clip, ClipSource, stretch_mode};
     let wav = Sines::new("stretch-len", &[(440.0, 1.0)]);
-    for mode in [stretch_mode::AUTO, stretch_mode::E3_GENERIC, stretch_mode::STRETCH] {
-        let mut p = song(vec![], vec![Clip::new(0, 384 * 2, 0, ClipSource::Channel(0))]);
+    for mode in [
+        stretch_mode::AUTO,
+        stretch_mode::E3_GENERIC,
+        stretch_mode::STRETCH,
+    ] {
+        let mut p = song(
+            vec![],
+            vec![Clip::new(0, 384 * 2, 0, ClipSource::Channel(0))],
+        );
         p.channels[0].kind = ChannelKind::AudioClip;
         p.channels[0].sample_path = wav.path();
         // Twice as long.
@@ -3687,8 +5218,14 @@ fn stretch_methods_change_the_length_not_the_pitch() {
         let out = Engine::new(&p, &mut lib, 48000, PlayMode::Song).render_all(480);
         let f = hz(&left(&out, 48000.0, 0.3, 1.7), 48000.0);
         assert!((f - 440.0).abs() < 2.0, "mode {mode}: {f} Hz");
-        assert!(rms(&left(&out, 48000.0, 1.5, 1.9)) > 0.1, "mode {mode}: still playing after the source's length");
-        assert!(rms(&left(&out, 48000.0, 2.2, 2.6)) < 0.01, "mode {mode}: over after twice its length");
+        assert!(
+            rms(&left(&out, 48000.0, 1.5, 1.9)) > 0.1,
+            "mode {mode}: still playing after the source's length"
+        );
+        assert!(
+            rms(&left(&out, 48000.0, 2.2, 2.6)) < 0.01,
+            "mode {mode}: over after twice its length"
+        );
     }
 }
 
@@ -3720,13 +5257,22 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
         LiveEdit::Send(1, 2, 0.3),
         LiveEdit::MixerEnabled(2, false),
     ];
-    for edits in [levels, switches, vec![LiveEdit::ChannelEnabled(0, false)], vec![LiveEdit::ChannelTrack(0, 2)]] {
+    for edits in [
+        levels,
+        switches,
+        vec![LiveEdit::ChannelEnabled(0, false)],
+        vec![LiveEdit::ChannelTrack(0, 2)],
+    ] {
         let mut edited = p.clone();
         for e in &edits {
             e.apply_to(&mut edited);
         }
         let mut sent = p.clone();
-        assert_eq!(live_edits(&mut sent, &edited).as_deref(), Some(&edits[..]), "found by comparing the projects");
+        assert_eq!(
+            live_edits(&mut sent, &edited).as_deref(),
+            Some(&edits[..]),
+            "found by comparing the projects"
+        );
         let mut lib = SampleLibrary::new(None);
         let (mut a, mut b) = (
             Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1)),
@@ -3754,16 +5300,30 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
         } else {
             0
         };
-        let worst = x[skip..].iter().zip(&y[skip..]).map(|(m, n)| (m - n).abs()).fold(0.0f32, f32::max);
-        assert!(worst < 1e-5, "{edits:?}: differ by {worst} after the transition");
-        assert!(rms(&x) > 0.001, "{edits:?}: something plays (the tick under way, at least)");
+        let worst = x[skip..]
+            .iter()
+            .zip(&y[skip..])
+            .map(|(m, n)| (m - n).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst < 1e-5,
+            "{edits:?}: differ by {worst} after the transition"
+        );
+        assert!(
+            rms(&x) > 0.001,
+            "{edits:?}: something plays (the tick under way, at least)"
+        );
         // Started again from the top (a seek, as a loop's wrap does), the edits hold.
         a.seek(0);
         c.seek(0);
         let (mut x, mut y) = (Vec::new(), Vec::new());
         a.render_ticks(192, &mut x);
         c.render_ticks(192, &mut y);
-        let worst = x.iter().zip(&y).map(|(m, n)| (m - n).abs()).fold(0.0f32, f32::max);
+        let worst = x
+            .iter()
+            .zip(&y)
+            .map(|(m, n)| (m - n).abs())
+            .fold(0.0f32, f32::max);
         assert!(worst < 1e-5, "{edits:?}: after a seek, differ by {worst}");
     }
 }
@@ -3813,7 +5373,10 @@ fn stereo_and_latency_controls_update_the_playing_mixer() {
     }
     assert_eq!(playing.tracks[1].matrix, reference.tracks[1].matrix);
     assert_eq!(playing.tracks[1].latency, reference.tracks[1].latency);
-    assert_eq!(playing.tracks[1].delay_output, reference.tracks[1].delay_output);
+    assert_eq!(
+        playing.tracks[1].delay_output,
+        reference.tracks[1].delay_output
+    );
     assert!(playing.pdc.due);
 }
 
@@ -3826,7 +5389,13 @@ fn only_levels_are_edits_in_place() {
     let mut new = p.clone();
     new.channels[0].volume = 0.25;
     new.mixer[1].pan = Some(0.5);
-    assert_eq!(live_edits(&mut sent, &new), Some(vec![LiveEdit::ChannelVolume(0, 0.25), LiveEdit::MixerPan(1, 0.5)]));
+    assert_eq!(
+        live_edits(&mut sent, &new),
+        Some(vec![
+            LiveEdit::ChannelVolume(0, 0.25),
+            LiveEdit::MixerPan(1, 0.5)
+        ])
+    );
     assert!(sent == new, "taken into what was sent");
     assert_eq!(live_edits(&mut sent, &new), None, "nothing changed");
     new.channels[0].volume = 0.5;
@@ -3846,21 +5415,42 @@ fn realtime_stretch_keeps_the_length_when_the_key_moves() {
     let wav = Sines::new("stretch-key", &[(440.0, 1.0)]);
     // An octave up by the key, then by the channel pitch: both play 880 Hz for the whole second.
     for (key, cents) in [(72u16, 0i32), (60, 1200)] {
-        let mut p = project(vec![Note { key, ..long_note(0, 384, 0) }], vec![]);
+        let mut p = project(
+            vec![Note {
+                key,
+                ..long_note(0, 384, 0)
+            }],
+            vec![],
+        );
         p.channels[0].sample_path = wav.path();
         p.channels[0].pitch_cents = cents;
         p.channels[0].sound.stretch = [0, 0, 0, stretch_mode::STRETCH as u32];
         let out = render(&p);
         let f = hz(&left(&out, 44100.0, 0.1, 0.9), 44100.0);
         assert!((f - 880.0).abs() < 4.0, "key {key} pitch {cents}: {f} Hz");
-        assert!(rms(&left(&out, 44100.0, 0.7, 0.9)) > 0.1, "key {key} pitch {cents}: one second long");
-        assert!(rms(&left(&out, 44100.0, 1.2, 1.4)) < 0.01, "key {key} pitch {cents}: and no longer");
+        assert!(
+            rms(&left(&out, 44100.0, 0.7, 0.9)) > 0.1,
+            "key {key} pitch {cents}: one second long"
+        );
+        assert!(
+            rms(&left(&out, 44100.0, 1.2, 1.4)) < 0.01,
+            "key {key} pitch {cents}: and no longer"
+        );
     }
     // Plain playback for comparison: the key resamples, half as long.
-    let mut p = project(vec![Note { key: 72, ..long_note(0, 384, 0) }], vec![]);
+    let mut p = project(
+        vec![Note {
+            key: 72,
+            ..long_note(0, 384, 0)
+        }],
+        vec![],
+    );
     p.channels[0].sample_path = wav.path();
     let out = render(&p);
-    assert!(rms(&left(&out, 44100.0, 0.6, 0.8)) < 0.01, "resampled: over after half a second");
+    assert!(
+        rms(&left(&out, 44100.0, 0.6, 0.8)) < 0.01,
+        "resampled: over after half a second"
+    );
 }
 
 // spec: audio/time-stretch.md "Trims"
@@ -3885,7 +5475,10 @@ fn trims_of_a_stretched_clip_are_source_time() {
 #[test]
 fn tempo_automation_resizes_the_ticks() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     let mut auto_ch = channel();
     auto_ch.index = 1;
     auto_ch.kind = ChannelKind::Automation;
@@ -3901,7 +5494,9 @@ fn tempo_automation_resizes_the_ticks() {
         tail: vec![],
         lfo: Default::default(),
     });
-    p.arrangements[0].clips.push(Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)));
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     let mut out = vec![0.0f32; 480 * 2];
@@ -3916,7 +5511,12 @@ fn tempo_automation_resizes_the_ticks() {
     for _ in 1..e.tick {
         c.advance();
     }
-    assert_eq!(e.clock.next_start(), c.next_start(), "{} ticks, all but the first at 138 BPM", e.tick);
+    assert_eq!(
+        e.clock.next_start(),
+        c.next_start(),
+        "{} ticks, all but the first at 138 BPM",
+        e.tick
+    );
     assert_eq!(e.tempo, 138.0);
 }
 
@@ -3924,7 +5524,10 @@ fn tempo_automation_resizes_the_ticks() {
 #[test]
 fn automation_clips_drive_channel_and_mixer() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     let mut auto_ch = channel();
     auto_ch.index = 1;
     auto_ch.kind = ChannelKind::Automation;
@@ -3942,7 +5545,9 @@ fn automation_clips_drive_channel_and_mixer() {
         lfo: Default::default(),
     };
     p.automations.push(a);
-    p.arrangements[0].clips.push(Clip::new(384, 768, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(384, 768, 1, ClipSource::Channel(1)));
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     assert_eq!(e.autos.len(), 1);
@@ -3954,13 +5559,19 @@ fn automation_clips_drive_channel_and_mixer() {
         }
         e.channels[0].vol_v
     };
-    assert!((at(&mut e, 100.0) - 0.78125).abs() < 1e-9, "before the clip: the channel's own volume");
+    assert!(
+        (at(&mut e, 100.0) - 0.78125).abs() < 1e-9,
+        "before the clip: the channel's own volume"
+    );
     let mid = at(&mut e, 384.0 + 384.0);
     assert!((mid - 0.5).abs() < 0.02, "half way: {mid}");
     let end = at(&mut e, 384.0 + 760.0);
     assert!(end < 0.03, "near the end: {end}");
     let after = at(&mut e, 384.0 * 3.5);
-    assert!(after < 0.03, "after the clip it keeps the last value: {after}");
+    assert!(
+        after < 0.03,
+        "after the clip it keeps the last value: {after}"
+    );
     // A mixer pan clip moves the track's matrix.
     p.automations[0].targets = vec![target::mixer(1, target::MIXER_PAN)];
     p.automations[0].points = vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(8.0, 0.0)];
@@ -3968,7 +5579,10 @@ fn automation_clips_drive_channel_and_mixer() {
     e.seek(laws::tick_to_frame(400.0, 96, 130.0, 48000));
     e.process(&mut out);
     let m = e.tracks[1].matrix;
-    assert!(m[1][0].abs() < 1e-6 && m[1][1].abs() < 1e-6, "full left: no right output {m:?}");
+    assert!(
+        m[1][0].abs() < 1e-6 && m[1][1].abs() < 1e-6,
+        "full left: no right output {m:?}"
+    );
     let _ = &mut out;
 }
 
@@ -3990,18 +5604,27 @@ fn add_auto(p: &mut Project, target: u32, points: Vec<model::AutoPoint>, start: 
         tail: vec![],
         lfo: Default::default(),
     });
-    p.arrangements[0].clips.push(Clip::new(start, len, 1, ClipSource::Channel(index)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(start, len, 1, ClipSource::Channel(index)));
 }
 
 /// A flat curve at `v`.
 fn flat(v: f64) -> Vec<model::AutoPoint> {
-    vec![model::AutoPoint::new(0.0, v), model::AutoPoint::new(64.0, v)]
+    vec![
+        model::AutoPoint::new(0.0, v),
+        model::AutoPoint::new(64.0, v),
+    ]
 }
 
 /// Plays `p` (channel 0 a probe instrument) from tick `from` for `ticks` ticks; the note ons' and offs' ticks.
 fn probe_ticks(p: &Project, mode: PlayMode, from: u64, ticks: f64) -> (Vec<f64>, Vec<f64>) {
     let mut e = Engine::new(p, &mut SampleLibrary::default(), 48000, mode);
-    let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+    let probe = Arc::new(std::sync::Mutex::new(Probe {
+        log: vec![],
+        held: vec![],
+        at: 0,
+    }));
     e.set_instrument(0, probe.clone());
     e.seek_tick(from);
     let start = e.frame;
@@ -4012,7 +5635,10 @@ fn probe_ticks(p: &Project, mode: PlayMode, from: u64, ticks: f64) -> (Vec<f64>,
     // Back from frames to ticks (the tempo does not change).
     let tick = |f: u64| ((f + start) as f64 * 130.0 * 96.0 / (60.0 * 48000.0)).round();
     let log = probe.lock().unwrap().log.clone();
-    (log.iter().filter(|l| l.1).map(|l| tick(l.0)).collect(), log.iter().filter(|l| !l.1).map(|l| tick(l.0)).collect())
+    (
+        log.iter().filter(|l| l.1).map(|l| tick(l.0)).collect(),
+        log.iter().filter(|l| !l.1).map(|l| tick(l.0)).collect(),
+    )
 }
 
 /// The main swing as a target (spec: flp/events/automation.md "Targets": `v × 128`). A change while the song plays
@@ -4024,10 +5650,16 @@ fn probe_ticks(p: &Project, mode: PlayMode, from: u64, ticks: f64) -> (Vec<f64>,
 fn main_swing_automation_places_the_notes_not_started_yet() {
     use model::{target, Clip, ClipSource, ControlPoint};
     // Off-beat sixteenths of a bar played twice; swing 32 moves them 3 ticks, 64 six, 128 twelve.
-    let notes: Vec<Note> = [24, 72, 120, 168].into_iter().map(|t| Note::step(0, t)).collect();
+    let notes: Vec<Note> = [24, 72, 120, 168]
+        .into_iter()
+        .map(|t| Note::step(0, t))
+        .collect();
     let mut p = song(
         notes.clone(),
-        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1)), Clip::new(384, 384, 0, ClipSource::Pattern(1))],
+        vec![
+            Clip::new(0, 384, 0, ClipSource::Pattern(1)),
+            Clip::new(384, 384, 0, ClipSource::Pattern(1)),
+        ],
     );
     p.channels[0].kind = ChannelKind::Plugin;
     p.swing = Some(32);
@@ -4035,21 +5667,34 @@ fn main_swing_automation_places_the_notes_not_started_yet() {
     let (ons, _) = probe_ticks(&p, PlayMode::Song, 0, 760.0);
     assert_eq!(ons, [27.0, 75.0, 132.0, 180.0, 420.0, 468.0, 516.0, 564.0]);
     let (ons, _) = probe_ticks(&p, PlayMode::Song, 300, 400.0);
-    assert_eq!(ons, [420.0, 468.0, 516.0, 564.0], "a new position past the clip");
+    assert_eq!(
+        ons,
+        [420.0, 468.0, 516.0, 564.0],
+        "a new position past the clip"
+    );
     // 0.25 → 32: the swing the project has, nothing moves.
     p.automations[0].points = flat(0.25);
-    assert_eq!(probe_ticks(&p, PlayMode::Song, 0, 380.0).0, [27.0, 75.0, 123.0, 171.0]);
+    assert_eq!(
+        probe_ticks(&p, PlayMode::Song, 0, 380.0).0,
+        [27.0, 75.0, 123.0, 171.0]
+    );
     // Down to 0 at tick 30, with the first note due at 36 at full swing: it starts at once.
     p.swing = Some(128);
     p.automations[0].points = flat(0.0);
     p.arrangements[0].clips[2].position = 30;
-    assert_eq!(probe_ticks(&p, PlayMode::Song, 0, 380.0).0, [30.0, 72.0, 120.0, 168.0]);
+    assert_eq!(
+        probe_ticks(&p, PlayMode::Song, 0, 380.0).0,
+        [30.0, 72.0, 120.0, 168.0]
+    );
 
     // A control point at tick 48: 64 for the notes from there.
     let mut p = project(notes, vec![ControlPoint::new(48, 0x4000, 1, 64)]);
     p.channels[0].kind = ChannelKind::Plugin;
     p.swing = Some(32);
-    assert_eq!(probe_ticks(&p, PlayMode::Pattern(1), 0, 380.0).0, [27.0, 78.0, 126.0, 174.0]);
+    assert_eq!(
+        probe_ticks(&p, PlayMode::Pattern(1), 0, 380.0).0,
+        [27.0, 78.0, 126.0, 174.0]
+    );
 }
 
 /// A channel's mixer track as a target (the rack's mixer box; spec: flp/events/automation.md "Targets": `v × 500` to
@@ -4059,11 +5704,20 @@ fn main_swing_automation_places_the_notes_not_started_yet() {
 #[test]
 fn mixer_track_automation_routes_the_channel() {
     use model::{target, Clip, ClipSource, ControlPoint, MixerTrack};
-    let mut p = song(vec![long_note(0, 384 * 2, 0)], vec![Clip::new(0, 384 * 2, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 2, 0)],
+        vec![Clip::new(0, 384 * 2, 0, ClipSource::Pattern(1))],
+    );
     // Master, 16 inserts and the last track; what goes to Insert 2 is not heard (its switch is off).
     p.mixer = (0..18).map(MixerTrack::new).collect();
     p.mixer[2].enabled = false;
-    add_auto(&mut p, target::channel(0, target::CHANNEL_MIXER_TRACK), flat(0.004), 96, 96);
+    add_auto(
+        &mut p,
+        target::channel(0, target::CHANNEL_MIXER_TRACK),
+        flat(0.004),
+        96,
+        96,
+    );
     let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     let mut out = Vec::new();
     e.render_ticks(90, &mut out);
@@ -4071,8 +5725,14 @@ fn mixer_track_automation_routes_the_channel() {
     assert!(rms(&out[out.len() - 2000..]) > 0.01, "heard on the master");
     out.clear();
     e.render_ticks(200, &mut out);
-    assert_eq!(e.channels[0].insert, 2, "Insert 2 (0.004), and after the clip too");
-    assert!(rms(&out[out.len() / 2..]) < 1e-5, "the sounding note went there");
+    assert_eq!(
+        e.channels[0].insert, 2,
+        "Insert 2 (0.004), and after the clip too"
+    );
+    assert!(
+        rms(&out[out.len() / 2..]) < 1e-5,
+        "the sounding note went there"
+    );
     // A new position past the clip: Insert 2 at once; before it, the channel's own track.
     e.seek_tick(500);
     assert_eq!(e.channels[0].insert, 2);
@@ -4086,9 +5746,17 @@ fn mixer_track_automation_routes_the_channel() {
         assert_eq!(e.channels[0].insert, track, "{v}");
     }
     // A control point: Insert 5 from tick 96.
-    let mut p = project(vec![long_note(0, 384, 0)], vec![ControlPoint::new(96, 0, target::CHANNEL_MIXER_TRACK, 5)]);
+    let mut p = project(
+        vec![long_note(0, 384, 0)],
+        vec![ControlPoint::new(96, 0, target::CHANNEL_MIXER_TRACK, 5)],
+    );
     p.mixer = (0..18).map(MixerTrack::new).collect();
-    let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::new(None),
+        48000,
+        PlayMode::Pattern(1),
+    );
     e.render_ticks(96, &mut Vec::new());
     assert_eq!(e.channels[0].insert, 0);
     e.render_ticks(1, &mut Vec::new());
@@ -4102,11 +5770,23 @@ fn mixer_track_automation_routes_the_channel() {
 fn channel_switch_automation_mutes_and_unmutes_the_channel() {
     use model::{target, Clip, ClipSource, ControlPoint};
     let notes = vec![
-        Note { key: 60, ..long_note(0, 192, 0) },
-        Note { key: 62, ..long_note(96, 48, 0) },
-        Note { key: 64, ..long_note(288, 48, 0) },
+        Note {
+            key: 60,
+            ..long_note(0, 192, 0)
+        },
+        Note {
+            key: 62,
+            ..long_note(96, 48, 0)
+        },
+        Note {
+            key: 64,
+            ..long_note(288, 48, 0)
+        },
     ];
-    let mut p = song(notes.clone(), vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        notes.clone(),
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].kind = ChannelKind::Plugin;
     let on = target::channel(0, target::CHANNEL_ON);
     add_auto(&mut p, on, flat(0.4999), 48, 96);
@@ -4120,12 +5800,18 @@ fn channel_switch_automation_mutes_and_unmutes_the_channel() {
     // Pattern control points: 0 at tick 48, 1 at tick 240.
     let mut q = project(
         notes,
-        vec![ControlPoint::new(48, 0, target::CHANNEL_ON, 0), ControlPoint::new(240, 0, target::CHANNEL_ON, 1)],
+        vec![
+            ControlPoint::new(48, 0, target::CHANNEL_ON, 0),
+            ControlPoint::new(240, 0, target::CHANNEL_ON, 1),
+        ],
     );
     q.channels[0].kind = ChannelKind::Plugin;
     assert_eq!(probe_ticks(&q, PlayMode::Pattern(1), 0, 380.0), (ons, offs));
     // A sampler channel goes silent at once and stays so while off.
-    let mut p = song(vec![long_note(0, 384, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     add_auto(&mut p, on, flat(0.0), 96, 96);
     let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     let mut out = Vec::new();
@@ -4141,7 +5827,10 @@ fn channel_switch_automation_mutes_and_unmutes_the_channel() {
 #[test]
 fn an_automation_clip_drives_every_target_it_is_linked_to() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     for i in [1u16, 2] {
         let mut c = channel();
         c.index = i;
@@ -4177,15 +5866,21 @@ fn an_automation_clip_drives_every_target_it_is_linked_to() {
         tail: vec![],
         lfo: Default::default(),
     });
-    p.arrangements[0].clips.push(Clip::new(0, 768, 1, ClipSource::Channel(1)));
-    p.arrangements[0].clips.push(Clip::new(96, 768, 2, ClipSource::Channel(2)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(0, 768, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(96, 768, 2, ClipSource::Channel(2)));
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     assert_eq!(e.report.automation_clips_ignored, 0);
     e.next_tick();
     // Round(16000 v) for the mixer, Round(12800 v) through the level curve for the channel.
     assert_eq!((e.tracks[1].vol, e.tracks[2].vol), (4000, 4000));
-    assert!((e.channels[0].vol_v - f64::from(dsp::level::knob(3200, dsp::level::R12800))).abs() < 1e-9);
+    assert!(
+        (e.channels[0].vol_v - f64::from(dsp::level::knob(3200, dsp::level::R12800))).abs() < 1e-9
+    );
     while e.tick <= 100 {
         e.next_tick();
     }
@@ -4211,7 +5906,10 @@ impl crate::instrument::HostedEffect for Emptied {
 #[test]
 fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].mixer_track = 1;
     p.mixer = (0..3).map(model::MixerTrack::new).collect();
     // A send at level 0 (sidechain only) passes nothing until automation raises it.
@@ -4242,7 +5940,9 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
             tail: vec![],
             lfo: Default::default(),
         });
-        p.arrangements[0].clips.push(Clip::new(384, 768, index, ClipSource::Channel(index)));
+        p.arrangements[0]
+            .clips
+            .push(Clip::new(384, 768, index, ClipSource::Channel(index)));
     }
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
@@ -4263,7 +5963,13 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
         (12800, true, 0, 0),
         "before the clips: as stored"
     );
-    assert_eq!(t.routes.iter().map(|r| (r.dest, r.gain)).collect::<Vec<_>>(), vec![(0, 1.0), (2, 0.0)]);
+    assert_eq!(
+        t.routes
+            .iter()
+            .map(|r| (r.dest, r.gain))
+            .collect::<Vec<_>>(),
+        vec![(0, 1.0), (2, 0.0)]
+    );
     ticks(&mut e, 384);
     let t = &e.tracks[1];
     // Mix Round(12800 v); the switch Round(v) = 1 with halves to even (0.5 is off); EQ gain Round((2 v - 1) * 1800),
@@ -4275,19 +5981,39 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
     assert_eq!(t.routes[1].gain, dsp::mixer::send_gain_auto(0.8));
     assert_eq!(t.sep, 64);
     // The dry level and the send glide there: by at most the engine's limit per sample.
-    assert!(t.effects[0].dry.current < dry(6400) && t.effects[0].dry.current > 0.0, "dry: {:?}", t.effects[0].dry);
+    assert!(
+        t.effects[0].dry.current < dry(6400) && t.effects[0].dry.current > 0.0,
+        "dry: {:?}",
+        t.effects[0].dry
+    );
     assert!(t.routes[1].glide.current > 0.0 && t.routes[1].glide.current < t.routes[1].gain);
     ticks(&mut e, 600);
     let t = &e.tracks[1];
-    assert_eq!((t.effects[0].dry.current, t.routes[1].glide.current), (dry(6400), t.routes[1].gain));
+    assert_eq!(
+        (t.effects[0].dry.current, t.routes[1].glide.current),
+        (dry(6400), t.routes[1].gain)
+    );
     // Starting before the clips puts the stored settings back at once; the slot switched on again is emptied first.
     e.seek_tick(100);
     let t = &e.tracks[1];
     assert_eq!(
-        (t.slot_mix[0], t.slot_on[1], t.eq.settings(1)[0], t.eq.settings(2)[1], t.sep),
+        (
+            t.slot_mix[0],
+            t.slot_on[1],
+            t.eq.settings(1)[0],
+            t.eq.settings(2)[1],
+            t.sep
+        ),
         (12800, true, 0, 55825, 0)
     );
-    assert_eq!((t.effects[0].dry.current, t.routes[1].gain, t.routes[1].glide.current), (0.0, 0.0, 0.0));
+    assert_eq!(
+        (
+            t.effects[0].dry.current,
+            t.routes[1].gain,
+            t.routes[1].glide.current
+        ),
+        (0.0, 0.0, 0.0)
+    );
     assert_eq!(resets.load(std::sync::atomic::Ordering::Relaxed), 0);
     ticks(&mut e, 100);
     assert_eq!(resets.load(std::sync::atomic::Ordering::Relaxed), 1);
@@ -4295,7 +6021,10 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
     e.seek_tick(500);
     ticks(&mut e, 500);
     let t = &e.tracks[1];
-    assert_eq!((t.effects[0].dry.current, t.routes[1].glide.current), (dry(6400), t.routes[1].gain));
+    assert_eq!(
+        (t.effects[0].dry.current, t.routes[1].glide.current),
+        (dry(6400), t.routes[1].gain)
+    );
     assert_eq!(t.gains.map(|r| r.map(|g| g.current)), t.matrix);
 }
 
@@ -4303,7 +6032,10 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
 #[test]
 fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
     use model::{AutoMode, AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     let mut auto_ch = channel();
     auto_ch.index = 1;
     auto_ch.kind = ChannelKind::Automation;
@@ -4312,8 +6044,16 @@ fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
     p.channels.push(auto_ch);
     // Channel pitch from the bottom, jumping to the top at beat 1 of a clip at tick 384, staying there for half a
     // beat, then falling to 0.75 at beat 2.
-    let jump = AutoPoint { mode: AutoMode::Hold, ..AutoPoint::new(1.0, 1.0) };
-    let points = vec![AutoPoint::new(0.0, 0.0), jump, AutoPoint::new(1.5, 1.0), AutoPoint::new(2.0, 0.75)];
+    let jump = AutoPoint {
+        mode: AutoMode::Hold,
+        ..AutoPoint::new(1.0, 1.0)
+    };
+    let points = vec![
+        AutoPoint::new(0.0, 0.0),
+        jump,
+        AutoPoint::new(1.5, 1.0),
+        AutoPoint::new(2.0, 0.75),
+    ];
     let a = Automation {
         channel: 1,
         targets: vec![target::channel(0, target::CHANNEL_PITCH)],
@@ -4323,7 +6063,9 @@ fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
         lfo: Default::default(),
     };
     p.automations.push(a);
-    p.arrangements[0].clips.push(Clip::new(384, 768, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(384, 768, 1, ClipSource::Channel(1)));
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     let knob_after = |e: &mut Engine, tick: u64| {
@@ -4332,7 +6074,11 @@ fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
         }
         e.channels[0].knob
     };
-    assert_eq!(knob_after(&mut e, 383), 0.0, "before the clip: the channel's own pitch");
+    assert_eq!(
+        knob_after(&mut e, 383),
+        0.0,
+        "before the clip: the channel's own pitch"
+    );
     // Round(9600 v) - 4800 cents: the whole ±48 semitones, whatever the channel's range.
     assert_eq!(knob_after(&mut e, 384), -4800.0);
     // The jump at beat 1 (tick 480) is handed on one tick early.
@@ -4363,17 +6109,28 @@ fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
 #[test]
 fn automated_levels_reach_a_hosted_instrument_without_steps() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
-    let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 384 * 4, 0)],
+        vec![Clip::new(0, 384 * 4, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].kind = ChannelKind::Plugin;
     let run = |p: &Project| {
         let mut lib = SampleLibrary::default();
         let mut e = Engine::new(p, &mut lib, 48000, PlayMode::Song);
         e.set_instrument(0, Arc::new(Mutex::new(LevelProbe(vec![]))));
-        (0..200).map(|_| e.next_tick().unwrap().0.to_vec()).collect::<Vec<_>>()
+        (0..200)
+            .map(|_| e.next_tick().unwrap().0.to_vec())
+            .collect::<Vec<_>>()
     };
     // Nothing automated: one gain throughout.
     let still = run(&p).concat();
-    assert!(still.as_chunks::<2>().0.iter().all(|f| f.as_slice() == &still[..2]));
+    assert!(
+        still
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|f| f.as_slice() == &still[..2])
+    );
     let mut auto_ch = channel();
     auto_ch.index = 1;
     auto_ch.kind = ChannelKind::Automation;
@@ -4388,16 +6145,26 @@ fn automated_levels_reach_a_hosted_instrument_without_steps() {
         tail: vec![],
         lfo: Default::default(),
     });
-    p.arrangements[0].clips.push(Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)));
     // The pan sweeps: frame to frame the output moves by a small part of what it moves in a tick.
     let ticks = run(&p);
     for side in 0..2 {
         let at = |o: &[f32], f: usize| o[f * 2 + side];
         let ends: Vec<f32> = ticks.iter().map(|t| at(t, t.len() / 2 - 1)).collect();
-        let per_tick = ends.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        let per_tick = ends
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
         let all = ticks.concat();
-        let per_frame = (1..all.len() / 2).map(|f| (at(&all, f) - at(&all, f - 1)).abs()).fold(0.0, f32::max);
-        assert!(per_tick > 0.0 && per_frame < per_tick / 8.0, "side {side}: {per_frame} a frame, {per_tick} a tick");
+        let per_frame = (1..all.len() / 2)
+            .map(|f| (at(&all, f) - at(&all, f - 1)).abs())
+            .fold(0.0, f32::max);
+        assert!(
+            per_tick > 0.0 && per_frame < per_tick / 8.0,
+            "side {side}: {per_frame} a frame, {per_tick} a tick"
+        );
     }
 }
 
@@ -4412,7 +6179,10 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, target};
     let tgt = target::mixer(1, target::MIXER_VOLUME);
     let make = |pan: f64, volume: f64, lfo: ClipLfo, clip: Clip| {
-        let mut p = song(vec![long_note(0, 384 * 4, 0)], vec![Clip::new(0, 384 * 8, 0, ClipSource::Pattern(1))]);
+        let mut p = song(
+            vec![long_note(0, 384 * 4, 0)],
+            vec![Clip::new(0, 384 * 8, 0, ClipSource::Pattern(1))],
+        );
         let mut auto_ch = channel();
         auto_ch.index = 1;
         auto_ch.kind = ChannelKind::Automation;
@@ -4434,7 +6204,9 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
     let b = f64::from((1.0f64 / 96.0) as f32);
     let q = (45819.0f64 / 65536.0) as f32;
     let e = ((f64::from(q) * 10001f64.ln()).exp() - 1.0) as f32;
-    let step = (f64::from(e) * (4294967296.0 / 625.0) * b).min(805306368.0).round_ties_even() as u32;
+    let step = (f64::from(e) * (4294967296.0 / 625.0) * b)
+        .min(805306368.0)
+        .round_ties_even() as u32;
     let tri = |ph: u32| -> f32 {
         let half = 1u32 << 31;
         if ph < half {
@@ -4453,30 +6225,57 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
         while e.tick <= to {
             e.next_tick();
             if e.tick > from {
-                v.push((e.tick - 1, e.auto_last.iter().find(|l| l.0 == target::decode(tgt)).map_or(-1, |l| l.1)));
+                v.push((
+                    e.tick - 1,
+                    e.auto_last
+                        .iter()
+                        .find(|l| l.0 == target::decode(tgt))
+                        .map_or(-1, |l| l.1),
+                ));
             }
         }
         v
     };
-    let on = ClipLfo { switch: -1, ..ClipLfo::default() };
+    let on = ClipLfo {
+        switch: -1,
+        ..ClipLfo::default()
+    };
 
     // The default LFO multiplying, from a clip at tick 96: the k-th tick of the clip (from 1) takes phase start + k step.
-    let p = make(-1.0, 1.0, on.clone(), Clip::new(96, 384 * 4, 1, ClipSource::Channel(1)));
+    let p = make(
+        -1.0,
+        1.0,
+        on.clone(),
+        Clip::new(96, 384 * 4, 1, ClipSource::Channel(1)),
+    );
     let got = run(&p, 96, 96 + 384 * 4 - 1);
     let (mut lo, mut hi) = (1.0f32, 0.0f32);
     for &(tick, v) in &got {
         let k = tick + 1 - 96;
         let lfo = 0.5 * tri(phase(k));
-        let out = (0.0 + 0.5 * (r * 12800.0)) * (lfo * (64.0 * (1.0 / 128.0) * (r * 12800.0)) * 2.0 + 1.0);
+        let out = (0.0 + 0.5 * (r * 12800.0))
+            * (lfo * (64.0 * (1.0 / 128.0) * (r * 12800.0)) * 2.0 + 1.0);
         assert_eq!(v, n(out), "tick {tick}");
         (lo, hi) = (lo.min(out), hi.max(out));
     }
-    assert!((lo - 0.25).abs() < 2e-3 && (hi - 0.75).abs() < 2e-3, "{lo} {hi}");
+    assert!(
+        (lo - 0.25).abs() < 2e-3 && (hi - 0.75).abs() < 2e-3,
+        "{lo} {hi}"
+    );
 
     // A range of 0.2..0.8 and an LFO adding at amount 128.
     let (pan, vol) = (2560.0 / 6400.0 - 1.0, 10240.0 / 12800.0);
-    let add = ClipLfo { mode: 1, amount: 128, ..on.clone() };
-    let p = make(pan, vol, add, Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)));
+    let add = ClipLfo {
+        mode: 1,
+        amount: 128,
+        ..on.clone()
+    };
+    let p = make(
+        pan,
+        vol,
+        add,
+        Clip::new(0, 384 * 4, 1, ClipSource::Channel(1)),
+    );
     let (min, range) = (2560.0f32 * r, 10240.0f32 * r - 2560.0f32 * r);
     let (mut lo, mut hi) = (1.0f32, 0.0f32);
     for &(tick, v) in &run(&p, 0, 384 * 4 - 1) {
@@ -4485,10 +6284,22 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
         assert_eq!(v, n(out), "tick {tick}");
         (lo, hi) = (lo.min(out), hi.max(out));
     }
-    assert!((lo - 0.2).abs() < 2e-3 && (hi - 0.8).abs() < 2e-3, "{lo} {hi}");
+    assert!(
+        (lo - 0.2).abs() < 2e-3 && (hi - 0.8).abs() < 2e-3,
+        "{lo} {hi}"
+    );
     // Without the LFO the range alone: 0.2 + 0.5 * 0.6.
-    let p = make(pan, vol, ClipLfo::default(), Clip::new(0, 384, 1, ClipSource::Channel(1)));
-    assert!(run(&p, 0, 300).iter().all(|&(_, v)| v == n(min + 0.5 * range)));
+    let p = make(
+        pan,
+        vol,
+        ClipLfo::default(),
+        Clip::new(0, 384, 1, ClipSource::Channel(1)),
+    );
+    assert!(
+        run(&p, 0, 300)
+            .iter()
+            .all(|&(_, v)| v == n(min + 0.5 * range))
+    );
 
     // A clip whose window starts 2 beats in: the curve starts there, the LFO's phase at the clip's own start.
     let mut c = Clip::new(192, 384, 1, ClipSource::Channel(1));
@@ -4504,11 +6315,21 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
 /// where a tick is exactly 240 samples.
 fn marker_song(markers: &[(u32, u8)]) -> Project {
     use model::{Clip, ClipSource, TimeMarker};
-    let notes = (0..20).map(|i| Note { key: 48 + i as u16, ..long_note(96 * i, 48, 0) }).collect();
+    let notes = (0..20)
+        .map(|i| Note {
+            key: 48 + i as u16,
+            ..long_note(96 * i, 48, 0)
+        })
+        .collect();
     let mut p = song(notes, vec![Clip::new(0, 1920, 0, ClipSource::Pattern(1))]);
     p.tempo = Some(125.0);
-    p.arrangements[0].markers =
-        markers.iter().map(|&(t, k)| TimeMarker { kind: k, ..TimeMarker::new(t, "") }).collect();
+    p.arrangements[0].markers = markers
+        .iter()
+        .map(|&(t, k)| TimeMarker {
+            kind: k,
+            ..TimeMarker::new(t, "")
+        })
+        .collect();
     p
 }
 
@@ -4519,7 +6340,9 @@ fn live_ticks(p: &Project, from: u64, n: usize) -> Vec<(u64, bool)> {
     if from > 0 {
         e.seek_tick(from);
     }
-    (0..n).map(|_| e.next_tick().map(|t| (t.1 as u64, t.3)).unwrap()).collect()
+    (0..n)
+        .map(|_| e.next_tick().map(|t| (t.1 as u64, t.3)).unwrap())
+        .collect()
 }
 
 fn ticks_only(v: &[(u64, bool)]) -> Vec<u64> {
@@ -4531,12 +6354,24 @@ fn ticks_only(v: &[(u64, bool)]) -> Vec<u64> {
 #[test]
 fn the_song_end_goes_on_at_the_loop_or_start_marker() {
     use model::TimeMarker as M;
-    let at_end = |markers: &[(u32, u8)]| ticks_only(&live_ticks(&marker_song(markers), 0, 1922))[1918..].to_vec();
+    let at_end = |markers: &[(u32, u8)]| {
+        ticks_only(&live_ticks(&marker_song(markers), 0, 1922))[1918..].to_vec()
+    };
     assert_eq!(at_end(&[]), [1918, 1919, 0, 1]);
     assert_eq!(at_end(&[(768, M::START)]), [1918, 1919, 768, 769]);
-    assert_eq!(at_end(&[(384, M::START), (1152, M::LOOP)]), [1918, 1919, 1152, 1153]);
-    assert_eq!(at_end(&[(384, M::LOOP), (1152, M::LOOP)]), [1918, 1919, 1152, 1153]);
-    assert_eq!(ticks_only(&live_ticks(&marker_song(&[(768, M::START)]), 0, 3)), [0, 1, 2], "the pre-roll plays");
+    assert_eq!(
+        at_end(&[(384, M::START), (1152, M::LOOP)]),
+        [1918, 1919, 1152, 1153]
+    );
+    assert_eq!(
+        at_end(&[(384, M::LOOP), (1152, M::LOOP)]),
+        [1918, 1919, 1152, 1153]
+    );
+    assert_eq!(
+        ticks_only(&live_ticks(&marker_song(&[(768, M::START)]), 0, 3)),
+        [0, 1, 2],
+        "the pre-roll plays"
+    );
 }
 
 /// A skip jumps to the next marker when it is reached, not when playback starts on it; a marker loop goes back at
@@ -4547,7 +6382,11 @@ fn skips_and_marker_loops_jump_when_reached() {
     let skip = marker_song(&[(384, M::SKIP), (1152, M::PLAIN)]);
     let t = ticks_only(&live_ticks(&skip, 0, 400));
     assert_eq!(&t[382..386], &[382, 383, 1152, 1153]);
-    assert_eq!(&ticks_only(&live_ticks(&skip, 384, 2)), &[384, 385], "started on the skip");
+    assert_eq!(
+        &ticks_only(&live_ticks(&skip, 384, 2)),
+        &[384, 385],
+        "started on the skip"
+    );
     // After the song's end, it acts again.
     let round = ticks_only(&live_ticks(&skip, 1900, 420));
     assert_eq!(&round[18..22], &[1918, 1919, 0, 1]);
@@ -4556,7 +6395,11 @@ fn skips_and_marker_loops_jump_when_reached() {
     let mloop = marker_song(&[(768, M::MARKER_LOOP), (1152, M::PLAIN)]);
     let t = ticks_only(&live_ticks(&mloop, 0, 1152 + 384 + 2));
     assert_eq!(&t[1150..1154], &[1150, 1151, 768, 769]);
-    assert_eq!(&t[1150 + 384..1154 + 384], &[1150, 1151, 768, 769], "over and over");
+    assert_eq!(
+        &t[1150 + 384..1154 + 384],
+        &[1150, 1151, 768, 769],
+        "over and over"
+    );
     let inside = ticks_only(&live_ticks(&mloop, 900, 255));
     assert_eq!(&inside[250..254], &[1150, 1151, 768, 769]);
     // The time selection loops instead: no marker acts.
@@ -4580,7 +6423,11 @@ fn a_quantized_jump_waits_for_its_unit() {
     assert_eq!(t[99], 99);
     e.jump_on(384, 1152);
     let t: Vec<u64> = (0..300).map(|_| e.next_tick().unwrap().1 as u64).collect();
-    assert_eq!(&t[282..288], &[382, 383, 1152, 1153, 1154, 1155], "on to 384, then the target; its skip did not act");
+    assert_eq!(
+        &t[282..288],
+        &[382, 383, 1152, 1153, 1154, 1155],
+        "on to 384, then the target; its skip did not act"
+    );
     let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
     e.set_looping(true);
     for _ in 0..96 {
@@ -4615,16 +6462,28 @@ fn a_pause_marker_holds_and_a_punch_in_runs_on() {
     assert_eq!(e.take_marker_pause(), None);
     assert!(e.paused());
     // The tick before the marker fades to silence at its end.
-    assert!(last[last.len() - 2..].iter().all(|v| v.abs() < 1e-3), "{:?}", &last[last.len() - 2..]);
+    assert!(
+        last[last.len() - 2..].iter().all(|v| v.abs() < 1e-3),
+        "{:?}",
+        &last[last.len() - 2..]
+    );
     e.resume();
-    let after: Vec<(u64, bool)> = (0..3).map(|_| e.next_tick().map(|t| (t.1 as u64, t.3)).unwrap()).collect();
+    let after: Vec<(u64, bool)> = (0..3)
+        .map(|_| e.next_tick().map(|t| (t.1 as u64, t.3)).unwrap())
+        .collect();
     assert_eq!(after, [(768, false), (769, false), (770, false)]);
     assert_eq!(e.take_marker_pause(), None);
 
     let punch = marker_song(&[(384, M::PUNCH_IN), (1152, M::PUNCH_OUT)]);
-    assert_eq!(&ticks_only(&live_ticks(&punch, 0, 1922))[1918..], &[1918, 1919, 1920, 1921]);
+    assert_eq!(
+        &ticks_only(&live_ticks(&punch, 0, 1922))[1918..],
+        &[1918, 1919, 1920, 1921]
+    );
     let out_only = marker_song(&[(1152, M::PUNCH_OUT)]);
-    assert_eq!(&ticks_only(&live_ticks(&out_only, 0, 1922))[1918..], &[1918, 1919, 0, 1]);
+    assert_eq!(
+        &ticks_only(&live_ticks(&out_only, 0, 1922))[1918..],
+        &[1918, 1919, 0, 1]
+    );
 }
 
 /// spec: audio/song-structure.md "Time markers": a render starts at the Start marker with its clock at 0 there,
@@ -4640,12 +6499,23 @@ fn a_render_starts_at_the_start_marker_and_jumps_at_skips() {
         let mut p = marker_song(markers);
         p.channels[0].kind = ChannelKind::Plugin;
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
-        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        let probe = Arc::new(std::sync::Mutex::new(Probe {
+            log: vec![],
+            held: vec![],
+            at: 0,
+        }));
         e.set_instrument(0, probe.clone());
         e.follow_markers();
         let left = e.frames_left();
         let len = e.render_all(512).len() as u64 / 2;
-        let ons: Vec<(u64, u8)> = probe.lock().unwrap().log.iter().filter(|l| l.1).map(|l| (l.0, l.2)).collect();
+        let ons: Vec<(u64, u8)> = probe
+            .lock()
+            .unwrap()
+            .log
+            .iter()
+            .filter(|l| l.1)
+            .map(|l| (l.0, l.2))
+            .collect();
         (ons, len, left)
     };
     let note = |i: u64, shift: u64| ((96 * i - shift) * T, 48 + i as u8);
@@ -4654,13 +6524,26 @@ fn a_render_starts_at_the_start_marker_and_jumps_at_skips() {
     assert_eq!(plain_left, 1920 * T);
 
     let (start, start_len, start_left) = render(&[(768, M::START)]);
-    assert_eq!(start, (8..20).map(|i| note(i, 768)).collect::<Vec<_>>(), "from the marker, its clock at 0 there");
-    assert_eq!((start_left, start_len), ((1920 - 768) * T, plain_len - 768 * T));
+    assert_eq!(
+        start,
+        (8..20).map(|i| note(i, 768)).collect::<Vec<_>>(),
+        "from the marker, its clock at 0 there"
+    );
+    assert_eq!(
+        (start_left, start_len),
+        ((1920 - 768) * T, plain_len - 768 * T)
+    );
 
     let (skip, skip_len, skip_left) = render(&[(384, M::SKIP), (1152, M::PLAIN)]);
-    let want: Vec<_> = (0..4).map(|i| note(i, 0)).chain((12..20).map(|i| note(i, 768))).collect();
+    let want: Vec<_> = (0..4)
+        .map(|i| note(i, 0))
+        .chain((12..20).map(|i| note(i, 768)))
+        .collect();
     assert_eq!(skip, want, "the goal's note starts on the jump's sample");
-    assert_eq!((skip_left, skip_len), ((1920 - 768) * T, plain_len - 768 * T));
+    assert_eq!(
+        (skip_left, skip_len),
+        ((1920 - 768) * T, plain_len - 768 * T)
+    );
 
     // A goal at or past the song's end ends the song at the skip; a skip back is passed over.
     let (ends, _, ends_left) = render(&[(384, M::SKIP), (2304, M::PLAIN)]);
@@ -4675,20 +6558,33 @@ fn a_render_starts_at_the_start_marker_and_jumps_at_skips() {
 #[test]
 fn a_song_loops_over_its_loop_points() {
     use model::{Clip, ClipSource};
-    let p = song(vec![long_note(0, 96, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let p = song(
+        vec![long_note(0, 96, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     let mut lib = SampleLibrary::new(None);
     let ticks = |from: u64, n: usize| {
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
         e.set_looping(true);
         e.set_loop_range(Some((96, 192)));
         e.seek_tick(from);
-        (0..n).map(|_| e.next_tick().unwrap().1 as u64).collect::<Vec<_>>()
+        (0..n)
+            .map(|_| e.next_tick().unwrap().1 as u64)
+            .collect::<Vec<_>>()
     };
     let from_start = ticks(0, 400);
-    assert_eq!(&from_start[190..194], &[190, 191, 96, 97], "from before the range: back at its end");
+    assert_eq!(
+        &from_start[190..194],
+        &[190, 191, 96, 97],
+        "from before the range: back at its end"
+    );
     assert_eq!(from_start[192 + 96], 96, "and again");
     let past = ticks(300, 90);
-    assert_eq!(&past[82..86], &[382, 383, 96, 97], "from past the range: back at the song's end");
+    assert_eq!(
+        &past[82..86],
+        &[382, 383, 96, 97],
+        "from past the range: back at the song's end"
+    );
     // No range (or an empty one): the whole song.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.set_looping(true);
@@ -4703,7 +6599,12 @@ fn a_song_loops_over_its_loop_points() {
 fn audio_clips_end_at_the_loop_point() {
     use model::{Clip, ClipSource};
     let wav = std::env::temp_dir().join(format!("engine-loop-clip-{}.wav", std::process::id()));
-    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 48000 * 4]).unwrap();
+    crate::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &vec![0.25; 2 * 48000 * 4],
+    )
+    .unwrap();
     for range in [(0, 192), (96, 192)] {
         let mut p = song(vec![], vec![Clip::new(0, 384, 0, ClipSource::Channel(0))]);
         p.channels[0].kind = ChannelKind::AudioClip;
@@ -4726,7 +6627,10 @@ fn audio_clips_end_at_the_loop_point() {
                 "{range:?}: one clip voice at tick {tick}"
             );
         }
-        assert!(peak_first > 0.1 && peak_later < peak_first * 1.1, "{range:?}: {peak_first} then {peak_later}");
+        assert!(
+            peak_first > 0.1 && peak_later < peak_first * 1.1,
+            "{range:?}: {peak_first} then {peak_later}"
+        );
     }
 }
 
@@ -4735,9 +6639,16 @@ fn audio_clips_end_at_the_loop_point() {
 #[test]
 fn initial_values_are_set_where_the_song_loops() {
     use model::{AutoPoint, Automation, ChannelKind, Clip, ClipSource, InitControl, target};
-    let mut p = song(vec![long_note(0, 96, 0)], vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 96, 0)],
+        vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
+    );
     p.channels[0].volume = 0.25;
-    let init = |t: u32, value: i32| InitControl { head: 0, target: t, value };
+    let init = |t: u32, value: i32| InitControl {
+        head: 0,
+        target: t,
+        value,
+    };
     p.init_controls = vec![
         init(target::channel(0, target::CHANNEL_VOLUME), 6400),
         init(target::channel(0, target::CHANNEL_PITCH), 1200),
@@ -4759,7 +6670,9 @@ fn initial_values_are_set_where_the_song_loops() {
         tail: vec![],
         lfo: Default::default(),
     });
-    p.arrangements[0].clips.push(Clip::new(0, 384, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(0, 384, 1, ClipSource::Channel(1)));
     let mut lib = SampleLibrary::new(None);
     let to_loop = |e: &mut Engine| {
         let mut last = 0;
@@ -4779,7 +6692,10 @@ fn initial_values_are_set_where_the_song_loops() {
     e.channels[0].knob = 0.0;
     to_loop(&mut e);
     assert_eq!(e.init.len(), 2, "a plugin parameter's record is left out");
-    assert_eq!(e.channels[0].vol_v, 0.5, "the initial volume where the song starts again");
+    assert_eq!(
+        e.channels[0].vol_v, 0.5,
+        "the initial volume where the song starts again"
+    );
     assert_eq!(e.channels[0].knob, 2400.0, "then the clip");
     // Pattern mode: no initial values.
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
@@ -4795,7 +6711,10 @@ fn initial_values_are_set_where_the_song_loops() {
 #[test]
 fn seeking_past_a_finished_clip_keeps_its_last_value() {
     use model::{target, AutoPoint, Automation, Clip, ClipSource};
-    let mut p = song(vec![long_note(0, 960, 0)], vec![Clip::new(0, 960, 0, ClipSource::Pattern(1))]);
+    let mut p = song(
+        vec![long_note(0, 960, 0)],
+        vec![Clip::new(0, 960, 0, ClipSource::Pattern(1))],
+    );
     for (index, level) in [(1, 0.75), (2, 0.25)] {
         let mut auto_ch = channel();
         auto_ch.index = index;
@@ -4812,8 +6731,12 @@ fn seeking_past_a_finished_clip_keeps_its_last_value() {
             lfo: Default::default(),
         });
     }
-    p.arrangements[0].clips.push(Clip::new(96, 96, 1, ClipSource::Channel(1)));
-    p.arrangements[0].clips.push(Clip::new(480, 96, 1, ClipSource::Channel(2)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(96, 96, 1, ClipSource::Channel(1)));
+    p.arrangements[0]
+        .clips
+        .push(Clip::new(480, 96, 1, ClipSource::Channel(2)));
     let mut lib = SampleLibrary::new(None);
     let played = |until: u64, lib: &mut SampleLibrary| {
         let mut e = Engine::new(&p, lib, 48000, PlayMode::Song);
@@ -4822,7 +6745,11 @@ fn seeking_past_a_finished_clip_keeps_its_last_value() {
         }
         e.channels[0].knob
     };
-    assert_eq!((played(288, &mut lib), played(768, &mut lib)), (2400.0, -2400.0), "playing there");
+    assert_eq!(
+        (played(288, &mut lib), played(768, &mut lib)),
+        (2400.0, -2400.0),
+        "playing there"
+    );
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.seek_tick(48);
     assert_eq!(e.channels[0].knob, 0.0, "before the clips");
@@ -4839,7 +6766,9 @@ struct Halve;
 
 impl crate::instrument::HostedEffect for Halve {
     fn process_fx(&mut self, _rate: u32, left: &mut [f32], right: &mut [f32]) {
-        left.iter_mut().chain(right.iter_mut()).for_each(|v| *v *= 0.5);
+        left.iter_mut()
+            .chain(right.iter_mut())
+            .for_each(|v| *v *= 0.5);
     }
 }
 
@@ -4867,7 +6796,13 @@ fn built_in_effect_state_continues_only_for_the_same_saved_instance() {
     let mut library = SampleLibrary::default();
     for (slot, same) in [
         (source.clone(), true),
-        (model::SlotPlugin { state: soft_clipper::Settings { v: [70, 128] }.to_state(), ..source.clone() }, false),
+        (
+            model::SlotPlugin {
+                state: soft_clipper::Settings { v: [70, 128] }.to_state(),
+                ..source.clone()
+            },
+            false,
+        ),
         (
             model::SlotPlugin {
                 name: "Fruity Reeverb 2".into(),
@@ -4884,7 +6819,11 @@ fn built_in_effect_state_continues_only_for_the_same_saved_instance() {
         let mut new = Engine::new(&edited, &mut library, 48000, PlayMode::Pattern(1));
         assert_ne!(pointer(&new), old_fx, "separate instances before transfer");
         new.continue_from(&mut old);
-        assert_eq!(pointer(&new) == old_fx, same, "only an unchanged slot carries DSP state");
+        assert_eq!(
+            pointer(&new) == old_fx,
+            same,
+            "only an unchanged slot carries DSP state"
+        );
     }
 }
 
@@ -4907,21 +6846,33 @@ fn hosted_slot_effects_follow_led_and_mix() {
     assert!((wet / dry - 0.5).abs() < 1e-3, "halved: {wet} / {dry}");
     let mut off = p.clone();
     off.mixer[1].slot_on[0] = false;
-    assert!((peak(&render_with(&off, true), 0) - dry).abs() < 1e-6, "LED off = bypass");
+    assert!(
+        (peak(&render_with(&off, true), 0) - dry).abs() < 1e-6,
+        "LED off = bypass"
+    );
     // The track's "effect slots enabled" switch off: no slot runs (spec: audio/mixer.md).
     let mut disabled = p.clone();
     disabled.mixer[1].slots_enabled = false;
-    assert!((peak(&render_with(&disabled, true), 0) - dry).abs() < 1e-6, "slots disabled = bypass");
+    assert!(
+        (peak(&render_with(&disabled, true), 0) - dry).abs() < 1e-6,
+        "slots disabled = bypass"
+    );
     let mut half = p.clone();
     half.mixer[1].slot_mix[0] = 0.5;
-    assert!((peak(&render_with(&half, true), 0) / dry - 0.75).abs() < 1e-3, "mix 50 %");
+    assert!(
+        (peak(&render_with(&half, true), 0) / dry - 0.75).abs() < 1e-3,
+        "mix 50 %"
+    );
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
     let mut buf = vec![0.0f32; 1024];
     e.process(&mut buf);
     let mut peaks = Vec::new();
     e.take_track_peaks(&mut peaks);
-    assert!(peaks[1][0] > 0.0 && peaks[0][0] > 0.0 && peaks[2][0] == 0.0, "track meters: {peaks:?}");
+    assert!(
+        peaks[1][0] > 0.0 && peaks[0][0] > 0.0 && peaks[2][0] == 0.0,
+        "track meters: {peaks:?}"
+    );
 }
 
 /// Removed effects from projects are retained as slot data but are not constructed, so playback stays dry.
@@ -4945,8 +6896,11 @@ fn removed_effect_slots_pass_audio_dry() {
         "Fruity Formula Controller",
     ] {
         let mut project = insert_project();
-        project.mixer[1].slots[0] =
-            Some(model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() });
+        project.mixer[1].slots[0] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: name.into(),
+            state: Vec::new(),
+        });
         assert_eq!(render_with(&project, false), plain, "{name}");
     }
 }
@@ -4966,16 +6920,31 @@ fn extended_mixer_slots_process_without_empty_slot_overhead_or_live_rebuild() {
 
     // Moving the effect into slot 33 keeps empty slots uninstantiated while honoring bypass & mix.
     let mut ext = base.clone();
-    ext.mixer[1].slots[33] = Some(model::SlotPlugin { id: model::Id::NONE, name: "TestFX".into(), state: Vec::new() });
+    ext.mixer[1].slots[33] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "TestFX".into(),
+        state: Vec::new(),
+    });
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&ext, &mut lib, 44100, PlayMode::Pattern(1));
-    assert_eq!(e.tracks[1].effects.len(), 0, "empty slots never allocate DSP slots before attachment");
+    assert_eq!(
+        e.tracks[1].effects.len(),
+        0,
+        "empty slots never allocate DSP slots before attachment"
+    );
     e.set_effect(1, 33, Arc::new(Mutex::new(Halve)));
-    assert_eq!(e.tracks[1].effects.len(), 1, "only the occupied slot 33 is in effects");
+    assert_eq!(
+        e.tracks[1].effects.len(),
+        1,
+        "only the occupied slot 33 is in effects"
+    );
     assert_eq!(e.tracks[1].effects[0].slot, 33);
 
     let wet = e.render_all(512);
-    assert!((peak(&wet, 0) / dry - 0.5).abs() < 1e-3, "slot 33 halved gain cleanly");
+    assert!(
+        (peak(&wet, 0) / dry - 0.5).abs() < 1e-3,
+        "slot 33 halved gain cleanly"
+    );
 
     // Live bypass and mix adjustments work cleanly on slot 33 without rebuilding.
     e.apply_edit(LiveEdit::SlotOn(1, 33, false));
@@ -5041,7 +7010,10 @@ fn scheduled_notes_follow_the_clip() {
     );
     p.ppq = 96;
     let notes = scheduled_notes(&p, PlayMode::Song);
-    assert_eq!(notes.iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(), [(192, 24), (288, 960)]);
+    assert_eq!(
+        notes.iter().map(|n| (n.0, n.1)).collect::<Vec<_>>(),
+        [(192, 24), (288, 960)]
+    );
 }
 
 /// spec: audio/auto-bypass.md "Instruments": a plugin channel with Auto-bypass when silent on stops running its
@@ -5070,10 +7042,19 @@ fn a_silent_instrument_is_bypassed_until_its_next_note() {
     let (plain, all) = run(false);
     let (out, fewer) = run(true);
     assert!(peak(&plain, 0) > 0.1, "the notes sound");
-    assert!(out.iter().zip(&plain).all(|(a, b)| a == b), "what is heard does not change");
+    assert!(
+        out.iter().zip(&plain).all(|(a, b)| a == b),
+        "what is heard does not change"
+    );
     // The pattern's two notes are 32 beats apart; the hold is four seconds of them.
-    assert!(fewer < all * 3 / 4, "bypassed while silent: {fewer} of {all} calls");
-    assert!(fewer > all / 4, "run again for the second note: {fewer} of {all}");
+    assert!(
+        fewer < all * 3 / 4,
+        "bypassed while silent: {fewer} of {all} calls"
+    );
+    assert!(
+        fewer > all / 4,
+        "run again for the second note: {fewer} of {all}"
+    );
 }
 
 /// spec: audio/auto-bypass.md: with Auto-bypass when silent on, a slot stops running its effect once its track has
@@ -5084,7 +7065,10 @@ fn a_silent_slot_is_bypassed_until_sound_returns() {
     let clipper = model::SlotPlugin {
         id: model::Id::NONE,
         name: "Fruity Soft Clipper".into(),
-        state: crate::effects::soft_clipper::Settings { v: crate::effects::soft_clipper::DEFAULTS }.to_state(),
+        state: crate::effects::soft_clipper::Settings {
+            v: crate::effects::soft_clipper::DEFAULTS,
+        }
+        .to_state(),
     };
     let run = |smart: bool| -> (Vec<f32>, Vec<bool>) {
         // A note, about three seconds of silence after its release, and another note.
@@ -5103,20 +7087,40 @@ fn a_silent_slot_is_bypassed_until_sound_returns() {
         (out, skipped)
     };
     let (plain, never) = run(false);
-    assert!(peak(&plain, 0) > 0.01 && !never.contains(&true), "the switch off: always run");
+    assert!(
+        peak(&plain, 0) > 0.01 && !never.contains(&true),
+        "the switch off: always run"
+    );
     let (out, skipped) = run(true);
-    let first = skipped.iter().position(|&s| s).expect("bypassed once the track is silent");
+    let first = skipped
+        .iter()
+        .position(|&s| s)
+        .expect("bypassed once the track is silent");
     // The first note and its release sound for about three seconds: the hold starts when they end.
     let silent_from = out.chunks(1024).position(auto_bypass::silent).unwrap();
     // A second is 86 blocks; the silence may start inside the block before.
-    assert!((silent_from + 84..silent_from + 88).contains(&first), "after the hold: {first} vs {silent_from}");
-    assert!(skipped[first..].contains(&false), "the next note runs it again");
-    assert!(out.iter().zip(&plain).all(|(a, b)| (a - b).abs() <= auto_bypass::SILENT), "what is heard does not change");
+    assert!(
+        (silent_from + 84..silent_from + 88).contains(&first),
+        "after the hold: {first} vs {silent_from}"
+    );
+    assert!(
+        skipped[first..].contains(&false),
+        "the next note runs it again"
+    );
+    assert!(
+        out.iter()
+            .zip(&plain)
+            .all(|(a, b)| (a - b).abs() <= auto_bypass::SILENT),
+        "what is heard does not change"
+    );
 
     auto_bypass::set_enabled(false);
     let (_, off) = run(true);
     auto_bypass::set_enabled(true);
-    assert!(!off.contains(&true), "the program's setting off: always run");
+    assert!(
+        !off.contains(&true),
+        "the program's setting off: always run"
+    );
 }
 
 /// A hosted effect that puts out its sidechain bus, or with `own` its main input.
@@ -5129,7 +7133,13 @@ impl crate::instrument::HostedEffect for KeyOut {
         unreachable!("hosted slots always get a sidechain bus");
     }
 
-    fn process_fx_keyed(&mut self, _rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        _rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         if !self.own {
             left.copy_from_slice(key.0);
             right.copy_from_slice(key.1);
@@ -5149,11 +7159,25 @@ fn hosted_ports_pick_the_tracks_inputs() {
     p.patterns[0].notes = vec![
         long_note(0, 96, 0),
         long_note(96, 96, 0),
-        Note { channel: 1, ..long_note(0, 96, 0) },
-        Note { channel: 2, ..long_note(96, 96, 0) },
+        Note {
+            channel: 1,
+            ..long_note(0, 96, 0)
+        },
+        Note {
+            channel: 2,
+            ..long_note(96, 96, 0)
+        },
     ];
-    p.channels.push(Channel { index: 1, mixer_track: 2, ..channel() });
-    p.channels.push(Channel { index: 2, mixer_track: 3, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        mixer_track: 2,
+        ..channel()
+    });
+    p.channels.push(Channel {
+        index: 2,
+        mixer_track: 3,
+        ..channel()
+    });
     for t in [2, 3] {
         p.mixer[t].routes = vec![1];
         p.mixer[t].send_levels = vec![(1, 0.0)];
@@ -5161,24 +7185,69 @@ fn hosted_ports_pick_the_tracks_inputs() {
     let render = |own: bool, main: usize, aux: usize| {
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
-        e.set_effect(1, 0, std::sync::Arc::new(std::sync::Mutex::new(KeyOut { own })));
+        e.set_effect(
+            1,
+            0,
+            std::sync::Arc::new(std::sync::Mutex::new(KeyOut { own })),
+        );
         e.set_effect_ports(1, 0, main, aux);
         e.render_all(512)
     };
     // Each beat's sound, away from the notes' ends.
     let beat = (44100.0 * 60.0 / 130.0) as usize;
-    let halves = |x: &[f32]| (peak(&x[2000..12000], 0), peak(&x[2 * beat + 2000..2 * beat + 12000], 0));
+    let halves = |x: &[f32]| {
+        (
+            peak(&x[2000..12000], 0),
+            peak(&x[2 * beat + 2000..2 * beat + 12000], 0),
+        )
+    };
     // The first beat's release still sounds early in the second, below a tenth of the notes.
     let heard = |(a, b): (f32, f32)| (a > 0.1, b > 0.1);
-    assert_eq!(heard(halves(&render(false, 0, 0))), (true, true), "no port: the track's own audio");
-    assert_eq!(heard(halves(&render(false, 0, 1))), (true, false), "input 1");
-    assert_eq!(heard(halves(&render(false, 0, 2))), (false, true), "input 2");
-    assert_eq!(heard(halves(&render(false, 0, 3))), (true, true), "past the last input");
-    assert_eq!(heard(halves(&render(false, 1, 0))), (true, false), "the main bus's input");
-    assert_eq!(heard(halves(&render(true, 0, 0))), (true, true), "the track's own audio");
-    assert_eq!(heard(halves(&render(true, 1, 0))), (true, false), "main port 1");
-    assert_eq!(heard(halves(&render(true, 2, 0))), (false, true), "main port 2");
-    assert_eq!(heard(halves(&render(true, 3, 0))), (true, true), "main port past the last input");
+    assert_eq!(
+        heard(halves(&render(false, 0, 0))),
+        (true, true),
+        "no port: the track's own audio"
+    );
+    assert_eq!(
+        heard(halves(&render(false, 0, 1))),
+        (true, false),
+        "input 1"
+    );
+    assert_eq!(
+        heard(halves(&render(false, 0, 2))),
+        (false, true),
+        "input 2"
+    );
+    assert_eq!(
+        heard(halves(&render(false, 0, 3))),
+        (true, true),
+        "past the last input"
+    );
+    assert_eq!(
+        heard(halves(&render(false, 1, 0))),
+        (true, false),
+        "the main bus's input"
+    );
+    assert_eq!(
+        heard(halves(&render(true, 0, 0))),
+        (true, true),
+        "the track's own audio"
+    );
+    assert_eq!(
+        heard(halves(&render(true, 1, 0))),
+        (true, false),
+        "main port 1"
+    );
+    assert_eq!(
+        heard(halves(&render(true, 2, 0))),
+        (false, true),
+        "main port 2"
+    );
+    assert_eq!(
+        heard(halves(&render(true, 3, 0))),
+        (true, true),
+        "main port past the last input"
+    );
 }
 
 /// A version 7 Fruity Limiter state: `p`, the spare bank, editor bytes, sidechain input `key`, no flags.
@@ -5189,7 +7258,11 @@ fn limiter_slot(p: [i32; 18], key: i32) -> model::SlotPlugin {
     v.extend_from_slice(&[0, 0, 0, 0, key]);
     let mut state = crate::effects::state_of(&v);
     state.push(0);
-    model::SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state }
+    model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "Fruity Limiter".into(),
+        state,
+    }
 }
 
 /// spec: audio/sidechain.md "Settings", "Sidechain input"; plugins/fruity-limiter-dsp.md: a Fruity Limiter on
@@ -5202,7 +7275,11 @@ fn a_limiter_is_keyed_from_its_tracks_sidechain_input() {
     let mut p = insert_project();
     p.patterns[0].notes = vec![long_note(0, 96, 0), long_note(96, 96, 0)];
     p.channels[0].volume = 0.05;
-    p.channels.push(Channel { index: 1, mixer_track: 2, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        mixer_track: 2,
+        ..channel()
+    });
     p.mixer[2].routes = vec![1];
     p.mixer[2].send_levels = vec![(1, 0.0)];
     let mut lim = DEFAULTS;
@@ -5211,7 +7288,10 @@ fn a_limiter_is_keyed_from_its_tracks_sidechain_input() {
         let mut q = p.clone();
         q.mixer[1].slots[0] = Some(limiter_slot(lim, key));
         if kick {
-            q.patterns[0].notes.push(Note { channel: 1, ..long_note(96, 96, 0) });
+            q.patterns[0].notes.push(Note {
+                channel: 1,
+                ..long_note(96, 96, 0)
+            });
         }
         render_with(&q, false)
     };
@@ -5220,15 +7300,28 @@ fn a_limiter_is_keyed_from_its_tracks_sidechain_input() {
     let half = |x: &[f32]| (peak(&x[..8000], 0), peak(&x[2 * beat..2 * beat + 8000], 0));
     let own = render(0, true);
     let (a, b) = half(&own);
-    assert!(a > 0.005 && (b - a).abs() < 0.001, "insert 1 alone is heard: {a} {b}");
+    assert!(
+        a > 0.005 && (b - a).abs() < 0.001,
+        "insert 1 alone is heard: {a} {b}"
+    );
     // Keyed from a silent track: the compressor hears nothing, as the quiet own input it hears without a key.
     let silent = render(1, false);
-    assert!(own.iter().zip(&silent).all(|(a, b)| (a - b).abs() < 1e-4), "a silent key");
+    assert!(
+        own.iter().zip(&silent).all(|(a, b)| (a - b).abs() < 1e-4),
+        "a silent key"
+    );
     // Keyed from the loud track: insert 1 drops while it sounds; numbers past the last input mean the last.
     for key in [1, 2, 7] {
         let keyed = half(&render(key, true));
-        assert!((keyed.0 - half(&own).0).abs() < 1e-4, "{key}: first half untouched: {keyed:?}");
-        assert!(keyed.1 < half(&own).1 * 0.75, "{key}: ducked: {keyed:?} {:?}", half(&own));
+        assert!(
+            (keyed.0 - half(&own).0).abs() < 1e-4,
+            "{key}: first half untouched: {keyed:?}"
+        );
+        assert!(
+            keyed.1 < half(&own).1 * 0.75,
+            "{key}: ducked: {keyed:?} {:?}",
+            half(&own)
+        );
     }
 }
 
@@ -5240,7 +7333,11 @@ fn a_sidechain_input_is_delayed_to_the_slot() {
     let look = |p: &[i32; 18]| crate::effects::dynamics::Dynamics::new(44100.0, *p, 0).latency();
     let mut p = insert_project();
     p.mixer.push(model::MixerTrack::new(3));
-    p.channels.push(Channel { index: 1, mixer_track: 2, ..channel() });
+    p.channels.push(Channel {
+        index: 1,
+        mixer_track: 2,
+        ..channel()
+    });
     p.mixer[2].routes = vec![1];
     p.mixer[3].routes = vec![1];
     let mut short = DEFAULTS;
@@ -5265,10 +7362,18 @@ fn a_sidechain_input_is_delayed_to_the_slot() {
 #[test]
 fn a_tracks_inputs_count_in_track_order() {
     let mut tracks: Vec<MixTrack> = (0..5).map(|_| MixTrack::unity()).collect();
-    let route = |dest| Route { dest, gain: 0.0, glide: Glide::new(0.0), pad: pdc::Pad::default() };
+    let route = |dest| Route {
+        dest,
+        gain: 0.0,
+        glide: Glide::new(0.0),
+        pad: pdc::Pad::default(),
+    };
     tracks[4].routes = vec![route(1)];
     tracks[2].routes = vec![route(0), route(1)];
-    assert_eq!([1, 2, 3].map(|k| input(&tracks, 1, k)), [Some(2), Some(4), Some(4)]);
+    assert_eq!(
+        [1, 2, 3].map(|k| input(&tracks, 1, k)),
+        [Some(2), Some(4), Some(4)]
+    );
     assert_eq!(input(&tracks, 3, 1), None);
 }
 
@@ -5283,19 +7388,30 @@ fn panning_law_triangular_moves_channel_and_mixer_pans() {
     let engine = |law: Option<u8>| {
         let mut q = p.clone();
         q.panning_law = law;
-        Engine::new(&q, &mut SampleLibrary::new(None), 44100, PlayMode::Pattern(1))
+        Engine::new(
+            &q,
+            &mut SampleLibrary::new(None),
+            44100,
+            PlayMode::Pattern(1),
+        )
     };
     let near = |a: f32, b: f64, tol: f64| (f64::from(a) - b).abs() < tol;
     // The channel: 0.7071 × (0.5, 1) of its volume under Triangular, cos / sin under Circular (also for 0).
     for (law, want) in [
-        (Some(2), laws::channel_pan_law(0.5, laws::PanLaw::Triangular)),
+        (
+            Some(2),
+            laws::channel_pan_law(0.5, laws::PanLaw::Triangular),
+        ),
         (None, laws::channel_pan(0.5)),
         (Some(0), laws::channel_pan(0.5)),
     ] {
         let e = engine(law);
         let ch = &e.channels[0];
         let (l, r) = ch.gain(1.0, 0.0);
-        assert!(near(l, ch.volume * want.0, 1e-6) && near(r, ch.volume * want.1, 1e-6), "{law:?}: {l} {r}");
+        assert!(
+            near(l, ch.volume * want.0, 1e-6) && near(r, ch.volume * want.1, 1e-6),
+            "{law:?}: {l} {r}"
+        );
     }
     let c = laws::channel_pan(0.0).0;
     let (l, r) = laws::channel_pan_law(0.5, laws::PanLaw::Triangular);
@@ -5304,25 +7420,37 @@ fn panning_law_triangular_moves_channel_and_mixer_pans() {
     // values otherwise.
     let m = engine(Some(2)).tracks[1].matrix;
     assert!(
-        near(m[0][0], 0.75, 2e-4) && near(m[0][1], 0.25, 2e-4) && near(m[1][0], 0.0, 2e-4) && near(m[1][1], 0.5, 2e-4),
+        near(m[0][0], 0.75, 2e-4)
+            && near(m[0][1], 0.25, 2e-4)
+            && near(m[1][0], 0.0, 2e-4)
+            && near(m[1][1], 0.5, 2e-4),
         "{m:?}"
     );
     let m = engine(None).tracks[1].matrix;
-    assert!(near(m[0][0], 1.0068, 1e-4) && near(m[0][1], 0.2997, 1e-3) && near(m[1][1], 0.5412, 1e-4), "{m:?}");
+    assert!(
+        near(m[0][0], 1.0068, 1e-4) && near(m[0][1], 0.2997, 1e-3) && near(m[1][1], 0.5412, 1e-4),
+        "{m:?}"
+    );
     // End to end: left over right at the loudest frame is (0.75 × 0.5 + 0.25 × 1) / (0.5 × 1) = 1.25 under
     // Triangular; circular gives (1.0068 × 0.4142 + 0.2997) / 0.5412.
     let ratio = |law: Option<u8>| {
         let mut q = p.clone();
         q.panning_law = law;
         let out = render_with(&q, false);
-        let i = (0..out.len() / 2).max_by(|&a, &b| out[2 * a + 1].abs().total_cmp(&out[2 * b + 1].abs())).unwrap();
+        let i = (0..out.len() / 2)
+            .max_by(|&a, &b| out[2 * a + 1].abs().total_cmp(&out[2 * b + 1].abs()))
+            .unwrap();
         f64::from(out[2 * i]) / f64::from(out[2 * i + 1])
     };
     assert!((ratio(Some(2)) - 1.25).abs() < 1e-3, "{}", ratio(Some(2)));
     let (cl, cr) = laws::channel_pan(0.5);
     let m = engine(None).tracks[1].matrix;
     let circular = (f64::from(m[0][0]) * cl + f64::from(m[0][1]) * cr) / (f64::from(m[1][1]) * cr);
-    assert!((ratio(None) - circular).abs() < 1e-3, "{} {circular}", ratio(None));
+    assert!(
+        (ratio(None) - circular).abs() < 1e-3,
+        "{} {circular}",
+        ratio(None)
+    );
 }
 
 /// spec: audio/mixer.md "Fader matrix": polarity flips the sign, swap exchanges the outputs, separation merges.
@@ -5333,21 +7461,52 @@ fn polarity_swap_and_separation() {
     let mut q = p.clone();
     q.mixer[1].polarity = true;
     let flipped = render_with(&q, false);
-    assert!(base.iter().zip(&flipped).all(|(a, b)| (a + b).abs() < 1e-6), "polarity");
+    assert!(
+        base.iter().zip(&flipped).all(|(a, b)| (a + b).abs() < 1e-6),
+        "polarity"
+    );
     // Swap exchanges the outputs after pan: a track panned hard left with the swap sounds on the right only.
-    let m = MixTrack { swap: true, ..MixTrack::unity() }.compute_matrix();
-    assert!(m[0][0].abs() < 1e-6 && m[1][1].abs() < 1e-6 && m[0][1] > 0.5 && m[1][0] > 0.5, "swapped: {m:?}");
-    let left = MixTrack { pan: -6400, ..MixTrack::unity() }.compute_matrix();
-    let m = MixTrack { pan: -6400, swap: true, ..MixTrack::unity() }.compute_matrix();
-    assert!(m[0].iter().all(|g| g.abs() < 1e-9), "left output silent: {m:?}");
+    let m = MixTrack {
+        swap: true,
+        ..MixTrack::unity()
+    }
+    .compute_matrix();
+    assert!(
+        m[0][0].abs() < 1e-6 && m[1][1].abs() < 1e-6 && m[0][1] > 0.5 && m[1][0] > 0.5,
+        "swapped: {m:?}"
+    );
+    let left = MixTrack {
+        pan: -6400,
+        ..MixTrack::unity()
+    }
+    .compute_matrix();
+    let m = MixTrack {
+        pan: -6400,
+        swap: true,
+        ..MixTrack::unity()
+    }
+    .compute_matrix();
+    assert!(
+        m[0].iter().all(|g| g.abs() < 1e-9),
+        "left output silent: {m:?}"
+    );
     assert_eq!(m[1], left[0], "the right output is the old left output");
     // A positive separation merges: fully mono at 64 (spec: audio/mixer.md).
-    let mut t = MixTrack { sep: 64, ..MixTrack::unity() };
+    let mut t = MixTrack {
+        sep: 64,
+        ..MixTrack::unity()
+    };
     let m = t.compute_matrix();
-    assert!((m[0][0] - m[0][1]).abs() < 1e-6 && (m[1][0] - m[1][1]).abs() < 1e-6, "merged: {m:?}");
+    assert!(
+        (m[0][0] - m[0][1]).abs() < 1e-6 && (m[1][0] - m[1][1]).abs() < 1e-6,
+        "merged: {m:?}"
+    );
     t.sep = 0;
     let m = t.compute_matrix();
-    assert!(m[0][1].abs() < 1e-6 && m[1][0].abs() < 1e-6, "original: {m:?}");
+    assert!(
+        m[0][1].abs() < 1e-6 && m[1][0].abs() < 1e-6,
+        "original: {m:?}"
+    );
 }
 /// Master main volume applies the exact same gain curve to both real-time playback and offline export,
 /// so offline export matches the real-time Master output and scales tail length accordingly.
@@ -5355,19 +7514,28 @@ fn polarity_swap_and_separation() {
 fn main_volume_scales_playback_and_export_equally() {
     let mut base = insert_project();
     base.patterns[0].notes[0] = long_note(300, 80, 0);
-    let at = |v: u16| Project { main_volume: Some(v), ..base.clone() };
+    let at = |v: u16| Project {
+        main_volume: Some(v),
+        ..base.clone()
+    };
     let unity = render(&base);
     for v in [1u16, 800, 6400, 16000] {
         let out = render(&at(v));
         let g = dsp::level::curve(f32::from(v) * dsp::level::R12800);
         let n = out.len().min(unity.len());
         assert!(
-            out[..n].iter().zip(&unity[..n]).all(|(x, y)| (y * g - x).abs() < 1e-5),
+            out[..n]
+                .iter()
+                .zip(&unity[..n])
+                .all(|(x, y)| (y * g - x).abs() < 1e-5),
             "main volume {v}: export scaled by {g}"
         );
     }
     assert!(render(&at(1)).len() <= unity.len() && render(&at(16000)).len() >= unity.len());
-    assert!(render(&at(1)).len() < unity.len(), "a tiny gain ends the file sooner");
+    assert!(
+        render(&at(1)).len() < unity.len(),
+        "a tiny gain ends the file sooner"
+    );
     // Real-time playback and offline export produce matching Master output at non-unity main volume.
     let live = |p: &Project| {
         let mut lib = SampleLibrary::new(None);
@@ -5377,14 +7545,26 @@ fn main_volume_scales_playback_and_export_equally() {
         buf
     };
     let early = insert_project();
-    let p_half = Project { main_volume: Some(6400), ..early.clone() };
+    let p_half = Project {
+        main_volume: Some(6400),
+        ..early.clone()
+    };
     let (a, b) = (live(&early), live(&p_half));
     let g = dsp::level::curve(6400.0 * dsp::level::R12800);
     assert!(peak(&a, 0) > 0.01);
-    assert!(a.iter().zip(&b).all(|(x, y)| (x * g - y).abs() < 1e-6), "playback scaled by {g}");
+    assert!(
+        a.iter().zip(&b).all(|(x, y)| (x * g - y).abs() < 1e-6),
+        "playback scaled by {g}"
+    );
     let exp_half = render(&p_half);
     let n = b.len().min(exp_half.len());
-    assert!(b[..n].iter().zip(&exp_half[..n]).all(|(x, y)| (x - y).abs() < 2e-5), "playback vs export parity");
+    assert!(
+        b[..n]
+            .iter()
+            .zip(&exp_half[..n])
+            .all(|(x, y)| (x - y).abs() < 2e-5),
+        "playback vs export parity"
+    );
 }
 
 /// spec: audio/voice-levels.md "The channel's levels": the root note, fine tune and main pitch (when the channel
@@ -5400,21 +7580,36 @@ fn root_fine_tune_and_main_pitch_set_the_channel_pitch() {
     assert!((rate_of(&base) - 1.0).abs() < 1e-9);
     let mut p = base.clone();
     p.channels[0].misc.root = 72;
-    assert!((rate_of(&p) - 0.5).abs() < 1e-9, "root an octave up plays an octave down");
+    assert!(
+        (rate_of(&p) - 0.5).abs() < 1e-9,
+        "root an octave up plays an octave down"
+    );
     let mut p = base.clone();
     p.channels[0].misc.fine = 100;
-    assert!((rate_of(&p) - 2f64.powf(1.0 / 12.0)).abs() < 1e-6, "fine tune in cents");
+    assert!(
+        (rate_of(&p) - 2f64.powf(1.0 / 12.0)).abs() < 1e-6,
+        "fine tune in cents"
+    );
     let mut p = base.clone();
     p.main_pitch = Some(1200);
     assert!((rate_of(&p) - 2.0).abs() < 1e-9, "main pitch");
     p.channels[0].misc.main_pitch = false;
-    assert!((rate_of(&p) - 1.0).abs() < 1e-9, "the switch cleared: no main pitch");
+    assert!(
+        (rate_of(&p) - 1.0).abs() < 1e-9,
+        "the switch cleared: no main pitch"
+    );
     let mut p = base.clone();
     p.patterns[0].notes[0].fine_pitch = 220;
     let mut lib = SampleLibrary::new(None);
     let e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
-    assert!((e.triggers[0].rate - 2f64.powf(1000.0 / 1200.0)).abs() < 1e-9, "fine pitch 220 = +1000 cents");
-    assert!((e.channels[0].base_rate / e.channels[0].src_ratio - 1.0).abs() < 1e-9, "the channel is not moved");
+    assert!(
+        (e.triggers[0].rate - 2f64.powf(1000.0 / 1200.0)).abs() < 1e-9,
+        "fine pitch 220 = +1000 cents"
+    );
+    assert!(
+        (e.channels[0].base_rate / e.channels[0].src_ratio - 1.0).abs() < 1e-9,
+        "the channel is not moved"
+    );
 }
 
 // spec: ui/metronome.md §4
@@ -5436,7 +7631,12 @@ fn click_onsets(out: &[f32], rate: u32) -> Vec<(u64, f32)> {
         }
         if last.is_none_or(|l| i - l > 100) {
             let n = (rate / 200) as usize;
-            v.push((i as u64, left[i..(i + n).min(left.len())].iter().fold(0.0f32, |m, x| m.max(x.abs()))));
+            v.push((
+                i as u64,
+                left[i..(i + n).min(left.len())]
+                    .iter()
+                    .fold(0.0f32, |m, x| m.max(x.abs())),
+            ));
         }
         last = Some(i);
     }
@@ -5460,7 +7660,9 @@ fn metronome_clicks_every_beat_of_a_playing_pattern_and_accents_the_bar() {
     let on = click_onsets(&out, rate);
     // 130 BPM: a beat every 0.4615 s. Ticks are whole samples (the loop restarts the clock) and a sine's first
     // sample is 0, so an onset is within a few frames of the beat's exact time.
-    let beats: Vec<u64> = (0..7).map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 96 * b)).collect();
+    let beats: Vec<u64> = (0..7)
+        .map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 96 * b))
+        .collect();
     assert_eq!(on.len(), beats.len(), "{on:?}");
     for ((f, _), b) in on.iter().zip(&beats) {
         assert!(f.abs_diff(*b) <= 3, "{f} vs beat {b}");
@@ -5474,10 +7676,21 @@ fn metronome_clicks_every_beat_of_a_playing_pattern_and_accents_the_bar() {
 fn a_held_nudge_runs_playback_two_percent_slower_or_faster() {
     use std::sync::atomic::{AtomicI8, Ordering};
     // A pattern long enough not to end or loop (a note at bar 6 on a channel switched off).
-    let mut p = project(vec![Note { length: 96, ..Note::step(0, 1904) }], vec![]);
+    let mut p = project(
+        vec![Note {
+            length: 96,
+            ..Note::step(0, 1904)
+        }],
+        vec![],
+    );
     p.channels[0].enabled = false;
     let ticks = |n: i8| {
-        let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+        let mut e = Engine::new(
+            &p,
+            &mut SampleLibrary::new(None),
+            48000,
+            PlayMode::Pattern(1),
+        );
         let flag = std::sync::Arc::new(AtomicI8::new(n));
         e.set_nudge(flag.clone());
         let mut out = vec![0.0; 2 * 48000 * 4];
@@ -5492,17 +7705,34 @@ fn a_held_nudge_runs_playback_two_percent_slower_or_faster() {
     // nudge takes hold), then 832 again.
     let ((slow, slow_after), (plain, _), (fast, fast_after)) = (ticks(-1), ticks(0), ticks(1));
     assert!((plain - 832.0).abs() < 2.0, "{plain}");
-    assert!((slow / plain - 0.98).abs() < 0.003 && (fast / plain - 1.02).abs() < 0.003, "{slow} {plain} {fast}");
-    assert!((slow_after - plain).abs() < 2.0 && (fast_after - plain).abs() < 2.0, "{slow_after} {fast_after}");
+    assert!(
+        (slow / plain - 0.98).abs() < 0.003 && (fast / plain - 1.02).abs() < 0.003,
+        "{slow} {plain} {fast}"
+    );
+    assert!(
+        (slow_after - plain).abs() < 2.0 && (fast_after - plain).abs() < 2.0,
+        "{slow_after} {fast_after}"
+    );
 }
 
 // spec: ui/tempo-menu.md "Half speed"
 #[test]
 fn half_speed_runs_playback_at_half_the_tempo() {
     use std::sync::atomic::{AtomicBool, Ordering};
-    let mut p = project(vec![Note { length: 96, ..Note::step(0, 1904) }], vec![]);
+    let mut p = project(
+        vec![Note {
+            length: 96,
+            ..Note::step(0, 1904)
+        }],
+        vec![],
+    );
     p.channels[0].enabled = false;
-    let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+    let mut e = Engine::new(
+        &p,
+        &mut SampleLibrary::new(None),
+        48000,
+        PlayMode::Pattern(1),
+    );
     let flag = std::sync::Arc::new(AtomicBool::new(true));
     e.set_half_speed(flag.clone());
     let mut out = vec![0.0; 2 * 48000 * 4];
@@ -5552,7 +7782,9 @@ fn metronome_follows_the_patterns_time_signature_markers() {
     // 6/8: a click every eighth (48 ticks at 130 quarters a minute), accented every sixth; its bar loops.
     p.patterns[0].markers = vec![sig(0, 6, 8)];
     let (on, accented) = pattern_clicks(&p, rate);
-    let beats: Vec<u64> = (0..13).map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 48 * b)).collect();
+    let beats: Vec<u64> = (0..13)
+        .map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 48 * b))
+        .collect();
     assert_eq!(on.len(), beats.len(), "{on:?}");
     for ((f, _), b) in on.iter().zip(&beats) {
         assert!(f.abs_diff(*b) <= 3, "{f} vs beat {b}");
@@ -5560,13 +7792,19 @@ fn metronome_follows_the_patterns_time_signature_markers() {
     assert_eq!(accented, (0..13).map(|b| b % 6 == 0).collect::<Vec<_>>());
     // A marker later in the pattern starts a bar there: 4/4 for a bar, then 2/4 (a note to 2:3 on a channel switched off makes it six beats).
     p.patterns[0].markers = vec![sig(384, 2, 4)];
-    p.patterns[0].notes = vec![Note { length: 96, ..Note::step(0, 480) }];
+    p.patterns[0].notes = vec![Note {
+        length: 96,
+        ..Note::step(0, 480)
+    }];
     p.channels[0].enabled = false;
     let (_, accented) = pattern_clicks(&p, rate);
     assert_eq!(&accented[..6], [true, false, false, false, true, false]);
     // Arrangement markers play no part in pattern mode.
     p.patterns[0].markers.clear();
-    p.arrangements = vec![model::Arrangement { markers: vec![sig(0, 3, 4)], ..Default::default() }];
+    p.arrangements = vec![model::Arrangement {
+        markers: vec![sig(0, 3, 4)],
+        ..Default::default()
+    }];
     let (_, accented) = pattern_clicks(&p, rate);
     assert_eq!(&accented[..5], [true, false, false, false, true]);
 }
@@ -5597,7 +7835,9 @@ fn a_count_in_holds_the_position_and_clicks_with_the_metronome_off() {
     assert_eq!(e.counting_in(), 0);
     assert!(e.tick_position() > 0.0, "playing again");
     let on = click_onsets(&out, rate);
-    let beats: Vec<u64> = (0..3).map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 96 * b)).collect();
+    let beats: Vec<u64> = (0..3)
+        .map(|b| crate::clock::Clock::frame_of_tick(rate, 96, 130.0, 96 * b))
+        .collect();
     assert_eq!(on.len(), 3, "{on:?}");
     for ((f, _), b) in on.iter().zip(&beats) {
         assert!(f.abs_diff(*b) <= 3, "{f} vs beat {b}");
@@ -5623,7 +7863,11 @@ fn run_on_plays_past_the_loop_end_while_set() {
     flag.store(false, std::sync::atomic::Ordering::Relaxed);
     let mut out = vec![0.0; 2 * 4800];
     e.process(&mut out);
-    assert!(e.tick_position() < 384.0, "back to the start: {}", e.tick_position());
+    assert!(
+        e.tick_position() < 384.0,
+        "back to the start: {}",
+        e.tick_position()
+    );
 }
 
 #[test]
@@ -5640,7 +7884,9 @@ fn metronome_clicks_every_beat_of_the_bar_at_the_tempo() {
     let mut out = vec![0.0; 2 * rate as usize * 3];
     e.process(&mut out);
     let on = click_onsets(&out, rate);
-    let beats: Vec<u64> = (0..7).map(|b| (f64::from(rate) * 60.0 / 130.0 * b as f64).round() as u64).collect();
+    let beats: Vec<u64> = (0..7)
+        .map(|b| (f64::from(rate) * 60.0 / 130.0 * b as f64).round() as u64)
+        .collect();
     assert_eq!(on.len(), beats.len(), "{on:?}");
     for ((f, _), b) in on.iter().zip(&beats) {
         assert!(f.abs_diff(*b) <= 3, "{f} vs beat {b}");
@@ -5660,15 +7906,34 @@ fn notes_play_at_the_bars_beat() {
         p.channels[0].kind = ChannelKind::Plugin;
         let mut lib = SampleLibrary::default();
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
-        let probe = Arc::new(std::sync::Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        let probe = Arc::new(std::sync::Mutex::new(Probe {
+            log: vec![],
+            held: vec![],
+            at: 0,
+        }));
         e.set_instrument(0, probe.clone());
         let mut out = vec![0.0f32; 512 * 2];
         for _ in 0..400 {
             e.process(&mut out);
         }
-        let ons: Vec<u64> = probe.lock().unwrap().log.iter().filter(|l| l.1).map(|l| l.0).collect();
-        assert_eq!(ons[0], laws::tick_to_frame(96.0, 96, tempo, 48000), "{bar:?} {ons:?}");
-        assert_eq!(ons[1], laws::tick_to_frame(192.0, 96, tempo, 48000), "{bar:?} {ons:?}");
+        let ons: Vec<u64> = probe
+            .lock()
+            .unwrap()
+            .log
+            .iter()
+            .filter(|l| l.1)
+            .map(|l| l.0)
+            .collect();
+        assert_eq!(
+            ons[0],
+            laws::tick_to_frame(96.0, 96, tempo, 48000),
+            "{bar:?} {ons:?}"
+        );
+        assert_eq!(
+            ons[1],
+            laws::tick_to_frame(192.0, 96, tempo, 48000),
+            "{bar:?} {ons:?}"
+        );
     }
 }
 
@@ -5709,12 +7974,24 @@ fn metronome_enters_its_mixer_track() {
         e.process(&mut out);
         out
     };
-    assert!(play(&p, &mut lib, 2).iter().any(|&s| s != 0.0), "insert 2 goes on to the master");
+    assert!(
+        play(&p, &mut lib, 2).iter().any(|&s| s != 0.0),
+        "insert 2 goes on to the master"
+    );
     p.mixer[2].enabled = false;
-    assert!(play(&p, &mut lib, 2).iter().all(|&s| s == 0.0), "insert 2 muted");
-    assert!(play(&p, &mut lib, 1).iter().any(|&s| s != 0.0), "another track");
+    assert!(
+        play(&p, &mut lib, 2).iter().all(|&s| s == 0.0),
+        "insert 2 muted"
+    );
+    assert!(
+        play(&p, &mut lib, 1).iter().any(|&s| s != 0.0),
+        "another track"
+    );
     for missing in [3, 9] {
-        assert!(play(&p, &mut lib, missing).iter().any(|&s| s != 0.0), "track {missing}: the master");
+        assert!(
+            play(&p, &mut lib, missing).iter().any(|&s| s != 0.0),
+            "track {missing}: the master"
+        );
     }
     // The count-in (the switch off: it clicks anyway) and a tap.
     for (track, heard) in [(2, false), (0, true)] {
@@ -5726,7 +8003,11 @@ fn metronome_enters_its_mixer_track() {
         e.set_count_in(1);
         let mut out = vec![0.0; 2 * 48000];
         e.process(&mut out);
-        assert_eq!(out.iter().any(|&s| s != 0.0), heard, "count-in into track {track}");
+        assert_eq!(
+            out.iter().any(|&s| s != 0.0),
+            heard,
+            "count-in into track {track}"
+        );
     }
     let sw = metronome_on();
     sw.set_track(2);
@@ -5757,7 +8038,10 @@ fn a_tap_clicks_on_a_stream_of_live_notes_and_carries_over_a_rebuild() {
     e.process(&mut out);
     let on = click_onsets(&out, 48000);
     assert_eq!(on.len(), 1);
-    assert!(on[0].0 < 2 && (on[0].1 - 1.0).abs() < 0.05, "accented Tick from the start: {on:?}");
+    assert!(
+        on[0].0 < 2 && (on[0].1 - 1.0).abs() < 0.05,
+        "accented Tick from the start: {on:?}"
+    );
     // The tempo changes while it sounds: the rebuilt engine plays the rest of it.
     let mut p2 = p.clone();
     p2.tempo = Some(90.0);
@@ -5808,7 +8092,11 @@ impl RecordTap for Takes {
 
 /// Records a second of `p` on a device with `inputs` held: the pushes per track (frames), and the last frame
 /// track 1 took (L, R).
-fn record_takes(p: &Project, inputs: [f32; 2], count_in: u32) -> (Vec<(usize, usize)>, Option<[f32; 2]>) {
+fn record_takes(
+    p: &Project,
+    inputs: [f32; 2],
+    count_in: u32,
+) -> (Vec<(usize, usize)>, Option<[f32; 2]>) {
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(p, &mut lib, 48000, PlayMode::Pattern(1));
     e.set_looping(true);
@@ -5826,7 +8114,11 @@ fn record_takes(p: &Project, inputs: [f32; 2], count_in: u32) -> (Vec<(usize, us
             None => frames.push((*t, f.len() / 2)),
         }
     }
-    let last = got.iter().rev().find(|(t, _)| *t == 1).map(|(_, f)| [f[f.len() - 2], f[f.len() - 1]]);
+    let last = got
+        .iter()
+        .rev()
+        .find(|(t, _)| *t == 1)
+        .map(|(_, f)| [f[f.len() - 2], f[f.len() - 1]]);
     (frames, last)
 }
 
@@ -5840,7 +8132,10 @@ fn armed_tracks_record_at_their_source() {
     p.mixer[1].rec_source = model::REC_EXTERNAL;
     let (frames, last) = record_takes(&p, [0.5, 0.25], 0);
     assert_eq!(frames.len(), 1, "track 1 alone: {frames:?}");
-    assert!(frames[0].0 == 1 && frames[0].1 >= 47000, "a second of it: {frames:?}");
+    assert!(
+        frames[0].0 == 1 && frames[0].1 >= 47000,
+        "a second of it: {frames:?}"
+    );
     assert_eq!(last, Some([0.5, 0.25]));
     // In 2 alone: on both sides.
     p.mixer[1].audio_in = 2;
@@ -5860,7 +8155,10 @@ fn armed_tracks_record_at_their_source() {
     // No input and Post EQ: what reaches the track (silence here), still a take.
     p.mixer[1].audio_in = -1;
     let (frames, last) = record_takes(&p, [0.5, 0.25], 0);
-    assert!(frames.len() == 1 && last == Some([0.0, 0.0]), "{frames:?} {last:?}");
+    assert!(
+        frames.len() == 1 && last == Some([0.0, 0.0]),
+        "{frames:?} {last:?}"
+    );
 }
 
 // spec: audio/track-io.md §2.5: a count-in records nothing.
@@ -5869,7 +8167,10 @@ fn a_count_in_is_not_recorded() {
     let mut p = io_project(0, model::MONITOR_ARMED, true);
     p.tempo = Some(60.0);
     let (frames, _) = record_takes(&p, [0.5, 0.25], 1);
-    assert!(frames.is_empty(), "a bar at 60 BPM outlasts the second: {frames:?}");
+    assert!(
+        frames.is_empty(),
+        "a bar at 60 BPM outlasts the second: {frames:?}"
+    );
 }
 
 fn io_project(input: i32, monitor: u8, armed: bool) -> Project {
@@ -5885,20 +8186,53 @@ fn a_monitored_input_reaches_the_master() {
     let f = on_device(&io_project(0, model::MONITOR_ON, false), 1, [0.5, 0.0]);
     assert!(f[0] > 0.1 && f[1].abs() < 1e-6, "the pair: {f:?}");
     let f = on_device(&io_project(2, model::MONITOR_ON, false), 1, [0.0, 0.5]);
-    assert!(f[0] > 0.1 && (f[0] - f[1]).abs() < 1e-6, "In 2 on both sides: {f:?}");
-    assert!(on_device(&io_project(-1, model::MONITOR_ON, false), 1, [0.5, 0.5]).iter().all(|&s| s == 0.0), "(none)");
+    assert!(
+        f[0] > 0.1 && (f[0] - f[1]).abs() < 1e-6,
+        "In 2 on both sides: {f:?}"
+    );
+    assert!(
+        on_device(&io_project(-1, model::MONITOR_ON, false), 1, [0.5, 0.5])
+            .iter()
+            .all(|&s| s == 0.0),
+        "(none)"
+    );
     let mut muted = io_project(0, model::MONITOR_ON, false);
     muted.mixer[1].enabled = false;
-    assert!(on_device(&muted, 1, [0.5, 0.5]).iter().all(|&s| s == 0.0), "muted");
+    assert!(
+        on_device(&muted, 1, [0.5, 0.5]).iter().all(|&s| s == 0.0),
+        "muted"
+    );
 }
 
 // spec: audio/track-io.md §1 "Monitor external input".
 #[test]
 fn monitoring_follows_the_setting_and_the_arm() {
-    let heard = |monitor, armed| on_device(&io_project(0, monitor, armed), 1, [0.5, 0.5]).iter().any(|&s| s != 0.0);
-    assert_eq!([heard(model::MONITOR_OFF, false), heard(model::MONITOR_OFF, true)], [false, false]);
-    assert_eq!([heard(model::MONITOR_ARMED, false), heard(model::MONITOR_ARMED, true)], [false, true]);
-    assert_eq!([heard(model::MONITOR_ON, false), heard(model::MONITOR_ON, true)], [true, true]);
+    let heard = |monitor, armed| {
+        on_device(&io_project(0, monitor, armed), 1, [0.5, 0.5])
+            .iter()
+            .any(|&s| s != 0.0)
+    };
+    assert_eq!(
+        [
+            heard(model::MONITOR_OFF, false),
+            heard(model::MONITOR_OFF, true)
+        ],
+        [false, false]
+    );
+    assert_eq!(
+        [
+            heard(model::MONITOR_ARMED, false),
+            heard(model::MONITOR_ARMED, true)
+        ],
+        [false, true]
+    );
+    assert_eq!(
+        [
+            heard(model::MONITOR_ON, false),
+            heard(model::MONITOR_ON, true)
+        ],
+        [true, true]
+    );
 }
 
 // spec: audio/track-io.md §1 "Signal": a direct output plays besides the routing; the master's (none) silences it.
@@ -5907,7 +8241,10 @@ fn direct_outputs_play_on_their_pair() {
     let mut p = io_project(0, model::MONITOR_ON, false);
     p.mixer[1].audio_out = 1;
     let f = on_device(&p, 2, [0.5, 0.5]);
-    assert!(f[0] > 0.1 && f[2] > 0.1, "the master on pair 1, the track on pair 2: {f:?}");
+    assert!(
+        f[0] > 0.1 && f[2] > 0.1,
+        "the master on pair 1, the track on pair 2: {f:?}"
+    );
     // Both faders at unity: the master hears the track as the pair does.
     assert!((f[0] - f[2]).abs() < 1e-5, "both at unity: {f:?}");
     p.mixer[0].audio_out = -1;
@@ -5918,16 +8255,34 @@ fn direct_outputs_play_on_their_pair() {
     assert!(on_device(&p, 2, [0.5, 0.5]).iter().all(|&s| s == 0.0));
     p.mixer[1].enabled = false;
     p.mixer[1].audio_out = 1;
-    assert!(on_device(&p, 2, [0.5, 0.5]).iter().all(|&s| s == 0.0), "muted");
+    assert!(
+        on_device(&p, 2, [0.5, 0.5]).iter().all(|&s| s == 0.0),
+        "muted"
+    );
 }
 
 #[test]
 fn input_numbers_are_pairs_then_single_inputs() {
     assert_eq!(
         (0..7).map(|n| input_channels(n, 4)).collect::<Vec<_>>(),
-        [Some((0, 1)), Some((2, 3)), Some((0, 0)), Some((1, 1)), Some((2, 2)), Some((3, 3)), None]
+        [
+            Some((0, 1)),
+            Some((2, 3)),
+            Some((0, 0)),
+            Some((1, 1)),
+            Some((2, 2)),
+            Some((3, 3)),
+            None
+        ]
     );
-    assert_eq!([input_channels(-1, 4), input_channels(0, 0), input_channels(0, 1)], [None, None, Some((0, 0))]);
+    assert_eq!(
+        [
+            input_channels(-1, 4),
+            input_channels(0, 0),
+            input_channels(0, 1)
+        ],
+        [None, None, Some((0, 0))]
+    );
 }
 
 /// A multi-output instrument: a constant on its main output and another on each extra one, with a delay it reports.
@@ -5963,7 +8318,12 @@ impl crate::Instrument for Outs {
 fn outs_engine(channels: usize, delay: u32) -> (Engine, Vec<Arc<std::sync::Mutex<Outs>>>) {
     let mut p = project(vec![long_note(0, 96, 0)], vec![]);
     p.channels = (0..channels)
-        .map(|i| Channel { index: i as u16, kind: ChannelKind::Plugin, mixer_track: 1 + i as u16, ..channel() })
+        .map(|i| Channel {
+            index: i as u16,
+            kind: ChannelKind::Plugin,
+            mixer_track: 1 + i as u16,
+            ..channel()
+        })
         .collect();
     p.mixer = (0..6).map(model::MixerTrack::new).collect();
     let mut lib = SampleLibrary::default();
@@ -6006,12 +8366,18 @@ fn muted_mixer_track_meters_without_routing_audio() {
     assert!(out.iter().all(|v| v.abs() < 1e-6), "muted output");
     e.take_track_peaks(&mut Vec::new());
     let peaks = track_peaks(&mut e);
-    assert!(peaks[1] > 0.01 && peaks[0] < 1e-6, "post-fader meter only: {peaks:?}");
+    assert!(
+        peaks[1] > 0.01 && peaks[0] < 1e-6,
+        "post-fader meter only: {peaks:?}"
+    );
     e.apply_edit(LiveEdit::MixerEnabled(1, true));
     for _ in 0..20 {
         e.process(&mut out);
     }
-    assert!(out.iter().any(|v| v.abs() > 0.01), "original route restored");
+    assert!(
+        out.iter().any(|v| v.abs() > 0.01),
+        "original route restored"
+    );
 }
 
 /// spec: audio/multi-output.md: an instrument's extra output with port N plays into the mixer track N after the
@@ -6021,7 +8387,10 @@ fn extra_outputs_play_into_the_tracks_after_the_channels() {
     let (mut e, _insts) = outs_engine(1, 0);
     let alone = track_peaks(&mut e);
     assert!(alone[1] > 0.01, "the main output on track 1: {alone:?}");
-    assert!(alone[2..].iter().all(|&p| p == 0.0), "no extra output is heard before it has a port: {alone:?}");
+    assert!(
+        alone[2..].iter().all(|&p| p == 0.0),
+        "no extra output is heard before it has a port: {alone:?}"
+    );
 
     // Extra output 1 (bus 2) two tracks on, output 2 (bus 3) not at all.
     e.set_channel_outputs(0, vec![2, 0]);
@@ -6035,7 +8404,10 @@ fn extra_outputs_play_into_the_tracks_after_the_channels() {
     // Both, one of them past the last track.
     e.set_channel_outputs(0, vec![1, 9]);
     let both = track_peaks(&mut e);
-    assert!((both[2] / both[1] - 2.0).abs() < 1e-3 && both[3] == 0.0, "{both:?}");
+    assert!(
+        (both[2] / both[1] - 2.0).abs() < 1e-3 && both[3] == 0.0,
+        "{both:?}"
+    );
 }
 
 /// spec: audio/multi-output.md "Delay compensation": what the extra output plays into waits for the instrument's
@@ -6044,13 +8416,25 @@ fn extra_outputs_play_into_the_tracks_after_the_channels() {
 fn extra_outputs_count_for_delay_compensation() {
     let (mut e, _insts) = outs_engine(2, 64);
     track_peaks(&mut e);
-    assert_eq!((e.pdc.chan_pad[0].len(), e.pdc.chan_pad[1].len()), (0, 0), "channel 1 has a track of its own");
+    assert_eq!(
+        (e.pdc.chan_pad[0].len(), e.pdc.chan_pad[1].len()),
+        (0, 0),
+        "channel 1 has a track of its own"
+    );
 
     // Channel 0's extra output plays into channel 1's track 2.
     e.set_channel_outputs(0, vec![1]);
     track_peaks(&mut e);
-    assert_eq!(e.pdc.chan_pad[1].len(), 64, "channel 1 waits for channel 0's delay on track 2");
-    assert_eq!(e.pdc.out_pads[0][0].len(), 0, "the extra output is the latest path into track 2");
+    assert_eq!(
+        e.pdc.chan_pad[1].len(),
+        64,
+        "channel 1 waits for channel 0's delay on track 2"
+    );
+    assert_eq!(
+        e.pdc.out_pads[0][0].len(),
+        0,
+        "the extra output is the latest path into track 2"
+    );
 }
 
 #[test]
@@ -6073,12 +8457,30 @@ fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
     }
 
     let render = |volume: f64| {
-        let mut project =
-            song(vec![long_note(0, 384 * 4, 0)], vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))]);
+        let mut project = song(
+            vec![long_note(0, 384 * 4, 0)],
+            vec![model::Clip::new(
+                0,
+                384 * 4,
+                0,
+                model::ClipSource::Pattern(1),
+            )],
+        );
         project.channels[0].mixer_track = 1;
         project.mixer = (0..2).map(model::MixerTrack::new).collect();
-        add_auto(&mut project, target::mixer(1, target::MIXER_VOLUME), flat(volume), 0, 384 * 4);
-        let mut engine = Engine::new(&project, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+        add_auto(
+            &mut project,
+            target::mixer(1, target::MIXER_VOLUME),
+            flat(volume),
+            0,
+            384 * 4,
+        );
+        let mut engine = Engine::new(
+            &project,
+            &mut SampleLibrary::new(None),
+            48000,
+            PlayMode::Song,
+        );
         engine.set_instrument(0, Arc::new(Mutex::new(Held::default())));
         let mut audio = Vec::new();
         engine.render_ticks(500, &mut audio);
@@ -6087,7 +8489,8 @@ fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
         assert!(
             values
                 .iter()
-                .any(|&(target, value)| target == Target::MixerVolume(1) && (f64::from(value) - volume).abs() < 1e-5)
+                .any(|&(target, value)| target == Target::MixerVolume(1)
+                    && (f64::from(value) - volume).abs() < 1e-5)
         );
         peak(&audio, 0)
     };

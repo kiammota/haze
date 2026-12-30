@@ -59,13 +59,18 @@ pub struct MainWin {
 
 /// `key`'s value as `N` comma-separated finite numbers; `None` when it is not set or is anything else.
 fn numbers<const N: usize>(key: &str) -> Option<[f32; N]> {
-    let v: Vec<f32> =
-        get(key)?.split(',').map(|n| n.trim().parse().ok().filter(|n: &f32| n.is_finite())).collect::<Option<_>>()?;
+    let v: Vec<f32> = get(key)?
+        .split(',')
+        .map(|n| n.trim().parse().ok().filter(|n: &f32| n.is_finite()))
+        .collect::<Option<_>>()?;
     v.try_into().ok()
 }
 
 fn keep(key: &str, v: &[f32]) {
-    write(key, &v.iter().map(f32::to_string).collect::<Vec<_>>().join(","));
+    write(
+        key,
+        &v.iter().map(f32::to_string).collect::<Vec<_>>().join(","),
+    );
 }
 
 fn switch(on: bool) -> f32 {
@@ -84,17 +89,25 @@ pub fn restore(s: &mut State) {
                 None
             }
         });
-        let Some([x, y, mut rw, mut rh, max, mini]) = values else { continue };
+        let Some([x, y, mut rw, mut rh, max, mini]) = values else {
+            continue;
+        };
         if rw > 0.0 && rh > 0.0 {
             if w == Win::ChannelRack {
                 rw = rw.max(views::rack::min_w(s));
                 rh = rh.max(views::rack::MIN_H);
             }
-            s.wins[i] = WinState { rect: Rect::new(x, y, rw, rh), maxed: max == 1.0, mini: mini == 1.0 };
+            s.wins[i] = WinState {
+                rect: Rect::new(x, y, rw, rh),
+                maxed: max == 1.0,
+                mini: mini == 1.0,
+            };
         }
     }
     for (w, key) in DETACHABLE {
-        let Some([on, x, y, fw, fh]) = numbers(key) else { continue };
+        let Some([on, x, y, fw, fh]) = numbers(key) else {
+            continue;
+        };
         s.detached.retain(|d| d.0 != w);
         s.detached_frames.retain(|d| d.0 != w);
         if on == 1.0 && crate::app::WindowManagement::native_allowed() {
@@ -105,7 +118,15 @@ pub fn restore(s: &mut State) {
             }
             s.detached.push((w, (r.w, r.h)));
             if fw >= 1.0 && fh >= 1.0 {
-                s.detached_frames.push((w, [x.round() as i32, y.round() as i32, fw.round() as i32, fh.round() as i32]));
+                s.detached_frames.push((
+                    w,
+                    [
+                        x.round() as i32,
+                        y.round() as i32,
+                        fw.round() as i32,
+                        fh.round() as i32,
+                    ],
+                ));
             }
         }
     }
@@ -134,12 +155,35 @@ pub fn save(s: &State) {
     for (w, key) in WINS {
         if let Some(i) = w.slot() {
             let ws = s.wins[i];
-            keep(key, &[ws.rect.x, ws.rect.y, ws.rect.w, ws.rect.h, switch(ws.maxed), switch(ws.mini)]);
+            keep(
+                key,
+                &[
+                    ws.rect.x,
+                    ws.rect.y,
+                    ws.rect.w,
+                    ws.rect.h,
+                    switch(ws.maxed),
+                    switch(ws.mini),
+                ],
+            );
         }
     }
     for (w, key) in DETACHABLE {
-        let f = s.detached_frames.iter().find(|d| d.0 == w).map_or([0; 4], |d| d.1);
-        keep(key, &[switch(s.is_detached(w)), f[0] as f32, f[1] as f32, f[2] as f32, f[3] as f32]);
+        let f = s
+            .detached_frames
+            .iter()
+            .find(|d| d.0 == w)
+            .map_or([0; 4], |d| d.1);
+        keep(
+            key,
+            &[
+                switch(s.is_detached(w)),
+                f[0] as f32,
+                f[1] as f32,
+                f[2] as f32,
+                f[3] as f32,
+            ],
+        );
     }
     for (key, pos, placed) in [
         (PERF, s.perf.pos, s.perf.placed),
@@ -164,7 +208,12 @@ pub fn main_win() -> Option<MainWin> {
 
 /// Keeps the main window's frame for the next start.
 pub fn save_main(m: MainWin) {
-    let (x, y, w, h) = (m.pos.0 as f32, m.pos.1 as f32, m.size.0 as f32, m.size.1 as f32);
+    let (x, y, w, h) = (
+        m.pos.0 as f32,
+        m.pos.1 as f32,
+        m.size.0 as f32,
+        m.size.1 as f32,
+    );
     keep(MAIN, &[x, y, w, h, switch(m.max)]);
 }
 
@@ -174,14 +223,25 @@ pub fn save_main(m: MainWin) {
 /// (`win_clamp::bar_on_screens`).
 pub fn on_screens(m: MainWin, screens: &[[i32; 4]]) -> MainWin {
     let w = m.size.0.min(i32::MAX as u32) as i32;
-    let bar = [m.pos.0, m.pos.1, m.pos.0.saturating_add(w), m.pos.1.saturating_add(MAIN_BAR_H)];
+    let bar = [
+        m.pos.0,
+        m.pos.1,
+        m.pos.0.saturating_add(w),
+        m.pos.1.saturating_add(MAIN_BAR_H),
+    ];
     let to = crate::win_clamp::bar_on_screens(bar, screens);
     if to == m.pos {
         return m;
     }
-    let on = screens.iter().find(|s| (s[0]..s[2]).contains(&to.0) && (s[1]..s[3]).contains(&to.1));
-    let size =
-        on.map_or(m.size, |s| (m.size.0.min((s[2] - s[0]).max(1) as u32), m.size.1.min((s[3] - s[1]).max(1) as u32)));
+    let on = screens
+        .iter()
+        .find(|s| (s[0]..s[2]).contains(&to.0) && (s[1]..s[3]).contains(&to.1));
+    let size = on.map_or(m.size, |s| {
+        (
+            m.size.0.min((s[2] - s[0]).max(1) as u32),
+            m.size.1.min((s[3] - s[1]).max(1) as u32),
+        )
+    });
     MainWin { pos: to, size, ..m }
 }
 
@@ -196,9 +256,21 @@ mod tests {
     fn windows_come_back_where_they_were() {
         let mut app = App::new(None);
         let s = &mut app.state;
-        s.wins[0] = WinState { rect: Rect::new(400.0, 150.5, 900.0, 500.0), maxed: false, mini: false };
-        s.wins[1] = WinState { rect: Rect::new(-200.0, 600.0, 1400.0, 420.0), maxed: false, mini: true };
-        s.wins[2] = WinState { rect: Rect::new(300.0, 200.0, 1100.0, 700.0), maxed: true, mini: false };
+        s.wins[0] = WinState {
+            rect: Rect::new(400.0, 150.5, 900.0, 500.0),
+            maxed: false,
+            mini: false,
+        };
+        s.wins[1] = WinState {
+            rect: Rect::new(-200.0, 600.0, 1400.0, 420.0),
+            maxed: false,
+            mini: true,
+        };
+        s.wins[2] = WinState {
+            rect: Rect::new(300.0, 200.0, 1100.0, 700.0),
+            maxed: true,
+            mini: false,
+        };
         (s.wins[3].rect.x, s.wins[3].rect.y) = (820.0, 330.0);
         (s.wins[3].rect.w, s.wins[3].rect.h) = (900.0, 400.0);
         s.wins[3].mini = true;
@@ -209,7 +281,10 @@ mod tests {
         save(&app.state);
 
         let mut next = App::new(None);
-        assert!(next.state.wins[..3].iter().all(|w| w.maxed), "a new App starts with the defaults");
+        assert!(
+            next.state.wins[..3].iter().all(|w| w.maxed),
+            "a new App starts with the defaults"
+        );
         assert!(!next.state.wins[3].maxed);
         restore(&mut next.state);
         let (a, b) = (&app.state, &next.state);
@@ -221,7 +296,10 @@ mod tests {
             );
         }
         assert_eq!(
-            ((b.wins[3].rect.x, b.wins[3].rect.y), (b.wins[3].rect.w, b.wins[3].rect.h)),
+            (
+                (b.wins[3].rect.x, b.wins[3].rect.y),
+                (b.wins[3].rect.w, b.wins[3].rect.h)
+            ),
             ((820.0, 330.0), (900.0, 400.0))
         );
         assert!(b.wins[3].mini);
@@ -229,7 +307,10 @@ mod tests {
             (b.perf.pos, b.perf.placed, b.tapper.pos, b.tapper.placed),
             ((500.0, 300.0), true, (700.0, 420.0), true)
         );
-        assert!(!b.touch.placed, "never opened: still centred the first time");
+        assert!(
+            !b.touch.placed,
+            "never opened: still centred the first time"
+        );
     }
 
     /// A detached Mixer (Options ▸ Detached) comes back detached, in a native window where it was left; re-attached, it
@@ -241,12 +322,21 @@ mod tests {
         app.set_detached(Win::Mixer, true);
         app.set_detached_frame(Win::Mixer, [-1500, 200, 1280, 520]);
         save(&app.state);
-        assert_eq!(get("window_mixer_detached").as_deref(), Some("1,-1500,200,1280,520"));
+        assert_eq!(
+            get("window_mixer_detached").as_deref(),
+            Some("1,-1500,200,1280,520")
+        );
         let mut next = App::new(None);
         restore(&mut next.state);
         assert!(next.state.is_detached(Win::Mixer));
-        assert_eq!(next.detached_frame(Win::Mixer), Some([-1500, 200, 1280, 520]));
-        assert!(!next.state.is_max(Win::Mixer), "a detached window floats in its own window");
+        assert_eq!(
+            next.detached_frame(Win::Mixer),
+            Some([-1500, 200, 1280, 520])
+        );
+        assert!(
+            !next.state.is_max(Win::Mixer),
+            "a detached window floats in its own window"
+        );
 
         app.set_detached(Win::Mixer, false);
         save(&app.state);
@@ -265,9 +355,15 @@ mod tests {
         write("window_tempo_tapper", "NaN,5");
         write("window_channel_rack", "100,120,10,10");
         let mut app = App::new(None);
-        let before: Vec<_> = app.state.wins[..3].iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
+        let before: Vec<_> = app.state.wins[..3]
+            .iter()
+            .map(|w| (w.rect, w.maxed, w.mini))
+            .collect();
         restore(&mut app.state);
-        let after: Vec<_> = app.state.wins[..3].iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
+        let after: Vec<_> = app.state.wins[..3]
+            .iter()
+            .map(|w| (w.rect, w.maxed, w.mini))
+            .collect();
         assert_eq!(after, before);
         assert!(!app.state.tapper.placed);
         let min_w = views::rack::min_w(&app.state);
@@ -284,7 +380,11 @@ mod tests {
     /// The main window's frame and maximized state are kept as given.
     #[test]
     fn the_main_window_is_kept() {
-        let m = MainWin { pos: (-1700, 40), size: (1600, 900), max: true };
+        let m = MainWin {
+            pos: (-1700, 40),
+            size: (1600, 900),
+            max: true,
+        };
         save_main(m);
         assert_eq!(get("window_main").as_deref(), Some("-1700,40,1600,900,1"));
         assert_eq!(main_win(), Some(m));
@@ -294,13 +394,39 @@ mod tests {
     #[test]
     fn the_main_window_stays_on_the_screens() {
         let screens = [[0, 0, 1920, 1080], [1920, 0, 3200, 800]];
-        let at = |x, y, w, h| MainWin { pos: (x, y), size: (w, h), max: false };
-        assert_eq!(on_screens(at(100, 50, 1200, 800), &screens), at(100, 50, 1200, 800));
-        assert_eq!(on_screens(at(1500, 50, 1200, 800), &screens), at(1500, 50, 1200, 800), "across the two");
-        assert_eq!(on_screens(at(100, -100, 1200, 800), &screens), at(100, 0, 1200, 800), "above the top");
+        let at = |x, y, w, h| MainWin {
+            pos: (x, y),
+            size: (w, h),
+            max: false,
+        };
+        assert_eq!(
+            on_screens(at(100, 50, 1200, 800), &screens),
+            at(100, 50, 1200, 800)
+        );
+        assert_eq!(
+            on_screens(at(1500, 50, 1200, 800), &screens),
+            at(1500, 50, 1200, 800),
+            "across the two"
+        );
+        assert_eq!(
+            on_screens(at(100, -100, 1200, 800), &screens),
+            at(100, 0, 1200, 800),
+            "above the top"
+        );
         // The screen it was on (to the left) is gone: onto the nearest, its top-left at the screen's edge.
-        let gone = MainWin { pos: (-2500, 100), size: (2400, 1300), max: true };
-        assert_eq!(on_screens(gone, &screens), MainWin { pos: (0, 100), size: (1920, 1080), max: true });
+        let gone = MainWin {
+            pos: (-2500, 100),
+            size: (2400, 1300),
+            max: true,
+        };
+        assert_eq!(
+            on_screens(gone, &screens),
+            MainWin {
+                pos: (0, 100),
+                size: (1920, 1080),
+                max: true
+            }
+        );
         assert_eq!(on_screens(gone, &[]), gone, "no screens known: as it was");
     }
 }

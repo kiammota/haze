@@ -34,7 +34,10 @@ const MAX_BODY: u32 = 1 << 20;
 
 /// The facts of the WAV file at `path`; an unreadable file or another format has none.
 pub fn read(path: &Path) -> WavFacts {
-    std::fs::File::open(path).ok().and_then(|f| of(std::io::BufReader::new(f))).unwrap_or_default()
+    std::fs::File::open(path)
+        .ok()
+        .and_then(|f| of(std::io::BufReader::new(f)))
+        .unwrap_or_default()
 }
 
 fn u16_at(b: &[u8], o: usize) -> Option<u16> {
@@ -42,7 +45,8 @@ fn u16_at(b: &[u8], o: usize) -> Option<u16> {
 }
 
 fn u32_at(b: &[u8], o: usize) -> Option<u32> {
-    b.get(o..o + 4).map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+    b.get(o..o + 4)
+        .map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
 }
 
 fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
@@ -59,9 +63,11 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
     while r.read_exact(&mut chunk).is_ok() {
         let len = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
         let id = [chunk[0], chunk[1], chunk[2], chunk[3]];
-        let wanted = matches!(&id, b"fmt " | b"smpl" | b"cue " | b"acid" | b"LIST") && len <= MAX_BODY;
+        let wanted =
+            matches!(&id, b"fmt " | b"smpl" | b"cue " | b"acid" | b"LIST") && len <= MAX_BODY;
         if !wanted {
-            r.seek(SeekFrom::Current(i64::from(len) + i64::from(len & 1))).ok()?;
+            r.seek(SeekFrom::Current(i64::from(len) + i64::from(len & 1)))
+                .ok()?;
             continue;
         }
         let mut body = vec![0u8; len as usize];
@@ -74,7 +80,11 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
                 let tag = u16_at(&body, 0)?;
                 let bits = u16_at(&body, 14)?;
                 // WAVE_FORMAT_EXTENSIBLE: the sub-format GUID's first two bytes are the format tag.
-                let tag = if tag == 0xFFFE { u16_at(&body, 24).unwrap_or(tag) } else { tag };
+                let tag = if tag == 0xFFFE {
+                    u16_at(&body, 24).unwrap_or(tag)
+                } else {
+                    tag
+                };
                 facts.pcm_bits = (tag == 1 && bits > 0).then_some(bits);
                 facts.rate = u32_at(&body, 4).unwrap_or(0);
                 facts.channels = u16_at(&body, 2).filter(|&c| c > 0);
@@ -88,7 +98,9 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
             b"cue " => {
                 // A count, then 24 bytes per point: the id first, the sample offset last.
                 let n = u32_at(&body, 0).unwrap_or(0) as usize;
-                points = (0..n).map_while(|i| u32_at(&body, 4 + 24 * i).zip(u32_at(&body, 4 + 24 * i + 20))).collect();
+                points = (0..n)
+                    .map_while(|i| u32_at(&body, 4 + 24 * i).zip(u32_at(&body, 4 + 24 * i + 20)))
+                    .collect();
                 facts.cues = points.iter().map(|p| p.1).collect();
             }
             b"LIST" if body.get(0..4) == Some(b"adtl") => {
@@ -113,7 +125,12 @@ fn of(mut r: impl Read + Seek) -> Option<WavFacts> {
     }
     facts.regions = points
         .iter()
-        .filter_map(|&(id, at)| lengths.iter().find(|l| l.0 == id && l.1 > 0).map(|l| (at, l.1)))
+        .filter_map(|&(id, at)| {
+            lengths
+                .iter()
+                .find(|l| l.0 == id && l.1 > 0)
+                .map(|l| (at, l.1))
+        })
         .collect();
     facts.regions.sort_unstable();
     Some(facts)
@@ -231,9 +248,18 @@ mod tests {
         );
         // Float and compressed data have no PCM bit depth; a one-shot's beats don't count.
         acid[0] = 1;
-        let f = of(std::io::Cursor::new(wav(&[fmt(3, 32), chunk(b"acid", &acid)]))).unwrap();
+        let f = of(std::io::Cursor::new(wav(&[
+            fmt(3, 32),
+            chunk(b"acid", &acid),
+        ])))
+        .unwrap();
         assert_eq!((f.pcm_bits, f.beats), (None, None));
-        assert_eq!(of(std::io::Cursor::new(wav(&[fmt(0x674F, 0)]))).unwrap().pcm_bits, None);
+        assert_eq!(
+            of(std::io::Cursor::new(wav(&[fmt(0x674F, 0)])))
+                .unwrap()
+                .pcm_bits,
+            None
+        );
         assert!(of(std::io::Cursor::new(b"OggS....".to_vec())).is_none());
     }
 

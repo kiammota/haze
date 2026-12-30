@@ -42,10 +42,12 @@ impl RecoveryUi {
 
     fn discard(&mut self, recovery: Recovery) {
         let (send, receive) = mpsc::channel();
-        match std::thread::Builder::new().name("recovery-discard".into()).spawn(move || {
-            let _ = send.send(recovery.discard());
-            crate::wake_ui();
-        }) {
+        match std::thread::Builder::new()
+            .name("recovery-discard".into())
+            .spawn(move || {
+                let _ = send.send(recovery.discard());
+                crate::wake_ui();
+            }) {
             Ok(_) => self.cleanups.push(receive),
             Err(error) => hazelog::warn!("Could not schedule recovery cleanup: {error}"),
         }
@@ -71,7 +73,9 @@ impl App {
                     self.recovery.discovery = None;
                     match result {
                         Ok(items) => self.recovery.pending.extend(items),
-                        Err(error) => hazelog::warn!("Could not discover recovery snapshots: {error}"),
+                        Err(error) => {
+                            hazelog::warn!("Could not discover recovery snapshots: {error}")
+                        }
                     }
                 }
                 Err(TryRecvError::Empty) => {}
@@ -88,7 +92,8 @@ impl App {
                 result => {
                     self.recovery.cleanups.swap_remove(index);
                     if let Ok(Err(error)) = result {
-                        self.state.message = Some(format!("Could not remove recovery copy: {error}"));
+                        self.state.message =
+                            Some(format!("Could not remove recovery copy: {error}"));
                         self.invalidate();
                     }
                 }
@@ -103,12 +108,17 @@ impl App {
         {
             return;
         }
-        let Some(recovery) = self.recovery.pending.pop_front() else { return };
+        let Some(recovery) = self.recovery.pending.pop_front() else {
+            return;
+        };
         let name = recovery
             .source
             .as_deref()
             .and_then(Path::file_name)
-            .map_or_else(|| "Untitled project".to_string(), |name| name.to_string_lossy().into_owned());
+            .map_or_else(
+                || "Untitled project".to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
         let message = Msg::new(
             Kind::Question,
             "Recover project",
@@ -127,7 +137,9 @@ impl App {
 
     pub(in crate::app) fn recovery_answer(&mut self, reply: Reply) {
         match reply {
-            Reply::Button(Answer::Yes) => self.ask_discard("recovering a project", Next::RecoverProject),
+            Reply::Button(Answer::Yes) => {
+                self.ask_discard("recovering a project", Next::RecoverProject)
+            }
             Reply::Button(Answer::No) => {
                 if let Some(recovery) = self.recovery.offered.take() {
                     self.recovery.discard(recovery);
@@ -144,7 +156,9 @@ impl App {
     }
 
     pub(in crate::app) fn open_recovery(&mut self) {
-        let Some(recovery) = self.recovery.offered.take() else { return };
+        let Some(recovery) = self.recovery.offered.take() else {
+            return;
+        };
         let path = recovery.snapshot.clone();
         self.recovery.opening = Some(recovery);
         self.open(path);
@@ -155,11 +169,16 @@ impl App {
     }
 
     pub(in crate::app) fn is_opening_recovery(&self, path: &Path) -> bool {
-        self.recovery.opening.as_ref().is_some_and(|recovery| recovery.snapshot == path)
+        self.recovery
+            .opening
+            .as_ref()
+            .is_some_and(|recovery| recovery.snapshot == path)
     }
 
     pub(in crate::app) fn finish_recovery_open(&mut self, success: bool) {
-        let Some(recovery) = self.recovery.opening.take() else { return };
+        let Some(recovery) = self.recovery.opening.take() else {
+            return;
+        };
         if success {
             self.state.session.path = None;
             self.recovery.active = Some(recovery);
@@ -194,7 +213,11 @@ impl App {
         }
         let unsaved = self.unsaved();
         let s = &self.state;
-        let extra = if unsaved { crate::haze_state_ui::events(s, &s.session.plugins) } else { Vec::new() };
+        let extra = if unsaved {
+            crate::haze_state_ui::events(s, &s.session.plugins)
+        } else {
+            Vec::new()
+        };
         let view = crate::playlist::saved_view(s);
         let work = crate::project_info_ui::saved_work_time(s);
         let folder = crate::data_folder_ui::saved_folder(s);
@@ -205,7 +228,9 @@ impl App {
                 data_folder.folder = dir.clone();
             }
         };
-        if let Err(error) = session::recovery::tick(&mut self.state.session, now, unsaved, extra, &mut stamp) {
+        if let Err(error) =
+            session::recovery::tick(&mut self.state.session, now, unsaved, extra, &mut stamp)
+        {
             hazelog::warn!("Could not schedule recovery snapshot: {error}");
         }
     }
@@ -265,7 +290,9 @@ mod tests {
         let store = session::recovery::RecoveryStore::open(&root).unwrap();
         store
             .save("project", source.as_deref(), |target| {
-                std::fs::copy(&seed, target).map(|_| ()).map_err(|error| error.to_string())
+                std::fs::copy(&seed, target)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
             })
             .unwrap();
         drop(store);
@@ -286,7 +313,9 @@ mod tests {
             app.recovery.discovery = Some(receive);
             app.recovery_tick();
             let modal = app.state.dialogs.pop().unwrap();
-            assert!(matches!(modal.body, dialog::Body::Msg(ref msg) if msg.then == Then::RecoverProject));
+            assert!(
+                matches!(modal.body, dialog::Body::Msg(ref msg) if msg.then == Then::RecoverProject)
+            );
             app.dialog_done(Then::RecoverProject, Reply::Button(Answer::Yes));
             let deadline = Instant::now() + Duration::from_secs(5);
             while app.opening.is_some() && Instant::now() < deadline {
@@ -339,14 +368,20 @@ mod tests {
         assert!(app.state.dialogs.is_empty());
         assert!(snapshot.is_file());
 
-        let recovery = session::recovery::discover(&dir.0.join("recovery")).unwrap().pop().unwrap();
+        let recovery = session::recovery::discover(&dir.0.join("recovery"))
+            .unwrap()
+            .pop()
+            .unwrap();
         app.recovery.pending.push_back(recovery);
         app.recovery_tick();
         app.state.dialogs.pop();
         app.dialog_done(Then::RecoverProject, Reply::Button(Answer::No));
         app.finish_recovery_clean();
         assert!(!snapshot.exists());
-        assert_eq!(std::fs::read(source).unwrap(), b"original remains unchanged");
+        assert_eq!(
+            std::fs::read(source).unwrap(),
+            b"original remains unchanged"
+        );
     }
 
     #[test]
@@ -365,6 +400,9 @@ mod tests {
         assert!(!app.has_unsaved_recovery());
         app.finish_recovery_clean();
         assert!(!snapshot.exists());
-        assert_eq!(std::fs::read(source.unwrap()).unwrap(), b"original remains unchanged");
+        assert_eq!(
+            std::fs::read(source.unwrap()).unwrap(),
+            b"original remains unchanged"
+        );
     }
 }

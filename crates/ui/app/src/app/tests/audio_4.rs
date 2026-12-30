@@ -12,34 +12,66 @@ use super::*;
 #[test]
 fn add_layer_channel_with_the_selected_channels_as_children() {
     use views::menus::{item_at, works, PLUGINS_MENU};
-    let entry = |label: &str| (0..).find(|&i| item_at(PLUGINS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+    let entry = |label: &str| {
+        (0..)
+            .find(|&i| item_at(PLUGINS_MENU, i).is_some_and(|it| it.label == label))
+            .unwrap()
+    };
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    assert!(works(PLUGINS_MENU, item_at(PLUGINS_MENU, entry("Layer")).unwrap()));
+    assert!(works(
+        PLUGINS_MENU,
+        item_at(PLUGINS_MENU, entry("Layer")).unwrap()
+    ));
     let n = app.state.session.project.channels.len();
     app.state.rack.select_only(1);
     app.state.rack.sel.insert(3);
-    let wanted = vec![app.state.session.project.channels[1].index, app.state.session.project.channels[3].index];
+    let wanted = vec![
+        app.state.session.project.channels[1].index,
+        app.state.session.project.channels[3].index,
+    ];
     app.menu_item(PLUGINS_MENU, entry("Layer"));
     let s = &app.state;
     let ch = s.session.project.channels.last().unwrap();
     assert_eq!(
-        (s.session.project.channels.len(), ch.kind, ch.name.as_deref(), ch.volume),
+        (
+            s.session.project.channels.len(),
+            ch.kind,
+            ch.name.as_deref(),
+            ch.volume
+        ),
         (n + 1, ChannelKind::Layer, Some("Layer"), 1.0)
     );
     assert_eq!(ch.layer_children, wanted);
-    assert_eq!((s.selected_channel, s.rack.sel.iter().copied().collect::<Vec<_>>()), (n, vec![n]));
+    assert_eq!(
+        (
+            s.selected_channel,
+            s.rack.sel.iter().copied().collect::<Vec<_>>()
+        ),
+        (n, vec![n])
+    );
     // A second one is named apart; with nothing else selected it has the first layer as its only child.
     app.menu_item(PLUGINS_MENU, entry("Layer"));
     let ch = app.state.session.project.channels.last().unwrap();
     assert_eq!(
         (ch.name.as_deref(), ch.layer_children.clone()),
-        (Some("Layer #2"), vec![app.state.session.project.channels[n].index])
+        (
+            Some("Layer #2"),
+            vec![app.state.session.project.channels[n].index]
+        )
     );
     // The writer keeps it a layer with its children.
-    let back = flp::project::load(&flp::project::create(&app.state.session.project).unwrap()).unwrap();
-    let saved = back.channels.iter().find(|c| c.name.as_deref() == Some("Layer")).unwrap();
-    assert_eq!((saved.kind, saved.layer_children.clone()), (ChannelKind::Layer, wanted));
+    let back =
+        flp::project::load(&flp::project::create(&app.state.session.project).unwrap()).unwrap();
+    let saved = back
+        .channels
+        .iter()
+        .find(|c| c.name.as_deref() == Some("Layer"))
+        .unwrap();
+    assert_eq!(
+        (saved.kind, saved.layer_children.clone()),
+        (ChannelKind::Layer, wanted)
+    );
     let undo = |app: &mut App| crate::playlist::run(app, crate::playlist::Cmd::Undo);
     assert_eq!(undo(&mut app).as_deref(), Some("Undo: add layer"));
     undo(&mut app);
@@ -59,9 +91,19 @@ fn split_by_channel() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Rack order Kick, Snare, Hat, Clap, Pluck (channel indices 0, 3, 2, 1, 4).
-    app.state.session.project.project_mut_for_test().channels.swap(1, 3);
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .channels
+        .swap(1, 3);
     let step = |ch: u16, k: u32| Note::step(ch, k * 24);
-    let sig = TimeMarker { kind: TimeMarker::SIGNATURE, numerator: 3, denominator: 4, ..TimeMarker::new(0, "3/4") };
+    let sig = TimeMarker {
+        kind: TimeMarker::SIGNATURE,
+        numerator: 3,
+        denominator: 4,
+        ..TimeMarker::new(0, "3/4")
+    };
     let color = Some(model::Rgb::new(0x45, 0x94, 0x6a));
     let p1 = Pattern {
         number: 1,
@@ -72,13 +114,25 @@ fn split_by_channel() {
         markers: vec![sig.clone()],
         ..Pattern::default()
     };
-    let p2 = Pattern { number: 2, name: Some("Verse".into()), notes: vec![step(2, 0)], ..Pattern::default() };
-    let p3 = Pattern { number: 3, notes: vec![step(2, 0), step(2, 4)], ..Pattern::default() };
+    let p2 = Pattern {
+        number: 2,
+        name: Some("Verse".into()),
+        notes: vec![step(2, 0)],
+        ..Pattern::default()
+    };
+    let p3 = Pattern {
+        number: 3,
+        notes: vec![step(2, 0), step(2, 4)],
+        ..Pattern::default()
+    };
     app.state.session.project.project_mut_for_test().patterns = vec![p1.clone(), p2, p3];
     let mut cut = Clip::new(1536, 192, 2, ClipSource::Pattern(1));
     cut.window = Some((96.0, 288.0));
-    let clips =
-        vec![Clip::new(192, 384, 0, ClipSource::Pattern(1)), Clip::new(768, 384, 1, ClipSource::Pattern(2)), cut];
+    let clips = vec![
+        Clip::new(192, 384, 0, ClipSource::Pattern(1)),
+        Clip::new(768, 384, 1, ClipSource::Pattern(2)),
+        cut,
+    ];
     pl::arr_mut(&mut app.state.session).clips = clips.clone();
     app.state.playlist.sel = vec![1];
     let before = (app.state.session.project.patterns.clone(), clips.clone());
@@ -91,44 +145,85 @@ fn split_by_channel() {
         .unwrap();
     assert!(works(PROJECT_MENU, item_at(PROJECT_MENU, entry).unwrap()));
     let popup = pattern_popup(0.0, 0.0);
-    let it = popup.items.iter().find(|i| i.label == "Split by instrument").unwrap();
-    assert!(it.enabled && it.cmd == Cmd::Pattern(PCmd::SplitByChannel), "also in the pattern menu");
+    let it = popup
+        .items
+        .iter()
+        .find(|i| i.label == "Split by instrument")
+        .unwrap();
+    assert!(
+        it.enabled && it.cmd == Cmd::Pattern(PCmd::SplitByChannel),
+        "also in the pattern menu"
+    );
     app.menu_item(PROJECT_MENU, entry);
     let s = &app.state;
     let pat = |n: u16| s.session.project.pattern(n).unwrap();
     let summary = |n: u16| {
         (
             pat(n).name.clone().unwrap_or_default(),
-            pat(n).notes.iter().map(|x| (x.channel, x.position)).collect::<Vec<_>>(),
+            pat(n)
+                .notes
+                .iter()
+                .map(|x| (x.channel, x.position))
+                .collect::<Vec<_>>(),
         )
     };
     assert_eq!(summary(1), ("Kick".into(), vec![(0, 24), (0, 72)]));
     assert_eq!(summary(2), ("Snare".into(), vec![(3, 48)]));
     assert_eq!(summary(3), ("Clap".into(), vec![(1, 0), (1, 96)]));
-    assert_eq!(summary(4), ("Verse".into(), vec![(2, 0)]), "later patterns move up");
+    assert_eq!(
+        summary(4),
+        ("Verse".into(), vec![(2, 0)]),
+        "later patterns move up"
+    );
     assert_eq!(pat(5).notes.len(), 2);
     for n in 2..=3 {
         let p = pat(n);
         assert_eq!(
-            (p.color, &p.markers, &p.loops, p.length, p.controls.is_empty()),
+            (
+                p.color,
+                &p.markers,
+                &p.loops,
+                p.length,
+                p.controls.is_empty()
+            ),
             (color, &p1.markers, &p1.loops, None, true),
             "pattern {n}"
         );
     }
-    assert_eq!((pat(1).color, &pat(1).controls, &pat(1).markers), (color, &p1.controls, &p1.markers));
+    assert_eq!(
+        (pat(1).color, &pat(1).controls, &pat(1).markers),
+        (color, &p1.controls, &p1.markers)
+    );
     assert_eq!(s.pattern(), 1, "the first stays current");
     // The playlist: one clip per new pattern at each clip of the original, just before it (the original on top).
     let at = |c: &Clip| (c.source, c.position, c.length, c.track, c.window);
     let want: Vec<_> = [(2, 0), (3, 0), (1, 0), (4, 1), (2, 2), (3, 2), (1, 2)]
         .into_iter()
-        .map(|(p, k)| at(&Clip { source: ClipSource::Pattern(p), ..clips[k] }))
+        .map(|(p, k)| {
+            at(&Clip {
+                source: ClipSource::Pattern(p),
+                ..clips[k]
+            })
+        })
         .collect();
-    assert_eq!(pl::clips(&s.session).iter().map(at).collect::<Vec<_>>(), want);
+    assert_eq!(
+        pl::clips(&s.session).iter().map(at).collect::<Vec<_>>(),
+        want
+    );
     assert!(s.playlist.sel.is_empty(), "nothing selected");
     assert!(app.unsaved());
     // One undo step.
-    assert_eq!(pl::run(&mut app, Cmd::Undo).as_deref(), Some("Undo: split by instrument"));
-    assert_eq!((app.state.session.project.patterns.clone(), pl::clips(&app.state.session).to_vec()), before);
+    assert_eq!(
+        pl::run(&mut app, Cmd::Undo).as_deref(),
+        Some("Undo: split by instrument")
+    );
+    assert_eq!(
+        (
+            app.state.session.project.patterns.clone(),
+            pl::clips(&app.state.session).to_vec()
+        ),
+        before
+    );
     // A pattern with one channel's notes is only renamed; one without notes stays as it is.
     app.state.set_pattern(3);
     let n = app.state.session.history.at();
@@ -145,7 +240,13 @@ fn split_by_channel() {
     assert_eq!(s.session.history.at(), n + 1);
     app.state.set_pattern(7);
     app.pattern_cmd(PCmd::SplitByChannel);
-    assert_eq!((app.state.session.project.patterns.len(), app.state.session.history.at()), (3, n + 1));
+    assert_eq!(
+        (
+            app.state.session.project.patterns.len(),
+            app.state.session.history.at()
+        ),
+        (3, n + 1)
+    );
 }
 
 /// Settings > Plugins (spec: ui/plugin-manager.md Â§2, Â§4): Add folder... keeps the folder and scans it in the
@@ -176,27 +277,81 @@ fn plugin_manager_folders_scan_and_table() {
     crate::dialog::fake::answer(Some(dir.clone()));
     let r = hit_rect(&app, &Action::Settings(SAct::Button("Add folder...")));
     click(&mut app, &mut c, r);
-    assert!(app.state.plugdb.prefs.folders.iter().any(|f| std::path::Path::new(&f.path) == dir), "the folder is kept");
+    assert!(
+        app.state
+            .plugdb
+            .prefs
+            .folders
+            .iter()
+            .any(|f| std::path::Path::new(&f.path) == dir),
+        "the folder is kept"
+    );
     assert!(app.sweep.is_some(), "adding a folder scans");
     finish(&mut app);
     frame(&mut app, &mut c, None);
-    let row = app.state.plugdb.rows.iter().find(|r| r.file == "Broken.clap").expect("the failed file has a row");
+    let row = app
+        .state
+        .plugdb
+        .rows
+        .iter()
+        .find(|r| r.file == "Broken.clap")
+        .expect("the failed file has a row");
     assert_eq!(row.status, "error");
     assert!(!row.toggles);
-    assert!(app.state.message.as_deref().is_some_and(|m| m.contains("1 file with errors")), "{:?}", app.state.message);
+    assert!(
+        app.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("1 file with errors")),
+        "{:?}",
+        app.state.message
+    );
     // Star, then hide, an effect (one no scan found: as if listed before the scan).
-    app.state.session.plugins.effects.push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
+    app.state
+        .session
+        .plugins
+        .effects
+        .push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
     app.state.plugdb.rebuild(&app.state.session.plugins);
-    let row_of = |app: &App| app.state.plugdb.rows.iter().position(|r| r.name == "Test FX").unwrap();
+    let row_of = |app: &App| {
+        app.state
+            .plugdb
+            .rows
+            .iter()
+            .position(|r| r.name == "Test FX")
+            .unwrap()
+    };
     // Scrolled to its row: the built-in plugins alone can fill the table.
     app.state.plugdb.top = row_of(&app);
     frame(&mut app, &mut c, None);
-    let r = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::Star(row_of(&app)))));
+    let r = hit_rect(
+        &app,
+        &Action::Settings(SAct::Plug(Plug::Star(row_of(&app)))),
+    );
     click(&mut app, &mut c, r);
-    assert!(app.state.plugdb.lists.fx.iter().any(|e| e.name == "Test FX" && e.favorite), "starred");
-    let r = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::Show(row_of(&app)))));
+    assert!(
+        app.state
+            .plugdb
+            .lists
+            .fx
+            .iter()
+            .any(|e| e.name == "Test FX" && e.favorite),
+        "starred"
+    );
+    let r = hit_rect(
+        &app,
+        &Action::Settings(SAct::Plug(Plug::Show(row_of(&app)))),
+    );
     click(&mut app, &mut c, r);
-    assert!(!app.state.plugdb.lists.fx.iter().any(|e| e.name == "Test FX"), "hidden plugins leave the menus");
+    assert!(
+        !app.state
+            .plugdb
+            .lists
+            .fx
+            .iter()
+            .any(|e| e.name == "Test FX"),
+        "hidden plugins leave the menus"
+    );
     // Combining formats switches off.
     let r = hit_rect(&app, &Action::Settings(SAct::Check(COMBINE_CHECK)));
     click(&mut app, &mut c, r);
@@ -209,17 +364,27 @@ fn plugin_manager_folders_scan_and_table() {
     }
     assert_eq!(app.state.plugdb.rows.len(), 1, "only Broken.clap matches");
     app.key(&Key::Named(NamedKey::Escape), false, false);
-    assert!(app.state.plugdb.find.is_empty() && !app.state.plugdb.finding && app.state.settings.open);
+    assert!(
+        app.state.plugdb.find.is_empty() && !app.state.plugdb.finding && app.state.settings.open
+    );
     assert!(app.state.plugdb.rows.len() > 1);
     // The folder: off (scans again), then removed.
     frame(&mut app, &mut c, None);
-    let k = crate::plugin_db::search_dirs(&app.state.plugdb.prefs).iter().position(|d| d.path == dir).unwrap();
+    let k = crate::plugin_db::search_dirs(&app.state.plugdb.prefs)
+        .iter()
+        .position(|d| d.path == dir)
+        .unwrap();
     let r = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::Folder(k))));
     click(&mut app, &mut c, r);
     assert!(app.state.plugdb.prefs.folders.iter().all(|f| !f.on));
     finish(&mut app);
     assert!(
-        !app.state.plugdb.cache.files.iter().any(|f| f.path.ends_with("Broken.clap")),
+        !app.state
+            .plugdb
+            .cache
+            .files
+            .iter()
+            .any(|f| f.path.ends_with("Broken.clap")),
         "a skipped folder's files drop out"
     );
     frame(&mut app, &mut c, None);
@@ -256,7 +421,9 @@ fn vst2_plugins_through_the_app() {
     use host::Format;
     use std::time::Duration;
     use crate::keys::{Key, NamedKey};
-    let Some(dir) = std::env::var_os("OS_VST2_DIR").map(PathBuf::from) else { return };
+    let Some(dir) = std::env::var_os("OS_VST2_DIR").map(PathBuf::from) else {
+        return;
+    };
     let dir32 = std::env::var_os("OS_VST2_DIR32").map(PathBuf::from);
     let shots = std::env::var_os("OS_SHOT_DIR").map(PathBuf::from);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -266,8 +433,10 @@ fn vst2_plugins_through_the_app() {
     let rate = crate::transport::Transport::device_rate().unwrap_or(48000);
     a.state.plugdb.rebuild(&a.state.session.plugins);
     // Only the added folders are scanned: the standard ones hold the user's own plugins.
-    a.state.plugdb.prefs.standard_off =
-        crate::plugin_db::search_dirs(&a.state.plugdb.prefs).iter().map(|d| d.path.display().to_string()).collect();
+    a.state.plugdb.prefs.standard_off = crate::plugin_db::search_dirs(&a.state.plugdb.prefs)
+        .iter()
+        .map(|d| d.path.display().to_string())
+        .collect();
     a.open_settings(PLUGINS);
     frame(&mut a, &mut c, None);
     let finish = |a: &mut App| {
@@ -285,42 +454,70 @@ fn vst2_plugins_through_the_app() {
         finish(&mut a);
     }
     println!("scan: {:?}", a.state.message);
-    let r = hit_rect(&a, &Action::Settings(SAct::Plug(Plug::Prefer(crate::plugin_db::Prefer::Vst2))));
+    let r = hit_rect(
+        &a,
+        &Action::Settings(SAct::Plug(Plug::Prefer(crate::plugin_db::Prefer::Vst2))),
+    );
     click(&mut a, &mut c, r);
     assert_eq!(a.state.plugdb.prefs.prefer, crate::plugin_db::Prefer::Vst2);
-    let vst2: Vec<&crate::plugin_db::TableRow> =
-        a.state.plugdb.all_rows.iter().filter(|r| r.format == "VST2" || r.file.ends_with("-vst.dll")).collect();
+    let vst2: Vec<&crate::plugin_db::TableRow> = a
+        .state
+        .plugdb
+        .all_rows
+        .iter()
+        .filter(|r| r.format == "VST2" || r.file.ends_with("-vst.dll"))
+        .collect();
     for r in &vst2 {
-        println!("  {:22} {:5} {:10} {:8} {:30} {}", r.name, r.format, r.kind, r.status, r.file, r.note);
+        println!(
+            "  {:22} {:5} {:10} {:8} {:30} {}",
+            r.name, r.format, r.kind, r.status, r.file, r.note
+        );
     }
-    let ok =
-        |name: &str| vst2.iter().any(|r| r.name.replace(' ', "") == name && r.format == "VST2" && r.status == "ok");
-    assert!(ok("Kars") && ok("3BandEQ"), "Kars and 3BandEQ listed as VST2");
+    let ok = |name: &str| {
+        vst2.iter()
+            .any(|r| r.name.replace(' ', "") == name && r.format == "VST2" && r.status == "ok")
+    };
+    assert!(
+        ok("Kars") && ok("3BandEQ"),
+        "Kars and 3BandEQ listed as VST2"
+    );
     if dir32.is_some() {
         let unsupported = crate::plugin_db::Status::Unsupported.text();
         assert!(
-            vst2.iter().any(|r| r.status == unsupported && r.note.contains("32-bit")),
+            vst2.iter()
+                .any(|r| r.status == unsupported && r.note.contains("32-bit")),
             "32-bit plugins listed as not supported, with the reason"
         );
-        assert!(!vst2.iter().any(|r| r.status == "error" && r.note.contains("32-bit")), "and not as errors");
+        assert!(
+            !vst2
+                .iter()
+                .any(|r| r.status == "error" && r.note.contains("32-bit")),
+            "and not as errors"
+        );
     }
     if let Some(d) = &shots {
         frame(&mut a, &mut c, None);
-        c.pixmap.save_png(d.join("vst2_settings_plugins.png")).unwrap();
+        c.pixmap
+            .save_png(d.join("vst2_settings_plugins.png"))
+            .unwrap();
         let r = hit_rect(&a, &Action::Settings(SAct::Plug(Plug::Find)));
         click(&mut a, &mut c, r);
         for ch in "-vst".chars() {
             a.key(&Key::Character(ch.to_string()), false, false);
         }
         frame(&mut a, &mut c, None);
-        c.pixmap.save_png(d.join("vst2_settings_plugins_vst.png")).unwrap();
+        c.pixmap
+            .save_png(d.join("vst2_settings_plugins_vst.png"))
+            .unwrap();
         a.key(&Key::Named(NamedKey::Escape), false, false);
     }
     a.state.settings.open = false;
 
     // Kars from the rack's Add one â–¸ menu: with VST2 preferred, its one entry is the VST2 copy.
-    let add =
-        crate::rack::add_one_items(&a.state).into_iter().find(|it| it.label == "Kars").expect("Add one lists Kars");
+    let add = crate::rack::add_one_items(&a.state)
+        .into_iter()
+        .find(|it| it.label == "Kars")
+        .expect("Add one lists Kars");
     let row = a.state.session.project.channels.len();
     pl::run(&mut a, add.cmd);
     for _ in 0..200 {
@@ -330,8 +527,15 @@ fn vst2_plugins_through_the_app() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(a.state.session.hosted_rows.contains(&row), "Kars hosted: {:?}", a.state.message);
-    assert_eq!(a.state.session.plugins.descriptor(row).map(|d| d.format), Some(Format::Vst2));
+    assert!(
+        a.state.session.hosted_rows.contains(&row),
+        "Kars hosted: {:?}",
+        a.state.message
+    );
+    assert_eq!(
+        a.state.session.plugins.descriptor(row).map(|d| d.format),
+        Some(Format::Vst2)
+    );
     // 3BandEQ in the first slot of Kars' insert, from the slot's menu.
     let track = a.state.session.project.channels[row].mixer_track;
     crate::mixer::select(&mut a.state, track, false);
@@ -344,8 +548,14 @@ fn vst2_plugins_through_the_app() {
         .position(|e| e.desc.format == Format::Vst2 && e.desc.name.replace(' ', "") == "3BandEQ")
         .expect("3BandEQ");
     let menu = crate::plugin_menu::items(&a.state, crate::plugin_menu::Target::Fx(Some(0)), true);
-    let cmd = Cmd::Plugin(PlugCmd::Effect { index: eq, slot: Some(0) });
-    assert!(menu.iter().any(|it| it.cmd == cmd), "the slot's list has the VST2 copy");
+    let cmd = Cmd::Plugin(PlugCmd::Effect {
+        index: eq,
+        slot: Some(0),
+    });
+    assert!(
+        menu.iter().any(|it| it.cmd == cmd),
+        "the slot's list has the VST2 copy"
+    );
     pl::run(&mut a, cmd);
     let key = fx_key(track, 0);
     for _ in 0..200 {
@@ -364,26 +574,48 @@ fn vst2_plugins_through_the_app() {
     // Eight C5 notes, a beat each, on the pattern placed at the song's start.
     let ch = a.state.session.project.channels[row].index;
     let ppq = u32::from(a.state.session.project.ppq);
-    a.state.session.project.project_mut_for_test().patterns[0].notes =
-        (0..8).map(|i| model::Note { length: ppq, key: 60, ..model::Note::step(ch, i * ppq) }).collect();
+    a.state.session.project.project_mut_for_test().patterns[0].notes = (0..8)
+        .map(|i| model::Note {
+            length: ppq,
+            key: 60,
+            ..model::Note::step(ch, i * ppq)
+        })
+        .collect();
     a.state.playlist.reset();
     a.state.session.song_pos = 0;
-    pl::arr_mut(&mut a.state.session).clips.push(model::Clip::new(0, 8 * ppq, 0, model::ClipSource::Pattern(1)));
+    pl::arr_mut(&mut a.state.session)
+        .clips
+        .push(model::Clip::new(
+            0,
+            8 * ppq,
+            0,
+            model::ClipSource::Pattern(1),
+        ));
     // The EQ's master gain automated from its lowest to its highest over the eight beats.
     a.params_tick();
-    let master =
-        a.state.session.params.lists[&key].params.iter().position(|p| p.name == "Master").expect("a Master parameter");
+    let master = a.state.session.params.lists[&key]
+        .params
+        .iter()
+        .position(|p| p.name == "Master")
+        .expect("a Master parameter");
     println!("automate: {:?}", a.params_automate(key, master));
     let auto = a.state.session.project.channels.last().unwrap().index;
     {
-        let x = a.state.session.project.project_mut_for_test().automation_mut(auto).unwrap();
+        let x = a
+            .state
+            .session
+            .project
+            .project_mut_for_test()
+            .automation_mut(auto)
+            .unwrap();
         assert_eq!(x.points.len(), 2);
         x.points[0].value = 0.0;
         x.points[1].value = 1.0;
     }
     let tempo = a.state.tempo();
     let export = |a: &mut App, tag: &str| -> Vec<f32> {
-        let path = std::env::temp_dir().join(format!("lemon-vst2-{tag}-{}.wav", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("lemon-vst2-{tag}-{}.wav", std::process::id()));
         a.state.session.transport.export(
             &a.state.session.project,
             engine::PlayMode::Song,
@@ -400,7 +632,12 @@ fn vst2_plugins_through_the_app() {
         };
         let bytes = std::fs::read(&path).expect("file written");
         let _ = std::fs::remove_file(&path);
-        bytes[44..].as_chunks::<8>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+        bytes[44..]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect()
     };
     // Per note: (frames from its beat to where it first reaches half its peak, peak, pitch in Hz by autocorrelation).
     let beat = f64::from(rate) * 60.0 / tempo;
@@ -419,19 +656,35 @@ fn vst2_plugins_through_the_app() {
                 let corr = |lag: usize| x.iter().zip(&x[lag..]).map(|(p, q)| p * q).sum::<f32>();
                 let best = (80..480).map(corr).fold(f32::MIN, f32::max);
                 let lag = (80..480)
-                    .find(|&l| corr(l) > 0.9 * best && corr(l) >= corr(l - 1) && corr(l) >= corr(l + 1))
+                    .find(|&l| {
+                        corr(l) > 0.9 * best && corr(l) >= corr(l - 1) && corr(l) >= corr(l + 1)
+                    })
                     .unwrap_or(0);
                 (onset, peak, f64::from(rate) / lag.max(1) as f64)
             })
             .collect()
     };
     let check = |label: &str, n: &[(i64, f32, f64)]| {
-        println!("{label}: {:?}", n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>());
+        println!(
+            "{label}: {:?}",
+            n.iter()
+                .map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz"))
+                .collect::<Vec<_>>()
+        );
         for (i, &(onset, peak, hz)) in n.iter().enumerate() {
-            assert!(onset.abs() <= 64, "{label}: note {i} starts {onset} frames from its beat");
-            assert!((hz / 261.63).log2().abs() < 1.0 / 12.0, "{label}: note {i} at {hz:.0} Hz, not C5");
+            assert!(
+                onset.abs() <= 64,
+                "{label}: note {i} starts {onset} frames from its beat"
+            );
+            assert!(
+                (hz / 261.63).log2().abs() < 1.0 / 12.0,
+                "{label}: note {i} at {hz:.0} Hz, not C5"
+            );
             if i > 0 {
-                assert!(peak > n[i - 1].1 * 1.2, "{label}: note {i} is not louder than the one before");
+                assert!(
+                    peak > n[i - 1].1 * 1.2,
+                    "{label}: note {i} is not louder than the one before"
+                );
             }
         }
     };
@@ -448,7 +701,10 @@ fn vst2_plugins_through_the_app() {
             assert!(p.set_param(info.id, info.default));
         }
         a.state.session.transport.take_peaks();
-        a.state.session.transport.play(&a.state.session.project, engine::PlayMode::Pattern(1), 0.0);
+        a.state
+            .session
+            .transport
+            .play(&a.state.session.project, engine::PlayMode::Pattern(1), 0.0);
         std::thread::sleep(Duration::from_millis(1200));
         let heard = a.state.session.transport.take_peaks();
         let tick = a.state.session.transport.tick();
@@ -457,9 +713,15 @@ fn vst2_plugins_through_the_app() {
         a.state.session.transport.take_peaks();
         std::thread::sleep(Duration::from_millis(200));
         let after = a.state.session.transport.take_peaks();
-        println!("live: peaks {heard:?} while playing (at tick {tick:.0}), {after:?} from 100 ms after Stop");
+        println!(
+            "live: peaks {heard:?} while playing (at tick {tick:.0}), {after:?} from 100 ms after Stop"
+        );
         assert!(heard.0 > 0.01, "heard while playing");
-        assert!(heard.0 < 1.0, "played at a level the speakers take, not clipped ({:.2})", heard.0);
+        assert!(
+            heard.0 < 1.0,
+            "played at a level the speakers take, not clipped ({:.2})",
+            heard.0
+        );
         assert_eq!(after, (0.0, 0.0), "silent after Stop");
     }
 
@@ -469,31 +731,63 @@ fn vst2_plugins_through_the_app() {
     let moved = {
         let mut p = a.state.session.plugins.hosted[&row].plugin.lock().unwrap();
         let info = p.param_info(p.param_count() - 1).unwrap();
-        let v = if p.param_value(info.id).is_some_and(|v| v > 0.5) { 0.25 } else { 0.75 };
+        let v = if p.param_value(info.id).is_some_and(|v| v > 0.5) {
+            0.25
+        } else {
+            0.75
+        };
         assert!(p.set_param(info.id, v));
         p.idle();
-        println!("Kars {} set to {v} ({:?})", info.name, p.param_text(info.id, v));
+        println!(
+            "Kars {} set to {v} ({:?})",
+            info.name,
+            p.param_text(info.id, v)
+        );
         (info.id, v)
     };
-    let (ch_state, fx_state) =
-        (a.state.session.plugins.state(row).unwrap(), a.state.session.plugins.state(key).unwrap());
+    let (ch_state, fx_state) = (
+        a.state.session.plugins.state(row).unwrap(),
+        a.state.session.plugins.state(key).unwrap(),
+    );
     a.save_to(path.clone());
     if let Some(keep) = std::env::var_os("OS_VST2_KEEP") {
         std::fs::copy(&path, &keep).unwrap();
     }
-    assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-    let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
-    let r = crate::project_plugins::wrapped_channel(&saved.channels[row]).expect("a wrapped channel");
+    assert!(
+        a.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.starts_with("Saved")),
+        "{:?}",
+        a.state.message
+    );
+    let saved =
+        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let r =
+        crate::project_plugins::wrapped_channel(&saved.channels[row]).expect("a wrapped channel");
     assert_eq!(
         (r.format.as_str(), r.id.as_str(), r.name.as_str()),
-        ("vst2", a.state.session.plugins.descriptor(row).unwrap().id.as_str(), "Kars")
+        (
+            "vst2",
+            a.state.session.plugins.descriptor(row).unwrap().id.as_str(),
+            "Kars"
+        )
     );
     assert_eq!(r.state, ch_state);
-    let slot = saved.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[0].as_ref());
-    let s = slot.and_then(crate::project_plugins::wrapped_slot).expect("a wrapped slot");
+    let slot = saved
+        .mixer
+        .iter()
+        .find(|m| m.index == track)
+        .and_then(|m| m.slots[0].as_ref());
+    let s = slot
+        .and_then(crate::project_plugins::wrapped_slot)
+        .expect("a wrapped slot");
     assert_eq!((s.format.as_str(), s.state == fx_state), ("vst2", true));
     let target = a.state.session.project.automations.last().unwrap().target();
-    assert!(saved.automations.iter().any(|x| x.target() == target), "the clip is saved");
+    assert!(
+        saved.automations.iter().any(|x| x.target() == target),
+        "the clip is saved"
+    );
     println!(
         "saved: Kars state {} bytes ({:?}...), 3BandEQ state {} bytes",
         ch_state.len(),
@@ -504,21 +798,60 @@ fn vst2_plugins_through_the_app() {
     // Reopened: found as VST2 again, with the saved state, and sounding the same.
     let lists = |keep: &dyn Fn(Format) -> bool| {
         let mut p = crate::plugins::Plugins::builtins();
-        p.available = a.state.session.plugins.available.iter().filter(|x| keep(x.desc.format)).cloned().collect();
-        p.effects = a.state.session.plugins.effects.iter().filter(|x| keep(x.desc.format)).cloned().collect();
+        p.available = a
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .filter(|x| keep(x.desc.format))
+            .cloned()
+            .collect();
+        p.effects = a
+            .state
+            .session
+            .plugins
+            .effects
+            .iter()
+            .filter(|x| keep(x.desc.format))
+            .cloned()
+            .collect();
         p
     };
     let mut b = App::new(None);
     b.state.session.plugins = lists(&|_| true);
     b.open(path.clone());
     b.sync_wrapped();
-    assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
-    assert_eq!(b.state.session.plugins.descriptor(row).map(|d| d.format), Some(Format::Vst2));
-    assert_eq!(b.state.session.plugins.descriptor(key).map(|d| d.format), Some(Format::Vst2));
-    assert_eq!(b.state.session.plugins.state(row).as_deref(), Some(&ch_state[..]));
-    assert_eq!(b.state.session.plugins.state(key).as_deref(), Some(&fx_state[..]));
-    let back = b.state.session.plugins.hosted[&row].plugin.lock().unwrap().param_value(moved.0);
-    assert!(back.is_some_and(|v| (v - moved.1).abs() < 1e-6), "Kars' moved parameter came back as {back:?}");
+    assert!(
+        b.state.session.hosted_rows.contains(&row),
+        "{:?}",
+        b.state.message
+    );
+    assert_eq!(
+        b.state.session.plugins.descriptor(row).map(|d| d.format),
+        Some(Format::Vst2)
+    );
+    assert_eq!(
+        b.state.session.plugins.descriptor(key).map(|d| d.format),
+        Some(Format::Vst2)
+    );
+    assert_eq!(
+        b.state.session.plugins.state(row).as_deref(),
+        Some(&ch_state[..])
+    );
+    assert_eq!(
+        b.state.session.plugins.state(key).as_deref(),
+        Some(&fx_state[..])
+    );
+    let back = b.state.session.plugins.hosted[&row]
+        .plugin
+        .lock()
+        .unwrap()
+        .param_value(moved.0);
+    assert!(
+        back.is_some_and(|v| (v - moved.1).abs() < 1e-6),
+        "Kars' moved parameter came back as {back:?}"
+    );
     b.tick();
     check("reopened", &notes(&export(&mut b, "reopened")));
 
@@ -531,7 +864,11 @@ fn vst2_plugins_through_the_app() {
     let _ = std::fs::remove_file(&path);
     for k in [row, key] {
         assert!(
-            v.state.session.plugins.descriptor(k).is_some_and(|d| d.format != Format::Vst2),
+            v.state
+                .session
+                .plugins
+                .descriptor(k)
+                .is_some_and(|d| d.format != Format::Vst2),
             "{k} played by a copy: {:?}",
             v.state.message
         );
@@ -556,45 +893,101 @@ fn vst2_plugins_through_the_app() {
         f.create_with(row, i, None).unwrap();
         f.state(row)
     };
-    assert_eq!(v.state.session.plugins.state(row), fresh, "Kars' copy starts from its defaults");
+    assert_eq!(
+        v.state.session.plugins.state(row),
+        fresh,
+        "Kars' copy starts from its defaults"
+    );
     // Saved untouched: the copies leave both wrappers as the file had them, so the VST2 plugins and their settings
     // stay in the project (spec: flp/events/plugins.md Â§4).
     let path2 = std::env::temp_dir().join(format!("lemon-vst2-copies-{}.flp", std::process::id()));
-    let reread =
-        |p: &std::path::Path| flp::project::load(&flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap()).unwrap();
+    let reread = |p: &std::path::Path| {
+        flp::project::load(&flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap()).unwrap()
+    };
     let wrappers = |p: &model::Project| {
-        let slot = p.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[0].clone());
-        ((p.channels[row].plugin.clone(), p.channels[row].plugin_state.clone()), slot)
+        let slot = p
+            .mixer
+            .iter()
+            .find(|m| m.index == track)
+            .and_then(|m| m.slots[0].clone());
+        (
+            (
+                p.channels[row].plugin.clone(),
+                p.channels[row].plugin_state.clone(),
+            ),
+            slot,
+        )
     };
     v.save_to(path2.clone());
-    assert!(v.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", v.state.message);
-    assert!(wrappers(&reread(&path2)) == wrappers(&saved), "untouched copies keep the VST2 plugins byte for byte");
+    assert!(
+        v.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.starts_with("Saved")),
+        "{:?}",
+        v.state.message
+    );
+    assert!(
+        wrappers(&reread(&path2)) == wrappers(&saved),
+        "untouched copies keep the VST2 plugins byte for byte"
+    );
     // Played (a song export): playing is not the user's edit, nor is the automation clip moving the EQ copy's
     // Master, so both copies still keep the VST2 plugins.
     v.tick();
     let n = notes(&export(&mut v, "substituted"));
-    println!("substituted: {:?}", n.iter().map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz")).collect::<Vec<_>>());
+    println!(
+        "substituted: {:?}",
+        n.iter()
+            .map(|(o, p, f)| format!("{o:+} fr, {p:.3}, {f:.0} Hz"))
+            .collect::<Vec<_>>()
+    );
     v.params_tick();
     v.save_to(path2.clone());
-    assert!(wrappers(&reread(&path2)) == wrappers(&saved), "played and automated copies keep the VST2 plugins");
+    assert!(
+        wrappers(&reread(&path2)) == wrappers(&saved),
+        "played and automated copies keep the VST2 plugins"
+    );
     // Kars' copy edited by the user (Paste value onto its last parameter, Volume, in the parameter menu): saved as
     // that copy with its state.
     assert_eq!(v.browse_params(row), None);
     let last = v.state.session.params.lists[&row].params.len() - 1;
     let id = v.state.session.params.lists[&row].params[last].id;
-    let x = v.state.session.plugins.hosted[&row].plugin.lock().unwrap().param_value(id).unwrap();
+    let x = v.state.session.plugins.hosted[&row]
+        .plugin
+        .lock()
+        .unwrap()
+        .param_value(id)
+        .unwrap();
     v.state.value_clip = Some(if x > 0.5 { 0.25 } else { 0.75 });
-    assert_eq!(crate::playlist::run(&mut v, crate::playlist::Cmd::Param(crate::params::PCmd::Paste(row, last))), None);
-    v.state.session.plugins.hosted[&row].plugin.lock().unwrap().idle();
+    assert_eq!(
+        crate::playlist::run(
+            &mut v,
+            crate::playlist::Cmd::Param(crate::params::PCmd::Paste(row, last))
+        ),
+        None
+    );
+    v.state.session.plugins.hosted[&row]
+        .plugin
+        .lock()
+        .unwrap()
+        .idle();
     let kars = v.state.session.plugins.state(row).unwrap();
     assert_ne!(Some(&kars), fresh.as_ref(), "Kars' copy changed");
     v.save_to(path2.clone());
     let again = reread(&path2);
     let _ = std::fs::remove_file(&path2);
-    let r = crate::project_plugins::wrapped_channel(&again.channels[row]).expect("a wrapped channel");
+    let r =
+        crate::project_plugins::wrapped_channel(&again.channels[row]).expect("a wrapped channel");
     let d = v.state.session.plugins.descriptor(row).unwrap();
-    assert_eq!((r.format.as_str(), r.name.as_str(), r.state == kars), (d.format.as_str(), d.name.as_str(), true));
-    println!("Kars' changed copy saved as {} ({} bytes of state)", r.format, kars.len());
+    assert_eq!(
+        (r.format.as_str(), r.name.as_str(), r.state == kars),
+        (d.format.as_str(), d.name.as_str(), true)
+    );
+    println!(
+        "Kars' changed copy saved as {} ({} bytes of state)",
+        r.format,
+        kars.len()
+    );
 }
 
 /// Show ASIO panel works while an ASIO driver is open; the buffer length combo stays.
@@ -606,8 +999,16 @@ fn show_asio_panel_works_while_a_driver_is_open() {
     let mut app = App::new(None);
     app.open_settings(AUDIO);
     let shown = |app: &App| {
-        let combo = app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo(BUFFER_LENGTH, ..))));
-        (combo, app.hits.iter().any(|h| h.action == Action::Settings(SAct::Button(SHOW_ASIO_PANEL))))
+        let combo = app
+            .hits
+            .iter()
+            .any(|h| matches!(h.action, Action::Settings(SAct::Combo(BUFFER_LENGTH, ..))));
+        (
+            combo,
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::Settings(SAct::Button(SHOW_ASIO_PANEL))),
+        )
     };
     frame(&mut app, &mut c, None);
     assert_eq!(shown(&app), (true, false), "a Windows device");
@@ -630,7 +1031,10 @@ fn the_asio_logo_goes_where_asio_is_named() {
     let app = App::new(None);
     let logo = |r: &Row| matches!(r, Row::AsioLogo);
     let shows = |tab| {
-        page(tab, &app.state).iter().flat_map(|g| &g.rows).any(|r| logo(r) || matches!(r, Row::Pair(_, b) if logo(b)))
+        page(tab, &app.state)
+            .iter()
+            .flat_map(|g| &g.rows)
+            .any(|r| logo(r) || matches!(r, Row::Pair(_, b) if logo(b)))
     };
     assert_eq!(shows(AUDIO), cfg!(windows), "Audio");
     assert_eq!(shows(ABOUT), cfg!(windows), "About");
@@ -664,9 +1068,13 @@ fn no_asio_driver_says_to_install_one() {
 fn audio_shot() {
     use crate::audio_cfg::{AudioCfg, Set};
     use crate::views::settings::{SAct, AUDIO, BUFFER_LENGTH, MODE, OUTPUT_DEVICE};
-    let Some(out) = std::env::var_os("OS_AUDIO_SHOT") else { return };
+    let Some(out) = std::env::var_os("OS_AUDIO_SHOT") else {
+        return;
+    };
     let out = std::path::PathBuf::from(out);
-    let Some(driver) = crate::device::asio_drivers().into_iter().next() else { return };
+    let Some(driver) = crate::device::asio_drivers().into_iter().next() else {
+        return;
+    };
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     AudioCfg::default().with(Set::Asio(driver)).apply();
     let mut app = App::new(None);
@@ -687,7 +1095,9 @@ fn audio_shot() {
         .map(|h| h.rect)
         .unwrap();
     click(&mut app, &mut c, r);
-    c.pixmap.save_png(out.join("02_output_device_menu.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("02_output_device_menu.png"))
+        .unwrap();
     app.state.playlist.popup = None;
     frame(&mut app, &mut c, None);
     let r = app
@@ -697,7 +1107,9 @@ fn audio_shot() {
         .map(|h| h.rect)
         .unwrap();
     click(&mut app, &mut c, r);
-    c.pixmap.save_png(out.join("03_buffer_length_menu.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("03_buffer_length_menu.png"))
+        .unwrap();
     app.state.playlist.popup = None;
     app.open_settings(crate::views::settings::TABS.len() - 1);
     frame(&mut app, &mut c, None);
@@ -708,7 +1120,9 @@ fn audio_shot() {
     app.state.settings.asio_drivers.clear();
     app.invalidate();
     frame(&mut app, &mut c, None);
-    c.pixmap.save_png(out.join("05_audio_no_asio_driver.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("05_audio_no_asio_driver.png"))
+        .unwrap();
     // The default Windows device: the Mode menu, then exclusive mode's page and buffer lengths.
     let combo = |app: &App, label: &str| {
         app.hits
@@ -724,22 +1138,30 @@ fn audio_shot() {
     // As picked on the page: the driver is let go of, and the device opens in exclusive mode with the first note.
     app.set_audio(Set::Mode(true));
     let t = std::time::Instant::now();
-    while app.state.session.transport.opened().is_some() && t.elapsed() < std::time::Duration::from_secs(3) {
+    while app.state.session.transport.opened().is_some()
+        && t.elapsed() < std::time::Duration::from_secs(3)
+    {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     app.open_settings(AUDIO);
     app.audio_status();
     app.invalidate();
     frame(&mut app, &mut c, None);
-    c.pixmap.save_png(out.join("07_audio_exclusive.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("07_audio_exclusive.png"))
+        .unwrap();
     let r = combo(&app, BUFFER_LENGTH);
     click(&mut app, &mut c, r);
-    c.pixmap.save_png(out.join("08_exclusive_buffer_length_menu.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("08_exclusive_buffer_length_menu.png"))
+        .unwrap();
     app.state.playlist.popup = None;
     AudioCfg::default().apply();
     app.open_settings(AUDIO);
     frame(&mut app, &mut c, None);
     let r = combo(&app, BUFFER_LENGTH);
     click(&mut app, &mut c, r);
-    c.pixmap.save_png(out.join("09_shared_buffer_length_menu.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("09_shared_buffer_length_menu.png"))
+        .unwrap();
 }

@@ -45,11 +45,17 @@ pub enum Kind {
     Effects,
 }
 
-pub const KINDS: [(Kind, &str); 3] =
-    [(Kind::All, "All"), (Kind::Instruments, "Instruments"), (Kind::Effects, "Effects")];
+pub const KINDS: [(Kind, &str); 3] = [
+    (Kind::All, "All"),
+    (Kind::Instruments, "Instruments"),
+    (Kind::Effects, "Effects"),
+];
 /// The display modes as the palette's pills name them (§6.2).
-pub const VIEWS: [(MenuView, &str); 3] =
-    [(MenuView::Categories, "Type"), (MenuView::Simple, "A-Z"), (MenuView::Vendor, "Vendor")];
+pub const VIEWS: [(MenuView, &str); 3] = [
+    (MenuView::Categories, "Type"),
+    (MenuView::Simple, "A-Z"),
+    (MenuView::Vendor, "Vendor"),
+];
 
 /// The palette's controls (`Action::Palette`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -146,7 +152,9 @@ impl Row {
 fn kinds_of(target: Target) -> (bool, bool) {
     match target {
         Target::All | Target::Container(crate::container::CHANNEL) => (true, true),
-        Target::Gen(_) | Target::Replace(_) | Target::MemberInst(..) | Target::Track(_) => (true, false),
+        Target::Gen(_) | Target::Replace(_) | Target::MemberInst(..) | Target::Track(_) => {
+            (true, false)
+        }
         Target::Fx(_) | Target::Container(_) | Target::Member(..) => (false, true),
     }
 }
@@ -168,7 +176,11 @@ fn shown_kinds(p: &PaletteUi) -> (bool, bool) {
 
 /// The title (§6.1): reflects Replace mode when replacing an existing plugin.
 pub fn title(p: &PaletteUi) -> &'static str {
-    let replace = p.replacing || matches!(p.target, Target::Replace(_) | Target::Member(..) | Target::MemberInst(..));
+    let replace = p.replacing
+        || matches!(
+            p.target,
+            Target::Replace(_) | Target::Member(..) | Target::MemberInst(..)
+        );
     match (kinds_of(p.target), replace) {
         ((true, true), _) => "Add plugin",
         ((true, false), true) => "Replace instrument",
@@ -179,7 +191,11 @@ pub fn title(p: &PaletteUi) -> &'static str {
 }
 
 pub fn entry(s: &State, effect: bool, at: usize) -> Option<&Entry> {
-    if effect { s.plugdb.lists.fx.get(at) } else { s.plugdb.lists.gens.get(at) }
+    if effect {
+        s.plugdb.lists.fx.get(at)
+    } else {
+        s.plugdb.lists.gens.get(at)
+    }
 }
 
 /// A category as a row shows it: "Other" says which kind (§6.2).
@@ -211,7 +227,11 @@ pub fn format_text(e: &Entry) -> &'static str {
 fn rank(e: &Entry, effect: bool, pq: &crate::fuzzy::PreparedQuery) -> Option<i32> {
     let title = crate::fuzzy::PreparedText::new(&e.label);
     let vendor = crate::fuzzy::PreparedText::new(&e.vendor);
-    let cat_s = if e.category == db::OTHER { "" } else { category_text(e, effect) };
+    let cat_s = if e.category == db::OTHER {
+        ""
+    } else {
+        category_text(e, effect)
+    };
     let cat = crate::fuzzy::PreparedText::new(cat_s);
     let fmt = crate::fuzzy::PreparedText::new(format_text(e));
     crate::fuzzy::match_fields(pq, &title, &[&vendor, &cat, &fmt]).map(|m| m.score)
@@ -222,7 +242,8 @@ pub fn highlight_indices(s: &State, label: &str) -> Vec<usize> {
     if s.palette.query.trim().is_empty() {
         return Vec::new();
     }
-    crate::fuzzy::fuzzy_match(&s.palette.query, label, "").map_or_else(Vec::new, |m| m.title_indices)
+    crate::fuzzy::fuzzy_match(&s.palette.query, label, "")
+        .map_or_else(Vec::new, |m| m.title_indices)
 }
 
 /// The list's rows (§6.2, §6.3).
@@ -239,11 +260,20 @@ pub fn rows(s: &State) -> Vec<Row> {
             }
             for (at, e) in list.iter().enumerate() {
                 if let Some(sc) = rank(e, effect, &pq) {
-                    hits.push((sc, e.favorite, e.label.to_lowercase(), Row::Plugin { effect, at }));
+                    hits.push((
+                        sc,
+                        e.favorite,
+                        e.label.to_lowercase(),
+                        Row::Plugin { effect, at },
+                    ));
                 }
             }
         }
-        hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
+        hits.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| b.1.cmp(&a.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
         if hits.is_empty() {
             return vec![Row::Note("No plugin matches")];
         }
@@ -261,7 +291,10 @@ pub fn rows(s: &State) -> Vec<Row> {
             }
         }
         if !rec.is_empty() {
-            v.push(Row::Head { label: "Recent".into(), major: false });
+            v.push(Row::Head {
+                label: "Recent".into(),
+                major: false,
+            });
             v.extend(rec);
         }
     }
@@ -270,16 +303,26 @@ pub fn rows(s: &State) -> Vec<Row> {
             continue;
         }
         if gens && fx {
-            v.push(Row::Head { label: if effect { "Effects" } else { "Instruments" }.into(), major: true });
+            v.push(Row::Head {
+                label: if effect { "Effects" } else { "Instruments" }.into(),
+                major: true,
+            });
         }
         if list.is_empty() {
-            v.push(Row::Note(if effect { "(no effect plugins found)" } else { "(no instruments found)" }));
+            v.push(Row::Note(if effect {
+                "(no effect plugins found)"
+            } else {
+                "(no instruments found)"
+            }));
             continue;
         }
         let row = |at: usize| Row::Plugin { effect, at };
         let favs: Vec<usize> = (0..list.len()).filter(|&i| list[i].favorite).collect();
         let rest: Vec<usize> = (0..list.len()).filter(|&i| !list[i].favorite).collect();
-        let head = |label: &str| Row::Head { label: label.into(), major: false };
+        let head = |label: &str| Row::Head {
+            label: label.into(),
+            major: false,
+        };
         if !favs.is_empty() {
             v.push(head("Favourites"));
             v.extend(favs.iter().map(|&i| row(i)));
@@ -293,7 +336,11 @@ pub fn rows(s: &State) -> Vec<Row> {
             }
             MenuView::Categories => {
                 for cat in db::categories(effect) {
-                    let in_cat: Vec<usize> = rest.iter().copied().filter(|&i| list[i].category == cat).collect();
+                    let in_cat: Vec<usize> = rest
+                        .iter()
+                        .copied()
+                        .filter(|&i| list[i].category == cat)
+                        .collect();
                     if !in_cat.is_empty() {
                         let e = &list[in_cat[0]];
                         v.push(head(category_text(e, effect)));
@@ -305,7 +352,10 @@ pub fn rows(s: &State) -> Vec<Row> {
                 let mut by: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new();
                 for &i in &rest {
                     let e = &list[i];
-                    by.entry(e.vendor.to_lowercase()).or_insert_with(|| (e.vendor.clone(), Vec::new())).1.push(i);
+                    by.entry(e.vendor.to_lowercase())
+                        .or_insert_with(|| (e.vendor.clone(), Vec::new()))
+                        .1
+                        .push(i);
                 }
                 for (_, (vendor, is)) in by {
                     v.push(head(&vendor));
@@ -319,20 +369,27 @@ pub fn rows(s: &State) -> Vec<Row> {
 
 /// The plugins among `rows` (what a count counts).
 fn plugins(rows: &[Row]) -> usize {
-    rows.iter().filter(|r| matches!(r, Row::Plugin { .. })).count()
+    rows.iter()
+        .filter(|r| matches!(r, Row::Plugin { .. }))
+        .count()
 }
 
 /// Total unique plugins available in the current view (generators + effects as filtered by kind).
 pub fn total_count(s: &State) -> usize {
     let (gens, fx) = shown_kinds(&s.palette);
-    (if gens { s.plugdb.lists.gens.len() } else { 0 }) + if fx { s.plugdb.lists.fx.len() } else { 0 }
+    (if gens { s.plugdb.lists.gens.len() } else { 0 })
+        + if fx { s.plugdb.lists.fx.len() } else { 0 }
 }
 
 /// Compact footer count (§6.2): "12 plugins", while searching "3 of 12".
 pub fn count_text(s: &State, rows: &[Row]) -> String {
     let all = total_count(s);
     let unit = if all == 1 { "plugin" } else { "plugins" };
-    if s.palette.query.trim().is_empty() { format!("{all} {unit}") } else { format!("{} of {all}", plugins(rows)) }
+    if s.palette.query.trim().is_empty() {
+        format!("{all} {unit}")
+    } else {
+        format!("{} of {all}", plugins(rows))
+    }
 }
 
 /// Full-screen picker count badge: "Total: 12" (or "Total: 12 · 3 shown" while filtering).
@@ -406,7 +463,9 @@ pub fn rect(s: &State) -> ui::Rect {
             (work.x + pad).round(),
             (work.y + pad).round(),
             (work.w - 2.0 * pad).max(W).round(),
-            (work.h - 2.0 * pad).max(crate::views::plugin_palette::MIN_H).round(),
+            (work.h - 2.0 * pad)
+                .max(crate::views::plugin_palette::MIN_H)
+                .round(),
         );
     }
     ui::Rect::new(s.palette.pos.0, s.palette.pos.1, W, height(work.h))
@@ -455,7 +514,9 @@ fn step(rows: &[Row], from: usize, dir: isize) -> usize {
 }
 
 fn first(rows: &[Row]) -> usize {
-    rows.iter().position(|r| matches!(r, Row::Plugin { .. })).unwrap_or(0)
+    rows.iter()
+        .position(|r| matches!(r, Row::Plugin { .. }))
+        .unwrap_or(0)
 }
 
 /// Each row's top in the list's content (px), and the content's height.
@@ -518,7 +579,9 @@ fn reveal(s: &mut State, rows: &[Row]) {
 /// Steps up or down by one visual row in the expanded Plugin Picker grid.
 fn step_grid_vertical(rows: &[Row], area_w: f32, from: usize, down: bool) -> usize {
     let (rects, _) = grid_layout(rows, area_w);
-    let Some(&cur) = rects.get(from) else { return from };
+    let Some(&cur) = rects.get(from) else {
+        return from;
+    };
     let mut best: Option<(f32, f32, usize)> = None;
     for (i, r) in rows.iter().enumerate() {
         if !matches!(r, Row::Plugin { .. }) || i == from {
@@ -532,7 +595,8 @@ fn step_grid_vertical(rows: &[Row], area_w: f32, from: usize, down: bool) -> usi
         let vdist = dy.abs();
         let hdist = (rects[i].cx() - cur.cx()).abs();
         let cand = (vdist, hdist, i);
-        if best.is_none_or(|b| cand.0 < b.0 - 1.0 || ((cand.0 - b.0).abs() <= 1.0 && cand.1 < b.1)) {
+        if best.is_none_or(|b| cand.0 < b.0 - 1.0 || ((cand.0 - b.0).abs() <= 1.0 && cand.1 < b.1))
+        {
             best = Some(cand);
         }
     }
@@ -541,7 +605,9 @@ fn step_grid_vertical(rows: &[Row], area_w: f32, from: usize, down: bool) -> usi
 
 /// What picking plugin row `row` runs: the plugin menu's pick for the target, on the container's track for a container.
 pub fn pick_cmd(s: &State, row: &Row) -> Option<Cmd> {
-    let Row::Plugin { effect, at } = *row else { return None };
+    let Row::Plugin { effect, at } = *row else {
+        return None;
+    };
     let e = entry(s, effect, at)?;
     let cmd = crate::plugin_menu::pick(s.palette.target, effect, e.index);
     Some(match (s.palette.track, cmd) {
@@ -678,7 +744,11 @@ impl App {
             }
             PalAct::Library => {
                 let fx_only = kinds_of(s.palette.target) == (false, true);
-                let jump = if fx_only { crate::browser::Jump::DbEffects } else { crate::browser::Jump::PluginDb };
+                let jump = if fx_only {
+                    crate::browser::Jump::DbEffects
+                } else {
+                    crate::browser::Jump::PluginDb
+                };
                 if let Some(m) = self.browser_cmd(crate::browser::BCmd::Jump(jump)) {
                     self.state.message = Some(m);
                 }
@@ -697,15 +767,18 @@ impl App {
             Row::Plugin { effect, at } => entry(&self.state, effect, at).map(|e| e.uid.clone()),
             _ => None,
         };
-        let Some(cmd) = pick_cmd(&self.state, row) else { return };
+        let Some(cmd) = pick_cmd(&self.state, row) else {
+            return;
+        };
         if let Some(uid) = picked_uid {
             let rec = &mut self.state.palette.recent;
             rec.retain(|u| u != &uid);
             rec.insert(0, uid);
             rec.truncate(MAX_RECENT);
         }
-        let next = after_pick(self.state.palette.target)
-            .filter(|_| keep && self.state.palette.track.is_none() && !self.state.palette.replacing);
+        let next = after_pick(self.state.palette.target).filter(|_| {
+            keep && self.state.palette.track.is_none() && !self.state.palette.replacing
+        });
         if let Some(m) = crate::playlist::run(self, cmd) {
             self.say(m);
         }
@@ -747,7 +820,8 @@ impl App {
         }
         let shift = self.shift;
         let rows = rows(&self.state);
-        let page = ((crate::views::plugin_palette::list_h(&self.state) / ROW_H).floor() as usize).max(1);
+        let page =
+            ((crate::views::plugin_palette::list_h(&self.state) / ROW_H).floor() as usize).max(1);
         let grid_w = crate::views::plugin_palette::list_w(&self.state);
         let s = &mut self.state;
         let p = &mut s.palette;
@@ -768,25 +842,48 @@ impl App {
                 return true;
             }
             Key::Named(NamedKey::ArrowDown) => {
-                p.sel = if p.expanded { step_grid_vertical(&rows, grid_w, p.sel, true) } else { step(&rows, p.sel, 1) };
+                p.sel = if p.expanded {
+                    step_grid_vertical(&rows, grid_w, p.sel, true)
+                } else {
+                    step(&rows, p.sel, 1)
+                };
             }
             Key::Named(NamedKey::ArrowUp) => {
-                p.sel =
-                    if p.expanded { step_grid_vertical(&rows, grid_w, p.sel, false) } else { step(&rows, p.sel, -1) };
+                p.sel = if p.expanded {
+                    step_grid_vertical(&rows, grid_w, p.sel, false)
+                } else {
+                    step(&rows, p.sel, -1)
+                };
             }
-            Key::Named(NamedKey::ArrowRight) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, 1),
-            Key::Named(NamedKey::ArrowLeft) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, -1),
-            Key::Named(NamedKey::PageDown) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, 1)),
-            Key::Named(NamedKey::PageUp) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, -1)),
+            Key::Named(NamedKey::ArrowRight) if p.expanded && p.query.is_empty() => {
+                p.sel = step(&rows, p.sel, 1)
+            }
+            Key::Named(NamedKey::ArrowLeft) if p.expanded && p.query.is_empty() => {
+                p.sel = step(&rows, p.sel, -1)
+            }
+            Key::Named(NamedKey::PageDown) => {
+                p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, 1))
+            }
+            Key::Named(NamedKey::PageUp) => {
+                p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, -1))
+            }
             Key::Named(NamedKey::Home) if !ctrl => p.sel = first(&rows),
             Key::Named(NamedKey::End) if !ctrl => {
-                p.sel = rows.iter().rposition(|r| matches!(r, Row::Plugin { .. })).unwrap_or(p.sel)
+                p.sel = rows
+                    .iter()
+                    .rposition(|r| matches!(r, Row::Plugin { .. }))
+                    .unwrap_or(p.sel)
             }
             // Tab: the next kind, with both kinds listed.
             Key::Named(NamedKey::Tab) if mixed(p) => {
                 let at = KINDS.iter().position(|k| k.0 == p.kind).unwrap_or(0);
                 let n = KINDS.len();
-                p.kind = KINDS[if shift { (at + n - 1) % n } else { (at + 1) % n }].0;
+                p.kind = KINDS[if shift {
+                    (at + n - 1) % n
+                } else {
+                    (at + 1) % n
+                }]
+                .0;
                 reset(s);
             }
             _ => {
@@ -823,10 +920,18 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         for name in ["Test Synth", "Bass Drum"] {
-            app.state.session.plugins.available.push(db::fake(name, host::Kind::Instrument));
+            app.state
+                .session
+                .plugins
+                .available
+                .push(db::fake(name, host::Kind::Instrument));
         }
         for name in ["Space Reverb", "Delay Lama"] {
-            app.state.session.plugins.effects.push(db::fake(name, host::Kind::Effect));
+            app.state
+                .session
+                .plugins
+                .effects
+                .push(db::fake(name, host::Kind::Effect));
         }
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app
@@ -834,7 +939,11 @@ mod tests {
 
     fn type_text(app: &mut App, t: &str) {
         for c in t.chars() {
-            let k = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string()) };
+            let k = if c == ' ' {
+                Key::Named(NamedKey::Space)
+            } else {
+                Key::Character(c.to_string())
+            };
             app.key(&k, false, false);
         }
     }
@@ -843,7 +952,9 @@ mod tests {
         rows(&app.state)
             .iter()
             .filter_map(|r| match *r {
-                Row::Plugin { effect, at } => entry(&app.state, effect, at).map(|e| e.label.clone()),
+                Row::Plugin { effect, at } => {
+                    entry(&app.state, effect, at).map(|e| e.label.clone())
+                }
                 _ => None,
             })
             .collect()
@@ -856,14 +967,23 @@ mod tests {
         let mut app = app();
         app.key(&Key::Named(NamedKey::F8), false, false);
         assert!(is_open(&app.state) && has_keys(&app.state));
-        assert!(rows(&app.state).iter().any(|r| *r == Row::Head { label: "Instruments".into(), major: true }));
+        assert!(rows(&app.state).iter().any(|r| *r
+            == Row::Head {
+                label: "Instruments".into(),
+                major: true
+            }));
         type_text(&mut app, "re");
         assert_eq!(app.state.palette.query, "re");
         let found = labels(&app);
         // "Reverb" starts a word of the label; "Delay Lama" holds no "re" (not in its label, vendor or category).
         assert!(found.iter().any(|l| l == "Space Reverb"));
         assert!(!found.iter().any(|l| l == "Delay Lama"));
-        assert!(!rows(&app.state).iter().any(|r| matches!(r, Row::Head { .. })), "results have no headings");
+        assert!(
+            !rows(&app.state)
+                .iter()
+                .any(|r| matches!(r, Row::Head { .. })),
+            "results have no headings"
+        );
         app.key(&Key::Named(NamedKey::Escape), false, false);
         assert!(app.state.palette.query.is_empty() && is_open(&app.state));
         app.key(&Key::Named(NamedKey::Escape), false, false);
@@ -894,7 +1014,10 @@ mod tests {
         type_text(&mut app, "l");
         assert_eq!(app.state.song_mode(), song);
         assert_eq!(app.state.palette.query, "l");
-        assert!(!app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false), "the typing keyboard leaves it alone");
+        assert!(
+            !app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false),
+            "the typing keyboard leaves it alone"
+        );
     }
 
     /// Down / Enter picks the highlighted row: a generator goes to a new channel and the palette closes; Shift+Enter on
@@ -916,7 +1039,10 @@ mod tests {
         app.key(&Key::Named(NamedKey::Enter), false, false);
         app.shift = false;
         assert!(is_open(&app.state), "Shift keeps it open");
-        assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 1, 3).as_deref(), Some("Space Reverb"));
+        assert_eq!(
+            crate::edit::mixer::slot_name(&app.state.session, 1, 3).as_deref(),
+            Some("Space Reverb")
+        );
         assert_eq!(app.state.palette.target, Target::Fx(None));
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(
@@ -933,14 +1059,20 @@ mod tests {
         let mut app = app();
         app.open_plugin_palette(Target::All, (0.0, 0.0), None);
         app.palette_act(PalAct::Kind(Kind::Effects));
-        assert!(rows(&app.state).iter().all(|r| !matches!(r, Row::Plugin { effect: false, .. })));
+        assert!(
+            rows(&app.state)
+                .iter()
+                .all(|r| !matches!(r, Row::Plugin { effect: false, .. }))
+        );
         app.key(&Key::Named(NamedKey::Tab), false, false);
         assert_eq!(app.state.palette.kind, Kind::All);
         app.palette_act(PalAct::Kind(Kind::Instruments));
         app.open_plugin_palette(Target::Fx(None), (0.0, 0.0), None);
         assert!(!mixed(&app.state.palette));
         assert!(
-            rows(&app.state).iter().all(|r| !matches!(r, Row::Plugin { effect: false, .. })),
+            rows(&app.state)
+                .iter()
+                .all(|r| !matches!(r, Row::Plugin { effect: false, .. })),
             "the kind pills do not apply"
         );
         assert_eq!(title(&app.state.palette), "Add effect");
@@ -952,14 +1084,20 @@ mod tests {
     fn many_plugins_scroll_inside_a_fixed_window() {
         let mut app = app();
         for i in 0..400 {
-            app.state.session.plugins.available.push(db::fake(&format!("Many Synth {i:03}"), host::Kind::Instrument));
+            app.state.session.plugins.available.push(db::fake(
+                &format!("Many Synth {i:03}"),
+                host::Kind::Instrument,
+            ));
         }
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.screen = (1366.0, 768.0);
         app.open_plugin_palette(Target::Gen(None), (1300.0, 700.0), None);
         let r = rect(&app.state);
         let work = app.state.work_rect();
-        assert!(r.right() <= work.right() && r.bottom() <= work.bottom() && r.h <= H, "{r:?}");
+        assert!(
+            r.right() <= work.right() && r.bottom() <= work.bottom() && r.h <= H,
+            "{r:?}"
+        );
         let rows0 = rows(&app.state);
         assert!(matches!(rows0[app.state.palette.sel], Row::Plugin { .. }));
         for _ in 0..60 {
@@ -970,7 +1108,10 @@ mod tests {
         let (tops, _) = tops(&rows1);
         let top = tops[app.state.palette.sel];
         let view = crate::views::plugin_palette::list_h(&app.state);
-        assert!(top >= app.state.palette.scroll && top + ROW_H <= app.state.palette.scroll + view, "in view");
+        assert!(
+            top >= app.state.palette.scroll && top + ROW_H <= app.state.palette.scroll + view,
+            "in view"
+        );
         app.key(&Key::Named(NamedKey::End), false, false);
         app.palette_wheel(-1000.0);
         assert!(app.state.palette.scroll > 0.0);
@@ -986,12 +1127,21 @@ mod tests {
         crate::anim::advance(400);
         let r0 = rows(&app.state);
         let (t0, _) = tops(&r0);
-        app.state.motion.borrow_mut().palette_list(&r0, &t0, 0.0, 300.0, &app.state.palette.query);
+        app.state
+            .motion
+            .borrow_mut()
+            .palette_list(&r0, &t0, 0.0, 300.0, &app.state.palette.query);
         type_text(&mut app, "re");
         let r1 = rows(&app.state);
         let (t1, _) = tops(&r1);
-        app.state.motion.borrow_mut().palette_list(&r1, &t1, 0.0, 300.0, &app.state.palette.query);
-        assert!(!app.state.motion.borrow().list_moving(), "typing in search must not trigger row glide");
+        app.state
+            .motion
+            .borrow_mut()
+            .palette_list(&r1, &t1, 0.0, 300.0, &app.state.palette.query);
+        assert!(
+            !app.state.motion.borrow().list_moving(),
+            "typing in search must not trigger row glide"
+        );
         crate::anim::set_clock(false);
     }
 
@@ -1002,12 +1152,20 @@ mod tests {
         assert!(is_open(&app.state) && !app.state.palette.expanded);
         app.palette_act(PalAct::ViewAll);
         assert!(is_open(&app.state) && app.state.palette.expanded);
-        assert!(!app.state.settings.open, "View All opens the giant plugin picker, not Settings");
+        assert!(
+            !app.state.settings.open,
+            "View All opens the giant plugin picker, not Settings"
+        );
         let r = rows(&app.state);
         assert!(total_text(&app.state, &r).starts_with("Total: "));
         // Direct star toggle inside the palette/picker.
-        let idx = r.iter().position(|row| matches!(row, Row::Plugin { .. })).unwrap();
-        let Row::Plugin { effect, at } = r[idx] else { unreachable!() };
+        let idx = r
+            .iter()
+            .position(|row| matches!(row, Row::Plugin { .. }))
+            .unwrap();
+        let Row::Plugin { effect, at } = r[idx] else {
+            unreachable!()
+        };
         let uid = entry(&app.state, effect, at).unwrap().uid.clone();
         assert!(!app.state.plugdb.prefs.is_favorite(&uid));
         app.palette_act(PalAct::Star(idx));
@@ -1020,9 +1178,21 @@ mod tests {
     #[test]
     fn replace_mode_sets_replace_title() {
         let mut app = app();
-        app.open_plugin_palette_anchored(Target::Fx(Some(0)), (100.0, 100.0), None, Some(Win::Mixer), true);
+        app.open_plugin_palette_anchored(
+            Target::Fx(Some(0)),
+            (100.0, 100.0),
+            None,
+            Some(Win::Mixer),
+            true,
+        );
         assert_eq!(title(&app.state.palette), "Replace effect");
-        app.open_plugin_palette_anchored(Target::Replace(0), (100.0, 100.0), None, Some(Win::ChannelRack), true);
+        app.open_plugin_palette_anchored(
+            Target::Replace(0),
+            (100.0, 100.0),
+            None,
+            Some(Win::ChannelRack),
+            true,
+        );
         assert_eq!(title(&app.state.palette), "Replace instrument");
     }
 
@@ -1033,8 +1203,15 @@ mod tests {
         app.open_plugin_palette(Target::Fx(Some(0)), (200.0, 200.0), None);
         assert_eq!(app.state.palette.anchor_win, Some(Win::Mixer));
         app.state.raise(Win::Mixer);
-        assert_eq!(app.state.z.last(), Some(&Win::PluginPalette), "palette stays above anchored parent");
+        assert_eq!(
+            app.state.z.last(),
+            Some(&Win::PluginPalette),
+            "palette stays above anchored parent"
+        );
         app.state.hide(Win::Mixer);
-        assert!(!is_open(&app.state), "closing parent closes anchored palette");
+        assert!(
+            !is_open(&app.state),
+            "closing parent closes anchored palette"
+        );
     }
 }

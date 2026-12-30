@@ -48,21 +48,34 @@ static TABLES: OnceLock<Tables> = OnceLock::new();
 
 impl Tables {
     fn new() -> Self {
-        let sinc = (0..=SINC_SPAN * SINC_RES + 1).map(|i| sinc(i as f64 / SINC_RES as f64)).collect();
-        let window = (0..=WINDOW_RES + 1).map(|i| blackman(i as f64 / WINDOW_RES as f64, 1.0)).collect();
+        let sinc = (0..=SINC_SPAN * SINC_RES + 1)
+            .map(|i| sinc(i as f64 / SINC_RES as f64))
+            .collect();
+        let window = (0..=WINDOW_RES + 1)
+            .map(|i| blackman(i as f64 / WINDOW_RES as f64, 1.0))
+            .collect();
         let factors = (0..=PHASES)
             .map(|phase| {
                 let fraction = phase as f64 / PHASES as f64 - 0.5;
                 std::array::from_fn(|tap| {
                     let distance = tap as f64 - 13.0 - fraction;
-                    if tap == 13 { 0.0 } else { blackman(distance, 13.5) / (std::f64::consts::PI * distance) }
+                    if tap == 13 {
+                        0.0
+                    } else {
+                        blackman(distance, 13.5) / (std::f64::consts::PI * distance)
+                    }
                 })
             })
             .collect();
         let sin = (0..=SIN_CYCLE + 1)
             .map(|i| (std::f64::consts::TAU * (i % SIN_CYCLE) as f64 / SIN_CYCLE as f64).sin())
             .collect();
-        Self { sinc, window, factors, sin }
+        Self {
+            sinc,
+            window,
+            factors,
+            sin,
+        }
     }
 
     #[inline]
@@ -109,11 +122,17 @@ impl Tables {
         let (sin_step, cos_step) = rotation;
         let (mut l, mut r) = (0.0, 0.0);
         for (index, tap) in (start..=end).zip(first_tap..) {
-            let k =
-                if tap == 13 { self.weight(fraction, scale, 13.5) } else { sin * (a[tap] + (b[tap] - a[tap]) * blend) };
+            let k = if tap == 13 {
+                self.weight(fraction, scale, 13.5)
+            } else {
+                sin * (a[tap] + (b[tap] - a[tap]) * blend)
+            };
             l += f64::from(sample.left[index]) * k;
             r += f64::from(sample.right[index]) * k;
-            (sin, cos) = (sin * cos_step + cos * sin_step, cos * cos_step - sin * sin_step);
+            (sin, cos) = (
+                sin * cos_step + cos * sin_step,
+                cos * cos_step - sin * sin_step,
+            );
         }
         (l as f32, r as f32)
     }
@@ -167,7 +186,10 @@ pub(super) struct VoiceOutput<'a> {
 
 impl<'a> VoiceOutput<'a> {
     pub(super) fn plain(current: &'a mut [f32]) -> Self {
-        Self { current, previous: None }
+        Self {
+            current,
+            previous: None,
+        }
     }
 
     pub(super) fn routed(bus: &'a mut [Vec<f32>], channel: &ChannelState) -> Self {
@@ -176,9 +198,15 @@ impl<'a> VoiceOutput<'a> {
             return Self::plain(&mut bus[current]);
         };
         let (low, high) = bus.split_at_mut(current.max(fade.from));
-        let (current, previous) =
-            if current < fade.from { (&mut low[current], &mut high[0]) } else { (&mut high[0], &mut low[fade.from]) };
-        Self { current, previous: Some((previous, fade)) }
+        let (current, previous) = if current < fade.from {
+            (&mut low[current], &mut high[0])
+        } else {
+            (&mut high[0], &mut low[fade.from])
+        };
+        Self {
+            current,
+            previous: Some((previous, fade)),
+        }
     }
 
     #[inline]
@@ -237,19 +265,26 @@ pub(super) fn render_voice_into(
         end
     };
     let ch = &channels[v.channel];
-    let Some(s) = ch.buffer(v.buf) else { return false };
+    let Some(s) = ch.buffer(v.buf) else {
+        return false;
+    };
     let n = s.frames();
     let glide = ch.ramp.filter(|r| v.serial < r.id);
     // A layer's note: the layer's volume and crossfade gain multiply, its pan and pitch add (spec: audio/note-rules.md
     // "Layer channels").
-    let layer = v.via.and_then(|w| channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
+    let layer = v
+        .via
+        .and_then(|w| channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
     let (lv, lp) = layer.map_or((1.0, 0.0), |(a, g)| (a.volume * g, a.pan));
     let target = ch.start_gain_via(v.vel, v.pan, layer);
     if glide.is_none() && target != v.dest {
         // Any edit smooths over this span (a control point's glide is handled per frame below).
         let len = end.saturating_sub(offset).max(1) as u32;
         v.dest = target;
-        v.delta = ((target.0 - v.gain.0) / len as f32, (target.1 - v.gain.1) / len as f32);
+        v.delta = (
+            (target.0 - v.gain.0) / len as f32,
+            (target.1 - v.gain.1) / len as f32,
+        );
         v.ramp_left = len;
     }
     let (mut gl, mut gr) = v.gain;
@@ -265,8 +300,8 @@ pub(super) fn render_voice_into(
     let tables = (!resampling.exact && w > 1.0 && w <= SINC_SPAN as f64)
         .then(|| TABLES.get().expect("resampler prepared by engine builder"));
     // Pitch envelopes vary the scale per frame and retain the general kernel.
-    let rotation =
-        (tables.is_some() && w == 13.5 && ch.pitch_env.is_none()).then(|| (std::f64::consts::PI / scale).sin_cos());
+    let rotation = (tables.is_some() && w == 13.5 && ch.pitch_env.is_none())
+        .then(|| (std::f64::consts::PI / scale).sin_cos());
     let off_s = v.off.map(|o| o as f64 * ch.frame_s);
     // A keyboard note using a long volume-envelope release still has a preview deadline.
     let preview_fade = v.live.and(v.off).map(|off| {
@@ -321,7 +356,10 @@ pub(super) fn render_voice_into(
             // Linear (an export's 2-point resampling).
             let i = pos as usize;
             let (j, x) = ((i + 1).min(n - 1), (pos - i as f64) as f32);
-            (s.left[i] + (s.left[j] - s.left[i]) * x, s.right[i] + (s.right[j] - s.right[i]) * x)
+            (
+                s.left[i] + (s.left[j] - s.left[i]) * x,
+                s.right[i] + (s.right[j] - s.right[i]) * x,
+            )
         } else if let (Some(tables), Some(rotation)) = (tables, rotation) {
             tables.frame(s, pos, scale, rotation)
         } else {
@@ -350,7 +388,10 @@ pub(super) fn render_voice_into(
                 (gl, gr) = v.dest;
             }
         }
-        let (l, r) = (l * gl * fade * env_gain * shape, r * gr * fade * env_gain * shape);
+        let (l, r) = (
+            l * gl * fade * env_gain * shape,
+            r * gr * fade * env_gain * shape,
+        );
         output.add(f, l, r);
         v.activity_peak = v.activity_peak.max(l.abs()).max(r.abs());
         pos += step;
@@ -396,9 +437,17 @@ mod tests {
     }
 
     fn signal() -> Sample {
-        let left = (0..1024).map(|i| (i as f64 * 0.47).sin() as f32 * 0.75).collect();
-        let right = (0..1024).map(|i| (i as f64 * 2.81).cos() as f32 * 0.5).collect();
-        Sample { rate: 48_000, left, right }
+        let left = (0..1024)
+            .map(|i| (i as f64 * 0.47).sin() as f32 * 0.75)
+            .collect();
+        let right = (0..1024)
+            .map(|i| (i as f64 * 2.81).cos() as f32 * 0.5)
+            .collect();
+        Sample {
+            rate: 48_000,
+            left,
+            right,
+        }
     }
 
     #[test]
@@ -432,8 +481,17 @@ mod tests {
                     let pos = i as f64 + ((i * 77 % 1024) as f64 / 1024.0);
                     let expected = reference(&signal, pos, scale, w);
                     let exact = sinc_frame(&signal, pos, scale, w, None);
-                    assert_eq!((exact.0.to_bits(), exact.1.to_bits()), (expected.0.to_bits(), expected.1.to_bits()));
-                    let live = sinc_frame(&signal, pos, scale, w, (w <= SINC_SPAN as f64).then_some(&tables));
+                    assert_eq!(
+                        (exact.0.to_bits(), exact.1.to_bits()),
+                        (expected.0.to_bits(), expected.1.to_bits())
+                    );
+                    let live = sinc_frame(
+                        &signal,
+                        pos,
+                        scale,
+                        w,
+                        (w <= SINC_SPAN as f64).then_some(&tables),
+                    );
                     for (a, b) in [(live.0, expected.0), (live.1, expected.1)] {
                         let err = f64::from(a) - f64::from(b);
                         max_error = max_error.max(err.abs());
@@ -444,7 +502,10 @@ mod tests {
             }
         }
         let rms = (sum_error / count as f64).sqrt();
-        assert!(max_error < 2e-6 && rms < 3e-7, "maximum {max_error}, RMS {rms}");
+        assert!(
+            max_error < 2e-6 && rms < 3e-7,
+            "maximum {max_error}, RMS {rms}"
+        );
     }
 
     #[test]

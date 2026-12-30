@@ -167,9 +167,14 @@ pub fn notes(s: &crate::session::Session, id: u32) -> Result<Value, String> {
         .notes
         .iter()
         .map(|n| {
-            let ch = p.channels.iter().find(|c| c.index == n.channel).map(|c| c.id.0);
+            let ch = p
+                .channels
+                .iter()
+                .find(|c| c.index == n.channel)
+                .map(|c| c.id.0);
             let mut v =
-                serde_json::to_value(crate::control::command::NoteIn::of(n, ch.unwrap_or(0))).unwrap_or_default();
+                serde_json::to_value(crate::control::command::NoteIn::of(n, ch.unwrap_or(0)))
+                    .unwrap_or_default();
             v["id"] = json!(n.id.0);
             v["channel"] = json!(ch);
             v
@@ -208,7 +213,13 @@ fn diff(path: &str, a: &Value, b: &Value, out: &mut Vec<Change>) {
     if a == b {
         return;
     }
-    let at = |k: &str| if path.is_empty() { k.to_string() } else { format!("{path}.{k}") };
+    let at = |k: &str| {
+        if path.is_empty() {
+            k.to_string()
+        } else {
+            format!("{path}.{k}")
+        }
+    };
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             for (k, va) in x {
@@ -222,8 +233,16 @@ fn diff(path: &str, a: &Value, b: &Value, out: &mut Vec<Change>) {
             (Some(mx), Some(my)) if !x.is_empty() || !y.is_empty() => {
                 diff(path, &Value::Object(mx), &Value::Object(my), out)
             }
-            _ => out.push(Change { path: path.to_string(), before: a.clone(), after: b.clone() }),
+            _ => out.push(Change {
+                path: path.to_string(),
+                before: a.clone(),
+                after: b.clone(),
+            }),
         },
-        _ => out.push(Change { path: path.to_string(), before: a.clone(), after: b.clone() }),
+        _ => out.push(Change {
+            path: path.to_string(),
+            before: a.clone(),
+            after: b.clone(),
+        }),
     }
 }

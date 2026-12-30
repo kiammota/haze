@@ -84,7 +84,8 @@ pub struct Sw {
 type Pick = (FontRef<'static>, f32, f32, u16);
 
 /// Text the widths are fitted on: the mix of letters and digits the UI's labels have.
-const SAMPLE: &str = "Channel rack Mixer Playlist Insert 12 Master Volume 100% Pattern 3 Tempo 140.000";
+const SAMPLE: &str =
+    "Channel rack Mixer Playlist Insert 12 Master Volume 100% Pattern 3 Tempo 140.000";
 
 fn face(data: &'static [u8], cap_ref: f32) -> Result<FaceData, String> {
     face_at((data, 0), cap_ref)
@@ -94,7 +95,11 @@ fn face_at((data, index): fallback::Source, cap_ref: f32) -> Result<FaceData, St
     let font = FontRef::from_index(data, index as usize).ok_or("not a font swash can read")?;
     let m = font.metrics(&[]);
     let upem = f32::from(m.units_per_em).max(1.0);
-    let cap = if m.cap_height > 0.0 { m.cap_height / upem } else { 0.7 };
+    let cap = if m.cap_height > 0.0 {
+        m.cap_height / upem
+    } else {
+        0.7
+    };
     let size_k = if cap_ref > 0.0 { cap_ref / cap } else { 1.0 };
     let gm = font.glyph_metrics(&[]);
     let cm = font.charmap();
@@ -108,13 +113,17 @@ const FACES: usize = 3;
 
 impl Drop for Sw {
     fn drop(&mut self) {
-        super::FONTS.fetch_sub(FACES + self.fallbacks.len(), std::sync::atomic::Ordering::Relaxed);
+        super::FONTS.fetch_sub(
+            FACES + self.fallbacks.len(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
 }
 
 impl Sw {
     pub fn new() -> Result<Sw, String> {
-        let (asc, desc, ref_avg) = super::portable::os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
+        let (asc, desc, ref_avg) =
+            super::portable::os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
         let cuprum = face(CUPRUM, 0.0)?;
         let cm = cuprum.font.metrics(&[]);
         let cap_ref = cm.cap_height / f32::from(cm.units_per_em);
@@ -122,7 +131,9 @@ impl Sw {
         for (i, v) in to_lin.iter_mut().enumerate() {
             *v = ((i as f32 / 255.0).powf(GAMMA) * 4095.0).round() as u16;
         }
-        let from_lin = (0..4096).map(|i| ((i as f32 / 4095.0).powf(1.0 / GAMMA) * 255.0).round() as u8).collect();
+        let from_lin = (0..4096)
+            .map(|i| ((i as f32 / 4095.0).powf(1.0 / GAMMA) * 255.0).round() as u8)
+            .collect();
         let fitted = face(CUPRUM, cap_ref)?;
         let sw = Sw {
             ctx: ScaleContext::new(),
@@ -170,8 +181,9 @@ impl Sw {
         let has = |font: &FontRef<'static>| font.charmap().map(c) != 0;
         let mut found = self.fallbacks.iter().position(|(_, fd)| has(&fd.font));
         if found.is_none()
-            && let Some(src) =
-                fallback::find(c, |src| FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f)))
+            && let Some(src) = fallback::find(c, |src| {
+                FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f))
+            })
         {
             let id = (src.0.as_ptr() as usize, src.1);
             found = self.fallbacks.iter().position(|(k, _)| *k == id);
@@ -254,7 +266,9 @@ impl Sw {
         if !c.is_ascii_digit() {
             return (own, 0.0);
         }
-        let widest = ('0'..='9').map(|d| self.own_advance(d, f, scale)).fold(0.0, f32::max);
+        let widest = ('0'..='9')
+            .map(|d| self.own_advance(d, f, scale))
+            .fold(0.0, f32::max);
         (widest, (widest - own) * 0.5)
     }
 
@@ -292,7 +306,13 @@ impl Sw {
                     top: img.placement.top,
                     cov: img.data,
                 },
-                None => Glyph { cov: Vec::new(), w: 0, h: 0, left: 0, top: 0 },
+                None => Glyph {
+                    cov: Vec::new(),
+                    w: 0,
+                    h: 0,
+                    left: 0,
+                    top: 0,
+                },
             };
             self.glyphs.insert(key, g);
         }
@@ -331,7 +351,10 @@ impl Sw {
         for chr in s.chars() {
             let (adv, inset) = self.advance(chr, f, scale);
             let q = ((pen + inset) * PHASES).round() as i32;
-            let (whole, phase) = (q.div_euclid(PHASES as i32), q.rem_euclid(PHASES as i32) as u8);
+            let (whole, phase) = (
+                q.div_euclid(PHASES as i32),
+                q.rem_euclid(PHASES as i32) as u8,
+            );
             self.glyph(chr, f, scale, phase);
             let g = &self.glyphs[&(chr, f, scale.to_bits(), phase)];
             let (gx0, gy0) = (whole + g.left, asc - g.top);
@@ -343,7 +366,11 @@ impl Sw {
                         continue;
                     }
                     let (lx, ly) = (gx0 + i as i32, gy0 + j as i32);
-                    let (dx, dy) = if vertical { (x + ly, y - lx) } else { (x + lx, y + ly) };
+                    let (dx, dy) = if vertical {
+                        (x + ly, y - lx)
+                    } else {
+                        (x + lx, y + ly)
+                    };
                     if dx < clip.0 || dy < clip.1 || dx >= clip.2 || dy >= clip.3 {
                         continue;
                     }
@@ -379,7 +406,17 @@ mod tests {
             assert!(i > 0);
             assert_ne!(sw.pick('三', f, 1.0).3, 0);
             let mut pix = Pixmap::new(200, 40).unwrap();
-            sw.draw(&mut pix, (0, 0, 200, 40), f, 1.0, 2, 4, Color::rgb(0xffffff), "三角符文", false);
+            sw.draw(
+                &mut pix,
+                (0, 0, 200, 40),
+                f,
+                1.0,
+                2,
+                4,
+                Color::rgb(0xffffff),
+                "三角符文",
+                false,
+            );
             assert!(pix.pixels().iter().any(|p| p.red() > 100));
             // The font is loaded once for every character it has.
             let n = sw.fallbacks.len();

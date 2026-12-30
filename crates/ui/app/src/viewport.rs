@@ -84,7 +84,15 @@ pub fn compact_scale((width, height): (f32, f32)) -> f32 {
 
 /// Clamps a floating window's `(x, y, w, h)` to fit inside `bounds` without losing its minimum usable
 /// footprint or letting it drift off-screen when the main window or monitor shrinks.
-pub fn clamp_rect_in_bounds(x: f32, y: f32, w: f32, h: f32, bounds: ui::Rect, min_w: f32, min_h: f32) -> ui::Rect {
+pub fn clamp_rect_in_bounds(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    bounds: ui::Rect,
+    min_w: f32,
+    min_h: f32,
+) -> ui::Rect {
     let avail_w = bounds.w.max(1.0);
     let avail_h = bounds.h.max(1.0);
     let rw = w.min(avail_w).max(min_w.min(avail_w));

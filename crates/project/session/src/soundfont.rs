@@ -54,9 +54,20 @@ impl Plugins {
 /// Before a save: every hosted Lemon SoundFont Player writes the state it plays into its channel (a channel keeps its
 /// own spelling of the id).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.soundfont_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.soundfont_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             if !ch.plugin.as_deref().is_some_and(is_file_name) {
                 ch.plugin = Some(FILE_NAME.into());
             }
@@ -89,7 +100,10 @@ pub fn plugin_state(st: &crate::settings_file::SettingsStore, fl: &[u8]) -> Vec<
 /// each plays font `font` at the preset nearest its (bank, program) of `wants`, as
 /// `lemon_soundfont::sf2::general_midi_preset` chooses it from the font's presets. An error when the font can't be
 /// read, has no presets, or has a path a state can't keep (more than 255 characters, or ones past Latin-1).
-pub fn general_midi_states(font: &std::path::Path, wants: &[(u16, u8)]) -> Result<Vec<Vec<u8>>, String> {
+pub fn general_midi_states(
+    font: &std::path::Path,
+    wants: &[(u16, u8)],
+) -> Result<Vec<Vec<u8>>, String> {
     #[cfg(feature = "stock-soundfont")]
     {
         let path = font.to_string_lossy();
@@ -102,8 +116,9 @@ pub fn general_midi_states(font: &std::path::Path, wants: &[(u16, u8)]) -> Resul
         wants
             .iter()
             .map(|&(bank, program)| {
-                let (bank, program) = lemon_soundfont::sf2::general_midi_preset(&ids, bank, u16::from(program))
-                    .ok_or("the SoundFont has no presets")?;
+                let (bank, program) =
+                    lemon_soundfont::sf2::general_midi_preset(&ids, bank, u16::from(program))
+                        .ok_or("the SoundFont has no presets")?;
                 let mut st = lemon_soundfont::state::State::default();
                 st.set_path(&path);
                 st.set_program(bank, program);
@@ -125,11 +140,15 @@ pub fn sync_soundfont(s: &mut crate::session::Session) {
     if crate::project_plugins::native_first() {
         return;
     }
-    let Some(index) = s.plugins.index_of(LEMON_SOUNDFONT) else { return };
+    let Some(index) = s.plugins.index_of(LEMON_SOUNDFONT) else {
+        return;
+    };
     let pending = s.pending_plugin.map(|(r, _)| r);
     let rows: Vec<usize> = (0..s.project.channels.len())
         .filter(|&r| is_soundfont(&s.project.channels[r]))
-        .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+        .filter(|&r| {
+            !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending
+        })
         .collect();
     if rows.is_empty() {
         return;
@@ -139,15 +158,23 @@ pub fn sync_soundfont(s: &mut crate::session::Session) {
         if s.plugins.past_deadline() {
             break;
         }
-        let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
-        match s.plugins.create_with(row, index, Some(&plugin_state(&s.settings, &fl))) {
+        let fl = s.project.channels[row]
+            .plugin_state
+            .clone()
+            .unwrap_or_default();
+        match s
+            .plugins
+            .create_with(row, index, Some(&plugin_state(&s.settings, &fl)))
+        {
             Ok(_) => {
                 s.hosted_rows.push(row);
                 added = true;
             }
             Err(e) => {
                 s.plugins.wrap_failed.push(row);
-                s.touched.views.push(crate::session::View::Message(format!("{LEMON_SOUNDFONT}: {e}")));
+                s.touched.views.push(crate::session::View::Message(format!(
+                    "{LEMON_SOUNDFONT}: {e}"
+                )));
             }
         }
     }
@@ -178,7 +205,10 @@ mod tests {
         st.set_path("C:\\fonts\\piano.sf2");
         let fl = st.to_bytes();
         let blob = plugin_state(&crate::settings_file::SettingsStore::memory(), &fl);
-        assert_eq!(lemon_soundfont::params::fl_from_plugin_state(&blob), Some(fl));
+        assert_eq!(
+            lemon_soundfont::params::fl_from_plugin_state(&blob),
+            Some(fl)
+        );
         assert!(String::from_utf8_lossy(&blob).contains("piano.sf2"));
     }
 

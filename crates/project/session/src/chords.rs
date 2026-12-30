@@ -18,7 +18,11 @@ pub struct Entry {
 }
 
 const fn e(name: &'static str, short: &'static str, intervals: &'static [u8]) -> Entry {
-    Entry { name, short, intervals }
+    Entry {
+        name,
+        short,
+        intervals,
+    }
 }
 
 /// Entries 1..=88, by index `k - 1`.
@@ -61,7 +65,11 @@ pub const ENTRIES: [Entry; 88] = [
     e("Minor Seventh add 13th", "m7add13", &[3, 4, 3, 11]),
     e("Minor Major Seventh", "m-Maj7", &[3, 4, 4]),
     e("Minor Major Seventh add 11th", "m-Maj7add11", &[3, 4, 4, 6]),
-    e("Minor Major Seventh add 13th", "m-Maj7add13", &[3, 4, 4, 10]),
+    e(
+        "Minor Major Seventh add 13th",
+        "m-Maj7add13",
+        &[3, 4, 4, 10],
+    ),
     e("Ninth", "9", &[4, 3, 3, 4]),
     e("Ninth Suspended 4th", "9sus4", &[5, 2, 3, 4]),
     e("Ninth Add", "add9", &[4, 3, 7]),
@@ -152,14 +160,26 @@ mod tests {
             [entry(1), entry(7), entry(10), entry(72)].map(|e| e.unwrap().intervals),
             [&[4, 3][..], &[4, 4], &[4, 3, 2], &[3, 2, 2, 3]]
         );
-        assert_eq!((label(1), label(FIRST_SCALE), label(88), label(50)), ("Major", "Major", "Locrian", "Maj9#11"));
+        assert_eq!(
+            (label(1), label(FIRST_SCALE), label(88), label(50)),
+            ("Major", "Major", "Locrian", "Maj9#11")
+        );
         assert!(entry(0).is_none() && entry(89).is_none());
         let major = classes(FIRST_SCALE, 0);
-        assert_eq!((0..12).filter(|&i| major[i]).collect::<Vec<_>>(), [0, 2, 4, 5, 7, 9, 11]);
+        assert_eq!(
+            (0..12).filter(|&i| major[i]).collect::<Vec<_>>(),
+            [0, 2, 4, 5, 7, 9, 11]
+        );
         let d = classes(FIRST_SCALE, 2);
-        assert_eq!((0..12).filter(|&i| d[i]).collect::<Vec<_>>(), [1, 2, 4, 6, 7, 9, 11]);
+        assert_eq!(
+            (0..12).filter(|&i| d[i]).collect::<Vec<_>>(),
+            [1, 2, 4, 6, 7, 9, 11]
+        );
         // 7add13 (4 3 3 11): C E G Bb and A.
         let c = classes(25, 0);
-        assert_eq!((0..12).filter(|&i| c[i]).collect::<Vec<_>>(), [0, 4, 7, 9, 10]);
+        assert_eq!(
+            (0..12).filter(|&i| c[i]).collect::<Vec<_>>(),
+            [0, 4, 7, 9, 10]
+        );
     }
 }

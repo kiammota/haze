@@ -34,7 +34,11 @@ impl App {
                 keyboard_follows_pointer: false,
                 activity_mode: crate::editor_settings::activity_mode(),
                 rack_activity: Default::default(),
-                session: crate::session::Session::new(project, transport, crate::settings_file::store()),
+                session: crate::session::Session::new(
+                    project,
+                    transport,
+                    crate::settings_file::store(),
+                ),
                 editor_host: Default::default(),
                 tweaks: Vec::new(),
                 rack_views: Default::default(),
@@ -284,9 +288,19 @@ impl App {
 
     pub fn title(&self) -> String {
         let s = &self.state;
-        let name =
-            s.session.project.info.title.clone().filter(|t| !t.is_empty()).or_else(|| {
-                s.session.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
+        let name = s
+            .session
+            .project
+            .info
+            .title
+            .clone()
+            .filter(|t| !t.is_empty())
+            .or_else(|| {
+                s.session
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .map(|n| n.to_string_lossy().into_owned())
             });
         match name {
             Some(n) => format!("[{n}]"),
@@ -403,9 +417,13 @@ impl App {
     /// Where Ctrl+V pastes (§9): the playhead when it is in view, else the left edge of the view.
     /// Delete the channel lane's control points between two x positions.
     pub(in crate::app) fn erase_control_points(&mut self, last_x: f32, x: f32) {
-        let (Some(g), Some(panel)) = (self.piano_geom(), self.piano_panel) else { return };
+        let (Some(g), Some(panel)) = (self.piano_geom(), self.piano_panel) else {
+            return;
+        };
         let lane = self.state.piano.lane;
-        let (Some(ch), Some(param)) = (piano::channel(&self.state), lane.param()) else { return };
+        let (Some(ch), Some(param)) = (piano::channel(&self.state), lane.param()) else {
+            return;
+        };
         let (a, b) = (last_x.min(x), last_x.max(x));
         let from = crate::piano_snap::cell(&self.state, g.tick_at(a));
         let to = crate::piano_snap::cell(&self.state, g.tick_at(b));
@@ -418,7 +436,14 @@ impl App {
     pub fn toggle_groups(&mut self) {
         let on = crate::enable_groups::toggle();
         self.state.playlist.sel.clear();
-        self.state.message = Some(if on { "Groups enabled" } else { "Groups disabled" }.into());
+        self.state.message = Some(
+            if on {
+                "Groups enabled"
+            } else {
+                "Groups disabled"
+            }
+            .into(),
+        );
         self.invalidate();
     }
 }

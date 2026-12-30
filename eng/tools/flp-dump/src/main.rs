@@ -106,7 +106,12 @@ fn dump(out: &mut impl Write, file: &FlpFile, source: &[u8]) -> io::Result<bool>
         }
     }
     if !file.trailing.is_empty() {
-        writeln!(out, "trailing {} bytes  {}", file.trailing.len(), hex(&file.trailing))?;
+        writeln!(
+            out,
+            "trailing {} bytes  {}",
+            file.trailing.len(),
+            hex(&file.trailing)
+        )?;
     }
 
     writeln!(out, "--")?;
@@ -167,7 +172,11 @@ fn minimal_prefix_len(mut len: usize) -> usize {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+    bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn print_summary(out: &mut impl Write, p: &model::Project) -> io::Result<()> {
@@ -181,7 +190,13 @@ fn print_summary(out: &mut impl Write, p: &model::Project) -> io::Result<()> {
         p.tempo.map_or("-".into(), |t| format!("{t:.3}"))
     )?;
     let i = &p.info;
-    writeln!(out, "title {:?}  author {:?}  genre {:?}", opt(&i.title), opt(&i.author), opt(&i.genre))?;
+    writeln!(
+        out,
+        "title {:?}  author {:?}  genre {:?}",
+        opt(&i.title),
+        opt(&i.author),
+        opt(&i.genre)
+    )?;
     writeln!(
         out,
         "
@@ -194,13 +209,18 @@ channels ({}):",
             "  {:3} {:<10} {:<28} vol {:5.1}%  pan {:+.2}  pitch {:+5}c  -> mixer {:3}{}{}",
             c.index,
             format!("{:?}", c.kind),
-            c.name.clone().or_else(|| c.plugin.clone()).unwrap_or_else(|| "-".into()),
+            c.name
+                .clone()
+                .or_else(|| c.plugin.clone())
+                .unwrap_or_else(|| "-".into()),
             c.volume * 100.0,
             c.pan,
             c.pitch_cents,
             c.mixer_track,
             if c.enabled { "" } else { "  [muted]" },
-            c.plugin.as_ref().map_or(String::new(), |pl| format!("  ({pl})")),
+            c.plugin
+                .as_ref()
+                .map_or(String::new(), |pl| format!("  ({pl})")),
         )?;
     }
     writeln!(
@@ -210,9 +230,19 @@ patterns ({}):",
         p.patterns.len()
     )?;
     for pat in &p.patterns {
-        writeln!(out, "  {:3} {:<24} {} notes", pat.number, opt(&pat.name), pat.notes.len())?;
+        writeln!(
+            out,
+            "  {:3} {:<24} {} notes",
+            pat.number,
+            opt(&pat.name),
+            pat.notes.len()
+        )?;
     }
-    let named: Vec<_> = p.mixer.iter().filter(|m| m.name.is_some() || m.slots.iter().any(Option::is_some)).collect();
+    let named: Vec<_> = p
+        .mixer
+        .iter()
+        .filter(|m| m.name.is_some() || m.slots.iter().any(Option::is_some))
+        .collect();
     writeln!(
         out,
         "
@@ -234,7 +264,11 @@ mixer ({} tracks, {} named or with effects):",
         )?;
     }
     for a in &p.arrangements {
-        let pats = a.clips.iter().filter(|c| matches!(c.source, ClipSource::Pattern(_))).count();
+        let pats = a
+            .clips
+            .iter()
+            .filter(|c| matches!(c.source, ClipSource::Pattern(_)))
+            .count();
         let named = a.tracks.iter().filter(|t| t.name.is_some()).count();
         writeln!(
             out,

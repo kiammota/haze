@@ -28,7 +28,11 @@ fn true_peak_taps() -> &'static [[f32; 8]; 3] {
             let mut sum = 0.0;
             for (k, slot) in row.iter_mut().enumerate() {
                 let t = k as f64 - (3.0 + mu);
-                let sinc = if t == 0.0 { 1.0 } else { (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t) };
+                let sinc = if t == 0.0 {
+                    1.0
+                } else {
+                    (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t)
+                };
                 let x = std::f64::consts::PI * t / half;
                 let win = 0.42 + 0.5 * x.cos() + 0.08 * (2.0 * x).cos();
                 *slot = sinc * win;
@@ -94,15 +98,27 @@ impl MasterTap for MasterBusTap {
             self.0.tp_hist[1][i].store(hist_r[i].to_bits(), Ordering::Relaxed);
         }
         self.0.tp_pos.store(pos, Ordering::Relaxed);
-        let (rl, rr) = if n > 0 { ((sq_l / n as f32).sqrt(), (sq_r / n as f32).sqrt()) } else { (0.0, 0.0) };
+        let (rl, rr) = if n > 0 {
+            ((sq_l / n as f32).sqrt(), (sq_r / n as f32).sqrt())
+        } else {
+            (0.0, 0.0)
+        };
         self.0.peak_l.store(pl.to_bits(), Ordering::Relaxed);
         self.0.peak_r.store(pr.to_bits(), Ordering::Relaxed);
-        self.0.monitor_peak_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
-        self.0.monitor_peak_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
+        self.0
+            .monitor_peak_l
+            .fetch_max(pl.to_bits(), Ordering::Relaxed);
+        self.0
+            .monitor_peak_r
+            .fetch_max(pr.to_bits(), Ordering::Relaxed);
         self.0.true_peak_l.store(tpl.to_bits(), Ordering::Relaxed);
         self.0.true_peak_r.store(tpr.to_bits(), Ordering::Relaxed);
-        self.0.monitor_true_peak_l.fetch_max(tpl.to_bits(), Ordering::Relaxed);
-        self.0.monitor_true_peak_r.fetch_max(tpr.to_bits(), Ordering::Relaxed);
+        self.0
+            .monitor_true_peak_l
+            .fetch_max(tpl.to_bits(), Ordering::Relaxed);
+        self.0
+            .monitor_true_peak_r
+            .fetch_max(tpr.to_bits(), Ordering::Relaxed);
         if clipped > 0 {
             self.0.clipped_samples.fetch_add(clipped, Ordering::Relaxed);
         }
@@ -118,8 +134,12 @@ impl MasterTap for MasterBusTap {
         }
 
         if pl > 0.0 || pr > 0.0 {
-            self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
-            self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
+            self.0
+                .mixer_master_l
+                .fetch_max(pl.to_bits(), Ordering::Relaxed);
+            self.0
+                .mixer_master_r
+                .fetch_max(pr.to_bits(), Ordering::Relaxed);
         }
         if let Ok(slot) = self.0.live_probe.try_lock()
             && let Some(probe) = slot.as_ref()
@@ -129,7 +149,13 @@ impl MasterTap for MasterBusTap {
         if (pl > 1e-7 || pr > 1e-7)
             && let Ok(mut t) = self.0.tap.try_lock()
         {
-            t.push(stereo, w, block, at, self.0.sample_rate.load(Ordering::Relaxed));
+            t.push(
+                stereo,
+                w,
+                block,
+                at,
+                self.0.sample_rate.load(Ordering::Relaxed),
+            );
         }
         let active = pl > 1e-7 || pr > 1e-7;
         let was_active = prev_l > 1e-7 || prev_r > 1e-7;
@@ -175,7 +201,12 @@ pub(super) struct Renderer {
 }
 
 impl Renderer {
-    pub(super) fn new(queue: Arc<Queue>, ctl: Arc<Ctl>, shared: Arc<Shared>, rate: u32) -> Renderer {
+    pub(super) fn new(
+        queue: Arc<Queue>,
+        ctl: Arc<Ctl>,
+        shared: Arc<Shared>,
+        rate: u32,
+    ) -> Renderer {
         let step = (1.0 / (f64::from(rate.max(1)) * FADE_SECONDS)) as f32;
         let other = Vec::with_capacity(queue.w * 2 * 8192);
         Renderer {
@@ -207,7 +238,9 @@ impl Renderer {
         let played = self.render_block_at(stereo, playback_at);
         if self.preview && played {
             let peak = stereo.iter().fold(0.0f32, |p, x| p.max(x.abs()));
-            self.shared.preview_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+            self.shared
+                .preview_peak
+                .fetch_max(peak.to_bits(), Ordering::Relaxed);
         }
         if self.tap
             && played
@@ -226,9 +259,16 @@ impl Renderer {
     /// Goes on to engine `want` once the feeder has a block of it queued (or it has nothing to play): what the engine
     /// before left queued is skipped.
     fn take_epoch(&mut self, want: u64, samples: usize) -> bool {
-        let Some(at) = self.queue.start_of(want) else { return false };
+        let Some(at) = self.queue.start_of(want) else {
+            return false;
+        };
         let r = self.queue.read.load(Ordering::Relaxed).max(at);
-        let ready = self.queue.visible_written.load(Ordering::Acquire).saturating_sub(r) >= samples as u64
+        let ready = self
+            .queue
+            .visible_written
+            .load(Ordering::Acquire)
+            .saturating_sub(r)
+            >= samples as u64
             || self.queue.ended.load(Ordering::Acquire);
         if !ready {
             return false;
@@ -236,7 +276,11 @@ impl Renderer {
         self.queue.read.store(r, Ordering::Release);
         self.queue.playing.store(want, Ordering::Release);
         self.epoch = want;
-        self.gain = if self.queue.fade_in.load(Ordering::Relaxed) { 0.0 } else { 1.0 };
+        self.gain = if self.queue.fade_in.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            1.0
+        };
         true
     }
 
@@ -251,14 +295,17 @@ impl Renderer {
     fn render_block_at(&mut self, stereo: &mut [f32], playback_at: Option<Instant>) -> bool {
         let w = self.queue.w;
         // First: the feeder renders a block ahead of the device's size, which the next engine waits for.
-        self.queue.block.fetch_max(stereo.len() / w, Ordering::Relaxed);
+        self.queue
+            .block
+            .fetch_max(stereo.len() / w, Ordering::Relaxed);
         if let Some(f) = &mut self.inline {
             f.fill(0);
         }
         let want = self.ctl.want.load(Ordering::Acquire);
         // The engine handed in carries on from this one (`Stream::follow`): no fade, the queue read on into it.
         let follow = want != self.epoch && self.ctl.follow.load(Ordering::Acquire) == want;
-        if want != self.epoch && !follow && self.gain == 0.0 && !self.take_epoch(want, stereo.len()) {
+        if want != self.epoch && !follow && self.gain == 0.0 && !self.take_epoch(want, stereo.len())
+        {
             stereo.fill(0.0);
             self.peak = 0.0;
             if let Some(t) = &self.wake {
@@ -271,12 +318,16 @@ impl Renderer {
         let waiting_for_commit = queue_epoch != self.epoch && queue_epoch != want;
         let target = if switching && !follow { 0.0 } else { 1.0 };
         if self.stats {
-            self.shared.block.store((stereo.len() / w) as u32, Ordering::Relaxed);
+            self.shared
+                .block
+                .store((stereo.len() / w) as u32, Ordering::Relaxed);
         }
         let idle = self.queue.queued() == 0 && self.queue.ended.load(Ordering::Acquire);
         if self.stats && !idle {
             let now = Instant::now();
-            self.shared.ahead.record(self.queue.queued() / w as u64, self.asked.map(|t| now - t));
+            self.shared
+                .ahead
+                .record(self.queue.queued() / w as u64, self.asked.map(|t| now - t));
             self.asked = Some(now);
         }
         // Where the block starts (the playback's position moves from here to its end while the device plays it).
@@ -291,7 +342,12 @@ impl Renderer {
             None
         };
         let got = self.queue.pop(stereo, until);
-        if follow && self.queue.start_of(want).is_some_and(|at| self.queue.read.load(Ordering::Acquire) >= at) {
+        if follow
+            && self
+                .queue
+                .start_of(want)
+                .is_some_and(|at| self.queue.read.load(Ordering::Acquire) >= at)
+        {
             self.queue.playing.store(want, Ordering::Release);
             self.epoch = want;
         }
@@ -332,7 +388,9 @@ impl Renderer {
             && !self.detach.load(Ordering::Acquire)
             && let Some((frame, tick)) = heard
             && let Ok(mut pace) = self.shared.pace.try_lock()
-            && self.ctl.position_is_current(self.epoch, self.shared.generation.load(Ordering::Acquire))
+            && self
+                .ctl
+                .position_is_current(self.epoch, self.shared.generation.load(Ordering::Acquire))
         {
             self.shared.position.store(frame, Ordering::Relaxed);
             self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
@@ -394,7 +452,10 @@ impl Source for Renderer {
             && self.epoch == self.ctl.want.load(Ordering::Acquire);
         if tracing {
             trace::mark(Mark::Callback);
-            if let Some(frame) = out.chunks_exact(width).position(|s| s.iter().any(|v| v.abs() > 1e-7)) {
+            if let Some(frame) = out
+                .chunks_exact(width)
+                .position(|s| s.iter().any(|v| v.abs() > 1e-7))
+            {
                 trace::mark(Mark::FirstSample);
                 if let Some(at) = playback_at {
                     let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
@@ -424,7 +485,9 @@ impl Source for Renderer {
             pr = pr.max(s[1].abs());
         }
         // Meter peaks: the largest since the monitor last read them (non-negative f32 bits order like u32s).
-        self.ctl.level.fetch_max(pl.max(pr).to_bits(), Ordering::Relaxed);
+        self.ctl
+            .level
+            .fetch_max(pl.max(pr).to_bits(), Ordering::Relaxed);
         if self.tap && self.ctl.report.load(Ordering::Relaxed) {
             self.shared.peak_l.store(pl.to_bits(), Ordering::Relaxed);
             self.shared.peak_r.store(pr.to_bits(), Ordering::Relaxed);

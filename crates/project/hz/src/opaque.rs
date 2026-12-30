@@ -27,19 +27,27 @@ pub(crate) struct Spool {
 }
 
 fn hash_filename(name: &str, prefix: &str, extensions: &[&str]) -> bool {
-    let Some(name) = name.strip_prefix(prefix) else { return false };
-    let Some((hash, extension)) = name.split_once('.') else { return false };
+    let Some(name) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    let Some((hash, extension)) = name.split_once('.') else {
+        return false;
+    };
     hash.len() == 64
-        && hash.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
         && extensions.contains(&extension)
 }
 
 pub(crate) fn is_managed(entry: &ChunkEntry) -> bool {
     let name = entry.name.as_str();
-    matches!(name, "manifest.json" | "index.json" | PROJECT_CHUNK | "plugins/index.json" | "assets/index.json")
-        || matches!(name, "model/patterns.hzn" | "model/automations.hza")
-            && entry.version == 1
-            && matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate")
+    matches!(
+        name,
+        "manifest.json" | "index.json" | PROJECT_CHUNK | "plugins/index.json" | "assets/index.json"
+    ) || matches!(name, "model/patterns.hzn" | "model/automations.hza")
+        && entry.version == 1
+        && matches!(entry.codec.as_str(), "stored" | "zstd" | "deflate")
         || entry.kind == "metadata"
             && name.starts_with("meta/")
             && name.ends_with(".json")
@@ -57,33 +65,47 @@ impl Spool {
         entry: &ChunkEntry,
         cancelled: &impl Fn() -> bool,
     ) -> Result<OpaqueChunk, String> {
-        let index = archive.index_for_name(&entry.name).ok_or_else(|| format!("Missing asset {}", entry.name))?;
-        let method = archive.by_index_raw(index).map_err(|error| error.to_string())?.compression();
+        let index = archive
+            .index_for_name(&entry.name)
+            .ok_or_else(|| format!("Missing asset {}", entry.name))?;
+        let method = archive
+            .by_index_raw(index)
+            .map_err(|error| error.to_string())?
+            .compression();
         if method != CompressionMethod::Stored {
             return self.read_opaque(archive, entry, cancelled);
         }
-        let mut source = archive.by_index_raw(index).map_err(|error| error.to_string())?;
+        let mut source = archive
+            .by_index_raw(index)
+            .map_err(|error| error.to_string())?;
         if source.size() != entry.compressed_size || entry.compressed_size > MAX_CHUNK_BYTES {
             return Err(format!("Invalid HZ asset size for {}", entry.name));
         }
         let payload = match &self.file {
             Some(file) => file.clone(),
             None => {
-                let file = tempfile::tempfile().map_err(|error| format!("Could not spool HZ asset: {error}"))?;
+                let file = tempfile::tempfile()
+                    .map_err(|error| format!("Could not spool HZ asset: {error}"))?;
                 let file = Arc::new(Mutex::new(file));
                 self.file = Some(file.clone());
                 file
             }
         };
-        let mut file = payload.lock().map_err(|_| "HZ asset lock poisoned".to_string())?;
-        let offset = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        let mut file = payload
+            .lock()
+            .map_err(|_| "HZ asset lock poisoned".to_string())?;
+        let offset = file
+            .seek(SeekFrom::End(0))
+            .map_err(|error| error.to_string())?;
         let mut buffer = [0u8; 64 * 1024];
         let mut copied = 0u64;
         loop {
             if cancelled() {
                 return Err("Project opening cancelled".into());
             }
-            let count = source.read(&mut buffer).map_err(|error| error.to_string())?;
+            let count = source
+                .read(&mut buffer)
+                .map_err(|error| error.to_string())?;
             if count == 0 {
                 break;
             }
@@ -91,13 +113,19 @@ impl Spool {
             if copied > entry.compressed_size {
                 return Err(format!("HZ asset {} size mismatch", entry.name));
             }
-            file.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+            file.write_all(&buffer[..count])
+                .map_err(|error| error.to_string())?;
         }
         if copied != entry.compressed_size {
             return Err(format!("HZ asset {} size mismatch", entry.name));
         }
         drop(file);
-        Ok(OpaqueChunk { entry: entry.clone(), payload, offset, zip_deflated: false })
+        Ok(OpaqueChunk {
+            entry: entry.clone(),
+            payload,
+            offset,
+            zip_deflated: false,
+        })
     }
 
     pub(crate) fn read_opaque<R: Read + Seek>(
@@ -112,27 +140,41 @@ impl Spool {
         {
             return Err(format!("Invalid optional HZ chunk {}", entry.name));
         }
-        let mut source = archive.by_name(&entry.name).map_err(|error| error.to_string())?;
+        let mut source = archive
+            .by_name(&entry.name)
+            .map_err(|error| error.to_string())?;
         if source.size() != entry.compressed_size || source.crc32() != entry.crc32 {
-            return Err(format!("Optional HZ chunk {} size or CRC mismatch", entry.name));
+            return Err(format!(
+                "Optional HZ chunk {} size or CRC mismatch",
+                entry.name
+            ));
         }
         let zip_deflated = match source.compression() {
             CompressionMethod::Stored => false,
             CompressionMethod::Deflated => true,
-            method => return Err(format!("Unsupported ZIP compression {method:?} for {}", entry.name)),
+            method => {
+                return Err(format!(
+                    "Unsupported ZIP compression {method:?} for {}",
+                    entry.name
+                ));
+            }
         };
         let payload = match &self.file {
             Some(file) => file.clone(),
             None => {
-                let file =
-                    tempfile::tempfile().map_err(|error| format!("Could not spool optional HZ chunk: {error}"))?;
+                let file = tempfile::tempfile()
+                    .map_err(|error| format!("Could not spool optional HZ chunk: {error}"))?;
                 let file = Arc::new(Mutex::new(file));
                 self.file = Some(file.clone());
                 file
             }
         };
-        let mut file = payload.lock().map_err(|_| "Optional HZ chunk lock poisoned".to_string())?;
-        let offset = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        let mut file = payload
+            .lock()
+            .map_err(|_| "Optional HZ chunk lock poisoned".to_string())?;
+        let offset = file
+            .seek(SeekFrom::End(0))
+            .map_err(|error| error.to_string())?;
         // Reading to EOF validates the ZIP CRC. Check cancellation between bounded reads.
         let mut buffer = [0u8; 64 * 1024];
         let mut copied = 0u64;
@@ -140,9 +182,9 @@ impl Spool {
             if cancelled() {
                 return Err("Project opening cancelled".into());
             }
-            let count = source
-                .read(&mut buffer)
-                .map_err(|error| format!("Could not read optional HZ chunk {}: {error}", entry.name))?;
+            let count = source.read(&mut buffer).map_err(|error| {
+                format!("Could not read optional HZ chunk {}: {error}", entry.name)
+            })?;
             if count == 0 {
                 break;
             }
@@ -150,13 +192,19 @@ impl Spool {
             if copied > entry.compressed_size {
                 return Err(format!("Optional HZ chunk {} size mismatch", entry.name));
             }
-            file.write_all(&buffer[..count]).map_err(|error| format!("Could not spool optional HZ chunk: {error}"))?;
+            file.write_all(&buffer[..count])
+                .map_err(|error| format!("Could not spool optional HZ chunk: {error}"))?;
         }
         if copied != entry.compressed_size {
             return Err(format!("Optional HZ chunk {} size mismatch", entry.name));
         }
         drop(file);
-        Ok(OpaqueChunk { entry: entry.clone(), payload, offset, zip_deflated })
+        Ok(OpaqueChunk {
+            entry: entry.clone(),
+            payload,
+            offset,
+            zip_deflated,
+        })
     }
 }
 
@@ -188,7 +236,8 @@ fn write_opaque_inner(
     let entry = &chunk.entry;
     if !safe_name(&entry.name)
         || if asset {
-            entry.kind != "asset" || !hash_filename(&entry.name, "assets/", &["flac", "wav", "raw", "bin"])
+            entry.kind != "asset"
+                || !hash_filename(&entry.name, "assets/", &["flac", "wav", "raw", "bin"])
         } else {
             is_managed(entry)
         }
@@ -196,15 +245,29 @@ fn write_opaque_inner(
     {
         return Err(format!("Invalid optional HZ chunk {}", entry.name));
     }
-    let mut payload = chunk.payload.lock().map_err(|_| "Optional HZ chunk lock poisoned".to_string())?;
-    payload.seek(SeekFrom::Start(chunk.offset)).map_err(|error| error.to_string())?;
+    let mut payload = chunk
+        .payload
+        .lock()
+        .map_err(|_| "Optional HZ chunk lock poisoned".to_string())?;
+    payload
+        .seek(SeekFrom::Start(chunk.offset))
+        .map_err(|error| error.to_string())?;
     let options = SimpleFileOptions::default()
-        .compression_method(if chunk.zip_deflated { CompressionMethod::Deflated } else { CompressionMethod::Stored })
+        .compression_method(if chunk.zip_deflated {
+            CompressionMethod::Deflated
+        } else {
+            CompressionMethod::Stored
+        })
         .large_file(entry.compressed_size >= u32::MAX as u64)
         .unix_permissions(0o600)
         .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
-    zip.start_file(&entry.name, options).map_err(|error| error.to_string())?;
-    let copied = crate::copy_cancelled(&mut (&mut *payload).take(entry.compressed_size), zip, cancelled)?;
+    zip.start_file(&entry.name, options)
+        .map_err(|error| error.to_string())?;
+    let copied = crate::copy_cancelled(
+        &mut (&mut *payload).take(entry.compressed_size),
+        zip,
+        cancelled,
+    )?;
     if copied != entry.compressed_size {
         return Err(format!("Optional HZ chunk {} size mismatch", entry.name));
     }

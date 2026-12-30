@@ -46,7 +46,11 @@ impl TrackState {
             slots_enabled: m.slots_enabled,
             eq: m.eq,
             slots: (0..m.slots.len())
-                .map(|k| m.slots[k].clone().map(|p| (p, m.slot_on(k), m.slot_mix(k), m.slot_cpu(k))))
+                .map(|k| {
+                    m.slots[k]
+                        .clone()
+                        .map(|p| (p, m.slot_on(k), m.slot_mix(k), m.slot_cpu(k)))
+                })
                 .collect(),
         }
     }
@@ -58,11 +62,20 @@ impl TrackState {
             (m.name, m.color) = (self.name.clone(), self.color);
         }
         (m.volume, m.pan, m.stereo_separation) = (self.volume, self.pan, self.separation);
-        (m.polarity, m.swap, m.slots_enabled, m.eq) = (self.polarity, self.swap, self.slots_enabled, self.eq);
+        (m.polarity, m.swap, m.slots_enabled, m.eq) =
+            (self.polarity, self.swap, self.slots_enabled, self.eq);
         m.ensure_slots(self.slots.len());
         for k in 0..m.slots.len() {
             let (p, on, mix, cpu) = match self.slots.get(k).and_then(|s| s.as_ref()) {
-                Some((p, on, mix, cpu)) => (Some(SlotPlugin { id: model::Id::NONE, ..p.clone() }), *on, *mix, *cpu),
+                Some((p, on, mix, cpu)) => (
+                    Some(SlotPlugin {
+                        id: model::Id::NONE,
+                        ..p.clone()
+                    }),
+                    *on,
+                    *mix,
+                    *cpu,
+                ),
                 None => (None, true, 1.0, PluginCpu::default()),
             };
             (m.slots[k], m.slot_on[k], m.slot_mix[k], m.slot_cpu[k]) = (p, on, mix, cpu);
@@ -107,14 +120,30 @@ impl TrackState {
             Some(Rgb::new((n >> 16) as u8, (n >> 8) as u8, n as u8))
         });
         let mut eq = [[0; 3]; 3];
-        for (b, band) in v.get("eq").and_then(Value::as_array).into_iter().flatten().take(3).enumerate() {
+        for (b, band) in v
+            .get("eq")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(3)
+            .enumerate()
+        {
             for (i, x) in band.as_array().into_iter().flatten().take(3).enumerate() {
                 eq[b][i] = x.as_i64().unwrap_or(0) as i32;
             }
         }
-        let mut slots: Vec<Option<(SlotPlugin, bool, f64, PluginCpu)>> = vec![None; model::DEFAULT_MIXER_SLOTS];
-        for s in v.get("slots").and_then(Value::as_array).into_iter().flatten() {
-            let k = s.get("slot").and_then(Value::as_u64).filter(|&k| k < model::MAX_MIXER_SLOTS as u64)? as usize;
+        let mut slots: Vec<Option<(SlotPlugin, bool, f64, PluginCpu)>> =
+            vec![None; model::DEFAULT_MIXER_SLOTS];
+        for s in v
+            .get("slots")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let k = s
+                .get("slot")
+                .and_then(Value::as_u64)
+                .filter(|&k| k < model::MAX_MIXER_SLOTS as u64)? as usize;
             if k >= slots.len() {
                 slots.resize(k + 1, None);
             }
@@ -125,8 +154,20 @@ impl TrackState {
                 .collect::<Option<Vec<u8>>>()?;
             let b = |k: &str, d: bool| s.get(k).and_then(Value::as_bool).unwrap_or(d);
             let mix = s.get("mix").and_then(Value::as_f64).unwrap_or(1.0);
-            let cpu = PluginCpu { threaded: b("threaded", true), smart_disable: b("auto_bypass", false) };
-            slots[k] = Some((SlotPlugin { id: model::Id::NONE, name, state }, b("on", true), mix, cpu));
+            let cpu = PluginCpu {
+                threaded: b("threaded", true),
+                smart_disable: b("auto_bypass", false),
+            };
+            slots[k] = Some((
+                SlotPlugin {
+                    id: model::Id::NONE,
+                    name,
+                    state,
+                },
+                b("on", true),
+                mix,
+                cpu,
+            ));
         }
         Some(TrackState {
             name: v.get("name").and_then(Value::as_str).map(str::to_owned),
@@ -146,9 +187,14 @@ impl TrackState {
 /// The user folder's "Mixer states" (tests: a temporary folder of the test's own thread).
 pub fn dir() -> Option<PathBuf> {
     if cfg!(any(test, feature = "test-util")) {
-        let thread =
-            format!("{:?}", std::thread::current().id()).chars().filter(char::is_ascii_digit).collect::<String>();
-        return Some(std::env::temp_dir().join(format!("lemon-mixer-states-{}-{thread}", std::process::id())));
+        let thread = format!("{:?}", std::thread::current().id())
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>();
+        return Some(std::env::temp_dir().join(format!(
+            "lemon-mixer-states-{}-{thread}",
+            std::process::id()
+        )));
     }
     paths::user_dir().map(|d| d.join("Mixer states"))
 }
@@ -172,10 +218,19 @@ pub fn list() -> Vec<(String, PathBuf)> {
 pub fn save(st: &TrackState, name: &str) -> Result<PathBuf, String> {
     let d = dir().ok_or("no user folder")?;
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let clean: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
+    let clean: String = name
+        .chars()
+        .map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect();
     let free = |p: &Path| !p.exists();
     let path = (1..)
-        .map(|i| d.join(if i == 1 { format!("{clean}.{EXT}") } else { format!("{clean} {i}.{EXT}") }))
+        .map(|i| {
+            d.join(if i == 1 {
+                format!("{clean}.{EXT}")
+            } else {
+                format!("{clean} {i}.{EXT}")
+            })
+        })
         .find(|p| free(p))
         .unwrap();
     std::fs::write(&path, st.to_json()).map_err(|e| e.to_string())?;
@@ -195,11 +250,19 @@ mod tests {
     #[test]
     fn a_state_round_trips() {
         let mut m = MixerTrack::new(3);
-        (m.name, m.color, m.volume, m.pan, m.polarity) =
-            (Some("Drums".into()), Some(Rgb::new(0xc8, 0x50, 0x4a)), Some(0.5), Some(-0.25), true);
+        (m.name, m.color, m.volume, m.pan, m.polarity) = (
+            Some("Drums".into()),
+            Some(Rgb::new(0xc8, 0x50, 0x4a)),
+            Some(0.5),
+            Some(-0.25),
+            true,
+        );
         m.eq[1] = [100, 2000, 30];
-        m.slots[2] =
-            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: vec![0, 1, 0xfe, 0xff] });
+        m.slots[2] = Some(SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Limiter".into(),
+            state: vec![0, 1, 0xfe, 0xff],
+        });
         (m.slot_on[2], m.slot_mix[2], m.slot_cpu[2].smart_disable) = (false, 0.75, true);
         let st = TrackState::of(&m);
         assert_eq!(TrackState::from_json(&st.to_json()), Some(st.clone()));
@@ -207,10 +270,18 @@ mod tests {
         let mut other = MixerTrack::new(5);
         st.apply(&mut other, false);
         assert_eq!(
-            (other.name, other.volume, other.slot_mix[2], other.slot_cpu[2].smart_disable),
+            (
+                other.name,
+                other.volume,
+                other.slot_mix[2],
+                other.slot_cpu[2].smart_disable
+            ),
             (None, Some(0.5), 0.75, true)
         );
-        assert_eq!(other.slots[2].as_ref().map(|p| p.state.clone()), Some(vec![0, 1, 0xfe, 0xff]));
+        assert_eq!(
+            other.slots[2].as_ref().map(|p| p.state.clone()),
+            Some(vec![0, 1, 0xfe, 0xff])
+        );
         assert_eq!(other.index, 5, "the track keeps its place");
     }
 }

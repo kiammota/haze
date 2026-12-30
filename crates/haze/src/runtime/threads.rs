@@ -55,19 +55,21 @@ impl ThreadSupervisor {
         self.counters.active.fetch_add(1, Ordering::AcqRel);
         self.counters.spawned.fetch_add(1, Ordering::Relaxed);
 
-        let result = std::thread::Builder::new().name(name.to_owned()).spawn(move || {
-            let started = Instant::now();
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
-            let elapsed_us = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
-            counters.last_task_us.store(elapsed_us, Ordering::Relaxed);
-            if outcome.is_err() {
-                counters.panicked.fetch_add(1, Ordering::Relaxed);
-                eprintln!("Haze runtime helper thread '{name}' panicked");
-            } else {
-                counters.completed.fetch_add(1, Ordering::Relaxed);
-            }
-            counters.active.fetch_sub(1, Ordering::AcqRel);
-        });
+        let result = std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || {
+                let started = Instant::now();
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
+                let elapsed_us = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+                counters.last_task_us.store(elapsed_us, Ordering::Relaxed);
+                if outcome.is_err() {
+                    counters.panicked.fetch_add(1, Ordering::Relaxed);
+                    eprintln!("Haze runtime helper thread '{name}' panicked");
+                } else {
+                    counters.completed.fetch_add(1, Ordering::Relaxed);
+                }
+                counters.active.fetch_sub(1, Ordering::AcqRel);
+            });
 
         if result.is_err() {
             self.counters.active.fetch_sub(1, Ordering::AcqRel);

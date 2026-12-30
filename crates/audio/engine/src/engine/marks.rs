@@ -28,7 +28,10 @@ pub(super) struct Marks {
 
 impl Marks {
     pub(super) fn new(markers: &[TimeMarker]) -> Self {
-        let mut list: Vec<(u64, u8)> = markers.iter().map(|m| (u64::from(m.position), m.kind)).collect();
+        let mut list: Vec<(u64, u8)> = markers
+            .iter()
+            .map(|m| (u64::from(m.position), m.kind))
+            .collect();
         list.sort_by_key(|m| m.0);
         Marks { list }
     }
@@ -53,12 +56,19 @@ impl Marks {
 
     /// Where live playback goes on at the song's end (tick `end`): the Loop marker, else the Start marker, else tick 0.
     pub(super) fn end_target(&self, end: u64) -> u64 {
-        self.last_of(TimeMarker::LOOP).filter(|&t| t < end).or(self.start().filter(|&t| t < end)).unwrap_or(0)
+        self.last_of(TimeMarker::LOOP)
+            .filter(|&t| t < end)
+            .or(self.start().filter(|&t| t < end))
+            .unwrap_or(0)
     }
 
     /// The marker after `tick` by position; after the last one, the first.
     fn next_after(&self, tick: u64) -> Option<u64> {
-        self.list.iter().map(|m| m.0).find(|&p| p > tick).or(self.list.first().map(|m| m.0))
+        self.list
+            .iter()
+            .map(|m| m.0)
+            .find(|&p| p > tick)
+            .or(self.list.first().map(|m| m.0))
     }
 
     /// What acts at the start of tick `tick` of live playback, reached by playing from the tick before it, in a song
@@ -78,8 +88,10 @@ impl Marks {
             }
         }
         if self.has(tick, TimeMarker::SKIP)
-            && let Some(to) =
-                self.next_after(tick).map(|t| if t >= end { self.end_target(end) } else { t }).filter(|&t| t != tick)
+            && let Some(to) = self
+                .next_after(tick)
+                .map(|t| if t >= end { self.end_target(end) } else { t })
+                .filter(|&t| t != tick)
         {
             return Some(Act::Jump(to));
         }
@@ -108,7 +120,11 @@ impl Marks {
         let (mut from, mut at) = (start, start);
         loop {
             // The next skip after `at` (the tick a span starts on does not act).
-            let Some(k) = self.list.iter().find(|m| m.0 > at && m.0 < end && m.1 == TimeMarker::SKIP).map(|m| m.0)
+            let Some(k) = self
+                .list
+                .iter()
+                .find(|m| m.0 > at && m.0 < end && m.1 == TimeMarker::SKIP)
+                .map(|m| m.0)
             else {
                 spans.push((from, end));
                 return spans;
@@ -133,7 +149,15 @@ mod tests {
     use super::*;
 
     fn marks(list: &[(u32, u8)]) -> Marks {
-        Marks::new(&list.iter().map(|&(p, k)| TimeMarker { kind: k, ..TimeMarker::new(p, "") }).collect::<Vec<_>>())
+        Marks::new(
+            &list
+                .iter()
+                .map(|&(p, k)| TimeMarker {
+                    kind: k,
+                    ..TimeMarker::new(p, "")
+                })
+                .collect::<Vec<_>>(),
+        )
     }
 
     const END: u64 = 1920;
@@ -144,9 +168,18 @@ mod tests {
     fn the_song_end_goes_to_loop_then_start_then_zero() {
         assert_eq!(marks(&[]).end_target(END), 0);
         assert_eq!(marks(&[(768, TimeMarker::START)]).end_target(END), 768);
-        assert_eq!(marks(&[(1152, TimeMarker::START), (384, TimeMarker::START)]).end_target(END), 1152);
-        assert_eq!(marks(&[(384, TimeMarker::LOOP), (1152, TimeMarker::LOOP)]).end_target(END), 1152);
-        assert_eq!(marks(&[(384, TimeMarker::START), (1152, TimeMarker::LOOP)]).end_target(END), 1152);
+        assert_eq!(
+            marks(&[(1152, TimeMarker::START), (384, TimeMarker::START)]).end_target(END),
+            1152
+        );
+        assert_eq!(
+            marks(&[(384, TimeMarker::LOOP), (1152, TimeMarker::LOOP)]).end_target(END),
+            1152
+        );
+        assert_eq!(
+            marks(&[(384, TimeMarker::START), (1152, TimeMarker::LOOP)]).end_target(END),
+            1152
+        );
         assert_eq!(marks(&[(384, TimeMarker::PLAIN)]).end_target(END), 0);
     }
 
@@ -171,7 +204,11 @@ mod tests {
         let m = marks(&[(768, TimeMarker::MARKER_LOOP), (1152, TimeMarker::PLAIN)]);
         assert_eq!(m.live(1152, END), Some(Act::Jump(768)));
         assert_eq!(m.live(1000, END), None);
-        assert_eq!(m.live(END, END), None, "the plain marker's section reaches the end");
+        assert_eq!(
+            m.live(END, END),
+            None,
+            "the plain marker's section reaches the end"
+        );
         let last = marks(&[(384, TimeMarker::PLAIN), (1152, TimeMarker::MARKER_LOOP)]);
         assert_eq!(last.live(END, END), Some(Act::Jump(1152)));
         assert_eq!(last.live(1152, END), None);
@@ -179,7 +216,11 @@ mod tests {
 
     #[test]
     fn pauses_and_punch_ins_act_on_their_tick() {
-        let m = marks(&[(768, TimeMarker::PAUSE), (1152, TimeMarker::PUNCH_IN), (1536, TimeMarker::PUNCH_OUT)]);
+        let m = marks(&[
+            (768, TimeMarker::PAUSE),
+            (1152, TimeMarker::PUNCH_IN),
+            (1536, TimeMarker::PUNCH_OUT),
+        ]);
         assert_eq!(m.live(768, END), Some(Act::Pause));
         assert_eq!(m.live(1152, END), Some(Act::PunchIn));
         assert_eq!(m.live(1536, END), None);
@@ -203,7 +244,15 @@ mod tests {
         assert_eq!(past.rendered(0, END), vec![(0, 384)]);
         let back = marks(&[(384, TimeMarker::PLAIN), (1152, TimeMarker::SKIP)]);
         assert_eq!(back.rendered(0, END), vec![(0, END)]);
-        let two = marks(&[(192, TimeMarker::SKIP), (576, TimeMarker::SKIP), (768, TimeMarker::PLAIN)]);
-        assert_eq!(two.rendered(0, END), vec![(0, 192), (576, END)], "a skip landed on does not act");
+        let two = marks(&[
+            (192, TimeMarker::SKIP),
+            (576, TimeMarker::SKIP),
+            (768, TimeMarker::PLAIN),
+        ]);
+        assert_eq!(
+            two.rendered(0, END),
+            vec![(0, 192), (576, END)],
+            "a skip landed on does not act"
+        );
     }
 }

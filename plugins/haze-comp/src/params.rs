@@ -57,24 +57,96 @@ pub struct Def {
 }
 
 pub const DEFS: [Def; PARAMS] = [
-    Def { id: "gain", name: "Gain", text: Text::Level(7.0) },
-    Def { id: "sat", name: "Soft saturation threshold", text: Text::Level(3.0) },
-    Def { id: "ceil", name: "Limiter ceiling", text: Text::Level(3.0) },
-    Def { id: "att", name: "Limiter attack time", text: Text::Ms },
-    Def { id: "att_curve", name: "Limiter attack curve", text: Text::Curve },
-    Def { id: "rel", name: "Limiter release time", text: Text::MsDoubled },
-    Def { id: "rel_curve", name: "Limiter release curve", text: Text::Curve },
-    Def { id: "sustain", name: "Limiter peak window", text: Text::Ms },
-    Def { id: "c_thres", name: "Comp threshold", text: Text::Level(7.0) },
-    Def { id: "c_ratio", name: "Comp ratio", text: Text::Ratio },
-    Def { id: "c_knee", name: "Comp knee", text: Text::Knee },
-    Def { id: "c_att", name: "Comp attack time", text: Text::Ms },
-    Def { id: "c_rel", name: "Comp release time", text: Text::MsDoubled },
-    Def { id: "c_curve", name: "Comp curve", text: Text::Curve },
-    Def { id: "c_rms", name: "Comp RMS window", text: Text::Ms },
-    Def { id: "g_gain", name: "Noise gain", text: Text::Level(7.0) },
-    Def { id: "g_thres", name: "Noise threshold", text: Text::Level(7.0) },
-    Def { id: "g_rel", name: "Noise release time", text: Text::MsDoubled },
+    Def {
+        id: "gain",
+        name: "Gain",
+        text: Text::Level(7.0),
+    },
+    Def {
+        id: "sat",
+        name: "Soft saturation threshold",
+        text: Text::Level(3.0),
+    },
+    Def {
+        id: "ceil",
+        name: "Limiter ceiling",
+        text: Text::Level(3.0),
+    },
+    Def {
+        id: "att",
+        name: "Limiter attack time",
+        text: Text::Ms,
+    },
+    Def {
+        id: "att_curve",
+        name: "Limiter attack curve",
+        text: Text::Curve,
+    },
+    Def {
+        id: "rel",
+        name: "Limiter release time",
+        text: Text::MsDoubled,
+    },
+    Def {
+        id: "rel_curve",
+        name: "Limiter release curve",
+        text: Text::Curve,
+    },
+    Def {
+        id: "sustain",
+        name: "Limiter peak window",
+        text: Text::Ms,
+    },
+    Def {
+        id: "c_thres",
+        name: "Comp threshold",
+        text: Text::Level(7.0),
+    },
+    Def {
+        id: "c_ratio",
+        name: "Comp ratio",
+        text: Text::Ratio,
+    },
+    Def {
+        id: "c_knee",
+        name: "Comp knee",
+        text: Text::Knee,
+    },
+    Def {
+        id: "c_att",
+        name: "Comp attack time",
+        text: Text::Ms,
+    },
+    Def {
+        id: "c_rel",
+        name: "Comp release time",
+        text: Text::MsDoubled,
+    },
+    Def {
+        id: "c_curve",
+        name: "Comp curve",
+        text: Text::Curve,
+    },
+    Def {
+        id: "c_rms",
+        name: "Comp RMS window",
+        text: Text::Ms,
+    },
+    Def {
+        id: "g_gain",
+        name: "Noise gain",
+        text: Text::Level(7.0),
+    },
+    Def {
+        id: "g_thres",
+        name: "Noise threshold",
+        text: Text::Level(7.0),
+    },
+    Def {
+        id: "g_rel",
+        name: "Noise release time",
+        text: Text::MsDoubled,
+    },
 ];
 
 /// Parameter index of an id.
@@ -91,7 +163,11 @@ fn number(t: Text, v: i32) -> f64 {
         Text::Curve => f64::from(v),
         Text::Ratio => {
             let c = 51f64.powf(f64::from(v.unsigned_abs()) / 1000.0) - 1.0;
-            if v > 0 { 0.38 * c + 1.0 } else { -(0.06 * c + 1.0) }
+            if v > 0 {
+                0.38 * c + 1.0
+            } else {
+                -(0.06 * c + 1.0)
+            }
         }
         Text::Knee => (f64::from(v) / 10.0).round(),
     }
@@ -102,13 +178,21 @@ pub fn value_text(t: Text, v: i32) -> String {
     match t {
         Text::Level(b) => {
             let a = dsp::level(v, b);
-            if a <= 0.0 { "-INFdB  0.00".into() } else { format!("{:.1}dB  {:.2}", 20.0 * f64::from(a).log10(), a) }
+            if a <= 0.0 {
+                "-INFdB  0.00".into()
+            } else {
+                format!("{:.1}dB  {:.2}", 20.0 * f64::from(a).log10(), a)
+            }
         }
         Text::Ms | Text::MsDoubled => format!("{:.2}ms", number(t, v)),
         Text::Curve => v.to_string(),
         Text::Ratio => {
             let x = number(t, v);
-            if v > 0 { format!("{x:.1}:1") } else { format!("1:{:.1}", -x) }
+            if v > 0 {
+                format!("{x:.1}:1")
+            } else {
+                format!("1:{:.1}", -x)
+            }
         }
         // A whole number: −4..−1 read 0 %, not "-0%" (§4.1).
         Text::Knee => format!("{}%", number(t, v) as i32),
@@ -123,7 +207,10 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
     if matches!(t, Text::Level(_)) && (s.contains("inf") || s == "off") {
         return Some(min);
     }
-    let lead: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let lead: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     let mut x: f64 = lead.parse().ok()?;
     if t == Text::Ratio {
         // "1:4" = expansion, "4:1" (or "4") = compression.
@@ -134,8 +221,17 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
     if t == Text::Curve {
         return Some((x.round() as i32).clamp(min, max));
     }
-    let near = |a: &i32, b: &i32| (number(t, *a) - x).abs().total_cmp(&(number(t, *b) - x).abs());
-    let key = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+    let near = |a: &i32, b: &i32| {
+        (number(t, *a) - x)
+            .abs()
+            .total_cmp(&(number(t, *b) - x).abs())
+    };
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase()
+    };
     let typed = key(&s);
     let shows = |v: &i32| key(&value_text(t, *v)) == typed;
     // An end of the range that shows the text is taken first: the ceiling's top text gives the top (2000), not a value
@@ -170,7 +266,12 @@ impl Default for LimiterParams {
                     .with_string_to_value(Arc::new(move |s| parse_text(text, s, min, max)))
             })
             .collect();
-        LimiterParams { p, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default() }
+        LimiterParams {
+            p,
+            raw: RwLock::new(default_state()),
+            raw_version: AtomicU64::new(0),
+            live: Arc::default(),
+        }
     }
 }
 
@@ -179,7 +280,11 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for LimiterParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect()
+        self.p
+            .iter()
+            .zip(&DEFS)
+            .map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new()))
+            .collect()
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
@@ -188,7 +293,10 @@ unsafe impl Params for LimiterParams {
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(normalized(bytes));
         }
     }
@@ -212,7 +320,10 @@ impl LimiterParams {
     }
 
     pub fn raw_copy(&self) -> Vec<u8> {
-        self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state())
+        self.raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state())
     }
 
     /// Changes the state image (editor settings, spare bank, sidechain, flags).
@@ -231,7 +342,10 @@ impl LimiterParams {
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -257,7 +371,8 @@ pub fn set_field(b: &mut [u8], k: usize, v: i32) {
 }
 
 pub fn int_at(b: &[u8], at: usize) -> i32 {
-    b.get(at..at + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(at..at + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 pub fn set_int_at(b: &mut [u8], at: usize, v: i32) {
@@ -323,8 +438,11 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let params: Vec<String> =
-        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> = values_of(&b)
+        .iter()
+        .zip(&DEFS)
+        .map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id))
+        .collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -340,11 +458,20 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
+    let raw = normalized(from_hex(
+        v.get("fields")?
+            .get(STATE_FIELD)?
+            .as_str()?
+            .trim_matches('"'),
+    )?);
     let params = v.get("params")?;
     let mut vals = values_of(&raw);
     for (k, d) in DEFS.iter().enumerate() {
-        if let Some(x) = params.get(d.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
+        if let Some(x) = params
+            .get(d.id)
+            .and_then(|p| p.get("i32"))
+            .and_then(|x| x.as_i64())
+        {
             vals[k] = x as i32;
         }
     }
@@ -372,7 +499,10 @@ mod tests {
         assert_eq!(txt(9, -1000), "1:4.0");
         assert_eq!(txt(10, 400), "40%");
         assert_eq!(txt(10, -720), "-72%");
-        assert_eq!((txt(10, -4), txt(10, -1), txt(10, -5)), ("0%".into(), "0%".into(), "-1%".into()));
+        assert_eq!(
+            (txt(10, -4), txt(10, -1), txt(10, -5)),
+            ("0%".into(), "0%".into(), "-1%".into())
+        );
         assert_eq!(txt(13, 1), "1");
     }
 
@@ -386,7 +516,10 @@ mod tests {
         assert_eq!(parse(9, "1:4"), Some(-1000));
         assert_eq!(parse(4, "12"), Some(8));
         // The nearest dB alone (1996) reads "12.0dB  3.98": the values that show the typed text come first.
-        assert_eq!(parse(2, "12.0dB  4.00").map(|v| value_text(DEFS[2].text, v)), Some("12.0dB  4.00".into()));
+        assert_eq!(
+            parse(2, "12.0dB  4.00").map(|v| value_text(DEFS[2].text, v)),
+            Some("12.0dB  4.00".into())
+        );
         // The top's own text gives the top (2026-11-05 audit, L3).
         assert_eq!(parse(2, "12.0dB  4.00"), Some(RANGES[2].1));
         let v = parse(3, "5ms").unwrap();

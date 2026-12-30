@@ -36,13 +36,18 @@ pub fn available(name: &str, format: Format, kind: Kind, log: &Log) -> crate::pl
         features: vec![],
         kind,
         path: match (format, kind) {
-            (Format::Native, Kind::Effect) => format!("C:/FL/Plugins/Fruity/Effects/{name}/{name}_x64.dll"),
+            (Format::Native, Kind::Effect) => {
+                format!("C:/FL/Plugins/Fruity/Effects/{name}/{name}_x64.dll")
+            }
             (Format::Native, _) => format!("C:/FL/Plugins/Fruity/Generators/{name}/{name}_x64.dll"),
             _ => format!("C:/Plugins/{name}.{ext}"),
         }
         .into(),
     };
-    crate::plugins::Available { lib: Arc::new(ProbeLib(desc.clone(), log.clone())), desc }
+    crate::plugins::Available {
+        lib: Arc::new(ProbeLib(desc.clone(), log.clone())),
+        desc,
+    }
 }
 
 struct ProbeLib(Descriptor, Log);
@@ -55,7 +60,12 @@ impl host::Library for ProbeLib {
         std::slice::from_ref(&self.0)
     }
     fn create(self: Arc<Self>, _: &str) -> Result<host::SharedPlugin, String> {
-        Ok(Arc::new(Mutex::new(Probe { desc: self.0.clone(), log: self.1.clone(), rate: 0, state: vec![1, 2, 3] })))
+        Ok(Arc::new(Mutex::new(Probe {
+            desc: self.0.clone(),
+            log: self.1.clone(),
+            rate: 0,
+            state: vec![1, 2, 3],
+        })))
     }
 }
 

@@ -60,22 +60,43 @@ impl SlicerEditor {
 }
 
 impl Editor for SlicerEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => {
-                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
-            }
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(
+                window,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                &self.slot,
+            )),
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+                Box::new(gui::open(
+                    view as usize,
+                    scale,
+                    self.params.clone(),
+                    self.shared.clone(),
+                    context,
+                    &self.slot,
+                ))
             }
             _ => {
                 let _ = (context, scale);
@@ -235,7 +256,11 @@ impl Logic {
         true
     }
 
-    pub fn new(params: Arc<SlicerParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+    pub fn new(
+        params: Arc<SlicerParams>,
+        shared: Arc<Shared>,
+        ctx: Option<Arc<dyn GuiContext>>,
+    ) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
         Logic {
             vals,
@@ -260,11 +285,18 @@ impl Logic {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| h.t.clone())
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.r.contains(x, y))
+            .map(|h| h.t.clone())
     }
 
     fn name(id: &str) -> String {
-        NAMES.iter().find(|(i, _)| *i == id).map_or_else(|| id.to_string(), |(_, n)| n.to_string())
+        NAMES
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map_or_else(|| id.to_string(), |(_, n)| n.to_string())
     }
 
     fn state(&self) -> State {
@@ -289,7 +321,15 @@ impl Logic {
         match t {
             Some(Target::Knob(id)) => format!("{}: {}", Self::name(id), self.vals.text(id)),
             Some(Target::Switch(id)) => {
-                format!("{}\t{}", Self::name(id), if self.vals.norm(id) > 0.5 { "on" } else { "off" })
+                format!(
+                    "{}\t{}",
+                    Self::name(id),
+                    if self.vals.norm(id) > 0.5 {
+                        "on"
+                    } else {
+                        "off"
+                    }
+                )
             }
             Some(Target::Bpm) => format!("Loop tempo: {:.3} BPM", st.bpm()),
             Some(Target::Beats) => format!("Loop length: {:.2} beats", st.beats()),
@@ -303,12 +343,19 @@ impl Logic {
                 }
             }
             Some(Target::Well) => {
-                let i = self.view.mouse.map_or(0, |(x, _)| slice_at(&st, view::frame_at(x, self.frames())));
+                let i = self
+                    .view
+                    .mouse
+                    .map_or(0, |(x, _)| slice_at(&st, view::frame_at(x, self.frames())));
                 match st.slices.get(i) {
                     Some(s) => format!(
                         "Slice {}{}\t{}",
                         i + 1,
-                        if s.name.is_empty() { String::new() } else { format!(": {}", s.name()) },
+                        if s.name.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": {}", s.name())
+                        },
                         view::key_name(st.key_of(i))
                     ),
                     None => "No slices".into(),
@@ -327,7 +374,14 @@ impl Logic {
             }
             Some(Target::Rev) => {
                 let i = self.chosen(&st);
-                format!("Reverse slice\t{}", if st.slices.get(i).is_some_and(|s| s.reversed()) { "on" } else { "off" })
+                format!(
+                    "Reverse slice\t{}",
+                    if st.slices.get(i).is_some_and(|s| s.reversed()) {
+                        "on"
+                    } else {
+                        "off"
+                    }
+                )
             }
             Some(Target::Logo) => "Lemon Slicer".into(),
             None => String::new(),
@@ -365,7 +419,9 @@ impl Logic {
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let mut acts = vec![Act::Repaint];
         let has = self.frames() > 0;
         match (&t, btn) {
@@ -373,7 +429,10 @@ impl Logic {
             (Target::Knob(id) | Target::Switch(id), Btn::Middle) => self.reset(id),
             (Target::Knob(id), Btn::Left) => {
                 self.vals.begin(id);
-                self.drag = Some(Drag { id: id.clone(), v: self.vals.norm(id) });
+                self.drag = Some(Drag {
+                    id: id.clone(),
+                    v: self.vals.norm(id),
+                });
                 self.view.pressed = Some(t.clone());
                 acts.push(Act::Lock);
             }
@@ -384,12 +443,18 @@ impl Logic {
             (Target::Knob(id) | Target::Switch(id), Btn::Right) => {
                 acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y))
             }
-            (Target::Bpm, Btn::Left | Btn::Right) if has => acts.push(Act::TypeIn(BPM_ID.into(), x, y)),
-            (Target::Beats, Btn::Left | Btn::Right) if has => acts.push(Act::TypeIn(BEATS_ID.into(), x, y)),
-            (Target::Load, Btn::Left) => acts.push(Act::OpenDialog),
-            (Target::Slicing, Btn::Left | Btn::Right) if has => {
-                acts.push(Act::Menu(MenuReq::Slicing, view::SLICE.x, view::SLICE.bottom()))
+            (Target::Bpm, Btn::Left | Btn::Right) if has => {
+                acts.push(Act::TypeIn(BPM_ID.into(), x, y))
             }
+            (Target::Beats, Btn::Left | Btn::Right) if has => {
+                acts.push(Act::TypeIn(BEATS_ID.into(), x, y))
+            }
+            (Target::Load, Btn::Left) => acts.push(Act::OpenDialog),
+            (Target::Slicing, Btn::Left | Btn::Right) if has => acts.push(Act::Menu(
+                MenuReq::Slicing,
+                view::SLICE.x,
+                view::SLICE.bottom(),
+            )),
             (Target::Dump, Btn::Left | Btn::Right) => {
                 acts.push(Act::Menu(MenuReq::Dump, view::DUMP.x, view::DUMP.bottom()))
             }
@@ -403,9 +468,9 @@ impl Logic {
                     acts.extend(self.play(key));
                 }
             }
-            (Target::Key, Btn::Left | Btn::Right) if !self.state().slices.is_empty() => {
-                acts.push(Act::Menu(MenuReq::Key, view::KEY_BOX.x, view::KEY_BOX.bottom()))
-            }
+            (Target::Key, Btn::Left | Btn::Right) if !self.state().slices.is_empty() => acts.push(
+                Act::Menu(MenuReq::Key, view::KEY_BOX.x, view::KEY_BOX.bottom()),
+            ),
             (Target::Rev, Btn::Left) => {
                 let mut st = self.state();
                 let i = self.chosen(&st);
@@ -423,7 +488,9 @@ impl Logic {
 
     /// Mouse movement during a locked drag (logical px since the last event).
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
-        let Some(Drag { id, v }) = self.drag.clone() else { return vec![] };
+        let Some(Drag { id, v }) = self.drag.clone() else {
+            return vec![];
+        };
         let f = if m.ctrl { FINE } else { 1.0 };
         let v = (v - dy * f / KNOB_PX).clamp(0.0, 1.0);
         self.vals.set(&id, v);
@@ -460,11 +527,17 @@ impl Logic {
 
     /// Wheel: a knob moves a step (10 cents / 1 ms; ctrl: 1), a switch flips, the tempo and length move by one.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let d = notches.signum();
         match &t {
             Target::Knob(id) => {
-                let step = if m.ctrl || id != params::PITCH_ID { 1.0 } else { 10.0 };
+                let step = if m.ctrl || id != params::PITCH_ID {
+                    1.0
+                } else {
+                    10.0
+                };
                 let plain = self.vals.plain(id) + d * step;
                 self.vals.edit_plain(id, plain);
             }
@@ -487,7 +560,11 @@ impl Logic {
     /// plugins/fruity-slicer.md §1.1).
     pub fn set_tempo(&mut self, bpm: Option<f64>, beats: Option<f64>) {
         let mut st = self.state();
-        let secs = self.shared.sample().map(|s| s.frames() as f64 / f64::from(s.rate.max(1))).filter(|s| *s > 0.0);
+        let secs = self
+            .shared
+            .sample()
+            .map(|s| s.frames() as f64 / f64::from(s.rate.max(1)))
+            .filter(|s| *s > 0.0);
         let Some(secs) = secs else { return };
         let (bpm, beats) = match (bpm, beats) {
             (Some(t), _) => {
@@ -496,7 +573,9 @@ impl Logic {
             }
             (None, Some(b)) => {
                 // The length's own range, then the one that keeps the tempo it gives in the tempo's range.
-                let b = b.clamp(0.25, 512.0).clamp(10.0 * secs / 60.0, 522.0 * secs / 60.0);
+                let b = b
+                    .clamp(0.25, 512.0)
+                    .clamp(10.0 * secs / 60.0, 522.0 * secs / 60.0);
                 ((b * 60.0 / secs).clamp(10.0, 522.0), b)
             }
             (None, None) => return,
@@ -514,37 +593,63 @@ impl Logic {
                 m.add(MenuItem::item("Reset"), Cmd::Reset(id.clone()));
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Copy value"), Cmd::CopyValue(id.clone()));
-                m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(id.clone()));
+                m.add(
+                    MenuItem::item("Paste value").enabled(self.copied.is_some()),
+                    Cmd::PasteValue(id.clone()),
+                );
                 if [params::PITCH_ID, params::ATTACK_ID, params::DECAY_ID].contains(&id.as_str()) {
                     m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(id.clone()));
                 }
                 m.sep(Cmd::None);
-                m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
+                m.add(
+                    MenuItem::item("Create automation clip").enabled(self.hosted),
+                    Cmd::Automate(id.clone()),
+                );
             }
             MenuReq::Slicing => {
                 let has_cues = self.state().path().to_lowercase().ends_with(".wav");
                 m.head("Slicing", Cmd::None);
-                m.add(MenuItem::item("Use sample built-in slicing").enabled(has_cues), Cmd::Slice(Slicing::BuiltIn));
+                m.add(
+                    MenuItem::item("Use sample built-in slicing").enabled(has_cues),
+                    Cmd::Slice(Slicing::BuiltIn),
+                );
                 m.sep(Cmd::None);
-                for (i, name) in
-                    ["Dull auto-slicing", "Medium auto-slicing", "Sharp auto-slicing"].into_iter().enumerate()
+                for (i, name) in [
+                    "Dull auto-slicing",
+                    "Medium auto-slicing",
+                    "Sharp auto-slicing",
+                ]
+                .into_iter()
+                .enumerate()
                 {
                     m.add(MenuItem::item(name), Cmd::Slice(Slicing::Auto(i)));
                 }
                 m.sep(Cmd::None);
-                for (n, name) in [(6, "1/6 beat"), (4, "1/4 beat"), (3, "1/3 beat"), (2, "1/2 beat"), (1, "Beat")] {
+                for (n, name) in [
+                    (6, "1/6 beat"),
+                    (4, "1/4 beat"),
+                    (3, "1/3 beat"),
+                    (2, "1/2 beat"),
+                    (1, "Beat"),
+                ] {
                     m.add(MenuItem::item(name), Cmd::Slice(Slicing::Beats(n)));
                 }
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("No slicing"), Cmd::Slice(Slicing::None));
                 m.sep(Cmd::None);
-                m.add(MenuItem::item("Zero-cross check slices"), Cmd::Slice(Slicing::ZeroCross));
+                m.add(
+                    MenuItem::item("Zero-cross check slices"),
+                    Cmd::Slice(Slicing::ZeroCross),
+                );
             }
             MenuReq::Dump => {
                 let ok = self.hosted && self.frames() > 0 && !self.state().slices.is_empty();
                 m.head("Dump to piano roll", Cmd::None);
                 m.add(MenuItem::item("Normal").enabled(ok), Cmd::Dump(false));
-                m.add(MenuItem::item("Original length").enabled(ok), Cmd::Dump(true));
+                m.add(
+                    MenuItem::item("Original length").enabled(ok),
+                    Cmd::Dump(true),
+                );
             }
             MenuReq::Key => {
                 let st = self.state();
@@ -552,22 +657,33 @@ impl Logic {
                 let root = st.slices.get(i).map_or(-1, |s| s.root);
                 m.head("Slice key", Cmd::None);
                 m.add(
-                    MenuItem::item(&format!("Default ({})", view::key_name(60 + i as i32))).mark(Mark::Radio(root < 0)),
+                    MenuItem::item(&format!("Default ({})", view::key_name(60 + i as i32)))
+                        .mark(Mark::Radio(root < 0)),
                     Cmd::Root(-1),
                 );
                 m.sep(Cmd::None);
                 for oct in 0..=10 {
                     let mut sub = MenuDef::new(MenuStyle::Context);
                     for k in oct * 12..(oct * 12 + 12).min(128) {
-                        sub.add(MenuItem::item(&view::key_name(k)).mark(Mark::Radio(k == root)), Cmd::Root(k));
+                        sub.add(
+                            MenuItem::item(&view::key_name(k)).mark(Mark::Radio(k == root)),
+                            Cmd::Root(k),
+                        );
                     }
                     m.submenu(&format!("Octave {oct}"), sub, Cmd::None);
                 }
             }
             MenuReq::About => {
                 m.head("Lemon Slicer", Cmd::None);
-                m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("Haze's recreation of Fruity Slicer").enabled(false), Cmd::None);
+                m.add(
+                    MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION")))
+                        .enabled(false),
+                    Cmd::None,
+                );
+                m.add(
+                    MenuItem::item("Haze's recreation of Fruity Slicer").enabled(false),
+                    Cmd::None,
+                );
             }
         }
         m
@@ -585,10 +701,17 @@ impl Logic {
             }
             Cmd::TypeIn(id) => return vec![Act::TypeIn(id, x, y)],
             Cmd::Automate(id) => {
-                return NAMES.iter().position(|(i, _)| *i == id).map(Act::Automate).into_iter().collect();
+                return NAMES
+                    .iter()
+                    .position(|(i, _)| *i == id)
+                    .map(Act::Automate)
+                    .into_iter()
+                    .collect();
             }
             Cmd::Slice(s) => self.slice(s),
-            Cmd::Dump(original) => return self.dump(original).map(Act::Notes).into_iter().collect(),
+            Cmd::Dump(original) => {
+                return self.dump(original).map(Act::Notes).into_iter().collect();
+            }
             Cmd::Root(k) => {
                 let mut st = self.state();
                 let i = self.chosen(&st);
@@ -603,29 +726,40 @@ impl Logic {
 
     /// Cuts the loop again (the slicing menu).
     pub fn slice(&mut self, how: Slicing) {
-        let Some(s) = self.shared.sample() else { return };
+        let Some(s) = self.shared.sample() else {
+            return;
+        };
         let mut st = self.state();
         let frames = s.frames();
         st.slices = match how {
             Slicing::BuiltIn => {
-                let info =
-                    std::fs::read(crate::sample_file(&self.params)).map(|b| slicing::wav_info(&b)).unwrap_or_default();
+                let info = std::fs::read(crate::sample_file(&self.params))
+                    .map(|b| slicing::wav_info(&b))
+                    .unwrap_or_default();
                 let b = slicing::builtin(&info, frames);
                 if b.is_empty() {
                     return;
                 }
                 b
             }
-            Slicing::Auto(i) => slicing::auto(&s.left, &s.right, s.rate, slicing::AUTO_DB[i.min(2)]),
+            Slicing::Auto(i) => {
+                slicing::auto(&s.left, &s.right, s.rate, slicing::AUTO_DB[i.min(2)])
+            }
             Slicing::Beats(n) => {
-                let beats =
-                    if st.beats() > 0.0 { st.beats() } else { f64::from(slicing::guess_tempo(frames, s.rate).0) };
+                let beats = if st.beats() > 0.0 {
+                    st.beats()
+                } else {
+                    f64::from(slicing::guess_tempo(frames, s.rate).0)
+                };
                 slicing::by_beats(frames, beats, n)
             }
             Slicing::None => {
                 let path = st.path().replace('\\', "/");
                 let name = path.rsplit('/').next().unwrap_or("").to_string();
-                let stem = name.rsplit_once('.').map_or(name.as_str(), |(a, _)| a).to_string();
+                let stem = name
+                    .rsplit_once('.')
+                    .map_or(name.as_str(), |(a, _)| a)
+                    .to_string();
                 slicing::whole(&stem)
             }
             Slicing::ZeroCross => {
@@ -643,7 +777,10 @@ impl Logic {
         let s = self.shared.sample()?;
         let st = self.state();
         let notes = if original {
-            let tempo = self.shared.tempo().unwrap_or_else(|| if st.bpm() > 0.0 { st.bpm() } else { 120.0 });
+            let tempo = self
+                .shared
+                .tempo()
+                .unwrap_or_else(|| if st.bpm() > 0.0 { st.bpm() } else { 120.0 });
             dump::original(&st, s.frames(), s.rate, tempo)
         } else {
             dump::normal(&st, s.frames())
@@ -663,7 +800,12 @@ impl Logic {
 
     /// Applies a typed value.
     pub fn typed(&mut self, id: &str, text: &str) {
-        let num = || text.trim().trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace()).parse::<f64>().ok();
+        let num = || {
+            text.trim()
+                .trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace())
+                .parse::<f64>()
+                .ok()
+        };
         match id {
             BPM_ID => self.set_tempo(num(), None),
             BEATS_ID => self.set_tempo(None, num()),
@@ -689,10 +831,12 @@ impl Logic {
         if self.peaks.0 != v {
             self.peaks = (
                 v,
-                self.shared.sample().map_or_else(ui::kit::waveform::Pyramid::default, |s| {
-                    let per = 64.max(s.frames().div_ceil(1_000_000));
-                    ui::kit::waveform::Pyramid::from_stereo(&s.left, &s.right, per)
-                }),
+                self.shared
+                    .sample()
+                    .map_or_else(ui::kit::waveform::Pyramid::default, |s| {
+                        let per = 64.max(s.frames().div_ceil(1_000_000));
+                        ui::kit::waveform::Pyramid::from_stereo(&s.left, &s.right, per)
+                    }),
             );
         }
         &self.peaks.1
@@ -704,7 +848,11 @@ impl Logic {
         let frames = self.frames();
         let can_dump = self.hosted && frames > 0 && !st.slices.is_empty();
         self.view.chosen = self.chosen(&st);
-        let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        let hint = if self.hosted {
+            String::new()
+        } else {
+            self.hint.clone()
+        };
         self.peaks();
         let sample = self.shared.sample();
         let pcm = sample.as_ref().map(|s| ui::kit::waveform::Pcm {
@@ -712,14 +860,23 @@ impl Logic {
             right: &s.right,
             mode: ui::kit::waveform::PcmMode::Stereo,
         });
-        let look = view::Look { state: &st, frames, peaks: &self.peaks.1, pcm, can_dump };
+        let look = view::Look {
+            state: &st,
+            frames,
+            peaks: &self.peaks.1,
+            pcm,
+            can_dump,
+        };
         self.hits = view::paint(c, palette, &self.vals, &self.view, &look, &hint);
     }
 }
 
 /// The slice the frame is in (the last one starting at or before it).
 pub fn slice_at(st: &State, frame: usize) -> usize {
-    st.slices.iter().rposition(|s| s.start as usize <= frame).unwrap_or(0)
+    st.slices
+        .iter()
+        .rposition(|s| s.start as usize <= frame)
+        .unwrap_or(0)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -738,7 +895,9 @@ mod win32 {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW,
+    };
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
@@ -847,7 +1006,11 @@ mod win32 {
 
     unsafe fn state(hwnd: HWND) -> Option<&'static mut Win> {
         let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-        if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { &mut *p })
+        }
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -868,7 +1031,9 @@ mod win32 {
                 }
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
-            let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+            let Some(w) = state(hwnd) else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            };
             if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
@@ -882,7 +1047,8 @@ mod win32 {
                     w.poll();
                     0
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN => {
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+                | WM_MBUTTONDOWN => {
                     SetFocus(hwnd);
                     let (x, y) = w.mouse(lp);
                     let btn = match msg {
@@ -910,7 +1076,9 @@ mod win32 {
                     }
                     if let Some((dx, dy)) = w.lock.delta() {
                         if dx != 0 || dy != 0 {
-                            let acts = w.logic.delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
+                            let acts =
+                                w.logic
+                                    .delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
                             w.run(acts);
                         }
                         return 0;
@@ -947,7 +1115,10 @@ mod win32 {
                     let mut r: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = pw::xy(lp);
-                    let (x, y) = ((sx - r.left) as f32 / w.scale, (sy - r.top) as f32 / w.scale);
+                    let (x, y) = (
+                        (sx - r.left) as f32 / w.scale,
+                        (sy - r.top) as f32 / w.scale,
+                    );
                     let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
                     let acts = w.logic.wheel(x, y, notches, mods());
                     w.run(acts);
@@ -1005,7 +1176,9 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) =
+                            pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale)
+                        {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -1049,7 +1222,9 @@ mod win32 {
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
             use hostlink::{Cmd, PageIcon};
-            let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
+            let Some(cmd) = Cmd::from_usize(wp) else {
+                return 0;
+            };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
@@ -1096,9 +1271,10 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
-            .encode_utf16()
-            .collect();
+        let filter: Vec<u16> =
+            "Audio files\0*.wav;*.flac;*.ogg;*.wv;*.aif;*.aiff;*.mp3;*.m4a\0All files\0*.*\0\0"
+                .encode_utf16()
+                .collect();
         let title = pw::wide("Loop to slice");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -1172,13 +1348,23 @@ mod gui {
         slot: &px::Slot,
     ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (view::H as f32 * scale).round() as u32,
+        );
         let sh = shared.clone();
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Sample], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Sample],
+            (view::W, view::H),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
-            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
+            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+                return;
+            };
             let logic = Logic::new(params, shared, Some(ctx));
             let ed = Ed {
                 win,
@@ -1217,15 +1403,21 @@ mod gui {
                     Input::Tick => self.poll(),
                     Input::Down { x, y, btn: b, dbl } => {
                         let (x, y) = (x / self.scale, y / self.scale);
-                        let acts = self.logic.down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
+                        let acts =
+                            self.logic
+                                .down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
                         self.act(acts);
                     }
                     Input::Move { x, y } => {
-                        let acts = self.logic.moved(x / self.scale, y / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .moved(x / self.scale, y / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Delta { dx, dy } => {
-                        let acts = self.logic.delta(dx / self.scale, dy / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .delta(dx / self.scale, dy / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Up { .. } => {
@@ -1240,7 +1432,9 @@ mod gui {
                         }
                     }
                     Input::Wheel { x, y, notches } => {
-                        let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
+                        let acts =
+                            self.logic
+                                .wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
                     Input::Key { .. } | Input::Drop { .. } => {}
@@ -1257,7 +1451,8 @@ mod gui {
         }
 
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
+            self.win
+                .to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
         fn poll(&mut self) {
@@ -1337,7 +1532,10 @@ mod gui {
         let path = win.dialog(move || {
             rfd::FileDialog::new()
                 .set_title("Loop to slice")
-                .add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"])
+                .add_filter(
+                    "Audio files",
+                    &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"],
+                )
                 .pick_file()
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
@@ -1350,7 +1548,11 @@ mod tests {
     use crate::tests::loop_file;
 
     fn logic() -> Logic {
-        let mut l = Logic::new(Arc::new(SlicerParams::default()), Arc::new(Shared::default()), None);
+        let mut l = Logic::new(
+            Arc::new(SlicerParams::default()),
+            Arc::new(Shared::default()),
+            None,
+        );
         paint(&mut l);
         l
     }
@@ -1361,7 +1563,12 @@ mod tests {
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
-        let h = l.hits.iter().rev().find(|h| &h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
+        let h = l
+            .hits
+            .iter()
+            .rev()
+            .find(|h| &h.t == t)
+            .unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
     }
 
@@ -1378,7 +1585,12 @@ mod tests {
     fn every_parameter_has_a_control() {
         let l = logic();
         for (id, _) in NAMES {
-            assert!(l.hits.iter().any(|h| matches!(&h.t, Target::Knob(i) | Target::Switch(i) if i == id)), "{id}");
+            assert!(
+                l.hits
+                    .iter()
+                    .any(|h| matches!(&h.t, Target::Knob(i) | Target::Switch(i) if i == id)),
+                "{id}"
+            );
         }
         for t in [
             Target::Load,
@@ -1399,7 +1611,10 @@ mod tests {
     fn knobs_switches_and_hints() {
         let mut l = logic();
         let (x, y) = centre(&l, &Target::Knob(params::DECAY_ID.into()));
-        assert!(l.down(x, y, Btn::Left, Mods::default(), false).contains(&Act::Lock));
+        assert!(
+            l.down(x, y, Btn::Left, Mods::default(), false)
+                .contains(&Act::Lock)
+        );
         // 200 px = 0..1000 ms: 4 px up = +20.
         for _ in 0..4 {
             l.delta(0.0, -1.0, Mods::default());
@@ -1418,7 +1633,12 @@ mod tests {
         assert!(l.params.values().to_end);
         assert_eq!(l.hint, "Play to end\ton");
         assert_eq!(
-            l.pick(&MenuReq::Param("toend".into()), Cmd::Automate("toend".into()), 0.0, 0.0),
+            l.pick(
+                &MenuReq::Param("toend".into()),
+                Cmd::Automate("toend".into()),
+                0.0,
+                0.0
+            ),
             vec![Act::Automate(4)]
         );
     }
@@ -1432,16 +1652,25 @@ mod tests {
         assert_eq!(st.slices.len(), 8);
         assert_eq!(st.slices[2].name(), "3 - Beat 2");
         l.pick(&MenuReq::Slicing, Cmd::Slice(Slicing::None), 0.0, 0.0);
-        assert_eq!(l.state().slices[0].name(), p.file_stem().unwrap().to_string_lossy());
+        assert_eq!(
+            l.state().slices[0].name(),
+            p.file_stem().unwrap().to_string_lossy()
+        );
         l.pick(&MenuReq::Slicing, Cmd::Slice(Slicing::Auto(1)), 0.0, 0.0);
         paint(&mut l);
         // A click on the well's third quarter chooses slice 3 and plays its key; letting go ends the note.
         let x = view::WAVE.x + view::WAVE.w * 0.6;
         l.down(x, view::WAVE.cy(), Btn::Left, Mods::default(), false);
         assert_eq!(l.view.chosen, 2);
-        assert_eq!(*l.shared.previews.lock().unwrap(), vec![(62, PREVIEW_VELOCITY, true)]);
+        assert_eq!(
+            *l.shared.previews.lock().unwrap(),
+            vec![(62, PREVIEW_VELOCITY, true)]
+        );
         l.up(Btn::Left);
-        assert_eq!(l.shared.previews.lock().unwrap().last(), Some(&(62, 0.0, false)));
+        assert_eq!(
+            l.shared.previews.lock().unwrap().last(),
+            Some(&(62, 0.0, false))
+        );
         assert_eq!(l.hint, "Slice 3\tD5");
         // Its key and its reverse switch.
         l.pick(&MenuReq::Key, Cmd::Root(36), 0.0, 0.0);
@@ -1451,7 +1680,10 @@ mod tests {
         assert!(l.take_edit(), "the host hears of it");
         let st = l.state();
         assert_eq!((st.slices[2].root, st.slices[2].reversed()), (36, true));
-        assert_eq!(l.shared.kit.lock().unwrap().as_ref().unwrap().keys[36], Some(2));
+        assert_eq!(
+            l.shared.kit.lock().unwrap().as_ref().unwrap().keys[36],
+            Some(2)
+        );
         assert!(l.menu(&MenuReq::Key).find("C3").is_some());
         let _ = std::fs::remove_file(p);
     }
@@ -1474,10 +1706,18 @@ mod tests {
         let (mut l, p) = loaded("beats_range");
         l.typed(BEATS_ID, "0.25");
         assert_eq!(l.state().bpm(), 10.0);
-        assert!((l.state().beats() - 1.0 / 3.0).abs() < 1e-6, "{}", l.state().beats());
+        assert!(
+            (l.state().beats() - 1.0 / 3.0).abs() < 1e-6,
+            "{}",
+            l.state().beats()
+        );
         l.typed(BEATS_ID, "9999");
         assert_eq!(l.state().bpm(), 522.0);
-        assert!((l.state().beats() - 17.4).abs() < 1e-5, "{}", l.state().beats());
+        assert!(
+            (l.state().beats() - 17.4).abs() < 1e-5,
+            "{}",
+            l.state().beats()
+        );
         // The wheel too.
         let (x, y) = centre(&l, &Target::Beats);
         l.wheel(x, y, 1.0, Mods::default());
@@ -1501,16 +1741,40 @@ mod tests {
     #[test]
     fn the_dump_is_offered_when_hosted() {
         let (mut l, p) = loaded("dump");
-        assert!(!l.menu(&MenuReq::Dump).items.iter().any(|i| matches!(i, MenuItem::Item { enabled: true, .. })));
+        assert!(
+            !l.menu(&MenuReq::Dump)
+                .items
+                .iter()
+                .any(|i| matches!(i, MenuItem::Item { enabled: true, .. }))
+        );
         l.hosted = true;
-        assert_eq!(l.menu(&MenuReq::Dump).find("Normal"), Some(Cmd::Dump(false)));
+        assert_eq!(
+            l.menu(&MenuReq::Dump).find("Normal"),
+            Some(Cmd::Dump(false))
+        );
         let acts = l.pick(&MenuReq::Dump, Cmd::Dump(false), 0.0, 0.0);
-        let Some(Act::Notes(n)) = acts.first() else { panic!("{acts:?}") };
+        let Some(Act::Notes(n)) = acts.first() else {
+            panic!("{acts:?}")
+        };
         let got: Vec<(f64, f64, u8)> = n.iter().map(|n| (n.start, n.end, n.key)).collect();
-        assert_eq!(got, [(0.0, 1.0, 60), (1.0, 2.0, 61), (2.0, 3.0, 62), (3.0, 4.0, 63)]);
+        assert_eq!(
+            got,
+            [
+                (0.0, 1.0, 60),
+                (1.0, 2.0, 61),
+                (2.0, 3.0, 62),
+                (3.0, 4.0, 63)
+            ]
+        );
         // Original length at the host's 60 BPM: the 2 s loop takes 2 beats.
         l.shared.tempo.store(60f64.to_bits(), Ordering::Relaxed);
-        let Some(Act::Notes(n)) = l.pick(&MenuReq::Dump, Cmd::Dump(true), 0.0, 0.0).first().cloned() else { panic!() };
+        let Some(Act::Notes(n)) = l
+            .pick(&MenuReq::Dump, Cmd::Dump(true), 0.0, 0.0)
+            .first()
+            .cloned()
+        else {
+            panic!()
+        };
         assert_eq!(n.last().map(|n| n.end), Some(2.0));
         let _ = std::fs::remove_file(p);
     }
@@ -1519,9 +1783,14 @@ mod tests {
     #[test]
     #[ignore]
     fn render_editor() {
-        let Some(dir) = std::env::var_os("SLICER_PNG") else { return };
+        let Some(dir) = std::env::var_os("SLICER_PNG") else {
+            return;
+        };
         let save = |l: &mut Logic, name: &str, scale: f32| {
-            let (w, h) = ((view::W as f32 * scale) as u32, (view::H as f32 * scale) as u32);
+            let (w, h) = (
+                (view::W as f32 * scale) as u32,
+                (view::H as f32 * scale) as u32,
+            );
             let mut c = ui::Canvas::new(w, h, scale).unwrap();
             l.paint(&mut c, &plugkit::palette());
             let mut px = vec![0u32; (w * h) as usize];
@@ -1530,7 +1799,8 @@ mod tests {
             for (o, p) in pm.data_mut().chunks_mut(4).zip(&px) {
                 o.copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
             }
-            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
+            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png")))
+                .unwrap();
         };
         let mut l = logic();
         save(&mut l, "slicer_empty", 1.0);

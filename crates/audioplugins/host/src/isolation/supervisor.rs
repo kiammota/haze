@@ -51,7 +51,12 @@ pub struct RestartTracker {
 
 impl RestartTracker {
     pub fn new(max_restarts: usize, window: Duration) -> Self {
-        Self { history: VecDeque::new(), max_restarts: max_restarts.max(1), window, total_restarts: 0 }
+        Self {
+            history: VecDeque::new(),
+            max_restarts: max_restarts.max(1),
+            window,
+            total_restarts: 0,
+        }
     }
 
     fn prune(&mut self, now: Instant) {
@@ -70,7 +75,9 @@ impl RestartTracker {
         self.prune(now);
         if self.history.len() >= self.max_restarts {
             let oldest = self.history.front().copied().unwrap_or(now);
-            let remaining = self.window.saturating_sub(now.saturating_duration_since(oldest));
+            let remaining = self
+                .window
+                .saturating_sub(now.saturating_duration_since(oldest));
             return Err(remaining.as_secs().max(1));
         }
         self.history.push_back(now);
@@ -84,7 +91,9 @@ impl RestartTracker {
         self.prune(now);
         if self.history.len() >= self.max_restarts {
             let oldest = self.history.front().copied().unwrap_or(now);
-            let remaining = self.window.saturating_sub(now.saturating_duration_since(oldest));
+            let remaining = self
+                .window
+                .saturating_sub(now.saturating_duration_since(oldest));
             Some(remaining.as_secs().max(1))
         } else {
             None
@@ -145,7 +154,10 @@ impl ParentWatch {
                 }
             })
             .map_err(|error| format!("cannot start plugin parent monitor: {error}"))?;
-        Ok(ParentWatch { stopped, thread: Some(thread) })
+        Ok(ParentWatch {
+            stopped,
+            thread: Some(thread),
+        })
     }
 }
 
@@ -170,7 +182,10 @@ fn parent_is_running(parent_id: u32) -> bool {
     if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
         return false;
     }
-    let mut entry = PROCESSENTRY32 { dwSize: std::mem::size_of::<PROCESSENTRY32>() as u32, ..Default::default() };
+    let mut entry = PROCESSENTRY32 {
+        dwSize: std::mem::size_of::<PROCESSENTRY32>() as u32,
+        ..Default::default()
+    };
     let mut running = false;
     if unsafe { Process32First(snapshot, &mut entry) } != 0 {
         loop {
@@ -228,17 +243,27 @@ pub fn now_ms() -> u64 {
 pub fn monotonic_us() -> u64 {
     #[cfg(unix)]
     {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } == 0 {
-            return (ts.tv_sec as u64).saturating_mul(1_000_000).saturating_add((ts.tv_nsec as u64) / 1_000);
+            return (ts.tv_sec as u64)
+                .saturating_mul(1_000_000)
+                .saturating_add((ts.tv_nsec as u64) / 1_000);
         }
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+        use windows_sys::Win32::System::Performance::{
+            QueryPerformanceCounter, QueryPerformanceFrequency,
+        };
         let mut freq: i64 = 0;
         let mut now: i64 = 0;
-        if unsafe { QueryPerformanceFrequency(&mut freq) != 0 && QueryPerformanceCounter(&mut now) != 0 } && freq > 0 {
+        if unsafe {
+            QueryPerformanceFrequency(&mut freq) != 0 && QueryPerformanceCounter(&mut now) != 0
+        } && freq > 0
+        {
             return ((now as u128).saturating_mul(1_000_000) / (freq as u128)) as u64;
         }
     }
@@ -264,22 +289,47 @@ pub fn set_bridge_thread_promoter(promoter: fn(u32, u32) -> Result<(), String>) 
 #[cfg(target_os = "linux")]
 fn bridge_audio_threads() -> Vec<(u32, u32)> {
     let mut result = Vec::new();
-    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return result };
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return result;
+    };
     for task in tasks.flatten() {
-        let Ok(children) = std::fs::read_to_string(task.path().join("children")) else { continue };
-        for pid in children.split_whitespace().filter_map(|s| s.parse::<u32>().ok()) {
+        let Ok(children) = std::fs::read_to_string(task.path().join("children")) else {
+            continue;
+        };
+        for pid in children
+            .split_whitespace()
+            .filter_map(|s| s.parse::<u32>().ok())
+        {
             let process = std::path::PathBuf::from(format!("/proc/{pid}"));
-            let Ok(command) = std::fs::read(process.join("cmdline")) else { continue };
+            let Ok(command) = std::fs::read(process.join("cmdline")) else {
+                continue;
+            };
             let executable = command.split(|&c| c == 0).next().unwrap_or_default();
-            let Ok(executable) = std::str::from_utf8(executable) else { continue };
+            let Ok(executable) = std::str::from_utf8(executable) else {
+                continue;
+            };
             let name = std::path::Path::new(executable);
-            if !name.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("yabridge-host.exe")) {
+            if !name
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("yabridge-host.exe"))
+            {
                 continue;
             }
-            let Ok(threads) = std::fs::read_dir(process.join("task")) else { continue };
+            let Ok(threads) = std::fs::read_dir(process.join("task")) else {
+                continue;
+            };
             for thread in threads.flatten() {
-                let Some(tid) = thread.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-                let Ok(name) = std::fs::read_to_string(thread.path().join("comm")) else { continue };
+                let Some(tid) = thread
+                    .file_name()
+                    .to_str()
+                    .and_then(|s| s.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                let Ok(name) = std::fs::read_to_string(thread.path().join("comm")) else {
+                    continue;
+                };
                 if name
                     .trim()
                     .strip_prefix("audio-")
@@ -298,7 +348,9 @@ fn bridge_audio_threads() -> Vec<(u32, u32)> {
 /// Attempts promotion on the worker's control thread, with bounded attempts.
 #[cfg(target_os = "linux")]
 pub fn promote_bridge_threads(attempts: &mut std::collections::HashMap<(u32, u32), u8>) {
-    let Some(promoter) = BRIDGE_THREAD_PROMOTER.read().ok().and_then(|p| *p) else { return };
+    let Some(promoter) = BRIDGE_THREAD_PROMOTER.read().ok().and_then(|p| *p) else {
+        return;
+    };
     for (pid, tid) in bridge_audio_threads() {
         let attempt = attempts.entry((pid, tid)).or_default();
         if *attempt >= 3 {
@@ -348,12 +400,17 @@ pub fn promote_audio_thread() {
     #[cfg(target_os = "linux")]
     unsafe {
         let policy = libc::sched_getscheduler(0);
-        let already_rt =
-            policy >= 0 && matches!(policy & !libc::SCHED_RESET_ON_FORK, libc::SCHED_FIFO | libc::SCHED_RR);
+        let already_rt = policy >= 0
+            && matches!(
+                policy & !libc::SCHED_RESET_ON_FORK,
+                libc::SCHED_FIFO | libc::SCHED_RR
+            );
         if !already_rt {
             // Try direct SCHED_FIFO (when RLIMIT_RTPRIO permits), then nice -10 as fallback.
             let param = libc::sched_param { sched_priority: 20 };
-            if libc::sched_setscheduler(0, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK, &param) != 0 {
+            if libc::sched_setscheduler(0, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK, &param)
+                != 0
+            {
                 let _ = libc::setpriority(libc::PRIO_PROCESS, 0, -10);
             }
         }
@@ -362,13 +419,18 @@ pub fn promote_audio_thread() {
     unsafe {
         const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
         unsafe extern "C" {
-            fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: libc::c_int) -> libc::c_int;
+            fn pthread_set_qos_class_self_np(
+                qos_class: u32,
+                relative_priority: libc::c_int,
+            ) -> libc::c_int;
         }
         let _ = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     }
     #[cfg(windows)]
     unsafe {
-        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+        };
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     }
 }

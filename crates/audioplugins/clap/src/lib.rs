@@ -21,37 +21,47 @@ use std::sync::{Arc, Mutex};
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::events::{
-    clap_event_header, clap_event_midi, clap_event_midi_sysex, clap_event_note, clap_event_note_expression,
-    clap_event_param_gesture, clap_event_param_mod, clap_event_param_value, clap_event_transport, clap_input_events,
-    clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_CHOKE, CLAP_EVENT_NOTE_EXPRESSION, CLAP_EVENT_MIDI,
-    CLAP_EVENT_MIDI_SYSEX, CLAP_EVENT_NOTE_END, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON, CLAP_NOTE_EXPRESSION_PAN,
-    CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_VOLUME, CLAP_EVENT_PARAM_GESTURE_BEGIN,
-    CLAP_EVENT_PARAM_GESTURE_END, CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE, CLAP_EVENT_TRANSPORT,
-    CLAP_TRANSPORT_HAS_BEATS_TIMELINE, CLAP_TRANSPORT_HAS_SECONDS_TIMELINE, CLAP_TRANSPORT_HAS_TEMPO,
+    clap_event_header, clap_event_midi, clap_event_midi_sysex, clap_event_note,
+    clap_event_note_expression, clap_event_param_gesture, clap_event_param_mod,
+    clap_event_param_value, clap_event_transport, clap_input_events, clap_output_events,
+    CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_CHOKE, CLAP_EVENT_NOTE_EXPRESSION, CLAP_EVENT_MIDI,
+    CLAP_EVENT_MIDI_SYSEX, CLAP_EVENT_NOTE_END, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON,
+    CLAP_NOTE_EXPRESSION_PAN, CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_VOLUME,
+    CLAP_EVENT_PARAM_GESTURE_BEGIN, CLAP_EVENT_PARAM_GESTURE_END, CLAP_EVENT_PARAM_MOD,
+    CLAP_EVENT_PARAM_VALUE, CLAP_EVENT_TRANSPORT, CLAP_TRANSPORT_HAS_BEATS_TIMELINE,
+    CLAP_TRANSPORT_HAS_SECONDS_TIMELINE, CLAP_TRANSPORT_HAS_TEMPO,
     CLAP_TRANSPORT_HAS_TIME_SIGNATURE, CLAP_TRANSPORT_IS_LOOP_ACTIVE, CLAP_TRANSPORT_IS_PLAYING,
 };
 use clap_sys::fixedpoint::{CLAP_BEATTIME_FACTOR, CLAP_SECTIME_FACTOR};
 use clap_sys::ext::audio_ports::{clap_audio_port_info, clap_plugin_audio_ports, CLAP_EXT_AUDIO_PORTS};
 use clap_sys::ext::gui::{
-    clap_host_gui, clap_plugin_gui, clap_window, clap_window_handle, CLAP_EXT_GUI, CLAP_WINDOW_API_COCOA,
-    CLAP_WINDOW_API_WIN32, CLAP_WINDOW_API_X11,
+    clap_host_gui, clap_plugin_gui, clap_window, clap_window_handle, CLAP_EXT_GUI,
+    CLAP_WINDOW_API_COCOA, CLAP_WINDOW_API_WIN32, CLAP_WINDOW_API_X11,
 };
 use clap_sys::ext::latency::{clap_host_latency, clap_plugin_latency, CLAP_EXT_LATENCY};
-use clap_sys::ext::note_ports::{clap_note_port_info, clap_plugin_note_ports, CLAP_EXT_NOTE_PORTS, CLAP_NOTE_DIALECT_CLAP};
-use clap_sys::ext::params::{
-    clap_host_params, clap_param_info, clap_plugin_params, CLAP_EXT_PARAMS, CLAP_PARAM_IS_AUTOMATABLE,
-    CLAP_PARAM_IS_BYPASS, CLAP_PARAM_IS_ENUM, CLAP_PARAM_IS_HIDDEN, CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID,
-    CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED,
+use clap_sys::ext::note_ports::{
+    clap_note_port_info, clap_plugin_note_ports, CLAP_EXT_NOTE_PORTS, CLAP_NOTE_DIALECT_CLAP,
 };
-use clap_sys::ext::render::{clap_plugin_render, CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME};
+use clap_sys::ext::params::{
+    clap_host_params, clap_param_info, clap_plugin_params, CLAP_EXT_PARAMS,
+    CLAP_PARAM_IS_AUTOMATABLE, CLAP_PARAM_IS_BYPASS, CLAP_PARAM_IS_ENUM, CLAP_PARAM_IS_HIDDEN,
+    CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID, CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED,
+};
+use clap_sys::ext::render::{
+    clap_plugin_render, CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME,
+};
 use clap_sys::ext::state::{clap_plugin_state, CLAP_EXT_STATE};
 use clap_sys::ext::tail::{clap_host_tail, clap_plugin_tail, CLAP_EXT_TAIL};
 use clap_sys::ext::thread_check::{clap_host_thread_check, CLAP_EXT_THREAD_CHECK};
-use clap_sys::ext::voice_info::{clap_host_voice_info, clap_plugin_voice_info, clap_voice_info, CLAP_EXT_VOICE_INFO};
+use clap_sys::ext::voice_info::{
+    clap_host_voice_info, clap_plugin_voice_info, clap_voice_info, CLAP_EXT_VOICE_INFO,
+};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
 use clap_sys::host::clap_host;
 use clap_sys::plugin::clap_plugin;
-use clap_sys::process::{clap_process, CLAP_PROCESS_CONTINUE, CLAP_PROCESS_CONTINUE_IF_NOT_QUIET, CLAP_PROCESS_TAIL};
+use clap_sys::process::{
+    clap_process, CLAP_PROCESS_CONTINUE, CLAP_PROCESS_CONTINUE_IF_NOT_QUIET, CLAP_PROCESS_TAIL,
+};
 use clap_sys::stream::{clap_istream, clap_ostream};
 use clap_sys::version::{clap_version_is_compatible, CLAP_VERSION};
 use engine::voices::VoiceLedger;
@@ -97,7 +107,11 @@ unsafe impl Send for Library {}
 unsafe impl Sync for Library {}
 
 unsafe fn cstr(p: *const c_char) -> String {
-    if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
 }
 
 /// A fixed-size name field's text, up to its first NUL (a field the plugin filled to the end has none).
@@ -151,7 +165,10 @@ impl Library {
     ///
     /// # Safety
     /// `entry` must point at a valid, `'static` `clap_plugin_entry`.
-    pub unsafe fn from_entry(entry: *const std::ffi::c_void, path: &Path) -> Result<Arc<Library>, String> {
+    pub unsafe fn from_entry(
+        entry: *const std::ffi::c_void,
+        path: &Path,
+    ) -> Result<Arc<Library>, String> {
         unsafe { Self::open(entry as *const clap_plugin_entry, path, None) }
     }
 
@@ -168,7 +185,9 @@ impl Library {
             if !(*entry).init.is_some_and(|f| f(p.as_ptr())) {
                 return Err(format!("{}: init failed", path.display()));
             }
-            let factory = (*entry).get_factory.map_or(ptr::null(), |f| f(CLAP_PLUGIN_FACTORY_ID.as_ptr()))
+            let factory = (*entry)
+                .get_factory
+                .map_or(ptr::null(), |f| f(CLAP_PLUGIN_FACTORY_ID.as_ptr()))
                 as *const clap_plugin_factory;
             if factory.is_null() {
                 return Err(format!("{}: no plugin factory", path.display()));
@@ -176,7 +195,11 @@ impl Library {
             let count = (*factory).get_plugin_count.map_or(0, |f| f(factory));
             let mut plugins = Vec::new();
             for i in 0..count {
-                let Some(d) = (*factory).get_plugin_descriptor.map(|f| f(factory, i)).filter(|d| !d.is_null()) else {
+                let Some(d) = (*factory)
+                    .get_plugin_descriptor
+                    .map(|f| f(factory, i))
+                    .filter(|d| !d.is_null())
+                else {
                     continue;
                 };
                 let mut features = Vec::new();
@@ -196,7 +219,14 @@ impl Library {
                     path: path.to_owned(),
                 });
             }
-            Ok(Arc::new(Library { entry, factory, path: path.to_owned(), plugins, _lib: lib, isolated: None }))
+            Ok(Arc::new(Library {
+                entry,
+                factory,
+                path: path.to_owned(),
+                plugins,
+                _lib: lib,
+                isolated: None,
+            }))
         }
     }
 }
@@ -239,7 +269,9 @@ fn window_handle(parent: *mut c_void) -> clap_window_handle {
     } else if cfg!(target_os = "macos") {
         clap_window_handle { cocoa: parent }
     } else {
-        clap_window_handle { x11: parent as usize as std::ffi::c_ulong }
+        clap_window_handle {
+            x11: parent as usize as std::ffi::c_ulong,
+        }
     }
 }
 
@@ -249,7 +281,12 @@ pub fn standard_dirs() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
         if let Some(l) = std::env::var_os("LOCALAPPDATA") {
-            v.push(PathBuf::from(l).join("Programs").join("Common").join("CLAP"));
+            v.push(
+                PathBuf::from(l)
+                    .join("Programs")
+                    .join("Common")
+                    .join("CLAP"),
+            );
         }
         if let Some(c) = std::env::var_os("COMMONPROGRAMFILES") {
             v.push(PathBuf::from(c).join("CLAP"));
@@ -278,7 +315,8 @@ pub fn standard_dirs() -> Vec<PathBuf> {
 
 /// Whether `p` is a CLAP plugin: a `.clap` file, or on macOS a `.clap` bundle folder (`Name.clap/Contents/MacOS/...`).
 pub fn is_plugin(p: &Path) -> bool {
-    p.extension().is_some_and(|x| x.eq_ignore_ascii_case("clap"))
+    p.extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("clap"))
         && (p.is_file() || (cfg!(target_os = "macos") && p.is_dir()))
 }
 
@@ -294,7 +332,9 @@ pub fn module_file(path: &Path) -> PathBuf {
 pub fn find_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for d in dirs {
-        let Ok(rd) = std::fs::read_dir(d) else { continue };
+        let Ok(rd) = std::fs::read_dir(d) else {
+            continue;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if is_plugin(&p) {
@@ -322,7 +362,11 @@ impl host::Library for Library {
         }
         // A plugin compiled into this program gets a guard of its own per instance (`module_of`).
         let guard = host::guard::module_of(self.entry.cast());
-        let name = self.plugins.iter().find(|d| d.id == id).map_or(id, |d| d.name.as_str());
+        let name = self
+            .plugins
+            .iter()
+            .find(|d| d.id == id)
+            .map_or(id, |d| d.name.as_str());
         let plugin = host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone()))
             .map_err(|c| host::guard::stopped_text(name, c))??;
         Ok(host::share(plugin, guard))
@@ -375,7 +419,10 @@ static HOST_NAME: &CStr = c"Haze";
 static HOST_URL: &CStr = c"";
 static HOST_VERSION: &CStr = c"0.0.1";
 
-unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_char) -> *const c_void {
+unsafe extern "C" fn host_get_extension(
+    _host: *const clap_host,
+    id: *const c_char,
+) -> *const c_void {
     if id.is_null() {
         return ptr::null();
     }
@@ -398,7 +445,8 @@ unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_ch
     if id == clap_sys::ext::context_menu::CLAP_EXT_CONTEXT_MENU
         || id == clap_sys::ext::context_menu::CLAP_EXT_CONTEXT_MENU_COMPAT
     {
-        return &context_menu::HOST_CONTEXT_MENU as *const clap_sys::ext::context_menu::clap_host_context_menu
+        return &context_menu::HOST_CONTEXT_MENU
+            as *const clap_sys::ext::context_menu::clap_host_context_menu
             as *const c_void;
     }
     if id == CLAP_EXT_THREAD_CHECK {
@@ -422,9 +470,12 @@ unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_ch
 mod run_loop {
     use super::*;
     use clap_sys::ext::posix_fd_support::{
-        clap_host_posix_fd_support, clap_plugin_posix_fd_support, clap_posix_fd_flags, CLAP_EXT_POSIX_FD_SUPPORT,
+        clap_host_posix_fd_support, clap_plugin_posix_fd_support, clap_posix_fd_flags,
+        CLAP_EXT_POSIX_FD_SUPPORT,
     };
-    use clap_sys::ext::timer_support::{clap_host_timer_support, clap_plugin_timer_support, CLAP_EXT_TIMER_SUPPORT};
+    use clap_sys::ext::timer_support::{
+        clap_host_timer_support, clap_plugin_timer_support, CLAP_EXT_TIMER_SUPPORT,
+    };
     use clap_sys::id::clap_id;
     use host::runloop;
 
@@ -438,8 +489,10 @@ mod run_loop {
         None
     }
 
-    static HOST_TIMER: clap_host_timer_support =
-        clap_host_timer_support { register_timer: Some(register_timer), unregister_timer: Some(unregister_timer) };
+    static HOST_TIMER: clap_host_timer_support = clap_host_timer_support {
+        register_timer: Some(register_timer),
+        unregister_timer: Some(unregister_timer),
+    };
     static HOST_POSIX_FD: clap_host_posix_fd_support = clap_host_posix_fd_support {
         register_fd: Some(register_fd),
         modify_fd: Some(modify_fd),
@@ -459,25 +512,39 @@ mod run_loop {
         if plugin.is_null() {
             return None;
         }
-        let ext = unsafe { (*plugin).get_extension.map_or(ptr::null(), |g| g(plugin, id.as_ptr())) } as *const T;
+        let ext = unsafe {
+            (*plugin)
+                .get_extension
+                .map_or(ptr::null(), |g| g(plugin, id.as_ptr()))
+        } as *const T;
         (!ext.is_null()).then_some((plugin, ext))
     }
 
-    unsafe extern "C" fn register_timer(host: *const clap_host, period_ms: u32, timer_id: *mut clap_id) -> bool {
-        let Some(d) = (unsafe { data(host) }) else { return false };
-        let Some((plugin, ext)) = (unsafe { plugin_ext::<clap_plugin_timer_support>(d, CLAP_EXT_TIMER_SUPPORT) })
+    unsafe extern "C" fn register_timer(
+        host: *const clap_host,
+        period_ms: u32,
+        timer_id: *mut clap_id,
+    ) -> bool {
+        let Some(d) = (unsafe { data(host) }) else {
+            return false;
+        };
+        let Some((plugin, ext)) =
+            (unsafe { plugin_ext::<clap_plugin_timer_support>(d, CLAP_EXT_TIMER_SUPPORT) })
         else {
             return false;
         };
-        let Some(on_timer) = (unsafe { (*ext).on_timer }) else { return false };
+        let Some(on_timer) = (unsafe { (*ext).on_timer }) else {
+            return false;
+        };
         if timer_id.is_null() {
             return false;
         }
         let id = NEXT_TIMER.fetch_add(1, Ordering::Relaxed);
         let dp = d as *const HostData;
-        let token = runloop::add_timer(std::time::Duration::from_millis(u64::from(period_ms)), move || unsafe {
-            guarded(dp, || on_timer(plugin, id))
-        });
+        let token = runloop::add_timer(
+            std::time::Duration::from_millis(u64::from(period_ms)),
+            move || unsafe { guarded(dp, || on_timer(plugin, id)) },
+        );
         if let Ok(mut r) = d.run.lock() {
             r.push((id, true, token));
         }
@@ -486,39 +553,64 @@ mod run_loop {
     }
 
     unsafe extern "C" fn unregister_timer(host: *const clap_host, timer_id: clap_id) -> bool {
-        let Some(d) = (unsafe { data(host) }) else { return false };
+        let Some(d) = (unsafe { data(host) }) else {
+            return false;
+        };
         remove(d, timer_id, true)
     }
 
-    unsafe extern "C" fn register_fd(host: *const clap_host, fd: i32, flags: clap_posix_fd_flags) -> bool {
-        let Some(d) = (unsafe { data(host) }) else { return false };
-        let Some((plugin, ext)) = (unsafe { plugin_ext::<clap_plugin_posix_fd_support>(d, CLAP_EXT_POSIX_FD_SUPPORT) })
+    unsafe extern "C" fn register_fd(
+        host: *const clap_host,
+        fd: i32,
+        flags: clap_posix_fd_flags,
+    ) -> bool {
+        let Some(d) = (unsafe { data(host) }) else {
+            return false;
+        };
+        let Some((plugin, ext)) =
+            (unsafe { plugin_ext::<clap_plugin_posix_fd_support>(d, CLAP_EXT_POSIX_FD_SUPPORT) })
         else {
             return false;
         };
-        let Some(on_fd) = (unsafe { (*ext).on_fd }) else { return false };
+        let Some(on_fd) = (unsafe { (*ext).on_fd }) else {
+            return false;
+        };
         // The run loop's flags are CLAP's.
         let dp = d as *const HostData;
-        let token = runloop::add_fd(fd, flags, move |fd, got| unsafe { guarded(dp, || on_fd(plugin, fd, got)) });
+        let token = runloop::add_fd(fd, flags, move |fd, got| unsafe {
+            guarded(dp, || on_fd(plugin, fd, got))
+        });
         if let Ok(mut r) = d.run.lock() {
             r.push((fd as u32, false, token));
         }
         true
     }
 
-    unsafe extern "C" fn modify_fd(host: *const clap_host, fd: i32, flags: clap_posix_fd_flags) -> bool {
-        let Some(d) = (unsafe { data(host) }) else { return false };
+    unsafe extern "C" fn modify_fd(
+        host: *const clap_host,
+        fd: i32,
+        flags: clap_posix_fd_flags,
+    ) -> bool {
+        let Some(d) = (unsafe { data(host) }) else {
+            return false;
+        };
         let Ok(r) = d.run.lock() else { return false };
-        r.iter().find(|e| e.0 == fd as u32 && !e.1).is_some_and(|e| runloop::modify_fd(e.2, flags))
+        r.iter()
+            .find(|e| e.0 == fd as u32 && !e.1)
+            .is_some_and(|e| runloop::modify_fd(e.2, flags))
     }
 
     unsafe extern "C" fn unregister_fd(host: *const clap_host, fd: i32) -> bool {
-        let Some(d) = (unsafe { data(host) }) else { return false };
+        let Some(d) = (unsafe { data(host) }) else {
+            return false;
+        };
         remove(d, fd as u32, false)
     }
 
     fn remove(d: &HostData, key: u32, timer: bool) -> bool {
-        let Ok(mut r) = d.run.lock() else { return false };
+        let Ok(mut r) = d.run.lock() else {
+            return false;
+        };
         let before = r.len();
         r.retain(|&(k, t, token)| {
             let hit = k == key && t == timer;
@@ -559,13 +651,17 @@ pub(crate) unsafe fn host_data<'a>(host: *const clap_host) -> Option<&'a HostDat
 }
 
 unsafe extern "C" fn host_params_rescan(host: *const clap_host, flags: u32) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.rescan.fetch_or(flags, Ordering::AcqRel);
     unsafe { attend(host) };
 }
 unsafe extern "C" fn host_params_clear(_host: *const clap_host, _id: u32, _flags: u32) {}
 unsafe extern "C" fn host_params_request_flush(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.flush.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
@@ -579,8 +675,14 @@ static HOST_GUI: clap_host_gui = clap_host_gui {
     closed: Some(host_gui_closed),
 };
 unsafe extern "C" fn host_gui_hints(_host: *const clap_host) {}
-unsafe extern "C" fn host_gui_request_resize(host: *const clap_host, width: u32, height: u32) -> bool {
-    let Some(d) = (unsafe { host_data(host) }) else { return false };
+unsafe extern "C" fn host_gui_request_resize(
+    host: *const clap_host,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return false;
+    };
     if let Ok(mut r) = d.resize.lock() {
         *r = Some((width, height));
     }
@@ -603,12 +705,16 @@ static HOST_PARAMS: clap_host_params = clap_host_params {
 };
 /// The plugin's voice count changed (a patch with another polyphony): the voice list's limit is read again on the UI
 /// tick (spec: audio/voices.md §2.7).
-static HOST_VOICE_INFO: clap_host_voice_info = clap_host_voice_info { changed: Some(host_voice_info_changed) };
+static HOST_VOICE_INFO: clap_host_voice_info = clap_host_voice_info {
+    changed: Some(host_voice_info_changed),
+};
 /// Which thread asks (`thread-check`): the engine's rendering thread and its mixing workers are audio threads
 /// (`engine::parallel::on_audio_thread`; spec: audio/multicore.md "Plugins"); the main thread is the one
 /// `set_main_thread` named, or, before that, any thread that is not an audio thread.
-static HOST_THREAD_CHECK: clap_host_thread_check =
-    clap_host_thread_check { is_main_thread: Some(host_is_main_thread), is_audio_thread: Some(host_is_audio_thread) };
+static HOST_THREAD_CHECK: clap_host_thread_check = clap_host_thread_check {
+    is_main_thread: Some(host_is_main_thread),
+    is_audio_thread: Some(host_is_audio_thread),
+};
 static MAIN_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
 /// Names the calling thread the main thread (the app's UI thread) for plugins that ask.
 pub fn set_main_thread() {
@@ -624,26 +730,38 @@ unsafe extern "C" fn host_is_audio_thread(_host: *const clap_host) -> bool {
     engine::parallel::on_audio_thread()
 }
 unsafe extern "C" fn host_voice_info_changed(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.voice_info.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
 /// The plugin's delay changed: read again on the UI tick, where `latency.get` may be called (spec:
 /// audio/delay-compensation.md "Haze").
-static HOST_LATENCY: clap_host_latency = clap_host_latency { changed: Some(host_latency_changed) };
+static HOST_LATENCY: clap_host_latency = clap_host_latency {
+    changed: Some(host_latency_changed),
+};
 unsafe extern "C" fn host_latency_changed(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.latency.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
-static HOST_TAIL: clap_host_tail = clap_host_tail { changed: Some(host_tail_changed) };
+static HOST_TAIL: clap_host_tail = clap_host_tail {
+    changed: Some(host_tail_changed),
+};
 unsafe extern "C" fn host_tail_changed(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.tail.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
 unsafe extern "C" fn host_request_restart(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.restart.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
@@ -651,11 +769,15 @@ unsafe extern "C" fn host_request_restart(host: *const clap_host) {
 const QUIET: f32 = 1e-5;
 
 unsafe extern "C" fn host_request_process(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.process.store(true, Ordering::Release);
 }
 unsafe extern "C" fn host_request_callback(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     let already_pending = d.callback.swap(true, Ordering::AcqRel);
     if d.linked {
         // Linked callbacks can be dispatched without taking the processor lock.
@@ -669,7 +791,9 @@ unsafe extern "C" fn host_request_callback(host: *const clap_host) {
 
 /// The plugin left work for the UI thread: its attention count goes up and the UI wakes.
 pub(crate) unsafe fn attend(host: *const clap_host) {
-    let Some(d) = (unsafe { host_data(host) }) else { return };
+    let Some(d) = (unsafe { host_data(host) }) else {
+        return;
+    };
     d.attention.raise();
     wake();
 }
@@ -716,7 +840,16 @@ struct Ev {
 
 impl Ev {
     fn new(time: u32, kind: Kind, key: u8, velocity: f32) -> Ev {
-        Ev { time, kind, key, velocity, start: 0.0, end: 0.0, levels: engine::NoteLevels::default(), voice: None }
+        Ev {
+            time,
+            kind,
+            key,
+            velocity,
+            start: 0.0,
+            end: 0.0,
+            levels: engine::NoteLevels::default(),
+            voice: None,
+        }
     }
 }
 
@@ -928,8 +1061,12 @@ impl LinkedCallbacks {
         if !self.pending.load(Ordering::Acquire) {
             return;
         }
-        let Ok(target) = self.target.lock() else { return };
-        let Some(target) = target.as_ref() else { return };
+        let Ok(target) = self.target.lock() else {
+            return;
+        };
+        let Some(target) = target.as_ref() else {
+            return;
+        };
         if self.pending.swap(false, Ordering::AcqRel) {
             // SAFETY: the target is alive under the lifetime lock. CLAP allows this callback
             // concurrently with audio processing, and this dispatcher is called on the UI thread.
@@ -1021,11 +1158,22 @@ unsafe extern "C" fn push_out(l: *const clap_output_events, e: *const clap_event
             let d = (*(e as *const clap_event_midi)).data;
             if v.len() < MAX_OUT + MAX_ENDS {
                 match d[0] & 0xF0 {
-                    0xE0 => v.push(OutEv::Bend(d[0] & 0x0F, u16::from(d[1] & 0x7F) | u16::from(d[2] & 0x7F) << 7)),
-                    0xB0 if d[1] == CONTROL_FINE_CC => v.push(OutEv::Fine(d[0] & 0x0F, d[2] & 0x7F)),
+                    0xE0 => v.push(OutEv::Bend(
+                        d[0] & 0x0F,
+                        u16::from(d[1] & 0x7F) | u16::from(d[2] & 0x7F) << 7,
+                    )),
+                    0xB0 if d[1] == CONTROL_FINE_CC => {
+                        v.push(OutEv::Fine(d[0] & 0x0F, d[2] & 0x7F))
+                    }
                     s @ (0x80 | 0x90) => {
                         let on = s == 0x90 && d[2] & 0x7F > 0;
-                        v.push(OutEv::Note(on, d[1] & 0x7F, d[0] & 0x0F, f32::from(d[2] & 0x7F) / 127.0, (*e).time));
+                        v.push(OutEv::Note(
+                            on,
+                            d[1] & 0x7F,
+                            d[0] & 0x0F,
+                            f32::from(d[2] & 0x7F) / 127.0,
+                            (*e).time,
+                        ));
                     }
                     _ => {}
                 }
@@ -1040,8 +1188,12 @@ unsafe extern "C" fn push_out(l: *const clap_output_events, e: *const clap_event
                 let p = &*(e as *const clap_event_param_value);
                 v.push(OutEv::Value(p.param_id, p.value));
             }
-            CLAP_EVENT_PARAM_GESTURE_BEGIN => v.push(OutEv::Begin((*(e as *const clap_event_param_gesture)).param_id)),
-            CLAP_EVENT_PARAM_GESTURE_END => v.push(OutEv::End((*(e as *const clap_event_param_gesture)).param_id)),
+            CLAP_EVENT_PARAM_GESTURE_BEGIN => v.push(OutEv::Begin(
+                (*(e as *const clap_event_param_gesture)).param_id,
+            )),
+            CLAP_EVENT_PARAM_GESTURE_END => v.push(OutEv::End(
+                (*(e as *const clap_event_param_gesture)).param_id,
+            )),
             _ => {}
         }
         true
@@ -1058,10 +1210,17 @@ const MAX_FRAMES: u32 = 4096;
 
 /// True when the plugin's note inputs take CLAP note events, and with them tuning expressions (or it declares no note
 /// ports: it is sent CLAP events as before). False for a plugin whose note inputs speak MIDI only. Main thread.
-unsafe fn takes_clap_notes(ports: *const clap_plugin_note_ports, plugin: *const clap_plugin) -> bool {
+unsafe fn takes_clap_notes(
+    ports: *const clap_plugin_note_ports,
+    plugin: *const clap_plugin,
+) -> bool {
     unsafe {
-        let Some(ports) = ports.as_ref() else { return true };
-        let (Some(count), Some(get)) = (ports.count, ports.get) else { return true };
+        let Some(ports) = ports.as_ref() else {
+            return true;
+        };
+        let (Some(count), Some(get)) = (ports.count, ports.get) else {
+            return true;
+        };
         let n = count(plugin, true);
         if n == 0 {
             return true;
@@ -1086,7 +1245,11 @@ impl Plugin {
 
     /// [`Plugin::new`] for an instance called under `guard` ([`Library::create`]): the run loop's callbacks into it
     /// run under the same guard (Linux).
-    fn with_guard(lib: &Arc<Library>, id: &str, guard: Arc<host::guard::Module>) -> Result<Plugin, String> {
+    fn with_guard(
+        lib: &Arc<Library>,
+        id: &str,
+        guard: Arc<host::guard::Module>,
+    ) -> Result<Plugin, String> {
         let desc = lib
             .plugins
             .iter()
@@ -1130,7 +1293,9 @@ impl Plugin {
         let cid = CString::new(id).map_err(|e| e.to_string())?;
         unsafe {
             let f = lib.factory;
-            let plugin = (*f).create_plugin.map_or(ptr::null(), |c| c(f, &*host, cid.as_ptr()));
+            let plugin = (*f)
+                .create_plugin
+                .map_or(ptr::null(), |c| c(f, &*host, cid.as_ptr()));
             if plugin.is_null() {
                 return Err(format!("{}: could not create {id}", lib.path.display()));
             }
@@ -1145,7 +1310,9 @@ impl Plugin {
             #[cfg(all(unix, not(target_os = "macos")))]
             let run_guard = RunLoopGuard(&host_data);
             #[cfg(all(unix, not(target_os = "macos")))]
-            host_data.plugin.store(plugin as *mut clap_plugin, Ordering::Release);
+            host_data
+                .plugin
+                .store(plugin as *mut clap_plugin, Ordering::Release);
             if !(*plugin).init.is_some_and(|i| i(plugin)) {
                 #[cfg(all(unix, not(target_os = "macos")))]
                 run_loop::clear(&host_data);
@@ -1154,7 +1321,11 @@ impl Plugin {
                 }
                 return Err(format!("{id}: init failed"));
             }
-            let ext = |name: &CStr| (*plugin).get_extension.map_or(ptr::null(), |g| g(plugin, name.as_ptr()));
+            let ext = |name: &CStr| {
+                (*plugin)
+                    .get_extension
+                    .map_or(ptr::null(), |g| g(plugin, name.as_ptr()))
+            };
             let gui = ext(CLAP_EXT_GUI) as *const clap_plugin_gui;
             let state = ext(CLAP_EXT_STATE) as *const clap_plugin_state;
             let params = ext(CLAP_EXT_PARAMS) as *const clap_plugin_params;
@@ -1165,7 +1336,10 @@ impl Plugin {
             let audio_ports = ext(CLAP_EXT_AUDIO_PORTS) as *const clap_plugin_audio_ports;
             let note_ports = ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports;
             let bend = (!takes_clap_notes(note_ports, plugin)).then(engine::TuningBend::default);
-            let note_outputs = note_ports.as_ref().and_then(|n| n.count).is_some_and(|count| count(plugin, false) > 0);
+            let note_outputs = note_ports
+                .as_ref()
+                .and_then(|n| n.count)
+                .is_some_and(|count| count(plugin, false) > 0);
             let ranges = params::read_ranges(params, plugin);
             let mut mixer_midi_port = None;
             if desc.id == "org.lemonstudio.haze-tune"
@@ -1173,7 +1347,9 @@ impl Plugin {
             {
                 for index in 0..ranges.len() {
                     let mut info: clap_param_info = std::mem::zeroed();
-                    if params.get_info.is_some_and(|get| get(plugin, index as u32, &mut info))
+                    if params
+                        .get_info
+                        .is_some_and(|get| get(plugin, index as u32, &mut info))
                         && fixed_str(&info.name) == "MIDI Port"
                     {
                         mixer_midi_port = Some((info.id, info.default_value as u8));
@@ -1181,8 +1357,16 @@ impl Plugin {
                     }
                 }
             }
-            let midi_capacity = if mixer_midi_port.is_some() { engine::MIXER_MIDI_LIMIT } else { 16 };
-            let routed_capacity = if mixer_midi_port.is_some() { midi_capacity } else { 0 };
+            let midi_capacity = if mixer_midi_port.is_some() {
+                engine::MIXER_MIDI_LIMIT
+            } else {
+                16
+            };
+            let routed_capacity = if mixer_midi_port.is_some() {
+                midi_capacity
+            } else {
+                0
+            };
             #[cfg(all(unix, not(target_os = "macos")))]
             std::mem::forget(run_guard);
             let callbacks = lib._lib.is_none().then(|| {
@@ -1195,7 +1379,10 @@ impl Plugin {
             });
             Ok(Plugin {
                 linked: lib._lib.is_none(),
-                mailbox: lib._lib.is_none().then(|| Arc::new(host::ParamMailbox::default())),
+                mailbox: lib
+                    ._lib
+                    .is_none()
+                    .then(|| Arc::new(host::ParamMailbox::default())),
                 callbacks,
                 desc,
                 plugin,
@@ -1217,7 +1404,12 @@ impl Plugin {
                 midis: Vec::with_capacity(midi_capacity),
                 seq: Vec::with_capacity(320 + routed_capacity),
                 order: Vec::with_capacity(
-                    320 + routed_capacity + if routed_capacity > 0 { params::MAX_AUTO + 64 } else { 0 },
+                    320 + routed_capacity
+                        + if routed_capacity > 0 {
+                            params::MAX_AUTO + 64
+                        } else {
+                            0
+                        },
                 ),
                 start_param: None,
                 end_param: None,
@@ -1319,7 +1511,11 @@ impl Plugin {
         }
         let rate = self.rate;
         self.deactivate();
-        let mode = if offline { CLAP_RENDER_OFFLINE } else { CLAP_RENDER_REALTIME };
+        let mode = if offline {
+            CLAP_RENDER_OFFLINE
+        } else {
+            CLAP_RENDER_REALTIME
+        };
         let ok = unsafe { (*self.render).set.is_some_and(|s| s(self.plugin, mode)) };
         if ok {
             self.offline = offline;
@@ -1337,8 +1533,11 @@ impl Plugin {
         }
         self.deactivate();
         self.read_ports();
-        let ok =
-            unsafe { (*self.plugin).activate.is_some_and(|a| a(self.plugin, f64::from(rate), 1, self.max_frames)) };
+        let ok = unsafe {
+            (*self.plugin)
+                .activate
+                .is_some_and(|a| a(self.plugin, f64::from(rate), 1, self.max_frames))
+        };
         if ok {
             self.rate = rate;
             self.read_voice_info();
@@ -1357,8 +1556,17 @@ impl Plugin {
     }
 
     fn read_tail(&mut self) {
-        let frames = unsafe { self.tail.as_ref().and_then(|tail| tail.get).map_or(0, |get| get(self.plugin)) };
-        self.tail_now = if frames >= i32::MAX as u32 { u32::MAX } else { frames };
+        let frames = unsafe {
+            self.tail
+                .as_ref()
+                .and_then(|tail| tail.get)
+                .map_or(0, |get| get(self.plugin))
+        };
+        self.tail_now = if frames >= i32::MAX as u32 {
+            u32::MAX
+        } else {
+            frames
+        };
     }
 
     /// The channels of the plugin's input and output ports, the main one first (main thread, inactive: ports only
@@ -1366,13 +1574,18 @@ impl Plugin {
     fn read_ports(&mut self) {
         let ports = |is_input: bool| -> Option<Vec<(usize, String)>> {
             let ports = unsafe { self.audio_ports.as_ref() }?;
-            let count = unsafe { ports.count.map_or(0, |c| c(self.plugin, is_input)) }.min(MAX_PORTS);
+            let count =
+                unsafe { ports.count.map_or(0, |c| c(self.plugin, is_input)) }.min(MAX_PORTS);
             Some(
                 (0..count)
                     .map(|i| {
                         // SAFETY: plain data the plugin fills.
                         let mut info: clap_audio_port_info = unsafe { std::mem::zeroed() };
-                        let ok = unsafe { ports.get.is_some_and(|g| g(self.plugin, i, is_input, &mut info)) };
+                        let ok = unsafe {
+                            ports
+                                .get
+                                .is_some_and(|g| g(self.plugin, i, is_input, &mut info))
+                        };
                         match ok {
                             true => ((info.channel_count as usize).min(64), fixed_str(&info.name)),
                             false => (2, String::new()),
@@ -1382,18 +1595,32 @@ impl Plugin {
             )
         };
         let stereo = || vec![(2, String::new())];
-        let (ins, outs) = (ports(true).unwrap_or_else(stereo), ports(false).unwrap_or_else(stereo));
-        (self.ins, self.outs) = (ins.first().map_or(0, |p| p.0), outs.first().map_or(0, |p| p.0));
+        let (ins, outs) = (
+            ports(true).unwrap_or_else(stereo),
+            ports(false).unwrap_or_else(stereo),
+        );
+        (self.ins, self.outs) = (
+            ins.first().map_or(0, |p| p.0),
+            outs.first().map_or(0, |p| p.0),
+        );
         self.aux_ins = ins.iter().skip(1).map(|p| p.0).collect();
         self.aux_outs = outs.iter().skip(1).map(|p| p.0).collect();
         self.aux_out_names = outs
             .iter()
             .enumerate()
             .skip(1)
-            .map(|(i, p)| if p.1.trim().is_empty() { format!("Output {}", i + 1) } else { p.1.trim().to_string() })
+            .map(|(i, p)| {
+                if p.1.trim().is_empty() {
+                    format!("Output {}", i + 1)
+                } else {
+                    p.1.trim().to_string()
+                }
+            })
             .collect();
-        let (aux_in, aux_out): (usize, usize) = (self.aux_ins.iter().sum(), self.aux_outs.iter().sum());
-        self.scratch = vec![0.0; (self.ins + self.outs + aux_in + aux_out) * self.max_frames as usize];
+        let (aux_in, aux_out): (usize, usize) =
+            (self.aux_ins.iter().sum(), self.aux_outs.iter().sum());
+        self.scratch =
+            vec![0.0; (self.ins + self.outs + aux_in + aux_out) * self.max_frames as usize];
         self.in_ptrs = Vec::with_capacity(self.ins + aux_in);
         self.out_ptrs = Vec::with_capacity(self.outs + aux_out);
         self.in_bufs = Vec::with_capacity(ins.len());
@@ -1405,9 +1632,21 @@ impl Plugin {
         if self.voice_info.is_null() {
             return;
         }
-        let mut info = clap_voice_info { voice_count: 0, voice_capacity: 0, flags: 0 };
-        let ok = unsafe { (*self.voice_info).get.is_some_and(|g| g(self.plugin, &mut info)) };
-        let n = if info.voice_count > 0 { info.voice_count } else { info.voice_capacity };
+        let mut info = clap_voice_info {
+            voice_count: 0,
+            voice_capacity: 0,
+            flags: 0,
+        };
+        let ok = unsafe {
+            (*self.voice_info)
+                .get
+                .is_some_and(|g| g(self.plugin, &mut info))
+        };
+        let n = if info.voice_count > 0 {
+            info.voice_count
+        } else {
+            info.voice_capacity
+        };
         self.ledger.set_capacity(ok.then_some(n as usize));
     }
 
@@ -1446,14 +1685,20 @@ impl Plugin {
         // collected for `take_param_events`.
         self.fill_param_events();
         self.order.clear();
-        self.order.extend(self.pvals.iter().map(|e| &e.header as *const clap_event_header));
+        self.order.extend(
+            self.pvals
+                .iter()
+                .map(|e| &e.header as *const clap_event_header),
+        );
         let ins = clap_input_events {
             ctx: &self.order as *const Vec<*const clap_event_header> as *mut c_void,
             size: Some(events_size),
             get: Some(events_get),
         };
-        let outs =
-            clap_output_events { ctx: &mut self.param_out as *mut Vec<OutEv> as *mut c_void, try_push: Some(push_out) };
+        let outs = clap_output_events {
+            ctx: &mut self.param_out as *mut Vec<OutEv> as *mut c_void,
+            try_push: Some(push_out),
+        };
         let before = self.param_out.len();
         unsafe {
             if let Some(f) = (*self.params).flush {
@@ -1489,7 +1734,13 @@ impl Plugin {
                 }
                 OutEv::Note(on, key, channel, velocity, offset) => {
                     if self.capture && self.notes_out.len() < MAX_OUT {
-                        self.notes_out.push(host::NoteOut { offset, key, channel, velocity, on });
+                        self.notes_out.push(host::NoteOut {
+                            offset,
+                            key,
+                            channel,
+                            velocity,
+                            on,
+                        });
                     }
                 }
                 e => {
@@ -1526,7 +1777,9 @@ impl Plugin {
             });
         }
         for _ in 0..host::ParamMailbox::CAPACITY {
-            let Some((id, value)) = self.mailbox.as_ref().and_then(|m| m.pop()) else { break };
+            let Some((id, value)) = self.mailbox.as_ref().and_then(|m| m.pop()) else {
+                break;
+            };
             if self.range(id).is_some() {
                 let value = self.plain(id, value);
                 self.pvals.push(clap_event_param_value {
@@ -1580,7 +1833,10 @@ impl Plugin {
             let count = (*self.params).count.map_or(0, |c| c(self.plugin));
             for i in 0..count {
                 let mut info: clap_param_info = std::mem::zeroed();
-                if !(*self.params).get_info.is_some_and(|g| g(self.plugin, i, &mut info)) {
+                if !(*self.params)
+                    .get_info
+                    .is_some_and(|g| g(self.plugin, i, &mut info))
+                {
                     continue;
                 }
                 let n = fixed_str(&info.name);
@@ -1620,7 +1876,9 @@ impl Plugin {
             let count = (*self.params).count.map_or(0, |c| c(self.plugin));
             for i in 0..count {
                 let mut info: clap_param_info = std::mem::zeroed();
-                let found = (*self.params).get_info.is_some_and(|g| g(self.plugin, i, &mut info));
+                let found = (*self.params)
+                    .get_info
+                    .is_some_and(|g| g(self.plugin, i, &mut info));
                 if found && fixed_str(&info.name) == name {
                     return Some(info.id);
                 }
@@ -1641,7 +1899,10 @@ impl Plugin {
                 let count = (*self.params).count.map_or(0, |c| c(self.plugin));
                 for i in 0..count {
                     let mut info: clap_param_info = std::mem::zeroed();
-                    if !(*self.params).get_info.is_some_and(|g| g(self.plugin, i, &mut info)) {
+                    if !(*self.params)
+                        .get_info
+                        .is_some_and(|g| g(self.plugin, i, &mut info))
+                    {
                         continue;
                     }
                     if info.flags & CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID == 0 {
@@ -1711,7 +1972,9 @@ impl Plugin {
         }
         self.idle_params();
         // CLAP requires flush on the audio thread while the instance is active.
-        if self.rate == 0 && (self.host_data.flush.swap(false, Ordering::AcqRel) || !self.param_queue.is_empty()) {
+        if self.rate == 0
+            && (self.host_data.flush.swap(false, Ordering::AcqRel) || !self.param_queue.is_empty())
+        {
             self.flush_params();
         }
         self.refresh_mixer_midi_port();
@@ -1737,7 +2000,11 @@ impl Plugin {
 
     pub fn has_editor(&self) -> bool {
         !self.gui.is_null()
-            && unsafe { (*self.gui).is_api_supported.is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), false)) }
+            && unsafe {
+                (*self.gui)
+                    .is_api_supported
+                    .is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), false))
+            }
     }
 
     pub fn editor_open(&self) -> bool {
@@ -1755,7 +2022,11 @@ impl Plugin {
             return Err(format!("{} has no editor", self.desc.name));
         }
         self.close_editor();
-        self.editor_scale = if cfg!(target_os = "macos") && scale > 0.0 { scale } else { 1.0 };
+        self.editor_scale = if cfg!(target_os = "macos") && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
         unsafe {
             let g = &*self.gui;
             let api = WINDOW_API.as_ptr();
@@ -1768,7 +2039,10 @@ impl Plugin {
             }
             let (mut w, mut h) = (0u32, 0u32);
             g.get_size.map(|f| f(self.plugin, &mut w, &mut h));
-            let cw = clap_window { api, specific: window_handle(parent) };
+            let cw = clap_window {
+                api,
+                specific: window_handle(parent),
+            };
             if !g.set_parent.is_some_and(|f| f(self.plugin, &cw)) {
                 if let Some(d) = g.destroy {
                     d(self.plugin)
@@ -1778,7 +2052,8 @@ impl Plugin {
             g.show.map(|f| f(self.plugin));
             if w == 0 || h == 0 {
                 let (mut w2, mut h2) = (0u32, 0u32);
-                if g.get_size.is_some_and(|f| f(self.plugin, &mut w2, &mut h2)) && w2 > 0 && h2 > 0 {
+                if g.get_size.is_some_and(|f| f(self.plugin, &mut w2, &mut h2)) && w2 > 0 && h2 > 0
+                {
                     (w, h) = (w2, h2);
                 }
             }
@@ -1796,7 +2071,12 @@ impl Plugin {
             return None;
         }
         let (mut w, mut h) = (0u32, 0u32);
-        unsafe { (*self.gui).get_size.is_some_and(|f| f(self.plugin, &mut w, &mut h)) }.then(|| self.to_px((w, h)))
+        unsafe {
+            (*self.gui)
+                .get_size
+                .is_some_and(|f| f(self.plugin, &mut w, &mut h))
+        }
+        .then(|| self.to_px((w, h)))
     }
 
     /// An editor size as the plugin gives it (points on macOS) in pixels.
@@ -1833,13 +2113,18 @@ impl Plugin {
             if buf.is_null() {
                 return -1;
             }
-            let Ok(len) = usize::try_from(size) else { return -1 };
+            let Ok(len) = usize::try_from(size) else {
+                return -1;
+            };
             let v = unsafe { &mut *((*s).ctx as *mut Vec<u8>) };
             v.extend_from_slice(unsafe { std::slice::from_raw_parts(buf as *const u8, len) });
             i64::try_from(len).unwrap_or(i64::MAX)
         }
         let mut out: Vec<u8> = Vec::new();
-        let stream = clap_ostream { ctx: &mut out as *mut Vec<u8> as *mut c_void, write: Some(write) };
+        let stream = clap_ostream {
+            ctx: &mut out as *mut Vec<u8> as *mut c_void,
+            write: Some(write),
+        };
         let ok = unsafe { (*self.state).save.is_some_and(|f| f(self.plugin, &stream)) };
         ok.then_some(out)
     }
@@ -1868,7 +2153,9 @@ impl Plugin {
                 return -1;
             }
             let r = unsafe { &mut *((*s).ctx as *mut Reader) };
-            let n = usize::try_from(size).unwrap_or(usize::MAX).min(r.0.len().saturating_sub(r.1));
+            let n = usize::try_from(size)
+                .unwrap_or(usize::MAX)
+                .min(r.0.len().saturating_sub(r.1));
             if n > 0 {
                 unsafe { ptr::copy_nonoverlapping(r.0.as_ptr().add(r.1), buf as *mut u8, n) };
                 r.1 += n;
@@ -1887,7 +2174,10 @@ impl Plugin {
             data
         };
         let mut r = Reader(data, 0);
-        let stream = clap_istream { ctx: &mut r as *mut Reader as *mut c_void, read: Some(read) };
+        let stream = clap_istream {
+            ctx: &mut r as *mut Reader as *mut c_void,
+            read: Some(read),
+        };
         let loaded = unsafe { (*self.state).load.is_some_and(|f| f(self.plugin, &stream)) };
         if loaded {
             // A restored state supersedes edits that have not reached the audio thread yet.
@@ -1900,11 +2190,23 @@ impl Plugin {
 
     /// The CLAP parameter value query is a main-thread API, so mixer processing reads a cached port.
     fn refresh_mixer_midi_port(&mut self) {
-        let Some((id, port)) = self.mixer_midi_port else { return };
+        let Some((id, port)) = self.mixer_midi_port else {
+            return;
+        };
         let mut value = 0.0;
-        let queued = self.param_queue.iter().rev().find(|q| q.0 == id).map(|q| q.1);
+        let queued = self
+            .param_queue
+            .iter()
+            .rev()
+            .find(|q| q.0 == id)
+            .map(|q| q.1);
         let value = queued.or_else(|| {
-            unsafe { (*self.params).get_value.is_some_and(|get| get(self.plugin, id, &mut value)) }.then_some(value)
+            unsafe {
+                (*self.params)
+                    .get_value
+                    .is_some_and(|get| get(self.plugin, id, &mut value))
+            }
+            .then_some(value)
         });
         if let Some(value) = value
             && port != value as u8
@@ -1925,7 +2227,9 @@ impl Plugin {
         let max = self.max_frames as usize;
         let mut ch = self.ins + self.outs + self.aux_ins.iter().sum::<usize>();
         for (k, &channels) in self.aux_outs.iter().enumerate() {
-            let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else { break };
+            let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else {
+                break;
+            };
             let (l, r) = pair.split_at_mut(frames);
             let side = |c: usize| &self.scratch[(ch + c) * max..(ch + c) * max + n];
             if channels > 0 {
@@ -2047,8 +2351,14 @@ impl Plugin {
             let mut e = self.queue[r];
             // A cancellation may precede the start reaching the plugin. Never turn a
             // missing named voice into a key-wide note-off or choke.
-            let target = if e.time < n && e.voice.is_some() && matches!(e.kind, Kind::Off | Kind::Choke | Kind::Tune) {
-                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+            let target = if e.time < n
+                && e.voice.is_some()
+                && matches!(e.kind, Kind::Off | Kind::Choke | Kind::Tune)
+            {
+                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice)
+                else {
+                    continue;
+                };
                 e.key = key;
                 Some((id, channel))
             } else {
@@ -2081,7 +2391,10 @@ impl Plugin {
                 // A named voice's gain (`use_voice_gains`): CLAP volume expression with its note id; a voice that has
                 // ended is not sent one. Do not cap at 4.0: audio clips include `audio_clip_level()` (~2.57x) plus up
                 // to +36 dB clip gain (~63.1x), and Haze Sampler applies linear gains directly without an upper bound.
-                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice)
+                else {
+                    continue;
+                };
                 let gain = f64::from(e.velocity);
                 self.exprs.push(clap_event_note_expression {
                     header: clap_event_header {
@@ -2110,7 +2423,10 @@ impl Plugin {
                     self.next_note_id = self.next_note_id.wrapping_add(1) & 0x7fff_ffff;
                     self.next_note_id
                 } else if e.kind == Kind::Off && e.voice.is_some() {
-                    self.named.iter().find(|v| Some(v.0) == e.voice).map_or(-1, |v| v.1)
+                    self.named
+                        .iter()
+                        .find(|v| Some(v.0) == e.voice)
+                        .map_or(-1, |v| v.1)
                 } else if e.kind == Kind::Choke {
                     let at = self.named.iter().position(|v| Some(v.0) == e.voice);
                     at.map_or(-1, |i| self.named.remove(i).1)
@@ -2150,11 +2466,13 @@ impl Plugin {
                 });
                 self.seq.push(Seq::Note(self.notes.len() - 1));
                 if let (Some(param), true) = (self.start_param, id >= 0 && e.start > 0.0) {
-                    self.mods.push(param_mod(e.time, param, id, e.key, f64::from(e.start)));
+                    self.mods
+                        .push(param_mod(e.time, param, id, e.key, f64::from(e.start)));
                     self.seq.push(Seq::Mod(self.mods.len() - 1));
                 }
                 if let (Some(param), true) = (self.end_param, id >= 0 && e.end > 0.0) {
-                    self.mods.push(param_mod(e.time, param, id, e.key, f64::from(e.end)));
+                    self.mods
+                        .push(param_mod(e.time, param, id, e.key, f64::from(e.end)));
                     self.seq.push(Seq::Mod(self.mods.len() - 1));
                 }
                 if let (Some(param), true) = (self.rev_param, id >= 0 && e.levels.reverse) {
@@ -2186,7 +2504,9 @@ impl Plugin {
                     let own = [e.levels.mod_x, e.levels.mod_y];
                     let mut sent = [0.0; 2];
                     for k in 0..2 {
-                        let Some((param, span)) = np.mods[k] else { continue };
+                        let Some((param, span)) = np.mods[k] else {
+                            continue;
+                        };
                         sent[k] = f64::from(own[k] + self.chan_mods[k]) * span;
                         if sent[k] != 0.0 {
                             self.mods.push(param_mod(e.time, param, id, e.key, sent[k]));
@@ -2197,11 +2517,19 @@ impl Plugin {
                         if self.level_voices.len() >= LEVEL_VOICES {
                             self.level_voices.remove(0);
                         }
-                        self.level_voices.push(LevelVoice { id, key: e.key, mods: own, sent });
+                        self.level_voices.push(LevelVoice {
+                            id,
+                            key: e.key,
+                            mods: own,
+                            sent,
+                        });
                     }
                 }
             } else {
-                self.queue[q_w] = Ev { time: e.time - n, ..e };
+                self.queue[q_w] = Ev {
+                    time: e.time - n,
+                    ..e
+                };
                 q_w += 1;
             }
         }
@@ -2212,7 +2540,13 @@ impl Plugin {
         self.take_automation(n);
         // Controller messages were put first: a stable sort keeps every frame's order otherwise.
         if !self.midis.is_empty() {
-            let (seq, mods, notes, exprs, midis) = (&mut self.seq, &self.mods, &self.notes, &self.exprs, &self.midis);
+            let (seq, mods, notes, exprs, midis) = (
+                &mut self.seq,
+                &self.mods,
+                &self.notes,
+                &self.exprs,
+                &self.midis,
+            );
             let time = |s: &Seq| match *s {
                 Seq::Mod(m) => mods[m].header.time,
                 Seq::Note(i) => notes[i].header.time,
@@ -2232,29 +2566,38 @@ impl Plugin {
                 Seq::Note(i) => &self.notes[i].header as *const clap_event_header,
                 Seq::Expr(x) => &self.exprs[x].header as *const clap_event_header,
                 Seq::Midi(m) => &self.midis[m].header as *const clap_event_header,
-                Seq::Levels => {
-                    self.levels_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header)
-                }
-                Seq::SysEx => {
-                    self.sysex_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header)
-                }
+                Seq::Levels => self
+                    .levels_ev
+                    .as_ref()
+                    .map_or(std::ptr::null(), |e| &e.header as *const clap_event_header),
+                Seq::SysEx => self
+                    .sysex_ev
+                    .as_ref()
+                    .map_or(std::ptr::null(), |e| &e.header as *const clap_event_header),
             };
             let t = unsafe { (*h).time };
             while pi < self.pvals.len() && self.pvals[pi].header.time <= t {
-                self.order.push(&self.pvals[pi].header as *const clap_event_header);
+                self.order
+                    .push(&self.pvals[pi].header as *const clap_event_header);
                 pi += 1;
             }
             self.order.push(h);
         }
-        self.order.extend(self.pvals[pi..].iter().map(|e| &e.header as *const clap_event_header));
+        self.order.extend(
+            self.pvals[pi..]
+                .iter()
+                .map(|e| &e.header as *const clap_event_header),
+        );
         self.processed = true;
         let ins = clap_input_events {
             ctx: &self.order as *const Vec<*const clap_event_header> as *mut c_void,
             size: Some(events_size),
             get: Some(events_get),
         };
-        let outs =
-            clap_output_events { ctx: &mut self.param_out as *mut Vec<OutEv> as *mut c_void, try_push: Some(push_out) };
+        let outs = clap_output_events {
+            ctx: &mut self.param_out as *mut Vec<OutEv> as *mut c_void,
+            try_push: Some(push_out),
+        };
         // Channels as the plugin's main ports have them: the host's two sides, a mono input their average, others
         // scratch (zeroed inputs, unheard outputs).
         let frames = n as usize;
@@ -2277,7 +2620,8 @@ impl Plugin {
                 _ => spare(self.ins + c),
             });
         }
-        self.out_ptrs.extend((0..self.aux_outs.iter().sum::<usize>()).map(|c| spare(aux_out_at + c)));
+        self.out_ptrs
+            .extend((0..self.aux_outs.iter().sum::<usize>()).map(|c| spare(aux_out_at + c)));
         self.in_ptrs.clear();
         let has_in = input.is_some() && self.ins > 0;
         if let Some((l, r)) = input.filter(|_| self.ins > 0) {
@@ -2285,7 +2629,9 @@ impl Plugin {
                 let s = spare(0);
                 // SAFETY: `spare` gave `frames` zeroed frames.
                 let mono = unsafe { std::slice::from_raw_parts_mut(s, frames) };
-                mono.iter_mut().zip(l.iter().zip(r.iter())).for_each(|(m, (a, b))| *m = (a + b) * 0.5);
+                mono.iter_mut()
+                    .zip(l.iter().zip(r.iter()))
+                    .for_each(|(m, (a, b))| *m = (a + b) * 0.5);
                 self.in_ptrs.push(s);
             } else {
                 self.in_ptrs.push(l.as_mut_ptr());
@@ -2294,14 +2640,20 @@ impl Plugin {
                     self.in_ptrs.push(spare(c));
                 }
             }
-            self.in_ptrs.extend((0..self.aux_ins.iter().sum::<usize>()).map(|c| spare(aux_in_at + c)));
+            self.in_ptrs
+                .extend((0..self.aux_ins.iter().sum::<usize>()).map(|c| spare(aux_in_at + c)));
             // The sidechain input in the first extra port: its two sides, a mono port their average.
             if let (Some((kl, kr)), Some(&ch)) = (key, self.aux_ins.first()) {
                 for c in 0..ch {
                     // SAFETY: the port's channels are `spare` buffers of `frames` frames (above).
-                    let d = unsafe { std::slice::from_raw_parts_mut(base.add((aux_in_at + c) * max), frames) };
+                    let d = unsafe {
+                        std::slice::from_raw_parts_mut(base.add((aux_in_at + c) * max), frames)
+                    };
                     match (ch, c) {
-                        (1, _) => d.iter_mut().zip(kl.iter().zip(kr)).for_each(|(m, (a, b))| *m = (a + b) * 0.5),
+                        (1, _) => d
+                            .iter_mut()
+                            .zip(kl.iter().zip(kr))
+                            .for_each(|(m, (a, b))| *m = (a + b) * 0.5),
                         (_, 0) => d.copy_from_slice(&kl[..frames]),
                         (_, 1) => d.copy_from_slice(&kr[..frames]),
                         _ => {}
@@ -2323,7 +2675,8 @@ impl Plugin {
             let mut at = 0;
             for ch in std::iter::once(self.outs).chain(self.aux_outs.iter().copied()) {
                 // SAFETY: `out_ptrs` holds the main port's channels, then every other port's.
-                self.out_bufs.push(port(unsafe { self.out_ptrs.as_mut_ptr().add(at) }, ch));
+                self.out_bufs
+                    .push(port(unsafe { self.out_ptrs.as_mut_ptr().add(at) }, ch));
                 at += ch;
             }
         }
@@ -2332,7 +2685,8 @@ impl Plugin {
             let mut at = 0;
             for ch in std::iter::once(self.ins).chain(self.aux_ins.iter().copied()) {
                 // SAFETY: `in_ptrs` holds the main port's channels, then every other port's.
-                self.in_bufs.push(port(unsafe { self.in_ptrs.as_mut_ptr().add(at) }, ch));
+                self.in_bufs
+                    .push(port(unsafe { self.in_ptrs.as_mut_ptr().add(at) }, ch));
                 at += ch;
             }
         }
@@ -2348,23 +2702,38 @@ impl Plugin {
             steady_time: self.steady,
             frames_count: n,
             transport,
-            audio_inputs: if self.in_bufs.is_empty() { ptr::null() } else { self.in_bufs.as_ptr() },
-            audio_outputs: if self.out_bufs.is_empty() { ptr::null_mut() } else { self.out_bufs.as_mut_ptr() },
+            audio_inputs: if self.in_bufs.is_empty() {
+                ptr::null()
+            } else {
+                self.in_bufs.as_ptr()
+            },
+            audio_outputs: if self.out_bufs.is_empty() {
+                ptr::null_mut()
+            } else {
+                self.out_bufs.as_mut_ptr()
+            },
             audio_inputs_count: self.in_bufs.len() as u32,
             audio_outputs_count: self.out_bufs.len() as u32,
             in_events: &ins,
             out_events: &outs,
         };
         let before = self.param_out.len();
-        let status = unsafe { (*self.plugin).process.map_or(CLAP_PROCESS_CONTINUE, |f| f(self.plugin, &p)) };
+        let status = unsafe {
+            (*self.plugin)
+                .process
+                .map_or(CLAP_PROCESS_CONTINUE, |f| f(self.plugin, &p))
+        };
         // A mono output is heard on both sides.
         if self.outs == 1 {
             right.copy_from_slice(left);
         }
         // CONTINUE / TAIL: the plugin says it is still going; CONTINUE_IF_NOT_QUIET: while its output is not silent.
         // Sound on an extra output port counts too (a drum's own output).
-        let extra = (aux_out_at..aux_out_at + self.aux_outs.iter().sum::<usize>())
-            .any(|c| self.scratch[c * max..c * max + frames].iter().any(|v| v.abs() > QUIET));
+        let extra = (aux_out_at..aux_out_at + self.aux_outs.iter().sum::<usize>()).any(|c| {
+            self.scratch[c * max..c * max + frames]
+                .iter()
+                .any(|v| v.abs() > QUIET)
+        });
         let loud = extra || left.iter().chain(right.iter()).any(|v| v.abs() > QUIET);
         self.sounding = status == CLAP_PROCESS_CONTINUE
             || status == CLAP_PROCESS_TAIL
@@ -2375,7 +2744,8 @@ impl Plugin {
         if !self.sounding {
             self.ledger.quiet(true);
         }
-        self.ledger.advance(f64::from(n) / f64::from(self.rate.max(1)));
+        self.ledger
+            .advance(f64::from(n) / f64::from(self.rate.max(1)));
     }
 }
 
@@ -2397,11 +2767,18 @@ impl host::Plugin for Plugin {
     fn help_url(&self) -> Option<String> {
         // SAFETY: the instance and its descriptor live as long as `self`; null pointers are checked.
         unsafe {
-            let d = if self.plugin.is_null() { ptr::null() } else { (*self.plugin).desc };
+            let d = if self.plugin.is_null() {
+                ptr::null()
+            } else {
+                (*self.plugin).desc
+            };
             if d.is_null() {
                 return None;
             }
-            [(*d).manual_url, (*d).url].into_iter().map(|p| cstr(p)).find(|u| !u.trim().is_empty())
+            [(*d).manual_url, (*d).url]
+                .into_iter()
+                .map(|p| cstr(p))
+                .find(|u| !u.trim().is_empty())
         }
     }
 
@@ -2477,7 +2854,10 @@ impl host::Plugin for Plugin {
         self.rate != 0
             && (self.host_data.flush.load(Ordering::Acquire)
                 || !self.param_queue.is_empty()
-                || self.mailbox.as_ref().is_some_and(|mailbox| !mailbox.is_empty())
+                || self
+                    .mailbox
+                    .as_ref()
+                    .is_some_and(|mailbox| !mailbox.is_empty())
                 || self.sysex_due.is_some())
     }
 
@@ -2498,7 +2878,8 @@ impl host::Plugin for Plugin {
 
     fn needs_audio_stop(&self) -> bool {
         self.processing
-            && (self.host_data.restart.load(Ordering::Acquire) || self.wanted_rate.load(Ordering::Acquire) != 0)
+            && (self.host_data.restart.load(Ordering::Acquire)
+                || self.wanted_rate.load(Ordering::Acquire) != 0)
     }
 
     /// What the plugin last reported (`read_latency`): the audio thread may ask.
@@ -2547,11 +2928,18 @@ impl host::Plugin for Plugin {
             // Pending edits must reach the plugin even when the export uses realtime quality.
             host::Plugin::flush_pending(self);
         }
-        Plugin::set_offline(self, matches!(mode, engine::RenderMode::Offline { high_quality: true }));
+        Plugin::set_offline(
+            self,
+            matches!(mode, engine::RenderMode::Offline { high_quality: true }),
+        );
     }
 
     fn param_count(&self) -> usize {
-        if self.params.is_null() { 0 } else { unsafe { (*self.params).count.map_or(0, |c| c(self.plugin)) as usize } }
+        if self.params.is_null() {
+            0
+        } else {
+            unsafe { (*self.params).count.map_or(0, |c| c(self.plugin)) as usize }
+        }
     }
 
     fn param_info(&self, index: usize) -> Option<host::ParamInfo> {
@@ -2560,7 +2948,10 @@ impl host::Plugin for Plugin {
         }
         unsafe {
             let mut info: clap_param_info = std::mem::zeroed();
-            if !(*self.params).get_info.is_some_and(|g| g(self.plugin, index as u32, &mut info)) {
+            if !(*self.params)
+                .get_info
+                .is_some_and(|g| g(self.plugin, index as u32, &mut info))
+            {
                 return None;
             }
             let (lo, hi) = (info.min_value, info.max_value);
@@ -2572,8 +2963,16 @@ impl host::Plugin for Plugin {
                 group: fixed_str(&info.module),
                 min: lo,
                 max: hi,
-                default: if hi > lo { ((info.default_value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 },
-                steps: if f & CLAP_PARAM_IS_STEPPED != 0 { (hi - lo).round().max(0.0) as u32 } else { 0 },
+                default: if hi > lo {
+                    ((info.default_value - lo) / (hi - lo)).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                },
+                steps: if f & CLAP_PARAM_IS_STEPPED != 0 {
+                    (hi - lo).round().max(0.0) as u32
+                } else {
+                    0
+                },
                 automatable: f & CLAP_PARAM_IS_AUTOMATABLE != 0,
                 read_only: f & CLAP_PARAM_IS_READONLY != 0,
                 hidden: f & CLAP_PARAM_IS_HIDDEN != 0,
@@ -2592,7 +2991,12 @@ impl host::Plugin for Plugin {
             return Some(self.normalize(id, v));
         }
         let mut v = 0.0;
-        unsafe { (*self.params).get_value.is_some_and(|g| g(self.plugin, id, &mut v)) }.then(|| self.normalize(id, v))
+        unsafe {
+            (*self.params)
+                .get_value
+                .is_some_and(|g| g(self.plugin, id, &mut v))
+        }
+        .then(|| self.normalize(id, v))
     }
 
     fn param_text(&self, id: u32, value: f64) -> Option<String> {
@@ -2602,7 +3006,9 @@ impl host::Plugin for Plugin {
         let mut buf = [0 as c_char; 128];
         let plain = self.plain(id, value);
         let ok = unsafe {
-            (*self.params).value_to_text.is_some_and(|f| f(self.plugin, id, plain, buf.as_mut_ptr(), buf.len() as u32))
+            (*self.params)
+                .value_to_text
+                .is_some_and(|f| f(self.plugin, id, plain, buf.as_mut_ptr(), buf.len() as u32))
         };
         ok.then(|| fixed_str(&buf))
     }
@@ -2654,7 +3060,9 @@ impl host::Plugin for Plugin {
                 OutEv::Begin(id) => host::ParamEvent::Begin(id),
                 OutEv::Value(id, v) => host::ParamEvent::Value(id, self.normalize(id, v)),
                 OutEv::End(id) => host::ParamEvent::End(id),
-                OutEv::NoteEnd(..) | OutEv::Bend(..) | OutEv::Fine(..) | OutEv::Note(..) => continue,
+                OutEv::NoteEnd(..) | OutEv::Bend(..) | OutEv::Fine(..) | OutEv::Note(..) => {
+                    continue;
+                }
             };
             out.push(ev);
         }
@@ -2720,11 +3128,25 @@ impl engine::Instrument for Plugin {
     }
 
     fn note_on_from(&mut self, offset: u32, key: u8, velocity: f32, start: f32) {
-        self.start_note(Ev { start: start.clamp(0.0, 1.0), ..Ev::new(offset, Kind::On, key, velocity) });
+        self.start_note(Ev {
+            start: start.clamp(0.0, 1.0),
+            ..Ev::new(offset, Kind::On, key, velocity)
+        });
     }
 
-    fn note_start(&mut self, offset: u32, key: u8, velocity: f32, start: f32, levels: engine::NoteLevels) {
-        self.start_note(Ev { start: start.clamp(0.0, 1.0), levels, ..Ev::new(offset, Kind::On, key, velocity) });
+    fn note_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        start: f32,
+        levels: engine::NoteLevels,
+    ) {
+        self.start_note(Ev {
+            start: start.clamp(0.0, 1.0),
+            levels,
+            ..Ev::new(offset, Kind::On, key, velocity)
+        });
     }
 
     fn choke(&mut self, offset: u32, key: u8) {
@@ -2742,7 +3164,13 @@ impl engine::Instrument for Plugin {
         voice: u32,
     ) {
         let (start, end) = (start.clamp(0.0, 1.0), end.clamp(0.0, 1.0));
-        self.start_note(Ev { start, end, levels, voice: Some(voice), ..Ev::new(offset, Kind::On, key, velocity) });
+        self.start_note(Ev {
+            start,
+            end,
+            levels,
+            voice: Some(voice),
+            ..Ev::new(offset, Kind::On, key, velocity)
+        });
     }
 
     fn voice_gains(&self) -> bool {
@@ -2755,19 +3183,31 @@ impl engine::Instrument for Plugin {
 
     fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
         if self.voice_gains {
-            self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Gain, 0, gain) });
+            self.queue.push(Ev {
+                voice: Some(voice),
+                ..Ev::new(offset, Kind::Gain, 0, gain)
+            });
         }
     }
 
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
-        self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Choke, key, 0.0) });
+        self.queue.push(Ev {
+            voice: Some(voice),
+            ..Ev::new(offset, Kind::Choke, key, 0.0)
+        });
     }
 
     fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
-        self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Off, key, 0.0) });
+        self.queue.push(Ev {
+            voice: Some(voice),
+            ..Ev::new(offset, Kind::Off, key, 0.0)
+        });
     }
     fn voice_tune(&mut self, offset: u32, key: u8, semitones: f32, voice: u32) {
-        self.queue.push(Ev { voice: Some(voice), ..Ev::new(offset, Kind::Tune, key, semitones) });
+        self.queue.push(Ev {
+            voice: Some(voice),
+            ..Ev::new(offset, Kind::Tune, key, semitones)
+        });
     }
 
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
@@ -2808,10 +3248,14 @@ impl engine::Instrument for Plugin {
             return own;
         }
         self.chan_mods = mods;
-        let Some(np) = self.note_levels else { return own };
+        let Some(np) = self.note_levels else {
+            return own;
+        };
         for v in &mut self.level_voices {
             for (k, &modulation) in mods.iter().enumerate() {
-                let Some((param, span)) = np.mods[k] else { continue };
+                let Some((param, span)) = np.mods[k] else {
+                    continue;
+                };
                 let amount = f64::from(v.mods[k] + modulation) * span;
                 if amount != v.sent[k] {
                     v.sent[k] = amount;
@@ -2852,16 +3296,26 @@ impl Plugin {
         if self.rate != rate {
             // Activation is a main-thread call: ask the UI to do it and stay silent until then.
             if debug() && self.wanted_rate.load(Ordering::Acquire) != rate {
-                eprintln!("[clap] {} asks for {rate} Hz (active at {})", self.desc.name, self.rate);
+                eprintln!(
+                    "[clap] {} asks for {rate} Hz (active at {})",
+                    self.desc.name, self.rate
+                );
             }
             self.wanted_rate.store(rate, Ordering::Release);
             self.host_data.attention.raise();
             return;
         }
         if !self.processing {
-            self.processing = unsafe { (*self.plugin).start_processing.is_none_or(|s| s(self.plugin)) };
+            self.processing = unsafe {
+                (*self.plugin)
+                    .start_processing
+                    .is_none_or(|s| s(self.plugin))
+            };
             if debug() {
-                eprintln!("[clap] {} start_processing: {}", self.desc.name, self.processing);
+                eprintln!(
+                    "[clap] {} start_processing: {}",
+                    self.desc.name, self.processing
+                );
             }
             if !self.processing {
                 return;
@@ -2886,7 +3340,10 @@ impl Plugin {
         }
         if debug() {
             // OS_DEBUG: the hosted plugin's peak level about once a second (stderr).
-            self.dbg_peak = left.iter().chain(right.iter()).fold(self.dbg_peak, |m, v| m.max(v.abs()));
+            self.dbg_peak = left
+                .iter()
+                .chain(right.iter())
+                .fold(self.dbg_peak, |m, v| m.max(v.abs()));
             self.dbg_frames += left.len() as u64;
             if self.dbg_frames >= u64::from(rate) {
                 eprintln!("[clap] {} peak {:.3}", self.desc.name, self.dbg_peak);
@@ -2911,12 +3368,20 @@ impl engine::HostedEffect for Plugin {
         host::Plugin::param_info(self, index).map(|p| (p.min, p.max))
     }
 
-    fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         self.effect(rate, left, right, Some(key));
     }
 
     fn mixer_midi_fx(&mut self, events: &[engine::MixerMidi]) {
-        let Some((_, port)) = self.mixer_midi_port else { return };
+        let Some((_, port)) = self.mixer_midi_port else {
+            return;
+        };
         if self.rate == 0 {
             return;
         }
@@ -2960,7 +3425,13 @@ fn control_value(bend: u16, fine: Option<u8>) -> f32 {
 
 impl Plugin {
     /// An effect's block: `left` / `right` processed in place, `key` for its sidechain port.
-    fn effect(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
+    fn effect(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: Option<(&[f32], &[f32])>,
+    ) {
         if self.rate != rate {
             if self.mixer_midi_port.is_some() {
                 self.midi_queue.clear();
@@ -2970,7 +3441,11 @@ impl Plugin {
             return;
         }
         if !self.processing {
-            self.processing = unsafe { (*self.plugin).start_processing.is_none_or(|s| s(self.plugin)) };
+            self.processing = unsafe {
+                (*self.plugin)
+                    .start_processing
+                    .is_none_or(|s| s(self.plugin))
+            };
             if !self.processing {
                 if self.mixer_midi_port.is_some() {
                     self.midi_queue.clear();
@@ -2980,7 +3455,11 @@ impl Plugin {
         }
         // Quiet input (and a quiet sidechain) to a sleeping effect passes through as it is.
         let quiet = |s: &[f32]| s.iter().all(|v| v.abs() <= QUIET);
-        if self.asleep() && quiet(left) && quiet(right) && key.is_none_or(|(a, b)| quiet(a) && quiet(b)) {
+        if self.asleep()
+            && quiet(left)
+            && quiet(right)
+            && key.is_none_or(|(a, b)| quiet(a) && quiet(b))
+        {
             self.song = None;
             self.steady += left.len() as i64;
             return;
@@ -2997,7 +3476,12 @@ impl Plugin {
             il.extend_from_slice(&left[at..at + n]);
             ir.extend_from_slice(&right[at..at + n]);
             let key = key.map(|(a, b)| (&a[at..at + n], &b[at..at + n]));
-            self.process_chunk_in(&mut left[at..at + n], &mut right[at..at + n], Some((&mut il[..], &mut ir[..])), key);
+            self.process_chunk_in(
+                &mut left[at..at + n],
+                &mut right[at..at + n],
+                Some((&mut il[..], &mut ir[..])),
+                key,
+            );
             at += n;
         }
         self.fx_in = (il, ir);
@@ -3030,7 +3514,8 @@ fn transport_event(t: &engine::TransportInfo, rate: u32) -> clap_event_transport
         },
         flags,
         song_pos_beats: beats(t.beats),
-        song_pos_seconds: (t.frame as f64 * CLAP_SECTIME_FACTOR as f64 / f64::from(rate.max(1))).round() as i64,
+        song_pos_seconds: (t.frame as f64 * CLAP_SECTIME_FACTOR as f64 / f64::from(rate.max(1)))
+            .round() as i64,
         tempo: t.tempo,
         tempo_inc: 0.0,
         loop_start_beats: beats(ls),
@@ -3047,7 +3532,11 @@ fn transport_event(t: &engine::TransportInfo, rate: u32) -> clap_event_transport
 impl Drop for Plugin {
     fn drop(&mut self) {
         if let Some(callbacks) = &self.callbacks {
-            callbacks.target.lock().unwrap_or_else(|e| e.into_inner()).take();
+            callbacks
+                .target
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
         }
         self.close_editor();
         self.deactivate();
@@ -3088,7 +3577,10 @@ mod tests {
         drop(plugin);
         pending.store(true, Ordering::Release);
         pump();
-        assert!(pending.load(Ordering::Acquire), "a destroyed instance is never called");
+        assert!(
+            pending.load(Ordering::Acquire),
+            "a destroyed instance is never called"
+        );
     }
 
     /// A crash in a run loop callback (an editor's timer, Linux) stops the instance like a crash in any other call: its
@@ -3103,7 +3595,8 @@ mod tests {
             return;
         }
         let entry = &ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Timer Test.clap")) }.expect("mock");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("Timer Test.clap")) }.expect("mock");
         let shared = lib.create(ID.to_str().unwrap()).expect("created");
         let stopped = || host::Plugin::stopped(&*shared.lock().unwrap());
         let tick = || {
@@ -3130,7 +3623,8 @@ mod tests {
     #[test]
     fn thread_check_knows_the_audio_threads() {
         let host = ptr::null();
-        let ext = unsafe { host_get_extension(host, CLAP_EXT_THREAD_CHECK.as_ptr()) } as *const clap_host_thread_check;
+        let ext = unsafe { host_get_extension(host, CLAP_EXT_THREAD_CHECK.as_ptr()) }
+            as *const clap_host_thread_check;
         assert!(!ext.is_null());
         let ext = unsafe { &*ext };
         let (main, audio) = (ext.is_main_thread.unwrap(), ext.is_audio_thread.unwrap());
@@ -3143,9 +3637,11 @@ mod tests {
         {
             let _scope = engine::parallel::AudioScope::enter();
             assert!(unsafe { audio(host) && !main(host) });
-            assert!(
-                pool.run(&graph, &|_, _| seen.lock().unwrap().push(unsafe { (audio(ptr::null()), main(ptr::null())) }))
-            );
+            assert!(pool.run(&graph, &|_, _| {
+                seen.lock()
+                    .unwrap()
+                    .push(unsafe { (audio(ptr::null()), main(ptr::null())) })
+            }));
         }
         assert_eq!(*seen.lock().unwrap(), [(true, false); 4]);
         assert!(unsafe { !audio(host) && main(host) });
@@ -3168,7 +3664,12 @@ mod tests {
         let (mut l, mut r) = (vec![1.0f32; 64], vec![0.0f32; 64]);
         p.process_fx(48000, &mut l, &mut r);
         assert_eq!((SEEN_IN.load(Relaxed), SEEN_OUT.load(Relaxed)), (1, 1));
-        assert!(l.iter().chain(&r).all(|v| (v - 0.5).abs() < 1e-6), "{:?} {:?}", &l[..2], &r[..2]);
+        assert!(
+            l.iter().chain(&r).all(|v| (v - 0.5).abs() < 1e-6),
+            "{:?} {:?}",
+            &l[..2],
+            &r[..2]
+        );
         // As an instrument: no input, the one output on both sides.
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         p.process(48000, &mut l, &mut r);
@@ -3188,7 +3689,8 @@ mod tests {
         use crate::multi_mock::ENTRY;
         use engine::Instrument as _;
         let entry = &ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Multi Test.clap")) }.expect("mock");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("Multi Test.clap")) }.expect("mock");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         assert_eq!(p.extra_outputs(), 1);
@@ -3224,15 +3726,26 @@ mod tests {
     fn every_port_gets_a_buffer() {
         use engine::HostedEffect as _;
         let entry = &haze_comp::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazeComp.clap")) }.expect("linked limiter");
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazeComp.clap")) }
+            .expect("linked limiter");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
-        assert_eq!((p.ins, p.outs, p.aux_ins.as_slice(), p.aux_outs.as_slice()), (2, 2, &[2][..], &[][..]));
+        assert_eq!(
+            (p.ins, p.outs, p.aux_ins.as_slice(), p.aux_outs.as_slice()),
+            (2, 2, &[2][..], &[][..])
+        );
         let (mut l, mut r) = (vec![0.25f32; 256], vec![-0.25f32; 256]);
         for _ in 0..8 {
             p.process_fx(48000, &mut l, &mut r);
         }
-        assert_eq!((p.in_bufs.len(), p.in_bufs[1].channel_count, p.out_bufs.len()), (2, 2, 1));
+        assert_eq!(
+            (
+                p.in_bufs.len(),
+                p.in_bufs[1].channel_count,
+                p.out_bufs.len()
+            ),
+            (2, 2, 1)
+        );
         assert!(l.iter().chain(&r).all(|v| v.is_finite()));
         // An instrument's call has no inputs at all.
         p.process(48000, &mut l, &mut r);
@@ -3244,23 +3757,41 @@ mod tests {
         if let Some(dir) = std::env::var_os("HAZE_TEST_BUNDLE_DIR") {
             let path = PathBuf::from(dir).join("Haze Sampler.clap");
             assert!(
-                module_file(&path).metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
+                module_file(&path)
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() > 0),
                 "required CLAP module missing in {}",
                 path.display()
             );
             return Some(Library::load(&path).expect("load"));
         }
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
-        let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
-            let p = PathBuf::from(p);
-            if p.is_absolute() { p } else { root.join(p) }
-        });
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(3)
+            .expect("workspace root");
+        let configured = std::env::var_os("CARGO_TARGET_DIR")
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                let p = PathBuf::from(p);
+                if p.is_absolute() { p } else { root.join(p) }
+            });
         // Search ancestors without assuming a particular profile or target-triple layout.
         let exe = std::env::current_exe().ok();
-        let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
-        for t in configured.into_iter().chain(ancestors).chain(["target-dev", "target"].map(|t| root.join(t))) {
+        let ancestors = exe
+            .as_deref()
+            .into_iter()
+            .flat_map(|p| p.ancestors().skip(1))
+            .map(Path::to_path_buf);
+        for t in configured
+            .into_iter()
+            .chain(ancestors)
+            .chain(["target-dev", "target"].map(|t| root.join(t)))
+        {
             let p = t.join("bundled").join("Haze Sampler.clap");
-            if module_file(&p).metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+            if module_file(&p)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() > 0)
+            {
                 return Some(Library::load(&p).expect("load"));
             }
         }
@@ -3271,7 +3802,8 @@ mod tests {
     /// HazEQ, linked into the test binary.
     fn haze_eq() -> host::SharedPlugin {
         let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap()
     }
 
@@ -3298,17 +3830,39 @@ mod tests {
     fn notes_go_on_their_midi_channel() {
         use engine::HostedEffect as _;
         let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
-        p.note_start(0, 60, 0.8, 0.0, engine::NoteLevels { channel: 3, ..Default::default() });
+        p.note_start(
+            0,
+            60,
+            0.8,
+            0.0,
+            engine::NoteLevels {
+                channel: 3,
+                ..Default::default()
+            },
+        );
         p.note_on(0, 62, 0.8);
         p.process_fx(48000, &mut l, &mut r);
-        assert_eq!(p.notes.iter().map(|n| (n.key, n.channel)).collect::<Vec<_>>(), [(60, 3), (62, 0)]);
+        assert_eq!(
+            p.notes
+                .iter()
+                .map(|n| (n.key, n.channel))
+                .collect::<Vec<_>>(),
+            [(60, 3), (62, 0)]
+        );
         p.note_off(0, 60);
         p.process_fx(48000, &mut l, &mut r);
-        assert_eq!(p.notes.iter().map(|n| (n.key, n.channel)).collect::<Vec<_>>(), [(60, 3)]);
+        assert_eq!(
+            p.notes
+                .iter()
+                .map(|n| (n.key, n.channel))
+                .collect::<Vec<_>>(),
+            [(60, 3)]
+        );
     }
 
     /// A note's own levels (`use_note_levels`): the pan as a pan note expression with the note's id right after its
@@ -3318,21 +3872,41 @@ mod tests {
     fn note_levels_go_with_the_note() {
         use engine::HostedEffect as _;
         let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 48000));
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
-        let own = engine::NoteLevels { pan: 0.5, mod_x: 0.25, mod_y: -0.5, channel: 0, reverse: false };
+        let own = engine::NoteLevels {
+            pan: 0.5,
+            mod_x: 0.25,
+            mod_y: -0.5,
+            channel: 0,
+            reverse: false,
+        };
         // Off: a plain note.
         p.note_start(3, 60, 0.8, 0.0, own);
         p.process_fx(48000, &mut l, &mut r);
-        assert_eq!((p.notes.len(), p.notes[0].note_id, p.exprs.len(), p.mods.len()), (1, -1, 0, 0));
+        assert_eq!(
+            (
+                p.notes.len(),
+                p.notes[0].note_id,
+                p.exprs.len(),
+                p.mods.len()
+            ),
+            (1, -1, 0, 0)
+        );
         // On; the EQ has no mod parameters, so this test lends it one (its first parameter, range 0..1 plain).
         assert!(p.use_note_levels());
         assert!(p.note_levels.is_some_and(|n| n.mods == [None, None]));
         let param = host::Plugin::param_info(&p, 0).unwrap().id;
-        p.note_levels = Some(NoteParams { mods: [Some((param, 2.0)), None] });
-        p.channel_levels(engine::ChannelLevels { mod_x: 0.25, ..Default::default() });
+        p.note_levels = Some(NoteParams {
+            mods: [Some((param, 2.0)), None],
+        });
+        p.channel_levels(engine::ChannelLevels {
+            mod_x: 0.25,
+            ..Default::default()
+        });
         p.note_start(5, 61, 0.8, 0.0, own);
         p.process_fx(48000, &mut l, &mut r);
         let id = p.notes[0].note_id;
@@ -3345,19 +3919,37 @@ mod tests {
         );
         assert_eq!(p.mods.len(), 1);
         let m = p.mods[0];
-        assert_eq!((m.param_id, m.note_id, m.header.time, m.amount), (param, id, 5, (0.25 + 0.25) * 2.0));
+        assert_eq!(
+            (m.param_id, m.note_id, m.header.time, m.amount),
+            (param, id, 5, (0.25 + 0.25) * 2.0)
+        );
         // In the event order the note on comes first.
-        assert_eq!(p.order.first().copied(), Some(&p.notes[0].header as *const clap_event_header));
+        assert_eq!(
+            p.order.first().copied(),
+            Some(&p.notes[0].header as *const clap_event_header)
+        );
         // The channel's mod changes: the sounding voice gets its new amount at the next block's start.
-        p.channel_levels(engine::ChannelLevels { mod_x: -0.25, ..Default::default() });
-        p.channel_levels(engine::ChannelLevels { mod_x: -0.25, ..Default::default() });
+        p.channel_levels(engine::ChannelLevels {
+            mod_x: -0.25,
+            ..Default::default()
+        });
+        p.channel_levels(engine::ChannelLevels {
+            mod_x: -0.25,
+            ..Default::default()
+        });
         p.process_fx(48000, &mut l, &mut r);
         assert_eq!(p.mods.len(), 1);
-        assert_eq!((p.mods[0].note_id, p.mods[0].header.time, p.mods[0].amount), (id, 0, 0.0));
+        assert_eq!(
+            (p.mods[0].note_id, p.mods[0].header.time, p.mods[0].amount),
+            (id, 0, 0.0)
+        );
         // The voice ends: nothing more to resend.
         p.param_out.push(OutEv::NoteEnd(61, id));
         p.take_note_ends(0);
-        p.channel_levels(engine::ChannelLevels { mod_x: 0.5, ..Default::default() });
+        p.channel_levels(engine::ChannelLevels {
+            mod_x: 0.5,
+            ..Default::default()
+        });
         assert!(p.mod_resend.is_empty());
     }
 
@@ -3368,21 +3960,49 @@ mod tests {
     fn lemon_trio_and_citrus_take_a_notes_mods() {
         use engine::Instrument as _;
         let linked = |entry: *const std::ffi::c_void, file: &str| {
-            let lib = unsafe { Library::from_entry(entry, Path::new(file)) }.expect("linked plugin");
+            let lib =
+                unsafe { Library::from_entry(entry, Path::new(file)) }.expect("linked plugin");
             let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
             assert!(p.activate(48000) && p.use_note_levels());
             p
         };
-        let trio =
-            || linked(&lemon_3x_osc::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "Lemon Trio.clap");
-        let citrus = linked(&citrus::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "Citrus.clap");
-        let spans = |p: &Plugin| p.note_levels.map(|n| n.mods.map(|m| m.map(|(_, span)| span)));
-        assert_eq!(spans(&trio()), Some([Some(256.0), Some(256.0)]), "the cutoff and resonance knobs, 0..256");
-        assert_eq!(spans(&citrus), Some([Some(1.0), Some(1.0)]), "Mod X and Mod Y, normalized");
+        let trio = || {
+            linked(
+                &lemon_3x_osc::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+                "Lemon Trio.clap",
+            )
+        };
+        let citrus = linked(
+            &citrus::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+            "Citrus.clap",
+        );
+        let spans = |p: &Plugin| {
+            p.note_levels
+                .map(|n| n.mods.map(|m| m.map(|(_, span)| span)))
+        };
+        assert_eq!(
+            spans(&trio()),
+            Some([Some(256.0), Some(256.0)]),
+            "the cutoff and resonance knobs, 0..256"
+        );
+        assert_eq!(
+            spans(&citrus),
+            Some([Some(1.0), Some(1.0)]),
+            "Mod X and Mod Y, normalized"
+        );
         // Lemon Trio's default sines at key 60 through its fast low-pass, cutoff 256 - 0.75 × 256 = 64 (−3 dB at 46 Hz).
         let peak = |mod_x: f32| {
             let mut p = trio();
-            p.note_start(0, 60, 0.8, 0.0, engine::NoteLevels { mod_x, ..Default::default() });
+            p.note_start(
+                0,
+                60,
+                0.8,
+                0.0,
+                engine::NoteLevels {
+                    mod_x,
+                    ..Default::default()
+                },
+            );
             let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
             let mut peak = 0.0f32;
             for _ in 0..20 {
@@ -3402,7 +4022,8 @@ mod tests {
     fn controller_outputs_from_midi() {
         use engine::HostedEffect as _;
         let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert_eq!(p.control_fx(1), None);
         p.param_out.push(OutEv::Value(3, 0.5));
@@ -3418,7 +4039,10 @@ mod tests {
         p.param_out.push(OutEv::Bend(2, 0));
         p.take_note_ends(0);
         assert_eq!(p.control_fx(2), Some(0.0));
-        assert_eq!(control_value(4096, Some(64)), ((4096.0 * 128.0 + 64.0) / 2097151.0) as f32);
+        assert_eq!(
+            control_value(4096, Some(64)),
+            ((4096.0 * 128.0 + 64.0) / 2097151.0) as f32
+        );
     }
 
     /// The notes a plugin puts out (CLAP note events or MIDI) are kept while capturing, with their frames, and dropped
@@ -3427,7 +4051,8 @@ mod tests {
     fn notes_out_are_captured() {
         use host::Plugin as _;
         let entry = &haze_eq::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
+        let lib =
+            unsafe { Library::from_entry(entry, Path::new("HazEQ.clap")) }.expect("linked EQ");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(!p.puts_out_notes(), "an effect without a note output port");
         let head = |time: u32, type_: u16, size: usize| clap_event_header {
@@ -3446,7 +4071,11 @@ mod tests {
             velocity,
         };
         let midi = |time: u32, data: [u8; 3]| clap_event_midi {
-            header: head(time, CLAP_EVENT_MIDI, std::mem::size_of::<clap_event_midi>()),
+            header: head(
+                time,
+                CLAP_EVENT_MIDI,
+                std::mem::size_of::<clap_event_midi>(),
+            ),
             port_index: 0,
             data,
         };
@@ -3455,7 +4084,10 @@ mod tests {
                 ctx: &mut p.param_out as *mut Vec<OutEv> as *mut c_void,
                 try_push: Some(push_out),
             };
-            let (on, off) = (note(3, CLAP_EVENT_NOTE_ON, 60, 0.5), note(9, CLAP_EVENT_NOTE_OFF, 60, 0.0));
+            let (on, off) = (
+                note(3, CLAP_EVENT_NOTE_ON, 60, 0.5),
+                note(9, CLAP_EVENT_NOTE_OFF, 60, 0.0),
+            );
             let (mon, moff) = (midi(4, [0x91, 64, 127]), midi(7, [0x91, 64, 0]));
             for h in [&on.header, &mon.header, &moff.header, &off.header] {
                 assert!(unsafe { push_out(&outs, h) });
@@ -3463,11 +4095,26 @@ mod tests {
             p.take_note_ends(0);
         };
         push(&mut p);
-        assert!(p.take_notes_out().is_empty() && p.param_out.is_empty(), "not capturing");
+        assert!(
+            p.take_notes_out().is_empty() && p.param_out.is_empty(),
+            "not capturing"
+        );
         p.capture_notes(true);
         push(&mut p);
-        let got: Vec<_> = p.take_notes_out().iter().map(|n| (n.offset, n.key, n.channel, n.on, n.velocity)).collect();
-        assert_eq!(got, [(3, 60, 2, true, 0.5), (4, 64, 1, true, 1.0), (7, 64, 1, false, 0.0), (9, 60, 2, false, 0.0)]);
+        let got: Vec<_> = p
+            .take_notes_out()
+            .iter()
+            .map(|n| (n.offset, n.key, n.channel, n.on, n.velocity))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (3, 60, 2, true, 0.5),
+                (4, 64, 1, true, 1.0),
+                (7, 64, 1, false, 0.0),
+                (9, 60, 2, false, 0.0)
+            ]
+        );
         assert!(p.param_out.is_empty() && p.take_param_events().is_empty());
         p.capture_notes(false);
         push(&mut p);
@@ -3482,17 +4129,29 @@ mod tests {
         use engine::effects::peak_ctrl::{Core, Settings};
         use engine::HostedEffect as _;
         let entry = &haze_peak::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("HazePeak.clap")) }.expect("linked peak controller");
+        let lib = unsafe { Library::from_entry(entry, Path::new("HazePeak.clap")) }
+            .expect("linked peak controller");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         assert!(host::Plugin::activate(&mut p, 44100));
-        let s = Settings { lfo_amount: 128, lfo_base: 16384, speed: 13000, ..Settings::default() };
-        let state = lemon_small_fx::params::plugin_state_from_fl(lemon_small_fx::peak_controller::SPEC, &s.to_state());
+        let s = Settings {
+            lfo_amount: 128,
+            lfo_base: 16384,
+            speed: 13000,
+            ..Settings::default()
+        };
+        let state = lemon_small_fx::params::plugin_state_from_fl(
+            lemon_small_fx::peak_controller::SPEC,
+            &s.to_state(),
+        );
         assert!(host::Plugin::load_state(&mut p, &state));
         let mut own = Core::new(s);
         let (tempo, spt) = (130.0, 44100.0 * 60.0 / (130.0 * 96.0));
         let mut worst = 0.0f64;
         for j in 0..400u64 {
-            let (a, b) = ((j as f64 * spt).round() as u64, ((j + 1) as f64 * spt).round() as u64);
+            let (a, b) = (
+                (j as f64 * spt).round() as u64,
+                ((j + 1) as f64 * spt).round() as u64,
+            );
             let n = (b - a) as usize;
             // Bursts: a loud tick every 50, quiet between.
             let level = if j % 50 < 3 { 0.8 } else { 0.05 };
@@ -3537,7 +4196,10 @@ mod tests {
         assert!(p.set_param(id, 0.25));
         assert!(a.count() > quiet, "an edit waits for the flush");
         p.idle();
-        assert!(p.needs_audio_flush(), "active CLAP edits wait for the audio thread");
+        assert!(
+            p.needs_audio_flush(),
+            "active CLAP edits wait for the audio thread"
+        );
         {
             let _audio = engine::parallel::AudioScope::enter();
             p.flush_pending();
@@ -3548,7 +4210,10 @@ mod tests {
         assert_eq!(a.count(), flushed, "flushed: nothing left");
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         p.process_fx(44100, &mut l, &mut r);
-        assert!(a.count() > flushed, "another rate: the UI thread reactivates it");
+        assert!(
+            a.count() > flushed,
+            "another rate: the UI thread reactivates it"
+        );
     }
 
     // spec: plugins/vst3-hosting.md §1 (transport)
@@ -3570,7 +4235,10 @@ mod tests {
             (e.header.type_, e.header.space_id, e.header.time),
             (CLAP_EVENT_TRANSPORT, CLAP_CORE_EVENT_SPACE_ID, 0)
         );
-        assert_eq!(e.header.size as usize, std::mem::size_of::<clap_event_transport>());
+        assert_eq!(
+            e.header.size as usize,
+            std::mem::size_of::<clap_event_transport>()
+        );
         let all = CLAP_TRANSPORT_HAS_TEMPO
             | CLAP_TRANSPORT_HAS_BEATS_TIMELINE
             | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE
@@ -3579,14 +4247,30 @@ mod tests {
             | CLAP_TRANSPORT_IS_LOOP_ACTIVE;
         assert_eq!(e.flags, all);
         // The song may have reached these five beats at a different tempo. The frame sets elapsed time.
-        assert_eq!((e.song_pos_beats, e.song_pos_seconds), (5 * CLAP_BEATTIME_FACTOR, 3 * CLAP_SECTIME_FACTOR));
+        assert_eq!(
+            (e.song_pos_beats, e.song_pos_seconds),
+            (5 * CLAP_BEATTIME_FACTOR, 3 * CLAP_SECTIME_FACTOR)
+        );
         assert_eq!(
             (e.loop_start_beats, e.loop_end_beats, e.loop_end_seconds),
             (0, 8 * CLAP_BEATTIME_FACTOR, 4 * CLAP_SECTIME_FACTOR)
         );
-        assert_eq!((e.bar_start, e.bar_number, e.tsig_num, e.tsig_denom), (4 * CLAP_BEATTIME_FACTOR, 1, 3, 4));
-        let stopped = transport_event(&engine::TransportInfo { playing: false, looping: None, ..song }, 48000);
-        assert_eq!(stopped.flags & (CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_IS_LOOP_ACTIVE), 0);
+        assert_eq!(
+            (e.bar_start, e.bar_number, e.tsig_num, e.tsig_denom),
+            (4 * CLAP_BEATTIME_FACTOR, 1, 3, 4)
+        );
+        let stopped = transport_event(
+            &engine::TransportInfo {
+                playing: false,
+                looping: None,
+                ..song
+            },
+            48000,
+        );
+        assert_eq!(
+            stopped.flags & (CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_IS_LOOP_ACTIVE),
+            0
+        );
         // A plugin processes with it (and without it on the next block).
         let p = haze_eq();
         let mut p = p.lock().unwrap();
@@ -3602,18 +4286,36 @@ mod tests {
     fn parameter_list_follows_the_plugin_order() {
         let p = haze_eq();
         let p = p.lock().unwrap();
-        let infos: Vec<host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
+        let infos: Vec<host::ParamInfo> = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .collect();
         assert_eq!(infos.len(), 36);
         let names: Vec<&str> = infos.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(
-            (names[0], names[7], names[14], names[21], names[28], names[35]),
-            ("Band 1 level", "Band 1 freq", "Band 1 width", "Band 1 type", "Band 1 order", "Main level")
+            (
+                names[0], names[7], names[14], names[21], names[28], names[35]
+            ),
+            (
+                "Band 1 level",
+                "Band 1 freq",
+                "Band 1 width",
+                "Band 1 type",
+                "Band 1 order",
+                "Main level"
+            )
         );
         assert!(infos.iter().all(|i| i.automatable && !i.hidden));
         assert_eq!(infos[21].steps, 7);
-        assert_eq!(p.param_value(infos[0].id), Some(0.5), "0 dB is the middle of -18..18");
+        assert_eq!(
+            p.param_value(infos[0].id),
+            Some(0.5),
+            "0 dB is the middle of -18..18"
+        );
         assert_eq!(p.param_text(infos[0].id, 1.0).as_deref(), Some("18.0dB"));
-        assert_eq!(p.param_text(infos[21].id, 6.0 / 7.0).as_deref(), Some("Peaking"));
+        assert_eq!(
+            p.param_text(infos[21].id, 6.0 / 7.0).as_deref(),
+            Some("Peaking")
+        );
     }
 
     /// Automation reaches the plugin inside `process` by parameter index and normalized value, at its frame offset (a
@@ -3624,8 +4326,13 @@ mod tests {
         let shared = haze_eq();
         let mut p = shared.lock().unwrap();
         assert!(p.activate(48000));
-        let ids: Vec<u32> = (0..p.param_count()).filter_map(|i| p.param_info(i)).map(|i| i.id).collect();
-        let near = |p: &dyn host::Plugin, id: u32, want: f64| (p.param_value(id).unwrap() - want).abs() < 1e-6;
+        let ids: Vec<u32> = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .map(|i| i.id)
+            .collect();
+        let near = |p: &dyn host::Plugin, id: u32, want: f64| {
+            (p.param_value(id).unwrap() - want).abs() < 1e-6
+        };
         let (mut l, mut r) = (vec![0.1f32; 256], vec![0.1f32; 256]);
         p.param_fx(0, 35, 1.0);
         p.param_fx(100, 21, 0.4); // 0.4 x 7 = 2.8 -> type 3
@@ -3633,7 +4340,11 @@ mod tests {
         p.param_fx(0, 999, 1.0); // unknown: ignored
         p.process_fx(48000, &mut l, &mut r);
         assert!(near(&*p, ids[35], 1.0));
-        assert!(near(&*p, ids[21], 3.0 / 7.0), "{:?}", p.param_value(ids[21]));
+        assert!(
+            near(&*p, ids[21], 3.0 / 7.0),
+            "{:?}",
+            p.param_value(ids[21])
+        );
         assert!(near(&*p, ids[0], 0.5), "not yet");
         p.process_fx(48000, &mut l, &mut r);
         assert!(near(&*p, ids[0], 0.0));
@@ -3711,17 +4422,28 @@ mod tests {
     #[test]
     fn parameters_through_the_hosting_layer() {
         let Some(lib) = haze_sampler() else { return };
-        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
+        let shared =
+            host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id)
+                .unwrap();
         let mut p = shared.lock().unwrap();
         assert!(p.param_count() > 20);
-        let infos: Vec<host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
-        let start = infos.iter().find(|i| i.name == "Sample start offset").expect("start offset parameter");
+        let infos: Vec<host::ParamInfo> = (0..p.param_count())
+            .filter_map(|i| p.param_info(i))
+            .collect();
+        let start = infos
+            .iter()
+            .find(|i| i.name == "Sample start offset")
+            .expect("start offset parameter");
         assert!(start.automatable && start.steps == 0);
         assert!((p.param_value(start.id).unwrap() - start.default).abs() < 1e-6);
         assert!(p.set_param(start.id, 0.25));
         assert!(!p.set_param(0xdead_beef, 0.5), "unknown ids are refused");
         p.idle();
-        assert!((p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3, "{:?}", p.param_value(start.id));
+        assert!(
+            (p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3,
+            "{:?}",
+            p.param_value(start.id)
+        );
         // Isolated hosts format values asynchronously so UI calls never wait on a plugin.
         let deadline = Instant::now() + Duration::from_secs(2);
         let text = loop {
@@ -3748,7 +4470,9 @@ mod tests {
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &d.id).unwrap();
         let mut p = shared.lock().unwrap();
         p.set_render_offline(true);
-        if host::isolation::cross_process_editor_supported() || !host::isolation::should_isolate_external() {
+        if host::isolation::cross_process_editor_supported()
+            || !host::isolation::should_isolate_external()
+        {
             assert!(p.has_editor());
         }
         // Give it a sample through its state (nih-plug JSON: persisted fields are JSON strings).
@@ -3759,9 +4483,12 @@ mod tests {
                 [v, v]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone)
+            .unwrap();
         let path = serde_string(&wav.to_string_lossy());
-        let state = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}");
+        let state = format!(
+            "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{path}}}}}"
+        );
         // nih-plug prefixes its CLAP state with the JSON length (u64, little-endian).
         let mut blob = (state.len() as u64).to_le_bytes().to_vec();
         blob.extend_from_slice(state.as_bytes());
@@ -3774,7 +4501,10 @@ mod tests {
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.05, "plays the sample (peak {peak})");
         let saved = String::from_utf8_lossy(&p.save_state().unwrap()[8..]).into_owned();
-        assert!(saved.contains(&*wav.file_name().unwrap().to_string_lossy()), "{saved}");
+        assert!(
+            saved.contains(&*wav.file_name().unwrap().to_string_lossy()),
+            "{saved}"
+        );
     }
 
     /// A CLAP effect in a mixer slot (spec: ui/mixer.md §7): `OS_CLAP_FX=<effect>.clap` names one (skipped when unset).
@@ -3786,7 +4516,11 @@ mod tests {
             return;
         };
         let lib = Library::load(std::path::Path::new(&path)).expect("load");
-        let d = lib.plugins.iter().find(|d| d.is_effect()).expect("an audio effect");
+        let d = lib
+            .plugins
+            .iter()
+            .find(|d| d.is_effect())
+            .expect("an audio effect");
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &d.id).unwrap();
         let mut p = shared.lock().unwrap();
         p.set_render_offline(true);
@@ -3800,7 +4534,11 @@ mod tests {
             engine::HostedEffect::process_fx(&mut *p, 48000, &mut l, &mut r);
         }
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!(peak > 0.1, "{} passes the input through (peak {peak})", d.name);
+        assert!(
+            peak > 0.1,
+            "{} passes the input through (peak {peak})",
+            d.name
+        );
         eprintln!("HAZE_TEST_PASS case=hosts_an_effect");
     }
 
@@ -3808,7 +4546,9 @@ mod tests {
     #[test]
     fn engine_plays_a_pattern_through_haze_sampler() {
         let Some(lib) = haze_sampler() else { return };
-        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
+        let shared =
+            host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id)
+                .unwrap();
         let wav = std::env::temp_dir().join(format!("clap-engine-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..9600)
             .flat_map(|i| {
@@ -3816,7 +4556,8 @@ mod tests {
                 [v, v]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone)
+            .unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
             serde_string(&wav.to_string_lossy())
@@ -3850,12 +4591,19 @@ mod tests {
             sound: Default::default(),
             lemon_icon: None,
         };
-        let note = model::Note { length: 24, ..model::Note::step(0, 0) };
+        let note = model::Note {
+            length: 24,
+            ..model::Note::step(0, 0)
+        };
         let project = model::Project {
             ppq: 96,
             tempo: Some(130.0),
             channels: vec![ch],
-            patterns: vec![model::Pattern { number: 1, notes: vec![note], ..Default::default() }],
+            patterns: vec![model::Pattern {
+                number: 1,
+                notes: vec![note],
+                ..Default::default()
+            }],
             ..Default::default()
         };
         let mut lib = engine::SampleLibrary::default();
@@ -3864,18 +4612,31 @@ mod tests {
         let mut out = vec![0.0f32; 1024];
         e.process(&mut out);
         let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!(peak > 0.05, "engine output through Haze Sampler (peak {peak})");
+        assert!(
+            peak > 0.05,
+            "engine output through Haze Sampler (peak {peak})"
+        );
     }
 
     /// An MP3 sample (engine's fixture: click of 0.9 at 0.1 s) loads and plays through Haze Sampler at 48 kHz.
     #[test]
     fn haze_sampler_plays_an_mp3() {
         let Some(lib) = haze_sampler() else { return };
-        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
-        let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data/click_sine.mp3");
-        let mp3 = mp3.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
-        let state =
-            format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", serde_string(&mp3));
+        let shared =
+            host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id)
+                .unwrap();
+        let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../audio/engine/tests/data/click_sine.mp3");
+        let mp3 = mp3
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let state = format!(
+            "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
+            serde_string(&mp3)
+        );
         let mut blob = (state.len() as u64).to_le_bytes().to_vec();
         blob.extend_from_slice(state.as_bytes());
         {
@@ -3905,12 +4666,19 @@ mod tests {
             sound: Default::default(),
             lemon_icon: None,
         };
-        let note = model::Note { length: 24, ..model::Note::step(0, 0) };
+        let note = model::Note {
+            length: 24,
+            ..model::Note::step(0, 0)
+        };
         let project = model::Project {
             ppq: 96,
             tempo: Some(130.0),
             channels: vec![ch],
-            patterns: vec![model::Pattern { number: 1, notes: vec![note], ..Default::default() }],
+            patterns: vec![model::Pattern {
+                number: 1,
+                notes: vec![note],
+                ..Default::default()
+            }],
             ..Default::default()
         };
         let mut lib = engine::SampleLibrary::default();
@@ -3921,15 +4689,27 @@ mod tests {
             e.process(c);
         }
         let left: Vec<f32> = out.iter().step_by(2).copied().collect();
-        let peak = (0..left.len()).max_by(|&a, &b| left[a].abs().total_cmp(&left[b].abs())).unwrap();
-        assert!(left[peak].abs() > 0.2, "mp3 click heard (peak {})", left[peak]);
+        let peak = (0..left.len())
+            .max_by(|&a, &b| left[a].abs().total_cmp(&left[b].abs()))
+            .unwrap();
+        assert!(
+            left[peak].abs() > 0.2,
+            "mp3 click heard (peak {})",
+            left[peak]
+        );
         // The click is at source frame 4410 (0.1 s at 44.1 kHz); nothing is trimmed, so it plays after the info
         // frame's 1152 frames of silence and the decoder's delay (1105), resampled to 48 kHz: about frame 7257
         // (spec: audio/sample-formats.md "Other formats").
         let at = (4410.0 + 1152.0 + 1105.0) * 48000.0 / 44100.0;
-        assert!((peak as f64 - at).abs() < 25.0, "click at frame {peak}, expected about {at:.0}");
+        assert!(
+            (peak as f64 - at).abs() < 25.0,
+            "click at frame {peak}, expected about {at:.0}"
+        );
         // The sine starts at source frame 8820 (0.2 s), shifted the same way: about frame 12057.
-        assert!(left[13000..15000].iter().any(|v| v.abs() > 0.05), "sine after 0.2 s");
+        assert!(
+            left[13000..15000].iter().any(|v| v.abs() > 0.05),
+            "sine after 0.2 s"
+        );
     }
 
     /// A held-then-released live note of a long sample, as the typing keyboard plays it: in tune, and it keeps
@@ -3937,7 +4717,8 @@ mod tests {
     #[test]
     fn long_live_note_is_in_tune_and_not_cut_off() {
         let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }
+            .expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 30 s of a 441 Hz sine at 44.1 kHz.
         let wav = std::env::temp_dir().join(format!("clap-long-{}.wav", std::process::id()));
@@ -3947,7 +4728,8 @@ mod tests {
                 [v, v]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone)
+            .unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
             serde_string(&wav.to_string_lossy())
@@ -3978,7 +4760,12 @@ mod tests {
             sound: Default::default(),
             lemon_icon: None,
         };
-        let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
+        let project = model::Project {
+            ppq: 96,
+            tempo: Some(130.0),
+            channels: vec![ch],
+            ..Default::default()
+        };
         let mut lib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
         e.clear_schedule();
@@ -3998,10 +4785,13 @@ mod tests {
             }
             out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
-        let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
+        let window =
+            |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
         let peak = |w: &[f32]| w.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let crossings =
-            |w: &[f32]| w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (w.len() as f32 / 48000.0);
+        let crossings = |w: &[f32]| {
+            w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32
+                / (w.len() as f32 / 48000.0)
+        };
         let f = crossings(window(0.5, 1.0));
         eprintln!(
             "frequency {f:.1} Hz; peaks 0.5-1 s {:.3}, 6-7 s {:.3}, 9-10 s {:.3}",
@@ -4010,7 +4800,10 @@ mod tests {
             peak(window(9.0, 10.0))
         );
         assert!((f - 441.0).abs() < 4.0, "in tune: {f} Hz");
-        assert!(peak(window(6.0, 7.0)) > 0.1, "still playing after the 5 s idle tail");
+        assert!(
+            peak(window(6.0, 7.0)) > 0.1,
+            "still playing after the 5 s idle tail"
+        );
         assert!(peak(window(9.0, 10.0)) > 0.1, "still playing at 9 s");
     }
 
@@ -4018,14 +4811,16 @@ mod tests {
     #[test]
     fn one_note_on_fires_the_sample_once() {
         let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }
+            .expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // A single-unit impulse then silence: every voice start is one spike.
         let wav = std::env::temp_dir().join(format!("clap-impulse-{}.wav", std::process::id()));
         let mut frame = vec![0.0f32; 48000 * 2];
         frame[0] = 1.0;
         frame[1] = 1.0;
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frame).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frame)
+            .unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
             serde_string(&wav.to_string_lossy())
@@ -4056,7 +4851,12 @@ mod tests {
             sound: Default::default(),
             lemon_icon: None,
         };
-        let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
+        let project = model::Project {
+            ppq: 96,
+            tempo: Some(130.0),
+            channels: vec![ch],
+            ..Default::default()
+        };
         let mut lib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
         e.clear_schedule();
@@ -4101,17 +4901,24 @@ mod tests {
                 let t = i as f32 / 44100.0;
                 let ph = (t * 220.0).fract();
                 let e = (-t * 1.5).exp() * 0.5;
-                [(ph * 2.0 - 1.0) * e + 0.05, (t * 330.0 * std::f32::consts::TAU).sin() * e]
+                [
+                    (ph * 2.0 - 1.0) * e + 0.05,
+                    (t * 330.0 * std::f32::consts::TAU).sin() * e,
+                ]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone)
+            .unwrap();
         let path = serde_string(&wav.to_string_lossy());
         let render = |params: &str| -> Vec<f32> {
-            let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
+            let shared =
+                host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id)
+                    .unwrap();
             let mut p = shared.lock().unwrap();
             p.set_render_offline(true);
-            let state =
-                format!("{{\"version\":\"0.0.1\",\"params\":{{{params}}},\"fields\":{{\"sample-path\":{path}}}}}");
+            let state = format!(
+                "{{\"version\":\"0.0.1\",\"params\":{{{params}}},\"fields\":{{\"sample-path\":{path}}}}}"
+            );
             let mut blob = (state.len() as u64).to_le_bytes().to_vec();
             blob.extend_from_slice(state.as_bytes());
             assert!(p.load_state(&blob));
@@ -4169,7 +4976,10 @@ mod tests {
             ("fine", "{\"i32\":50}"),
             ("root", "{\"i32\":55}"),
             ("envvol_on", "{\"bool\":true}"),
-            ("envpitch_on", "{\"bool\":true},\"envpitch_amt\":{\"f32\":0.5}"),
+            (
+                "envpitch_on",
+                "{\"bool\":true},\"envpitch_amt\":{\"f32\":0.5}",
+            ),
             ("envpan_lfo_amt", "{\"f32\":0.8}"),
             ("envvol_lfo_amt", "{\"f32\":0.8}"),
             ("envpitch_lfo_amt", "{\"f32\":0.5}"),
@@ -4180,8 +4990,15 @@ mod tests {
         for (id, v) in cases {
             let out = render(&format!("\"{id}\":{v}"));
             // f32::max skips NaN: a NaN render would pass as "no change".
-            assert!(out.iter().all(|x| x.is_finite()), "{id} = {v}: the output is not finite");
-            let diff = base.iter().zip(&out).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+            assert!(
+                out.iter().all(|x| x.is_finite()),
+                "{id} = {v}: the output is not finite"
+            );
+            let diff = base
+                .iter()
+                .zip(&out)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
             eprintln!("{id:>16} = {v:<16} max diff {diff:.4}");
             if diff < 1e-3 {
                 dead.push(id);
@@ -4189,8 +5006,15 @@ mod tests {
         }
         assert!(dead.is_empty(), "no change in the sound: {dead:?}");
         let same = render("\"ts_mode\":{\"i32\":1}");
-        let diff = base.iter().zip(&same).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
-        assert!(same.iter().all(|x| x.is_finite()) && diff < 1e-3, "Stretch with nothing to stretch: max diff {diff}");
+        let diff = base
+            .iter()
+            .zip(&same)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            same.iter().all(|x| x.is_finite()) && diff < 1e-3,
+            "Stretch with nothing to stretch: max diff {diff}"
+        );
     }
 
     fn serde_string(s: &str) -> String {
@@ -4204,7 +5028,8 @@ mod tests {
     #[test]
     fn mono_portamento_glides_through_haze_sampler() {
         let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }
+            .expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 4 s of a 441 Hz sine at 48 kHz.
         let wav = std::env::temp_dir().join(format!("clap-porta-{}.wav", std::process::id()));
@@ -4214,7 +5039,8 @@ mod tests {
                 [v, v]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone)
+            .unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
             serde_string(&wav.to_string_lossy())
@@ -4224,7 +5050,12 @@ mod tests {
         assert!(p.load_state(&blob));
         assert!(p.activate(48000));
         let shared: engine::SharedInstrument = Arc::new(Mutex::new(p));
-        let misc = model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
+        let misc = model::ChannelMisc {
+            mono: true,
+            porta: true,
+            slide: 1.0,
+            ..Default::default()
+        };
         let ch = model::Channel {
             id: model::Id::NONE,
             index: 0,
@@ -4246,7 +5077,12 @@ mod tests {
             sound: Default::default(),
             lemon_icon: None,
         };
-        let project = model::Project { ppq: 96, tempo: Some(130.0), channels: vec![ch], ..Default::default() };
+        let project = model::Project {
+            ppq: 96,
+            tempo: Some(130.0),
+            channels: vec![ch],
+            ..Default::default()
+        };
         let mut slib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&project, &mut slib, 48000, engine::PlayMode::Pattern(1));
         e.clear_schedule();
@@ -4264,18 +5100,26 @@ mod tests {
             e.process(&mut buf);
             out.extend(buf.as_chunks::<2>().0.iter().map(|f| f[0]));
         }
-        let window = |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
-        let crossings =
-            |w: &[f32]| w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32 / (w.len() as f32 / 48000.0);
+        let window =
+            |from_s: f32, to_s: f32| &out[(from_s * 48000.0) as usize..(to_s * 48000.0) as usize];
+        let crossings = |w: &[f32]| {
+            w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count() as f32
+                / (w.len() as f32 / 48000.0)
+        };
         let before = crossings(window(0.5, 0.95));
         // One step per tick, n + 1 ticks at 130 BPM and 96 PPQ.
         let glide_s = (engine::laws::glide_ticks(1.0, 96) + 1) as f32 * 60.0 / (130.0 * 96.0);
         let after = crossings(window(1.0 + glide_s + 0.05, 2.0));
         let mid = crossings(window(1.0 + glide_s * 0.4, 1.0 + glide_s * 0.6));
-        eprintln!("before {before:.1} Hz, mid-glide {mid:.1} Hz, after {after:.1} Hz (glide {glide_s:.3} s)");
+        eprintln!(
+            "before {before:.1} Hz, mid-glide {mid:.1} Hz, after {after:.1} Hz (glide {glide_s:.3} s)"
+        );
         assert!((before - 441.0).abs() < 4.0, "first note in tune: {before}");
         assert!((after - 882.0).abs() < 8.0, "glides to the octave: {after}");
-        assert!(mid > 500.0 && mid < 800.0, "between the two keys mid-glide: {mid}");
+        assert!(
+            mid > 500.0 && mid < 800.0,
+            "between the two keys mid-glide: {mid}"
+        );
         // Legato: the sample keeps playing from where it was (no restart at 1 s): the level stays up through the glide.
         let peak = |w: &[f32]| w.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         let (p0, p1) = (peak(window(0.9, 0.99)), peak(window(1.0, 1.05)));
@@ -4284,8 +5128,12 @@ mod tests {
     /// A 2 s DC sample of 0.25 at 48 kHz.
     fn dc_wav(name: &str) -> PathBuf {
         let wav = std::env::temp_dir().join(format!("clap-{name}-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25; 2 * 96000])
-            .unwrap();
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&wav).unwrap(),
+            48000,
+            &vec![0.25; 2 * 96000],
+        )
+        .unwrap();
         wav
     }
 
@@ -4293,7 +5141,8 @@ mod tests {
     /// at 48 kHz.
     fn sampler_of(wav: &Path) -> Plugin {
         let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }
+            .expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
@@ -4320,7 +5169,10 @@ mod tests {
         p.process(48000, &mut l, &mut r);
         assert_eq!(p.midis.len(), 0);
         assert_eq!(
-            p.exprs.iter().map(|x| (x.expression_id, x.key, x.header.time, x.value)).collect::<Vec<_>>(),
+            p.exprs
+                .iter()
+                .map(|x| (x.expression_id, x.key, x.header.time, x.value))
+                .collect::<Vec<_>>(),
             vec![(CLAP_NOTE_EXPRESSION_TUNING, 60, 4, 2.0)]
         );
         // As a MIDI-only plugin at a range of 2 semitones.
@@ -4360,13 +5212,25 @@ mod tests {
         p.voice_start(10, 60, 0.8, 0.0, 0.0, levels, 8);
         p.voice_gain(10, 8, 1.0);
         p.process(48000, &mut l, &mut r);
-        let notes: Vec<(u16, i32, i16, u32)> =
-            p.notes.iter().map(|n| (n.header.type_, n.note_id, n.key, n.header.time)).collect();
+        let notes: Vec<(u16, i32, i16, u32)> = p
+            .notes
+            .iter()
+            .map(|n| (n.header.type_, n.note_id, n.key, n.header.time))
+            .collect();
         let (a, b) = (notes[0].1, notes[1].1);
         assert!(a >= 0 && b >= 0 && a != b, "{notes:?}");
-        assert_eq!(notes, vec![(CLAP_EVENT_NOTE_ON, a, 60, 0), (CLAP_EVENT_NOTE_ON, b, 60, 10)]);
-        let exprs: Vec<(i32, i32, i16, u32, f64)> =
-            p.exprs.iter().map(|x| (x.expression_id, x.note_id, x.key, x.header.time, x.value)).collect();
+        assert_eq!(
+            notes,
+            vec![
+                (CLAP_EVENT_NOTE_ON, a, 60, 0),
+                (CLAP_EVENT_NOTE_ON, b, 60, 10)
+            ]
+        );
+        let exprs: Vec<(i32, i32, i16, u32, f64)> = p
+            .exprs
+            .iter()
+            .map(|x| (x.expression_id, x.note_id, x.key, x.header.time, x.value))
+            .collect();
         assert_eq!(
             exprs,
             vec![
@@ -4376,15 +5240,27 @@ mod tests {
             ]
         );
         // In the event order a voice's note on comes before its gains.
-        assert_eq!(p.order.first().copied(), Some(&p.notes[0].header as *const clap_event_header));
+        assert_eq!(
+            p.order.first().copied(),
+            Some(&p.notes[0].header as *const clap_event_header)
+        );
         p.voice_choke(5, 60, 7);
         p.voice_gain(6, 7, 0.5);
         p.voice_gain(6, 8, 0.5);
         p.process(48000, &mut l, &mut r);
-        let notes: Vec<(u16, i32, i16, u32)> =
-            p.notes.iter().map(|n| (n.header.type_, n.note_id, n.key, n.header.time)).collect();
+        let notes: Vec<(u16, i32, i16, u32)> = p
+            .notes
+            .iter()
+            .map(|n| (n.header.type_, n.note_id, n.key, n.header.time))
+            .collect();
         assert_eq!(notes, vec![(CLAP_EVENT_NOTE_CHOKE, a, 60, 5)]);
-        assert_eq!(p.exprs.iter().map(|x| (x.note_id, x.value)).collect::<Vec<_>>(), vec![(b, 0.5)]);
+        assert_eq!(
+            p.exprs
+                .iter()
+                .map(|x| (x.note_id, x.value))
+                .collect::<Vec<_>>(),
+            vec![(b, 0.5)]
+        );
         let _ = std::fs::remove_file(&wav);
     }
 
@@ -4403,13 +5279,36 @@ mod tests {
             }
             let (mut l, mut r) = (vec![0.0f32; 2048], vec![0.0f32; 2048]);
             // 1% of 2 s: the voice ends at frame 960 and closes over 10 ms.
-            p.voice_start(0, 60, 100.0 / 128.0, 0.0, 0.01, engine::NoteLevels::default(), 7);
+            p.voice_start(
+                0,
+                60,
+                100.0 / 128.0,
+                0.0,
+                0.01,
+                engine::NoteLevels::default(),
+                7,
+            );
             p.process(48000, &mut l, &mut r);
             let id = p.notes[0].note_id;
-            let mods: Vec<(u32, i32, f64)> = p.mods.iter().map(|m| (m.param_id, m.note_id, m.amount)).collect();
-            assert_eq!(mods, p.end_param.map(|e| (e, id, f64::from(0.01f32))).into_iter().collect::<Vec<_>>());
+            let mods: Vec<(u32, i32, f64)> = p
+                .mods
+                .iter()
+                .map(|m| (m.param_id, m.note_id, m.amount))
+                .collect();
+            assert_eq!(
+                mods,
+                p.end_param
+                    .map(|e| (e, id, f64::from(0.01f32)))
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            );
             assert!(l[100] > 0.1, "{}", l[100]);
-            assert_eq!(l[1500..].iter().all(|v| *v == 0.0), linked, "linked {linked}: {}", l[1500]);
+            assert_eq!(
+                l[1500..].iter().all(|v| *v == 0.0),
+                linked,
+                "linked {linked}: {}",
+                l[1500]
+            );
         }
         let _ = std::fs::remove_file(&wav);
     }
@@ -4449,7 +5348,10 @@ mod tests {
             (p, l, r)
         };
         let (_, l0, r0) = render(None);
-        let (mut p, l, r) = render(Some(ChannelLevels { volume: 0.5, ..ChannelLevels::default() }));
+        let (mut p, l, r) = render(Some(ChannelLevels {
+            volume: 0.5,
+            ..ChannelLevels::default()
+        }));
         // Without the levels a centred voice is at its note's volume (the engine's split comes after); with them, at the
         // split of the channel's volume, `0.5 * 0.7071...` on each side.
         assert!(l0[100] > 0.1);
@@ -4464,30 +5366,53 @@ mod tests {
         }
         // The message went first, ahead of the note on at the same frame.
         let ev = p.levels_ev.as_ref().expect("sent");
-        assert_eq!((ev.header.time, ev.header.type_), (0, CLAP_EVENT_MIDI_SYSEX));
+        assert_eq!(
+            (ev.header.time, ev.header.type_),
+            (0, CLAP_EVENT_MIDI_SYSEX)
+        );
         assert_eq!(hostlink::levels::decode(&p.levels_msg), Some((0.5, 0.0)));
         // (The plugin moved since the call: the order's pointers are stale, so the kinds are compared, from the copies
         // the plugin read.)
         assert_eq!(p.order.len(), 2, "the message, then the note on");
-        assert_eq!((p.notes[0].header.type_, p.notes[0].header.time), (CLAP_EVENT_NOTE_ON, 0));
+        assert_eq!(
+            (p.notes[0].header.type_, p.notes[0].header.time),
+            (CLAP_EVENT_NOTE_ON, 0)
+        );
         let mut q = sampler_of(&wav);
         q.use_channel_levels();
-        q.channel_levels(ChannelLevels { volume: 0.5, ..ChannelLevels::default() });
+        q.channel_levels(ChannelLevels {
+            volume: 0.5,
+            ..ChannelLevels::default()
+        });
         q.note_on(0, 60, 0.8);
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         q.process(48000, &mut l, &mut r);
-        assert_eq!(q.order.first().copied(), Some(&q.levels_ev.as_ref().unwrap().header as *const clap_event_header));
+        assert_eq!(
+            q.order.first().copied(),
+            Some(&q.levels_ev.as_ref().unwrap().header as *const clap_event_header)
+        );
         // Not again while they stay; again when they change, and after the plugin is activated anew.
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
-        assert!(p.channel_levels(ChannelLevels { volume: 0.5, ..ChannelLevels::default() }));
+        assert!(p.channel_levels(ChannelLevels {
+            volume: 0.5,
+            ..ChannelLevels::default()
+        }));
         p.process(48000, &mut l, &mut r);
         assert!(p.levels_ev.is_none());
-        assert!(p.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, ..ChannelLevels::default() }));
+        assert!(p.channel_levels(ChannelLevels {
+            volume: 0.5,
+            pan: -1.0,
+            ..ChannelLevels::default()
+        }));
         p.process(48000, &mut l, &mut r);
         assert_eq!(hostlink::levels::decode(&p.levels_msg), Some((0.5, -1.0)));
         p.deactivate();
         assert!(p.activate(48000));
-        assert!(p.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, ..ChannelLevels::default() }));
+        assert!(p.channel_levels(ChannelLevels {
+            volume: 0.5,
+            pan: -1.0,
+            ..ChannelLevels::default()
+        }));
         assert!(p.levels_due.is_some());
         let _ = std::fs::remove_file(&wav);
     }
@@ -4550,8 +5475,9 @@ mod tests {
         let level = alone[24000];
         assert!(level > 0.1, "{level}");
         let both = render(vec![first, Clip::new(192, 384, 0, ClipSource::Channel(0))]);
-        let (worst, at_worst) =
-            (0..at(576)).map(|f| ((both[f] - level).abs(), f)).fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
+        let (worst, at_worst) = (0..at(576))
+            .map(|f| ((both[f] - level).abs(), f))
+            .fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
         assert!(
             worst < 1e-3 * level,
             "flat through the overlap and after the first clip: off by {worst} at frame {at_worst} (level {level})"
@@ -4575,8 +5501,15 @@ mod tests {
             assert_eq!(events_size(ptr::null()), 0);
             assert!(events_get(ptr::null(), 0).is_null());
             assert!(!push_out(ptr::null(), ptr::null()));
-            let empty_in = clap_input_events { ctx: ptr::null_mut(), size: Some(events_size), get: Some(events_get) };
-            let empty_out = clap_output_events { ctx: ptr::null_mut(), try_push: Some(push_out) };
+            let empty_in = clap_input_events {
+                ctx: ptr::null_mut(),
+                size: Some(events_size),
+                get: Some(events_get),
+            };
+            let empty_out = clap_output_events {
+                ctx: ptr::null_mut(),
+                try_push: Some(push_out),
+            };
             assert_eq!(events_size(&empty_in), 0);
             assert!(events_get(&empty_in, 0).is_null());
             assert!(!push_out(&empty_out, ptr::null()));

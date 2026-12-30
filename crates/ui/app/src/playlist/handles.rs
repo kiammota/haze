@@ -10,11 +10,16 @@ pub fn point_menu(s: &State, ch: u16, i: usize, x: f32, y: f32) -> Popup {
     let a = s.session.project.automation(ch);
     let n = a.map_or(0, |a| a.points.len());
     let mode = a.and_then(|a| a.points.get(i)).map(|p| p.mode);
-    let title = PItem { head: true, ..PItem::new(format!("Point {}/{}", i + 1, n), Cmd::Nothing) };
+    let title = PItem {
+        head: true,
+        ..PItem::new(format!("Point {}/{}", i + 1, n), Cmd::Nothing)
+    };
     let mut items = vec![title, PItem::new("Delete", Cmd::PointDelete(ch, i))];
     items.push(PItem::head("Mode"));
     for m in AutoMode::MENU {
-        items.push(PItem::new(m.name(), Cmd::PointMode(ch, i, m)).mark(Mark::Radio(mode == Some(m))));
+        items.push(
+            PItem::new(m.name(), Cmd::PointMode(ch, i, m)).mark(Mark::Radio(mode == Some(m))),
+        );
     }
     items.push(PItem::sep());
     items.push(PItem::new("Copy value", Cmd::PointCopy(ch, i)));
@@ -24,7 +29,13 @@ pub fn point_menu(s: &State, ch: u16, i: usize, x: f32, y: f32) -> Popup {
         PItem::new("Paste value", Cmd::Nothing).off()
     });
     items.push(PItem::new("Enter value...", Cmd::PointValue(ch, i)));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// "Paste value" with the copied value as a percentage, as FL writes it ("Paste value (23%)").
@@ -50,35 +61,62 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     .into_iter()
     .map(|(n, c)| PItem::new(n, Cmd::TrackColor(t, c)))
     .collect();
-    let transparency: Vec<PItem> = [("Solid", 100), ("75%", 75), ("50%", 50), ("25%", 25), ("Transparent", 0)]
-        .into_iter()
-        .map(|(name, value)| PItem::new(name, Cmd::TrackOpacity(t, value)).mark(Mark::Radio(opacity == value)))
-        .collect();
+    let transparency: Vec<PItem> = [
+        ("Solid", 100),
+        ("75%", 75),
+        ("50%", 50),
+        ("25%", 25),
+        ("Transparent", 0),
+    ]
+    .into_iter()
+    .map(|(name, value)| {
+        PItem::new(name, Cmd::TrackOpacity(t, value)).mark(Mark::Radio(opacity == value))
+    })
+    .collect();
     let items = vec![
         PItem::head("Track"),
         PItem::new("Rename...", Cmd::TrackRename(t)),
         PItem::sub("Color", colors),
         PItem::sub("Transparency", transparency),
-        PItem::sub("Track mode", crate::track_links_ui::mode_items(s, t, |m| Cmd::TrackMode(t, m))),
+        PItem::sub(
+            "Track mode",
+            crate::track_links_ui::mode_items(s, t, |m| Cmd::TrackMode(t, m)),
+        ),
         PItem::sub(
             "Activity indicators (global)",
             vec![
-                PItem::new("Peak meter", Cmd::ActivityMode(crate::activity::ActivityMode::PeakMeter))
-                    .mark(Mark::Radio(s.activity_mode == crate::activity::ActivityMode::PeakMeter)),
-                PItem::new("Activity light", Cmd::ActivityMode(crate::activity::ActivityMode::ActivityLight))
-                    .mark(Mark::Radio(s.activity_mode == crate::activity::ActivityMode::ActivityLight)),
+                PItem::new(
+                    "Peak meter",
+                    Cmd::ActivityMode(crate::activity::ActivityMode::PeakMeter),
+                )
+                .mark(Mark::Radio(
+                    s.activity_mode == crate::activity::ActivityMode::PeakMeter,
+                )),
+                PItem::new(
+                    "Activity light",
+                    Cmd::ActivityMode(crate::activity::ActivityMode::ActivityLight),
+                )
+                .mark(Mark::Radio(
+                    s.activity_mode == crate::activity::ActivityMode::ActivityLight,
+                )),
             ],
         ),
         PItem::sep(),
         PItem::new("Mute", Cmd::TrackMute(t)).mark(Mark::Check(!on)),
-        PItem::new("Solo", Cmd::TrackSolo(t)).mark(Mark::Check(s.playlist.solo.as_ref().is_some_and(|x| x.0 == t))),
+        PItem::new("Solo", Cmd::TrackSolo(t)).mark(Mark::Check(
+            s.playlist.solo.as_ref().is_some_and(|x| x.0 == t),
+        )),
         PItem::new("Mute all clips", Cmd::TrackMuteClips(t, true)),
         PItem::new("Unmute all clips", Cmd::TrackMuteClips(t, false)),
         PItem::sep(),
-        PItem::new("Group with above track", Cmd::TrackGroup(t))
-            .mark(Mark::Check(track_info(&s.session, t).is_some_and(|x| x.grouped))),
+        PItem::new("Group with above track", Cmd::TrackGroup(t)).mark(Mark::Check(
+            track_info(&s.session, t).is_some_and(|x| x.grouped),
+        )),
         PItem::new("Collapse group", Cmd::GroupCollapse(t)).mark(Mark::Check(
-            group_track(&s.session, t).or(Some(t)).and_then(|g| track_info(&s.session, g)).is_some_and(|x| x.collapsed),
+            group_track(&s.session, t)
+                .or(Some(t))
+                .and_then(|g| track_info(&s.session, g))
+                .is_some_and(|x| x.collapsed),
         )),
         PItem::new("Merge pattern clips", Cmd::MergeTrack(t)),
         PItem::sep(),
@@ -98,7 +136,13 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::sep(),
         PItem::sub("Performance settings", perf_items(&s.session, t)),
     ];
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The actions a time marker can take, as its menu lists them (§7a), with their kinds (spec: flp/events/playlist.md
@@ -125,7 +169,13 @@ pub fn lane_items(tick: u32) -> Vec<PItem> {
 }
 
 pub fn lane_menu(tick: u32, x: f32, y: f32) -> Popup {
-    Popup { x, y, items: lane_items(tick), sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items: lane_items(tick),
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The short right-click menu of the toolbar's and the mixer's knobs and faders: "Reset" for a knob or fader,
@@ -144,13 +194,19 @@ pub fn knob_menu(
         Some(crate::typein::Target::Fader(t)) => Some(crate::knobs::Control::Fader(t)),
         _ => None,
     };
-    let mut items: Vec<PItem> = reset.map(|c| PItem::new("Reset", Cmd::Reset(c))).into_iter().collect();
+    let mut items: Vec<PItem> = reset
+        .map(|c| PItem::new("Reset", Cmd::Reset(c)))
+        .into_iter()
+        .collect();
     let events = crate::events::menu_item(auto.as_ref(), None);
     if let Some((tgt, name, value)) = auto {
         let [init, delete] = crate::init_ui::items(s, Some((tgt, value)));
         items.extend([
             PItem::head("Automation"),
-            PItem::new("Create automation clip", Cmd::CreateAutomation(tgt, name, value)),
+            PItem::new(
+                "Create automation clip",
+                Cmd::CreateAutomation(tgt, name, value),
+            ),
             init,
             delete,
             events,
@@ -160,9 +216,18 @@ pub fn knob_menu(
         items.extend(crate::remote_ui::menu_items(typein));
     }
     if let Some(t) = typein {
-        items.extend([PItem::head("Value"), PItem::new("Enter value...", Cmd::TypeIn(t))]);
+        items.extend([
+            PItem::head("Value"),
+            PItem::new("Enter value...", Cmd::TypeIn(t)),
+        ]);
     }
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Tension per logical pixel of a tension-handle drag, and dB per pixel of a gain drag (§9a, OS: FL's per-pixel
@@ -178,7 +243,11 @@ pub(super) const XFADE_PX: f64 = 120.0;
 pub fn xfade_handle(g: &PGeom, b: &Clip, x: &Xfade) -> (f32, f32, f32) {
     let body = g.body(b);
     let y = |v: f64| body.bottom() - v as f32 * body.h;
-    ((x.x0 + x.x1) / 2.0, y(model::fade_curve(0.5, f64::from(x.t_in))), y(model::fade_curve(0.5, f64::from(x.t_out))))
+    (
+        (x.x0 + x.x1) / 2.0,
+        y(model::fade_curve(0.5, f64::from(x.t_in))),
+        y(model::fade_curve(0.5, f64::from(x.t_out))),
+    )
 }
 
 /// Radius of the crossfade handle's big circle, and how far from its middle a press grabs it.
@@ -204,9 +273,22 @@ pub fn gain_handle_pos(body: Rect, grid: Rect) -> Option<(f32, f32)> {
 pub fn gain_tooltip_rect(mouse: (f32, f32), grid: Rect) -> Rect {
     let w = 76.0_f32.min(grid.w.max(0.0));
     let h = 20.0_f32.min(grid.h.max(0.0));
-    let x = if mouse.0 + 10.0 + w <= grid.right() { mouse.0 + 10.0 } else { mouse.0 - 10.0 - w };
-    let y = if mouse.1 - 6.0 - h >= grid.y { mouse.1 - 6.0 - h } else { mouse.1 + 6.0 };
-    Rect::new(x.clamp(grid.x, (grid.right() - w).max(grid.x)), y.clamp(grid.y, (grid.bottom() - h).max(grid.y)), w, h)
+    let x = if mouse.0 + 10.0 + w <= grid.right() {
+        mouse.0 + 10.0
+    } else {
+        mouse.0 - 10.0 - w
+    };
+    let y = if mouse.1 - 6.0 - h >= grid.y {
+        mouse.1 - 6.0 - h
+    } else {
+        mouse.1 + 6.0
+    };
+    Rect::new(
+        x.clamp(grid.x, (grid.right() - w).max(grid.x)),
+        y.clamp(grid.y, (grid.bottom() - h).max(grid.y)),
+        w,
+        h,
+    )
 }
 
 /// The handle of audio clip `i` under (x, y), if any (§9a).
@@ -214,7 +296,10 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
     let c = clips(&s.session).get(i)?;
     if !is_audio_clip(&s.session, g, c)
         || c.muted
-        || !matches!(s.playlist.tool, PlTool::Draw | PlTool::Paint | PlTool::Select)
+        || !matches!(
+            s.playlist.tool,
+            PlTool::Draw | PlTool::Paint | PlTool::Select
+        )
     {
         return None;
     }
@@ -228,13 +313,19 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
             return Some(Handle::Crossfade);
         }
     }
-    if let Some((_, t)) = c.stored_fade_in().filter(|_| !managed(&s.session, c, false)) {
+    if let Some((_, t)) = c
+        .stored_fade_in()
+        .filter(|_| !managed(&s.session, c, false))
+    {
         let (mx, my) = fade_mid(body, body.x, fx_in, t, false);
         if fx_in - body.x > 10.0 && near(mx, my, 8.5) {
             return Some(Handle::TensionIn);
         }
     }
-    if let Some((_, t)) = c.stored_fade_out().filter(|_| !managed(&s.session, c, true)) {
+    if let Some((_, t)) = c
+        .stored_fade_out()
+        .filter(|_| !managed(&s.session, c, true))
+    {
         let (mx, my) = fade_mid(body, fx_out, body.right(), t, true);
         if body.right() - fx_out > 10.0 && near(mx, my, 8.5) {
             return Some(Handle::TensionOut);
@@ -256,7 +347,10 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
 pub fn handle_hint(c: &Clip, h: Handle) -> String {
     match h {
         Handle::FadeIn => format!("Fade in: {:.0} ms", c.stored_fade_in().map_or(0.0, |f| f.0)),
-        Handle::FadeOut => format!("Fade out: {:.0} ms", c.stored_fade_out().map_or(0.0, |f| f.0)),
+        Handle::FadeOut => format!(
+            "Fade out: {:.0} ms",
+            c.stored_fade_out().map_or(0.0, |f| f.0)
+        ),
         Handle::TensionIn => format!("Fade in tension: {:+.2}", c.fade_in_tension()),
         Handle::TensionOut => format!("Fade out tension: {:+.2}", c.fade_out_tension()),
         Handle::Gain => format!("Clip gain: {:+.1} dB", 20.0 * c.gain().log10()),

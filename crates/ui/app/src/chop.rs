@@ -36,7 +36,12 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { time_mul: 3, levels: [1.0; 6], absolute: true, group: true }
+        Settings {
+            time_mul: 3,
+            levels: [1.0; 6],
+            absolute: true,
+            group: true,
+        }
     }
 }
 
@@ -51,7 +56,10 @@ impl Settings {
 
     /// Time mul's hint: "Time multiplicator: x1".
     pub fn time_mul_text(&self) -> String {
-        format!("Time multiplicator: {}", TIME_MUL_NAMES[usize::from(self.time_mul.min(6))])
+        format!(
+            "Time multiplicator: {}",
+            TIME_MUL_NAMES[usize::from(self.time_mul.min(6))]
+        )
     }
 }
 
@@ -79,13 +87,22 @@ impl Default for ChopPattern {
                 mod_y: 128,
             })
             .collect();
-        ChopPattern(Pattern { name: "Default".into(), path: None, ppq: 96, rows })
+        ChopPattern(Pattern {
+            name: "Default".into(),
+            path: None,
+            ppq: 96,
+            rows,
+        })
     }
 }
 
 /// FL's Chopping folder (read in place when FL Studio is installed).
 pub fn folder() -> PathBuf {
-    paths::default_fl_dir().join("Data").join("Patches").join("Scores").join("Chopping")
+    paths::default_fl_dir()
+        .join("Data")
+        .join("Patches")
+        .join("Scores")
+        .join("Chopping")
 }
 
 /// The ▸ menu (§1): the folder as Quantize lists its templates, the current pattern ticked.
@@ -119,10 +136,23 @@ pub fn chop(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u
     // §3: the pattern in the project's ticks, each row's start and length and the pattern's length rounded on their
     // own, halves to even.
     let tick = |t: u32| (f64::from(t) * scale).round_ties_even() as i64;
-    let rows: Vec<(i64, i64)> = pat.rows.iter().map(|r| (tick(r.pos), tick(r.len))).collect();
+    let rows: Vec<(i64, i64)> = pat
+        .rows
+        .iter()
+        .map(|r| (tick(r.pos), tick(r.len)))
+        .collect();
     let marked = pat.rows.iter().any(|r| r.colour == MARKER);
-    let len = tick(pat.rows.iter().filter(|r| !marked || r.colour == MARKER).map(|r| r.pos + r.len).max().unwrap_or(0));
-    let body: Vec<usize> = (0..pat.rows.len()).filter(|&i| pat.rows[i].colour != MARKER).collect();
+    let len = tick(
+        pat.rows
+            .iter()
+            .filter(|r| !marked || r.colour == MARKER)
+            .map(|r| r.pos + r.len)
+            .max()
+            .unwrap_or(0),
+    );
+    let body: Vec<usize> = (0..pat.rows.len())
+        .filter(|&i| pat.rows[i].colour != MARKER)
+        .collect();
     if notes.is_empty() || body.is_empty() || len <= 0 {
         return notes;
     }
@@ -131,14 +161,21 @@ pub fn chop(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u
         let (s, e) = (i64::from(n.position), i64::from(n.position + n.length));
         // §3: the pattern starts on the repetition the note starts in (from its own start without Absolute); its rows
         // are laid in the pattern's order, repetition after repetition, until one starts at or after the note's end.
-        let mut base = if set.absolute { s.div_euclid(len) * len } else { s };
+        let mut base = if set.absolute {
+            s.div_euclid(len) * len
+        } else {
+            s
+        };
         let mut tied = vec![false; rows.len()];
         'laying: loop {
             for &j in &body {
                 if base + rows[j].0 >= e {
                     break 'laying;
                 }
-                let (a, b) = ((base + rows[j].0).max(s), (base + rows[j].0 + rows[j].1).min(e));
+                let (a, b) = (
+                    (base + rows[j].0).max(s),
+                    (base + rows[j].0 + rows[j].1).min(e),
+                );
                 if b <= a {
                     continue;
                 }
@@ -146,11 +183,21 @@ pub fn chop(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u
                 if pat.rows[j].colour == TIED {
                     if !tied[j] {
                         tied[j] = true;
-                        pieces.push(Piece { src: i, row: j, s: a, e });
+                        pieces.push(Piece {
+                            src: i,
+                            row: j,
+                            s: a,
+                            e,
+                        });
                     }
                     continue;
                 }
-                pieces.push(Piece { src: i, row: j, s: a, e: b });
+                pieces.push(Piece {
+                    src: i,
+                    row: j,
+                    s: a,
+                    e: b,
+                });
             }
             base += len;
         }
@@ -193,9 +240,16 @@ pub fn chop(notes: Vec<Note>, pat: &Pattern, set: &Settings, ppq: u32, used: &[u
 
 /// §5: each level moved the knob's share toward the row's, as Quantize moves them.
 fn weigh(n: &mut Note, r: &Row, knobs: &[f32; 6]) {
-    for (i, v) in [&mut n.pan, &mut n.velocity, &mut n.release, &mut n.mod_x, &mut n.mod_y, &mut n.fine_pitch]
-        .into_iter()
-        .enumerate()
+    for (i, v) in [
+        &mut n.pan,
+        &mut n.velocity,
+        &mut n.release,
+        &mut n.mod_x,
+        &mut n.mod_y,
+        &mut n.fine_pitch,
+    ]
+    .into_iter()
+    .enumerate()
     {
         *v = crate::quantize::level(*v, r.level(i), i, knobs[i]);
     }
@@ -206,7 +260,11 @@ mod tests {
     use super::*;
 
     pub fn note(pos: u32, len: u32, key: u16) -> Note {
-        Note { length: len, key, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            key,
+            ..Note::step(0, pos)
+        }
     }
 
     fn notes(v: &[(u32, u32, u16)]) -> Vec<Note> {
@@ -219,7 +277,14 @@ mod tests {
         let base = p.rows[0];
         p.rows = rows
             .iter()
-            .map(|&(pos, len, off, colour, slide)| Row { pos, len, key: (60 + off) as u16, colour, slide, ..base })
+            .map(|&(pos, len, off, colour, slide)| Row {
+                pos,
+                len,
+                key: (60 + off) as u16,
+                colour,
+                slide,
+                ..base
+            })
             .collect();
         p
     }
@@ -227,16 +292,34 @@ mod tests {
     fn run(ns: Vec<Note>, p: &Pattern, f: impl FnOnce(&mut Settings)) -> Vec<(u32, u32, u16)> {
         let mut set = Settings::default();
         f(&mut set);
-        chop(ns, p, &set, 96, &[]).iter().map(|n| (n.position, n.length, n.key)).collect()
+        chop(ns, p, &set, 96, &[])
+            .iter()
+            .map(|n| (n.position, n.length, n.key))
+            .collect()
     }
 
     /// The notes FL's batches start from (spec §7).
-    const CN: [(u32, u32, u16); 6] =
-        [(0, 96, 60), (96, 48, 62), (192, 96, 64), (288, 24, 65), (384, 192, 67), (600, 30, 69)];
-    const ODD: [(u32, u32, u16); 5] = [(10, 100, 60), (130, 50, 62), (250, 7, 64), (300, 60, 65), (400, 200, 67)];
+    const CN: [(u32, u32, u16); 6] = [
+        (0, 96, 60),
+        (96, 48, 62),
+        (192, 96, 64),
+        (288, 24, 65),
+        (384, 192, 67),
+        (600, 30, 69),
+    ];
+    const ODD: [(u32, u32, u16); 5] = [
+        (10, 100, 60),
+        (130, 50, 62),
+        (250, 7, 64),
+        (300, 60, 65),
+        (400, 200, 67),
+    ];
 
     fn steps(from: u32, to: u32, len: u32, key: u16) -> Vec<(u32, u32, u16)> {
-        (from..to).step_by(len as usize).map(|p| (p, len.min(to - p), key)).collect()
+        (from..to)
+            .step_by(len as usize)
+            .map(|p| (p, len.min(to - p), key))
+            .collect()
     }
 
     /// §3: Reset on the Default pattern cuts every note on the steps counted from tick 0.
@@ -252,16 +335,42 @@ mod tests {
         fl.extend([(600, 24, 69), (624, 6, 69)]);
         assert_eq!(got, fl);
         let odd = run(notes(&ODD), &d, |_| {});
-        assert_eq!(&odd[..6], &[(10, 14, 60), (24, 24, 60), (48, 24, 60), (72, 24, 60), (96, 14, 60), (130, 14, 62)]);
+        assert_eq!(
+            &odd[..6],
+            &[
+                (10, 14, 60),
+                (24, 24, 60),
+                (48, 24, 60),
+                (72, 24, 60),
+                (96, 14, 60),
+                (130, 14, 62)
+            ]
+        );
         let rel = run(notes(&ODD), &d, |s| s.absolute = false);
-        assert_eq!(&rel[..6], &[(10, 24, 60), (34, 24, 60), (58, 24, 60), (82, 24, 60), (106, 4, 60), (130, 24, 62)]);
+        assert_eq!(
+            &rel[..6],
+            &[
+                (10, 24, 60),
+                (34, 24, 60),
+                (58, 24, 60),
+                (82, 24, 60),
+                (106, 4, 60),
+                (130, 24, 62)
+            ]
+        );
     }
 
     /// §3: the pattern is laid until it reaches each note's end, from the repetition the note starts in (Absolute) or
     /// from its start; overlapping notes are chopped each on its own.
     #[test]
     fn every_note_is_covered_to_its_end() {
-        let t = notes(&[(50, 90, 60), (70, 30, 62), (150, 50, 64), (300, 100, 65), (10, 180, 67)]);
+        let t = notes(&[
+            (50, 90, 60),
+            (70, 30, 62),
+            (150, 50, 64),
+            (300, 100, 65),
+            (10, 180, 67),
+        ]);
         let d = ChopPattern::default().0;
         let fl = [
             (10, 14, 67),
@@ -332,7 +441,11 @@ mod tests {
     /// §2, §4: yellow rows only set the length; a tied row's first piece lasts to the note's end. FL's batches.
     #[test]
     fn markers_and_tied_rows_match_fl() {
-        let part = pat(&[(0, 96, 0, MARKER, false), (0, 48, 0, TIED, false), (48, 24, 4, 0, false)]);
+        let part = pat(&[
+            (0, 96, 0, MARKER, false),
+            (0, 48, 0, TIED, false),
+            (48, 24, 4, 0, false),
+        ]);
         let fl = [
             (0, 96, 60),
             (48, 24, 64),
@@ -350,7 +463,13 @@ mod tests {
         let mid = pat(&[(0, 96, 0, MARKER, false), (24, 24, 0, TIED, false)]);
         assert_eq!(
             run(notes(&CN), &mid, |_| {}),
-            [(24, 72, 60), (120, 24, 62), (216, 72, 64), (408, 168, 67), (600, 30, 69)]
+            [
+                (24, 72, 60),
+                (120, 24, 62),
+                (216, 72, 64),
+                (408, 168, 67),
+                (600, 30, 69)
+            ]
         );
         let pair = pat(&[(0, 48, 0, TIED, false), (48, 48, 0, TIED, false)]);
         let fl = [
@@ -368,7 +487,11 @@ mod tests {
         assert_eq!(run(notes(&CN), &pair, |_| {}), fl);
         // §3: a row placed past the yellow length still counts from its own repetition, and the laying stops at the
         // first row that starts at or after the note's end, so it can leave a tail bare.
-        let beyond = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (60, 24, 4, 0, false)]);
+        let beyond = pat(&[
+            (0, 48, 0, MARKER, false),
+            (0, 24, 0, 0, false),
+            (60, 24, 4, 0, false),
+        ]);
         let fl = [
             (0, 24, 60),
             (48, 24, 60),
@@ -387,7 +510,11 @@ mod tests {
             (540, 24, 71),
         ];
         assert_eq!(run(notes(&CN), &beyond, |_| {}), fl);
-        let far = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (100, 24, 4, 0, false)]);
+        let far = pat(&[
+            (0, 48, 0, MARKER, false),
+            (0, 24, 0, 0, false),
+            (100, 24, 4, 0, false),
+        ]);
         let fl = [
             (0, 24, 60),
             (96, 24, 62),
@@ -400,22 +527,43 @@ mod tests {
             (532, 24, 71),
         ];
         assert_eq!(run(notes(&CN), &far, |_| {}), fl);
-        let long = pat(&[(0, 48, 0, MARKER, false), (0, 24, 0, 0, false), (24, 60, 4, 0, false)]);
-        assert_eq!(&run(notes(&CN), &long, |_| {})[..4], &[(0, 24, 60), (24, 60, 64), (48, 24, 60), (72, 24, 64)]);
-        assert_eq!(&run(notes(&CN), &long, |_| {})[19..], &[(600, 30, 73), (624, 6, 69)]);
+        let long = pat(&[
+            (0, 48, 0, MARKER, false),
+            (0, 24, 0, 0, false),
+            (24, 60, 4, 0, false),
+        ]);
+        assert_eq!(
+            &run(notes(&CN), &long, |_| {})[..4],
+            &[(0, 24, 60), (24, 60, 64), (48, 24, 60), (72, 24, 64)]
+        );
+        assert_eq!(
+            &run(notes(&CN), &long, |_| {})[19..],
+            &[(600, 30, 73), (624, 6, 69)]
+        );
         // Other colours are plain rows.
         let one = pat(&[(0, 96, 0, 1, false), (0, 24, 7, 0, false)]);
         let got = run(notes(&CN), &one, |_| {});
-        assert_eq!(&got[8..12], &[(384, 96, 67), (384, 24, 74), (480, 96, 67), (480, 24, 74)]);
+        assert_eq!(
+            &got[8..12],
+            &[(384, 96, 67), (384, 24, 74), (480, 96, 67), (480, 24, 74)]
+        );
         // A slide row's pieces slide.
         let slide = pat(&[(0, 96, 0, TIED, true)]);
-        assert!(chop(notes(&CN), &slide, &Settings::default(), 96, &[]).iter().all(|n| n.flags == 0x4008));
+        assert!(
+            chop(notes(&CN), &slide, &Settings::default(), 96, &[])
+                .iter()
+                .all(|n| n.flags == 0x4008)
+        );
     }
 
     /// §3: keys moved off the keyboard stay on its ends.
     #[test]
     fn keys_stay_on_the_keyboard() {
-        let p = pat(&[(0, 24, 7, 0, false), (24, 24, -5, 0, false), (48, 24, 0, 0, false)]);
+        let p = pat(&[
+            (0, 24, 7, 0, false),
+            (24, 24, -5, 0, false),
+            (48, 24, 0, 0, false),
+        ]);
         let fl = [
             (0, 24, 131),
             (24, 24, 122),
@@ -485,11 +633,22 @@ mod tests {
             quarter(s);
             s.absolute = false;
         });
-        assert_eq!(&got[8..12], &[(96, 12, 62), (108, 12, 69), (121, 12, 62), (133, 11, 69)]);
+        assert_eq!(
+            &got[8..12],
+            &[(96, 12, 62), (108, 12, 69), (121, 12, 62), (133, 11, 69)]
+        );
         assert_eq!(&got[38..], &[(600, 12, 69), (612, 12, 76), (625, 5, 69)]);
         // 1.5 ticks round up to 2, 4.5 down to 4.
-        let p = pat(&[(0, 6, 0, 0, false), (6, 6, 0, 0, false), (12, 6, 0, 0, false), (18, 6, 0, 0, false)]);
-        assert_eq!(run(notes(&[(0, 6, 60)]), &p, quarter), [(0, 2, 60), (2, 2, 60), (3, 2, 60), (4, 2, 60)]);
+        let p = pat(&[
+            (0, 6, 0, 0, false),
+            (6, 6, 0, 0, false),
+            (12, 6, 0, 0, false),
+            (18, 6, 0, 0, false),
+        ]);
+        assert_eq!(
+            run(notes(&[(0, 6, 60)]), &p, quarter),
+            [(0, 2, 60), (2, 2, 60), (3, 2, 60), (4, 2, 60)]
+        );
     }
 
     /// §5: the Levels knobs move each level their share toward the row's, the move truncated; FL's knobs dragged down
@@ -497,10 +656,22 @@ mod tests {
     #[test]
     fn levels_match_fl() {
         let mut p = pat(&[(0, 24, 0, 0, false), (24, 24, 0, 0, false)]);
-        (p.rows[0].vel, p.rows[0].pan, p.rows[0].rel, p.rows[0].mod_x, p.rows[0].mod_y, p.rows[0].fine) =
-            (20, 0, 0, 0, 255, 0);
-        (p.rows[1].vel, p.rows[1].pan, p.rows[1].rel, p.rows[1].mod_x, p.rows[1].mod_y, p.rows[1].fine) =
-            (127, 128, 128, 255, 0, 240);
+        (
+            p.rows[0].vel,
+            p.rows[0].pan,
+            p.rows[0].rel,
+            p.rows[0].mod_x,
+            p.rows[0].mod_y,
+            p.rows[0].fine,
+        ) = (20, 0, 0, 0, 255, 0);
+        (
+            p.rows[1].vel,
+            p.rows[1].pan,
+            p.rows[1].rel,
+            p.rows[1].mod_x,
+            p.rows[1].mod_y,
+            p.rows[1].fine,
+        ) = (127, 128, 128, 255, 0, 240);
         let src = Note {
             length: 48,
             key: 60,
@@ -514,12 +685,24 @@ mod tests {
         };
         let fl = [
             (1.0, [(16, 16, 0, 0, 255, 0), (128, 101, 114, 227, 22, 220)]),
-            (29.0 / 32.0, [(22, 22, 0, 0, 255, 0), (128, 99, 108, 215, 34, 208)]),
-            (23.0 / 32.0, [(34, 34, 4, 8, 241, 14), (126, 95, 96, 191, 58, 186)]),
-            (1.0 - 300.0 / 512.0, [(54, 54, 24, 47, 202, 51), (106, 88, 76, 152, 97, 149)]),
+            (
+                29.0 / 32.0,
+                [(22, 22, 0, 0, 255, 0), (128, 99, 108, 215, 34, 208)],
+            ),
+            (
+                23.0 / 32.0,
+                [(34, 34, 4, 8, 241, 14), (126, 95, 96, 191, 58, 186)],
+            ),
+            (
+                1.0 - 300.0 / 512.0,
+                [(54, 54, 24, 47, 202, 51), (106, 88, 76, 152, 97, 149)],
+            ),
         ];
         for (k, want) in fl {
-            let set = Settings { levels: [k; 6], ..Settings::default() };
+            let set = Settings {
+                levels: [k; 6],
+                ..Settings::default()
+            };
             let got: Vec<_> = chop(vec![src], &p, &set, 96, &[])
                 .iter()
                 .map(|n| (n.pan, n.velocity, n.release, n.mod_x, n.mod_y, n.fine_pitch))
@@ -533,33 +716,87 @@ mod tests {
     /// FL renumbers them on loading).
     #[test]
     fn groups_match_fl() {
-        let run = |v: &[(u32, u32, u16, u16)], group: bool, used: &[u16], p: &Pattern| -> Vec<(u32, u16, u16)> {
-            let ns = v.iter().map(|&(p, l, k, g)| Note { unk14: g, ..note(p, l, k) }).collect();
-            let set = Settings { group, ..Settings::default() };
-            chop(ns, p, &set, 96, used).iter().map(|n| (n.position, n.key, n.unk14)).collect()
+        let run = |v: &[(u32, u32, u16, u16)],
+                   group: bool,
+                   used: &[u16],
+                   p: &Pattern|
+         -> Vec<(u32, u16, u16)> {
+            let ns = v
+                .iter()
+                .map(|&(p, l, k, g)| Note {
+                    unk14: g,
+                    ..note(p, l, k)
+                })
+                .collect();
+            let set = Settings {
+                group,
+                ..Settings::default()
+            };
+            chop(ns, p, &set, 96, used)
+                .iter()
+                .map(|n| (n.position, n.key, n.unk14))
+                .collect()
         };
         // The Default pattern cuts each of these notes in two: one entry per note.
-        let firsts = |v: Vec<(u32, u16, u16)>| v.into_iter().filter(|n| n.0 % 96 == 0).collect::<Vec<_>>();
+        let firsts =
+            |v: Vec<(u32, u16, u16)>| v.into_iter().filter(|n| n.0 % 96 == 0).collect::<Vec<_>>();
         let d = ChopPattern::default().0;
-        let gr = [(0, 48, 60, 0), (96, 48, 62, 1), (192, 48, 64, 0), (288, 48, 65, 2), (384, 48, 67, 1)];
+        let gr = [
+            (0, 48, 60, 0),
+            (96, 48, 62, 1),
+            (192, 48, 64, 0),
+            (288, 48, 65, 2),
+            (384, 48, 67, 1),
+        ];
         assert_eq!(
             firsts(run(&gr, true, &[1, 2], &d)),
-            [(0, 60, 3), (96, 62, 1), (192, 64, 4), (288, 65, 2), (384, 67, 1)]
+            [
+                (0, 60, 3),
+                (96, 62, 1),
+                (192, 64, 4),
+                (288, 65, 2),
+                (384, 67, 1)
+            ]
         );
         assert_eq!(
             firsts(run(&gr, false, &[1, 2], &d)),
-            [(0, 60, 0), (96, 62, 1), (192, 64, 0), (288, 65, 2), (384, 67, 1)]
+            [
+                (0, 60, 0),
+                (96, 62, 1),
+                (192, 64, 0),
+                (288, 65, 2),
+                (384, 67, 1)
+            ]
         );
         assert_eq!(
-            firsts(run(&[(96, 48, 60, 0), (0, 48, 64, 0), (192, 48, 62, 0)], true, &[], &d)),
+            firsts(run(
+                &[(96, 48, 60, 0), (0, 48, 64, 0), (192, 48, 62, 0)],
+                true,
+                &[],
+                &d
+            )),
             [(0, 64, 2), (96, 60, 1), (192, 62, 3)]
         );
         assert_eq!(
-            firsts(run(&[(192, 48, 64, 1), (0, 48, 60, 2), (96, 48, 62, 0)], true, &[1, 2], &d)),
+            firsts(run(
+                &[(192, 48, 64, 1), (0, 48, 60, 2), (96, 48, 62, 0)],
+                true,
+                &[1, 2],
+                &d
+            )),
             [(0, 60, 2), (96, 62, 3), (192, 64, 1)]
         );
         let mid = pat(&[(0, 96, 0, MARKER, false), (24, 24, 0, TIED, false)]);
         let cn: Vec<_> = CN.iter().map(|&(p, l, k)| (p, l, k, 0)).collect();
-        assert_eq!(run(&cn, true, &[], &mid), [(24, 60, 1), (120, 62, 2), (216, 64, 3), (408, 67, 5), (600, 69, 6)]);
+        assert_eq!(
+            run(&cn, true, &[], &mid),
+            [
+                (24, 60, 1),
+                (120, 62, 2),
+                (216, 64, 3),
+                (408, 67, 5),
+                (600, 69, 6)
+            ]
+        );
     }
 }

@@ -27,7 +27,11 @@ impl Source {
 
     /// Restrict the clip's window to actual sample frames, including reversed windows.
     pub(super) fn bounds(self, wave: &Wave) -> Option<(f64, f64)> {
-        if wave.per == 0 || wave.peaks.is_empty() || !self.frames_per_x.is_finite() || self.frames_per_x == 0.0 {
+        if wave.per == 0
+            || wave.peaks.is_empty()
+            || !self.frames_per_x.is_finite()
+            || self.frames_per_x == 0.0
+        {
             return None;
         }
         let a = self.x0 - self.frame0 / self.frames_per_x;

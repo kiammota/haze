@@ -21,7 +21,14 @@ pub struct BandDynamics {
 
 impl Default for BandDynamics {
     fn default() -> Self {
-        Self { enabled: false, threshold_db: -18.0, range_db: -12.0, ratio: 4.0, attack_ms: 10.0, release_ms: 100.0 }
+        Self {
+            enabled: false,
+            threshold_db: -18.0,
+            range_db: -12.0,
+            ratio: 4.0,
+            attack_ms: 10.0,
+            release_ms: 100.0,
+        }
     }
 }
 
@@ -87,14 +94,23 @@ impl Detector {
         };
         let a = self.memory[0].process(signal[0], self.filter);
         let b = self.memory[1].process(signal[1], self.filter);
-        let power = if routing == Routing::Stereo { (a * a + b * b) * 0.5 } else { a * a + b * b };
-        let coefficient = if power > self.envelope { self.attack } else { self.release };
+        let power = if routing == Routing::Stereo {
+            (a * a + b * b) * 0.5
+        } else {
+            a * a + b * b
+        };
+        let coefficient = if power > self.envelope {
+            self.attack
+        } else {
+            self.release
+        };
         self.envelope += coefficient * (power - self.envelope);
     }
 
     fn update(&mut self) -> bool {
         let db = 10.0 * self.envelope.max(1e-20).log10();
-        let amount = ((db - self.settings.threshold_db).max(0.0) * (1.0 - 1.0 / self.settings.ratio))
+        let amount = ((db - self.settings.threshold_db).max(0.0)
+            * (1.0 - 1.0 / self.settings.ratio))
             .min(self.settings.range_db.abs())
             * self.settings.range_db.signum();
         if (amount - self.offset).abs() < 0.02 && amount != 0.0 {
@@ -151,7 +167,13 @@ impl DynamicEq {
             detector.envelope = 0.0;
             detector.memory = [Memory::default(); 2];
         }
-        self.eq.set_band(index, Band { gain_db: band.gain_db + detector.offset, ..band });
+        self.eq.set_band(
+            index,
+            Band {
+                gain_db: band.gain_db + detector.offset,
+                ..band
+            },
+        );
     }
 
     /// Current dynamic gain contribution in dB, for the editor's activity display.
@@ -180,7 +202,13 @@ impl DynamicEq {
             detector.sample(sidechain.unwrap_or(input), self.bands[i].routing);
             if self.tick == 0 && detector.update() {
                 let band = self.bands[i];
-                self.eq.set_band(i, Band { gain_db: band.gain_db + detector.offset, ..band });
+                self.eq.set_band(
+                    i,
+                    Band {
+                        gain_db: band.gain_db + detector.offset,
+                        ..band
+                    },
+                );
             }
         }
         self.tick = (self.tick + 1) % CONTROL_INTERVAL;
@@ -202,7 +230,12 @@ mod tests {
         let mut eq = DynamicEq::new(48000.0);
         eq.set_band(
             0,
-            Band { enabled: true, frequency: 1000.0, q: 2.0, ..Band::default() },
+            Band {
+                enabled: true,
+                frequency: 1000.0,
+                q: 2.0,
+                ..Band::default()
+            },
             BandDynamics {
                 enabled: true,
                 threshold_db: -24.0,
@@ -233,7 +266,11 @@ mod tests {
         let mut eq = DynamicEq::new(48000.0);
         eq.set_band(
             0,
-            Band { enabled: true, frequency: 1000.0, ..Band::default() },
+            Band {
+                enabled: true,
+                frequency: 1000.0,
+                ..Band::default()
+            },
             BandDynamics {
                 enabled: true,
                 threshold_db: -20.0,
@@ -254,7 +291,15 @@ mod tests {
         }
         let gain = 10.0 * (energy / (12000.0 * 0.03_f64.powi(2) * 0.5)).log10();
         assert!(gain < -9.0, "{gain}");
-        eq.set_band(0, Band { enabled: true, frequency: 1000.0, ..Band::default() }, BandDynamics::default());
+        eq.set_band(
+            0,
+            Band {
+                enabled: true,
+                frequency: 1000.0,
+                ..Band::default()
+            },
+            BandDynamics::default(),
+        );
         eq.snap();
         assert_eq!(eq.activity(0), 0.0);
         assert!((eq.process([0.2, -0.2], Some([1.0; 2]))[0] - 0.2).abs() < 1e-5);

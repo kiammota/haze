@@ -20,8 +20,8 @@ macro_rules! linked_clap_entry {
         #[doc(hidden)]
         mod linked_clap {
             use ::nih_plug::wrapper::clap::{
-                clap_host, clap_plugin, clap_plugin_descriptor, clap_plugin_factory, PluginDescriptor, Wrapper,
-                CLAP_PLUGIN_FACTORY_ID,
+                clap_host, clap_plugin, clap_plugin_descriptor, clap_plugin_factory,
+                PluginDescriptor, Wrapper, CLAP_PLUGIN_FACTORY_ID,
             };
             use ::std::ffi::{c_void, CStr};
             use ::std::os::raw::c_char;
@@ -49,7 +49,11 @@ macro_rules! linked_clap_entry {
                 _factory: *const clap_plugin_factory,
                 index: u32,
             ) -> *const clap_plugin_descriptor {
-                if index == 0 { descriptor().clap_plugin_descriptor() } else { ::std::ptr::null() }
+                if index == 0 {
+                    descriptor().clap_plugin_descriptor()
+                } else {
+                    ::std::ptr::null()
+                }
             }
 
             unsafe extern "C" fn create_plugin(
@@ -58,12 +62,18 @@ macro_rules! linked_clap_entry {
                 plugin_id: *const c_char,
             ) -> *const clap_plugin {
                 // SAFETY: the host passes a valid C string (CLAP factory contract).
-                if plugin_id.is_null() || unsafe { CStr::from_ptr(plugin_id) } != descriptor().clap_id() {
+                if plugin_id.is_null()
+                    || unsafe { CStr::from_ptr(plugin_id) } != descriptor().clap_id()
+                {
                     return ::std::ptr::null();
                 }
                 // The wrapper's `destroy` takes this reference back (as in nih-plug's own factory).
                 // SAFETY: `Wrapper::new` returns a live Arc; its plugin struct outlives the returned pointer.
-                unsafe { (*Arc::into_raw(Wrapper::<$plugin_ty>::new(host))).clap_plugin.as_ptr() }
+                unsafe {
+                    (*Arc::into_raw(Wrapper::<$plugin_ty>::new(host)))
+                        .clap_plugin
+                        .as_ptr()
+                }
             }
 
             pub extern "C" fn init(_plugin_path: *const c_char) -> bool {
@@ -74,7 +84,9 @@ macro_rules! linked_clap_entry {
 
             pub extern "C" fn get_factory(factory_id: *const c_char) -> *const c_void {
                 // SAFETY: the host passes a valid C string (CLAP entry contract).
-                if !factory_id.is_null() && unsafe { CStr::from_ptr(factory_id) } == CLAP_PLUGIN_FACTORY_ID {
+                if !factory_id.is_null()
+                    && unsafe { CStr::from_ptr(factory_id) } == CLAP_PLUGIN_FACTORY_ID
+                {
                     &FACTORY as *const _ as *const c_void
                 } else {
                     ::std::ptr::null()

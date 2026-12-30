@@ -24,8 +24,13 @@ fn pairs() -> Option<Vec<(String, String)>> {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .map(|l| {
-            let (a, b) = l.split_once('\t').expect("pair list lines must contain a tab");
-            assert!(!a.trim().is_empty() && !b.trim().is_empty(), "pair paths must not be empty");
+            let (a, b) = l
+                .split_once('\t')
+                .expect("pair list lines must contain a tab");
+            assert!(
+                !a.trim().is_empty() && !b.trim().is_empty(),
+                "pair paths must not be empty"
+            );
             (a.trim().to_string(), b.trim().to_string())
         })
         .collect();
@@ -37,7 +42,11 @@ fn pairs() -> Option<Vec<(String, String)>> {
 fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
     // FL gives a channel without a name its default one, and writes `%FLStudioData%` paths as
     // `%FLStudioFactoryData%/Data` ones (flp/layouts.md "Older files"): names are compared where the original has one.
-    let path = |s: &str| s.to_lowercase().replace('\\', "/").replace("%flstudiodata%/", "%flstudiofactorydata%/data/");
+    let path = |s: &str| {
+        s.to_lowercase()
+            .replace('\\', "/")
+            .replace("%flstudiodata%/", "%flstudiofactorydata%/data/")
+    };
     let channels: Vec<String> = p
         .channels
         .iter()
@@ -64,7 +73,12 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
             let n: Vec<String> = pat
                 .notes
                 .iter()
-                .map(|n| format!("{}:{}:{}:{}:{}", n.position, n.channel, n.length, n.key, n.velocity))
+                .map(|n| {
+                    format!(
+                        "{}:{}:{}:{}:{}",
+                        n.position, n.channel, n.length, n.key, n.velocity
+                    )
+                })
                 .collect();
             format!("{} {}", pat.number, n.join(","))
         })
@@ -82,7 +96,14 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
                         ClipSource::Pattern(n) => format!("p{n}"),
                         ClipSource::Channel(n) => format!("c{n}"),
                     };
-                    format!("{}:{}:{}:{}:{}", c.position, c.track, src, c.muted, c.raw[52..56] == [0; 4])
+                    format!(
+                        "{}:{}:{}:{}:{}",
+                        c.position,
+                        c.track,
+                        src,
+                        c.muted,
+                        c.raw[52..56] == [0; 4]
+                    )
                 })
                 .collect();
             c.sort();
@@ -95,11 +116,18 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
         .iter()
         .take(104)
         .map(|m| {
-            let slots: Vec<String> =
-                m.slots.iter().map(|s| s.as_ref().map_or(String::new(), |s| s.name.clone())).collect();
+            let slots: Vec<String> = m
+                .slots
+                .iter()
+                .map(|s| s.as_ref().map_or(String::new(), |s| s.name.clone()))
+                .collect();
             // FL writes level records for routes that do not exist and drops them in a resave: only routed ones count.
-            let mut sends: Vec<(u16, f64)> =
-                m.send_levels.iter().copied().filter(|(d, _)| m.routes.contains(d)).collect();
+            let mut sends: Vec<(u16, f64)> = m
+                .send_levels
+                .iter()
+                .copied()
+                .filter(|(d, _)| m.routes.contains(d))
+                .collect();
             sends.sort_by(|a, b| a.partial_cmp(b).unwrap());
             format!(
                 "{} {:?} {:?} {:?} {:?} {:?} {} {:?} {:?} {:?}",
@@ -183,7 +211,12 @@ fn older_files_read_as_their_resaves() {
                     || format!("{} / {} lines", u.lines().count(), v.lines().count()),
                     |(a, b)| {
                         // From a little before the first character that differs.
-                        let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count().saturating_sub(40);
+                        let at = a
+                            .chars()
+                            .zip(b.chars())
+                            .take_while(|(x, y)| x == y)
+                            .count()
+                            .saturating_sub(40);
                         let cut = |s: &str| s.chars().skip(at).take(120).collect::<String>();
                         format!("{}  <>  {}", cut(a), cut(b))
                     },
@@ -193,9 +226,17 @@ fn older_files_read_as_their_resaves() {
         }
         whole += usize::from(all);
     }
-    eprintln!("{} pairs, {whole} agree in every part compared; by part: {agree:?}", pairs.len());
+    eprintln!(
+        "{} pairs, {whole} agree in every part compared; by part: {agree:?}",
+        pairs.len()
+    );
     if std::env::var_os("HAZE_FLP_PAIRS_VERBOSE").is_some() {
         eprintln!("{}", differ.join("\n"));
     }
-    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

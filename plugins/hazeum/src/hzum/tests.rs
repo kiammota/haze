@@ -21,8 +21,18 @@ fn wav_bytes(sample: f32) -> Vec<u8> {
     b
 }
 fn fixture() -> Container {
-    let mut c = Container::new(BANK.into(), ContainerMeta { name: "Test bank".into(), ..Default::default() });
-    c.categories.push(Category { id: CATEGORY.into(), name: "Bass".into(), ..Default::default() });
+    let mut c = Container::new(
+        BANK.into(),
+        ContainerMeta {
+            name: "Test bank".into(),
+            ..Default::default()
+        },
+    );
+    c.categories.push(Category {
+        id: CATEGORY.into(),
+        name: "Bass".into(),
+        ..Default::default()
+    });
     let (hash, item) = Resource::new(ResourceKind::Wavetable, wav_bytes(0.25)).unwrap();
     c.resources.insert(hash.clone(), item);
     for (id, name) in [(FIRST, "One"), (SECOND, "Two")] {
@@ -43,7 +53,10 @@ fn fixture() -> Container {
             "wavetables".into(),
             Value::Map(Map::from([
                 ("version".into(), Value::UInt(1)),
-                ("slots".into(), Value::Map(Map::from([("A".into(), Value::String(hash.clone()))]))),
+                (
+                    "slots".into(),
+                    Value::Map(Map::from([("A".into(), Value::String(hash.clone()))])),
+                ),
             ])),
         );
         c.presets.push(p);
@@ -51,15 +64,21 @@ fn fixture() -> Container {
     c
 }
 fn unpack(bytes: &[u8]) -> Map {
-    let Value::Map(m) = value::decode(&bytes[HEADER_BYTES..], true).unwrap() else { panic!("map") };
+    let Value::Map(m) = value::decode(&bytes[HEADER_BYTES..], true).unwrap() else {
+        panic!("map")
+    };
     m
 }
 fn repack(mut m: Map, header: &[u8], fix_hash: bool) -> Vec<u8> {
     if fix_hash {
-        let Some(Value::Map(integrity)) = m.get_mut("integrity") else { panic!("integrity") };
+        let Some(Value::Map(integrity)) = m.get_mut("integrity") else {
+            panic!("integrity")
+        };
         integrity.insert("container_hash".into(), Value::String(ZERO_HASH.into()));
         let hash = digest(&value::encode(&Value::Map(m.clone())).unwrap());
-        let Some(Value::Map(integrity)) = m.get_mut("integrity") else { panic!("integrity") };
+        let Some(Value::Map(integrity)) = m.get_mut("integrity") else {
+            panic!("integrity")
+        };
         integrity.insert("container_hash".into(), Value::String(hash));
     }
     let mut out = header[..HEADER_BYTES].to_vec();

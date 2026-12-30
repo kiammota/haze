@@ -22,8 +22,8 @@ use engine::effects::{delay, reverb, soft_clipper};
 use engine::{Engine, Instrument, PlayMode, SampleLibrary};
 use engine::instrument::HostedEffect;
 use model::{
-    Arrangement, AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project,
-    SlotPlugin,
+    Arrangement, AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack,
+    Note, Pattern, Project, SlotPlugin,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -106,7 +106,10 @@ fn measure<T>(f: impl FnOnce() -> T) -> (T, Counts) {
 }
 
 fn assert_realtime(phases: &[(&str, Counts)]) {
-    let bad = phases.iter().filter(|(_, c)| c.allocations + c.reallocations + c.deallocations != 0).count();
+    let bad = phases
+        .iter()
+        .filter(|(_, c)| c.allocations + c.reallocations + c.deallocations != 0)
+        .count();
     assert_eq!(bad, 0, "heap activity on the rendering thread: {phases:#?}");
 }
 
@@ -114,7 +117,11 @@ fn channel(index: u16) -> Channel {
     Channel {
         id: Id::NONE,
         index,
-        kind: if index < 10 { ChannelKind::Sampler } else { ChannelKind::Plugin },
+        kind: if index < 10 {
+            ChannelKind::Sampler
+        } else {
+            ChannelKind::Plugin
+        },
         name: None,
         plugin: (index >= 10).then(|| "Realtime test instrument".into()),
         plugin_state: None,
@@ -135,7 +142,11 @@ fn channel(index: u16) -> Channel {
 }
 
 fn slot(name: &str, state: Vec<u8>) -> Option<SlotPlugin> {
-    Some(SlotPlugin { id: Id::NONE, name: name.into(), state })
+    Some(SlotPlugin {
+        id: Id::NONE,
+        name: name.into(),
+        state,
+    })
 }
 
 fn project() -> Project {
@@ -167,7 +178,11 @@ fn project() -> Project {
         tempo: Some(130.0),
         channels: (0..12).map(channel).collect(),
         mixer,
-        patterns: vec![Pattern { number: 1, notes, ..Default::default() }],
+        patterns: vec![Pattern {
+            number: 1,
+            notes,
+            ..Default::default()
+        }],
         arrangements: vec![Arrangement {
             number: 1,
             clips: vec![Clip::new(0, 768, 0, ClipSource::Pattern(1))],
@@ -189,11 +204,20 @@ struct TestInstrument {
 
 impl TestInstrument {
     fn new() -> Self {
-        Self { held: [false; 128], active: 0, events: [(0, 0, false); 256], n: 0, phase: 0.0 }
+        Self {
+            held: [false; 128],
+            active: 0,
+            events: [(0, 0, false); 256],
+            n: 0,
+            phase: 0.0,
+        }
     }
 
     fn event(&mut self, offset: u32, key: u8, on: bool) {
-        assert!(self.n < self.events.len(), "test instrument event capacity exceeded");
+        assert!(
+            self.n < self.events.len(),
+            "test instrument event capacity exceeded"
+        );
         self.events[self.n] = (offset, key, on);
         self.n += 1;
     }
@@ -221,8 +245,13 @@ impl Instrument for TestInstrument {
                 }
                 next += 1;
             }
-            let value = if self.active != 0 { self.phase.sin() * 0.04 } else { 0.0 };
-            self.phase = (self.phase + 440.0 * std::f32::consts::TAU / rate as f32) % std::f32::consts::TAU;
+            let value = if self.active != 0 {
+                self.phase.sin() * 0.04
+            } else {
+                0.0
+            };
+            self.phase =
+                (self.phase + 440.0 * std::f32::consts::TAU / rate as f32) % std::f32::consts::TAU;
             *l = value;
             *r = value;
         }
@@ -258,7 +287,10 @@ fn make_engine(p: &Project) -> Engine {
     for ch in 10..12 {
         engine.set_instrument(ch, Arc::new(Mutex::new(TestInstrument::new())));
     }
-    assert_eq!(engine.report.effects_active, 6, "fixture must load all effects");
+    assert_eq!(
+        engine.report.effects_active, 6,
+        "fixture must load all effects"
+    );
     engine.set_looping(true);
     engine
 }
@@ -281,7 +313,10 @@ fn allocator_probe_counts_only_the_measured_section() {
         black_box(&data);
         drop(data);
     });
-    assert!(counts.allocations > 0 && counts.deallocations > 0 && counts.bytes >= 64, "{counts:?}");
+    assert!(
+        counts.allocations > 0 && counts.deallocations > 0 && counts.bytes >= 64,
+        "{counts:?}"
+    );
 }
 
 #[test]
@@ -294,14 +329,20 @@ fn scheduled_song_and_transport_are_allocation_free() {
     // More than one pass covers overlapping notes, effect tails and a loop.
     let position = engine.position();
     let (peak, playing) = measure(|| render(&mut engine, &mut out, 800));
-    assert!(engine.position() < position + 800 * 256, "the song must loop");
+    assert!(
+        engine.position() < position + 800 * 256,
+        "the song must loop"
+    );
     let (_, pause) = measure(|| engine.pause());
     let (_, fading) = measure(|| render(&mut engine, &mut out, 16));
     assert!(engine.held(), "pause must reach the held state");
     let (_, held) = measure(|| render(&mut engine, &mut out, 16));
     let (_, resume) = measure(|| engine.resume());
     let (resumed_peak, resumed) = measure(|| render(&mut engine, &mut out, 64));
-    assert!(first_peak > 0.0 && peak > 0.0 && resumed_peak > 0.0, "fixture must produce audio");
+    assert!(
+        first_peak > 0.0 && peak > 0.0 && resumed_peak > 0.0,
+        "fixture must produce audio"
+    );
     assert_realtime(&[
         ("first callback", first),
         ("playing across notes and loop", playing),
@@ -350,15 +391,25 @@ fn parallel_graph_does_not_allocate_on_the_rendering_thread() {
     let mut out = [0.0_f32; 512];
     let (first_peak, first) = measure(|| render(&mut engine, &mut out, 1));
     let (peak, playing) = measure(|| render(&mut engine, &mut out, 96));
-    assert!(first_peak > 0.0 && peak > 0.0, "parallel fixture must produce audio");
-    assert_realtime(&[("first parallel callback", first), ("parallel rendering", playing)]);
+    assert!(
+        first_peak > 0.0 && peak > 0.0,
+        "parallel fixture must produce audio"
+    );
+    assert_realtime(&[
+        ("first parallel callback", first),
+        ("parallel rendering", playing),
+    ]);
 }
 
 #[test]
 fn automation_and_tempo_changes_are_allocation_free() {
     let mut project = project();
     for (index, targets, points) in [
-        (12, vec![model::target::TEMPO], vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(8.0, 0.35)]),
+        (
+            12,
+            vec![model::target::TEMPO],
+            vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(8.0, 0.35)],
+        ),
         (
             13,
             vec![
@@ -381,16 +432,27 @@ fn automation_and_tempo_changes_are_allocation_free() {
             tail: Vec::new(),
             lfo: Default::default(),
         });
-        project.arrangements[0].clips.push(Clip::new(0, 768, index, ClipSource::Channel(index)));
+        project.arrangements[0]
+            .clips
+            .push(Clip::new(0, 768, index, ClipSource::Channel(index)));
     }
     let mut engine = make_engine(&project);
     let mut out = [0.0_f32; 512];
     let (first_peak, first) = measure(|| render(&mut engine, &mut out, 1));
     let first_tempo = engine.tempo();
     let (peak, automated) = measure(|| render(&mut engine, &mut out, 256));
-    assert!(first_peak > 0.0 && peak > 0.0, "automated project must produce audio");
-    assert!(engine.tempo() > first_tempo, "tempo automation must change the clock");
-    assert_realtime(&[("first automated callback", first), ("automated playback", automated)]);
+    assert!(
+        first_peak > 0.0 && peak > 0.0,
+        "automated project must produce audio"
+    );
+    assert!(
+        engine.tempo() > first_tempo,
+        "tempo automation must change the clock"
+    );
+    assert_realtime(&[
+        ("first automated callback", first),
+        ("automated playback", automated),
+    ]);
 }
 
 struct ParameterProbe(Arc<AtomicUsize>);
@@ -422,21 +484,31 @@ fn dense_plugin_automation_is_allocation_free() {
     project.channels.push(channel);
     project.automations.push(Automation {
         channel: 12,
-        targets: (0..80).map(|index| model::target::channel_param(10, index)).collect(),
+        targets: (0..80)
+            .map(|index| model::target::channel_param(10, index))
+            .collect(),
         points: vec![AutoPoint::new(0.0, 0.1), AutoPoint::new(8.0, 0.9)],
         header: vec![0; 21],
         tail: Vec::new(),
         lfo: Default::default(),
     });
-    project.arrangements[0].clips.push(Clip::new(0, 768, 12, ClipSource::Channel(12)));
+    project.arrangements[0]
+        .clips
+        .push(Clip::new(0, 768, 12, ClipSource::Channel(12)));
     let mut engine = make_engine(&project);
     let seen = Arc::new(AtomicUsize::new(0));
     engine.set_instrument(10, Arc::new(Mutex::new(ParameterProbe(seen.clone()))));
     let mut out = [0.0_f32; 512];
     let (_, first) = measure(|| render(&mut engine, &mut out, 1));
     let (_, automated) = measure(|| render(&mut engine, &mut out, 96));
-    assert!(seen.load(Ordering::Relaxed) > 16, "dense parameter automation must reach the instrument");
-    assert_realtime(&[("first dense automation callback", first), ("dense plugin automation", automated)]);
+    assert!(
+        seen.load(Ordering::Relaxed) > 16,
+        "dense parameter automation must reach the instrument"
+    );
+    assert_realtime(&[
+        ("first dense automation callback", first),
+        ("dense plugin automation", automated),
+    ]);
 }
 
 struct KeyedEffect(Arc<AtomicBool>);
@@ -444,7 +516,13 @@ struct KeyedEffect(Arc<AtomicBool>);
 impl HostedEffect for KeyedEffect {
     fn process_fx(&mut self, _rate: u32, _left: &mut [f32], _right: &mut [f32]) {}
 
-    fn process_fx_keyed(&mut self, _rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        _rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         if key.0.iter().any(|&sample| sample.abs() > 0.0001) {
             self.0.store(true, Ordering::Relaxed);
         }
@@ -478,9 +556,18 @@ fn extra_outputs_and_sidechain_are_allocation_free() {
         engine.set_channel_outputs(10, vec![2]);
         saw_key.store(false, Ordering::Relaxed);
         let (peak, playing) = measure(|| render(&mut engine, &mut out, 128));
-        assert!(first_peak > 0.0 && peak > 0.0, "routed project must produce audio");
-        assert!(saw_key.load(Ordering::Relaxed), "extra output must reach the sidechain");
-        assert_realtime(&[("first callback", first), ("sidechain and extra output playback", playing)]);
+        assert!(
+            first_peak > 0.0 && peak > 0.0,
+            "routed project must produce audio"
+        );
+        assert!(
+            saw_key.load(Ordering::Relaxed),
+            "extra output must reach the sidechain"
+        );
+        assert_realtime(&[
+            ("first callback", first),
+            ("sidechain and extra output playback", playing),
+        ]);
     }
 }
 
@@ -524,7 +611,11 @@ fn delay_compensation_after_seek_and_latency_change_is_allocation_free() {
     engine.set_effect(
         1,
         2,
-        Arc::new(Mutex::new(DelayedEffect { delay: delay.clone(), line: [[0.0; 2]; 1025], write: 0 })),
+        Arc::new(Mutex::new(DelayedEffect {
+            delay: delay.clone(),
+            line: [[0.0; 2]; 1025],
+            write: 0,
+        })),
     );
     let mut out = [0.0_f32; 512];
     let (first_peak, first) = measure(|| render(&mut engine, &mut out, 1));
@@ -534,7 +625,10 @@ fn delay_compensation_after_seek_and_latency_change_is_allocation_free() {
     // Seeking is a transport operation. Measure the first callback after it.
     engine.seek_tick(96);
     let (_, sought) = measure(|| render(&mut engine, &mut out, 32));
-    assert!(first_peak > 0.0 && peak > 0.0, "latency fixture must produce audio");
+    assert!(
+        first_peak > 0.0 && peak > 0.0,
+        "latency fixture must produce audio"
+    );
     assert_realtime(&[
         ("first delayed callback", first),
         ("delayed playback", playing),
@@ -555,7 +649,10 @@ fn live_seek_and_diagnostics_are_allocation_free() {
     });
     let (snap, reading) = measure(|| engine.diagnostics());
     assert!(peak > 0.0, "fixture must produce audio");
-    assert!(snap.ticks > 0, "live rendering must record diagnostic ticks");
+    assert!(
+        snap.ticks > 0,
+        "live rendering must record diagnostic ticks"
+    );
     assert_realtime(&[
         ("live playback with diagnostics", playing),
         ("live seek and resume", seeking),

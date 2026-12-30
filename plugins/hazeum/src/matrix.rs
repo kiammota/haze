@@ -8,7 +8,11 @@
 use std::f64::consts::TAU;
 
 fn bounded(value: f32, low: f32, high: f32, fallback: f32) -> f32 {
-    if value.is_finite() { value.clamp(low, high) } else { fallback }
+    if value.is_finite() {
+        value.clamp(low, high)
+    } else {
+        fallback
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,7 +70,13 @@ pub struct LfoPoints {
 impl Default for LfoPoints {
     fn default() -> Self {
         let mut points = [Point::default(); MAX_POINTS];
-        for (point, (x, y)) in points.iter_mut().zip([(0.0, 0.0), (0.25, 1.0), (0.5, 0.0), (0.75, -1.0), (1.0, 0.0)]) {
+        for (point, (x, y)) in points.iter_mut().zip([
+            (0.0, 0.0),
+            (0.25, 1.0),
+            (0.5, 0.0),
+            (0.75, -1.0),
+            (1.0, 0.0),
+        ]) {
             *point = Point { x, y, curve: 0.0 };
         }
         Self { len: 5, points }
@@ -227,7 +237,11 @@ impl LfoRate {
         match self {
             Self::Hz(hz) => f64::from(bounded(hz, 0.02, 40.0, 1.0)),
             Self::Sync(division) => {
-                let bpm = if tempo_bpm.is_finite() && tempo_bpm > 0.0 { tempo_bpm.clamp(1.0, 1000.0) } else { 120.0 };
+                let bpm = if tempo_bpm.is_finite() && tempo_bpm > 0.0 {
+                    tempo_bpm.clamp(1.0, 1000.0)
+                } else {
+                    120.0
+                };
                 bpm / 60.0 / division.beats()
             }
         }
@@ -257,7 +271,12 @@ pub struct Lfo {
 
 impl Default for Lfo {
     fn default() -> Self {
-        Self { shape: LfoShape::default(), rate: LfoRate::default(), depth: 1.0, retrigger: Retrigger::Note }
+        Self {
+            shape: LfoShape::default(),
+            rate: LfoRate::default(),
+            depth: 1.0,
+            retrigger: Retrigger::Note,
+        }
     }
 }
 
@@ -281,7 +300,11 @@ impl LfoClock {
 }
 
 fn sample_rate(rate: f64) -> f64 {
-    if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 }
+    if rate.is_finite() && rate >= 8000.0 {
+        rate
+    } else {
+        48000.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -296,7 +319,13 @@ pub struct Adsr {
 
 impl Default for Adsr {
     fn default() -> Self {
-        Self { attack: 0.008, decay: 0.18, sustain: 0.75, release: 0.22, curves: [0.0; 3] }
+        Self {
+            attack: 0.008,
+            decay: 0.18,
+            sustain: 0.75,
+            release: 0.22,
+            curves: [0.0; 3],
+        }
     }
 }
 
@@ -322,7 +351,10 @@ pub struct AdsrState {
 
 impl AdsrState {
     pub fn note_on(&mut self) {
-        *self = Self { stage: Stage::Attack, ..Self::default() };
+        *self = Self {
+            stage: Stage::Attack,
+            ..Self::default()
+        };
     }
 
     /// Fade the old note over 2 ms before starting a new attack.
@@ -362,12 +394,28 @@ impl AdsrState {
     }
 
     pub fn next(&mut self, settings: &Adsr, rate: f32) -> f32 {
-        let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
+        let rate = if rate.is_finite() && rate >= 8000.0 {
+            rate
+        } else {
+            48000.0
+        };
         let sustain = bounded(settings.sustain, 0.0, 1.0, 0.75);
         let (duration, bend, end) = match self.stage {
-            Stage::Attack => (bounded(settings.attack, 0.001, 5.0, 0.008), settings.curves[0], 1.0),
-            Stage::Decay => (bounded(settings.decay, 0.001, 5.0, 0.18), settings.curves[1], sustain),
-            Stage::Release => (bounded(settings.release, 0.001, 5.0, 0.22), settings.curves[2], 0.0),
+            Stage::Attack => (
+                bounded(settings.attack, 0.001, 5.0, 0.008),
+                settings.curves[0],
+                1.0,
+            ),
+            Stage::Decay => (
+                bounded(settings.decay, 0.001, 5.0, 0.18),
+                settings.curves[1],
+                sustain,
+            ),
+            Stage::Release => (
+                bounded(settings.release, 0.001, 5.0, 0.22),
+                settings.curves[2],
+                0.0,
+            ),
             Stage::Retrigger => (0.002, 0.0, 0.0),
             Stage::Sustain => {
                 self.level = sustain;
@@ -444,7 +492,10 @@ impl Source {
     }
 
     fn bipolar(self) -> bool {
-        matches!(self, Self::Lfo1 | Self::Lfo2 | Self::Lfo3 | Self::Lfo4 | Self::Key | Self::Random)
+        matches!(
+            self,
+            Self::Lfo1 | Self::Lfo2 | Self::Lfo3 | Self::Lfo4 | Self::Key | Self::Random
+        )
     }
 }
 
@@ -622,9 +673,12 @@ impl Default for Settings {
 
 impl Settings {
     pub fn active(&self) -> bool {
-        self.routes
-            .iter()
-            .any(|r| r.source != Source::Off && r.target != Target::Off && r.amount.is_finite() && r.amount != 0.0)
+        self.routes.iter().any(|r| {
+            r.source != Source::Off
+                && r.target != Target::Off
+                && r.amount.is_finite()
+                && r.amount != 0.0
+        })
     }
 }
 
@@ -808,7 +862,11 @@ impl Values {
     fn smooth_to(&mut self, mut target: Self, k: f32) {
         for (value, t) in self.fields_mut().into_iter().zip(target.fields_mut()) {
             let t = t.clamp(-1.0, 1.0);
-            *value = if (t - *value).abs() < 1e-6 { t } else { *value + (t - *value) * k };
+            *value = if (t - *value).abs() < 1e-6 {
+                t
+            } else {
+                *value + (t - *value) * k
+            };
         }
     }
 
@@ -837,7 +895,13 @@ impl Matrix {
 
     /// Advance all note LFOs even without routes. Source values are evaluated
     /// at the interval midpoint and destination offsets use a 4 ms smoother.
-    pub fn advance(&mut self, settings: &Settings, sources: SourceFrame, rate: f64, frames: usize) -> Step {
+    pub fn advance(
+        &mut self,
+        settings: &Settings,
+        sources: SourceFrame,
+        rate: f64,
+        frames: usize,
+    ) -> Step {
         let rate = sample_rate(rate);
         let has_routes = settings.active();
         let mut lfos = [0.0; 4];
@@ -892,12 +956,18 @@ impl Matrix {
                 Source::Lfo4 => settings.lfos[3].depth,
                 _ => 1.0,
             };
-            target.add(route.target, value * bounded(depth, 0.0, 1.0, 1.0) * route.amount.clamp(-1.0, 1.0));
+            target.add(
+                route.target,
+                value * bounded(depth, 0.0, 1.0, 1.0) * route.amount.clamp(-1.0, 1.0),
+            );
         }
         let before = self.current;
         let k = (1.0 - (-(frames as f64) / (rate * 0.004)).exp()) as f32;
         self.current.smooth_to(target, k);
-        Step { before, after: self.current }
+        Step {
+            before,
+            after: self.current,
+        }
     }
 }
 
@@ -926,10 +996,16 @@ mod tests {
         let first = matrix.advance(&settings, SourceFrame::default(), 48_000.0, 16);
         assert_eq!(first.before.osc[2].fine, 0.0);
         assert!(first.after.osc[2].fine < 0.0 && first.after.osc[2].fine > -0.25);
-        assert_eq!(settle(&mut matrix, &settings, SourceFrame::default()).osc[2].fine, -0.25);
+        assert_eq!(
+            settle(&mut matrix, &settings, SourceFrame::default()).osc[2].fine,
+            -0.25
+        );
         settings.routes[15] = Route::default();
         assert!(matrix.active(&settings));
-        assert_eq!(settle(&mut matrix, &settings, SourceFrame::default()).osc[2].fine, 0.0);
+        assert_eq!(
+            settle(&mut matrix, &settings, SourceFrame::default()).osc[2].fine,
+            0.0
+        );
         assert!(!matrix.active(&settings));
     }
 
@@ -937,23 +1013,38 @@ mod tests {
     fn legacy_and_v2_destinations_share_the_same_accumulators() {
         let mut settings = Settings::default();
         let mut matrix = Matrix::default();
-        settings.routes[0] =
-            Route { source: Source::Velocity, target: Target::from_index(1), amount: 0.25, ..Route::default() };
+        settings.routes[0] = Route {
+            source: Source::Velocity,
+            target: Target::from_index(1),
+            amount: 0.25,
+            ..Route::default()
+        };
         settings.routes[1] = Route {
             source: Source::Velocity,
             target: Target::Osc(OscId::A, OscParam::Position),
             amount: 0.5,
             ..Route::default()
         };
-        settings.routes[2] =
-            Route { source: Source::Velocity, target: Target::from_index(5), amount: 0.75, ..Route::default() };
+        settings.routes[2] = Route {
+            source: Source::Velocity,
+            target: Target::from_index(5),
+            amount: 0.75,
+            ..Route::default()
+        };
         settings.routes[3] = Route {
             source: Source::Velocity,
             target: Target::Filter(FilterId::A, FilterParam::Cutoff),
             amount: 0.75,
             ..Route::default()
         };
-        let values = settle(&mut matrix, &settings, SourceFrame { velocity: 1.0, ..SourceFrame::default() });
+        let values = settle(
+            &mut matrix,
+            &settings,
+            SourceFrame {
+                velocity: 1.0,
+                ..SourceFrame::default()
+            },
+        );
         assert_eq!(values.osc[0].position, 0.75);
         assert_eq!(values.filters[0].cutoff, 1.0);
         assert_eq!(Target::from_v2_index(39), Target::Mix(MixParam::NoisePan));
@@ -968,13 +1059,22 @@ mod tests {
         settings.lfos[0].rate = LfoRate::Sync(BeatDivision::Quarter);
         settings.lfos[1].rate = LfoRate::Sync(BeatDivision::EighthTriplet);
         settings.lfos[1].retrigger = Retrigger::Free;
-        settings.routes[0] = Route { source: Source::Lfo2, target: Target::Pan, amount: 1.0, ..Route::default() };
+        settings.routes[0] = Route {
+            source: Source::Lfo2,
+            target: Target::Pan,
+            amount: 1.0,
+            ..Route::default()
+        };
         let mut clock = LfoClock::default();
         clock.advance(&settings.lfos, 120.0, 48_000.0, 6_000);
         let phases = clock.phases();
         assert!((phases[0] - 0.25).abs() < 1e-12);
         assert!((phases[1] - 0.75).abs() < 1e-12);
-        let frame = SourceFrame { tempo_bpm: 120.0, free_phases: phases, ..SourceFrame::default() };
+        let frame = SourceFrame {
+            tempo_bpm: 120.0,
+            free_phases: phases,
+            ..SourceFrame::default()
+        };
         let mut fresh = Matrix::default();
         let mut old = Matrix::default();
         old.advance(&Settings::default(), frame, 48_000.0, 6_000);
@@ -1009,8 +1109,17 @@ mod tests {
 
     #[test]
     fn envelopes_have_independent_curves_release_and_retrigger() {
-        let linear = Adsr { attack: 0.01, decay: 0.01, sustain: 0.4, release: 0.01, ..Adsr::default() };
-        let curved = Adsr { curves: [1.0, 0.0, -1.0], ..linear };
+        let linear = Adsr {
+            attack: 0.01,
+            decay: 0.01,
+            sustain: 0.4,
+            release: 0.01,
+            ..Adsr::default()
+        };
+        let curved = Adsr {
+            curves: [1.0, 0.0, -1.0],
+            ..linear
+        };
         let mut a = AdsrState::default();
         let mut b = AdsrState::default();
         assert!(a.is_done());
@@ -1063,11 +1172,27 @@ mod tests {
         let mut settings = Settings::default();
         settings.lfos[0].rate = LfoRate::Hz(f32::NAN);
         settings.lfos[0].depth = f32::NAN;
-        settings.routes[0] =
-            Route { source: Source::Lfo1, target: Target::Pitch, amount: f32::NAN, ..Route::default() };
-        settings.routes[1] = Route { source: Source::Velocity, target: Target::Level, amount: 1.0, ..Route::default() };
+        settings.routes[0] = Route {
+            source: Source::Lfo1,
+            target: Target::Pitch,
+            amount: f32::NAN,
+            ..Route::default()
+        };
+        settings.routes[1] = Route {
+            source: Source::Velocity,
+            target: Target::Level,
+            amount: 1.0,
+            ..Route::default()
+        };
         let mut matrix = Matrix::default();
-        let values = settle(&mut matrix, &settings, SourceFrame { velocity: f32::NAN, ..SourceFrame::default() });
+        let values = settle(
+            &mut matrix,
+            &settings,
+            SourceFrame {
+                velocity: f32::NAN,
+                ..SourceFrame::default()
+            },
+        );
         assert_eq!(values, Values::default());
         assert!(!matrix.active(&Settings::default()));
     }
@@ -1075,12 +1200,24 @@ mod tests {
     #[test]
     fn aftertouch_and_random_sources_modulate_targets_cleanly() {
         let mut settings = Settings::default();
-        settings.routes[0] =
-            Route { source: Source::Aftertouch, target: Target::Cutoff, amount: 0.5, polarity: Polarity::Native };
-        settings.routes[1] =
-            Route { source: Source::Random, target: Target::Pan, amount: 0.4, polarity: Polarity::Native };
+        settings.routes[0] = Route {
+            source: Source::Aftertouch,
+            target: Target::Cutoff,
+            amount: 0.5,
+            polarity: Polarity::Native,
+        };
+        settings.routes[1] = Route {
+            source: Source::Random,
+            target: Target::Pan,
+            amount: 0.4,
+            polarity: Polarity::Native,
+        };
         let mut matrix = Matrix::default();
-        let frame = SourceFrame { aftertouch: 0.8, random: -0.5, ..SourceFrame::default() };
+        let frame = SourceFrame {
+            aftertouch: 0.8,
+            random: -0.5,
+            ..SourceFrame::default()
+        };
         let values = settle(&mut matrix, &settings, frame);
         assert!((values.filters[0].cutoff - 0.4).abs() < 1e-4);
         assert!((values.voice.pan - (-0.2)).abs() < 1e-4);

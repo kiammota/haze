@@ -24,7 +24,10 @@ struct ClickVolume {
 
 impl ClickVolume {
     fn new(db: i8) -> Self {
-        Self { gain: 10f32.powf(f32::from(db) / 20.0), limit: db > 0 }
+        Self {
+            gain: 10f32.powf(f32::from(db) / 20.0),
+            limit: db > 0,
+        }
     }
 
     fn apply(self, sample: f32) -> f32 {
@@ -49,7 +52,13 @@ pub enum Sound {
 
 impl Sound {
     /// In the order of the sound menu.
-    pub const ALL: [Sound; 5] = [Sound::HiHat, Sound::Tick, Sound::Beep, Sound::Cowbell, Sound::Pulse];
+    pub const ALL: [Sound; 5] = [
+        Sound::HiHat,
+        Sound::Tick,
+        Sound::Beep,
+        Sound::Cowbell,
+        Sound::Pulse,
+    ];
 
     /// The menu row.
     pub fn label(self) -> &'static str {
@@ -86,7 +95,11 @@ pub const VOLUME_MAX: i8 = 12;
 
 /// A volume's menu row: "-6 dB", "0 dB", "+3 dB".
 pub fn volume_label(db: i8) -> String {
-    if db > 0 { format!("+{db} dB") } else { format!("{db} dB") }
+    if db > 0 {
+        format!("+{db} dB")
+    } else {
+        format!("{db} dB")
+    }
 }
 
 /// The switch, the sound, the volume and the mixer track, shared by the interface and every playing engine: a change is
@@ -121,7 +134,10 @@ impl Switch {
     }
 
     pub fn sound(&self) -> Sound {
-        Sound::ALL.get(self.sound.load(Ordering::Relaxed) as usize).copied().unwrap_or(Sound::Tick)
+        Sound::ALL
+            .get(self.sound.load(Ordering::Relaxed) as usize)
+            .copied()
+            .unwrap_or(Sound::Tick)
     }
 
     pub fn set_sound(&self, s: Sound) {
@@ -135,7 +151,8 @@ impl Switch {
     }
 
     pub fn set_volume(&self, db: i8) {
-        self.volume.store(db.clamp(VOLUME_MIN, VOLUME_MAX), Ordering::Relaxed);
+        self.volume
+            .store(db.clamp(VOLUME_MIN, VOLUME_MAX), Ordering::Relaxed);
     }
 
     /// The mixer track the clicks enter (Settings > Audio "Metronome track", spec §4): 0 the master, else an insert
@@ -230,14 +247,21 @@ pub fn render_at(sound: Sound, accent: bool, rate: u32, db: i8) -> Vec<f32> {
         return click;
     }
     let g = 10f32.powf(f32::from(db) / 20.0);
-    click.into_iter().map(|v| if db > 0 { limit(v * g) } else { v * g }).collect()
+    click
+        .into_iter()
+        .map(|v| if db > 0 { limit(v * g) } else { v * g })
+        .collect()
 }
 
 /// Linear up to 0.8, then bending towards 1.0 (spec §5 "Volume").
 fn limit(v: f32) -> f32 {
     const KNEE: f32 = 0.8;
     let a = v.abs();
-    if a <= KNEE { v } else { v.signum() * (KNEE + (1.0 - KNEE) * ((a - KNEE) / (1.0 - KNEE)).tanh()) }
+    if a <= KNEE {
+        v
+    } else {
+        v.signum() * (KNEE + (1.0 - KNEE) * ((a - KNEE) / (1.0 - KNEE)).tanh())
+    }
 }
 
 /// One engine's metronome: the shared switch, the clicks rendered at the engine's rate, and the click sounding.
@@ -252,7 +276,12 @@ pub struct Metronome {
 
 impl Metronome {
     pub fn new(switch: Arc<Switch>, rate: u32) -> Metronome {
-        Metronome { switch, rate, clicks: Sound::ALL.map(|sound| prepare(sound, rate)), playing: None }
+        Metronome {
+            switch,
+            rate,
+            clicks: Sound::ALL.map(|sound| prepare(sound, rate)),
+            playing: None,
+        }
     }
 
     pub fn rate(&self) -> u32 {
@@ -285,8 +314,15 @@ impl Metronome {
             let accent = (tick / ppq).is_multiple_of(u64::from(numerator.max(1)));
             self.playing = Some((sound, accent, 0, ClickVolume::new(db)));
         }
-        let Some((sound, accent, pos, volume)) = self.playing.as_mut() else { return };
-        if add(&self.clicks[*sound as usize][usize::from(*accent)], pos, *volume, out) {
+        let Some((sound, accent, pos, volume)) = self.playing.as_mut() else {
+            return;
+        };
+        if add(
+            &self.clicks[*sound as usize][usize::from(*accent)],
+            pos,
+            *volume,
+            out,
+        ) {
             self.playing = None;
         }
     }
@@ -318,7 +354,11 @@ pub struct TapClicks {
 
 impl TapClicks {
     pub fn new(rate: u32) -> TapClicks {
-        TapClicks { rate, clicks: prepare(Sound::Tick, rate), playing: None }
+        TapClicks {
+            rate,
+            clicks: prepare(Sound::Tick, rate),
+            playing: None,
+        }
     }
 
     pub fn rate(&self) -> u32 {
@@ -336,7 +376,9 @@ impl TapClicks {
 
     /// Adds the click sounding to `out` (interleaved stereo).
     pub fn mix(&mut self, out: &mut [f32]) {
-        let Some((accent, pos, volume)) = self.playing.as_mut() else { return };
+        let Some((accent, pos, volume)) = self.playing.as_mut() else {
+            return;
+        };
         if add(&self.clicks[usize::from(*accent)], pos, *volume, out) {
             self.playing = None;
         }
@@ -357,7 +399,9 @@ mod tests {
                 continue;
             }
             if last.is_none_or(|l| i - l > 100) {
-                let pk = frames[i..(i + 240).min(frames.len())].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                let pk = frames[i..(i + 240).min(frames.len())]
+                    .iter()
+                    .fold(0.0f32, |m, x| m.max(x.abs()));
                 v.push((i, pk));
             }
             last = Some(i);
@@ -381,10 +425,16 @@ mod tests {
         for s in Sound::ALL {
             let (plain, acc) = (render(s, false, 48000), render(s, true, 48000));
             let pk = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-            assert!((pk(&plain) - PLAIN).abs() < 1e-4 && (pk(&acc) - ACCENT).abs() < 1e-4, "{s:?}");
+            assert!(
+                (pk(&plain) - PLAIN).abs() < 1e-4 && (pk(&acc) - ACCENT).abs() < 1e-4,
+                "{s:?}"
+            );
             // Two semitones up: 0.891 times as long.
             let ratio = acc.len() as f64 / plain.len() as f64;
-            assert!((ratio - 2f64.powf(-2.0 / 12.0)).abs() < 0.01, "{s:?} {ratio}");
+            assert!(
+                (ratio - 2f64.powf(-2.0 / 12.0)).abs() < 0.01,
+                "{s:?} {ratio}"
+            );
             assert_eq!(Sound::from_key(s.key()), Some(s));
         }
     }
@@ -398,7 +448,10 @@ mod tests {
         let out = run(&mut Metronome::new(sw, 48000), 24, 1200, 3);
         let o = onsets(&out);
         // Onsets within a frame of each beat (a sine's first sample is 0).
-        assert_eq!(o.iter().map(|x| x.0 / 2 * 2).collect::<Vec<_>>(), (0..6).map(|b| b * 4800).collect::<Vec<_>>());
+        assert_eq!(
+            o.iter().map(|x| x.0 / 2 * 2).collect::<Vec<_>>(),
+            (0..6).map(|b| b * 4800).collect::<Vec<_>>()
+        );
         let accented: Vec<bool> = o.iter().map(|x| x.1 > (PLAIN + ACCENT) / 2.0).collect();
         assert_eq!(accented, [true, false, false, true, false, false]);
     }
@@ -419,7 +472,10 @@ mod tests {
         let mut c = TapClicks::new(48000);
         let mut buf = vec![0.0; 2000];
         c.mix(&mut buf);
-        assert!(buf.iter().all(|&s| s == 0.0) && !c.sounding(), "nothing before a tap");
+        assert!(
+            buf.iter().all(|&s| s == 0.0) && !c.sounding(),
+            "nothing before a tap"
+        );
         for accent in [false, true] {
             c.start(accent, 0);
             let tick = render(Sound::Tick, accent, 48000);
@@ -433,7 +489,8 @@ mod tests {
             let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
             assert_eq!(&left[..tick.len()], &tick[..], "accent {accent}");
             assert!(
-                out.as_chunks::<2>().0.iter().all(|f| f[0] == f[1]) && left[tick.len()..].iter().all(|&s| s == 0.0)
+                out.as_chunks::<2>().0.iter().all(|f| f[0] == f[1])
+                    && left[tick.len()..].iter().all(|&s| s == 0.0)
             );
         }
     }
@@ -452,12 +509,20 @@ mod tests {
                 let mut last = energy(&base);
                 for db in [3, 6, 9, 12] {
                     let loud = render_at(s, accent, 48000, db);
-                    assert!(pk(&loud) <= 1.0 && energy(&loud) > last, "{s:?} {accent} {db} dB");
+                    assert!(
+                        pk(&loud) <= 1.0 && energy(&loud) > last,
+                        "{s:?} {accent} {db} dB"
+                    );
                     last = energy(&loud);
                 }
             }
         }
-        assert_eq!(VOLUMES.map(volume_label), ["-12 dB", "-6 dB", "0 dB", "+3 dB", "+6 dB", "+9 dB", "+12 dB"]);
+        assert_eq!(
+            VOLUMES.map(volume_label),
+            [
+                "-12 dB", "-6 dB", "0 dB", "+3 dB", "+6 dB", "+9 dB", "+12 dB"
+            ]
+        );
         let sw = Switch::default();
         assert_eq!(sw.volume(), 0);
         sw.set_volume(40);
@@ -508,7 +573,10 @@ mod tests {
         let switch = Arc::new(Switch::default());
         switch.set_on(true);
         let mut metronome = Metronome::new(switch.clone(), rate);
-        let addresses = metronome.clicks.each_ref().map(|pair| pair.each_ref().map(|samples| samples.as_ptr()));
+        let addresses = metronome
+            .clicks
+            .each_ref()
+            .map(|pair| pair.each_ref().map(|samples| samples.as_ptr()));
         for sound in Sound::ALL {
             for db in [-24, -6, 0, 6, 12] {
                 switch.set_sound(sound);
@@ -517,11 +585,23 @@ mod tests {
                     let expected = render_at(sound, accent, rate, db);
                     let mut out = vec![0.0; expected.len() * 2];
                     metronome.tick(tick, 1, 2, true, &mut out);
-                    assert!(out.as_chunks::<2>().0.iter().zip(expected).all(|(frame, v)| *frame == [v, v]));
+                    assert!(
+                        out.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .zip(expected)
+                            .all(|(frame, v)| *frame == [v, v])
+                    );
                 }
             }
         }
-        assert_eq!(addresses, metronome.clicks.each_ref().map(|pair| pair.each_ref().map(|samples| samples.as_ptr())));
+        assert_eq!(
+            addresses,
+            metronome
+                .clicks
+                .each_ref()
+                .map(|pair| pair.each_ref().map(|samples| samples.as_ptr()))
+        );
     }
 
     #[test]
@@ -534,6 +614,12 @@ mod tests {
         let (first, rest) = out.split_at_mut(20);
         taps.mix(first);
         taps.mix(rest);
-        assert!(out.as_chunks::<2>().0.iter().zip(expected).all(|(frame, v)| *frame == [v, v]));
+        assert!(
+            out.as_chunks::<2>()
+                .0
+                .iter()
+                .zip(expected)
+                .all(|(frame, v)| *frame == [v, v])
+        );
     }
 }

@@ -86,7 +86,10 @@ pub(super) fn hit(bounds: Rect, x: f32, y: f32, vals: &Vals) -> Option<Handle> {
     for (envelope, ids) in ENVELOPES.iter().enumerate() {
         let plot = plot(bounds, envelope).inset(7.0);
         let handles = Shape::read(*ids, vals).handles(plot);
-        for (stage, (px, py)) in [Stage::Attack, Stage::Decay, Stage::Release].into_iter().zip(handles) {
+        for (stage, (px, py)) in [Stage::Attack, Stage::Decay, Stage::Release]
+            .into_iter()
+            .zip(handles)
+        {
             let d = (x - px).hypot(y - py);
             if d <= distance {
                 nearest = Some(Handle { envelope, stage });
@@ -108,20 +111,37 @@ impl Handle {
         }
     }
 
-    pub(super) fn values(self, bounds: Rect, x: f32, y: f32, vals: &Vals) -> [Option<(&'static str, f32)>; 2] {
+    pub(super) fn values(
+        self,
+        bounds: Rect,
+        x: f32,
+        y: f32,
+        vals: &Vals,
+    ) -> [Option<(&'static str, f32)>; 2] {
         let plot = plot(bounds, self.envelope).inset(7.0);
         let nx = ((x - plot.x) / plot.w).clamp(0.0, 1.0);
         let ny = ((plot.bottom() - y) / plot.h).clamp(0.0, 1.0);
         let ids = ENVELOPES[self.envelope];
         let attack = ATTACK_MIN + vals.norm(ids[0]) * TIME_SPAN;
         match self.stage {
-            Stage::Attack => [Some((ids[0], ((nx - ATTACK_MIN) / TIME_SPAN).clamp(0.0, 1.0))), None],
-            Stage::Decay => {
-                [Some((ids[1], ((nx - attack - DECAY_MIN) / TIME_SPAN).clamp(0.0, 1.0))), Some((ids[2], ny))]
-            }
-            Stage::Release => {
-                [Some((ids[3], ((1.0 - nx - RELEASE_MIN) / TIME_SPAN).clamp(0.0, 1.0))), Some((ids[2], ny))]
-            }
+            Stage::Attack => [
+                Some((ids[0], ((nx - ATTACK_MIN) / TIME_SPAN).clamp(0.0, 1.0))),
+                None,
+            ],
+            Stage::Decay => [
+                Some((
+                    ids[1],
+                    ((nx - attack - DECAY_MIN) / TIME_SPAN).clamp(0.0, 1.0),
+                )),
+                Some((ids[2], ny)),
+            ],
+            Stage::Release => [
+                Some((
+                    ids[3],
+                    ((1.0 - nx - RELEASE_MIN) / TIME_SPAN).clamp(0.0, 1.0),
+                )),
+                Some((ids[2], ny)),
+            ],
         }
     }
 }
@@ -149,11 +169,23 @@ mod tests {
                     assert!((value - vals.norm(id)).abs() < 1e-5);
                 }
                 let edits = handle.values(bounds, -10000.0, -10000.0, &vals);
-                assert!(edits.into_iter().flatten().all(|(_, value)| (0.0..=1.0).contains(&value)));
+                assert!(
+                    edits
+                        .into_iter()
+                        .flatten()
+                        .all(|(_, value)| (0.0..=1.0).contains(&value))
+                );
             }
         }
-        let handle = Handle { envelope: 1, stage: Stage::Decay };
-        for (id, value) in handle.values(bounds, 10000.0, -10000.0, &vals).into_iter().flatten() {
+        let handle = Handle {
+            envelope: 1,
+            stage: Stage::Decay,
+        };
+        for (id, value) in handle
+            .values(bounds, 10000.0, -10000.0, &vals)
+            .into_iter()
+            .flatten()
+        {
             vals.set(id, value);
         }
         assert_eq!(vals.norm(ENVELOPES[1][1]), 1.0);

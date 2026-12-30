@@ -59,7 +59,11 @@ pub(super) fn paint(c: Color) -> Paint<'static> {
 impl Canvas {
     /// Anti-aliased coverage of `path` at the canvas scale, filled (`stroke` None) or stroked, rasterized by
     /// tiny-skia into a shape-sized buffer and cached by the path, so a repaint of the same shape only blends.
-    pub(super) fn coverage(&mut self, path: &tiny_skia::Path, stroke: Option<&Stroke>) -> Option<Placed> {
+    pub(super) fn coverage(
+        &mut self,
+        path: &tiny_skia::Path,
+        stroke: Option<&Stroke>,
+    ) -> Option<Placed> {
         let k = self.scale;
         // Device bounds, padded for anti-aliasing and the stroke (miter joins reach `miter_limit` half-widths out).
         let b = path.bounds();
@@ -83,7 +87,11 @@ impl Canvas {
         // same shape moved by whole pixels (a scrolled view) reuses its coverage, and the pixels depend only on the
         // key, so every repaint draws a shape the same way. Shapes too big to cache are drawn for the visible part.
         let q = |v: f32, o: i32| ((v * k - o as f32) * 64.0).round() as i32;
-        let pts: Vec<(i32, i32)> = path.points().iter().map(|pt| (q(pt.x, x0), q(pt.y, y0))).collect();
+        let pts: Vec<(i32, i32)> = path
+            .points()
+            .iter()
+            .map(|pt| (q(pt.x, x0), q(pt.y, y0)))
+            .collect();
         let key = (!big).then(|| {
             let mut hs = Fx::default();
             hs.f32(k);
@@ -110,7 +118,11 @@ impl Canvas {
             hs.finish()
         });
         if let Some(c) = key.and_then(|key| self.shapes.get(key)) {
-            return Some(Placed { x0, y0, cov: c.clone() });
+            return Some(Placed {
+                x0,
+                y0,
+                cov: c.clone(),
+            });
         }
         let snapped = rebuild_path(path, &pts)?;
         let mut pm = Pixmap::new(w as u32, h as u32)?;
@@ -119,7 +131,10 @@ impl Canvas {
             None => pm.fill_path(&snapped, &p, FillRule::Winding, Transform::identity(), None),
             Some(s) => {
                 // In device pixels: the width scales with the canvas (hairlines below one device pixel as before).
-                let s = Stroke { width: s.width * k, ..s.clone() };
+                let s = Stroke {
+                    width: s.width * k,
+                    ..s.clone()
+                };
                 pm.stroke_path(&snapped, &p, &s, Transform::identity(), None)
             }
         }
@@ -159,9 +174,10 @@ impl Canvas {
         let data = self.pixmap.data_mut();
         for y in y0..y1 {
             let c = match grad {
-                Some((bottom, g0, g1)) => {
-                    top.mix(bottom, ((y as f32 + 0.5 - g0) / (g1 - g0).max(1e-3)).clamp(0.0, 1.0))
-                }
+                Some((bottom, g0, g1)) => top.mix(
+                    bottom,
+                    ((y as f32 + 0.5 - g0) / (g1 - g0).max(1e-3)).clamp(0.0, 1.0),
+                ),
                 None => top,
             };
             if c.a == 0 {
@@ -181,7 +197,12 @@ impl Canvas {
         }
     }
 
-    fn blend_columns_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), p: &Placed, cols: &[Color]) {
+    fn blend_columns_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        p: &Placed,
+        cols: &[Color],
+    ) {
         let cov = &*p.cov;
         let (x0, x1) = (p.x0.max(cx0), (p.x0 + cov.w).min(cx1));
         let (y0, y1) = (p.y0.max(cy0), (p.y0 + cov.h).min(cy1));
@@ -224,7 +245,9 @@ impl Canvas {
         }
         if let Some(cov) = self.coverage(path, stroke) {
             let k = self.scale;
-            let cols: Vec<Color> = (0..cov.cov.w).map(|i| color((cov.x0 + i) as f32 / k + 0.5 / k)).collect();
+            let cols: Vec<Color> = (0..cov.cov.w)
+                .map(|i| color((cov.x0 + i) as f32 / k + 0.5 / k))
+                .collect();
             self.blend_columns(&cov, &cols);
         }
     }
@@ -243,7 +266,11 @@ impl Canvas {
         }
     }
 
-    fn fill_waveform_columns_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), cols: &[WaveColumn]) {
+    fn fill_waveform_columns_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        cols: &[WaveColumn],
+    ) {
         if cx0 >= cx1 || cy0 >= cy1 {
             return;
         }
@@ -288,8 +315,10 @@ impl Canvas {
             } else {
                 let inv = 255 - al;
                 data[off] = div(u32::from(c.r) * al + u32::from(data[off]) * inv + 127) as u8;
-                data[off + 1] = div(u32::from(c.g) * al + u32::from(data[off + 1]) * inv + 127) as u8;
-                data[off + 2] = div(u32::from(c.b) * al + u32::from(data[off + 2]) * inv + 127) as u8;
+                data[off + 1] =
+                    div(u32::from(c.g) * al + u32::from(data[off + 1]) * inv + 127) as u8;
+                data[off + 2] =
+                    div(u32::from(c.b) * al + u32::from(data[off + 2]) * inv + 127) as u8;
                 data[off + 3] = div(255 * al + u32::from(data[off + 3]) * inv + 127) as u8;
             }
         };
@@ -298,8 +327,16 @@ impl Canvas {
             if col.x < cx0 || col.x >= cx1 || col.color.a == 0 {
                 continue;
             }
-            let prev = idx.checked_sub(1).map(|j| cols[j]).filter(|p| p.x == col.x - 1).unwrap_or(col);
-            let next = cols.get(idx + 1).copied().filter(|n| n.x == col.x + 1).unwrap_or(col);
+            let prev = idx
+                .checked_sub(1)
+                .map(|j| cols[j])
+                .filter(|p| p.x == col.x - 1)
+                .unwrap_or(col);
+            let next = cols
+                .get(idx + 1)
+                .copied()
+                .filter(|n| n.x == col.x + 1)
+                .unwrap_or(col);
             let t_l = 0.5 * (prev.top + col.top);
             let t_r = 0.5 * (col.top + next.top);
             let b_l = 0.5 * (prev.bot + col.bot);
@@ -320,8 +357,10 @@ impl Canvas {
             // Top anti-aliased edge fringe.
             for y in y0..solid_y0 {
                 let yf = y as f32;
-                let cov_top = 0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
-                let cov_bot = 0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
+                let cov_top =
+                    0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
+                let cov_bot =
+                    0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
                 let cov = ((cov_top - cov_bot).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                 blend_px(data, x, y as usize, c, cov);
             }
@@ -342,8 +381,10 @@ impl Canvas {
             // Bottom anti-aliased edge fringe.
             for y in solid_y1..y1 {
                 let yf = y as f32;
-                let cov_top = 0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
-                let cov_bot = 0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
+                let cov_top =
+                    0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
+                let cov_bot =
+                    0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
                 let cov = ((cov_top - cov_bot).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                 blend_px(data, x, y as usize, c, cov);
             }
@@ -362,7 +403,12 @@ impl Canvas {
 
     pub(super) fn fill_rect_vgrad(&mut self, r: Rect, top: Color, bottom: Color) {
         let sc = self.scale;
-        self.fill_px(snap_span(r.x, r.w, sc), snap_span(r.y, r.h, sc), top, bottom);
+        self.fill_px(
+            snap_span(r.x, r.w, sc),
+            snap_span(r.y, r.h, sc),
+            top,
+            bottom,
+        );
     }
 
     /// Fill the device-pixel span `[rx0, rx1) x [ry0, ry1)` inside the clip, `top` to `bottom` down the span.
@@ -396,8 +442,12 @@ impl Canvas {
             let cover = self.cover.take();
             let (mx0, mx1) = (vx0.max(x0), vx1.min(x1));
             let (my0, my1) = (vy0.max(y0), vy1.min(y1));
-            for (bx0, by0, bx1, by1) in [(x0, y0, x1, my0), (x0, my1, x1, y1), (x0, my0, mx0, my1), (mx1, my0, x1, my1)]
-            {
+            for (bx0, by0, bx1, by1) in [
+                (x0, y0, x1, my0),
+                (x0, my1, x1, y1),
+                (x0, my0, mx0, my1),
+                (mx1, my0, x1, my1),
+            ] {
                 if bx0 < bx1 && by0 < by1 {
                     self.fill_px_in((bx0, by0, bx1, by1), (rx0, rx1), (ry0, ry1), top, bottom);
                 }
@@ -418,7 +468,11 @@ impl Canvas {
             return Self::fill_bytes(data, pw, (x0, x1), (y0, y1), ry0, span, top, bottom);
         }
         for y in y0..y1 {
-            let c = if flat { top } else { top.mix(bottom, (y - ry0) as f32 / span) };
+            let c = if flat {
+                top
+            } else {
+                top.mix(bottom, (y - ry0) as f32 / span)
+            };
             let row = &mut px[y as usize * pw + x0..y as usize * pw + x1];
             if c.a == 255 {
                 let v = u32::from_ne_bytes([c.r, c.g, c.b, 255]);
@@ -449,9 +503,16 @@ impl Canvas {
         bottom: Color,
     ) {
         for y in y0..y1 {
-            let c = if top == bottom { top } else { top.mix(bottom, (y - ry0) as f32 / span) };
+            let c = if top == bottom {
+                top
+            } else {
+                top.mix(bottom, (y - ry0) as f32 / span)
+            };
             let (sa, inv) = (u32::from(c.a), 255 - u32::from(c.a));
-            for d in data[(y as usize * pw + x0) * 4..(y as usize * pw + x1) * 4].as_chunks_mut::<4>().0 {
+            for d in data[(y as usize * pw + x0) * 4..(y as usize * pw + x1) * 4]
+                .as_chunks_mut::<4>()
+                .0
+            {
                 for (k, s) in [c.r, c.g, c.b].into_iter().enumerate() {
                     d[k] = ((u32::from(s) * sa + u32::from(d[k]) * inv) / 255) as u8;
                 }
@@ -468,7 +529,13 @@ impl Canvas {
         }
     }
 
-    fn fill_radial_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), r: Rect, center: Color, edge: Color) {
+    fn fill_radial_in(
+        &mut self,
+        (cx0, cy0, cx1, cy1): (i32, i32, i32, i32),
+        r: Rect,
+        center: Color,
+        edge: Color,
+    ) {
         let k = self.scale;
         let x0 = ((r.x * k).round() as i32).max(cx0);
         let x1 = ((r.right() * k).round() as i32).min(cx1);
@@ -488,8 +555,11 @@ impl Canvas {
                 let nx = (x as f32 + 0.5 - mx) / hw;
                 let t = nx * nx + ny * ny;
                 let i = (y as usize * pw + x as usize) * 4;
-                let l =
-                    |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round().clamp(0.0, 255.0) as u8;
+                let l = |a: u8, b: u8| {
+                    (f32::from(a) + (f32::from(b) - f32::from(a)) * t)
+                        .round()
+                        .clamp(0.0, 255.0) as u8
+                };
                 data[i] = l(center.r, edge.r);
                 data[i + 1] = l(center.g, edge.g);
                 data[i + 2] = l(center.b, edge.b);
@@ -510,7 +580,11 @@ impl Canvas {
 pub(super) fn blend_row(row: &mut [u32], c: Color) {
     let sa = u32::from(c.a);
     let inv = 255 - sa;
-    let (pr, pg, pb) = (u32::from(c.r) * sa, u32::from(c.g) * sa, u32::from(c.b) * sa);
+    let (pr, pg, pb) = (
+        u32::from(c.r) * sa,
+        u32::from(c.g) * sa,
+        u32::from(c.b) * sa,
+    );
     #[cfg(target_arch = "x86_64")]
     let row = {
         use std::arch::x86_64::*;
@@ -605,14 +679,20 @@ pub(super) fn blend_cov_row(row: &mut [[u8; 4]], cov: &[u8], c: Color) {
                 }
                 // Coverage to alpha (16-bit lanes), then each pixel's alpha spread over its four channels.
                 let cv16 = _mm_unpacklo_epi8(_mm_cvtsi32_si128(cw as i32), zero);
-                let al = _mm_srli_epi16(_mm_mulhi_epu16(_mm_add_epi16(_mm_mullo_epi16(cv16, ca_v), half), magic), 7);
+                let al = _mm_srli_epi16(
+                    _mm_mulhi_epu16(_mm_add_epi16(_mm_mullo_epi16(cv16, ca_v), half), magic),
+                    7,
+                );
                 let al2 = _mm_unpacklo_epi16(al, al);
                 let (alo, ahi) = (_mm_unpacklo_epi32(al2, al2), _mm_unpackhi_epi32(al2, al2));
                 let p = ch.as_mut_ptr().cast::<__m128i>();
                 let d = _mm_loadu_si128(p);
                 let mix = |d16: __m128i, a: __m128i| {
                     let x = _mm_add_epi16(
-                        _mm_add_epi16(_mm_mullo_epi16(src, a), _mm_mullo_epi16(d16, _mm_sub_epi16(full, a))),
+                        _mm_add_epi16(
+                            _mm_mullo_epi16(src, a),
+                            _mm_mullo_epi16(d16, _mm_sub_epi16(full, a)),
+                        ),
                         half,
                     );
                     _mm_srli_epi16(_mm_mulhi_epu16(x, magic), 7)

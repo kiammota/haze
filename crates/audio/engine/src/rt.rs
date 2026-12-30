@@ -27,13 +27,19 @@ use crate::parallel::on_audio_thread;
 /// or a parallel render worker.
 #[inline]
 pub fn assert_control_thread(operation: &str) {
-    debug_assert!(!on_audio_thread(), "control-thread operation `{operation}` called on the real-time audio thread");
+    debug_assert!(
+        !on_audio_thread(),
+        "control-thread operation `{operation}` called on the real-time audio thread"
+    );
 }
 
 /// Asserts in debug/test builds that the caller IS running inside an active audio scope.
 #[inline]
 pub fn assert_audio_thread(operation: &str) {
-    debug_assert!(on_audio_thread(), "real-time operation `{operation}` called outside an audio scope");
+    debug_assert!(
+        on_audio_thread(),
+        "real-time operation `{operation}` called outside an audio scope"
+    );
 }
 
 /// Zero-sized capability token proving execution is currently off the real-time audio thread.
@@ -68,7 +74,10 @@ pub struct FixedCopyVec<T: Copy> {
 impl<T: Copy> FixedCopyVec<T> {
     /// Allocates fixed storage for up to `capacity` elements on the control thread.
     pub fn with_capacity(capacity: usize) -> Self {
-        Self { buf: Vec::with_capacity(capacity), overflows: 0 }
+        Self {
+            buf: Vec::with_capacity(capacity),
+            overflows: 0,
+        }
     }
 
     /// Pushes `value` if capacity remains; never allocates. Returns `Err(value)` on saturation.
@@ -122,7 +131,10 @@ impl<T: Copy> FixedCopyVec<T> {
 
 impl<T: Copy> Default for FixedCopyVec<T> {
     fn default() -> Self {
-        Self { buf: Vec::new(), overflows: 0 }
+        Self {
+            buf: Vec::new(),
+            overflows: 0,
+        }
     }
 }
 
@@ -156,7 +168,10 @@ pub struct RetireRing<T: Send> {
 impl<T: Send> RetireRing<T> {
     /// Creates a reclamation ring with fixed capacity `cap` (allocated once on the control thread).
     pub fn new(cap: usize) -> Self {
-        Self { queue: ArrayQueue::new(cap.max(1)), overflows: AtomicU64::new(0) }
+        Self {
+            queue: ArrayQueue::new(cap.max(1)),
+            overflows: AtomicU64::new(0),
+        }
     }
 
     /// Enqueues `item` to be dropped on the control thread (O(1), wait-free, zero allocations).
@@ -227,7 +242,9 @@ pub struct DeferredDropQueue {
 impl DeferredDropQueue {
     /// Creates a queue with fixed capacity `cap` (allocated once on the control thread).
     pub fn new(cap: usize) -> Self {
-        Self { ring: RetireRing::new(cap) }
+        Self {
+            ring: RetireRing::new(cap),
+        }
     }
 
     /// Defers dropping a pre-boxed resource until the control thread drains the queue.
@@ -318,8 +335,15 @@ mod tests {
         assert_eq!(drops.load(Ordering::Relaxed), 0);
 
         let rejected = ring.try_retire(DropCounter(drops.clone()));
-        assert!(rejected.is_err(), "saturated ring must return item back to caller");
-        assert_eq!(drops.load(Ordering::Relaxed), 0, "saturation must not drop item inline");
+        assert!(
+            rejected.is_err(),
+            "saturated ring must return item back to caller"
+        );
+        assert_eq!(
+            drops.load(Ordering::Relaxed),
+            0,
+            "saturation must not drop item inline"
+        );
         assert_eq!(ring.overflows(), 1);
 
         let token = ControlToken::acquire("test");
@@ -348,10 +372,18 @@ mod tests {
     fn deferred_drop_queue_preserves_ownership_on_overflow() {
         let drops = Arc::new(AtomicUsize::new(0));
         let queue = DeferredDropQueue::new(1);
-        assert!(queue.try_defer_boxed(Box::new(DropCounter(drops.clone()))).is_ok());
+        assert!(
+            queue
+                .try_defer_boxed(Box::new(DropCounter(drops.clone())))
+                .is_ok()
+        );
         let overflowed = queue.try_defer_boxed(Box::new(DropCounter(drops.clone())));
         assert!(overflowed.is_err());
-        assert_eq!(drops.load(Ordering::Relaxed), 0, "overflow must not drop on audio thread");
+        assert_eq!(
+            drops.load(Ordering::Relaxed),
+            0,
+            "overflow must not drop on audio thread"
+        );
         assert_eq!(queue.overflows(), 1);
         assert_eq!(queue.drain(), 1);
         assert_eq!(drops.load(Ordering::Relaxed), 1);

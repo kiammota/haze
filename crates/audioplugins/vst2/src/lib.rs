@@ -35,8 +35,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub use files::{
-    exports, has_extension, is_plugin, macho_cpus, module_file, pe_machine, standard_dirs, unsupported, CPU_ARM64,
-    CPU_X86_64, ENTRY_POINTS, EXTENSION,
+    exports, has_extension, is_plugin, macho_cpus, module_file, pe_machine, standard_dirs,
+    unsupported, CPU_ARM64, CPU_X86_64, ENTRY_POINTS, EXTENSION,
 };
 pub use ::host::{set_waker, wake, Descriptor};
 
@@ -117,7 +117,14 @@ fn kind_of(effect_flags: i32, cat: isize, outputs: i32) -> ::host::Kind {
 
 /// The feature words the plugin menus sort by: VST 3's "Instrument" / "Fx", and the category's menu word.
 fn features_of(kind: ::host::Kind, cat: isize) -> Vec<String> {
-    let mut f = vec![if kind == ::host::Kind::Instrument { "Instrument" } else { "Fx" }.to_string()];
+    let mut f = vec![
+        if kind == ::host::Kind::Instrument {
+            "Instrument"
+        } else {
+            "Fx"
+        }
+        .to_string(),
+    ];
     let word = match cat {
         category::METERING => Some("Analyzer"),
         category::MASTERING => Some("Mastering"),
@@ -154,13 +161,21 @@ unsafe impl Send for Instance {}
 
 impl Instance {
     /// Calls the plugin file's entry point for plugin `shell_id` (0 = the file's own) and opens the effect it gives.
-    unsafe fn create(entry: &Entry, shell_id: i32, directory: &CString) -> Result<Instance, String> {
+    unsafe fn create(
+        entry: &Entry,
+        shell_id: i32,
+        directory: &CString,
+    ) -> Result<Instance, String> {
         let shared = Arc::new(Shared::new(shell_id, directory.clone()));
         let effect = match entry {
-            Entry::Isolated => return Err("isolated VST 2 module cannot be instantiated in-process".into()),
+            Entry::Isolated => {
+                return Err("isolated VST 2 module cannot be instantiated in-process".into());
+            }
             Entry::Native(main) => host::creating(&shared, || unsafe { main(host::callback) }),
             #[cfg(windows)]
-            Entry::Bridged { helper, file } => host::creating(&shared, || bridged::create(helper, file))?,
+            Entry::Bridged { helper, file } => {
+                host::creating(&shared, || bridged::create(helper, file))?
+            }
         };
         if effect.is_null() {
             return Err("the plugin did not start".into());
@@ -217,11 +232,22 @@ impl Instance {
     fn output_label(&self, c: usize) -> Option<String> {
         // SAFETY: plain data the plugin fills.
         let mut p: abi::PinProperties = unsafe { std::mem::zeroed() };
-        let ok =
-            self.dispatch(op::OUTPUT_PROPERTIES, c as i32, 0, (&mut p as *mut abi::PinProperties).cast(), 0.0) == 1;
-        let text = String::from_utf8_lossy(&p.label[..p.label.iter().position(|&b| b == 0).unwrap_or(p.label.len())])
-            .trim()
-            .to_string();
+        let ok = self.dispatch(
+            op::OUTPUT_PROPERTIES,
+            c as i32,
+            0,
+            (&mut p as *mut abi::PinProperties).cast(),
+            0.0,
+        ) == 1;
+        let text = String::from_utf8_lossy(
+            &p.label[..p
+                .label
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(p.label.len())],
+        )
+        .trim()
+        .to_string();
         (ok && !text.is_empty()).then_some(text)
     }
 
@@ -248,14 +274,20 @@ impl Instance {
     /// The plugin's description, as the plugin lists show it (`name`: a shell's name for it).
     fn describe(&self, path: &Path, name: Option<String>) -> Descriptor {
         let cat = self.dispatch(op::CATEGORY, 0, 0, std::ptr::null_mut(), 0.0);
-        let mut name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| self.text(op::EFFECT_NAME, 0));
+        let mut name = name
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| self.text(op::EFFECT_NAME, 0));
         if name.is_empty() {
             name = self.text(op::PRODUCT_NAME, 0);
         }
         if name.is_empty() {
-            name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            name = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
         }
-        let vendor_version = self.dispatch(op::VENDOR_VERSION, 0, 0, std::ptr::null_mut(), 0.0) as i32;
+        let vendor_version =
+            self.dispatch(op::VENDOR_VERSION, 0, 0, std::ptr::null_mut(), 0.0) as i32;
         let kind = kind_of(self.flags(), cat, self.channels().1 as i32);
         Descriptor {
             format: ::host::Format::Vst2,
@@ -347,7 +379,9 @@ impl Module {
             let main = ["VSTPluginMain\0", "main_macho\0", "main\0"]
                 .iter()
                 .find_map(|n| lib.get::<Main>(n.as_bytes()).ok().map(|s| *s))
-                .ok_or_else(|| format!("{}: not a VST 2 plugin (no VSTPluginMain)", file.display()))?;
+                .ok_or_else(|| {
+                    format!("{}: not a VST 2 plugin (no VSTPluginMain)", file.display())
+                })?;
             Module::from_main(path, main, Some(lib))
         }
     }
@@ -356,14 +390,21 @@ impl Module {
     ///
     /// # Safety
     /// `main` is a VST 2 entry point.
-    pub unsafe fn from_main(path: &Path, main: Main, lib: Option<libloading::Library>) -> Result<Arc<Module>, String> {
+    pub unsafe fn from_main(
+        path: &Path,
+        main: Main,
+        lib: Option<libloading::Library>,
+    ) -> Result<Arc<Module>, String> {
         unsafe { Module::from_entry(path, Entry::Native(main), lib, main as usize) }
     }
 
     /// Plugin file `path` run in a helper process by the 32-bit bridge (`helper`), and its plugins (Windows).
     #[cfg(windows)]
     pub fn load_bridged(path: &Path, helper: &Path) -> Result<Arc<Module>, String> {
-        let entry = Entry::Bridged { helper: helper.to_path_buf(), file: module_file(path) };
+        let entry = Entry::Bridged {
+            helper: helper.to_path_buf(),
+            file: module_file(path),
+        };
         unsafe { Module::from_entry(path, entry, None, bridged::create as *const () as usize) }
     }
 
@@ -376,8 +417,8 @@ impl Module {
     ) -> Result<Arc<Module>, String> {
         let folder = path.parent().unwrap_or(path).to_string_lossy().into_owned();
         let directory = CString::new(folder).unwrap_or_default();
-        let first =
-            unsafe { Instance::create(&entry, 0, &directory) }.map_err(|e| format!("{}: {e}", path.display()))?;
+        let first = unsafe { Instance::create(&entry, 0, &directory) }
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         let mut m = Module {
             path: path.to_path_buf(),
             plugins: Vec::new(),
@@ -401,7 +442,13 @@ impl Module {
         let mut subs = Vec::new();
         for _ in 0..4096 {
             let mut buf = [0u8; 256];
-            let id = first.dispatch(op::CONTAINER_NEXT_EFFECT_ID, 0, 0, buf.as_mut_ptr().cast(), 0.0) as i32;
+            let id = first.dispatch(
+                op::CONTAINER_NEXT_EFFECT_ID,
+                0,
+                0,
+                buf.as_mut_ptr().cast(),
+                0.0,
+            ) as i32;
             if id == 0 {
                 break;
             }
@@ -478,7 +525,11 @@ impl ::host::Library for Module {
             return iso.clone().create(id);
         }
         let guard = ::host::guard::module_of(self.code as *const c_void);
-        let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
+        let name = self
+            .plugins
+            .iter()
+            .find(|d| d.id.eq_ignore_ascii_case(id))
+            .map_or(id, |d| d.name.as_str());
         let plugin = ::host::guard::call(&guard, || Plugin::new(&self, id))
             .map_err(|c| ::host::guard::stopped_text(name, c))??;
         Ok(::host::share(plugin, guard))
@@ -594,7 +645,11 @@ impl Plugin {
             .ok_or_else(|| format!("no plugin {id} in {}", module.path.display()))?;
         let desc = module.plugins[i].clone();
         let shell_id = module.shell_ids[i];
-        let spare = if shell_id == 0 { module.spare.lock().ok().and_then(|mut s| s.take()) } else { None };
+        let spare = if shell_id == 0 {
+            module.spare.lock().ok().and_then(|mut s| s.take())
+        } else {
+            None
+        };
         let inst = match spare {
             Some(inst) => inst,
             None => unsafe { Instance::create(&module.entry, shell_id, &module.directory) }
@@ -621,7 +676,11 @@ impl Plugin {
             queue: Vec::with_capacity(MAX_NOTES),
             auto: Vec::with_capacity(MAX_AUTO),
             midi: Box::new([MidiEvent::default(); MAX_EVENTS]),
-            list: Box::new(Events { count: 0, reserved: 0, events: [std::ptr::null_mut(); MAX_EVENTS] }),
+            list: Box::new(Events {
+                count: 0,
+                reserved: 0,
+                events: [std::ptr::null_mut(); MAX_EVENTS],
+            }),
             scratch: Vec::new(),
             in_ptrs: Vec::new(),
             out_ptrs: Vec::new(),
@@ -667,8 +726,10 @@ impl Plugin {
         }
         self.deactivate();
         let none = std::ptr::null_mut();
-        self.inst.dispatch(op::SET_SAMPLE_RATE, 0, 0, none, rate as f32);
-        self.inst.dispatch(op::SET_BLOCK_SIZE, 0, MAX_FRAMES as isize, none, 0.0);
+        self.inst
+            .dispatch(op::SET_SAMPLE_RATE, 0, 0, none, rate as f32);
+        self.inst
+            .dispatch(op::SET_BLOCK_SIZE, 0, MAX_FRAMES as isize, none, 0.0);
         self.inst.shared.rate.store(rate, Ordering::Relaxed);
         self.inst.shared.block.store(MAX_FRAMES, Ordering::Relaxed);
         self.inst.dispatch(op::SUSPEND_RESUME, 0, 1, none, 0.0);
@@ -693,7 +754,8 @@ impl Plugin {
         };
         self.rate = rate;
         self.ledger.clear();
-        self.ledger.set_tail((self.tail > 0).then(|| f64::from(self.tail) / f64::from(rate)));
+        self.ledger
+            .set_tail((self.tail > 0).then(|| f64::from(self.tail) / f64::from(rate)));
         let t = self.inst.shared.time();
         // The tempo and meter are valid once the engine has given a transport.
         self.inst.shared.set_time(TimeInfo {
@@ -722,10 +784,12 @@ impl Plugin {
             self.processing = false;
         }
         if self.processing {
-            self.inst.dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
+            self.inst
+                .dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
             self.processing = false;
         }
-        self.inst.dispatch(op::SUSPEND_RESUME, 0, 0, std::ptr::null_mut(), 0.0);
+        self.inst
+            .dispatch(op::SUSPEND_RESUME, 0, 0, std::ptr::null_mut(), 0.0);
         self.rate = 0;
     }
 
@@ -742,7 +806,8 @@ impl Plugin {
 
     fn start_processing(&mut self) {
         if !self.processing {
-            self.inst.dispatch(op::PROCESS_BEGIN, 0, 0, std::ptr::null_mut(), 0.0);
+            self.inst
+                .dispatch(op::PROCESS_BEGIN, 0, 0, std::ptr::null_mut(), 0.0);
             self.processing = true;
         }
     }
@@ -760,21 +825,25 @@ impl Plugin {
             }
             let n = self.inst.num_params() as usize;
             if self.defaults.len() < n {
-                let more: Vec<f32> = (self.defaults.len() as u32..n as u32).map(|p| self.inst.get(p)).collect();
+                let more: Vec<f32> = (self.defaults.len() as u32..n as u32)
+                    .map(|p| self.inst.get(p))
+                    .collect();
                 self.defaults.extend(more);
             }
         } else if wanted != 0 && wanted != self.rate {
             self.activate(wanted);
         }
         if self.editor {
-            self.inst.dispatch(op::EDITOR_IDLE, 0, 0, std::ptr::null_mut(), 0.0);
+            self.inst
+                .dispatch(op::EDITOR_IDLE, 0, 0, std::ptr::null_mut(), 0.0);
         }
     }
 
     /// Automation (audio thread): parameter `index` to `value`, `offset` frames into the next process call.
     fn automate(&mut self, offset: u32, index: u32, value: f64) {
         if index < self.inst.num_params() && self.auto.len() < MAX_AUTO {
-            self.auto.push((offset, index, value.clamp(0.0, 1.0) as f32));
+            self.auto
+                .push((offset, index, value.clamp(0.0, 1.0) as f32));
         }
     }
 
@@ -782,14 +851,23 @@ impl Plugin {
     fn start(&mut self, offset: u32, key: u8, velocity: f32, ch: u8) {
         // The note's own velocity byte (`velocity` is it / 128), 128 sent as 127: what FL 12's wrapper sends (measured:
         // a note of velocity 93 reached the plugin as 93).
-        let (key, v) = (key.min(127), (velocity.clamp(0.0, 1.0) * 128.0).round().clamp(1.0, 127.0) as u8);
+        let (key, v) = (
+            key.min(127),
+            (velocity.clamp(0.0, 1.0) * 128.0).round().clamp(1.0, 127.0) as u8,
+        );
         // The bend is centred for the new note first (it may still hold the last glide's end).
         if let Some(m) = self.bend.note_on(key) {
             engine::Instrument::midi(self, offset, m);
         }
         self.key_ch[usize::from(key)] = ch & 15;
         self.used_channels |= 1 << (ch & 15);
-        self.queue(Note { time: offset, kind: NoteKind::On, key, value: v, ch: ch & 15 });
+        self.queue(Note {
+            time: offset,
+            kind: NoteKind::On,
+            key,
+            value: v,
+            ch: ch & 15,
+        });
     }
 
     fn queue(&mut self, n: Note) {
@@ -820,14 +898,22 @@ impl Plugin {
         }
         self.auto.truncate(kept);
         #[cfg(windows)]
-        let limit = if live { bridge_live::CHUNK as u32 } else { MAX_FRAMES };
+        let limit = if live {
+            bridge_live::CHUNK as u32
+        } else {
+            MAX_FRAMES
+        };
         #[cfg(not(windows))]
         let limit = {
             let _ = live;
             MAX_FRAMES
         };
         let end = (at + limit).min(n);
-        if next < end { next.max(at + MIN_SPLIT).min(end) } else { end }
+        if next < end {
+            next.max(at + MIN_SPLIT).min(end)
+        } else {
+            end
+        }
     }
 
     /// Sends the notes before frame `end` of the block to the plugin, timed from frame `at`.
@@ -870,8 +956,12 @@ impl Plugin {
 
     /// Events and automation the block did not reach wait for the next one, from its start on.
     fn carry(&mut self, n: u32) {
-        self.queue.iter_mut().for_each(|e| e.time = e.time.saturating_sub(n));
-        self.auto.iter_mut().for_each(|a| a.0 = a.0.saturating_sub(n));
+        self.queue
+            .iter_mut()
+            .for_each(|e| e.time = e.time.saturating_sub(n));
+        self.auto
+            .iter_mut()
+            .for_each(|a| a.0 = a.0.saturating_sub(n));
     }
 
     /// The transport the plugin reads during the piece starting at frame `at`: the engine's (`song`) while playing,
@@ -925,7 +1015,13 @@ impl Plugin {
     }
 
     /// Processes one piece (at most `MAX_FRAMES` frames): `input` is an effect's input, else the inputs are silent.
-    fn run(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&[f32], &[f32])>, live: bool) {
+    fn run(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        input: Option<(&[f32], &[f32])>,
+        live: bool,
+    ) {
         let n = left.len();
         let max = MAX_FRAMES as usize;
         let base = self.scratch.as_mut_ptr();
@@ -938,7 +1034,9 @@ impl Plugin {
                 // A mono input takes both sides.
                 (Some((l, r)), 1, _) => {
                     let mono = unsafe { std::slice::from_raw_parts_mut(s, n) };
-                    mono.iter_mut().zip(l.iter().zip(r)).for_each(|(m, (a, b))| *m = (a + b) * 0.5);
+                    mono.iter_mut()
+                        .zip(l.iter().zip(r))
+                        .for_each(|(m, (a, b))| *m = (a + b) * 0.5);
                     Some(s as *const f32)
                 }
                 (Some((l, _)), _, 0) => Some(l.as_ptr()),
@@ -969,15 +1067,29 @@ impl Plugin {
         if live {
             let time = self.inst.shared.time();
             // SAFETY: the channel pointers hold `n` frames for the duration of this call.
-            unsafe { self.bridge.as_mut().unwrap().process(&self.in_ptrs, &self.out_ptrs, n, time) };
+            unsafe {
+                self.bridge
+                    .as_mut()
+                    .unwrap()
+                    .process(&self.in_ptrs, &self.out_ptrs, n, time)
+            };
         }
         if !live || !cfg!(windows) {
             // SAFETY: every pointer holds `n` frames; processing calls are made one at a time.
             unsafe {
-                let replacing = if (*e).flags & flags::SUPPORTS_FLOAT != 0 { (*e).process_float } else { None };
+                let replacing = if (*e).flags & flags::SUPPORTS_FLOAT != 0 {
+                    (*e).process_float
+                } else {
+                    None
+                };
                 // Without replacing processing, the old accumulating call adds to the zeroed outputs.
                 if let Some(f) = replacing.or((*e).process) {
-                    f(e, self.in_ptrs.as_ptr(), self.out_ptrs.as_mut_ptr(), n as i32);
+                    f(
+                        e,
+                        self.in_ptrs.as_ptr(),
+                        self.out_ptrs.as_mut_ptr(),
+                        n as i32,
+                    );
                 }
             }
         }
@@ -985,8 +1097,11 @@ impl Plugin {
             right.copy_from_slice(left);
         }
         // Sound on an extra output counts too (a drum's own output).
-        let extra = (2..self.outs)
-            .any(|c| self.scratch[(self.ins + c) * max..(self.ins + c) * max + n].iter().any(|v| v.abs() > 1e-5));
+        let extra = (2..self.outs).any(|c| {
+            self.scratch[(self.ins + c) * max..(self.ins + c) * max + n]
+                .iter()
+                .any(|v| v.abs() > 1e-5)
+        });
         let loud = extra || left.iter().chain(right.iter()).any(|v| v.abs() > 1e-5);
         self.sounding = loud;
         self.steady += n as u64;
@@ -1007,7 +1122,9 @@ impl Plugin {
         let max = MAX_FRAMES as usize;
         let side = |c: usize| &self.scratch[(self.ins + c) * max..(self.ins + c) * max + n];
         for k in 0..engine::Instrument::extra_outputs(self) {
-            let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else { break };
+            let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else {
+                break;
+            };
             let (l, r) = pair.split_at_mut(frames);
             let c = 2 + 2 * k;
             l[at..at + n].copy_from_slice(side(c));
@@ -1018,13 +1135,24 @@ impl Plugin {
     /// The extra outputs' names: each pair's first channel's label, else its number.
     fn extra_names(&self) -> Vec<String> {
         (0..engine::Instrument::extra_outputs(self))
-            .map(|k| self.inst.output_label(2 + 2 * k).unwrap_or_else(|| format!("Output {}", k + 2)))
+            .map(|k| {
+                self.inst
+                    .output_label(2 + 2 * k)
+                    .unwrap_or_else(|| format!("Output {}", k + 2))
+            })
             .collect()
     }
 
     /// Renders a host block in pieces: notes and automation inside it, the transport, an effect's input (`effect`: the
     /// buffers hold it, and get the output).
-    fn render(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], effect: bool, extra: &mut [f32]) {
+    fn render(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        effect: bool,
+        extra: &mut [f32],
+    ) {
         let live = self.live_bridge();
         #[cfg(windows)]
         if self.is_bridge && !live {
@@ -1074,10 +1202,19 @@ impl Plugin {
     /// The editor's rectangle as the plugin reports it (width, height).
     fn rect(&self) -> Option<(i32, i32)> {
         let mut r: *mut Rect = std::ptr::null_mut();
-        self.inst.dispatch(op::EDITOR_GET_RECT, 0, 0, (&mut r as *mut *mut Rect).cast(), 0.0);
+        self.inst.dispatch(
+            op::EDITOR_GET_RECT,
+            0,
+            0,
+            (&mut r as *mut *mut Rect).cast(),
+            0.0,
+        );
         // SAFETY: a non-null answer points at the plugin's rectangle.
         let r = unsafe { r.as_ref() }?;
-        let (w, h) = (i32::from(r.right) - i32::from(r.left), i32::from(r.bottom) - i32::from(r.top));
+        let (w, h) = (
+            i32::from(r.right) - i32::from(r.left),
+            i32::from(r.bottom) - i32::from(r.top),
+        );
         (w > 0 && h > 0).then_some((w, h))
     }
 
@@ -1122,7 +1259,8 @@ impl Plugin {
         // Pump one immediate idle tick on Linux so X11/JUCE VST2 editors map their embedded window
         // and finalize their initial geometry before `effEditGetRect`.
         #[cfg(target_os = "linux")]
-        self.inst.dispatch(op::EDITOR_IDLE, 0, 0, std::ptr::null_mut(), 0.0);
+        self.inst
+            .dispatch(op::EDITOR_IDLE, 0, 0, std::ptr::null_mut(), 0.0);
         let (w, h) = self.rect().or(pre).unwrap_or((560, 437));
         Ok(self.to_px(w, h))
     }
@@ -1138,7 +1276,8 @@ impl Plugin {
 
     pub fn close_editor(&mut self) {
         if std::mem::take(&mut self.editor) {
-            self.inst.dispatch(op::EDITOR_CLOSE, 0, 0, std::ptr::null_mut(), 0.0);
+            self.inst
+                .dispatch(op::EDITOR_CLOSE, 0, 0, std::ptr::null_mut(), 0.0);
         }
     }
 
@@ -1147,14 +1286,27 @@ impl Plugin {
     pub fn save_state(&self) -> Option<Vec<u8>> {
         let saved = if self.inst.flags() & flags::CHUNKS != 0 {
             let mut p: *mut c_void = std::ptr::null_mut();
-            let size = self.inst.dispatch(op::GET_CHUNK, 0, 0, (&mut p as *mut *mut c_void).cast(), 0.0);
+            let size = self.inst.dispatch(
+                op::GET_CHUNK,
+                0,
+                0,
+                (&mut p as *mut *mut c_void).cast(),
+                0.0,
+            );
             if p.is_null() || size <= 0 {
                 return None;
             }
             // SAFETY: the plugin's chunk holds `size` bytes until its next call.
-            Saved::Chunk(unsafe { std::slice::from_raw_parts(p as *const u8, size as usize) }.to_vec())
+            Saved::Chunk(
+                unsafe { std::slice::from_raw_parts(p as *const u8, size as usize) }.to_vec(),
+            )
         } else {
-            Saved::Params { program: None, values: (0..self.inst.num_params()).map(|i| self.inst.get(i)).collect() }
+            Saved::Params {
+                program: None,
+                values: (0..self.inst.num_params())
+                    .map(|i| self.inst.get(i))
+                    .collect(),
+            }
         };
         Some(saved.to_bytes())
     }
@@ -1165,7 +1317,9 @@ impl Plugin {
         // A state reaches an active plugin (it is activated first: issue #458). Its latency and channels were read at
         // activation; a plugin whose state changed them without saying so (`IO_CHANGED`) is set up again on the next
         // idle, as one that says so is.
-        if ok && self.rate != 0 && (self.inst.delay() != self.latency || self.inst.channels() != (self.ins, self.outs))
+        if ok
+            && self.rate != 0
+            && (self.inst.delay() != self.latency || self.inst.channels() != (self.ins, self.outs))
         {
             self.inst.shared.io_changed.store(true, Ordering::Release);
         }
@@ -1176,12 +1330,22 @@ impl Plugin {
         match Saved::parse(data, self.inst.flags() & flags::CHUNKS != 0) {
             Some(Saved::Chunk(mut c)) => {
                 let len = c.len() as isize;
-                host::host_edit(|| self.inst.dispatch(op::SET_CHUNK, 0, len, c.as_mut_ptr().cast(), 0.0));
+                host::host_edit(|| {
+                    self.inst
+                        .dispatch(op::SET_CHUNK, 0, len, c.as_mut_ptr().cast(), 0.0)
+                });
                 true
             }
             Some(Saved::Params { program, values }) => {
-                if let Some(program) = program.filter(|p| (0..self.inst.num_programs()).contains(p)) {
-                    self.inst.dispatch(op::SET_PROGRAM, 0, program as isize, std::ptr::null_mut(), 0.0);
+                if let Some(program) = program.filter(|p| (0..self.inst.num_programs()).contains(p))
+                {
+                    self.inst.dispatch(
+                        op::SET_PROGRAM,
+                        0,
+                        program as isize,
+                        std::ptr::null_mut(),
+                        0.0,
+                    );
                 }
                 for (i, v) in (0..self.inst.num_params()).zip(values) {
                     self.inst.set(i, v);
@@ -1195,7 +1359,10 @@ impl Plugin {
 
     fn debug_level(&mut self, rate: u32, left: &[f32], right: &[f32]) {
         if debug() {
-            self.dbg_peak = left.iter().chain(right.iter()).fold(self.dbg_peak, |m, v| m.max(v.abs()));
+            self.dbg_peak = left
+                .iter()
+                .chain(right.iter())
+                .fold(self.dbg_peak, |m, v| m.max(v.abs()));
             self.dbg_frames += left.len() as u64;
             if self.dbg_frames >= u64::from(rate) {
                 eprintln!("[vst2] {} peak {:.3}", self.desc.name, self.dbg_peak);
@@ -1272,7 +1439,10 @@ impl ::host::Plugin for Plugin {
     }
 
     fn set_offline(&mut self, offline: bool) {
-        self.inst.shared.high_quality.store(offline, Ordering::Release);
+        self.inst
+            .shared
+            .high_quality
+            .store(offline, Ordering::Release);
         let previous = self.inst.shared.offline.load(Ordering::Acquire);
         if previous == offline {
             return;
@@ -1306,7 +1476,10 @@ impl ::host::Plugin for Plugin {
     fn set_plugin_render_mode(&mut self, mode: engine::RenderMode) {
         // Every export uses the synchronous bridge, even when high-quality rendering is disabled.
         ::host::Plugin::set_offline(self, !matches!(mode, engine::RenderMode::Live));
-        self.inst.shared.high_quality.store(mode.high_quality(), Ordering::Release);
+        self.inst
+            .shared
+            .high_quality
+            .store(mode.high_quality(), Ordering::Release);
     }
 
     fn param_count(&self) -> usize {
@@ -1316,20 +1489,28 @@ impl ::host::Plugin for Plugin {
     /// VST 2 parameters are numbered and already normalized; their id is their index. Ranges, steps and groups come
     /// from the plugin's parameter properties where it gives them.
     fn param_info(&self, index: usize) -> Option<::host::ParamInfo> {
-        let i = u32::try_from(index).ok().filter(|&i| i < self.inst.num_params())?;
+        let i = u32::try_from(index)
+            .ok()
+            .filter(|&i| i < self.inst.num_params())?;
         let mut name = self.inst.text(op::PARAM_NAME, i as i32);
         if name.is_empty() {
             name = format!("Parameter {}", i + 1);
         }
         // SAFETY: plain data, filled by the plugin when it has properties.
         let mut props: ParameterProperties = unsafe { std::mem::zeroed() };
-        let has =
-            self.inst.dispatch(op::PARAM_PROPERTIES, i as i32, 0, (&mut props as *mut ParameterProperties).cast(), 0.0)
-                == 1;
+        let has = self.inst.dispatch(
+            op::PARAM_PROPERTIES,
+            i as i32,
+            0,
+            (&mut props as *mut ParameterProperties).cast(),
+            0.0,
+        ) == 1;
         let pf = if has { props.flags } else { 0 };
         let steps = if pf & abi::param_flags::SWITCH != 0 {
             1
-        } else if pf & abi::param_flags::INTEGER_LIMITS != 0 && props.max_value_i32 > props.min_value_i32 {
+        } else if pf & abi::param_flags::INTEGER_LIMITS != 0
+            && props.max_value_i32 > props.min_value_i32
+        {
             (i64::from(props.max_value_i32) - i64::from(props.min_value_i32)).min(1000) as u32
         } else {
             0
@@ -1338,7 +1519,11 @@ impl ::host::Plugin for Plugin {
             id: i,
             name,
             unit: self.inst.text(op::PARAM_LABEL, i as i32),
-            group: if pf & abi::param_flags::CATEGORY != 0 { text(&props.category_label) } else { String::new() },
+            group: if pf & abi::param_flags::CATEGORY != 0 {
+                text(&props.category_label)
+            } else {
+                String::new()
+            },
             min: 0.0,
             max: 1.0,
             default: f64::from(self.defaults.get(index).copied().unwrap_or(0.0)),
@@ -1362,7 +1547,11 @@ impl ::host::Plugin for Plugin {
         }
         let display = self.inst.text(op::PARAM_DISPLAY, id as i32);
         let unit = self.inst.text(op::PARAM_LABEL, id as i32);
-        let t = if unit.is_empty() { display } else { format!("{display} {unit}") };
+        let t = if unit.is_empty() {
+            display
+        } else {
+            format!("{display} {unit}")
+        };
         (!t.is_empty()).then_some(t)
     }
 
@@ -1416,12 +1605,24 @@ impl engine::Instrument for Plugin {
         }
         for &key in &held[..count] {
             let ch = self.key_ch[usize::from(key)];
-            self.queue(Note { time: 0, kind: NoteKind::Off, key, value: 0, ch });
+            self.queue(Note {
+                time: 0,
+                kind: NoteKind::Off,
+                key,
+                value: 0,
+                ch,
+            });
         }
         for ch in 0..16 {
             if self.used_channels & (1 << ch) != 0 {
                 for c in [ALL_SOUND_OFF, ALL_NOTES_OFF] {
-                    self.queue(Note { time: 0, kind: NoteKind::Control, key: c, value: 0, ch });
+                    self.queue(Note {
+                        time: 0,
+                        kind: NoteKind::Control,
+                        key: c,
+                        value: 0,
+                        ch,
+                    });
                 }
             }
         }
@@ -1438,7 +1639,8 @@ impl engine::Instrument for Plugin {
             return;
         }
         if self.processing {
-            self.inst.dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
+            self.inst
+                .dispatch(op::PROCESS_END, 0, 0, std::ptr::null_mut(), 0.0);
             self.processing = false;
         }
     }
@@ -1448,7 +1650,14 @@ impl engine::Instrument for Plugin {
     }
 
     /// The note's levels are dropped (VST 2 has no way to take them), but not its MIDI channel.
-    fn note_start(&mut self, offset: u32, key: u8, velocity: f32, _start: f32, levels: engine::NoteLevels) {
+    fn note_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        _start: f32,
+        levels: engine::NoteLevels,
+    ) {
         self.start(offset, key, velocity, levels.channel);
     }
 
@@ -1462,7 +1671,9 @@ impl engine::Instrument for Plugin {
         levels: engine::NoteLevels,
         voice: u32,
     ) {
-        if self.voice_channels.len() == self.voice_channels.capacity() || self.queue.len() >= MAX_NOTES - 2 {
+        if self.voice_channels.len() == self.voice_channels.capacity()
+            || self.queue.len() >= MAX_NOTES - 2
+        {
             return;
         }
         let key = key.min(127);
@@ -1472,9 +1683,19 @@ impl engine::Instrument for Plugin {
     }
 
     fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
-        if let Some(i) = self.voice_channels.iter().position(|&(id, k, _)| id == voice && k == key) {
+        if let Some(i) = self
+            .voice_channels
+            .iter()
+            .position(|&(id, k, _)| id == voice && k == key)
+        {
             let (_, key, ch) = self.voice_channels.swap_remove(i);
-            self.queue(Note { time: offset, kind: NoteKind::Off, key, value: 64, ch });
+            self.queue(Note {
+                time: offset,
+                kind: NoteKind::Off,
+                key,
+                value: 64,
+                ch,
+            });
         }
     }
 
@@ -1484,7 +1705,13 @@ impl engine::Instrument for Plugin {
 
     fn note_off(&mut self, offset: u32, key: u8) {
         let key = key.min(127);
-        self.queue(Note { time: offset, kind: NoteKind::Off, key, value: 64, ch: self.key_ch[usize::from(key)] });
+        self.queue(Note {
+            time: offset,
+            kind: NoteKind::Off,
+            key,
+            value: 64,
+            ch: self.key_ch[usize::from(key)],
+        });
     }
 
     /// A glide step as pitch bend (`TuningBend`).
@@ -1509,8 +1736,18 @@ impl engine::Instrument for Plugin {
 
     fn midi(&mut self, offset: u32, bytes: [u8; 3]) {
         let (key, value) = (bytes[1] & 0x7F, bytes[2] & 0x7F);
-        let kind = if bytes[0] & 0xF0 == 0xB0 { NoteKind::Control } else { NoteKind::Raw(bytes[0]) };
-        self.queue(Note { time: offset, kind, key, value, ch: bytes[0] & 15 });
+        let kind = if bytes[0] & 0xF0 == 0xB0 {
+            NoteKind::Control
+        } else {
+            NoteKind::Raw(bytes[0])
+        };
+        self.queue(Note {
+            time: offset,
+            kind,
+            key,
+            value,
+            ch: bytes[0] & 15,
+        });
     }
 
     fn transport(&mut self, info: &engine::TransportInfo) {

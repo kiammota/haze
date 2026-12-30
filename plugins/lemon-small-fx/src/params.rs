@@ -45,9 +45,16 @@ impl FxParams {
             .enumerate()
             .map(|(k, s)| {
                 let (text, parse) = (spec.text, spec.parse);
-                IntParam::new(s.name, s.start, IntRange::Linear { min: s.range.0, max: s.range.1 })
-                    .with_value_to_string(Arc::new(move |v| text(k, v)))
-                    .with_string_to_value(Arc::new(move |t| parse(k, t)))
+                IntParam::new(
+                    s.name,
+                    s.start,
+                    IntRange::Linear {
+                        min: s.range.0,
+                        max: s.range.1,
+                    },
+                )
+                .with_value_to_string(Arc::new(move |v| text(k, v)))
+                .with_string_to_value(Arc::new(move |t| parse(k, t)))
             })
             .collect();
         FxParams {
@@ -85,7 +92,10 @@ impl FxParams {
     }
 
     pub fn raw_copy(&self) -> Vec<u8> {
-        self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state(self.spec))
+        self.raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state(self.spec))
     }
 
     /// The original's saved state of the current settings.
@@ -100,7 +110,11 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for FxParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.p.iter().zip(self.spec.settings).map(|(p, s)| (s.id.to_string(), p.as_ptr(), String::new())).collect()
+        self.p
+            .iter()
+            .zip(self.spec.settings)
+            .map(|(p, s)| (s.id.to_string(), p.as_ptr(), String::new()))
+            .collect()
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
@@ -109,7 +123,10 @@ unsafe impl Params for FxParams {
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(normalized(self.spec, bytes));
         }
     }
@@ -117,7 +134,10 @@ unsafe impl Params for FxParams {
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -152,7 +172,11 @@ pub fn int_of(spec: &Spec, k: usize) -> usize {
 /// The ints the saved state has for its settings (after the version field): one per setting but a [`BYTE`] one, and
 /// those the description leaves out.
 pub fn ints(spec: &Spec) -> usize {
-    let bytes = spec.fields.iter().filter(|&&i| byte_of(i).is_some()).count();
+    let bytes = spec
+        .fields
+        .iter()
+        .filter(|&&i| byte_of(i).is_some())
+        .count();
     spec.fields
         .iter()
         .filter(|&&i| byte_of(i).is_none())
@@ -186,7 +210,11 @@ pub fn state_len(spec: &Spec) -> usize {
 pub fn normalized(spec: &Spec, b: Vec<u8>) -> Vec<u8> {
     let version_read = spec.any_version || spec.version.is_none_or(|v| field(&b, 0) <= v);
     let whole = base(spec, &b).is_some_and(|o| b.len() >= o + 4 * ints(spec));
-    if whole && b.len() >= state_len(spec) && version_read { b } else { default_state(spec) }
+    if whole && b.len() >= state_len(spec) && version_read {
+        b
+    } else {
+        default_state(spec)
+    }
 }
 
 /// Setting `k`'s stored value.
@@ -218,12 +246,14 @@ pub fn set_setting(spec: &Spec, b: &mut [u8], k: usize, v: i32) {
 
 /// The little-endian int32 at byte `o`.
 fn int_at(b: &[u8], o: usize) -> i32 {
-    b.get(o..o + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(o..o + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 /// Little-endian int32 field `k`.
 pub fn field(b: &[u8], k: usize) -> i32 {
-    b.get(4 * k..4 * k + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(4 * k..4 * k + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 pub fn set_field(b: &mut [u8], k: usize, v: i32) {
@@ -237,10 +267,18 @@ pub fn default_state(spec: &Spec) -> Vec<u8> {
     if let Some(blank) = spec.blank {
         return blank();
     }
-    let start =
-        |i: usize| (0..spec.settings.len()).find(|&k| int_of(spec, k) == i).map_or(0, |k| spec.settings[k].start);
+    let start = |i: usize| {
+        (0..spec.settings.len())
+            .find(|&k| int_of(spec, k) == i)
+            .map_or(0, |k| spec.settings[k].start)
+    };
     let starts = (0..ints(spec)).flat_map(|i| start(i).to_le_bytes());
-    spec.version.iter().flat_map(|v| v.to_le_bytes()).chain(starts).chain(spec.tail.iter().copied()).collect()
+    spec.version
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .chain(starts)
+        .chain(spec.tail.iter().copied())
+        .collect()
 }
 
 /// Setting `k`'s parameter value for a stored field value.
@@ -270,7 +308,9 @@ pub fn to_fl(spec: &Spec, vals: &[i32], raw: &[u8]) -> Vec<u8> {
 
 /// Parameter values of a saved state.
 pub fn values_of(spec: &Spec, fl: &[u8]) -> Vec<i32> {
-    (0..spec.settings.len()).map(|k| decode(spec, k, setting(spec, fl, k))).collect()
+    (0..spec.settings.len())
+        .map(|k| decode(spec, k, setting(spec, fl, k)))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -298,7 +338,11 @@ pub fn snap_step(spec: &Spec, k: usize, v: i32, next: i32) -> i32 {
 
 /// A gain as `<dB>dB` with one decimal (`-INFdB` for silence).
 pub fn db_text(gain: f32) -> String {
-    if gain <= 0.0 { "-INFdB".into() } else { format!("{:.1}dB", 20.0 * f64::from(gain).log10()) }
+    if gain <= 0.0 {
+        "-INFdB".into()
+    } else {
+        format!("{:.1}dB", 20.0 * f64::from(gain).log10())
+    }
 }
 
 /// As [`db_text`], with levels just under unity (that round to -0.0) shown as 0.0dB, so the text typed back gives a
@@ -312,7 +356,11 @@ pub fn db_text_fine(gain: f32) -> String {
 
 /// The number a typed text starts with.
 pub fn leading_number(s: &str) -> Option<f64> {
-    let lead: String = s.trim().chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let lead: String = s
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     lead.parse().ok()
 }
 
@@ -331,9 +379,17 @@ pub fn nearest_rising(range: (i32, i32), x: f64, number: impl Fn(i32) -> f64) ->
     // The first value whose number reaches x.
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        if number(mid) < x { lo = mid + 1 } else { hi = mid }
+        if number(mid) < x {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
     }
-    if lo > range.0 && (x - number(lo - 1)).abs() <= (number(lo) - x).abs() { lo - 1 } else { lo }
+    if lo > range.0 && (x - number(lo - 1)).abs() <= (number(lo) - x).abs() {
+        lo - 1
+    } else {
+        lo
+    }
 }
 
 /// A typed gain: `-inf` (or `off`) gives the value of silence, a number of dB the nearest value.
@@ -358,7 +414,11 @@ pub fn parse_db_rising(range: (i32, i32), s: &str, gain: impl Fn(i32) -> f32) ->
     let x = leading_number(&s)?;
     Some(nearest_rising(range, x, |v| {
         let g = gain(v);
-        if g > 0.0 { 20.0 * f64::from(g).log10() } else { f64::NEG_INFINITY }
+        if g > 0.0 {
+            20.0 * f64::from(g).log10()
+        } else {
+            f64::NEG_INFINITY
+        }
     }))
 }
 
@@ -368,8 +428,11 @@ pub fn parse_db_rising(range: (i32, i32), s: &str, gain: impl Fn(i32) -> f32) ->
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(spec: &Spec, fl: &[u8]) -> Vec<u8> {
     let b = normalized(spec, fl.to_vec());
-    let params: Vec<String> =
-        values_of(spec, &b).iter().zip(spec.settings).map(|(v, s)| format!("\"{}\":{{\"i32\":{v}}}", s.id)).collect();
+    let params: Vec<String> = values_of(spec, &b)
+        .iter()
+        .zip(spec.settings)
+        .map(|(v, s)| format!("\"{}\":{{\"i32\":{v}}}", s.id))
+        .collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -385,11 +448,23 @@ pub fn plugin_state_from_fl(spec: &Spec, fl: &[u8]) -> Vec<u8> {
 pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let raw = normalized(spec, from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
+    let raw = normalized(
+        spec,
+        from_hex(
+            v.get("fields")?
+                .get(STATE_FIELD)?
+                .as_str()?
+                .trim_matches('"'),
+        )?,
+    );
     let params = v.get("params")?;
     let mut vals = values_of(spec, &raw);
     for (k, s) in spec.settings.iter().enumerate() {
-        if let Some(x) = params.get(s.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
+        if let Some(x) = params
+            .get(s.id)
+            .and_then(|p| p.get("i32"))
+            .and_then(|x| x.as_i64())
+        {
             vals[k] = x as i32;
         }
     }
@@ -400,8 +475,8 @@ pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::{
-        balance, chorus, fast_distortion, flanger, phaser, soft_clipper, stereo_enhancer, stereo_shaper,
-        transient_processor,
+        balance, chorus, fast_distortion, flanger, phaser, soft_clipper, stereo_enhancer,
+        stereo_shaper, transient_processor,
     };
 
     #[test]
@@ -418,9 +493,18 @@ mod tests {
             assert_eq!(p.fl_state(), b);
         }
         // The engine's defaults are the originals' Default presets.
-        assert_eq!(default_state(soft_clipper::SPEC), engine::effects::soft_clipper::Settings::default().to_state());
-        assert_eq!(default_state(fast_distortion::SPEC), engine::effects::fast_dist::Settings::default().to_state());
-        assert_eq!(default_state(balance::SPEC), engine::effects::balance::Settings::default().to_state());
+        assert_eq!(
+            default_state(soft_clipper::SPEC),
+            engine::effects::soft_clipper::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(fast_distortion::SPEC),
+            engine::effects::fast_dist::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(balance::SPEC),
+            engine::effects::balance::Settings::default().to_state()
+        );
         assert_eq!(
             default_state(stereo_enhancer::SPEC),
             engine::effects::stereo_enhancer::Settings::default().to_state()
@@ -429,11 +513,26 @@ mod tests {
             default_state(transient_processor::SPEC),
             engine::effects::transient_processor::Settings::default().to_state()
         );
-        assert_eq!(default_state(chorus::SPEC), engine::effects::chorus::Settings::default().to_state());
-        assert_eq!(default_state(stereo_shaper::SPEC), engine::effects::stereo_shaper::Settings::default().to_state());
-        assert_eq!(default_state(crate::filter::SPEC), engine::effects::filter::Settings::default().to_state());
-        assert_eq!(default_state(flanger::SPEC), engine::effects::flanger::Settings::default().to_state());
-        assert_eq!(default_state(phaser::SPEC), engine::effects::phaser::Settings::default().to_state());
+        assert_eq!(
+            default_state(chorus::SPEC),
+            engine::effects::chorus::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(stereo_shaper::SPEC),
+            engine::effects::stereo_shaper::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(crate::filter::SPEC),
+            engine::effects::filter::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(flanger::SPEC),
+            engine::effects::flanger::Settings::default().to_state()
+        );
+        assert_eq!(
+            default_state(phaser::SPEC),
+            engine::effects::phaser::Settings::default().to_state()
+        );
     }
 
     /// Lemon Stereo Shaper leaves the difference output (int 6 after the version) out of its settings: it is kept as
@@ -443,7 +542,10 @@ mod tests {
         let spec = stereo_shaper::SPEC;
         assert_eq!((ints(spec), state_len(spec)), (8, 36));
         // FL's "Mid - aSide splitter": difference output 2.
-        let fl = engine::effects::stereo_shaper::Settings { v: [8076, 8076, 8076, 8076, 0, 0, 2, 1] }.to_state();
+        let fl = engine::effects::stereo_shaper::Settings {
+            v: [8076, 8076, 8076, 8076, 0, 0, 2, 1],
+        }
+        .to_state();
         let mut vals = values_of(spec, &fl);
         assert_eq!(vals, [8076, 8076, 8076, 8076, 0, 0, 1]);
         vals[6] = -1;

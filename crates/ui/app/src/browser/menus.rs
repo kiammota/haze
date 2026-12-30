@@ -28,7 +28,11 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     if let Some(open) = row.open {
         // While searching every node shows open.
         let it = r(if open { "Close" } else { "Open" }, RowCmd::Toggle);
-        items.push(if s.browser_search.is_empty() { it } else { it.off() });
+        items.push(if s.browser_search.is_empty() {
+            it
+        } else {
+            it.off()
+        });
     }
     match row.item {
         Item::Pattern(_) => {
@@ -59,7 +63,12 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         }
         Item::Sample(_) => {
             let send = r("Send to selected channel", RowCmd::Send);
-            let sampler = s.session.project.channels.get(s.selected_channel).is_some_and(|c| c.kind.is_sampler());
+            let sampler = s
+                .session
+                .project
+                .channels
+                .get(s.selected_channel)
+                .is_some_and(|c| c.kind.is_sampler());
             items.extend([
                 r("Preview", RowCmd::Preview),
                 if sampler { send } else { send.off() },
@@ -84,10 +93,19 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         }
         Item::Preset(ref p) => {
             let key = s.selected_channel;
-            let it = PItem::new("Load into selected channel", Cmd::Preset(crate::presets::PCmd::Load(key, p.into())));
-            items.push(if s.session.hosted_rows.contains(&key) { it } else { it.off() });
+            let it = PItem::new(
+                "Load into selected channel",
+                Cmd::Preset(crate::presets::PCmd::Load(key, p.into())),
+            );
+            items.push(if s.session.hosted_rows.contains(&key) {
+                it
+            } else {
+                it.off()
+            });
         }
-        Item::File(_) if crate::browser_pick::openable(row).is_some() => items.push(r("Open", RowCmd::OpenFile)),
+        Item::File(_) if crate::browser_pick::openable(row).is_some() => {
+            items.push(r("Open", RowCmd::OpenFile))
+        }
         Item::None | Item::File(_) | Item::Param(..) | Item::Container => {}
     }
     if let Some(path) = &row.path {
@@ -98,11 +116,17 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             r(FILE_MANAGER[1], RowCmd::ShowInFolder)
         });
         if s.browser_folders.contains(path) && row.key == view::disk_key(path) {
-            items.extend([r("Rename...", RowCmd::Rename), r("Remove from browser", RowCmd::Remove)]);
+            items.extend([
+                r("Rename...", RowCmd::Rename),
+                r("Remove from browser", RowCmd::Remove),
+            ]);
         }
     }
     // Files and plugins can be favorites (§10; folders cannot).
-    if matches!(row.item, Item::Sample(_) | Item::Preset(_) | Item::File(_) | Item::Generator(_) | Item::Effect(_)) {
+    if matches!(
+        row.item,
+        Item::Sample(_) | Item::Preset(_) | Item::File(_) | Item::Generator(_) | Item::Effect(_)
+    ) {
         sep(&mut items);
         items.push(r("Favorite", RowCmd::Favorite).mark(Mark::Check(view::is_favorite(s, row))));
     }

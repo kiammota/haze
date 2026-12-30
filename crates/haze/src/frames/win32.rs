@@ -17,16 +17,17 @@ use std::sync::{Mutex, Once};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, ClientToScreen, CombineRgn, CreateRectRgn, DeleteObject, EndPaint, GetWindowRgn, InvalidateRect,
-    RedrawWindow, ScreenToClient, SetWindowRgn, NULLREGION, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW, RGN_AND,
-    RGN_COPY, RGN_DIFF, SetDIBitsToDevice, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, PAINTSTRUCT,
+    BeginPaint, ClientToScreen, CombineRgn, CreateRectRgn, DeleteObject, EndPaint, GetWindowRgn,
+    InvalidateRect, RedrawWindow, ScreenToClient, SetWindowRgn, NULLREGION, RDW_ALLCHILDREN,
+    RDW_INVALIDATE, RDW_UPDATENOW, RGN_AND, RGN_COPY, RGN_DIFF, SetDIBitsToDevice, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, PAINTSTRUCT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TRACKMOUSEEVENT,
-    TME_LEAVE, VK_CONTROL, VK_MENU, VK_SHIFT,
+    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent,
+    TRACKMOUSEEVENT, TME_LEAVE, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -39,7 +40,9 @@ static LINK: Mutex<Vec<(isize, LinkMsg)>> = Mutex::new(Vec::new());
 
 /// Link messages seen since the last call (UI thread).
 pub fn take_link() -> Vec<(isize, LinkMsg)> {
-    LINK.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default()
+    LINK.lock()
+        .map(|mut k| std::mem::take(&mut *k))
+        .unwrap_or_default()
 }
 /// A docked window moved, shrank, was clipped smaller or went: part of the main window was uncovered (`take_exposed`).
 static EXPOSED: AtomicBool = AtomicBool::new(false);
@@ -59,7 +62,9 @@ fn expose() {
 
 /// Keys seen since the last call (UI thread).
 pub fn take_keys() -> Vec<KeyMsg> {
-    KEYS.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default()
+    KEYS.lock()
+        .map(|mut k| std::mem::take(&mut *k))
+        .unwrap_or_default()
 }
 
 static KEY_HOOK: Once = Once::new();
@@ -107,7 +112,9 @@ unsafe extern "system" fn mouse_focus_hook(code: i32, wp: WPARAM, lp: LPARAM) ->
             let hovered = (*(lp as *const MOUSEHOOKSTRUCT)).hwnd;
             let mut process = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &mut process);
-            let frame = (process == GetCurrentProcessId()).then(|| frame_of(hovered)).flatten();
+            let frame = (process == GetCurrentProcessId())
+                .then(|| frame_of(hovered))
+                .flatten();
             set_hover_frame(frame);
             if let Some(frame) = frame
                 && super::editor_keys()
@@ -206,8 +213,11 @@ pub fn focus_main() {
         }
         let Some(frame) = frame_of(focus) else { return };
         let root = GetAncestor(frame, GA_ROOT);
-        let main =
-            if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 { GetWindow(root, GW_OWNER) } else { root };
+        let main = if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 {
+            GetWindow(root, GW_OWNER)
+        } else {
+            root
+        };
         if !main.is_null() {
             SetForegroundWindow(main);
             SetFocus(main);
@@ -217,8 +227,18 @@ pub fn focus_main() {
 
 fn install_key_hook() {
     KEY_HOOK.call_once(|| unsafe {
-        SetWindowsHookExW(WH_KEYBOARD, Some(key_hook), std::ptr::null_mut(), GetCurrentThreadId());
-        SetWindowsHookExW(WH_MOUSE, Some(mouse_focus_hook), std::ptr::null_mut(), GetCurrentThreadId());
+        SetWindowsHookExW(
+            WH_KEYBOARD,
+            Some(key_hook),
+            std::ptr::null_mut(),
+            GetCurrentThreadId(),
+        );
+        SetWindowsHookExW(
+            WH_MOUSE,
+            Some(mouse_focus_hook),
+            std::ptr::null_mut(),
+            GetCurrentThreadId(),
+        );
     });
 }
 
@@ -361,7 +381,10 @@ impl FrameWindow {
             GetWindowRect(self.hwnd, &mut r);
             SetWindowRgn(self.hwnd, std::ptr::null_mut(), 0);
             ShowWindow(self.hwnd, SW_HIDE);
-            let mut p = POINT { x: r.left, y: r.top };
+            let mut p = POINT {
+                x: r.left,
+                y: r.top,
+            };
             if on {
                 expose();
                 SetParent(self.hwnd, std::ptr::null_mut());
@@ -373,7 +396,15 @@ impl FrameWindow {
                 SetParent(self.hwnd, owner as HWND);
                 ScreenToClient(owner as HWND, &mut p);
             }
-            SetWindowPos(self.hwnd, HWND_TOP, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_FRAMECHANGED);
+            SetWindowPos(
+                self.hwnd,
+                HWND_TOP,
+                p.x,
+                p.y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_FRAMECHANGED,
+            );
         }
         self.raise();
     }
@@ -384,7 +415,12 @@ impl FrameWindow {
         if self.detached() {
             return;
         }
-        let changed = self.state.borrow().clip.as_ref().is_none_or(|c| c.0 != work);
+        let changed = self
+            .state
+            .borrow()
+            .clip
+            .as_ref()
+            .is_none_or(|c| c.0 != work);
         self.state.borrow_mut().clip = Some((work, covers.to_vec()));
         if changed && let Some(w) = unsafe { win_of(self.hwnd) } {
             unsafe { refit(self.hwnd, w) };
@@ -401,7 +437,9 @@ impl FrameWindow {
     /// keeping its size (the plugin's editor sets it). Detached windows stay where they are.
     pub fn move_into_workspace(&self) {
         let work = self.state.borrow().clip.as_ref().map(|c| c.0);
-        let Some(work) = work.filter(|_| !self.detached()) else { return };
+        let Some(work) = work.filter(|_| !self.detached()) else {
+            return;
+        };
         self.place(|me| app::win_clamp::inside_px(me, work));
         unsafe { apply_clip(self.hwnd, &self.state) };
     }
@@ -438,7 +476,8 @@ impl FrameWindow {
     /// The frame's top-left on screen (physical px), `None` while it is minimized.
     pub fn position(&self) -> Option<(i32, i32)> {
         let mut r: RECT = unsafe { std::mem::zeroed() };
-        (unsafe { IsIconic(self.hwnd) == 0 && GetWindowRect(self.hwnd, &mut r) != 0 }).then_some((r.left, r.top))
+        (unsafe { IsIconic(self.hwnd) == 0 && GetWindowRect(self.hwnd, &mut r) != 0 })
+            .then_some((r.left, r.top))
     }
 
     /// The native frame window (drops find their plugin by it; tests drive and capture it).
@@ -541,7 +580,9 @@ impl FrameWindow {
     /// Redraws the frame at another DPI scale (same logical size). The editor inside is the caller's: plugins take
     /// their scale when the editor opens (spec: ui/ui-scaling.md §3).
     pub fn set_scale(&self, scale: f32) {
-        let Some(w) = (unsafe { win_of(self.hwnd) }) else { return };
+        let Some(w) = (unsafe { win_of(self.hwnd) }) else {
+            return;
+        };
         if scale <= 0.0 || w.scale == scale {
             return;
         }
@@ -587,7 +628,11 @@ impl Drop for FrameWindow {
 type WndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
 
 fn frame_style(detached: bool) -> u32 {
-    if detached { WS_POPUP | WS_CLIPCHILDREN } else { WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN }
+    if detached {
+        WS_POPUP | WS_CLIPCHILDREN
+    } else {
+        WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+    }
 }
 
 /// Puts `parent`'s docked windows `hwnds` (bottom to top) in that native order when they are not already.
@@ -610,7 +655,15 @@ pub fn stack(parent: isize, hwnds: &[isize]) {
             return;
         }
         for &h in hwnds {
-            SetWindowPos(h as HWND, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            SetWindowPos(
+                h as HWND,
+                HWND_TOP,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
     }
 }
@@ -621,7 +674,16 @@ unsafe fn parent_rect(hwnd: HWND) -> [i32; 4] {
         let mut r: RECT = std::mem::zeroed();
         GetWindowRect(hwnd, &mut r);
         let parent = GetParent(hwnd);
-        let (mut a, mut b) = (POINT { x: r.left, y: r.top }, POINT { x: r.right, y: r.bottom });
+        let (mut a, mut b) = (
+            POINT {
+                x: r.left,
+                y: r.top,
+            },
+            POINT {
+                x: r.right,
+                y: r.bottom,
+            },
+        );
         ScreenToClient(parent, &mut a);
         ScreenToClient(parent, &mut b);
         [a.x, a.y, b.x, b.y]
@@ -634,13 +696,19 @@ unsafe fn parent_rect(hwnd: HWND) -> [i32; 4] {
 unsafe fn apply_clip(hwnd: HWND, state: &RefCell<State>) {
     let (me, work, covers) = {
         let mut st = state.borrow_mut();
-        let Some((work, covers)) = st.clip.as_ref() else { return };
+        let Some((work, covers)) = st.clip.as_ref() else {
+            return;
+        };
         let me = unsafe { parent_rect(hwnd) };
         // Only what overlaps the window matters.
         let hit = |c: &[i32; 4]| c[0] < me[2] && c[2] > me[0] && c[1] < me[3] && c[3] > me[1];
         let covers: Vec<[i32; 4]> = covers.iter().copied().filter(hit).collect();
         let work = *work;
-        let key: Vec<i32> = me.into_iter().chain(work).chain(covers.iter().flatten().copied()).collect();
+        let key: Vec<i32> = me
+            .into_iter()
+            .chain(work)
+            .chain(covers.iter().flatten().copied())
+            .collect();
         if st.clip_key.as_ref() == Some(&key) {
             return;
         }
@@ -671,7 +739,12 @@ unsafe fn apply_clip(hwnd: HWND, state: &RefCell<State>) {
             CombineRgn(old, whole, std::ptr::null_mut(), RGN_COPY);
         }
         let gained = CreateRectRgn(0, 0, 0, 0);
-        CombineRgn(gained, if rgn.is_null() { whole } else { rgn }, old, RGN_DIFF);
+        CombineRgn(
+            gained,
+            if rgn.is_null() { whole } else { rgn },
+            old,
+            RGN_DIFF,
+        );
         // What the old region showed that the new one hides: the main window there comes into view (a popup opened
         // over this window). While the app has damage of its own (meters moving during playback) it would present
         // only that, and the uncovered part would keep showing this window over the popup.
@@ -680,7 +753,12 @@ unsafe fn apply_clip(hwnd: HWND, state: &RefCell<State>) {
             expose();
         }
         SetWindowRgn(hwnd, rgn, 1); // the system owns `rgn` now
-        RedrawWindow(hwnd, std::ptr::null(), gained, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        RedrawWindow(
+            hwnd,
+            std::ptr::null(),
+            gained,
+            RDW_INVALIDATE | RDW_ALLCHILDREN,
+        );
         for r in [whole, old, gained, lost] {
             DeleteObject(r);
         }
@@ -689,12 +767,18 @@ unsafe fn apply_clip(hwnd: HWND, state: &RefCell<State>) {
 
 unsafe fn win_of(hwnd: HWND) -> Option<&'static mut Win> {
     let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-    if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+    if p.is_null() {
+        None
+    } else {
+        Some(unsafe { &mut *p })
+    }
 }
 
 /// Resizes the frame to its state (strip shown or not, editor size) and moves the editor area.
 unsafe fn layout(hwnd: HWND) {
-    let Some(w) = (unsafe { win_of(hwnd) }) else { return };
+    let Some(w) = (unsafe { win_of(hwnd) }) else {
+        return;
+    };
     let st = w.state.borrow();
     let (fw, fh) = st.size();
     let px = |v: f32| (v * w.scale).round() as i32;
@@ -707,7 +791,15 @@ unsafe fn layout(hwnd: HWND) {
         if !detached && (px(fw) < r.right - r.left || px(fh) < r.bottom - r.top) {
             expose();
         }
-        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, px(fw), px(fh), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            px(fw),
+            px(fh),
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
         SetWindowPos(
             w.area,
             std::ptr::null_mut(),
@@ -753,7 +845,10 @@ unsafe extern "system" fn area_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 }
 
 fn client_point(hwnd: HWND, lp: LPARAM, scale: f32, screen: bool) -> (f32, f32) {
-    let mut p = POINT { x: (lp & 0xffff) as u16 as i16 as i32, y: ((lp >> 16) & 0xffff) as u16 as i16 as i32 };
+    let mut p = POINT {
+        x: (lp & 0xffff) as u16 as i16 as i32,
+        y: ((lp >> 16) & 0xffff) as u16 as i16 as i32,
+    };
     if screen {
         unsafe { ScreenToClient(hwnd, &mut p) };
     }
@@ -777,7 +872,9 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             }
             return DefWindowProcW(hwnd, msg, wp, lp);
         }
-        let Some(w) = win_of(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+        let Some(w) = win_of(hwnd) else {
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        };
         match msg {
             WM_NCHITTEST => {
                 // The whole frame is client area; the title bar is moved by hand (WM_LBUTTONDOWN).
@@ -829,33 +926,65 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             }
             WM_MOUSEACTIVATE => {
                 // Any click brings the window to the front of the app's stack (spec: ui/plugin-window.md "Docking").
-                SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
                 w.state.borrow_mut().events.push(FrameEvent::Raise);
                 clap::wake();
                 DefWindowProcW(hwnd, msg, wp, lp)
             }
-            WM_PARENTNOTIFY if matches!((wp & 0xffff) as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) => {
+            WM_PARENTNOTIFY
+                if matches!(
+                    (wp & 0xffff) as u32,
+                    WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN
+                ) =>
+            {
                 // A click inside the plugin's editor.
-                SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
                 w.state.borrow_mut().events.push(FrameEvent::Raise);
                 clap::wake();
                 0
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 let (x, y) = client_point(hwnd, lp, w.scale, false);
-                let r = w.state.borrow_mut().left_down(x, y, msg == WM_LBUTTONDBLCLK, &to_screen(hwnd, w.scale));
+                let r = w.state.borrow_mut().left_down(
+                    x,
+                    y,
+                    msg == WM_LBUTTONDBLCLK,
+                    &to_screen(hwnd, w.scale),
+                );
                 reply(hwnd, w, r);
                 0
             }
             WM_RBUTTONDOWN => {
                 let (x, y) = client_point(hwnd, lp, w.scale, false);
-                let r = w.state.borrow_mut().right_down(x, y, &to_screen(hwnd, w.scale));
+                let r = w
+                    .state
+                    .borrow_mut()
+                    .right_down(x, y, &to_screen(hwnd, w.scale));
                 reply(hwnd, w, r);
                 0
             }
             WM_MBUTTONDOWN => {
                 let (x, y) = client_point(hwnd, lp, w.scale, false);
-                let r = w.state.borrow_mut().middle_down(x, y, &to_screen(hwnd, w.scale));
+                let r = w
+                    .state
+                    .borrow_mut()
+                    .middle_down(x, y, &to_screen(hwnd, w.scale));
                 reply(hwnd, w, r);
                 0
             }
@@ -867,7 +996,10 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     if (c.x, c.y) == (anchor.x, anchor.y) {
                         return 0;
                     }
-                    let v = (virt.0 + (c.x - anchor.x) as f32 / w.scale, virt.1 + (c.y - anchor.y) as f32 / w.scale);
+                    let v = (
+                        virt.0 + (c.x - anchor.x) as f32 / w.scale,
+                        virt.1 + (c.y - anchor.y) as f32 / w.scale,
+                    );
                     w.held = Some((anchor, v));
                     SetCursorPos(anchor.x, anchor.y);
                     let fine = GetKeyState(VK_CONTROL as i32) < 0;
@@ -881,7 +1013,10 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     let mut c: POINT = std::mem::zeroed();
                     GetCursorPos(&mut c);
                     // Screen position; a docked window is placed in its parent's client area.
-                    let mut p = POINT { x: wx + c.x - cx, y: wy + c.y - cy };
+                    let mut p = POINT {
+                        x: wx + c.x - cx,
+                        y: wy + c.y - cy,
+                    };
                     let docked = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_CHILD != 0;
                     if docked {
                         ScreenToClient(GetParent(hwnd), &mut p);
@@ -904,7 +1039,12 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                         expose();
                         // Repaint only the uncovered main-window surface without sending synchronous
                         // cross-process WM_PAINT into every child plugin worker on every drag pixel.
-                        RedrawWindow(GetParent(hwnd), std::ptr::null(), std::ptr::null_mut(), RDW_UPDATENOW);
+                        RedrawWindow(
+                            GetParent(hwnd),
+                            std::ptr::null(),
+                            std::ptr::null_mut(),
+                            RDW_UPDATENOW,
+                        );
                     }
                     return 0;
                 }
@@ -965,7 +1105,10 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 /// The frame's window point (logical px) on screen (physical px).
 fn to_screen(hwnd: HWND, scale: f32) -> impl Fn(f32, f32) -> (i32, i32) {
     move |x, y| {
-        let mut p = POINT { x: (x * scale) as i32, y: (y * scale) as i32 };
+        let mut p = POINT {
+            x: (x * scale) as i32,
+            y: (y * scale) as i32,
+        };
         unsafe { ClientToScreen(hwnd, &mut p) };
         (p.x, p.y)
     }
@@ -1033,12 +1176,28 @@ unsafe fn top_left(hwnd: HWND) -> (i32, i32) {
 unsafe fn place_at(hwnd: HWND, w: &Win, at: (i32, i32)) {
     unsafe {
         if w.state.borrow().detached {
-            SetWindowPos(hwnd, std::ptr::null_mut(), at.0, at.1, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                at.0,
+                at.1,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
             return;
         }
         let mut p = POINT { x: at.0, y: at.1 };
         ScreenToClient(GetParent(hwnd), &mut p);
-        SetWindowPos(hwnd, std::ptr::null_mut(), p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            p.x,
+            p.y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
         apply_clip(hwnd, &w.state);
         expose();
     }
@@ -1059,16 +1218,25 @@ unsafe fn toggle_max(hwnd: HWND, w: &Win) {
 /// What a maximized frame fills: docked, the app's workspace; detached, the work area of the monitor it is on (the
 /// screen less the taskbar). Its top-left (screen px) and size (logical px).
 unsafe fn max_target(hwnd: HWND, w: &Win) -> Option<((i32, i32), (f32, f32))> {
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     let k = w.scale;
     let size = |r: [i32; 4]| ((r[2] - r[0]) as f32 / k, (r[3] - r[1]) as f32 / k);
     let docked = {
         let st = w.state.borrow();
-        if st.detached { None } else { Some(st.clip.as_ref()?.0) }
+        if st.detached {
+            None
+        } else {
+            Some(st.clip.as_ref()?.0)
+        }
     };
     unsafe {
         if let Some(work) = docked {
-            let mut p = POINT { x: work[0], y: work[1] };
+            let mut p = POINT {
+                x: work[0],
+                y: work[1],
+            };
             ClientToScreen(GetParent(hwnd), &mut p);
             return Some(((p.x, p.y), size(work)));
         }
@@ -1088,7 +1256,9 @@ unsafe fn refit(hwnd: HWND, w: &Win) {
     if w.state.borrow().detached || w.state.borrow().maxed.is_none() {
         return;
     }
-    let Some((at, size)) = (unsafe { max_target(hwnd, w) }) else { return };
+    let Some((at, size)) = (unsafe { max_target(hwnd, w) }) else {
+        return;
+    };
     let fill = {
         let mut st = w.state.borrow_mut();
         let fill = st.fill(size);
@@ -1124,21 +1294,35 @@ fn kept(hwnd: HWND, w: &Win, docked: bool, p: (i32, i32)) -> (i32, i32) {
     if docked {
         let work = w.state.borrow().clip.as_ref().map(|c| c.0);
         return match work {
-            Some(work) if work[2] > work[0] && work[3] > work[1] => app::win_clamp::keep_px(p, width, work, w.scale),
+            Some(work) if work[2] > work[0] && work[3] > work[1] => {
+                app::win_clamp::keep_px(p, width, work, w.scale)
+            }
             _ => p,
         };
     }
     if app::prefs::check(&app::prefs::DONT_LIMIT_WINDOWS) {
         return p;
     }
-    let bar = [p.0, p.1, p.0 + width, p.1 + (TITLE_H * w.scale).round() as i32];
+    let bar = [
+        p.0,
+        p.1,
+        p.0 + width,
+        p.1 + (TITLE_H * w.scale).round() as i32,
+    ];
     app::win_clamp::bar_on_screens(bar, &screens())
 }
 
 /// The monitors' work areas (screen px).
 fn screens() -> Vec<[i32; 4]> {
-    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
-    unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, out: LPARAM) -> windows_sys::core::BOOL {
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    };
+    unsafe extern "system" fn each(
+        m: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        out: LPARAM,
+    ) -> windows_sys::core::BOOL {
         unsafe {
             let mut mi: MONITORINFO = std::mem::zeroed();
             mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -1166,7 +1350,10 @@ fn screens() -> Vec<[i32; 4]> {
 pub fn default_position(owner: isize, scale: f32) -> (i32, i32) {
     let mut r: RECT = unsafe { std::mem::zeroed() };
     unsafe { GetWindowRect(owner as HWND, &mut r) };
-    (r.left + (420.0 * scale).round() as i32, r.top + (160.0 * scale).round() as i32)
+    (
+        r.left + (420.0 * scale).round() as i32,
+        r.top + (160.0 * scale).round() as i32,
+    )
 }
 
 /// Screen position for a detached window opening for the first time (physical px): where `default_position` puts a new
@@ -1175,14 +1362,19 @@ pub fn default_position(owner: isize, scale: f32) -> (i32, i32) {
 /// startup").
 pub fn first_position(owner: isize, scale: f32, with_main: bool) -> (i32, i32) {
     use windows_sys::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-        MONITOR_DEFAULTTOPRIMARY,
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
     };
     let p = default_position(owner, scale);
     let work = |m| unsafe {
         let mut mi: MONITORINFO = std::mem::zeroed();
         mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        (GetMonitorInfoW(m, &mut mi) != 0).then_some([mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom])
+        (GetMonitorInfoW(m, &mut mi) != 0).then_some([
+            mi.rcWork.left,
+            mi.rcWork.top,
+            mi.rcWork.right,
+            mi.rcWork.bottom,
+        ])
     };
     let (from, to) = unsafe {
         let to = if with_main {
@@ -1190,9 +1382,18 @@ pub fn first_position(owner: isize, scale: f32, with_main: bool) -> (i32, i32) {
         } else {
             MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
         };
-        (work(MonitorFromPoint(POINT { x: p.0, y: p.1 }, MONITOR_DEFAULTTONEAREST)), work(to))
+        (
+            work(MonitorFromPoint(
+                POINT { x: p.0, y: p.1 },
+                MONITOR_DEFAULTTONEAREST,
+            )),
+            work(to),
+        )
     };
-    let keep = ((200.0 * scale).round() as i32, (100.0 * scale).round() as i32);
+    let keep = (
+        (200.0 * scale).round() as i32,
+        (100.0 * scale).round() as i32,
+    );
     match (from, to) {
         (Some(from), Some(to)) => super::moved_to(p, from, to, keep),
         _ => p,
@@ -1222,7 +1423,9 @@ const LIFT_CLASS: &str = "HazeLiftedPopup";
 
 unsafe extern "system" fn lift_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        let Ok(g) = LIFT.lock() else { return DefWindowProcW(hwnd, msg, wp, lp) };
+        let Ok(g) = LIFT.lock() else {
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        };
         let Some(l) = g.as_ref().map(|p| &p.0).filter(|l| l.hwnd == hwnd) else {
             drop(g);
             return DefWindowProcW(hwnd, msg, wp, lp);
@@ -1263,13 +1466,18 @@ unsafe extern "system" fn lift_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 EndPaint(hwnd, &ps);
                 0
             }
-            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN
-            | WM_MBUTTONUP => {
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP
+            | WM_MBUTTONDOWN | WM_MBUTTONUP => {
                 let x = (lp & 0xffff) as u16 as i16 as i32 + l.origin.0;
                 let y = ((lp >> 16) & 0xffff) as u16 as i16 as i32 + l.origin.1;
                 let main = l.main;
                 drop(g);
-                PostMessageW(main, msg, wp, ((y as u32 & 0xffff) << 16 | (x as u32 & 0xffff)) as LPARAM);
+                PostMessageW(
+                    main,
+                    msg,
+                    wp,
+                    ((y as u32 & 0xffff) << 16 | (x as u32 & 0xffff)) as LPARAM,
+                );
                 0
             }
             _ => {
@@ -1281,9 +1489,18 @@ unsafe extern "system" fn lift_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 }
 
 /// Shows `pixels` (`size`, XRGB) above plugin window `frame`, at main-window client position `origin`.
-pub fn lift_show(main: isize, frame: isize, origin: (i32, i32), size: (i32, i32), pixels: Vec<u32>) {
+pub fn lift_show(
+    main: isize,
+    frame: isize,
+    origin: (i32, i32),
+    size: (i32, i32),
+    pixels: Vec<u32>,
+) {
     unsafe {
-        let mut p = POINT { x: origin.0, y: origin.1 };
+        let mut p = POINT {
+            x: origin.0,
+            y: origin.1,
+        };
         ClientToScreen(main as HWND, &mut p);
         let mut g = match LIFT.lock() {
             Ok(g) => g,
@@ -1335,14 +1552,24 @@ pub fn lift_show(main: isize, frame: isize, origin: (i32, i32), size: (i32, i32)
                 l.0.hwnd = hwnd;
             }
         }
-        let Some(l) = g.as_mut().map(|p| &mut p.0) else { return };
+        let Some(l) = g.as_mut().map(|p| &mut p.0) else {
+            return;
+        };
         l.main = main as HWND;
         l.origin = origin;
         l.size = size;
         l.buf = pixels;
         let hwnd = l.hwnd;
         drop(g);
-        SetWindowPos(hwnd, HWND_TOP, p.x, p.y, size.0, size.1, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SetWindowPos(
+            hwnd,
+            HWND_TOP,
+            p.x,
+            p.y,
+            size.0,
+            size.1,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        );
         InvalidateRect(hwnd, std::ptr::null(), 0);
     }
 }
@@ -1399,9 +1626,15 @@ mod tests {
         let docked = || {
             let mut r: RECT = unsafe { std::mem::zeroed() };
             unsafe { GetWindowRect(owner, &mut r) };
-            let f =
-                FrameWindow::new(owner as isize, info.clone(), (480.0, 270.0), 1.0, (r.left + 20, r.top + 20), false)
-                    .unwrap();
+            let f = FrameWindow::new(
+                owner as isize,
+                info.clone(),
+                (480.0, 270.0),
+                1.0,
+                (r.left + 20, r.top + 20),
+                false,
+            )
+            .unwrap();
             f.raise();
             assert!(!f.detached());
             f
@@ -1425,7 +1658,10 @@ mod tests {
         f.set_detached(owner as isize, true);
         assert!(take_exposed(), "detaching");
         drop(f);
-        assert!(!take_exposed(), "a detached window covers nothing of the main window");
+        assert!(
+            !take_exposed(),
+            "a detached window covers nothing of the main window"
+        );
 
         drop(docked());
         assert!(take_exposed(), "closing");
@@ -1488,10 +1724,26 @@ mod tests {
         };
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(owner, &mut r) };
-        let f = FrameWindow::new(owner as isize, info, (480.0, 270.0), 1.0, (r.left + 20, r.top + 20), false).unwrap();
+        let f = FrameWindow::new(
+            owner as isize,
+            info,
+            (480.0, 270.0),
+            1.0,
+            (r.left + 20, r.top + 20),
+            false,
+        )
+        .unwrap();
         f.raise();
         let at = |x: i32, y: i32| unsafe {
-            SetWindowPos(f.hwnd, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+            SetWindowPos(
+                f.hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
         };
         let me = || unsafe { parent_rect(f.hwnd) };
         let w = me()[2] - me()[0];
@@ -1561,14 +1813,25 @@ mod tests {
         };
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(owner, &mut r) };
-        let f =
-            FrameWindow::new(owner as isize, info, (480.0, 270.0), 1.0, (r.left + 300, r.top + 200), false).unwrap();
+        let f = FrameWindow::new(
+            owner as isize,
+            info,
+            (480.0, 270.0),
+            1.0,
+            (r.left + 300, r.top + 200),
+            false,
+        )
+        .unwrap();
         f.raise();
         let me = || unsafe { parent_rect(f.hwnd) };
         // A double-click is a press and a release, then the system's double-click message and a release.
         let click = |x: f32, y: f32, double: bool| {
             let at = (x as isize) | ((y as isize) << 16);
-            let presses: &[u32] = if double { &[WM_LBUTTONDOWN, WM_LBUTTONDBLCLK] } else { &[WM_LBUTTONDOWN] };
+            let presses: &[u32] = if double {
+                &[WM_LBUTTONDOWN, WM_LBUTTONDBLCLK]
+            } else {
+                &[WM_LBUTTONDOWN]
+            };
             for &m in presses {
                 unsafe { SendMessageW(f.hwnd, m, 1, at) };
                 unsafe { SendMessageW(f.hwnd, WM_LBUTTONUP, 0, at) };
@@ -1577,7 +1840,13 @@ mod tests {
         let resizes = || {
             f.take_events()
                 .into_iter()
-                .filter_map(|e| if let FrameEvent::Resize(w, h) = e { Some((w, h)) } else { None })
+                .filter_map(|e| {
+                    if let FrameEvent::Resize(w, h) = e {
+                        Some((w, h))
+                    } else {
+                        None
+                    }
+                })
                 .collect::<Vec<_>>()
         };
         // The plugin takes the size it is asked for (the app does this through the host link).
@@ -1652,7 +1921,10 @@ mod tests {
         follow(&asked);
         let mut r: RECT = unsafe { std::mem::zeroed() };
         unsafe { GetWindowRect(f.hwnd, &mut r) };
-        assert_eq!([r.left, r.top, r.right, r.bottom], [mon.left, mon.top, mon.right, mon.bottom]);
+        assert_eq!(
+            [r.left, r.top, r.right, r.bottom],
+            [mon.left, mon.top, mon.right, mon.bottom]
+        );
         let (w, _) = f.state.borrow().size();
         click(w - 35.0, 15.0, false);
         assert_eq!(resizes(), vec![(480, 270)], "restored");

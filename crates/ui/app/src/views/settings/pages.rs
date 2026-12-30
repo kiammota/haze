@@ -10,13 +10,34 @@ fn pair(a: Row, b: Row) -> Row {
     Row::Pair(Box::new(a), Box::new(b))
 }
 fn g(title: &'static str, rows: Vec<Row>) -> Group {
-    Group { title, note: "", scope: Scope::Global, fold: false, closed: false, rows }
+    Group {
+        title,
+        note: "",
+        scope: Scope::Global,
+        fold: false,
+        closed: false,
+        rows,
+    }
 }
 fn gf(title: &'static str, closed: bool, rows: Vec<Row>) -> Group {
-    Group { title, note: "", scope: Scope::Global, fold: true, closed, rows }
+    Group {
+        title,
+        note: "",
+        scope: Scope::Global,
+        fold: true,
+        closed,
+        rows,
+    }
 }
 fn gp(title: &'static str, fold: bool, closed: bool, rows: Vec<Row>) -> Group {
-    Group { title, note: "", scope: Scope::Project, fold, closed, rows }
+    Group {
+        title,
+        note: "",
+        scope: Scope::Project,
+        fold,
+        closed,
+        rows,
+    }
 }
 fn combo(v: &str, w: f32, label: &'static str) -> Row {
     Row::Combo(v.into(), w, label)
@@ -24,7 +45,10 @@ fn combo(v: &str, w: f32, label: &'static str) -> Row {
 /// The panning law's name for event 23 (`PANNING_LAWS`; none is Circular); a value outside those shows as a number.
 pub fn panning_text(law: Option<u8>) -> String {
     let v = law.unwrap_or(0);
-    PANNING_LAWS.iter().find(|l| l.1 == v).map_or_else(|| v.to_string(), |l| l.0.to_string())
+    PANNING_LAWS
+        .iter()
+        .find(|l| l.1 == v)
+        .map_or_else(|| v.to_string(), |l| l.0.to_string())
 }
 pub(super) fn txt(v: impl Into<String>) -> Row {
     Row::Text(v.into(), false)
@@ -512,7 +536,8 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
 
 /// Only show the controls used by the selected waveform colour mode.
 fn sample_appearance_rows() -> Vec<Row> {
-    let mode = theme::waves::Mode::from_index(crate::prefs::index(&crate::prefs::COLORFUL_WAVEFORMS));
+    let mode =
+        theme::waves::Mode::from_index(crate::prefs::index(&crate::prefs::COLORFUL_WAVEFORMS));
     let mut rows = vec![combo(
         crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS),
         136.0,
@@ -522,7 +547,9 @@ fn sample_appearance_rows() -> Vec<Row> {
         theme::waves::Mode::Off => {}
         theme::waves::Mode::ColorMap => {
             rows.push(txt("Each part uses its average frequency to pick a colour. Bass sounds low, treble sounds high. Hz measures frequency."));
-            rows.push(txt("Drag a marker to change its frequency. Click a colour below to edit it."));
+            rows.push(txt(
+                "Drag a marker to change its frequency. Click a colour below to edit it.",
+            ));
             rows.push(Row::WaveGradient);
         }
         theme::waves::Mode::Multiband => {
@@ -536,20 +563,36 @@ fn sample_appearance_rows() -> Vec<Row> {
 fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Option<i32> {
     let score = |text: &str| crate::fuzzy::match_query(pq, text, ctx).map(|m| m.score);
     match row {
-        Row::Check(l, _) | Row::Off(l, _) | Row::Slider(l, _) | Row::Value(_, l) | Row::ValueR(l, _) => score(l),
+        Row::Check(l, _)
+        | Row::Off(l, _)
+        | Row::Slider(l, _)
+        | Row::Value(_, l)
+        | Row::ValueR(l, _) => score(l),
         Row::Check2(a, _, b, _) => [a, b].into_iter().filter_map(|s| score(s)).max(),
         Row::Combo(v, _, l) => [l, v.as_str()].into_iter().filter_map(score).max(),
         Row::Buttons(bs) => bs.iter().filter_map(|&(l, _)| score(l)).max(),
         Row::Text(t, _) | Row::Big(t) => score(t),
-        Row::Pair(a, b) => [row_fuzzy_score(a, pq, ctx), row_fuzzy_score(b, pq, ctx)].into_iter().flatten().max(),
-        Row::Dim(name, r) => [score(name), row_fuzzy_score(r, pq, ctx)].into_iter().flatten().max(),
-        Row::ShortcutItem(i) => {
-            crate::shortcuts::ROWS.get(*i).and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c))))
-        }
+        Row::Pair(a, b) => [row_fuzzy_score(a, pq, ctx), row_fuzzy_score(b, pq, ctx)]
+            .into_iter()
+            .flatten()
+            .max(),
+        Row::Dim(name, r) => [score(name), row_fuzzy_score(r, pq, ctx)]
+            .into_iter()
+            .flatten()
+            .max(),
+        Row::ShortcutItem(i) => crate::shortcuts::ROWS
+            .get(*i)
+            .and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c)))),
         Row::ShortcutRef(act, key) => score(&format!("{act} {key}")),
         Row::Binding(slot, chord) => {
             let c = &crate::shortcuts::bindings::COMMANDS[slot.command];
-            score(&format!("{} {} {} {}", c.label, c.scope.name(), chord, c.defaults.join(" ")))
+            score(&format!(
+                "{} {} {} {}",
+                c.label,
+                c.scope.name(),
+                chord,
+                c.defaults.join(" ")
+            ))
         }
         Row::BindingConflict => None,
         Row::Edit(f, _) => score(f.hint()),
@@ -557,17 +600,25 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::SearchFolders(_) => score("Browser extra search folders"),
         Row::Prefer(_) => score("Combine formats prefer VST2 VST3 CLAP"),
         Row::ScanProgress => score("Scan progress scanning plugins"),
-        Row::Table => score("Plugin manager list search table vendor format quarantine duplicate architecture"),
+        Row::Table => score(
+            "Plugin manager list search table vendor format quarantine duplicate architecture",
+        ),
         Row::DataFolder => score("Project data folder"),
         Row::FactoryFolder => score("Factory content folder"),
         Row::Ppi => score("PPI display scale inches pixels"),
         Row::ThemeKnobs => score("Theme hue saturation brightness contrast accent highlight"),
-        Row::WaveGradient => score("Sample appearance color map waveform gradient colors frequency"),
+        Row::WaveGradient => {
+            score("Sample appearance color map waveform gradient colors frequency")
+        }
         Row::WaveBands => score("Sample appearance multiband waveform bass mid treble frequency"),
         Row::ThemeWarn => score("Theme readability contrast text"),
-        Row::Tiles(_, names, _) => {
-            [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()].into_iter().flatten().max()
-        }
+        Row::Tiles(_, names, _) => [
+            score("Themes preset"),
+            names.iter().filter_map(|n| score(n)).max(),
+        ]
+        .into_iter()
+        .flatten()
+        .max(),
         Row::Midi(_) => score("MIDI input output port controller sync"),
         Row::AsioLogo => score("ASIO Steinberg"),
         Row::InfoFooter(_) => score("Working time created"),
@@ -579,7 +630,9 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::MotionTuning => crate::motion::TUNING_PARAMS
             .iter()
             .filter_map(|p| score(p.label).max(score(p.key)))
-            .chain(score("smooth animation tuning debug toml motion fade slide spring hover import export"))
+            .chain(score(
+                "smooth animation tuning debug toml motion fade slide spring hover import export",
+            ))
             .max(),
         Row::Gap(_) => None,
     }
@@ -590,7 +643,10 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
 pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
     let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);
     if pq.is_empty() {
-        return page(s.settings.tab, s).into_iter().map(|gr| (s.settings.tab, gr)).collect();
+        return page(s.settings.tab, s)
+            .into_iter()
+            .map(|gr| (s.settings.tab, gr))
+            .collect();
     }
     let mut ranked: Vec<(i32, usize, usize, (usize, Group))> = Vec::new();
     for (tab, &(title, description, _)) in TABS.iter().enumerate() {
@@ -608,7 +664,12 @@ pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
                 if !gr.title.is_empty() && gr.note.is_empty() {
                     gr.note = title;
                 }
-                let best_row = gr.rows.iter().filter_map(|r| row_fuzzy_score(r, &pq, &group_ctx)).max().unwrap_or(0);
+                let best_row = gr
+                    .rows
+                    .iter()
+                    .filter_map(|r| row_fuzzy_score(r, &pq, &group_ctx))
+                    .max()
+                    .unwrap_or(0);
                 ranked.push((gs.max(best_row), tab, gi, (tab, gr)));
             } else {
                 let mut best_row: Option<i32> = None;
@@ -631,6 +692,10 @@ pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
             }
         }
     }
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+    ranked.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
     ranked.into_iter().map(|(_, _, _, item)| item).collect()
 }

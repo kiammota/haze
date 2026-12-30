@@ -328,7 +328,9 @@ pub const PART_NAMES: [&str; 8] = [
     "unison mapping",
 ];
 /// The filter types: the box's abbreviations and the hints' names (plugins/sytrus-editor.md §5).
-pub const FILTER_ABBR: [&str; 13] = ["SVF", "LP", "HP", "LP2", "BP", "BS", "HP2", "AP", "LS", "PK", "HS", "LP3", "PHS"];
+pub const FILTER_ABBR: [&str; 13] = [
+    "SVF", "LP", "HP", "LP2", "BP", "BS", "HP2", "AP", "LS", "PK", "HS", "LP3", "PHS",
+];
 const FILTER_NAMES: [&str; 13] = [
     "Chocolate state variable",
     "Lime low pass",
@@ -346,7 +348,14 @@ const FILTER_NAMES: [&str; 13] = [
 ];
 /// The stages column's positions; FL's hint read "dual" for x2, the others are Lemon names.
 pub const STAGE_LABELS: [&str; 6] = ["OFF", "x1", "x2", "x3", "ALT x2", "ALT x3"];
-const STAGE_NAMES: [&str; 6] = ["off", "single", "dual", "triple", "dual spread", "triple spread"];
+const STAGE_NAMES: [&str; 6] = [
+    "off",
+    "single",
+    "dual",
+    "triple",
+    "dual spread",
+    "triple spread",
+];
 const DELAY_MODES: [&str; 3] = ["normal", "inverted", "ping-pong"];
 const REVERB_COLORS: [&str; 5] = ["Brighter", "Bright", "Neutral", "Warm", "Warmer"];
 
@@ -398,7 +407,11 @@ fn sides(v: i32, d: f32) -> String {
 
 /// A module's name in the matrix's hints: "operator 1", "filter 1".
 fn module(r: usize) -> String {
-    if r < OPERATORS { format!("operator {}", r + 1) } else { format!("filter {}", r - OPERATORS + 1) }
+    if r < OPERATORS {
+        format!("operator {}", r + 1)
+    } else {
+        format!("filter {}", r - OPERATORS + 1)
+    }
 }
 
 /// A setting's name as its hint starts (FL's texts, spec plugins/sytrus-editor.md).
@@ -423,7 +436,12 @@ pub fn name(f: Field) -> String {
         Field::S(31) => "Oversampling factor (rendering)".into(),
         Field::S(15) => "Panning".into(),
         Field::S(k @ 16..=22) => {
-            format!("Chorus {}", ["order", "depth", "speed", "delay", "spread", "cross", "volume"][k - 16])
+            format!(
+                "Chorus {}",
+                [
+                    "order", "depth", "speed", "delay", "spread", "cross", "volume"
+                ][k - 16]
+            )
         }
         Field::S(23) => "Send level".into(),
         Field::S(24) => "Send to effect track number".into(),
@@ -451,7 +469,10 @@ pub fn name(f: Field) -> String {
         Field::Eq(b, 2) => format!("EQ band {} width", b + 1),
         Field::Eq(b, _) => format!("EQ band {} type", b + 1),
         Field::Head(m, k) if m < OPERATORS => {
-            ["Starting phase", "Volume", "Pitch envelope/LFO amount"].get(k).unwrap_or(&"Setting").to_string()
+            ["Starting phase", "Volume", "Pitch envelope/LFO amount"]
+                .get(k)
+                .unwrap_or(&"Setting")
+                .to_string()
         }
         Field::Head(_, k) => match k {
             0 => "Filter mode",
@@ -483,11 +504,13 @@ pub fn name(f: Field) -> String {
             "Band-limit waveform",
         ][k]
             .into(),
-        Field::Filt(_, k) => {
-            ["Oversample when required", "Alternate resonance / bandwidth / mode", "Enable waveshaper", "Filter type"]
-                [k]
-                .into()
-        }
+        Field::Filt(_, k) => [
+            "Oversample when required",
+            "Alternate resonance / bandwidth / mode",
+            "Enable waveshaper",
+            "Filter type",
+        ][k]
+            .into(),
         Field::Delay(_, k) => [
             "Delay feedback level",
             "Delay time",
@@ -515,9 +538,13 @@ pub fn name(f: Field) -> String {
             .into(),
         Field::Part(_, _, p, k) => match (p, k) {
             (_, 0) => format!("Enable {}", PART_NAMES[p]),
-            (0, 1..=4) => {
-                ["Attack time scale", "Decay time scale", "Sustain level offset", "Release time scale"][k - 1].into()
-            }
+            (0, 1..=4) => [
+                "Attack time scale",
+                "Decay time scale",
+                "Sustain level offset",
+                "Release time scale",
+            ][k - 1]
+                .into(),
             (_, 1..=4) => ["LFO speed", "LFO tension", "LFO skew", "LFO pulse width"][k - 1].into(),
             (_, 5) => "Tempo-based time".into(),
             (0, _) => "Shared / retriggered envelope".into(),
@@ -530,10 +557,19 @@ pub fn name(f: Field) -> String {
                 COL_SEND => format!("{} to effects", module(r)),
                 COL_OUT => format!("{} to output", module(r)),
                 _ if r == c => {
-                    format!("operator {} {} modulation feedback", r + 1, if ring { "ring" } else { "frequency" })
+                    format!(
+                        "operator {} {} modulation feedback",
+                        r + 1,
+                        if ring { "ring" } else { "frequency" }
+                    )
                 }
                 _ if r < OPERATORS => {
-                    format!("operator {} to {} {} modulation", c + 1, r + 1, if ring { "ring" } else { "frequency" })
+                    format!(
+                        "operator {} to {} {} modulation",
+                        c + 1,
+                        r + 1,
+                        if ring { "ring" } else { "frequency" }
+                    )
                 }
                 _ => format!("operator {} to {}", c + 1, module(r)),
             }
@@ -567,7 +603,11 @@ pub fn text(f: Field, v: i32) -> String {
         | Field::Reverb(9 | 10)
         | Field::Part(_, _, _, 0 | 5 | 6) => on_off(v),
         Field::Delay(_, 1) => time_text(v, false),
-        Field::Delay(_, 2) => format!("{:.1}ms {}", stereo_ms(v), if v < 0 { "left" } else { "right" }),
+        Field::Delay(_, 2) => format!(
+            "{:.1}ms {}",
+            stereo_ms(v),
+            if v < 0 { "left" } else { "right" }
+        ),
         Field::Delay(_, _) => DELAY_MODES[v.clamp(0, 2) as usize].into(),
         Field::Reverb(0) if v <= 19 => "Off".into(),
         Field::Reverb(0) => format!("{v}Hz"),
@@ -622,7 +662,10 @@ pub fn hint(st: &State, f: Field, dragging: bool) -> String {
 /// The signed number a value text starts with (below 0 to the left); none for a name.
 fn reading(s: &str) -> Option<f64> {
     let s = s.trim().to_ascii_lowercase();
-    let num: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let num: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     let x: f64 = num.parse().ok()?;
     Some(if s.contains("left") { -x.abs() } else { x })
 }
@@ -636,13 +679,26 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
     let typed = reading(&t);
     let shows = |v: i32| {
         let s = text(f, v);
-        if typed.is_some() { reading(&s) == typed } else { s.eq_ignore_ascii_case(&t) }
+        if typed.is_some() {
+            reading(&s) == typed
+        } else {
+            s.eq_ignore_ascii_case(&t)
+        }
     };
-    if let Some(v) = [cur, default(f)].into_iter().find(|&v| (lo..=hi).contains(&v) && shows(v)) {
+    if let Some(v) = [cur, default(f)]
+        .into_iter()
+        .find(|&v| (lo..=hi).contains(&v) && shows(v))
+    {
         return Some(v);
     }
     // A named value: the value showing it (the settings with names have short ranges).
-    let Some(x) = typed else { return if hi - lo <= 4096 { (lo..=hi).find(|&v| shows(v)) } else { None } };
+    let Some(x) = typed else {
+        return if hi - lo <= 4096 {
+            (lo..=hi).find(|&v| shows(v))
+        } else {
+            None
+        };
+    };
     let x = x as f32;
     let v = match f {
         Field::Part(_, _, 1, 1) => x * 650.24 + 512.0,
@@ -656,7 +712,8 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
         Field::Delay(_, 1) | Field::Reverb(2) => x * 0.384,
         // The stereo offset's law inverted (`stereo_ms`): the side from "left" or the sign.
         Field::Delay(_, 2) => {
-            (512.0 * (2.0 * x.abs() as f64 + 1.0).ln() / 1001f64.ln()) as f32 * if x < 0.0 { -1.0 } else { 1.0 }
+            (512.0 * (2.0 * x.abs() as f64 + 1.0).ln() / 1001f64.ln()) as f32
+                * if x < 0.0 { -1.0 } else { 1.0 }
         }
         Field::Reverb(1 | 5 | 6) => x * 10.0,
         Field::S(30 | 31) => x.max(1.0).log2(),
@@ -667,7 +724,11 @@ pub fn parse(f: Field, s: &str, cur: i32) -> Option<i32> {
             let (mut lo, mut hi) = (0, 65536);
             while lo < hi {
                 let mid = (lo + hi) / 2;
-                if dsp::mixer::eq_frequency(mid) < hz { lo = mid + 1 } else { hi = mid }
+                if dsp::mixer::eq_frequency(mid) < hz {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
             }
             lo as f32
         }
@@ -697,9 +758,21 @@ mod tests {
             (Field::Eq(0, 2), 17500, "EQ band 1 width: 0.27"),
             (Field::EqMode, 1, "Equalizer target: out+effects"),
             (Field::Switch(4), 0, "Portamento: off"),
-            (Field::Soften, 0, "Soften attack of lower-velocity voices: 0%"),
-            (Field::Cell(0, 1), 0, "operator 2 to 1 frequency modulation\tFM"),
-            (Field::Cell(0, 0), 0, "operator 1 frequency modulation feedback\tFM"),
+            (
+                Field::Soften,
+                0,
+                "Soften attack of lower-velocity voices: 0%",
+            ),
+            (
+                Field::Cell(0, 1),
+                0,
+                "operator 2 to 1 frequency modulation\tFM",
+            ),
+            (
+                Field::Cell(0, 0),
+                0,
+                "operator 1 frequency modulation feedback\tFM",
+            ),
             (Field::Cell(6, 0), 0, "operator 1 to filter 1"),
             (Field::Cell(6, COL_OUT), 0, "filter 1 to output"),
             (Field::Cell(0, COL_PAN), 0, "operator 1 panning"),
@@ -714,7 +787,13 @@ mod tests {
         assert_eq!(p(Field::Cell(0, COL_PAN), "16% left"), Some(-41));
         assert_eq!(p(Field::Main(0), "100%"), Some(128));
         let hz = dsp::mixer::eq_frequency(5777).round();
-        assert_eq!(text(Field::Eq(0, 1), p(Field::Eq(0, 1), &format!("{hz}Hz")).unwrap()), format!("{hz}Hz"));
+        assert_eq!(
+            text(
+                Field::Eq(0, 1),
+                p(Field::Eq(0, 1), &format!("{hz}Hz")).unwrap()
+            ),
+            format!("{hz}Hz")
+        );
     }
 
     /// The delay's stereo offset types in ms by its law, "left" to the left.
@@ -727,7 +806,11 @@ mod tests {
             assert_eq!(parse(f, "-500", 0), Some(-512));
             for v in [-400, -77, -10, 1, 3, 250, 511] {
                 let s = text(f, v);
-                assert_eq!(parse(f, &s, if v < 0 { 512 } else { -512 }).map(|v| text(f, v)), Some(s), "{v}");
+                assert_eq!(
+                    parse(f, &s, if v < 0 { 512 } else { -512 }).map(|v| text(f, v)),
+                    Some(s),
+                    "{v}"
+                );
             }
         }
     }
@@ -762,7 +845,11 @@ mod tests {
             (Field::Cell(0, COL_PAN), 0),
         ] {
             let (lo, hi) = range(f);
-            assert_eq!(parse(f, &text(f, v), if v == lo { hi } else { lo }), Some(v), "{f:?}");
+            assert_eq!(
+                parse(f, &text(f, v), if v == lo { hi } else { lo }),
+                Some(v),
+                "{f:?}"
+            );
         }
         assert_eq!(parse(Field::Filt(6, 3), "cherry PHASER", 0), Some(12));
         assert_eq!(parse(Field::Filt(6, 3), "Strawberry", 0), None);
@@ -793,6 +880,13 @@ mod tests {
         assert_eq!(st.s[32], 0x0001_0000);
         set(&mut st, Field::S(8), 20);
         assert_eq!(st.s[8], 9);
-        assert_eq!((default(Field::S(8)), default(Field::S(25)), default(Field::Cell(0, COL_OUT))), (1, 256, 256));
+        assert_eq!(
+            (
+                default(Field::S(8)),
+                default(Field::S(25)),
+                default(Field::Cell(0, COL_OUT))
+            ),
+            (1, 256, 256)
+        );
     }
 }

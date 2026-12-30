@@ -5,16 +5,33 @@
 use super::*;
 
 fn note(key: u8) -> Note {
-    Note { channel: 0, key, id: Some(i32::from(key)) }
+    Note {
+        channel: 0,
+        key,
+        id: Some(i32::from(key)),
+    }
 }
 
 fn on_keys(actions: &[Action]) -> Vec<u8> {
-    actions.iter().filter_map(|a| if let Action::On(note, _) = a { Some(note.key) } else { None }).collect()
+    actions
+        .iter()
+        .filter_map(|a| {
+            if let Action::On(note, _) = a {
+                Some(note.key)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 #[test]
 fn arp_orders_notes_and_releases_on_the_gate() {
-    let settings = Settings { mode: Mode::Arpeggiator, direction: Direction::UpDown, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        direction: Direction::UpDown,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     let mut actions = Vec::new();
     seq.set_mode(settings.mode, |a| actions.push(a));
@@ -31,12 +48,24 @@ fn arp_orders_notes_and_releases_on_the_gate() {
         seq.advance(rest);
     }
     assert_eq!(on_keys(&actions), [60, 67, 60, 67]);
-    assert_eq!(actions.iter().filter(|a| matches!(a, Action::Off(_, false))).count(), 4);
+    assert_eq!(
+        actions
+            .iter()
+            .filter(|a| matches!(a, Action::Off(_, false)))
+            .count(),
+        4
+    );
 }
 
 #[test]
 fn clip_steps_respect_rests_transpose_velocity_and_swing() {
-    let mut settings = Settings { mode: Mode::Clip, length: 3, swing: 1.0, gate: 1.0, ..Default::default() };
+    let mut settings = Settings {
+        mode: Mode::Clip,
+        length: 3,
+        swing: 1.0,
+        gate: 1.0,
+        ..Default::default()
+    };
     settings.steps[0].semitones = 12;
     settings.steps[1].enabled = false;
     settings.steps[2].semitones = -12;
@@ -53,19 +82,28 @@ fn clip_steps_respect_rests_transpose_velocity_and_swing() {
     seq.advance(3300);
     seq.fire(&settings, 48000.0, 120.0, |a| actions.push(a));
     assert_eq!(on_keys(&actions), [72, 48]);
-    assert!(actions.iter().any(|a| matches!(a, Action::On(n, v) if n.key == 48 && (*v - 0.4).abs() < 1e-6)));
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, Action::On(n, v) if n.key == 48 && (*v - 0.4).abs() < 1e-6))
+    );
 }
 
 #[test]
 fn release_and_mode_changes_end_held_inputs() {
     let mut seq = Sequencer::default();
-    let settings = Settings { mode: Mode::Arpeggiator, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        ..Default::default()
+    };
     let mut actions = Vec::new();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});
     seq.fire(&settings, 44100.0, 90.0, |_| {});
     seq.note_off(note(60), false, |a| actions.push(a));
-    assert!(matches!(actions.as_slice(), [Action::Off(_, false), Action::End(n)] if *n == note(60)));
+    assert!(
+        matches!(actions.as_slice(), [Action::Off(_, false), Action::End(n)] if *n == note(60))
+    );
     assert!(!seq.running());
     seq.note_on(note(64), 1.0, |_| {});
     seq.set_mode(Mode::Off, |a| actions.push(a));
@@ -75,7 +113,10 @@ fn release_and_mode_changes_end_held_inputs() {
 
 #[test]
 fn choking_an_input_chokes_its_generated_voice() {
-    let settings = Settings { mode: Mode::Arpeggiator, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});
@@ -92,7 +133,10 @@ fn choking_an_input_chokes_its_generated_voice() {
 
 #[test]
 fn repeated_input_releases_the_previous_generated_voice_before_retriggering() {
-    let settings = Settings { mode: Mode::Clip, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Clip,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});
@@ -109,11 +153,17 @@ fn repeated_input_releases_the_previous_generated_voice_before_retriggering() {
 
 #[test]
 fn channel_choke_only_stops_the_matching_generated_voice() {
-    let settings = Settings { mode: Mode::Arpeggiator, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});
-    let other = Note { channel: 1, ..note(64) };
+    let other = Note {
+        channel: 1,
+        ..note(64)
+    };
     seq.note_on(other, 1.0, |_| {});
     seq.fire(&settings, 48000.0, 120.0, |_| {});
     let mut actions = Vec::new();
@@ -130,7 +180,10 @@ fn channel_choke_only_stops_the_matching_generated_voice() {
 fn transport_stop_ends_sustains_but_allows_live_notes_while_stopped() {
     let mut transport = TransportState::default();
     let mut seq = Sequencer::default();
-    let settings = Settings { mode: Mode::Arpeggiator, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        ..Default::default()
+    };
     seq.set_mode(settings.mode, |_| {});
 
     assert!(!transport.stopped(false));
@@ -159,7 +212,11 @@ fn transport_stop_ends_sustains_but_allows_live_notes_while_stopped() {
 
 #[test]
 fn fractional_step_clock_does_not_drift_over_a_long_sequence() {
-    let settings = Settings { mode: Mode::Arpeggiator, swing: 0.73, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        swing: 0.73,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});
@@ -180,12 +237,19 @@ fn fractional_step_clock_does_not_drift_over_a_long_sequence() {
         frame += frames;
     }
     let expected = 1000.0 * 48000.0 * 60.0 / 137.4 * settings.beats;
-    assert!((frame as f64 - expected).abs() <= 0.5, "{frame} vs {expected}");
+    assert!(
+        (frame as f64 - expected).abs() <= 0.5,
+        "{frame} vs {expected}"
+    );
 }
 
 #[test]
 fn nonfinite_controls_cannot_stall_the_sequence_clock() {
-    let mut settings = Settings { mode: Mode::Clip, gate: f32::NAN, ..Default::default() };
+    let mut settings = Settings {
+        mode: Mode::Clip,
+        gate: f32::NAN,
+        ..Default::default()
+    };
     settings.steps[0].gate = f32::NAN;
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
@@ -196,12 +260,20 @@ fn nonfinite_controls_cannot_stall_the_sequence_clock() {
     let mut actions = Vec::new();
     seq.note_on(note(60), f32::NAN, |action| actions.push(action));
     assert!(!seq.running());
-    assert!(matches!(actions.as_slice(), [Action::Off(_, false), Action::End(_)]));
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Off(_, false), Action::End(_)]
+    ));
 }
 
 #[test]
 fn octave_and_direction_selection_are_bounded() {
-    let settings = Settings { mode: Mode::Arpeggiator, direction: Direction::Down, octaves: 2, ..Default::default() };
+    let settings = Settings {
+        mode: Mode::Arpeggiator,
+        direction: Direction::Down,
+        octaves: 2,
+        ..Default::default()
+    };
     let mut seq = Sequencer::default();
     seq.set_mode(settings.mode, |_| {});
     seq.note_on(note(60), 1.0, |_| {});

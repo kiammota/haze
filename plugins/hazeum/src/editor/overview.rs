@@ -121,11 +121,21 @@ fn panel(x: f32) -> Rect {
     Rect::new(x, 94.0, 254.0, 287.0)
 }
 fn ctrl(id: &'static str, label: &'static str, rect: Rect, kind: ControlKind) -> Control {
-    Control { id, label, rect, kind }
+    Control {
+        id,
+        label,
+        rect,
+        kind,
+    }
 }
 fn grid(b: Rect, index: usize, cols: usize, height: f32) -> Rect {
     let w = b.w / cols as f32;
-    Rect::new(b.x + (index % cols) as f32 * w + 1.0, b.y + (index / cols) as f32 * height + 1.0, w - 2.0, height - 2.0)
+    Rect::new(
+        b.x + (index % cols) as f32 * w + 1.0,
+        b.y + (index / cols) as f32 * height + 1.0,
+        w - 2.0,
+        height - 2.0,
+    )
 }
 fn osc_fields(osc: Osc, vals: &Vals) -> Vec<(&'static str, &'static str, ControlKind)> {
     use ControlKind::{Knob, Toggle};
@@ -163,23 +173,45 @@ impl State {
         let mut out = Vec::with_capacity(85);
         for (i, osc) in OSC.into_iter().enumerate() {
             let b = panel(OSC_X[i]);
-            out.push(ctrl(osc.on, "On", Rect::new(b.right() - 43.0, b.y + 3.0, 39.0, 22.0), Toggle));
+            out.push(ctrl(
+                osc.on,
+                "On",
+                Rect::new(b.right() - 43.0, b.y + 3.0, 39.0, 22.0),
+                Toggle,
+            ));
             if !osc.follow_table.is_some_and(|id| vals.plain(id) >= 0.5) {
-                out.push(ctrl(osc.table, "Table", Rect::new(b.right() - 127.0, b.y + 3.0, 80.0, 22.0), Choice(TABLES)));
+                out.push(ctrl(
+                    osc.table,
+                    "Table",
+                    Rect::new(b.right() - 127.0, b.y + 3.0, 80.0, 22.0),
+                    Choice(TABLES),
+                ));
             }
             let area = Rect::new(b.x + 4.0, b.y + 102.0, b.w - 8.0, 0.0);
             for (j, (id, label, kind)) in osc_fields(osc, vals).into_iter().enumerate() {
                 out.push(ctrl(id, label, grid(area, j, 5, 60.0), kind));
             }
         }
-        for (i, (mode, cutoff, q)) in
-            [("filter-mode", "cutoff", "resonance"), ("f2_mode", "f2_cutoff", "f2_resonance")].into_iter().enumerate()
+        for (i, (mode, cutoff, q)) in [
+            ("filter-mode", "cutoff", "resonance"),
+            ("f2_mode", "f2_cutoff", "f2_resonance"),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            let area = Rect::new(FILTER.x + 5.0, FILTER.y + 74.0 + i as f32 * 119.0, FILTER.w - 10.0, 0.0);
-            for (j, (id, label, kind)) in
-                [(mode, "Mode", Choice(FILTER_MODES)), (cutoff, "Cutoff", Knob), (q, "Resonance", Knob)]
-                    .into_iter()
-                    .enumerate()
+            let area = Rect::new(
+                FILTER.x + 5.0,
+                FILTER.y + 74.0 + i as f32 * 119.0,
+                FILTER.w - 10.0,
+                0.0,
+            );
+            for (j, (id, label, kind)) in [
+                (mode, "Mode", Choice(FILTER_MODES)),
+                (cutoff, "Cutoff", Knob),
+                (q, "Resonance", Knob),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 out.push(ctrl(id, label, grid(area, j, 3, 54.0), kind));
             }
@@ -191,8 +223,10 @@ impl State {
             Choice(&["Serial", "Parallel"]),
         ));
         let env_area = Rect::new(ENV.x + 4.0, 500.0, ENV.w - 8.0, 0.0);
-        for (i, (&id, label)) in
-            super::mod_page::ENVELOPES[self.env][..4].iter().zip(["Attack", "Decay", "Sustain", "Release"]).enumerate()
+        for (i, (&id, label)) in super::mod_page::ENVELOPES[self.env][..4]
+            .iter()
+            .zip(["Attack", "Decay", "Sustain", "Release"])
+            .enumerate()
         {
             out.push(ctrl(id, label, grid(env_area, i, 4, 92.0), Knob));
         }
@@ -201,8 +235,16 @@ impl State {
         let sync = vals.plain(ids[3]) >= 0.5;
         let custom = vals.plain(ids[6]) >= 0.5;
         let fields = [
-            if custom { (ids[6], "Custom", Toggle) } else { (ids[0], "Shape", Choice(WAVES)) },
-            if sync { (ids[4], "Division", Choice(crate::params::DIVISIONS)) } else { (ids[1], "Rate", Knob) },
+            if custom {
+                (ids[6], "Custom", Toggle)
+            } else {
+                (ids[0], "Shape", Choice(WAVES))
+            },
+            if sync {
+                (ids[4], "Division", Choice(crate::params::DIVISIONS))
+            } else {
+                (ids[1], "Rate", Knob)
+            },
             (ids[2], "Depth", Knob),
             (ids[3], "Sync", Toggle),
         ];
@@ -213,11 +255,24 @@ impl State {
         let fx_area = Rect::new(FX.x + 4.0, 420.0, FX.w - 8.0, 0.0);
         for (i, kind) in order.into_iter().enumerate() {
             let (id, _, _) = super::fx_page::knobs(kind)[0];
-            out.push(ctrl(id, super::fx_page::name(kind), grid(fx_area, i, 4, 85.0), Knob));
+            out.push(ctrl(
+                id,
+                super::fx_page::name(kind),
+                grid(fx_area, i, 4, 85.0),
+                Knob,
+            ));
         }
         let macro_area = Rect::new(MACROS.x + 4.0, 624.0, MACROS.w - 8.0, 0.0);
-        for (i, id) in ["macro1", "macro2", "macro3", "macro4"].into_iter().enumerate() {
-            out.push(ctrl(id, ["Macro 1", "Macro 2", "Macro 3", "Macro 4"][i], grid(macro_area, i, 4, 53.0), Knob));
+        for (i, id) in ["macro1", "macro2", "macro3", "macro4"]
+            .into_iter()
+            .enumerate()
+        {
+            out.push(ctrl(
+                id,
+                ["Macro 1", "Macro 2", "Macro 3", "Macro 4"][i],
+                grid(macro_area, i, 4, 53.0),
+                Knob,
+            ));
         }
         let voice_area = Rect::new(VOICE.x + 4.0, 624.0, VOICE.w - 8.0, 0.0);
         for (i, (id, label, kind)) in [
@@ -235,7 +290,12 @@ impl State {
     }
 
     fn tab(b: Rect, i: usize, count: usize) -> Rect {
-        Rect::new(b.right() - 6.0 - (count - i) as f32 * 27.0, b.y + 3.0, 24.0, 21.0)
+        Rect::new(
+            b.right() - 6.0 - (count - i) as f32 * 27.0,
+            b.y + 3.0,
+            24.0,
+            21.0,
+        )
     }
 
     pub(super) fn click(&mut self, x: f32, y: f32) -> Option<Action> {
@@ -289,9 +349,16 @@ impl State {
         for (i, osc) in OSC.into_iter().enumerate() {
             let b = panel(OSC_X[i]);
             frame(c, t, b, ["OSCILLATOR A", "OSCILLATOR B", "OSCILLATOR C"][i]);
-            let table_id =
-                if osc.follow_table.is_some_and(|id| vals.plain(id) >= 0.5) { "oa_table" } else { osc.table };
-            let position = if osc.follow.is_some_and(|id| vals.plain(id) >= 0.5) { "position" } else { osc.position };
+            let table_id = if osc.follow_table.is_some_and(|id| vals.plain(id) >= 0.5) {
+                "oa_table"
+            } else {
+                osc.table
+            };
+            let position = if osc.follow.is_some_and(|id| vals.plain(id) >= 0.5) {
+                "position"
+            } else {
+                osc.position
+            };
             let slot = (vals.plain(table_id) as usize).min(crate::table::TABLE_SLOTS - 1);
             let graph = Rect::new(b.x + 6.0, b.y + 30.0, b.w - 12.0, 67.0);
             graph_grid(c, t, graph);
@@ -300,18 +367,33 @@ impl State {
             }
         }
         frame(c, t, FILTER, "FILTERS");
-        for (i, (mode_id, cutoff_id, q_id)) in
-            [("filter-mode", "cutoff", "resonance"), ("f2_mode", "f2_cutoff", "f2_resonance")].into_iter().enumerate()
+        for (i, (mode_id, cutoff_id, q_id)) in [
+            ("filter-mode", "cutoff", "resonance"),
+            ("f2_mode", "f2_cutoff", "f2_resonance"),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            let plot = Rect::new(FILTER.x + 6.0, FILTER.y + 29.0 + i as f32 * 119.0, FILTER.w - 12.0, 41.0);
+            let plot = Rect::new(
+                FILTER.x + 6.0,
+                FILTER.y + 29.0 + i as f32 * 119.0,
+                FILTER.w - 12.0,
+                41.0,
+            );
             graph_grid(c, t, plot);
             let mode = filter::Mode::from_index(vals.plain(mode_id) as i32);
-            let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
+            let rate = if rate.is_finite() && rate >= 8000.0 {
+                rate
+            } else {
+                48000.0
+            };
             let high = (rate * 0.45).clamp(21.0, 20000.0);
             plot_filled_curve(c, t, plot.inset(3.0), 81, 0.0, |p| {
                 let hz = 20.0 * (high / 20.0).powf(f64::from(p));
-                let db =
-                    20.0 * filter::magnitude(mode, vals.plain(cutoff_id), vals.plain(q_id), rate, hz).max(1e-9).log10();
+                let db = 20.0
+                    * filter::magnitude(mode, vals.plain(cutoff_id), vals.plain(q_id), rate, hz)
+                        .max(1e-9)
+                        .log10();
                 ((db.clamp(-48.0, 30.0) + 48.0) / 78.0) as f32
             });
         }
@@ -321,9 +403,31 @@ impl State {
             for i in 0..count {
                 let r = Self::tab(b, i, count);
                 let active = i == selected;
-                c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(44) } else { t.sunken_dark });
-                c.stroke_rrect(r, 4.0, 1.0, if active { t.accent.with_alpha(190) } else { t.text.with_alpha(26) });
-                c.text_center(Font::new(10).bold(), r, if active { t.text } else { t.text_dim }, &(i + 1).to_string());
+                c.fill_rrect(
+                    r,
+                    4.0,
+                    if active {
+                        t.accent.with_alpha(44)
+                    } else {
+                        t.sunken_dark
+                    },
+                );
+                c.stroke_rrect(
+                    r,
+                    4.0,
+                    1.0,
+                    if active {
+                        t.accent.with_alpha(190)
+                    } else {
+                        t.text.with_alpha(26)
+                    },
+                );
+                c.text_center(
+                    Font::new(10).bold(),
+                    r,
+                    if active { t.text } else { t.text_dim },
+                    &(i + 1).to_string(),
+                );
             }
         }
         let env_plot = Rect::new(ENV.x + 6.0, 420.0, ENV.w - 12.0, 74.0);
@@ -368,7 +472,14 @@ fn frame(c: &mut Canvas, t: &Palette, b: Rect, label: &str) {
     let header = t.sunken_dark.mix(t.window_body, 0.22);
     c.fill_rrect(b, 2.0, surface);
     c.fill_rect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 24.0), header);
-    c.line(b.x + 1.0, b.y + 25.0, b.right() - 1.0, b.y + 25.0, 1.0, t.text.with_alpha(28));
+    c.line(
+        b.x + 1.0,
+        b.y + 25.0,
+        b.right() - 1.0,
+        b.y + 25.0,
+        1.0,
+        t.text.with_alpha(28),
+    );
     // Sharp industrial hardware accent stripe.
     c.fill_rect(Rect::new(b.x + 1.0, b.y + 1.0, 3.0, 24.0), t.accent);
     c.stroke_rrect(b, 2.0, 1.0, t.text.with_alpha(36));
@@ -379,18 +490,39 @@ fn graph_grid(c: &mut Canvas, t: &Palette, b: Rect) {
     c.fill_rrect(b, 1.5, t.sunken_dark);
     for i in 1..8 {
         let x = b.x + b.w * i as f32 / 8.0;
-        c.line(x, b.y + 1.0, x, b.bottom() - 1.0, 1.0, t.text_dim.with_alpha(20));
+        c.line(
+            x,
+            b.y + 1.0,
+            x,
+            b.bottom() - 1.0,
+            1.0,
+            t.text_dim.with_alpha(20),
+        );
     }
     for i in 1..4 {
         let y = b.y + b.h * i as f32 / 4.0;
         let alpha = if i == 2 { 42 } else { 20 };
-        c.line(b.x + 1.0, y, b.right() - 1.0, y, 1.0, t.text_dim.with_alpha(alpha));
+        c.line(
+            b.x + 1.0,
+            y,
+            b.right() - 1.0,
+            y,
+            1.0,
+            t.text_dim.with_alpha(alpha),
+        );
     }
     c.stroke_rrect(b, 1.5, 1.0, t.text.with_alpha(30));
 }
 
 /// Oscilloscope-style curve with translucent area fill, subtle glow, and crisp trace.
-fn plot_filled_curve(c: &mut Canvas, t: &Palette, r: Rect, steps: usize, baseline: f32, f: impl Fn(f32) -> f32) {
+fn plot_filled_curve(
+    c: &mut Canvas,
+    t: &Palette,
+    r: Rect,
+    steps: usize,
+    baseline: f32,
+    f: impl Fn(f32) -> f32,
+) {
     if r.is_empty() || steps < 2 {
         return;
     }
@@ -442,10 +574,35 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             let active = vals.norm(control.id) >= 0.5;
             match control.kind {
                 ControlKind::Toggle => {
-                    c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
-                    c.stroke_rrect(r, 4.0, 1.0, if active { t.accent.with_alpha(150) } else { t.text.with_alpha(26) });
+                    c.fill_rrect(
+                        r,
+                        4.0,
+                        if active {
+                            t.accent.with_alpha(30)
+                        } else {
+                            t.sunken_dark
+                        },
+                    );
+                    c.stroke_rrect(
+                        r,
+                        4.0,
+                        1.0,
+                        if active {
+                            t.accent.with_alpha(150)
+                        } else {
+                            t.text.with_alpha(26)
+                        },
+                    );
                     let led = Rect::new(r.x + 5.0, r.cy() - 3.0, 6.0, 6.0);
-                    c.fill_rrect(led, 3.0, if active { t.accent } else { t.text_dim.with_alpha(120) });
+                    c.fill_rrect(
+                        led,
+                        3.0,
+                        if active {
+                            t.accent
+                        } else {
+                            t.text_dim.with_alpha(120)
+                        },
+                    );
                     c.text_center(
                         label,
                         Rect::new(r.x + 9.0, r.y, r.w - 9.0, r.h),
@@ -471,8 +628,21 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
                 let cy = r.y + radius + 2.0;
                 c.fill_circle(cx, cy, radius + 2.0, t.sunken_dark);
                 c.stroke_circle(cx, cy, radius + 2.0, 1.0, t.text.with_alpha(28));
-                ui::kit::eq::arc_knob(c, cx, cy, radius, vals.norm(control.id), t.accent, ui::kit::State::default());
-                c.text_center(label, Rect::new(r.x, r.bottom() - 25.0, r.w, 12.0), t.text, control.label);
+                ui::kit::eq::arc_knob(
+                    c,
+                    cx,
+                    cy,
+                    radius,
+                    vals.norm(control.id),
+                    t.accent,
+                    ui::kit::State::default(),
+                );
+                c.text_center(
+                    label,
+                    Rect::new(r.x, r.bottom() - 25.0, r.w, 12.0),
+                    t.text,
+                    control.label,
+                );
                 c.text_center(
                     value,
                     Rect::new(r.x, r.bottom() - 13.0, r.w, 11.0),
@@ -483,9 +653,31 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             ControlKind::Toggle => {
                 let button = Rect::new(r.x + 3.0, r.y + 5.0, r.w - 6.0, 23.0);
                 let on = vals.norm(control.id) >= 0.5;
-                c.fill_rrect(button, 4.0, if on { t.accent.with_alpha(38) } else { t.sunken_dark });
-                c.stroke_rrect(button, 4.0, 1.0, if on { t.accent.with_alpha(170) } else { t.text.with_alpha(26) });
-                c.text_center(label, button, if on { t.text } else { t.text_dim }, control.label);
+                c.fill_rrect(
+                    button,
+                    4.0,
+                    if on {
+                        t.accent.with_alpha(38)
+                    } else {
+                        t.sunken_dark
+                    },
+                );
+                c.stroke_rrect(
+                    button,
+                    4.0,
+                    1.0,
+                    if on {
+                        t.accent.with_alpha(170)
+                    } else {
+                        t.text.with_alpha(26)
+                    },
+                );
+                c.text_center(
+                    label,
+                    button,
+                    if on { t.text } else { t.text_dim },
+                    control.label,
+                );
                 c.text_center(
                     value,
                     Rect::new(r.x, r.bottom() - 18.0, r.w, 15.0),
@@ -498,8 +690,18 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
                 c.fill_rrect(button, 4.0, t.sunken_dark);
                 c.stroke_rrect(button, 4.0, 1.0, t.text.with_alpha(30));
                 let index = vals.plain(control.id).round().max(0.0) as usize;
-                c.text_center(label, button, t.text, labels.get(index).copied().unwrap_or("—"));
-                c.text_center(value, Rect::new(r.x, r.bottom() - 18.0, r.w, 15.0), t.text_dim, control.label);
+                c.text_center(
+                    label,
+                    button,
+                    t.text,
+                    labels.get(index).copied().unwrap_or("—"),
+                );
+                c.text_center(
+                    value,
+                    Rect::new(r.x, r.bottom() - 18.0, r.w, 15.0),
+                    t.text_dim,
+                    control.label,
+                );
             }
         }
     }

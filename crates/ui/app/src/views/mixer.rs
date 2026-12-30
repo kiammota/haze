@@ -59,10 +59,15 @@ pub struct Docks {
 }
 
 pub fn docks(s: &State) -> Docks {
-    let mut d = Docks { parts: Default::default(), widths: [0.0; 3], w: strip_w(s) };
+    let mut d = Docks {
+        parts: Default::default(),
+        widths: [0.0; 3],
+        w: strip_w(s),
+    };
     for n in 1..=mx::inserts(&s.session) {
-        let (dock, sep) = mx::track(&s.session, n)
-            .map_or((model::DOCK_MIDDLE, false), |m| (m.dock.min(model::DOCK_RIGHT), m.separator));
+        let (dock, sep) = mx::track(&s.session, n).map_or((model::DOCK_MIDDLE, false), |m| {
+            (m.dock.min(model::DOCK_RIGHT), m.separator)
+        });
         let p = usize::from(dock);
         let gap = sep && !d.parts[p].is_empty();
         if gap {
@@ -90,7 +95,12 @@ pub fn add_button_rect(s: &State, docks: &Docks) -> (Rect, f32) {
     let area = docks.area(strips);
     let ly = Ly::new(r);
     let px = area.x + docks.widths[1] - s.mixer_scroll + docks.w / 2.0;
-    let pb = Rect::new(px - 9.0, FaderScale::new(s).y(&ly, FADER_DETENT_POS) - 9.0, 18.0, 18.0);
+    let pb = Rect::new(
+        px - 9.0,
+        FaderScale::new(s).y(&ly, FADER_DETENT_POS) - 9.0,
+        18.0,
+        18.0,
+    );
     (pb, area.right())
 }
 
@@ -244,20 +254,26 @@ fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
 }
 
 /// Keep unity visible even when neighbouring labels must be omitted.
-fn scale_labels(scale: Rect, floor: f32, alternate: bool) -> impl Iterator<Item = (&'static str, f32)> {
+fn scale_labels(
+    scale: Rect,
+    floor: f32,
+    alternate: bool,
+) -> impl Iterator<Item = (&'static str, f32)> {
     let unity_y = level_y(scale, 0.0, floor, alternate);
     let mut last_y = f32::NEG_INFINITY;
-    scale_marks(alternate).iter().filter_map(move |&(label, db)| {
-        if db != 0.0 && db < floor {
-            return None;
-        }
-        let y = level_y(scale, db, floor, alternate);
-        if db != 0.0 && ((y - unity_y).abs() < SCALE_LABEL_H || y - last_y < SCALE_LABEL_H) {
-            return None;
-        }
-        last_y = y;
-        Some((label, y))
-    })
+    scale_marks(alternate)
+        .iter()
+        .filter_map(move |&(label, db)| {
+            if db != 0.0 && db < floor {
+                return None;
+            }
+            let y = level_y(scale, db, floor, alternate);
+            if db != 0.0 && ((y - unity_y).abs() < SCALE_LABEL_H || y - last_y < SCALE_LABEL_H) {
+                return None;
+            }
+            last_y = y;
+            Some((label, y))
+        })
 }
 
 struct Ly {
@@ -267,7 +283,10 @@ struct Ly {
 
 impl Ly {
     fn new(r: Rect) -> Self {
-        Self { top: r.y, bottom: r.bottom() }
+        Self {
+            top: r.y,
+            bottom: r.bottom(),
+        }
     }
 
     fn compact(&self) -> bool {
@@ -279,7 +298,12 @@ impl Ly {
     }
 
     fn pan_readout(&self, left: f32, width: f32) -> Rect {
-        Rect::new(left + 2.0, self.top + PAN_READOUT_TOP, (width - 4.0).max(0.0), PAN_READOUT_H)
+        Rect::new(
+            left + 2.0,
+            self.top + PAN_READOUT_TOP,
+            (width - 4.0).max(0.0),
+            PAN_READOUT_H,
+        )
     }
 
     fn db_readout(&self, left: f32, width: f32) -> Rect {
@@ -288,7 +312,12 @@ impl Ly {
     }
 
     fn levels(&self) -> Rect {
-        let top = self.top + if self.compact() { COMPACT_LEVEL_TOP } else { LEVEL_TOP };
+        let top = self.top
+            + if self.compact() {
+                COMPACT_LEVEL_TOP
+            } else {
+                LEVEL_TOP
+            };
         let bottom = self.bottom - FOOTER_H - CHANNEL_CONTROLS_H;
         Rect::new(0.0, top, 0.0, (bottom - top).max(0.0))
     }
@@ -320,7 +349,11 @@ impl FaderScale {
 
     fn y(self, ly: &Ly, value: f64) -> f32 {
         let gain = engine::laws::fader_gain(value);
-        let db = if gain > 0.0 { (20.0 * gain.log10()) as f32 } else { self.floor };
+        let db = if gain > 0.0 {
+            (20.0 * gain.log10()) as f32
+        } else {
+            self.floor
+        };
         level_y(ly.level_scale(), db, self.floor, self.alternate)
     }
 
@@ -336,7 +369,11 @@ impl FaderScale {
             return 1.0 + f64::from((top - y) / ly.travel());
         }
         let max_db = (20.0 * engine::laws::fader_gain(1.0).log10()) as f32;
-        let db = meters::db_at((levels.bottom() - y) / levels.h.max(1.0), self.floor, self.alternate);
+        let db = meters::db_at(
+            (levels.bottom() - y) / levels.h.max(1.0),
+            self.floor,
+            self.alternate,
+        );
         engine::laws::fader_of_gain(10.0_f64.powf(f64::from(db.min(max_db)) / 20.0))
     }
 }
@@ -351,10 +388,17 @@ pub fn fader_drag_value(s: &State, value: f64, delta_y: f32, rate: f64) -> f64 {
 /// Include the entire readout and the control's painted edges in a partial repaint.
 pub fn control_damage(action: &Action, hit: Rect) -> Rect {
     let readout = match action {
-        Action::Knob(KnobId::MixPan(_)) => Rect::new(hit.cx() - 41.0, hit.bottom() + 1.0, 82.0, PAN_READOUT_H),
+        Action::Knob(KnobId::MixPan(_)) => {
+            Rect::new(hit.cx() - 41.0, hit.bottom() + 1.0, 82.0, PAN_READOUT_H)
+        }
         Action::Fader(_) => {
             // The fader sits 10 px off the strip centre in either layout.
-            Rect::new(hit.cx() - 52.0, hit.y - (LEVEL_TOP - DB_READOUT_TOP), 104.0, DB_READOUT_H)
+            Rect::new(
+                hit.cx() - 52.0,
+                hit.y - (LEVEL_TOP - DB_READOUT_TOP),
+                104.0,
+                DB_READOUT_H,
+            )
         }
         _ => return hit.outset(6.0),
     };
@@ -369,7 +413,11 @@ pub fn fader_travel(s: &State) -> f32 {
 
 pub fn fader_db_text(v: f64) -> String {
     let gain = engine::laws::fader_gain(v);
-    if gain <= 0.0 { "—".into() } else { format!("{:+.1} dB", 20.0 * gain.log10()) }
+    if gain <= 0.0 {
+        "—".into()
+    } else {
+        format!("{:+.1} dB", 20.0 * gain.log10())
+    }
 }
 
 /// The fixed readout is empty at unity unless the fader is held.
@@ -380,7 +428,11 @@ fn fader_readout(v: f64, held: bool) -> Option<String> {
     }
     let db = 20.0 * gain.log10();
     let rounded = (db * 10.0).round() / 10.0;
-    if rounded == 0.0 { held.then(|| "0.0 dB".into()) } else { Some(format!("{rounded:+.1} dB")) }
+    if rounded == 0.0 {
+        held.then(|| "0.0 dB".into())
+    } else {
+        Some(format!("{rounded:+.1} dB"))
+    }
 }
 
 /// Inverse of `dsp::mixer::eq_frequency`: maps Hz (10..16000) to normalized 0..1 graph x.

@@ -28,7 +28,11 @@ impl SliceMarkers {
         if frames < 2 || limit == 0 {
             return Err(SampleError::InvalidZone);
         }
-        Ok(Self { starts: vec![0], frames, limit: limit.min(MAX_ZONES) })
+        Ok(Self {
+            starts: vec![0],
+            frames,
+            limit: limit.min(MAX_ZONES),
+        })
     }
 
     pub fn starts(&self) -> &[usize] {
@@ -71,7 +75,12 @@ impl SliceMarkers {
             return false;
         }
         let low = self.starts[index - 1].saturating_add(2);
-        let high = self.starts.get(index + 1).copied().unwrap_or(self.frames).saturating_sub(2);
+        let high = self
+            .starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(self.frames)
+            .saturating_sub(2);
         if low > high {
             return false;
         }
@@ -102,7 +111,11 @@ pub struct SlicePreview {
 /// Detect amplitude onsets using windowed RMS growth. Sensitivity ranges from
 /// 0 (fewer markers) to 1 (more markers). The strongest candidates are kept
 /// when the keyboard or bank has a limited number of available zones.
-pub fn analyze(zone: &SampleZone, sensitivity: f32, limit: usize) -> Result<SlicePreview, SampleError> {
+pub fn analyze(
+    zone: &SampleZone,
+    sensitivity: f32,
+    limit: usize,
+) -> Result<SlicePreview, SampleError> {
     let frames = zone.frame_count();
     let mut markers = SliceMarkers::new(frames, limit)?;
     let rate = zone.sample_rate();
@@ -128,7 +141,11 @@ pub fn analyze(zone: &SampleZone, sensitivity: f32, limit: usize) -> Result<Slic
             (energy - previous * 1.15).max(0.0)
         })
         .collect();
-    let sensitivity = if sensitivity.is_finite() { sensitivity.clamp(0.0, 1.0) } else { 0.5 };
+    let sensitivity = if sensitivity.is_finite() {
+        sensitivity.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
     let peak = strengths.iter().copied().fold(0.0_f32, f32::max);
     // An absolute floor prevents numerical noise from becoming a slice.
     let threshold = (peak * (0.50 - 0.45 * sensitivity)).max(0.000_01);
@@ -150,17 +167,29 @@ pub fn analyze(zone: &SampleZone, sensitivity: f32, limit: usize) -> Result<Slic
         if frame < spacing || frames - frame < 2 {
             continue;
         }
-        if markers.starts.iter().any(|&start| start.abs_diff(frame) < spacing) {
+        if markers
+            .starts
+            .iter()
+            .any(|&start| start.abs_diff(frame) < spacing)
+        {
             continue;
         }
         // Search only backwards, so a sharp attack is never discarded.
         let boundary = nearest_quiet_frame(zone, frame, search);
-        if markers.starts.iter().all(|&start| start.abs_diff(boundary) >= spacing) {
+        if markers
+            .starts
+            .iter()
+            .all(|&start| start.abs_diff(boundary) >= spacing)
+        {
             markers.insert(boundary);
         }
     }
     let peaks = waveform_peaks(zone);
-    Ok(SlicePreview { markers, peaks, sample_rate: rate })
+    Ok(SlicePreview {
+        markers,
+        peaks,
+        sample_rate: rate,
+    })
 }
 
 fn nearest_quiet_frame(zone: &SampleZone, frame: usize, search: usize) -> usize {
@@ -170,7 +199,9 @@ fn nearest_quiet_frame(zone: &SampleZone, frame: usize, search: usize) -> usize 
                 let [left, right] = zone.frame(index);
                 left.abs().max(right.abs())
             };
-            amplitude(a).total_cmp(&amplitude(b)).then_with(|| b.cmp(&a))
+            amplitude(a)
+                .total_cmp(&amplitude(b))
+                .then_with(|| b.cmp(&a))
         })
         .unwrap_or(frame)
 }
@@ -197,7 +228,11 @@ fn waveform_peaks(zone: &SampleZone) -> Vec<[f32; 2]> {
 /// Replace one zone with slices on consecutive keys. The remaining zones and
 /// PCM are preserved. The source zone's key range bounds the available keys.
 /// This allocates and validates PCM and must never run in the audio callback.
-pub fn slice_bank(bank: &SampleBank, zone_index: usize, markers: &SliceMarkers) -> Result<SampleBank, SampleError> {
+pub fn slice_bank(
+    bank: &SampleBank,
+    zone_index: usize,
+    markers: &SliceMarkers,
+) -> Result<SampleBank, SampleError> {
     let zone = bank.zone_at(zone_index).ok_or(SampleError::InvalidZone)?;
     if zone.frame_count() != markers.frames || markers.starts.is_empty() {
         return Err(SampleError::InvalidZone);
@@ -224,7 +259,11 @@ pub fn slice_bank(bank: &SampleBank, zone_index: usize, markers: &SliceMarkers) 
 impl SampleZone {
     /// Copy a half-open frame range into an independently mapped sample.
     pub fn slice_frames(&self, range: Range<usize>, key: u8) -> Result<Self, SampleError> {
-        if key > 127 || range.end > self.frame_count() || range.start >= range.end || range.end - range.start < 2 {
+        if key > 127
+            || range.end > self.frame_count()
+            || range.start >= range.end
+            || range.end - range.start < 2
+        {
             return Err(SampleError::InvalidZone);
         }
         let mut spec = self.spec.clone();

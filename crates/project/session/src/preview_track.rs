@@ -32,5 +32,7 @@ pub fn route(p: &mut Project, open: &Project, track: u16) {
 /// Whether `open` has insert track `n`: one of the inserts its mixer shows (not the master, not the hidden last
 /// track; `mixer::inserts`), stored at its own place (the engine finds a channel's track by place).
 fn has_insert(open: &Project, n: u16) -> bool {
-    n >= 1 && usize::from(n) + 2 <= open.mixer.len() && open.mixer.get(usize::from(n)).is_some_and(|m| m.index == n)
+    n >= 1
+        && usize::from(n) + 2 <= open.mixer.len()
+        && open.mixer.get(usize::from(n)).is_some_and(|m| m.index == n)
 }

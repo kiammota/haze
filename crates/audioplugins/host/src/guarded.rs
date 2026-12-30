@@ -15,7 +15,8 @@ use std::time::Instant;
 
 use crate::guard::{self, Module};
 use crate::{
-    Attention, Descriptor, HostedEffect, Instrument, Menu, Meter, NoteOut, ParamEvent, ParamInfo, Plugin, SharedPlugin,
+    Attention, Descriptor, HostedEffect, Instrument, Menu, Meter, NoteOut, ParamEvent, ParamInfo,
+    Plugin, SharedPlugin,
 };
 use engine::{ChannelLevels, ChannelVoicing, TransportInfo};
 
@@ -77,7 +78,11 @@ impl<P: Plugin> Guarded<P> {
     }
 
     fn set_legacy_offline(&mut self, offline: bool) {
-        let mode = if offline { engine::RenderMode::Offline { high_quality: true } } else { engine::RenderMode::Live };
+        let mode = if offline {
+            engine::RenderMode::Offline { high_quality: true }
+        } else {
+            engine::RenderMode::Live
+        };
         self.apply_render_mode(mode);
     }
 
@@ -135,7 +140,14 @@ impl<P: Plugin> Instrument for Guarded<P> {
     fn note_on_from(&mut self, offset: u32, key: u8, velocity: f32, start: f32) {
         self.run((), |p| p.note_on_from(offset, key, velocity, start))
     }
-    fn note_start(&mut self, offset: u32, key: u8, velocity: f32, start: f32, levels: engine::NoteLevels) {
+    fn note_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        start: f32,
+        levels: engine::NoteLevels,
+    ) {
         self.run((), |p| p.note_start(offset, key, velocity, start, levels))
     }
     fn choke(&mut self, offset: u32, key: u8) {
@@ -151,7 +163,9 @@ impl<P: Plugin> Instrument for Guarded<P> {
         levels: engine::NoteLevels,
         voice: u32,
     ) {
-        self.run((), |p| p.voice_start(offset, key, velocity, start, end, levels, voice))
+        self.run((), |p| {
+            p.voice_start(offset, key, velocity, start, end, levels, voice)
+        })
     }
     fn voice_gains(&self) -> bool {
         self.look(false, |p| p.voice_gains())
@@ -215,7 +229,8 @@ impl<P: Plugin> Instrument for Guarded<P> {
         self.meter.add(t0.elapsed());
         match voices {
             Some(n) => {
-                self.invalid_samples += sanitize_output(left) + sanitize_output(right) + sanitize_output(extra);
+                self.invalid_samples +=
+                    sanitize_output(left) + sanitize_output(right) + sanitize_output(extra);
                 self.meter.set_voices(n);
             }
             None => {
@@ -291,7 +306,13 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
         self.invalid_samples += sanitize_output(left) + sanitize_output(right);
         self.meter.add(t0.elapsed());
     }
-    fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         let t0 = Instant::now();
         self.run((), |p| p.process_fx_keyed(rate, left, right, key));
         self.invalid_samples += sanitize_output(left) + sanitize_output(right);
@@ -496,7 +517,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
     /// Its module's crash, else a stop the instance reports itself (a native plugin stops one instance when it raises
     /// an error it does not handle: spec plugins/fruity-abi.md, "Crash containment").
     fn stopped(&self) -> Option<u32> {
-        self.module.crashed().or_else(|| self.look(None, |p| p.stopped()))
+        self.module
+            .crashed()
+            .or_else(|| self.look(None, |p| p.stopped()))
     }
     fn health(&self) -> crate::PluginHealth {
         if let Some(code) = self.module.crashed() {
@@ -506,7 +529,10 @@ impl<P: Plugin> Plugin for Guarded<P> {
             };
         }
         self.look(
-            crate::PluginHealth::Crashed { code: 0, reason: format!("{} stopped", self.inner.desc().name) },
+            crate::PluginHealth::Crashed {
+                code: 0,
+                reason: format!("{} stopped", self.inner.desc().name),
+            },
             |p| p.health(),
         )
     }
@@ -515,15 +541,27 @@ impl<P: Plugin> Plugin for Guarded<P> {
     }
     fn recover(&mut self) -> Result<(), String> {
         if self.module.crashed().is_some() {
-            return Err(format!("{} crashed in-process and cannot be recovered", self.inner.desc().name));
+            return Err(format!(
+                "{} crashed in-process and cannot be recovered",
+                self.inner.desc().name
+            ));
         }
-        self.run(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.recover())
+        self.run(
+            Err(format!("{} has stopped", self.inner.desc().name)),
+            |p| p.recover(),
+        )
     }
     fn prepare_recovery(&self) -> Result<crate::RecoveryTask, String> {
-        self.look(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.prepare_recovery())
+        self.look(
+            Err(format!("{} has stopped", self.inner.desc().name)),
+            |p| p.prepare_recovery(),
+        )
     }
     fn finish_recovery(&mut self, prepared: crate::RecoveryResult) -> Result<(), String> {
-        self.run(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.finish_recovery(prepared))
+        self.run(
+            Err(format!("{} has stopped", self.inner.desc().name)),
+            |p| p.finish_recovery(prepared),
+        )
     }
     fn meter(&self) -> Option<Arc<Meter>> {
         Some(self.meter.clone())
@@ -628,9 +666,18 @@ mod tests {
             kind: crate::Kind::Effect,
             path: Default::default(),
         };
-        let (crash, dropped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (crash, dropped) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
         let p = share(
-            Crashy { desc, crash: crash.clone(), dropped: dropped.clone(), attention: Arc::default(), invalid: false },
+            Crashy {
+                desc,
+                crash: crash.clone(),
+                dropped: dropped.clone(),
+                attention: Arc::default(),
+                invalid: false,
+            },
             Arc::new(Module::default()),
         );
         (p, crash, dropped)
@@ -649,14 +696,26 @@ mod tests {
             path: Default::default(),
         };
         let plugin = share(
-            Crashy { desc, crash: Arc::default(), dropped: Arc::default(), attention: Arc::default(), invalid: true },
+            Crashy {
+                desc,
+                crash: Arc::default(),
+                dropped: Arc::default(),
+                attention: Arc::default(),
+                invalid: true,
+            },
             Arc::new(Module::default()),
         );
         let (mut left, mut right) = ([1.0; 4], [1.0; 4]);
-        plugin.lock().unwrap().process(48_000, &mut left, &mut right);
+        plugin
+            .lock()
+            .unwrap()
+            .process(48_000, &mut left, &mut right);
         assert_eq!(left, [0.0; 4]);
         assert_eq!(right, [0.5; 4]);
-        plugin.lock().unwrap().process_fx(48_000, &mut left, &mut right);
+        plugin
+            .lock()
+            .unwrap()
+            .process_fx(48_000, &mut left, &mut right);
         assert_eq!(left[0], 0.0);
         assert_eq!(right, [0.0, 0.5, 0.5, 0.5]);
         plugin.lock().unwrap().idle();
@@ -681,23 +740,42 @@ mod tests {
     fn a_crashed_instance_stops() {
         let (p, crash, dropped) = crashy();
         assert_eq!(p.lock().unwrap().save_state(), Some(vec![1, 2, 3]));
-        let attention = p.lock().unwrap().attention().expect("the instance's count, through the guard");
+        let attention = p
+            .lock()
+            .unwrap()
+            .attention()
+            .expect("the instance's count, through the guard");
         let before = attention.count();
         crash.store(true, Ordering::Relaxed);
         let (mut l, mut r) = ([0.25f32; 4], [0.25f32; 4]);
         p.lock().unwrap().process_fx(48000, &mut l, &mut r);
         assert_eq!(p.lock().unwrap().stopped(), Some(0xC000_0005));
-        assert!(attention.count() > before, "the UI hears of the stop without polling");
+        assert!(
+            attention.count() > before,
+            "the UI hears of the stop without polling"
+        );
         crash.store(false, Ordering::Relaxed);
         p.lock().unwrap().process_fx(48000, &mut l, &mut r);
         assert_eq!((l, r), ([0.25; 4], [0.25; 4]), "passed through");
         p.lock().unwrap().process(48000, &mut l, &mut r);
         assert_eq!((l, r), ([0.0; 4], [0.0; 4]), "silent");
-        assert_eq!(p.lock().unwrap().save_state(), Some(vec![1, 2, 3]), "the last state it saved");
-        assert!(p.lock().unwrap().open_editor(std::ptr::null_mut(), 1.0).is_err());
+        assert_eq!(
+            p.lock().unwrap().save_state(),
+            Some(vec![1, 2, 3]),
+            "the last state it saved"
+        );
+        assert!(
+            p.lock()
+                .unwrap()
+                .open_editor(std::ptr::null_mut(), 1.0)
+                .is_err()
+        );
         assert!(!p.lock().unwrap().has_editor());
         drop(p);
-        assert!(!dropped.load(Ordering::Relaxed), "a crashed instance is left as it is");
+        assert!(
+            !dropped.load(Ordering::Relaxed),
+            "a crashed instance is left as it is"
+        );
     }
 
     /// An instrument that stops itself (it contained an error of its own) and takes the channel's levels into its voices.
@@ -745,7 +823,8 @@ mod tests {
         }
         fn close_editor(&mut self) {}
         fn save_state(&self) -> Option<Vec<u8>> {
-            self.levels.map(|(v, p)| vec![(v * 10.0).round() as u8, ((p + 1.0) * 10.0).round() as u8])
+            self.levels
+                .map(|(v, p)| vec![(v * 10.0).round() as u8, ((p + 1.0) * 10.0).round() as u8])
         }
         fn load_state(&mut self, _: &[u8]) -> bool {
             true
@@ -769,9 +848,20 @@ mod tests {
             kind: crate::Kind::Instrument,
             path: Default::default(),
         };
-        let p = share(SelfStopping { desc, stop: None, levels: None }, Arc::new(Module::default()));
+        let p = share(
+            SelfStopping {
+                desc,
+                stop: None,
+                levels: None,
+            },
+            Arc::new(Module::default()),
+        );
         let mut g = p.lock().unwrap();
-        assert!(g.channel_levels(ChannelLevels { volume: 0.5, pan: -0.3, ..ChannelLevels::default() }));
+        assert!(g.channel_levels(ChannelLevels {
+            volume: 0.5,
+            pan: -0.3,
+            ..ChannelLevels::default()
+        }));
         assert_eq!(g.save_state(), Some(vec![5, 7]));
         assert_eq!(g.stopped(), None);
         g.idle();

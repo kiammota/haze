@@ -73,17 +73,34 @@ impl PresentationController {
         match damage {
             Some(Some(rects)) if age == 1 && !exposed => {
                 let (ox, oy) = (off.0 as i32, off.1 as i32);
-                let at = |(x0, y0, x1, y1): (i32, i32, i32, i32)| (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
+                let at =
+                    |(x0, y0, x1, y1): (i32, i32, i32, i32)| (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
                 for m in moved {
                     let (x0, y0, x1, y1) = ui::shift_area(m.area, canvas.scale, (cw, ch));
                     resources.keep_areas.clear();
                     for k in &m.keep {
-                        resources.keep_areas.push(at(ui::keep_area(*k, canvas.scale, (cw, ch))));
+                        resources
+                            .keep_areas
+                            .push(at(ui::keep_area(*k, canvas.scale, (cw, ch))));
                     }
-                    ui::shift_pixels(&mut buf[..], stride, at((x0, y0, x1, y1)), m.dx, m.dy, &resources.keep_areas);
-                    let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
+                    ui::shift_pixels(
+                        &mut buf[..],
+                        stride,
+                        at((x0, y0, x1, y1)),
+                        m.dx,
+                        m.dy,
+                        &resources.keep_areas,
+                    );
+                    let a = (
+                        x0 as usize,
+                        y0 as usize,
+                        (x1 - x0).max(0) as usize,
+                        (y1 - y0).max(0) as usize,
+                    );
                     resources.moved_areas.push(a);
-                    if let (Some(width), Some(height)) = (NonZeroU32::new(a.2 as u32), NonZeroU32::new(a.3 as u32)) {
+                    if let (Some(width), Some(height)) =
+                        (NonZeroU32::new(a.2 as u32), NonZeroU32::new(a.3 as u32))
+                    {
                         resources.present_rects.push(shell::surface::Rect {
                             x: (a.0 + off.0) as u32,
                             y: (a.1 + off.1) as u32,
@@ -95,10 +112,12 @@ impl PresentationController {
                 let merged = tracker.merge(rects.iter().map(|r| canvas.device_rect(*r)));
                 for &px in merged {
                     canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
-                    let inside_moved = resources
-                        .moved_areas
-                        .iter()
-                        .any(|a| a.0 <= px.0 && a.1 <= px.1 && px.0 + px.2 <= a.0 + a.2 && px.1 + px.3 <= a.1 + a.3);
+                    let inside_moved = resources.moved_areas.iter().any(|a| {
+                        a.0 <= px.0
+                            && a.1 <= px.1
+                            && px.0 + px.2 <= a.0 + a.2
+                            && px.1 + px.3 <= a.1 + a.3
+                    });
                     if !inside_moved
                         && let (Some(width), Some(height)) =
                             (NonZeroU32::new(px.2 as u32), NonZeroU32::new(px.3 as u32))
@@ -120,14 +139,24 @@ impl PresentationController {
             None => {
                 tracker.clear();
                 if age != 1 || (cfg!(target_os = "linux") && exposed) {
-                    canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
+                    canvas.copy_region_to_xrgb_at(
+                        &mut buf,
+                        stride,
+                        (0, 0, cw as usize, ch as usize),
+                        off,
+                    );
                     draw_border(&mut buf, stride, h.get() as usize, inset);
                 }
                 let _ = buf.present();
             }
             _ => {
                 tracker.mark_full();
-                canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
+                canvas.copy_region_to_xrgb_at(
+                    &mut buf,
+                    stride,
+                    (0, 0, cw as usize, ch as usize),
+                    off,
+                );
                 draw_border(&mut buf, stride, h.get() as usize, inset);
                 let _ = buf.present();
             }

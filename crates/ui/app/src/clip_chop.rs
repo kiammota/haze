@@ -25,9 +25,12 @@ pub enum Unit {
 /// The regions of the wave file clip `c` plays, as (start, end) in the sample's milliseconds (the unit of an audio
 /// clip's window); none when it is not an audio clip, or its file is not a WAV with regions.
 pub fn regions(s: &session::session::Session, c: &model::Clip) -> Vec<(f64, f64)> {
-    let model::ClipSource::Channel(ch) = c.source else { return Vec::new() };
-    let Some(path) =
-        crate::playlist::channel_of(s, ch).and_then(|x| x.sample_path.as_deref()).filter(|p| !p.is_empty())
+    let model::ClipSource::Channel(ch) = c.source else {
+        return Vec::new();
+    };
+    let Some(path) = crate::playlist::channel_of(s, ch)
+        .and_then(|x| x.sample_path.as_deref())
+        .filter(|p| !p.is_empty())
     else {
         return Vec::new();
     };
@@ -37,14 +40,20 @@ pub fn regions(s: &session::session::Session, c: &model::Clip) -> Vec<(f64, f64)
         return Vec::new();
     }
     let ms = |frames: u32| f64::from(frames) * 1000.0 / f64::from(facts.rate);
-    facts.regions.iter().map(|&(at, len)| (ms(at), ms(at.saturating_add(len)))).collect()
+    facts
+        .regions
+        .iter()
+        .map(|&(at, len)| (ms(at), ms(at.saturating_add(len))))
+        .collect()
 }
 
 /// The ticks inside clip `i` where its sample passes a region's start or end (`regions`), at the clip's speed and in
 /// its direction (a reversed clip meets them from its window's end), as Split keeps the content in place.
 fn region_lines(s: &State, i: usize) -> Vec<u32> {
     let ss = &s.session;
-    let Some(c) = clips(ss).get(i).copied() else { return Vec::new() };
+    let Some(c) = clips(ss).get(i).copied() else {
+        return Vec::new();
+    };
     let (w0, w1) = crate::playlist::play_window(ss, &c);
     let (rate, rev) = crate::playlist::clip_rate(ss, &c);
     if rate <= 0.0 {
@@ -93,7 +102,9 @@ fn next(seed: &mut u64) -> u64 {
 
 /// The ticks Chop cuts clip `i` at (§1).
 pub fn cuts(s: &State, i: usize, unit: Unit) -> Vec<u32> {
-    let Some(c) = clips(&s.session).get(i) else { return Vec::new() };
+    let Some(c) = clips(&s.session).get(i) else {
+        return Vec::new();
+    };
     if unit == Unit::Regions {
         return region_lines(s, i);
     }
@@ -134,8 +145,11 @@ pub fn chop(s: &mut State, idx: &[usize], unit: Unit, seed: u64) -> usize {
 /// shorter piece at either end keeps its own.
 fn shuffle(s: &mut State, pieces: &[usize], beat: u32, seed: &mut u64) {
     let arr = crate::playlist::arr_mut(&mut s.session);
-    let mut full: Vec<usize> =
-        pieces.iter().copied().filter(|&j| arr.clips.get(j).is_some_and(|c| c.length == beat)).collect();
+    let mut full: Vec<usize> = pieces
+        .iter()
+        .copied()
+        .filter(|&j| arr.clips.get(j).is_some_and(|c| c.length == beat))
+        .collect();
     full.sort_by_key(|&j| arr.clips[j].position);
     let mut windows: Vec<_> = full.iter().map(|&j| arr.clips[j].window).collect();
     for k in (1..windows.len()).rev() {
@@ -186,13 +200,17 @@ mod tests {
         app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::AudioClip;
         let ch = app.state.session.project.channels[0].index;
         // 96 PPQ, 4/4: a clip from beat 1 of bar 1 to the middle of bar 3.
-        arr_mut(&mut app.state.session).clips = vec![Clip::new(96, 384 * 2 + 96, 0, ClipSource::Channel(ch))];
+        arr_mut(&mut app.state.session).clips =
+            vec![Clip::new(96, 384 * 2 + 96, 0, ClipSource::Channel(ch))];
         app.state.playlist.sel = vec![0];
         app
     }
 
     fn spans(app: &App) -> Vec<(u32, u32)> {
-        let mut v: Vec<(u32, u32)> = clips(&app.state.session).iter().map(|c| (c.position, c.end())).collect();
+        let mut v: Vec<(u32, u32)> = clips(&app.state.session)
+            .iter()
+            .map(|c| (c.position, c.end()))
+            .collect();
         v.sort_unstable();
         v
     }
@@ -233,8 +251,10 @@ mod tests {
 
     /// Each clip's window by position.
     fn windows(app: &App) -> Vec<(f64, f64)> {
-        let mut v: Vec<(u32, (f64, f64))> =
-            clips(&app.state.session).iter().map(|c| (c.position, c.window.unwrap())).collect();
+        let mut v: Vec<(u32, (f64, f64))> = clips(&app.state.session)
+            .iter()
+            .map(|c| (c.position, c.window.unwrap()))
+            .collect();
         v.sort_by_key(|p| p.0);
         v.into_iter().map(|p| p.1).collect()
     }
@@ -243,7 +263,8 @@ mod tests {
     fn ramp_wav(name: &str) -> std::path::PathBuf {
         let wav = std::env::temp_dir().join(format!("app-{name}-{}.wav", std::process::id()));
         let ramp: Vec<f32> = (0..48000).flat_map(|k| [k as f32 / 48000.0; 2]).collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &ramp)
+            .unwrap();
         wav
     }
 
@@ -251,8 +272,12 @@ mod tests {
     fn ramp_app(wav: &std::path::Path, rev: bool, semis: i32, trimmed: bool) -> App {
         let mut app = app();
         let path = wav.to_string_lossy().into_owned();
-        app.state.session.project.project_mut_for_test().channels[0].sample_path = Some(path.clone());
-        app.state.session.samples.wave(&app.state.session.settings, &path);
+        app.state.session.project.project_mut_for_test().channels[0].sample_path =
+            Some(path.clone());
+        app.state
+            .session
+            .samples
+            .wave(&app.state.session.settings, &path);
         let c = &mut arr_mut(&mut app.state.session).clips[0];
         c.set_reversed(rev);
         c.set_pitch_semitones(semis);
@@ -265,18 +290,32 @@ mod tests {
     /// The song as the engine plays it, interleaved stereo.
     fn render(app: &App) -> Vec<f32> {
         let mut lib = engine::SampleLibrary::new(None);
-        engine::Engine::new(&app.state.session.project, &mut lib, 48000, engine::PlayMode::Song).render_all(480)
+        engine::Engine::new(
+            &app.state.session.project,
+            &mut lib,
+            48000,
+            engine::PlayMode::Song,
+        )
+        .render_all(480)
     }
 
     /// Frames (in `range`) where `a` and `b` differ.
     fn differ(a: &[f32], b: &[f32], range: std::ops::Range<usize>) -> Vec<usize> {
         range
-            .filter(|&f| (a.get(f * 2).copied().unwrap_or(0.0) - b.get(f * 2).copied().unwrap_or(0.0)).abs() > 2e-3)
+            .filter(|&f| {
+                (a.get(f * 2).copied().unwrap_or(0.0) - b.get(f * 2).copied().unwrap_or(0.0)).abs()
+                    > 2e-3
+            })
             .collect()
     }
 
-    const CASES: [(bool, i32, bool); 5] =
-        [(true, 0, false), (false, 12, false), (true, 12, false), (true, -5, true), (false, 7, true)];
+    const CASES: [(bool, i32, bool); 5] = [
+        (true, 0, false),
+        (false, 12, false),
+        (true, 12, false),
+        (true, -5, true),
+        (false, 7, true),
+    ];
 
     /// Chopped into beats, a reversed or pitched clip's pieces play the same samples as the whole clip did (spec:
     /// ui/audio-clip-pitch-reverse.md "How it plays"): each piece takes the part of the window the whole clip played
@@ -310,7 +349,8 @@ mod tests {
     fn trims_and_slip_keep_reversed_and_pitched_content_in_place() {
         let wav = ramp_wav("trim-rev");
         // 130 BPM at 96 PPQ: 13 ticks are 3000 frames.
-        let frames = |ticks: u32| (f64::from(ticks) * 48000.0 * 60.0 / 130.0 / 96.0).round() as usize;
+        let frames =
+            |ticks: u32| (f64::from(ticks) * 48000.0 * 60.0 / 130.0 / 96.0).round() as usize;
         for (rev, semis, trimmed) in CASES {
             let what = format!("reversed {rev}, {semis:+} semitones, trimmed {trimmed}");
             let mut app = ramp_app(&wav, rev, semis, trimmed);
@@ -324,14 +364,26 @@ mod tests {
             let cut = render(&app);
             let (a, b) = (frames(orig.position + 13), frames(orig.end() - 26));
             let off = differ(&whole, &cut, a + 2..b - 2);
-            assert!(off.len() <= 2, "{what}, trimmed: {} frames differ, from {:?}", off.len(), off.first());
+            assert!(
+                off.len() <= 2,
+                "{what}, trimmed: {} frames differ, from {:?}",
+                off.len(),
+                off.first()
+            );
             // Slipped 13 ticks right. Untrimmed, the content cannot go further: the clip starts at the sample's
             // start, or a reversed one at its end.
             let mut app = ramp_app(&wav, rev, semis, trimmed);
             crate::playlist::slip(&mut app.state.session, 0, &orig, 13);
             if !trimmed {
                 let w = clips(&app.state.session)[0].window.unwrap();
-                assert!(if rev { (w.1 - 1000.0).abs() < 1e-6 } else { w.0 == 0.0 }, "{what}: {w:?}");
+                assert!(
+                    if rev {
+                        (w.1 - 1000.0).abs() < 1e-6
+                    } else {
+                        w.0 == 0.0
+                    },
+                    "{what}: {w:?}"
+                );
                 continue;
             }
             let slipped = render(&app);
@@ -341,7 +393,12 @@ mod tests {
                 &slipped[2 * d..],
                 frames(orig.position) + 2..frames(orig.end()) - d - 2,
             );
-            assert!(off.len() <= 2, "{what}, slipped: {} frames differ, from {:?}", off.len(), off.first());
+            assert!(
+                off.len() <= 2,
+                "{what}, slipped: {} frames differ, from {:?}",
+                off.len(),
+                off.first()
+            );
         }
         let _ = std::fs::remove_file(&wav);
     }
@@ -352,8 +409,16 @@ mod tests {
     fn chop_into_menu() {
         let mut app = app();
         let m = crate::playlist::clip_menu(&app.state.session, 0, 0.0, 0.0);
-        let sub = &m.items.iter().find(|i| i.label == "Chop into").expect("Chop into").children;
-        assert_eq!(sub.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Bar", "Beat", "Beat Random", "Regions"]);
+        let sub = &m
+            .items
+            .iter()
+            .find(|i| i.label == "Chop into")
+            .expect("Chop into")
+            .children;
+        assert_eq!(
+            sub.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(),
+            ["Bar", "Beat", "Beat Random", "Regions"]
+        );
         assert!(!sub[3].enabled && sub[0].enabled);
         crate::playlist::run(&mut app, sub[0].cmd.clone());
         assert_eq!(spans(&app).len(), 3);
@@ -373,7 +438,11 @@ mod tests {
             }
             v
         };
-        let cues = [(1u32, 4800u32, None), (2, 12_000, Some(12_000u32)), (3, 24_000, Some(12_000))];
+        let cues = [
+            (1u32, 4800u32, None),
+            (2, 12_000, Some(12_000u32)),
+            (3, 24_000, Some(12_000)),
+        ];
         let mut cue = (cues.len() as u32).to_le_bytes().to_vec();
         let mut adtl = b"adtl".to_vec();
         for (id, at, len) in cues {
@@ -409,11 +478,19 @@ mod tests {
     #[test]
     fn chop_into_regions() {
         let wav = regions_wav("chop-regions");
-        assert_eq!(crate::wav_facts::read(&wav).regions, [(12_000, 12_000), (24_000, 12_000)]);
+        assert_eq!(
+            crate::wav_facts::read(&wav).regions,
+            [(12_000, 12_000), (24_000, 12_000)]
+        );
         let mut app = ramp_app(&wav, false, 0, false);
         let whole = render(&app);
         let m = crate::playlist::clip_menu(&app.state.session, 0, 0.0, 0.0);
-        let sub = &m.items.iter().find(|i| i.label == "Chop into").expect("Chop into").children;
+        let sub = &m
+            .items
+            .iter()
+            .find(|i| i.label == "Chop into")
+            .expect("Chop into")
+            .children;
         assert!(sub[3].enabled, "the file has regions");
         assert_eq!(sub[3].cmd, crate::playlist::Cmd::Chop(0, Unit::Regions));
         crate::playlist::run(&mut app, sub[3].cmd.clone());
@@ -422,7 +499,11 @@ mod tests {
         let w = windows(&app);
         assert_eq!(w.len(), 4, "{w:?}");
         for (k, want) in [0.0, 250.0, 500.0, 750.0].into_iter().enumerate() {
-            assert!((w[k].0 - want).abs() <= rate / 2.0 + 1e-9, "piece {k} starts at {} ms, not {want}", w[k].0);
+            assert!(
+                (w[k].0 - want).abs() <= rate / 2.0 + 1e-9,
+                "piece {k} starts at {} ms, not {want}",
+                w[k].0
+            );
         }
         let off = differ(&whole, &render(&app), 0..whole.len() / 2);
         assert!(off.len() <= 8, "{} frames differ", off.len());
@@ -435,10 +516,17 @@ mod tests {
     #[test]
     fn chop_into_leaves_selected_pattern_clips() {
         let mut app = app();
-        arr_mut(&mut app.state.session).clips.push(Clip::new(0, 768, 1, ClipSource::Pattern(1)));
+        arr_mut(&mut app.state.session)
+            .clips
+            .push(Clip::new(0, 768, 1, ClipSource::Pattern(1)));
         app.state.playlist.sel = vec![0, 1];
         crate::playlist::run(&mut app, crate::playlist::Cmd::Chop(0, Unit::Bar));
-        let on = |t: u16| clips(&app.state.session).iter().filter(|c| c.track == t).count();
+        let on = |t: u16| {
+            clips(&app.state.session)
+                .iter()
+                .filter(|c| c.track == t)
+                .count()
+        };
         assert_eq!((on(0), on(1)), (3, 1));
     }
 
@@ -454,7 +542,11 @@ mod tests {
         crate::history_ui::undo(&mut app.state);
         assert_eq!(spans(&app), [(96, 960)]);
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        let item = pop.items.iter().find(|i| i.label == "Insert space").unwrap();
+        let item = pop
+            .items
+            .iter()
+            .find(|i| i.label == "Insert space")
+            .unwrap();
         // Both Ctrl+Insert and Ctrl+Alt+Insert use the slicing implementation.
         assert_eq!(item.cmd, crate::playlist::Cmd::InsertSpace);
         assert_eq!(item.key, "Ctrl+Ins");

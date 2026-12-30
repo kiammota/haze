@@ -57,32 +57,136 @@ pub struct Def {
 }
 
 pub const DEFS: [Def; PARAMS] = [
-    Def { id: "in", name: "Input wet", text: Text::Percent },
-    Def { id: "type", name: "Delay type", text: Text::Type },
-    Def { id: "sync", name: "Tempo sync", text: Text::OnOff },
-    Def { id: "keep", name: "Keep pitch", text: Text::OnOff },
-    Def { id: "time", name: "Time", text: Text::Time },
-    Def { id: "offset", name: "Delay time R/L offset", text: Text::Signed },
-    Def { id: "smooth", name: "Time smooth", text: Text::Percent },
-    Def { id: "spread", name: "Stereo spread", text: Text::Percent },
-    Def { id: "mrate", name: "Modulation rate", text: Text::ModRate },
-    Def { id: "mtime", name: "Modulation time", text: Text::Percent },
-    Def { id: "mcut", name: "Modulation cutoff", text: Text::Percent },
-    Def { id: "dlevel", name: "Diffusion level", text: Text::Percent },
-    Def { id: "dspread", name: "Diffusion spread", text: Text::Percent },
-    Def { id: "dtype", name: "Distortion type", text: Text::DistType },
-    Def { id: "fb", name: "Feedback level", text: Text::Feedback },
-    Def { id: "filter", name: "Filter mode", text: Text::Filter },
-    Def { id: "cutoff", name: "Feedback cutoff", text: Text::Cutoff },
-    Def { id: "res", name: "Feedback resonance", text: Text::Percent },
-    Def { id: "drive", name: "Distortion", text: Text::Percent },
-    Def { id: "knee", name: "Distortion knee", text: Text::Percent },
-    Def { id: "sym", name: "Distortion symmetry", text: Text::Percent },
-    Def { id: "srate", name: "Rate reduction", text: Text::RateRed },
-    Def { id: "bits", name: "Bits reduction", text: Text::Bits },
-    Def { id: "wet", name: "Output wet", text: Text::Percent },
-    Def { id: "tone", name: "Output tone", text: Text::Signed },
-    Def { id: "dry", name: "Output dry", text: Text::Percent },
+    Def {
+        id: "in",
+        name: "Input wet",
+        text: Text::Percent,
+    },
+    Def {
+        id: "type",
+        name: "Delay type",
+        text: Text::Type,
+    },
+    Def {
+        id: "sync",
+        name: "Tempo sync",
+        text: Text::OnOff,
+    },
+    Def {
+        id: "keep",
+        name: "Keep pitch",
+        text: Text::OnOff,
+    },
+    Def {
+        id: "time",
+        name: "Time",
+        text: Text::Time,
+    },
+    Def {
+        id: "offset",
+        name: "Delay time R/L offset",
+        text: Text::Signed,
+    },
+    Def {
+        id: "smooth",
+        name: "Time smooth",
+        text: Text::Percent,
+    },
+    Def {
+        id: "spread",
+        name: "Stereo spread",
+        text: Text::Percent,
+    },
+    Def {
+        id: "mrate",
+        name: "Modulation rate",
+        text: Text::ModRate,
+    },
+    Def {
+        id: "mtime",
+        name: "Modulation time",
+        text: Text::Percent,
+    },
+    Def {
+        id: "mcut",
+        name: "Modulation cutoff",
+        text: Text::Percent,
+    },
+    Def {
+        id: "dlevel",
+        name: "Diffusion level",
+        text: Text::Percent,
+    },
+    Def {
+        id: "dspread",
+        name: "Diffusion spread",
+        text: Text::Percent,
+    },
+    Def {
+        id: "dtype",
+        name: "Distortion type",
+        text: Text::DistType,
+    },
+    Def {
+        id: "fb",
+        name: "Feedback level",
+        text: Text::Feedback,
+    },
+    Def {
+        id: "filter",
+        name: "Filter mode",
+        text: Text::Filter,
+    },
+    Def {
+        id: "cutoff",
+        name: "Feedback cutoff",
+        text: Text::Cutoff,
+    },
+    Def {
+        id: "res",
+        name: "Feedback resonance",
+        text: Text::Percent,
+    },
+    Def {
+        id: "drive",
+        name: "Distortion",
+        text: Text::Percent,
+    },
+    Def {
+        id: "knee",
+        name: "Distortion knee",
+        text: Text::Percent,
+    },
+    Def {
+        id: "sym",
+        name: "Distortion symmetry",
+        text: Text::Percent,
+    },
+    Def {
+        id: "srate",
+        name: "Rate reduction",
+        text: Text::RateRed,
+    },
+    Def {
+        id: "bits",
+        name: "Bits reduction",
+        text: Text::Bits,
+    },
+    Def {
+        id: "wet",
+        name: "Output wet",
+        text: Text::Percent,
+    },
+    Def {
+        id: "tone",
+        name: "Output tone",
+        text: Text::Signed,
+    },
+    Def {
+        id: "dry",
+        name: "Output dry",
+        text: Text::Percent,
+    },
 ];
 
 /// The R/L offset's name in ping pong, where it pans the input.
@@ -94,8 +198,10 @@ pub const FILTER_NAMES: [&str; 4] = ["LP", "HP", "BP", "OFF"];
 /// What a new HazeLay starts on: FL's "Default" preset, the one FL loads when the effect is added (True stereo,
 /// tempo sync on at 4:0, Saturate, the low pass open, no resonance or diffusion spread). It is not the fresh instance's
 /// settings (`dsp::DEFAULTS`), which are where the sound stands before a state arrives (spec §5).
-pub const START: [i32; PARAMS] =
-    [6000, 1, 1, 0, 192, 3000, 500, 6000, 3000, 0, 0, 0, 0, 1, 3000, 0, 6000, 0, 0, 0, 0, 60000, 6000, 6000, 0, 6000];
+pub const START: [i32; PARAMS] = [
+    6000, 1, 1, 0, 192, 3000, 500, 6000, 3000, 0, 0, 0, 0, 1, 3000, 0, 6000, 0, 0, 0, 0, 60000,
+    6000, 6000, 0, 6000,
+];
 
 /// Setting index of an id.
 pub fn index(id: &str) -> Option<usize> {
@@ -129,7 +235,9 @@ pub fn snap(k: usize, plain: f32, sync: bool) -> Option<i32> {
     let (min, max) = dsp::RANGES[k];
     if k == dsp::TIME && sync {
         let r = plain.round() as i32;
-        return (0..=16).flat_map(|d| [r - d, r + d]).find(|&n| (12..=max).contains(&n) && musical(n));
+        return (0..=16)
+            .flat_map(|d| [r - d, r + d])
+            .find(|&n| (12..=max).contains(&n) && musical(n));
     }
     let m = magnet(k)?;
     ((plain - m as f32).abs() <= MAGNET_ZONE * (max - min) as f32).then_some(m)
@@ -166,7 +274,10 @@ pub struct Shown {
 
 impl Shown {
     fn get(&self) -> (bool, i32) {
-        (self.sync.load(Ordering::Relaxed), self.filter.load(Ordering::Relaxed))
+        (
+            self.sync.load(Ordering::Relaxed),
+            self.filter.load(Ordering::Relaxed),
+        )
     }
 }
 
@@ -220,13 +331,22 @@ pub fn value_text(k: usize, v: i32, sync: bool, filter: i32) -> String {
         Text::Type => pick(&TYPE_NAMES),
         Text::Filter => pick(&FILTER_NAMES),
         Text::OnOff => if x >= 0.5 { "On" } else { "Off" }.into(),
-        Text::DistType => if (x + 0.5).trunc() != 0.0 { "Saturate" } else { "Limit" }.into(),
+        Text::DistType => if (x + 0.5).trunc() != 0.0 {
+            "Saturate"
+        } else {
+            "Limit"
+        }
+        .into(),
         Text::RateRed if x >= 1.0 => "Max Hz".into(),
         Text::RateRed => format!("{:.1} Hz", f64::from(hold_hz(x))),
         Text::Bits if x >= 1.0 => "Max bits".into(),
         Text::Bits => format!("{:.1} bits", f64::from(dsp::bits(x))),
-        Text::Cutoff | Text::ModRate => format!("{:.1}Hz", number(k, v, sync, filter).unwrap_or(0.0)),
-        Text::Percent | Text::Signed | Text::Feedback => format!("{:.1}%", number(k, v, sync, filter).unwrap_or(0.0)),
+        Text::Cutoff | Text::ModRate => {
+            format!("{:.1}Hz", number(k, v, sync, filter).unwrap_or(0.0))
+        }
+        Text::Percent | Text::Signed | Text::Feedback => {
+            format!("{:.1}%", number(k, v, sync, filter).unwrap_or(0.0))
+        }
     }
 }
 
@@ -235,9 +355,16 @@ pub fn value_text(k: usize, v: i32, sync: bool, filter: i32) -> String {
 pub fn parse_text(k: usize, s: &str, sync: bool, filter: i32) -> Option<i32> {
     let s = s.trim().to_ascii_lowercase();
     let (min, max) = RANGES[k];
-    let named = |names: &[&str]| names.iter().position(|n| s.starts_with(n)).map(|i| i as i32);
+    let named = |names: &[&str]| {
+        names
+            .iter()
+            .position(|n| s.starts_with(n))
+            .map(|i| i as i32)
+    };
     match DEFS[k].text {
-        Text::Type => return named(&["fake", "true", "ping", "off"]).or_else(|| named(&["mono", "stereo"])),
+        Text::Type => {
+            return named(&["fake", "true", "ping", "off"]).or_else(|| named(&["mono", "stereo"]));
+        }
         Text::Filter => return named(&["lp", "hp", "bp", "off"]),
         Text::DistType => return named(&["limit", "sat"]),
         Text::OnOff => return named(&["off", "on"]),
@@ -250,7 +377,10 @@ pub fn parse_text(k: usize, s: &str, sync: bool, filter: i32) -> Option<i32> {
         }
         _ => {}
     }
-    let lead: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let lead: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     let x: f64 = lead.parse().ok()?;
     (min..=max)
         .filter_map(|v| number(k, v, sync, filter).map(|n| (v, (n - x).abs())))
@@ -294,9 +424,11 @@ impl Default for DelayParams {
                     }));
                 let sh = shown.clone();
                 if k == dsp::SYNC {
-                    param = param.with_callback(Arc::new(move |v| sh.sync.store(v != 0, Ordering::Relaxed)));
+                    param = param
+                        .with_callback(Arc::new(move |v| sh.sync.store(v != 0, Ordering::Relaxed)));
                 } else if k == dsp::FILTER {
-                    param = param.with_callback(Arc::new(move |v| sh.filter.store(v, Ordering::Relaxed)));
+                    param = param
+                        .with_callback(Arc::new(move |v| sh.filter.store(v, Ordering::Relaxed)));
                 }
                 param
             })
@@ -316,7 +448,11 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for DelayParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect()
+        self.p
+            .iter()
+            .zip(&DEFS)
+            .map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new()))
+            .collect()
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
@@ -325,7 +461,10 @@ unsafe impl Params for DelayParams {
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(normalized(bytes));
         }
     }
@@ -356,7 +495,10 @@ impl DelayParams {
     }
 
     pub fn raw_copy(&self) -> Vec<u8> {
-        self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state())
+        self.raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state())
     }
 
     /// The original's saved state of the current settings.
@@ -368,7 +510,10 @@ impl DelayParams {
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -386,7 +531,8 @@ pub fn normalized(b: Vec<u8>) -> Vec<u8> {
 
 /// Little-endian int32 field `k` (field 1..26 = the settings).
 pub fn field(b: &[u8], k: usize) -> i32 {
-    b.get(4 * k..4 * k + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(4 * k..4 * k + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 pub fn set_field(b: &mut [u8], k: usize, v: i32) {
@@ -428,8 +574,11 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let params: Vec<String> =
-        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let params: Vec<String> = values_of(&b)
+        .iter()
+        .zip(&DEFS)
+        .map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id))
+        .collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -445,11 +594,20 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
+    let raw = normalized(from_hex(
+        v.get("fields")?
+            .get(STATE_FIELD)?
+            .as_str()?
+            .trim_matches('"'),
+    )?);
     let params = v.get("params")?;
     let mut vals = values_of(&raw);
     for (k, d) in DEFS.iter().enumerate() {
-        if let Some(x) = params.get(d.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
+        if let Some(x) = params
+            .get(d.id)
+            .and_then(|p| p.get("i32"))
+            .and_then(|x| x.as_i64())
+        {
             vals[k] = x as i32;
         }
     }
@@ -482,7 +640,14 @@ mod tests {
         ] {
             assert_eq!(txt("time", v), s);
         }
-        for (v, s) in [(192, "4:0"), (1, "0:1"), (37, "0:37"), (49, "1:1"), (95, "1:47"), (768, "16:0")] {
+        for (v, s) in [
+            (192, "4:0"),
+            (1, "0:1"),
+            (37, "0:37"),
+            (49, "1:1"),
+            (95, "1:47"),
+            (768, "16:0"),
+        ] {
             assert_eq!(t("time", v, true, LOW_PASS), s);
         }
         // Percentages from the single normalised value; exact halves as FL rounds them.
@@ -634,8 +799,14 @@ mod tests {
         assert_eq!(p("fb", "62.5%"), Some(3000));
         assert_eq!(p("offset", "-50"), Some(1500));
         assert_eq!(p("time", "1000ms"), Some(768));
-        assert_eq!(parse_text(index("time").unwrap(), "1:24", true, LOW_PASS), Some(72));
-        assert_eq!(parse_text(index("time").unwrap(), "4", true, LOW_PASS), Some(192));
+        assert_eq!(
+            parse_text(index("time").unwrap(), "1:24", true, LOW_PASS),
+            Some(72)
+        );
+        assert_eq!(
+            parse_text(index("time").unwrap(), "4", true, LOW_PASS),
+            Some(192)
+        );
         assert_eq!(p("cutoff", "1299.6"), Some(3000));
     }
 

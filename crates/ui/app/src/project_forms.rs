@@ -71,8 +71,13 @@ impl Rename {
     /// The form for a project named `name` whose data folder is named `folder`: the name selected, Rename data folder
     /// ticked, Use the project name not (open question in the report: its default was not seen).
     pub fn new(name: &str, folder: &str) -> Rename {
-        let mut f =
-            Rename { name: Field::default(), folder: Field::default(), rename_folder: true, use_name: false, focus: 0 };
+        let mut f = Rename {
+            name: Field::default(),
+            folder: Field::default(),
+            rename_folder: true,
+            use_name: false,
+            focus: 0,
+        };
         f.name.set(name);
         f.name.select_all();
         f.folder.set(folder);
@@ -81,7 +86,11 @@ impl Rename {
 
     /// The folder's new name: the project's while Use the project name is ticked.
     pub fn folder_name(&self) -> &str {
-        if self.use_name { &self.name.text } else { &self.folder.text }
+        if self.use_name {
+            &self.name.text
+        } else {
+            &self.folder.text
+        }
     }
 
     /// Whether the folder's field can be typed in.
@@ -131,7 +140,9 @@ impl App {
         if matches!(top(self), Some(Form::Midi(_))) {
             return self.midi_form_click(h);
         }
-        let Some(Form::Rename(f)) = top(self) else { return None };
+        let Some(Form::Rename(f)) = top(self) else {
+            return None;
+        };
         match h {
             FHit::Field(0) => f.focus = 0,
             FHit::Field(_) if f.folder_editable() => f.focus = 1,
@@ -166,7 +177,9 @@ impl App {
 
     /// The form's main button (or Enter): its answer once its fields are right, else a message over it.
     fn form_accept(&mut self) -> Option<Reply> {
-        let Some(Form::Rename(f)) = top(self) else { return None };
+        let Some(Form::Rename(f)) = top(self) else {
+            return None;
+        };
         match f.problem() {
             None => Some(Reply::Button(Answer::Ok)),
             Some(p) => {
@@ -193,15 +206,29 @@ impl App {
             _ => {}
         }
         let shift = self.shift;
-        let Some(Form::Rename(f)) = top(self) else { return None };
+        let Some(Form::Rename(f)) = top(self) else {
+            return None;
+        };
         match key {
             Key::Named(NamedKey::Tab) => {
-                f.focus = if f.focus == 0 && f.folder_editable() { 1 } else { 0 };
-                let fl = if f.focus == 0 { &mut f.name } else { &mut f.folder };
+                f.focus = if f.focus == 0 && f.folder_editable() {
+                    1
+                } else {
+                    0
+                };
+                let fl = if f.focus == 0 {
+                    &mut f.name
+                } else {
+                    &mut f.folder
+                };
                 fl.select_all();
             }
             _ => {
-                let fl = if f.focus == 0 { &mut f.name } else { &mut f.folder };
+                let fl = if f.focus == 0 {
+                    &mut f.name
+                } else {
+                    &mut f.folder
+                };
                 fl.key_shift(key, ctrl, alt, shift);
             }
         }
@@ -226,7 +253,10 @@ impl App {
                 } else {
                     "Are you sure you want to rename this project?"
                 };
-                let then = Then::DataFolder(DThen::Rename { name: f.name.text.trim().to_string(), folder });
+                let then = Then::DataFolder(DThen::Rename {
+                    name: f.name.text.trim().to_string(),
+                    folder,
+                });
                 self.show_msg(Msg::new(
                     Kind::Question,
                     "Confirmation",

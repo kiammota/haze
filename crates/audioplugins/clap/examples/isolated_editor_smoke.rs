@@ -48,18 +48,35 @@ mod linux {
 
     fn child_count(display: *mut c_void, window: c_ulong) -> Result<u32, String> {
         let (mut root, mut parent, mut children, mut count) = (0, 0, std::ptr::null_mut(), 0);
-        let ok = unsafe { XQueryTree(display, window, &mut root, &mut parent, &mut children, &mut count) };
+        let ok = unsafe {
+            XQueryTree(
+                display,
+                window,
+                &mut root,
+                &mut parent,
+                &mut children,
+                &mut count,
+            )
+        };
         if !children.is_null() {
             unsafe { XFree(children.cast()) };
         }
-        if ok == 0 { Err("XQueryTree failed".into()) } else { Ok(count) }
+        if ok == 0 {
+            Err("XQueryTree failed".into())
+        } else {
+            Ok(count)
+        }
     }
 
     pub fn run() -> Result<(), String> {
         if is_worker() {
             std::process::exit(worker_main());
         }
-        let path = PathBuf::from(std::env::args_os().nth(1).ok_or("Pass a CLAP library path")?);
+        let path = PathBuf::from(
+            std::env::args_os()
+                .nth(1)
+                .ok_or("Pass a CLAP library path")?,
+        );
         let library = Library::load(&path)?;
         let requested = std::env::args().nth(2);
         let descriptor = library
@@ -75,7 +92,17 @@ mod linux {
             return Err("Could not open the private X display".into());
         }
         let window = unsafe {
-            let window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1200, 760, 0, 0, 0);
+            let window = XCreateSimpleWindow(
+                display,
+                XDefaultRootWindow(display),
+                0,
+                0,
+                1200,
+                760,
+                0,
+                0,
+                0,
+            );
             XMapWindow(display, window);
             XSync(display, 0);
             window
@@ -86,7 +113,9 @@ mod linux {
                 return Err("Activation failed".into());
             }
             if !plugin.has_editor() {
-                return Err(plugin.editor_unavailable_reason().unwrap_or_else(|| "No native editor".into()));
+                return Err(plugin
+                    .editor_unavailable_reason()
+                    .unwrap_or_else(|| "No native editor".into()));
             }
             let instrument = descriptor.is_instrument();
             if instrument {
@@ -110,11 +139,18 @@ mod linux {
                     }
                     plugin.process_fx(48_000, &mut left, &mut right);
                 }
-                peak = peak.max(left.iter().chain(right.iter()).map(|v| v.abs()).fold(0.0f32, f32::max));
+                peak = peak.max(
+                    left.iter()
+                        .chain(right.iter())
+                        .map(|v| v.abs())
+                        .fold(0.0f32, f32::max),
+                );
                 blocks += 1;
                 size = plugin.editor_size().or(size);
                 if !plugin.editor_open() {
-                    return Err(plugin.editor_unavailable_reason().unwrap_or_else(|| "Editor closed early".into()));
+                    return Err(plugin
+                        .editor_unavailable_reason()
+                        .unwrap_or_else(|| "Editor closed early".into()));
                 }
                 if size.is_some() && blocks > 180 && child_count(display, window)? > 0 {
                     break;
@@ -124,7 +160,9 @@ mod linux {
             let size = size.ok_or("Editor never reported a size")?;
             let children = child_count(display, window)?;
             if children == 0 || peak < 0.0001 {
-                return Err(format!("Editor or audio not observed: children={children} peak={peak}"));
+                return Err(format!(
+                    "Editor or audio not observed: children={children} peak={peak}"
+                ));
             }
             let state = plugin.save_state();
             if let Some(state) = &state

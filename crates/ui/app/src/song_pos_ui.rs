@@ -15,7 +15,11 @@ use crate::song_pos::*;
 /// (the slider is disabled); the current pattern's length in PAT mode (§2).
 pub fn range(s: &State) -> Option<u32> {
     if s.song_mode() {
-        crate::edit::playlist::clips(&s.session).iter().map(|c| c.end()).max().filter(|&e| e > 0)
+        crate::edit::playlist::clips(&s.session)
+            .iter()
+            .map(|c| c.end())
+            .max()
+            .filter(|&e| e > 0)
     } else {
         Some(crate::edit::notes::pattern_length(&s.session, s.pattern()).max(1))
     }
@@ -23,13 +27,21 @@ pub fn range(s: &State) -> Option<u32> {
 
 /// The position the slider moves: the song position, or the piano roll's play-start marker in PAT mode.
 pub fn stored(s: &State) -> u32 {
-    if s.song_mode() { s.session.song_pos } else { s.session.pat_pos }
+    if s.song_mode() {
+        s.session.song_pos
+    } else {
+        s.session.pat_pos
+    }
 }
 
 /// Where the handle is: the playhead while this mode plays (and the handle is not being dragged), else the stored
 /// position.
 pub fn shown(s: &State, playing: bool, song: bool, tick: f64, dragging: bool) -> u32 {
-    if playing && song == s.song_mode() && !dragging { tick.max(0.0) as u32 } else { stored(s) }
+    if playing && song == s.song_mode() && !dragging {
+        tick.max(0.0) as u32
+    } else {
+        stored(s)
+    }
 }
 
 pub fn handle_x(pos: u32, range: u32) -> f32 {
@@ -49,8 +61,9 @@ pub fn wheel_step(range: u32) -> u32 {
 
 /// "Song position: B:S:T" in the time panel's format.
 pub fn hint(s: &State, pos: u32) -> String {
-    let (bar, step, tick) =
-        crate::views::toolbar::bst_ticks(f64::from(pos) * 96.0 / f64::from(s.session.project.ppq.max(1)));
+    let (bar, step, tick) = crate::views::toolbar::bst_ticks(
+        f64::from(pos) * 96.0 / f64::from(s.session.project.ppq.max(1)),
+    );
     format!("Song position: {bar}:{step:02}:{tick:02}")
 }
 
@@ -64,7 +77,9 @@ impl App {
 
     /// Move the position to `t` (clamped to the range); `restart` = playback jumps there now (not during a drag).
     pub fn set_song_pos(&mut self, t: u32, restart: bool) {
-        let Some(range) = range(&self.state) else { return };
+        let Some(range) = range(&self.state) else {
+            return;
+        };
         let t = t.min(range - 1);
         let s = &mut self.state;
         if s.song_mode() {
@@ -94,7 +109,9 @@ impl App {
         if self.state.song_mode() {
             let p = self.state.session.song_pos;
             // With Quantize song jumps the playing song goes on to the next unit, then jumps there (ui/playlist.md §7a).
-            if let Some(unit) = crate::playlist::jump_unit(&self.state).filter(|_| tp.song() && !tp.paused()) {
+            if let Some(unit) =
+                crate::playlist::jump_unit(&self.state).filter(|_| tp.song() && !tp.paused())
+            {
                 tp.jump_on(unit, p);
             } else if tp.song() || !tp.paused() {
                 self.play_song_from(p);
@@ -110,7 +127,9 @@ impl App {
     /// Left button down on the slider: on the handle it drags, beside it one step toward the pointer (repeated while
     /// held, see `song_pos_tick`).
     pub fn song_pos_press(&mut self) {
-        let Some(range) = range(&self.state) else { return };
+        let Some(range) = range(&self.state) else {
+            return;
+        };
         // The slider is laid out in its panel's home px (Toolbars scaling, the toolbar layout).
         let x = self.panel_mouse(crate::toolbar::Panel::SongPos).0;
         let hx = handle_x(self.song_pos_now(), range);
@@ -118,17 +137,25 @@ impl App {
             self.drag = Some(Drag::SongPos { dx: x - hx });
         } else {
             self.song_pos_step();
-            self.drag = Some(Drag::SongPosHold { next: crate::anim::now() + FIRST_REPEAT });
+            self.drag = Some(Drag::SongPosHold {
+                next: crate::anim::now() + FIRST_REPEAT,
+            });
         }
     }
 
     /// One step toward the pointer, stopping under it.
     fn song_pos_step(&mut self) {
-        let Some(range) = range(&self.state) else { return };
+        let Some(range) = range(&self.state) else {
+            return;
+        };
         let now = self.song_pos_now();
         let target = tick_at(self.panel_mouse(crate::toolbar::Panel::SongPos).0, range);
         let step = click_step(range, self.state.session.project.ppq);
-        let next = if target > now { (now + step).min(target) } else { now.saturating_sub(step).max(target) };
+        let next = if target > now {
+            (now + step).min(target)
+        } else {
+            now.saturating_sub(step).max(target)
+        };
         if next != now {
             self.set_song_pos(next, true);
         }
@@ -137,7 +164,13 @@ impl App {
     /// Dragging the handle: the position follows the pointer (minus the grab offset).
     pub fn song_pos_drag(&mut self, dx: f32) {
         if let Some(range) = range(&self.state) {
-            self.set_song_pos(tick_at(self.panel_mouse(crate::toolbar::Panel::SongPos).0 - dx, range), false);
+            self.set_song_pos(
+                tick_at(
+                    self.panel_mouse(crate::toolbar::Panel::SongPos).0 - dx,
+                    range,
+                ),
+                false,
+            );
         }
     }
 
@@ -149,14 +182,19 @@ impl App {
     /// Right click on the slider: straight to the pointer (§3).
     pub fn song_pos_jump(&mut self) {
         if let Some(range) = range(&self.state) {
-            self.set_song_pos(tick_at(self.panel_mouse(crate::toolbar::Panel::SongPos).0, range), true);
+            self.set_song_pos(
+                tick_at(self.panel_mouse(crate::toolbar::Panel::SongPos).0, range),
+                true,
+            );
         }
     }
 
     /// The wheel over the slider, `up` whole notches up (`App::notches`): down = later, 3 / 64 of the range per notch
     /// (§3).
     pub fn song_pos_wheel(&mut self, up: i32) {
-        let Some(range) = range(&self.state) else { return };
+        let Some(range) = range(&self.state) else {
+            return;
+        };
         if up == 0 {
             return;
         }
@@ -168,7 +206,9 @@ impl App {
 
     /// While the button is held on the track: the next step when it is due.
     pub fn song_pos_tick(&mut self, now: Instant) {
-        let Some(Drag::SongPosHold { next }) = self.drag else { return };
+        let Some(Drag::SongPosHold { next }) = self.drag else {
+            return;
+        };
         if now >= next {
             self.song_pos_step();
             self.drag = Some(Drag::SongPosHold { next: now + REPEAT });

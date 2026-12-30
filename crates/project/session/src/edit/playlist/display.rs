@@ -51,29 +51,37 @@ fn worker() -> Option<&'static mpsc::SyncSender<Job>> {
                 .spawn(move || {
                     while let Ok(job) = rx.recv() {
                         // Path lookup may inspect directories, including network mounts.
-                        let file = PathBuf::from(crate::plugins::resolve_sample(&job.settings, &job.name));
+                        let file =
+                            PathBuf::from(crate::plugins::resolve_sample(&job.settings, &job.name));
                         let result = match job.kind {
                             Kind::Wave => {
                                 // Keep short files at full resolution. Large recordings use streaming peak decoding.
-                                let pcm = engine::sample::load_bounded(&file, PCM_FRAMES).ok().map(Arc::new);
-                                let wave = pcm.as_ref().map(Wave::from_shared_sample).or_else(|| {
-                                    engine::sample::peaks(&file)
-                                        .ok()
-                                        .map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
-                                });
+                                let pcm = engine::sample::load_bounded(&file, PCM_FRAMES)
+                                    .ok()
+                                    .map(Arc::new);
+                                let wave =
+                                    pcm.as_ref().map(Wave::from_shared_sample).or_else(|| {
+                                        engine::sample::peaks(&file)
+                                            .ok()
+                                            .map(|p| Wave::new(p.rate, p.frames, p.per, p.values))
+                                    });
                                 Result::Wave(job.name, wave, pcm)
                             }
                             Kind::Tones => {
                                 let tones = engine::sample::load_bounded(&file, PCM_FRAMES)
                                     .ok()
-                                    .map(|s| dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate));
+                                    .map(|s| {
+                                        dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate)
+                                    });
                                 Result::Tones(job.name, tones)
                             }
                             Kind::Window { start, frames } => Result::Window(
                                 job.name,
                                 start,
                                 frames,
-                                engine::sample::load_window(&file, start, frames).ok().map(Arc::new),
+                                engine::sample::load_window(&file, start, frames)
+                                    .ok()
+                                    .map(Arc::new),
                             ),
                         };
                         if job.reply.send(result).is_ok() {
@@ -108,7 +116,15 @@ impl Jobs {
         }
         let Some(tx) = worker() else { return };
         let (reply, _) = self.channel.get_or_insert_with(mpsc::channel);
-        if tx.try_send(Job { name: name.to_owned(), settings: settings.clone(), kind, reply: reply.clone() }).is_ok() {
+        if tx
+            .try_send(Job {
+                name: name.to_owned(),
+                settings: settings.clone(),
+                kind,
+                reply: reply.clone(),
+            })
+            .is_ok()
+        {
             self.pending.insert(key);
         }
     }
@@ -119,7 +135,9 @@ impl Jobs {
             return;
         }
         while self.bytes + size > PCM_BYTES {
-            let Some((_, old)) = self.pcm.pop_back() else { break };
+            let Some((_, old)) = self.pcm.pop_back() else {
+                break;
+            };
             self.bytes -= (old.left.capacity() + old.right.capacity()) * size_of::<f32>();
         }
         self.bytes += size;
@@ -132,7 +150,9 @@ impl Jobs {
             return;
         }
         while self.window_bytes + size > WINDOW_BYTES {
-            let Some((_, _, old)) = self.windows.pop_back() else { break };
+            let Some((_, _, old)) = self.windows.pop_back() else {
+                break;
+            };
             self.window_bytes -= old.decoded_bytes();
         }
         self.window_bytes += size;
@@ -147,7 +167,11 @@ impl Jobs {
             }
         }
         self.pcm.retain(|(name, _)| !matches(name));
-        self.bytes = self.pcm.iter().map(|(_, s)| (s.left.capacity() + s.right.capacity()) * size_of::<f32>()).sum();
+        self.bytes = self
+            .pcm
+            .iter()
+            .map(|(_, s)| (s.left.capacity() + s.right.capacity()) * size_of::<f32>())
+            .sum();
         self.windows.retain(|(name, _, _)| !matches(name));
         self.window_bytes = self.windows.iter().map(|(_, _, s)| s.decoded_bytes()).sum();
         self.failed_windows.retain(|(name, _)| !matches(name));
@@ -206,10 +230,18 @@ impl Samples {
     }
 
     /// A nonblocking waveform lookup for paint paths.
-    pub fn display_wave(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<Wave>> {
+    pub fn display_wave(
+        &self,
+        st: &crate::settings_file::SettingsStore,
+        path: &str,
+    ) -> Option<Rc<Wave>> {
         self.poll_display();
         let existing = self.waves.borrow().get(path).cloned();
-        if !self.wait && existing.as_ref().is_none_or(|w| w.as_ref().is_some_and(|w| w.pcm().is_none())) {
+        if !self.wait
+            && existing
+                .as_ref()
+                .is_none_or(|w| w.as_ref().is_some_and(|w| w.pcm().is_none()))
+        {
             let mut jobs = self.display.borrow_mut();
             if !jobs.attempted.contains(path) {
                 jobs.request(path, st, Kind::Wave);
@@ -219,7 +251,11 @@ impl Samples {
     }
 
     /// A nonblocking colour analysis lookup for paint paths.
-    pub fn display_tones(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<dsp::tone::Tones>> {
+    pub fn display_tones(
+        &self,
+        st: &crate::settings_file::SettingsStore,
+        path: &str,
+    ) -> Option<Rc<dsp::tone::Tones>> {
         self.poll_display();
         if let Some(tones) = self.tones.borrow().get(path) {
             return tones.clone();
@@ -246,23 +282,33 @@ impl Samples {
             return None;
         }
         let mut jobs = self.display.borrow_mut();
-        if let Some(i) = jobs
-            .windows
-            .iter()
-            .position(|(p, start, s)| p == path && *start <= first && start.saturating_add(s.frames()) >= end)
-        {
+        if let Some(i) = jobs.windows.iter().position(|(p, start, s)| {
+            p == path && *start <= first && start.saturating_add(s.frames()) >= end
+        }) {
             let entry = jobs.windows.remove(i).unwrap();
             let result = (entry.1, Arc::clone(&entry.2));
             jobs.windows.push_front(entry);
             return Some(result);
         }
-        if self.wait || jobs.pending.iter().filter(|(p, k)| p == path && matches!(k, Kind::Window { .. })).count() >= 2
+        if self.wait
+            || jobs
+                .pending
+                .iter()
+                .filter(|(p, k)| p == path && matches!(k, Kind::Window { .. }))
+                .count()
+                >= 2
         {
             return None;
         }
         let start = (first / WINDOW_BLOCK) * WINDOW_BLOCK;
-        let end = end.div_ceil(WINDOW_BLOCK).saturating_mul(WINDOW_BLOCK).min(total);
-        let kind = Kind::Window { start, frames: end - start };
+        let end = end
+            .div_ceil(WINDOW_BLOCK)
+            .saturating_mul(WINDOW_BLOCK)
+            .min(total);
+        let kind = Kind::Window {
+            start,
+            frames: end - start,
+        };
         if !jobs.failed_windows.contains(&(path.to_owned(), kind)) {
             jobs.request(path, st, kind);
         }
@@ -277,9 +323,13 @@ mod tests {
 
     #[test]
     fn long_sample_windows_are_loaded_off_thread_and_reused() {
-        let file = std::env::temp_dir().join(format!("haze-wave-window-{}.wav", std::process::id()));
-        let pcm: Vec<f32> = (0..50_000).flat_map(|i| [(i % 101) as f32 / 100.0, -((i % 79) as f32 / 80.0)]).collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&file).unwrap(), 48_000, &pcm).unwrap();
+        let file =
+            std::env::temp_dir().join(format!("haze-wave-window-{}.wav", std::process::id()));
+        let pcm: Vec<f32> = (0..50_000)
+            .flat_map(|i| [(i % 101) as f32 / 100.0, -((i % 79) as f32 / 80.0)])
+            .collect();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&file).unwrap(), 48_000, &pcm)
+            .unwrap();
         let path = file.to_string_lossy().into_owned();
         let settings = crate::settings_file::SettingsStore::memory();
         let samples = Samples::default();
@@ -288,16 +338,25 @@ mod tests {
             if let Some(window) = samples.display_window(&settings, &path, 20_000, 21_000, 50_000) {
                 break window;
             }
-            assert!(Instant::now() < deadline, "waveform window worker timed out");
+            assert!(
+                Instant::now() < deadline,
+                "waveform window worker timed out"
+            );
             std::thread::sleep(Duration::from_millis(5));
         };
         assert_eq!(offset, WINDOW_BLOCK);
         let i = 20_123 - offset;
         assert_eq!(window.left[i], pcm[20_123 * 2]);
         assert_eq!(window.right[i], pcm[20_123 * 2 + 1]);
-        let (_, reused) = samples.display_window(&settings, &path, 20_010, 20_020, 50_000).unwrap();
+        let (_, reused) = samples
+            .display_window(&settings, &path, 20_010, 20_020, 50_000)
+            .unwrap();
         assert!(Arc::ptr_eq(&window, &reused));
-        assert!(samples.display_window(&settings, &path, 0, WINDOW_MAX, 2 * WINDOW_MAX).is_none());
+        assert!(
+            samples
+                .display_window(&settings, &path, 0, WINDOW_MAX, 2 * WINDOW_MAX)
+                .is_none()
+        );
         let _ = std::fs::remove_file(file);
     }
 }

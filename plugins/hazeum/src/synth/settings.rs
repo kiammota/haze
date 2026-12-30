@@ -108,7 +108,12 @@ pub struct SubSettings {
 
 impl Default for SubSettings {
     fn default() -> Self {
-        Self { shape: SubShape::Sine, octave: -1, phase: 0.0, pan: 0.0 }
+        Self {
+            shape: SubShape::Sine,
+            octave: -1,
+            phase: 0.0,
+            pan: 0.0,
+        }
     }
 }
 

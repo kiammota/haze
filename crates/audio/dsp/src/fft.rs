@@ -14,7 +14,10 @@ pub struct Fft {
 
 impl Fft {
     pub fn new(n: usize) -> Fft {
-        assert!(n >= 2 && n.is_power_of_two(), "FFT size must be a power of two >= 2");
+        assert!(
+            n >= 2 && n.is_power_of_two(),
+            "FFT size must be a power of two >= 2"
+        );
         let a = |k: usize| -2.0 * std::f64::consts::PI * k as f64 / n as f64;
         Fft {
             n,
@@ -78,8 +81,10 @@ mod tests {
     #[test]
     fn complex_roundtrip_preserves_signal() {
         let fft = Fft::new(64);
-        let (mut re, mut im): (Vec<f32>, Vec<f32>) =
-            ((0..64).map(|i| (i as f32 * 0.37).sin()).collect(), (0..64).map(|i| (i as f32 * 0.19).cos()).collect());
+        let (mut re, mut im): (Vec<f32>, Vec<f32>) = (
+            (0..64).map(|i| (i as f32 * 0.37).sin()).collect(),
+            (0..64).map(|i| (i as f32 * 0.19).cos()).collect(),
+        );
         let (original_re, original_im) = (re.clone(), im.clone());
         fft.run(&mut re, &mut im);
         fft.inverse(&mut re, &mut im);

@@ -103,7 +103,10 @@ impl App {
 
     /// The mouse moved to (`x`, `y`): further than [`SLOP`] from the press, the hold ends and the drag goes on as one.
     pub fn hold_moved(&mut self, x: f32, y: f32) {
-        if self.hold.is_some_and(|h| (x - h.from.0).abs().max((y - h.from.1).abs()) > SLOP) {
+        if self
+            .hold
+            .is_some_and(|h| (x - h.from.0).abs().max((y - h.from.1).abs()) > SLOP)
+        {
             self.hold = None;
         }
     }
@@ -111,7 +114,8 @@ impl App {
     /// The hold's timer at `now` (the tick's clock; tests pass their own).
     pub fn hold_tick(&mut self, now: Instant) {
         let Some(h) = self.hold else { return };
-        let periods = (now.saturating_duration_since(h.at).as_secs_f64() / PERIOD.as_secs_f64()) as u32;
+        let periods =
+            (now.saturating_duration_since(h.at).as_secs_f64() / PERIOD.as_secs_f64()) as u32;
         if periods == h.periods {
             return;
         }
@@ -144,8 +148,12 @@ impl App {
     /// originals were) are dragged from here on, starting one snap step later (a step without a snap) when `step`.
     /// A Shift+drag picks them up on its first move, without the step (spec: ui/piano-roll.md §8).
     pub fn pick_up_notes(&mut self, step: bool) {
-        let Some(Drag::NoteMove { x0, y0, orig }) = self.drag.clone() else { return };
-        let (Some(g), Some(ch)) = (self.piano_geom(), piano::channel(&self.state)) else { return };
+        let Some(Drag::NoteMove { x0, y0, orig }) = self.drag.clone() else {
+            return;
+        };
+        let (Some(g), Some(ch)) = (self.piano_geom(), piano::channel(&self.state)) else {
+            return;
+        };
         let s = &mut self.state;
         crate::history::rename(&mut s.session, "Piano roll clone note");
         let selected = !s.piano.selection(s.pattern(), Some(ch)).is_empty();
@@ -159,17 +167,26 @@ impl App {
         let first = p.notes.len();
         // A picked-up copy must not compete with the original for its id if
         // it is dragged to an earlier position.
-        p.notes.extend(orig.iter().map(|&(_, o)| Note { id: model::Id::NONE, ..o }));
+        p.notes.extend(orig.iter().map(|&(_, o)| Note {
+            id: model::Id::NONE,
+            ..o
+        }));
         // Copies of grouped notes make groups of their own (spec: ui/piano-note-groups.md §2).
         crate::note_groups::regroup_copies(&mut p.notes, first);
         let copies: Vec<(usize, Note)> = (first..).zip(p.notes[first..].iter().copied()).collect();
         if selected {
-            s.piano.select(s.pattern(), ch, (first..first + copies.len()).collect());
+            s.piano
+                .select(s.pattern(), ch, (first..first + copies.len()).collect());
         }
-        let unit = crate::piano_snap::unit(s).unwrap_or(u32::from(s.session.project.ppq.max(4)) / 4);
+        let unit =
+            crate::piano_snap::unit(s).unwrap_or(u32::from(s.session.project.ppq.max(4)) / 4);
         let x0 = if step { x0 - unit as f32 * g.ppt } else { x0 };
         s.session.dirty = true;
-        self.drag = Some(Drag::NoteMove { x0, y0, orig: copies.clone() });
+        self.drag = Some(Drag::NoteMove {
+            x0,
+            y0,
+            orig: copies.clone(),
+        });
         self.drag_notes(x0, y0, &copies, None);
         self.damage_piano();
     }
@@ -177,7 +194,15 @@ impl App {
     /// The moved clips are copied (`playlist::clone_clips`); the copies are dragged from here on, starting one snap
     /// step later (a step without a snap).
     fn pick_up_clips(&mut self) {
-        let Some(Drag::Pl(PlDrag::Move { x0, y0, orig, fresh: false })) = self.drag.clone() else { return };
+        let Some(Drag::Pl(PlDrag::Move {
+            x0,
+            y0,
+            orig,
+            fresh: false,
+        })) = self.drag.clone()
+        else {
+            return;
+        };
         let Some(grid) = self.pl_grid() else { return };
         // The drag's step under way (`playlist::arr_begin`), else the one recorded at the press.
         match self.state.playlist.arr_before.as_mut() {
@@ -191,7 +216,12 @@ impl App {
             sn => pl::snap_ticks(&self.state, sn, g.bar_w),
         };
         // `fresh`: the copies are a change even where they end up.
-        let d = PlDrag::Move { x0: x0 - unit as f32 * g.ppt, y0, orig: copies, fresh: true };
+        let d = PlDrag::Move {
+            x0: x0 - unit as f32 * g.ppt,
+            y0,
+            orig: copies,
+            fresh: true,
+        };
         self.drag = Some(Drag::Pl(d.clone()));
         pl::drag_move(self, d, grid);
         self.invalidate();
@@ -288,7 +318,10 @@ mod tests {
         let now = at(&app, 1600);
         app.hold_tick(now);
         app.mouse_up();
-        let n = *notes(&app).iter().find(|n| i32::from(n.key) == k + 4).unwrap();
+        let n = *notes(&app)
+            .iter()
+            .find(|n| i32::from(n.key) == k + 4)
+            .unwrap();
         assert_eq!((n.group & Note::PORTA, n.slide()), (Note::PORTA, false));
         // The piano roll draws the two marks: the notes' pictures differ from a plain note's at their right ends.
         app.paint(&mut c, None);
@@ -296,18 +329,35 @@ mod tests {
         let shot = |c: &Canvas, r: Rect| -> Vec<u32> {
             let mut px = vec![0u32; 1920 * 1080];
             c.copy_to_xrgb(&mut px);
-            let (x0, x1, y0, y1) =
-                (r.right() as usize - 10, r.right() as usize - 1, r.y as usize + 1, r.bottom() as usize - 1);
-            (y0..y1).flat_map(|y| px[y * 1920 + x0..y * 1920 + x1].to_vec()).collect()
+            let (x0, x1, y0, y1) = (
+                r.right() as usize - 10,
+                r.right() as usize - 1,
+                r.y as usize + 1,
+                r.bottom() as usize - 1,
+            );
+            (y0..y1)
+                .flat_map(|y| px[y * 1920 + x0..y * 1920 + x1].to_vec())
+                .collect()
         };
         let (slide, porta) = (notes(&app)[0], n);
-        let marked = (shot(&c, g.note_rect(&slide).unwrap()), shot(&c, g.note_rect(&porta).unwrap()));
+        let marked = (
+            shot(&c, g.note_rect(&slide).unwrap()),
+            shot(&c, g.note_rect(&porta).unwrap()),
+        );
         for n in piano::pattern_mut(&mut app.state.session).notes.iter_mut() {
             NoteType::Plain.apply(n);
         }
         app.paint(&mut c, None);
-        assert_ne!(marked.0, shot(&c, g.note_rect(&slide).unwrap()), "the slide triangle");
-        assert_ne!(marked.1, shot(&c, g.note_rect(&porta).unwrap()), "the porta stroke");
+        assert_ne!(
+            marked.0,
+            shot(&c, g.note_rect(&slide).unwrap()),
+            "the slide triangle"
+        );
+        assert_ne!(
+            marked.1,
+            shot(&c, g.note_rect(&porta).unwrap()),
+            "the porta stroke"
+        );
         // One undo step per note: the second note goes, then the first.
         undo(&mut app);
         assert_eq!(notes(&app).len(), 1);
@@ -349,11 +399,27 @@ mod tests {
         assert_ne!(ns[1].id.0, 0);
         assert_ne!(ns[1].id.0, orig.id.0);
         assert_eq!(ns[0], orig, "the original stays");
-        assert_eq!((ns[1].position, ns[1].key), (orig.position + unit, orig.key), "one snap step later");
-        assert_eq!(Note { position: orig.position, ..ns[1] }, orig, "a copy of it");
+        assert_eq!(
+            (ns[1].position, ns[1].key),
+            (orig.position + unit, orig.key),
+            "one snap step later"
+        );
+        assert_eq!(
+            Note {
+                position: orig.position,
+                ..ns[1]
+            },
+            orig,
+            "a copy of it"
+        );
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
         assert_eq!(
-            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .last()
+                .map(|e| e.1),
             Some("Piano roll clone note")
         );
         undo(&mut app);
@@ -368,7 +434,10 @@ mod tests {
         app.hold_tick(now);
         app.mouse_move(x + 3.0 * g.step as f32 * g.ppt, y - g.row);
         app.mouse_up();
-        let copy = *notes(&app).iter().find(|n| n.key == orig.key + 1).expect("moved copy");
+        let copy = *notes(&app)
+            .iter()
+            .find(|n| n.key == orig.key + 1)
+            .expect("moved copy");
         assert_eq!(copy.position, orig.position + 4 * unit);
         assert!(notes(&app).contains(&orig));
         set_check(&CLICK_AND_HOLD, false);
@@ -409,12 +478,23 @@ mod tests {
         assert_ne!(copied[1].id.0, a.id.0);
         assert_eq!(
             notes(&app),
-            vec![a, Note { position: a.position + 4 * unit, ..a }],
+            vec![
+                a,
+                Note {
+                    position: a.position + 4 * unit,
+                    ..a
+                }
+            ],
             "a copy, on the original's key"
         );
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
         assert_eq!(
-            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .last()
+                .map(|e| e.1),
             Some("Piano roll clone note")
         );
         undo(&mut app);
@@ -433,11 +513,26 @@ mod tests {
         app.mouse_up();
         app.shift = false;
         let ns = notes(&app);
-        let moved = |n: Note| Note { position: n.position + 8 * unit, ..n };
+        let moved = |n: Note| Note {
+            position: n.position + 8 * unit,
+            ..n
+        };
         assert_eq!(ns.len(), 4);
-        assert!([a, b, moved(a), moved(b)].iter().all(|n| ns.contains(n)), "{ns:?}");
-        let sel: Vec<Note> = app.state.piano.selection(app.state.pattern(), Some(ch)).iter().map(|&i| ns[i]).collect();
-        assert!(sel.len() == 2 && sel.contains(&moved(a)) && sel.contains(&moved(b)), "the copies are selected");
+        assert!(
+            [a, b, moved(a), moved(b)].iter().all(|n| ns.contains(n)),
+            "{ns:?}"
+        );
+        let sel: Vec<Note> = app
+            .state
+            .piano
+            .selection(app.state.pattern(), Some(ch))
+            .iter()
+            .map(|&i| ns[i])
+            .collect();
+        assert!(
+            sel.len() == 2 && sel.contains(&moved(a)) && sel.contains(&moved(b)),
+            "the copies are selected"
+        );
         undo(&mut app);
         // Shift pressed during a plain drag: the note stays on its key, nothing is copied.
         app.state.piano.clear_selection();
@@ -449,7 +544,13 @@ mod tests {
         app.shift = false;
         let ns = notes(&app);
         assert_eq!(ns.len(), 2, "no copy");
-        assert!(ns.contains(&Note { position: a.position + unit, ..a }), "moved in time only: {ns:?}");
+        assert!(
+            ns.contains(&Note {
+                position: a.position + unit,
+                ..a
+            }),
+            "moved in time only: {ns:?}"
+        );
     }
 
     // spec: ui/settings-choices.md "Input: Click-and-hold and both mouse buttons (2026-10-16)"
@@ -479,7 +580,11 @@ mod tests {
         app.mouse_move(x, y + 12.0);
         app.hold_tick(t0 + Duration::from_secs(1));
         app.mouse_up();
-        assert!(notes(&app).iter().all(|n| NoteType::of(n) == NoteType::Plain));
+        assert!(
+            notes(&app)
+                .iter()
+                .all(|n| NoteType::of(n) == NoteType::Plain)
+        );
         set_check(&CLICK_AND_HOLD, false);
     }
 
@@ -488,7 +593,10 @@ mod tests {
     #[test]
     fn nothing_happens_with_the_check_off() {
         assert!(!prefs::check(&CLICK_AND_HOLD), "off by default");
-        assert_eq!(prefs::find_check("Click-and-hold gestures"), Some(&CLICK_AND_HOLD));
+        assert_eq!(
+            prefs::find_check("Click-and-hold gestures"),
+            Some(&CLICK_AND_HOLD)
+        );
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = piano_app(&mut c);
         let (x, y) = grid_point(&app, 2, mid_key(&app));
@@ -554,11 +662,20 @@ mod tests {
         );
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
         assert_eq!(
-            app.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .last()
+                .map(|e| e.1),
             Some("Arranger clone clip")
         );
         undo(&mut app);
-        assert_eq!(pl::clips(&app.state.session).to_vec(), vec![orig], "one undo step");
+        assert_eq!(
+            pl::clips(&app.state.session).to_vec(),
+            vec![orig],
+            "one undo step"
+        );
         // Empty grid: the usual new clip, and nothing more while held.
         app.paint(&mut c, None);
         let empty = (g.grid.x + 10.0, y + 3.0 * g.rows.clip_h());
@@ -566,7 +683,11 @@ mod tests {
         assert!(app.hold.is_none());
         app.hold_tick(Instant::now() + Duration::from_millis(2500));
         app.mouse_up();
-        assert_eq!(pl::clips(&app.state.session).len(), 2, "the placed clip only");
+        assert_eq!(
+            pl::clips(&app.state.session).len(),
+            2,
+            "the placed clip only"
+        );
         set_check(&CLICK_AND_HOLD, false);
     }
 }

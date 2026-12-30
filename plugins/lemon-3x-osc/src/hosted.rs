@@ -41,14 +41,32 @@ mod tests {
     fn hosted_custom_shape_requests_a_file() {
         let (plugin, captured) = plugkit::inline::capture(crate::LemonTrio::default);
         let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();
-        let mut layout = crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone(), None);
+        let mut layout =
+            crate::editor::Logic::new(plugin.params.clone(), plugin.shared.clone(), None);
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
-        layout.hits = crate::view::paint(&mut canvas, &plugkit::palette(), &layout.vals, &layout.view, "", false);
-        let hit = layout.hits.iter().find(|h| h.t == crate::view::Target::Tab(2)).unwrap();
+        layout.hits = crate::view::paint(
+            &mut canvas,
+            &plugkit::palette(),
+            &layout.vals,
+            &layout.view,
+            "",
+            false,
+        );
+        let hit = layout
+            .hits
+            .iter()
+            .find(|h| h.t == crate::view::Target::Tab(2))
+            .unwrap();
         let (x, y) = (hit.r.cx(), hit.r.cy());
         let mut editor = (factory.0)();
         editor.paint(&mut canvas, &plugkit::palette());
-        editor.input(Input::Down { x, y, button: Button::Left, mods: Mods::default(), double: false });
+        editor.input(Input::Down {
+            x,
+            y,
+            button: Button::Left,
+            mods: Mods::default(),
+            double: false,
+        });
         editor.input(Input::Up(Button::Left));
         editor.paint(&mut canvas, &plugkit::palette());
         let card = crate::view::sample_card();
@@ -59,6 +77,9 @@ mod tests {
             mods: Mods::default(),
             double: false,
         });
-        assert!(out.iter().any(|o| matches!(o, Output::OpenFile { id: 0, .. })));
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Output::OpenFile { id: 0, .. }))
+        );
     }
 }

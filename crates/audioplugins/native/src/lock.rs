@@ -34,9 +34,14 @@ mod imp {
 
     impl PluginLock {
         pub fn new() -> Self {
-            let cs: Box<UnsafeCell<CRITICAL_SECTION>> = Box::new(UnsafeCell::new(unsafe { std::mem::zeroed() }));
+            let cs: Box<UnsafeCell<CRITICAL_SECTION>> =
+                Box::new(UnsafeCell::new(unsafe { std::mem::zeroed() }));
             unsafe { InitializeCriticalSection(cs.get()) };
-            PluginLock { cs, owner: AtomicU32::new(0), depth: AtomicU32::new(0) }
+            PluginLock {
+                cs,
+                owner: AtomicU32::new(0),
+                depth: AtomicU32::new(0),
+            }
         }
 
         pub fn enter(&self) {
@@ -53,7 +58,8 @@ mod imp {
         }
 
         fn entered(&self) {
-            self.owner.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
+            self.owner
+                .store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
             self.depth.fetch_add(1, Ordering::Relaxed);
         }
 
@@ -111,7 +117,8 @@ impl PluginLock {
 
     /// The render thread must never wait for the plugin's editor.
     pub fn try_guard(&self) -> Option<Guard<'_>> {
-        self.try_enter().then_some(Guard(self, std::marker::PhantomData))
+        self.try_enter()
+            .then_some(Guard(self, std::marker::PhantomData))
     }
 }
 
@@ -135,7 +142,9 @@ mod tests {
         let _editor = lock.guard();
         assert!(lock.try_guard().is_some(), "the lock is reentrant");
         let other = lock.clone();
-        let got = std::thread::spawn(move || other.try_guard().is_some()).join().unwrap();
+        let got = std::thread::spawn(move || other.try_guard().is_some())
+            .join()
+            .unwrap();
         assert!(!got, "the audio thread must bypass a locked plugin");
     }
 
@@ -157,7 +166,10 @@ mod tests {
         });
         wait_start.recv().unwrap();
         std::thread::sleep(Duration::from_millis(50));
-        assert!(cfg!(not(windows)) || !got.load(Ordering::SeqCst), "the other thread waited for the unlock");
+        assert!(
+            cfg!(not(windows)) || !got.load(Ordering::SeqCst),
+            "the other thread waited for the unlock"
+        );
         l.leave();
         t.join().unwrap();
         assert!(got.load(Ordering::SeqCst));

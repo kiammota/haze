@@ -37,7 +37,10 @@ use crate::keys::{Key, NamedKey};
 use crate::app::{Action, App};
 
 fn var<T: std::str::FromStr>(name: &str, default: T) -> T {
-    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
 }
 
 /// FNV-1a, 64 bits: the same on every build and toolchain, unlike the standard library's hasher.
@@ -133,7 +136,12 @@ fn project_hash(p: &model::Project) -> u64 {
     // The fields step 5 added for what `.lemon` keeps, as `project_part` leaves them: out of the text, as before them.
     let ten = ["None"; 10].join(", ");
     let out = out
-        .replace(&format!(", slot_names: [{ten}], slot_colors: [{ten}], slot_icons: [{ten}], lemon_icon: None"), "")
+        .replace(
+            &format!(
+                ", slot_names: [{ten}], slot_colors: [{ten}], slot_icons: [{ten}], lemon_icon: None"
+            ),
+            "",
+        )
         .replace(", lemon_icon: None", "");
     // Step 5 renamed a pattern's `loop_off` (cleared above) to `loop_mode`: the text keeps the name it was recorded with.
     let out = out.replace(", loop_mode: None, ", ", loop_off: None, ");
@@ -179,11 +187,20 @@ impl Fp {
     fn of(app: &App) -> Fp {
         let s = &app.state;
         let side = hash(&side(app));
-        let history = hash(&(s.session.history.entries(&app.state.session.settings), s.session.history.at()));
+        let history = hash(&(
+            s.session.history.entries(&app.state.session.settings),
+            s.session.history.at(),
+        ));
         Fp(vec![
             ("project", project_hash(&s.session.project)),
             ("side", side),
-            ("haze", hash(&crate::haze_state_ui::saved_form(s, &app.state.session.plugins))),
+            (
+                "haze",
+                hash(&crate::haze_state_ui::saved_form(
+                    s,
+                    &app.state.session.plugins,
+                )),
+            ),
             ("history", history),
             // Whether the engine holds the project as it is: 0 nothing sent yet, 1 in step, 2 behind. Not the copy
             // itself: what it was last handed while playing starts or pauses follows the audio thread's timing.
@@ -203,7 +220,9 @@ impl Fp {
         let mut v = Vec::new();
         for part in t.split_whitespace() {
             let (k, h) = part.split_once('=')?;
-            let k = ["project", "side", "lemon", "history", "engine", "unsaved"].into_iter().find(|n| *n == k)?;
+            let k = ["project", "side", "lemon", "history", "engine", "unsaved"]
+                .into_iter()
+                .find(|n| *n == k)?;
             v.push((k, u64::from_str_radix(h, 16).ok()?));
         }
         Some(Fp(v))
@@ -211,7 +230,12 @@ impl Fp {
 
     /// The names of the parts that differ from `o`.
     fn differs(&self, o: &Fp) -> Vec<&'static str> {
-        self.0.iter().zip(&o.0).filter(|(a, b)| a != b).map(|(a, _)| a.0).collect()
+        self.0
+            .iter()
+            .zip(&o.0)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.0)
+            .collect()
     }
 }
 
@@ -246,7 +270,9 @@ impl fmt::Display for Input {
             Input::Right => write!(f, "right"),
             Input::Wheel(dy, shift, ctrl) => write!(f, "wheel {dy} {} {}", b(*shift), b(*ctrl)),
             Input::Key(k, ctrl, alt) => write!(f, "key {k} {} {}", b(*ctrl), b(*alt)),
-            Input::Mods(shift, ctrl, alt) => write!(f, "mods {} {} {}", b(*shift), b(*ctrl), b(*alt)),
+            Input::Mods(shift, ctrl, alt) => {
+                write!(f, "mods {} {} {}", b(*shift), b(*ctrl), b(*alt))
+            }
         }
     }
 }
@@ -381,7 +407,9 @@ struct Rig {
 /// A control's kind for the generator's novelty: its action's variant, and the variant inside it.
 fn kind(a: &Action) -> String {
     let d = format!("{a:?}");
-    let mut parts = d.split(['(', ')', ' ', '{', ',']).filter(|p| p.chars().next().is_some_and(char::is_uppercase));
+    let mut parts = d
+        .split(['(', ')', ' ', '{', ','])
+        .filter(|p| p.chars().next().is_some_and(char::is_uppercase));
     match (parts.next(), parts.next()) {
         (Some(a), Some(b)) => format!("{a}.{b}"),
         (Some(a), None) => a.to_string(),
@@ -431,7 +459,11 @@ impl Rig {
         }
         // The engine is handed the project as opened, as playing it would: from here an edit that doesn't reach the
         // engine leaves it behind, where with nothing sent yet it would look the same as one that does.
-        rig.app.state.session.transport.update(&crate::rack::play_project(&rig.app.state));
+        rig.app
+            .state
+            .session
+            .transport
+            .update(&crate::rack::play_project(&rig.app.state));
         rig.paint();
         rig
     }
@@ -472,7 +504,11 @@ impl Rig {
         // is now, so the fingerprint doesn't follow that race.
         if self.app.state.session.transport.generation_for_tests() != generation {
             self.app.state.session.transport.stop();
-            self.app.state.session.transport.update(&crate::rack::play_project(&self.app.state));
+            self.app
+                .state
+                .session
+                .transport
+                .update(&crate::rack::play_project(&self.app.state));
         }
         self.app.want_close = false;
         self.settle();
@@ -488,18 +524,30 @@ impl Rig {
         self.after_step(generation);
         // `OS_EQUIV_DUMP=<step>`: the project and the interface's part of it after that step, numbered per run, to
         // compare two runs that differ there.
-        if std::env::var("OS_EQUIV_DUMP").ok().and_then(|v| v.parse().ok()) == Some(self.step) {
+        if std::env::var("OS_EQUIV_DUMP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            == Some(self.step)
+        {
             let dir = traces_dir().join("dumps");
             let _ = std::fs::create_dir_all(&dir);
             let n = std::fs::read_dir(&dir).map_or(0, |d| d.count());
             let s = &self.app.state.session;
-            let steps: Vec<&str> = s.history.entries(&crate::settings_file::store()).into_iter().map(|e| e.1).collect();
+            let steps: Vec<&str> = s
+                .history
+                .entries(&crate::settings_file::store())
+                .into_iter()
+                .map(|e| e.1)
+                .collect();
             let ids = format!("next id {}\nundo steps {steps:?}", s.control.ids.next());
-            let _ =
-                std::fs::write(dir.join(format!("{n}.txt")), format!("{:#?}\n{}\n{ids}", s.project, side(&self.app)));
+            let _ = std::fs::write(
+                dir.join(format!("{n}.txt")),
+                format!("{:#?}\n{}\n{ids}", s.project, side(&self.app)),
+            );
         }
         if self.id_fault.is_none() {
-            self.id_fault = ids_fault(&self.app.state.session.project).map(|f| format!("step {}: {f}", self.step));
+            self.id_fault = ids_fault(&self.app.state.session.project)
+                .map(|f| format!("step {}: {f}", self.step));
         }
         self.step += 1;
         let fp = Fp::of(&self.app);
@@ -524,9 +572,14 @@ impl Rig {
                     .is_some_and(|t| t.action == h.action)
             })
             .map(|h| {
-                let valued =
-                    crate::knobs::Control::of(&h.action).is_some() || self.app.automation_target(&h.action).is_some();
-                (h.rect.x + h.rect.w / 2.0, h.rect.y + h.rect.h / 2.0, kind(&h.action), valued)
+                let valued = crate::knobs::Control::of(&h.action).is_some()
+                    || self.app.automation_target(&h.action).is_some();
+                (
+                    h.rect.x + h.rect.w / 2.0,
+                    h.rect.y + h.rect.h / 2.0,
+                    kind(&h.action),
+                    valued,
+                )
             })
             .filter(|&(x, y, ..)| (0.0..w).contains(&x) && (0.0..h).contains(&y))
             .collect()
@@ -535,7 +588,11 @@ impl Rig {
     /// The next step's inputs, aimed at what the frame shows.
     fn generate(&mut self, rng: &mut Rng) -> Vec<Input> {
         let targets = self.targets();
-        for k in targets.iter().map(|t| &t.2).collect::<std::collections::BTreeSet<_>>() {
+        for k in targets
+            .iter()
+            .map(|t| &t.2)
+            .collect::<std::collections::BTreeSet<_>>()
+        {
             *self.seen.entry(k.clone()).or_default() += 1;
         }
         // Weighted by novelty: a kind of control aimed at n times weighs 1/(n+1), so the many step buttons or grid
@@ -546,7 +603,11 @@ impl Rig {
         // few frames, are tried while they are there, not crowded out by the hundreds of step buttons and grid cells.
         let weight = |k: &str, _valued: bool| {
             let edit = if self.edits.contains(k) { 16 } else { 4 };
-            let edit = if k.starts_with("Settings") { edit / 4 } else { edit };
+            let edit = if k.starts_with("Settings") {
+                edit / 4
+            } else {
+                edit
+            };
             let used = u64::from(self.used.get(k).copied().unwrap_or(0));
             let fresh = if used == 0 { 64 } else { 1 };
             fresh * edit * 1_000_000 / (1 + used)
@@ -578,10 +639,20 @@ impl Rig {
         let mods = Input::Mods(shift, ctrl, alt);
         let none = Input::Mods(false, false, false);
         // A control holding a value is mostly dragged or wheeled: a click alone rarely changes it.
-        let roll = if valued && rng.chance(70) { 58 + rng.below(27) } else { rng.below(100) };
+        let roll = if valued && rng.chance(70) {
+            58 + rng.below(27)
+        } else {
+            rng.below(100)
+        };
         match roll {
             0..40 => vec![mods, Input::Move(x, y), Input::Down, Input::Up, none],
-            40..48 => vec![Input::Move(x, y), Input::Down, Input::Up, Input::Down, Input::Up],
+            40..48 => vec![
+                Input::Move(x, y),
+                Input::Down,
+                Input::Up,
+                Input::Down,
+                Input::Up,
+            ],
             48..58 => vec![Input::Move(x, y), Input::Right, Input::Up],
             58..73 => {
                 let mut v = vec![mods, Input::Move(x, y), Input::Down];
@@ -596,7 +667,11 @@ impl Rig {
             }
             73..85 => vec![
                 Input::Move(x, y),
-                Input::Wheel(if rng.chance(50) { 1.0 } else { -1.0 }, rng.chance(20), rng.chance(30)),
+                Input::Wheel(
+                    if rng.chance(50) { 1.0 } else { -1.0 },
+                    rng.chance(20),
+                    rng.chance(30),
+                ),
             ],
             _ => {
                 let k = if rng.chance(40) {
@@ -612,7 +687,15 @@ impl Rig {
 
     /// With no steps in the history (just opened, or a project opened or made by a step), undo starts from here.
     fn undo_start(&self, start: &mut model::Project) {
-        if self.app.state.session.history.entries(&crate::settings_file::store()).len() <= 1 {
+        if self
+            .app
+            .state
+            .session
+            .history
+            .entries(&crate::settings_file::store())
+            .len()
+            <= 1
+        {
             start.clone_from(&self.app.state.session.project);
         }
     }
@@ -690,7 +773,9 @@ impl Rig {
                 .iter()
                 .zip(&b)
                 .find(|(x, y)| x != y)
-                .map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
+                .map_or("length".into(), |(x, y)| {
+                    format!("{}:{}->{}", x.0, short(&x.1), short(&y.1))
+                });
             bad.push(format!("redo-to-end(side:{d})"));
         }
         // A saved copy opens as the same project, and the interface's part of it (tempo, current pattern, rack state)
@@ -700,7 +785,10 @@ impl Rig {
         // the rack's loops and groups, the playlist's view) and the plugins' states; the interface's part is compared
         // on its own below.
         let mut written = self.app.state.session.project.clone();
-        match self.app.save_copy_with(copy.clone(), &mut |p| written = p.clone()) {
+        match self
+            .app
+            .save_copy_with(copy.clone(), &mut |p| written = p.clone())
+        {
             Some(Ok(())) => {
                 let mut again = open_app(&copy);
                 let back = again.state.session.project.clone();
@@ -714,7 +802,9 @@ impl Rig {
                         .iter()
                         .zip(&b)
                         .find(|(x, y)| x != y)
-                        .map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
+                        .map_or("length".into(), |(x, y)| {
+                            format!("{}:{}->{}", x.0, short(&x.1), short(&y.1))
+                        });
                     bad.push(format!("roundtrip(side:{d})"));
                 }
                 // Saving what was opened again writes the same project: nothing drifts from save to save.
@@ -742,7 +832,9 @@ impl Rig {
             other => bad.push(format!("save-failed({other:?})")),
         }
         // One word each: a trace keeps them on one line.
-        bad.into_iter().map(|b| b.split_whitespace().collect::<Vec<_>>().join("_")).collect()
+        bad.into_iter()
+            .map(|b| b.split_whitespace().collect::<Vec<_>>().join("_"))
+            .collect()
     }
 }
 
@@ -763,7 +855,8 @@ fn canonical(p: &model::Project) -> model::Project {
             c.raw[19] &= !0x20;
             c.raw[32..36].fill(0);
         }
-        a.clips.sort_by_cached_key(|c| format!("{:012}:{:06}:{c:?}", c.position, c.track));
+        a.clips
+            .sort_by_cached_key(|c| format!("{:012}:{:06}:{c:?}", c.position, c.track));
     }
     // A pattern with nothing in it, loop lengths and loop mode alone included, is not stored, and one without notes
     // keeps no loop lengths: FL keeps none for a pattern without notes (flp/events/patterns.md "Loop lengths").
@@ -802,14 +895,49 @@ fn ids_fault(p: &model::Project) -> Option<String> {
     all.extend(p.channels.iter().map(|c| ("channel", c.id)));
     all.extend(p.patterns.iter().map(|q| ("pattern", q.id)));
     all.extend(p.mixer.iter().map(|m| ("track", m.id)));
-    all.extend(p.mixer.iter().flat_map(|m| m.slots.iter().flatten()).map(|x| ("slot", x.id)));
+    all.extend(
+        p.mixer
+            .iter()
+            .flat_map(|m| m.slots.iter().flatten())
+            .map(|x| ("slot", x.id)),
+    );
     all.extend(p.arrangements.iter().map(|a| ("arrangement", a.id)));
-    all.extend(p.arrangements.iter().flat_map(|a| &a.clips).map(|c| ("clip", c.id)));
-    all.extend(p.patterns.iter().flat_map(|q| &q.notes).map(|n| ("note", n.id)));
-    all.extend(p.patterns.iter().flat_map(|q| &q.controls).map(|c| ("control point", c.id)));
-    all.extend(p.arrangements.iter().flat_map(|a| &a.markers).map(|m| ("time marker", m.id)));
-    all.extend(p.arrangements.iter().flat_map(|a| &a.tracks).map(|t| ("playlist track", t.id)));
-    all.extend(p.automations.iter().flat_map(|a| &a.points).map(|q| ("automation point", q.id)));
+    all.extend(
+        p.arrangements
+            .iter()
+            .flat_map(|a| &a.clips)
+            .map(|c| ("clip", c.id)),
+    );
+    all.extend(
+        p.patterns
+            .iter()
+            .flat_map(|q| &q.notes)
+            .map(|n| ("note", n.id)),
+    );
+    all.extend(
+        p.patterns
+            .iter()
+            .flat_map(|q| &q.controls)
+            .map(|c| ("control point", c.id)),
+    );
+    all.extend(
+        p.arrangements
+            .iter()
+            .flat_map(|a| &a.markers)
+            .map(|m| ("time marker", m.id)),
+    );
+    all.extend(
+        p.arrangements
+            .iter()
+            .flat_map(|a| &a.tracks)
+            .map(|t| ("playlist track", t.id)),
+    );
+    all.extend(
+        p.automations
+            .iter()
+            .flat_map(|a| &a.points)
+            .map(|q| ("automation point", q.id)),
+    );
     if let Some((kind, _)) = all.iter().find(|(_, id)| id.is_none()) {
         return Some(format!("a {kind} without an id"));
     }
@@ -855,9 +983,14 @@ fn leaves(text: &str) -> Vec<(String, String)> {
         let (key, rest) = match index {
             Some(i) => (format!("{parent}[{i}]"), l),
             None => match l.split_once(": ") {
-                Some((k, r)) if !k.contains(' ') || k.starts_with('"') => {
-                    (if parent.is_empty() { k.to_string() } else { format!("{parent}.{k}") }, r)
-                }
+                Some((k, r)) if !k.contains(' ') || k.starts_with('"') => (
+                    if parent.is_empty() {
+                        k.to_string()
+                    } else {
+                        format!("{parent}.{k}")
+                    },
+                    r,
+                ),
                 _ => (parent.clone(), l),
             },
         };
@@ -899,26 +1032,46 @@ fn engine_findings(diff: &[String]) -> Vec<String> {
             None => groups.push((top(d), d, 0)),
         }
     }
-    groups.into_iter().map(|(_, d, n)| format!("engine-behind({d}(+{n}))")).collect()
+    groups
+        .into_iter()
+        .map(|(_, d, n)| format!("engine-behind({d}(+{n}))"))
+        .collect()
 }
 
 fn differences(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Vec<String> {
     let kept = |l: Vec<(String, String)>| -> Vec<(String, String)> {
-        l.into_iter().filter(|(k, _)| !(k.ends_with(".id") || k.contains(".id["))).collect()
+        l.into_iter()
+            .filter(|(k, _)| !(k.ends_with(".id") || k.contains(".id[")))
+            .collect()
     };
-    let (a, b) = (kept(leaves(&format!("{a:#?}"))), kept(leaves(&format!("{b:#?}"))));
+    let (a, b) = (
+        kept(leaves(&format!("{a:#?}"))),
+        kept(leaves(&format!("{b:#?}"))),
+    );
     let same = |x: &str, y: &str| {
-        x == y || (rounding && matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if (p - q).abs() <= 1e-4))
+        x == y
+            || (rounding
+                && matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if (p - q).abs() <= 1e-4))
     };
-    let bm: std::collections::BTreeMap<&str, &str> = b.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-    let am: std::collections::BTreeMap<&str, &str> = a.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let bm: std::collections::BTreeMap<&str, &str> =
+        b.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let am: std::collections::BTreeMap<&str, &str> =
+        a.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let mut diff: Vec<String> = a
         .iter()
         .filter(|(k, v)| !bm.get(k.as_str()).is_some_and(|w| same(v, w)))
-        .map(|(k, v)| format!("{k}:{}->{}", short(v), bm.get(k.as_str()).map_or("absent".into(), |w| short(w))))
+        .map(|(k, v)| {
+            format!(
+                "{k}:{}->{}",
+                short(v),
+                bm.get(k.as_str()).map_or("absent".into(), |w| short(w))
+            )
+        })
         .collect();
     diff.extend(
-        b.iter().filter(|(k, _)| !am.contains_key(k.as_str())).map(|(k, v)| format!("{k}:absent->{}", short(v))),
+        b.iter()
+            .filter(|(k, _)| !am.contains_key(k.as_str()))
+            .map(|(k, v)| format!("{k}:absent->{}", short(v))),
     );
     diff
 }
@@ -938,7 +1091,10 @@ struct Trace {
 
 impl Trace {
     fn write(&self) -> String {
-        let mut t = format!("project {}\nseed {}\nopened {}\n", self.project, self.seed, self.opened);
+        let mut t = format!(
+            "project {}\nseed {}\nopened {}\n",
+            self.project, self.seed, self.opened
+        );
         for (inputs, fp) in &self.steps {
             let line: Vec<String> = inputs.iter().map(ToString::to_string).collect();
             let _ = writeln!(t, "{}\t{fp}", line.join("; "));
@@ -946,7 +1102,11 @@ impl Trace {
         let _ = writeln!(
             t,
             "invariants {}",
-            if self.invariants.is_empty() { "ok".into() } else { self.invariants.join(" ") }
+            if self.invariants.is_empty() {
+                "ok".into()
+            } else {
+                self.invariants.join(" ")
+            }
         );
         t
     }
@@ -960,20 +1120,35 @@ impl Trace {
         let mut invariants = Vec::new();
         for l in lines {
             if let Some(rest) = l.strip_prefix("invariants ") {
-                invariants = rest.split_whitespace().filter(|w| *w != "ok").map(String::from).collect();
+                invariants = rest
+                    .split_whitespace()
+                    .filter(|w| *w != "ok")
+                    .map(String::from)
+                    .collect();
                 continue;
             }
             let (inputs, fp) = l.split_once('\t')?;
-            let inputs = inputs.split("; ").map(Input::parse).collect::<Option<Vec<_>>>()?;
+            let inputs = inputs
+                .split("; ")
+                .map(Input::parse)
+                .collect::<Option<Vec<_>>>()?;
             steps.push((inputs, Fp::parse(fp)?));
         }
-        Some(Trace { project, seed, opened, steps, invariants })
+        Some(Trace {
+            project,
+            seed,
+            opened,
+            steps,
+            invariants,
+        })
     }
 }
 
 /// The projects of the corpus, sorted, as paths relative to it.
 fn corpus() -> (PathBuf, Vec<String>) {
-    let root = PathBuf::from(std::env::var("OS_EQUIV_CORPUS").expect("OS_EQUIV_CORPUS: a folder of projects"));
+    let root = PathBuf::from(
+        std::env::var("OS_EQUIV_CORPUS").expect("OS_EQUIV_CORPUS: a folder of projects"),
+    );
     let mut v = Vec::new();
     let mut dirs = vec![root.clone()];
     while let Some(d) = dirs.pop() {
@@ -982,7 +1157,12 @@ fn corpus() -> (PathBuf, Vec<String>) {
             if p.is_dir() {
                 dirs.push(p);
             } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flp")) {
-                v.push(p.strip_prefix(&root).expect("inside").to_string_lossy().into_owned());
+                v.push(
+                    p.strip_prefix(&root)
+                        .expect("inside")
+                        .to_string_lossy()
+                        .into_owned(),
+                );
             }
         }
     }
@@ -1006,7 +1186,10 @@ fn work_dir(name: &str) -> PathBuf {
 }
 
 fn trace_name(project: &str, seed: u64) -> String {
-    let stem: String = project.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let stem: String = project
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect();
     format!("{stem}-{seed}")
 }
 
@@ -1022,7 +1205,10 @@ fn record(root: &Path, project: &str, seed: u64, steps: usize) -> Trace {
         let inputs = rig.generate(&mut rng);
         let fp = rig.run(&inputs);
         rig.undo_start(&mut opened_project);
-        if fp.differs(&before).iter().any(|p| ["project", "side", "lemon"].contains(p))
+        if fp
+            .differs(&before)
+            .iter()
+            .any(|p| ["project", "side", "lemon"].contains(p))
             && let Some(k) = rig.aimed.clone()
         {
             rig.edits.insert(k);
@@ -1035,11 +1221,24 @@ fn record(root: &Path, project: &str, seed: u64, steps: usize) -> Trace {
         .seen
         .iter()
         .map(|(k, n)| {
-            format!("{k}\t{n}\t{}\t{}\n", rig.used.get(k).copied().unwrap_or(0), u8::from(rig.edits.contains(k)))
+            format!(
+                "{k}\t{n}\t{}\t{}\n",
+                rig.used.get(k).copied().unwrap_or(0),
+                u8::from(rig.edits.contains(k))
+            )
         })
         .collect();
-    let _ = std::fs::write(traces_dir().join(format!("{}.kinds", trace_name(project, seed))), kinds);
-    Trace { project: project.into(), seed, opened, steps: out, invariants }
+    let _ = std::fs::write(
+        traces_dir().join(format!("{}.kinds", trace_name(project, seed))),
+        kinds,
+    );
+    Trace {
+        project: project.into(),
+        seed,
+        opened,
+        steps: out,
+        invariants,
+    }
 }
 
 /// Replays `t`: None when every fingerprint matches, else a report of the first difference.
@@ -1057,7 +1256,11 @@ fn replay(root: &Path, t: &Trace) -> Option<String> {
         rig.undo_start(&mut opened_project);
         if &got != want {
             let line: Vec<String> = inputs.iter().map(ToString::to_string).collect();
-            return Some(format!("step {i} ({}) differs in {:?}", line.join("; "), got.differs(want)));
+            return Some(format!(
+                "step {i} ({}) differs in {:?}",
+                line.join("; "),
+                got.differs(want)
+            ));
         }
     }
     let inv = rig.invariants(&opened_project, &work);
@@ -1086,7 +1289,10 @@ fn normalized(finding: &str) -> String {
         }
         if c == '(' && out.starts_with("undo-to-start(") && out.len() == "undo-to-start(".len() {
             let rest: String = chars.clone().collect();
-            if let Some((n, _)) = rest.split_once(':').filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())) {
+            if let Some((n, _)) = rest
+                .split_once(':')
+                .filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit()))
+            {
                 for _ in 0..=n.len() {
                     chars.next();
                 }
@@ -1099,15 +1305,21 @@ fn normalized(finding: &str) -> String {
 /// The findings of `inv` not on the accepted list.
 fn unaccepted(inv: &[String]) -> Vec<&String> {
     let list = accepted();
-    inv.iter().filter(|i| !list.iter().any(|(p, _)| normalized(i).starts_with(p))).collect()
+    inv.iter()
+        .filter(|i| !list.iter().any(|(p, _)| normalized(i).starts_with(p)))
+        .collect()
 }
 
 #[test]
 fn engine_findings_are_one_per_field_and_matched_one_by_one() {
-    let diff: Vec<String> =
-        ["work_time[0].spent:0.5->0.0", "info.url:None->absent", "info.genre:x->y", "tempo:120->121"]
-            .map(String::from)
-            .into();
+    let diff: Vec<String> = [
+        "work_time[0].spent:0.5->0.0",
+        "info.url:None->absent",
+        "info.genre:x->y",
+        "tempo:120->121",
+    ]
+    .map(String::from)
+    .into();
     let found = engine_findings(&diff);
     assert_eq!(
         found,
@@ -1118,8 +1330,15 @@ fn engine_findings_are_one_per_field_and_matched_one_by_one() {
         ]
     );
     let list = ["engine-behind(info.", "engine-behind(work_time"];
-    let open: Vec<&String> = found.iter().filter(|f| !list.iter().any(|a| normalized(f).starts_with(a))).collect();
-    assert_eq!(open, [&found[2]], "with the info and the work time accepted, the tempo is still found");
+    let open: Vec<&String> = found
+        .iter()
+        .filter(|f| !list.iter().any(|a| normalized(f).starts_with(a)))
+        .collect();
+    assert_eq!(
+        open,
+        [&found[2]],
+        "with the info and the work time accepted, the tempo is still found"
+    );
 }
 
 #[test]
@@ -1128,7 +1347,10 @@ fn findings_are_matched_against_the_accepted_list() {
         normalized("undo-to-start(25:mixer[6].enabled:true->false(+1))"),
         "undo-to-start(mixer[].enabled:true->false(+1))"
     );
-    assert_eq!(normalized("roundtrip(mixer[0].slots[4][0].name:x)"), "roundtrip(mixer[].slots[][].name:x)");
+    assert_eq!(
+        normalized("roundtrip(mixer[0].slots[4][0].name:x)"),
+        "roundtrip(mixer[].slots[][].name:x)"
+    );
     let inv = [
         "undo-to-start(3:mixer[2].enabled:true->false(+0))".to_string(),
         "roundtrip(mixer[1].eq[0][1]:1->2(+0))".to_string(),
@@ -1147,8 +1369,14 @@ fn equiv_record() {
     for p in &projects {
         for seed in var("OS_EQUIV_SEED_FROM", 1u64)..=seeds {
             let t0 = Instant::now();
-            let r = isolated(&trace_name(p, seed), &format!("record\t{p}\t{seed}\t{steps}"));
-            eprintln!("{p} seed {seed}: {r} in {:.1} s", t0.elapsed().as_secs_f64());
+            let r = isolated(
+                &trace_name(p, seed),
+                &format!("record\t{p}\t{seed}\t{steps}"),
+            );
+            eprintln!(
+                "{p} seed {seed}: {r} in {:.1} s",
+                t0.elapsed().as_secs_f64()
+            );
         }
     }
 }
@@ -1167,7 +1395,10 @@ fn equiv_replay() {
     let mut failed = 0;
     let _ = root;
     for n in &names {
-        let name = n.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = n
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         match isolated(&name, &format!("replay\t{}", n.display())).as_str() {
             "same" => eprintln!("same: {}", n.display()),
             r => {
@@ -1191,8 +1422,13 @@ fn equiv_twice() {
             let name = trace_name(p, seed);
             let recorded = isolated(&name, &format!("record\t{p}\t{seed}\t{steps}"));
             let path = traces_dir().join(format!("{name}.trace"));
-            let t = Trace::read(&std::fs::read_to_string(&path).expect("recorded")).expect("a trace");
-            assert_eq!(Trace::read(&t.write()).map(|a| a.write()), Some(t.write()), "the trace format round-trips");
+            let t =
+                Trace::read(&std::fs::read_to_string(&path).expect("recorded")).expect("a trace");
+            assert_eq!(
+                Trace::read(&t.write()).map(|a| a.write()),
+                Some(t.write()),
+                "the trace format round-trips"
+            );
             match isolated(&name, &format!("replay\t{}", path.display())).as_str() {
                 "same" => eprintln!("deterministic: {p} seed {seed}, {recorded}"),
                 r => {
@@ -1215,7 +1451,13 @@ fn isolated(name: &str, job: &str) -> String {
     let _ = std::fs::create_dir_all(&home);
     let bin = no_programs(&home);
     let out = std::process::Command::new(std::env::current_exe().expect("the test binary"))
-        .args(["equiv::equiv_one", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+        .args([
+            "equiv::equiv_one",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env("OS_EQUIV_ONE", job)
         .env("HOME", &home)
         // No audio device at all: a null device keeps no time, so its stream would spin a core for the whole trace.
@@ -1237,21 +1479,25 @@ fn isolated(name: &str, job: &str) -> String {
         }
     }
     let _ = std::fs::remove_dir_all(&home);
-    let Ok(out) = out else { return "did not start".into() };
+    let Ok(out) = out else {
+        return "did not start".into();
+    };
     let err = String::from_utf8_lossy(&out.stderr);
-    err.lines().find_map(|l| l.strip_prefix("EQUIV-RESULT ")).map_or_else(
-        || {
-            format!(
-                "no result ({})",
-                err.lines()
-                    .filter(|l| l.contains("panicked") || l.contains("error"))
-                    .take(2)
-                    .collect::<Vec<_>>()
-                    .join(" / ")
-            )
-        },
-        String::from,
-    )
+    err.lines()
+        .find_map(|l| l.strip_prefix("EQUIV-RESULT "))
+        .map_or_else(
+            || {
+                format!(
+                    "no result ({})",
+                    err.lines()
+                        .filter(|l| l.contains("panicked") || l.contains("error"))
+                        .take(2)
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                )
+            },
+            String::from,
+        )
 }
 
 /// The only programs a trace's process can start: stand-ins that note the call in `<home>/started` and do nothing.
@@ -1261,9 +1507,20 @@ fn no_programs(home: &std::path::Path) -> std::path::PathBuf {
     let _ = std::fs::create_dir_all(&bin);
     let _ = std::fs::create_dir_all(home.join("run"));
     let log = home.join("started");
-    for p in ["xdg-open", "open", "explorer", "pw-play", "cargo", "gio", "notify-send"] {
+    for p in [
+        "xdg-open",
+        "open",
+        "explorer",
+        "pw-play",
+        "cargo",
+        "gio",
+        "notify-send",
+    ] {
         let f = bin.join(p);
-        let _ = std::fs::write(&f, format!("#!/bin/sh\necho \"{p} $*\" >> '{}'\n", log.display()));
+        let _ = std::fs::write(
+            &f,
+            format!("#!/bin/sh\necho \"{p} $*\" >> '{}'\n", log.display()),
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1277,17 +1534,26 @@ fn no_programs(home: &std::path::Path) -> std::path::PathBuf {
 #[test]
 #[ignore = "the equivalence harness: one job of equiv_record or equiv_replay, in a process of its own"]
 fn equiv_one() {
-    let Ok(job) = std::env::var("OS_EQUIV_ONE") else { return };
+    let Ok(job) = std::env::var("OS_EQUIV_ONE") else {
+        return;
+    };
     let (root, _) = corpus();
     let parts: Vec<&str> = job.split('\t').collect();
     let result = match parts.as_slice() {
         ["record", project, seed, steps] => {
             let (seed, steps) = (seed.parse().expect("seed"), steps.parse().expect("steps"));
             let t = record(&root, project, seed, steps);
-            std::fs::write(traces_dir().join(format!("{}.trace", trace_name(project, seed))), t.write())
-                .expect("write trace");
+            std::fs::write(
+                traces_dir().join(format!("{}.trace", trace_name(project, seed))),
+                t.write(),
+            )
+            .expect("write trace");
             let new = unaccepted(&t.invariants);
-            format!("{} steps, findings {new:?} ({} accepted)", t.steps.len(), t.invariants.len() - new.len())
+            format!(
+                "{} steps, findings {new:?} ({} accepted)",
+                t.steps.len(),
+                t.invariants.len() - new.len()
+            )
         }
         ["check", project, seed, kind, path] => {
             let steps: Option<Vec<Vec<Input>>> = std::fs::read_to_string(path)
@@ -1295,8 +1561,14 @@ fn equiv_one() {
                 .lines()
                 .map(|l| l.split("; ").map(Input::parse).collect())
                 .collect();
-            fails_here(&root, project, seed.parse().expect("a seed"), &steps.expect("a candidate"), kind)
-                .map_or_else(|| "holds".into(), |f| format!("fails: {f}"))
+            fails_here(
+                &root,
+                project,
+                seed.parse().expect("a seed"),
+                &steps.expect("a candidate"),
+                kind,
+            )
+            .map_or_else(|| "holds".into(), |f| format!("fails: {f}"))
         }
         ["replay", path] => {
             let t = Trace::read(&std::fs::read_to_string(path).expect("read")).expect("a trace");
@@ -1310,18 +1582,41 @@ fn equiv_one() {
 /// Whether running `steps` on `project` breaks an invariant whose normalized name (`normalized`) starts with `kind`
 /// and is not on the accepted list, in a process of its own as
 /// a recording runs (settings and process-wide switches one candidate changes must not reach the next).
-fn fails(_root: &Path, project: &str, seed: u64, steps: &[Vec<Input>], kind: &str) -> Option<String> {
+fn fails(
+    _root: &Path,
+    project: &str,
+    seed: u64,
+    steps: &[Vec<Input>],
+    kind: &str,
+) -> Option<String> {
     let file = traces_dir().join("shrink-candidate.txt");
-    let text: String =
-        steps.iter().map(|s| s.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ") + "\n").collect();
+    let text: String = steps
+        .iter()
+        .map(|s| {
+            s.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ")
+                + "\n"
+        })
+        .collect();
     std::fs::write(&file, text).expect("write the candidate");
-    let r = isolated("shrink", &format!("check\t{project}\t{seed}\t{kind}\t{}", file.display()));
+    let r = isolated(
+        "shrink",
+        &format!("check\t{project}\t{seed}\t{kind}\t{}", file.display()),
+    );
     r.strip_prefix("fails: ").map(String::from)
 }
 
 /// `fails` in this process, in the folder the trace's recording used (a save writes its path, so another folder can
 /// change what is saved).
-fn fails_here(root: &Path, project: &str, seed: u64, steps: &[Vec<Input>], kind: &str) -> Option<String> {
+fn fails_here(
+    root: &Path,
+    project: &str,
+    seed: u64,
+    steps: &[Vec<Input>],
+    kind: &str,
+) -> Option<String> {
     let work = work_dir(&trace_name(project, seed));
     let mut rig = Rig::open(&root.join(project), &work);
     let mut start = rig.app.state.session.project.clone();
@@ -1415,7 +1710,10 @@ fn equiv_show() {
             s.session.history.done(),
             s.message
         );
-        for d in differences(&before, &s.session.project, false).iter().take(8) {
+        for d in differences(&before, &s.session.project, false)
+            .iter()
+            .take(8)
+        {
             eprintln!("  changed: {d}");
         }
         // What playback was handed (the engine's part of the fingerprint).
@@ -1428,7 +1726,11 @@ fn equiv_show() {
                 ),
                 _ => eprintln!(
                     "  playback: {}",
-                    if now.is_some() { "handed the project" } else { "plays a project of its own" }
+                    if now.is_some() {
+                        "handed the project"
+                    } else {
+                        "plays a project of its own"
+                    }
                 ),
             }
         }
@@ -1444,17 +1746,30 @@ fn equiv_show() {
     if std::env::var("OS_EQUIV_SHOW").as_deref() == Ok("save") {
         let copy = work.join("roundtrip.flp");
         let mut written = rig.app.state.session.project.clone();
-        match rig.app.save_copy_with(copy.clone(), &mut |p| written = p.clone()) {
+        match rig
+            .app
+            .save_copy_with(copy.clone(), &mut |p| written = p.clone())
+        {
             Some(Ok(())) => {
                 let again = open_app(&copy);
-                for d in
-                    differences(&canonical(&written), &canonical(&again.state.session.project), true).iter().take(60)
+                for d in differences(
+                    &canonical(&written),
+                    &canonical(&again.state.session.project),
+                    true,
+                )
+                .iter()
+                .take(60)
                 {
                     eprintln!("saved and opened: {d}");
                 }
                 let (a, b) = (leaves(&side(&rig.app)), leaves(&side(&again)));
                 for (x, y) in a.iter().zip(&b).filter(|(x, y)| x != y).take(20) {
-                    eprintln!("saved and opened, interface: {}:{}->{}", x.0, short(&x.1), short(&y.1));
+                    eprintln!(
+                        "saved and opened, interface: {}:{}->{}",
+                        x.0,
+                        short(&x.1),
+                        short(&y.1)
+                    );
                 }
             }
             other => eprintln!("save failed: {other:?}"),
@@ -1469,14 +1784,22 @@ fn equiv_show() {
 fn equiv_coverage() {
     let mut all: std::collections::BTreeMap<String, (u64, u64, u64, u64)> = Default::default();
     let mut traces = 0;
-    for e in std::fs::read_dir(traces_dir()).expect("traces folder").flatten() {
+    for e in std::fs::read_dir(traces_dir())
+        .expect("traces folder")
+        .flatten()
+    {
         if e.path().extension().is_none_or(|x| x != "kinds") {
             continue;
         }
         traces += 1;
-        for l in std::fs::read_to_string(e.path()).unwrap_or_default().lines() {
+        for l in std::fs::read_to_string(e.path())
+            .unwrap_or_default()
+            .lines()
+        {
             let f: Vec<&str> = l.split('\t').collect();
-            let [k, seen, used, edited] = f[..] else { continue };
+            let [k, seen, used, edited] = f[..] else {
+                continue;
+            };
             let a = all.entry(k.to_string()).or_default();
             a.0 += seen.parse::<u64>().unwrap_or(0);
             a.1 += used.parse::<u64>().unwrap_or(0);
@@ -1486,7 +1809,10 @@ fn equiv_coverage() {
     }
     eprintln!("{traces} recordings, {} kinds of control shown", all.len());
     for (title, pick) in [
-        ("shown, never aimed at", &(|a: &(u64, u64, u64, u64)| a.1 == 0) as &dyn Fn(&(u64, u64, u64, u64)) -> bool),
+        (
+            "shown, never aimed at",
+            &(|a: &(u64, u64, u64, u64)| a.1 == 0) as &dyn Fn(&(u64, u64, u64, u64)) -> bool,
+        ),
         ("aimed at, never changed anything", &|a| a.1 > 0 && a.2 == 0),
         ("changed something", &|a| a.2 > 0),
     ] {

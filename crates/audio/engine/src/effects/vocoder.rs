@@ -91,14 +91,22 @@ impl Params {
     /// The band centres: spaced evenly in octaves from `low_hz` to `high_hz`.
     pub fn centres(&self) -> Vec<f64> {
         let n = self.bands.clamp(MIN_BANDS, MAX_BANDS);
-        let (lo, hi) = (self.low_hz.max(1.0), self.high_hz.max(self.low_hz.max(1.0) * 1.01));
-        (0..n).map(|b| lo * (hi / lo).powf(b as f64 / (n - 1) as f64)).collect()
+        let (lo, hi) = (
+            self.low_hz.max(1.0),
+            self.high_hz.max(self.low_hz.max(1.0) * 1.01),
+        );
+        (0..n)
+            .map(|b| lo * (hi / lo).powf(b as f64 / (n - 1) as f64))
+            .collect()
     }
 
     /// A band's width in octaves.
     pub fn octaves(&self) -> f64 {
         let n = self.bands.clamp(MIN_BANDS, MAX_BANDS);
-        let (lo, hi) = (self.low_hz.max(1.0), self.high_hz.max(self.low_hz.max(1.0) * 1.01));
+        let (lo, hi) = (
+            self.low_hz.max(1.0),
+            self.high_hz.max(self.low_hz.max(1.0) * 1.01),
+        );
         ((hi / lo).log2() / (n - 1) as f64 * self.width).clamp(0.01, 4.0)
     }
 }
@@ -120,20 +128,39 @@ impl Coefs {
         let (s, c) = w.sin_cos();
         let alpha = s * (LN_2 / 2.0 * oct * w / s).sinh();
         let n = 1.0 / (1.0 + alpha);
-        Coefs { b0: alpha * n, b1: 0.0, b2: -alpha * n, a1: -2.0 * c * n, a2: (1.0 - alpha) * n }
+        Coefs {
+            b0: alpha * n,
+            b1: 0.0,
+            b2: -alpha * n,
+            a1: -2.0 * c * n,
+            a2: (1.0 - alpha) * n,
+        }
     }
 
     /// A two-pole low-pass (`high`: high-pass) at `hz`, Q 0.707; a frequency of 0 passes everything.
     fn pass(hz: f64, rate: f64, high: bool) -> Coefs {
         if hz <= 0.0 {
-            return Coefs { b0: 1.0, ..Coefs::default() };
+            return Coefs {
+                b0: 1.0,
+                ..Coefs::default()
+            };
         }
         let w = TAU * hz.clamp(10.0, rate * 0.45) / rate;
         let (s, c) = w.sin_cos();
         let alpha = s / std::f64::consts::SQRT_2;
         let n = 1.0 / (1.0 + alpha);
-        let (b0, b1) = if high { ((1.0 + c) / 2.0, -(1.0 + c)) } else { ((1.0 - c) / 2.0, 1.0 - c) };
-        Coefs { b0: b0 * n, b1: b1 * n, b2: b0 * n, a1: -2.0 * c * n, a2: (1.0 - alpha) * n }
+        let (b0, b1) = if high {
+            ((1.0 + c) / 2.0, -(1.0 + c))
+        } else {
+            ((1.0 - c) / 2.0, 1.0 - c)
+        };
+        Coefs {
+            b0: b0 * n,
+            b1: b1 * n,
+            b2: b0 * n,
+            a1: -2.0 * c * n,
+            a2: (1.0 - alpha) * n,
+        }
     }
 }
 
@@ -268,7 +295,10 @@ impl Vocoder {
     pub fn reset(&mut self) {
         for b in &mut self.bands {
             let c = b.c;
-            *b = Band { c, ..Band::default() };
+            *b = Band {
+                c,
+                ..Band::default()
+            };
         }
         self.hp_s = [State::default(); 2];
         self.lp_s = [State::default(); 2];
@@ -282,7 +312,11 @@ impl Vocoder {
         let p = self.p;
         let rate = self.rate;
         let oct = p.octaves();
-        let centres: Vec<f64> = p.centres().into_iter().filter(|&f| f < rate * 0.45).collect();
+        let centres: Vec<f64> = p
+            .centres()
+            .into_iter()
+            .filter(|&f| f < rate * 0.45)
+            .collect();
         self.bands.resize_with(centres.len(), Band::default);
         for (b, f) in self.bands.iter_mut().zip(centres) {
             b.c = Coefs::band(f, oct, rate);
@@ -291,7 +325,13 @@ impl Vocoder {
         self.hp = Coefs::pass(p.mod_hp_hz, rate, true);
         self.lp = Coefs::pass(p.car_lp_hz, rate, false);
         self.nhp = Coefs::pass(p.noise_hp_hz, rate, true);
-        let step = |ms: f64| if ms <= 0.0 { 1.0 } else { 1.0 - (-1000.0 / (ms * rate)).exp() };
+        let step = |ms: f64| {
+            if ms <= 0.0 {
+                1.0
+            } else {
+                1.0 - (-1000.0 / (ms * rate)).exp()
+            }
+        };
         self.ka = step(p.attack_ms);
         self.kr = step(p.release_ms);
         self.kw = step(p.hold_ms.max(0.5));
@@ -307,12 +347,20 @@ impl Vocoder {
 
     #[inline]
     fn noise(&mut self) -> f64 {
-        self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        self.seed = self
+            .seed
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
         f64::from(self.seed as i32) / 2_147_483_648.0
     }
 
     /// Vocodes one block: `modulator` and `carrier` are (left, right) pairs of equal length; the result goes to `out`.
-    pub fn process(&mut self, modulator: (&[f32], &[f32]), carrier: (&[f32], &[f32]), out: (&mut [f32], &mut [f32])) {
+    pub fn process(
+        &mut self,
+        modulator: (&[f32], &[f32]),
+        carrier: (&[f32], &[f32]),
+        out: (&mut [f32], &mut [f32]),
+    ) {
         let n = out
             .0
             .len()
@@ -322,7 +370,8 @@ impl Vocoder {
             .min(carrier.0.len())
             .min(carrier.1.len());
         let order = self.order;
-        let (hold, ka, kr, kw, kg, rms) = (self.hold, self.ka, self.kr, self.kw, self.kg, self.p.rms);
+        let (hold, ka, kr, kw, kg, rms) =
+            (self.hold, self.ka, self.kr, self.kw, self.kg, self.p.rms);
         for i in 0..n {
             let (ml, mr) = (f64::from(modulator.0[i]), f64::from(modulator.1[i]));
             let (cl, cr) = (f64::from(carrier.0[i]), f64::from(carrier.1[i]));
@@ -391,7 +440,12 @@ impl Vocoder {
                 b.det = 0.0;
             }
         }
-        for s in self.hp_s.iter_mut().chain(self.lp_s.iter_mut()).chain(std::iter::once(&mut self.nhp_s)) {
+        for s in self
+            .hp_s
+            .iter_mut()
+            .chain(self.lp_s.iter_mut())
+            .chain(std::iter::once(&mut self.nhp_s))
+        {
             s.flush();
         }
     }
@@ -444,14 +498,19 @@ pub const LR_BYTE: usize = 0;
 /// A new instance's ints (FL 2026's; the inputs Haze's: the modulator from the slot's own audio, the carrier
 /// from its first sidechain input).
 pub const DEFAULTS: [i32; INTS] = [
-    1000, 150, 12800, 55000, 0, 28000, 0, 55000, 1666, 1115, 0, 3500, 0, 0, 349, 100, 2000, 0, 250, 128, 0, 2, 0, 47,
-    0, 0, 1,
+    1000, 150, 12800, 55000, 0, 28000, 0, 55000, 1666, 1115, 0, 3500, 0, 0, 349, 100, 2000, 0, 250,
+    128, 0, 2, 0, 47, 0, 0, 1,
 ];
 /// A new instance's switch bytes: L/R off, MIN TIMES on, contour to MOD and NOISE and from consonants on, THREADED on.
-pub const DEFAULT_SWITCHES: [u8; SWITCHES] = [0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+pub const DEFAULT_SWITCHES: [u8; SWITCHES] = [
+    0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+];
 /// The default band distribution's levels (singles stored as doubles).
 pub fn default_span() -> (f64, f64) {
-    (f64::from_bits(0x3fc2_4bc3_6000_0000), f64::from_bits(0x3fef_bc77_e000_0000))
+    (
+        f64::from_bits(0x3fc2_4bc3_6000_0000),
+        f64::from_bits(0x3fef_bc77_e000_0000),
+    )
 }
 
 /// A new instance's saved state: the header, 13 two-point curves, the ints, the switches, an empty carrier name and
@@ -497,7 +556,10 @@ pub fn default_state() -> Vec<u8> {
 
 /// The curves' points: for each, (start, count) of its points' bytes; `None` when they do not parse.
 fn curves(b: &[u8]) -> Option<(usize, [(usize, usize); CURVES])> {
-    let int = |o: usize| b.get(o..o + 4).map(|s| i32::from_le_bytes(s.try_into().unwrap()));
+    let int = |o: usize| {
+        b.get(o..o + 4)
+            .map(|s| i32::from_le_bytes(s.try_into().unwrap()))
+    };
     let mut o = 4;
     let mut at = [(0, 0); CURVES];
     for c in &mut at {
@@ -530,7 +592,11 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { v: DEFAULTS, lr: false, span: default_span() }
+        Settings {
+            v: DEFAULTS,
+            lr: false,
+            span: default_span(),
+        }
     }
 }
 
@@ -538,9 +604,15 @@ impl Settings {
     pub fn from_state(b: &[u8]) -> Option<Settings> {
         let o = settings_at(b)?;
         let (_, at) = curves(b)?;
-        let v = std::array::from_fn(|k| i32::from_le_bytes(b[o + 4 * k..o + 4 * k + 4].try_into().unwrap()));
+        let v = std::array::from_fn(|k| {
+            i32::from_le_bytes(b[o + 4 * k..o + 4 * k + 4].try_into().unwrap())
+        });
         let lr = b.get(o + 4 * INTS + LR_BYTE).is_some_and(|x| x & 1 != 0);
-        Some(Settings { v, lr, span: span_of(b, at[DISTRIBUTION]).unwrap_or(default_span()) })
+        Some(Settings {
+            v,
+            lr,
+            span: span_of(b, at[DISTRIBUTION]).unwrap_or(default_span()),
+        })
     }
 
     /// The vocoder's settings in plain units.
@@ -561,20 +633,39 @@ impl Settings {
             mod_level: f64::from(dsp::mixer::send_gain(v[MOD].max(0))),
             car_level: f64::from(dsp::mixer::send_gain(v[CAR].max(0))),
             noise: noise(v[NOISE]),
-            mod_hp_hz: if v[MOD_HP] <= 0 { 0.0 } else { cutoff_hz(v[MOD_HP]) },
-            car_lp_hz: if v[CAR_LP] >= 65536 { 0.0 } else { cutoff_hz(v[CAR_LP]) },
-            noise_hp_hz: if v[NOISE_HP] <= 0 { 0.0 } else { cutoff_hz(v[NOISE_HP]) },
+            mod_hp_hz: if v[MOD_HP] <= 0 {
+                0.0
+            } else {
+                cutoff_hz(v[MOD_HP])
+            },
+            car_lp_hz: if v[CAR_LP] >= 65536 {
+                0.0
+            } else {
+                cutoff_hz(v[CAR_LP])
+            },
+            noise_hp_hz: if v[NOISE_HP] <= 0 {
+                0.0
+            } else {
+                cutoff_hz(v[NOISE_HP])
+            },
         }
     }
 
     pub fn routing(&self) -> Routing {
-        Routing { modulator: self.v[MOD_INPUT].max(0), carrier: self.v[CAR_INPUT].max(-1), lr: self.lr }
+        Routing {
+            modulator: self.v[MOD_INPUT].max(0),
+            carrier: self.v[CAR_INPUT].max(-1),
+            lr: self.lr,
+        }
     }
 }
 
 /// The first and last level of the curve whose points start at `at.0`.
 fn span_of(b: &[u8], (o, n): (usize, usize)) -> Option<(f64, f64)> {
-    let y = |k: usize| b.get(o + 24 * k + 8..o + 24 * k + 16).map(|s| f64::from_le_bytes(s.try_into().unwrap()));
+    let y = |k: usize| {
+        b.get(o + 24 * k + 8..o + 24 * k + 16)
+            .map(|s| f64::from_le_bytes(s.try_into().unwrap()))
+    };
     let (lo, hi) = (y(0)?, y(n.checked_sub(1)?)?);
     (lo.is_finite() && hi.is_finite()).then_some((lo.clamp(0.0, 1.0), hi.clamp(0.0, 1.0)))
 }
@@ -716,7 +807,11 @@ impl VocoderFx {
                 self.side[1][i] = k.get(2 * i + 1).copied().unwrap_or(0.0);
             }
         }
-        let (m, c) = self.routing.pick((&self.own[0], &self.own[1]), (&self.side[0], &self.side[1]), &self.silent);
+        let (m, c) = self.routing.pick(
+            (&self.own[0], &self.own[1]),
+            (&self.side[0], &self.side[1]),
+            &self.silent,
+        );
         let [ol, or] = &mut self.out;
         self.v.process(m, c, (ol, or));
         for i in 0..n {
@@ -764,7 +859,9 @@ mod tests {
     }
 
     fn sine(n: usize, hz: f64, amp: f64) -> Vec<f32> {
-        (0..n).map(|i| (amp * (TAU * hz * i as f64 / 44100.0).sin()) as f32).collect()
+        (0..n)
+            .map(|i| (amp * (TAU * hz * i as f64 / 44100.0).sin()) as f32)
+            .collect()
     }
 
     fn run(v: &mut Vocoder, m: &[f32], c: &[f32]) -> Vec<f32> {
@@ -792,25 +889,44 @@ mod tests {
     fn band_energy(x: &[f32], hz: f64) -> f64 {
         let c = Coefs::band(hz, 1.0 / 3.0, 44100.0);
         let (mut a, mut b) = (State::default(), State::default());
-        x.iter().map(|&s| b.run(&c, a.run(&c, f64::from(s)))).map(|y| y * y).sum::<f64>() / x.len() as f64
+        x.iter()
+            .map(|&s| b.run(&c, a.run(&c, f64::from(s))))
+            .map(|y| y * y)
+            .sum::<f64>()
+            / x.len() as f64
     }
 
     #[test]
     fn silence_in_gives_silence_out() {
         for rms in [false, true] {
-            let p = Params { noise: 0.5, mod_level: 1.0, car_level: 1.0, rms, ..Params::default() };
+            let p = Params {
+                noise: 0.5,
+                mod_level: 1.0,
+                car_level: 1.0,
+                rms,
+                ..Params::default()
+            };
             let mut v = Vocoder::new(44100, p);
             let z = vec![0.0f32; 8192];
             assert!(run(&mut v, &z, &z).iter().all(|&s| s == 0.0));
             // A carrier with a silent modulator: nothing either (the pass-throughs off).
-            let mut v = Vocoder::new(44100, Params { rms, ..Params::default() });
+            let mut v = Vocoder::new(
+                44100,
+                Params {
+                    rms,
+                    ..Params::default()
+                },
+            );
             assert!(run(&mut v, &z, &white(8192, 3)).iter().all(|&s| s == 0.0));
         }
     }
 
     #[test]
     fn a_modulator_in_one_band_passes_mostly_that_band_of_the_carrier() {
-        let p = Params { bands: 16, ..Params::default() };
+        let p = Params {
+            bands: 16,
+            ..Params::default()
+        };
         let centres = p.centres();
         let n = 44100;
         let carrier = white(n, 7);
@@ -823,7 +939,10 @@ mod tests {
             // Two bands or more away, an octave and more off.
             for &j in &[k - 3, k + 3] {
                 let off = band_energy(tail, centres[j]);
-                assert!(at > 30.0 * off, "band {k} ({f:.0} Hz): {at:e} against band {j}: {off:e}");
+                assert!(
+                    at > 30.0 * off,
+                    "band {k} ({f:.0} Hz): {at:e} against band {j}: {off:e}"
+                );
             }
             // The output is loud enough to hear: within 20 dB of the carrier's level in that band.
             assert!(at > band_energy(&carrier, f) * 0.01, "band {k}: {at:e}");
@@ -840,20 +959,49 @@ mod tests {
         let m = sine(n, 200.0, 0.5);
         let c = sine(n, 8000.0, 0.5);
         // Wet off, the modulator through its high-pass (5 kHz: 200 Hz all but gone), the carrier through its low-pass.
-        let p = Params { wet: 0.0, mod_level: 1.0, car_level: 1.0, ..Params::default() };
+        let p = Params {
+            wet: 0.0,
+            mod_level: 1.0,
+            car_level: 1.0,
+            ..Params::default()
+        };
         let mut v = Vocoder::new(44100, p);
         let out = run(&mut v, &m, &c);
         let peak = out[n / 2..].iter().fold(0f32, |a, &s| a.max(s.abs()));
         assert!(peak < 0.05, "both filtered away: {peak}");
-        let p = Params { wet: 0.0, mod_level: 1.0, mod_hp_hz: 20.0, ..Params::default() };
+        let p = Params {
+            wet: 0.0,
+            mod_level: 1.0,
+            mod_hp_hz: 20.0,
+            ..Params::default()
+        };
         let mut v = Vocoder::new(44100, p);
         let out = run(&mut v, &m, &c);
         let peak = out[n / 2..].iter().fold(0f32, |a, &s| a.max(s.abs()));
         assert!((peak - 0.5).abs() < 0.03, "the modulator passes: {peak}");
         // Half the wet level: half the output (once the glide is done).
-        let full = run(&mut Vocoder::new(44100, Params::default()), &white(n, 1), &white(n, 2));
-        let half = run(&mut Vocoder::new(44100, Params { wet: 0.5, ..Params::default() }), &white(n, 1), &white(n, 2));
-        let e = |x: &[f32]| x[n / 2..].iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+        let full = run(
+            &mut Vocoder::new(44100, Params::default()),
+            &white(n, 1),
+            &white(n, 2),
+        );
+        let half = run(
+            &mut Vocoder::new(
+                44100,
+                Params {
+                    wet: 0.5,
+                    ..Params::default()
+                },
+            ),
+            &white(n, 1),
+            &white(n, 2),
+        );
+        let e = |x: &[f32]| {
+            x[n / 2..]
+                .iter()
+                .map(|&s| f64::from(s).powi(2))
+                .sum::<f64>()
+        };
         assert!((e(&half) / e(&full) - 0.25).abs() < 1e-3);
         let _ = PI;
     }
@@ -867,16 +1015,29 @@ mod tests {
         assert_eq!(settings_at(&b), Some(1044));
         assert_eq!(Settings::from_state(&b), Some(Settings::default()));
         let close = |a: f64, b: f64, tol: f64| (a - b).abs() <= tol;
-        assert!(close(wet(1000), 1.0, 1e-12) && close(wet(2000), 8.0, 1e-9) && close(wet(320), 0.14, 0.005));
+        assert!(
+            close(wet(1000), 1.0, 1e-12)
+                && close(wet(2000), 8.0, 1e-9)
+                && close(wet(320), 0.14, 0.005)
+        );
         assert!(
             close(cutoff_hz(55000), 5785.0, 1.0)
                 && close(cutoff_hz(28000), 503.0, 0.5)
                 && close(cutoff_hz(10240), 101.0, 0.5)
         );
         assert!(close(cutoff_hz(65536), 15000.0, 1.0) && close(cutoff_hz(0), 40.0, 1e-9));
-        assert!(close(time_ms(1666, 250.0), 0.91, 0.005) && close(time_ms(1115, 1000.0), 2.0, 0.005));
-        assert!(close(time_ms(3500, 2000.0), 31.24, 0.05) && close(time_ms(10000, 2000.0), 2000.0, 1e-9));
-        assert!(close(width(349), 0.75, 0.005) && close(width(165), 0.30, 0.005) && close(width(1000), 4.0, 1e-9));
+        assert!(
+            close(time_ms(1666, 250.0), 0.91, 0.005) && close(time_ms(1115, 1000.0), 2.0, 0.005)
+        );
+        assert!(
+            close(time_ms(3500, 2000.0), 31.24, 0.05)
+                && close(time_ms(10000, 2000.0), 2000.0, 1e-9)
+        );
+        assert!(
+            close(width(349), 0.75, 0.005)
+                && close(width(165), 0.30, 0.005)
+                && close(width(1000), 4.0, 1e-9)
+        );
         assert!(close(curve_power(400), 1.32, 0.005) && close(mouth(640), 0.39, 0.005));
         assert!(
             close(distribution_hz(default_span().0), 85.0, 1.0)
@@ -900,11 +1061,19 @@ mod tests {
         (v[BANDS], v[MOD_INPUT], v[CAR_INPUT]) = (12, 1, 0);
         let o = settings_at(&s).unwrap();
         assert_eq!(o, 1044 + 6 * 24);
-        s[o..o + 4 * INTS].copy_from_slice(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>());
+        s[o..o + 4 * INTS]
+            .copy_from_slice(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>());
         s[o + 4 * INTS] = 1;
         let r = Settings::from_state(&s).unwrap();
         assert_eq!((r.v[BANDS], r.lr), (12, true));
-        assert_eq!(r.routing(), Routing { modulator: 1, carrier: 0, lr: true });
+        assert_eq!(
+            r.routing(),
+            Routing {
+                modulator: 1,
+                carrier: 0,
+                lr: true
+            }
+        );
         assert!(Settings::from_state(&s[..o + 50]).is_none());
         assert!(Settings::from_state(&s[..500]).is_none());
     }
@@ -937,7 +1106,10 @@ mod tests {
         (s.v[MOD_INPUT], s.v[CAR_INPUT]) = (1, 0);
         assert_eq!(VocoderFx::new(44100, &s).key_input(), 1);
         let out = play(&s, &pad, Some(&voice));
-        assert!(band_energy(&out[n / 2..], 1000.0) > 1e-5, "the voice opens the pad's 1 kHz bands");
+        assert!(
+            band_energy(&out[n / 2..], 1000.0) > 1e-5,
+            "the voice opens the pad's 1 kHz bands"
+        );
         // Carrier from the sidechain, modulator the own audio (Haze's default).
         let d = Settings {
             v: {
@@ -949,7 +1121,10 @@ mod tests {
         };
         assert_eq!(VocoderFx::new(44100, &d).key_input(), 1);
         let out2 = play(&d, &voice, Some(&pad));
-        assert!((band_energy(&out2[n / 2..], 1000.0) / band_energy(&out[n / 2..], 1000.0) - 1.0).abs() < 1e-6);
+        assert!(
+            (band_energy(&out2[n / 2..], 1000.0) / band_energy(&out[n / 2..], 1000.0) - 1.0).abs()
+                < 1e-6
+        );
         // No sidechain: the carrier is silent.
         assert!(play(&d, &voice, None).iter().all(|&x| x == 0.0));
         // L/R interlaced: modulator left, carrier right of the own audio.
@@ -961,7 +1136,10 @@ mod tests {
     fn noise_reaches_the_bands_only() {
         let n = 22050;
         // Noise with a silent carrier: the modulator's bands play it.
-        let p = Params { noise: 0.5, ..Params::default() };
+        let p = Params {
+            noise: 0.5,
+            ..Params::default()
+        };
         let out = run(&mut Vocoder::new(44100, p), &white(n, 5), &vec![0.0; n]);
         assert!(out[n / 2..].iter().any(|&s| s.abs() > 0.01));
     }

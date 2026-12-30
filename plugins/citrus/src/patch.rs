@@ -130,11 +130,14 @@ impl Patch {
         let (g, ring) = gains(&st);
         let (used, per_sample) = usage_of(&st, &g, &ring);
         let smooth = st.switch(2) != 0;
-        let tables = (0..OPERATORS).map(|o| used[o].then(|| kept.get(o, &st.modules[o].op, smooth))).collect();
+        let tables = (0..OPERATORS)
+            .map(|o| used[o].then(|| kept.get(o, &st.modules[o].op, smooth)))
+            .collect();
         let shapers = (0..FILTERS)
             .map(|f| {
                 let m = &st.modules[OPERATORS + f];
-                (used[OPERATORS + f] && m.filter.shaper_on).then(|| Shaper::new(&m.filter.shaper, m.filter.bipolar))
+                (used[OPERATORS + f] && m.filter.shaper_on)
+                    .then(|| Shaper::new(&m.filter.shaper, m.filter.bipolar))
             })
             .collect();
         let mods = st
@@ -148,18 +151,34 @@ impl Patch {
                     .enumerate()
                     .map(|(a, art)| {
                         let centre = if bipolar(m, a) { 0.5 } else { 0.0 };
-                        [mod_table(&art.maps[MAP_X], centre), mod_table(&art.maps[MAP_Y], centre)]
+                        [
+                            mod_table(&art.maps[MAP_X], centre),
+                            mod_table(&art.maps[MAP_Y], centre),
+                        ]
                     })
                     .collect()
             })
             .collect();
-        let has_steps = st
-            .modules
-            .iter()
-            .any(|m| m.arts.iter().any(|a| (a.env.enabled && a.env.has_steps) || (a.lfo.enabled && a.lfo.has_steps)));
+        let has_steps = st.modules.iter().any(|m| {
+            m.arts
+                .iter()
+                .any(|a| (a.env.enabled && a.env.has_steps) || (a.lfo.enabled && a.lfo.has_steps))
+        });
         let sends = (0..9).any(|r| used[r] && g[r][COL_SEND] != 0.0);
         let lfo_amount = signed_curve128(st.master_lfo);
-        Patch { st, tables, shapers, mods, g, ring, used, per_sample, lfo_amount, has_steps, sends }
+        Patch {
+            st,
+            tables,
+            shapers,
+            mods,
+            g,
+            ring,
+            used,
+            per_sample,
+            lfo_amount,
+            has_steps,
+            sends,
+        }
     }
 
     /// Whether an operator plays a plucked string.
@@ -182,12 +201,16 @@ mod tests {
         assert!(a.used[0] && a.used[1]);
         st.main_volume += 1;
         let b = Patch::with_tables(st.clone(), &mut kept);
-        let same =
-            |x: &Patch, y: &Patch, o: usize| Arc::ptr_eq(x.tables[o].as_ref().unwrap(), y.tables[o].as_ref().unwrap());
+        let same = |x: &Patch, y: &Patch, o: usize| {
+            Arc::ptr_eq(x.tables[o].as_ref().unwrap(), y.tables[o].as_ref().unwrap())
+        };
         assert!(same(&a, &b, 0) && same(&a, &b, 1));
         st.modules[1].op.shape[0] += 64;
         let c = Patch::with_tables(st.clone(), &mut kept);
         assert!(same(&b, &c, 0) && !same(&b, &c, 1));
-        assert_eq!(c.tables[1].as_ref().unwrap().t, wave::build(&st.modules[1].op, st.switch(2) != 0).t);
+        assert_eq!(
+            c.tables[1].as_ref().unwrap().t,
+            wave::build(&st.modules[1].op, st.switch(2) != 0).t
+        );
     }
 }

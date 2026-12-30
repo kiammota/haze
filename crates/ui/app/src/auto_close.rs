@@ -44,7 +44,11 @@ pub struct AutoClose {
 
 impl Default for AutoClose {
     fn default() -> AutoClose {
-        AutoClose { main_focused: true, away: None, closed: None }
+        AutoClose {
+            main_focused: true,
+            away: None,
+            closed: None,
+        }
     }
 }
 
@@ -90,7 +94,9 @@ pub fn lemon_in_front(main_focused: bool) -> bool {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowThreadProcessId,
+        };
         let _ = main_focused;
         // SAFETY: plain queries; a null window (none in front, or the focus moving) is nobody's.
         let h = unsafe { GetForegroundWindow() };
@@ -161,11 +167,23 @@ mod tests {
         let t0 = Instant::now();
         let mut a = AutoClose::default();
         assert_eq!(a.poll(t0, true, true, true), None, "in front: nothing");
-        assert_eq!(a.poll(t0 + 100 * MS, true, false, true), None, "away: the grace first");
+        assert_eq!(
+            a.poll(t0 + 100 * MS, true, false, true),
+            None,
+            "away: the grace first"
+        );
         assert_eq!(a.poll(t0 + 300 * MS, true, false, true), None);
-        assert_eq!(a.poll(t0 + 400 * MS, true, false, true), Some(Step::Close { pause: true }), "300 ms away");
+        assert_eq!(
+            a.poll(t0 + 400 * MS, true, false, true),
+            Some(Step::Close { pause: true }),
+            "300 ms away"
+        );
         assert!(a.closed());
-        assert_eq!(a.poll(t0 + 2000 * MS, true, false, false), None, "closed while away");
+        assert_eq!(
+            a.poll(t0 + 2000 * MS, true, false, false),
+            None,
+            "closed while away"
+        );
         assert_eq!(
             a.poll(t0 + 3000 * MS, true, true, false),
             Some(Step::Open { resume: true }),
@@ -181,8 +199,14 @@ mod tests {
         let t0 = Instant::now();
         let mut a = AutoClose::default();
         a.poll(t0, true, false, false);
-        assert_eq!(a.poll(t0 + GRACE, true, false, false), Some(Step::Close { pause: false }));
-        assert_eq!(a.poll(t0 + GRACE + MS, true, true, true), Some(Step::Open { resume: false }));
+        assert_eq!(
+            a.poll(t0 + GRACE, true, false, false),
+            Some(Step::Close { pause: false })
+        );
+        assert_eq!(
+            a.poll(t0 + GRACE + MS, true, true, true),
+            Some(Step::Open { resume: false })
+        );
     }
 
     /// The focus going to one of Haze's own windows (a plugin window, a dialog) closes nothing; a short trip
@@ -195,10 +219,21 @@ mod tests {
             assert_eq!(a.poll(t0 + i * 100 * MS, true, true, true), None);
         }
         assert_eq!(a.poll(t0 + 2000 * MS, true, false, true), None);
-        assert_eq!(a.poll(t0 + 2200 * MS, true, true, true), None, "back within the grace");
-        assert_eq!(a.poll(t0 + 2400 * MS, true, false, true), None, "away again: a new wait");
+        assert_eq!(
+            a.poll(t0 + 2200 * MS, true, true, true),
+            None,
+            "back within the grace"
+        );
+        assert_eq!(
+            a.poll(t0 + 2400 * MS, true, false, true),
+            None,
+            "away again: a new wait"
+        );
         assert_eq!(a.poll(t0 + 2600 * MS, true, false, true), None);
-        assert_eq!(a.poll(t0 + 2700 * MS, true, false, true), Some(Step::Close { pause: true }));
+        assert_eq!(
+            a.poll(t0 + 2700 * MS, true, false, true),
+            Some(Step::Close { pause: true })
+        );
     }
 
     /// Off, nothing closes; turned off while closed, the output reopens (and the playback goes on) at once.
@@ -210,8 +245,15 @@ mod tests {
             assert_eq!(a.poll(t0 + i * 100 * MS, false, false, true), None);
         }
         a.poll(t0, true, false, true);
-        assert_eq!(a.poll(t0 + GRACE, true, false, true), Some(Step::Close { pause: true }));
-        assert_eq!(a.poll(t0 + GRACE + MS, false, false, false), Some(Step::Open { resume: true }), "off: reopens");
+        assert_eq!(
+            a.poll(t0 + GRACE, true, false, true),
+            Some(Step::Close { pause: true })
+        );
+        assert_eq!(
+            a.poll(t0 + GRACE + MS, false, false, false),
+            Some(Step::Open { resume: true }),
+            "off: reopens"
+        );
         assert_eq!(a.poll(t0 + 2 * GRACE, false, false, false), None);
     }
 
@@ -227,7 +269,11 @@ mod tests {
         app.auto_close_at(t0 + 2 * GRACE, false);
         app.auto_close_at(t0 + 3 * GRACE, false);
         assert!(app.auto_close.closed());
-        assert_eq!(app.state.session.transport.state(), crate::transport::State::Stopped, "nothing was playing");
+        assert_eq!(
+            app.state.session.transport.state(),
+            crate::transport::State::Stopped,
+            "nothing was playing"
+        );
         app.auto_close_at(t0 + 4 * GRACE, true);
         assert!(!app.auto_close.closed(), "back in front");
         app.auto_close_at(t0 + 5 * GRACE, false);

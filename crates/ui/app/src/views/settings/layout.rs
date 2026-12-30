@@ -42,7 +42,14 @@ pub(super) fn row_h(r: &Row, gw: f32) -> f32 {
         Row::Combo(..) | Row::Value(..) | Row::ValueR(..) => 27.0,
         Row::Buttons(bs) => button_rows(bs, gw) as f32 * 34.0 + 2.0,
         Row::Slider(..) | Row::Ppi => 28.0,
-        Row::List(c, _, n) => (if c.iter().any(|c| !c.0.is_empty()) { 18.0 } else { 0.0 }) + 17.0 * *n as f32 + 10.0,
+        Row::List(c, _, n) => {
+            (if c.iter().any(|c| !c.0.is_empty()) {
+                18.0
+            } else {
+                0.0
+            }) + 17.0 * *n as f32
+                + 10.0
+        }
         Row::Text(text, dim) => {
             let lines = text_lines(text, gw);
             let per = if *dim { 16.0 } else { 18.0 };
@@ -138,8 +145,10 @@ pub(super) fn group_open(st: &SettingsUi, gr: &Group) -> bool {
 /// Total content height of the current page or filtered search results (for scrolling).
 pub fn content_h(s: &State) -> f32 {
     let (_, gw) = card_geom(rect(s));
-    let mut sum: f32 =
-        matching_groups(s).iter().map(|(_, gr)| group_h(gr, group_open(&s.settings, gr), gw) + 8.0).sum();
+    let mut sum: f32 = matching_groups(s)
+        .iter()
+        .map(|(_, gr)| group_h(gr, group_open(&s.settings, gr), gw) + 8.0)
+        .sum();
     if s.settings.feedback.is_some() {
         sum += 32.0;
     }
@@ -148,7 +157,11 @@ pub fn content_h(s: &State) -> f32 {
 
 /// Visible page height.
 pub fn page_h(s: &State) -> f32 {
-    let banner = if s.settings.feedback.is_some() { 28.0 } else { 0.0 };
+    let banner = if s.settings.feedback.is_some() {
+        28.0
+    } else {
+        0.0
+    };
     rect(s).h - TABS_B - 4.0 - banner
 }
 

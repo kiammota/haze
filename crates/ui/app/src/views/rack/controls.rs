@@ -16,7 +16,11 @@ pub(super) fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
         keep -= 1;
         let head = keep.div_ceil(2);
         let tail = keep - head;
-        let s: String = chars[..head].iter().chain([&'.', &'.']).chain(chars[chars.len() - tail..].iter()).collect();
+        let s: String = chars[..head]
+            .iter()
+            .chain([&'.', &'.'])
+            .chain(chars[chars.len() - tail..].iter())
+            .collect();
         if ui.c.text_width(f, &s) <= w {
             return s;
         }
@@ -26,7 +30,15 @@ pub(super) fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
 
 /// One step button (§3), with a red marker at the play position.
 /// `odd`: in an odd colour group (red; a group is a beat of the project's signature, §23).
-pub(super) fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: bool, playing: bool) {
+pub(super) fn step_button(
+    ui: &mut Ui,
+    r: Rect,
+    odd: bool,
+    on: bool,
+    past_len: bool,
+    hov: bool,
+    playing: bool,
+) {
     let t = ui.t;
     let (border, face) = match (past_len, odd) {
         (false, false) => (t.rack_control_border.shade(-0.1), t.step_a),
@@ -86,5 +98,9 @@ pub(super) fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
 }
 
 pub fn insert_name(track: u16) -> String {
-    if track == 0 { "Master".into() } else { format!("Bus {track}") }
+    if track == 0 {
+        "Master".into()
+    } else {
+        format!("Bus {track}")
+    }
 }

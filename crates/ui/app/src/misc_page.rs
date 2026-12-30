@@ -90,7 +90,14 @@ pub fn value_text(m: M, v: f32) -> String {
 }
 
 /// Arpeggio directions by stored value (spec: audio/channel-misc.md "Settings").
-const ARP_DIR_NAMES: [&str; 6] = ["off", "up", "down", "up and down (bounce)", "up and down (sticky)", "random"];
+const ARP_DIR_NAMES: [&str; 6] = [
+    "off",
+    "up",
+    "down",
+    "up and down (bounce)",
+    "up and down (sticky)",
+    "random",
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -111,7 +118,9 @@ enum Kind {
 fn kind(m: M) -> Kind {
     match m {
         M::LevelPan | M::LevelVol | M::LevelModX | M::LevelModY => Kind::Knob { bipolar: true },
-        M::VolPan | M::VolModX | M::VolModY | M::KeyPan | M::KeyModX | M::KeyModY => Kind::Knob { bipolar: true },
+        M::VolPan | M::VolModX | M::VolModY | M::KeyPan | M::KeyModX | M::KeyModY => {
+            Kind::Knob { bipolar: true }
+        }
         M::EchoPan | M::EchoModX | M::EchoModY | M::EchoPitch => Kind::Knob { bipolar: true },
         M::PolySlide
         | M::TimeGate
@@ -121,9 +130,14 @@ fn kind(m: M) -> Kind {
         | M::ArpGate
         | M::EchoFeed
         | M::EchoTime => Kind::Knob { bipolar: false },
-        M::Porta | M::Mono | M::FullPorta | M::ArpSlide | M::PingPong | M::FatMode | M::MainPitch | M::AddKey => {
-            Kind::Radio
-        }
+        M::Porta
+        | M::Mono
+        | M::FullPorta
+        | M::ArpSlide
+        | M::PingPong
+        | M::FatMode
+        | M::MainPitch
+        | M::AddKey => Kind::Radio,
         M::PolyMax | M::Cut | M::CutBy | M::ArpRepeat => Kind::Spin { dash: true },
         M::ArpRange | M::Echoes => Kind::Spin { dash: false },
         M::ArpChord => Kind::List,
@@ -153,24 +167,159 @@ type KnobLayout = (M, f32, f32, f32, f32, u32, &'static str, f32);
 const KNOBS: [KnobLayout; 19] = [
     (M::LevelPan, 37.0, 123.5, 15.0, 17.0, 0x43afbd, "PAN", 149.0),
     (M::LevelVol, 79.0, 123.5, 15.0, 17.0, 0x41b57a, "VOL", 149.0),
-    (M::LevelModX, 121.0, 123.5, 15.0, 17.0, 0xa0b241, "MOD X", 149.0),
-    (M::LevelModY, 163.0, 123.5, 15.0, 17.0, 0xb87c44, "MOD Y", 149.0),
-    (M::PolySlide, 293.5, 120.5, 11.0, 13.5, 0xe89a2f, "SLIDE", 139.0),
-    (M::TimeGate, 345.0, 121.0, 11.0, 13.5, 0xe89a2f, "GATE", 139.0),
-    (M::TimeShift, 379.0, 121.0, 11.0, 13.5, 0xe89a2f, "SHIFT", 139.0),
-    (M::TimeSwing, 413.0, 121.0, 11.0, 13.5, 0xe89a2f, "SWING", 139.0),
+    (
+        M::LevelModX,
+        121.0,
+        123.5,
+        15.0,
+        17.0,
+        0xa0b241,
+        "MOD X",
+        149.0,
+    ),
+    (
+        M::LevelModY,
+        163.0,
+        123.5,
+        15.0,
+        17.0,
+        0xb87c44,
+        "MOD Y",
+        149.0,
+    ),
+    (
+        M::PolySlide,
+        293.5,
+        120.5,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "SLIDE",
+        139.0,
+    ),
+    (
+        M::TimeGate,
+        345.0,
+        121.0,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "GATE",
+        139.0,
+    ),
+    (
+        M::TimeShift,
+        379.0,
+        121.0,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "SHIFT",
+        139.0,
+    ),
+    (
+        M::TimeSwing,
+        413.0,
+        121.0,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "SWING",
+        139.0,
+    ),
     // Tracking: the Vol page's values; the Key page swaps in its own (see `track_m`).
     (M::VolPan, 463.0, 121.0, 11.0, 13.5, 0x43afbd, "PAN", 139.0),
-    (M::VolModX, 503.5, 121.0, 11.0, 13.5, 0xa0b241, "MOD X", 139.0),
-    (M::VolModY, 535.0, 121.0, 11.0, 13.5, 0xb87c44, "MOD Y", 139.0),
-    (M::ArpTime, 108.5, 229.5, 11.0, 13.5, 0xe89a2f, "TIME", 247.0),
-    (M::ArpGate, 142.5, 229.5, 11.0, 13.5, 0xe89a2f, "GATE", 247.0),
-    (M::EchoFeed, 345.0, 229.0, 11.0, 13.5, 0x35aa6f, "FEED", 247.0),
+    (
+        M::VolModX,
+        503.5,
+        121.0,
+        11.0,
+        13.5,
+        0xa0b241,
+        "MOD X",
+        139.0,
+    ),
+    (
+        M::VolModY,
+        535.0,
+        121.0,
+        11.0,
+        13.5,
+        0xb87c44,
+        "MOD Y",
+        139.0,
+    ),
+    (
+        M::ArpTime,
+        108.5,
+        229.5,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "TIME",
+        247.0,
+    ),
+    (
+        M::ArpGate,
+        142.5,
+        229.5,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "GATE",
+        247.0,
+    ),
+    (
+        M::EchoFeed,
+        345.0,
+        229.0,
+        11.0,
+        13.5,
+        0x35aa6f,
+        "FEED",
+        247.0,
+    ),
     (M::EchoPan, 376.5, 229.0, 11.0, 13.5, 0x43afbd, "PAN", 247.0),
-    (M::EchoModX, 419.0, 229.0, 11.0, 13.5, 0xa0b241, "MOD X", 247.0),
-    (M::EchoModY, 451.0, 229.0, 11.0, 13.5, 0xb87c44, "MOD Y", 247.0),
-    (M::EchoPitch, 492.5, 229.0, 11.0, 13.5, 0xbb465f, "PITCH", 247.0),
-    (M::EchoTime, 534.0, 229.0, 11.0, 13.5, 0xe89a2f, "TIME", 247.0),
+    (
+        M::EchoModX,
+        419.0,
+        229.0,
+        11.0,
+        13.5,
+        0xa0b241,
+        "MOD X",
+        247.0,
+    ),
+    (
+        M::EchoModY,
+        451.0,
+        229.0,
+        11.0,
+        13.5,
+        0xb87c44,
+        "MOD Y",
+        247.0,
+    ),
+    (
+        M::EchoPitch,
+        492.5,
+        229.0,
+        11.0,
+        13.5,
+        0xbb465f,
+        "PITCH",
+        247.0,
+    ),
+    (
+        M::EchoTime,
+        534.0,
+        229.0,
+        11.0,
+        13.5,
+        0xe89a2f,
+        "TIME",
+        247.0,
+    ),
 ];
 
 /// Radios: value, FL centre, label, label left of the radio.
@@ -324,7 +473,11 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
     for &(m, cx, cy, label, left) in &RADIOS {
         // The radio and its label.
         let lw = label.len() as f32 * 6.5;
-        let (x0, x1) = if left { (cx - 10.0 - lw, cx + 8.0) } else { (cx - 8.0, cx + 10.0 + lw) };
+        let (x0, x1) = if left {
+            (cx - 10.0 - lw, cx + 8.0)
+        } else {
+            (cx - 8.0, cx + 10.0 + lw)
+        };
         if fx >= x0 && fx <= x1 && (fy - cy).abs() <= 8.0 {
             return Some(Hit::Value(m));
         }
@@ -375,7 +528,11 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
         {
             return Some(Hit::Key(k));
         }
-        return Some(if fy > KB_BOTTOM { Hit::ScrollBar } else { Hit::Keyboard });
+        return Some(if fy > KB_BOTTOM {
+            Hit::ScrollBar
+        } else {
+            Hit::Keyboard
+        });
     }
     None
 }
@@ -412,7 +569,11 @@ pub fn drag_value(ui: &MiscUi, x: f32, y: f32, fine: bool) -> Option<(M, f32)> {
         Kind::Knob { .. } => (m, (v0 + (start - y) / KNOB_PX * f).clamp(0.0, 1.0)),
         Kind::Spin { .. } => (m, (v0 + ((start - y) / SPIN_PX * f).round()).clamp(lo, hi)),
         Kind::Slider => {
-            let (x0, x1) = if m == M::Fine { (FINE_SLIDER.0, FINE_SLIDER.1) } else { (MID_SLIDER.0, MID_SLIDER.1) };
+            let (x0, x1) = if m == M::Fine {
+                (FINE_SLIDER.0, FINE_SLIDER.1)
+            } else {
+                (MID_SLIDER.0, MID_SLIDER.1)
+            };
             let per = (hi - lo) / (x1 - x0 - 12.0);
             let v = v0 + (x - start) * per * f;
             (m, v.round().clamp(lo, hi))
@@ -428,7 +589,10 @@ pub fn drag_start(m: M, x: f32, y: f32) -> f32 {
 
 /// Whether `m` is dragged (knobs, boxes, sliders) rather than clicked.
 pub fn draggable(m: M) -> bool {
-    matches!(kind(m), Kind::Knob { .. } | Kind::Spin { .. } | Kind::Slider)
+    matches!(
+        kind(m),
+        Kind::Knob { .. } | Kind::Spin { .. } | Kind::Slider
+    )
 }
 
 /// A click on `m` (not a drag): the new value, if a click changes it (radios toggle).
@@ -458,13 +622,24 @@ pub fn list_on_right(m: M) -> bool {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn list_entries(m: M) -> Vec<(String, f32)> {
     match m {
-        M::ArpChord => (-1..=CHORD_ENTRIES).map(|k| (chord_name(k), k as f32)).collect(),
+        M::ArpChord => (-1..=CHORD_ENTRIES)
+            .map(|k| (chord_name(k), k as f32))
+            .collect(),
         _ => {
             let (lo, hi) = range_of(m);
             let dash = matches!(kind(m), Kind::Spin { dash: true });
             let top = hi.min(if m == M::PolyMax { 32.0 } else { 16.0 });
             (lo as i32..=top as i32)
-                .map(|i| (if dash && i == 0 { "---".to_string() } else { i.to_string() }, i as f32))
+                .map(|i| {
+                    (
+                        if dash && i == 0 {
+                            "---".to_string()
+                        } else {
+                            i.to_string()
+                        },
+                        i as f32,
+                    )
+                })
                 .collect()
         }
     }
@@ -496,7 +671,15 @@ fn veil_off(c: &mut Canvas, t: &Palette, v: &MiscVals) {
     c.fill_rect(rect(329.0, 396.0, 104.0, 150.0), veil);
     c.fill_rect(rect(328.0, 410.0, 153.0, 171.0), veil);
     // The multi-touch hand, and "Add to key" on a channel that is not a sampler.
-    c.fill_rect(rect(TOUCH.0 - 10.0, TOUCH.0 + 10.0, TOUCH.1 - 10.0, TOUCH.1 + 10.0), veil);
+    c.fill_rect(
+        rect(
+            TOUCH.0 - 10.0,
+            TOUCH.0 + 10.0,
+            TOUCH.1 - 10.0,
+            TOUCH.1 + 10.0,
+        ),
+        veil,
+    );
     if !v.sampler {
         c.fill_rect(rect(190.0, 270.0, 341.0, 359.0), veil);
     }
@@ -523,7 +706,11 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         let (x, y) = p(cx, cy);
         // SLIDE only acts with Porta / Mono: drawn dimmed otherwise.
         let off = m == M::PolySlide && v.get(M::Porta) < 0.5 && v.get(M::Mono) < 0.5;
-        let ring_col = if off { accent.mix(t.s(0x222525), 0.45) } else { accent };
+        let ring_col = if off {
+            accent.mix(t.s(0x222525), 0.45)
+        } else {
+            accent
+        };
         let st = state_of(ui, v, Hit::Value(mm));
         inst::dial(c, t, x, y, r, ring, v.get(mm), bipolar, ring_col, st);
         // The Classic kit dial colours its dot from the accent; FL's Misc dots have their own colours. The Lemon dial
@@ -533,7 +720,10 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
             let d = r - 3.5;
             let by = if st.hover { y - 1.0 } else { y };
             let (px, py) = (x + d * a.cos(), by + d * a.sin());
-            c.fill_rect(Rect::new((px - 1.0).round(), (py - 1.0).round(), 2.0, 2.0), t.a(dot));
+            c.fill_rect(
+                Rect::new((px - 1.0).round(), (py - 1.0).round(), 2.0, 2.0),
+                t.a(dot),
+            );
         }
         inst::caption(c, t, x, capy + dy(), cap, off || st.disabled);
     }
@@ -554,7 +744,11 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         inst::label(c, t, lx + dx(), r.cy(), label, st.disabled);
         let dash = matches!(kind(m), Kind::Spin { dash: true });
         let val = v.get(m).round() as i32;
-        let text = if dash && val == 0 { None } else { Some(val.to_string()) };
+        let text = if dash && val == 0 {
+            None
+        } else {
+            Some(val.to_string())
+        };
         spin_box(c, t, r, text.as_deref(), st);
     }
     // Chord list.
@@ -566,9 +760,21 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     inst::list_box(c, t, cr, &chord, st);
     // Buttons.
     let (x0, x1, y0, y1) = CUT_SELF;
-    dark_button(c, t, rect(x0, x1, y0, y1), "Cut self", state_of(ui, v, Hit::CutSelf));
+    dark_button(
+        c,
+        t,
+        rect(x0, x1, y0, y1),
+        "Cut self",
+        state_of(ui, v, Hit::CutSelf),
+    );
     let (x0, x1, y0, y1) = RESET;
-    dark_button(c, t, rect(x0, x1, y0, y1), "Reset", state_of(ui, v, Hit::Reset));
+    dark_button(
+        c,
+        t,
+        rect(x0, x1, y0, y1),
+        "Reset",
+        state_of(ui, v, Hit::Reset),
+    );
     // Tracking Mid slider: orange from the left end to the thumb.
     let mid = track_m(M::VolMid, ui.track_key);
     let (mx0, mx1, mcy) = MID_SLIDER;
@@ -577,14 +783,27 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     let st = state_of(ui, v, Hit::Value(mid));
     inst::label(c, t, 455.0 + dx(), scy, "Mid", st.disabled);
     let (lo, hi) = range_of(mid);
-    let track =
-        slider_track(c, t, (sx0, sx1), scy, (v.get(mid) - lo) / (hi - lo), st, (!st.disabled).then_some(accent));
+    let track = slider_track(
+        c,
+        t,
+        (sx0, sx1),
+        scy,
+        (v.get(mid) - lo) / (hi - lo),
+        st,
+        (!st.disabled).then_some(accent),
+    );
     let _ = track;
     // Root note row: the title is the panel's in the Lemon design (Lemon Sampler's root note panel).
     let root = v.get(M::Root).round() as i32;
     let title = format!("Root note: {}", note_name(root));
     let lh = c.line_height(inst::LABEL);
-    c.text(inst::LABEL, 15.0 + dx(), (326.0 + dy() - lh / 2.0).round(), t.tx(0xd2d8dc), &title);
+    c.text(
+        inst::LABEL,
+        15.0 + dx(),
+        (326.0 + dy() - lh / 2.0).round(),
+        t.tx(0xd2d8dc),
+        &title,
+    );
     inst::label(c, t, 279.0 + dx(), 350.0 + dy(), "Fine tune", false);
     let (fx0, fx1, fcy) = FINE_SLIDER;
     inst::hslider(
@@ -598,8 +817,16 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     );
     let (hx, hy) = p(TOUCH.0, TOUCH.1);
     let st = state_of(ui, v, Hit::Touch);
-    let hand = if st.disabled { t.text_faint } else { t.tx(0xd2d8dc) };
-    c.icon(&tb::HAND_FINGER, Rect::new(hx - 9.0, hy - 9.0, 18.0, 18.0), hand);
+    let hand = if st.disabled {
+        t.text_faint
+    } else {
+        t.tx(0xd2d8dc)
+    };
+    c.icon(
+        &tb::HAND_FINGER,
+        Rect::new(hx - 9.0, hy - 9.0, 18.0, 18.0),
+        hand,
+    );
     keyboard(c, t, root as u8, ui);
     veil_off(c, t, v);
     c.pop_clip();
@@ -642,12 +869,20 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
             if i == dir {
                 c.fill_rect(cell, t.s(0x1b1d1e));
             }
-            if st.hover { t.tx(0xffffff) } else { t.tx(0xd2d8dc) }
+            if st.hover {
+                t.tx(0xffffff)
+            } else {
+                t.tx(0xd2d8dc)
+            }
         };
         let tri = |c: &mut Canvas, up: bool, cy: f32, h: f32| {
             let mut g = Glyph::new();
             let s = if up { -1.0 } else { 1.0 };
-            g.polygon(&[(x - h, cy - s * h / 2.0), (x + h, cy - s * h / 2.0), (x, cy + s * h / 2.0)]);
+            g.polygon(&[
+                (x - h, cy - s * h / 2.0),
+                (x + h, cy - s * h / 2.0),
+                (x, cy + s * h / 2.0),
+            ]);
             c.glyph(col, &g);
         };
         match i {
@@ -667,7 +902,13 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
             _ => {
                 let w = c.text_width(Font::new(16), "?");
                 let lh = c.line_height(Font::new(16));
-                c.text(Font::new(16), (x - w / 2.0).round(), (my - lh / 2.0).round(), col, "?");
+                c.text(
+                    Font::new(16),
+                    (x - w / 2.0).round(),
+                    (my - lh / 2.0).round(),
+                    col,
+                    "?",
+                );
             }
         }
     }
@@ -683,9 +924,16 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
 /// FL's number box: a rounded grey block, brightest across its middle, with the value right-aligned (or `---`) and
 /// small up / down arrows at its right edge; a disabled box has a faint value.
 fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
-    c.fill_rrect(Rect::new(r.x + 1.0, r.y + 1.5, r.w - 1.0, r.h), 3.0, t.s(0x353a3d).with_alpha(160));
+    c.fill_rrect(
+        Rect::new(r.x + 1.0, r.y + 1.5, r.w - 1.0, r.h),
+        3.0,
+        t.s(0x353a3d).with_alpha(160),
+    );
     let lift = if st.hover { 0x0a } else { 0 };
-    let (edge, mid) = (t.s(0x4e5356 + lift * 0x010101), t.s(0x5f6467 + lift * 0x010101));
+    let (edge, mid) = (
+        t.s(0x4e5356 + lift * 0x010101),
+        t.s(0x5f6467 + lift * 0x010101),
+    );
     let half = Rect::new(r.x, r.y, r.w, r.h / 2.0);
     c.fill_rect_gradient(half, edge, mid, 3.0);
     c.fill_rect_gradient(Rect::new(r.x, r.cy(), r.w, r.h / 2.0), mid, edge, 3.0);
@@ -696,13 +944,26 @@ fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
     g.polygon(&[(ax - 2.5, cy + 2.0), (ax + 2.5, cy + 2.0), (ax, cy + 5.0)]);
     c.glyph(col, &g);
     match text {
-        None => c.fill_rect(Rect::new((r.x + r.w / 2.0 - 7.0).round(), cy.round(), 8.0, 1.0), t.tx(0x8f9598)),
+        None => c.fill_rect(
+            Rect::new((r.x + r.w / 2.0 - 7.0).round(), cy.round(), 8.0, 1.0),
+            t.tx(0x8f9598),
+        ),
         Some(s) => {
             let f = Font::light(19, 0);
             let w = c.text_width(f, s);
             let lh = c.line_height(f);
-            let ink = if st.disabled { t.text_faint } else { t.tx(0xcad6da) };
-            c.text(f, (r.right() - 9.0 - w).round(), (cy - lh / 2.0).round(), ink, s);
+            let ink = if st.disabled {
+                t.text_faint
+            } else {
+                t.tx(0xcad6da)
+            };
+            c.text(
+                f,
+                (r.right() - 9.0 - w).round(),
+                (cy - lh / 2.0).round(),
+                ink,
+                s,
+            );
         }
     }
 }
@@ -710,10 +971,26 @@ fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
 /// FL's dark push button (Cut self, Reset).
 fn dark_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: KS) {
     c.fill_rrect(r, 2.0, t.s(0x161718));
-    let (a, b) = if st.hover { (t.s(0x2a2b2d), t.s(0x1f2022)) } else { (t.s(0x202123), t.s(0x18191b)) };
+    let (a, b) = if st.hover {
+        (t.s(0x2a2b2d), t.s(0x1f2022))
+    } else {
+        (t.s(0x202123), t.s(0x18191b))
+    };
     c.fill_rect_gradient(r.inset(1.0), a, b, 1.5);
-    c.fill_rect(Rect::new(r.x + 2.0, r.y + 1.0, r.w - 4.0, 1.0), t.s(0x27282a));
-    c.text_center(inst::LABEL, r, if st.hover { t.tx(0xffffff) } else { t.tx(0xd2d8dc) }, s);
+    c.fill_rect(
+        Rect::new(r.x + 2.0, r.y + 1.0, r.w - 4.0, 1.0),
+        t.s(0x27282a),
+    );
+    c.text_center(
+        inst::LABEL,
+        r,
+        if st.hover {
+            t.tx(0xffffff)
+        } else {
+            t.tx(0xd2d8dc)
+        },
+        s,
+    );
 }
 
 /// The kit slider with an optional fill colour from the left end to the thumb, and the thumb line in that colour.
@@ -729,7 +1006,10 @@ fn slider_track(
     let track = inst::hslider(c, t, x0, x1, cy, value, st);
     if let Some(col) = fill {
         let tx = track.x + track.w * value.clamp(0.0, 1.0);
-        c.fill_rect(Rect::new(x0 + 1.0, cy - 1.0, (tx - 8.0 - x0).max(0.0), 2.0), col);
+        c.fill_rect(
+            Rect::new(x0 + 1.0, cy - 1.0, (tx - 8.0 - x0).max(0.0), 2.0),
+            col,
+        );
         c.line(tx, cy - 6.0, tx, cy + 6.0, 1.5, col);
     }
     track
@@ -740,7 +1020,10 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
     let area = rect(KB_X0, KB_X1, KB_RULER, KB_BAR);
     c.push_clip(area);
     c.fill_rect(area, t.s(0x1b1d1e));
-    c.fill_rect(Rect::new(area.x, KB_RULER - 1.0 + dy(), area.w, 1.0), t.s(0x1c1e21));
+    c.fill_rect(
+        Rect::new(area.x, KB_RULER - 1.0 + dy(), area.w, 1.0),
+        t.s(0x1c1e21),
+    );
     let lh = c.line_height(Font::new(11));
     const WHITE_N: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
     let held = ui.held;
@@ -755,7 +1038,12 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
                 break;
             }
             let x = ox + i as f32 * WHITE;
-            let kr = Rect::new(x + 1.0, KB_KEYS + dy(), WHITE - 1.0, KB_BOTTOM - KB_KEYS + 1.0);
+            let kr = Rect::new(
+                x + 1.0,
+                KB_KEYS + dy(),
+                WHITE - 1.0,
+                KB_BOTTOM - KB_KEYS + 1.0,
+            );
             let col = key_colour(t, k, root, held);
             if n == 0 && col.is_none() {
                 c.fill_rect(kr, t.tx(0xbabec5));
@@ -766,12 +1054,25 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             }
             if k == i32::from(root) {
                 // The root's column runs through the ruler.
-                c.fill_rect(Rect::new(x + 1.0, KB_RULER + dy(), WHITE - 1.0, KB_KEYS - KB_RULER), t.a(0x77a9e6));
+                c.fill_rect(
+                    Rect::new(x + 1.0, KB_RULER + dy(), WHITE - 1.0, KB_KEYS - KB_RULER),
+                    t.a(0x77a9e6),
+                );
             }
             if n == 0 {
                 let s = format!("C{oct}");
-                let col = if k == i32::from(root) { t.a(0x225cc3) } else { t.tx(0xd2d8dc) };
-                c.text(Font::new(11), x + 2.0, (KB_RULER + 7.0 + dy() - lh / 2.0).round(), col, &s);
+                let col = if k == i32::from(root) {
+                    t.a(0x225cc3)
+                } else {
+                    t.tx(0xd2d8dc)
+                };
+                c.text(
+                    Font::new(11),
+                    x + 2.0,
+                    (KB_RULER + 7.0 + dy() - lh / 2.0).round(),
+                    col,
+                    &s,
+                );
             }
         }
         for &(n, off) in &BLACK_OFF {
@@ -786,9 +1087,15 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
                 None => c.fill_rect_gradient(kr, t.s(0x2a2c30), t.s(0x101114), 0.0),
             }
             if k == i32::from(root) {
-                c.fill_rect(Rect::new(x, KB_RULER + dy(), BLACK_W, KB_KEYS - KB_RULER), t.a(0x77a9e6));
+                c.fill_rect(
+                    Rect::new(x, KB_RULER + dy(), BLACK_W, KB_KEYS - KB_RULER),
+                    t.a(0x77a9e6),
+                );
             }
-            c.fill_rect(Rect::new(x + 1.0, KB_BLACK + 1.0 + dy(), BLACK_W - 2.0, 1.0), t.tx(0xa2a5ab));
+            c.fill_rect(
+                Rect::new(x + 1.0, KB_BLACK + 1.0 + dy(), BLACK_W - 2.0, 1.0),
+                t.tx(0xa2a5ab),
+            );
         }
     }
     // Scroll bar.
@@ -832,17 +1139,25 @@ pub fn bar_press(ui: &mut MiscUi, x: f32) {
     let fx = x + OX;
     let (tx, tw) = thumb(ui);
     if fx < tx || fx > tx + tw {
-        set_start(ui, (fx - tw / 2.0 - KB_X0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW));
+        set_start(
+            ui,
+            (fx - tw / 2.0 - KB_X0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW),
+        );
     }
     ui.bar_drag = Some((fx, KB_X0 - ui.kb_scroll));
 }
 
 /// The scroll bar's thumb dragged to page x.
 pub fn bar_drag_to(ui: &mut MiscUi, x: f32) -> bool {
-    let Some((fx0, start)) = ui.bar_drag else { return false };
+    let Some((fx0, start)) = ui.bar_drag else {
+        return false;
+    };
     let tw = thumb(ui).1;
     let was = ui.kb_scroll;
-    set_start(ui, start + (x + OX - fx0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW));
+    set_start(
+        ui,
+        start + (x + OX - fx0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW),
+    );
     ui.kb_scroll != was
 }
 
@@ -871,13 +1186,20 @@ mod tests {
         let (tx, tw) = thumb(&ui);
         let y = (KB_BOTTOM + KB_BAR) / 2.0;
         assert_eq!(at(&ui, tx + tw / 2.0, y), Some(Hit::ScrollBar));
-        assert_eq!(at(&ui, tx + tw / 2.0, KB_RULER + 3.0), Some(Hit::Keyboard), "the ruler is not the bar");
+        assert_eq!(
+            at(&ui, tx + tw / 2.0, KB_RULER + 3.0),
+            Some(Hit::Keyboard),
+            "the ruler is not the bar"
+        );
         let s0 = ui.kb_scroll;
         bar_press(&mut ui, tx + tw / 2.0 - OX);
         assert_eq!(ui.kb_scroll, s0, "a press on the thumb does not move it");
         assert!(bar_drag_to(&mut ui, tx + tw / 2.0 + 40.0 - OX));
         assert!(ui.kb_scroll < s0, "dragging right shows higher keys");
-        assert!((thumb(&ui).0 - (tx + 40.0)).abs() < 0.01, "the thumb follows the mouse");
+        assert!(
+            (thumb(&ui).0 - (tx + 40.0)).abs() < 0.01,
+            "the thumb follows the mouse"
+        );
         bar_drag_to(&mut ui, 10_000.0);
         assert_eq!(ui.kb_scroll, KB_X0 - (KB_TOTAL - KB_VIEW), "kept in range");
         // A press at the bar's left end jumps there.
@@ -891,7 +1213,11 @@ mod tests {
         let ui = MiscUi::default();
         let at = |fx: f32, fy: f32| hit(&ui, fx - OX, fy - OY);
         assert_eq!(at(37.0, 123.0), Some(Hit::Value(M::LevelPan)));
-        assert_eq!(at(463.0, 121.0), Some(Hit::Value(M::KeyPan)), "the Key tracking page is showing");
+        assert_eq!(
+            at(463.0, 121.0),
+            Some(Hit::Value(M::KeyPan)),
+            "the Key tracking page is showing"
+        );
         assert_eq!(at(240.0, 119.0), Some(Hit::Value(M::PolyMax)));
         assert_eq!(at(256.0, 112.0), Some(Hit::Step(M::PolyMax, 1)));
         assert_eq!(at(256.0, 126.0), Some(Hit::Step(M::PolyMax, -1)));
@@ -916,8 +1242,16 @@ mod tests {
         assert_eq!(off_name(Hit::Value(M::TimeSwing), &v), None);
         assert_eq!(off_name(Hit::Value(M::Fine), &v), None);
         assert_eq!(off_name(Hit::Key(60), &v), None);
-        assert_eq!(off_name(Hit::Value(M::LevelVol), &v), None, "the engine plays the level adjustments");
-        assert_eq!(off_name(Hit::Value(M::MainPitch), &v), None, "the main pitch switch moves the channel's pitch");
+        assert_eq!(
+            off_name(Hit::Value(M::LevelVol), &v),
+            None,
+            "the engine plays the level adjustments"
+        );
+        assert_eq!(
+            off_name(Hit::Value(M::MainPitch), &v),
+            None,
+            "the main pitch switch moves the channel's pitch"
+        );
         assert_eq!(off_name(Hit::Value(M::AddKey), &v), None);
         assert_eq!(off_name(Hit::Value(M::EchoFeed), &v), Some("Echo feedback"));
         assert_eq!(off_name(Hit::Value(M::TimeGate), &v), Some("Note gate"));
@@ -928,18 +1262,34 @@ mod tests {
         v.sampler = false;
         assert_eq!(off_name(Hit::Value(M::Fine), &v), None);
         assert_eq!(off_name(Hit::Reset, &v), None);
-        assert_eq!(off_name(Hit::Value(M::AddKey), &v), Some("Add root note to the key"));
+        assert_eq!(
+            off_name(Hit::Value(M::AddKey), &v),
+            Some("Add root note to the key")
+        );
         assert_eq!(off_name(Hit::CutSelf, &v), None);
     }
 
     #[test]
     fn drags_and_wheel() {
-        let mut ui = MiscUi { drag: Some((M::LevelVol, 100.0, 0.5)), ..MiscUi::default() };
-        assert_eq!(drag_value(&ui, 0.0, 100.0 - 64.0, false), Some((M::LevelVol, 0.75)));
-        assert_eq!(drag_value(&ui, 0.0, 100.0 - 64.0, true), Some((M::LevelVol, 0.5625)));
+        let mut ui = MiscUi {
+            drag: Some((M::LevelVol, 100.0, 0.5)),
+            ..MiscUi::default()
+        };
+        assert_eq!(
+            drag_value(&ui, 0.0, 100.0 - 64.0, false),
+            Some((M::LevelVol, 0.75))
+        );
+        assert_eq!(
+            drag_value(&ui, 0.0, 100.0 - 64.0, true),
+            Some((M::LevelVol, 0.5625))
+        );
         ui.drag = Some((M::Echoes, 100.0, 4.0));
         assert_eq!(drag_value(&ui, 0.0, 84.0, false), Some((M::Echoes, 6.0)));
-        assert_eq!(drag_value(&ui, 0.0, 400.0, false), Some((M::Echoes, 0.0)), "clamped");
+        assert_eq!(
+            drag_value(&ui, 0.0, 400.0, false),
+            Some((M::Echoes, 0.0)),
+            "clamped"
+        );
         assert_eq!(click_value(M::Mono, 0.0), Some(1.0));
         assert_eq!(click_value(M::LevelPan, 0.5), None);
         assert_eq!(wheel_value(M::PolyMax, 0.0, 1.0), Some(1.0));
@@ -950,12 +1300,25 @@ mod tests {
         assert_eq!(value_text(M::ArpDir, 3.0), "up and down (bounce)");
         assert_eq!(value_text(M::ArpDir, 4.0), "up and down (sticky)");
         assert_eq!(
-            (value_text(M::ArpChord, -1.0), value_text(M::ArpChord, 0.0), value_text(M::ArpChord, 1.0)),
+            (
+                value_text(M::ArpChord, -1.0),
+                value_text(M::ArpChord, 0.0),
+                value_text(M::ArpChord, 1.0)
+            ),
             ("Held notes".into(), "Note alone".into(), "Major".into())
         );
         let chords = list_entries(M::ArpChord);
-        assert_eq!((chords.len(), chords[0].1, chords[chords.len() - 1].1), (90, -1.0, 88.0));
-        assert_eq!((value_text(M::ArpRepeat, 1.0), list_entries(M::ArpRepeat).len()), ("1".into(), 6));
+        assert_eq!(
+            (chords.len(), chords[0].1, chords[chords.len() - 1].1),
+            (90, -1.0, 88.0)
+        );
+        assert_eq!(
+            (
+                value_text(M::ArpRepeat, 1.0),
+                list_entries(M::ArpRepeat).len()
+            ),
+            ("1".into(), 6)
+        );
         assert_eq!(value_text(M::VolMid, 100.0), "100");
     }
 

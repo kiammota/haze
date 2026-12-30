@@ -46,8 +46,10 @@ const SMALL: Font = Font::new(9);
 /// The pages: MAIN, OP 1 .. OP 6, FILTER 1 .. 3, FX.
 pub const PAGES: usize = 11;
 pub const PAGE_FX: usize = 10;
-const TAB_NAMES: [&str; PAGES] =
-    ["MAIN", "OP 1", "OP 2", "OP 3", "OP 4", "OP 5", "OP 6", "FILTER 1", "FILTER 2", "FILTER 3", "FX"];
+const TAB_NAMES: [&str; PAGES] = [
+    "MAIN", "OP 1", "OP 2", "OP 3", "OP 4", "OP 5", "OP 6", "FILTER 1", "FILTER 2", "FILTER 3",
+    "FX",
+];
 
 /// The layout's grid: every card 6 px from the surface's edges, the page strip and its neighbours.
 const GAP: f32 = 6.0;
@@ -207,7 +209,12 @@ impl Ui<'_> {
     }
     /// The kit's state for a control: hovered (or held), pressed.
     fn state(&self, r: Rect, t: &Target) -> Look {
-        Look { hover: self.hot(r, t), pressed: self.st.pressed.as_ref() == Some(t), on: false, disabled: false }
+        Look {
+            hover: self.hot(r, t),
+            pressed: self.st.pressed.as_ref() == Some(t),
+            on: false,
+            disabled: false,
+        }
     }
     fn get(&self, f: Field) -> i32 {
         ctl::get(self.m.st, f)
@@ -218,7 +225,8 @@ impl Ui<'_> {
     }
     /// Text centred on a point.
     fn label(&mut self, f: Font, cx: f32, cy: f32, col: Color, s: &str) {
-        self.c.text_center(f, Rect::new(cx - 60.0, cy - 8.0, 120.0, 16.0), col, s);
+        self.c
+            .text_center(f, Rect::new(cx - 60.0, cy - 8.0, 120.0, 16.0), col, s);
     }
 }
 
@@ -229,7 +237,12 @@ pub fn height(no_keys: bool) -> u32 {
 
 /// Paints the editor. `hint` (not hosted: the host shows it otherwise) goes over the patch text's first line.
 pub fn paint(c: &mut Canvas, m: &Model, st: &ViewState, hint: &str) -> Vec<Hit> {
-    let mut ui = Ui { c, m, st, hits: Vec::new() };
+    let mut ui = Ui {
+        c,
+        m,
+        st,
+        hits: Vec::new(),
+    };
     ui.c.begin_frame(None);
     ui.c.clear(BG);
     match st.cover {
@@ -264,9 +277,17 @@ fn panel(ui: &mut Ui, r: Rect) {
 
 /// A fader's groove from `top` to `bot` at `x`: the value filled in lemon from `zero`, the cap at `y`.
 fn fader(ui: &mut Ui, x: f32, top: f32, bot: f32, y: f32, zero: f32, st: Look) {
-    keq::slot(ui.c, Rect::new(x - 3.0, top - 4.0, 6.0, bot - top + 8.0), st);
+    keq::slot(
+        ui.c,
+        Rect::new(x - 3.0, top - 4.0, 6.0, bot - top + 8.0),
+        st,
+    );
     if (y - zero).abs() > 1.0 {
-        ui.c.fill_rrect(Rect::span(x - 1.0, x + 1.0, y.min(zero), y.max(zero)), 1.0, ACCENT.with_alpha(170));
+        ui.c.fill_rrect(
+            Rect::span(x - 1.0, x + 1.0, y.min(zero), y.max(zero)),
+            1.0,
+            ACCENT.with_alpha(170),
+        );
     }
     keq::handle(ui.c, x, y.round(), ACCENT, st);
 }
@@ -279,7 +300,11 @@ fn slider(ui: &mut Ui, f: Field, x: f32, top: f32, bot: f32, label: &str) {
     let (lo, hi) = ctl::range(f);
     let y_of = |n: f32| bot - (bot - top) * n.clamp(0.0, 1.0);
     let y = y_of(ui.norm(f));
-    let zero = if lo < 0 { y_of(-lo as f32 / (hi - lo) as f32) } else { bot };
+    let zero = if lo < 0 {
+        y_of(-lo as f32 / (hi - lo) as f32)
+    } else {
+        bot
+    };
     fader(ui, x, top, bot, y, zero, st);
     if !label.is_empty() {
         ui.label(SMALL, x, top - 11.0, DIM, label);
@@ -288,8 +313,26 @@ fn slider(ui: &mut Ui, f: Field, x: f32, top: f32, bot: f32, label: &str) {
 }
 
 /// A knob of radius `r`: the kit's plugin dial, the value's arc in `accent` (from the top for bipolar ranges).
-fn dial(ui: &mut Ui, (cx, cy): (f32, f32), r: f32, norm: f32, bipolar: bool, accent: Color, hot: bool) {
-    lemon::dial(ui.c, cx, cy, r, (r * 0.2).clamp(1.8, 2.8), norm, bipolar, accent, Look::hover(hot));
+fn dial(
+    ui: &mut Ui,
+    (cx, cy): (f32, f32),
+    r: f32,
+    norm: f32,
+    bipolar: bool,
+    accent: Color,
+    hot: bool,
+) {
+    lemon::dial(
+        ui.c,
+        cx,
+        cy,
+        r,
+        (r * 0.2).clamp(1.8, 2.8),
+        norm,
+        bipolar,
+        accent,
+        Look::hover(hot),
+    );
 }
 
 fn knob(ui: &mut Ui, f: Field, cx: f32, cy: f32, r: f32, label: &str) {
@@ -318,13 +361,31 @@ fn value_box(ui: &mut Ui, f: Field, r: Rect, text: &str) {
 /// control whose setting was not identified (`Target::Inert`) is greyed out. Without a label it takes the toggle's
 /// square alone.
 fn lamp(ui: &mut Ui, t: Target, on: bool, cx: f32, cy: f32, label: &str, under: bool) {
-    lamp_in(ui, t, on, cx, cy, label, under, Rect::new(0.0, 0.0, W as f32, 10_000.0));
+    lamp_in(
+        ui,
+        t,
+        on,
+        cx,
+        cy,
+        label,
+        under,
+        Rect::new(0.0, 0.0, W as f32, 10_000.0),
+    );
 }
 
 /// [`lamp`], its hit kept inside `room`: a label's width depends on the face the platform draws it in (Barlow on
 /// Linux and macOS), so a switch beside another control stops at that control's edge, not 1 px past its label.
 #[allow(clippy::too_many_arguments)]
-fn lamp_in(ui: &mut Ui, t: Target, on: bool, cx: f32, cy: f32, label: &str, under: bool, room: Rect) {
+fn lamp_in(
+    ui: &mut Ui,
+    t: Target,
+    on: bool,
+    cx: f32,
+    cy: f32,
+    label: &str,
+    under: bool,
+    room: Rect,
+) {
     let w = ui.c.text_width(SMALL, label);
     let hr = if under {
         Rect::new(cx - 10.0, cy - 7.0, 20.0, 22.0)
@@ -355,7 +416,16 @@ fn switch(ui: &mut Ui, f: Field, cx: f32, cy: f32, label: &str) {
 /// [`switch`] beside a control whose area starts at `stop`: its hit ends there.
 fn switch_to(ui: &mut Ui, f: Field, cx: f32, cy: f32, label: &str, stop: f32) {
     let on = ui.get(f) != 0;
-    lamp_in(ui, Target::Switch(f), on, cx, cy, label, false, Rect::new(0.0, 0.0, stop, 10_000.0));
+    lamp_in(
+        ui,
+        Target::Switch(f),
+        on,
+        cx,
+        cy,
+        label,
+        false,
+        Rect::new(0.0, 0.0, stop, 10_000.0),
+    );
 }
 
 /// A caption at a panel's foot.
@@ -407,7 +477,12 @@ fn tabs(ui: &mut Ui) {
             _ => false,
         };
         if used {
-            ui.c.fill_circle(r.right() - 7.0, r.cy(), 2.0, if sel { brand::COLORED_DARK } else { ACCENT });
+            ui.c.fill_circle(
+                r.right() - 7.0,
+                r.cy(),
+                2.0,
+                if sel { brand::COLORED_DARK } else { ACCENT },
+            );
         }
         ui.hit(r, t);
     }
@@ -478,7 +553,14 @@ fn main_page(ui: &mut Ui, hint: &str) {
     ] {
         panel(ui, rect);
         for (j, l) in ["A", "D", "S", "R"].into_iter().enumerate() {
-            slider(ui, Field::S(base + j), rect.cx() - 36.0 + 24.0 * j as f32, t0, t1, l);
+            slider(
+                ui,
+                Field::S(base + j),
+                rect.cx() - 36.0 + 24.0 * j as f32,
+                t0,
+                t1,
+                l,
+            );
         }
         caption(ui, rect, cap);
     }
@@ -490,8 +572,23 @@ fn main_page(ui: &mut Ui, hint: &str) {
     let ord = ui.get(Field::S(8)).max(1).to_string();
     value_box(ui, Field::S(8), Rect::new(365.0, 56.0, 24.0, 21.0), &ord);
     let on = ui.get(Field::Switch(0)) != 0;
-    lamp(ui, Target::Switch(Field::Switch(0)), on, 377.0, 91.0, "OSC", true);
-    for (k, l) in [(9, "PN"), (10, "VL"), (11, "PT"), (12, "SB"), (13, "PH"), (14, "EN")] {
+    lamp(
+        ui,
+        Target::Switch(Field::Switch(0)),
+        on,
+        377.0,
+        91.0,
+        "OSC",
+        true,
+    );
+    for (k, l) in [
+        (9, "PN"),
+        (10, "VL"),
+        (11, "PT"),
+        (12, "SB"),
+        (13, "PH"),
+        (14, "EN"),
+    ] {
         slider(ui, Field::S(k), 409.0 + 24.0 * (k - 9) as f32, t0, t1, l);
     }
     caption(ui, r, "UNISON");
@@ -503,7 +600,15 @@ fn main_page(ui: &mut Ui, hint: &str) {
     panel(ui, r);
     let ys = [r.cy() - 20.0, r.cy(), r.cy() + 20.0];
     switch(ui, Field::S32(1), 366.0, ys[0], "RANDOM");
-    lamp(ui, Target::Inert("Limit to 1 voice per key"), false, 366.0, ys[1], "MONO KEY", false);
+    lamp(
+        ui,
+        Target::Inert("Limit to 1 voice per key"),
+        false,
+        366.0,
+        ys[1],
+        "MONO KEY",
+        false,
+    );
     switch(ui, Field::S32(2), 366.0, ys[2], "GLOBAL PITCH");
     switch(ui, Field::Switch(1), 446.0, ys[0], "CENTER");
     switch(ui, Field::Switch(2), 446.0, ys[1], "GIBBS OFF");
@@ -521,10 +626,22 @@ fn modulation(ui: &mut Ui) {
     panel(ui, r);
     title(ui, r, "X / Y");
     let w = ui.c.text_width(SMALL, "SMOOTH");
-    switch(ui, Field::S32(0), (r.right() - 10.0 - w - 10.0).round(), r.y + 12.0, "SMOOTH");
+    switch(
+        ui,
+        Field::S32(0),
+        (r.right() - 10.0 - w - 10.0).round(),
+        r.y + 12.0,
+        "SMOOTH",
+    );
     lemon::plug_well(ui.c, PAD, 6.0);
-    ui.c.fill_rect(Rect::span(PAD.cx(), PAD.cx(), PAD.y + 2.0, PAD.bottom() - 3.0), plug::TICK);
-    ui.c.fill_rect(Rect::span(PAD.x + 2.0, PAD.right() - 3.0, PAD.cy(), PAD.cy()), plug::TICK);
+    ui.c.fill_rect(
+        Rect::span(PAD.cx(), PAD.cx(), PAD.y + 2.0, PAD.bottom() - 3.0),
+        plug::TICK,
+    );
+    ui.c.fill_rect(
+        Rect::span(PAD.x + 2.0, PAD.right() - 3.0, PAD.cy(), PAD.cy()),
+        plug::TICK,
+    );
     let (x, y) = pad_point(ui.get(Field::S(25)), ui.get(Field::S(26)));
     ui.c.fill_circle(x, y, 5.5, ACCENT.with_alpha(60));
     ui.c.fill_circle(x, y, 3.5, ACCENT);
@@ -538,7 +655,10 @@ fn modulation(ui: &mut Ui) {
 
 /// The pad's dot for mod X / Y values (y up).
 pub fn pad_point(x: i32, y: i32) -> (f32, f32) {
-    (PAD.x + PAD.w * x as f32 / 512.0, PAD.bottom() - PAD.h * y as f32 / 512.0)
+    (
+        PAD.x + PAD.w * x as f32 / 512.0,
+        PAD.bottom() - PAD.h * y as f32 / 512.0,
+    )
 }
 
 /// Mod X / Y values for a point on the pad.
@@ -572,7 +692,13 @@ fn equaliser(ui: &mut Ui) {
         };
         let cy = r.cy();
         ui.c.polyline(
-            &[(x - 9.0, cy + l), (x - 4.0, cy + l), (x, cy + m), (x + 4.0, cy + h), (x + 9.0, cy + h)],
+            &[
+                (x - 9.0, cy + l),
+                (x - 4.0, cy + l),
+                (x, cy + m),
+                (x + 4.0, cy + h),
+                (x + 9.0, cy + h),
+            ],
             1.2,
             TEXT,
         );
@@ -587,8 +713,20 @@ fn equaliser(ui: &mut Ui) {
         ui.c.text_right(SMALL, EQ_X[0] - 17.0, (y - lh / 2.0).round(), DIM, l);
     }
     let mode = ui.get(Field::EqMode);
-    for (k, (y, l)) in EQ_TARGET_Y.into_iter().zip(["OFF", "OUT+FX", "OUT", "FX"]).enumerate() {
-        lamp(ui, Target::Choice(Field::EqMode, k as i32), mode == k as i32, card.x + 12.0, y, l, false);
+    for (k, (y, l)) in EQ_TARGET_Y
+        .into_iter()
+        .zip(["OFF", "OUT+FX", "OUT", "FX"])
+        .enumerate()
+    {
+        lamp(
+            ui,
+            Target::Choice(Field::EqMode, k as i32),
+            mode == k as i32,
+            card.x + 12.0,
+            y,
+            l,
+            false,
+        );
     }
 }
 
@@ -601,7 +739,10 @@ fn quality(ui: &mut Ui) {
     for (y, l) in rows.into_iter().zip(["HQ ENVELOPES", "OVERSAMPLING"]) {
         ui.c.text(SMALL, r.x + 10.0, (y - lh / 2.0).round(), DIM, l);
     }
-    for (k, (x, l)) in [(476.0, "DRAFT"), (516.0, "RENDER")].into_iter().enumerate() {
+    for (k, (x, l)) in [(476.0, "DRAFT"), (516.0, "RENDER")]
+        .into_iter()
+        .enumerate()
+    {
         ui.label(SMALL, x, head, DIM, l);
         let f = Field::S(28 + k);
         let on = ui.get(f) != 0;
@@ -640,7 +781,13 @@ fn patch_text(ui: &mut Ui, hint: &str) {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         ui.c.text_clip(LABEL, x, PATCH_TEXT.y + 4.0, w, ACCENT, left);
         if !right.is_empty() {
-            ui.c.text_right(LABEL, PATCH_TEXT.right() - 6.0, PATCH_TEXT.y + 4.0, DIM, right);
+            ui.c.text_right(
+                LABEL,
+                PATCH_TEXT.right() - 6.0,
+                PATCH_TEXT.y + 4.0,
+                DIM,
+                right,
+            );
         }
     }
     ui.hit(PATCH_TEXT, Target::PatchText);
@@ -652,7 +799,14 @@ pub fn plain_text(s: &str) -> String {
     if !s.starts_with("{\\rtf") {
         return s.to_string();
     }
-    const SKIP: [&str; 6] = ["fonttbl", "colortbl", "stylesheet", "info", "pict", "generator"];
+    const SKIP: [&str; 6] = [
+        "fonttbl",
+        "colortbl",
+        "stylesheet",
+        "info",
+        "pict",
+        "generator",
+    ];
     let ch: Vec<char> = s.chars().collect();
     let mut out = String::new();
     // Per group: whether its text is skipped.
@@ -730,7 +884,11 @@ pub fn plain_text(s: &str) -> String {
 
 /// The module a page shows (FX: module 10, the effects bus's articulators).
 pub fn module_of(page: usize) -> usize {
-    if page == PAGE_FX { MODULES - 1 } else { page - 1 }
+    if page == PAGE_FX {
+        MODULES - 1
+    } else {
+        page - 1
+    }
 }
 
 /// What a target tab shows: an articulator, the operator's harmonics or the filter's wave shaper curve.
@@ -772,7 +930,9 @@ pub fn targets(page: usize) -> &'static [(&'static str, &'static str, Shown)] {
     }
 }
 
-pub const PART_LABELS: [&str; 8] = ["ENV", "LFO", "KEY M", "VEL M", "MOD X", "MOD Y", "RAND", "UNI"];
+pub const PART_LABELS: [&str; 8] = [
+    "ENV", "LFO", "KEY M", "VEL M", "MOD X", "MOD Y", "RAND", "UNI",
+];
 
 /// A module page's card of controls and the articulator editor's parts under it.
 const TOP_CARD: Rect = Rect::span(GAP, 544.0, 35.0, 131.0);
@@ -824,7 +984,16 @@ fn digits(ui: &mut Ui, f: Field, r: Rect, decimals: i32, unit: &str) {
     let s = format!("{:.*}", decimals as usize, v as f64 / scale);
     let pressed = matches!(&ui.st.pressed, Some(Target::Digit(p, _)) if *p == f);
     let hover = ui.st.pressed.is_none() && ui.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-    lemon::field(ui.c, r, Look { hover, pressed, on: false, disabled: false });
+    lemon::field(
+        ui.c,
+        r,
+        Look {
+            hover,
+            pressed,
+            on: false,
+            disabled: false,
+        },
+    );
     let uw = ui.c.text_width(SMALL, unit);
     let w = ui.c.text_width(LABEL, &s);
     let x0 = (r.right() - 6.0 - uw - 4.0 - w).round();
@@ -832,18 +1001,31 @@ fn digits(ui: &mut Ui, f: Field, r: Rect, decimals: i32, unit: &str) {
     let y = (r.cy() - lh / 2.0).round();
     ui.c.text(LABEL, x0, y, TEXT, &s);
     let lh2 = ui.c.line_height(SMALL);
-    ui.c.text(SMALL, r.right() - 6.0 - uw, (r.cy() - lh2 / 2.0).round(), DIM, unit);
+    ui.c.text(
+        SMALL,
+        r.right() - 6.0 - uw,
+        (r.cy() - lh2 / 2.0).round(),
+        DIM,
+        unit,
+    );
     // The digits' places: ones at the point's left.
     let point = s.find('.').unwrap_or(s.len());
     for (i, ch) in s.char_indices() {
         if !ch.is_ascii_digit() {
             continue;
         }
-        let place = if i < point { (point - i - 1) as i32 } else { -((i - point) as i32) };
+        let place = if i < point {
+            (point - i - 1) as i32
+        } else {
+            -((i - point) as i32)
+        };
         let a = x0 + ui.c.text_width(LABEL, &s[..i]);
         let b = x0 + ui.c.text_width(LABEL, &s[..i + ch.len_utf8()]);
         let step = 10f64.powi(decimals + place).round() as i32;
-        ui.hit(Rect::span(a, b, r.y, r.bottom()), Target::Digit(f, step.max(1)));
+        ui.hit(
+            Rect::span(a, b, r.y, r.bottom()),
+            Target::Digit(f, step.max(1)),
+        );
     }
 }
 
@@ -859,26 +1041,51 @@ fn operator(ui: &mut Ui, m: usize) {
             .iter()
             .enumerate()
             .map(|(i, &v)| {
-                (r.x + 2.0 + (r.w - 4.0) * i as f32 / (n - 1) as f32, r.cy() - (r.h / 2.0 - 4.0) * v.clamp(-1.0, 1.0))
+                (
+                    r.x + 2.0 + (r.w - 4.0) * i as f32 / (n - 1) as f32,
+                    r.cy() - (r.h / 2.0 - 4.0) * v.clamp(-1.0, 1.0),
+                )
             })
             .collect();
         ui.c.polyline(&pts, 1.2, ACCENT);
     }
     ui.hit(r, Target::Wave(m));
     for (k, x, l) in [(0, 26.0, "HALF"), (1, 52.0, "EVEN"), (2, 78.0, "ABS")] {
-        toggle(ui, Field::Op(m, 8 + k), Rect::new(x - 12.0, 109.0, 24.0, 14.0), l);
+        toggle(
+            ui,
+            Field::Op(m, 8 + k),
+            Rect::new(x - 12.0, 109.0, 24.0, 14.0),
+            l,
+        );
     }
-    for (k, x, l) in
-        [(3, 109.0, "SH"), (4, 135.0, "TN"), (5, 161.0, "SK"), (6, 187.0, "SN"), (7, 213.0, "PF"), (2, 239.0, "NS")]
-    {
+    for (k, x, l) in [
+        (3, 109.0, "SH"),
+        (4, 135.0, "TN"),
+        (5, 161.0, "SK"),
+        (6, 187.0, "SN"),
+        (7, 213.0, "PF"),
+        (2, 239.0, "NS"),
+    ] {
         slider(ui, Field::Op(m, k), x, 58.0, 112.0, l);
     }
     switch(ui, Field::Op(m, 12), 267.0, 47.0, "CENTER");
     switch(ui, Field::Op(m, 13), 267.0, 63.0, "DECLICK");
     switch(ui, Field::Op(m, 15), 267.0, 79.0, "BAND LIMIT");
     switch(ui, Field::Op(m, 14), 267.0, 116.0, "PLUCK");
-    digits(ui, Field::Op(m, 1), Rect::new(334.0, 43.0, 98.0, 20.0), 2, "Hz");
-    digits(ui, Field::Op(m, 0), Rect::new(438.0, 43.0, 98.0, 20.0), 4, "x");
+    digits(
+        ui,
+        Field::Op(m, 1),
+        Rect::new(334.0, 43.0, 98.0, 20.0),
+        2,
+        "Hz",
+    );
+    digits(
+        ui,
+        Field::Op(m, 0),
+        Rect::new(438.0, 43.0, 98.0, 20.0),
+        4,
+        "x",
+    );
     ui.label(SMALL, 383.0, 71.0, DIM, "OFFSET");
     ui.label(SMALL, 487.0, 71.0, DIM, "RATIO");
     knob(ui, Field::Head(m, 0), 355.0, 98.0, 11.0, "PHASE");
@@ -891,7 +1098,12 @@ fn operator(ui: &mut Ui, m: usize) {
 fn filter(ui: &mut Ui, m: usize) {
     let f = Field::Filt(m, 3);
     let kind = ui.get(f).clamp(0, 12) as usize;
-    value_box(ui, f, Rect::new(14.0, 43.0, 38.0, 25.0), ctl::FILTER_ABBR[kind]);
+    value_box(
+        ui,
+        f,
+        Rect::new(14.0, 43.0, 38.0, 25.0),
+        ctl::FILTER_ABBR[kind],
+    );
     ui.c.fill_polygon(&[(55.0, 53.0), (61.0, 53.0), (58.0, 58.0)], DIM);
     ui.hit(Rect::new(52.0, 43.0, 10.0, 25.0), Target::Box(f));
     let stages = ui.get(Field::Head(m, 0));
@@ -900,7 +1112,16 @@ fn filter(ui: &mut Ui, m: usize) {
         let top = |k: usize| (40.0 + 13.8 * k as f32).round();
         let row = Rect::new(0.0, top(k), W as f32, top(k + 1) - top(k));
         let y = 47.0 + 13.8 * k as f32;
-        lamp_in(ui, Target::Choice(Field::Head(m, 0), k as i32), stages == k as i32, 86.0, y, l, false, row);
+        lamp_in(
+            ui,
+            Target::Choice(Field::Head(m, 0), k as i32),
+            stages == k as i32,
+            86.0,
+            y,
+            l,
+            false,
+            row,
+        );
     }
     switch(ui, Field::Filt(m, 1), 20.0, 98.0, "FLAT");
     switch(ui, Field::Filt(m, 0), 20.0, 116.0, "HQ");
@@ -916,14 +1137,28 @@ fn filter(ui: &mut Ui, m: usize) {
     }
     // MODE: FL's "+" button, whose setting was not identified: greyed out.
     let r = Rect::new(380.0, 53.0, 20.0, 20.0);
-    let ink = lemon::plug_button(ui.c, r, 5.0, Look { disabled: true, ..Look::NORMAL });
+    let ink = lemon::plug_button(
+        ui.c,
+        r,
+        5.0,
+        Look {
+            disabled: true,
+            ..Look::NORMAL
+        },
+    );
     ui.c.text_center(LABEL, r, ink, "+");
     ui.label(SMALL, 390.0, 84.0, OFF, "MODE");
     ui.hit(r, Target::Inert("Filter mode: off"));
     // The waveshaper's switch centred under its caption.
     let w = ui.c.text_width(SMALL, "WS");
     ui.label(SMALL, 471.0, 102.0, FAINT, "WAVESHAPER");
-    switch(ui, Field::Filt(m, 2), (471.0 - (w + 10.0) / 2.0).round(), 116.0, "WS");
+    switch(
+        ui,
+        Field::Filt(m, 2),
+        (471.0 - (w + 10.0) / 2.0).round(),
+        116.0,
+        "WS",
+    );
 }
 
 pub const FX_UNIT_Y: [f32; 4] = [53.0, 70.0, 87.0, 104.0];
@@ -964,7 +1199,11 @@ fn effects(ui: &mut Ui) {
         let t = Target::FxUnit(k);
         let st = ui.state(r, &t);
         let sel = unit == k;
-        let on = if k < 3 { ui.m.st.delays[k].on } else { ui.m.st.reverb.on };
+        let on = if k < 3 {
+            ui.m.st.delays[k].on
+        } else {
+            ui.m.st.reverb.on
+        };
         let ink = lemon::choice_button(ui.c, r, sel, ACCENT, st);
         let s = ["D1", "D2", "D3", "R"][k];
         ui.c.text_center(SMALL.bold(), r, if !sel && on { TEXT } else { ink }, s);
@@ -977,12 +1216,29 @@ fn effects(ui: &mut Ui) {
         switch_to(ui, Field::Delay(d, 6), 341.0, foot - 32.0, "SERIAL", stop);
         switch_to(ui, Field::Delay(d, 5), 341.0, foot - 16.0, "TEMPO", stop);
         switch_to(ui, Field::Delay(d, 7), 341.0, foot, "ON", stop);
-        for (k, x, l) in [(0, 386.0, "FB"), (1, 412.0, "TM"), (2, 438.0, "SO"), (3, 464.0, "VL")] {
+        for (k, x, l) in [
+            (0, 386.0, "FB"),
+            (1, 412.0, "TM"),
+            (2, 438.0, "SO"),
+            (3, 464.0, "VL"),
+        ] {
             slider(ui, Field::Delay(d, k), x, t0, t1, l);
         }
         let mode = ui.get(Field::Delay(d, 4));
-        for (k, (y, l)) in [52.0, 68.0, 84.0].into_iter().zip(["NORM", "INV", "PONG"]).enumerate() {
-            lamp(ui, Target::Choice(Field::Delay(d, 4), k as i32), mode == k as i32, 496.0, y, l, false);
+        for (k, (y, l)) in [52.0, 68.0, 84.0]
+            .into_iter()
+            .zip(["NORM", "INV", "PONG"])
+            .enumerate()
+        {
+            lamp(
+                ui,
+                Target::Choice(Field::Delay(d, 4), k as i32),
+                mode == k as i32,
+                496.0,
+                y,
+                l,
+                false,
+            );
         }
         ui.label(SMALL, 425.0, foot, FAINT, &format!("DELAY {}", d + 1));
     } else {
@@ -1078,13 +1334,22 @@ fn tab(ui: &mut Ui, r: Rect, t: Target, label: &str, sel: bool, on: bool) {
 /// Where the curve view draws its curve: inset so that a point's dot never meets the well's edge, with a strip at the
 /// bottom for the marker tags.
 pub fn curve_inner() -> Rect {
-    Rect::span(CURVE.x + 8.0, CURVE.right() - 8.0, CURVE.y + 8.0, CURVE.bottom() - 20.0)
+    Rect::span(
+        CURVE.x + 8.0,
+        CURVE.right() - 8.0,
+        CURVE.y + 8.0,
+        CURVE.bottom() - 20.0,
+    )
 }
 
 /// The time the curve view spans: a map 0 .. 1, an envelope or LFO its length and a tenth more (at least one unit,
 /// half a second or a beat).
 pub fn curve_span(c: &crate::curve::Curve) -> f64 {
-    if c.kind == crate::curve::MAP { 1.0 } else { (edit::times(c).last().copied().unwrap_or(0.0) * 1.1).max(1.0) }
+    if c.kind == crate::curve::MAP {
+        1.0
+    } else {
+        (edit::times(c).last().copied().unwrap_or(0.0) * 1.1).max(1.0)
+    }
 }
 
 pub fn t_to_x(t: f64, span: f64) -> f32 {
@@ -1137,7 +1402,10 @@ fn curve_view(ui: &mut Ui, c: &crate::curve::Curve) {
         let steps = ((x1 - x0) / 2.0).ceil().clamp(1.0, 200.0) as usize;
         for s in 1..=steps {
             let x = s as f64 / steps as f64;
-            line.push((x0 + (x1 - x0) * x as f32, level_to_y(edit::segment_level(c, i, x))));
+            line.push((
+                x0 + (x1 - x0) * x as f32,
+                level_to_y(edit::segment_level(c, i, x)),
+            ));
         }
         line.push((x1, level_to_y(c.points[i].level)));
     }
@@ -1198,7 +1466,10 @@ fn curve_view(ui: &mut Ui, c: &crate::curve::Curve) {
 
 /// Where point `i` of `c` sits in the curve view.
 pub fn point_xy(c: &crate::curve::Curve, i: usize, span: f64) -> (f32, f32) {
-    (t_to_x(edit::times(c)[i], span), level_to_y(c.points[i].level))
+    (
+        t_to_x(edit::times(c)[i], span),
+        level_to_y(c.points[i].level),
+    )
 }
 
 /// A selected point's fill (FL's green, measured).
@@ -1216,12 +1487,25 @@ pub fn scale_ctl(k: usize) -> Rect {
     let (dx, dy) = [(40.0, 135.0), (91.0, 98.0), (130.0, 135.0), (40.0, 190.0)][k];
     let (x, y) = (SCALE_DLG.x + dx, SCALE_DLG.y + dy);
     // The faders 80 px tall, so that Center's foot stays clear of the Tension knob under it.
-    if k == 3 { Rect::new(x - 14.0, y - 14.0, 28.0, 28.0) } else { Rect::new(x - 10.0, y - 40.0, 20.0, 80.0) }
+    if k == 3 {
+        Rect::new(x - 14.0, y - 14.0, 28.0, 28.0)
+    } else {
+        Rect::new(x - 10.0, y - 40.0, 20.0, 80.0)
+    }
 }
 
 pub fn scale_btn(k: usize) -> Rect {
-    let (dx, dy, w) = [(35.0, 255.0, 50.0), (135.0, 255.0, 50.0), (157.0, 14.0, 14.0)][k];
-    Rect::new(SCALE_DLG.x + dx - w / 2.0, SCALE_DLG.y + dy - 8.0, w, if k == 2 { 14.0 } else { 16.0 })
+    let (dx, dy, w) = [
+        (35.0, 255.0, 50.0),
+        (135.0, 255.0, 50.0),
+        (157.0, 14.0, 14.0),
+    ][k];
+    Rect::new(
+        SCALE_DLG.x + dx - w / 2.0,
+        SCALE_DLG.y + dy - 8.0,
+        w,
+        if k == 2 { 14.0 } else { 16.0 },
+    )
 }
 
 /// The Level scaling dialog: a panel blocking the surface, three faders, a knob and its buttons.
@@ -1229,7 +1513,13 @@ fn scale_dialog(ui: &mut Ui, v: [f32; 4]) {
     ui.hit(Rect::new(0.0, 0.0, W as f32, H as f32), Target::Dialog);
     ui.c.fill_rect(Rect::new(0.0, 0.0, W as f32, H as f32), BG.with_alpha(110));
     panel(ui, SCALE_DLG);
-    ui.c.text(LABEL.bold(), SCALE_DLG.x + 10.0, SCALE_DLG.y + 6.0, TEXT, "Level scaling");
+    ui.c.text(
+        LABEL.bold(),
+        SCALE_DLG.x + 10.0,
+        SCALE_DLG.y + 6.0,
+        TEXT,
+        "Level scaling",
+    );
     for k in 0..4 {
         let (lo, hi) = SCALE_RANGE[k];
         let n = (v[k] - lo) / (hi - lo);
@@ -1243,7 +1533,12 @@ fn scale_dialog(ui: &mut Ui, v: [f32; 4]) {
             let (top, bot) = (r.y + 6.0, r.bottom() - 6.0);
             let y_of = |n: f32| bot - (bot - top) * n.clamp(0.0, 1.0);
             let zero = y_of(-lo / (hi - lo));
-            let st = Look { hover: hot, pressed: ui.st.pressed.as_ref() == Some(&t), on: false, disabled: false };
+            let st = Look {
+                hover: hot,
+                pressed: ui.st.pressed.as_ref() == Some(&t),
+                on: false,
+                disabled: false,
+            };
             fader(ui, r.cx(), top, bot, y_of(n), zero, st);
             ui.label(SMALL, r.cx(), r.y - 6.0, DIM, SCALE_NAMES[k]);
         }
@@ -1263,13 +1558,20 @@ fn scale_dialog(ui: &mut Ui, v: [f32; 4]) {
 /// Harmonics shown at once (FL: 88) and the bars' area.
 pub const HARM_VISIBLE: usize = 88;
 pub fn harm_bars() -> Rect {
-    Rect::span(CURVE.x + 4.0, CURVE.right() - 4.0, CURVE.y + 64.0, CURVE.bottom() - 2.0)
+    Rect::span(
+        CURVE.x + 4.0,
+        CURVE.right() - 4.0,
+        CURVE.y + 64.0,
+        CURVE.bottom() - 2.0,
+    )
 }
 
 /// The harmonic under `x` (scrolled by `scroll`).
 pub fn harm_at(x: f32, scroll: usize) -> usize {
     let b = harm_bars();
-    let k = ((x - b.x) / (b.w / HARM_VISIBLE as f32)).floor().clamp(0.0, (HARM_VISIBLE - 1) as f32) as usize;
+    let k = ((x - b.x) / (b.w / HARM_VISIBLE as f32))
+        .floor()
+        .clamp(0.0, (HARM_VISIBLE - 1) as f32) as usize;
     (scroll + k).min(255)
 }
 
@@ -1293,13 +1595,21 @@ fn harmonics(ui: &mut Ui, m: usize) {
     let r = CURVE;
     lemon::plug_well(ui.c, r, 6.0);
     let top = Rect::new(r.x, r.y, r.w, 60.0);
-    ui.c.fill_rect(Rect::new(r.x + 1.0, top.bottom(), r.w - 2.0, 1.0), plug::GRID);
+    ui.c.fill_rect(
+        Rect::new(r.x + 1.0, top.bottom(), r.w - 2.0, 1.0),
+        plug::GRID,
+    );
     if let Some(w) = ui.m.wave {
         let n = w.len().max(2);
         let pts: Vec<(f32, f32)> = w
             .iter()
             .enumerate()
-            .map(|(i, &v)| (top.x + top.w * i as f32 / (n - 1) as f32, top.cy() - 26.0 * v.clamp(-1.0, 1.0)))
+            .map(|(i, &v)| {
+                (
+                    top.x + top.w * i as f32 / (n - 1) as f32,
+                    top.cy() - 26.0 * v.clamp(-1.0, 1.0),
+                )
+            })
             .collect();
         ui.c.polyline(&pts, 1.2, ACCENT);
     }
@@ -1307,7 +1617,11 @@ fn harmonics(ui: &mut Ui, m: usize) {
     let bars = harm_bars();
     let scroll = ui.st.harm_scroll.min(256 - HARM_VISIBLE);
     let bw = bars.w / HARM_VISIBLE as f32;
-    let hot = ui.st.mouse.filter(|&(x, y)| bars.contains(x, y)).map(|(x, _)| harm_at(x, scroll));
+    let hot = ui
+        .st
+        .mouse
+        .filter(|&(x, y)| bars.contains(x, y))
+        .map(|(x, _)| harm_at(x, scroll));
     for k in 0..HARM_VISIBLE {
         let h = scroll + k;
         let l = levels.get(h).copied().unwrap_or(0.0);
@@ -1320,13 +1634,21 @@ fn harmonics(ui: &mut Ui, m: usize) {
         } else {
             plug::TICK
         };
-        ui.c.fill_rect(Rect::span(x + 0.5, x + bw - 0.5, y.min(bars.bottom() - 1.0), bars.bottom()), fill);
+        ui.c.fill_rect(
+            Rect::span(
+                x + 0.5,
+                x + bw - 0.5,
+                y.min(bars.bottom() - 1.0),
+                bars.bottom(),
+            ),
+            fill,
+        );
         ui.hit(Rect::new(x, bars.y, bw, bars.h), Target::Harm(h));
     }
     panel(ui, BAR);
     // The scroll bar.
-    let hover =
-        ui.st.mouse.is_some_and(|(x, y)| HARM_SCROLL.contains(x, y)) || ui.st.pressed == Some(Target::HarmScroll);
+    let hover = ui.st.mouse.is_some_and(|(x, y)| HARM_SCROLL.contains(x, y))
+        || ui.st.pressed == Some(Target::HarmScroll);
     lemon::field(ui.c, HARM_SCROLL, Look::hover(hover));
     let tw = HARM_SCROLL.w * HARM_VISIBLE as f32 / 256.0;
     let tx = HARM_SCROLL.x + (HARM_SCROLL.w - tw) * scroll as f32 / (256 - HARM_VISIBLE) as f32;
@@ -1337,7 +1659,15 @@ fn harmonics(ui: &mut Ui, m: usize) {
     );
     ui.hit(HARM_SCROLL, Target::HarmScroll);
     options_arrow(ui, Target::HarmOptions, 335.0);
-    lamp(ui, Target::Inert("Smooth"), false, 190.0, 335.0, "SMOOTH", false);
+    lamp(
+        ui,
+        Target::Inert("Smooth"),
+        false,
+        190.0,
+        335.0,
+        "SMOOTH",
+        false,
+    );
 }
 
 /// Where the Options arrow and its hit start.
@@ -1348,15 +1678,23 @@ fn options_arrow(ui: &mut Ui, t: Target, cy: f32) {
     let r = Rect::new(OPTIONS_X, cy - 7.0, 11.0, 14.0);
     let hot = ui.hot(r, &t);
     ui.c.fill_polygon(
-        &[(OPTIONS_X, cy - 2.5), (OPTIONS_X + 8.0, cy - 2.5), (OPTIONS_X + 4.0, cy + 2.5)],
+        &[
+            (OPTIONS_X, cy - 2.5),
+            (OPTIONS_X + 8.0, cy - 2.5),
+            (OPTIONS_X + 4.0, cy + 2.5),
+        ],
         if hot { TEXT } else { DIM },
     );
     ui.hit(r, t);
 }
 
 pub const TOOL_X: [f32; 4] = [456.0, 480.0, 504.0, 528.0];
-pub const TOOL_NAMES: [&str; 4] =
-    ["Freeze editing / hide points", "Step editing", "Snap to grid", "Slide succeeding points / regions"];
+pub const TOOL_NAMES: [&str; 4] = [
+    "Freeze editing / hide points",
+    "Step editing",
+    "Snap to grid",
+    "Slide succeeding points / regions",
+];
 const TOOL_LABELS: [&str; 4] = ["FRZ", "STP", "SNP", "SLD"];
 
 /// The bar under the curve view: the part's switch, the envelope's or LFO's knobs and switches, the Options arrow
@@ -1365,13 +1703,35 @@ fn bar(ui: &mut Ui, m: usize, a: usize, p: usize) {
     panel(ui, BAR);
     switch(ui, Field::Part(m, a, p, 0), 20.0, BAR_Y, "");
     if p < 2 {
-        let labels = if p == 0 { ["ATT", "DEC", "SUS", "REL"] } else { ["SPD", "TNS", "SKEW", "PW"] };
-        for (k, (x, l)) in [40.0, 62.0, 84.0, 106.0].into_iter().zip(labels).enumerate() {
+        let labels = if p == 0 {
+            ["ATT", "DEC", "SUS", "REL"]
+        } else {
+            ["SPD", "TNS", "SKEW", "PW"]
+        };
+        for (k, (x, l)) in [40.0, 62.0, 84.0, 106.0]
+            .into_iter()
+            .zip(labels)
+            .enumerate()
+        {
             knob(ui, Field::Part(m, a, p, k + 1), x, BAR_Y - 6.0, 8.0, l);
         }
         // Their hits end at the Options arrow's.
-        switch_to(ui, Field::Part(m, a, p, 5), 126.0, BAR_Y - 8.0, "TEMPO", OPTIONS_X);
-        switch_to(ui, Field::Part(m, a, p, 6), 126.0, BAR_Y + 8.0, "GLOBAL", OPTIONS_X);
+        switch_to(
+            ui,
+            Field::Part(m, a, p, 5),
+            126.0,
+            BAR_Y - 8.0,
+            "TEMPO",
+            OPTIONS_X,
+        );
+        switch_to(
+            ui,
+            Field::Part(m, a, p, 6),
+            126.0,
+            BAR_Y + 8.0,
+            "GLOBAL",
+            OPTIONS_X,
+        );
     }
     tools(ui);
 }
@@ -1396,7 +1756,10 @@ fn tools(ui: &mut Ui) {
 
 /// Cell (r, c)'s centre.
 pub fn cell_centre(r: usize, c: usize) -> (f32, f32) {
-    (GRID_X + PITCH * c as f32 + PITCH / 2.0, GRID_Y + PITCH * r as f32 + PITCH / 2.0)
+    (
+        GRID_X + PITCH * c as f32 + PITCH / 2.0,
+        GRID_Y + PITCH * r as f32 + PITCH / 2.0,
+    )
 }
 
 /// The page a matrix row or column label selects (`None` for PAN and OUT).
@@ -1422,7 +1785,12 @@ fn matrix(ui: &mut Ui) {
         if sel {
             ui.c.fill_rrect(r.inset(1.0), 5.0, accent);
         }
-        ui.c.text_center(SMALL.bold(), r, if sel { brand::COLORED_DARK } else { DIM }, s);
+        ui.c.text_center(
+            SMALL.bold(),
+            r,
+            if sel { brand::COLORED_DARK } else { DIM },
+            s,
+        );
         if label_page(false, c).is_some() {
             ui.hit(r, Target::Col(c));
         }
@@ -1434,13 +1802,22 @@ fn matrix(ui: &mut Ui) {
         if sel {
             ui.c.fill_rrect(r.inset(1.0), 5.0, accent);
         }
-        ui.c.text_center(SMALL.bold(), r, if sel { brand::COLORED_DARK } else { DIM }, s);
+        ui.c.text_center(
+            SMALL.bold(),
+            r,
+            if sel { brand::COLORED_DARK } else { DIM },
+            s,
+        );
         ui.hit(r, Target::Row(row));
     }
     for row in 0..9 {
         for c in 0..9 {
             let ring_cell = ring && row < OPERATORS && c < OPERATORS;
-            let f = if ring_cell { Field::Ring(row, c) } else { Field::Cell(row, c) };
+            let f = if ring_cell {
+                Field::Ring(row, c)
+            } else {
+                Field::Cell(row, c)
+            };
             let off = ui.m.st.cell_off[if ring_cell { 81 } else { 0 } + row * 9 + c] != 0;
             let (cx, cy) = cell_centre(row, c);
             let hr = Rect::new(cx - PITCH / 2.0, cy - PITCH / 2.0, PITCH, PITCH);
@@ -1451,13 +1828,24 @@ fn matrix(ui: &mut Ui) {
             } else {
                 let v = ui.get(f);
                 let n = (v + 256) as f32 / 512.0;
-                dial(ui, (cx, cy), 11.0, n, true, if v == 0 { FAINT } else { accent }, hot);
+                dial(
+                    ui,
+                    (cx, cy),
+                    11.0,
+                    n,
+                    true,
+                    if v == 0 { FAINT } else { accent },
+                    hot,
+                );
             }
             ui.hit(hr, t);
         }
     }
     let bar_y = GRID_Y + 9.0 * PITCH + 6.0;
-    for (k, (x, s)) in [(GRID_X - 20.0, "FM"), (GRID_X + 28.0, "RM")].into_iter().enumerate() {
+    for (k, (x, s)) in [(GRID_X - 20.0, "FM"), (GRID_X + 28.0, "RM")]
+        .into_iter()
+        .enumerate()
+    {
         let r = Rect::new(x, bar_y, 44.0, 18.0);
         let t = Target::MatrixTab(k == 1);
         let sel = ring == (k == 1);
@@ -1513,7 +1901,12 @@ pub fn key_rect(k: u8) -> Rect {
     let n = (k - FIRST_KEY) % 12;
     let ww = white_w();
     match WHITE.iter().position(|&w| w == n) {
-        Some(i) => Rect::new(KEYS.x + ww * (o as f32 * 7.0 + i as f32), KEYS.y, ww, KEYS.h),
+        Some(i) => Rect::new(
+            KEYS.x + ww * (o as f32 * 7.0 + i as f32),
+            KEYS.y,
+            ww,
+            KEYS.h,
+        ),
         None => {
             let left = WHITE.iter().position(|&w| w == n - 1).unwrap();
             let x = KEYS.x + ww * (o as f32 * 7.0 + left as f32 + 1.0);
@@ -1528,7 +1921,9 @@ pub fn is_black(k: u8) -> bool {
 
 /// A key's name (FL's: key 60 = C5).
 pub fn key_name(k: u8) -> String {
-    const N: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const N: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
     format!("{}{}", N[usize::from(k % 12)], k / 12)
 }
 
@@ -1536,16 +1931,27 @@ fn keyboard(ui: &mut Ui) {
     for black in [false, true] {
         for k in (FIRST_KEY..=LAST_KEY).filter(|&k| is_black(k) == black) {
             let r = key_rect(k);
-            let held = ui.st.key == Some(k) || ui.st.playing[usize::from(k / 64)] >> (k % 64) & 1 != 0;
+            let held =
+                ui.st.key == Some(k) || ui.st.playing[usize::from(k / 64)] >> (k % 64) & 1 != 0;
             let fill = match (black, held) {
                 (false, true) => ACCENT,
                 (true, true) => brand::DEEP,
                 (false, _) => Color::rgb(0xdcdcdc),
                 (true, _) => Color::rgb(0x1f1f1f),
             };
-            ui.c.fill_rrect(Rect::new(r.x + 0.5, r.y - 3.0, r.w - 1.0, r.h + 3.0), 3.0, fill);
+            ui.c.fill_rrect(
+                Rect::new(r.x + 0.5, r.y - 3.0, r.w - 1.0, r.h + 3.0),
+                3.0,
+                fill,
+            );
             if k % 12 == 0 {
-                ui.label(SMALL, r.cx(), r.bottom() - 9.0, Color::rgb(0x7a7a7a), &key_name(k));
+                ui.label(
+                    SMALL,
+                    r.cx(),
+                    r.bottom() - 9.0,
+                    Color::rgb(0x7a7a7a),
+                    &key_name(k),
+                );
             }
             ui.hit(r, Target::Key(k));
         }
@@ -1561,8 +1967,18 @@ fn info(ui: &mut Ui) {
     emblem(ui, mid, Font::condensed(32, 0).bold(), 9.0);
     let v = format!("Version {}", ui.m.version);
     ui.c.text_center(LABEL, Rect::new(0.0, mid.bottom() + 8.0, w, 16.0), DIM, &v);
-    ui.c.text_center(LABEL, Rect::new(0.0, mid.bottom() + 26.0, w, 16.0), DIM, "Haze's six-operator synthesizer");
-    ui.c.text_center(SMALL, Rect::new(0.0, h - 30.0, w, 16.0), FAINT, "Click to return");
+    ui.c.text_center(
+        LABEL,
+        Rect::new(0.0, mid.bottom() + 26.0, w, 16.0),
+        DIM,
+        "Haze's six-operator synthesizer",
+    );
+    ui.c.text_center(
+        SMALL,
+        Rect::new(0.0, h - 30.0, w, 16.0),
+        FAINT,
+        "Click to return",
+    );
     ui.hit(Rect::new(0.0, 0.0, w, h), Target::Cover);
 }
 
@@ -1585,21 +2001,50 @@ fn arrow(ui: &mut Ui, x0: f32, y0: f32, x1: f32, y1: f32) {
 /// unison and output gains, then the effects bus (chorus, delays, reverb) and the equaliser.
 fn diagram(ui: &mut Ui) {
     let (w, h) = ui.c.size();
-    ui.c.text_center(Font::new(14).bold(), Rect::new(0.0, 16.0, w, 20.0), TEXT, "Citrus: block diagram");
+    ui.c.text_center(
+        Font::new(14).bold(),
+        Rect::new(0.0, 16.0, w, 20.0),
+        TEXT,
+        "Citrus: block diagram",
+    );
     let top = 70.0;
-    let ops: Vec<Rect> =
-        (0..6).map(|k| block(ui, 30.0, top + 38.0 * k as f32, 90.0, &format!("Operator {}", k + 1))).collect();
+    let ops: Vec<Rect> = (0..6)
+        .map(|k| {
+            block(
+                ui,
+                30.0,
+                top + 38.0 * k as f32,
+                90.0,
+                &format!("Operator {}", k + 1),
+            )
+        })
+        .collect();
     let mat = block(ui, 180.0, top + 85.0, 120.0, "Matrix (FM / RM, pan)");
     for r in &ops {
         arrow(ui, r.right(), r.cy(), mat.x, mat.cy());
     }
-    let fil: Vec<Rect> =
-        (0..3).map(|k| block(ui, 360.0, top + 40.0 + 50.0 * k as f32, 90.0, &format!("Filter {}", k + 1))).collect();
+    let fil: Vec<Rect> = (0..3)
+        .map(|k| {
+            block(
+                ui,
+                360.0,
+                top + 40.0 + 50.0 * k as f32,
+                90.0,
+                &format!("Filter {}", k + 1),
+            )
+        })
+        .collect();
     for r in &fil {
         arrow(ui, mat.right(), mat.cy(), r.x, r.cy());
     }
     for k in 0..2 {
-        arrow(ui, fil[k].cx(), fil[k].bottom(), fil[k + 1].cx(), fil[k + 1].y);
+        arrow(
+            ui,
+            fil[k].cx(),
+            fil[k].bottom(),
+            fil[k + 1].cx(),
+            fil[k + 1].y,
+        );
     }
     let out = block(ui, 510.0, top + 40.0, 90.0, "Output");
     let fx = block(ui, 510.0, top + 140.0, 90.0, "Effects send");
@@ -1618,7 +2063,12 @@ fn diagram(ui: &mut Ui) {
     arrow(ui, rv.cx(), rv.y, eq.cx(), eq.bottom());
     let main = block(ui, 760.0, top + 40.0, 70.0, "Out");
     arrow(ui, eq.right(), eq.cy(), main.x, main.cy());
-    ui.c.text_center(SMALL, Rect::new(0.0, h - 30.0, w, 16.0), FAINT, "Click to return");
+    ui.c.text_center(
+        SMALL,
+        Rect::new(0.0, h - 30.0, w, 16.0),
+        FAINT,
+        "Click to return",
+    );
     ui.hit(Rect::new(0.0, 0.0, w, h), Target::Cover);
 }
 

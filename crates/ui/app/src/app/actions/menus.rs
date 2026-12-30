@@ -12,7 +12,11 @@ impl App {
     /// ui/settings-choices.md "Undo history: the four checks (2026-10-16)").
     pub fn undo_key(&mut self, alt: bool) {
         let s = &mut self.state;
-        if let Some(m) = if alt { crate::history_ui::ctrl_alt_z(s) } else { crate::history_ui::ctrl_z(s) } {
+        if let Some(m) = if alt {
+            crate::history_ui::ctrl_alt_z(s)
+        } else {
+            crate::history_ui::ctrl_z(s)
+        } {
             self.say(m);
         }
         self.invalidate();
@@ -49,8 +53,13 @@ impl App {
         use views::menus::*;
         // FILE's first entries go by their place; every other entry by its command (`MenuCmd`), never its label.
         match (menu, item) {
-            (0, FILE_NEW) => return self.ask_discard("starting a new project", crate::dialog::Next::NewProject),
-            (0, FILE_OPEN) => return self.ask_discard("opening another project", crate::dialog::Next::OpenDialog),
+            (0, FILE_NEW) => {
+                return self.ask_discard("starting a new project", crate::dialog::Next::NewProject);
+            }
+            (0, FILE_OPEN) => {
+                return self
+                    .ask_discard("opening another project", crate::dialog::Next::OpenDialog);
+            }
             (0, FILE_SAVE) => return self.save(false),
             (0, FILE_SAVE_AS) => return self.save(true),
             (0, FILE_SAVE_VERSION) => return self.save_new_version(),
@@ -68,7 +77,9 @@ impl App {
             (0, i) if i >= RECENT_PICK => return self.open_recent(i - RECENT_PICK),
             _ => {}
         }
-        let Some(entry) = item_at(menu, item) else { return };
+        let Some(entry) = item_at(menu, item) else {
+            return;
+        };
         match entry.cmd {
             // Theme import (spec: ui/flstheme.md): pick a .flstheme, starting in FL's theme folder when installed.
             MenuCmd::Settings(tab) => self.open_settings(tab),
@@ -76,7 +87,12 @@ impl App {
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),
             // ADD > Sampler: a new Haze Sampler channel at the bottom of the rack (spec: ui/plugin-menu.md §1).
             MenuCmd::Sampler => {
-                if let Some(index) = self.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER) {
+                if let Some(index) = self
+                    .state
+                    .session
+                    .plugins
+                    .index_of(crate::plugins::HAZE_SAMPLER)
+                {
                     self.state.message = crate::plugin_menu::add_generator(self, index, None);
                 }
             }
@@ -102,7 +118,8 @@ impl App {
             MenuCmd::OpenShortcuts => self.open_settings(crate::views::settings::SHORTCUTS),
             // The plugin menus' display mode, as their own radios set it (spec: ui/plugin-menu.md §2-3).
             MenuCmd::View(v) => {
-                self.state.message = crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v))
+                self.state.message =
+                    crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v))
             }
             MenuCmd::Web(url) => self.open_web(url),
             MenuCmd::SaveMidiClip => self.save_midi_clipboard(),
@@ -111,7 +128,9 @@ impl App {
             MenuCmd::CheckUpdates => self.check_updates_now(),
             MenuCmd::NewPattern => {
                 let at = crate::patterns::box_at_mouse(self.mouse);
-                if let Some(m) = crate::patterns::run(&mut self.state, crate::patterns::Cmd::FindFirst, at) {
+                if let Some(m) =
+                    crate::patterns::run(&mut self.state, crate::patterns::Cmd::FindFirst, at)
+                {
                     self.state.message = Some(m);
                 }
             }
@@ -119,9 +138,15 @@ impl App {
             MenuCmd::CancelRecording => self.state.message = Some(self.cancel_recording()),
             MenuCmd::StopSound => self.stop_sound(),
             // spec: ui/unused-channels.md
-            MenuCmd::SelectUnused => self.state.message = crate::rack::run(self, crate::rack::RCmd::SelectUnused),
-            MenuCmd::PurgeClips => self.state.message = crate::rack::run(self, crate::rack::RCmd::Purge),
-            MenuCmd::AutoBypassAll => self.state.message = crate::mixer::run(self, crate::mixer::MCmd::AutoBypassAll),
+            MenuCmd::SelectUnused => {
+                self.state.message = crate::rack::run(self, crate::rack::RCmd::SelectUnused)
+            }
+            MenuCmd::PurgeClips => {
+                self.state.message = crate::rack::run(self, crate::rack::RCmd::Purge)
+            }
+            MenuCmd::AutoBypassAll => {
+                self.state.message = crate::mixer::run(self, crate::mixer::MCmd::AutoBypassAll)
+            }
             MenuCmd::RemoveTeslas => {
                 if let Some(m) = self.ask_remove_teslas() {
                     self.state.message = Some(m);
@@ -137,7 +162,11 @@ impl App {
             // spec: ui/piano-tools.md §4 "Haze"
             MenuCmd::Chords => {
                 let at = self.mouse;
-                crate::playlist::start_edit(&mut self.state, crate::playlist::EditTarget::Chords, at);
+                crate::playlist::start_edit(
+                    &mut self.state,
+                    crate::playlist::EditTarget::Chords,
+                    at,
+                );
                 if let Some(e) = self.state.playlist.edit.as_mut() {
                     e.sel = true;
                 }
@@ -149,7 +178,8 @@ impl App {
                 }
             }
             MenuCmd::ResetEmptyTracks => {
-                if let Some(m) = crate::playlist::run(self, crate::playlist::Cmd::ResetEmptyTracks) {
+                if let Some(m) = crate::playlist::run(self, crate::playlist::Cmd::ResetEmptyTracks)
+                {
                     self.state.message = Some(m);
                 }
             }
@@ -212,7 +242,9 @@ impl App {
     /// A ▸ entry of the open dropdown (spec: ui/menus.md "Look"): its submenu, the app's own popup, opens to the right
     /// of the row as the popups' submenus do (kept on screen); the dropdown stays open under it.
     pub(in crate::app) fn open_menu_sub(&mut self, menu: usize, i: usize) {
-        let Some(fill) = views::menus::sub_at(menu, i) else { return };
+        let Some(fill) = views::menus::sub_at(menu, i) else {
+            return;
+        };
         let at = self
             .hits
             .iter()
@@ -220,15 +252,27 @@ impl App {
             .find(|h| h.action == Action::MenuSub(menu, i))
             .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
         let items = fill(&self.state);
-        self.state.playlist.popup =
-            Some(crate::playlist::Popup { x: at.right(), y: at.y - 2.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(crate::playlist::Popup {
+            x: at.right(),
+            y: at.y - 2.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.state.menu_sub = Some(i);
     }
 
     /// Keyboard navigation while a main menu dropdown is open (`Up`/`Down`/`Left`/`Right`/`Enter`/`Escape`).
-    pub(in crate::app) fn menu_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+    pub(in crate::app) fn menu_key(
+        &mut self,
+        key: &crate::keys::Key,
+        ctrl: bool,
+        alt: bool,
+    ) -> bool {
         use crate::keys::{Key, NamedKey};
-        let Some(menu) = self.state.menu_open else { return false };
+        let Some(menu) = self.state.menu_open else {
+            return false;
+        };
         if self.state.playlist.popup.is_some() {
             return false;
         }
@@ -245,7 +289,8 @@ impl App {
             }
             NamedKey::ArrowDown | NamedKey::ArrowUp => {
                 let dir = if *nk == NamedKey::ArrowDown { 1 } else { -1 };
-                self.state.menu_sel = views::menus::next_selectable(&self.state, menu, self.state.menu_sel, dir);
+                self.state.menu_sel =
+                    views::menus::next_selectable(&self.state, menu, self.state.menu_sel, dir);
                 true
             }
             NamedKey::ArrowRight => {

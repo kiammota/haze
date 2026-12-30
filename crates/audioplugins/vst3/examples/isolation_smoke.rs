@@ -21,7 +21,9 @@ fn main() -> Result<(), String> {
         std::process::exit(isolation::worker_main(&registry));
     }
 
-    isolation::set_worker_executable_override(Some(std::env::current_exe().map_err(|e| e.to_string())?));
+    isolation::set_worker_executable_override(Some(
+        std::env::current_exe().map_err(|e| e.to_string())?,
+    ));
     let mut args = std::env::args_os().skip(1);
     let format = args
         .next()
@@ -55,7 +57,8 @@ fn main() -> Result<(), String> {
                 plugin.process(48_000, &mut left, &mut right);
             } else {
                 for i in 0..left.len() {
-                    let phase = (block * 256 + i) as f32 * (440.0 * std::f32::consts::TAU / 48_000.0);
+                    let phase =
+                        (block * 256 + i) as f32 * (440.0 * std::f32::consts::TAU / 48_000.0);
                     left[i] = phase.sin() * 0.2;
                     right[i] = left[i];
                 }
@@ -64,7 +67,11 @@ fn main() -> Result<(), String> {
             if !left.iter().chain(&right).all(|v| v.is_finite()) {
                 return Err("Non-finite output".into());
             }
-            peak = left.iter().chain(&right).map(|v| v.abs()).fold(peak, f32::max);
+            peak = left
+                .iter()
+                .chain(&right)
+                .map(|v| v.abs())
+                .fold(peak, f32::max);
         }
         if peak < 0.000_001 {
             return Err("No audible output in offline rendering".into());
@@ -91,7 +98,8 @@ fn main() -> Result<(), String> {
                 plugin.process(48_000, &mut left[..frames], &mut right[..frames]);
             } else {
                 for i in 0..frames {
-                    let phase = (block * 256 + i) as f32 * (440.0 * std::f32::consts::TAU / 48_000.0);
+                    let phase =
+                        (block * 256 + i) as f32 * (440.0 * std::f32::consts::TAU / 48_000.0);
                     left[i] = phase.sin() * 0.2;
                     right[i] = left[i];
                 }
@@ -108,9 +116,15 @@ fn main() -> Result<(), String> {
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
     }
     if peaks.iter().any(|&peak| peak < 0.000_001) {
-        return Err(format!("No live output from one or both workers: {peaks:?}"));
+        return Err(format!(
+            "No live output from one or both workers: {peaks:?}"
+        ));
     }
-    println!("Live peaks {peaks:?}; telemetry {:?} {:?}", first.telemetry(), second.telemetry());
+    println!(
+        "Live peaks {peaks:?}; telemetry {:?} {:?}",
+        first.telemetry(),
+        second.telemetry()
+    );
 
     if editor_test {
         #[cfg(target_os = "linux")]
@@ -121,9 +135,14 @@ fn main() -> Result<(), String> {
 
     #[cfg(any(unix, windows))]
     {
-        let parameter = (0..first.param_count()).filter_map(|index| first.param_info(index)).find(|info| {
-            info.automatable && !info.read_only && info.steps == 0 && info.name.to_ascii_lowercase().contains("volume")
-        });
+        let parameter = (0..first.param_count())
+            .filter_map(|index| first.param_info(index))
+            .find(|info| {
+                info.automatable
+                    && !info.read_only
+                    && info.steps == 0
+                    && info.name.to_ascii_lowercase().contains("volume")
+            });
         let edited = if let Some(info) = parameter {
             let old = first.param_value(info.id).unwrap_or(info.default);
             let value = if old < 0.5 { 0.75 } else { 0.25 };
@@ -145,10 +164,15 @@ fn main() -> Result<(), String> {
         } else {
             None
         };
-        first.save_state().ok_or("Could not capture test plugin state")?;
+        first
+            .save_state()
+            .ok_or("Could not capture test plugin state")?;
         terminate_test_worker(first.worker_pid())?;
         let deadline = Instant::now() + Duration::from_secs(5);
-        while matches!(first.health(), PluginHealth::Running | PluginHealth::Starting) {
+        while matches!(
+            first.health(),
+            PluginHealth::Running | PluginHealth::Starting
+        ) {
             if Instant::now() >= deadline {
                 return Err("Worker exit was not detected".into());
             }
@@ -159,7 +183,9 @@ fn main() -> Result<(), String> {
         }
         // Preparing the replacement must not retain the active instance lock.
         let task = first.prepare_recovery()?;
-        let prepared = std::thread::spawn(task).join().map_err(|_| "Recovery worker panicked")??;
+        let prepared = std::thread::spawn(task)
+            .join()
+            .map_err(|_| "Recovery worker panicked")??;
         first.finish_recovery(prepared)?;
         if !matches!(first.health(), PluginHealth::Running) {
             return Err("Worker did not recover".into());
@@ -168,9 +194,15 @@ fn main() -> Result<(), String> {
         // Verify an edited parameter after the controller has refreshed.
         if let Some((id, value)) = edited {
             let deadline = Instant::now() + Duration::from_secs(5);
-            while first.param_value(id).is_none_or(|actual| (actual - value).abs() > 0.001) {
+            while first
+                .param_value(id)
+                .is_none_or(|actual| (actual - value).abs() > 0.001)
+            {
                 if Instant::now() >= deadline {
-                    return Err(format!("Restored parameter {id} differs from {value}: {:?}", first.param_value(id)));
+                    return Err(format!(
+                        "Restored parameter {id} differs from {value}: {:?}",
+                        first.param_value(id)
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -181,14 +213,22 @@ fn main() -> Result<(), String> {
                 first.process(48_000, &mut left, &mut right);
                 std::thread::sleep(Duration::from_millis(6));
             }
-            let restored = first.save_state().ok_or("Could not capture restored plugin state")?;
+            let restored = first
+                .save_state()
+                .ok_or("Could not capture restored plugin state")?;
             if !second.load_state(&restored) {
                 return Err("Could not load recovered state in the second worker".into());
             }
             let deadline = Instant::now() + Duration::from_secs(5);
-            while second.param_value(id).is_none_or(|actual| (actual - value).abs() > 0.001) {
+            while second
+                .param_value(id)
+                .is_none_or(|actual| (actual - value).abs() > 0.001)
+            {
                 if Instant::now() >= deadline {
-                    return Err(format!("Saved parameter {id} differs from {value}: {:?}", second.param_value(id)));
+                    return Err(format!(
+                        "Saved parameter {id} differs from {value}: {:?}",
+                        second.param_value(id)
+                    ));
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -285,7 +325,17 @@ mod x11 {
                 if display.is_null() {
                     return Err("Cannot open the X11 display".into());
                 }
-                let id = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1200, 760, 0, 0, 0);
+                let id = XCreateSimpleWindow(
+                    display,
+                    XDefaultRootWindow(display),
+                    0,
+                    0,
+                    1200,
+                    760,
+                    0,
+                    0,
+                    0,
+                );
                 XMapWindow(display, id);
                 XSync(display, 0);
                 Ok(Self { display, id })
@@ -295,7 +345,16 @@ mod x11 {
         fn children(&self) -> Result<u32, String> {
             let (mut root, mut parent, mut children, mut count) = (0, 0, std::ptr::null_mut(), 0);
             // SAFETY: all output pointers refer to local variables.
-            let ok = unsafe { XQueryTree(self.display, self.id, &mut root, &mut parent, &mut children, &mut count) };
+            let ok = unsafe {
+                XQueryTree(
+                    self.display,
+                    self.id,
+                    &mut root,
+                    &mut parent,
+                    &mut children,
+                    &mut count,
+                )
+            };
             if !children.is_null() {
                 unsafe { XFree(children.cast()) };
             }

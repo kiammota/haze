@@ -44,15 +44,27 @@ impl Kit {
         let spans = (0..n)
             .map(|i| {
                 let start = (st.slices[i].start as usize).min(frames);
-                let next = st.slices.get(i + 1).map_or(frames, |s| (s.start as usize).min(frames)).max(start);
-                Span { start, next, reversed: st.slices[i].reversed() }
+                let next = st
+                    .slices
+                    .get(i + 1)
+                    .map_or(frames, |s| (s.start as usize).min(frames))
+                    .max(start);
+                Span {
+                    start,
+                    next,
+                    reversed: st.slices[i].reversed(),
+                }
             })
             .collect();
         let mut keys = [None; 128];
         for (k, slot) in keys.iter_mut().enumerate() {
             *slot = st.slice_for(k as i32).map(|i| i as u16);
         }
-        Kit { sample, spans, keys }
+        Kit {
+            sample,
+            spans,
+            keys,
+        }
     }
 }
 
@@ -70,7 +82,13 @@ pub struct Block {
 
 impl Default for Block {
     fn default() -> Self {
-        Block { cents: 0.0, attack_ms: 0.0, decay_ms: 4.0, declick: true, to_end: false }
+        Block {
+            cents: 0.0,
+            attack_ms: 0.0,
+            decay_ms: 4.0,
+            declick: true,
+            to_end: false,
+        }
     }
 }
 
@@ -96,7 +114,12 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(rate: f32) -> Self {
-        Engine { rate: rate.max(1.0), voices: Vec::with_capacity(VOICES), clock: 0, ended: Vec::new() }
+        Engine {
+            rate: rate.max(1.0),
+            voices: Vec::with_capacity(VOICES),
+            clock: 0,
+            ended: Vec::new(),
+        }
     }
 
     pub fn set_rate(&mut self, rate: f32) {
@@ -112,7 +135,10 @@ impl Engine {
     }
 
     pub fn sounding(&self) -> impl Iterator<Item = u8> + '_ {
-        self.voices.iter().filter(|v| v.release.is_none()).map(|v| v.key)
+        self.voices
+            .iter()
+            .filter(|v| v.release.is_none())
+            .map(|v| v.key)
     }
 
     /// Voices that ended since the last call (key, host voice id).
@@ -122,7 +148,9 @@ impl Engine {
 
     /// Starts a voice for `key`; keys without a slice are silent.
     pub fn note_on(&mut self, kit: Option<&Kit>, key: u8, velocity: f32, id: Option<i32>) {
-        let Some(slice) = kit.and_then(|k| k.keys.get(usize::from(key)).copied().flatten()) else { return };
+        let Some(slice) = kit.and_then(|k| k.keys.get(usize::from(key)).copied().flatten()) else {
+            return;
+        };
         if self.voices.len() >= VOICES
             && let Some(i) = (0..self.voices.len()).min_by_key(|&i| self.voices[i].age)
         {
@@ -143,9 +171,12 @@ impl Engine {
 
     /// The note ends: its voices fade out.
     pub fn note_off(&mut self, key: u8, id: Option<i32>, b: &Block) {
-        let n = ((RELEASE_S + if b.declick { DECLICK_S } else { 0.0 }) * f64::from(self.rate)).round().max(1.0) as u32;
+        let n = ((RELEASE_S + if b.declick { DECLICK_S } else { 0.0 }) * f64::from(self.rate))
+            .round()
+            .max(1.0) as u32;
         for v in &mut self.voices {
-            if v.key == key && v.release.is_none() && (id.is_none() || v.id.is_none() || v.id == id) {
+            if v.key == key && v.release.is_none() && (id.is_none() || v.id.is_none() || v.id == id)
+            {
                 v.release = Some((n, n));
             }
         }
@@ -187,7 +218,12 @@ impl Engine {
                 }
                 let mut g = v.gain;
                 let left_of = len - v.pos;
-                for (fade, at) in [(att, v.pos), (dec, left_of), (click, v.pos), (click, left_of)] {
+                for (fade, at) in [
+                    (att, v.pos),
+                    (dec, left_of),
+                    (click, v.pos),
+                    (click, left_of),
+                ] {
                     if fade > 0.0 && at < fade {
                         g *= (at / fade) as f32;
                     }
@@ -208,7 +244,9 @@ impl Engine {
                 };
                 let k = x.floor() as usize;
                 let f = (x - k as f64) as f32;
-                let at = |ch: &[f32], j: usize| ch.get(j.min(end.saturating_sub(1))).copied().unwrap_or(0.0);
+                let at = |ch: &[f32], j: usize| {
+                    ch.get(j.min(end.saturating_sub(1))).copied().unwrap_or(0.0)
+                };
                 let (l0, r0) = (at(&s.left, k), at(&s.right, k));
                 let (l1, r1) = (at(&s.left, k + 1), at(&s.right, k + 1));
                 *l += g * (l0 + (l1 - l0) * f);
@@ -219,10 +257,9 @@ impl Engine {
         }
         let ended = &mut self.ended;
         self.voices.retain(|v| {
-            let len = kit
-                .spans
-                .get(v.slice)
-                .map_or(0.0, |sp| ((if b.to_end { frames } else { sp.next }).saturating_sub(sp.start)) as f64);
+            let len = kit.spans.get(v.slice).map_or(0.0, |sp| {
+                ((if b.to_end { frames } else { sp.next }).saturating_sub(sp.start)) as f64
+            });
             let done = v.pos >= len - 1.0 || v.release.is_some_and(|(n, _)| n == 0);
             if done {
                 ended.push((v.key, v.id));
@@ -241,13 +278,29 @@ mod tests {
     fn kit() -> Kit {
         let left: Vec<f32> = (0..1000).map(|i| i as f32 / 1000.0).collect();
         let right = left.iter().map(|v| -v).collect();
-        let mut st = State { slices: vec![Slice::at(0), Slice::at(100), Slice::at(300)], ..State::default() };
+        let mut st = State {
+            slices: vec![Slice::at(0), Slice::at(100), Slice::at(300)],
+            ..State::default()
+        };
         st.slices[2].flags = 1;
-        Kit::new(Arc::new(Sample { rate: 1000, left, right }), &st)
+        Kit::new(
+            Arc::new(Sample {
+                rate: 1000,
+                left,
+                right,
+            }),
+            &st,
+        )
     }
 
     fn plain() -> Block {
-        Block { cents: 0.0, attack_ms: 0.0, decay_ms: 0.0, declick: false, to_end: false }
+        Block {
+            cents: 0.0,
+            attack_ms: 0.0,
+            decay_ms: 0.0,
+            declick: false,
+            to_end: false,
+        }
     }
 
     fn play(e: &mut Engine, k: &Kit, n: usize, b: &Block) -> Vec<f32> {
@@ -259,13 +312,21 @@ mod tests {
     #[test]
     fn a_key_plays_its_slice_to_the_next_start() {
         let k = kit();
-        assert_eq!((k.keys[60], k.keys[61], k.keys[62], k.keys[63]), (Some(0), Some(1), Some(2), None));
+        assert_eq!(
+            (k.keys[60], k.keys[61], k.keys[62], k.keys[63]),
+            (Some(0), Some(1), Some(2), None)
+        );
         let mut e = Engine::new(1000.0);
         e.note_on(Some(&k), 61, 1.0, None);
         let out = play(&mut e, &k, 250, &plain());
         assert!((out[0] - 0.1).abs() < 1e-6 && (out[10] - 0.11).abs() < 1e-6);
         // Frames 100..300, the last one excepted (the interpolation needs the next frame): 199 output samples.
-        assert!(out[198] > 0.29 && out[199] == 0.0, "{} {}", out[198], out[199]);
+        assert!(
+            out[198] > 0.29 && out[199] == 0.0,
+            "{} {}",
+            out[198],
+            out[199]
+        );
         assert!(!e.has_voices());
         assert_eq!(e.take_ended(), vec![(61, None)]);
         // Keys without a slice are silent.
@@ -279,10 +340,21 @@ mod tests {
         let mut e = Engine::new(1000.0);
         e.note_on(Some(&k), 62, 0.5, None);
         let out = play(&mut e, &k, 4, &plain());
-        assert!((out[0] - 0.5 * 0.999).abs() < 1e-6 && (out[1] - 0.5 * 0.998).abs() < 1e-6, "{out:?}");
+        assert!(
+            (out[0] - 0.5 * 0.999).abs() < 1e-6 && (out[1] - 0.5 * 0.998).abs() < 1e-6,
+            "{out:?}"
+        );
         let mut e = Engine::new(1000.0);
         e.note_on(Some(&k), 60, 1.0, None);
-        let out = play(&mut e, &k, 4, &Block { cents: 1200.0, ..plain() });
+        let out = play(
+            &mut e,
+            &k,
+            4,
+            &Block {
+                cents: 1200.0,
+                ..plain()
+            },
+        );
         assert!(
             (out[1] - 0.002).abs() < 1e-6 && (out[2] - 0.004).abs() < 1e-6,
             "an octave up reads two frames a sample"
@@ -295,7 +367,15 @@ mod tests {
         let mut e = Engine::new(1000.0);
         e.note_on(Some(&k), 61, 1.0, None);
         // Attack 10 ms: half way up after 5 frames.
-        let out = play(&mut e, &k, 6, &Block { attack_ms: 10.0, ..plain() });
+        let out = play(
+            &mut e,
+            &k,
+            6,
+            &Block {
+                attack_ms: 10.0,
+                ..plain()
+            },
+        );
         assert!((out[5] - 0.105 * 0.5).abs() < 1e-6, "{}", out[5]);
         // The note ends: 5 ms (5 samples at 1 kHz) to silence.
         e.note_off(61, None, &plain());
@@ -304,7 +384,15 @@ mod tests {
         assert!(!e.has_voices());
         // PLAY TO END: slice 0 plays on past 100.
         e.note_on(Some(&k), 60, 1.0, None);
-        let out = play(&mut e, &k, 400, &Block { to_end: true, ..plain() });
+        let out = play(
+            &mut e,
+            &k,
+            400,
+            &Block {
+                to_end: true,
+                ..plain()
+            },
+        );
         assert!(out[350] > 0.34);
     }
 

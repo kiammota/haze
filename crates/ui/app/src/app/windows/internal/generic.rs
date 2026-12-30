@@ -37,7 +37,9 @@ struct Generic {
 
 /// The host can always expose the parameters a plugin reports, even when its GUI is unavailable.
 pub(crate) fn factory(params: Vec<ParamInfo>, reason: String) -> EditorFactory {
-    EditorFactory(Arc::new(move || Box::new(Generic::new(params.clone(), &reason))))
+    EditorFactory(Arc::new(move || {
+        Box::new(Generic::new(params.clone(), &reason))
+    }))
 }
 
 impl Generic {
@@ -45,11 +47,25 @@ impl Generic {
         let parameters: Vec<_> = params
             .into_iter()
             .filter(|p| !p.hidden)
-            .map(|info| Parameter { value: info.default.clamp(0.0, 1.0), info })
+            .map(|info| Parameter {
+                value: info.default.clamp(0.0, 1.0),
+                info,
+            })
             .collect();
-        let indices = parameters.iter().enumerate().map(|(i, p)| (p.info.id, i)).collect();
+        let indices = parameters
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.info.id, i))
+            .collect();
         let reason = Self::reason_lines(reason);
-        Self { parameters, reason, indices, first: 0, drag: None, revision: 0 }
+        Self {
+            parameters,
+            reason,
+            indices,
+            first: 0,
+            drag: None,
+            revision: 0,
+        }
     }
 
     fn reason_lines(reason: &str) -> [String; 2] {
@@ -94,7 +110,10 @@ impl Generic {
         }
         p.value = value;
         self.revision = self.revision.wrapping_add(1);
-        Some(Output::Param { id: self.id(i), value: value as f32 })
+        Some(Output::Param {
+            id: self.id(i),
+            value: value as f32,
+        })
     }
 
     fn change_at_x(&mut self, i: usize, x: f32) -> Option<Output> {
@@ -102,7 +121,10 @@ impl Generic {
     }
 
     fn gesture(&self, i: usize, phase: Gesture) -> Output {
-        Output::Gesture { id: self.id(i), phase }
+        Output::Gesture {
+            id: self.id(i),
+            phase,
+        }
     }
 
     fn value_text(p: &Parameter) -> String {
@@ -123,17 +145,56 @@ impl Editor for Generic {
     fn paint(&mut self, canvas: &mut Canvas, palette: &theme::Palette) {
         canvas.text_mid(Font::new(16), 14.0, 19.0, palette.text, "Plugin parameters");
         for (i, line) in self.reason.iter().enumerate() {
-            canvas.text_clip(Font::new(11), 14.0, 34.0 + i as f32 * 14.0, 530.0, palette.text_dim, line);
+            canvas.text_clip(
+                Font::new(11),
+                14.0,
+                34.0 + i as f32 * 14.0,
+                530.0,
+                palette.text_dim,
+                line,
+            );
         }
-        for (line, p) in self.parameters.iter().skip(self.first).take(VISIBLE).enumerate() {
+        for (line, p) in self
+            .parameters
+            .iter()
+            .skip(self.first)
+            .take(VISIBLE)
+            .enumerate()
+        {
             let y = TOP + line as f32 * ROW;
-            canvas.fill_rrect(Rect::new(8.0, y + 1.0, 540.0, ROW - 2.0), 3.0, palette.s(0x24282b));
-            canvas.text_clip(Font::new(13), 15.0, y + 5.0, BAR_X - 23.0, palette.text, &p.info.name);
+            canvas.fill_rrect(
+                Rect::new(8.0, y + 1.0, 540.0, ROW - 2.0),
+                3.0,
+                palette.s(0x24282b),
+            );
+            canvas.text_clip(
+                Font::new(13),
+                15.0,
+                y + 5.0,
+                BAR_X - 23.0,
+                palette.text,
+                &p.info.name,
+            );
             let bar = Rect::new(BAR_X, y + 8.0, BAR_W, 13.0);
             canvas.fill_rrect(bar, 3.0, palette.s(0x17191b));
-            let color = if p.info.read_only { palette.text_dim } else { palette.a(0x40baac) };
-            canvas.fill_rrect(Rect::new(BAR_X, y + 8.0, BAR_W * p.value as f32, 13.0), 3.0, color);
-            canvas.text_clip(Font::new(12), 476.0, y + 5.0, 69.0, palette.text, &Self::value_text(p));
+            let color = if p.info.read_only {
+                palette.text_dim
+            } else {
+                palette.a(0x40baac)
+            };
+            canvas.fill_rrect(
+                Rect::new(BAR_X, y + 8.0, BAR_W * p.value as f32, 13.0),
+                3.0,
+                color,
+            );
+            canvas.text_clip(
+                Font::new(12),
+                476.0,
+                y + 5.0,
+                69.0,
+                palette.text,
+                &Self::value_text(p),
+            );
         }
         let total = self.parameters.len();
         let label = if total == 0 {
@@ -152,13 +213,23 @@ impl Editor for Generic {
     fn input(&mut self, event: Input) -> Vec<Output> {
         let mut out = Vec::new();
         match event {
-            Input::Down { x, y, button, double, .. } => {
+            Input::Down {
+                x,
+                y,
+                button,
+                double,
+                ..
+            } => {
                 let Some(i) = self.row(y) else { return out };
                 if self.parameters[i].info.read_only {
                     return out;
                 }
                 if double || button == Button::Right {
-                    out.push(Output::TypeIn { id: self.id(i), x, y });
+                    out.push(Output::TypeIn {
+                        id: self.id(i),
+                        x,
+                        y,
+                    });
                 } else if button == Button::Left && (BAR_X..=BAR_X + BAR_W).contains(&x) {
                     self.drag = Some(i);
                     out.push(self.gesture(i, Gesture::Begin));
@@ -251,10 +322,28 @@ mod tests {
             mods: Mods::default(),
             double: false,
         });
-        assert_eq!(down[0], Output::Gesture { id: "#91".into(), phase: Gesture::Begin });
-        assert_eq!(down[1], Output::Param { id: "#91".into(), value: 1.0 });
+        assert_eq!(
+            down[0],
+            Output::Gesture {
+                id: "#91".into(),
+                phase: Gesture::Begin
+            }
+        );
+        assert_eq!(
+            down[1],
+            Output::Param {
+                id: "#91".into(),
+                value: 1.0
+            }
+        );
         assert!(editor.capturing());
-        assert_eq!(editor.input(Input::Cancel), vec![Output::Gesture { id: "#91".into(), phase: Gesture::End }]);
+        assert_eq!(
+            editor.input(Input::Cancel),
+            vec![Output::Gesture {
+                id: "#91".into(),
+                phase: Gesture::End
+            }]
+        );
         assert!(!editor.capturing());
     }
 
@@ -275,7 +364,12 @@ mod tests {
         });
         assert!(click.is_empty());
         assert_eq!(editor.parameters[1].value, 0.25);
-        editor.input(Input::Wheel { x: 0.0, y: 0.0, delta: -1.0, mods: Mods::default() });
+        editor.input(Input::Wheel {
+            x: 0.0,
+            y: 0.0,
+            delta: -1.0,
+            mods: Mods::default(),
+        });
         assert_eq!(editor.first, 1);
     }
 

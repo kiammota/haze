@@ -21,9 +21,14 @@ fn waveform_history_flows_downward() {
 
 #[test]
 fn waveform_filled_outline_visual_review() {
-    let Some(path) = std::env::var_os("HAZE_WAVE_REVIEW") else { return };
+    let Some(path) = std::env::var_os("HAZE_WAVE_REVIEW") else {
+        return;
+    };
     let mut canvas = ui::Canvas::new(240, 260, 1.0).unwrap();
-    canvas.fill_rect(ui::Rect::new(0.0, 0.0, 240.0, 260.0), ui::Color::rgb(0x24282b));
+    canvas.fill_rect(
+        ui::Rect::new(0.0, 0.0, 240.0, 260.0),
+        ui::Color::rgb(0x24282b),
+    );
     for (i, width) in [12.0, 24.0, 48.0].into_iter().enumerate() {
         let wave = (0..4000)
             .map(|n| {
@@ -42,7 +47,10 @@ fn waveform_filled_outline_visual_review() {
         );
         canvas.fill_polygon(&pts, ui::Color::rgb(0xa0db40));
     }
-    canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
+    canvas
+        .pixmap
+        .save_png(std::path::PathBuf::from(path))
+        .unwrap();
 }
 
 #[test]
@@ -52,8 +60,16 @@ fn waveform_colours_only_the_loud_portions() {
     let green = Color::rgb(0x00ff00);
     let yellow = Color::rgb(0xffff00);
     let red = Color::rgb(0xff0000);
-    let points =
-        [(0.0, 0.0), (100.0, 0.0), (100.0, 30.0), (55.0, 30.0), (55.0, 90.0), (45.0, 90.0), (45.0, 30.0), (0.0, 30.0)];
+    let points = [
+        (0.0, 0.0),
+        (100.0, 0.0),
+        (100.0, 30.0),
+        (55.0, 30.0),
+        (55.0, 90.0),
+        (45.0, 90.0),
+        (45.0, 30.0),
+        (0.0, 30.0),
+    ];
     super::meter_view::paint_wave_zones(
         &mut canvas,
         Rect::new(0.0, 0.0, 100.0, 100.0),
@@ -80,14 +96,23 @@ use super::*;
 fn fader_and_scale_share_db_positions_and_drag_mapping() {
     let ly = Ly::new(Rect::new(0.0, 0.0, 900.0, 760.0));
     for alternate in [false, true] {
-        let scale = FaderScale { floor: -60.0, alternate };
+        let scale = FaderScale {
+            floor: -60.0,
+            alternate,
+        };
         for db in [0.0_f32, -3.0, -6.0, -12.0, -24.0, -36.0] {
             let value = engine::laws::fader_of_gain(10.0_f64.powf(f64::from(db) / 20.0));
             let expected = level_y(ly.level_scale(), db, scale.floor, alternate);
             let y = scale.y(&ly, value);
-            assert!((y - expected).abs() < 0.01, "{db} dB, alternate {alternate}");
+            assert!(
+                (y - expected).abs() < 0.01,
+                "{db} dB, alternate {alternate}"
+            );
             let moved = scale.dragged(&ly, value, 2.0);
-            assert!((scale.y(&ly, moved) - y - 2.0).abs() < 0.01, "{db} dB, alternate {alternate}");
+            assert!(
+                (scale.y(&ly, moved) - y - 2.0).abs() < 0.01,
+                "{db} dB, alternate {alternate}"
+            );
         }
         assert!(scale.dragged(&ly, 0.8, -10000.0) > 1.0);
         assert!(scale.dragged(&ly, 0.8, 10000.0) < 0.0);
@@ -96,12 +121,21 @@ fn fader_and_scale_share_db_positions_and_drag_mapping() {
 
 #[test]
 fn routing_cable_fits_above_scrollbar_without_moving_sockets() {
-    let points = [(0.0, 60.0), (25.0, 95.0), (50.0, 140.0), (75.0, 95.0), (100.0, 62.0)];
+    let points = [
+        (0.0, 60.0),
+        (25.0, 95.0),
+        (50.0, 140.0),
+        (75.0, 95.0),
+        (100.0, 62.0),
+    ];
     let fitted = frame::fit_cable(&points, 80.0);
     assert_eq!(fitted[0], points[0]);
     assert_eq!(fitted[4], points[4]);
     assert!(fitted.iter().all(|p| p.1 <= 80.0));
-    assert!(matches!(frame::fit_cable(&points, 150.0), std::borrow::Cow::Borrowed(_)));
+    assert!(matches!(
+        frame::fit_cable(&points, 150.0),
+        std::borrow::Cow::Borrowed(_)
+    ));
 }
 
 #[test]
@@ -124,14 +158,26 @@ fn search_focus_keeps_strip_geometry_and_controls_leave_a_safe_gap() {
     app.state.z = vec![Win::Mixer];
     let mut canvas = ui::Canvas::new(1920, 1080, 1.0).unwrap();
     app.paint(&mut canvas, None);
-    let hit = |app: &App, action: Action| app.hits.iter().rev().find(|h| h.action == action).unwrap().rect;
+    let hit = |app: &App, action: Action| {
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| h.action == action)
+            .unwrap()
+            .rect
+    };
     let search = hit(&app, Action::MixerSearch);
     let pan = hit(&app, Action::Knob(KnobId::MixPan(0)));
     let fader = hit(&app, Action::Fader(0));
     assert!(search.bottom() < pan.y);
     assert!(fader.y - pan.bottom() >= 40.0);
     assert_eq!(fader.w, 20.0);
-    assert!(crate::mixer::key(&mut app, &crate::keys::Key::Character("f".into()), true, false));
+    assert!(crate::mixer::key(
+        &mut app,
+        &crate::keys::Key::Character("f".into()),
+        true,
+        false
+    ));
     app.paint(&mut canvas, None);
     assert_eq!(hit(&app, Action::MixerSearch), search);
     assert_eq!(hit(&app, Action::Knob(KnobId::MixPan(0))), pan);
@@ -151,13 +197,22 @@ fn fader_detent_approaches_latches_and_releases_smoothly() {
     assert!(!latched);
 
     // Enter detent from below: snaps to exact 0.0 dB.
-    assert_eq!(fader_detent(FADER_DETENT_POS - 0.003, &mut latched), FADER_DETENT_POS);
+    assert_eq!(
+        fader_detent(FADER_DETENT_POS - 0.003, &mut latched),
+        FADER_DETENT_POS
+    );
     assert!(latched);
     assert_eq!(engine::laws::fader_gain(FADER_DETENT_POS), 1.0);
 
     // Hysteresis holds 0.0 dB against small jitter on both sides.
-    assert_eq!(fader_detent(FADER_DETENT_POS + 0.009, &mut latched), FADER_DETENT_POS);
-    assert_eq!(fader_detent(FADER_DETENT_POS - 0.010, &mut latched), FADER_DETENT_POS);
+    assert_eq!(
+        fader_detent(FADER_DETENT_POS + 0.009, &mut latched),
+        FADER_DETENT_POS
+    );
+    assert_eq!(
+        fader_detent(FADER_DETENT_POS - 0.010, &mut latched),
+        FADER_DETENT_POS
+    );
     assert!(latched);
 
     // Breaking past EXIT releases smoothly above 0 dB with no permanent lock or big jump.
@@ -166,7 +221,10 @@ fn fader_detent_approaches_latches_and_releases_smoothly() {
     assert!((released - (FADER_DETENT_POS + 0.002)).abs() < 1e-12);
 
     // Symmetric approach and latch from above.
-    assert_eq!(fader_detent(FADER_DETENT_POS + 0.002, &mut latched), FADER_DETENT_POS);
+    assert_eq!(
+        fader_detent(FADER_DETENT_POS + 0.002, &mut latched),
+        FADER_DETENT_POS
+    );
     assert!(latched);
     let released_down = fader_detent(FADER_DETENT_POS - FADER_DETENT_EXIT - 0.004, &mut latched);
     assert!(!latched);
@@ -177,7 +235,10 @@ fn fader_detent_approaches_latches_and_releases_smoothly() {
 fn fader_readout_only_shows_unity_while_held() {
     use super::*;
     assert_eq!(fader_readout(FADER_DETENT_POS, false), None);
-    assert_eq!(fader_readout(FADER_DETENT_POS, true).as_deref(), Some("0.0 dB"));
+    assert_eq!(
+        fader_readout(FADER_DETENT_POS, true).as_deref(),
+        Some("0.0 dB")
+    );
     assert!(fader_readout(0.5, false).unwrap().starts_with('-'));
     assert!(fader_readout(1.0, false).unwrap().starts_with('+'));
     assert_eq!(fader_readout(0.0, false).as_deref(), Some("—"));
@@ -204,8 +265,15 @@ fn unity_label_survives_compact_scales() {
         for alternate in [false, true] {
             let ly = Ly::new(Rect::new(0.0, 0.0, 900.0, height));
             let labels: Vec<_> = scale_labels(ly.level_scale(), -60.0, alternate).collect();
-            assert_eq!(labels.iter().filter(|(label, _)| *label == "0 dB").count(), 1);
-            assert!(labels.windows(2).all(|pair| pair[1].1 - pair[0].1 >= SCALE_LABEL_H));
+            assert_eq!(
+                labels.iter().filter(|(label, _)| *label == "0 dB").count(),
+                1
+            );
+            assert!(
+                labels
+                    .windows(2)
+                    .all(|pair| pair[1].1 - pair[0].1 >= SCALE_LABEL_H)
+            );
         }
     }
 }
@@ -213,7 +281,11 @@ fn unity_label_survives_compact_scales() {
 #[test]
 fn excessive_docks_leave_master_and_panel_uncovered() {
     let strips = Rect::new(10.0, 0.0, 320.0, 400.0);
-    let docks = Docks { parts: Default::default(), widths: [500.0, 0.0, 500.0], w: STRIP_W };
+    let docks = Docks {
+        parts: Default::default(),
+        widths: [500.0, 0.0, 500.0],
+        w: STRIP_W,
+    };
     let middle = docks.area(strips);
     assert_eq!(middle.x, strips.x + MASTER_END);
     assert_eq!(middle.w, 0.0);
@@ -225,7 +297,10 @@ fn fader_and_meter_share_the_level_area() {
     use super::*;
     let ly = Ly::new(ui::Rect::new(0.0, 20.0, 800.0, 500.0));
     let area = ly.levels();
-    let scale = FaderScale { floor: -60.0, alternate: false };
+    let scale = FaderScale {
+        floor: -60.0,
+        alternate: false,
+    };
     assert!(scale.y(&ly, 1.0) >= area.y + HANDLE_MARGIN);
     assert_eq!(scale.y(&ly, 0.0), ly.level_scale().bottom());
     assert_eq!(ly.travel(), ly.level_scale().h);

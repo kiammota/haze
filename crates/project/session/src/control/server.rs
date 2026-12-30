@@ -44,7 +44,11 @@ fn new_token() -> String {
     use std::hash::{BuildHasher, Hasher};
     let half = || {
         let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos()),
+        );
         h.finish()
     };
     format!("{:016x}{:016x}", half(), half())
@@ -53,7 +57,9 @@ fn new_token() -> String {
 /// Without the `rpc` feature nothing listens.
 #[cfg(not(feature = "rpc"))]
 pub fn start(_at: &str, _level: Level, _wake: fn()) -> std::io::Result<Server> {
-    Err(std::io::Error::other("the control socket is not in this build"))
+    Err(std::io::Error::other(
+        "the control socket is not in this build",
+    ))
 }
 
 /// Starts listening at `at` (a socket path, or a port number); `wake` wakes the UI thread when a request comes.
@@ -77,34 +83,47 @@ pub fn start(at: &str, level: Level, wake: fn()) -> std::io::Result<Server> {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o600))?;
             shown = at.to_string();
-            std::thread::Builder::new().name("control".into()).spawn(move || {
-                for (conn, s) in l.incoming().flatten().enumerate() {
-                    if let Ok(w) = s.try_clone() {
-                        serve(conn as u64 + 1, BufReader::new(s), w, tx.clone(), wake);
+            std::thread::Builder::new()
+                .name("control".into())
+                .spawn(move || {
+                    for (conn, s) in l.incoming().flatten().enumerate() {
+                        if let Ok(w) = s.try_clone() {
+                            serve(conn as u64 + 1, BufReader::new(s), w, tx.clone(), wake);
+                        }
                     }
-                }
-            })?;
+                })?;
         }
     }
     #[cfg(not(unix))]
     {
         shown = tcp(at, tx, wake)?;
     }
-    Ok(Server { rx, level, headless: false, clients: Default::default(), at: shown, token })
+    Ok(Server {
+        rx,
+        level,
+        headless: false,
+        clients: Default::default(),
+        at: shown,
+        token,
+    })
 }
 
 #[cfg(feature = "rpc")]
 fn tcp(at: &str, tx: Sender<Request>, wake: fn()) -> std::io::Result<String> {
-    let port: u16 = at.parse().map_err(|_| std::io::Error::other(format!("not a port: {at}")))?;
+    let port: u16 = at
+        .parse()
+        .map_err(|_| std::io::Error::other(format!("not a port: {at}")))?;
     let l = std::net::TcpListener::bind(("127.0.0.1", port))?;
     let shown = l.local_addr()?.to_string();
-    std::thread::Builder::new().name("control".into()).spawn(move || {
-        for (conn, s) in l.incoming().flatten().enumerate() {
-            if let Ok(w) = s.try_clone() {
-                serve(conn as u64 + 1, BufReader::new(s), w, tx.clone(), wake);
+    std::thread::Builder::new()
+        .name("control".into())
+        .spawn(move || {
+            for (conn, s) in l.incoming().flatten().enumerate() {
+                if let Ok(w) = s.try_clone() {
+                    serve(conn as u64 + 1, BufReader::new(s), w, tx.clone(), wake);
+                }
             }
-        }
-    })?;
+        })?;
     Ok(shown)
 }
 
@@ -171,10 +190,12 @@ impl Flags {
                     continue;
                 }
                 "--control-level" => {
-                    let v = args.get(i + 1).ok_or("--control-level needs read, propose or edit")?;
-                    f.level = Some(
-                        Level::parse(v).ok_or_else(|| format!("--control-level: {v} is not read, propose or edit"))?,
-                    );
+                    let v = args
+                        .get(i + 1)
+                        .ok_or("--control-level needs read, propose or edit")?;
+                    f.level = Some(Level::parse(v).ok_or_else(|| {
+                        format!("--control-level: {v} is not read, propose or edit")
+                    })?);
                     args.drain(i..i + 2);
                     continue;
                 }
@@ -183,8 +204,10 @@ impl Flags {
                     continue;
                 }
             };
-            let v =
-                args.get(i + 1).filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{} needs a value", args[i]))?;
+            let v = args
+                .get(i + 1)
+                .filter(|v| !v.starts_with("--"))
+                .ok_or_else(|| format!("{} needs a value", args[i]))?;
             *slot = Some(v.clone());
             args.drain(i..i + 2);
         }
@@ -248,7 +271,13 @@ pub fn serve_headless(
         ses.midi = crate::midi_in::MidiIn::open(&ses.settings, || {});
         eprintln!(
             "Haze: MIDI inputs {}",
-            ses.midi.inputs.iter().filter(|i| i.open).map(|i| i.name.as_str()).collect::<Vec<_>>().join(", ")
+            ses.midi
+                .inputs
+                .iter()
+                .filter(|i| i.open)
+                .map(|i| i.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
     loop {
@@ -271,7 +300,13 @@ pub fn serve_tick(ses: &mut crate::session::Session) {
                 saves: server.headless,
                 token: server.token.clone(),
             });
-            if let Some(a) = super::rpc::rpc_line_in(ses, &mut client, &req.line, 0, &mut super::rpc::Asks::default()) {
+            if let Some(a) = super::rpc::rpc_line_in(
+                ses,
+                &mut client,
+                &req.line,
+                0,
+                &mut super::rpc::Asks::default(),
+            ) {
                 let _ = req.reply.send(a);
             }
             server.clients.insert(req.conn, client);

@@ -21,7 +21,12 @@ impl TrackCapture {
     fn take(&mut self, frames: usize) -> Vec<Vec<f32>> {
         self.tracks
             .as_mut()
-            .map(|tracks| tracks.iter_mut().map(|track| track.drain(..frames.min(track.len())).collect()).collect())
+            .map(|tracks| {
+                tracks
+                    .iter_mut()
+                    .map(|track| track.drain(..frames.min(track.len())).collect())
+                    .collect()
+            })
             .unwrap_or_default()
     }
 }

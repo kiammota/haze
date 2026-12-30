@@ -38,19 +38,40 @@ pub(super) fn apply_quietly(s: &mut State, commands: Vec<Command>) {
 
 /// The commands that route track `from` to `to` only: its other routes and sends go.
 pub(super) fn unroute_all(s: &State, from: u16, keep: Option<u16>) -> Vec<Command> {
-    let Some(m) = track(&s.session, from) else { return Vec::new() };
-    let mut dests: Vec<u16> =
-        m.routes.iter().copied().chain(m.send_levels.iter().map(|l| l.0)).filter(|&d| Some(d) != keep).collect();
+    let Some(m) = track(&s.session, from) else {
+        return Vec::new();
+    };
+    let mut dests: Vec<u16> = m
+        .routes
+        .iter()
+        .copied()
+        .chain(m.send_levels.iter().map(|l| l.0))
+        .filter(|&d| Some(d) != keep)
+        .collect();
     dests.sort_unstable();
     dests.dedup();
     dests
         .into_iter()
-        .filter_map(|d| Some(Command::SetSend { from: id_of(s, from)?, to: id_of(s, d)?, level: None }))
+        .filter_map(|d| {
+            Some(Command::SetSend {
+                from: id_of(s, from)?,
+                to: id_of(s, d)?,
+                level: None,
+            })
+        })
         .collect()
 }
 
-pub const LAYOUTS: [&str; 8] =
-    ["Compact", "Compact 2", "Compact alt", "Wide", "Wide 2", "Wide 3", "Wide alt", "Extra large"];
+pub const LAYOUTS: [&str; 8] = [
+    "Compact",
+    "Compact 2",
+    "Compact alt",
+    "Wide",
+    "Wide 2",
+    "Wide 3",
+    "Wide alt",
+    "Extra large",
+];
 /// Index of "Wide" (the default layout).
 pub const WIDE: u8 = 3;
 /// Indices of "Wide 2" and "Wide 3": Wide's strip, wider (`views::mixer::layout_strip_w`).
@@ -78,7 +99,13 @@ pub const WAVE_SECONDS: f64 = 4.0;
 /// The current track first, then the other selected ones.
 pub fn selected(s: &State) -> Vec<u16> {
     let mut v = vec![s.selected_mixer];
-    v.extend(s.mixer.sel.iter().copied().filter(|&t| t != s.selected_mixer));
+    v.extend(
+        s.mixer
+            .sel
+            .iter()
+            .copied()
+            .filter(|&t| t != s.selected_mixer),
+    );
     v
 }
 
@@ -98,7 +125,11 @@ pub fn group_levels(s: &mut State) -> Vec<(u16, f64)> {
     sel.sort_unstable();
     if !s.mixer.faders.holds(&s.session, &sel) {
         let levels = sel.iter().map(|&t| (t, volume(&s.session, t))).collect();
-        s.mixer.faders = FaderGroup { levels, moved: None, shifted: None };
+        s.mixer.faders = FaderGroup {
+            levels,
+            moved: None,
+            shifted: None,
+        };
     }
     s.mixer.faders.levels.clone()
 }
@@ -123,7 +154,12 @@ pub fn group_fader(other: f64, level: f64, v: f64) -> f64 {
 pub fn slot_names_of(p: &model::Project) -> HashMap<(u16, u8), String> {
     p.mixer
         .iter()
-        .flat_map(|m| m.slot_names.iter().enumerate().filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?))))
+        .flat_map(|m| {
+            m.slot_names
+                .iter()
+                .enumerate()
+                .filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?)))
+        })
         .collect()
 }
 
@@ -132,7 +168,12 @@ pub fn slot_names_of(p: &model::Project) -> HashMap<(u16, u8), String> {
 pub fn slot_colors_of(p: &model::Project) -> HashMap<(u16, u8), Rgb> {
     p.mixer
         .iter()
-        .flat_map(|m| m.slot_colors.iter().enumerate().filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?))))
+        .flat_map(|m| {
+            m.slot_colors
+                .iter()
+                .enumerate()
+                .filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?)))
+        })
         .collect()
 }
 
@@ -150,6 +191,10 @@ pub(super) fn remove_question(n: usize) -> String {
 /// "Volume: 100%  0.0dB  1.00" (§4); `label` = "Volume" or "To Bus 3".
 pub fn level_text(label: &str, v: f64) -> String {
     let g = engine::laws::fader_gain(v);
-    let db = if g > 0.0 { format!("{:.1}dB", 20.0 * g.log10()) } else { "-INFdB".into() };
+    let db = if g > 0.0 {
+        format!("{:.1}dB", 20.0 * g.log10())
+    } else {
+        "-INFdB".into()
+    };
     format!("{label}: {:.0}%  {db}  {g:.2}", v / 0.8 * 100.0)
 }

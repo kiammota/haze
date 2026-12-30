@@ -11,10 +11,11 @@ use dsp::glide::Glide;
 use model::{ChannelKind, ClipSource, Project, Stretching};
 
 use super::{
-    click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks, mix_level, multicore,
-    notes, param_auto, pdc, phase_frame, processing_order, reversed_copy, schedule, schedule_controls,
-    stretched_frames, rec, Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport,
-    Fx, FxSlot, InstTuning, MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
+    click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks,
+    mix_level, multicore, notes, param_auto, pdc, phase_frame, processing_order, reversed_copy,
+    schedule, schedule_controls, stretched_frames, rec, Adjust, AutoClip, BUSY_WAIT, ChannelState,
+    ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot, InstTuning, MixTrack, PlayMode,
+    Route, Sched, SINC_W, TrackCapture, Trigger,
 };
 use crate::clock::Clock;
 use crate::envelope;
@@ -47,10 +48,19 @@ impl Engine {
         e
     }
 
-    fn build(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, hosted: &[usize]) -> Self {
+    fn build(
+        project: &Project,
+        library: &mut SampleLibrary,
+        rate: u32,
+        mode: PlayMode,
+        hosted: &[usize],
+    ) -> Self {
         super::voices::prepare();
         let mut report = EngineReport::default();
-        let tempo = project.tempo.filter(|t| t.is_finite() && *t > 0.0).unwrap_or(140.0);
+        let tempo = project
+            .tempo
+            .filter(|t| t.is_finite() && *t > 0.0)
+            .unwrap_or(140.0);
         let ppq = project.ppq.max(1);
         // The tempo the ticks run at (spec: audio/timing.md "The tempo counts the bar's beats").
         let tick_tempo = project.tick_tempo(tempo);
@@ -82,10 +92,21 @@ impl Engine {
                 let use_loop = ch
                     .sound
                     .sampler_flags
-                    .map_or(ch.kind == ChannelKind::Sampler, |f| f & model::ChannelSound::USE_LOOP != 0);
-                let own_loop = |n: usize| ch.sound.loop_points.is_some_and(|[a, b]| b > a && (a > 0 || b < n as i64));
+                    .map_or(ch.kind == ChannelKind::Sampler, |f| {
+                        f & model::ChannelSound::USE_LOOP != 0
+                    });
+                let own_loop = |n: usize| {
+                    ch.sound
+                        .loop_points
+                        .is_some_and(|[a, b]| b > a && (a > 0 || b < n as i64))
+                };
                 let looped = length.is_some_and(|(n, _)| {
-                    use_loop && (own_loop(n) || ch.sample_path.as_deref().is_some_and(|p| library.file_loops(p)))
+                    use_loop
+                        && (own_loop(n)
+                            || ch
+                                .sample_path
+                                .as_deref()
+                                .is_some_and(|p| library.file_loops(p)))
                 });
                 let sample = if plays_sample && length.is_none() {
                     match ch.sample_path.as_deref() {
@@ -98,9 +119,13 @@ impl Engine {
                         }
                         // Haze choice: an empty sampler channel plays a built-in tone so new
                         // projects make sound (FL's empty sampler is silent).
-                        None if ch.kind == ChannelKind::Sampler => {
-                            Some(library.tones.entry(rate).or_insert_with(|| fallback_tone(rate)).clone())
-                        }
+                        None if ch.kind == ChannelKind::Sampler => Some(
+                            library
+                                .tones
+                                .entry(rate)
+                                .or_insert_with(|| fallback_tone(rate))
+                                .clone(),
+                        ),
                         None => None,
                     }
                 } else {
@@ -108,20 +133,32 @@ impl Engine {
                 };
                 let env_on = ch.kind == ChannelKind::Sampler;
                 let adjust = Adjust::of(ch);
-                let volume = if ch.enabled { laws::channel_gain(ch.volume) * f64::from(adjust.mult) } else { 0.0 };
+                let volume = if ch.enabled {
+                    laws::channel_gain(ch.volume) * f64::from(adjust.mult)
+                } else {
+                    0.0
+                };
                 // Stretching (spec: audio/time-stretch.md): resample plays the sample faster or slower; the other methods
                 // play a stretched copy, made once per library (the realtime ones one copy per key, made below). A
                 // library that leaves stretching to the host's sampler plugin plays them by resampling instead, at the
                 // stretched length.
                 let played = sample.as_ref().map(|s| (s.frames(), s.rate)).or(length);
-                let mut how = played.filter(|_| plays_sample).map_or(Stretching::None, |(frames, r)| {
-                    ch.sound.stretching(frames as f64 / f64::from(r.max(1)), tick_tempo)
-                });
-                let seek_pitch = !matches!(how, Stretching::Realtime { .. }) && ch.sound.channel_pitch_applies();
+                let mut how =
+                    played
+                        .filter(|_| plays_sample)
+                        .map_or(Stretching::None, |(frames, r)| {
+                            ch.sound
+                                .stretching(frames as f64 / f64::from(r.max(1)), tick_tempo)
+                        });
+                let seek_pitch =
+                    !matches!(how, Stretching::Realtime { .. }) && ch.sound.channel_pitch_applies();
                 if library.resample_stretches
-                    && let Stretching::Whole { factor, .. } | Stretching::Realtime { factor, .. } = how
+                    && let Stretching::Whole { factor, .. } | Stretching::Realtime { factor, .. } =
+                        how
                 {
-                    how = Stretching::Resample { speed: 1.0 / factor };
+                    how = Stretching::Resample {
+                        speed: 1.0 / factor,
+                    };
                 }
                 let (mut sample, mut length, mut speed, mut from_scale, mut realtime) =
                     (sample, length, 1.0, 1.0, None);
@@ -131,7 +168,11 @@ impl Engine {
                     Stretching::Whole { factor, cents } => {
                         from_scale = factor;
                         sample = sample.map(|s| {
-                            library.stretched(&s, stretched_frames(s.frames(), factor), 2f64.powf(cents / 1200.0))
+                            library.stretched(
+                                &s,
+                                stretched_frames(s.frames(), factor),
+                                2f64.powf(cents / 1200.0),
+                            )
                         });
                         // The instrument plays it: the stretched copy's length is all the trims need.
                         length = length.map(|(frames, r)| (stretched_frames(frames, factor), r));
@@ -145,7 +186,10 @@ impl Engine {
                 let src_ratio = played.map_or(1.0, |(_, r)| f64::from(r) / f64::from(rate)) * speed;
                 let insert = usize::from(ch.mixer_track).min(n_tracks - 1);
                 let knob = f64::from(ch.pitch_cents);
-                let main = ch.misc.main_pitch.then(|| i32::from(project.main_pitch.unwrap_or(0)));
+                let main = ch
+                    .misc
+                    .main_pitch
+                    .then(|| i32::from(project.main_pitch.unwrap_or(0)));
                 let mut state = ChannelState {
                     sample,
                     length,
@@ -173,8 +217,12 @@ impl Engine {
                     init_v: ch.volume,
                     serial: 0,
                     ramp: None,
-                    vol_env: env_on.then(|| envelope::Params::new(&ch.envelopes[model::Envelope::VOLUME])).flatten(),
-                    pitch_env: env_on.then(|| envelope::Params::new(&ch.envelopes[model::Envelope::PITCH])).flatten(),
+                    vol_env: env_on
+                        .then(|| envelope::Params::new(&ch.envelopes[model::Envelope::VOLUME]))
+                        .flatten(),
+                    pitch_env: env_on
+                        .then(|| envelope::Params::new(&ch.envelopes[model::Envelope::PITCH]))
+                        .flatten(),
                     frame_s: 1.0 / f64::from(rate),
                     plugin: ch.kind == ChannelKind::Plugin,
                     smart: ch.misc.cpu.smart_disable,
@@ -186,7 +234,11 @@ impl Engine {
                     realtime,
                     keyed: Vec::new(),
                     reversed: Vec::new(),
-                    clip_level: if ch.kind == ChannelKind::AudioClip { dsp::level::audio_clip_level() } else { 1.0 },
+                    clip_level: if ch.kind == ChannelKind::AudioClip {
+                        dsp::level::audio_clip_level()
+                    } else {
+                        1.0
+                    },
                     adjust,
                     init_adjust: adjust,
                     layer: (ch.kind == ChannelKind::Layer).then(|| layers::Layer::of(ch)),
@@ -205,12 +257,16 @@ impl Engine {
                 r.ring = match (played, r.plugin) {
                     _ if looped => f64::INFINITY,
                     (Some((frames, _)), false) if frames > 0 => {
-                        frames as f64 / state.src_ratio.max(1e-9) * state.realtime.map_or(1.0, |t| t.0.max(1e-9))
+                        frames as f64 / state.src_ratio.max(1e-9)
+                            * state.realtime.map_or(1.0, |t| t.0.max(1e-9))
                     }
                     _ => f64::INFINITY,
                 };
                 if looped {
-                    let release = state.vol_env.as_ref().map_or(0.0, |e| e.release_seconds() * f64::from(rate));
+                    let release = state
+                        .vol_env
+                        .as_ref()
+                        .map_or(0.0, |e| e.release_seconds() * f64::from(rate));
                     r.tail = release + f64::from(r.close);
                 }
                 state
@@ -258,22 +314,48 @@ impl Engine {
                             .filter(|&&r| usize::from(r) < n_tracks && r != m.index)
                             .map(|&r| {
                                 // A route without a level record is at unity (spec: flp/engine-events.md "The mixer").
-                                let level = m.send_levels.iter().find(|(d, _)| *d == r).map(|&(_, l)| l);
-                                let gain = level.map_or(1.0, |l| dsp::mixer::send_gain((l * 16000.0).round() as i32));
-                                Route { dest: usize::from(r), gain, glide: Glide::new(gain), pad: pdc::Pad::default() }
+                                let level =
+                                    m.send_levels.iter().find(|(d, _)| *d == r).map(|&(_, l)| l);
+                                let gain = level.map_or(1.0, |l| {
+                                    dsp::mixer::send_gain((l * 16000.0).round() as i32)
+                                });
+                                Route {
+                                    dest: usize::from(r),
+                                    gain,
+                                    glide: Glide::new(gain),
+                                    pad: pdc::Pad::default(),
+                                }
                             })
                             .collect()
                     };
                     let mut slot_on = [true; model::MAX_MIXER_SLOTS];
                     let mut slot_mix = [12800; model::MAX_MIXER_SLOTS];
                     let mut slot_smart = [false; model::MAX_MIXER_SLOTS];
-                    for (k, on) in m.slot_on.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                    for (k, on) in m
+                        .slot_on
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .take(model::MAX_MIXER_SLOTS)
+                    {
                         slot_on[k] = on;
                     }
-                    for (k, mix) in m.slot_mix.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                    for (k, mix) in m
+                        .slot_mix
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .take(model::MAX_MIXER_SLOTS)
+                    {
                         slot_mix[k] = mix_level(mix);
                     }
-                    for (k, cpu) in m.slot_cpu.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                    for (k, cpu) in m
+                        .slot_cpu
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .take(model::MAX_MIXER_SLOTS)
+                    {
                         slot_smart[k] = cpu.smart_disable;
                     }
                     let mut t = MixTrack {
@@ -313,7 +395,11 @@ impl Engine {
 
         let mut controls: Vec<CtlEvent> = schedule_controls(project, mode)
             .into_iter()
-            .map(|(tick, kind, value)| CtlEvent { tick, to: ctl_to(kind), value })
+            .map(|(tick, kind, value)| CtlEvent {
+                tick,
+                to: ctl_to(kind),
+                value,
+            })
             .filter(|e| !matches!(e.to, CtlTo::Channel(c, _) if c >= channels.len()))
             .collect();
         controls.sort_by_key(|c| c.tick); // stable: equal ticks keep their order
@@ -321,7 +407,9 @@ impl Engine {
         let lowest_tempo = controls
             .iter()
             .filter_map(|c| match c.to {
-                CtlTo::Target(model::target::Target::Tempo) if c.value > 0 => Some(f64::from(c.value) / 1000.0),
+                CtlTo::Target(model::target::Target::Tempo) if c.value > 0 => {
+                    Some(f64::from(c.value) / 1000.0)
+                }
                 _ => None,
             })
             .fold(tempo, f64::min);
@@ -340,7 +428,12 @@ impl Engine {
                     // audio/time-stretch.md "Trims").
                     Some((frames, r)) if frames > 0 => {
                         let at = |s: f64| s * f64::from(r) * state.from_scale;
-                        let played = frames as f64 * if state.realtime.is_some() { state.from_scale } else { 1.0 };
+                        let played = frames as f64
+                            * if state.realtime.is_some() {
+                                state.from_scale
+                            } else {
+                                1.0
+                            };
                         let from = at(n.from_s).min(played);
                         if n.reverse {
                             // The window read from its end: places in the reversed sample.
@@ -349,13 +442,18 @@ impl Engine {
                             (
                                 rf,
                                 (rf / played) as f32,
-                                if from > 0.0 { ((played - from) / played).max(1e-9) as f32 } else { 0.0 },
+                                if from > 0.0 {
+                                    ((played - from) / played).max(1e-9) as f32
+                                } else {
+                                    0.0
+                                },
                             )
                         } else {
                             (
                                 from,
                                 (from / played) as f32,
-                                n.to_s.map_or(0.0, |s| (at(s).min(played) / played).max(1e-9) as f32),
+                                n.to_s
+                                    .map_or(0.0, |s| (at(s).min(played) / played).max(1e-9) as f32),
                             )
                         }
                     }
@@ -395,10 +493,14 @@ impl Engine {
                     // Every playlist clip has a shape (a plain one without fades or gain), so an instrument that takes
                     // voice gains gets the channel's clip level on the clips' voices alone (`instrument_job`).
                     shape: n.cut.and(n.clip).map(|fx| {
-                        let ms = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64;
+                        let ms = |v: f32| {
+                            (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64
+                        };
                         let frame = |tick| Clock::frame_of_tick(rate, ppq, tick_tempo, tick);
-                        let phase =
-                            |tick, p| phase_frame(p, frame(tick + 1).saturating_sub(frame(tick)) as usize) as u64;
+                        let phase = |tick, p| {
+                            phase_frame(p, frame(tick + 1).saturating_sub(frame(tick)) as usize)
+                                as u64
+                        };
                         let total = (frame(n.tick + n.len) + phase(n.tick + n.len, n.cut_phase))
                             .saturating_sub(frame(n.tick) + phase(n.tick, n.start_phase));
                         ClipShape {
@@ -445,7 +547,12 @@ impl Engine {
         // A layer's notes play on its children: they get the copies for the keys the layer plays.
         let layered: Vec<(usize, u16)> = triggers
             .iter()
-            .filter_map(|t| channels[t.channel].layer.as_ref().map(|l| (l.children.clone(), t.key)))
+            .filter_map(|t| {
+                channels[t.channel]
+                    .layer
+                    .as_ref()
+                    .map(|l| (l.children.clone(), t.key))
+            })
             .flat_map(|(children, key)| children.into_iter().map(move |c| (c, key)))
             .collect();
         for (c, key) in layered {
@@ -458,9 +565,17 @@ impl Engine {
         let mut curves = Vec::new();
         let mut autos = Vec::new();
         if mode == PlayMode::Song {
-            for c in project.arrangement().map(|a| a.clips.as_slice()).unwrap_or(&[]) {
-                let ClipSource::Channel(ch) = c.source else { continue };
-                let Some(a) = project.automation(ch) else { continue };
+            for c in project
+                .arrangement()
+                .map(|a| a.clips.as_slice())
+                .unwrap_or(&[])
+            {
+                let ClipSource::Channel(ch) = c.source else {
+                    continue;
+                };
+                let Some(a) = project.automation(ch) else {
+                    continue;
+                };
                 if a.targets.is_empty() || !clip_audible(project, c) {
                     continue;
                 }
@@ -476,7 +591,10 @@ impl Engine {
                     report.automation_clips_ignored += 1;
                     continue;
                 }
-                let curve = match curves.iter().position(|x: &model::Automation| x.channel == ch) {
+                let curve = match curves
+                    .iter()
+                    .position(|x: &model::Automation| x.channel == ch)
+                {
                     Some(i) => i,
                     None => {
                         curves.push(a.clone());
@@ -484,8 +602,11 @@ impl Engine {
                     }
                 };
                 // The range comes from the clip channel's pan and volume (spec: audio/automation.md "Range").
-                let (pan, volume) =
-                    project.channels.iter().find(|x| x.index == ch).map_or((-1.0, 1.0), |x| (x.pan, x.volume));
+                let (pan, volume) = project
+                    .channels
+                    .iter()
+                    .find(|x| x.index == ch)
+                    .map_or((-1.0, 1.0), |x| (x.pan, x.volume));
                 autos.push(AutoClip {
                     start: u64::from(c.position),
                     end: u64::from(c.end()),
@@ -506,14 +627,19 @@ impl Engine {
                 .init_controls
                 .iter()
                 .filter_map(|c| {
-                    Some((model::target::decode(c.target), (c.unit()? * 1_073_741_824.0).round_ties_even() as i64))
+                    Some((
+                        model::target::decode(c.target),
+                        (c.unit()? * 1_073_741_824.0).round_ties_even() as i64,
+                    ))
                 })
                 .collect()
         } else {
             Vec::new()
         };
 
-        let main_volume = project.main_volume.unwrap_or(model::Project::MAIN_VOLUME_DEFAULT);
+        let main_volume = project
+            .main_volume
+            .unwrap_or(model::Project::MAIN_VOLUME_DEFAULT);
         let main_gain = dsp::level::curve(f32::from(main_volume) * dsp::level::R12800);
         // Song markers belong to the arrangement even when it has no clips.
         let marks = match project.arrangement().filter(|_| mode == PlayMode::Song) {
@@ -523,9 +649,16 @@ impl Engine {
         let mut pdc = pdc::Pdc::new(channels.len(), tracks.iter().map(|t| t.slot_on));
         pdc.manual = project.pdc_off;
         pdc.prepare_tracks(&tracks);
-        let bus = (0..tracks.len()).map(|_| Vec::with_capacity(max_frames.saturating_mul(2))).collect();
-        let auto_capacity = autos.iter().map(|a| a.targets.len()).sum::<usize>() + controls.len() + init.len();
-        let param_curves = autos.iter().flat_map(|a| &a.targets).filter(|&&t| param_auto::is_param(t)).count();
+        let bus = (0..tracks.len())
+            .map(|_| Vec::with_capacity(max_frames.saturating_mul(2)))
+            .collect();
+        let auto_capacity =
+            autos.iter().map(|a| a.targets.len()).sum::<usize>() + controls.len() + init.len();
+        let param_curves = autos
+            .iter()
+            .flat_map(|a| &a.targets)
+            .filter(|&&t| param_auto::is_param(t))
+            .count();
         let slide_scratch = Vec::with_capacity(triggers.iter().filter(|t| t.slide).count());
         let mut multicore = multicore::Multicore::new(crate::parallel::global());
         multicore.prepare(channels.len(), &tracks, &order, max_frames);
@@ -623,7 +756,9 @@ impl Engine {
             inst_live: Vec::with_capacity(64),
             keyboard_voices: Vec::with_capacity(16),
             keyboard_events: Vec::with_capacity(32),
-            keyboard_rules: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
+            keyboard_rules: (0..project.channels.len())
+                .map(|_| notes::Voices::default())
+                .collect(),
             keyboard_notes: Vec::with_capacity(32),
             inst_later: Vec::with_capacity(64),
             inst_midi: Vec::with_capacity(64),
@@ -633,11 +768,15 @@ impl Engine {
             inst_events: Vec::with_capacity(64),
             inst_tuning: vec![InstTuning::default(); project.channels.len()],
             inst_notes: Vec::with_capacity(64),
-            note_voices: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
+            note_voices: (0..project.channels.len())
+                .map(|_| notes::Voices::default())
+                .collect(),
             note_rules: Vec::with_capacity(project.channels.len()),
             inst_owed: vec![0; project.channels.len()],
             inst_missed: Vec::with_capacity(64),
-            deferred_releases: Vec::with_capacity(project.channels.len().saturating_mul(256).max(64)),
+            deferred_releases: Vec::with_capacity(
+                project.channels.len().saturating_mul(256).max(64),
+            ),
             busy_until: None,
             busy_wait: BUSY_WAIT,
             missed: 0,

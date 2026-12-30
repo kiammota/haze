@@ -27,7 +27,9 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     let rad = p.style.radius * 0.5;
     let rad_small = p.style.radius_small * 0.4;
     let rad_panel = p.style.radius_panel * 0.4;
-    let bar = |c: &mut Canvas, x: f32, y: f32, w: f32, col: Color| c.fill_rect(Rect::new(x, y, w, 1.5), col);
+    let bar = |c: &mut Canvas, x: f32, y: f32, w: f32, col: Color| {
+        c.fill_rect(Rect::new(x, y, w, 1.5), col)
+    };
     c.push_clip(r);
     c.fill_rect(r, p.workspace);
     // Menu bar with its items.
@@ -42,7 +44,10 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     // Toolbar: the PAT/SONG pill, transport buttons (play lit), tempo, time display, record and an LED.
     let tb = Rect::new(r.x, menu.bottom(), r.w, 13.0);
     c.fill_rect(tb, p.toolbar);
-    c.fill_rect(Rect::new(tb.x, tb.bottom() - 1.0, tb.w, 1.0), p.toolbar_line);
+    c.fill_rect(
+        Rect::new(tb.x, tb.bottom() - 1.0, tb.w, 1.0),
+        p.toolbar_line,
+    );
     let by = tb.y + 3.0;
     c.fill_rrect(Rect::new(tb.x + 4.0, by, 13.0, 7.0), rad, p.pill);
     for i in 0..4 {
@@ -52,7 +57,10 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             c.fill_rect(Rect::new(b.x + 2.5, b.y + 2.0, 2.0, 3.0), p.on_glyph);
         } else {
             c.fill_rrect(b, rad, p.button);
-            c.fill_rect(Rect::new(b.x + 2.0, b.y + 3.0, 3.0, 1.0), if i == 2 { p.record } else { p.glyph });
+            c.fill_rect(
+                Rect::new(b.x + 2.0, b.y + 3.0, 3.0, 1.0),
+                if i == 2 { p.record } else { p.glyph },
+            );
         }
     }
     let tempo = Rect::new(tb.x + 60.0, by, 18.0, 7.0);
@@ -67,7 +75,12 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     c.fill_rrect(cpu, rad, p.sunken_dark);
     for i in 0..5 {
         c.fill_rect(
-            Rect::new(cpu.x + 3.0 + i as f32 * 4.0, cpu.y + 2.0 + (i % 3) as f32, 2.0, 5.0 - (i % 3) as f32),
+            Rect::new(
+                cpu.x + 3.0 + i as f32 * 4.0,
+                cpu.y + 2.0 + (i % 3) as f32,
+                2.0,
+                5.0 - (i % 3) as f32,
+            ),
             p.meter_low,
         );
     }
@@ -76,8 +89,14 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
     let br = Rect::new(r.x, tb.bottom(), 44.0, r.bottom() - tb.bottom());
     c.fill_rect(br, p.browser_list);
     c.fill_rect(Rect::new(br.x, br.y, br.w, 5.0), p.browser_tabs);
-    c.fill_rect(Rect::new(br.x + 3.0, br.y + 1.0, 12.0, 4.0), p.browser_title);
-    c.fill_rect(Rect::new(br.right() - 1.0, br.y, 1.0, br.h), p.splitter_dark);
+    c.fill_rect(
+        Rect::new(br.x + 3.0, br.y + 1.0, 12.0, 4.0),
+        p.browser_title,
+    );
+    c.fill_rect(
+        Rect::new(br.right() - 1.0, br.y, 1.0, br.h),
+        p.splitter_dark,
+    );
     let cats = [
         p.cat_project,
         p.cat_recent,
@@ -99,11 +118,26 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             None => (p.browser_folder, [16.0, 21.0, 14.0][i - cats.len()]),
         };
         c.fill_rect(Rect::new(br.x + 3.0, y, 3.0, 3.0), dot);
-        bar(c, br.x + 9.0, y + 1.0, w, if i < cats.len() { dot } else { p.browser_folder });
+        bar(
+            c,
+            br.x + 9.0,
+            y + 1.0,
+            w,
+            if i < cats.len() {
+                dot
+            } else {
+                p.browser_folder
+            },
+        );
     }
 
     // Playlist window: title, track headers, grid with bar groups, clips, the playhead.
-    let pl = Rect::new(br.right() + 4.0, tb.bottom() + 4.0, r.right() - br.right() - 8.0, 50.0);
+    let pl = Rect::new(
+        br.right() + 4.0,
+        tb.bottom() + 4.0,
+        r.right() - br.right() - 8.0,
+        50.0,
+    );
     window(c, p, pl, rad_panel);
     let grid = Rect::new(pl.x + 23.0, pl.y + 6.0, pl.w - 24.0, pl.h - 7.0);
     let rows = 5;
@@ -118,7 +152,10 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             // Under the row line too: a theme's line strength may make it see-through.
             c.fill_rect(Rect::new(grid.x + b as f32 * bar_w, y, bar_w, row_h), col);
         }
-        c.fill_rect(Rect::new(grid.x, y + row_h - 1.0, grid.w, 1.0), p.pl_line(p.grid_gap));
+        c.fill_rect(
+            Rect::new(grid.x, y + row_h - 1.0, grid.w, 1.0),
+            p.pl_line(p.grid_gap),
+        );
     }
     for b in 1..8 {
         c.fill_rect(
@@ -126,29 +163,71 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             p.pl_line(if b % 4 == 0 { p.grid_bar } else { p.grid_gap }),
         );
     }
-    for (row, from, len) in [(0, 0.0, 4.0), (1, 2.0, 2.0), (1, 4.0, 3.0), (2, 1.0, 6.0), (3, 4.0, 4.0)] {
-        let clip =
-            Rect::new(grid.x + from * bar_w + 0.5, grid.y + row as f32 * row_h + 0.5, len * bar_w - 1.0, row_h - 2.0);
+    for (row, from, len) in [
+        (0, 0.0, 4.0),
+        (1, 2.0, 2.0),
+        (1, 4.0, 3.0),
+        (2, 1.0, 6.0),
+        (3, 4.0, 4.0),
+    ] {
+        let clip = Rect::new(
+            grid.x + from * bar_w + 0.5,
+            grid.y + row as f32 * row_h + 0.5,
+            len * bar_w - 1.0,
+            row_h - 2.0,
+        );
         c.fill_rrect(clip, rad_small, p.clip.shade(-0.25));
-        c.fill_rrect(Rect::new(clip.x, clip.y, clip.w, 2.5), rad_small, p.clip.shade(0.3));
-        c.fill_rect(Rect::new(clip.x + 1.0, clip.y + 3.5, clip.w - 2.0, clip.h - 4.5), p.clip);
+        c.fill_rrect(
+            Rect::new(clip.x, clip.y, clip.w, 2.5),
+            rad_small,
+            p.clip.shade(0.3),
+        );
+        c.fill_rect(
+            Rect::new(clip.x + 1.0, clip.y + 3.5, clip.w - 2.0, clip.h - 4.5),
+            p.clip,
+        );
     }
-    ui::kit::playhead::draw_compact(c, p, grid.x + bar_w * 3.4, grid.y, grid.bottom(), false, 0.25);
+    ui::kit::playhead::draw_compact(
+        c,
+        p,
+        grid.x + bar_w * 3.4,
+        grid.y,
+        grid.bottom(),
+        false,
+        0.25,
+    );
 
     // Channel rack: rows of name buttons and steps (groups of four, a few lit), over the playlist's corner.
-    let rk = Rect::new(br.right() + 12.0, pl.bottom() - 6.0, 106.0, r.bottom() - pl.bottom() + 4.0);
+    let rk = Rect::new(
+        br.right() + 12.0,
+        pl.bottom() - 6.0,
+        106.0,
+        r.bottom() - pl.bottom() + 4.0,
+    );
     window(c, p, rk, rad_panel);
-    let lit = [0b1000_1000_1000_1000u16, 0b0010_0000_0010_0000, 0b0000_1000_0000_1001];
+    let lit = [
+        0b1000_1000_1000_1000u16,
+        0b0010_0000_0010_0000,
+        0b0000_1000_0000_1001,
+    ];
     for (i, row) in lit.iter().enumerate() {
         let y = rk.y + 8.0 + i as f32 * 8.0;
         if y + 6.0 > rk.bottom() {
             break;
         }
-        c.fill_rrect(Rect::new(rk.x + 4.0, y, 9.0, 6.0), rad_small, p.rack_row_box);
+        c.fill_rrect(
+            Rect::new(rk.x + 4.0, y, 9.0, 6.0),
+            rad_small,
+            p.rack_row_box,
+        );
         c.fill_rrect(
             Rect::new(rk.x + 15.0, y, 20.0, 6.0),
             rad_small,
-            if i == 0 { p.name_button_sel } else { p.name_button },
+            if i == 0 {
+                p.name_button_sel
+            } else {
+                p.name_button
+            },
         );
         bar(c, rk.x + 17.0, y + 2.5, 12.0, p.name_text);
         for st in 0..16 {
@@ -160,7 +239,11 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             } else {
                 p.step_a
             };
-            c.fill_rrect(Rect::new(rk.x + 38.0 + st as f32 * 4.0, y, 3.2, 6.0), rad_small * 0.6, face);
+            c.fill_rrect(
+                Rect::new(rk.x + 38.0 + st as f32 * 4.0, y, 3.2, 6.0),
+                rad_small * 0.6,
+                face,
+            );
         }
     }
     c.pop_clip();
@@ -171,7 +254,14 @@ fn window(c: &mut Canvas, p: &Palette, r: Rect, rad: f32) {
     c.fill_rrect(r, rad, p.window_border);
     let inner = r.inset(1.0);
     c.fill_rrect(inner, rad, p.window_body);
-    c.fill_rrect(Rect::new(inner.x, inner.y, inner.w, 5.0), rad, p.window_title);
-    c.fill_rect(Rect::new(inner.x, inner.y + 3.0, inner.w, 2.0), p.window_title);
+    c.fill_rrect(
+        Rect::new(inner.x, inner.y, inner.w, 5.0),
+        rad,
+        p.window_title,
+    );
+    c.fill_rect(
+        Rect::new(inner.x, inner.y + 3.0, inner.w, 2.0),
+        p.window_title,
+    );
     c.fill_rect(Rect::new(inner.x + 4.0, inner.y + 2.0, 18.0, 1.5), p.text);
 }

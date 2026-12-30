@@ -63,15 +63,28 @@ impl Drop for NativeAllowedOverride {
 
 /// Recognize tiling sessions from both compositor-specific sockets and desktop names.
 fn is_tiling_session(mut var: impl FnMut(&str) -> Option<String>) -> bool {
-    for key in ["HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "I3SOCK", "NIRI_SOCKET", "RIVER_SOCKET"] {
+    for key in [
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "SWAYSOCK",
+        "I3SOCK",
+        "NIRI_SOCKET",
+        "RIVER_SOCKET",
+    ] {
         if var(key).is_some_and(|v| !v.trim().is_empty()) {
             return true;
         }
     }
-    for key in ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"] {
+    for key in [
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_DESKTOP",
+        "DESKTOP_SESSION",
+    ] {
         if let Some(value) = var(key)
             && value.split([':', ';', ',', ' ']).any(|part| {
-                matches!(part.to_ascii_lowercase().as_str(), "hyprland" | "sway" | "i3" | "i3wm" | "river" | "niri")
+                matches!(
+                    part.to_ascii_lowercase().as_str(),
+                    "hyprland" | "sway" | "i3" | "i3wm" | "river" | "niri"
+                )
             })
         {
             return true;
@@ -82,7 +95,8 @@ fn is_tiling_session(mut var: impl FnMut(&str) -> Option<String>) -> bool {
 
 fn tiling_session() -> bool {
     static TILING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *TILING.get_or_init(|| cfg!(target_os = "linux") && is_tiling_session(|k| std::env::var(k).ok()))
+    *TILING
+        .get_or_init(|| cfg!(target_os = "linux") && is_tiling_session(|k| std::env::var(k).ok()))
 }
 
 #[cfg(test)]
@@ -109,6 +123,8 @@ mod tests {
         ] {
             assert!(is_tiling_session(|k| (k == key).then(|| value.to_owned())));
         }
-        assert!(!is_tiling_session(|k| (k == "XDG_CURRENT_DESKTOP").then(|| "GNOME".to_owned())));
+        assert!(!is_tiling_session(
+            |k| (k == "XDG_CURRENT_DESKTOP").then(|| "GNOME".to_owned())
+        ));
     }
 }

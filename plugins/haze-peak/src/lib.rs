@@ -106,7 +106,11 @@ impl Plugin for HazePeak {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::FxEditor::new(SPEC, self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::FxEditor::new(
+            SPEC,
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -115,7 +119,9 @@ impl Plugin for HazePeak {
         config: &BufferConfig,
         _ctx: &mut impl InitContext<Self>,
     ) -> bool {
-        self.shared.rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
+        self.shared
+            .rate
+            .store(config.sample_rate.round() as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
         self.core = Core::new(pc::settings(&s));
@@ -144,7 +150,11 @@ impl Plugin for HazePeak {
         let playing = t.playing;
         self.tempo = t.tempo.filter(|t| *t > 0.0).unwrap_or(self.tempo);
         self.ticks.set(rate, self.tempo);
-        let at = if playing { t.pos_beats().map(|b| b * TICKS_PER_BEAT) } else { None };
+        let at = if playing {
+            t.pos_beats().map(|b| b * TICKS_PER_BEAT)
+        } else {
+            None
+        };
         // Playback starting: the LFO from its phase, the follower empty, as at the start of a song.
         let starting = playing && !self.playing;
         if starting {
@@ -160,7 +170,11 @@ impl Plugin for HazePeak {
             self.send(ctx, 0);
         }
         let out = buffer.as_slice();
-        let level = |i: usize| out.iter().map(|ch| ch.get(i).map_or(0.0, |s| f64::from(s.abs()))).fold(0.0, f64::max);
+        let level = |i: usize| {
+            out.iter()
+                .map(|ch| ch.get(i).map_or(0.0, |s| f64::from(s.abs())))
+                .fold(0.0, f64::max)
+        };
         let mut from = 0;
         while let Some(e) = self.ticks.next_end(n) {
             let peak = (from..=e).map(level).fold(self.peak, f64::max);
@@ -186,13 +200,17 @@ impl ClapPlugin for HazePeak {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's peak controller");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Analyzer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Analyzer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazePeak {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_PeakC";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Analyzer];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Analyzer];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the

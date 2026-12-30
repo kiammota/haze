@@ -36,7 +36,11 @@ impl HostedEffect for Limiter {
 
 /// The 18 parameters, int32 fields 1..=18 of the saved state, and its flags.
 fn limiter_state(state: &[u8]) -> Option<([i32; PARAMS], u8)> {
-    let field = |k: usize| state.get(4 * k..4 * k + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()));
+    let field = |k: usize| {
+        state
+            .get(4 * k..4 * k + 4)
+            .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+    };
     let p: Vec<i32> = (1..=PARAMS).map(field).collect::<Option<_>>()?;
     Some((p.try_into().ok()?, *state.get(FLAGS_BYTE)?))
 }
@@ -48,22 +52,41 @@ fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
     let file = flp::FlpFile::parse(&bytes).unwrap();
     let project = flp::project::load(&file).unwrap();
     let song = project.arrangements.iter().any(|a| !a.clips.is_empty());
-    let mode = if song { PlayMode::Song } else { PlayMode::Pattern(1) };
+    let mode = if song {
+        PlayMode::Song
+    } else {
+        PlayMode::Pattern(1)
+    };
     let mut library = SampleLibrary::new(SampleLibrary::default_factory_dir());
     let mut e = Engine::new(&project, &mut library, rate, mode);
     let mut limiters = 0;
     for (t, m) in project.mixer.iter().enumerate() {
         for (s, slot) in m.slots.iter().enumerate() {
-            let Some((p, flags)) =
-                slot.as_ref().filter(|p| p.name == "Fruity Limiter").and_then(|p| limiter_state(&p.state))
+            let Some((p, flags)) = slot
+                .as_ref()
+                .filter(|p| p.name == "Fruity Limiter")
+                .and_then(|p| limiter_state(&p.state))
             else {
                 continue;
             };
-            e.set_effect(t, s, Arc::new(Mutex::new(Limiter(Dynamics::new(f64::from(rate), p, flags)))));
+            e.set_effect(
+                t,
+                s,
+                Arc::new(Mutex::new(Limiter(Dynamics::new(
+                    f64::from(rate),
+                    p,
+                    flags,
+                )))),
+            );
             limiters += 1;
         }
     }
-    assert!(library.failures.is_empty(), "{}: missing samples {:?}", flp.display(), library.failures);
+    assert!(
+        library.failures.is_empty(),
+        "{}: missing samples {:?}",
+        flp.display(),
+        library.failures
+    );
     (e.render_all(0), limiters)
 }
 
@@ -73,7 +96,10 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
         eprintln!("HAZE_PDC_EXPORTS not set; skipping");
         return;
     };
-    let mut flps: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).collect();
+    let mut flps: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
     flps.retain(|p| p.extension().is_some_and(|x| x == "flp") && p.with_extension("wav").exists());
     flps.sort();
     let mut cases = 0;
@@ -95,14 +121,22 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
                 } else {
                     (0.0, 0.0)
                 };
-                d = d.max((l - fl.left[f as usize]).abs()).max((r - fl.right[f as usize]).abs());
+                d = d
+                    .max((l - fl.left[f as usize]).abs())
+                    .max((r - fl.right[f as usize]).abs());
             }
             d
         };
-        let peak = fl.left.iter().chain(&fl.right).fold(0.0f32, |m, s| m.max(s.abs()));
+        let peak = fl
+            .left
+            .iter()
+            .chain(&fl.right)
+            .fold(0.0f32, |m, s| m.max(s.abs()));
         let db = |d: f32| 20.0 * (f64::from(d) / f64::from(peak)).max(1e-50).log10();
         let at = diff(0);
-        let best = (-200..=200).min_by(|&a, &b| diff(a).total_cmp(&diff(b))).unwrap();
+        let best = (-200..=200)
+            .min_by(|&a, &b| diff(a).total_cmp(&diff(b)))
+            .unwrap();
         eprintln!(
             "{name}: {frames} frames (FL {}), {limiters} limiter(s); difference {:.1} dB below FL's peak, smallest at lag {best}",
             fl.frames(),
@@ -112,5 +146,9 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
         assert_eq!(best, 0, "{name}: in line with FL's export");
         cases += 1;
     }
-    assert!(cases > 0, "no case with a Fruity Limiter slot in {}", dir.display());
+    assert!(
+        cases > 0,
+        "no case with a Fruity Limiter slot in {}",
+        dir.display()
+    );
 }

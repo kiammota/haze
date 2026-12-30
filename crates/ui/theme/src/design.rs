@@ -22,7 +22,12 @@ pub struct Style {
 }
 
 impl Style {
-    pub const CITRUS: Style = Style { radius: 3.0, radius_small: 2.5, radius_panel: 4.0, borderless: true };
+    pub const CITRUS: Style = Style {
+        radius: 3.0,
+        radius_small: 2.5,
+        radius_panel: 4.0,
+        borderless: true,
+    };
 
     pub fn borderless(&self) -> bool {
         self.borderless
@@ -45,7 +50,10 @@ pub struct InteractionMetrics {
 }
 
 impl InteractionMetrics {
-    pub const DEFAULT: Self = Self { magnetic_pitch_hold_cents: 30.0, magnetic_pitch_edge_cents: 48.0 };
+    pub const DEFAULT: Self = Self {
+        magnetic_pitch_hold_cents: 30.0,
+        magnetic_pitch_edge_cents: 48.0,
+    };
 }
 
 /// Canonical animation decay and transition timings (in seconds).
@@ -56,7 +64,9 @@ pub struct AnimationTimings {
 }
 
 impl AnimationTimings {
-    pub const DEFAULT: Self = Self { signal_light_tau_secs: 0.06 };
+    pub const DEFAULT: Self = Self {
+        signal_light_tau_secs: 0.06,
+    };
 }
 
 /// Semantic colour stops (raw hex tokens resolved through `Palette::s` / `Palette::h`) for round LED switches.
@@ -175,7 +185,9 @@ mod tests {
     #[test]
     fn citrus_palette_matches_fl_theme() {
         assert_eq!(palette(None), Palette::default());
-        let th = FlTheme::parse("Hue=120\nSaturation=60\nLightness=-90\nContrast=0\nSelected=16744576\n");
+        let th = FlTheme::parse(
+            "Hue=120\nSaturation=60\nLightness=-90\nContrast=0\nSelected=16744576\n",
+        );
         assert_eq!(palette(Some(&th)), fl::palette(&th));
     }
 
@@ -186,7 +198,13 @@ mod tests {
         assert!(m.magnetic_pitch_edge_cents > m.magnetic_pitch_hold_cents);
         const { assert!(AnimationTimings::DEFAULT.signal_light_tau_secs > 0.0) };
         assert_ne!(LedPalette::SWITCH.on_outer, LedPalette::SWITCH.off_outer);
-        assert_ne!(LedPalette::SETTINGS.on_outer, LedPalette::SETTINGS.off_outer);
-        assert_ne!(PlayheadPalette::DEFAULT.head_top, PlayheadPalette::DEFAULT.rim);
+        assert_ne!(
+            LedPalette::SETTINGS.on_outer,
+            LedPalette::SETTINGS.off_outer
+        );
+        assert_ne!(
+            PlayheadPalette::DEFAULT.head_top,
+            PlayheadPalette::DEFAULT.rim
+        );
     }
 }

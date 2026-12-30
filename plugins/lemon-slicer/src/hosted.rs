@@ -39,7 +39,10 @@ mod tests {
     fn hosted_preview_releases_without_using_the_plugin_preview_queue() {
         let path = crate::tests::loop_file("hosted-preview", &[]);
         let (plugin, captured) = plugkit::inline::capture(crate::LemonSlicer::default);
-        plugin.shared.load(&path.to_string_lossy(), &plugin.params).unwrap();
+        plugin
+            .shared
+            .load(&path.to_string_lossy(), &plugin.params)
+            .unwrap();
         let factory = captured.unwrap().downcast::<EditorFactory>().unwrap();
         let mut editor = (factory.0)();
         let mut canvas = ui::Canvas::new(crate::view::W, crate::view::H, 1.0).unwrap();
@@ -61,7 +64,10 @@ mod tests {
             .unwrap();
         assert!(editor.capturing());
         let out = editor.input(Input::Cancel);
-        assert!(out.iter().any(|o| matches!(o, Output::Note { key: k, on: false, .. } if *k == key)));
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Output::Note { key: k, on: false, .. } if *k == key))
+        );
         assert!(!editor.capturing());
         assert!(plugin.shared.previews.lock().unwrap().is_empty());
         let _ = std::fs::remove_file(path);

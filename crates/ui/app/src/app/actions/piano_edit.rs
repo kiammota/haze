@@ -12,7 +12,9 @@ impl App {
     /// direction), skipping slots that already hold a note of this channel on that key. Each note laid deletes the
     /// other keys' notes under it with "Monophonic painting in piano roll" on (`piano::paint_mono`).
     pub(in crate::app) fn paint_notes(&mut self, key: i32, start: u32, len: u32) {
-        let (Some(g), Some(ch)) = (self.piano_geom(), piano::channel(&self.state)) else { return };
+        let (Some(g), Some(ch)) = (self.piano_geom(), piano::channel(&self.state)) else {
+            return;
+        };
         let len = len.max(1);
         let t = g.tick_at(self.mouse.0).max(0.0) as i64;
         let k = (t - i64::from(start)).div_euclid(i64::from(len));
@@ -48,10 +50,14 @@ impl App {
     /// Set the event panel's property of this channel's notes whose start lies between the last and
     /// current x; in a channel lane, set a control point at every snap step the cursor path crosses.
     pub(in crate::app) fn paint_velocity(&mut self, last_x: f32, last_y: f32, x: f32, y: f32) {
-        let (Some(g), Some(panel)) = (self.piano_geom(), self.piano_panel) else { return };
+        let (Some(g), Some(panel)) = (self.piano_geom(), self.piano_panel) else {
+            return;
+        };
         let lane = self.state.piano.lane;
         if lane.is_channel() {
-            let (Some(ch), Some(param)) = (piano::channel(&self.state), lane.param()) else { return };
+            let (Some(ch), Some(param)) = (piano::channel(&self.state), lane.param()) else {
+                return;
+            };
             let center = self.state.piano.pitch_center;
             let t0 = crate::piano_snap::cell(&self.state, g.tick_at(last_x));
             let t1 = crate::piano_snap::cell(&self.state, g.tick_at(x));
@@ -67,10 +73,19 @@ impl App {
             loop {
                 if t != t0 || (t0 == t1 && press) {
                     let px = g.x_of(t as f32);
-                    let at =
-                        if (x - last_x).abs() < 0.5 { 1.0 } else { ((px - last_x) / (x - last_x)).clamp(0.0, 1.0) };
+                    let at = if (x - last_x).abs() < 0.5 {
+                        1.0
+                    } else {
+                        ((px - last_x) / (x - last_x)).clamp(0.0, 1.0)
+                    };
                     let y_at = last_y + (y - last_y) * at;
-                    piano::set_control(&mut self.state.session, ch, param, t, lane.control_at(panel, y_at, center));
+                    piano::set_control(
+                        &mut self.state.session,
+                        ch,
+                        param,
+                        t,
+                        lane.control_at(panel, y_at, center),
+                    );
                 }
                 if t >= hi {
                     break;
@@ -87,15 +102,23 @@ impl App {
         // or below a note's line sets it. A selection limits this to the selected notes (FL's manual: select first to
         // reach one of several notes that start together).
         let cand = piano::targets(&self.state);
-        let starts = || cand.iter().filter_map(|&i| piano::notes(&self.state.session).get(i)).map(|n| n.position);
-        let anchor = starts().filter(|&p| p as f32 <= ta).max().or_else(|| starts().min());
+        let starts = || {
+            cand.iter()
+                .filter_map(|&i| piano::notes(&self.state.session).get(i))
+                .map(|n| n.position)
+        };
+        let anchor = starts()
+            .filter(|&p| p as f32 <= ta)
+            .max()
+            .or_else(|| starts().min());
         let hit: Vec<usize> = cand
             .iter()
             .copied()
             .filter(|&i| {
-                piano::notes(&self.state.session)
-                    .get(i)
-                    .is_some_and(|n| Some(n.position) == anchor || (n.position as f32 >= ta && n.position as f32 <= tb))
+                piano::notes(&self.state.session).get(i).is_some_and(|n| {
+                    Some(n.position) == anchor
+                        || (n.position as f32 >= ta && n.position as f32 <= tb)
+                })
             })
             .collect();
         let p = piano::pattern_mut(&mut self.state.session);
@@ -117,7 +140,9 @@ impl App {
         // Only the panel columns of the changed lollipops (the hint is left alone: a damage
         // union with the hint panel would cover most of the window).
         if let Some((l, r)) = span {
-            self.damage_rect(Rect::new(l - 6.0, panel.y, r - l + 12.0, panel.h).intersect(&panel.outset(1.0)));
+            self.damage_rect(
+                Rect::new(l - 6.0, panel.y, r - l + 12.0, panel.h).intersect(&panel.outset(1.0)),
+            );
         }
     }
 }

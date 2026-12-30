@@ -51,7 +51,10 @@ pub fn set(v: u16) {
 
 /// The ruler's second line: "(N PPI/advised scaling: S%)", S being the display's own scale.
 pub fn label(n: u16, display_scale: f32) -> String {
-    format!("({n} PPI/advised scaling: {}%)", (display_scale * 100.0).round() as i64)
+    format!(
+        "({n} PPI/advised scaling: {}%)",
+        (display_scale * 100.0).round() as i64
+    )
 }
 
 /// The PPI after the mouse moved `dx` logical pixels from where the ruler was pressed (at `n0`) on a canvas at
@@ -70,7 +73,10 @@ impl App {
     /// The ruler was pressed (`SAct::Ppi`): a drag from here moves its end (`Drag::Ppi`); the press alone changes
     /// nothing.
     pub fn ppi_press(&mut self) {
-        self.drag = Some(Drag::Ppi { x0: self.mouse.0, n0: ppi(self.state.display_scale) });
+        self.drag = Some(Drag::Ppi {
+            x0: self.mouse.0,
+            n0: ppi(self.state.display_scale),
+        });
         self.invalidate();
     }
 
@@ -101,17 +107,41 @@ mod tests {
     /// 72..=400. Once set, it is kept, read back in range, and no longer follows.
     #[test]
     fn the_ppi_follows_the_display_until_set() {
-        assert_eq!((default_for(1.0), default_for(1.5), default_for(1.25), default_for(2.0)), (96, 144, 120, 192));
-        assert_eq!((default_for(0.5), default_for(5.0), default_for(f32::NAN)), (72, 400, 72), "in range");
-        assert_eq!((stored(), ppi(1.0), ppi(1.5)), (None, 96, 144), "unset: the display's");
+        assert_eq!(
+            (
+                default_for(1.0),
+                default_for(1.5),
+                default_for(1.25),
+                default_for(2.0)
+            ),
+            (96, 144, 120, 192)
+        );
+        assert_eq!(
+            (default_for(0.5), default_for(5.0), default_for(f32::NAN)),
+            (72, 400, 72),
+            "in range"
+        );
+        assert_eq!(
+            (stored(), ppi(1.0), ppi(1.5)),
+            (None, 96, 144),
+            "unset: the display's"
+        );
         set(150);
-        assert_eq!((stored(), ppi(1.0), ppi(2.0)), (Some(150), 150, 150), "set: kept, whatever the display");
+        assert_eq!(
+            (stored(), ppi(1.0), ppi(2.0)),
+            (Some(150), 150, 150),
+            "set: kept, whatever the display"
+        );
         set(20);
         assert_eq!(stored(), Some(72));
         set(9000);
         assert_eq!(stored(), Some(400));
         crate::prefs::set_text(KEY, "lots");
-        assert_eq!((stored(), ppi(1.5)), (None, 144), "unreadable: the display's");
+        assert_eq!(
+            (stored(), ppi(1.5)),
+            (None, 144),
+            "unreadable: the display's"
+        );
         crate::prefs::set_text(KEY, "1000");
         assert_eq!(stored(), Some(400), "kept out of range: its end");
         crate::prefs::set_text(KEY, "");
@@ -131,11 +161,28 @@ mod tests {
     /// 1 PPI a notch, in range.
     #[test]
     fn the_ppi_drag_and_wheel_maths() {
-        assert_eq!((dragged(96, 20.0, 1.0), dragged(96, -20.0, 1.0), dragged(96, 0.0, 1.0)), (106, 86, 96));
-        assert_eq!(dragged(96, 20.0, 2.0), 116, "at 200 %, 20 logical px are 40 device px");
+        assert_eq!(
+            (
+                dragged(96, 20.0, 1.0),
+                dragged(96, -20.0, 1.0),
+                dragged(96, 0.0, 1.0)
+            ),
+            (106, 86, 96)
+        );
+        assert_eq!(
+            dragged(96, 20.0, 2.0),
+            116,
+            "at 200 %, 20 logical px are 40 device px"
+        );
         assert_eq!(dragged(96, 3.0, 1.0), 98, "half pixels round");
-        assert_eq!((dragged(96, -100.0, 1.0), dragged(96, 1000.0, 1.0)), (72, 400));
-        assert_eq!((stepped(96, 1), stepped(96, -1), stepped(96, 3)), (97, 95, 99));
+        assert_eq!(
+            (dragged(96, -100.0, 1.0), dragged(96, 1000.0, 1.0)),
+            (72, 400)
+        );
+        assert_eq!(
+            (stepped(96, 1), stepped(96, -1), stepped(96, 3)),
+            (97, 95, 99)
+        );
         assert_eq!((stepped(400, 1), stepped(72, -1)), (400, 72));
     }
 
@@ -150,7 +197,9 @@ mod tests {
 
     /// The second line as the page has it.
     fn shown(app: &App) -> Option<String> {
-        let rows = settings::page(settings::APPEARANCE, &app.state).into_iter().flat_map(|g| g.rows);
+        let rows = settings::page(settings::APPEARANCE, &app.state)
+            .into_iter()
+            .flat_map(|g| g.rows);
         rows.into_iter().find_map(|r| match r {
             Row::Text(v, true) if v.contains(" PPI/advised scaling: ") => Some(v),
             _ => None,
@@ -173,10 +222,21 @@ mod tests {
         app.state.display_scale = 1.5;
         app.open_settings(settings::APPEARANCE);
         app.paint(&mut c, None);
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Display PPI")), "not greyed out");
-        assert_eq!(shown(&app).as_deref(), Some("(144 PPI/advised scaling: 150%)"));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("Display PPI")),
+            "not greyed out"
+        );
+        assert_eq!(
+            shown(&app).as_deref(),
+            Some("(144 PPI/advised scaling: 150%)")
+        );
         app.state.display_scale = 1.0;
-        assert_eq!(shown(&app).as_deref(), Some("(96 PPI/advised scaling: 100%)"));
+        assert_eq!(
+            shown(&app).as_deref(),
+            Some("(96 PPI/advised scaling: 100%)")
+        );
         app.invalidate();
         app.paint(&mut c, None);
         let r = ruler(&app);
@@ -184,8 +244,16 @@ mod tests {
         let x0 = r.x + 4.0;
         let cy = r.y + 7.0;
         assert_eq!(r.w, 408.0, "400 px and a little room");
-        assert_eq!((pixel(&c, x0 + 48.0, cy), pixel(&c, x0 + 95.5, cy)), (0xb9bfc3, 0xb9bfc3), "filled, grey at rest");
-        assert_ne!(pixel(&c, x0 + 99.5, cy), 0xb9bfc3, "97 px with its rounded end");
+        assert_eq!(
+            (pixel(&c, x0 + 48.0, cy), pixel(&c, x0 + 95.5, cy)),
+            (0xb9bfc3, 0xb9bfc3),
+            "filled, grey at rest"
+        );
+        assert_ne!(
+            pixel(&c, x0 + 99.5, cy),
+            0xb9bfc3,
+            "97 px with its rounded end"
+        );
         // A press alone keeps the PPI following the display; dragging sets it, the mouse off the bar too.
         app.mouse_move(x0 + 200.0, cy);
         app.mouse_down();
@@ -194,7 +262,10 @@ mod tests {
         assert_eq!((stored(), ppi(1.0)), (Some(106), 106));
         app.paint(&mut c, None);
         assert_eq!(pixel(&c, x0 + 48.0, cy), 0xffbc40, "orange while dragged");
-        assert_eq!(shown(&app).as_deref(), Some("(106 PPI/advised scaling: 100%)"));
+        assert_eq!(
+            shown(&app).as_deref(),
+            Some("(106 PPI/advised scaling: 100%)")
+        );
         app.mouse_move(x0 - 600.0, cy);
         assert_eq!(ppi(1.0), 72);
         app.mouse_move(x0 + 1600.0, cy);

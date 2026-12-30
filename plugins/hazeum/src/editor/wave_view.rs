@@ -23,7 +23,11 @@ pub(super) enum WaveAction {
     Select(f32),
     SelectOnce(f32),
     EndSelect,
-    Commit { frame: usize, samples: Vec<f32>, revision: u64 },
+    Commit {
+        frame: usize,
+        samples: Vec<f32>,
+        revision: u64,
+    },
     Import,
     CycleFrameSize,
 }
@@ -49,16 +53,38 @@ impl Layout {
     fn new(bounds: Rect) -> Self {
         let unit = (bounds.w / 420.0).clamp(0.0, 1.0);
         let button = |right: f32, width: f32| {
-            Rect::new(bounds.right() - right * unit, bounds.y + 3.0, width * unit, 22.0_f32.min(bounds.h))
+            Rect::new(
+                bounds.right() - right * unit,
+                bounds.y + 3.0,
+                width * unit,
+                22.0_f32.min(bounds.h),
+            )
         };
         let size = button(78.0, 74.0);
         let import = button(137.0, 55.0);
         let draw = button(187.0, 46.0);
         let three = button(224.0, 33.0);
         let two = button(261.0, 33.0);
-        let plot = Rect::new(bounds.x + 7.0, bounds.y + 30.0, (bounds.w - 14.0).max(0.0), (bounds.h - 55.0).max(0.0));
-        let rail = Rect::new(plot.x + 5.0, plot.bottom() + 3.0, (plot.w - 10.0).max(0.0), 19.0);
-        Self { modes: [two, three], draw, import, size, plot, rail }
+        let plot = Rect::new(
+            bounds.x + 7.0,
+            bounds.y + 30.0,
+            (bounds.w - 14.0).max(0.0),
+            (bounds.h - 55.0).max(0.0),
+        );
+        let rail = Rect::new(
+            plot.x + 5.0,
+            plot.bottom() + 3.0,
+            (plot.w - 10.0).max(0.0),
+            19.0,
+        );
+        Self {
+            modes: [two, three],
+            draw,
+            import,
+            size,
+            plot,
+            rail,
+        }
     }
 }
 
@@ -135,7 +161,11 @@ pub(super) struct WaveView {
 }
 
 fn unit(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 fn frame_at(position: f32, count: usize) -> usize {
@@ -183,8 +213,11 @@ struct Projection {
 
 impl Projection {
     fn new(plot: Rect, mode: Mode) -> Self {
-        let (depth_x, depth_y) =
-            if mode == Mode::ThreeD { ((plot.w * 0.32).min(plot.h * 1.55), plot.h * 0.43) } else { (0.0, 0.0) };
+        let (depth_x, depth_y) = if mode == Mode::ThreeD {
+            ((plot.w * 0.32).min(plot.h * 1.55), plot.h * 0.43)
+        } else {
+            (0.0, 0.0)
+        };
         Self {
             plot,
             width: (plot.w - depth_x - 12.0).max(0.0),
@@ -198,18 +231,31 @@ impl Projection {
         let depth = unit(position);
         Point {
             x: self.plot.x + 6.0 + self.depth_x * depth + unit(phase) * self.width,
-            y: self.plot.y + 6.0 + self.depth_y * (1.0 - depth) + self.height * (0.5 - value.clamp(-1.0, 1.0) * 0.46),
+            y: self.plot.y
+                + 6.0
+                + self.depth_y * (1.0 - depth)
+                + self.height * (0.5 - value.clamp(-1.0, 1.0) * 0.46),
         }
     }
 }
 
 fn projection(plot: Rect, mode: Mode, position: f32, phase: f32, value: f32) -> Point {
-    Projection::new(plot, mode).point(if mode == Mode::ThreeD { position } else { 0.0 }, phase, value)
+    Projection::new(plot, mode).point(
+        if mode == Mode::ThreeD { position } else { 0.0 },
+        phase,
+        value,
+    )
 }
 
 /// Preserve peaks that fall between display columns, including for dense frames
 /// viewed in perspective. Extrema are emitted in phase order.
-fn path(plot: Rect, mode: Mode, position: f32, steps: usize, mut value: impl FnMut(f32) -> f32) -> Vec<Point> {
+fn path(
+    plot: Rect,
+    mode: Mode,
+    position: f32,
+    steps: usize,
+    mut value: impl FnMut(f32) -> f32,
+) -> Vec<Point> {
     let intervals = steps.saturating_sub(1).max(1);
     let mut points = Vec::with_capacity(steps);
     let mut previous = value(0.0);
@@ -237,7 +283,11 @@ fn path(plot: Rect, mode: Mode, position: f32, steps: usize, mut value: impl FnM
             }
         }
         if found_low && found_high {
-            let (a, b) = if low.0 < high.0 { (low, high) } else { (high, low) };
+            let (a, b) = if low.0 < high.0 {
+                (low, high)
+            } else {
+                (high, low)
+            };
             points.push(projection(plot, mode, position, a.0, a.1));
             points.push(projection(plot, mode, position, b.0, b.1));
         } else if found_low {
@@ -260,7 +310,14 @@ fn morph(table: &Wavetable, position: f32, phase: f32) -> f32 {
     x + (y - x) * p.fract()
 }
 
-fn geometry(plot: Rect, mode: Mode, table: &Wavetable, position: f32, scale: f32, stroke: Option<&Stroke>) -> Geometry {
+fn geometry(
+    plot: Rect,
+    mode: Mode,
+    table: &Wavetable,
+    position: f32,
+    scale: f32,
+    stroke: Option<&Stroke>,
+) -> Geometry {
     let mut layers = Vec::new();
     if mode == Mode::ThreeD && table.len() > 1 {
         let count = table.len().min(MAX_LAYERS);
@@ -275,12 +332,23 @@ fn geometry(plot: Rect, mode: Mode, table: &Wavetable, position: f32, scale: f32
                 let phase = rail as f32 / (SURFACE_RAILS - 1) as f32;
                 projection.point(p, phase, sample(source, phase) / scale)
             });
-            layers.push(Layer { position: p, points, rails });
+            layers.push(Layer {
+                position: p,
+                points,
+                rails,
+            });
         }
     }
-    let steps = if mode == Mode::TwoD { (plot.w.ceil() as usize + 1).clamp(64, 513) } else { 129 };
+    let steps = if mode == Mode::TwoD {
+        (plot.w.ceil() as usize + 1).clamp(64, 513)
+    } else {
+        129
+    };
     let selected = path(plot, mode, position, steps, |phase| {
-        stroke.map_or_else(|| morph(table, position, phase), |s| sample(&s.samples, phase)) / scale
+        stroke.map_or_else(
+            || morph(table, position, phase),
+            |s| sample(&s.samples, phase),
+        ) / scale
     });
     Geometry { layers, selected }
 }
@@ -289,12 +357,19 @@ fn distance_to_segment(p: Point, a: Point, b: Point) -> f32 {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
     let length = dx * dx + dy * dy;
-    let t = if length > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / length).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if length > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     (p.x - a.x - t * dx).powi(2) + (p.y - a.y - t * dy).powi(2)
 }
 
 fn path_distance(p: Point, points: &[Point]) -> f32 {
-    points.windows(2).map(|w| distance_to_segment(p, w[0], w[1])).fold(f32::INFINITY, f32::min)
+    points
+        .windows(2)
+        .map(|w| distance_to_segment(p, w[0], w[1]))
+        .fold(f32::INFINITY, f32::min)
 }
 
 fn draw_path(c: &mut Canvas, points: &[Point], width: f32, color: theme::Color) {
@@ -338,12 +413,20 @@ fn draw_surface(c: &mut Canvas, t: &Palette, layers: &[Layer]) {
         if let Some(back) = previous {
             // A subtle fill separates adjacent periods without hiding their
             // shape. Paths are ordered from the rear of the table to the front.
-            let outline: Vec<_> = back.points.iter().chain(layer.points.iter().rev()).map(|p| (p.x, p.y)).collect();
+            let outline: Vec<_> = back
+                .points
+                .iter()
+                .chain(layer.points.iter().rev())
+                .map(|p| (p.x, p.y))
+                .collect();
             let shade = t.accent.mix(t.sunken_dark, 0.25 + layer.position * 0.25);
             c.fill_polygon(&outline, shade.with_alpha(58));
         }
         let near = 1.0 - layer.position;
-        let color = t.accent.mix(t.text_dim, 0.55).with_alpha((65.0 + 75.0 * near) as u8);
+        let color = t
+            .accent
+            .mix(t.text_dim, 0.55)
+            .with_alpha((65.0 + 75.0 * near) as u8);
         draw_path(c, &layer.points, 1.1, color);
         previous = Some(layer);
     }
@@ -358,9 +441,11 @@ fn draw_surface(c: &mut Canvas, t: &Palette, layers: &[Layer]) {
 
 impl Stroke {
     fn point(&mut self, plot: Rect, x: f32, y: f32) {
-        let index = (unit((x - plot.x - 6.0) / (plot.w - 12.0).max(1.0)) * self.samples.len().saturating_sub(1) as f32)
+        let index = (unit((x - plot.x - 6.0) / (plot.w - 12.0).max(1.0))
+            * self.samples.len().saturating_sub(1) as f32)
             .round() as usize;
-        let value = ((plot.cy() - y) / ((plot.h - 12.0).max(1.0) * 0.46)).clamp(-1.0, 1.0) * self.scale;
+        let value =
+            ((plot.cy() - y) / ((plot.h - 12.0).max(1.0) * 0.46)).clamp(-1.0, 1.0) * self.scale;
         let previous = self.previous;
         let old = self.samples[previous];
         let (a, b) = (previous.min(index), previous.max(index));
@@ -396,7 +481,12 @@ impl WaveView {
             revision,
             local: self.local,
             position: unit(position).to_bits(),
-            bounds: [plot.x.to_bits(), plot.y.to_bits(), plot.w.to_bits(), plot.h.to_bits()],
+            bounds: [
+                plot.x.to_bits(),
+                plot.y.to_bits(),
+                plot.w.to_bits(),
+                plot.h.to_bits(),
+            ],
             mode: self.mode,
         }
     }
@@ -421,13 +511,29 @@ impl WaveView {
             Rect::new(bounds.x + 1.0, bounds.y + 1.0, bounds.w - 2.0, 28.0),
             t.sunken_dark.mix(t.window_body, 0.22),
         );
-        c.fill_rect(Rect::new(bounds.x + 1.0, bounds.y + 1.0, 3.0, 28.0), t.accent);
-        c.line(bounds.x + 1.0, bounds.y + 29.0, bounds.right() - 1.0, bounds.y + 29.0, 1.0, t.text.with_alpha(26));
+        c.fill_rect(
+            Rect::new(bounds.x + 1.0, bounds.y + 1.0, 3.0, 28.0),
+            t.accent,
+        );
+        c.line(
+            bounds.x + 1.0,
+            bounds.y + 29.0,
+            bounds.right() - 1.0,
+            bounds.y + 29.0,
+            1.0,
+            t.text.with_alpha(26),
+        );
         c.stroke_rrect(bounds, 2.0, 1.0, t.text.with_alpha(34));
         let font = Font::new(10).bold();
         c.text(font, bounds.x + 10.0, bounds.y + 9.0, t.text, "WAVETABLE");
         if scale > 1.001 {
-            c.text(font, bounds.x + 86.0, bounds.y + 9.0, t.accent, &format!("±{scale:.1}"));
+            c.text(
+                font,
+                bounds.x + 86.0,
+                bounds.y + 9.0,
+                t.accent,
+                &format!("±{scale:.1}"),
+            );
         }
         for (rect, label, active) in [
             (layout.modes[0], "2D", self.mode == Mode::TwoD),
@@ -435,8 +541,25 @@ impl WaveView {
             (layout.draw, "DRAW", self.draw),
             (layout.import, "IMPORT", false),
         ] {
-            c.fill_rrect(rect, 1.5, if active { t.accent.with_alpha(32) } else { t.sunken_dark });
-            c.stroke_rrect(rect, 1.5, 1.0, if active { t.accent } else { t.text.with_alpha(32) });
+            c.fill_rrect(
+                rect,
+                1.5,
+                if active {
+                    t.accent.with_alpha(32)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                rect,
+                1.5,
+                1.0,
+                if active {
+                    t.accent
+                } else {
+                    t.text.with_alpha(32)
+                },
+            );
             c.text_center(font, rect, if active { t.text } else { t.text_dim }, label);
         }
         c.fill_rrect(layout.size, 1.5, t.sunken_dark);
@@ -460,7 +583,12 @@ impl WaveView {
         if self.mode == Mode::ThreeD {
             draw_surface(c, t, &cache.geometry.layers);
             // Separate the selected/interpolated period from crossing wires.
-            draw_path(c, &cache.geometry.selected, 4.0, t.sunken_dark.with_alpha(215));
+            draw_path(
+                c,
+                &cache.geometry.selected,
+                4.0,
+                t.sunken_dark.with_alpha(215),
+            );
             draw_path(c, &cache.geometry.selected, 2.1, t.accent);
         } else {
             draw_path(c, &cache.geometry.selected, 3.6, t.accent.with_alpha(48));
@@ -497,7 +625,11 @@ impl WaveView {
         }
         let layout = Layout::new(bounds);
         if layout.modes[0].contains(x, y) || layout.modes[1].contains(x, y) {
-            self.mode = if layout.modes[0].contains(x, y) { Mode::TwoD } else { Mode::ThreeD };
+            self.mode = if layout.modes[0].contains(x, y) {
+                Mode::TwoD
+            } else {
+                Mode::ThreeD
+            };
             if self.mode == Mode::ThreeD {
                 self.draw = false;
             }
@@ -534,7 +666,13 @@ impl WaveView {
                 let previous = (unit((x - layout.plot.x - 6.0) / (layout.plot.w - 12.0).max(1.0))
                     * samples.len().saturating_sub(1) as f32)
                     .round() as usize;
-                let mut stroke = Stroke { frame, samples: samples.to_vec(), previous, revision, scale };
+                let mut stroke = Stroke {
+                    frame,
+                    samples: samples.to_vec(),
+                    previous,
+                    revision,
+                    scale,
+                };
                 stroke.point(layout.plot, x, y);
                 self.capture = Some(Capture::Stroke(stroke));
                 self.touch();
@@ -550,9 +688,14 @@ impl WaveView {
                 .layers
                 .iter()
                 .map(|layer| (path_distance(p, &layer.points), layer.position))
-                .chain(std::iter::once((path_distance(p, &geometry.selected), unit(position))))
+                .chain(std::iter::once((
+                    path_distance(p, &geometry.selected),
+                    unit(position),
+                )))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((distance, position)) = nearest.filter(|(d, _)| *d <= HIT_DISTANCE * HIT_DISTANCE) {
+            if let Some((distance, position)) =
+                nearest.filter(|(d, _)| *d <= HIT_DISTANCE * HIT_DISTANCE)
+            {
                 let _ = distance;
                 self.capture = Some(Capture::Surface { start: p, position });
                 self.touch();
@@ -568,9 +711,13 @@ impl WaveView {
         }
         let layout = Layout::new(bounds);
         let action = match self.capture.as_mut() {
-            Some(Capture::Rail) => WaveAction::Select(unit((x - layout.rail.x) / layout.rail.w.max(1.0))),
+            Some(Capture::Rail) => {
+                WaveAction::Select(unit((x - layout.rail.x) / layout.rail.w.max(1.0)))
+            }
             Some(Capture::Surface { start, position }) => WaveAction::Select(unit(
-                *position + (x - start.x) / layout.plot.w.max(1.0) + (start.y - y) / layout.plot.h.max(1.0),
+                *position
+                    + (x - start.x) / layout.plot.w.max(1.0)
+                    + (start.y - y) / layout.plot.h.max(1.0),
             )),
             Some(Capture::Stroke(s)) => {
                 s.point(layout.plot, x, y);
@@ -583,11 +730,17 @@ impl WaveView {
     }
 
     pub(super) fn up(&mut self) -> WaveAction {
-        let Some(capture) = self.capture.take() else { return WaveAction::None };
+        let Some(capture) = self.capture.take() else {
+            return WaveAction::None;
+        };
         self.touch();
         match capture {
             Capture::Rail | Capture::Surface { .. } => WaveAction::EndSelect,
-            Capture::Stroke(s) => WaveAction::Commit { frame: s.frame, samples: s.samples, revision: s.revision },
+            Capture::Stroke(s) => WaveAction::Commit {
+                frame: s.frame,
+                samples: s.samples,
+                revision: s.revision,
+            },
         }
     }
 
@@ -606,7 +759,12 @@ mod tests {
     use super::*;
 
     fn table() -> Wavetable {
-        Wavetable::from_frames(&[&[0.0, 1.0, 0.0, -1.0], &[0.0, 0.5, 0.0, -0.5], &[0.0, -1.0, 0.0, 1.0]]).unwrap()
+        Wavetable::from_frames(&[
+            &[0.0, 1.0, 0.0, -1.0],
+            &[0.0, 0.5, 0.0, -0.5],
+            &[0.0, -1.0, 0.0, 1.0],
+        ])
+        .unwrap()
     }
 
     fn bounds() -> Rect {
@@ -626,7 +784,8 @@ mod tests {
 
     #[test]
     fn imported_amplitudes_above_unity_remain_visible_and_editable() {
-        let table = Wavetable::from_frames(&[&[0.0, 2.0, 0.0, -2.0], &[0.0, 0.5, 0.0, -0.5]]).unwrap();
+        let table =
+            Wavetable::from_frames(&[&[0.0, 2.0, 0.0, -2.0], &[0.0, 0.5, 0.0, -0.5]]).unwrap();
         let scale = display_scale(&table);
         assert_eq!(scale, 2.0);
         assert_eq!(sample(table.frame(0).unwrap(), 0.25), 2.0);
@@ -636,7 +795,13 @@ mod tests {
         let peak = projection(plot, Mode::TwoD, 0.0, 0.25, 1.0);
         assert!(path_distance(peak, &geo.selected) < 0.001);
 
-        let mut stroke = Stroke { frame: 0, samples: vec![0.0; TABLE_SIZE], previous: 0, revision: 0, scale };
+        let mut stroke = Stroke {
+            frame: 0,
+            samples: vec![0.0; TABLE_SIZE],
+            previous: 0,
+            revision: 0,
+            scale,
+        };
         let x = plot.x + 6.0 + (plot.w - 12.0) * 0.25;
         let y = plot.cy() - (plot.h - 12.0) * 0.46;
         stroke.point(plot, x, y);
@@ -646,7 +811,9 @@ mod tests {
     #[test]
     fn display_columns_retain_peaks_between_sampled_phases() {
         let plot = Layout::new(bounds()).plot;
-        let points = path(plot, Mode::TwoD, 0.0, 9, |p| (p * 16.0 * std::f32::consts::PI).sin());
+        let points = path(plot, Mode::TwoD, 0.0, 9, |p| {
+            (p * 16.0 * std::f32::consts::PI).sin()
+        });
         assert!(points.len() > 9);
         assert!(points.iter().any(|p| p.y < plot.cy() - 0.4 * plot.h));
         assert!(points.iter().any(|p| p.y > plot.cy() + 0.4 * plot.h));
@@ -679,9 +846,15 @@ mod tests {
         let table = table();
         let rail = Layout::new(bounds()).rail;
         let mut view = WaveView::default();
-        assert_eq!(view.down(bounds(), &table, 0.0, 17, rail.x, rail.cy()), WaveAction::BeginSelect(0.0));
+        assert_eq!(
+            view.down(bounds(), &table, 0.0, 17, rail.x, rail.cy()),
+            WaveAction::BeginSelect(0.0)
+        );
         assert!(view.captured());
-        assert_eq!(view.move_to(bounds(), rail.right() + 50.0, rail.cy()), WaveAction::Select(1.0));
+        assert_eq!(
+            view.move_to(bounds(), rail.right() + 50.0, rail.cy()),
+            WaveAction::Select(1.0)
+        );
         assert_eq!(view.cancel(), WaveAction::EndSelect);
         assert!(!view.captured());
         assert_eq!(view.up(), WaveAction::None);
@@ -692,18 +865,55 @@ mod tests {
         let table = table();
         let layout = Layout::new(bounds());
         let mut view = WaveView::default();
-        assert_eq!(view.down(bounds(), &table, 0.0, 17, layout.draw.cx(), layout.draw.cy()), WaveAction::None);
         assert_eq!(
-            view.down(bounds(), &table, 0.4, 17, layout.plot.cx(), layout.plot.y + 8.0),
+            view.down(
+                bounds(),
+                &table,
+                0.0,
+                17,
+                layout.draw.cx(),
+                layout.draw.cy()
+            ),
+            WaveAction::None
+        );
+        assert_eq!(
+            view.down(
+                bounds(),
+                &table,
+                0.4,
+                17,
+                layout.plot.cx(),
+                layout.plot.y + 8.0
+            ),
             WaveAction::SelectOnce(0.5)
         );
         assert!(view.captured());
-        assert_eq!(view.move_to(bounds(), layout.plot.right(), layout.plot.bottom()), WaveAction::None);
-        let WaveAction::Commit { frame, samples, revision } = view.up() else { panic!("missing stroke") };
+        assert_eq!(
+            view.move_to(bounds(), layout.plot.right(), layout.plot.bottom()),
+            WaveAction::None
+        );
+        let WaveAction::Commit {
+            frame,
+            samples,
+            revision,
+        } = view.up()
+        else {
+            panic!("missing stroke")
+        };
         assert_eq!((frame, revision), (1, 17));
         assert!(samples.iter().any(|v| v.abs() > 0.6));
         assert_eq!(view.up(), WaveAction::None);
-        assert_eq!(view.down(bounds(), &table, 0.5, 18, layout.plot.cx(), layout.plot.cy()), WaveAction::None);
+        assert_eq!(
+            view.down(
+                bounds(),
+                &table,
+                0.5,
+                18,
+                layout.plot.cx(),
+                layout.plot.cy()
+            ),
+            WaveAction::None
+        );
         assert_eq!(view.cancel(), WaveAction::None);
         assert_eq!(view.up(), WaveAction::None);
     }
@@ -713,16 +923,33 @@ mod tests {
         let table = table();
         let layout = Layout::new(bounds());
         let mut view = WaveView::default();
-        view.down(bounds(), &table, 0.0, 0, layout.modes[1].cx(), layout.modes[1].cy());
+        view.down(
+            bounds(),
+            &table,
+            0.0,
+            0,
+            layout.modes[1].cx(),
+            layout.modes[1].cy(),
+        );
         assert!(view.mode == Mode::ThreeD);
-        let geo = geometry(layout.plot, view.mode, &table, 0.0, display_scale(&table), None);
+        let geo = geometry(
+            layout.plot,
+            view.mode,
+            &table,
+            0.0,
+            display_scale(&table),
+            None,
+        );
         assert_eq!(geo.layers.len(), table.len());
         for layer in &geo.layers {
             for (rail, point) in layer.rails.iter().enumerate() {
                 let phase = rail as f32 / (SURFACE_RAILS - 1) as f32;
                 let frame = frame_at(layer.position, table.len());
                 let value = sample(table.frame(frame).unwrap(), phase);
-                assert_eq!(*point, projection(layout.plot, Mode::ThreeD, layer.position, phase, value));
+                assert_eq!(
+                    *point,
+                    projection(layout.plot, Mode::ThreeD, layer.position, phase, value)
+                );
             }
         }
         let target = geo.layers[0].points[24];
@@ -730,7 +957,10 @@ mod tests {
             view.down(bounds(), &table, 0.0, 0, target.x, target.y),
             WaveAction::BeginSelect(p) if (0.0..=1.0).contains(&p)
         ));
-        assert!(matches!(view.move_to(bounds(), target.x + 15.0, target.y - 10.0), WaveAction::Select(_)));
+        assert!(matches!(
+            view.move_to(bounds(), target.x + 15.0, target.y - 10.0),
+            WaveAction::Select(_)
+        ));
         assert_eq!(view.up(), WaveAction::EndSelect);
         view.down(bounds(), &table, 0.0, 0, layout.draw.cx(), layout.draw.cy());
         assert!(view.mode == Mode::TwoD && view.draw);
@@ -741,13 +971,33 @@ mod tests {
         let table = table();
         let layout = Layout::new(bounds());
         let mut view = WaveView::default();
-        assert_eq!(view.down(bounds(), &table, 0.0, 3, layout.import.cx(), layout.import.cy()), WaveAction::Import);
-        assert_eq!(view.down(bounds(), &table, 0.0, 3, layout.size.cx(), layout.size.cy()), WaveAction::CycleFrameSize);
+        assert_eq!(
+            view.down(
+                bounds(),
+                &table,
+                0.0,
+                3,
+                layout.import.cx(),
+                layout.import.cy()
+            ),
+            WaveAction::Import
+        );
+        assert_eq!(
+            view.down(bounds(), &table, 0.0, 3, layout.size.cx(), layout.size.cy()),
+            WaveAction::CycleFrameSize
+        );
         let key = view.key(layout.plot, &table, 0.25, 3);
         assert!(key == view.key(layout.plot, &table, 0.25, 3));
         assert!(key != view.key(layout.plot, &table, 0.5, 3));
         assert!(key != view.key(layout.plot, &table, 0.25, 4));
-        view.down(bounds(), &table, 0.0, 3, layout.modes[1].cx(), layout.modes[1].cy());
+        view.down(
+            bounds(),
+            &table,
+            0.0,
+            3,
+            layout.modes[1].cx(),
+            layout.modes[1].cy(),
+        );
         assert!(key != view.key(layout.plot, &table, 0.25, 3));
     }
 }

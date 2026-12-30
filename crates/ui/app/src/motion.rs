@@ -288,7 +288,9 @@ pub fn parse_tuning_input(raw: &str) -> Option<f32> {
     if trimmed.is_empty() {
         return None;
     }
-    let stripped = trimmed.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace()).trim();
+    let stripped = trimmed
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace())
+        .trim();
     if stripped.is_empty() {
         return None;
     }
@@ -322,7 +324,11 @@ pub fn tuning_get(idx: usize) -> f32 {
 /// Sets tuning parameter `idx` immediately (clamped to `[min, max]`) and persists it to `settings.toml`.
 pub fn tuning_set(idx: usize, value: f32) -> f32 {
     let p = TUNING_PARAMS[idx];
-    let clamped = if value.is_finite() { value.clamp(p.min, p.max) } else { p.default };
+    let clamped = if value.is_finite() {
+        value.clamp(p.min, p.max)
+    } else {
+        p.default
+    };
     let scale = 10f32.powi(i32::from(p.decimals));
     let rounded = (clamped * scale).round() / scale;
     tuning_store()[idx].store(rounded.to_bits(), Ordering::Relaxed);
@@ -373,7 +379,10 @@ pub fn tuning_ensure_saved() {
 /// Live button hover fade-in / fade-out durations (seconds).
 #[inline]
 pub fn button_hover() -> (f64, f64) {
-    (f64::from(tuning_get(TP_BTN_HOVER_IN)) * 0.001, f64::from(tuning_get(TP_BTN_HOVER_OUT)) * 0.001)
+    (
+        f64::from(tuning_get(TP_BTN_HOVER_IN)) * 0.001,
+        f64::from(tuning_get(TP_BTN_HOVER_OUT)) * 0.001,
+    )
 }
 
 /// Live smoothing time constant per unit (milliseconds, default `0.25`).
@@ -542,8 +551,15 @@ pub struct Motion {
 
 /// Unified deletion ripple payload (shared between Playlist clips and Piano Roll notes) so bounds follow scroll & zoom.
 enum RippleKind {
-    Clip { clip: Clip, arrangement: Option<u16> },
-    Note { note: model::Note, pattern: u16, channel: Option<u16> },
+    Clip {
+        clip: Clip,
+        arrangement: Option<u16>,
+    },
+    Note {
+        note: model::Note,
+        pattern: u16,
+        channel: Option<u16>,
+    },
 }
 
 /// A deleted clip or note dissolving smoothly away.
@@ -603,7 +619,8 @@ struct PaletteList {
 impl PaletteList {
     /// How far the move is, 0 to 1 (eased), now: None when none is under way.
     fn progress(&self, now: Instant) -> Option<f32> {
-        self.at.map(|(at, len)| Tween::new(at, len).eased(now) as f32)
+        self.at
+            .map(|(at, len)| Tween::new(at, len).eased(now) as f32)
     }
 
     /// How far row `key` is from its place now.
@@ -841,7 +858,10 @@ impl DragMotion {
             )
         };
 
-        if self.lift_at.is_some_and(|at| since(now, at) >= level.dur(DRAG_LIFT).as_secs_f64()) {
+        if self
+            .lift_at
+            .is_some_and(|at| since(now, at) >= level.dur(DRAG_LIFT).as_secs_f64())
+        {
             self.lift_at = None;
         }
         !(x_still && y_still && angle_still) || self.vx != 0.0 || self.lift_at.is_some()
@@ -851,7 +871,9 @@ impl DragMotion {
         if anim::instant() || level == Level::Off {
             return false;
         }
-        let lifting = self.lift_at.is_some_and(|at| since(now, at) < level.dur(DRAG_LIFT).as_secs_f64());
+        let lifting = self
+            .lift_at
+            .is_some_and(|at| since(now, at) < level.dur(DRAG_LIFT).as_secs_f64());
         lifting
             || self.vx != 0.0
             || self.spring_x.x != self.spring_x.target
@@ -965,8 +987,13 @@ impl Motion {
         self.live.retain(|l| l.win != win);
         let now = anim::now();
         // One still on is kept while it rests unpainted, to fade out when the mouse leaves it.
-        self.hovers.retain(|h| since(now, h.last) < if h.on { HOVER_REST } else { 1.0 });
-        if self.flash.as_ref().is_some_and(|f| since(now, f.at) > FLASH.as_secs_f64()) {
+        self.hovers
+            .retain(|h| since(now, h.last) < if h.on { HOVER_REST } else { 1.0 });
+        if self
+            .flash
+            .as_ref()
+            .is_some_and(|f| since(now, f.at) > FLASH.as_secs_f64())
+        {
             self.flash = None;
         }
         // Of a window that was closed meanwhile.
@@ -979,7 +1006,11 @@ impl Motion {
     /// Something drawn in `r` (of the window being painted) still moves: the next frame paints it again.
     pub fn live(&mut self, r: Rect) {
         if r.w > 0.0 && r.h > 0.0 {
-            self.live.push(Live { win: self.win, r, at: anim::now() });
+            self.live.push(Live {
+                win: self.win,
+                r,
+                at: anim::now(),
+            });
         }
     }
 
@@ -1030,7 +1061,9 @@ impl Motion {
         let now = anim::now();
         let chosen = self.chosen.take();
         let was_open = |s: &Self, c: Slot| s.menus[c as usize].as_ref().map(|o| o.win);
-        let picked = chosen.filter(|c| closed[c.0 as usize]).and_then(|c| was_open(self, c.0).map(|win| (c.1, win)));
+        let picked = chosen
+            .filter(|c| closed[c.0 as usize])
+            .and_then(|c| was_open(self, c.0).map(|win| (c.1, win)));
         let quiet = picked.is_some() || anim::instant();
         for (i, shut) in closed.into_iter().enumerate() {
             if !shut {
@@ -1040,22 +1073,41 @@ impl Motion {
                 self.dropdown_switch_x = None;
             }
             self.glides[i] = None;
-            let Some(o) = self.menus[i].take() else { continue };
+            let Some(o) = self.menus[i].take() else {
+                continue;
+            };
             if !quiet {
-                let shrink = if anim::level() >= Level::Polished { PALETTE_CLOSE_ZOOM } else { 1.0 };
+                let shrink = if anim::level() >= Level::Polished {
+                    PALETTE_CLOSE_ZOOM
+                } else {
+                    1.0
+                };
                 let fade = if matches!(i, x if x == Slot::Palette as usize || x == Slot::CommandPalette as usize || x == Slot::Settings as usize)
                 {
                     Fade::Close(PALETTE_CLOSE, shrink)
                 } else {
-                    Fade::Close(Duration::from_secs_f32(tuning_get(TP_MENU_CLOSE) * 0.001), 1.0)
+                    Fade::Close(
+                        Duration::from_secs_f32(tuning_get(TP_MENU_CLOSE) * 0.001),
+                        1.0,
+                    )
                 };
-                self.takes.push(Take { r: o.rect, win: o.win, fade, noted: now });
+                self.takes.push(Take {
+                    r: o.rect,
+                    win: o.win,
+                    fade,
+                    noted: now,
+                });
             }
         }
         if let Some((r, win)) = picked
             && !anim::instant()
         {
-            self.takes.push(Take { r, win, fade: Fade::Row, noted: now });
+            self.takes.push(Take {
+                r,
+                win,
+                fade: Fade::Row,
+                noted: now,
+            });
         }
     }
 
@@ -1064,18 +1116,26 @@ impl Motion {
         if anim::instant() || anim::level() == Level::Off {
             return 1.0;
         }
-        let Some(o) = &self.menus[slot as usize] else { return 0.0 };
+        let Some(o) = &self.menus[slot as usize] else {
+            return 0.0;
+        };
         let full = match slot {
             Slot::Sub => Duration::from_secs_f32(tuning_get(TP_SUB_OPEN) * 0.001),
             Slot::Palette => Duration::from_secs_f32(tuning_get(TP_PALETTE_OPEN) * 0.001),
-            Slot::CommandPalette => Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001),
+            Slot::CommandPalette => {
+                Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001)
+            }
             Slot::Settings => Duration::from_secs_f32(tuning_get(TP_SETTINGS_OPEN) * 0.001),
             Slot::Popup | Slot::Dropdown | Slot::MenuBar | Slot::Floating => {
                 Duration::from_secs_f32(tuning_get(TP_MENU_OPEN) * 0.001)
             }
         };
         let tw = Tween::new(o.at, anim::level().dur(full));
-        if tw.done(anim::now()) { 1.0 } else { tw.eased(anim::now()) as f32 }
+        if tw.done(anim::now()) {
+            1.0
+        } else {
+            tw.eased(anim::now()) as f32
+        }
     }
 
     /// What a control that is `key` and whose value is `v` (0 to 1) draws this frame (spec: ui/animations.md §4.5): `v`
@@ -1095,12 +1155,24 @@ impl Motion {
             self.drawn.clear();
         }
         let now = anim::now();
-        let d = self.drawn.entry(key).or_insert(Drawn { shown: v, to: v, last: now });
+        let d = self.drawn.entry(key).or_insert(Drawn {
+            shown: v,
+            to: v,
+            last: now,
+        });
         if d.shown == v {
-            *d = Drawn { shown: v, to: v, last: now };
+            *d = Drawn {
+                shown: v,
+                to: v,
+                last: now,
+            };
             return v;
         }
-        let dt = if d.shown == d.to { FIRST_STEP } else { since(now, d.last) };
+        let dt = if d.shown == d.to {
+            FIRST_STEP
+        } else {
+            since(now, d.last)
+        };
         (d.to, d.last) = (v, now);
         let x = anim::follow(f64::from(d.shown), f64::from(v), dt, tau) as f32;
         d.shown = if (x - v).abs() < ARRIVED { v } else { x };
@@ -1120,13 +1192,20 @@ impl Motion {
             return;
         }
         let now = anim::now();
-        let (here, rest): (Vec<Take>, Vec<Take>) =
-            std::mem::take(&mut self.takes).into_iter().partition(|t| t.win == win);
+        let (here, rest): (Vec<Take>, Vec<Take>) = std::mem::take(&mut self.takes)
+            .into_iter()
+            .partition(|t| t.win == win);
         self.takes = rest;
         for t in here {
             let l = c.begin_layer(t.r, false);
             if let Some(sprite) = c.take_layer(l) {
-                self.ghosts.push(Ghost { sprite, r: t.r, win, fade: t.fade, at: now });
+                self.ghosts.push(Ghost {
+                    sprite,
+                    r: t.r,
+                    win,
+                    fade: t.fade,
+                    at: now,
+                });
             }
         }
     }
@@ -1140,9 +1219,15 @@ impl Motion {
             if g.win != win {
                 return true;
             }
-            let Some((alpha, zoom)) = g.show(now) else { return false };
+            let Some((alpha, zoom)) = g.show(now) else {
+                return false;
+            };
             c.sprite(&g.sprite, g.r.cx(), g.r.cy(), 0.0, zoom, 0.0, 0.0, alpha);
-            live.push(Live { win, r: g.r.outset(1.0), at: now });
+            live.push(Live {
+                win,
+                r: g.r.outset(1.0),
+                at: now,
+            });
             true
         });
     }
@@ -1153,7 +1238,9 @@ impl Motion {
         if anim::instant() || anim::level() != Level::Playful {
             return 1.0;
         }
-        let Some(o) = &self.menus[Slot::Palette as usize] else { return 1.0 };
+        let Some(o) = &self.menus[Slot::Palette as usize] else {
+            return 1.0;
+        };
         let t = since(anim::now(), o.at) - i.min(ROW_STAGGERED) as f64 * ROW_STAGGER;
         anim::ease_out(t / ROW_FADE) as f32
     }
@@ -1161,7 +1248,14 @@ impl Motion {
     /// The palette's list is about to be painted as `rows` at `tops`, scrolled by `scroll`, `view` px of it showing.
     /// A new arrangement (kind/view toggle with no search query) glides smoothly; typing or clearing `query` snaps
     /// immediately so search filtering stays crisp without per-keystroke motion or ghost layers.
-    pub fn palette_list(&mut self, rows: &[Row], tops: &[f32], scroll: f32, view: f32, query: &str) {
+    pub fn palette_list(
+        &mut self,
+        rows: &[Row],
+        tops: &[f32],
+        scroll: f32,
+        view: f32,
+        query: &str,
+    ) {
         let now = anim::now();
         let opening = self.menus[Slot::Palette as usize]
             .as_ref()
@@ -1229,7 +1323,9 @@ impl Motion {
 
     /// How far above or below its place `row` of the palette's list is drawn now, and its opacity.
     pub fn list_row(&self, row: &Row) -> (f32, f32) {
-        let Some(u) = self.list.progress(anim::now()) else { return (0.0, 1.0) };
+        let Some(u) = self.list.progress(anim::now()) else {
+            return (0.0, 1.0);
+        };
         match self.list.moves.get(&row_key(row)) {
             Some(Some(from)) => (from * (1.0 - u), 1.0),
             Some(None) => (0.0, u),
@@ -1239,15 +1335,26 @@ impl Motion {
 
     /// The rows fading out of the palette's list: each, how far below the list's top it is, and its opacity.
     pub fn list_gone(&self) -> Vec<(Row, f32, f32)> {
-        let Some(u) = self.list.progress(anim::now()) else { return Vec::new() };
-        self.list.gone.iter().map(|(r, y)| (r.clone(), *y, 1.0 - u)).collect()
+        let Some(u) = self.list.progress(anim::now()) else {
+            return Vec::new();
+        };
+        self.list
+            .gone
+            .iter()
+            .map(|(r, y)| (r.clone(), *y, 1.0 - u))
+            .collect()
     }
 
     /// How opaque window `win` shows this frame, going see-through while it is `inactive` and back when it isn't
     /// (spec: ui/animations.md §4.9). `area`, in surface `on` (None: the main window), is painted again while it moves.
     pub fn window_opacity(&mut self, win: Win, on: Option<Win>, inactive: bool, area: Rect) -> f32 {
         let surface = std::mem::replace(&mut self.win, on);
-        let fade = self.hover_timed(key(("window", win)), inactive, area, (WINDOW_FADE, WINDOW_FADE));
+        let fade = self.hover_timed(
+            key(("window", win)),
+            inactive,
+            area,
+            (WINDOW_FADE, WINDOW_FADE),
+        );
         self.win = surface;
         1.0 - fade * (1.0 - WINDOW_SEE)
     }
@@ -1288,7 +1395,12 @@ impl Motion {
                 if slot == Slot::Dropdown {
                     self.dropdown_switch_x = m.as_ref().map(|prev| prev.rect.x / k.max(0.1));
                 }
-                *m = Some(Opened { key, at: now, rect, win });
+                *m = Some(Opened {
+                    key,
+                    at: now,
+                    rect,
+                    win,
+                });
                 // A new menu starts opaque, whatever the last one in its place had open.
                 let behind = behind_key(slot);
                 self.hovers.retain(|h| h.key != behind);
@@ -1299,15 +1411,27 @@ impl Motion {
         let full = match slot {
             Slot::Sub => Duration::from_secs_f32(tuning_get(TP_SUB_OPEN) * 0.001),
             Slot::Palette => Duration::from_secs_f32(tuning_get(TP_PALETTE_OPEN) * 0.001),
-            Slot::CommandPalette => Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001),
+            Slot::CommandPalette => {
+                Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001)
+            }
             Slot::Settings => Duration::from_secs_f32(tuning_get(TP_SETTINGS_OPEN) * 0.001),
             Slot::Popup | Slot::Dropdown | Slot::MenuBar | Slot::Floating => {
                 Duration::from_secs_f32(tuning_get(TP_MENU_OPEN) * 0.001)
             }
         };
         let tw = Tween::new(at, level.dur(full));
-        let pivot = (anchor.0.clamp(r.x, r.right()), anchor.1.clamp(r.y, r.bottom()));
-        let mut d = MenuDraw { layer: None, alpha: 1.0, zoom: 1.0, dx: 0.0, dy: 0.0, pivot };
+        let pivot = (
+            anchor.0.clamp(r.x, r.right()),
+            anchor.1.clamp(r.y, r.bottom()),
+        );
+        let mut d = MenuDraw {
+            layer: None,
+            alpha: 1.0,
+            zoom: 1.0,
+            dx: 0.0,
+            dy: 0.0,
+            pivot,
+        };
         if anim::instant() || tw.done(now) {
             if slot == Slot::Dropdown {
                 self.dropdown_switch_x = None;
@@ -1327,7 +1451,9 @@ impl Motion {
                 let side = if r.cx() >= anchor.0 { 1.0 } else { -1.0 };
                 d.dx = -sub_slide * (1.0 - u) * side;
             }
-            Slot::Palette if level >= Level::Polished => d.zoom = PALETTE_ZOOM + (1.0 - PALETTE_ZOOM) * u,
+            Slot::Palette if level >= Level::Polished => {
+                d.zoom = PALETTE_ZOOM + (1.0 - PALETTE_ZOOM) * u
+            }
             Slot::CommandPalette | Slot::Settings => {
                 pad = overlay_slide + 10.0;
                 d.dy = match level {
@@ -1364,9 +1490,18 @@ impl Motion {
             _ => {}
         }
         let reach = r.outset(pad);
-        self.live(Rect::new(reach.x * k, reach.y * k, reach.w * k, reach.h * k));
+        self.live(Rect::new(
+            reach.x * k,
+            reach.y * k,
+            reach.w * k,
+            reach.h * k,
+        ));
         d.layer = Some(c.begin_layer(
-            r.outset(if matches!(slot, Slot::CommandPalette | Slot::Settings) { 8.0 } else { 1.0 }),
+            r.outset(if matches!(slot, Slot::CommandPalette | Slot::Settings) {
+                8.0
+            } else {
+                1.0
+            }),
             true,
         ));
         d
@@ -1375,13 +1510,26 @@ impl Motion {
     /// While menu `slot` has a submenu open (`open`) it goes see-through behind it, and back when that closes, with
     /// General ▸ Display ▸ Transparent menus on, from Subtle up (spec: ui/animations.md §4.2). Call it right after
     /// `menu_begin`, before the menu paints.
-    pub fn menu_behind(&mut self, c: &mut Canvas, d: &mut MenuDraw, slot: Slot, open: bool, r: Rect, k: f32) {
+    pub fn menu_behind(
+        &mut self,
+        c: &mut Canvas,
+        d: &mut MenuDraw,
+        slot: Slot,
+        open: bool,
+        r: Rect,
+        k: f32,
+    ) {
         if anim::instant() || !crate::prefs::check(&crate::prefs::TRANSPARENT_MENUS) {
             return;
         }
         let reach = r.outset(1.0);
         let area = Rect::new(reach.x * k, reach.y * k, reach.w * k, reach.h * k);
-        let fade = self.hover_timed(behind_key(slot), open, area, (MENU_BEHIND_TIME, MENU_BEHIND_TIME));
+        let fade = self.hover_timed(
+            behind_key(slot),
+            open,
+            area,
+            (MENU_BEHIND_TIME, MENU_BEHIND_TIME),
+        );
         if fade > 0.0 {
             d.alpha *= 1.0 - fade * (1.0 - MENU_BEHIND);
             if d.layer.is_none() {
@@ -1396,13 +1544,18 @@ impl Motion {
         if anim::instant() || anim::level() != Level::Playful {
             return (0.0, 1.0);
         }
-        let Some(o) = &self.menus[slot as usize] else { return (0.0, 1.0) };
+        let Some(o) = &self.menus[slot as usize] else {
+            return (0.0, 1.0);
+        };
         let t = since(anim::now(), o.at) - (row as f64 * CAPTION_STAGGER).min(CAPTION_STAGGER_MAX);
         if t >= CAPTION_TIME {
             return (0.0, 1.0);
         }
         let t = t.max(0.0);
-        (CAPTION_SLIDE * (-t / CAPTION_TAU).exp() as f32, (t / CAPTION_SHOW).min(1.0) as f32)
+        (
+            CAPTION_SLIDE * (-t / CAPTION_TAU).exp() as f32,
+            (t / CAPTION_SHOW).min(1.0) as f32,
+        )
     }
 
     /// Paints menu `slot`, in canvas px `r` with `k` window px each, again while its captions enter.
@@ -1410,7 +1563,9 @@ impl Motion {
         if anim::instant() || anim::level() != Level::Playful {
             return;
         }
-        let Some(o) = &self.menus[slot as usize] else { return };
+        let Some(o) = &self.menus[slot as usize] else {
+            return;
+        };
         if since(anim::now(), o.at) < CAPTION_TIME + CAPTION_STAGGER_MAX {
             self.live(Rect::new(r.x * k, r.y * k, r.w * k, r.h * k));
         }
@@ -1452,7 +1607,12 @@ impl Motion {
         }
         let tw = Tween::new(t.at, level.dur(dur));
         if anim::instant() || level == Level::Off || tw.done(now) {
-            return PaneDraw { layer: None, area, alpha: 1.0, dy: 0.0 };
+            return PaneDraw {
+                layer: None,
+                area,
+                alpha: 1.0,
+                dy: 0.0,
+            };
         }
         let u = tw.eased(now) as f32;
         let alpha = match level {
@@ -1468,7 +1628,12 @@ impl Motion {
             Level::Playful => slide_px * 1.35 * (1.0 - u) * t.dir,
         };
         self.live(area.outset(slide_px.abs() * 1.5 + 2.0));
-        PaneDraw { layer: Some(c.begin_layer(area, true)), area, alpha, dy }
+        PaneDraw {
+            layer: Some(c.begin_layer(area, true)),
+            area,
+            alpha,
+            dy,
+        }
     }
 
     /// Composites a pane/list transition started by [`Motion::transition_begin`].
@@ -1531,7 +1696,13 @@ impl Motion {
     // ------------------------------------------------------------------------------------------------ drag preview
 
     /// Updates the drag card's cursor target and returns the conservative bounds that changed visually.
-    pub fn drag_move(&mut self, x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> Option<Rect> {
+    pub fn drag_move(
+        &mut self,
+        x: f32,
+        y: f32,
+        has_waveform: bool,
+        screen: (f32, f32),
+    ) -> Option<Rect> {
         let now = anim::now();
         let level = anim::level();
         self.drag_release = None;
@@ -1546,7 +1717,14 @@ impl Motion {
         let old = d.prev_bounds;
         d.step_to(now, level);
         let pose = d.pose(now, level);
-        let curr = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        let curr = drag_preview::pose_bounds(
+            pose.x,
+            pose.y,
+            d.has_waveform,
+            pose.angle,
+            pose.zoom,
+            screen,
+        );
         d.prev_bounds = Some(curr);
         Some(old.map_or(curr, |o| o.union(&curr)))
     }
@@ -1564,7 +1742,14 @@ impl Motion {
         let old = d.prev_bounds;
         let active = d.step_to(now, level);
         let pose = d.pose(now, level);
-        let curr = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        let curr = drag_preview::pose_bounds(
+            pose.x,
+            pose.y,
+            d.has_waveform,
+            pose.angle,
+            pose.zoom,
+            screen,
+        );
         let changed = old != Some(curr);
         d.prev_bounds = Some(curr);
         (active || changed).then(|| old.map_or(curr, |o| o.union(&curr)))
@@ -1575,11 +1760,24 @@ impl Motion {
         let now = anim::now();
         let level = anim::level();
         let Some(d) = &mut self.drag else {
-            return DragPose { x: 0.0, y: 0.0, angle: 0.0, zoom: 1.0, alpha: 1.0 };
+            return DragPose {
+                x: 0.0,
+                y: 0.0,
+                angle: 0.0,
+                zoom: 1.0,
+                alpha: 1.0,
+            };
         };
         d.step_to(now, level);
         let pose = d.pose(now, level);
-        let area = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        let area = drag_preview::pose_bounds(
+            pose.x,
+            pose.y,
+            d.has_waveform,
+            pose.angle,
+            pose.zoom,
+            screen,
+        );
         d.prev_bounds = Some(area);
         if d.is_moving(now, level) {
             self.live(area);
@@ -1600,7 +1798,13 @@ impl Motion {
 
     /// Starts a natural settle-and-fade release after dropping onto a target (`cancel = false`) or cancelling
     /// (`cancel = true`). Smoothly relaxes any remaining tilt back toward 0 rad.
-    pub fn begin_drag_release(&mut self, ghost: DragGhost, target: Option<(f32, f32)>, win: Option<Win>, cancel: bool) {
+    pub fn begin_drag_release(
+        &mut self,
+        ghost: DragGhost,
+        target: Option<(f32, f32)>,
+        win: Option<Win>,
+        cancel: bool,
+    ) {
         let now = anim::now();
         let level = anim::level();
         let prev = self.drag.take();
@@ -1608,7 +1812,9 @@ impl Motion {
             self.drag_release = None;
             return;
         }
-        let vis = prev.as_ref().map_or((ghost.x, ghost.y), |d| (d.spring_x.x as f32, d.spring_y.x as f32));
+        let vis = prev.as_ref().map_or((ghost.x, ghost.y), |d| {
+            (d.spring_x.x as f32, d.spring_y.x as f32)
+        });
         let mut angle = prev.as_ref().map_or_else(|| Spring::at(0.0), |d| d.angle);
         angle.target = 0.0;
         let drift = if cancel {
@@ -1618,7 +1824,11 @@ impl Motion {
         } else {
             (0.0, -2.0)
         };
-        let dur = if cancel { DRAG_CANCEL_SETTLE } else { DRAG_DROP_SETTLE };
+        let dur = if cancel {
+            DRAG_CANCEL_SETTLE
+        } else {
+            DRAG_DROP_SETTLE
+        };
         self.drag_release = Some(DragRelease {
             ghost,
             vis,
@@ -1633,7 +1843,11 @@ impl Motion {
     }
 
     /// Active release/cancel settle frame for window `win`, requesting partial damage until complete.
-    pub fn drag_release_frame(&mut self, win: Option<Win>, screen: (f32, f32)) -> Option<(DragGhost, DragPose)> {
+    pub fn drag_release_frame(
+        &mut self,
+        win: Option<Win>,
+        screen: (f32, f32),
+    ) -> Option<(DragGhost, DragPose)> {
         let rel = self.drag_release.as_mut().filter(|r| r.win == win)?;
         let now = anim::now();
         let level = anim::level();
@@ -1643,8 +1857,14 @@ impl Motion {
         if dt > 0.0 {
             rel.angle.step(dt, DRAG_TILT_HZ, 1.0, 0.0005);
         }
-        let base_area =
-            drag_preview::pose_bounds(rel.vis.0, rel.vis.1, rel.ghost.has_waveform, rel.angle.x as f32, 1.0, screen);
+        let base_area = drag_preview::pose_bounds(
+            rel.vis.0,
+            rel.vis.1,
+            rel.ghost.has_waveform,
+            rel.angle.x as f32,
+            1.0,
+            screen,
+        );
         if dur <= 0.0 || anim::instant() {
             self.drag_release = None;
             self.live(base_area);
@@ -1663,8 +1883,14 @@ impl Motion {
             zoom: 1.0 + (rel.zoom_end - 1.0) * e,
             alpha: 1.0 - e,
         };
-        let curr_area =
-            drag_preview::pose_bounds(pose.x, pose.y, rel.ghost.has_waveform, pose.angle, pose.zoom, screen);
+        let curr_area = drag_preview::pose_bounds(
+            pose.x,
+            pose.y,
+            rel.ghost.has_waveform,
+            pose.angle,
+            pose.zoom,
+            screen,
+        );
         let ghost = rel.ghost.clone();
         self.live(base_area.union(&curr_area));
         Some((ghost, pose))
@@ -1680,7 +1906,10 @@ impl Motion {
             key,
             on,
             area,
-            (f64::from(tuning_get(TP_HOVER_IN)) * 0.001, f64::from(tuning_get(TP_HOVER_OUT)) * 0.001),
+            (
+                f64::from(tuning_get(TP_HOVER_IN)) * 0.001,
+                f64::from(tuning_get(TP_HOVER_OUT)) * 0.001,
+            ),
         )
     }
 
@@ -1693,7 +1922,10 @@ impl Motion {
     /// Keep an open menu turned after the pointer leaves, and reverse on dismissal
     /// even if the pointer is still over its control.
     pub fn menu_arrow(&mut self, key: u64, hover: bool, open: bool, area: Rect) -> f32 {
-        let pos = self.menu_arrows.iter().position(|a| a.key == key && a.win == self.win);
+        let pos = self
+            .menu_arrows
+            .iter()
+            .position(|a| a.key == key && a.win == self.win);
         let suppress = if let Some(i) = pos {
             let a = &mut self.menu_arrows[i];
             if a.open && !open && hover {
@@ -1710,7 +1942,12 @@ impl Motion {
             suppress
         } else {
             if open {
-                self.menu_arrows.push(MenuArrow { win: self.win, key, open, suppress_hover: false });
+                self.menu_arrows.push(MenuArrow {
+                    win: self.win,
+                    key,
+                    open,
+                    suppress_hover: false,
+                });
             }
             false
         };
@@ -1719,28 +1956,46 @@ impl Motion {
 
     /// As `hover_timed`, going at an even pace: for what is shaped by its own curve.
     pub fn hover_linear(&mut self, key: u64, on: bool, area: Rect, times: (f64, f64)) -> f32 {
-        self.hover_step(
-            key,
-            on,
-            area,
-            |v, dt| if on { (v + dt / times.0).min(1.0) } else { (v - dt / times.1).max(0.0) },
-        ) as f32
+        self.hover_step(key, on, area, |v, dt| {
+            if on {
+                (v + dt / times.0).min(1.0)
+            } else {
+                (v - dt / times.1).max(0.0)
+            }
+        }) as f32
     }
 
     /// A knob's ring, as `hover`: it goes most of the way at once and takes its time over the rest.
     pub fn hover_knob(&mut self, key: u64, on: bool, area: Rect) -> f32 {
         self.hover_step(key, on, area, |v, dt| {
-            let (to, tau) = if on { (1.0, KNOB_HOVER.0) } else { (0.0, KNOB_HOVER.1) };
+            let (to, tau) = if on {
+                (1.0, KNOB_HOVER.0)
+            } else {
+                (0.0, KNOB_HOVER.1)
+            };
             let next = anim::follow(v, to, dt, tau);
-            if (next - to).abs() < HOVER_ARRIVED { to } else { next }
+            if (next - to).abs() < HOVER_ARRIVED {
+                to
+            } else {
+                next
+            }
         }) as f32
     }
 
     /// The fade `key` moves on by `step` (its value and the time since the last paint give the new value).
-    fn hover_step(&mut self, key: u64, on: bool, area: Rect, step: impl Fn(f64, f64) -> f64) -> f64 {
+    fn hover_step(
+        &mut self,
+        key: u64,
+        on: bool,
+        area: Rect,
+        step: impl Fn(f64, f64) -> f64,
+    ) -> f64 {
         let now = anim::now();
         let win = self.win;
-        let pos = self.hovers.iter().position(|h| h.key == key && h.win == win);
+        let pos = self
+            .hovers
+            .iter()
+            .position(|h| h.key == key && h.win == win);
         if anim::instant() {
             if let Some(i) = pos {
                 self.hovers.swap_remove(i);
@@ -1750,7 +2005,13 @@ impl Motion {
         let i = match pos {
             Some(i) => i,
             None if on => {
-                self.hovers.push(Hover { win, key, val: 0.0, on, last: now });
+                self.hovers.push(Hover {
+                    win,
+                    key,
+                    val: 0.0,
+                    on,
+                    last: now,
+                });
                 self.hovers.len() - 1
             }
             None => return 0.0,
@@ -1798,7 +2059,13 @@ impl Motion {
         if let Some(r) = here
             && !self.glows.iter().any(|g| g.win == win && g.r == r)
         {
-            self.glows.push(Glow { win, r, val: 0.0, on: true, last: now });
+            self.glows.push(Glow {
+                win,
+                r,
+                val: 0.0,
+                on: true,
+                last: now,
+            });
         }
         let mut out = Vec::new();
         let live = &mut self.live;
@@ -1813,9 +2080,17 @@ impl Motion {
             }
             let dt = since(now, g.last);
             g.last = now;
-            g.val = if on { (g.val + dt / DROP_GLOW_IN).min(1.0) } else { (g.val - dt / DROP_GLOW_OUT).max(0.0) };
+            g.val = if on {
+                (g.val + dt / DROP_GLOW_IN).min(1.0)
+            } else {
+                (g.val - dt / DROP_GLOW_OUT).max(0.0)
+            };
             if (on && g.val < 1.0) || (!on && g.val > 0.0) {
-                live.push(Live { win: surface, r: g.r.outset(1.0), at: now });
+                live.push(Live {
+                    win: surface,
+                    r: g.r.outset(1.0),
+                    at: now,
+                });
             }
             if !on && g.val <= 0.0 {
                 return false;
@@ -1835,13 +2110,18 @@ impl Motion {
         if anim::still() {
             return;
         }
-        self.flash = Some(Flash { what, at: anim::now() });
+        self.flash = Some(Flash {
+            what,
+            at: anim::now(),
+        });
     }
 
     /// How strongly something that is `what` is lit this frame, 0 to `FLASH_PEAK`; `area` (window px) is painted
     /// again until the flash is over.
     pub fn flash_of(&mut self, what: u64, area: Rect) -> f32 {
-        let Some(f) = self.flash.as_ref().filter(|f| f.what == what) else { return 0.0 };
+        let Some(f) = self.flash.as_ref().filter(|f| f.what == what) else {
+            return 0.0;
+        };
         let u = since(anim::now(), f.at) / FLASH.as_secs_f64();
         if u >= 1.0 {
             // One more frame clears it.
@@ -1867,14 +2147,24 @@ impl Motion {
     /// Runs at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off` and clockless tests.
     pub fn ripple(&mut self, clip: Clip, _selected: bool, arrangement: Option<u16>) {
         if !anim::instant() && self.ripples.len() < RIPPLE_MAX {
-            self.ripples.push(Ripple { kind: RippleKind::Clip { clip, arrangement }, at: anim::now() });
+            self.ripples.push(Ripple {
+                kind: RippleKind::Clip { clip, arrangement },
+                at: anim::now(),
+            });
         }
     }
 
     /// Keep the deleted piano roll note's bounds while its unified dissolve & halo animates.
     pub fn ripple_note(&mut self, note: model::Note, pattern: u16, channel: Option<u16>) {
         if !anim::instant() && self.ripples.len() < RIPPLE_MAX {
-            self.ripples.push(Ripple { kind: RippleKind::Note { note, pattern, channel }, at: anim::now() });
+            self.ripples.push(Ripple {
+                kind: RippleKind::Note {
+                    note,
+                    pattern,
+                    channel,
+                },
+                at: anim::now(),
+            });
         }
     }
 
@@ -1891,7 +2181,12 @@ impl Motion {
             .filter_map(|r| match r.kind {
                 RippleKind::Clip { clip, arrangement } => {
                     let (progress, alpha) = ripple_progress(now, r.at);
-                    Some(RippleDraw { clip, arrangement, progress, alpha })
+                    Some(RippleDraw {
+                        clip,
+                        arrangement,
+                        progress,
+                        alpha,
+                    })
                 }
                 RippleKind::Note { .. } => None,
             })
@@ -1904,9 +2199,19 @@ impl Motion {
         self.ripples
             .iter()
             .filter_map(|r| match r.kind {
-                RippleKind::Note { note, pattern, channel } => {
+                RippleKind::Note {
+                    note,
+                    pattern,
+                    channel,
+                } => {
                     let (progress, alpha) = ripple_progress(now, r.at);
-                    Some(NoteRippleDraw { note, pattern, channel, progress, alpha })
+                    Some(NoteRippleDraw {
+                        note,
+                        pattern,
+                        channel,
+                        progress,
+                        alpha,
+                    })
                 }
                 RippleKind::Clip { .. } => None,
             })
@@ -1917,19 +2222,40 @@ impl Motion {
     /// where they are now. It is drawn on its way there; the clip itself is already there, and sounds there (§4.10).
     /// Not at Off or at Smoothing 0. A jump during a glide sets off from where the clip is drawn. Returns how far the
     /// drawing now has to go, which is what to paint again; None if it just jumps.
-    pub fn clip_jumped(&mut self, key: u64, left: f32, right: f32, down: f32) -> Option<(f32, f32, f32)> {
+    pub fn clip_jumped(
+        &mut self,
+        key: u64,
+        left: f32,
+        right: f32,
+        down: f32,
+    ) -> Option<(f32, f32, f32)> {
         if anim::instant() || crate::smooth::smoothing() <= 0.0 {
             return None;
         }
         let now = anim::now();
         // Counted from a frame ago: the jump already shows on the frame it happens.
-        let at = now.checked_sub(Duration::from_secs_f64(FIRST_STEP)).unwrap_or(now);
+        let at = now
+            .checked_sub(Duration::from_secs_f64(FIRST_STEP))
+            .unwrap_or(now);
         let Some(g) = self.clip_glides.get_mut(&key) else {
-            self.clip_glides.insert(key, ClipGlide { left, right, down, at });
+            self.clip_glides.insert(
+                key,
+                ClipGlide {
+                    left,
+                    right,
+                    down,
+                    at,
+                },
+            );
             return Some((left, right, down));
         };
         let k = (-since(now, g.at) / (f64::from(tuning_get(TP_SNAP_TAU)) * 0.001)).exp() as f32;
-        (g.left, g.right, g.down, g.at) = (g.left * k + left, g.right * k + right, g.down * k + down, at);
+        (g.left, g.right, g.down, g.at) = (
+            g.left * k + left,
+            g.right * k + right,
+            g.down * k + down,
+            at,
+        );
         Some((g.left, g.right, g.down))
     }
 
@@ -1942,7 +2268,8 @@ impl Motion {
     /// it is there.
     pub fn clip_glide(&mut self, key: u64) -> Option<(f32, f32, f32)> {
         let g = self.clip_glides.get(&key)?;
-        let k = (-since(anim::now(), g.at) / (f64::from(tuning_get(TP_SNAP_TAU)) * 0.001)).exp() as f32;
+        let k =
+            (-since(anim::now(), g.at) / (f64::from(tuning_get(TP_SNAP_TAU)) * 0.001)).exp() as f32;
         let at = (g.left * k, g.right * k, g.down * k);
         if at.0.abs().max(at.1.abs()).max(at.2.abs()) < SNAP_ARRIVED {
             self.clip_glides.remove(&key);
@@ -2031,14 +2358,31 @@ mod tests {
         Motion::menu_end(&mut c, d);
         anim::advance(75);
         m.begin_frame(None);
-        assert!(m.menu_begin(&mut c, Slot::Popup, 2, r, (20.0, 20.0), 1.0).layer.is_none(), "70 ms at Subtle");
+        assert!(
+            m.menu_begin(&mut c, Slot::Popup, 2, r, (20.0, 20.0), 1.0)
+                .layer
+                .is_none(),
+            "70 ms at Subtle"
+        );
         // A submenu opening to the right of its row comes out of it from the left.
         anim::set_level(Level::Polished);
-        let d = m.menu_begin(&mut c, Slot::Sub, 3, Rect::new(120.0, 30.0, 60.0, 40.0), (120.0, 30.0), 1.0);
+        let d = m.menu_begin(
+            &mut c,
+            Slot::Sub,
+            3,
+            Rect::new(120.0, 30.0, 60.0, 40.0),
+            (120.0, 30.0),
+            1.0,
+        );
         assert!(d.dx == -SUB_SLIDE && d.dy == 0.0 && d.zoom == 1.0);
         Motion::menu_end(&mut c, d);
         anim::set_level(Level::Off);
-        assert!(m.menu_begin(&mut c, Slot::Popup, 4, r, (20.0, 20.0), 1.0).layer.is_none(), "at once at Off");
+        assert!(
+            m.menu_begin(&mut c, Slot::Popup, 4, r, (20.0, 20.0), 1.0)
+                .layer
+                .is_none(),
+            "at once at Off"
+        );
         anim::set_level(Level::Playful);
         anim::set_clock(false);
     }
@@ -2048,8 +2392,15 @@ mod tests {
         anim::set_clock(true);
         let mut m = Motion::default();
         let area = Rect::new(0.0, 0.0, 100.0, 200.0);
-        let (a, b) = (Rect::new(2.0, 10.0, 96.0, 20.0), Rect::new(2.0, 70.0, 96.0, 20.0));
-        assert_eq!(m.glide(Slot::Popup, 1, Some(a), area), Some(a), "it shows where it is first");
+        let (a, b) = (
+            Rect::new(2.0, 10.0, 96.0, 20.0),
+            Rect::new(2.0, 70.0, 96.0, 20.0),
+        );
+        assert_eq!(
+            m.glide(Slot::Popup, 1, Some(a), area),
+            Some(a),
+            "it shows where it is first"
+        );
         anim::advance(16);
         let r = m.glide(Slot::Popup, 1, Some(b), area).unwrap();
         assert_eq!(r.y, 10.0, "sets off from the old row");
@@ -2060,7 +2411,10 @@ mod tests {
             ys.push(m.glide(Slot::Popup, 1, Some(b), area).unwrap().y);
         }
         assert!(
-            ys[0] > 10.0 && ys[0] < 70.0 && ys.windows(2).all(|w| w[1] >= w[0]) && ys.iter().all(|&y| y <= 70.0),
+            ys[0] > 10.0
+                && ys[0] < 70.0
+                && ys.windows(2).all(|w| w[1] >= w[0])
+                && ys.iter().all(|&y| y <= 70.0),
             "no overshoot: {ys:?}"
         );
         assert!(ys[3] > 66.0, "about there in 60 ms: {ys:?}");
@@ -2166,15 +2520,24 @@ mod tests {
                 settle_steps += 1;
                 assert!(settle_steps < 120, "settles promptly without oscillating");
             }
-            assert!(min_after_stop >= -1e-4, "no negative pendulum swingback after moving right: {min_after_stop}");
+            assert!(
+                min_after_stop >= -1e-4,
+                "no negative pendulum swingback after moving right: {min_after_stop}"
+            );
             assert!(max_x <= 400.0 + 1e-3, "no positional overshoot: {max_x}");
             (end_pose.x, end_pose.angle, max_angle, m.drag_pose(screen).x)
         };
 
         let (x60, a60, max_a60, final60) = run(16, 12, Level::Polished);
         let (x120, a120, _, final120) = run(8, 24, Level::Polished);
-        assert!((x60 - x120).abs() < 6.0, "60Hz ({x60}) vs 120Hz ({x120}) remain consistent");
-        assert!((a60 - a120).abs() < 0.015, "tilt 60Hz ({a60}) vs 120Hz ({a120}) remain consistent");
+        assert!(
+            (x60 - x120).abs() < 6.0,
+            "60Hz ({x60}) vs 120Hz ({x120}) remain consistent"
+        );
+        assert!(
+            (a60 - a120).abs() < 0.015,
+            "tilt 60Hz ({a60}) vs 120Hz ({a120}) remain consistent"
+        );
         assert!(max_a60 > 0.04 && max_a60 <= drag_max_tilt(Level::Polished) as f32 + 1e-4);
         assert_eq!((final60, final120), (400.0, 400.0));
 
@@ -2198,7 +2561,10 @@ mod tests {
         let (_, _, max_sub, _) = run(16, 12, Level::Subtle);
         let (_, _, max_pol, _) = run(16, 12, Level::Polished);
         let (_, _, max_play, _) = run(16, 12, Level::Playful);
-        assert!(max_sub > 0.015 && max_sub < max_pol && max_pol < max_play, "{max_sub} < {max_pol} < {max_play}");
+        assert!(
+            max_sub > 0.015 && max_sub < max_pol && max_pol < max_play,
+            "{max_sub} < {max_pol} < {max_play}"
+        );
 
         // Release transition relaxes cleanly to zero tilt.
         anim::set_level(Level::Polished);
@@ -2209,7 +2575,10 @@ mod tests {
         let (_, p0) = m.drag_release_frame(None, screen).expect("release active");
         assert!((p0.alpha - 1.0).abs() < 0.01);
         anim::advance(120);
-        assert!(m.drag_release_frame(None, screen).is_none(), "release ends cleanly");
+        assert!(
+            m.drag_release_frame(None, screen).is_none(),
+            "release ends cleanly"
+        );
 
         // At Off: immediate 1:1 follow, zero tilt, zero release delay.
         let (x_off, a_off, max_a_off, _) = run(16, 5, Level::Off);

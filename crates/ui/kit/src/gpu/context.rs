@@ -33,7 +33,11 @@ pub struct GpuContext {
 pub fn preferred_backends() -> Vec<wgpu::Backend> {
     #[cfg(target_os = "windows")]
     {
-        vec![wgpu::Backend::Dx12, wgpu::Backend::Vulkan, wgpu::Backend::Gl]
+        vec![
+            wgpu::Backend::Dx12,
+            wgpu::Backend::Vulkan,
+            wgpu::Backend::Gl,
+        ]
     }
     #[cfg(target_os = "linux")]
     {
@@ -103,7 +107,10 @@ impl GpuContext {
         Self::init_with_policy(window, true)
     }
 
-    fn init_with_policy(window: &Window, hardware_only: bool) -> Result<(Self, wgpu::Surface<'static>), String> {
+    fn init_with_policy(
+        window: &Window,
+        hardware_only: bool,
+    ) -> Result<(Self, wgpu::Surface<'static>), String> {
         let mut backends = preferred_backends();
         if let Ok(env) = std::env::var("HAZE_GPU_BACKEND")
             && let Some(forced) = parse_backend_env(&env)
@@ -111,17 +118,25 @@ impl GpuContext {
             backends.retain(|backend| *backend != forced);
             backends.insert(0, forced);
         }
-        let adapter_filter =
-            std::env::var("HAZE_GPU_ADAPTER").ok().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty());
+        let adapter_filter = std::env::var("HAZE_GPU_ADAPTER")
+            .ok()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
 
         let mut errors = Vec::new();
         for backend in backends {
-            let desc = wgpu::InstanceDescriptor { backends: wgpu::Backends::from(backend), ..Default::default() };
+            let desc = wgpu::InstanceDescriptor {
+                backends: wgpu::Backends::from(backend),
+                ..Default::default()
+            };
             let instance = wgpu::Instance::new(&desc);
             let target = match unsafe { wgpu::SurfaceTargetUnsafe::from_window(window) } {
                 Ok(target) => target,
                 Err(e) => {
-                    errors.push(format!("{}: window handle error: {e}", backend_name(backend)));
+                    errors.push(format!(
+                        "{}: window handle error: {e}",
+                        backend_name(backend)
+                    ));
                     continue;
                 }
             };
@@ -139,11 +154,14 @@ impl GpuContext {
                 .filter(|a| a.is_surface_supported(&surface))
                 .filter(|a| !hardware_only || a.get_info().device_type != wgpu::DeviceType::Cpu)
                 .filter(|a| {
-                    adapter_filter.as_deref().is_none_or(|f| a.get_info().name.to_ascii_lowercase().contains(f))
+                    adapter_filter
+                        .as_deref()
+                        .is_none_or(|f| a.get_info().name.to_ascii_lowercase().contains(f))
                 })
                 .collect();
 
-            candidates.sort_by_key(|a| std::cmp::Reverse(device_type_score(a.get_info().device_type)));
+            candidates
+                .sort_by_key(|a| std::cmp::Reverse(device_type_score(a.get_info().device_type)));
 
             let adapter = match candidates.into_iter().next() {
                 Some(a) => a,
@@ -157,13 +175,18 @@ impl GpuContext {
             let device_desc = wgpu::DeviceDescriptor {
                 label: Some("haze-ui-gpu-device"),
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                required_limits: wgpu::Limits::downlevel_defaults()
+                    .using_resolution(adapter.limits()),
                 ..Default::default()
             };
             let (device, queue) = match pollster::block_on(adapter.request_device(&device_desc)) {
                 Ok(pair) => pair,
                 Err(e) => {
-                    errors.push(format!("{} ({}): request_device failed: {e}", backend_name(backend), info.name));
+                    errors.push(format!(
+                        "{} ({}): request_device failed: {e}",
+                        backend_name(backend),
+                        info.name
+                    ));
                     continue;
                 }
             };
@@ -178,9 +201,22 @@ impl GpuContext {
                 driver_info: info.driver_info,
             };
 
-            return Ok((Self { instance, adapter, device, queue, backend: info.backend, diagnostics }, surface));
+            return Ok((
+                Self {
+                    instance,
+                    adapter,
+                    device,
+                    queue,
+                    backend: info.backend,
+                    diagnostics,
+                },
+                surface,
+            ));
         }
 
-        Err(format!("No wgpu backend initialized: {}", errors.join(" | ")))
+        Err(format!(
+            "No wgpu backend initialized: {}",
+            errors.join(" | ")
+        ))
     }
 }

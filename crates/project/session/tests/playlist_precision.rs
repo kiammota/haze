@@ -19,8 +19,19 @@ fn new_session() -> Session {
 
 fn reopen(path: &std::path::Path) -> Session {
     let mut session = new_session();
-    let OpenedProject { file, project, metadata, .. } = project_io::read_with_metadata(path).unwrap();
-    project_io::open_in_with_metadata(&mut session, file.clone(), project, path.to_path_buf(), metadata);
+    let OpenedProject {
+        file,
+        project,
+        metadata,
+        ..
+    } = project_io::read_with_metadata(path).unwrap();
+    project_io::open_in_with_metadata(
+        &mut session,
+        file.clone(),
+        project,
+        path.to_path_buf(),
+        metadata,
+    );
     session::haze_state::apply_session(&mut session, &file);
     session
 }
@@ -83,8 +94,9 @@ fn visual_fixture_roundtrips_audio_sources() {
     use std::path::PathBuf;
 
     let temporary = tempfile::tempdir().unwrap();
-    let directory =
-        std::env::var_os("HAZE_PLAYLIST_VISUAL_DIR").map(PathBuf::from).unwrap_or_else(|| temporary.path().to_owned());
+    let directory = std::env::var_os("HAZE_PLAYLIST_VISUAL_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| temporary.path().to_owned());
     std::fs::create_dir_all(&directory).unwrap();
     let rate = 48_000;
     let mut paths = Vec::new();
@@ -100,9 +112,13 @@ fn visual_fixture_roundtrips_audio_sources() {
                 let n = (f64::from(noise) / f64::from(u32::MAX) - 0.5) * 2.0;
                 let x = match sound {
                     0 => {
-                        (std::f64::consts::TAU * (48.0 * t + 4.0 * (1.0 - (-35.0 * t).exp()))).sin() * (-8.0 * t).exp()
+                        (std::f64::consts::TAU * (48.0 * t + 4.0 * (1.0 - (-35.0 * t).exp()))).sin()
+                            * (-8.0 * t).exp()
                     }
-                    1 => (n * 0.75 + (std::f64::consts::TAU * 185.0 * t).sin() * 0.25) * (-11.0 * t).exp(),
+                    1 => {
+                        (n * 0.75 + (std::f64::consts::TAU * 185.0 * t).sin() * 0.25)
+                            * (-11.0 * t).exp()
+                    }
                     _ => {
                         (std::f64::consts::TAU * (110.0 * t + 8.0 * (3.0 * t).sin())).sin()
                             * (0.3 + 0.7 * (2.5 * t).sin().abs())
@@ -111,18 +127,25 @@ fn visual_fixture_roundtrips_audio_sources() {
                 [x as f32, (x * 0.9) as f32]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), rate, &samples).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), rate, &samples)
+            .unwrap();
         paths.push(path);
     }
     let settings = SettingsStore::memory();
     let mut project = session::projects::default_project(&settings);
     for (row, path) in paths.iter().enumerate() {
         if row == project.channels.len() {
-            project.channels.push(session::projects::sampler_channel(row as u16, "Audio clip", row as u16 + 1));
+            project.channels.push(session::projects::sampler_channel(
+                row as u16,
+                "Audio clip",
+                row as u16 + 1,
+            ));
         }
         let channel = &mut project.channels[row];
         channel.kind = ChannelKind::AudioClip;
-        channel.name = path.file_stem().map(|name| name.to_string_lossy().into_owned());
+        channel.name = path
+            .file_stem()
+            .map(|name| name.to_string_lossy().into_owned());
         channel.sample_path = Some(path.to_string_lossy().into_owned());
     }
     project.tempo = Some(120.0);
@@ -141,5 +164,12 @@ fn visual_fixture_roundtrips_audio_sources() {
     assert!(result.is_ok(), "{message}: {result:?}");
     let reopened = reopen(&path);
     assert_eq!(reopened.project.arrangements[0].clips.len(), 5);
-    assert!(reopened.project.channels.iter().take(3).all(|channel| channel.sample_path.is_some()));
+    assert!(
+        reopened
+            .project
+            .channels
+            .iter()
+            .take(3)
+            .all(|channel| channel.sample_path.is_some())
+    );
 }

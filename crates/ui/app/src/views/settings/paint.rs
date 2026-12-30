@@ -32,32 +32,79 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let hdr = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, HEADER_H - 1.0);
     ui.c.fill_rect(hdr, header_bg);
     ui.c.fill_rect(Rect::new(hdr.x, r.y + HEADER_H, hdr.w, 1.0), divider);
-    ui.hit(hdr, Action::Settings(SAct::Caption), "Drag to move Settings");
+    ui.hit(
+        hdr,
+        Action::Settings(SAct::Caption),
+        "Drag to move Settings",
+    );
 
     let sw = sidebar_w(r.w);
     let (gx, gw) = card_geom(r);
 
     // Title on the left over the sidebar header, vertically anchored to `hdr.cy()`.
     let hdr_cy = hdr.cy();
-    ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 14.0, (hdr_cy - 8.0).round(), 16.0, 16.0), t.accent);
-    ui.c.text_clip(Font::new(14).bold(), r.x + 36.0, (hdr_cy - 8.5).round(), (sw - 42.0).max(40.0), t.text, "Settings");
+    ui.c.icon(
+        &ui::tabler::SETTINGS,
+        Rect::new(r.x + 14.0, (hdr_cy - 8.0).round(), 16.0, 16.0),
+        t.accent,
+    );
+    ui.c.text_clip(
+        Font::new(14).bold(),
+        r.x + 36.0,
+        (hdr_cy - 8.5).round(),
+        (sw - 42.0).max(40.0),
+        t.text,
+        "Settings",
+    );
 
     // Header actions on the right: Reset defaults + Close, vertically anchored to `hdr.cy()`.
     let close_s = 24.0;
-    let close = Rect::new(r.right() - close_s - 10.0, (hdr_cy - close_s * 0.5).round(), close_s, close_s);
-    let chov = crate::views::close_button(ui, close, close, Action::Settings(SAct::Close), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, close.inset(5.0), if chov { t.glyph } else { t.text });
+    let close = Rect::new(
+        r.right() - close_s - 10.0,
+        (hdr_cy - close_s * 0.5).round(),
+        close_s,
+        close_s,
+    );
+    let chov = crate::views::close_button(
+        ui,
+        close,
+        close,
+        Action::Settings(SAct::Close),
+        "Close (Esc)",
+    );
+    ui.c.icon(
+        &ui::tabler::X,
+        close.inset(5.0),
+        if chov { t.glyph } else { t.text },
+    );
 
     let reset_left = if st.tab < TABS.len() {
         let reset_w = if r.w >= 620.0 { 108.0 } else { 78.0 };
-        let reset_label = if r.w >= 620.0 { "Reset defaults" } else { "Reset" };
+        let reset_label = if r.w >= 620.0 {
+            "Reset defaults"
+        } else {
+            "Reset"
+        };
         let reset_h = 28.0;
-        let reset = Rect::new(close.x - reset_w - 10.0, (hdr_cy - reset_h * 0.5).round(), reset_w, reset_h);
-        let rhov =
-            ui.hit(reset, Action::Settings(SAct::ResetCategory), "Restore default global settings for this category");
+        let reset = Rect::new(
+            close.x - reset_w - 10.0,
+            (hdr_cy - reset_h * 0.5).round(),
+            reset_w,
+            reset_h,
+        );
+        let rhov = ui.hit(
+            reset,
+            Action::Settings(SAct::ResetCategory),
+            "Restore default global settings for this category",
+        );
         ui.c.fill_rrect(reset, 4.0, if rhov { t.button_hi } else { t.button });
         ui.c.stroke_rrect(reset, 4.0, 1.0, divider);
-        ui.c.text_center(Font::new(12), reset, if rhov { t.glyph } else { t.text }, reset_label);
+        ui.c.text_center(
+            Font::new(12),
+            reset,
+            if rhov { t.glyph } else { t.text },
+            reset_label,
+        );
         reset.x - 10.0
     } else {
         close.x - 10.0
@@ -67,15 +114,24 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let search_h = 28.0;
     let search_w = (reset_left - gx).clamp(110.0, 340.0);
     let search = Rect::new(gx, (hdr_cy - search_h * 0.5).round(), search_w, search_h);
-    let search_hint = st.bindings.hint("settings_find", "Search settings across all categories (Ctrl+F)");
-    let search_label = st.bindings.hint("settings_find", "Search settings... (Ctrl+F)");
+    let search_hint = st.bindings.hint(
+        "settings_find",
+        "Search settings across all categories (Ctrl+F)",
+    );
+    let search_label = st
+        .bindings
+        .hint("settings_find", "Search settings... (Ctrl+F)");
     crate::line_edit::SearchInput {
         rect: search,
         text: &st.find,
         cursor: st.find_cursor,
         anchor: st.find_anchor,
         focused: st.finding,
-        placeholder: if search.w >= 210.0 { &search_label } else { "Search..." },
+        placeholder: if search.w >= 210.0 {
+            &search_label
+        } else {
+            "Search..."
+        },
         action: Action::Settings(SAct::Find),
         clear_action: Action::Settings(SAct::ClearFind),
         hint: search_hint.into(),
@@ -84,7 +140,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
     .paint(ui);
 
     // Left category sidebar (8 main categories + bottom About Haze).
-    let side = Rect::new(r.x + 1.0, r.y + HEADER_H + 1.0, sw - 1.0, r.h - HEADER_H - 2.0);
+    let side = Rect::new(
+        r.x + 1.0,
+        r.y + HEADER_H + 1.0,
+        sw - 1.0,
+        r.h - HEADER_H - 2.0,
+    );
     ui.c.fill_rect(side, sidebar_bg);
     ui.c.fill_rect(Rect::new(r.x + sw, side.y, 1.0, side.h), divider);
 
@@ -96,9 +157,19 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let nav_local_target = if searching {
         None
     } else if st.tab == ABOUT {
-        Some(Rect::new(about_r.x - side.x, about_r.y - side.y, about_r.w, about_r.h))
+        Some(Rect::new(
+            about_r.x - side.x,
+            about_r.y - side.y,
+            about_r.w,
+            about_r.h,
+        ))
     } else if st.tab < TABS.len() {
-        Some(Rect::new(8.0, 10.0 + st.tab as f32 * 36.0, side.w - 16.0, 32.0))
+        Some(Rect::new(
+            8.0,
+            10.0 + st.tab as f32 * 36.0,
+            side.w - 16.0,
+            32.0,
+        ))
     } else {
         None
     };
@@ -108,14 +179,28 @@ pub fn paint(ui: &mut Ui, s: &State) {
         nav_local_target,
         side,
     ) {
-        let nav = Rect::new(side.x + nav_local.x, side.y + nav_local.y, nav_local.w, nav_local.h);
+        let nav = Rect::new(
+            side.x + nav_local.x,
+            side.y + nav_local.y,
+            nav_local.w,
+            nav_local.h,
+        );
         ui.c.fill_rrect(nav, 5.0, t.accent.with_alpha(34));
         ui.c.stroke_rrect(nav, 5.0, 1.0, t.accent.with_alpha(95));
-        ui.c.fill_rrect(Rect::new(nav.x + 2.0, nav.y + 6.0, 3.0, (nav.h - 12.0).max(6.0)), 1.5, t.accent);
+        ui.c.fill_rrect(
+            Rect::new(nav.x + 2.0, nav.y + 6.0, 3.0, (nav.h - 12.0).max(6.0)),
+            1.5,
+            t.accent,
+        );
     }
 
     for (i, &(label, desc, _)) in TABS.iter().enumerate() {
-        let tr = Rect::new(side.x + 8.0, side.y + 10.0 + i as f32 * 36.0, side.w - 16.0, 32.0);
+        let tr = Rect::new(
+            side.x + 8.0,
+            side.y + 10.0 + i as f32 * 36.0,
+            side.w - 16.0,
+            32.0,
+        );
         let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), desc);
         let on = !searching && st.tab == i;
         let hfade = s.motion.borrow_mut().hover_timed(
@@ -125,7 +210,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
             (0.07, 0.14),
         );
         if !on && hfade > 0.01 {
-            ui.c.fill_rrect(tr, 4.0, t.window_border.with_alpha((46.0 * hfade).round() as u8));
+            ui.c.fill_rrect(
+                tr,
+                4.0,
+                t.window_border.with_alpha((46.0 * hfade).round() as u8),
+            );
         }
         let fg = if on {
             t.glyph
@@ -136,12 +225,25 @@ pub fn paint(ui: &mut Ui, s: &State) {
         } else {
             t.text_dim
         };
-        ui.c.text_mid(if on { cat_font.bold() } else { cat_font }, tr.x + 12.0, tr.cy(), fg, label);
+        ui.c.text_mid(
+            if on { cat_font.bold() } else { cat_font },
+            tr.x + 12.0,
+            tr.cy(),
+            fg,
+            label,
+        );
     }
 
     // Sidebar footer: About Haze (accessible without crowding the 8 primary categories).
-    ui.c.fill_rect(Rect::new(side.x + 12.0, about_r.y - 8.0, side.w - 24.0, 1.0), divider);
-    let ahov = ui.hit(about_r, Action::Settings(SAct::Tab(ABOUT)), "About Haze & licence");
+    ui.c.fill_rect(
+        Rect::new(side.x + 12.0, about_r.y - 8.0, side.w - 24.0, 1.0),
+        divider,
+    );
+    let ahov = ui.hit(
+        about_r,
+        Action::Settings(SAct::Tab(ABOUT)),
+        "About Haze & licence",
+    );
     let aon = !searching && st.tab == ABOUT;
     let ahfade = s.motion.borrow_mut().hover_timed(
         crate::motion::key("settings_about_hov"),
@@ -150,19 +252,32 @@ pub fn paint(ui: &mut Ui, s: &State) {
         (0.07, 0.14),
     );
     if !aon && ahfade > 0.01 {
-        ui.c.fill_rrect(about_r, 4.0, t.window_border.with_alpha((46.0 * ahfade).round() as u8));
+        ui.c.fill_rrect(
+            about_r,
+            4.0,
+            t.window_border.with_alpha((46.0 * ahfade).round() as u8),
+        );
     }
     ui.c.text_mid(
         Font::new(12),
         about_r.x + 12.0,
         about_r.cy(),
-        if aon || ahov { t.text } else { t.text_dim.mix(t.text, ahfade) },
+        if aon || ahov {
+            t.text
+        } else {
+            t.text_dim.mix(t.text, ahfade)
+        },
         "About Haze",
     );
 
     // Animate category changes. Search results update immediately as the query changes.
     let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
-    let area = Rect::new(r.x + sw + 1.0, r.y + HEADER_H + 1.0, r.w - sw - 2.0, r.h - HEADER_H - 2.0 - feedback_h);
+    let area = Rect::new(
+        r.x + sw + 1.0,
+        r.y + HEADER_H + 1.0,
+        r.w - sw - 2.0,
+        r.h - HEADER_H - 2.0 - feedback_h,
+    );
     let groups = matching_groups(s);
     let total = content_h(s);
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
@@ -202,7 +317,15 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     if total > area.h {
         let track = Rect::new(area.right() - 10.0, area.y + 6.0, 6.0, area.h - 12.0);
-        crate::views::scrollbar(ui, track, true, scroll, area.h, total, crate::app::Scroll::Settings);
+        crate::views::scrollbar(
+            ui,
+            track,
+            true,
+            scroll,
+            area.h,
+            total,
+            crate::app::Scroll::Settings,
+        );
     }
 
     if let Some(msg) = st.feedback.as_deref() {
@@ -219,7 +342,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.c.fill_rect(bar, t.sunken.mix(t.window_body, 0.35));
         ui.c.fill_rect(Rect::new(bar.x, bar.y, bar.w, 1.0), divider);
         ui.c.fill_circle(bar.x + 18.0, bar.cy(), 3.5, t.accent);
-        ui.c.text_clip(Font::new(12), bar.x + 28.0, bar.y + 6.0, bar.w - 38.0, t.text, msg);
+        ui.c.text_clip(
+            Font::new(12),
+            bar.x + 28.0,
+            bar.y + 6.0,
+            bar.w - 38.0,
+            t.text,
+            msg,
+        );
         crate::motion::Motion::transition_end(ui.c, fb_draw);
     }
 
@@ -238,24 +368,55 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let grip_col = t.text_dim.with_alpha(130);
     for k in 0..3 {
         let d = 4.0 + k as f32 * 3.5;
-        ui.c.fill_rect(Rect::new(r.right() - d - 2.0, r.bottom() - 4.0, 2.0, 2.0), grip_col);
+        ui.c.fill_rect(
+            Rect::new(r.right() - d - 2.0, r.bottom() - 4.0, 2.0, 2.0),
+            grip_col,
+        );
         if k > 0 {
-            ui.c.fill_rect(Rect::new(r.right() - 4.0, r.bottom() - d - 2.0, 2.0, 2.0), grip_col);
+            ui.c.fill_rect(
+                Rect::new(r.right() - 4.0, r.bottom() - d - 2.0, 2.0, 2.0),
+                grip_col,
+            );
         }
     }
     let e = 5.0;
     let c = 10.0;
     for (zone, edges) in [
-        (Rect::new(r.x - e, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)), EDGE_L),
-        (Rect::new(r.right() - 2.0, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)), EDGE_R),
-        (Rect::new(r.x + c, r.y - e, (r.w - c * 2.0).max(0.0), e + 2.0), EDGE_T),
-        (Rect::new(r.x + c, r.bottom() - 2.0, (r.w - c * 2.0).max(0.0), e + 2.0), EDGE_B),
+        (
+            Rect::new(r.x - e, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)),
+            EDGE_L,
+        ),
+        (
+            Rect::new(r.right() - 2.0, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)),
+            EDGE_R,
+        ),
+        (
+            Rect::new(r.x + c, r.y - e, (r.w - c * 2.0).max(0.0), e + 2.0),
+            EDGE_T,
+        ),
+        (
+            Rect::new(r.x + c, r.bottom() - 2.0, (r.w - c * 2.0).max(0.0), e + 2.0),
+            EDGE_B,
+        ),
         (Rect::new(r.x - e, r.y - e, c + e, c + e), EDGE_L | EDGE_T),
-        (Rect::new(r.right() - c, r.y - e, c + e, c + e), EDGE_R | EDGE_T),
-        (Rect::new(r.x - e, r.bottom() - c, c + e, c + e), EDGE_L | EDGE_B),
-        (Rect::new(r.right() - c, r.bottom() - c, c + e, c + e), EDGE_R | EDGE_B),
+        (
+            Rect::new(r.right() - c, r.y - e, c + e, c + e),
+            EDGE_R | EDGE_T,
+        ),
+        (
+            Rect::new(r.x - e, r.bottom() - c, c + e, c + e),
+            EDGE_L | EDGE_B,
+        ),
+        (
+            Rect::new(r.right() - c, r.bottom() - c, c + e, c + e),
+            EDGE_R | EDGE_B,
+        ),
     ] {
-        ui.hit(zone, Action::Settings(SAct::Resize(edges)), "Drag to resize Settings");
+        ui.hit(
+            zone,
+            Action::Settings(SAct::Resize(edges)),
+            "Drag to resize Settings",
+        );
     }
 
     crate::motion::Motion::menu_end(ui.c, draw);
@@ -275,7 +436,14 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
     ui.c.fill_rrect(panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
     ui.c.fill_rrect(panel, 4.0, t.window_border);
     ui.c.fill_rrect(panel.inset(1.0), 3.0, t.window_body);
-    ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &e.target.title(s));
+    ui.c.text_clip(
+        Font::new(13).bold(),
+        panel.x + 10.0,
+        panel.y + 9.0,
+        panel.w - 20.0,
+        t.text,
+        &e.target.title(s),
+    );
     if e.target.typed() {
         kit::sunken(ui.c, t, field, t.sunken_dark);
         let f = LABEL;
@@ -293,7 +461,17 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
             sel_inset_y: 1.0,
             caret_inset_y: 1.0,
         };
-        crate::line_edit::draw(ui, style, inner, y, &e.text.text, e.text.caret, e.text.resolved_anchor(), true, None);
+        crate::line_edit::draw(
+            ui,
+            style,
+            inner,
+            y,
+            &e.text.text,
+            e.text.caret,
+            e.text.resolved_anchor(),
+            true,
+            None,
+        );
     } else {
         ui.c.text_clip(
             Font::new(13),
@@ -304,11 +482,18 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
             "The file goes from your themes folder.",
         );
     }
-    for (b, act, label, hint) in
-        [(ok, SAct::NameOk, e.target.ok(), "Enter"), (cancel, SAct::NameCancel, "Cancel", "Esc")]
-    {
+    for (b, act, label, hint) in [
+        (ok, SAct::NameOk, e.target.ok(), "Enter"),
+        (cancel, SAct::NameCancel, "Cancel", "Esc"),
+    ] {
         let hov = ui.hit(b, Action::Settings(act), hint);
-        kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
+        kit::bordered(
+            ui.c,
+            b,
+            3.0,
+            t.window_border,
+            kit::face(t.button, kit::State::hover(hov)),
+        );
         ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
     }
 }
@@ -341,24 +526,50 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let parts = adj::parts(&text, p.swatch);
     let rr = adj::picker_rects(p, parts.len(), win);
     let bounds = rr.panel.outset(3.0);
-    let key = crate::motion::key(("theme_picker", p.swatch, rr.panel.x.to_bits(), rr.panel.y.to_bits()));
+    let key = crate::motion::key((
+        "theme_picker",
+        p.swatch,
+        rr.panel.x.to_bits(),
+        rr.panel.y.to_bits(),
+    ));
     crate::views::animated_menu(ui, s, key, bounds, (rr.panel.cx(), rr.panel.y), 1.0, |ui| {
         ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
         ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
         ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
         ui.c.fill_rrect(rr.panel.inset(1.0), 3.0, t.window_body);
-        let wave_position =
-            (p.swatch == adj::WAVES).then(|| adj::wave_stops(&text).get(p.part).map(|stop| stop.1)).flatten();
+        let wave_position = (p.swatch == adj::WAVES)
+            .then(|| adj::wave_stops(&text).get(p.part).map(|stop| stop.1))
+            .flatten();
         let title = match (wave_position, parts.get(p.part)) {
             (Some(pos), _) => format!("Wave colour at {}", adj::wave_frequency_label(pos)),
             (_, Some(part)) if parts.len() > 1 => {
-                format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase())
+                format!(
+                    "{} colour {}",
+                    SWATCHES[p.swatch],
+                    part.label.to_lowercase()
+                )
             }
             _ => format!("{} colour", SWATCHES[p.swatch]),
         };
-        ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
-        let hov = crate::views::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
-        ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.glyph } else { t.text });
+        ui.c.text(
+            Font::new(13).bold(),
+            rr.panel.x + 10.0,
+            rr.panel.y + 9.0,
+            t.text,
+            &title,
+        );
+        let hov = crate::views::close_button(
+            ui,
+            rr.close,
+            rr.close,
+            Action::Settings(SAct::PickClose),
+            "Close (Esc)",
+        );
+        ui.c.icon(
+            &ui::tabler::X,
+            rr.close.inset(3.0),
+            if hov { t.glyph } else { t.text },
+        );
         for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
             let hint = if p.swatch == adj::WAVES {
                 adj::wave_stops(&text).get(k).map_or_else(
@@ -378,17 +589,31 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
             };
             ui.c.fill_rrect(*b, 4.0, frame);
             ui.c.fill_rrect(b.inset(2.0), 3.0, part.colour);
-            let ink = if part.colour.hsl().2 > 0.55 { Color::rgb(0x111111) } else { Color::rgb(0xf2f2f2) };
+            let ink = if part.colour.hsl().2 > 0.55 {
+                Color::rgb(0x111111)
+            } else {
+                Color::rgb(0xf2f2f2)
+            };
             ui.c.text_center(Font::new(12), *b, ink, &part.label);
         }
-        ui.hit(rr.sv, Action::Settings(SAct::PickSv), "Saturation (left to right) and brightness (bottom to top)");
+        ui.hit(
+            rr.sv,
+            Action::Settings(SAct::PickSv),
+            "Saturation (left to right) and brightness (bottom to top)",
+        );
         ui.hit(rr.hue, Action::Settings(SAct::PickHue), "Hue");
         crate::views::color_picker::paint(ui, rr.sv, rr.hue, p.hsv);
         let new = from_hsv(p.hsv);
         let before = p.before.clone().unwrap_or_else(theme::design::default_text);
-        let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);
+        let old = adj::parts(&before, p.swatch)
+            .get(p.part)
+            .map_or(new, |q| q.colour);
         ui.c.fill_rect(rr.new, new);
-        ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");
+        ui.hit(
+            rr.old,
+            Action::Settings(SAct::PickRevert),
+            "The colour before: click to go back to it",
+        );
         ui.c.fill_rect(rr.old, old);
         ui.c.stroke_rrect(
             Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y),
@@ -397,11 +622,31 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
             t.window_border,
         );
         let hex = format!("#{:02x}{:02x}{:02x}", new.r, new.g, new.b);
-        ui.c.text_center(Font::new(13), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &hex);
+        ui.c.text_center(
+            Font::new(13),
+            Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0),
+            t.text,
+            &hex,
+        );
         let b = rr.revert;
-        let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
-        kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
-        ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
+        let hov = ui.hit(
+            b,
+            Action::Settings(SAct::PickRevert),
+            "Back to the colours from before the picker opened",
+        );
+        kit::bordered(
+            ui.c,
+            b,
+            3.0,
+            t.window_border,
+            kit::face(t.button, kit::State::hover(hov)),
+        );
+        ui.c.text_center(
+            Font::new(13),
+            b,
+            if hov { t.glyph } else { t.text },
+            "Revert",
+        );
     });
 }
 
@@ -426,7 +671,8 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
         let tw = ui.c.text_width(f, gr.title).min(title_max_w);
         if !s.settings.find.trim().is_empty() {
             let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);
-            let indices = crate::fuzzy::match_query(&pq, gr.title, "").map_or_else(Vec::new, |m| m.title_indices);
+            let indices = crate::fuzzy::match_query(&pq, gr.title, "")
+                .map_or_else(Vec::new, |m| m.title_indices);
             crate::views::draw_highlighted_text(
                 ui.c,
                 f,
@@ -457,9 +703,20 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
         if gr.fold {
             let bar = Rect::new(r.x, r.y, r.w, 28.0);
             if clip.contains(bar.cx(), bar.cy()) {
-                ui.hit(bar, Action::Settings(SAct::Group(gr.title)), if open { "Fold" } else { "Unfold" });
+                ui.hit(
+                    bar,
+                    Action::Settings(SAct::Group(gr.title)),
+                    if open { "Fold" } else { "Unfold" },
+                );
             }
-            kit::chevron(ui.c, r.right() - 12.0, r.y + 14.0, 4.0, if open { Dir::Up } else { Dir::Down }, t.text_dim);
+            kit::chevron(
+                ui.c,
+                r.right() - 12.0,
+                r.y + 14.0,
+                4.0,
+                if open { Dir::Up } else { Dir::Down },
+                t.text_dim,
+            );
         }
         y = r.y + 30.0;
     }

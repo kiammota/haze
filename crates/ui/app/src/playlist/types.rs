@@ -51,7 +51,9 @@ impl PlTool {
     }
 
     pub fn from_letter(c: &str) -> Option<PlTool> {
-        Self::ALL.into_iter().find(|tool| tool.presentation().1.eq_ignore_ascii_case(c))
+        Self::ALL
+            .into_iter()
+            .find(|tool| tool.presentation().1.eq_ignore_ascii_case(c))
     }
 
     pub fn hint(self, typing: bool) -> &'static str {
@@ -66,7 +68,11 @@ impl PlTool {
         }
         match self {
             PlTool::Draw => {
-                hint!("Draw", "P", "click places the current clip, drag moves, edges resize, right-click deletes")
+                hint!(
+                    "Draw",
+                    "P",
+                    "click places the current clip, drag moves, edges resize, right-click deletes"
+                )
             }
             PlTool::Paint => hint!("Paint", "B", "drag paints clips along the track"),
             PlTool::Delete => hint!("Delete", "D", "click or drag deletes clips"),
@@ -74,7 +80,11 @@ impl PlTool {
             PlTool::Slip => hint!("Slip", "S", "drag moves a clip's content inside it"),
             PlTool::Slice => hint!("Slice", "C", "drag a line to cut clips"),
             PlTool::Select => {
-                hint!("Select", "E", "drag a box to select (Ctrl adds, Shift toggles), right-click clears")
+                hint!(
+                    "Select",
+                    "E",
+                    "drag a box to select (Ctrl adds, Shift toggles), right-click clears"
+                )
             }
             PlTool::Zoom => hint!("Zoom", "Z", "drag a box to zoom, right-click toggles"),
             PlTool::Playback => hint!("Playback", "Y", "hold to play from the mouse"),
@@ -581,16 +591,28 @@ impl PItem {
         self
     }
     pub fn head(label: impl Into<Cow<'static, str>>) -> Self {
-        PItem { head: true, ..PItem::new(label, Cmd::Nothing) }
+        PItem {
+            head: true,
+            ..PItem::new(label, Cmd::Nothing)
+        }
     }
     pub fn sep() -> Self {
-        PItem { sep: true, ..PItem::new("", Cmd::Nothing) }
+        PItem {
+            sep: true,
+            ..PItem::new("", Cmd::Nothing)
+        }
     }
     pub fn col() -> Self {
-        PItem { col: true, ..PItem::new("", Cmd::Nothing) }
+        PItem {
+            col: true,
+            ..PItem::new("", Cmd::Nothing)
+        }
     }
     pub fn sub(label: impl Into<Cow<'static, str>>, children: Vec<PItem>) -> Self {
-        PItem { children, ..PItem::new(label, Cmd::Nothing) }
+        PItem {
+            children,
+            ..PItem::new(label, Cmd::Nothing)
+        }
     }
     pub fn not_yet(label: &'static str) -> Self {
         PItem::new(label, Cmd::NotYet(label)).off()
@@ -835,7 +857,9 @@ impl PlDrag {
     /// keeping the dragged item anchored to the cursor.
     pub fn offset_scroll(&mut self, dx: f32, dy: f32) {
         match self {
-            PlDrag::Move { x0, y0, .. } | PlDrag::Point { x0, y0, .. } | PlDrag::ZoomBox { x0, y0 } => {
+            PlDrag::Move { x0, y0, .. }
+            | PlDrag::Point { x0, y0, .. }
+            | PlDrag::ZoomBox { x0, y0 } => {
                 *x0 -= dx;
                 *y0 -= dy;
             }

@@ -33,8 +33,10 @@ const CONTROLS: [(&str, &str); 6] = [
     ("output", "Output"),
     ("auto-gain", "Auto gain"),
 ];
-const POINTS: [&str; 9] =
-    ["point-0", "point-1", "point-2", "point-3", "point-4", "point-5", "point-6", "point-7", "point-8"];
+const POINTS: [&str; 9] = [
+    "point-0", "point-1", "point-2", "point-3", "point-4", "point-5", "point-6", "point-7",
+    "point-8",
+];
 
 pub struct SaturateEditor {
     state: SaturationState,
@@ -55,7 +57,11 @@ impl SaturateEditor {
 }
 
 impl Editor for SaturateEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         #[cfg(any(windows, target_os = "linux"))]
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let view = View::new(self.state.clone(), Some(context));
@@ -63,7 +69,9 @@ impl Editor for SaturateEditor {
             #[cfg(windows)]
             ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win::open(hwnd, scale, view)),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(unix::open(window, scale, view, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(unix::open(window, scale, view, &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(window) => {
                 let scale = plugkit::gui::backing_scale(window as usize);
@@ -146,8 +154,17 @@ impl View {
         self.last_edit = Some((id, value));
     }
     fn command(&self, x: f32, y: f32) -> Option<usize> {
-        let id = CONTROLS.iter().enumerate().find(|(i, _)| Self::control(*i).contains(x, y))?.1.0;
-        self.state.params.param_map().iter().position(|(key, _, _)| key == id)
+        let id = CONTROLS
+            .iter()
+            .enumerate()
+            .find(|(i, _)| Self::control(*i).contains(x, y))?
+            .1
+            .0;
+        self.state
+            .params
+            .param_map()
+            .iter()
+            .position(|(key, _, _)| key == id)
     }
     pub fn down(&mut self, x: f32, y: f32, right: bool, double: bool, _: bool) {
         self.last_edit = None;
@@ -170,8 +187,16 @@ impl View {
                 continue;
             }
             match i {
-                0 => self.set(id, ((self.vals.plain(id) as i32 + 1) % 6) as f32 / 5.0, true),
-                1 => self.set(id, ((self.vals.plain(id) as i32 + 1) % 3) as f32 / 2.0, true),
+                0 => self.set(
+                    id,
+                    ((self.vals.plain(id) as i32 + 1) % 6) as f32 / 5.0,
+                    true,
+                ),
+                1 => self.set(
+                    id,
+                    ((self.vals.plain(id) as i32 + 1) % 3) as f32 / 2.0,
+                    true,
+                ),
                 5 => self.set(id, 1.0 - self.vals.norm(id), true),
                 _ if double => self.set(id, self.vals.default_norm(id), true),
                 _ => {
@@ -186,7 +211,11 @@ impl View {
         self.last_edit = None;
         match self.drag {
             Some(Drag::Knob(id, prev)) => {
-                self.set(id, self.vals.norm(id) + (prev - y) / if fine { 1000.0 } else { 200.0 }, false);
+                self.set(
+                    id,
+                    self.vals.norm(id) + (prev - y) / if fine { 1000.0 } else { 200.0 },
+                    false,
+                );
                 self.drag = Some(Drag::Knob(id, y));
             }
             Some(Drag::Point(i)) => {
@@ -255,14 +284,34 @@ impl View {
         c.clear(t.window_body.mix(t.sunken_dark, 0.3));
         let small = Font::new(10);
         let text = Font::new(12);
-        c.text(Font::condensed(30, 0).bold(), 20.0, 10.0, t.text, "HazeSaturate");
-        c.text(small.bold(), 230.0, 23.0, t.text_dim, "SATURATION / WAVESHAPING");
+        c.text(
+            Font::condensed(30, 0).bold(),
+            20.0,
+            10.0,
+            t.text,
+            "HazeSaturate",
+        );
+        c.text(
+            small.bold(),
+            230.0,
+            23.0,
+            t.text_dim,
+            "SATURATION / WAVESHAPING",
+        );
         for (i, &(id, label)) in CONTROLS.iter().enumerate() {
             let r = Self::control(i);
             c.fill_rrect(r, 7.0, t.sunken_dark);
             if i == 0 || i == 1 || i == 5 {
                 let b = Rect::new(r.x + 7.0, r.y + 15.0, r.w - 14.0, 36.0);
-                c.fill_rrect(b, 5.0, if i == 5 && self.vals.norm(id) < 0.5 { t.window_body } else { t.accent_dim });
+                c.fill_rrect(
+                    b,
+                    5.0,
+                    if i == 5 && self.vals.norm(id) < 0.5 {
+                        t.window_body
+                    } else {
+                        t.accent_dim
+                    },
+                );
                 c.text_center(text.bold(), b, t.text, &self.vals.text(id));
             } else {
                 ui::kit::eq::arc_knob(
@@ -274,12 +323,28 @@ impl View {
                     t.accent,
                     ui::kit::State::default(),
                 );
-                c.text_center(small, Rect::new(r.x, r.y + 78.0, r.w, 15.0), t.text_dim, &self.vals.text(id));
+                c.text_center(
+                    small,
+                    Rect::new(r.x, r.y + 78.0, r.w, 15.0),
+                    t.text_dim,
+                    &self.vals.text(id),
+                );
             }
-            c.text_center(text.bold(), Rect::new(r.x, r.y + 58.0, r.w, 16.0), t.text, label);
+            c.text_center(
+                text.bold(),
+                Rect::new(r.x, r.y + 58.0, r.w, 16.0),
+                t.text,
+                label,
+            );
         }
         c.text(small.bold(), 20.0, 181.0, t.text_dim, "TRANSFER CURVE");
-        c.text(small.bold(), 367.0, 181.0, t.text_dim, "INPUT / OUTPUT SPECTRUM");
+        c.text(
+            small.bold(),
+            367.0,
+            181.0,
+            t.text_dim,
+            "INPUT / OUTPUT SPECTRUM",
+        );
         c.fill_rrect(Rect::new(20.0, 199.0, 336.0, 193.0), 8.0, t.sunken_dark);
         c.fill_rrect(Rect::new(367.0, 199.0, 333.0, 193.0), 8.0, t.sunken_dark);
         let r = Self::graph();
@@ -302,23 +367,52 @@ impl View {
         }
         let spectrum = Rect::new(379.0, 211.0, 308.0, 167.0);
         let rate = self.state.scope.rate();
-        let high = if rate.is_nan() { 20000.0 } else { (rate * 0.49).clamp(21.0, 20000.0) };
+        let high = if rate.is_nan() {
+            20000.0
+        } else {
+            (rate * 0.49).clamp(21.0, 20000.0)
+        };
         for (ch, channel) in self.spectrum.iter().enumerate() {
             let db: [f32; 257] = std::array::from_fn(|i| {
                 let f0 = visualization::log_frequency(i as f32 / 257.0, 20.0, high);
                 let f1 = visualization::log_frequency((i + 1) as f32 / 257.0, 20.0, high);
                 20.0 * channel.band(f0, f1, rate).max(1e-5).log10()
             });
-            visualization::spectrum_db(c, spectrum, &db, -80.0, 0.0, if ch == 0 { t.text_dim } else { t.accent });
+            visualization::spectrum_db(
+                c,
+                spectrum,
+                &db,
+                -80.0,
+                0.0,
+                if ch == 0 { t.text_dim } else { t.accent },
+            );
         }
-        c.text(small.bold(), 20.0, 410.0, t.text_dim, "INPUT / OUTPUT WAVEFORM");
+        c.text(
+            small.bold(),
+            20.0,
+            410.0,
+            t.text_dim,
+            "INPUT / OUTPUT WAVEFORM",
+        );
         let wave = Rect::new(20.0, 428.0, 680.0, 113.0);
         c.fill_rrect(wave, 8.0, t.sunken_dark);
         c.push_clip(wave);
-        c.line(wave.x, wave.cy(), wave.right(), wave.cy(), 1.0, t.text_dim.with_alpha(65));
+        c.line(
+            wave.x,
+            wave.cy(),
+            wave.right(),
+            wave.cy(),
+            1.0,
+            t.text_dim.with_alpha(65),
+        );
         let inner = Rect::new(wave.x, wave.y + wave.h * 0.06, wave.w, wave.h * 0.88);
         for (ch, wave) in self.wave.iter().enumerate() {
-            visualization::oscilloscope(c, inner, wave, if ch == 0 { t.text_dim } else { t.accent });
+            visualization::oscilloscope(
+                c,
+                inner,
+                wave,
+                if ch == 0 { t.text_dim } else { t.accent },
+            );
         }
         c.pop_clip();
     }
@@ -331,5 +425,8 @@ impl Drop for View {
 }
 
 fn pixel_size(scale: f32) -> (u32, u32) {
-    ((SIZE.0 as f32 * scale).round() as u32, (SIZE.1 as f32 * scale).round() as u32)
+    (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    )
 }

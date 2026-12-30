@@ -28,7 +28,10 @@ fn is_executable_file(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        path.is_file() && std::fs::metadata(path).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        path.is_file()
+            && std::fs::metadata(path)
+                .map(|m| m.permissions().mode() & 0o111 != 0)
+                .unwrap_or(false)
     }
     #[cfg(not(unix))]
     {
@@ -59,14 +62,18 @@ fn find_in_path(names: &[&str], extra_dirs: &[PathBuf]) -> Option<PathBuf> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 fn resolve_wine_prefix() -> PathBuf {
     if let Some(p) = std::env::var_os("WINEPREFIX").filter(|v| !v.is_empty()) {
         return PathBuf::from(p);
     }
-    home_dir().map(|h| h.join(".wine")).unwrap_or_else(|| PathBuf::from(".wine"))
+    home_dir()
+        .map(|h| h.join(".wine"))
+        .unwrap_or_else(|| PathBuf::from(".wine"))
 }
 
 fn find_wine_bin() -> Option<PathBuf> {
@@ -91,7 +98,11 @@ pub fn detect() -> Option<WineBridgeEnv> {
     }
     let wine_bin = find_wine_bin()?;
     let yabridgectl_bin = find_yabridgectl_bin()?;
-    Some(WineBridgeEnv { wine_bin, yabridgectl_bin, prefix: resolve_wine_prefix() })
+    Some(WineBridgeEnv {
+        wine_bin,
+        yabridgectl_bin,
+        prefix: resolve_wine_prefix(),
+    })
 }
 
 /// Returns a concise, actionable hint naming which bridge tools (`wine` / `yabridgectl`) are missing on Linux.
@@ -102,7 +113,9 @@ pub fn missing_tools_hint() -> String {
     let has_wine = !cfg!(any(test, feature = "test-util")) && find_wine_bin().is_some();
     let has_yabridge = !cfg!(any(test, feature = "test-util")) && find_yabridgectl_bin().is_some();
     match (has_wine, has_yabridge) {
-        (false, false) => "install wine + yabridge (yabridgectl) to bridge Windows plugins on Linux".into(),
+        (false, false) => {
+            "install wine + yabridge (yabridgectl) to bridge Windows plugins on Linux".into()
+        }
         (true, false) => "install yabridge (yabridgectl) to bridge Windows plugins on Linux".into(),
         (false, true) => "install wine to bridge Windows plugins via yabridge on Linux".into(),
         (true, true) => "cannot load directly; use Wine/yabridge bridge".into(),
@@ -116,7 +129,10 @@ pub fn is_supported_windows_arch(arch: &str) -> bool {
 
 /// Standard Windows plugin directory inside the active Wine prefix for `format`.
 pub fn wine_plugin_dir(prefix: &Path, format: Format) -> PathBuf {
-    let common = prefix.join("drive_c").join("Program Files").join("Common Files");
+    let common = prefix
+        .join("drive_c")
+        .join("Program Files")
+        .join("Common Files");
     match format {
         Format::Vst3 => common.join("VST3"),
         Format::Clap => common.join("CLAP"),
@@ -140,7 +156,9 @@ fn find_entry_recursive(dir: &Path, target_name: &str, depth: u32) -> Option<Pat
     if depth > 5 {
         return None;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return None };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return None;
+    };
     let mut subdirs = Vec::new();
     for entry in rd.flatten() {
         let p = entry.path();
@@ -229,7 +247,9 @@ impl BridgeInstall {
 
     /// Restores the source and the prior yabridge registration, then regenerates wrappers.
     pub fn rollback(&mut self, log: &mut dyn FnMut(LogLevel, String)) -> Result<(), String> {
-        let Some(mut swap) = self.swap.take() else { return Ok(()) };
+        let Some(mut swap) = self.swap.take() else {
+            return Ok(());
+        };
         let mut errors = Vec::new();
         if let Err(error) = swap.rollback() {
             errors.push(error);
@@ -244,11 +264,18 @@ impl BridgeInstall {
         if self.sync_attempted || self.registered {
             match run_yabridgectl(&self.env, &["sync"], log) {
                 Ok(output) if output.status.success() => {}
-                Ok(output) => errors.push(format!("yabridgectl sync failed during rollback: {}", output.status)),
+                Ok(output) => errors.push(format!(
+                    "yabridgectl sync failed during rollback: {}",
+                    output.status
+                )),
                 Err(error) => errors.push(error),
             }
         }
-        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
     }
 }
 
@@ -267,18 +294,27 @@ pub fn install_and_sync_staged(
     prefs: &mut Prefs,
     log: &mut dyn FnMut(LogLevel, String),
 ) -> Result<(InstalledPlugin, BridgeInstall), String> {
-    let name = src.file_name().ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
+    let name = src
+        .file_name()
+        .ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
     let wine_dir = wine_plugin_dir(&env.prefix, format);
     let wine_dest = wine_dir.join(name);
 
     if wine_dest.is_symlink() {
-        return Err(format!("Refusing to overwrite symbolic link at {}; manage it outside Haze.", wine_dest.display()));
+        return Err(format!(
+            "Refusing to overwrite symbolic link at {}; manage it outside Haze.",
+            wine_dest.display()
+        ));
     }
 
     let overwritten = wine_dest.exists();
     log(
         LogLevel::Info,
-        format!("Copying Windows {} plugin into Wine prefix: {}", format.as_str().to_uppercase(), wine_dest.display()),
+        format!(
+            "Copying Windows {} plugin into Wine prefix: {}",
+            format.as_str().to_uppercase(),
+            wine_dest.display()
+        ),
     );
     let wine_dir_str = wine_dir.to_string_lossy().into_owned();
     let mut transaction = BridgeInstall {
@@ -297,30 +333,48 @@ pub fn install_and_sync_staged(
             .lines()
             .any(|line| super::same_path(Path::new(line.trim()), &wine_dir));
         if !registered {
-            log(LogLevel::Info, format!("Registering Wine plugin folder with yabridgectl add {wine_dir_str}..."));
+            log(
+                LogLevel::Info,
+                format!("Registering Wine plugin folder with yabridgectl add {wine_dir_str}..."),
+            );
             let add_out = run_yabridgectl(env, &["add", &wine_dir_str], log)?;
             if !add_out.status.success() {
                 let detail = String::from_utf8_lossy(&add_out.stderr);
                 if !detail.to_ascii_lowercase().contains("already") {
-                    return Err(format!("yabridgectl add failed (exit {}): {}", add_out.status, detail.trim()));
+                    return Err(format!(
+                        "yabridgectl add failed (exit {}): {}",
+                        add_out.status,
+                        detail.trim()
+                    ));
                 }
             } else {
                 transaction.registered = true;
             }
         }
 
-        log(LogLevel::Info, "Running yabridgectl sync to generate Linux bridge wrapper...".into());
+        log(
+            LogLevel::Info,
+            "Running yabridgectl sync to generate Linux bridge wrapper...".into(),
+        );
         transaction.sync_attempted = true;
         let sync_out = run_yabridgectl(env, &["sync"], log)?;
         if !sync_out.status.success() {
             let err_detail = String::from_utf8_lossy(&sync_out.stderr).trim().to_string();
             let out_detail = String::from_utf8_lossy(&sync_out.stdout).trim().to_string();
-            let detail = if !err_detail.is_empty() { err_detail } else { out_detail };
-            return Err(format!("yabridgectl sync failed (exit {}): {detail}", sync_out.status));
+            let detail = if !err_detail.is_empty() {
+                err_detail
+            } else {
+                out_detail
+            };
+            return Err(format!(
+                "yabridgectl sync failed (exit {}): {detail}",
+                sync_out.status
+            ));
         }
 
-        let out_dir = yabridge_output_dir(format)
-            .ok_or_else(|| "Could not resolve HOME directory for yabridge Linux wrapper output".to_string())?;
+        let out_dir = yabridge_output_dir(format).ok_or_else(|| {
+            "Could not resolve HOME directory for yabridge Linux wrapper output".to_string()
+        })?;
         let bridged = resolve_bridged_path(src, format, &out_dir).ok_or_else(|| {
             format!(
                 "yabridgectl sync completed, but bridged Linux wrapper for {} was not found under {}",
@@ -331,9 +385,16 @@ pub fn install_and_sync_staged(
 
         prefs.add_folder(&out_dir);
         prefs.unquarantine(&bridged.to_string_lossy());
-        log(LogLevel::Success, format!("Bridged via yabridge -> {}", bridged.display()));
+        log(
+            LogLevel::Success,
+            format!("Bridged via yabridge -> {}", bridged.display()),
+        );
 
-        Ok(InstalledPlugin { path: bridged, format, overwritten })
+        Ok(InstalledPlugin {
+            path: bridged,
+            format,
+            overwritten,
+        })
     })();
     match result {
         Ok(installed) => Ok((installed, transaction)),
@@ -355,7 +416,8 @@ mod tests {
     #[test]
     fn failed_sync_restores_plugin_and_removes_only_new_registration() {
         use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir().join(format!("haze-bridge-rollback-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("haze-bridge-rollback-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let tool = root.join("yabridgectl");
@@ -368,18 +430,26 @@ mod tests {
         );
         std::fs::write(&tool, script).unwrap();
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let env = WineBridgeEnv { wine_bin: tool.clone(), yabridgectl_bin: tool, prefix: root.join("wine") };
+        let env = WineBridgeEnv {
+            wine_bin: tool.clone(),
+            yabridgectl_bin: tool,
+            prefix: root.join("wine"),
+        };
         let source = root.join("Example.vst3");
         std::fs::write(&source, b"new").unwrap();
         let destination = wine_plugin_dir(&env.prefix, Format::Vst3).join("Example.vst3");
         std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
         std::fs::write(&destination, b"old").unwrap();
         let mut prefs = Prefs::default();
-        let result = install_and_sync_staged(&source, Format::Vst3, &env, &mut prefs, &mut |_, _| {});
+        let result =
+            install_and_sync_staged(&source, Format::Vst3, &env, &mut prefs, &mut |_, _| {});
         assert!(result.is_err());
         assert_eq!(std::fs::read(&destination).unwrap(), b"old");
         assert_eq!(
-            std::fs::read_to_string(calls).unwrap().lines().collect::<Vec<_>>(),
+            std::fs::read_to_string(calls)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
             ["list", "add", "sync", "rm", "sync"]
         );
         let _ = std::fs::remove_dir_all(root);
@@ -420,10 +490,15 @@ mod tests {
         std::fs::create_dir_all(&vst2_out).unwrap();
         std::fs::write(vst2_out.join("OldSynth.so"), b"elf").unwrap();
 
-        let found_vst3 = resolve_bridged_path(Path::new("/tmp/goldsrc_dsp.vst3"), Format::Vst3, &vst3_out);
+        let found_vst3 =
+            resolve_bridged_path(Path::new("/tmp/goldsrc_dsp.vst3"), Format::Vst3, &vst3_out);
         assert_eq!(found_vst3, Some(vst3_out.join("goldsrc_dsp.vst3")));
 
-        let found_vst2 = resolve_bridged_path(Path::new("/tmp/OldSynth.dll"), Format::Vst2, &base.join("vst/yabridge"));
+        let found_vst2 = resolve_bridged_path(
+            Path::new("/tmp/OldSynth.dll"),
+            Format::Vst2,
+            &base.join("vst/yabridge"),
+        );
         assert_eq!(found_vst2, Some(vst2_out.join("OldSynth.so")));
 
         let _ = std::fs::remove_dir_all(&base);

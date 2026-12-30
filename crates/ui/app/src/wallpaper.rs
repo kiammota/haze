@@ -34,7 +34,11 @@ type Image = (usize, usize, Vec<u32>);
 /// `dir` (the theme file's folder).
 pub fn resolve(name: &str, dir: Option<&Path>) -> PathBuf {
     let name = name.trim();
-    let p = if cfg!(windows) { PathBuf::from(name) } else { PathBuf::from(name.replace('\\', "/")) };
+    let p = if cfg!(windows) {
+        PathBuf::from(name)
+    } else {
+        PathBuf::from(name.replace('\\', "/"))
+    };
     match dir {
         Some(d) if p.is_relative() => d.join(p),
         _ => p,
@@ -46,7 +50,9 @@ pub fn resolve(name: &str, dir: Option<&Path>) -> PathBuf {
 pub fn absolute_names(text: &str, dir: &Path) -> String {
     let mut out = text.to_string();
     for key in FILE_KEYS {
-        let Some(name) = theme::fl::get_key(text, key).filter(|n| !n.is_empty()) else { continue };
+        let Some(name) = theme::fl::get_key(text, key).filter(|n| !n.is_empty()) else {
+            continue;
+        };
         if resolve(name, None).is_relative() {
             out = theme::fl::set_key(&out, key, &resolve(name, Some(dir)).to_string_lossy());
         }
@@ -65,7 +71,9 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
     let fits = |w: usize, h: usize| w > 0 && h > 0 && w <= MAX_SIDE && h <= MAX_SIDE;
     if bytes.len() > 24 && bytes.starts_with(b"\x89PNG") {
         // The IHDR chunk's width and height come first, big-endian.
-        let side = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize;
+        let side = |i: usize| {
+            u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize
+        };
         if !fits(side(16), side(20)) {
             return None;
         }
@@ -85,10 +93,20 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
     let rgb = |r: u8, g: u8, b: u8| u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
     use jpeg_decoder::PixelFormat;
     let px: Vec<u32> = match info.pixel_format {
-        PixelFormat::RGB24 => data.as_chunks::<3>().0.iter().map(|p| rgb(p[0], p[1], p[2])).collect(),
+        PixelFormat::RGB24 => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| rgb(p[0], p[1], p[2]))
+            .collect(),
         PixelFormat::L8 => data.iter().map(|&l| rgb(l, l, l)).collect(),
         // Big-endian: the high byte first.
-        PixelFormat::L16 => data.as_chunks::<2>().0.iter().map(|p| rgb(p[0], p[0], p[0])).collect(),
+        PixelFormat::L16 => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| rgb(p[0], p[0], p[0]))
+            .collect(),
         PixelFormat::CMYK32 => data
             .as_chunks::<4>()
             .0
@@ -104,9 +122,15 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
 
 /// `px` (`w` x `h`) cut to the proportions of `dw` x `dh` around its centre, then resampled to that size.
 pub fn cover(w: usize, h: usize, px: &[u32], dw: usize, dh: usize) -> Vec<u32> {
-    let (cw, ch) = if w * dh > h * dw { ((h * dw / dh).clamp(1, w), h) } else { (w, (w * dh / dw).clamp(1, h)) };
+    let (cw, ch) = if w * dh > h * dw {
+        ((h * dw / dh).clamp(1, w), h)
+    } else {
+        (w, (w * dh / dw).clamp(1, h))
+    };
     let (x0, y0) = ((w - cw) / 2, (h - ch) / 2);
-    let cut: Vec<u32> = (y0..y0 + ch).flat_map(|y| px[y * w + x0..y * w + x0 + cw].iter().copied()).collect();
+    let cut: Vec<u32> = (y0..y0 + ch)
+        .flat_map(|y| px[y * w + x0..y * w + x0 + cw].iter().copied())
+        .collect();
     ui::resample(cw, ch, &cut, dw, dh)
 }
 
@@ -130,18 +154,29 @@ pub fn forget() {
 /// Draws the applied theme's picture over `work` (the workspace right of the browser), covering it. False when the
 /// theme has none or it cannot be read: the plain colour shows.
 pub fn paint(ui: &mut Ui, work: Rect) -> bool {
-    let Some(name) = ui.t.wallpaper.as_deref() else { return false };
+    let Some(name) = ui.t.wallpaper.as_deref() else {
+        return false;
+    };
     let k = ui.c.scale;
-    let (dw, dh) = ((work.w * k).round().max(1.0) as usize, (work.h * k).round().max(1.0) as usize);
+    let (dw, dh) = (
+        (work.w * k).round().max(1.0) as usize,
+        (work.h * k).round().max(1.0) as usize,
+    );
     HELD.with(|held| {
         let mut held = held.borrow_mut();
         if held.as_ref().is_none_or(|h| h.name != name) {
             // Read once per name (a name still relative is the user folder's, where `current.flstheme` is).
             let image = read(&resolve(name, crate::user_dir::theme_dir().as_deref()));
-            *held = Some(Held { name: name.to_string(), image, scaled: None });
+            *held = Some(Held {
+                name: name.to_string(),
+                image,
+                scaled: None,
+            });
         }
         let h = held.as_mut().expect("just set");
-        let Some((w, ht, px)) = &h.image else { return false };
+        let Some((w, ht, px)) = &h.image else {
+            return false;
+        };
         if h.scaled.as_ref().is_none_or(|s| (s.0, s.1) != (dw, dh)) {
             h.scaled = Some((dw, dh, cover(*w, *ht, px, dw, dh)));
         }
@@ -160,7 +195,10 @@ pub fn items(_: &crate::app::State) -> Vec<crate::playlist::PItem> {
     vec![
         PItem::new("Set image wallpaper...", Cmd::Wallpaper),
         PItem::new("Set dynamic wallpaper / HTML document...", Cmd::Nothing).off(),
-        PItem::sub("Set background color...", crate::mixer::color_items(Cmd::BackColor)),
+        PItem::sub(
+            "Set background color...",
+            crate::mixer::color_items(Cmd::BackColor),
+        ),
     ]
 }
 
@@ -198,7 +236,11 @@ impl crate::app::App {
         let text = match c {
             Some(c) => {
                 let v = u32::from(c.b) << 16 | u32::from(c.g) << 8 | u32::from(c.r);
-                theme::fl::set_key(&theme::fl::set_key(&text, "BackMode", "1"), "BackColor", &v.to_string())
+                theme::fl::set_key(
+                    &theme::fl::set_key(&text, "BackMode", "1"),
+                    "BackColor",
+                    &v.to_string(),
+                )
             }
             None => theme::fl::set_key(&text, "BackMode", "2"),
         };
@@ -223,10 +265,16 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let items = items(&app.state);
         assert_eq!(
-            items.iter().map(|i| (i.label.to_string(), i.enabled)).collect::<Vec<_>>(),
+            items
+                .iter()
+                .map(|i| (i.label.to_string(), i.enabled))
+                .collect::<Vec<_>>(),
             [
                 ("Set image wallpaper...".to_string(), true),
-                ("Set dynamic wallpaper / HTML document...".to_string(), false),
+                (
+                    "Set dynamic wallpaper / HTML document...".to_string(),
+                    false
+                ),
                 ("Set background color...".to_string(), true)
             ]
         );
@@ -234,7 +282,10 @@ mod tests {
         app.set_wallpaper(&pic);
         let text = app.state.fl_text.clone().unwrap();
         assert_eq!(theme::fl::get_key(&text, "BackMode"), Some("2"));
-        assert_eq!(app.theme.colors.wallpaper.as_deref().map(PathBuf::from), Some(pic));
+        assert_eq!(
+            app.theme.colors.wallpaper.as_deref().map(PathBuf::from),
+            Some(pic)
+        );
     }
 
     /// Set background color... ▸ a colour makes the workspace that plain colour; Default goes back to the picture mode.
@@ -243,13 +294,26 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let colors = items(&app.state).pop().unwrap().children;
         assert_eq!(colors[0].label, "Default");
-        let crate::playlist::Cmd::BackColor(Some(c)) = colors[1].cmd else { panic!("a colour") };
+        let crate::playlist::Cmd::BackColor(Some(c)) = colors[1].cmd else {
+            panic!("a colour")
+        };
         app.set_back_color(Some(c));
         let text = app.state.fl_text.clone().unwrap();
         assert_eq!(theme::fl::get_key(&text, "BackMode"), Some("1"));
-        assert_eq!(app.theme.colors.workspace, ui::Color { r: c.r, g: c.g, b: c.b, a: 255 });
+        assert_eq!(
+            app.theme.colors.workspace,
+            ui::Color {
+                r: c.r,
+                g: c.g,
+                b: c.b,
+                a: 255
+            }
+        );
         app.set_back_color(None);
-        assert_eq!(theme::fl::get_key(&app.state.fl_text.clone().unwrap(), "BackMode"), Some("2"));
+        assert_eq!(
+            theme::fl::get_key(&app.state.fl_text.clone().unwrap(), "BackMode"),
+            Some("2")
+        );
     }
 
     /// A relative name is the theme file's folder's, with `\` read as a separator; absolute names and the rest of the
@@ -260,12 +324,22 @@ mod tests {
         let text = "\u{feff}Hue=4\r\nBackPicFilename=..\\Pictures\\wall.jpg\r\nBackHTMLFileName=\r\nBackMode=2\r\n";
         let out = absolute_names(text, &dir);
         let want = dir.join("..").join("Pictures").join("wall.jpg");
-        assert_eq!(theme::fl::get_key(&out, "BackPicFilename").map(PathBuf::from), Some(want.clone()));
-        assert_eq!(theme::fl::remove_key(&out, "BackPicFilename"), theme::fl::remove_key(text, "BackPicFilename"));
+        assert_eq!(
+            theme::fl::get_key(&out, "BackPicFilename").map(PathBuf::from),
+            Some(want.clone())
+        );
+        assert_eq!(
+            theme::fl::remove_key(&out, "BackPicFilename"),
+            theme::fl::remove_key(text, "BackPicFilename")
+        );
         assert_eq!(resolve("..\\Pictures\\wall.jpg", Some(&dir)), want);
         let abs = std::env::temp_dir().join("wall.png");
         let text = format!("BackPicFilename={}\n", abs.display());
-        assert_eq!(absolute_names(&text, &dir), text, "an absolute name is kept");
+        assert_eq!(
+            absolute_names(&text, &dir),
+            text,
+            "an absolute name is kept"
+        );
         assert_eq!(resolve(&abs.to_string_lossy(), Some(&dir)), abs);
     }
 
@@ -279,7 +353,8 @@ mod tests {
         assert!(px.iter().all(|&p| p == 0x1080f0));
         let (w, h, px) = decode(JPEG_RED_8X8).expect("jpeg");
         assert_eq!((w, h, px.len()), (8, 8, 64));
-        let near = |p: u32| ((p >> 16) & 0xff) > 0xe0 && ((p >> 8) & 0xff) < 0x20 && (p & 0xff) < 0x20;
+        let near =
+            |p: u32| ((p >> 16) & 0xff) > 0xe0 && ((p >> 8) & 0xff) < 0x20 && (p & 0xff) < 0x20;
         assert!(px.iter().all(|&p| near(p)), "{:06x}", px[0]);
         assert!(decode(b"GIF89a....").is_none());
         assert!(decode(&JPEG_RED_8X8[..40]).is_none(), "a cut file");
@@ -299,21 +374,25 @@ mod tests {
 
     /// An 8 x 8 baseline JPEG, pure red (made for this test).
     const JPEG_RED_8X8: &[u8] = &[
-        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01,
-        0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x03, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04,
-        0x03, 0x03, 0x04, 0x05, 0x08, 0x05, 0x05, 0x04, 0x04, 0x05, 0x0a, 0x07, 0x07, 0x06, 0x08, 0x0c, 0x0a, 0x0c,
-        0x0c, 0x0b, 0x0a, 0x0b, 0x0b, 0x0d, 0x0e, 0x12, 0x10, 0x0d, 0x0e, 0x11, 0x0e, 0x0b, 0x0b, 0x10, 0x16, 0x10,
-        0x11, 0x13, 0x14, 0x15, 0x15, 0x15, 0x0c, 0x0f, 0x17, 0x18, 0x16, 0x14, 0x18, 0x12, 0x14, 0x15, 0x14, 0xff,
-        0xdb, 0x00, 0x43, 0x01, 0x03, 0x04, 0x04, 0x05, 0x04, 0x05, 0x09, 0x05, 0x05, 0x09, 0x14, 0x0d, 0x0b, 0x0d,
-        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
-        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
-        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0xff, 0xc0, 0x00, 0x11,
-        0x08, 0x00, 0x08, 0x00, 0x08, 0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xc4, 0x00,
-        0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x08, 0xff, 0xc4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xc4, 0x00, 0x15, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x09, 0xff, 0xc4, 0x00, 0x14, 0x11, 0x01, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xda, 0x00, 0x0c,
-        0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00, 0x3a, 0x03, 0x15, 0x4d, 0xff, 0xd9,
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
+        0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x03, 0x02, 0x02, 0x03, 0x02,
+        0x02, 0x03, 0x03, 0x03, 0x03, 0x04, 0x03, 0x03, 0x04, 0x05, 0x08, 0x05, 0x05, 0x04, 0x04,
+        0x05, 0x0a, 0x07, 0x07, 0x06, 0x08, 0x0c, 0x0a, 0x0c, 0x0c, 0x0b, 0x0a, 0x0b, 0x0b, 0x0d,
+        0x0e, 0x12, 0x10, 0x0d, 0x0e, 0x11, 0x0e, 0x0b, 0x0b, 0x10, 0x16, 0x10, 0x11, 0x13, 0x14,
+        0x15, 0x15, 0x15, 0x0c, 0x0f, 0x17, 0x18, 0x16, 0x14, 0x18, 0x12, 0x14, 0x15, 0x14, 0xff,
+        0xdb, 0x00, 0x43, 0x01, 0x03, 0x04, 0x04, 0x05, 0x04, 0x05, 0x09, 0x05, 0x05, 0x09, 0x14,
+        0x0d, 0x0b, 0x0d, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
+        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
+        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
+        0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x08,
+        0x00, 0x08, 0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xc4, 0x00,
+        0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x08, 0xff, 0xc4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xc4, 0x00, 0x15,
+        0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x07, 0x09, 0xff, 0xc4, 0x00, 0x14, 0x11, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xda, 0x00, 0x0c,
+        0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00, 0x3a, 0x03, 0x15, 0x4d, 0xff,
+        0xd9,
     ];
 }

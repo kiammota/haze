@@ -6,7 +6,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{ValidationIssue, MAX_FILE_BYTES, MAX_RESOURCE_BYTES, MAX_STRING_BYTES, MAX_DEPTH, MAX_PRESETS, MAX_TAGS};
+use super::{
+    ValidationIssue, MAX_FILE_BYTES, MAX_RESOURCE_BYTES, MAX_STRING_BYTES, MAX_DEPTH, MAX_PRESETS,
+    MAX_TAGS,
+};
 
 pub type Map = BTreeMap<String, Value>;
 
@@ -77,8 +80,14 @@ fn fail(code: &'static str, message: impl Into<String>) -> ValidationIssue {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], ValidationIssue> {
-        let end = self.at.checked_add(n).ok_or_else(|| fail("length_overflow", "Length overflow"))?;
-        let bytes = self.bytes.get(self.at..end).ok_or_else(|| fail("truncated", "Truncated MessagePack"))?;
+        let end = self
+            .at
+            .checked_add(n)
+            .ok_or_else(|| fail("length_overflow", "Length overflow"))?;
+        let bytes = self
+            .bytes
+            .get(self.at..end)
+            .ok_or_else(|| fail("truncated", "Truncated MessagePack"))?;
         self.at = end;
         Ok(bytes)
     }
@@ -98,7 +107,8 @@ impl<'a> Reader<'a> {
         self.bytes.len() - self.at
     }
     fn length32(&mut self) -> Result<usize, ValidationIssue> {
-        usize::try_from(self.u32()?).map_err(|_| fail("length_overflow", "Length exceeds platform size"))
+        usize::try_from(self.u32()?)
+            .map_err(|_| fail("length_overflow", "Length exceeds platform size"))
     }
     fn string(&mut self, len: usize) -> Result<String, ValidationIssue> {
         if len > MAX_STRING_BYTES {
@@ -139,8 +149,10 @@ impl<'a> Reader<'a> {
         if depth > MAX_DEPTH {
             return Err(fail("depth_limit", "MessagePack nesting exceeds 32"));
         }
-        self.values_left =
-            self.values_left.checked_sub(1).ok_or_else(|| fail("value_limit", "Too many MessagePack values"))?;
+        self.values_left = self
+            .values_left
+            .checked_sub(1)
+            .ok_or_else(|| fail("value_limit", "Too many MessagePack values"))?;
         let marker = self.byte()?;
         Ok(match marker {
             0x00..=0x7f => Value::UInt(marker.into()),
@@ -267,7 +279,10 @@ impl<'a> Reader<'a> {
                     return Err(fail("preset_limit", "Too many presets"));
                 }
                 if n > self.remaining() || n > self.values_left {
-                    return Err(fail("length_limit", "Array exceeds remaining input or value limit"));
+                    return Err(fail(
+                        "length_limit",
+                        "Array exceeds remaining input or value limit",
+                    ));
                 }
                 if matches!(scope, Scope::Tags) && n > MAX_TAGS {
                     // Consume and validate the item without allocating its array.
@@ -278,12 +293,18 @@ impl<'a> Reader<'a> {
                     return Ok(Value::Nil);
                 }
                 let mut a = Vec::new();
-                a.try_reserve(n.min(1024)).map_err(|_| fail("allocation", "Cannot allocate array"))?;
+                a.try_reserve(n.min(1024))
+                    .map_err(|_| fail("allocation", "Cannot allocate array"))?;
                 for _ in 0..n {
                     if a.len() == a.capacity() {
-                        a.try_reserve(1).map_err(|_| fail("allocation", "Cannot allocate array"))?;
+                        a.try_reserve(1)
+                            .map_err(|_| fail("allocation", "Cannot allocate array"))?;
                     }
-                    let child = if matches!(scope, Scope::Index) { Scope::IndexEntry } else { Scope::Other };
+                    let child = if matches!(scope, Scope::Index) {
+                        Scope::IndexEntry
+                    } else {
+                        Scope::Other
+                    };
                     a.push(self.value(depth + 1, child)?);
                 }
                 Value::Array(a)
@@ -307,15 +328,24 @@ impl<'a> Reader<'a> {
                     }
                 };
                 if n > self.remaining() / 2 || n > self.values_left {
-                    return Err(fail("length_limit", "Map exceeds remaining input or value limit"));
+                    return Err(fail(
+                        "length_limit",
+                        "Map exceeds remaining input or value limit",
+                    ));
                 }
                 let mut m = Map::new();
                 let mut previous: Option<String> = None;
                 for _ in 0..n {
                     let marker = self.byte()?;
                     let key = self.string_marker(marker)?;
-                    if previous.as_ref().is_some_and(|p| p.as_bytes() >= key.as_bytes()) {
-                        return Err(fail("map_order", "Map keys must be unique and sorted by UTF-8 bytes"));
+                    if previous
+                        .as_ref()
+                        .is_some_and(|p| p.as_bytes() >= key.as_bytes())
+                    {
+                        return Err(fail(
+                            "map_order",
+                            "Map keys must be unique and sorted by UTF-8 bytes",
+                        ));
                     }
                     let next = match (scope, key.as_str()) {
                         (Scope::Root, "index") => Scope::Index,
@@ -349,7 +379,12 @@ fn read(
     if bytes.len() > MAX_FILE_BYTES {
         return Err(fail("file_limit", "MessagePack exceeds 256 MiB"));
     }
-    let mut reader = Reader { bytes, at: 0, values_left: *budget, container_hash: None };
+    let mut reader = Reader {
+        bytes,
+        at: 0,
+        values_left: *budget,
+        container_hash: None,
+    };
     let value = reader.value(0, if root { Scope::Root } else { Scope::PresetRoot });
     *budget = reader.values_left;
     let value = value?;
@@ -386,12 +421,17 @@ struct Writer {
 }
 impl Writer {
     fn add(&mut self, bytes: &[u8]) -> Result<(), ValidationIssue> {
-        let Some(len) = self.len.checked_add(bytes.len()).filter(|&n| n <= MAX_FILE_BYTES) else {
+        let Some(len) = self
+            .len
+            .checked_add(bytes.len())
+            .filter(|&n| n <= MAX_FILE_BYTES)
+        else {
             return Err(fail("file_limit", "MessagePack exceeds 256 MiB"));
         };
         match &mut self.output {
             Output::Bytes(out) => {
-                out.try_reserve(bytes.len()).map_err(|_| fail("allocation", "Cannot allocate output"))?;
+                out.try_reserve(bytes.len())
+                    .map_err(|_| fail("allocation", "Cannot allocate output"))?;
                 out.extend_from_slice(bytes);
             }
             Output::Hash(hash) => {
@@ -473,11 +513,18 @@ impl Writer {
         self.length(s.len(), Some((0xa0, 31)), Some(0xd9), 0xda, 0xdb)?;
         self.add(s.as_bytes())
     }
-    fn value(&mut self, value: &Value, depth: usize, left: &mut usize) -> Result<(), ValidationIssue> {
+    fn value(
+        &mut self,
+        value: &Value,
+        depth: usize,
+        left: &mut usize,
+    ) -> Result<(), ValidationIssue> {
         if depth > MAX_DEPTH {
             return Err(fail("depth_limit", "MessagePack nesting exceeds 32"));
         }
-        *left = left.checked_sub(1).ok_or_else(|| fail("value_limit", "Too many MessagePack values"))?;
+        *left = left
+            .checked_sub(1)
+            .ok_or_else(|| fail("value_limit", "Too many MessagePack values"))?;
         match value {
             Value::Nil => self.byte(0xc0),
             Value::Bool(false) => self.byte(0xc2),
@@ -520,21 +567,31 @@ pub(super) fn encode(value: &Value) -> Result<Vec<u8>, ValidationIssue> {
 }
 
 pub(super) fn encode_prefixed(value: &Value, prefix: &[u8]) -> Result<Vec<u8>, ValidationIssue> {
-    let mut writer = Writer { output: Output::Bytes(Vec::new()), len: 0 };
+    let mut writer = Writer {
+        output: Output::Bytes(Vec::new()),
+        len: 0,
+    };
     writer.add(prefix)?;
     let mut left = MAX_VALUES;
     writer.value(value, 0, &mut left)?;
-    let Output::Bytes(bytes) = writer.output else { unreachable!() };
+    let Output::Bytes(bytes) = writer.output else {
+        unreachable!()
+    };
     Ok(bytes)
 }
 
 /// Hash canonical bytes as they are written, without materializing another
 /// copy of potentially large resources.
 pub(super) fn hash(value: &Value) -> Result<String, ValidationIssue> {
-    let mut writer = Writer { output: Output::Hash(Box::new(blake3::Hasher::new())), len: 0 };
+    let mut writer = Writer {
+        output: Output::Hash(Box::new(blake3::Hasher::new())),
+        len: 0,
+    };
     let mut left = MAX_VALUES;
     writer.value(value, 0, &mut left)?;
-    let Output::Hash(hash) = writer.output else { unreachable!() };
+    let Output::Hash(hash) = writer.output else {
+        unreachable!()
+    };
     Ok(hash.finalize().to_hex().to_string())
 }
 
@@ -545,11 +602,26 @@ mod tests {
     #[test]
     fn canonical_hash_matches_encoded_bytes_and_finds_only_root_integrity() {
         let value = Value::Map(Map::from([
-            ("integrity".into(), Value::Map(Map::from([("container_hash".into(), Value::String("a".repeat(64)))]))),
-            ("other".into(), Value::Map(Map::from([("container_hash".into(), Value::String("b".repeat(64)))]))),
+            (
+                "integrity".into(),
+                Value::Map(Map::from([(
+                    "container_hash".into(),
+                    Value::String("a".repeat(64)),
+                )])),
+            ),
+            (
+                "other".into(),
+                Value::Map(Map::from([(
+                    "container_hash".into(),
+                    Value::String("b".repeat(64)),
+                )])),
+            ),
         ]));
         let encoded = encode(&value).unwrap();
-        assert_eq!(hash(&value).unwrap(), blake3::hash(&encoded).to_hex().to_string());
+        assert_eq!(
+            hash(&value).unwrap(),
+            blake3::hash(&encoded).to_hex().to_string()
+        );
         let mut budget = MAX_VALUES;
         let (_, range) = decode_root(&encoded, &mut budget).unwrap();
         let range = range.unwrap();
@@ -565,9 +637,15 @@ mod tests {
         bytes.resize(bytes.len() + len, 0);
         let mut budget = MAX_VALUES;
         let (value, _) = decode_root(&bytes, &mut budget).unwrap();
-        let Value::Map(root) = value else { panic!("root") };
-        let Value::Map(resources) = &root["resources"] else { panic!("resources") };
-        let Value::Map(resource) = &resources["id"] else { panic!("resource") };
+        let Value::Map(root) = value else {
+            panic!("root")
+        };
+        let Value::Map(resources) = &root["resources"] else {
+            panic!("resources")
+        };
+        let Value::Map(resource) = &resources["id"] else {
+            panic!("resource")
+        };
         assert_eq!(resource["data"], Value::Nil);
     }
 

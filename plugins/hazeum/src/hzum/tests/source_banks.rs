@@ -22,20 +22,37 @@ fn sample_banks_round_trip_with_their_oscillator_and_mapping() {
         vec![0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5],
     )
     .unwrap();
-    params.sources.publish_slot(1, SampleBank::new(vec![zone]).unwrap(), None).unwrap();
+    params
+        .sources
+        .publish_slot(1, SampleBank::new(vec![zone]).unwrap(), None)
+        .unwrap();
 
-    let mut container = Container::new(BANK.into(), ContainerMeta { name: "Bank".into(), ..Default::default() });
+    let mut container = Container::new(
+        BANK.into(),
+        ContainerMeta {
+            name: "Bank".into(),
+            ..Default::default()
+        },
+    );
     let preset = capture_preset(
         &params,
         FIRST.into(),
         BANK.into(),
-        PresetMeta { name: "Sample".into(), ..Default::default() },
+        PresetMeta {
+            name: "Sample".into(),
+            ..Default::default()
+        },
         &mut container.resources,
     )
     .unwrap();
     container.presets.push(preset);
     let decoded = decode(&encode(&container).unwrap()).unwrap();
-    let prepared = prepare_preset(&decoded.presets[0], &decoded.resources, &WaveRegistry::new(&params)).unwrap();
+    let prepared = prepare_preset(
+        &decoded.presets[0],
+        &decoded.resources,
+        &WaveRegistry::new(&params),
+    )
+    .unwrap();
     assert!(prepared.sources[0].zones().is_empty());
     assert!(prepared.sources[2].zones().is_empty());
     let restored = &prepared.sources[1].zones()[0];
@@ -58,9 +75,14 @@ fn invalid_sample_resource_cannot_be_applied() {
         "sample_banks".into(),
         Value::Map(Map::from([
             ("version".into(), Value::UInt(1)),
-            ("slots".into(), Value::Map(Map::from([("A".into(), Value::String(hash))]))),
+            (
+                "slots".into(),
+                Value::Map(Map::from([("A".into(), Value::String(hash))])),
+            ),
         ])),
     );
-    let error = prepare_preset(preset, &container.resources, &WaveRegistry::new(&params)).err().unwrap();
+    let error = prepare_preset(preset, &container.resources, &WaveRegistry::new(&params))
+        .err()
+        .unwrap();
     assert_eq!(error.code, "sample_bank");
 }

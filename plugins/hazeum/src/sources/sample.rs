@@ -86,22 +86,37 @@ pub struct SampleZone {
 
 impl SampleZone {
     pub fn new(spec: SampleZoneSpec, interleaved: Vec<f32>) -> Result<Self, SampleError> {
-        if !valid_spec(&spec) || interleaved.is_empty() || !interleaved.len().is_multiple_of(usize::from(spec.channels))
+        if !valid_spec(&spec)
+            || interleaved.is_empty()
+            || !interleaved.len().is_multiple_of(usize::from(spec.channels))
         {
             return Err(SampleError::InvalidZone);
         }
-        if interleaved.len() > (MAX_BANK_BYTES - codec::HEADER_BYTES - codec::ZONE_BYTES) / size_of::<f32>() {
+        if interleaved.len()
+            > (MAX_BANK_BYTES - codec::HEADER_BYTES - codec::ZONE_BYTES) / size_of::<f32>()
+        {
             return Err(SampleError::TooLarge);
         }
         let frames = interleaved.len() / usize::from(spec.channels);
-        if spec.loop_range.as_ref().is_some_and(|r| r.start >= r.end || r.end > frames || r.end - r.start < 2) {
+        if spec
+            .loop_range
+            .as_ref()
+            .is_some_and(|r| r.start >= r.end || r.end > frames || r.end - r.start < 2)
+        {
             return Err(SampleError::InvalidZone);
         }
-        if interleaved.iter().any(|v| !v.is_finite() || v.abs() > MAX_AMPLITUDE) {
+        if interleaved
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() > MAX_AMPLITUDE)
+        {
             return Err(SampleError::InvalidPcm);
         }
         let pcm_hash = pcm_hash(&interleaved);
-        Ok(Self { spec, pcm: interleaved.into(), pcm_hash })
+        Ok(Self {
+            spec,
+            pcm: interleaved.into(),
+            pcm_hash,
+        })
     }
 
     /// Import a mono or stereo RIFF/WAVE file. The file's rate and channel
@@ -115,7 +130,12 @@ impl SampleZone {
     }
 
     /// Change the keyboard mapping while sharing the immutable PCM.
-    pub fn with_mapping(&self, key_low: u8, key_high: u8, root_key: u8) -> Result<Self, SampleError> {
+    pub fn with_mapping(
+        &self,
+        key_low: u8,
+        key_high: u8,
+        root_key: u8,
+    ) -> Result<Self, SampleError> {
         let mut spec = self.spec.clone();
         spec.key_low = key_low;
         spec.key_high = key_high;
@@ -123,7 +143,11 @@ impl SampleZone {
         if !valid_spec(&spec) {
             return Err(SampleError::InvalidZone);
         }
-        Ok(Self { spec, pcm: self.pcm.clone(), pcm_hash: self.pcm_hash })
+        Ok(Self {
+            spec,
+            pcm: self.pcm.clone(),
+            pcm_hash: self.pcm_hash,
+        })
     }
 
     /// Content fingerprint, cached when the PCM is decoded.
@@ -142,9 +166,17 @@ impl SampleZone {
     /// Read a stereo frame, duplicating mono. Out-of-range frames are silent.
     pub fn frame(&self, index: usize) -> [f32; 2] {
         let channels = usize::from(self.spec.channels);
-        let Some(offset) = index.checked_mul(channels) else { return [0.0; 2] };
-        let Some(&left) = self.pcm.get(offset) else { return [0.0; 2] };
-        let right = if channels == 2 { self.pcm[offset + 1] } else { left };
+        let Some(offset) = index.checked_mul(channels) else {
+            return [0.0; 2];
+        };
+        let Some(&left) = self.pcm.get(offset) else {
+            return [0.0; 2];
+        };
+        let right = if channels == 2 {
+            self.pcm[offset + 1]
+        } else {
+            left
+        };
         [left, right]
     }
 
@@ -162,7 +194,8 @@ impl SampleZone {
         let loop_range = self.playback_loop(looping);
         let wrapped = match &loop_range {
             Some(range) if position >= range.end as f64 => {
-                range.start as f64 + (position - range.start as f64).rem_euclid((range.end - range.start) as f64)
+                range.start as f64
+                    + (position - range.start as f64).rem_euclid((range.end - range.start) as f64)
             }
             _ => position,
         };
@@ -195,12 +228,20 @@ impl SampleZone {
                     }
                 }
                 let target = idx as isize + delta;
-                if target >= 0 && (target as usize) < frames { Some(target as usize) } else { None }
+                if target >= 0 && (target as usize) < frames {
+                    Some(target as usize)
+                } else {
+                    None
+                }
             };
             let p1 = self.frame(idx);
             let p2 = self.frame(next_idx);
-            let p0 = step_opt(-1).map(|i| self.frame(i)).unwrap_or([2.0 * p1[0] - p2[0], 2.0 * p1[1] - p2[1]]);
-            let p3 = step_opt(2).map(|i| self.frame(i)).unwrap_or([2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1]]);
+            let p0 = step_opt(-1)
+                .map(|i| self.frame(i))
+                .unwrap_or([2.0 * p1[0] - p2[0], 2.0 * p1[1] - p2[1]]);
+            let p3 = step_opt(2)
+                .map(|i| self.frame(i))
+                .unwrap_or([2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1]]);
             let t2 = t * t;
             let t3 = t2 * t;
             std::array::from_fn(|ch| {
@@ -220,7 +261,8 @@ impl SampleZone {
             if loop_len >= LOOP_XFADE * 4 && range.start >= LOOP_XFADE {
                 let xfade_start = (range.end - LOOP_XFADE) as f64;
                 if wrapped >= xfade_start && wrapped < range.end as f64 {
-                    let alpha = ((wrapped - xfade_start) / LOOP_XFADE as f64).clamp(0.0, 1.0) as f32;
+                    let alpha =
+                        ((wrapped - xfade_start) / LOOP_XFADE as f64).clamp(0.0, 1.0) as f32;
                     let pre_pos = (range.start - LOOP_XFADE) as f64 + (wrapped - xfade_start);
                     let pre = sample_at(pre_pos);
                     return std::array::from_fn(|ch| out[ch] * (1.0 - alpha) + pre[ch] * alpha);
@@ -231,7 +273,16 @@ impl SampleZone {
     }
 
     fn playback_loop(&self, looping: bool) -> Option<Range<usize>> {
-        if looping { Some(self.spec.loop_range.clone().unwrap_or(0..self.frame_count())) } else { None }
+        if looping {
+            Some(
+                self.spec
+                    .loop_range
+                    .clone()
+                    .unwrap_or(0..self.frame_count()),
+            )
+        } else {
+            None
+        }
     }
 }
 
@@ -244,7 +295,11 @@ fn pcm_hash(samples: &[f32]) -> u64 {
         }
         hash.update(&bytes[..chunk.len() * 4]);
     }
-    u64::from_le_bytes(hash.finalize().as_bytes()[..8].try_into().expect("eight hash bytes"))
+    u64::from_le_bytes(
+        hash.finalize().as_bytes()[..8]
+            .try_into()
+            .expect("eight hash bytes"),
+    )
 }
 
 fn valid_spec(spec: &SampleZoneSpec) -> bool {
@@ -282,7 +337,8 @@ impl SampleBank {
     }
 
     pub fn zone(&self, key: u8, velocity: f32) -> Option<&SampleZone> {
-        self.zone_index(key, velocity).and_then(|index| self.zones.get(index))
+        self.zone_index(key, velocity)
+            .and_then(|index| self.zones.get(index))
     }
 
     pub fn zone_index(&self, key: u8, velocity: f32) -> Option<usize> {
@@ -330,7 +386,12 @@ impl SampleVoice {
     }
 
     /// Sample mode always uses the first zone, regardless of its mapping.
-    pub fn start_first(bank: &SampleBank, key: u8, velocity: f32, output_rate: f64) -> Option<Self> {
+    pub fn start_first(
+        bank: &SampleBank,
+        key: u8,
+        velocity: f32,
+        output_rate: f64,
+    ) -> Option<Self> {
         if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
             return None;
         }
@@ -338,7 +399,12 @@ impl SampleVoice {
     }
 
     /// Start an already selected zone. The played key is still used for pitch.
-    pub fn start_zone(bank: &SampleBank, zone_index: usize, key: u8, output_rate: f64) -> Option<Self> {
+    pub fn start_zone(
+        bank: &SampleBank,
+        zone_index: usize,
+        key: u8,
+        output_rate: f64,
+    ) -> Option<Self> {
         if key > 127 {
             return None;
         }
@@ -348,14 +414,28 @@ impl SampleVoice {
         let zone = bank.zone_at(zone_index)?;
         let semitones = f64::from(key) - f64::from(zone.spec.root_key);
         let base_step = zone.sample_rate() / output_rate * 2.0_f64.powf(semitones / 12.0);
-        Some(Self { zone_index, position: 0.0, output_rate, base_step, last_pitch: 0.0, step: base_step, active: true })
+        Some(Self {
+            zone_index,
+            position: 0.0,
+            output_rate,
+            base_step,
+            last_pitch: 0.0,
+            step: base_step,
+            active: true,
+        })
     }
 
     /// Set the initial cursor from a normalized position. Call when starting a
     /// voice to avoid discontinuities during playback.
     pub fn set_position(&mut self, bank: &SampleBank, normalized: f32) {
-        let Some(zone) = bank.zone_at(self.zone_index) else { return };
-        let position = if normalized.is_finite() { normalized.clamp(0.0, 1.0) } else { 0.0 };
+        let Some(zone) = bank.zone_at(self.zone_index) else {
+            return;
+        };
+        let position = if normalized.is_finite() {
+            normalized.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self.position = f64::from(position) * zone.frame_count().saturating_sub(1) as f64;
     }
 
@@ -377,8 +457,11 @@ impl SampleVoice {
         if !self.active {
             return [0.0; 2];
         }
-        let pitch =
-            if pitch_semitones.is_finite() { pitch_semitones.clamp(-MAX_PITCH_OFFSET, MAX_PITCH_OFFSET) } else { 0.0 };
+        let pitch = if pitch_semitones.is_finite() {
+            pitch_semitones.clamp(-MAX_PITCH_OFFSET, MAX_PITCH_OFFSET)
+        } else {
+            0.0
+        };
         if pitch != self.last_pitch {
             self.step = self.base_step * 2.0_f64.powf(pitch / 12.0);
             self.last_pitch = pitch;
@@ -392,7 +475,11 @@ impl SampleVoice {
         if !self.active {
             return [0.0; 2];
         }
-        let ratio = if pitch_ratio.is_finite() { pitch_ratio.clamp(1.0 / 65_536.0, 65_536.0) } else { 1.0 };
+        let ratio = if pitch_ratio.is_finite() {
+            pitch_ratio.clamp(1.0 / 65_536.0, 65_536.0)
+        } else {
+            1.0
+        };
         self.step = self.base_step * ratio;
         // Force the semitone path to recalculate if the caller switches back.
         self.last_pitch = f64::NAN;
@@ -407,7 +494,8 @@ impl SampleVoice {
         if let Some(range) = zone.playback_loop(looping) {
             if self.position >= range.end as f64 {
                 self.position = range.start as f64
-                    + (self.position - range.start as f64).rem_euclid((range.end - range.start) as f64);
+                    + (self.position - range.start as f64)
+                        .rem_euclid((range.end - range.start) as f64);
             }
         } else if self.position >= zone.frame_count() as f64 {
             self.active = false;

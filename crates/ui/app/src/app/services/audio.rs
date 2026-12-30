@@ -29,7 +29,11 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     let p = crate::rack::playback_snapshot(ses);
     drop(project);
     trace::mark(Mark::ProjectReady);
-    let start = if song { f64::from(ses.song_pos) } else { f64::from(ses.pat_pos) };
+    let start = if song {
+        f64::from(ses.song_pos)
+    } else {
+        f64::from(ses.pat_pos)
+    };
     // A looping time selection starts at its start unless the position is inside it (spec: ui/recording.md §5).
     let start = match sel {
         Some((a, b)) if start < f64::from(a) || start >= f64::from(b) => f64::from(a),
@@ -37,7 +41,11 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     };
     // The engine gets the loop range before its first tick.
     ses.transport.set_loop(sel);
-    let mode = if song { PlayMode::Song } else { PlayMode::Pattern(ses.pattern()) };
+    let mode = if song {
+        PlayMode::Song
+    } else {
+        PlayMode::Pattern(ses.pattern())
+    };
     ses.transport.play_shared_counted(p, mode, start, bars);
 }
 
@@ -49,7 +57,12 @@ impl App {
 
     /// Start a manually played preview through the session's live stream.
     pub(in crate::app) fn preview_note_on(&mut self, row: usize, key: u16, velocity: u8) {
-        self.state.session.live(crate::session::Live::NoteOn { row, key, velocity, midi: 0 });
+        self.state.session.live(crate::session::Live::NoteOn {
+            row,
+            key,
+            velocity,
+            midi: 0,
+        });
     }
 
     /// Release a manually played preview through the same live stream.
@@ -58,6 +71,10 @@ impl App {
     }
 }
 
-pub(in crate::app) fn preview_note_off_in(session: &mut crate::session::Session, row: usize, key: u16) {
+pub(in crate::app) fn preview_note_off_in(
+    session: &mut crate::session::Session,
+    row: usize,
+    key: u16,
+) {
     session.live(crate::session::Live::NoteOff { row, key });
 }

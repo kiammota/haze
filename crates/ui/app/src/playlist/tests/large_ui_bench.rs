@@ -44,7 +44,10 @@ const SAMPLE_RATE: u32 = 48_000;
 fn options(name: &str, default: &str) -> Vec<String> {
     let value = std::env::var(name).unwrap_or_else(|_| default.to_string());
     let values: Vec<_> = value.split(',').map(|s| s.trim().to_string()).collect();
-    assert!(values.iter().all(|s| !s.is_empty()), "{name} contains an empty value");
+    assert!(
+        values.iter().all(|s| !s.is_empty()),
+        "{name} contains an empty value"
+    );
     values
 }
 
@@ -67,12 +70,26 @@ fn report(name: &str, phase: &str, mut times: Vec<f64>) {
 /// Builds a deterministic project using real audio clip and waveform paths.
 /// The returned samples keep the waveform's optional PCM references alive.
 fn fixture(count: usize, layout: &str) -> (App, Vec<Arc<engine::Sample>>) {
-    assert!((1_000..=1_000_000).contains(&count), "clip count must be between 1000 and 1000000");
-    assert!(matches!(layout, "spread" | "stacked"), "unknown layout {layout}");
+    assert!(
+        (1_000..=1_000_000).contains(&count),
+        "clip count must be between 1000 and 1000000"
+    );
+    assert!(
+        matches!(layout, "spread" | "stacked"),
+        "unknown layout {layout}"
+    );
     let mut app = super::app();
     let mut samples = Vec::new();
     let mut channels = Vec::new();
-    for (i, channel) in app.state.session.project.project_mut_for_test().channels.iter_mut().enumerate() {
+    for (i, channel) in app
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .channels
+        .iter_mut()
+        .enumerate()
+    {
         let path = format!("ui-benchmark-{i}.wav");
         channel.kind = ChannelKind::AudioClip;
         channel.sample_path = Some(path.clone());
@@ -87,17 +104,24 @@ fn fixture(count: usize, layout: &str) -> (App, Vec<Arc<engine::Sample>>) {
         };
         let sample = Arc::new(engine::Sample {
             rate: SAMPLE_RATE,
-            left: (0..SAMPLE_RATE as usize * 2).map(|n| signal(n, 0.0)).collect(),
-            right: (0..SAMPLE_RATE as usize * 2).map(|n| signal(n, 0.3)).collect(),
+            left: (0..SAMPLE_RATE as usize * 2)
+                .map(|n| signal(n, 0.0))
+                .collect(),
+            right: (0..SAMPLE_RATE as usize * 2)
+                .map(|n| signal(n, 0.3))
+                .collect(),
         });
+        app.state.session.samples.waves.borrow_mut().insert(
+            path.clone(),
+            Some(Rc::new(Wave::from_shared_sample(&sample))),
+        );
+        let tones = dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate);
         app.state
             .session
             .samples
-            .waves
+            .tones
             .borrow_mut()
-            .insert(path.clone(), Some(Rc::new(Wave::from_shared_sample(&sample))));
-        let tones = dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate);
-        app.state.session.samples.tones.borrow_mut().insert(path, Some(Rc::new(tones)));
+            .insert(path, Some(Rc::new(tones)));
         samples.push(sample);
     }
     assert!(!channels.is_empty());
@@ -109,9 +133,17 @@ fn fixture(count: usize, layout: &str) -> (App, Vec<Arc<engine::Sample>>) {
                 "stacked" => (i / 16, ((i / 4) % 4) as u16),
                 _ => unreachable!(),
             };
-            let source =
-                if i % 5 == 4 { ClipSource::Pattern(1) } else { ClipSource::Channel(channels[i % channels.len()]) };
-            Clip::new((bar as u32) * 96, if layout == "stacked" { 144 } else { 80 }, track, source)
+            let source = if i % 5 == 4 {
+                ClipSource::Pattern(1)
+            } else {
+                ClipSource::Channel(channels[i % channels.len()])
+            };
+            Clip::new(
+                (bar as u32) * 96,
+                if layout == "stacked" { 144 } else { 80 },
+                track,
+                source,
+            )
         })
         .collect();
     arr_mut(&mut app.state.session).clips = list;
@@ -122,7 +154,9 @@ fn fixture(count: usize, layout: &str) -> (App, Vec<Arc<engine::Sample>>) {
 }
 
 fn paint_damage(app: &mut App, canvas: &mut Canvas) {
-    let damage = app.take_damage().expect("input must damage or scroll the playlist");
+    let damage = app
+        .take_damage()
+        .expect("input must damage or scroll the playlist");
     app.paint_region(canvas, damage.as_deref());
 }
 
@@ -136,22 +170,41 @@ fn profile_playhead_with_audio_clips() {
     let mut canvas = Canvas::new(WIDTH, HEIGHT, 1.0).unwrap();
     for audio in [false, true] {
         crate::playlist::arr_mut(&mut app.state.session).clips = if audio {
-            (0..4).map(|i| Clip::new(i * 384, 384, 0, ClipSource::Channel(channel))).collect()
+            (0..4)
+                .map(|i| Clip::new(i * 384, 384, 0, ClipSource::Channel(channel)))
+                .collect()
         } else {
             Vec::new()
         };
         app.state.playlist_scroll = (0.0, 0.0);
-        app.show_playback(Shown { playing: true, song: true, ..Default::default() });
+        app.show_playback(Shown {
+            playing: true,
+            song: true,
+            ..Default::default()
+        });
         let _ = app.take_damage();
         app.paint(&mut canvas, None);
         let mut times = Vec::new();
         for frame in 1..=120 {
             let started = Instant::now();
-            app.show_playback(Shown { playing: true, song: true, tick: f64::from(frame) * 4.0, ..Default::default() });
+            app.show_playback(Shown {
+                playing: true,
+                song: true,
+                tick: f64::from(frame) * 4.0,
+                ..Default::default()
+            });
             paint_damage(&mut app, &mut canvas);
             times.push(millis(started));
         }
-        report(if audio { "playhead_audio" } else { "playhead_empty" }, "frame", times);
+        report(
+            if audio {
+                "playhead_audio"
+            } else {
+                "playhead_empty"
+            },
+            "frame",
+            times,
+        );
         app.show_playback(Shown::default());
     }
 }
@@ -168,7 +221,10 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
     paint_damage(app, canvas);
     let grid = crate::views::playlist::grid_of(&app.state).expect("visible playlist");
     let center = (grid.cx(), grid.cy());
-    assert!(app.top_hit(center.0, center.1).is_some_and(|h| h.action == Action::PlaylistArea));
+    assert!(
+        app.top_hit(center.0, center.1)
+            .is_some_and(|h| h.action == Action::PlaylistArea)
+    );
     app.mouse_move(center.0, center.1);
     if app.has_damage() {
         paint_damage(app, canvas);
@@ -178,8 +234,12 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
     match case {
         "select" => {
             let anchor = PGeom::new(&app.state, grid).selection_point(origin.0, origin.1);
-            app.drag =
-                Some(Drag::Pl(PlDrag::Marquee { anchor, base: Vec::new(), toggle: false, original: Vec::new() }));
+            app.drag = Some(Drag::Pl(PlDrag::Marquee {
+                anchor,
+                base: Vec::new(),
+                toggle: false,
+                original: Vec::new(),
+            }));
         }
         "move" => {
             let geom = PGeom::new(&app.state, grid);
@@ -190,8 +250,12 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
                 .find(|(_, _, r)| r.w > 6.0 && r.h > 6.0)
                 .expect("visible clip for drag");
             origin = (rect.cx(), rect.cy());
-            app.drag =
-                Some(Drag::Pl(PlDrag::Move { x0: origin.0, y0: origin.1, orig: vec![(index, clip)], fresh: false }));
+            app.drag = Some(Drag::Pl(PlDrag::Move {
+                x0: origin.0,
+                y0: origin.1,
+                orig: vec![(index, clip)],
+                fresh: false,
+            }));
         }
         "scroll" | "zoom" | "waveform" => {}
         _ => panic!("unknown benchmark case {case}"),
@@ -206,7 +270,10 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
             "scroll" => {
                 let before = app.state.playlist_scroll.0;
                 app.wheel(if frame % 2 == 0 { -1.0 } else { 1.0 }, 0.0, false, false);
-                assert_ne!(app.state.playlist_scroll.0, before, "horizontal wheel must scroll");
+                assert_ne!(
+                    app.state.playlist_scroll.0, before,
+                    "horizontal wheel must scroll"
+                );
             }
             "zoom" => {
                 let before = app.state.playlist_bar_w;
@@ -215,12 +282,21 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
             }
             "select" => {
                 let k = (frame % 8) as f32 / 8.0;
-                app.mouse_move(grid.x + grid.w * (0.45 + 0.35 * k), grid.y + grid.h * (0.45 + 0.35 * k));
-                assert!(!app.state.playlist.sel.is_empty(), "marquee must select clips");
+                app.mouse_move(
+                    grid.x + grid.w * (0.45 + 0.35 * k),
+                    grid.y + grid.h * (0.45 + 0.35 * k),
+                );
+                assert!(
+                    !app.state.playlist.sel.is_empty(),
+                    "marquee must select clips"
+                );
             }
             "move" => {
                 app.mouse_move(origin.0 + 10.0 + (frame % 8) as f32 * 4.0, origin.1);
-                assert!(!app.state.playlist.move_preview.is_empty(), "drag must preview a clip");
+                assert!(
+                    !app.state.playlist.move_preview.is_empty(),
+                    "drag must preview a clip"
+                );
             }
             "waveform" => {
                 // Repaint the actual playlist grid, including the waveforms.
@@ -228,7 +304,9 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
             }
             _ => unreachable!(),
         }
-        let damage = app.take_damage().expect("benchmark operation must request paint");
+        let damage = app
+            .take_damage()
+            .expect("benchmark operation must request paint");
         let input_ms = millis(start);
         let paint_start = Instant::now();
         app.paint_region(canvas, damage.as_deref());
@@ -254,9 +332,14 @@ fn profile_playlist_large_ui() {
     let layouts = options("HAZE_UI_BENCH_LAYOUT", "spread");
     let colors = options("HAZE_UI_BENCH_COLOR", "off,multiband");
     let cases = options("HAZE_UI_BENCH_CASE", "scroll,zoom,select,move,waveform");
-    let frames: usize =
-        std::env::var("HAZE_UI_BENCH_FRAMES").unwrap_or_else(|_| "24".into()).parse().expect("frame count");
-    assert!((1..=10_000).contains(&frames), "frame count must be between 1 and 10000");
+    let frames: usize = std::env::var("HAZE_UI_BENCH_FRAMES")
+        .unwrap_or_else(|_| "24".into())
+        .parse()
+        .expect("frame count");
+    assert!(
+        (1..=10_000).contains(&frames),
+        "frame count must be between 1 and 10000"
+    );
 
     crate::anim::set_level(crate::anim::Level::Off);
     crate::prefs::set_slider(&crate::prefs::SMOOTHING, 0);
@@ -267,7 +350,10 @@ fn profile_playlist_large_ui() {
         for layout in &layouts {
             for scale in &scales {
                 let scale: f32 = scale.parse().expect("scale");
-                assert!((0.5..=3.0).contains(&scale), "scale must be between 0.5 and 3");
+                assert!(
+                    (0.5..=3.0).contains(&scale),
+                    "scale must be between 0.5 and 3"
+                );
                 for color in &colors {
                     let color_index = match color.as_str() {
                         "off" => 0,
@@ -289,7 +375,13 @@ fn profile_playlist_large_ui() {
                     app.paint(&mut canvas, None);
                     println!("QA_METRIC {prefix}_cold_full_paint_ms {:.3}", millis(start));
                     for case in &cases {
-                        run_case(&mut app, &mut canvas, &format!("{prefix}_{case}"), case, frames);
+                        run_case(
+                            &mut app,
+                            &mut canvas,
+                            &format!("{prefix}_{case}"),
+                            case,
+                            frames,
+                        );
                     }
                 }
             }

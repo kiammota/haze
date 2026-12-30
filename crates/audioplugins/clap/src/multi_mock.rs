@@ -12,7 +12,8 @@ use std::ptr;
 
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::ext::audio_ports::{
-    clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_STEREO,
+    clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS,
+    CLAP_PORT_STEREO,
 };
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
 use clap_sys::host::clap_host;
@@ -62,14 +63,21 @@ unsafe extern "C" fn port_get(
     for (d, &s) in i.name.iter_mut().zip(name) {
         *d = s as c_char;
     }
-    i.flags = if index == 0 { CLAP_AUDIO_PORT_IS_MAIN } else { 0 };
+    i.flags = if index == 0 {
+        CLAP_AUDIO_PORT_IS_MAIN
+    } else {
+        0
+    };
     i.channel_count = 2;
     i.port_type = CLAP_PORT_STEREO.as_ptr();
     i.in_place_pair = CLAP_INVALID_ID;
     true
 }
 
-static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports { count: Some(port_count), get: Some(port_get) };
+static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
+    count: Some(port_count),
+    get: Some(port_get),
+};
 
 unsafe extern "C" fn yes(_: *const clap_plugin) -> bool {
     true
@@ -88,7 +96,8 @@ unsafe extern "C" fn activate(_: *const clap_plugin, _rate: f64, _min: u32, _max
 unsafe extern "C" fn process(_: *const clap_plugin, p: *const clap_process) -> clap_process_status {
     let p = unsafe { &*p };
     let n = p.frames_count as usize;
-    let outs = unsafe { std::slice::from_raw_parts(p.audio_outputs, p.audio_outputs_count as usize) };
+    let outs =
+        unsafe { std::slice::from_raw_parts(p.audio_outputs, p.audio_outputs_count as usize) };
     for (k, b) in outs.iter().enumerate() {
         let chans = unsafe { std::slice::from_raw_parts(b.data32, b.channel_count as usize) };
         for (c, &ch) in chans.iter().enumerate() {
@@ -115,7 +124,10 @@ unsafe extern "C" fn count(_: *const clap_plugin_factory) -> u32 {
     1
 }
 
-unsafe extern "C" fn descriptor(_: *const clap_plugin_factory, _: u32) -> *const clap_plugin_descriptor {
+unsafe extern "C" fn descriptor(
+    _: *const clap_plugin_factory,
+    _: u32,
+) -> *const clap_plugin_descriptor {
     &DESC.0
 }
 

@@ -10,13 +10,19 @@ use ui::Rect;
 
 impl Geom {
     pub fn selection_point(&self, x: f32, y: f32) -> TimelinePoint {
-        let tick = (f64::from(x - self.grid.x) / f64::from(self.ppt) + f64::from(self.scroll_x)).max(0.0);
+        let tick =
+            (f64::from(x - self.grid.x) / f64::from(self.ppt) + f64::from(self.scroll_x)).max(0.0);
         let lane = ((y - self.grid.y + self.scroll_y) / self.row).clamp(0.0, (TOP_KEY + 1) as f32);
         TimelinePoint { tick, lane }
     }
 
     pub fn selection_rect(&self, selection: TimelineSelection) -> Rect {
-        selection.screen_rect(|p| (self.x_of(p.tick as f32), self.grid.y - self.scroll_y + p.lane * self.row))
+        selection.screen_rect(|p| {
+            (
+                self.x_of(p.tick as f32),
+                self.grid.y - self.scroll_y + p.lane * self.row,
+            )
+        })
     }
 }
 

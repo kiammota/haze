@@ -68,8 +68,10 @@ impl Scope {
         self.audible.store(audible, Ordering::Relaxed);
         let mut pos = self.position.load(Ordering::Relaxed);
         for (&l, &r) in left.iter().zip(right) {
-            self.frames[pos as usize % CAPACITY]
-                .store((u64::from(l.to_bits()) << 32) | u64::from(r.to_bits()), Ordering::Relaxed);
+            self.frames[pos as usize % CAPACITY].store(
+                (u64::from(l.to_bits()) << 32) | u64::from(r.to_bits()),
+                Ordering::Relaxed,
+            );
             pos += 1;
         }
         self.position.store(pos, Ordering::Release);

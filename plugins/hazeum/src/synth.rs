@@ -60,7 +60,8 @@ pub fn factory_table() -> Wavetable {
                 .collect()
         })
         .collect();
-    Wavetable::from_frames(&frames.iter().map(Vec::as_slice).collect::<Vec<_>>()).expect("valid factory frames")
+    Wavetable::from_frames(&frames.iter().map(Vec::as_slice).collect::<Vec<_>>())
+        .expect("valid factory frames")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +72,11 @@ pub struct Note {
 }
 
 fn finite_clamp(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if value.is_finite() { value.clamp(min, max) } else { fallback }
+    if value.is_finite() {
+        value.clamp(min, max)
+    } else {
+        fallback
+    }
 }
 
 fn pan_gains(pan: f32) -> [f32; 2] {
@@ -104,7 +109,8 @@ fn sub_sample(shape: SubShape, phase: f64, frequency: f64, rate: f64) -> f32 {
         SubShape::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
         SubShape::Saw => 2.0 * phase - 1.0 - poly_blep(phase, delta),
         SubShape::Square => {
-            (if phase < 0.5 { 1.0 } else { -1.0 }) + poly_blep(phase, delta) - poly_blep((phase + 0.5).fract(), delta)
+            (if phase < 0.5 { 1.0 } else { -1.0 }) + poly_blep(phase, delta)
+                - poly_blep((phase + 0.5).fract(), delta)
         }
     }) as f32
 }
@@ -193,23 +199,36 @@ impl Voice {
         right: &mut [f32],
         mut direct: Option<(&mut [f32], &mut [f32])>,
     ) -> bool {
-        let VoiceContext { render, mut clock, .. } = context;
+        let VoiceContext {
+            render, mut clock, ..
+        } = context;
         let s = render.settings;
         let note = self.note.expect("active voice");
-        let modulated = self.matrix.active(&s.matrix) || (self.glide_remaining > 0.0 && s.glide > 0.0);
+        let modulated =
+            self.matrix.active(&s.matrix) || (self.glide_remaining > 0.0 && s.glide > 0.0);
         if !modulated {
             let sources = self.sources(note, context, clock, 0);
-            let step = self.matrix.advance(&s.matrix, sources, render.rate, left.len());
+            let step = self
+                .matrix
+                .advance(&s.matrix, sources, render.rate, left.len());
             return self.render_chunk(context, step, left, right, direct);
         }
-        for (index, (left, right)) in left.chunks_mut(CONTROL_FRAMES).zip(right.chunks_mut(CONTROL_FRAMES)).enumerate()
+        for (index, (left, right)) in left
+            .chunks_mut(CONTROL_FRAMES)
+            .zip(right.chunks_mut(CONTROL_FRAMES))
+            .enumerate()
         {
             let offset = index * CONTROL_FRAMES;
-            let direct = direct
-                .as_mut()
-                .map(|(l, r)| (&mut l[offset..offset + left.len()], &mut r[offset..offset + left.len()]));
+            let direct = direct.as_mut().map(|(l, r)| {
+                (
+                    &mut l[offset..offset + left.len()],
+                    &mut r[offset..offset + left.len()],
+                )
+            });
             let sources = self.sources(note, context, clock, left.len() / 2);
-            let step = self.matrix.advance(&s.matrix, sources, render.rate, left.len());
+            let step = self
+                .matrix
+                .advance(&s.matrix, sources, render.rate, left.len());
             if self.render_chunk(context, step, left, right, direct) {
                 return true;
             }
@@ -218,8 +237,19 @@ impl Voice {
         false
     }
 
-    fn sources(&self, note: Note, context: VoiceContext<'_>, clock: LfoClock, preview: usize) -> SourceFrame {
-        let RenderContext { settings: s, rate, tempo_bpm, .. } = context.render;
+    fn sources(
+        &self,
+        note: Note,
+        context: VoiceContext<'_>,
+        clock: LfoClock,
+        preview: usize,
+    ) -> SourceFrame {
+        let RenderContext {
+            settings: s,
+            rate,
+            tempo_bpm,
+            ..
+        } = context.render;
         let mut envs = self.envelopes;
         for (env, settings) in envs.iter_mut().zip(&s.matrix.envelopes) {
             for _ in 0..preview {
@@ -246,11 +276,26 @@ impl Voice {
         right: &mut [f32],
         mut direct: Option<(&mut [f32], &mut [f32])>,
     ) -> bool {
-        let VoiceContext { render, bend, filters, .. } = context;
-        let RenderContext { tables, settings: s, rate, noise_scale, .. } = render;
+        let VoiceContext {
+            render,
+            bend,
+            filters,
+            ..
+        } = context;
+        let RenderContext {
+            tables,
+            settings: s,
+            rate,
+            noise_scale,
+            ..
+        } = render;
         let note = self.note.expect("active voice");
         let gliding = self.glide_remaining > 0.0 && s.glide.is_finite() && s.glide > 0.0;
-        let pitch_start = if gliding { self.pitch } else { f64::from(note.key) };
+        let pitch_start = if gliding {
+            self.pitch
+        } else {
+            f64::from(note.key)
+        };
         self.pitch = if gliding {
             let elapsed = left.len() as f64 / rate;
             let fraction = (elapsed / self.glide_remaining).min(1.0);
@@ -269,7 +314,12 @@ impl Voice {
         let mut modulation = s.modulation;
         modulation.depth = finite_clamp(modulation.depth + shared.mod_depth, 0.0, 1.0, 0.0);
         modulation.amount = finite_clamp(modulation.amount + shared.warp1, 0.0, 1.0, 0.0);
-        modulation.ratio = finite_clamp(modulation.ratio * 2.0_f32.powf(shared.mod_ratio * 3.0), 0.125, 8.0, 1.0);
+        modulation.ratio = finite_clamp(
+            modulation.ratio * 2.0_f32.powf(shared.mod_ratio * 3.0),
+            0.125,
+            8.0,
+            1.0,
+        );
         self.modulator.set(modulation, rate);
         self.warp2.set(
             modulation::Settings {
@@ -287,7 +337,8 @@ impl Voice {
         };
         let controls = controls(s, step.after);
         let domain = controls[0].count as f32;
-        let pitch_offset = |v: matrix::OscValues| finite_clamp(v.pitch * 12.0 + v.fine, -13.0, 13.0, 0.0);
+        let pitch_offset =
+            |v: matrix::OscValues| finite_clamp(v.pitch * 12.0 + v.fine, -13.0, 13.0, 0.0);
         let plans: [_; 3] = std::array::from_fn(|i| {
             // The control's fine tuning is applied in prepare; matrix offsets are semitones.
             self.oscillators[i].prepare(
@@ -313,12 +364,27 @@ impl Voice {
             )
         });
         let mut bank = filters;
-        if step.after.filters.iter().any(|v| v.cutoff != 0.0 || v.resonance != 0.0) {
+        if step
+            .after
+            .filters
+            .iter()
+            .any(|v| v.cutoff != 0.0 || v.resonance != 0.0)
+        {
             let prepared = std::array::from_fn(|i| {
                 let f = s.filter.filters[i];
                 let m = step.after.filters[i];
-                let cutoff = finite_clamp(f.cutoff * 2.0_f32.powf(m.cutoff * 4.0), 20.0, 20000.0, f.cutoff);
-                let resonance = finite_clamp(f.resonance * 2.0_f32.powf(m.resonance * 2.0), 0.5, 20.0, f.resonance);
+                let cutoff = finite_clamp(
+                    f.cutoff * 2.0_f32.powf(m.cutoff * 4.0),
+                    20.0,
+                    20000.0,
+                    f.cutoff,
+                );
+                let resonance = finite_clamp(
+                    f.resonance * 2.0_f32.powf(m.resonance * 2.0),
+                    0.5,
+                    20.0,
+                    f.resonance,
+                );
                 Prepared::new(f.mode, cutoff, resonance, rate)
             });
             bank = PreparedBank::from_filters(prepared, s.filter.routing);
@@ -340,7 +406,8 @@ impl Voice {
         let sub_pan = pan_gains(s.sub_settings.pan + step.after.mix.sub_pan);
         let noise_pan = pan_gains(s.noise_pan + step.after.mix.noise_pan);
         let sub_level = finite_clamp(s.sub + step.after.mix.sub_level, 0.0, 1.0, 0.0);
-        let noise_level = finite_clamp(s.noise + step.after.mix.noise_level, 0.0, 1.0, 0.0) * noise_scale;
+        let noise_level =
+            finite_clamp(s.noise + step.after.mix.noise_level, 0.0, 1.0, 0.0) * noise_scale;
         let sub_ratio = 2.0_f64.powi(s.sub_settings.octave.clamp(-3, -1));
         for (j, (l, r)) in left.iter_mut().zip(right).enumerate() {
             let env = self.envelopes[0].next(&s.matrix.envelopes[0], rate as f32);
@@ -359,13 +426,19 @@ impl Voice {
             for i in 0..3 {
                 sources[i] = self.oscillators[i].sample(&plans[i], modulation, warp, mix, rate);
             }
-            let sub =
-                sub_sample(s.sub_settings.shape, self.sub_phase, base_frequency * sub_ratio, rate) * sub_level * domain;
+            let sub = sub_sample(
+                s.sub_settings.shape,
+                self.sub_phase,
+                base_frequency * sub_ratio,
+                rate,
+            ) * sub_level
+                * domain;
             self.sub_phase = (self.sub_phase + base_frequency * sub_ratio / rate).rem_euclid(1.0);
             self.noise ^= self.noise << 13;
             self.noise ^= self.noise >> 17;
             self.noise ^= self.noise << 5;
-            let noise = (self.noise as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32 * noise_level * domain;
+            let noise =
+                (self.noise as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32 * noise_level * domain;
             sources[3] = [sub * sub_pan[0], sub * sub_pan[1]];
             sources[4] = [noise * noise_pan[0], noise * noise_pan[1]];
             let [[a, b], [direct_a, direct_b]] = self.filters.process_buses(sources);
@@ -392,7 +465,9 @@ struct Held {
 
 impl Note {
     fn matches(self, other: Self) -> bool {
-        self.channel == other.channel && self.key == other.key && other.id.is_none_or(|id| self.id == Some(id))
+        self.channel == other.channel
+            && self.key == other.key
+            && other.id.is_none_or(|id| self.id == Some(id))
     }
 }
 
@@ -461,7 +536,11 @@ impl Synth {
     /// Pitch bend is expressed in semitones and is independent on each MIDI channel.
     pub fn bend(&mut self, channel: u8, semitones: f64) {
         if let Some(bend) = self.bends.get_mut(usize::from(channel)) {
-            *bend = if semitones.is_finite() { semitones.clamp(-48.0, 48.0) } else { 0.0 };
+            *bend = if semitones.is_finite() {
+                semitones.clamp(-48.0, 48.0)
+            } else {
+                0.0
+            };
         }
     }
 
@@ -483,7 +562,10 @@ impl Synth {
     pub fn poly_aftertouch(&mut self, channel: u8, key: u8, value: f32) {
         let value = finite_clamp(value, 0.0, 1.0, 0.0);
         for voice in &mut self.voices {
-            if voice.note.is_some_and(|n| n.channel == channel && n.key == key) {
+            if voice
+                .note
+                .is_some_and(|n| n.channel == channel && n.key == key)
+            {
                 voice.poly_pressure = value;
             }
         }
@@ -526,7 +608,11 @@ impl Synth {
             for (i, voice) in self.voices.iter_mut().enumerate() {
                 if let Some(note) = voice.note {
                     if !voice.envelopes[0].is_releasing_or_done() {
-                        self.held[h] = Some(Held { note, velocity: voice.target_velocity, serial: voice.serial });
+                        self.held[h] = Some(Held {
+                            note,
+                            velocity: voice.target_velocity,
+                            serial: voice.serial,
+                        });
                         h += 1;
                     } else if Some(i) != keep {
                         ended(note);
@@ -579,7 +665,13 @@ impl Synth {
         }
     }
 
-    pub fn note_on(&mut self, note: Note, velocity: f32, s: &Settings, mut ended: impl FnMut(Note)) {
+    pub fn note_on(
+        &mut self,
+        note: Note,
+        velocity: f32,
+        s: &Settings,
+        mut ended: impl FnMut(Note),
+    ) {
         self.set_mode(s.voice_mode, &mut ended);
         if velocity <= 0.0 {
             self.note_off(note, false, s, ended);
@@ -593,12 +685,23 @@ impl Synth {
                     *h = None;
                 }
             }
-            let held = Held { note, velocity: velocity.clamp(0.0, 1.0), serial: self.serial };
+            let held = Held {
+                note,
+                velocity: velocity.clamp(0.0, 1.0),
+                serial: self.serial,
+            };
             let slot = self
                 .held
                 .iter()
                 .position(Option::is_none)
-                .unwrap_or_else(|| self.held.iter().enumerate().min_by_key(|(_, h)| h.unwrap().serial).unwrap().0);
+                .unwrap_or_else(|| {
+                    self.held
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(_, h)| h.unwrap().serial)
+                        .unwrap()
+                        .0
+                });
             let evicted = self.held[slot].replace(held);
             let sounding = self.mono.and_then(|i| self.voices[i].note);
             if let Some(old) = evicted
@@ -615,34 +718,42 @@ impl Synth {
                 }
                 self.retarget(index, held, s, self.mode == VoiceMode::Legato);
             } else {
-                let index = self.voices.iter().position(|v| v.note.is_none()).unwrap_or(0);
+                let index = self
+                    .voices
+                    .iter()
+                    .position(|v| v.note.is_none())
+                    .unwrap_or(0);
                 self.voices[index] = Voice::start(note, velocity, self.serial, s);
                 self.mono = Some(index);
             }
             return;
         }
-        let index = self.voices.iter().position(|v| v.note.is_none()).unwrap_or_else(|| {
-            self.voices
-                .iter()
-                .enumerate()
-                .min_by(|(_, a), (_, b)| {
-                    let a_rel = a.envelopes[0].is_releasing_or_done();
-                    let b_rel = b.envelopes[0].is_releasing_or_done();
-                    // Prefer stealing releasing voices first, then quietest releasing, then oldest.
-                    b_rel
-                        .cmp(&a_rel)
-                        .then_with(|| {
-                            if a_rel {
-                                a.envelopes[0].level().total_cmp(&b.envelopes[0].level())
-                            } else {
-                                std::cmp::Ordering::Equal
-                            }
-                        })
-                        .then_with(|| a.serial.cmp(&b.serial))
-                })
-                .unwrap()
-                .0
-        });
+        let index = self
+            .voices
+            .iter()
+            .position(|v| v.note.is_none())
+            .unwrap_or_else(|| {
+                self.voices
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| {
+                        let a_rel = a.envelopes[0].is_releasing_or_done();
+                        let b_rel = b.envelopes[0].is_releasing_or_done();
+                        // Prefer stealing releasing voices first, then quietest releasing, then oldest.
+                        b_rel
+                            .cmp(&a_rel)
+                            .then_with(|| {
+                                if a_rel {
+                                    a.envelopes[0].level().total_cmp(&b.envelopes[0].level())
+                                } else {
+                                    std::cmp::Ordering::Equal
+                                }
+                            })
+                            .then_with(|| a.serial.cmp(&b.serial))
+                    })
+                    .unwrap()
+                    .0
+            });
         if let Some(stolen) = self.voices[index].note {
             ended(stolen);
         }
@@ -675,7 +786,11 @@ impl Synth {
             }
             return;
         }
-        let pedal = self.sustain.get(usize::from(note.channel)).copied().unwrap_or(false);
+        let pedal = self
+            .sustain
+            .get(usize::from(note.channel))
+            .copied()
+            .unwrap_or(false);
         for voice in &mut self.voices {
             if voice.note.is_some_and(|n| n.matches(note)) {
                 if choke {
@@ -697,7 +812,11 @@ impl Synth {
         }
         if self.mode != VoiceMode::Poly {
             let held = self.held;
-            for h in held.into_iter().flatten().filter(|h| h.note.channel == channel) {
+            for h in held
+                .into_iter()
+                .flatten()
+                .filter(|h| h.note.channel == channel)
+            {
                 self.note_off(h.note, choke, s, &mut ended);
             }
             if let Some(index) = self.mono
@@ -720,7 +839,12 @@ impl Synth {
     }
 
     /// Render a combined signal for clients without a post-synthesis effects chain.
-    pub fn render(&mut self, render: RenderContext<'_>, output: (&mut [f32], &mut [f32]), ended: impl FnMut(Note)) {
+    pub fn render(
+        &mut self,
+        render: RenderContext<'_>,
+        output: (&mut [f32], &mut [f32]),
+        ended: impl FnMut(Note),
+    ) {
         self.render_internal(render, output, None, ended);
     }
 
@@ -760,9 +884,21 @@ impl Synth {
                 && voice.render(
                     VoiceContext {
                         render,
-                        bend: self.bends.get(usize::from(note.channel)).copied().unwrap_or(0.0),
-                        wheel: self.wheels.get(usize::from(note.channel)).copied().unwrap_or(0.0),
-                        pressure: self.pressures.get(usize::from(note.channel)).copied().unwrap_or(0.0),
+                        bend: self
+                            .bends
+                            .get(usize::from(note.channel))
+                            .copied()
+                            .unwrap_or(0.0),
+                        wheel: self
+                            .wheels
+                            .get(usize::from(note.channel))
+                            .copied()
+                            .unwrap_or(0.0),
+                        pressure: self
+                            .pressures
+                            .get(usize::from(note.channel))
+                            .copied()
+                            .unwrap_or(0.0),
                         clock: self.clock,
                         filters,
                     },
@@ -778,7 +914,8 @@ impl Synth {
                 ended(note);
             }
         }
-        self.clock.advance(&s.matrix.lfos, render.tempo_bpm, rate, left.len());
+        self.clock
+            .advance(&s.matrix.lfos, render.tempo_bpm, rate, left.len());
     }
 
     pub fn active(&self) -> bool {

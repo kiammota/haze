@@ -27,11 +27,25 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
 /// A label at (x, y).
 pub(super) fn label(ui: &mut Ui, x: f32, y: f32, text: &str, enabled: bool) {
     let t = ui.t;
-    ui.c.text(Font::new(13), x, y, if enabled { t.text } else { t.text_faint }, text);
+    ui.c.text(
+        Font::new(13),
+        x,
+        y,
+        if enabled { t.text } else { t.text_faint },
+        text,
+    );
 }
 
 /// A check at left edge `x`, centred on `cy`: a small box, ticked when `on`, and its label; greyed when not `enabled`.
-pub(super) fn check(ui: &mut Ui, at: (f32, f32), text: &str, on: bool, enabled: bool, h: FHit, hint: &'static str) {
+pub(super) fn check(
+    ui: &mut Ui,
+    at: (f32, f32),
+    text: &str,
+    on: bool,
+    enabled: bool,
+    h: FHit,
+    hint: &'static str,
+) {
     check_with_action(ui, at, text, on, enabled, Action::Dlg(DHit::Form(h)), hint);
 }
 
@@ -103,7 +117,10 @@ fn buttons(ui: &mut Ui, r: Rect, main: &str, main_hint: &'static str) {
 fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
     let r = place(s, m, 469.0, 246.0);
     frame(ui, r, Rename::TITLE);
-    panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, r.h - 28.0 - 55.0));
+    panel(
+        ui,
+        Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, r.h - 28.0 - 55.0),
+    );
     let (x, w) = (r.x + 16.0, r.w - 32.0);
     label(ui, x, r.y + 38.0, Rename::FIELDS[0], true);
     field(
@@ -114,12 +131,35 @@ fn rename(ui: &mut Ui, s: &State, m: &Modal, f: &Rename) {
         DHit::Form(FHit::Field(0)),
         "The project's new name",
     );
-    check(ui, (x, r.y + 100.0), Rename::CHECKS[0], f.rename_folder, true, FHit::Check(0), "Rename the data folder too");
+    check(
+        ui,
+        (x, r.y + 100.0),
+        Rename::CHECKS[0],
+        f.rename_folder,
+        true,
+        FHit::Check(0),
+        "Rename the data folder too",
+    );
     let fr = Rect::new(x + 20.0, r.y + 114.0, w - 20.0, 24.0);
     if f.folder_editable() {
-        field(ui, fr, &f.folder, f.focus == 1, DHit::Form(FHit::Field(1)), "The data folder's new name");
+        field(
+            ui,
+            fr,
+            &f.folder,
+            f.focus == 1,
+            DHit::Form(FHit::Field(1)),
+            "The data folder's new name",
+        );
     } else {
-        field_off(ui, fr, if f.rename_folder { f.folder_name() } else { &f.folder.text });
+        field_off(
+            ui,
+            fr,
+            if f.rename_folder {
+                f.folder_name()
+            } else {
+                &f.folder.text
+            },
+        );
     }
     check(
         ui,

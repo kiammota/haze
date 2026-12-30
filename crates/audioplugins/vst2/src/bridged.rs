@@ -26,8 +26,8 @@ use vst2_bridge::ipc::{wait_any, Channel, Pump};
 use vst2_bridge::proto::{self, call, has, Chan, Fields, Header};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateProcessW, GetCurrentProcessId, GetCurrentThreadId, SetEvent, TerminateProcess,
-    WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
+    CreateEventW, CreateProcessW, GetCurrentProcessId, GetCurrentThreadId, SetEvent,
+    TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
 };
 
 use crate::abi::{host_op, op, Effect, MidiEvent, Rect, TimeInfo, MAGIC};
@@ -73,7 +73,11 @@ pub fn helper() -> Option<PathBuf> {
                 d = d.parent()?;
             }
             let profile = d.file_name()?;
-            let built = d.parent()?.join("i686-pc-windows-msvc").join(profile).join(HELPER);
+            let built = d
+                .parent()?
+                .join("i686-pc-windows-msvc")
+                .join(profile)
+                .join(HELPER);
             x86(&built).then_some(built)
         })
         .clone()
@@ -85,8 +89,9 @@ fn carried() -> Option<PathBuf> {
     #[cfg(lemon_bridge32)]
     {
         const BYTES: &[u8] = include_bytes!(env!("HAZE_BRIDGE32_FILE"));
-        let hash =
-            BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+        let hash = BYTES.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+        });
         let path = std::env::temp_dir().join(format!("Haze-bridge32-{hash:016x}.exe"));
         if std::fs::metadata(&path).is_ok_and(|m| m.len() == BYTES.len() as u64) {
             return Some(path);
@@ -136,7 +141,9 @@ struct Params {
 impl Params {
     fn fresh(&self, index: i32) -> Option<f32> {
         let i = usize::try_from(index).ok()?;
-        self.until.filter(|t| Instant::now() < *t).and(self.values.get(i).copied())
+        self.until
+            .filter(|t| Instant::now() < *t)
+            .and(self.values.get(i).copied())
     }
 }
 
@@ -148,7 +155,10 @@ impl Link {
     fn kill(&self) {
         if !self.dead.swap(true, Ordering::AcqRel) {
             unsafe { TerminateProcess(self.process, 1) };
-            eprintln!("[vst2] {}: the 32-bit plugin's helper stopped answering", self.name);
+            eprintln!(
+                "[vst2] {}: the 32-bit plugin's helper stopped answering",
+                self.name
+            );
         }
     }
 
@@ -193,11 +203,21 @@ impl Link {
         }
         let _g = self.locks[i].lock().unwrap_or_else(|e| e.into_inner());
         self.owners[i].store(me, Ordering::Release);
-        let pump = if c == Chan::Audio { Pump::None } else { Pump::Sent };
+        let pump = if c == Chan::Audio {
+            Pump::None
+        } else {
+            Pump::Sent
+        };
         let ch = &self.chans[i];
-        let r = ch.call_with(req, payload, self.process, pump, Some(timeout), reply_payload, &mut |h, p| {
-            self.serve_callback(h, p, time)
-        });
+        let r = ch.call_with(
+            req,
+            payload,
+            self.process,
+            pump,
+            Some(timeout),
+            reply_payload,
+            &mut |h, p| self.serve_callback(h, p, time),
+        );
         self.owners[i].store(0, Ordering::Release);
         match r {
             Ok(x) => Some(x),
@@ -209,7 +229,12 @@ impl Link {
     }
 
     /// The plugin calls the host: the call made here with what its pointer carries, and the answer sent back.
-    fn serve_callback(&self, h: &Header, mut payload: Vec<u8>, time: Option<TimeInfo>) -> (Header, Vec<u8>) {
+    fn serve_callback(
+        &self,
+        h: &Header,
+        mut payload: Vec<u8>,
+        time: Option<TimeInfo>,
+    ) -> (Header, Vec<u8>) {
         let mut r = Header::default();
         let mut out = Vec::new();
         if h.call != call::CALLBACK {
@@ -233,17 +258,23 @@ impl Link {
         unsafe {
             match opc {
                 host_op::GET_TIME => {
-                    let t = time.unwrap_or_else(|| *self.time.lock().unwrap_or_else(|e| e.into_inner()));
-                    out = std::slice::from_raw_parts((&t as *const TimeInfo).cast(), std::mem::size_of::<TimeInfo>())
-                        .to_vec();
+                    let t = time
+                        .unwrap_or_else(|| *self.time.lock().unwrap_or_else(|e| e.into_inner()));
+                    out = std::slice::from_raw_parts(
+                        (&t as *const TimeInfo).cast(),
+                        std::mem::size_of::<TimeInfo>(),
+                    )
+                    .to_vec();
                     r.ret = 1;
                 }
                 host_op::TEMPO_AT => {
-                    let t = time.unwrap_or_else(|| *self.time.lock().unwrap_or_else(|e| e.into_inner()));
+                    let t = time
+                        .unwrap_or_else(|| *self.time.lock().unwrap_or_else(|e| e.into_inner()));
                     r.ret = (t.tempo * 10000.0) as i64;
                 }
                 host_op::DIRECTORY => {
-                    let d = host::callback(e, opc, index, value, none, opt) as *const std::ffi::c_char;
+                    let d =
+                        host::callback(e, opc, index, value, none, opt) as *const std::ffi::c_char;
                     if !d.is_null() {
                         out = CStr::from_ptr(d).to_bytes().to_vec();
                         r.ret = 1;
@@ -258,16 +289,19 @@ impl Link {
                         .collect();
                     let mut list: Vec<isize> = vec![midi.len() as isize, 0];
                     list.extend(midi.iter_mut().map(|m| m as *mut MidiEvent as isize));
-                    r.ret = host::callback(e, opc, index, value, list.as_mut_ptr().cast(), opt) as i64;
+                    r.ret =
+                        host::callback(e, opc, index, value, list.as_mut_ptr().cast(), opt) as i64;
                 }
                 o if proto::host_out_text(o) => {
                     let mut buf = [0u8; 256];
-                    r.ret = host::callback(e, opc, index, value, buf.as_mut_ptr().cast(), opt) as i64;
+                    r.ret =
+                        host::callback(e, opc, index, value, buf.as_mut_ptr().cast(), opt) as i64;
                     out = buf[..buf.iter().position(|&b| b == 0).unwrap_or(buf.len())].to_vec();
                 }
                 o if proto::host_in_text(o) => {
                     payload.push(0);
-                    r.ret = host::callback(e, opc, index, value, payload.as_mut_ptr().cast(), opt) as i64;
+                    r.ret = host::callback(e, opc, index, value, payload.as_mut_ptr().cast(), opt)
+                        as i64;
                 }
                 _ => r.ret = host::callback(e, opc, index, value, none, opt) as i64,
             }
@@ -374,25 +408,56 @@ pub unsafe fn pipeline(e: *mut Effect, ins: usize, outs: usize) -> std::io::Resu
                     let event = MidiEvent::new(0, [0xb0 | ch, 120, 0]);
                     // SAFETY: MidiEvent has the fixed 32-byte VST wire layout and no pointers.
                     payload.extend_from_slice(unsafe {
-                        std::slice::from_raw_parts((&event as *const MidiEvent).cast(), proto::MIDI_EVENT_SIZE)
+                        std::slice::from_raw_parts(
+                            (&event as *const MidiEvent).cast(),
+                            proto::MIDI_EVENT_SIZE,
+                        )
                     });
                 }
-                let events = Header { call: call::DISPATCH, opcode: op::EVENTS, ..Header::default() };
-                let end = Header { call: call::DISPATCH, opcode: op::PROCESS_END, ..Header::default() };
-                let ok = link.call(Chan::Audio, events, &payload, AUDIO_TIMEOUT, false).is_some()
-                    && link.call(Chan::Audio, end, &[], AUDIO_TIMEOUT, false).is_some();
+                let events = Header {
+                    call: call::DISPATCH,
+                    opcode: op::EVENTS,
+                    ..Header::default()
+                };
+                let end = Header {
+                    call: call::DISPATCH,
+                    opcode: op::PROCESS_END,
+                    ..Header::default()
+                };
+                let ok = link
+                    .call(Chan::Audio, events, &payload, AUDIO_TIMEOUT, false)
+                    .is_some()
+                    && link
+                        .call(Chan::Audio, end, &[], AUDIO_TIMEOUT, false)
+                        .is_some();
                 started = false;
                 ok
             }
-            Work::Process { frames, time, commands, input, output } => {
+            Work::Process {
+                frames,
+                time,
+                commands,
+                input,
+                output,
+            } => {
                 if !started {
-                    let begin = Header { call: call::DISPATCH, opcode: op::PROCESS_BEGIN, ..Header::default() };
-                    if link.call_at(Chan::Audio, begin, &[], AUDIO_TIMEOUT, false, Some(time)).is_none() {
+                    let begin = Header {
+                        call: call::DISPATCH,
+                        opcode: op::PROCESS_BEGIN,
+                        ..Header::default()
+                    };
+                    if link
+                        .call_at(Chan::Audio, begin, &[], AUDIO_TIMEOUT, false, Some(time))
+                        .is_none()
+                    {
                         return false;
                     }
                     started = true;
                 }
-                let params = commands.iter().filter(|c| matches!(c, crate::bridge_live::Command::Param(..))).count();
+                let params = commands
+                    .iter()
+                    .filter(|c| matches!(c, crate::bridge_live::Command::Param(..)))
+                    .count();
                 let midi = commands.len() - params;
                 payload.clear();
                 payload.extend_from_slice(&(params as u32).to_le_bytes());
@@ -407,7 +472,10 @@ pub unsafe fn pipeline(e: *mut Effect, ins: usize, outs: usize) -> std::io::Resu
                     if let crate::bridge_live::Command::Midi(event) = c {
                         // SAFETY: MidiEvent has the fixed 32-byte VST wire layout and no pointers.
                         payload.extend_from_slice(unsafe {
-                            std::slice::from_raw_parts((&event as *const MidiEvent).cast(), proto::MIDI_EVENT_SIZE)
+                            std::slice::from_raw_parts(
+                                (&event as *const MidiEvent).cast(),
+                                proto::MIDI_EVENT_SIZE,
+                            )
                         });
                     }
                 }
@@ -420,8 +488,11 @@ pub unsafe fn pipeline(e: *mut Effect, ins: usize, outs: usize) -> std::io::Resu
                     value: (ins | outs << 16) as i64,
                     ..Header::default()
                 };
-                let answer = link.call_at(Chan::Audio, req, &payload, AUDIO_TIMEOUT, true, Some(time));
-                let Some((reply, bytes)) = answer else { return false };
+                let answer =
+                    link.call_at(Chan::Audio, req, &payload, AUDIO_TIMEOUT, true, Some(time));
+                let Some((reply, bytes)) = answer else {
+                    return false;
+                };
                 if reply.ret != 1 || bytes.len() != output.len() * 4 {
                     return false;
                 }
@@ -443,7 +514,11 @@ pub unsafe fn pipeline(e: *mut Effect, ins: usize, outs: usize) -> std::io::Resu
 /// `e` must be a live bridge stand-in, and calls must be paired on the same thread.
 pub unsafe fn synchronous_render(e: *mut Effect, begin: bool) {
     let link = &proxy(e).link;
-    let id = if begin { unsafe { GetCurrentThreadId() } } else { 0 };
+    let id = if begin {
+        unsafe { GetCurrentThreadId() }
+    } else {
+        0
+    };
     link.audio_thread.store(id, Ordering::Release);
 }
 
@@ -463,10 +538,16 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let pid = unsafe { GetCurrentProcessId() };
     let base = proto::base_name(pid, NEXT.fetch_add(1, Ordering::Relaxed));
-    let chans =
-        Chan::ALL.iter().map(|&c| Channel::create(&proto::chan_name(&base, c))).collect::<Result<Vec<_>, _>>()?;
+    let chans = Chan::ALL
+        .iter()
+        .map(|&c| Channel::create(&proto::chan_name(&base, c)))
+        .collect::<Result<Vec<_>, _>>()?;
     let stop = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
-    let cmd = format!("\"{}\" {base} {pid} \"{}\"", helper.display(), plugin.display());
+    let cmd = format!(
+        "\"{}\" {base} {pid} \"{}\"",
+        helper.display(),
+        plugin.display()
+    );
     let mut cmd_w: Vec<u16> = cmd.encode_utf16().chain(std::iter::once(0)).collect();
     let mut si: STARTUPINFOW = unsafe { std::mem::zeroed() };
     si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
@@ -495,7 +576,10 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
         ));
     }
     unsafe { CloseHandle(pi.hThread) };
-    let name = plugin.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = plugin
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let link = Arc::new(Link {
         chans,
         process: pi.hProcess,
@@ -510,20 +594,28 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
         progress: Arc::new(Progress::default()),
         time: Mutex::new(TimeInfo::default()),
     });
-    let req = Header { call: call::CREATE, ..Header::default() };
+    let req = Header {
+        call: call::CREATE,
+        ..Header::default()
+    };
     let Some((r, why)) = link.call(Chan::Control, req, &[], CREATE_TIMEOUT, true) else {
         return Err("the 32-bit plugin's helper ended while it started".into());
     };
     if r.ret != 1 {
         link.kill();
         let why = String::from_utf8_lossy(&why).into_owned();
-        return Err(if why.is_empty() { "the plugin did not start".into() } else { why });
+        return Err(if why.is_empty() {
+            "the plugin did not start".into()
+        } else {
+            why
+        });
     }
     let mut effect: Effect = unsafe { std::mem::zeroed() };
     effect.magic = MAGIC;
     effect.control = Some(p_control);
     effect.process = Some(p_process);
-    effect.process_float = (r.fields.has & has::PROCESS_FLOAT != 0).then_some(p_process_float as crate::abi::Process);
+    effect.process_float =
+        (r.fields.has & has::PROCESS_FLOAT != 0).then_some(p_process_float as crate::abi::Process);
     effect.set_parameter = Some(p_set);
     effect.get_parameter = Some(p_get);
     set_fields(&mut effect, &r.fields);
@@ -538,14 +630,16 @@ pub fn create(helper: &Path, plugin: &Path) -> Result<*mut Effect, String> {
     link.effect.store(p as *mut Effect, Ordering::Release);
     // The plugin's calls from outside the host's calls: served on a thread of the stand-in's own.
     let l = link.clone();
-    let callbacks = std::thread::Builder::new().name("vst2-bridge".into()).spawn(move || {
-        let ch = &l.chans[Chan::Callback as usize];
-        while let Ok(0) = wait_any(&[ch.mine(), l.stop, l.process], Pump::None, None) {
-            let (h, payload) = ch.read();
-            let (r, out) = l.serve_callback(&h, payload, None);
-            ch.reply(r, &out);
-        }
-    });
+    let callbacks = std::thread::Builder::new()
+        .name("vst2-bridge".into())
+        .spawn(move || {
+            let ch = &l.chans[Chan::Callback as usize];
+            while let Ok(0) = wait_any(&[ch.mine(), l.stop, l.process], Pump::None, None) {
+                let (h, payload) = ch.read();
+                let (r, out) = l.serve_callback(&h, payload, None);
+                ch.reply(r, &out);
+            }
+        });
     unsafe { (*p).callbacks = callbacks.ok() };
     Ok(p as *mut Effect)
 }
@@ -579,12 +673,28 @@ unsafe extern "C" fn p_control(
     r
 }
 
-unsafe fn dispatch(px: &mut Proxy, opcode: i32, index: i32, value: isize, ptr: *mut c_void, opt: f32) -> isize {
-    let mut req = Header { call: call::DISPATCH, opcode, index, value: value as i64, opt, ..Header::default() };
+unsafe fn dispatch(
+    px: &mut Proxy,
+    opcode: i32,
+    index: i32,
+    value: isize,
+    ptr: *mut c_void,
+    opt: f32,
+) -> isize {
+    let mut req = Header {
+        call: call::DISPATCH,
+        opcode,
+        index,
+        value: value as i64,
+        opt,
+        ..Header::default()
+    };
     let mut payload: Vec<u8> = Vec::new();
     unsafe {
         if proto::in_text(opcode) && !ptr.is_null() {
-            payload = CStr::from_ptr(ptr as *const std::ffi::c_char).to_bytes().to_vec();
+            payload = CStr::from_ptr(ptr as *const std::ffi::c_char)
+                .to_bytes()
+                .to_vec();
         } else if opcode == op::EDITOR_OPEN {
             req.value = ptr as i64;
         } else if opcode == op::SET_CHUNK && !ptr.is_null() && value > 0 {
@@ -596,7 +706,10 @@ unsafe fn dispatch(px: &mut Proxy, opcode: i32, index: i32, value: isize, ptr: *
             for i in 0..count {
                 let ev = *slots.add(2 + i);
                 if !ev.is_null() && (*ev).kind == crate::abi::EVENT_MIDI {
-                    payload.extend_from_slice(std::slice::from_raw_parts(ev as *const u8, proto::MIDI_EVENT_SIZE));
+                    payload.extend_from_slice(std::slice::from_raw_parts(
+                        ev as *const u8,
+                        proto::MIDI_EVENT_SIZE,
+                    ));
                 }
             }
         }
@@ -606,7 +719,11 @@ unsafe fn dispatch(px: &mut Proxy, opcode: i32, index: i32, value: isize, ptr: *
         link.params_changed();
     }
     let c = link.chan();
-    let timeout = if c == Chan::Audio { AUDIO_TIMEOUT } else { CONTROL_TIMEOUT };
+    let timeout = if c == Chan::Audio {
+        AUDIO_TIMEOUT
+    } else {
+        CONTROL_TIMEOUT
+    };
     let Some((r, out)) = link.call(c, req, &payload, timeout, true) else {
         if opcode == op::EDITOR_GET_RECT && !ptr.is_null() {
             unsafe { *(ptr as *mut *mut Rect) = std::ptr::null_mut() };
@@ -622,15 +739,23 @@ unsafe fn dispatch(px: &mut Proxy, opcode: i32, index: i32, value: isize, ptr: *
         } else if opcode == op::EDITOR_GET_RECT && !ptr.is_null() {
             if out.len() >= 8 {
                 let v = |i: usize| i16::from_le_bytes([out[2 * i], out[2 * i + 1]]);
-                px.rect = Rect { top: v(0), left: v(1), bottom: v(2), right: v(3) };
+                px.rect = Rect {
+                    top: v(0),
+                    left: v(1),
+                    bottom: v(2),
+                    right: v(3),
+                };
                 *(ptr as *mut *mut Rect) = &mut px.rect;
             } else {
                 *(ptr as *mut *mut Rect) = std::ptr::null_mut();
             }
         } else if opcode == op::GET_CHUNK && !ptr.is_null() {
             px.chunk = out;
-            *(ptr as *mut *mut c_void) =
-                if px.chunk.is_empty() { std::ptr::null_mut() } else { px.chunk.as_mut_ptr().cast() };
+            *(ptr as *mut *mut c_void) = if px.chunk.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                px.chunk.as_mut_ptr().cast()
+            };
             return px.chunk.len() as isize;
         }
     }
@@ -669,13 +794,21 @@ fn reads_only(opcode: i32) -> bool {
 }
 
 /// Processing: the inputs go to the helper, its outputs come back (replacing, or added for the accumulating call).
-unsafe fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32, replacing: bool) {
+unsafe fn process(
+    e: *mut Effect,
+    inputs: *const *const f32,
+    outputs: *mut *mut f32,
+    frames: i32,
+    replacing: bool,
+) {
     // The synchronous offline caller owns the host's transport while processing.
-    let time = unsafe { host::callback(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) } as *const TimeInfo;
+    let time = unsafe { host::callback(e, host_op::GET_TIME, 0, 0, std::ptr::null_mut(), 0.0) }
+        as *const TimeInfo;
     let time = unsafe { time.as_ref().copied() };
     let px = proxy(e);
     let link = px.link.clone();
-    link.audio_thread.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
+    link.audio_thread
+        .store(unsafe { GetCurrentThreadId() }, Ordering::Release);
     let n = frames.max(0) as usize;
     let ins = px.effect.num_inputs.clamp(0, 64) as usize;
     let outs = px.effect.num_outputs.clamp(0, 64) as usize;
@@ -685,10 +818,16 @@ unsafe fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut 
         if src.is_null() {
             payload.resize(payload.len() + n * 4, 0);
         } else {
-            payload.extend_from_slice(unsafe { std::slice::from_raw_parts(src as *const u8, n * 4) });
+            payload
+                .extend_from_slice(unsafe { std::slice::from_raw_parts(src as *const u8, n * 4) });
         }
     }
-    let req = Header { call: call::PROCESS, index: n as i32, value: (ins | outs << 16) as i64, ..Header::default() };
+    let req = Header {
+        call: call::PROCESS,
+        index: n as i32,
+        value: (ins | outs << 16) as i64,
+        ..Header::default()
+    };
     let got = link.call_at(Chan::Audio, req, &payload, AUDIO_TIMEOUT, true, time);
     for c in 0..outs {
         let dst = unsafe { *outputs.add(c) };
@@ -696,9 +835,13 @@ unsafe fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut 
             continue;
         }
         let out = unsafe { std::slice::from_raw_parts_mut(dst, n) };
-        let from = got.as_ref().and_then(|(_, d)| d.get(c * n * 4..(c + 1) * n * 4));
+        let from = got
+            .as_ref()
+            .and_then(|(_, d)| d.get(c * n * 4..(c + 1) * n * 4));
         for (i, o) in out.iter_mut().enumerate() {
-            let v = from.map_or(0.0, |b| f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]));
+            let v = from.map_or(0.0, |b| {
+                f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])
+            });
             if replacing { *o = v } else { *o += v }
         }
     }
@@ -707,20 +850,45 @@ unsafe fn process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut 
     }
 }
 
-unsafe extern "C" fn p_process_float(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32) {
+unsafe extern "C" fn p_process_float(
+    e: *mut Effect,
+    inputs: *const *const f32,
+    outputs: *mut *mut f32,
+    frames: i32,
+) {
     unsafe { process(e, inputs, outputs, frames, true) }
 }
 
 /// The accumulating call adds the plugin's output to the outputs.
-unsafe extern "C" fn p_process(e: *mut Effect, inputs: *const *const f32, outputs: *mut *mut f32, frames: i32) {
+unsafe extern "C" fn p_process(
+    e: *mut Effect,
+    inputs: *const *const f32,
+    outputs: *mut *mut f32,
+    frames: i32,
+) {
     unsafe { process(e, inputs, outputs, frames, false) }
 }
 
 unsafe extern "C" fn p_set(e: *mut Effect, index: i32, value: f32) {
     let link = unsafe { link_from(e) };
     let c = link.chan();
-    let req = Header { call: call::SET_PARAM, index, opt: value, ..Header::default() };
-    let _ = link.call(c, req, &[], if c == Chan::Audio { AUDIO_TIMEOUT } else { CONTROL_TIMEOUT }, false);
+    let req = Header {
+        call: call::SET_PARAM,
+        index,
+        opt: value,
+        ..Header::default()
+    };
+    let _ = link.call(
+        c,
+        req,
+        &[],
+        if c == Chan::Audio {
+            AUDIO_TIMEOUT
+        } else {
+            CONTROL_TIMEOUT
+        },
+        false,
+    );
     // Read back from the plugin next time: it may store the value otherwise (a stepped parameter).
     link.params_changed();
 }
@@ -732,16 +900,31 @@ unsafe extern "C" fn p_get(e: *mut Effect, index: i32) -> f32 {
         return v;
     }
     let c = link.chan();
-    let timeout = if c == Chan::Audio { AUDIO_TIMEOUT } else { CONTROL_TIMEOUT };
+    let timeout = if c == Chan::Audio {
+        AUDIO_TIMEOUT
+    } else {
+        CONTROL_TIMEOUT
+    };
     let n = unsafe { (*e).num_params }.max(0);
     let generation = link.params.lock().map_or(0, |p| p.generation);
-    let req = Header { call: call::GET_PARAMS, index: n, ..Header::default() };
+    let req = Header {
+        call: call::GET_PARAMS,
+        index: n,
+        ..Header::default()
+    };
     match link.call(c, req, &[], timeout, true) {
         Some((r, out)) => {
             let px = proxy(e);
             set_fields(&mut px.effect, &r.fields);
-            let values: Vec<f32> = out.as_chunks::<4>().0.iter().map(|&b| f32::from_le_bytes(b)).collect();
-            let v = usize::try_from(index).ok().and_then(|i| values.get(i).copied());
+            let values: Vec<f32> = out
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&b| f32::from_le_bytes(b))
+                .collect();
+            let v = usize::try_from(index)
+                .ok()
+                .and_then(|i| values.get(i).copied());
             if let Ok(mut p) = link.params.lock() {
                 let until = (p.generation == generation).then(|| Instant::now() + PARAMS_FRESH);
                 p.values = values;
@@ -754,7 +937,11 @@ unsafe extern "C" fn p_get(e: *mut Effect, index: i32) -> f32 {
             .params
             .lock()
             .ok()
-            .and_then(|p| usize::try_from(index).ok().and_then(|i| p.values.get(i).copied()))
+            .and_then(|p| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|i| p.values.get(i).copied())
+            })
             .unwrap_or(0.0),
     }
 }

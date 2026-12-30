@@ -16,8 +16,8 @@ use super::*;
 fn project_settings_set_as_time_division() {
     use crate::playlist::Mark;
     use crate::views::settings::{
-        Row, SAct, BEATS_PER_BAR, DENOMINATOR, NUMERATOR, PROJECT, SET_AS, SET_AS_DIVISION, SET_AS_SIGNATURE,
-        STEPS_PER_BEAT,
+        Row, SAct, BEATS_PER_BAR, DENOMINATOR, NUMERATOR, PROJECT, SET_AS, SET_AS_DIVISION,
+        SET_AS_SIGNATURE, STEPS_PER_BEAT,
     };
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
@@ -74,7 +74,10 @@ fn project_settings_set_as_time_division() {
         .collect();
     assert_eq!(
         items,
-        vec![(SET_AS_DIVISION.to_string(), Mark::Radio(false)), (SET_AS_SIGNATURE.to_string(), Mark::Radio(true))]
+        vec![
+            (SET_AS_DIVISION.to_string(), Mark::Radio(false)),
+            (SET_AS_SIGNATURE.to_string(), Mark::Radio(true))
+        ]
     );
     app.state.playlist.popup = None;
     frame(&mut app, &mut c, None);
@@ -83,12 +86,20 @@ fn project_settings_set_as_time_division() {
     project_pick(&mut app, &mut c, DENOMINATOR, "8", 4);
     project_pick(&mut app, &mut c, SET_AS, SET_AS_DIVISION, 2);
     assert_eq!(
-        (app.state.session.project.bar, app.state.session.project.bar_as_signature),
+        (
+            app.state.session.project.bar,
+            app.state.session.project.bar_as_signature
+        ),
         (Some((4, 4)), Some(false))
     );
-    assert_eq!(shown(&app), (some(SET_AS_DIVISION), None, None, some("4"), some("4")));
+    assert_eq!(
+        shown(&app),
+        (some(SET_AS_DIVISION), None, None, some("4"), some("4"))
+    );
     assert!(
-        !app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == NUMERATOR)),
+        !app.hits
+            .iter()
+            .any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == NUMERATOR)),
         "no combos"
     );
     // The wheel: up adds one, down takes one, inside the box's range.
@@ -103,13 +114,23 @@ fn project_settings_set_as_time_division() {
     wheel(&mut app, &mut c, BEATS_PER_BAR, 1.0, 1);
     wheel(&mut app, &mut c, STEPS_PER_BEAT, -1.0, 1);
     assert_eq!(app.state.session.project.bar, Some((5, 3)));
-    assert_eq!(app.state.message.as_deref(), Some("Time division: 5 beats of 3 steps"));
-    assert_eq!((value(&app, BEATS_PER_BAR), value(&app, STEPS_PER_BEAT)), (some("5"), some("3")));
+    assert_eq!(
+        app.state.message.as_deref(),
+        Some("Time division: 5 beats of 3 steps")
+    );
+    assert_eq!(
+        (value(&app, BEATS_PER_BAR), value(&app, STEPS_PER_BEAT)),
+        (some("5"), some("3"))
+    );
     // Five beats of three sixteenths: 360 ticks, what the editors' pattern lengths use.
     assert_eq!(app.state.session.project.bar_ticks(), 360);
     wheel(&mut app, &mut c, STEPS_PER_BEAT, -1.0, 5);
     wheel(&mut app, &mut c, BEATS_PER_BAR, 1.0, 40);
-    assert_eq!(app.state.session.project.bar, Some((32, 1)), "1..32 and 1..16");
+    assert_eq!(
+        app.state.session.project.bar,
+        Some((32, 1)),
+        "1..32 and 1..16"
+    );
     wheel(&mut app, &mut c, STEPS_PER_BEAT, 1.0, 20);
     assert_eq!(app.state.session.project.bar, Some((32, 16)));
     wheel(&mut app, &mut c, BEATS_PER_BAR, -1.0, 27);
@@ -117,26 +138,50 @@ fn project_settings_set_as_time_division() {
     assert_eq!(app.state.session.project.bar, Some((5, 3)));
     // Each mode comes back with its own bar; none is converted.
     project_pick(&mut app, &mut c, SET_AS, SET_AS_SIGNATURE, 2);
-    assert_eq!((app.state.session.project.bar, app.state.session.project.bar_as_signature), (Some((3, 2)), Some(true)));
-    assert_eq!(shown(&app), (some(SET_AS_SIGNATURE), some("3"), some("8"), None, None));
+    assert_eq!(
+        (
+            app.state.session.project.bar,
+            app.state.session.project.bar_as_signature
+        ),
+        (Some((3, 2)), Some(true))
+    );
+    assert_eq!(
+        shown(&app),
+        (some(SET_AS_SIGNATURE), some("3"), some("8"), None, None)
+    );
     project_pick(&mut app, &mut c, SET_AS, SET_AS_DIVISION, 2);
     assert_eq!(app.state.session.project.bar, Some((5, 3)));
     assert!(app.unsaved());
     // Saved and opened again: time division, five beats of three steps.
-    let path = std::env::temp_dir().join(format!("lemon-project-division-{}.flp", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("lemon-project-division-{}.flp", std::process::id()));
     app.save_to(path.clone());
     let mut opened = App::new(None);
     opened.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     assert_eq!(
-        (opened.state.session.project.bar, opened.state.session.project.bar_as_signature),
+        (
+            opened.state.session.project.bar,
+            opened.state.session.project.bar_as_signature
+        ),
         (Some((5, 3)), Some(false))
     );
     opened.open_settings(PROJECT);
-    assert_eq!(shown(&opened), (some(SET_AS_DIVISION), None, None, some("5"), some("3")));
+    assert_eq!(
+        shown(&opened),
+        (some(SET_AS_DIVISION), None, None, some("5"), some("3"))
+    );
     // A time-signature file whose steps per beat make no signature still shows (and plays) its bar.
-    opened.state.session.project.project_mut_for_test().bar_as_signature = Some(true);
-    assert_eq!((combo(&opened, NUMERATOR), combo(&opened, DENOMINATOR)), (some("5"), some("5.33")));
+    opened
+        .state
+        .session
+        .project
+        .project_mut_for_test()
+        .bar_as_signature = Some(true);
+    assert_eq!(
+        (combo(&opened, NUMERATOR), combo(&opened, DENOMINATOR)),
+        (some("5"), some("5.33"))
+    );
     assert_eq!(opened.state.session.project.bar_ticks(), 360);
 }
 
@@ -146,7 +191,11 @@ fn project_settings_set_as_time_division() {
 fn project_settings_show_the_unplayed_settings() {
     use crate::views::settings::Row;
     let mut app = App::new(None);
-    app.state.session.project.project_mut_for_test().auto_crossfades = None;
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .auto_crossfades = None;
     let get = |app: &App| {
         let rows = project_rows(app);
         let pan = rows.iter().find_map(|r| match r {
@@ -163,11 +212,21 @@ fn project_settings_show_the_unplayed_settings() {
         });
         (pan, declick, fades)
     };
-    assert_eq!(get(&app), (Some("Circular".into()), Some(false), Some(false)), "a project without the events");
+    assert_eq!(
+        get(&app),
+        (Some("Circular".into()), Some(false), Some(false)),
+        "a project without the events"
+    );
     let p = app.state.session.project.project_mut_for_test();
     (p.panning_law, p.fast_declick, p.auto_crossfades) = (Some(2), Some(true), Some(true));
-    assert_eq!(get(&app), (Some("Triangular".into()), Some(true), Some(true)));
-    assert!(views::settings::PROJECT_COMBOS.contains(&"Panning law"), "the panning law works");
+    assert_eq!(
+        get(&app),
+        (Some("Triangular".into()), Some(true), Some(true))
+    );
+    assert!(
+        views::settings::PROJECT_COMBOS.contains(&"Panning law"),
+        "the panning law works"
+    );
 }
 
 /// Settings > Project â–¸ Playlist (spec: ui/settings-choices.md "Project", the storage table): "Enable automatic
@@ -180,15 +239,24 @@ fn project_settings_automatic_crossfades() {
     use crate::views::settings::{Row, SAct, CROSSFADES_CHECK, GENERAL, PROJECT};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert!(prefs::check(&AUTO_CROSSFADES_NEW), "on by default");
-    assert_eq!(default_project(&crate::settings_file::store()).auto_crossfades, Some(true));
+    assert_eq!(
+        default_project(&crate::settings_file::store()).auto_crossfades,
+        Some(true)
+    );
     let mut app = App::new(None);
     app.open_settings_group(GENERAL, "Editors");
     frame(&mut app, &mut c, None);
     // The program setting: a click switches it, and File > New follows it both ways.
-    let r = hit_rect(&app, &Action::Settings(SAct::Check(AUTO_CROSSFADES_NEW.label)));
+    let r = hit_rect(
+        &app,
+        &Action::Settings(SAct::Check(AUTO_CROSSFADES_NEW.label)),
+    );
     click(&mut app, &mut c, r);
     assert!(!prefs::check(&AUTO_CROSSFADES_NEW));
-    assert_eq!(app.state.message.as_deref(), Some("Enable automatic crossfades in new projects: off"));
+    assert_eq!(
+        app.state.message.as_deref(),
+        Some("Enable automatic crossfades in new projects: off")
+    );
     app.new_project();
     assert_eq!(app.state.session.project.auto_crossfades, Some(false));
     click(&mut app, &mut c, r);
@@ -206,15 +274,29 @@ fn project_settings_automatic_crossfades() {
         })
     };
     assert_eq!(shown(&app), Some(true));
-    assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(CROSSFADES_CHECK)), "it works");
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| h.action == Action::Placeholder(CROSSFADES_CHECK)),
+        "it works"
+    );
     let r = hit_rect(&app, &Action::Settings(SAct::Check(CROSSFADES_CHECK)));
     click(&mut app, &mut c, r);
-    assert_eq!((app.state.session.project.auto_crossfades, shown(&app)), (Some(false), Some(false)));
-    assert_eq!(app.state.message.as_deref(), Some("Automatic crossfades: off"));
+    assert_eq!(
+        (app.state.session.project.auto_crossfades, shown(&app)),
+        (Some(false), Some(false))
+    );
+    assert_eq!(
+        app.state.message.as_deref(),
+        Some("Automatic crossfades: off")
+    );
     assert!(app.unsaved());
     // Saved (44 = 0) and opened with the setting on: the file's value. Switched on there and saved over it, then
     // opened with the setting off: on.
-    let path = std::env::temp_dir().join(format!("lemon-project-crossfades-{}.hz", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "lemon-project-crossfades-{}.hz",
+        std::process::id()
+    ));
     app.save_to_for_test(path.clone());
     let mut opened = App::new(None);
     opened.open_for_test(path.clone());
@@ -230,12 +312,20 @@ fn project_settings_automatic_crossfades() {
     let mut p = test_project();
     p.auto_crossfades = None;
     let no_crossfades = path.with_extension("flp");
-    std::fs::write(&no_crossfades, flp::project::create(&p).unwrap().to_bytes().unwrap()).unwrap();
+    std::fs::write(
+        &no_crossfades,
+        flp::project::create(&p).unwrap().to_bytes().unwrap(),
+    )
+    .unwrap();
     for on in [false, true] {
         prefs::set_check(&AUTO_CROSSFADES_NEW, on);
         let mut app = App::new(None);
         app.open_for_test(no_crossfades.clone());
-        assert_eq!((app.state.session.project.auto_crossfades, shown(&app)), (None, Some(false)), "setting {on}");
+        assert_eq!(
+            (app.state.session.project.auto_crossfades, shown(&app)),
+            (None, Some(false)),
+            "setting {on}"
+        );
     }
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(path.with_extension("hz.bak"));
@@ -250,22 +340,43 @@ fn misc_settings_auto_name_checks() {
     use crate::prefs::{self, AUTO_NAME_CHANNELS as CHANNELS, AUTO_NAME_EFFECT_SLOTS as SLOTS};
     use crate::views::settings::{SAct, GENERAL};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
-    assert_eq!((prefs::check(&CHANNELS), prefs::check(&SLOTS)), (true, false), "the defaults");
+    assert_eq!(
+        (prefs::check(&CHANNELS), prefs::check(&SLOTS)),
+        (true, false),
+        "the defaults"
+    );
     let mut app = App::new(None);
     app.open_settings(GENERAL);
-    let above = ["Display", "Language", "Input", "Undo history", "Hints and warnings", "System", "Updates"];
+    let above = [
+        "Display",
+        "Language",
+        "Input",
+        "Undo history",
+        "Hints and warnings",
+        "System",
+        "Updates",
+    ];
     app.state.settings.folded.extend(above);
     frame(&mut app, &mut c, None);
     for (check, said) in [
         (&CHANNELS, "Name channels after their sample or plugin: off"),
         (&SLOTS, "Name effect slots after their plugin: on"),
     ] {
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(check.label)), "{} works", check.label);
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(check.label)),
+            "{} works",
+            check.label
+        );
         let r = hit_rect(&app, &Action::Settings(SAct::Check(check.label)));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some(said));
     }
-    assert_eq!((prefs::check(&CHANNELS), prefs::check(&SLOTS)), (false, true));
+    assert_eq!(
+        (prefs::check(&CHANNELS), prefs::check(&SLOTS)),
+        (false, true)
+    );
 }
 
 /// Settings > Project â–¸ Advanced â–¸ Panning law (spec: ui/settings-choices.md "Project", audio/gain-laws.md
@@ -283,7 +394,12 @@ fn project_settings_panning_law() {
     app.mark_saved();
     app.open_settings_group(PROJECT, "Project & Info");
     frame(&mut app, &mut c, None);
-    assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(PANNING_LAW)), "not greyed");
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| h.action == Action::Placeholder(PANNING_LAW)),
+        "not greyed"
+    );
     let r = app
         .hits
         .iter()
@@ -304,7 +420,10 @@ fn project_settings_panning_law() {
         .collect();
     assert_eq!(
         items,
-        vec![("Circular".to_string(), Mark::Radio(true)), ("Triangular".to_string(), Mark::Radio(false))],
+        vec![
+            ("Circular".to_string(), Mark::Radio(true)),
+            ("Triangular".to_string(), Mark::Radio(false))
+        ],
         "a project without event 23"
     );
     app.state.playlist.popup = None;
@@ -312,8 +431,14 @@ fn project_settings_panning_law() {
     app.state.session.dirty = false;
     project_pick(&mut app, &mut c, PANNING_LAW, "Triangular", 2);
     assert_eq!(app.state.session.project.panning_law, Some(2));
-    assert_eq!(app.state.message.as_deref(), Some("Panning law: Triangular"));
-    assert!(app.state.session.dirty && app.unsaved(), "playback and the title follow");
+    assert_eq!(
+        app.state.message.as_deref(),
+        Some("Panning law: Triangular")
+    );
+    assert!(
+        app.state.session.dirty && app.unsaved(),
+        "playback and the title follow"
+    );
     let shown = |app: &App| {
         project_rows(app).into_iter().find_map(|r| match r {
             views::settings::Row::Combo(v, _, l) if l == PANNING_LAW => Some(v),
@@ -322,7 +447,8 @@ fn project_settings_panning_law() {
     };
     assert_eq!(shown(&app).as_deref(), Some("Triangular"));
     // Saved and opened again; back to Circular in the opened project (23 = 0, patched), saved over it.
-    let path = std::env::temp_dir().join(format!("lemon-project-panning-{}.hz", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("lemon-project-panning-{}.hz", std::process::id()));
     app.save_to_for_test(path.clone());
     let mut opened = App::new(None);
     opened.open_for_test(path.clone());
@@ -330,7 +456,8 @@ fn project_settings_panning_law() {
     crate::playlist::run(&mut opened, crate::playlist::Cmd::PanningLaw(0));
     assert!(opened.unsaved());
     opened.save_to_for_test(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap())
+        .unwrap();
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     assert_eq!(back.panning_law, Some(0));
@@ -350,20 +477,36 @@ fn tempo_and_time_settings_are_undo_steps() {
     app.mouse_move(x, r.cy());
     app.mouse_down();
     app.mouse_up();
-    assert_eq!(app.state.session.history.at(), steps, "a click on the tempo");
+    assert_eq!(
+        app.state.session.history.at(),
+        steps,
+        "a click on the tempo"
+    );
     app.mouse_down();
     app.mouse_move(x, r.cy() - 10.0);
     app.mouse_move(x, r.cy() - 20.0);
     app.mouse_up();
-    assert_eq!((app.state.tempo(), app.state.session.history.at()), (t0 + 20.0, steps + 1));
-    assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(TEMPO));
+    assert_eq!(
+        (app.state.tempo(), app.state.session.history.at()),
+        (t0 + 20.0, steps + 1)
+    );
+    assert_eq!(
+        crate::history_ui::undo(&mut app.state).as_deref(),
+        Some(TEMPO)
+    );
     assert_eq!(app.state.tempo(), t0);
-    assert_eq!(crate::history_ui::redo(&mut app.state).as_deref(), Some(TEMPO));
+    assert_eq!(
+        crate::history_ui::redo(&mut app.state).as_deref(),
+        Some(TEMPO)
+    );
     assert_eq!(app.state.tempo(), t0 + 20.0);
 
     let bar = app.state.session.project.bar();
     app.set_bar(3, 4);
-    assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(TIME_SIGNATURE));
+    assert_eq!(
+        crate::history_ui::undo(&mut app.state).as_deref(),
+        Some(TIME_SIGNATURE)
+    );
     assert_eq!(app.state.session.project.bar(), bar);
     crate::history_ui::redo(&mut app.state);
     assert_eq!(app.state.session.project.bar(), (3, 4));
@@ -374,7 +517,10 @@ fn tempo_and_time_settings_are_undo_steps() {
         app.settings_number(views::settings::BEATS_PER_BAR, 1);
     }
     assert_eq!(
-        (app.state.session.project.bar(), app.state.session.history.at()),
+        (
+            app.state.session.project.bar(),
+            app.state.session.history.at()
+        ),
         ((6, 4), at + 1),
         "wheel notches in a row: one step"
     );
@@ -382,8 +528,17 @@ fn tempo_and_time_settings_are_undo_steps() {
     assert_eq!(app.state.session.project.bar(), (3, 4));
     let signature = app.state.session.project.bar_is_signature();
     app.set_time_mode(!signature);
-    assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(TIME_SIGNATURE));
-    assert_eq!((app.state.session.project.bar_is_signature(), app.state.session.project.bar()), (signature, (3, 4)));
+    assert_eq!(
+        crate::history_ui::undo(&mut app.state).as_deref(),
+        Some(TIME_SIGNATURE)
+    );
+    assert_eq!(
+        (
+            app.state.session.project.bar_is_signature(),
+            app.state.session.project.bar()
+        ),
+        (signature, (3, 4))
+    );
     // The Project page's switches.
     let before = app.state.session.project.clone();
     app.set_panning_law(2);
@@ -395,8 +550,15 @@ fn tempo_and_time_settings_are_undo_steps() {
             && p.play_truncated != before.play_truncated
             && p.auto_crossfades != before.auto_crossfades
     );
-    for name in ["Automatic crossfades", "Play truncated notes in clips", "Panning law"] {
-        assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some(name));
+    for name in [
+        "Automatic crossfades",
+        "Play truncated notes in clips",
+        "Panning law",
+    ] {
+        assert_eq!(
+            crate::history_ui::undo(&mut app.state).as_deref(),
+            Some(name)
+        );
     }
     assert!(app.state.session.project == before);
 }
@@ -447,7 +609,10 @@ fn playback_repaint_matches_full() {
         let d = app.take_damage();
         assert_eq!(d, Some(None), "starting repaints the whole frame");
         frame_damage(&mut app, &mut a, d);
-        for (i, tick) in [5.0, 23.0, 25.0, 50.0, 120.0, 383.0, 390.0, 700.0, 10.0].into_iter().enumerate() {
+        for (i, tick) in [5.0, 23.0, 25.0, 50.0, 120.0, 383.0, 390.0, 700.0, 10.0]
+            .into_iter()
+            .enumerate()
+        {
             let sounding = if i % 3 == 0 {
                 vec![(0, 60)]
             } else if i % 3 == 1 {
@@ -462,8 +627,13 @@ fn playback_repaint_matches_full() {
             app.state.mixer.meters[2].db = [-3.0 * i as f32, -1.0];
             app.damage_live(Live::Meter);
             let d = app.take_damage();
-            let Some(Some(rects)) = &d else { panic!("a tick repaints regions, not the frame") };
-            assert!(rects.iter().any(|r| !r.intersect(&grid).is_empty()), "the playhead is repainted");
+            let Some(Some(rects)) = &d else {
+                panic!("a tick repaints regions, not the frame")
+            };
+            assert!(
+                rects.iter().any(|r| !r.intersect(&grid).is_empty()),
+                "the playhead is repainted"
+            );
             frame_damage(&mut app, &mut a, d);
             frame(&mut app, &mut b, None);
             assert_same(&a, &b, &format!("song {song}, tick {tick}"));
@@ -483,7 +653,9 @@ fn save_toast_is_included_in_partial_damage() {
     app.damage_rect(Rect::new(12.0, 12.0, 8.0, 8.0));
     let damage = app.take_damage().flatten().expect("partial damage");
     assert!(
-        damage.iter().any(|r| r.x <= 1300.0 && r.right() >= 1599.0 && r.y <= 899.0 && r.bottom() >= 899.0),
+        damage
+            .iter()
+            .any(|r| r.x <= 1300.0 && r.right() >= 1599.0 && r.y <= 899.0 && r.bottom() >= 899.0),
         "save toast is repainted with partial damage: {damage:?}"
     );
 }
@@ -504,11 +676,17 @@ fn older_projects_open_converted() {
     app.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     assert!(app.state.dialogs.is_empty() && !app.modal_open());
-    assert_eq!(app.state.session.project.channels.len(), test_project().channels.len());
+    assert_eq!(
+        app.state.session.project.channels.len(),
+        test_project().channels.len()
+    );
     // The file kept for saving is the converted one: every channel block has its end event again.
     let open = app.state.session.file.as_ref().expect("the project's file");
     let events: Vec<flp::Event> = open.events().cloned().collect();
-    assert_eq!(events.iter().filter(|e| e.id == 51).count(), test_project().channels.len());
+    assert_eq!(
+        events.iter().filter(|e| e.id == 51).count(),
+        test_project().channels.len()
+    );
     assert!(!flp::project::is_legacy(&events));
 }
 
@@ -527,11 +705,17 @@ fn tempo_tapper_typing_and_touch_keys_tap() {
     };
     assert!(key(&mut app, 1.0, KeyCode::KeyZ));
     app.typing_key(KeyCode::KeyZ, false, false, false);
-    assert!(app.state.tapper.test_clicks.is_empty(), "the tapper is closed");
+    assert!(
+        app.state.tapper.test_clicks.is_empty(),
+        "the tapper is closed"
+    );
 
     app.act(Action::ToggleWin(Win::Tapper));
     assert!(key(&mut app, 10.0, KeyCode::KeyZ));
-    assert!(key(&mut app, 10.03, KeyCode::KeyX), "a chord's second key plays");
+    assert!(
+        key(&mut app, 10.03, KeyCode::KeyX),
+        "a chord's second key plays"
+    );
     assert!(key(&mut app, 10.2, KeyCode::KeyZ), "auto-repeat");
     assert_eq!(app.typing_held.len(), 2);
     app.typing_key(KeyCode::KeyZ, false, false, false);
@@ -539,7 +723,10 @@ fn tempo_tapper_typing_and_touch_keys_tap() {
     assert!(!key(&mut app, 10.3, KeyCode::F1), "not a note key");
     assert!(key(&mut app, 10.5, KeyCode::KeyC));
     app.typing_key(KeyCode::KeyC, false, false, false);
-    assert_eq!((app.state.tapper.count.taps(), app.state.tempo()), (2, 120.0));
+    assert_eq!(
+        (app.state.tapper.count.taps(), app.state.tempo()),
+        (2, 120.0)
+    );
 
     app.state.tapper.test_time = Some(11.0);
     app.act(Action::Touch(TouchAct::Note(56)));
@@ -548,7 +735,10 @@ fn tempo_tapper_typing_and_touch_keys_tap() {
     app.touch_hold(Some(57));
     app.touch_hold(None);
     let (t, f) = (true, false);
-    assert_eq!((app.state.tapper.test_clicks.as_slice(), app.state.tempo()), ([t, f, f].as_slice(), 120.0));
+    assert_eq!(
+        (app.state.tapper.test_clicks.as_slice(), app.state.tempo()),
+        ([t, f, f].as_slice(), 120.0)
+    );
 }
 
 /// The tapper's flash fades on the ticks (spec: ui/tempo-tapper.md Â§4, Â§8): each repaints just the pad, which shows
@@ -572,8 +762,13 @@ fn tempo_tapper_flash_repaints_the_pad() {
             app.state.tapper.flash_at = Some(Instant::now() - Duration::from_millis(ms));
             app.tick();
             let d = app.take_damage();
-            let Some(Some(rects)) = &d else { panic!("{what}: repaints regions, not the frame") };
-            assert!(rects.iter().any(|r| r.intersect(&pad) == pad), "{what}: the pad is repainted ({rects:?})");
+            let Some(Some(rects)) = &d else {
+                panic!("{what}: repaints regions, not the frame")
+            };
+            assert!(
+                rects.iter().any(|r| r.intersect(&pad) == pad),
+                "{what}: the pad is repainted ({rects:?})"
+            );
             frame_damage(&mut app, &mut a, d);
             frame(&mut app, &mut b, None);
             assert_same(&a, &b, &format!("flash {what}"));
@@ -592,11 +787,22 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
-    let row = add_plugin_channel(app.state.session.project.project_mut_for_test(), crate::osc3::LEMON_TRIO);
-    let index = app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
+    let row = add_plugin_channel(
+        app.state.session.project.project_mut_for_test(),
+        crate::osc3::LEMON_TRIO,
+    );
+    let index = app
+        .state
+        .session
+        .plugins
+        .index_of(crate::osc3::LEMON_TRIO)
+        .unwrap();
     app.state.session.plugins.create(row, index).unwrap();
     app.state.session.hosted_rows.push(row);
-    app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
+    app.state
+        .session
+        .transport
+        .set_instruments(app.state.session.plugins.instruments());
     app.state.selected_channel = row;
     app.state.toggles.push("typing");
     let run = |app: &mut App, ms: u64| {
@@ -647,7 +853,8 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
         }
         run(app, 1500);
         let du = app.state.session.transport.underruns() - u0;
-        let voices = app.state.session.transport.engine_voices() + app.state.session.plugins.voices();
+        let voices =
+            app.state.session.transport.engine_voices() + app.state.session.plugins.voices();
         eprintln!("{name}: {du} dropouts, {voices} voices after");
         (du, voices)
     };
@@ -667,7 +874,10 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
     app.act(Action::Stop);
     run(&mut app, 500);
     let v = app.state.session.transport.engine_voices() + app.state.session.plugins.voices();
-    assert!(du < 5 && v == 0, "while playing: {du} dropouts; {v} voices after Stop");
+    assert!(
+        du < 5 && v == 0,
+        "while playing: {du} dropouts; {v} voices after Stop"
+    );
 }
 
 /// Haze Sampler's Keep on disk (spec: plugins/lemon-sampler.md "Keep on disk (Haze)"): an export, high
@@ -684,7 +894,10 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         .flat_map(|f| {
             let t = f as f32 / 44100.0;
             let tone = |hz: f32| (std::f32::consts::TAU * hz * t).sin();
-            [0.3 * tone(220.0) + 0.1 * tone(661.0), 0.3 * tone(331.0) + 0.1 * tone(997.0)]
+            [
+                0.3 * tone(220.0) + 0.1 * tone(661.0),
+                0.3 * tone(331.0) + 0.1 * tone(997.0),
+            ]
         })
         .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &src).unwrap();
@@ -693,10 +906,14 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.set_rate(48000);
-        crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+        crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0)
+            .expect("audio clip added");
         let row = a.state.session.project.channels.len() - 1;
         a.plugin_tick();
-        assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
+        assert!(
+            a.state.session.hosted_rows.contains(&row),
+            "Haze Sampler hosts the audio clip channel"
+        );
         let st = crate::plugins::with_params(
             &a.state.session.plugins.state(row).unwrap(),
             &[("keep_disk", json!({ "bool": keep }))],
@@ -704,23 +921,40 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         .unwrap();
         assert!(a.state.session.plugins.set_state(row, &st));
         if keep {
-            assert!(haze_sampler::stream::open_files() > 0, "the sample plays from disk");
+            assert!(
+                haze_sampler::stream::open_files() > 0,
+                "the sample plays from disk"
+            );
         }
-        a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
-        let first = *crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().unwrap();
+        a.state
+            .session
+            .transport
+            .set_instruments(a.state.session.plugins.instruments());
+        let first = *crate::edit::playlist::arr_mut(&mut a.state.session)
+            .clips
+            .last()
+            .unwrap();
         let second = model::Clip {
             position: first.position + first.length,
             length: first.length / 2,
             window: Some((10_000.0, 20_000.0)),
             ..first
         };
-        crate::edit::playlist::arr_mut(&mut a.state.session).clips.push(second);
+        crate::edit::playlist::arr_mut(&mut a.state.session)
+            .clips
+            .push(second);
         let p = crate::rack::play_project(&a.state);
-        let out = std::env::temp_dir().join(format!("app-keep-on-disk-{}-{keep}.wav", std::process::id()));
+        let out = std::env::temp_dir().join(format!(
+            "app-keep-on-disk-{}-{keep}.wav",
+            std::process::id()
+        ));
         // As `start_export` does with high quality off.
         a.state.session.plugins.set_offline(false);
         haze_sampler::stream::export_started();
-        a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
+        a.state
+            .session
+            .transport
+            .export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
         let t0 = std::time::Instant::now();
         loop {
             match a.state.session.transport.export_status() {
@@ -732,7 +966,11 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         haze_sampler::stream::export_finished();
         // Playing from disk, nothing holds the decoded file: the engine that rendered the export (and its sample
         // library, which plays on) kept only the length. From memory, the instance holds it.
-        assert_eq!(engine::sample::held(&wav), !keep, "the decoded file is held: keep on disk {keep}");
+        assert_eq!(
+            engine::sample::held(&wav),
+            !keep,
+            "the decoded file is held: keep on disk {keep}"
+        );
         let bytes = std::fs::read(&out).expect("file written");
         let _ = std::fs::remove_file(&out);
         bytes
@@ -741,14 +979,25 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
     let _ = std::fs::remove_file(&wav);
     assert_eq!(ram.len(), disk.len());
     let frames = |b: &[u8]| {
-        b[44..].as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect::<Vec<f32>>()
+        b[44..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+            .collect::<Vec<f32>>()
     };
     let (a, b) = (frames(&ram), frames(&disk));
     // Sound all the way through both clips (30 seconds).
     assert!(
-        a.len() >= 2 * 29 * 48000 && a[..2 * 29 * 48000].chunks(2 * 4800).all(|c| c.iter().any(|v| v.abs() > 0.05))
+        a.len() >= 2 * 29 * 48000
+            && a[..2 * 29 * 48000]
+                .chunks(2 * 4800)
+                .all(|c| c.iter().any(|v| v.abs() > 0.05))
     );
-    let first = a.iter().zip(&b).position(|(x, y)| x.to_bits() != y.to_bits());
+    let first = a
+        .iter()
+        .zip(&b)
+        .position(|(x, y)| x.to_bits() != y.to_bits());
     assert_eq!(first, None, "{:?}", first.map(|i| (i / 2, a[i], b[i])));
 }
 
@@ -758,7 +1007,10 @@ fn large_project_reads_run_off_thread_and_report_the_file() {
     std::fs::write(&path, vec![0; 2 * 1024 * 1024]).unwrap();
     let mut app = App::new(None);
     app.open(path.clone());
-    assert!(app.loading(), "large project opening is represented as loading");
+    assert!(
+        app.loading(),
+        "large project opening is represented as loading"
+    );
     let (progress, status) = app.project_loading().expect("opening status");
     assert!((0.0..=1.0).contains(&progress));
     assert!(status.contains("os_large_open_"), "{status}");
@@ -769,19 +1021,34 @@ fn large_project_reads_run_off_thread_and_report_the_file() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(!app.loading(), "the failed parse completes");
-    assert!(app.state.message.as_deref().is_some_and(|m| m.contains("Could not open")), "{:?}", app.state.message);
+    assert!(
+        app.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("Could not open")),
+        "{:?}",
+        app.state.message
+    );
     let _ = std::fs::remove_file(path);
 
-    let obsolete = std::env::temp_dir().join(format!("os_obsolete_open_{}.flp", std::process::id()));
+    let obsolete =
+        std::env::temp_dir().join(format!("os_obsolete_open_{}.flp", std::process::id()));
     std::fs::write(&obsolete, vec![0; 2 * 1024 * 1024]).unwrap();
     app.open(obsolete.clone());
-    let replacement = std::env::temp_dir().join(format!("os_missing_open_{}.flp", std::process::id()));
+    let replacement =
+        std::env::temp_dir().join(format!("os_missing_open_{}.flp", std::process::id()));
     app.open(replacement.clone());
-    assert!(!app.loading(), "the newer request replaces the background parse");
+    assert!(
+        !app.loading(),
+        "the newer request replaces the background parse"
+    );
     let message = app.state.message.clone();
     std::thread::sleep(std::time::Duration::from_millis(10));
     app.plugin_tick();
-    assert_eq!(app.state.message, message, "an obsolete parse cannot replace a newer result");
+    assert_eq!(
+        app.state.message, message,
+        "an obsolete parse cannot replace a newer result"
+    );
     let _ = std::fs::remove_file(obsolete);
 }
 
@@ -803,7 +1070,10 @@ fn corrupt_hz_checks_its_backup_on_the_open_worker() {
 
     let mut app = App::new(None);
     app.open(path.clone());
-    assert!(app.opening.is_some(), "backup validation runs on the opening worker");
+    assert!(
+        app.opening.is_some(),
+        "backup validation runs on the opening worker"
+    );
     app.wait_for_project_open();
     let then = match &app.state.dialogs.last().expect("backup offer").body {
         Body::Msg(message) => message.then.clone(),
@@ -814,7 +1084,10 @@ fn corrupt_hz_checks_its_backup_on_the_open_worker() {
     app.dialog_done(then, Reply::Button(Answer::Yes));
     app.wait_for_project_open();
     assert_eq!(app.state.tempo(), 147.0);
-    assert!(app.state.session.path.is_none(), "the backup opens as untitled");
+    assert!(
+        app.state.session.path.is_none(),
+        "the backup opens as untitled"
+    );
     assert!(app.unsaved(), "the recovered project needs Save As");
     assert_eq!(std::fs::read(&path).unwrap(), b"damaged project");
     assert_eq!(std::fs::read(&backup).unwrap(), saved);
@@ -838,7 +1111,10 @@ fn associated_flp_opens_its_hz_on_the_open_worker() {
 
     let mut app = App::new(None);
     app.open(flp.clone());
-    assert!(app.opening.is_some(), "associated HZ is read on the opening worker");
+    assert!(
+        app.opening.is_some(),
+        "associated HZ is read on the opening worker"
+    );
     app.wait_for_project_open();
     assert_eq!(app.state.session.path.as_ref(), Some(&hz));
     assert_eq!(app.state.tempo(), 151.0);

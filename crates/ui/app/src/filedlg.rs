@@ -38,17 +38,26 @@ pub struct Filter {
 
 impl Filter {
     pub fn new(name: &str, exts: &[&str]) -> Filter {
-        Filter { name: name.into(), exts: exts.iter().map(|e| e.to_ascii_lowercase()).collect() }
+        Filter {
+            name: name.into(),
+            exts: exts.iter().map(|e| e.to_ascii_lowercase()).collect(),
+        }
     }
 
     /// The type combo's text: "Haze project (*.flp)".
     pub fn label(&self) -> String {
-        if self.exts.is_empty() { self.name.clone() } else { format!("{} (*.{})", self.name, self.exts.join(", *.")) }
+        if self.exts.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{} (*.{})", self.name, self.exts.join(", *."))
+        }
     }
 
     fn matches(&self, name: &str) -> bool {
         self.exts.is_empty()
-            || Path::new(name).extension().is_some_and(|e| self.exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+            || Path::new(name)
+                .extension()
+                .is_some_and(|e| self.exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
     }
 }
 
@@ -154,7 +163,11 @@ static LAST: std::sync::Mutex<Vec<(&'static str, PathBuf)>> = std::sync::Mutex::
 
 impl FileDlg {
     pub fn native_directory(&self) -> Option<&Path> {
-        if self.dir.as_os_str().is_empty() { self.start.as_deref() } else { Some(self.dir.as_path()) }
+        if self.dir.as_os_str().is_empty() {
+            self.start.as_deref()
+        } else {
+            Some(self.dir.as_path())
+        }
     }
 
     pub fn native_initial_name(&self) -> Option<&str> {
@@ -221,7 +234,11 @@ impl FileDlg {
         let last = LAST
             .lock()
             .ok()
-            .and_then(|l| l.iter().find(|(p, _)| *p == self.purpose).map(|(_, d)| d.clone()))
+            .and_then(|l| {
+                l.iter()
+                    .find(|(p, _)| *p == self.purpose)
+                    .map(|(_, d)| d.clone())
+            })
             .filter(|d| d.is_dir());
         let dir = self
             .start
@@ -282,8 +299,13 @@ impl FileDlg {
 
     /// The parent folder; the folder left is selected in it.
     pub fn up(&mut self) {
-        let Some(parent) = self.dir.parent().map(Path::to_path_buf) else { return };
-        let left = self.dir.file_name().map(|n| n.to_string_lossy().into_owned());
+        let Some(parent) = self.dir.parent().map(Path::to_path_buf) else {
+            return;
+        };
+        let left = self
+            .dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned());
         self.go(parent);
         if let Some(i) = left.and_then(|n| self.entries.iter().position(|e| e.dir && e.name == n)) {
             self.select(i);
@@ -335,7 +357,10 @@ impl FileDlg {
             return Err("Invalid file name".into());
         }
         let i = self.sel.ok_or_else(|| "No file selected".to_string())?;
-        let entry = self.entries.get(i).ok_or_else(|| "No file selected".to_string())?;
+        let entry = self
+            .entries
+            .get(i)
+            .ok_or_else(|| "No file selected".to_string())?;
         let from = self.dir.join(&entry.name);
         let to = self.dir.join(name);
         std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
@@ -345,7 +370,10 @@ impl FileDlg {
 
     /// Lists the folder again (F5, a new folder, another type).
     pub fn reread(&mut self) {
-        let keep = self.sel.and_then(|i| self.entries.get(i)).map(|e| e.name.clone());
+        let keep = self
+            .sel
+            .and_then(|i| self.entries.get(i))
+            .map(|e| e.name.clone());
         let scroll = self.scroll;
         self.list();
         self.scroll = scroll;
@@ -370,13 +398,20 @@ impl FileDlg {
                     if !self.show_hidden && hidden(&name, &e) {
                         continue;
                     }
-                    if !self.search.is_empty() && !name.to_lowercase().contains(&self.search.to_lowercase()) {
+                    if !self.search.is_empty()
+                        && !name.to_lowercase().contains(&self.search.to_lowercase())
+                    {
                         continue;
                     }
                     // Links are followed (a link to a folder opens like the folder).
-                    let Ok(md) = std::fs::metadata(e.path()) else { continue };
+                    let Ok(md) = std::fs::metadata(e.path()) else {
+                        continue;
+                    };
                     let dir = md.is_dir();
-                    if !dir && (self.mode == Mode::Folder || filter.as_ref().is_some_and(|f| !f.matches(&name))) {
+                    if !dir
+                        && (self.mode == Mode::Folder
+                            || filter.as_ref().is_some_and(|f| !f.matches(&name)))
+                    {
                         continue;
                     }
                     self.entries.push(Entry {
@@ -399,7 +434,10 @@ impl FileDlg {
             self.sort = by;
             self.reversed = false;
         }
-        let keep = self.sel.and_then(|i| self.entries.get(i)).map(|e| e.name.clone());
+        let keep = self
+            .sel
+            .and_then(|i| self.entries.get(i))
+            .map(|e| e.name.clone());
         self.sort_entries();
         self.sel = keep.and_then(|n| self.entries.iter().position(|e| e.name == n));
     }
@@ -407,12 +445,20 @@ impl FileDlg {
     fn sort_entries(&mut self) {
         let (by, rev) = (self.sort, self.reversed);
         self.entries.sort_by(|a, b| {
-            let name = || a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name));
+            let name = || {
+                a.name
+                    .to_lowercase()
+                    .cmp(&b.name.to_lowercase())
+                    .then_with(|| a.name.cmp(&b.name))
+            };
             let o = match by {
                 SortBy::Name => name(),
                 SortBy::Type => {
                     let ext = |e: &Entry| {
-                        Path::new(&e.name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
+                        Path::new(&e.name)
+                            .extension()
+                            .map(|x| x.to_string_lossy().to_lowercase())
+                            .unwrap_or_default()
                     };
                     ext(a).cmp(&ext(b)).then_with(name)
                 }
@@ -434,7 +480,9 @@ impl FileDlg {
             && let Some(ext) = self.filters[i].exts.first().cloned()
         {
             let n = self.name.text.trim().to_string();
-            let stem = Path::new(&n).file_stem().map(|s| s.to_string_lossy().into_owned());
+            let stem = Path::new(&n)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned());
             if let Some(stem) = stem.filter(|_| Path::new(&n).extension().is_some()) {
                 self.name.set(&format!("{stem}.{ext}"));
             }
@@ -496,15 +544,27 @@ impl FileDlg {
 
     /// A click on row `i`: selects it; the second click of a double click opens a folder or chooses a file.
     pub fn click_row(&mut self, i: usize) -> Outcome {
-        let double = self.last_click.is_some_and(|(r, t)| r == i && crate::anim::now().duration_since(t) < DOUBLE);
-        self.last_click = if double { None } else { Some((i, crate::anim::now())) };
+        let double = self
+            .last_click
+            .is_some_and(|(r, t)| r == i && crate::anim::now().duration_since(t) < DOUBLE);
+        self.last_click = if double {
+            None
+        } else {
+            Some((i, crate::anim::now()))
+        };
         self.select(i);
-        if double { self.activate(i) } else { Outcome::Stay }
+        if double {
+            self.activate(i)
+        } else {
+            Outcome::Stay
+        }
     }
 
     /// Double click / Enter on row `i`.
     fn activate(&mut self, i: usize) -> Outcome {
-        let Some(e) = self.entries.get(i).cloned() else { return Outcome::Stay };
+        let Some(e) = self.entries.get(i).cloned() else {
+            return Outcome::Stay;
+        };
         if e.dir {
             self.go(self.dir.join(&e.name));
             return Outcome::Stay;
@@ -531,7 +591,11 @@ impl FileDlg {
     pub fn accept(&mut self) -> Outcome {
         self.status = None;
         if self.list_focus
-            && let Some(e) = self.sel.and_then(|i| self.entries.get(i)).filter(|e| e.dir).cloned()
+            && let Some(e) = self
+                .sel
+                .and_then(|i| self.entries.get(i))
+                .filter(|e| e.dir)
+                .cloned()
             && self.mode != Mode::Folder
         {
             self.go(self.dir.join(e.name));
@@ -572,9 +636,13 @@ impl FileDlg {
             _ => {
                 // A name without the chosen type's extension gets it.
                 if let Some(f) = self.chosen().filter(|f| !f.exts.is_empty()) {
-                    let fits = p.extension().is_some_and(|e| f.exts.iter().any(|x| e.eq_ignore_ascii_case(x)));
+                    let fits = p
+                        .extension()
+                        .is_some_and(|e| f.exts.iter().any(|x| e.eq_ignore_ascii_case(x)));
                     if !fits {
-                        let n = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        let n = p
+                            .file_name()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                         p.set_file_name(format!("{n}.{}", f.exts[0]));
                     }
                 }
@@ -586,7 +654,11 @@ impl FileDlg {
                     self.go(p);
                     return Outcome::Stay;
                 }
-                if p.exists() { Outcome::Replace(p) } else { Outcome::Done(p) }
+                if p.exists() {
+                    Outcome::Replace(p)
+                } else {
+                    Outcome::Done(p)
+                }
             }
         }
     }
@@ -594,7 +666,13 @@ impl FileDlg {
     /// New folder: "New folder", "New folder 2", ... in the folder shown, then selected.
     pub fn new_folder(&mut self) {
         let Some(name) = (1..1000)
-            .map(|k| if k == 1 { "New folder".to_string() } else { format!("New folder {k}") })
+            .map(|k| {
+                if k == 1 {
+                    "New folder".to_string()
+                } else {
+                    format!("New folder {k}")
+                }
+            })
             .find(|n| !self.dir.join(n).exists())
         else {
             return;
@@ -618,7 +696,10 @@ impl FileDlg {
         } else if let Some(d) = p.parent().filter(|d| d.is_dir()) {
             self.go(d.to_path_buf());
             let n = p.file_name().map(|n| n.to_string_lossy().into_owned());
-            match n.as_ref().and_then(|n| self.entries.iter().position(|e| &e.name == n)) {
+            match n
+                .as_ref()
+                .and_then(|n| self.entries.iter().position(|e| &e.name == n))
+            {
                 Some(i) => self.select(i),
                 None if self.mode != Mode::Folder => self.name.set(n.as_deref().unwrap_or("")),
                 None => {}
@@ -634,11 +715,16 @@ impl FileDlg {
         }
         let dirs = self.entries.iter().filter(|e| e.dir).count();
         let files = self.entries.len() - dirs;
-        let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
+        let n =
+            |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         if self.mode == Mode::Folder {
             n(dirs, "folder", "folders")
         } else {
-            format!("{}, {}", n(dirs, "folder", "folders"), n(files, "file", "files"))
+            format!(
+                "{}, {}",
+                n(dirs, "folder", "folders"),
+                n(files, "file", "files")
+            )
         }
     }
 
@@ -670,7 +756,9 @@ pub fn size_text(n: u64) -> String {
 
 /// A modification time as the list shows it (local time).
 pub fn time_text(t: SystemTime) -> String {
-    chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d %H:%M").to_string()
+    chrono::DateTime::<chrono::Local>::from(t)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
 }
 
 /// `p` with "." and ".." folded away (no file system access, so links are not resolved).
@@ -693,9 +781,10 @@ pub fn clean(p: &Path) -> PathBuf {
 /// "~" at the start of a typed path is the home folder.
 fn expand(typed: &str) -> PathBuf {
     match typed.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
-            home().map_or_else(|| PathBuf::from(typed), |h| h.join(rest.trim_start_matches(['/', '\\'])))
-        }
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => home().map_or_else(
+            || PathBuf::from(typed),
+            |h| h.join(rest.trim_start_matches(['/', '\\'])),
+        ),
         _ => PathBuf::from(typed),
     }
 }
@@ -708,7 +797,9 @@ fn hidden(name: &str, _e: &std::fs::DirEntry) -> bool {
         use std::os::windows::fs::MetadataExt;
         const HIDDEN: u32 = 0x2;
         const SYSTEM: u32 = 0x4;
-        dot || _e.metadata().is_ok_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) != 0)
+        dot || _e
+            .metadata()
+            .is_ok_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) != 0)
     }
     #[cfg(not(windows))]
     dot
@@ -725,19 +816,38 @@ fn places(start: Option<&Path>) -> Vec<Place> {
     let mut v = Vec::new();
     let home = home();
     if let Some(h) = &home {
-        v.push(Place { label: "Home".into(), path: h.clone(), kind: PlaceKind::Home });
+        v.push(Place {
+            label: "Home".into(),
+            path: h.clone(),
+            kind: PlaceKind::Home,
+        });
     }
     for (kind, label, path) in user_dirs(home.as_deref()) {
         if path.is_dir() && !v.iter().any(|p: &Place| p.path == path) {
-            v.push(Place { label: label.into(), path, kind });
+            v.push(Place {
+                label: label.into(),
+                path,
+                kind,
+            });
         }
     }
     if let Some(s) = start.filter(|s| !v.iter().any(|p| p.path == *s)) {
-        let label = s.file_name().map_or_else(|| s.display().to_string(), |n| n.to_string_lossy().into_owned());
-        v.push(Place { label, path: s.to_path_buf(), kind: PlaceKind::Start });
+        let label = s.file_name().map_or_else(
+            || s.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        v.push(Place {
+            label,
+            path: s.to_path_buf(),
+            kind: PlaceKind::Start,
+        });
     }
     for (label, path) in drives() {
-        v.push(Place { label, path, kind: PlaceKind::Drive });
+        v.push(Place {
+            label,
+            path,
+            kind: PlaceKind::Drive,
+        });
     }
     v
 }
@@ -745,7 +855,9 @@ fn places(start: Option<&Path>) -> Vec<Place> {
 /// Desktop, Documents, Downloads and Music.
 #[cfg(windows)]
 fn user_dirs(_home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
-    use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music};
+    use windows_sys::Win32::UI::Shell::{
+        FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
+    };
     [
         (PlaceKind::Desktop, "Desktop", FOLDERID_Desktop),
         (PlaceKind::Documents, "Documents", FOLDERID_Documents),
@@ -770,7 +882,9 @@ fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
         let hr = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut out);
         let path = (hr >= 0 && !out.is_null()).then(|| {
             let len = (0..).take_while(|&i| *out.add(i) != 0).count();
-            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(out, len)))
+            PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(
+                out, len,
+            )))
         });
         CoTaskMemFree(out as *const _);
         path
@@ -781,11 +895,19 @@ fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn user_dirs(home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
     let Some(home) = home else { return Vec::new() };
-    let cfg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+    let cfg = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
     let text = std::fs::read_to_string(cfg.join("user-dirs.dirs")).unwrap_or_default();
     let named = |key: &str| {
         text.lines().find_map(|l| {
-            let v = l.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?.trim().trim_matches('"');
+            let v = l
+                .trim()
+                .strip_prefix(key)?
+                .trim_start()
+                .strip_prefix('=')?
+                .trim()
+                .trim_matches('"');
             Some(match v.strip_prefix("$HOME") {
                 Some(rest) => home.join(rest.trim_start_matches('/')),
                 None => PathBuf::from(v),
@@ -799,7 +921,15 @@ fn user_dirs(home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
         (PlaceKind::Music, "Music", "XDG_MUSIC_DIR"),
     ]
     .into_iter()
-    .map(|(k, l, key)| (k, l, named(key).filter(|p| p != home).unwrap_or_else(|| home.join(l))))
+    .map(|(k, l, key)| {
+        (
+            k,
+            l,
+            named(key)
+                .filter(|p| p != home)
+                .unwrap_or_else(|| home.join(l)),
+        )
+    })
     .collect()
 }
 
@@ -832,7 +962,11 @@ fn drives() -> Vec<(String, PathBuf)> {
 fn drives() -> Vec<(String, PathBuf)> {
     let mut v = vec![("File system".to_string(), PathBuf::from("/"))];
     let user = std::env::var("USER").unwrap_or_default();
-    for root in [PathBuf::from("/media").join(&user), PathBuf::from("/run/media").join(&user), PathBuf::from("/mnt")] {
+    for root in [
+        PathBuf::from("/media").join(&user),
+        PathBuf::from("/run/media").join(&user),
+        PathBuf::from("/mnt"),
+    ] {
         v.extend(sub_dirs(&root));
     }
     v
@@ -852,7 +986,9 @@ fn drives() -> Vec<(String, PathBuf)> {
 
 #[cfg(unix)]
 fn sub_dirs(root: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
     let mut v: Vec<_> = rd
         .flatten()
         .filter(|e| e.path().is_dir())
@@ -894,9 +1030,14 @@ mod tests {
         f.set_filter(1);
         assert_eq!(f.entries.len(), 4);
         f.sort_by(SortBy::Name);
-        assert_eq!(f.entries[0].name, "beats", "folders stay first when reversed");
+        assert_eq!(
+            f.entries[0].name, "beats",
+            "folders stay first when reversed"
+        );
         assert_eq!(f.entries[1].name, "notes.txt");
-        let folders = FileDlg::new(Mode::Folder, "Folder", "test-list", Then::Nothing).start(Some(&d)).opened();
+        let folders = FileDlg::new(Mode::Folder, "Folder", "test-list", Then::Nothing)
+            .start(Some(&d))
+            .opened();
         assert_eq!(folders.entries.len(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -928,7 +1069,11 @@ mod tests {
         // A missing folder is refused in the status.
         f.name.set("nowhere/x");
         assert_eq!(f.accept(), Outcome::Stay);
-        assert!(f.status_text().starts_with("No folder"), "{}", f.status_text());
+        assert!(
+            f.status_text().starts_with("No folder"),
+            "{}",
+            f.status_text()
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -939,7 +1084,9 @@ mod tests {
     fn opening_a_folder_empties_the_folder_box() {
         let d = tmp("pick");
         std::fs::create_dir_all(d.join("Documents").join("inner")).unwrap();
-        let mut f = FileDlg::new(Mode::Folder, "Folder", "test-pick", Then::Nothing).start(Some(&d)).opened();
+        let mut f = FileDlg::new(Mode::Folder, "Folder", "test-pick", Then::Nothing)
+            .start(Some(&d))
+            .opened();
         assert_eq!(f.click_row(0), Outcome::Stay);
         assert_eq!(f.name.text, "Documents", "a click picks the folder");
         assert_eq!(f.click_row(0), Outcome::Stay);
@@ -974,14 +1121,25 @@ mod tests {
         assert_eq!(f.name.text, "a.wav", "a file's name fills the field");
         assert_eq!(f.click_row(0), Outcome::Stay);
         assert_eq!(f.name.text, "a.wav", "a folder's name does not");
-        assert_eq!(f.accept(), Outcome::Stay, "Enter with a folder selected opens it");
+        assert_eq!(
+            f.accept(),
+            Outcome::Stay,
+            "Enter with a folder selected opens it"
+        );
         assert_eq!(f.dir, d.join("kit"));
         assert!(f.can_go_back());
         f.click_row(0);
-        assert_eq!(f.click_row(0), Outcome::Done(d.join("kit").join("kick.wav")));
+        assert_eq!(
+            f.click_row(0),
+            Outcome::Done(d.join("kit").join("kick.wav"))
+        );
         f.up();
         assert_eq!(f.dir, d);
-        assert_eq!(f.sel.map(|i| f.entries[i].name.as_str()), Some("kit"), "the folder left is selected");
+        assert_eq!(
+            f.sel.map(|i| f.entries[i].name.as_str()),
+            Some("kit"),
+            "the folder left is selected"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

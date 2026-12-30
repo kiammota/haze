@@ -17,7 +17,13 @@ mod portable {
     use std::collections::VecDeque;
     use std::f64::consts::TAU;
 
-    pub fn whole(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+    pub fn whole(
+        left: &[f32],
+        right: &[f32],
+        rate: u32,
+        frames: usize,
+        transpose: f64,
+    ) -> (Vec<f32>, Vec<f32>) {
         whole_formant(left, right, rate, frames, transpose, None)
     }
 
@@ -33,7 +39,11 @@ mod portable {
         if frames == 0 || n == 0 {
             return (vec![0.0; frames], vec![0.0; frames]);
         }
-        let transpose = if transpose.is_finite() { transpose.clamp(0.125, 8.0) } else { 1.0 };
+        let transpose = if transpose.is_finite() {
+            transpose.clamp(0.125, 8.0)
+        } else {
+            1.0
+        };
         let lead = (rate.max(1) as usize * 3 / 20).max(1);
         if n >= lead && frames >= 128 {
             return render_stream(left, right, rate, frames, transpose);
@@ -52,14 +62,23 @@ mod portable {
         wsola(&pitched_l, &pitched_r, frames, rate)
     }
 
-    fn render_stream(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
+    fn render_stream(
+        left: &[f32],
+        right: &[f32],
+        rate: u32,
+        frames: usize,
+        transpose: f64,
+    ) -> (Vec<f32>, Vec<f32>) {
         let n = left.len().min(right.len());
         let mut stream = Stream::new(rate);
         stream.set_transpose(transpose);
         let lead = stream.lead();
         let mut ahead = Vec::with_capacity(lead * 2);
         for i in 0..lead {
-            ahead.extend_from_slice(&[left.get(i).copied().unwrap_or(0.0), right.get(i).copied().unwrap_or(0.0)]);
+            ahead.extend_from_slice(&[
+                left.get(i).copied().unwrap_or(0.0),
+                right.get(i).copied().unwrap_or(0.0),
+            ]);
         }
         let speed = n as f64 / frames as f64;
         stream.start(&ahead, speed);
@@ -74,7 +93,10 @@ mod portable {
             input.clear();
             input.reserve(input_n.saturating_mul(2));
             for i in at..at.saturating_add(input_n) {
-                input.extend_from_slice(&[left.get(i).copied().unwrap_or(0.0), right.get(i).copied().unwrap_or(0.0)]);
+                input.extend_from_slice(&[
+                    left.get(i).copied().unwrap_or(0.0),
+                    right.get(i).copied().unwrap_or(0.0),
+                ]);
             }
             at = at.saturating_add(input_n);
             stream.process(&input, &mut out_l[..count], &mut out_r[..count]);
@@ -90,13 +112,22 @@ mod portable {
         let hop = window / 2;
         let search = (window / 8).max(8);
         let ratio = input_n as f64 / frames as f64;
-        let (mut out_l, mut out_r, mut weights) = (vec![0.0; frames], vec![0.0; frames], vec![0.0f32; frames]);
+        let (mut out_l, mut out_r, mut weights) =
+            (vec![0.0; frames], vec![0.0; frames], vec![0.0f32; frames]);
         let mut out_at = 0usize;
         let mut previous = None;
         while out_at < frames {
             let expected = (out_at as f64 * ratio).round() as usize;
             let input_at = if previous.is_some() {
-                best_match((left, right), (&out_l, &out_r), out_at, expected, search, window, frames)
+                best_match(
+                    (left, right),
+                    (&out_l, &out_r),
+                    out_at,
+                    expected,
+                    search,
+                    window,
+                    frames,
+                )
             } else {
                 0
             };
@@ -134,7 +165,9 @@ mod portable {
         let input_n = left.len().min(right.len());
         let radius = search.min(expected);
         let first = expected.saturating_sub(radius);
-        let last = expected.saturating_add(search).min(input_n.saturating_sub(1));
+        let last = expected
+            .saturating_add(search)
+            .min(input_n.saturating_sub(1));
         let overlap = (window / 2).min(frames.saturating_sub(out_at));
         let mut best = expected.min(input_n.saturating_sub(1));
         let mut best_score = f64::NEG_INFINITY;
@@ -209,7 +242,11 @@ mod portable {
         }
 
         pub fn set_transpose(&mut self, factor: f64) {
-            self.transpose = if factor.is_finite() { factor.clamp(0.125, 8.0) } else { 1.0 };
+            self.transpose = if factor.is_finite() {
+                factor.clamp(0.125, 8.0)
+            } else {
+                1.0
+            };
         }
 
         pub fn set_formant(&mut self, _preserve: bool) {}
@@ -219,7 +256,8 @@ mod portable {
             let n = left.len().min(right.len());
             let segment_frames = n.saturating_mul(2);
             let last_start = self.input.len().saturating_sub(
-                ((segment_frames.saturating_sub(1) as f64 * self.transpose).ceil() as usize).saturating_add(1),
+                ((segment_frames.saturating_sub(1) as f64 * self.transpose).ceil() as usize)
+                    .saturating_add(1),
             );
             let expected = self.cursor.min(last_start);
             let radius = (self.rate as usize / 100).max(8);
@@ -251,7 +289,10 @@ mod portable {
                 let sample = if self.tail.len() == n {
                     let t = (i as f32 + 0.5) / n.max(1) as f32;
                     let old = self.tail[i];
-                    [old[0] * (1.0 - t) + sample[0] * t, old[1] * (1.0 - t) + sample[1] * t]
+                    [
+                        old[0] * (1.0 - t) + sample[0] * t,
+                        old[1] * (1.0 - t) + sample[1] * t,
+                    ]
                 } else {
                     sample
                 };
@@ -260,7 +301,8 @@ mod portable {
             }
             self.tail.clear();
             for i in 0..n {
-                self.tail.push(self.read(start as f64 + (n + i) as f64 * self.transpose));
+                self.tail
+                    .push(self.read(start as f64 + (n + i) as f64 * self.transpose));
             }
             let supplied = input.len() / 2;
             self.cursor = self.cursor.saturating_add(supplied);
@@ -286,12 +328,18 @@ mod portable {
         use super::*;
 
         fn sine(hz: f64, frames: usize, rate: u32) -> Vec<f32> {
-            (0..frames).map(|i| (TAU * hz * i as f64 / f64::from(rate)).sin() as f32 * 0.5).collect()
+            (0..frames)
+                .map(|i| (TAU * hz * i as f64 / f64::from(rate)).sin() as f32 * 0.5)
+                .collect()
         }
 
         fn frequency(samples: &[f32], rate: u32) -> f64 {
-            let crossings: Vec<_> =
-                samples.windows(2).enumerate().filter(|(_, s)| s[0] < 0.0 && s[1] >= 0.0).map(|(i, _)| i).collect();
+            let crossings: Vec<_> = samples
+                .windows(2)
+                .enumerate()
+                .filter(|(_, s)| s[0] < 0.0 && s[1] >= 0.0)
+                .map(|(i, _)| i)
+                .collect();
             let count = crossings.len();
             (count - 1) as f64 * f64::from(rate) / (crossings[count - 1] - crossings[0]) as f64
         }
@@ -346,7 +394,10 @@ mod portable {
             }
             assert!(output[20_000..40_000].iter().all(|x| x.is_finite()));
             let measured = frequency(&output[20_000..40_000], rate);
-            assert!((measured - 440.0 * transpose).abs() < 3.0, "measured {measured} Hz");
+            assert!(
+                (measured - 440.0 * transpose).abs() < 3.0,
+                "measured {measured} Hz"
+            );
         }
     }
 }

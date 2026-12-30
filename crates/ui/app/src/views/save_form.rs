@@ -38,21 +38,38 @@ const BAND: f32 = 55.0;
 const ITEM_H: f32 = 20.0;
 
 /// The hints the spec does not give (Haze's).
-const INFO_HINTS: [&str; 4] =
-    ["The project's title", "The project's author", "A web link for the project", "The project's genre"];
-const TIME_HINTS: [&str; 3] =
-    ["Timebase (PPQ): click to choose", "Numerator: click to choose", "Denominator: click to choose"];
+const INFO_HINTS: [&str; 4] = [
+    "The project's title",
+    "The project's author",
+    "A web link for the project",
+    "The project's genre",
+];
+const TIME_HINTS: [&str; 3] = [
+    "Timebase (PPQ): click to choose",
+    "Numerator: click to choose",
+    "Denominator: click to choose",
+];
 
 /// The Information group's top (from the form's top) and height.
 fn info_place(f: &SaveForm) -> (f32, f32) {
     let y = TOP + PLACE_H + GAP + if f.new { TIME_H + GAP } else { 0.0 };
-    (y, if f.info_open { FOLD_H + sf::INFO_FIELDS.len() as f32 * INFO_ROW + 6.0 } else { FOLD_H })
+    (
+        y,
+        if f.info_open {
+            FOLD_H + sf::INFO_FIELDS.len() as f32 * INFO_ROW + 6.0
+        } else {
+            FOLD_H
+        },
+    )
 }
 
 /// The form's size: as measured while Information is folded, taller when it is unfolded.
 pub fn size(f: &SaveForm) -> (f32, f32) {
     let (y, h) = info_place(f);
-    (W, (if f.new { NEW_H } else { SAVE_H }).max(y + h + 10.0 + BAND))
+    (
+        W,
+        (if f.new { NEW_H } else { SAVE_H }).max(y + h + 10.0 + BAND),
+    )
 }
 
 /// Paints form `f` of dialog `m`.
@@ -70,7 +87,14 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &SaveForm) {
     let (lx, bx) = (g.x + 12.0, g.x + BOX_X);
     let name = Rect::new(bx, g.y + 32.0, g.right() - 12.0 - bx, 24.0);
     label(ui, lx, (name.cy() - lh / 2.0).round(), sf::NAME, true);
-    field(ui, name, &f.name, f.focus == 0, DHit::Form(FHit::Field(0)), sf::NAME_HINT);
+    field(
+        ui,
+        name,
+        &f.name,
+        f.focus == 0,
+        DHit::Form(FHit::Field(0)),
+        sf::NAME_HINT,
+    );
     let folder = Rect::new(g.right() - 12.0 - 26.0, g.y + 66.0, 26.0, 24.0);
     let auto = Rect::new(folder.x - 4.0 - 52.0, folder.y, 52.0, 24.0);
     let ty = (folder.cy() - lh / 2.0).round();
@@ -78,13 +102,43 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &SaveForm) {
     let shown = fit_tail(ui, font, &f.location(), auto.x - 8.0 - bx);
     ui.c.text(font, bx, ty, t.text_dim, &shown);
     small_button(ui, auto, sf::AUTO, FHit::Auto, sf::AUTO_HINT);
-    tool(ui, folder, Icon::Folder, DHit::Form(FHit::Folder), sf::FOLDER_HINT, true);
-    check(ui, (lx, g.y + 114.0), sf::CHECKS[0], f.new_folder, true, FHit::Check(0), sf::CHECK_HINTS[0]);
-    check(ui, (lx, g.y + 142.0), sf::CHECKS[1], f.copy, true, FHit::Check(1), sf::CHECK_HINTS[1]);
+    tool(
+        ui,
+        folder,
+        Icon::Folder,
+        DHit::Form(FHit::Folder),
+        sf::FOLDER_HINT,
+        true,
+    );
+    check(
+        ui,
+        (lx, g.y + 114.0),
+        sf::CHECKS[0],
+        f.new_folder,
+        true,
+        FHit::Check(0),
+        sf::CHECK_HINTS[0],
+    );
+    check(
+        ui,
+        (lx, g.y + 142.0),
+        sf::CHECKS[1],
+        f.copy,
+        true,
+        FHit::Check(1),
+        sf::CHECK_HINTS[1],
+    );
     let files = Rect::new(lx, g.y + 166.0, 136.0, 22.0);
     combo(ui, f, files, 0, sf::FILES_HINT, &mut boxes);
     let fx = files.right() + 8.0;
-    ui.c.text_clip(font, fx, (files.cy() - lh / 2.0).round(), g.right() - 8.0 - fx, t.text, sf::FILES_TEXT);
+    ui.c.text_clip(
+        font,
+        fx,
+        (files.cy() - lh / 2.0).round(),
+        g.right() - 8.0 - fx,
+        t.text,
+        sf::FILES_TEXT,
+    );
     // Time settings (New project).
     if f.new {
         let g = Rect::new(r.x + 8.0, r.y + TOP + PLACE_H + GAP, r.w - 16.0, TIME_H);
@@ -111,19 +165,52 @@ fn info(ui: &mut Ui, r: Rect, f: &SaveForm) {
     let g = Rect::new(r.x + 8.0, r.y + y, r.w - 16.0, h);
     panel(ui, g);
     let head = Rect::new(g.x, g.y, g.w, FOLD_H);
-    let hint = if f.info_open { "Hide the project's information" } else { "Show the project's information" };
+    let hint = if f.info_open {
+        "Hide the project's information"
+    } else {
+        "Show the project's information"
+    };
     let hov = hit(ui, head, DHit::Form(FHit::Fold), hint);
-    let dir = if f.info_open { kit::Dir::Down } else { kit::Dir::Right };
-    kit::triangle(ui.c, g.x + 16.0, head.cy(), 4.0, dir, if hov { t.glyph } else { t.text_dim });
-    ui.c.text(font.bold(), g.x + 28.0, (head.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text }, sf::INFO);
+    let dir = if f.info_open {
+        kit::Dir::Down
+    } else {
+        kit::Dir::Right
+    };
+    kit::triangle(
+        ui.c,
+        g.x + 16.0,
+        head.cy(),
+        4.0,
+        dir,
+        if hov { t.glyph } else { t.text_dim },
+    );
+    ui.c.text(
+        font.bold(),
+        g.x + 28.0,
+        (head.cy() - lh / 2.0).round(),
+        if hov { t.glyph } else { t.text },
+        sf::INFO,
+    );
     if !f.info_open {
         return;
     }
     for (k, (text, hint)) in sf::INFO_FIELDS.into_iter().zip(INFO_HINTS).enumerate() {
-        let b = Rect::new(g.x + BOX_X, g.y + FOLD_H + k as f32 * INFO_ROW, g.right() - 12.0 - (g.x + BOX_X), 24.0);
+        let b = Rect::new(
+            g.x + BOX_X,
+            g.y + FOLD_H + k as f32 * INFO_ROW,
+            g.right() - 12.0 - (g.x + BOX_X),
+            24.0,
+        );
         label(ui, g.x + 12.0, (b.cy() - lh / 2.0).round(), text, true);
         let n = k as u8 + 1;
-        field(ui, b, &f.info[k], f.focus == n, DHit::Form(FHit::Field(n)), hint);
+        field(
+            ui,
+            b,
+            &f.info[k],
+            f.focus == n,
+            DHit::Form(FHit::Field(n)),
+            hint,
+        );
     }
 }
 
@@ -131,7 +218,15 @@ fn info(ui: &mut Ui, r: Rect, f: &SaveForm) {
 fn bottom(ui: &mut Ui, r: Rect, f: &SaveForm) {
     let font = Font::new(13);
     let by = r.bottom() - 12.0 - BTN_H;
-    check(ui, (r.x + 16.0, by + BTN_H / 2.0), sf::CHECKS[2], f.dont_show, true, FHit::Check(2), sf::CHECK_HINTS[2]);
+    check(
+        ui,
+        (r.x + 16.0, by + BTN_H / 2.0),
+        sf::CHECKS[2],
+        f.dont_show,
+        true,
+        FHit::Check(2),
+        sf::CHECK_HINTS[2],
+    );
     let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
     let mut parts = vec![
         ("Cancel", DHit::Cancel, false, "Close without saving (Esc)"),
@@ -154,9 +249,22 @@ fn bottom(ui: &mut Ui, r: Rect, f: &SaveForm) {
 }
 
 /// Combo `k` of the form in `b`, remembered in `boxes` for its list.
-fn combo(ui: &mut Ui, f: &SaveForm, b: Rect, k: u8, hint: &'static str, boxes: &mut Vec<(u8, Rect)>) {
+fn combo(
+    ui: &mut Ui,
+    f: &SaveForm,
+    b: Rect,
+    k: u8,
+    hint: &'static str,
+    boxes: &mut Vec<(u8, Rect)>,
+) {
     let hov = hit(ui, b, DHit::Form(FHit::Combo(k)), hint);
-    crate::views::menu_combo(ui, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    crate::views::menu_combo(
+        ui,
+        b,
+        &f.combo_text(k),
+        Font::new(13),
+        kit::State::new(hov, f.list == Some(k), false),
+    );
     boxes.push((k, b));
 }
 
@@ -184,7 +292,12 @@ fn fit_tail(ui: &mut Ui, font: Font, text: &str, w: f32) -> String {
 /// click anywhere else only closes it.
 fn list(ui: &mut Ui, s: &State, f: &SaveForm, k: u8, b: Rect) {
     let t = ui.t;
-    hit(ui, Rect::new(0.0, 0.0, s.screen.0, s.screen.1), DHit::Form(FHit::Shut), "");
+    hit(
+        ui,
+        Rect::new(0.0, 0.0, s.screen.0, s.screen.1),
+        DHit::Form(FHit::Shut),
+        "",
+    );
     let (items, now) = f.list_items(k);
     let h = items.len() as f32 * ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w.max(64.0), h);
@@ -206,7 +319,14 @@ fn list(ui: &mut Ui, s: &State, f: &SaveForm, k: u8, b: Rect) {
                 ui.c.fill_rect(row, t.menu_pop_hi);
             }
             let col = if i == now { t.glyph } else { t.text };
-            ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text);
+            ui.c.text_clip(
+                font,
+                row.x + 10.0,
+                (row.cy() - lh / 2.0).round(),
+                row.w - 16.0,
+                col,
+                text,
+            );
         }
     });
 }

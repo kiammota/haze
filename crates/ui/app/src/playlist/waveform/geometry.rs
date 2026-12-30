@@ -39,10 +39,19 @@ fn append(points: &mut Vec<(f32, f32)>, previous: Option<(f64, f64)>, x: f64, y:
 
 /// Build a filled envelope with independent, clipped upper and lower contours.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn with_polygon(peaks: &[Peak], body: Rect, gain: impl Fn(f64) -> f64, draw: impl FnOnce(&[(f32, f32)])) {
+pub(super) fn with_polygon(
+    peaks: &[Peak],
+    body: Rect,
+    gain: impl Fn(f64) -> f64,
+    draw: impl FnOnce(&[(f32, f32)]),
+) {
     CONTOURS.with(|cell| {
         let mut contours = cell.borrow_mut();
-        let Contours { upper, lower, polygon } = &mut *contours;
+        let Contours {
+            upper,
+            lower,
+            polygon,
+        } = &mut *contours;
         upper.clear();
         lower.clear();
         polygon.clear();

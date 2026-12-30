@@ -85,7 +85,10 @@ fn parse_toml_value(raw: &str) -> String {
 
 /// Formats a TOML key (bare if `[A-Za-z0-9_-]+`, otherwise double-quoted).
 fn format_toml_key(k: &str) -> String {
-    if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+    if !k.is_empty()
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
         k.to_string()
     } else {
         format_toml_string(k)
@@ -156,12 +159,18 @@ impl Store {
                     continue;
                 }
             }
-            let Some((raw_k, raw_v)) = trimmed.split_once('=') else { continue };
+            let Some((raw_k, raw_v)) = trimmed.split_once('=') else {
+                continue;
+            };
             let key_part = parse_toml_value(raw_k.trim());
             if key_part.is_empty() {
                 continue;
             }
-            let full_key = if section.is_empty() { key_part } else { format!("{section}.{key_part}") };
+            let full_key = if section.is_empty() {
+                key_part
+            } else {
+                format!("{section}.{key_part}")
+            };
             let val = parse_toml_value(raw_v);
             entries.insert(full_key, val);
         }
@@ -175,7 +184,11 @@ impl Store {
             if let Some((sec, sub)) = k.split_once('.') {
                 sections.entry(sec).or_default().push((sub, v.as_str()));
             } else {
-                out.push_str(&format!("{} = {}\n", format_toml_key(k), format_toml_value(v)));
+                out.push_str(&format!(
+                    "{} = {}\n",
+                    format_toml_key(k),
+                    format_toml_value(v)
+                ));
             }
         }
         for (sec, items) in sections {
@@ -184,7 +197,11 @@ impl Store {
             }
             out.push_str(&format!("[{sec}]\n"));
             for (sub, v) in items {
-                out.push_str(&format!("{} = {}\n", format_toml_key(sub), format_toml_value(v)));
+                out.push_str(&format!(
+                    "{} = {}\n",
+                    format_toml_key(sub),
+                    format_toml_value(v)
+                ));
             }
         }
         out
@@ -197,7 +214,9 @@ impl Store {
 
     /// Entries in the store, including unknown settings preserved on export.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.entries.iter().map(|(key, value)| (key.as_str(), value.as_str()))
+        self.entries
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
     }
 
     /// Remove an entry from a parsed settings snapshot.
@@ -244,7 +263,10 @@ impl SettingsStore {
         } else {
             (Store::default(), false)
         };
-        let ss = SettingsStore { store: std::sync::Arc::new(Mutex::new(store)), file: Some(file) };
+        let ss = SettingsStore {
+            store: std::sync::Arc::new(Mutex::new(store)),
+            file: Some(file),
+        };
         if migrated {
             let s = ss.store.lock().unwrap_or_else(|e| e.into_inner());
             ss.keep(&s);
@@ -359,7 +381,12 @@ mod tests {
             "# comment\ntheme = \"dark\"\ntoolbar_flat_buttons = 0\nfuture_key = \"x\" # inline\ntoolbar_flat_buttons = 1\n\n[motion]\nmenu_open_ms = 120\nmenu_zoom = 0.97\n",
         );
         assert_eq!(
-            (s.get("toolbar_flat_buttons"), s.get("future_key"), s.get("motion.menu_open_ms"), s.get("missing")),
+            (
+                s.get("toolbar_flat_buttons"),
+                s.get("future_key"),
+                s.get("motion.menu_open_ms"),
+                s.get("missing")
+            ),
             (Some("1"), Some("x"), Some("120"), None)
         );
         s.set("toolbar_flat_buttons", "0");
@@ -375,7 +402,10 @@ mod tests {
         let st = SettingsStore::memory();
         assert!(st.flag("toolbar_separators", true) && !st.flag("toolbar_hint_bar", false));
         st.write("toolbar_hint_bar", "yes");
-        assert!(!st.flag("toolbar_hint_bar", false), "not 1/0/true/false: the default");
+        assert!(
+            !st.flag("toolbar_hint_bar", false),
+            "not 1/0/true/false: the default"
+        );
         st.set_flag("toolbar_hint_bar", true);
         st.set_flag("toolbar_separators", false);
         assert!(st.flag("toolbar_hint_bar", false) && !st.flag("toolbar_separators", true));

@@ -24,10 +24,14 @@ impl NoteLayout {
                 if Some(note.channel) != channel {
                     return None;
                 }
-                geom.note_rect(note).filter(|rect| !rect.intersect(&geom.grid).is_empty())
+                geom.note_rect(note)
+                    .filter(|rect| !rect.intersect(&geom.grid).is_empty())
             })
             .collect();
-        Self { rects, grid: geom.grid }
+        Self {
+            rects,
+            grid: geom.grid,
+        }
     }
 
     /// The untrimmed rectangle, so labels remain at the note's true start.
@@ -40,7 +44,9 @@ impl NoteLayout {
         if !self.grid.contains(x, y) {
             return None;
         }
-        self.rects.iter().rposition(|r| r.is_some_and(|r| r.contains(x, y)))
+        self.rects
+            .iter()
+            .rposition(|r| r.is_some_and(|r| r.contains(x, y)))
     }
 }
 

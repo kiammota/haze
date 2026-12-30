@@ -49,7 +49,11 @@ pub struct Overrides {
 }
 
 fn timecents_to_secs(tc: i32) -> f64 {
-    if tc <= -12000 { 0.0 } else { 2f64.powf(f64::from(tc) / 1200.0) }
+    if tc <= -12000 {
+        0.0
+    } else {
+        2f64.powf(f64::from(tc) / 1200.0)
+    }
 }
 
 fn cents_to_hz(c: f64) -> f64 {
@@ -81,7 +85,11 @@ fn bessel_i0(x: f64) -> f64 {
 }
 
 fn sinc(x: f64) -> f64 {
-    if x.abs() < 1e-12 { 1.0 } else { (PI * x).sin() / (PI * x) }
+    if x.abs() < 1e-12 {
+        1.0
+    } else {
+        (PI * x).sin() / (PI * x)
+    }
 }
 
 impl Kaiser {
@@ -200,7 +208,11 @@ impl VolEnv {
 
     fn release(&mut self) {
         if !matches!(self.stage, Stage::Done) {
-            self.stage = if self.level <= 0.0 { Stage::Done } else { Stage::Release };
+            self.stage = if self.level <= 0.0 {
+                Stage::Done
+            } else {
+                Stage::Release
+            };
         }
     }
 }
@@ -355,7 +367,9 @@ impl Filter {
     }
 
     fn run(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
+        let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
+            - self.a1 * self.y1
+            - self.a2 * self.y2;
         self.x2 = self.x1;
         self.x1 = x;
         self.y2 = self.y1;
@@ -381,7 +395,12 @@ impl Default for Controls {
         cc[7] = 1.0;
         cc[10] = 0.5;
         cc[11] = 1.0;
-        Controls { cc, pressure: 0.0, bend: 0.0, bend_range: 2.0 }
+        Controls {
+            cc,
+            pressure: 0.0,
+            bend: 0.0,
+            bend_range: 2.0,
+        }
     }
 }
 
@@ -444,7 +463,10 @@ fn source(src: u16, key: u8, vel: f64, c: &Controls) -> f64 {
 fn handled(m: &Modulator, mode: Mode) -> bool {
     (m.src == 0x0502 && m.dest == g::ATTENUATION as u16 && m.amt_src == 0 && m.transform == 0)
         || (m.src == 0x020E && m.dest == g::FINE_TUNE as u16 && m.amt_src == 0x0010)
-        || (!mode.velocity_filters() && m.src == 0x0102 && m.dest == g::FILTER_FC as u16 && m.amt_src == 0)
+        || (!mode.velocity_filters()
+            && m.src == 0x0102
+            && m.dest == g::FILTER_FC as u16
+            && m.amt_src == 0)
 }
 
 /// The generator offsets of a voice's modulators.
@@ -467,7 +489,11 @@ fn modulate(spec: &VoiceSpec, key: u8, vel: f64, c: &Controls, mode: Mode) -> [f
 /// vibrato LFO's).
 fn classic_dest(m: &Modulator, mode: Mode) -> usize {
     let d = m.dest as usize;
-    if mode == Mode::Classic && m.src & 0xFF == 0x81 && d == g::VIBLFO_TO_PITCH { g::MODLFO_TO_PITCH } else { d }
+    if mode == Mode::Classic && m.src & 0xFF == 0x81 && d == g::VIBLFO_TO_PITCH {
+        g::MODLFO_TO_PITCH
+    } else {
+        d
+    }
 }
 
 pub struct Voice {
@@ -540,7 +566,11 @@ impl Voice {
         if loop_mode == 2 || loop_end - loop_start < 1 || loop_start < start || loop_end > end {
             loop_mode = 0;
         }
-        let keynum = if spec.gens[g::KEYNUM] >= 0 { spec.gens[g::KEYNUM] } else { i32::from(key) };
+        let keynum = if spec.gens[g::KEYNUM] >= 0 {
+            spec.gens[g::KEYNUM]
+        } else {
+            i32::from(key)
+        };
         let root = if spec.gens[g::ROOT_KEY] >= 0 {
             spec.gens[g::ROOT_KEY]
         } else if sh.root <= 127 {
@@ -559,10 +589,21 @@ impl Voice {
         let r441 = rate / 44100.0;
         // The player's controls: attack in ms; decay, release and LFO delay in 4 ms units.
         let ms = |v: i32, unit: f64| f64::from(v.max(0)) * unit / 1000.0 * rate;
-        let attack = ov.attack.map_or_else(|| t(gv(g::VOLENV_ATTACK)), |a| ms(a, 1.0)).max(mode.min_attack() * r441);
-        let decay =
-            ov.decay.map_or_else(|| t(key_scale(g::VOLENV_DECAY, g::KEY_TO_VOLENV_DECAY)), |d| ms(d, 4.0)).max(1.0);
-        let release = ov.release.map_or_else(|| t(gv(g::VOLENV_RELEASE)), |r| ms(r, 4.0)).max(1.0);
+        let attack = ov
+            .attack
+            .map_or_else(|| t(gv(g::VOLENV_ATTACK)), |a| ms(a, 1.0))
+            .max(mode.min_attack() * r441);
+        let decay = ov
+            .decay
+            .map_or_else(
+                || t(key_scale(g::VOLENV_DECAY, g::KEY_TO_VOLENV_DECAY)),
+                |d| ms(d, 4.0),
+            )
+            .max(1.0);
+        let release = ov
+            .release
+            .map_or_else(|| t(gv(g::VOLENV_RELEASE)), |r| ms(r, 4.0))
+            .max(1.0);
         let sustain = match ov.sustain {
             Some(s) => f64::from(mode.sustain_control(s)),
             None => f64::from(mode.sustain_gain(gv(g::VOLENV_SUSTAIN) as f32)),
@@ -590,7 +631,11 @@ impl Voice {
             sustain: msus,
             release_step: 1.0 / t(gv(g::MODENV_RELEASE)).max(1.0),
         };
-        let lfo = |delay: f64, freq: f64| Lfo { delay: t(delay), phase: 0.0, step: cents_to_hz(freq) / rate };
+        let lfo = |delay: f64, freq: f64| Lfo {
+            delay: t(delay),
+            phase: 0.0,
+            step: cents_to_hz(freq) / rate,
+        };
         let mod_lfo = lfo(gv(g::MODLFO_DELAY), gv(g::MODLFO_FREQ));
         let mut vib_lfo = lfo(gv(g::VIBLFO_DELAY), gv(g::VIBLFO_FREQ));
         if let Some(d) = ov.lfo_delay {
@@ -635,7 +680,9 @@ impl Voice {
             q,
             cut: None,
             mod_lfo_pitch: gv(g::MODLFO_TO_PITCH),
-            vib_lfo_pitch: ov.lfo_amount.map_or(gv(g::VIBLFO_TO_PITCH), |a| mode.lfo_depth(a)),
+            vib_lfo_pitch: ov
+                .lfo_amount
+                .map_or(gv(g::VIBLFO_TO_PITCH), |a| mode.lfo_depth(a)),
             menv_pitch: gv(g::MODENV_TO_PITCH),
             mod_lfo_fc: gv(g::MODLFO_TO_FC),
             menv_fc: gv(g::MODENV_TO_FC),
@@ -649,15 +696,23 @@ impl Voice {
             Mode::Classic => fc >= 12000.0,
             Mode::Modern => fc >= 13500.0 && q <= 0.0,
         };
-        v.filter.on =
-            v.cut.is_some_and(|c| c != CutoffSetting::Open) || !open || v.mod_lfo_fc != 0.0 || v.menv_fc != 0.0;
+        v.filter.on = v.cut.is_some_and(|c| c != CutoffSetting::Open)
+            || !open
+            || v.mod_lfo_fc != 0.0
+            || v.menv_fc != 0.0;
         v
     }
 
     /// The frames `lo..=hi` are all inside the sample and before any loop wrap: they can be read directly.
     fn plain(&self, lo: i64, hi: i64) -> bool {
         let wraps = self.loop_mode != 0 && (self.loop_mode == 1 || !self.released);
-        lo >= self.start && hi < if wraps { self.loop_end.min(self.end) } else { self.end }
+        lo >= self.start
+            && hi
+                < if wraps {
+                    self.loop_end.min(self.end)
+                } else {
+                    self.end
+                }
     }
 
     fn sample(&self, k: i64) -> f32 {
@@ -666,7 +721,11 @@ impl Voice {
             let len = self.loop_end - self.loop_start;
             k = self.loop_start + (k - self.loop_start) % len;
         }
-        if k < self.start || k >= self.end { 0.0 } else { f32::from(self.data[k as usize]) / 32768.0 }
+        if k < self.start || k >= self.end {
+            0.0
+        } else {
+            f32::from(self.data[k as usize]) / 32768.0
+        }
     }
 
     fn interpolate(&self, step: f64) -> f64 {
@@ -694,7 +753,11 @@ impl Voice {
                 let plain = self.plain(lo, hi);
                 let mut acc = 0.0;
                 for k in lo..=hi {
-                    let s = if plain { f32::from(self.data[k as usize]) / 32768.0 } else { self.sample(k) };
+                    let s = if plain {
+                        f32::from(self.data[k as usize]) / 32768.0
+                    } else {
+                        self.sample(k)
+                    };
                     if s != 0.0 {
                         let ax = a * (p - k as f64);
                         let si = if ax.abs() < 1e-12 * PI { 1.0 } else { sn / ax };
@@ -713,7 +776,11 @@ impl Voice {
                 let plain = self.plain(lo, hi);
                 let mut acc = 0.0;
                 for i in lo..=hi {
-                    let s = if plain { f32::from(self.data[i as usize]) / 32768.0 } else { self.sample(i) };
+                    let s = if plain {
+                        f32::from(self.data[i as usize]) / 32768.0
+                    } else {
+                        self.sample(i)
+                    };
                     acc += f64::from(s) * f64::from(k.at(p - i as f64));
                 }
                 acc
@@ -734,7 +801,11 @@ impl Voice {
             + ml * self.mod_lfo_pitch
             + vl * self.vib_lfo_pitch;
         self.factor = 2f64.powf(cents / 1200.0);
-        self.amp = if self.mod_lfo_vol != 0.0 { 10f64.powf(-(ml * self.mod_lfo_vol) / 200.0) } else { 1.0 };
+        self.amp = if self.mod_lfo_vol != 0.0 {
+            10f64.powf(-(ml * self.mod_lfo_vol) / 200.0)
+        } else {
+            1.0
+        };
         if self.filter.on {
             let cents = self.fc + menv * self.menv_fc + ml * self.mod_lfo_fc;
             let peak = self.mode.resonance_peak(self.q);
@@ -768,7 +839,14 @@ impl Voice {
     }
 
     /// Adds `l.len()` frames to the outputs; false once the voice has ended.
-    fn render(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, c: &Controls, tuning: f64) -> bool {
+    fn render(
+        &mut self,
+        l: &mut [f32],
+        r: &mut [f32],
+        rate: f64,
+        c: &Controls,
+        tuning: f64,
+    ) -> bool {
         for i in 0..l.len() {
             if self.block_left == 0 {
                 self.update(rate, c, tuning);
@@ -797,7 +875,11 @@ impl Voice {
             } else if self.pos
                 >= self.end as f64
                     + KAISER_HALF.max(1.0)
-                    + if self.mode == Mode::Classic && step > 1.0 { HANN_HALF } else { 0.0 }
+                    + if self.mode == Mode::Classic && step > 1.0 {
+                        HANN_HALF
+                    } else {
+                        0.0
+                    }
             {
                 return false;
             }
@@ -868,7 +950,10 @@ impl Engine {
     fn effects(&self) -> (bool, bool) {
         let o = &self.overrides;
         let m = self.mode == Mode::Modern;
-        (m && o.chorus_on && o.chorus_level > 0, m && o.reverb_on && o.reverb_level > 0)
+        (
+            m && o.chorus_on && o.chorus_level > 0,
+            m && o.reverb_on && o.reverb_level > 0,
+        )
     }
 
     pub fn set_patch(&mut self, p: Option<Arc<Patch>>) {
@@ -925,8 +1010,9 @@ impl Engine {
         for s in &specs {
             if self.voices.len() >= MAX_VOICES {
                 // Steal the oldest, released ones first.
-                let i =
-                    (0..self.voices.len()).min_by_key(|&i| (!self.voices[i].released, self.voices[i].age)).unwrap_or(0);
+                let i = (0..self.voices.len())
+                    .min_by_key(|&i| (!self.voices[i].released, self.voices[i].age))
+                    .unwrap_or(0);
                 let v = self.voices.remove(i);
                 if !self.voices.iter().any(|o| o.id == v.id && o.key == v.key) {
                     self.ended.push((v.key, v.id));
@@ -952,9 +1038,20 @@ impl Engine {
     /// A new note of `key` starts untuned: the key's tuning so far stays with the voices sounding (a note keeps the
     /// pitch it started with), each as its own.
     fn pin_key_tuning(&mut self, key: u8) {
-        let Some(i) = self.tunings.iter().position(|t| t.0.is_none() && t.1 == key) else { return };
+        let Some(i) = self
+            .tunings
+            .iter()
+            .position(|t| t.0.is_none() && t.1 == key)
+        else {
+            return;
+        };
         let (_, _, st) = self.tunings.remove(i);
-        let mut ids: Vec<i32> = self.voices.iter().filter(|v| v.key == key).filter_map(|v| v.id).collect();
+        let mut ids: Vec<i32> = self
+            .voices
+            .iter()
+            .filter(|v| v.key == key)
+            .filter_map(|v| v.id)
+            .collect();
         ids.dedup();
         for id in ids {
             if !self.tunings.iter().any(|t| t.0 == Some(id) && t.1 == key) {
@@ -964,13 +1061,22 @@ impl Engine {
     }
 
     fn tuning_of(&self, v: &Voice) -> f64 {
-        let own = self.tunings.iter().find(|t| t.0.is_some() && t.0 == v.id && t.1 == v.key);
-        own.or_else(|| self.tunings.iter().find(|t| t.0.is_none() && t.1 == v.key)).map_or(0.0, |t| t.2 * 100.0)
+        let own = self
+            .tunings
+            .iter()
+            .find(|t| t.0.is_some() && t.0 == v.id && t.1 == v.key);
+        own.or_else(|| self.tunings.iter().find(|t| t.0.is_none() && t.1 == v.key))
+            .map_or(0.0, |t| t.2 * 100.0)
     }
 
     pub fn note_off(&mut self, key: u8, id: Option<i32>) {
-        for v in self.voices.iter_mut().filter(|v| if id.is_some() { v.id == id } else { v.key == key && !v.released })
-        {
+        for v in self.voices.iter_mut().filter(|v| {
+            if id.is_some() {
+                v.id == id
+            } else {
+                v.key == key && !v.released
+            }
+        }) {
             v.release();
         }
     }
@@ -998,7 +1104,8 @@ impl Engine {
             } else {
                 let v = self.voices.remove(i);
                 if !self.voices.iter().any(|o| o.id == v.id && o.key == v.key) {
-                    self.tunings.retain(|t| !(t.0.is_some() && t.0 == v.id && t.1 == v.key));
+                    self.tunings
+                        .retain(|t| !(t.0.is_some() && t.0 == v.id && t.1 == v.key));
                     self.ended.push((v.key, v.id));
                 }
                 if !self.voices.iter().any(|o| o.key == v.key) {
@@ -1023,8 +1130,12 @@ impl Engine {
         let cg = crate::effects::Chorus::gain(self.overrides.chorus_level);
         let (rt, rg) = crate::effects::Reverb::settings(self.overrides.reverb_level);
         let rg = crate::effects::reverb_gain(rt, rg) as f32;
-        let chorus = self.chorus.get_or_insert_with(|| crate::effects::Chorus::new(rate));
-        let reverb = self.reverb.get_or_insert_with(|| crate::effects::Reverb::new(rate));
+        let chorus = self
+            .chorus
+            .get_or_insert_with(|| crate::effects::Chorus::new(rate));
+        let reverb = self
+            .reverb
+            .get_or_insert_with(|| crate::effects::Reverb::new(rate));
         for i in 0..l.len() {
             let x = 0.5 * (l[i] + r[i]);
             let (mut a, mut b) = (l[i], r[i]);
@@ -1050,7 +1161,11 @@ mod tests {
         let font = Arc::new(Font::parse(&font_bytes(data, rate, (0, 0), igens, 0)).unwrap());
         let mut e = Engine::new(44100.0);
         e.mode = mode;
-        e.set_patch(Some(Arc::new(Patch { font, preset: Some(0), overrides: Overrides::default() })));
+        e.set_patch(Some(Arc::new(Patch {
+            font,
+            preset: Some(0),
+            overrides: Overrides::default(),
+        })));
         e
     }
 
@@ -1068,7 +1183,12 @@ mod tests {
         let (l, r) = run(&mut e, 4000);
         let g = 0.5 * crate::tables::CLASSIC_GAIN;
         assert!((l[0] - g / 88.0).abs() < 1e-4, "first frame {}", l[0]);
-        assert!((l[87] - g).abs() < 1e-4 && (l[2000] - g).abs() < 1e-4, "{} {}", l[87], l[2000]);
+        assert!(
+            (l[87] - g).abs() < 1e-4 && (l[2000] - g).abs() < 1e-4,
+            "{} {}",
+            l[87],
+            l[2000]
+        );
         assert_eq!(l, r);
     }
 
@@ -1076,9 +1196,11 @@ mod tests {
     /// sample, across a loop's wrap and at its ends.
     #[test]
     fn classic_pitch_up_kernel_matches_the_direct_sum() {
-        let data: Vec<i16> =
-            (0..3000).map(|i| ((i as f64 * 0.37).sin() * 12000.0 + (i as f64 * 0.011).cos() * 9000.0) as i16).collect();
-        let font = Arc::new(Font::parse(&font_bytes(&data, 44100, (500, 2500), &[(54, 1)], 0)).unwrap());
+        let data: Vec<i16> = (0..3000)
+            .map(|i| ((i as f64 * 0.37).sin() * 12000.0 + (i as f64 * 0.011).cos() * 9000.0) as i16)
+            .collect();
+        let font =
+            Arc::new(Font::parse(&font_bytes(&data, 44100, (500, 2500), &[(54, 1)], 0)).unwrap());
         let s = font.voices(0, 60, 100);
         let mut v = Voice::new(
             &font,
@@ -1092,17 +1214,29 @@ mod tests {
             &Controls::default(),
             1,
         );
-        for &(pos, step) in &[(1000.3, 1.7), (2480.75, 2.3), (2499.0, 1.01), (10.5, 3.9), (1500.0, 1.25), (2520.2, 5.0)]
-        {
+        for &(pos, step) in &[
+            (1000.3, 1.7),
+            (2480.75, 2.3),
+            (2499.0, 1.01),
+            (10.5, 3.9),
+            (1500.0, 1.25),
+            (2520.2, 5.0),
+        ] {
             v.pos = pos;
             let got = v.interpolate(step);
             let c = 1.0 / step;
             let mut want = 0.0;
             for k in (pos - HANN_HALF).ceil() as i64..=(pos + HANN_HALF).floor() as i64 {
                 let x = pos - k as f64;
-                want += f64::from(v.sample(k)) * c * sinc(c * x) * (0.5 + 0.5 * (PI * x / HANN_HALF).cos());
+                want += f64::from(v.sample(k))
+                    * c
+                    * sinc(c * x)
+                    * (0.5 + 0.5 * (PI * x / HANN_HALF).cos());
             }
-            assert!((got - want).abs() < 1e-9, "pos {pos} step {step}: {got} vs {want}");
+            assert!(
+                (got - want).abs() < 1e-9,
+                "pos {pos} step {step}: {got} vs {want}"
+            );
         }
     }
 

@@ -15,7 +15,9 @@ use crate::sf2::Font;
 /// The fixed head before the path in both versions.
 const HEAD: usize = 56;
 /// The bytes after the path in a version 2 state.
-const TAIL_V2: [u8; 11] = [0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00];
+const TAIL_V2: [u8; 11] = [
+    0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
+];
 /// Where a version 6 state keeps the preset's place, counted from the end of the path.
 const V6_INDEX: usize = 21;
 
@@ -88,7 +90,10 @@ impl Control {
 
     /// Whether the control can be off.
     pub fn can_be_off(self) -> bool {
-        !matches!(self, Control::Mod | Control::ReverbLevel | Control::ChorusLevel)
+        !matches!(
+            self,
+            Control::Mod | Control::ReverbLevel | Control::ChorusLevel
+        )
     }
 }
 
@@ -116,7 +121,8 @@ impl Default for State {
 impl State {
     pub fn parse(b: &[u8]) -> Option<State> {
         let s = State { raw: b.to_vec() };
-        (s.version() >= 2 && b.len() > HEAD && HEAD + 1 + usize::from(b[HEAD]) <= b.len()).then_some(s)
+        (s.version() >= 2 && b.len() > HEAD && HEAD + 1 + usize::from(b[HEAD]) <= b.len())
+            .then_some(s)
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -124,7 +130,9 @@ impl State {
     }
 
     fn u32_at(&self, o: usize) -> u32 {
-        self.raw.get(o..o + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        self.raw
+            .get(o..o + 4)
+            .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
     fn set_u32(&mut self, o: usize, v: u32) {
@@ -143,11 +151,18 @@ impl State {
 
     /// The font's path as stored (FL may write `%USERPROFILE%`-style placeholders).
     pub fn path(&self) -> String {
-        self.raw[HEAD + 1..self.path_end()].iter().map(|&c| c as char).collect()
+        self.raw[HEAD + 1..self.path_end()]
+            .iter()
+            .map(|&c| c as char)
+            .collect()
     }
 
     pub fn set_path(&mut self, p: &str) {
-        let bytes: Vec<u8> = p.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).take(255).collect();
+        let bytes: Vec<u8> = p
+            .chars()
+            .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
+            .take(255)
+            .collect();
         let end = self.path_end();
         let mut v = self.raw[..HEAD].to_vec();
         v.push(bytes.len() as u8);
@@ -189,7 +204,9 @@ impl State {
 
     /// Whether effect `fx` (0 reverb, 1 chorus) uses the player's own.
     pub fn built_in(&self, fx: usize) -> bool {
-        self.raw.get(self.path_end() + 4 + 5 * fx).is_some_and(|&b| b != 0)
+        self.raw
+            .get(self.path_end() + 4 + 5 * fx)
+            .is_some_and(|&b| b != 0)
     }
 
     pub fn set_built_in(&mut self, fx: usize, on: bool) {
@@ -272,7 +289,14 @@ mod tests {
     /// Both versions' layouts as the originals wrote them.
     #[test]
     fn both_versions_name_their_preset() {
-        let font = Font::parse(&crate::sf2::tests::font_bytes(&[0; 8], 44100, (0, 0), &[], 55)).unwrap();
+        let font = Font::parse(&crate::sf2::tests::font_bytes(
+            &[0; 8],
+            44100,
+            (0, 0),
+            &[],
+            55,
+        ))
+        .unwrap();
         let mut v2 = State::default();
         v2.set_preset(&font, 0);
         assert_eq!(v2.u32_at(4), 56);
@@ -286,8 +310,8 @@ mod tests {
         raw.push(3);
         raw.extend(b"a.b");
         raw.extend([
-            0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 1, 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0, 0, 0,
-            0, 1, 1, 1, 0, 0, 0, 0,
+            0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 1, 0xFF, 0xFF, 0xFF, 0xFF,
+            1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0,
         ]);
         let v6 = State::parse(&raw).unwrap();
         assert_eq!(v6.path(), "a.b");

@@ -15,8 +15,16 @@ fn canonical_integer_and_float_vectors() {
         Value::F32(0.5),
     ]);
     let encoded = value::encode(&v).unwrap();
-    assert_eq!(encoded, [0x96, 0xd0, 0xdf, 0xe0, 0x7f, 0xcc, 0x80, 0xcd, 1, 0, 0xca, 0x3f, 0, 0, 0]);
-    assert_eq!(value::encode(&value::decode(&encoded, false).unwrap()).unwrap(), encoded);
+    assert_eq!(
+        encoded,
+        [
+            0x96, 0xd0, 0xdf, 0xe0, 0x7f, 0xcc, 0x80, 0xcd, 1, 0, 0xca, 0x3f, 0, 0, 0
+        ]
+    );
+    assert_eq!(
+        value::encode(&value::decode(&encoded, false).unwrap()).unwrap(),
+        encoded
+    );
 }
 
 #[test]
@@ -39,7 +47,11 @@ fn rejects_noncanonical_and_unsupported_messagepack() {
 
 #[test]
 fn rejects_lengths_depth_and_strings_before_allocating() {
-    for bytes in [&b"\xdd\xff\xff\xff\xff"[..], &b"\xc6\xff\xff\xff\xff"[..], &b"\xda\x10\x01"[..]] {
+    for bytes in [
+        &b"\xdd\xff\xff\xff\xff"[..],
+        &b"\xc6\xff\xff\xff\xff"[..],
+        &b"\xda\x10\x01"[..],
+    ] {
         assert!(value::decode(bytes, false).is_err());
     }
     let mut deep = vec![0x91; MAX_DEPTH + 1];
@@ -48,7 +60,10 @@ fn rejects_lengths_depth_and_strings_before_allocating() {
     assert!(value::encode(&Value::String("x".repeat(MAX_STRING_BYTES + 1))).is_err());
     assert!(value::encode(&Value::F32(f32::INFINITY)).is_err());
     let oversized_index = [0x81, 0xa5, b'i', b'n', b'd', b'e', b'x', 0xdc, 0x27, 0x11];
-    assert_eq!(value::decode(&oversized_index, true).unwrap_err().code, "preset_limit");
+    assert_eq!(
+        value::decode(&oversized_index, true).unwrap_err().code,
+        "preset_limit"
+    );
 }
 
 #[test]
@@ -63,18 +78,39 @@ fn preset_blobs_share_an_allocation_budget() {
 #[test]
 fn round_trip_retains_unknown_fields_at_each_level() {
     let mut c = fixture();
-    let ext = Value::Map(Map::from([("nested".into(), Value::Array(vec![Value::F32(0.3), Value::Bool(true)]))]));
+    let ext = Value::Map(Map::from([(
+        "nested".into(),
+        Value::Array(vec![Value::F32(0.3), Value::Bool(true)]),
+    )]));
     c.version.minor = 7;
     c.unknown.insert("future".into(), ext.clone());
     c.version_extra.insert("future_version".into(), ext.clone());
     c.meta.unknown.insert("future_meta".into(), ext.clone());
-    c.categories[0].unknown.insert("future_category".into(), ext.clone());
-    c.presets[0].unknown.insert("future_preset".into(), ext.clone());
-    c.presets[0].meta.unknown.insert("future_preset_meta".into(), ext.clone());
-    c.presets[0].origin.unknown.insert("future_origin".into(), ext.clone());
-    c.presets[0].index_extra.insert("future_index".into(), ext.clone());
-    c.integrity_extra.insert("future_integrity".into(), ext.clone());
-    c.resources.values_mut().next().unwrap().unknown.insert("future_resource".into(), ext);
+    c.categories[0]
+        .unknown
+        .insert("future_category".into(), ext.clone());
+    c.presets[0]
+        .unknown
+        .insert("future_preset".into(), ext.clone());
+    c.presets[0]
+        .meta
+        .unknown
+        .insert("future_preset_meta".into(), ext.clone());
+    c.presets[0]
+        .origin
+        .unknown
+        .insert("future_origin".into(), ext.clone());
+    c.presets[0]
+        .index_extra
+        .insert("future_index".into(), ext.clone());
+    c.integrity_extra
+        .insert("future_integrity".into(), ext.clone());
+    c.resources
+        .values_mut()
+        .next()
+        .unwrap()
+        .unknown
+        .insert("future_resource".into(), ext);
     let bytes = encode(&c).unwrap();
     let decoded = decode(&bytes).unwrap();
     assert_eq!(decoded.presets.len(), 2);

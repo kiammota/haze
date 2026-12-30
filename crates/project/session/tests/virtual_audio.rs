@@ -80,31 +80,48 @@ fn virtual_null_sink_round_trip() {
     // Some native stream operations can block inside the backend. Fail boundedly even then.
     let (finished, watchdog) = mpsc::channel::<()>();
     std::thread::spawn(move || {
-        if let Err(mpsc::RecvTimeoutError::Timeout) = watchdog.recv_timeout(Duration::from_secs(30)) {
+        if let Err(mpsc::RecvTimeoutError::Timeout) = watchdog.recv_timeout(Duration::from_secs(30))
+        {
             eprintln!("VIRTUAL_AUDIO_ROUND_TRIP=FAIL reason=stream_timeout");
             std::process::exit(1);
         }
     });
     // Reject missing, inherited, or non-private endpoints before creating any stream.
-    let socket = PathBuf::from(std::env::var_os("HAZE_VIRTUAL_AUDIO_SOCKET").expect("run the validation script"));
+    let socket = PathBuf::from(
+        std::env::var_os("HAZE_VIRTUAL_AUDIO_SOCKET").expect("run the validation script"),
+    );
     assert!(socket.is_absolute(), "the private socket must be absolute");
     let socket_meta = std::fs::symlink_metadata(&socket).expect("private socket metadata");
-    let directory = std::fs::symlink_metadata(socket.parent().expect("socket directory")).expect("private directory");
+    let directory = std::fs::symlink_metadata(socket.parent().expect("socket directory"))
+        .expect("private directory");
     let uid = unsafe { libc::geteuid() };
-    assert!(socket_meta.file_type().is_socket() && socket_meta.uid() == uid, "expected a private Unix socket");
+    assert!(
+        socket_meta.file_type().is_socket() && socket_meta.uid() == uid,
+        "expected a private Unix socket"
+    );
     assert!(
         directory.is_dir() && directory.uid() == uid && directory.mode() & 0o077 == 0,
         "expected a private directory"
     );
-    assert_eq!(std::env::var("PULSE_SERVER").as_deref(), Ok(&format!("unix:{}", socket.display())[..]));
+    assert_eq!(
+        std::env::var("PULSE_SERVER").as_deref(),
+        Ok(&format!("unix:{}", socket.display())[..])
+    );
     let sink = std::env::var("HAZE_VIRTUAL_AUDIO_SINK").expect("private sink name");
     let suffix = sink.strip_prefix("haze_probe_").expect("private sink name");
-    assert!(suffix.len() == 16 && suffix.bytes().all(|c| c.is_ascii_hexdigit()), "invalid private sink name");
+    assert!(
+        suffix.len() == 16 && suffix.bytes().all(|c| c.is_ascii_hexdigit()),
+        "invalid private sink name"
+    );
     let monitor = format!("{sink}.monitor");
 
     let host = cpal::host_from_id(cpal::HostId::PulseAudio).expect("private PulseAudio server");
     let devices: Vec<_> = host.devices().expect("enumerate private server").collect();
-    assert_eq!(devices.len(), 2, "private server must expose only the null sink and monitor");
+    assert_eq!(
+        devices.len(),
+        2,
+        "private server must expose only the null sink and monitor"
+    );
     let mut output = None;
     let mut input = None;
     for device in devices {
@@ -119,7 +136,11 @@ fn virtual_null_sink_round_trip() {
     }
     let output = output.expect("private null sink");
     let input = input.expect("private null sink monitor");
-    let config = cpal::StreamConfig { channels: 2, sample_rate: RATE, buffer_size: cpal::BufferSize::Default };
+    let config = cpal::StreamConfig {
+        channels: 2,
+        sample_rate: RATE,
+        buffer_size: cpal::BufferSize::Default,
+    };
     let heard = Arc::new(AtomicBool::new(false));
     let input_frames = Arc::new(AtomicU64::new(0));
     let output_frames = Arc::new(AtomicU64::new(0));
@@ -204,7 +225,10 @@ fn virtual_null_sink_round_trip() {
     }
     drop(output_stream);
     drop(input_stream);
-    assert!(heard, "the private monitor did not capture the expected stereo tone");
+    assert!(
+        heard,
+        "the private monitor did not capture the expected stereo tone"
+    );
     println!("VIRTUAL_AUDIO_ROUND_TRIP=PASS rate={RATE} channels=2 frequency=1000");
     drop(finished);
 }

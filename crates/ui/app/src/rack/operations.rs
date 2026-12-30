@@ -8,13 +8,23 @@ use super::*;
 
 /// The rows whose mute state is locked (Lock active/mute state, event 32): solos leave them as they are.
 pub fn locked_rows(p: &model::Project) -> BTreeSet<usize> {
-    p.channels.iter().enumerate().filter(|(_, c)| c.rack.locked).map(|(r, _)| r).collect()
+    p.channels
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.rack.locked)
+        .map(|(r, _)| r)
+        .collect()
 }
 
 /// The zipped rows (Zip selected, Unzip all, "Auto-collapse empty channels"; event 15): no undo step, as in FL, but an
 /// unsaved change (`ui/undo-steps.md`); an undo or redo of another step leaves them as they are.
 pub fn zipped_rows(p: &model::Project) -> BTreeSet<usize> {
-    p.channels.iter().enumerate().filter(|(_, c)| c.rack.zipped).map(|(r, _)| r).collect()
+    p.channels
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.rack.zipped)
+        .map(|(r, _)| r)
+        .collect()
 }
 
 pub fn toggle_mute(s: &mut State, r: usize) {
@@ -33,9 +43,20 @@ pub fn lock(s: &mut State, r: usize) -> Option<String> {
 
 /// Row `r`'s channel on mixer track `t` (an insert number), one step, "Channel mixer track"; with `run`, a wheel's or
 /// drag's notches join one step. Knob-like: no step while Undo knob tweaks is off.
-pub fn set_mixer_track(s: &mut State, r: usize, t: u16, run: Option<crate::history::Run>) -> Option<String> {
+pub fn set_mixer_track(
+    s: &mut State,
+    r: usize,
+    t: u16,
+    run: Option<crate::history::Run>,
+) -> Option<String> {
     crate::mixer::track_ids(s);
-    let track = s.session.project.mixer.iter().find(|m| m.index == t).map(|m| m.id.0)?;
+    let track = s
+        .session
+        .project
+        .mixer
+        .iter()
+        .find(|m| m.index == t)
+        .map(|m| m.id.0)?;
     let c = set_channel!(s, r, track: track)?;
     crate::control_ui::knob_command(s, MIXER_TRACK, run, vec![c]).err()
 }
@@ -59,7 +80,15 @@ pub fn transpose_selected(s: &mut State, semis: i32) -> Option<String> {
     if channels.is_empty() {
         return None;
     }
-    apply(s, "Transpose", vec![Command::TransposePattern { pattern, semitones: semis, channels }])
+    apply(
+        s,
+        "Transpose",
+        vec![Command::TransposePattern {
+            pattern,
+            semitones: semis,
+            channels,
+        }],
+    )
 }
 
 /// Window height for Auto resize (§17): Minimum = fit the shown rows; Maximum = down to the screen bottom.
@@ -126,8 +155,11 @@ pub fn remap_view(s: &mut State, map: &[Option<usize>]) {
     match s.palette.target {
         Pick::Gen(Some(r)) | Pick::Replace(r) => match m(r) {
             Some(n) => {
-                s.palette.target =
-                    if matches!(s.palette.target, Pick::Replace(_)) { Pick::Replace(n) } else { Pick::Gen(Some(n)) }
+                s.palette.target = if matches!(s.palette.target, Pick::Replace(_)) {
+                    Pick::Replace(n)
+                } else {
+                    Pick::Gen(Some(n))
+                }
             }
             None => s.hide(Win::PluginPalette),
         },
@@ -135,11 +167,18 @@ pub fn remap_view(s: &mut State, map: &[Option<usize>]) {
     }
     // The playlist's Draw source and its clip brush follow their channel; a channel that goes takes them.
     let follow = |c: model::ClipSource| match c {
-        model::ClipSource::Channel(ch) => m(usize::from(ch)).map(|r| model::ClipSource::Channel(r as u16)),
+        model::ClipSource::Channel(ch) => {
+            m(usize::from(ch)).map(|r| model::ClipSource::Channel(r as u16))
+        }
         c => Some(c),
     };
     s.playlist.source = s.playlist.source.and_then(follow);
-    s.playlist.brush = s.playlist.brush.and_then(|c| Some(model::Clip { source: follow(c.source)?, ..c }));
+    s.playlist.brush = s.playlist.brush.and_then(|c| {
+        Some(model::Clip {
+            source: follow(c.source)?,
+            ..c
+        })
+    });
     autosize(s);
 }
 
@@ -149,11 +188,18 @@ pub fn remap_view(s: &mut State, map: &[Option<usize>]) {
 pub fn clone_rows(app: &mut App, rows: &[usize]) {
     let s = &mut app.state;
     crate::mixer::track_ids(s);
-    let rows: BTreeSet<usize> = rows.iter().copied().filter(|&r| r < s.session.project.channels.len()).collect();
+    let rows: BTreeSet<usize> = rows
+        .iter()
+        .copied()
+        .filter(|&r| r < s.session.project.channels.len())
+        .collect();
     let commands: Vec<Command> = rows
         .iter()
         .filter_map(|&r| ch_id(s, r))
-        .map(|channel| Command::CloneChannel { channel, at_end: false })
+        .map(|channel| Command::CloneChannel {
+            channel,
+            at_end: false,
+        })
         .collect();
     if commands.is_empty() {
         return;
@@ -165,9 +211,20 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
             return;
         }
     };
-    let ids: Vec<u32> = made.iter().filter_map(|v| v["channel"].as_u64()).map(|id| id as u32).collect();
-    let new_rows: Vec<usize> =
-        s.session.project.channels.iter().enumerate().filter(|(_, c)| ids.contains(&c.id.0)).map(|(r, _)| r).collect();
+    let ids: Vec<u32> = made
+        .iter()
+        .filter_map(|v| v["channel"].as_u64())
+        .map(|id| id as u32)
+        .collect();
+    let new_rows: Vec<usize> = s
+        .session
+        .project
+        .channels
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| ids.contains(&c.id.0))
+        .map(|(r, _)| r)
+        .collect();
     s.rack.sel = new_rows.iter().copied().collect();
     if let Some(&last) = new_rows.last() {
         s.selected_channel = last;
@@ -219,8 +276,11 @@ pub fn ask_purge(s: &mut State) -> Option<String> {
 pub fn delete_step(app: &mut App, rows: &[usize]) {
     let s = &mut app.state;
     crate::mixer::track_ids(s);
-    let commands: Vec<Command> =
-        rows.iter().filter_map(|&r| ch_id(s, r)).map(|channel| Command::DeleteChannel { channel }).collect();
+    let commands: Vec<Command> = rows
+        .iter()
+        .filter_map(|&r| ch_id(s, r))
+        .map(|channel| Command::DeleteChannel { channel })
+        .collect();
     if let Some(e) = apply(s, crate::history::DELETE_CHANNEL, commands) {
         s.message = Some(e);
         return;
@@ -229,8 +289,11 @@ pub fn delete_step(app: &mut App, rows: &[usize]) {
     let r = first.min(s.session.project.channels.len().saturating_sub(1));
     s.rack.select_only(r);
     s.selected_channel = r;
-    s.message =
-        Some(if rows.len() == 1 { "Deleted the channel".into() } else { format!("Deleted {} channels", rows.len()) });
+    s.message = Some(if rows.len() == 1 {
+        "Deleted the channel".into()
+    } else {
+        format!("Deleted {} channels", rows.len())
+    });
 }
 
 /// The rows in a new order (`order`: the old rows top to bottom, each once) by `Command::MoveChannel`, one step named
@@ -315,7 +378,9 @@ pub fn wheel_move(app: &mut App, r: usize, notches: i32) {
     let n = app.state.session.project.channels.len();
     let (mut order, mut pos): (Vec<usize>, usize) = ((0..n).collect(), r);
     for _ in 0..notches.unsigned_abs() {
-        let Some(o) = moved_order(n, &BTreeSet::from([pos]), -notches.signum()) else { break };
+        let Some(o) = moved_order(n, &BTreeSet::from([pos]), -notches.signum()) else {
+            break;
+        };
         pos = o.iter().position(|&x| x == pos).unwrap_or(pos);
         order = o.iter().map(|&x| order[x]).collect();
     }
@@ -333,7 +398,9 @@ pub fn sort(app: &mut App, by: SortBy) -> Option<String> {
     let ch = |r: usize| &s.session.project.channels[r];
     match by {
         SortBy::Color => order.sort_by_key(|&r| {
-            ch(r).color.map_or(u32::MAX, |c| u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b))
+            ch(r).color.map_or(u32::MAX, |c| {
+                u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)
+            })
         }),
         SortBy::Name => order.sort_by_key(|&r| channel_name(&s.session, r).to_lowercase()),
         SortBy::Track => order.sort_by_key(|&r| ch(r).mixer_track),
@@ -355,13 +422,24 @@ pub fn sort(app: &mut App, by: SortBy) -> Option<String> {
 pub fn box_text(s: &State, b: RBox) -> String {
     match b {
         RBox::Channel(r) => channel_name(&s.session, r),
-        RBox::GroupSel | RBox::NewGroup => format!("Group {}", groups(&s.session.project).len() + 1),
-        RBox::RenameGroup(g) => groups(&s.session.project).get(g).map(|g| g.name.clone()).unwrap_or_default(),
+        RBox::GroupSel | RBox::NewGroup => {
+            format!("Group {}", groups(&s.session.project).len() + 1)
+        }
+        RBox::RenameGroup(g) => groups(&s.session.project)
+            .get(g)
+            .map(|g| g.name.clone())
+            .unwrap_or_default(),
         RBox::Transpose | RBox::ColorSel => String::new(),
         RBox::NameWidth => s.rack.name_pct.to_string(),
         RBox::SwingMix => {
             let r = s.rack.sel.first().copied().unwrap_or(s.selected_channel);
-            s.session.project.channels.get(r).map_or(String::new(), |c| format!("{}", (c.misc.swing * 100.0).round()))
+            s.session
+                .project
+                .channels
+                .get(r)
+                .map_or(String::new(), |c| {
+                    format!("{}", (c.misc.swing * 100.0).round())
+                })
         }
     }
 }
@@ -369,7 +447,14 @@ pub fn box_text(s: &State, b: RBox) -> String {
 pub fn box_caption(s: &State, b: RBox) -> String {
     match b {
         RBox::Channel(r) => {
-            format!("Channel #{} name", s.session.project.channels.get(r).map_or(r + 1, |c| usize::from(c.index) + 1))
+            format!(
+                "Channel #{} name",
+                s.session
+                    .project
+                    .channels
+                    .get(r)
+                    .map_or(r + 1, |c| usize::from(c.index) + 1)
+            )
         }
         RBox::GroupSel | RBox::NewGroup | RBox::RenameGroup(_) => "Filter group name".into(),
         RBox::Transpose => "Semitones".into(),
@@ -384,12 +469,21 @@ pub fn box_accept(s: &mut State, b: RBox, text: &str) {
     match b {
         RBox::Channel(r) => {
             let name = text.to_string();
-            if let Some(e) = set_rows(s, "Channel name", &[r], |s, r| set_channel!(s, r, name: name.clone())) {
+            if let Some(e) = set_rows(
+                s,
+                "Channel name",
+                &[r],
+                |s, r| set_channel!(s, r, name: name.clone()),
+            ) {
                 s.message = Some(e);
             }
         }
         RBox::GroupSel | RBox::NewGroup if !text.is_empty() => {
-            let members = if b == RBox::GroupSel { s.rack.sel.clone() } else { BTreeSet::new() };
+            let members = if b == RBox::GroupSel {
+                s.rack.sel.clone()
+            } else {
+                BTreeSet::new()
+            };
             add_group(s, text, &members);
         }
         RBox::RenameGroup(g) if !text.is_empty() => groups_edit(s, |p| {
@@ -412,7 +506,10 @@ pub fn box_accept(s: &mut State, b: RBox, text: &str) {
             if let Ok(v) = text.trim_end_matches('%').trim().parse::<f32>()
                 && v.is_finite()
             {
-                relayout(s, |s| s.rack.name_pct = v.round().clamp(NAME_PCT_MIN as f32, NAME_PCT_MAX as f32) as u32);
+                relayout(s, |s| {
+                    s.rack.name_pct =
+                        v.round().clamp(NAME_PCT_MIN as f32, NAME_PCT_MAX as f32) as u32
+                });
             }
         }
         _ => {}
@@ -434,7 +531,8 @@ pub fn box_color(s: &mut State, b: RBox, col: Rgb) -> Option<String> {
     let commands = rows
         .into_iter()
         .filter_map(|row| {
-            let mut command = set_channel!(s, row, color: color_text(Some(col)).unwrap_or_default())?;
+            let mut command =
+                set_channel!(s, row, color: color_text(Some(col)).unwrap_or_default())?;
             if let Command::SetChannel { exact_color, .. } = &mut command {
                 *exact_color = true;
             }

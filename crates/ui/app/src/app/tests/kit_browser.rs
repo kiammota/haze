@@ -9,7 +9,13 @@ use crate::browser;
 fn kit_browser_finds_corrected_names_originals_and_historical_paths() {
     let mut app = App::new(None);
     app.state.browser_tab = 0;
-    app.state.browser_opts = [browser::OPT_FOLDERS, browser::OPT_PARENTS, browser::OPT_EXPAND].into_iter().collect();
+    app.state.browser_opts = [
+        browser::OPT_FOLDERS,
+        browser::OPT_PARENTS,
+        browser::OPT_EXPAND,
+    ]
+    .into_iter()
+    .collect();
     for (query, id) in [
         ("electric bass slide", "bass-006"),
         ("eletric bass slide", "bass-006"),
@@ -23,7 +29,11 @@ fn kit_browser_finds_corrected_names_originals_and_historical_paths() {
             rows.iter().any(|row| row.key
                 == format!(
                     "0:Haze Kits Essentials/{}/{}",
-                    session::haze_kits::samples().iter().find(|sample| sample.id == id).unwrap().category,
+                    session::haze_kits::samples()
+                        .iter()
+                        .find(|sample| sample.id == id)
+                        .unwrap()
+                        .category,
                     id
                 )),
             "missing {id} when searching {query}"

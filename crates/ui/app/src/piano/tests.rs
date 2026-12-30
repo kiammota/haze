@@ -11,11 +11,24 @@ fn scale_highlighting_shades_rows() {
     use crate::app::{Action, App, Win};
     use model::{scale_keys, ScaleHighlight, TimeMarker};
     let mut app = App::new(None);
-    assert_eq!(highlight_spans(&app.state), vec![(0, scale_keys(0, 0))], "Black notes");
-    app.state.session.project.project_mut_for_test().scale_highlight = Some(ScaleHighlight { mode: 0, root: 2 });
+    assert_eq!(
+        highlight_spans(&app.state),
+        vec![(0, scale_keys(0, 0))],
+        "Black notes"
+    );
+    app.state
+        .session
+        .project
+        .project_mut_for_test()
+        .scale_highlight = Some(ScaleHighlight { mode: 0, root: 2 });
     let bar = u32::from(app.state.session.project.ppq) * 4;
-    pattern_mut(&mut app.state.session).markers.push(TimeMarker::key(bar, 9, 12));
-    assert_eq!(highlight_spans(&app.state), vec![(0, scale_keys(0, 2)), (bar, scale_keys(12, 9))]);
+    pattern_mut(&mut app.state.session)
+        .markers
+        .push(TimeMarker::key(bar, 9, 12));
+    assert_eq!(
+        highlight_spans(&app.state),
+        vec![(0, scale_keys(0, 2)), (bar, scale_keys(12, 9))]
+    );
     assert_eq!(label_root(&app.state), 2);
 
     let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -35,15 +48,25 @@ fn scale_highlighting_shades_rows() {
     let (light, dark) = (row(&px, base + 4, 0), row(&px, base + 3, 0));
     assert_ne!(light, dark, "E is in D major, D# is not");
     let pcs = |px: &[u32], tick: u32| -> u16 {
-        (0..12).filter(|&pc| row(px, base + pc, tick) == light).fold(0, |k, pc| k | 1 << pc)
+        (0..12)
+            .filter(|&pc| row(px, base + pc, tick) == light)
+            .fold(0, |k, pc| k | 1 << pc)
     };
     assert_eq!(pcs(&px, 0), scale_keys(0, 2), "D major before the marker");
-    assert_eq!(pcs(&px, bar), scale_keys(12, 9), "A minor pentatonic from the key marker on");
+    assert_eq!(
+        pcs(&px, bar),
+        scale_keys(12, 9),
+        "A minor pentatonic from the key marker on"
+    );
 
     app.state.piano.highlights = false;
     app.paint(&mut c, None);
     c.copy_to_xrgb(&mut px);
-    assert_eq!((pcs(&px, 0), pcs(&px, bar)), (0xFFF, 0xFFF), "Note grid highlights off: every row light");
+    assert_eq!(
+        (pcs(&px, 0), pcs(&px, bar)),
+        (0xFFF, 0xFFF),
+        "Note grid highlights off: every row light"
+    );
 }
 
 #[test]
@@ -62,17 +85,39 @@ fn new_notes_copy_controls_not_place_or_mute() {
     };
     from.group |= Note::MUTED | Note::PORTA;
     from.flags |= Note::SLIDE;
-    let mut to = Note { length: 48, key: 72, ..Note::step(1, 96) };
+    let mut to = Note {
+        length: 48,
+        key: 72,
+        ..Note::step(1, 96)
+    };
     copy_controls(&from, &mut to);
     assert_eq!(
-        (to.velocity, to.pan, to.release, to.mod_x, to.mod_y, to.fine_pitch, to.repeat),
+        (
+            to.velocity,
+            to.pan,
+            to.release,
+            to.mod_x,
+            to.mod_y,
+            to.fine_pitch,
+            to.repeat
+        ),
         (33, 10, 90, 200, 7, 130, 3)
     );
-    assert_eq!(to.group, 0x05 | Note::PORTA, "the colour and the portamento switch come along, the mute does not");
+    assert_eq!(
+        to.group,
+        0x05 | Note::PORTA,
+        "the colour and the portamento switch come along, the mute does not"
+    );
     assert!(to.slide(), "a slide note's template makes slide notes");
     copy_controls(&Note::step(0, 0), &mut to);
-    assert!(!to.slide() && !to.porta(), "a plain note's template makes plain notes");
-    assert_eq!((to.position, to.length, to.key, to.channel), (96, 48, 72, 1));
+    assert!(
+        !to.slide() && !to.porta(),
+        "a plain note's template makes plain notes"
+    );
+    assert_eq!(
+        (to.position, to.length, to.key, to.channel),
+        (96, 48, 72, 1)
+    );
 }
 
 #[test]
@@ -84,7 +129,10 @@ fn lanes_map_values_and_centres() {
             assert_eq!(lane.value_at(panel, lane.y_of(panel, v)), v, "{lane:?} {v}");
         }
         if let Some(c) = lane.center() {
-            assert!((lane.y_of(panel, c) - 200.0).abs() < 1.0, "{lane:?} centre sits mid-panel");
+            assert!(
+                (lane.y_of(panel, c) - 200.0).abs() < 1.0,
+                "{lane:?} centre sits mid-panel"
+            );
         }
     }
     let mut n = Note::step(0, 0);
@@ -144,7 +192,10 @@ fn control_points_edit_and_undo() {
     assert_eq!(controls(&s.session).len(), 2);
     assert_eq!(controls(&s.session)[0].position, 24);
     assert_eq!(controls(&s.session)[1].value, 200);
-    assert_eq!(erase_controls(&mut s.session, 0, ControlPoint::VOLUME, 0, 100), 1);
+    assert_eq!(
+        erase_controls(&mut s.session, 0, ControlPoint::VOLUME, 0, 100),
+        1
+    );
     assert_eq!(controls(&s.session).len(), 1);
     assert!(undo(s));
     assert!(controls(&s.session).is_empty());
@@ -166,10 +217,16 @@ fn slice_shift_paste_mute() {
     let i = add_note(s, 4, 0, 60);
     pattern_mut(&mut s.session).notes[i].length = 96;
     assert_eq!(slice(s, 48), 1);
-    let ns: Vec<(u32, u32)> = notes(&s.session).iter().map(|n| (n.position, n.length)).collect();
+    let ns: Vec<(u32, u32)> = notes(&s.session)
+        .iter()
+        .map(|n| (n.position, n.length))
+        .collect();
     assert_eq!(ns, vec![(0, 48), (48, 48)]);
     assert!(shift(s, &[0, 1], 24, 12));
-    assert_eq!((notes(&s.session)[0].position, notes(&s.session)[0].key), (24, 72));
+    assert_eq!(
+        (notes(&s.session)[0].position, notes(&s.session)[0].key),
+        (24, 72)
+    );
     assert!(!shift(s, &[0], -48, 0), "would go before tick 0");
     let clip = notes(&s.session).to_vec();
     paste(s, &clip, 384);
@@ -197,8 +254,18 @@ fn paste_before_source_keeps_original_identity_through_undo_and_redo() {
     session::history::settle(&mut s.session);
     session::control::settle_in(&mut s.session);
     // Check numeric ids explicitly because model::Id equality ignores them.
-    let copy_id = notes(&s.session).iter().find(|n| n.position == 0).unwrap().id.0;
-    let original_id = notes(&s.session).iter().find(|n| n.position == 96).unwrap().id.0;
+    let copy_id = notes(&s.session)
+        .iter()
+        .find(|n| n.position == 0)
+        .unwrap()
+        .id
+        .0;
+    let original_id = notes(&s.session)
+        .iter()
+        .find(|n| n.position == 96)
+        .unwrap()
+        .id
+        .0;
     assert_ne!(copy_id, 0);
     assert_ne!(copy_id, original_id);
     assert_eq!(original_id, source.id.0);
@@ -207,8 +274,24 @@ fn paste_before_source_keeps_original_identity_through_undo_and_redo() {
     assert_eq!(notes(&s.session).len(), 1);
     assert_eq!(notes(&s.session)[0].id.0, source.id.0);
     assert!(session::history::redo_in(&mut s.session).is_some());
-    assert_eq!(notes(&s.session).iter().find(|n| n.position == 0).unwrap().id.0, copy_id);
-    assert_eq!(notes(&s.session).iter().find(|n| n.position == 96).unwrap().id.0, source.id.0);
+    assert_eq!(
+        notes(&s.session)
+            .iter()
+            .find(|n| n.position == 0)
+            .unwrap()
+            .id
+            .0,
+        copy_id
+    );
+    assert_eq!(
+        notes(&s.session)
+            .iter()
+            .find(|n| n.position == 96)
+            .unwrap()
+            .id
+            .0,
+        source.id.0
+    );
 }
 
 #[test]
@@ -244,9 +327,18 @@ fn slicing_and_chopping_assign_new_ids_to_the_later_pieces() {
     assert_eq!(notes(&s.session)[0].id.0, original);
     assert_eq!(notes(&s.session)[2].id.0, split);
     assert!(session::history::undo_in(&mut s.session).is_some());
-    assert_eq!(notes(&s.session).iter().map(|n| n.id.0).collect::<Vec<_>>(), [original, split]);
+    assert_eq!(
+        notes(&s.session).iter().map(|n| n.id.0).collect::<Vec<_>>(),
+        [original, split]
+    );
     assert!(session::history::redo_in(&mut s.session).is_some());
-    assert_eq!(notes(&s.session).iter().map(|n| n.id.0).collect::<std::collections::HashSet<_>>(), ids);
+    assert_eq!(
+        notes(&s.session)
+            .iter()
+            .map(|n| n.id.0)
+            .collect::<std::collections::HashSet<_>>(),
+        ids
+    );
 }
 
 #[test]
@@ -262,7 +354,11 @@ fn add_sort_select_undo() {
     s.piano.select(s.pattern(), 4, vec![j]);
     finish_edit(s);
     assert_eq!(notes(&s.session)[0].position, 0, "sorted by position");
-    assert_eq!(s.piano.selection(s.pattern(), Some(4)), vec![0], "selection follows the sort");
+    assert_eq!(
+        s.piano.selection(s.pattern(), Some(4)),
+        vec![0],
+        "selection follows the sort"
+    );
     assert!(undo(s));
     assert_eq!(notes(&s.session).len(), 1);
     assert!(undo(s));
@@ -278,7 +374,10 @@ fn geometry_round_trips() {
         let y = g.y_of(key) + 8.0;
         assert_eq!(g.key_at(y), key);
     }
-    assert_eq!(crate::piano_snap::place(&a.state, &g, g.tick_at(g.x_of(100.0)), false), 96);
+    assert_eq!(
+        crate::piano_snap::place(&a.state, &g, g.tick_at(g.x_of(100.0)), false),
+        96
+    );
     assert_eq!(key_name_check(60), "C5");
 }
 
@@ -288,10 +387,19 @@ fn new_project_notes_are_audible() {
     let mut a = app();
     add_note(&mut a.state, 4, 0, 72);
     let mut lib = engine::SampleLibrary::new(None);
-    let mut e = engine::Engine::new(&a.state.session.project, &mut lib, 48000, engine::PlayMode::Pattern(1));
+    let mut e = engine::Engine::new(
+        &a.state.session.project,
+        &mut lib,
+        48000,
+        engine::PlayMode::Pattern(1),
+    );
     let mut buf = vec![0.0f32; 2 * 512];
     e.process(&mut buf);
-    assert_eq!(e.sounding().collect::<Vec<_>>(), vec![(4, 72)], "the note is reported while it plays");
+    assert_eq!(
+        e.sounding().collect::<Vec<_>>(),
+        vec![(4, 72)],
+        "the note is reported while it plays"
+    );
     let mut peak = buf.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     while !e.past_end() {
         e.process(&mut buf);
@@ -299,7 +407,11 @@ fn new_project_notes_are_audible() {
     }
     assert!(peak > 0.05, "peak {peak}");
     // One bar at 130 BPM (PPQ 96): 4 beats = 88615 frames at 48 kHz; blocks of 512.
-    assert!(e.position().abs_diff(88_615) < 512, "loop point {}", e.position());
+    assert!(
+        e.position().abs_diff(88_615) < 512,
+        "loop point {}",
+        e.position()
+    );
 }
 
 /// An edit swapped in mid-pattern is heard right away: notes ahead of the playhead play, notes
@@ -339,7 +451,12 @@ fn pattern_loop_is_sample_accurate() {
     let mut a = app();
     add_note(&mut a.state, 4, 0, 60);
     let mut lib = engine::SampleLibrary::new(None);
-    let mut e = engine::Engine::new(&a.state.session.project, &mut lib, 48000, engine::PlayMode::Pattern(1));
+    let mut e = engine::Engine::new(
+        &a.state.session.project,
+        &mut lib,
+        48000,
+        engine::PlayMode::Pattern(1),
+    );
     e.set_looping(true);
     let mut buf = vec![0.0f32; 2 * 512];
     let mut retriggered = false;
@@ -351,7 +468,11 @@ fn pattern_loop_is_sample_accurate() {
         }
     }
     assert!(!e.finished());
-    assert_eq!(e.position(), 200 * 512 - 88_615, "wrapped on the exact frame");
+    assert_eq!(
+        e.position(),
+        200 * 512 - 88_615,
+        "wrapped on the exact frame"
+    );
     assert!(retriggered, "the first note plays again at the loop point");
 }
 
@@ -408,7 +529,11 @@ fn tempo_change_keeps_tick() {
     a.state.session.project.project_mut_for_test().tempo = Some(65.0);
     let mut e = engine::Engine::new(&a.state.session.project, &mut lib, 48000, mode);
     e.continue_from(&mut old);
-    assert_eq!((e.tick_position(), e.position()), (tick, frame), "same tick, same frame");
+    assert_eq!(
+        (e.tick_position(), e.position()),
+        (tick, frame),
+        "same tick, same frame"
+    );
     // Past the tick already rendered, ticks are 48000 * 60 / (65 * 96) = 461.5 frames long.
     e.process(&mut buf);
     let (t0, f0) = (e.tick_position(), e.position());
@@ -424,7 +549,12 @@ fn tempo_change_keeps_tick() {
 fn live_note_on_off() {
     let a = app();
     let mut lib = engine::SampleLibrary::new(None);
-    let mut e = engine::Engine::new(&a.state.session.project, &mut lib, 48000, engine::PlayMode::Pattern(1));
+    let mut e = engine::Engine::new(
+        &a.state.session.project,
+        &mut lib,
+        48000,
+        engine::PlayMode::Pattern(1),
+    );
     e.clear_schedule();
     assert!(e.finished());
     let mut buf = vec![0.0f32; 2 * 256];
@@ -436,7 +566,10 @@ fn live_note_on_off() {
     for _ in 0..20 {
         e.process(&mut buf); // held: rings on
     }
-    assert!(peak(&buf) > 0.001 && e.sounding().count() == 1, "held note rings");
+    assert!(
+        peak(&buf) > 0.001 && e.sounding().count() == 1,
+        "held note rings"
+    );
     e.note_off(4, 60);
     assert_eq!(e.sounding().count(), 0);
     for _ in 0..5 {
@@ -455,19 +588,35 @@ fn typing_keyboard_keys() {
     assert!(a.typing_on(), "on by default");
     assert!(a.typing_key(KeyCode::KeyZ, true, false, false));
     assert!(a.typing_key(KeyCode::KeyQ, true, false, false));
-    assert!(a.typing_key(KeyCode::KeyQ, true, false, false), "repeat is taken, not replayed");
+    assert!(
+        a.typing_key(KeyCode::KeyQ, true, false, false),
+        "repeat is taken, not replayed"
+    );
     assert_eq!(a.state.piano.typed, vec![(4, 48), (4, 60)]);
     assert!(a.typing_key(KeyCode::KeyZ, false, false, false));
     assert_eq!(a.state.piano.typed, vec![(4, 60)]);
-    assert!(!a.typing_key(KeyCode::KeyP, true, true, false), "Ctrl+letter stays a shortcut");
+    assert!(
+        !a.typing_key(KeyCode::KeyP, true, true, false),
+        "Ctrl+letter stays a shortcut"
+    );
     assert!(!a.typing_key(KeyCode::Space, true, false, false));
     assert!(a.typing_key(KeyCode::NumpadAdd, true, false, false));
     assert!(a.typing_key(KeyCode::KeyC, true, false, false));
-    assert_eq!(a.state.piano.typed, vec![(4, 60), (4, 64)], "octave up: C is E5");
+    assert_eq!(
+        a.state.piano.typed,
+        vec![(4, 60), (4, 64)],
+        "octave up: C is E5"
+    );
     a.toggle_typing();
     assert!(!a.typing_on());
-    assert!(a.state.piano.typed.is_empty(), "switching off releases held notes");
-    assert!(!a.typing_key(KeyCode::KeyZ, true, false, false), "letters are shortcuts again");
+    assert!(
+        a.state.piano.typed.is_empty(),
+        "switching off releases held notes"
+    );
+    assert!(
+        !a.typing_key(KeyCode::KeyZ, true, false, false),
+        "letters are shortcuts again"
+    );
 }
 
 /// Mixer and channel knobs, the fader and mute mark the project for the playing engine.
@@ -475,7 +624,13 @@ fn typing_keyboard_keys() {
 fn playback_edits_are_flagged() {
     use crate::knobs::KnobId;
     let mut a = app();
-    for id in [KnobId::MixPan(1), KnobId::ChanVol(0), KnobId::ChanPan(0), KnobId::MasterVol, KnobId::MasterPitch] {
+    for id in [
+        KnobId::MixPan(1),
+        KnobId::ChanVol(0),
+        KnobId::ChanPan(0),
+        KnobId::MasterVol,
+        KnobId::MasterPitch,
+    ] {
         a.state.session.dirty = false;
         a.state.set_knob(id, 0.2);
         assert!(a.state.session.dirty, "{id:?}");
@@ -508,7 +663,11 @@ fn auto_zoom_in_piano_roll() {
         (ws.maxed, ws.rect) = (false, Rect::new(300.0, 150.0, 1000.0, 560.0));
         // C4, D4 ... F#5 (19 keys), an eighth each from the second eighth on: they end in bar 2, a 2-bar pattern.
         let notes: Vec<Note> = (0..10u16)
-            .map(|k| Note { key: 48 + 2 * k, length: 48, ..Note::step(0, 48 * (u32::from(k) + 1)) })
+            .map(|k| Note {
+                key: 48 + 2 * k,
+                length: 48,
+                ..Note::step(0, 48 * (u32::from(k) + 1))
+            })
             .collect();
         pattern_mut(&mut app.state.session).notes = notes;
         let open = |app: &mut App| {
@@ -522,7 +681,11 @@ fn auto_zoom_in_piano_roll() {
         let before = (app.state.piano.px_per_beat, app.state.piano.row_h);
         let (grid, g) = open(&mut app);
         if !on {
-            assert_eq!((app.state.piano.px_per_beat, app.state.piano.row_h), before, "off: the zoom stays");
+            assert_eq!(
+                (app.state.piano.px_per_beat, app.state.piano.row_h),
+                before,
+                "off: the zoom stays"
+            );
             continue;
         }
         let bar = app.state.session.project.bar_ticks() as f32;
@@ -532,10 +695,18 @@ fn auto_zoom_in_piano_roll() {
             grid.w / g.ppt / bar
         );
         assert_eq!(g.scroll_x, 0.0, "from bar 1");
-        assert_eq!(g.row, (grid.h / 23.0).floor(), "19 keys + 4 spare rows in {} px", grid.h);
+        assert_eq!(
+            g.row,
+            (grid.h / 23.0).floor(),
+            "19 keys + 4 spare rows in {} px",
+            grid.h
+        );
         assert!(g.row < 22.0);
         let mid = (g.y_of(66) + g.y_of(48) + g.row) / 2.0;
-        assert!((mid - grid.cy()).abs() <= g.row, "the range is centred: {mid} in {grid:?}");
+        assert!(
+            (mid - grid.cy()).abs() <= g.row,
+            "the range is centred: {mid} in {grid:?}"
+        );
         // The grid opened is where the window paints it.
         {
             let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -550,7 +721,10 @@ fn auto_zoom_in_piano_roll() {
         pattern_mut(&mut app.state.session).notes.clear();
         let (grid, g) = open(&mut app);
         assert_eq!(g.row, MIN_ROW);
-        assert!((g.y_of(60) + g.row / 2.0 - grid.cy()).abs() <= g.row, "C5 centred");
+        assert!(
+            (g.y_of(60) + g.row / 2.0 - grid.cy()).abs() <= g.row,
+            "C5 centred"
+        );
     }
     set_check(&AUTO_ZOOM_PIANO, false);
 }
@@ -569,7 +743,11 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     app.state.selected_channel = 0;
     app.state.piano.snap = EditorSnap::Grid(Snap::Line);
     let ch = channel(&app.state).unwrap();
-    let note = Note { length: 96, key: 60, ..Note::step(ch, 96) };
+    let note = Note {
+        length: 96,
+        key: 60,
+        ..Note::step(ch, 96)
+    };
     pattern_mut(&mut app.state.session).notes = vec![note];
 
     let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
@@ -593,20 +771,41 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     let nat_odd = px_at(&canvas, g.x_of((4 * g.bar) as f32 + 36.0), y_nat);
     let sharp_even = px_at(&canvas, g.x_of(36.0), y_sharp);
     let sharp_odd = px_at(&canvas, g.x_of((4 * g.bar) as f32 + 36.0), y_sharp);
-    assert_ne!(nat_even, nat_odd, "alternating phrases differ on natural rows");
-    assert_ne!(sharp_even, sharp_odd, "alternating phrases differ on sharp rows");
-    assert!(lum(nat_even) > lum(sharp_even) && lum(nat_odd) > lum(sharp_odd), "natural rows stay lighter than sharps");
-    assert!(lum(nat_even) > lum(sharp_odd), "shaded sharp rows stay darker than natural rows");
+    assert_ne!(
+        nat_even, nat_odd,
+        "alternating phrases differ on natural rows"
+    );
+    assert_ne!(
+        sharp_even, sharp_odd,
+        "alternating phrases differ on sharp rows"
+    );
+    assert!(
+        lum(nat_even) > lum(sharp_even) && lum(nat_odd) > lum(sharp_odd),
+        "natural rows stay lighter than sharps"
+    );
+    assert!(
+        lum(nat_even) > lum(sharp_odd),
+        "shaded sharp rows stay darker than natural rows"
+    );
 
     // Visual line hierarchy on natural row: bar < beat < step division < cell fill.
     let bar2_x = g.x_of(384.0).floor();
     let beat2_x = g.x_of(96.0).floor();
     let step1_x = g.x_of(24.0).floor();
-    let (p_bar, p_beat, p_step) =
-        (px_at(&canvas, bar2_x, y_nat), px_at(&canvas, beat2_x, y_nat), px_at(&canvas, step1_x, y_nat));
+    let (p_bar, p_beat, p_step) = (
+        px_at(&canvas, bar2_x, y_nat),
+        px_at(&canvas, beat2_x, y_nat),
+        px_at(&canvas, step1_x, y_nat),
+    );
     assert!(lum(p_bar) < lum(p_beat), "bar {p_bar:?} < beat {p_beat:?}");
-    assert!(lum(p_beat) < lum(p_step), "beat {p_beat:?} < step {p_step:?}");
-    assert!(lum(p_step) < lum(nat_even), "step {p_step:?} (at x={step1_x}) < cell {nat_even:?}");
+    assert!(
+        lum(p_beat) < lum(p_step),
+        "beat {p_beat:?} < step {p_step:?}"
+    );
+    assert!(
+        lum(p_step) < lum(nat_even),
+        "step {p_step:?} (at x={step1_x}) < cell {nat_even:?}"
+    );
 
     // Alignment across zooms: note rect edges align to the beat line and key row, and zoom preserves ticks.
     for zoom in [12.0_f32, 48.0, 96.0, 192.0] {
@@ -614,9 +813,19 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
         app.paint(&mut canvas, None);
         let geom = app.piano_geom().unwrap();
         let nr = geom.note_rect(&note).expect("note rect");
-        assert!((nr.x - geom.x_of(96.0)).abs() < 1e-4, "note x aligned at zoom {zoom}");
-        assert!((nr.y - geom.y_of(60)).abs() < 1e-4, "note y aligned at zoom {zoom}");
-        assert_eq!(notes(&app.state.session)[0], note, "zoom {zoom} preserves note ticks");
+        assert!(
+            (nr.x - geom.x_of(96.0)).abs() < 1e-4,
+            "note x aligned at zoom {zoom}"
+        );
+        assert!(
+            (nr.y - geom.y_of(60)).abs() < 1e-4,
+            "note y aligned at zoom {zoom}"
+        );
+        assert_eq!(
+            notes(&app.state.session)[0],
+            note,
+            "zoom {zoom} preserves note ticks"
+        );
     }
 
     // Zoomed way out (12 px/beat): beat lines are omitted, and phrases still alternate.
@@ -626,8 +835,15 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     let y_nat_low = g_low.y_of(62) + g_low.row / 2.0;
     let bar1_beat1 = px_at(&canvas, g_low.x_of(48.0), y_nat_low);
     let bar1_beat2 = px_at(&canvas, g_low.x_of(144.0), y_nat_low);
-    let next_phrase = px_at(&canvas, g_low.x_of((4 * g_low.bar) as f32 + 48.0), y_nat_low);
-    assert_eq!(bar1_beat1, bar1_beat2, "beat lines/checkerboard hidden at very low zoom");
+    let next_phrase = px_at(
+        &canvas,
+        g_low.x_of((4 * g_low.bar) as f32 + 48.0),
+        y_nat_low,
+    );
+    assert_eq!(
+        bar1_beat1, bar1_beat2,
+        "beat lines/checkerboard hidden at very low zoom"
+    );
     assert_ne!(bar1_beat1, next_phrase, "four-bar phrases alternate");
 
     // Localized damage repaint matches full repaint pixel-for-pixel with the checkered grid.
@@ -637,10 +853,16 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     let sub_rect = Rect::new(g.x_of(90.0), g.y_of(63), 120.0, g.row * 4.0);
     app.damage_rect(sub_rect);
     let damage = app.take_damage();
-    let Some(Some(rects)) = damage else { panic!("expected localized note damage") };
+    let Some(Some(rects)) = damage else {
+        panic!("expected localized note damage")
+    };
     app.paint_region(&mut canvas, Some(&rects));
     let mut full = ui::Canvas::new(1920, 1080, 1.0).expect("full canvas");
     app.invalidate();
     app.paint(&mut full, None);
-    assert_eq!(canvas.pixmap.data(), full.pixmap.data(), "localized repaint matches full checkered grid");
+    assert_eq!(
+        canvas.pixmap.data(),
+        full.pixmap.data(),
+        "localized repaint matches full checkered grid"
+    );
 }

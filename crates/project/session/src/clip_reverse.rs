@@ -31,7 +31,12 @@ pub fn event(project: &Project) -> Event {
     for (a, i, p) in v {
         b.extend_from_slice(&a.to_le_bytes());
         b.extend_from_slice(&i.to_le_bytes());
-        b.extend_from_slice(&[p.semitones as u8, p.cents as u8, p.pan as u8, u8::from(p.reverse)]);
+        b.extend_from_slice(&[
+            p.semitones as u8,
+            p.cents as u8,
+            p.pan as u8,
+            u8::from(p.reverse),
+        ]);
     }
     Event::new(lemon::CLIP_PROPS, Value::var(b))
 }
@@ -40,12 +45,15 @@ pub fn event(project: &Project) -> Event {
 pub fn read(project: &mut Project, d: &[u8]) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(a), Some(i), Some(s), Some(c), Some(p), Some(f)) = (r.u16(), r.u32(), r.u8(), r.u8(), r.u8(), r.u8())
+        let (Some(a), Some(i), Some(s), Some(c), Some(p), Some(f)) =
+            (r.u16(), r.u32(), r.u8(), r.u8(), r.u8(), r.u8())
         else {
             break;
         };
-        if let Some(clip) =
-            project.arrangements.get_mut(usize::from(a)).and_then(|a| a.clips.iter_mut().find(|c| c.id() == i))
+        if let Some(clip) = project
+            .arrangements
+            .get_mut(usize::from(a))
+            .and_then(|a| a.clips.iter_mut().find(|c| c.id() == i))
         {
             clip.set_pitch_semitones(i32::from(s as i8));
             clip.set_fine_cents(i32::from(c as i8));
@@ -57,7 +65,11 @@ pub fn read(project: &mut Project, d: &[u8]) {
 
 /// Whether a clip of `project` has its own pitch, pan or reverse (the `.lemon` file's feature [`FEATURE`]).
 pub fn used(project: &Project) -> bool {
-    project.arrangements.iter().flat_map(|a| a.clips.iter()).any(|c| c.props != ClipProps::default())
+    project
+        .arrangements
+        .iter()
+        .flat_map(|a| a.clips.iter())
+        .any(|c| c.props != ClipProps::default())
 }
 
 /// The feature name a `.lemon` file gives the clips' own settings (`haze_state::FEATURES`).
@@ -93,7 +105,11 @@ pub fn sync(ses: &crate::session::Session) {
     let want = rows_with_reversed(&ses.project);
     let stopped = !ses.transport.playing();
     for (&row, h) in &ses.plugins.hosted {
-        let sampler = ses.project.channels.get(row).is_some_and(|c| c.kind.is_sampler())
+        let sampler = ses
+            .project
+            .channels
+            .get(row)
+            .is_some_and(|c| c.kind.is_sampler())
             && h.name == crate::plugins::HAZE_SAMPLER;
         let need = want.contains(&row);
         if !sampler || !(need || stopped) {
@@ -107,7 +123,11 @@ pub fn sync(ses: &crate::session::Session) {
             .and_then(|i| ses.plugins.param_value(row, i.id))
             .map(|v| v > 0.5);
         if on.is_some_and(|on| on != need) {
-            ses.plugins.set_param_named(row, haze_sampler::params::REVERSED_COPY, if need { 1.0 } else { 0.0 });
+            ses.plugins.set_param_named(
+                row,
+                haze_sampler::params::REVERSED_COPY,
+                if need { 1.0 } else { 0.0 },
+            );
         }
     }
 }

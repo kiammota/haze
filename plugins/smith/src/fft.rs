@@ -35,8 +35,12 @@ impl Plan {
         assert!(len.is_power_of_two() && len >= 4);
         let m = len / 2;
         let cis = |x: f64| [x.cos() as f32, x.sin() as f32];
-        let tw = (0..m).map(|j| cis(2.0 * PI * j as f64 / m as f64)).collect();
-        let post = (0..m).map(|k| mul([0.0, 1.0], cis(2.0 * PI * k as f64 / len as f64))).collect();
+        let tw = (0..m)
+            .map(|j| cis(2.0 * PI * j as f64 / m as f64))
+            .collect();
+        let post = (0..m)
+            .map(|k| mul([0.0, 1.0], cis(2.0 * PI * k as f64 / len as f64)))
+            .collect();
         Arc::new(Plan { len, tw, post })
     }
 }
@@ -55,7 +59,14 @@ pub struct Ifft {
 impl Ifft {
     pub fn new(plan: Arc<Plan>) -> Ifft {
         let m = plan.len / 2;
-        Ifft { plan, a: vec![[0.0; 2]; m], b: vec![[0.0; 2]; m], n: 1, s: 1, in_a: true }
+        Ifft {
+            plan,
+            a: vec![[0.0; 2]; m],
+            b: vec![[0.0; 2]; m],
+            n: 1,
+            s: 1,
+            in_a: true,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -75,7 +86,13 @@ impl Ifft {
     /// `0 .. len / 2` (`spec` may be shorter; the rest is 0, and so is `spec[0]`: no constant part).
     pub fn load(&mut self, spec: &[Cpx]) {
         let m = self.plan.len / 2;
-        let at = |k: usize| if k > 0 && k < spec.len() { spec[k] } else { [0.0, 0.0] };
+        let at = |k: usize| {
+            if k > 0 && k < spec.len() {
+                spec[k]
+            } else {
+                [0.0, 0.0]
+            }
+        };
         for k in 0..m {
             let x = at(k);
             let y = at((m - k) % m);
@@ -101,7 +118,11 @@ impl Ifft {
         }
         let m = self.plan.len / 2;
         let step = m / n;
-        let (x, y): (&[Cpx], &mut [Cpx]) = if self.in_a { (&self.a, &mut self.b) } else { (&self.b, &mut self.a) };
+        let (x, y): (&[Cpx], &mut [Cpx]) = if self.in_a {
+            (&self.a, &mut self.b)
+        } else {
+            (&self.b, &mut self.a)
+        };
         let tw = &self.plan.tw;
         if n >= 4 {
             let n1 = n / 4;
@@ -110,7 +131,8 @@ impl Ifft {
                 let w2 = tw[2 * p * step];
                 let w3 = tw[3 * p * step];
                 let (i0, i1, i2, i3) = (s * p, s * (p + n1), s * (p + 2 * n1), s * (p + 3 * n1));
-                let (o0, o1, o2, o3) = (s * 4 * p, s * (4 * p + 1), s * (4 * p + 2), s * (4 * p + 3));
+                let (o0, o1, o2, o3) =
+                    (s * 4 * p, s * (4 * p + 1), s * (4 * p + 2), s * (4 * p + 3));
                 for q in 0..s {
                     let (a, b, c, d) = (x[q + i0], x[q + i1], x[q + i2], x[q + i3]);
                     let apc = [a[0] + c[0], a[1] + c[1]];
@@ -190,8 +212,12 @@ mod tests {
             let w = wave(len, &spec);
             for (m, &v) in w.iter().enumerate() {
                 let t = 2.0 * PI * m as f64 / len as f64;
-                let want = t.cos() - 0.5 * (3.0 * t).sin() - 0.2 * (7.0 * t).cos() - 0.2 * (7.0 * t).sin();
-                assert!((f64::from(v) - want).abs() < 1e-4, "{len} at {m}: {v} vs {want}");
+                let want =
+                    t.cos() - 0.5 * (3.0 * t).sin() - 0.2 * (7.0 * t).cos() - 0.2 * (7.0 * t).sin();
+                assert!(
+                    (f64::from(v) - want).abs() < 1e-4,
+                    "{len} at {m}: {v} vs {want}"
+                );
             }
         }
     }

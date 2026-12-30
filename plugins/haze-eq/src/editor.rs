@@ -21,8 +21,8 @@ use plugkit::MenuDef;
 use ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::params::{
-    self, byte, flag, freq_id, level_id, order_id, set_byte, set_flag, type_id, width_id, EqParams, Opt, MAIN_ID,
-    ORDER_NAMES, TYPE_NAMES,
+    self, byte, flag, freq_id, level_id, order_id, set_byte, set_flag, type_id, width_id, EqParams,
+    Opt, MAIN_ID, ORDER_NAMES, TYPE_NAMES,
 };
 use crate::view::{self, Hit, Target, ViewState, MAIN_FADER};
 use crate::Shared;
@@ -61,22 +61,43 @@ impl EqEditor {
 }
 
 impl Editor for EqEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => {
-                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
-            }
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(
+                window,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                context,
+                &self.slot,
+            )),
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+                Box::new(gui::open(
+                    view as usize,
+                    scale,
+                    self.params.clone(),
+                    self.shared.clone(),
+                    context,
+                    &self.slot,
+                ))
             }
             // Elsewhere no editor opens yet.
             _ => {
@@ -194,7 +215,10 @@ fn check(m: &mut MenuDef<Cmd>, label: &str, on: bool, c: Cmd) {
 
 /// A check entry for a setting nothing reads yet: greyed out.
 fn check_off(m: &mut MenuDef<Cmd>, label: &str, on: bool) {
-    m.add(MenuItem::item(label).mark(Mark::Check(on)).enabled(false), Cmd::None);
+    m.add(
+        MenuItem::item(label).mark(Mark::Check(on)).enabled(false),
+        Cmd::None,
+    );
 }
 
 /// `m` with every entry greyed out (settings nothing reads yet).
@@ -205,7 +229,12 @@ fn greyed(mut m: MenuDef<Cmd>) -> MenuDef<Cmd> {
 
 /// Whether a value text shows the typed text (case and spaces aside).
 fn shows(text: &str, typed: &str) -> bool {
-    let key = |s: &str| s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
     key(text) == key(typed)
 }
 
@@ -213,7 +242,12 @@ fn opt_menu(extra: &[u8], o: Opt, names: &[&str], first: i32) -> MenuDef<Cmd> {
     let mut m = MenuDef::new(MenuStyle::Context);
     let cur = params::opt(extra, o);
     for (i, n) in names.iter().enumerate() {
-        radio(&mut m, n, cur == i as i32 + first, Cmd::Opt(o, i as i32 + first));
+        radio(
+            &mut m,
+            n,
+            cur == i as i32 + first,
+            Cmd::Opt(o, i as i32 + first),
+        );
     }
     m
 }
@@ -226,7 +260,10 @@ fn key_menu(k: usize) -> MenuDef<Cmd> {
             // Octaves count from C (scientific pitch): A0 = 27.5 Hz.
             let hz = note_hz(semi, oct);
             if (20.0..=20000.0).contains(&hz) {
-                sub.add(MenuItem::item(&format!("{name}{oct} - {hz:.1}Hz")), Cmd::SetHz(k, hz));
+                sub.add(
+                    MenuItem::item(&format!("{name}{oct} - {hz:.1}Hz")),
+                    Cmd::SetHz(k, hz),
+                );
             }
         }
         m.submenu(name, sub, Cmd::None);
@@ -316,7 +353,11 @@ impl Logic {
         true
     }
 
-    pub fn new(params: Arc<EqParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+    pub fn new(
+        params: Arc<EqParams>,
+        shared: Arc<Shared>,
+        ctx: Option<Arc<dyn GuiContext>>,
+    ) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
         Logic {
             vals,
@@ -354,8 +395,12 @@ impl Logic {
         });
         if let Some(settings) = look {
             let fresh = self.shared.scope.try_lock().ok().and_then(|scope| {
-                (scope.written != self.hosted_scope || self.hosted_look != look)
-                    .then(|| (scope.written, scope.latest(crate::analyzer::Analyzer::size_for(&settings))))
+                (scope.written != self.hosted_scope || self.hosted_look != look).then(|| {
+                    (
+                        scope.written,
+                        scope.latest(crate::analyzer::Analyzer::size_for(&settings)),
+                    )
+                })
             });
             if let Some((written, samples)) = fresh {
                 self.hosted_scope = written;
@@ -371,8 +416,8 @@ impl Logic {
             self.hosted_look = None;
             self.hosted_analyzer.cols.clear();
         }
-        let spectrum =
-            (enabled && !self.hosted_analyzer.cols.is_empty()).then_some(self.hosted_analyzer.cols.as_slice());
+        let spectrum = (enabled && !self.hosted_analyzer.cols.is_empty())
+            .then_some(self.hosted_analyzer.cols.as_slice());
         let look = view::Look {
             s: self.shown(),
             extra: &extra,
@@ -384,8 +429,11 @@ impl Logic {
 
     #[cfg(feature = "linked")]
     pub fn hosted_revision(&self) -> u64 {
-        let scope =
-            if self.hosted_look.is_some() { self.shared.scope.try_lock().map_or(0, |s| s.written / 1024) } else { 0 };
+        let scope = if self.hosted_look.is_some() {
+            self.shared.scope.try_lock().map_or(0, |s| s.written / 1024)
+        } else {
+            0
+        };
         self.params.extra_version.load(Ordering::Acquire) ^ scope.rotate_left(13)
     }
 
@@ -410,7 +458,11 @@ impl Logic {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| h.t)
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.r.contains(x, y))
+            .map(|h| h.t)
     }
 
     fn band_hint(&self, k: usize) -> String {
@@ -428,9 +480,13 @@ impl Logic {
     fn hint_for(&self, t: Option<Target>, x: f32, y: f32) -> String {
         let extra = self.params.extra_copy();
         match t {
-            Some(Target::Token(k) | Target::Fader(k) | Target::Freq(k) | Target::Bw(k) | Target::Switch(k))
-                if k < BANDS =>
-            {
+            Some(
+                Target::Token(k)
+                | Target::Fader(k)
+                | Target::Freq(k)
+                | Target::Bw(k)
+                | Target::Switch(k),
+            ) if k < BANDS => {
                 let h = self.band_hint(k);
                 if t == Some(Target::Switch(k)) {
                     format!("Mute / solo\t{}", h.split('\t').nth(1).unwrap_or(""))
@@ -438,21 +494,32 @@ impl Logic {
                     h
                 }
             }
-            Some(Target::Fader(_)) => format!("Main level: {}", params::db_text(f64::from(self.vals.plain(MAIN_ID)))),
+            Some(Target::Fader(_)) => format!(
+                "Main level: {}",
+                params::db_text(f64::from(self.vals.plain(MAIN_ID)))
+            ),
             Some(Target::TypeTab(k) | Target::OrderMark(k)) => {
                 format!(
                     "Band {} order: {}",
                     k + 1,
-                    ORDER_NAMES[(self.vals.plain(&order_id(k)).round() as i32 + 3).clamp(0, 6) as usize]
+                    ORDER_NAMES
+                        [(self.vals.plain(&order_id(k)).round() as i32 + 3).clamp(0, 6) as usize]
                 )
             }
-            Some(Target::Graph) => format!("{}Hz {:.1}dB", eq::freq_hz(view::n_of(x)).round(), view::db_of(y)),
+            Some(Target::Graph) => format!(
+                "{}Hz {:.1}dB",
+                eq::freq_hz(view::n_of(x)).round(),
+                view::db_of(y)
+            ),
             Some(Target::Options) => "Options".into(),
             Some(Target::Lin) => "Linear phase".into(),
             Some(Target::Hq) => "High quality (oversampling)".into(),
             Some(Target::Tokens) => "View band tokens".into(),
             Some(Target::Phones) => "Band solo on shift".into(),
-            Some(Target::Monitor(m)) => format!("Monitor: {}", ["off", "input", "output"][usize::from(m.min(2))]),
+            Some(Target::Monitor(m)) => format!(
+                "Monitor: {}",
+                ["off", "input", "output"][usize::from(m.min(2))]
+            ),
             Some(Target::Store) => {
                 if self.shared.lock_spare.load(Ordering::Relaxed) {
                     "Copy to B (locked)".into()
@@ -518,11 +585,21 @@ impl Logic {
             if self.shared.lock_spare.load(Ordering::Relaxed) {
                 return;
             }
-            self.raw().edit_extra(|b| fields.iter().enumerate().for_each(|(i, &v)| params::set_field(b, 37 + i, v)));
+            self.raw().edit_extra(|b| {
+                fields
+                    .iter()
+                    .enumerate()
+                    .for_each(|(i, &v)| params::set_field(b, 37 + i, v))
+            });
             return;
         }
         let spare = params::settings_at(&self.params.extra_copy(), 37);
-        self.raw().edit_extra(|b| fields.iter().enumerate().for_each(|(i, &v)| params::set_field(b, 37 + i, v)));
+        self.raw().edit_extra(|b| {
+            fields
+                .iter()
+                .enumerate()
+                .for_each(|(i, &v)| params::set_field(b, 37 + i, v))
+        });
         for (k, band) in spare.bands.iter().copied().enumerate() {
             self.set_band(k, band);
         }
@@ -533,7 +610,9 @@ impl Logic {
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let extra = self.params.extra_copy();
         let mut acts = vec![Act::Repaint];
         let lock = |l: &mut Logic, d: Drag, ids: &[String]| {
@@ -553,49 +632,111 @@ impl Logic {
             }
             (Target::Token(k), Btn::Left | Btn::Middle) => {
                 let width = btn == Btn::Middle || m.shift;
-                let ids = if width { vec![width_id(k)] } else { vec![freq_id(k), level_id(k)] };
+                let ids = if width {
+                    vec![width_id(k)]
+                } else {
+                    vec![freq_id(k), level_id(k)]
+                };
                 lock(self, Drag::Token { k, width }, &ids);
                 self.view.active = Some(k);
                 acts.push(Act::Lock);
             }
             (Target::Token(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Token(k), x, y)),
             (Target::Fader(k), Btn::Left) => {
-                let id = if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) };
-                lock(self, Drag::Linear { id: id.clone(), px: LEVEL_PX }, &[id]);
+                let id = if k == MAIN_FADER {
+                    MAIN_ID.to_string()
+                } else {
+                    level_id(k)
+                };
+                lock(
+                    self,
+                    Drag::Linear {
+                        id: id.clone(),
+                        px: LEVEL_PX,
+                    },
+                    &[id],
+                );
                 acts.push(Act::Lock);
             }
             (Target::Graph, Btn::Left) => {
-                lock(self, Drag::Linear { id: MAIN_ID.into(), px: LEVEL_PX }, &[MAIN_ID.into()]);
+                lock(
+                    self,
+                    Drag::Linear {
+                        id: MAIN_ID.into(),
+                        px: LEVEL_PX,
+                    },
+                    &[MAIN_ID.into()],
+                );
                 acts.push(Act::Lock);
             }
             (Target::Freq(k), Btn::Left) => {
-                lock(self, Drag::Linear { id: freq_id(k), px: FREQ_PX }, &[freq_id(k)]);
+                lock(
+                    self,
+                    Drag::Linear {
+                        id: freq_id(k),
+                        px: FREQ_PX,
+                    },
+                    &[freq_id(k)],
+                );
                 acts.push(Act::Lock);
             }
             (Target::Bw(k), Btn::Left) => {
-                lock(self, Drag::Linear { id: width_id(k), px: WIDTH_PX }, &[width_id(k)]);
+                lock(
+                    self,
+                    Drag::Linear {
+                        id: width_id(k),
+                        px: WIDTH_PX,
+                    },
+                    &[width_id(k)],
+                );
                 acts.push(Act::Lock);
             }
             (Target::TypeTab(k), Btn::Left) => {
-                lock(self, Drag::Steps { id: type_id(k), acc: 0.0 }, &[type_id(k)]);
+                lock(
+                    self,
+                    Drag::Steps {
+                        id: type_id(k),
+                        acc: 0.0,
+                    },
+                    &[type_id(k)],
+                );
                 acts.push(Act::Lock);
             }
             (Target::OrderMark(k), Btn::Left) => {
-                lock(self, Drag::Steps { id: order_id(k), acc: 0.0 }, &[order_id(k)]);
+                lock(
+                    self,
+                    Drag::Steps {
+                        id: order_id(k),
+                        acc: 0.0,
+                    },
+                    &[order_id(k)],
+                );
                 acts.push(Act::Lock);
             }
-            (Target::Fader(k), Btn::Middle) => {
-                self.reset_param(&if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) })
-            }
+            (Target::Fader(k), Btn::Middle) => self.reset_param(&if k == MAIN_FADER {
+                MAIN_ID.to_string()
+            } else {
+                level_id(k)
+            }),
             (Target::Freq(k), Btn::Middle) => self.reset_param(&freq_id(k)),
             (Target::Bw(k), Btn::Middle) => self.reset_param(&width_id(k)),
-            (Target::Fader(k), Btn::Right) => {
-                acts.push(Act::Menu(MenuReq::Param(if k == MAIN_FADER { MAIN_ID.into() } else { level_id(k) }), x, y))
-            }
+            (Target::Fader(k), Btn::Right) => acts.push(Act::Menu(
+                MenuReq::Param(if k == MAIN_FADER {
+                    MAIN_ID.into()
+                } else {
+                    level_id(k)
+                }),
+                x,
+                y,
+            )),
             (Target::Freq(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(freq_id(k)), x, y)),
             (Target::Bw(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(width_id(k)), x, y)),
-            (Target::TypeTab(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(type_id(k)), x, y)),
-            (Target::OrderMark(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(order_id(k)), x, y)),
+            (Target::TypeTab(k), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(type_id(k)), x, y))
+            }
+            (Target::OrderMark(k), Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Param(order_id(k)), x, y))
+            }
             (Target::Switch(k), Btn::Left) => {
                 let m = self.mask() ^ (1 << k);
                 self.set_mask(m);
@@ -617,9 +758,13 @@ impl Logic {
                 let v = byte(b, params::TOKENS_BYTE);
                 set_byte(b, params::TOKENS_BYTE, u8::from(v == 0));
             }),
-            (Target::Phones, Btn::Left) => self.raw().edit_extra(|b| toggle(b, params::F_SOLO_SHIFT)),
+            (Target::Phones, Btn::Left) => {
+                self.raw().edit_extra(|b| toggle(b, params::F_SOLO_SHIFT))
+            }
             (Target::Phones, Btn::Right) => acts.push(Act::Menu(MenuReq::Phones, x, y)),
-            (Target::Monitor(i), Btn::Left) => self.raw().edit_extra(|b| set_byte(b, params::MONITOR_BYTE, i)),
+            (Target::Monitor(i), Btn::Left) => self
+                .raw()
+                .edit_extra(|b| set_byte(b, params::MONITOR_BYTE, i)),
             (Target::Store, Btn::Left) => self.compare(false),
             (Target::Flip, Btn::Left) => self.compare(true),
             _ => {}
@@ -631,7 +776,9 @@ impl Logic {
     /// Mouse movement during a locked drag (logical px since the last event).
     pub fn delta(&mut self, dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let f = if m.ctrl { FINE } else { 1.0 };
-        let Some(d) = self.drag.clone() else { return vec![] };
+        let Some(d) = self.drag.clone() else {
+            return vec![];
+        };
         match d {
             Drag::Token { k, width: true } => {
                 let id = width_id(k);
@@ -660,7 +807,10 @@ impl Logic {
                     let n = self.vals.plain_to_norm(&id, plain);
                     self.vals.set(&id, n);
                 }
-                self.drag = Some(Drag::Steps { id, acc: acc - steps * STEP_PX });
+                self.drag = Some(Drag::Steps {
+                    id,
+                    acc: acc - steps * STEP_PX,
+                });
             }
             Drag::Solo { .. } => return vec![],
         }
@@ -670,7 +820,9 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
-        let Some(d) = self.drag.take() else { return vec![] };
+        let Some(d) = self.drag.take() else {
+            return vec![];
+        };
         match d {
             Drag::Token { k, width: true } => self.vals.end(&width_id(k)),
             Drag::Token { k, width: false } => {
@@ -706,26 +858,43 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let step = |l: &mut Logic, id: &str, d: f32| {
             let v = l.vals.norm(id) + d * notches;
             l.vals.edit(id, v);
         };
         match t {
             Target::Token(k) | Target::Bw(k) if k < BANDS => step(self, &width_id(k), 0.05),
-            Target::Fader(k) => {
-                step(self, &if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }, 0.5 / 36.0)
-            }
+            Target::Fader(k) => step(
+                self,
+                &if k == MAIN_FADER {
+                    MAIN_ID.to_string()
+                } else {
+                    level_id(k)
+                },
+                0.5 / 36.0,
+            ),
             Target::Freq(k) => step(self, &freq_id(k), 1.0 / 128.0),
             // One step per notch (spec §7); fractions of a notch add up until they make one.
             Target::TypeTab(k) | Target::OrderMark(k) => {
-                let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
+                let acc = self
+                    .notch
+                    .take()
+                    .filter(|(n, _)| *n == t)
+                    .map_or(0.0, |(_, a)| a)
+                    + notches;
                 let d = acc.trunc();
                 self.notch = Some((t, acc - d));
                 if d == 0.0 {
                     return vec![];
                 }
-                let id = if matches!(t, Target::TypeTab(_)) { type_id(k) } else { order_id(k) };
+                let id = if matches!(t, Target::TypeTab(_)) {
+                    type_id(k)
+                } else {
+                    order_id(k)
+                };
                 let n = self.vals.plain_to_norm(&id, self.vals.plain(&id) + d);
                 self.vals.edit(&id, n);
             }
@@ -737,7 +906,9 @@ impl Logic {
 
     /// The parameter's position in the plugin's parameter list (its CLAP / VST3 index).
     pub fn param_index(&self, id: &str) -> Option<usize> {
-        nih_plug::params::Params::param_map(&*self.params).iter().position(|(p, _, _)| p == id)
+        nih_plug::params::Params::param_map(&*self.params)
+            .iter()
+            .position(|(p, _, _)| p == id)
     }
 
     pub fn menu(&self, req: &MenuReq) -> MenuDef<Cmd> {
@@ -751,39 +922,68 @@ impl Logic {
                 m.add(MenuItem::item("Reset"), Cmd::ResetBand(k));
                 let mut ty = MenuDef::new(MenuStyle::Context);
                 for (i, n) in TYPE_NAMES.iter().enumerate() {
-                    radio(&mut ty, n, s.bands[k].kind == i as i32, Cmd::SetType(k, i as i32));
+                    radio(
+                        &mut ty,
+                        n,
+                        s.bands[k].kind == i as i32,
+                        Cmd::SetType(k, i as i32),
+                    );
                 }
                 m.submenu("Type", ty, Cmd::None);
                 let mut or = MenuDef::new(MenuStyle::Context);
                 for (i, n) in ORDER_NAMES.iter().enumerate() {
-                    radio(&mut or, n, s.bands[k].order == i as i32 - 3, Cmd::SetOrder(k, i as i32 - 3));
+                    radio(
+                        &mut or,
+                        n,
+                        s.bands[k].order == i as i32 - 3,
+                        Cmd::SetOrder(k, i as i32 - 3),
+                    );
                 }
                 m.submenu("Order", or, Cmd::None);
                 m.submenu("Key", key_menu(k), Cmd::None);
             }
             MenuReq::Param(id) => {
                 m.add(MenuItem::item("Reset"), Cmd::Reset(id.clone()));
-                if let Some(k) = id.strip_prefix("freq").and_then(|n| n.parse::<usize>().ok()) {
+                if let Some(k) = id
+                    .strip_prefix("freq")
+                    .and_then(|n| n.parse::<usize>().ok())
+                {
                     m.submenu("Key", key_menu(k - 1), Cmd::None);
                 }
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Copy value"), Cmd::CopyValue(id.clone()));
-                m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(id.clone()));
+                m.add(
+                    MenuItem::item("Paste value").enabled(self.copied.is_some()),
+                    Cmd::PasteValue(id.clone()),
+                );
                 m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(id.clone()));
                 // Automation belongs to the host: offered when Haze hosts the editor (host link).
                 m.sep(Cmd::None);
-                m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
+                m.add(
+                    MenuItem::item("Create automation clip").enabled(self.hosted),
+                    Cmd::Automate(id.clone()),
+                );
             }
             MenuReq::Options => {
                 m.head("Options", Cmd::None);
-                check(&mut m, "Lock B", self.shared.lock_spare.load(Ordering::Relaxed), Cmd::LockSpare);
+                check(
+                    &mut m,
+                    "Lock B",
+                    self.shared.lock_spare.load(Ordering::Relaxed),
+                    Cmd::LockSpare,
+                );
                 m.submenu("Band solo on Shift", self.solo_menu(&extra), Cmd::None);
                 // Greyed out: nothing reads the minimum phase mod speed (parameter smoothing) or the heatmap's enhanced
                 // frequency and high precision yet. The linear phase mod speed is LIN's crossfade time; phase rotation
                 // draws the bands' phase on the graph (view::Phase).
                 m.submenu(
                     "Minimum phase mod speed",
-                    greyed(opt_menu(&extra, Opt::MinPhaseSpeed, &["Off", "Medium", "Smooth"], 0)),
+                    greyed(opt_menu(
+                        &extra,
+                        Opt::MinPhaseSpeed,
+                        &["Off", "Medium", "Smooth"],
+                        0,
+                    )),
                     Cmd::None,
                 );
                 let mut lin = MenuDef::new(MenuStyle::Context);
@@ -805,37 +1005,85 @@ impl Logic {
                 );
                 m.submenu(
                     "Monitor input",
-                    opt_menu(&extra, Opt::MonitorInput, &["Mid", "Side", "Left", "Right"], 1),
+                    opt_menu(
+                        &extra,
+                        Opt::MonitorInput,
+                        &["Mid", "Side", "Left", "Right"],
+                        1,
+                    ),
                     Cmd::None,
                 );
                 m.head("Histogram", Cmd::None);
-                check(&mut m, "Enabled", flag(&extra, params::F_HISTOGRAM), Cmd::Flag(params::F_HISTOGRAM));
-                m.submenu("Range", opt_menu(&extra, Opt::Range, &["-60dB", "-90dB", "-120dB"], 1), Cmd::None);
+                check(
+                    &mut m,
+                    "Enabled",
+                    flag(&extra, params::F_HISTOGRAM),
+                    Cmd::Flag(params::F_HISTOGRAM),
+                );
+                m.submenu(
+                    "Range",
+                    opt_menu(&extra, Opt::Range, &["-60dB", "-90dB", "-120dB"], 1),
+                    Cmd::None,
+                );
                 m.submenu(
                     "Pivot slope",
                     opt_menu(
                         &extra,
                         Opt::PivotSlope,
-                        &["0 dB/oct", "1.5 dB/oct", "3 dB/oct", "4.5 dB/oct", "6 dB/oct"],
+                        &[
+                            "0 dB/oct",
+                            "1.5 dB/oct",
+                            "3 dB/oct",
+                            "4.5 dB/oct",
+                            "6 dB/oct",
+                        ],
                         0,
                     ),
                     Cmd::None,
                 );
                 m.submenu(
                     "Frequency precision",
-                    opt_menu(&extra, Opt::FreqPrecision, &["Low", "Medium", "High", "Highest"], 0),
+                    opt_menu(
+                        &extra,
+                        Opt::FreqPrecision,
+                        &["Low", "Medium", "High", "Highest"],
+                        0,
+                    ),
                     Cmd::None,
                 );
                 m.submenu(
                     "Time smoothing",
-                    opt_menu(&extra, Opt::TimeSmoothing, &["Fastest", "Fast", "Medium", "Slow", "Slowest"], 0),
+                    opt_menu(
+                        &extra,
+                        Opt::TimeSmoothing,
+                        &["Fastest", "Fast", "Medium", "Slow", "Slowest"],
+                        0,
+                    ),
                     Cmd::None,
                 );
-                check(&mut m, "Average mode", flag(&extra, params::F_AVERAGE), Cmd::Flag(params::F_AVERAGE));
+                check(
+                    &mut m,
+                    "Average mode",
+                    flag(&extra, params::F_AVERAGE),
+                    Cmd::Flag(params::F_AVERAGE),
+                );
                 m.head("Heatmap", Cmd::None);
-                check(&mut m, "Enabled", flag(&extra, params::F_HEATMAP), Cmd::Flag(params::F_HEATMAP));
-                check_off(&mut m, "Enhanced frequency", byte(&extra, params::ENHANCED_OFF_BYTE) == 0);
-                check_off(&mut m, "High precision", byte(&extra, params::HEAT_PRECISION_BYTE) != 0);
+                check(
+                    &mut m,
+                    "Enabled",
+                    flag(&extra, params::F_HEATMAP),
+                    Cmd::Flag(params::F_HEATMAP),
+                );
+                check_off(
+                    &mut m,
+                    "Enhanced frequency",
+                    byte(&extra, params::ENHANCED_OFF_BYTE) == 0,
+                );
+                check_off(
+                    &mut m,
+                    "High precision",
+                    byte(&extra, params::HEAT_PRECISION_BYTE) != 0,
+                );
                 m.submenu(
                     "Heatmap position",
                     opt_menu(&extra, Opt::HeatmapPosition, &["Top", "Bottom", "Full"], 0),
@@ -845,16 +1093,28 @@ impl Logic {
                 let mut about = MenuDef::new(MenuStyle::Context);
                 about.add(MenuItem::item("HazEQ").enabled(false), Cmd::None);
                 about.add(
-                    MenuItem::item(&format!("Haze {} - GPLv3", env!("CARGO_PKG_VERSION"))).enabled(false),
+                    MenuItem::item(&format!("Haze {} - GPLv3", env!("CARGO_PKG_VERSION")))
+                        .enabled(false),
                     Cmd::None,
                 );
-                about.add(MenuItem::item("Filters after the RBJ Audio EQ Cookbook").enabled(false), Cmd::None);
+                about.add(
+                    MenuItem::item("Filters after the RBJ Audio EQ Cookbook").enabled(false),
+                    Cmd::None,
+                );
                 m.submenu("About", about, Cmd::None);
             }
             MenuReq::Lin => {
                 let cur = byte(&extra, params::LIN_PRECISION_BYTE);
-                for (i, n) in ["Lowest", "Low", "Medium", "High", "Higher", "Highest"].iter().enumerate() {
-                    radio(&mut m, n, cur == i as u8, Cmd::Byte(params::LIN_PRECISION_BYTE, i as u8));
+                for (i, n) in ["Lowest", "Low", "Medium", "High", "Higher", "Highest"]
+                    .iter()
+                    .enumerate()
+                {
+                    radio(
+                        &mut m,
+                        n,
+                        cur == i as u8,
+                        Cmd::Byte(params::LIN_PRECISION_BYTE, i as u8),
+                    );
                 }
             }
             MenuReq::Hq => {
@@ -873,7 +1133,12 @@ impl Logic {
     /// Solo mode and "Inherit bandwidth": greyed out, as no solo reads them yet (Shift+click solos the band as it is).
     fn solo_menu(&self, extra: &[u8]) -> MenuDef<Cmd> {
         let mut m = opt_menu(extra, Opt::SoloMode, &["Adaptive", "Bandpass"], 0);
-        check(&mut m, "Inherit bandwidth", flag(extra, params::F_INHERIT_BW), Cmd::Flag(params::F_INHERIT_BW));
+        check(
+            &mut m,
+            "Inherit bandwidth",
+            flag(extra, params::F_INHERIT_BW),
+            Cmd::Flag(params::F_INHERIT_BW),
+        );
         greyed(m)
     }
 
@@ -892,7 +1157,13 @@ impl Logic {
                 }
             }
             Cmd::TypeIn(id) => return vec![Act::TypeIn(id, x, y)],
-            Cmd::Automate(id) => return self.param_index(&id).map(Act::Automate).into_iter().collect(),
+            Cmd::Automate(id) => {
+                return self
+                    .param_index(&id)
+                    .map(Act::Automate)
+                    .into_iter()
+                    .collect();
+            }
             Cmd::Flag(f) => self.raw().edit_extra(|b| toggle(b, f)),
             Cmd::Opt(o, v) => self.raw().edit_extra(|b| params::set_opt(b, o, v)),
             Cmd::Byte(i, v) => self.raw().edit_extra(|b| set_byte(b, i, v)),
@@ -924,7 +1195,11 @@ impl Logic {
             return;
         }
         let d = self.vals.default_norm(id);
-        if let Some(n) = if typed_at(self, d) { Some(d) } else { self.vals.parse(id, text) } {
+        if let Some(n) = if typed_at(self, d) {
+            Some(d)
+        } else {
+            self.vals.parse(id, text)
+        } {
             self.vals.edit(id, n);
         }
     }
@@ -1016,7 +1291,10 @@ mod win32 {
         slot: Arc<AtomicIsize>,
     ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (view::H as f32 * scale).round() as u32,
+        );
         unsafe {
             let class = pw::register("LemonParametricEq2View", Some(wndproc));
             let win = Box::new(Win {
@@ -1063,7 +1341,11 @@ mod win32 {
 
     unsafe fn state(hwnd: HWND) -> Option<&'static mut Win> {
         let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-        if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { &mut *p })
+        }
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1084,7 +1366,9 @@ mod win32 {
                 }
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
-            let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+            let Some(w) = state(hwnd) else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            };
             if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
@@ -1098,7 +1382,8 @@ mod win32 {
                     w.poll();
                     0
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN => {
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+                | WM_MBUTTONDOWN => {
                     SetFocus(hwnd);
                     let (x, y) = w.mouse(lp);
                     let btn = match msg {
@@ -1126,7 +1411,9 @@ mod win32 {
                     }
                     if let Some((dx, dy)) = w.lock.delta() {
                         if dx != 0 || dy != 0 {
-                            let acts = w.logic.delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
+                            let acts =
+                                w.logic
+                                    .delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
                             w.run(acts);
                         }
                         return 0;
@@ -1165,7 +1452,10 @@ mod win32 {
                     let mut r: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = pw::xy(lp);
-                    let (x, y) = ((sx - r.left) as f32 / w.scale, (sy - r.top) as f32 / w.scale);
+                    let (x, y) = (
+                        (sx - r.left) as f32 / w.scale,
+                        (sy - r.top) as f32 / w.scale,
+                    );
                     let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
                     let acts = w.logic.wheel(x, y, notches, mods());
                     w.run(acts);
@@ -1261,7 +1551,9 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) =
+                            pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale)
+                        {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -1288,7 +1580,9 @@ mod win32 {
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
             use hostlink::{Cmd, PageIcon};
-            let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
+            let Some(cmd) = Cmd::from_usize(wp) else {
+                return 0;
+            };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
@@ -1319,10 +1613,12 @@ mod win32 {
         fn paint(&mut self) {
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             let extra = self.params.extra_copy();
-            let histogram = params::flag(&extra, params::F_HISTOGRAM) || params::flag(&extra, params::F_HEATMAP);
-            let spectrum =
-                (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty())
-                    .then_some(self.analyzer.cols.as_slice());
+            let histogram = params::flag(&extra, params::F_HISTOGRAM)
+                || params::flag(&extra, params::F_HEATMAP);
+            let spectrum = (histogram
+                && params::byte(&extra, params::MONITOR_BYTE) != 0
+                && !self.analyzer.cols.is_empty())
+            .then_some(self.analyzer.cols.as_slice());
             let look = Look {
                 s: self.logic.shown(),
                 extra: &extra,
@@ -1406,14 +1702,24 @@ mod gui {
         slot: &px::Slot,
     ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (view::H as f32 * scale).round() as u32,
+        );
         let sh = shared.clone();
         // One page; joined, the editor keeps its size (it has no strip row of its own).
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Plugin],
+            (view::W, view::H),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
-            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
+            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+                return;
+            };
             let logic = Logic::new(params.clone(), shared.clone(), Some(ctx));
             let ed = Ed {
                 win,
@@ -1459,15 +1765,21 @@ mod gui {
                     Input::Tick => self.poll(),
                     Input::Down { x, y, btn: b, dbl } => {
                         let (x, y) = (x / self.scale, y / self.scale);
-                        let acts = self.logic.down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
+                        let acts =
+                            self.logic
+                                .down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
                         self.act(acts);
                     }
                     Input::Move { x, y } => {
-                        let acts = self.logic.moved(x / self.scale, y / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .moved(x / self.scale, y / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Delta { dx, dy } => {
-                        let acts = self.logic.delta(dx / self.scale, dy / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .delta(dx / self.scale, dy / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Up { .. } => {
@@ -1482,7 +1794,9 @@ mod gui {
                         }
                     }
                     Input::Wheel { x, y, notches } => {
-                        let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
+                        let acts =
+                            self.logic
+                                .wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
                     Input::Key { .. } | Input::Drop { .. } => {}
@@ -1499,7 +1813,8 @@ mod gui {
         }
 
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
+            self.win
+                .to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
         /// Analyzer settings, or `None` when nothing is monitored.
@@ -1594,10 +1909,12 @@ mod gui {
         fn paint(&mut self) {
             self.dirty = false;
             let extra = self.params.extra_copy();
-            let histogram = params::flag(&extra, params::F_HISTOGRAM) || params::flag(&extra, params::F_HEATMAP);
-            let spectrum =
-                (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.cols.is_empty())
-                    .then_some(self.analyzer.cols.as_slice());
+            let histogram = params::flag(&extra, params::F_HISTOGRAM)
+                || params::flag(&extra, params::F_HEATMAP);
+            let spectrum = (histogram
+                && params::byte(&extra, params::MONITOR_BYTE) != 0
+                && !self.analyzer.cols.is_empty())
+            .then_some(self.analyzer.cols.as_slice());
             let look = Look {
                 s: self.logic.shown(),
                 extra: &extra,
@@ -1620,7 +1937,11 @@ mod tests {
     use super::*;
 
     fn logic() -> Logic {
-        let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+        let mut l = Logic::new(
+            Arc::new(EqParams::default()),
+            Arc::new(Shared::default()),
+            None,
+        );
         paint(&mut l);
         l
     }
@@ -1628,7 +1949,12 @@ mod tests {
     fn paint(l: &mut Logic) {
         let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         let extra = l.params.extra_copy();
-        let look = view::Look { s: l.shown(), extra: &extra, spectrum: None, rate: 48000.0 };
+        let look = view::Look {
+            s: l.shown(),
+            extra: &extra,
+            spectrum: None,
+            rate: 48000.0,
+        };
         l.hits = view::paint(&mut c, &look, &l.view);
     }
 
@@ -1636,7 +1962,12 @@ mod tests {
     fn pixels(l: &mut Logic) -> Vec<u32> {
         let mut c = ui::Canvas::new(view::W, view::H, 1.0).unwrap();
         let extra = l.params.extra_copy();
-        let look = view::Look { s: l.shown(), extra: &extra, spectrum: None, rate: 48000.0 };
+        let look = view::Look {
+            s: l.shown(),
+            extra: &extra,
+            spectrum: None,
+            rate: 48000.0,
+        };
         l.hits = view::paint(&mut c, &look, &l.view);
         let mut px = vec![0u32; (view::W * view::H) as usize];
         c.copy_to_xrgb(&mut px);
@@ -1648,7 +1979,12 @@ mod tests {
     }
 
     fn centre(l: &Logic, t: Target) -> (f32, f32) {
-        let h = l.hits.iter().rev().find(|h| h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
+        let h = l
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.t == t)
+            .unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
     }
 
@@ -1665,7 +2001,10 @@ mod tests {
                 .iter()
                 .position(|it| matches!(it, MenuItem::Item { label, .. } if label == "Create automation clip"))
                 .unwrap();
-            (matches!(&m.items[i], MenuItem::Item { enabled: true, .. }), m.cmds[i].clone())
+            (
+                matches!(&m.items[i], MenuItem::Item { enabled: true, .. }),
+                m.cmds[i].clone(),
+            )
         };
         assert!(!entry(&l).0, "another host: disabled");
         l.hosted = true;
@@ -1686,12 +2025,28 @@ mod tests {
         // 64 px of 640 = a tenth of 36 dB.
         assert!((l.vals.plain(&level_id(3)) - 3.6).abs() < 1e-3);
         // Ctrl: a quarter of the speed.
-        l.delta(0.0, -64.0, Mods { ctrl: true, ..Mods::default() });
+        l.delta(
+            0.0,
+            -64.0,
+            Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+        );
         assert!((l.vals.plain(&level_id(3)) - 4.5).abs() < 1e-3);
         l.up(Btn::Left);
         assert!(!l.dragging());
         // Alt+click resets the band.
-        l.down(x, y, Btn::Left, Mods { alt: true, ..Mods::default() }, false);
+        l.down(
+            x,
+            y,
+            Btn::Left,
+            Mods {
+                alt: true,
+                ..Mods::default()
+            },
+            false,
+        );
         assert_eq!(l.vals.plain(&level_id(3)), 0.0);
         assert!((l.vals.norm(&freq_id(3)) - f0).abs() < 1e-6);
         // Wheel: width ±5 % per notch.
@@ -1719,7 +2074,10 @@ mod tests {
 
     /// Whether the first entry labelled `label` in `m` or its submenus can be picked.
     fn clickable(m: &MenuDef<Cmd>, label: &str) -> bool {
-        let it = m.items.iter().chain(m.subs.iter().flat_map(|(_, s)| s.items.iter()));
+        let it = m
+            .items
+            .iter()
+            .chain(m.subs.iter().flat_map(|(_, s)| s.items.iter()));
         it.clone()
             .find(|it| matches!(it, MenuItem::Item { label: l, .. } if l == label))
             .unwrap_or_else(|| panic!("no {label}"))
@@ -1735,7 +2093,10 @@ mod tests {
         let opts = |l: &Logic| eq::Options::from_image(&l.params.extra_copy());
         assert_eq!(hq(&l), 1, "a new instance: HQ Legacy");
         assert_eq!(opts(&l).mode(), eq::Mode::HqLegacy);
-        for (t, hint) in [(Target::Lin, "Linear phase"), (Target::Hq, "High quality (oversampling)")] {
+        for (t, hint) in [
+            (Target::Lin, "Linear phase"),
+            (Target::Hq, "High quality (oversampling)"),
+        ] {
             let (x, y) = centre(&l, t);
             l.moved(x, y, Mods::default());
             assert_eq!(l.hint, hint);
@@ -1747,14 +2108,21 @@ mod tests {
         assert!(l.take_edit(), "the host hears of it");
         assert_eq!(opts(&l).mode(), eq::Mode::Lin);
         assert_eq!(opts(&l).latency(44100.0), 1536);
-        l.pick(&MenuReq::Lin, Cmd::Byte(params::LIN_PRECISION_BYTE, 4), 0.0, 0.0);
+        l.pick(
+            &MenuReq::Lin,
+            Cmd::Byte(params::LIN_PRECISION_BYTE, 4),
+            0.0,
+            0.0,
+        );
         assert_eq!(opts(&l).latency(44100.0), 6144);
         l.down(x, y, Btn::Left, Mods::default(), false);
         assert_eq!(opts(&l).mode(), eq::Mode::HqLegacy);
         // HQ+ from the menu; the toggle switches bit 0 and keeps the mode.
         let (x, y) = centre(&l, Target::Hq);
         assert!(
-            l.down(x, y, Btn::Right, Mods::default(), false).iter().any(|a| matches!(a, Act::Menu(MenuReq::Hq, ..)))
+            l.down(x, y, Btn::Right, Mods::default(), false)
+                .iter()
+                .any(|a| matches!(a, Act::Menu(MenuReq::Hq, ..)))
         );
         l.pick(&MenuReq::Hq, Cmd::Hq(3), 0.0, 0.0);
         assert_eq!((hq(&l), opts(&l).mode()), (3, eq::Mode::HqPlus));
@@ -1764,17 +2132,38 @@ mod tests {
         l.down(x, y, Btn::Left, Mods::default(), false);
         assert_eq!((hq(&l), opts(&l).mode()), (3, eq::Mode::HqPlus));
         l.pick(&MenuReq::Hq, Cmd::Hq(2), 0.0, 0.0);
-        assert_eq!((hq(&l), opts(&l).mode(), opts(&l).latency(44100.0)), (1, eq::Mode::HqEnhanced, 44));
+        assert_eq!(
+            (hq(&l), opts(&l).mode(), opts(&l).latency(44100.0)),
+            (1, eq::Mode::HqEnhanced, 44)
+        );
         // Options nothing reads yet are greyed out; LIN's crossfade ("Linear phase mod speed"), phase rotation and the
         // analyzer's are not.
         let o = l.menu(&MenuReq::Options);
-        for label in ["Enhanced frequency", "High precision", "Smooth", "Adaptive", "Inherit bandwidth"] {
+        for label in [
+            "Enhanced frequency",
+            "High precision",
+            "Smooth",
+            "Adaptive",
+            "Inherit bandwidth",
+        ] {
             assert!(!clickable(&o, label), "{label}");
         }
-        for label in ["Lock B", "-120dB", "Average mode", "Highest", "Ultra", "Phase rotation"] {
+        for label in [
+            "Lock B",
+            "-120dB",
+            "Average mode",
+            "Highest",
+            "Ultra",
+            "Phase rotation",
+        ] {
             assert!(clickable(&o, label), "{label}");
         }
-        assert!(l.menu(&MenuReq::Phones).items.iter().all(|it| !it.clickable()));
+        assert!(
+            l.menu(&MenuReq::Phones)
+                .items
+                .iter()
+                .all(|it| !it.clickable())
+        );
     }
 
     #[test]
@@ -1808,7 +2197,10 @@ mod tests {
         }
         assert_eq!((spare(&a), spare(&b)), (0.0, 6.0));
         let reopened = Logic::new(a.params.clone(), a.shared.clone(), None);
-        assert_eq!(reopened.hint_for(Some(Target::Store), 0.0, 0.0), "Copy to B (locked)");
+        assert_eq!(
+            reopened.hint_for(Some(Target::Store), 0.0, 0.0),
+            "Copy to B (locked)"
+        );
         assert_eq!(b.hint_for(Some(Target::Store), 0.0, 0.0), "Copy to B");
     }
 
@@ -1816,8 +2208,16 @@ mod tests {
     #[test]
     fn tab_wheel_moves_a_step_per_notch_and_adds_up_fractions() {
         let mut l = logic();
-        let (tab, mark) = (centre(&l, Target::TypeTab(1)), centre(&l, Target::OrderMark(1)));
-        let at = |l: &Logic| (l.vals.plain(&type_id(1)) as i32, l.vals.plain(&order_id(1)) as i32);
+        let (tab, mark) = (
+            centre(&l, Target::TypeTab(1)),
+            centre(&l, Target::OrderMark(1)),
+        );
+        let at = |l: &Logic| {
+            (
+                l.vals.plain(&type_id(1)) as i32,
+                l.vals.plain(&order_id(1)) as i32,
+            )
+        };
         let k0 = at(&l).0;
         l.wheel(tab.0, tab.1, 0.5, Mods::default());
         assert_eq!(at(&l), (k0, 0));
@@ -1840,17 +2240,35 @@ mod tests {
         let mut l = logic();
         let x = view::band_x(1) + 6.0;
         for y in 4..27 {
-            assert!(matches!(l.hit(x, y as f32 + 0.5), Some(Target::TypeTab(1) | Target::OrderMark(1))), "y {y}");
+            assert!(
+                matches!(
+                    l.hit(x, y as f32 + 0.5),
+                    Some(Target::TypeTab(1) | Target::OrderMark(1))
+                ),
+                "y {y}"
+            );
         }
         assert_eq!(l.hit(x, 24.0), Some(Target::OrderMark(1)));
         // The tab body, and the slot's outline (which hover darkens).
         let (tab, slot) = ((view::band_x(1) + 1.0, 6.0), (view::band_x(1), 100.0));
         let none = pixels(&mut l);
-        for (y, tab_lit, slot_lit) in [(8.0, true, false), (24.0, true, false), (200.0, false, true)] {
+        for (y, tab_lit, slot_lit) in [
+            (8.0, true, false),
+            (24.0, true, false),
+            (200.0, false, true),
+        ] {
             l.view.mouse = Some((x, y));
             let p = pixels(&mut l);
-            assert_eq!(at(&p, tab.0, tab.1) != at(&none, tab.0, tab.1), tab_lit, "y {y}: tab");
-            assert_eq!(at(&p, slot.0, slot.1) != at(&none, slot.0, slot.1), slot_lit, "y {y}: slot");
+            assert_eq!(
+                at(&p, tab.0, tab.1) != at(&none, tab.0, tab.1),
+                tab_lit,
+                "y {y}: tab"
+            );
+            assert_eq!(
+                at(&p, slot.0, slot.1) != at(&none, slot.0, slot.1),
+                slot_lit,
+                "y {y}: slot"
+            );
         }
     }
 

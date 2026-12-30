@@ -11,11 +11,23 @@ use plugkit::live::LiveEdits;
 use crate::dsp::{Mode, Oversampling, Settings, IDENTITY};
 
 fn choice(name: &str, labels: &'static [&'static str], default: i32) -> IntParam {
-    IntParam::new(name, default, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-        .with_value_to_string(Arc::new(move |i| labels[i.clamp(0, labels.len() as i32 - 1) as usize].into()))
-        .with_string_to_value(Arc::new(move |s| {
-            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-        }))
+    IntParam::new(
+        name,
+        default,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32 - 1,
+        },
+    )
+    .with_value_to_string(Arc::new(move |i| {
+        labels[i.clamp(0, labels.len() as i32 - 1) as usize].into()
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        labels
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(s.trim()))
+            .map(|i| i as i32)
+    }))
 }
 
 #[derive(Params)]
@@ -57,18 +69,49 @@ pub struct SaturationParams {
 impl Default for SaturationParams {
     fn default() -> Self {
         let point = |i: usize| {
-            FloatParam::new(format!("Curve point {}", i + 1), IDENTITY[i], FloatRange::Linear { min: -1.0, max: 1.0 })
+            FloatParam::new(
+                format!("Curve point {}", i + 1),
+                IDENTITY[i],
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
         };
         Self {
-            mode: choice("Mode", &["Soft clip", "Hard clip", "Analog", "Tape", "Tube", "Curve"], 0),
+            mode: choice(
+                "Mode",
+                &["Soft clip", "Hard clip", "Analog", "Tape", "Tube", "Curve"],
+                0,
+            ),
             oversampling: choice("Oversampling", &["1x", "2x", "4x"], 1),
-            drive: FloatParam::new("Drive", 0.0, FloatRange::Linear { min: -12.0, max: 36.0 }).with_unit(" dB"),
+            drive: FloatParam::new(
+                "Drive",
+                0.0,
+                FloatRange::Linear {
+                    min: -12.0,
+                    max: 36.0,
+                },
+            )
+            .with_unit(" dB"),
             mix: FloatParam::new("Dry / wet", 1.0, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_value_to_string(Arc::new(|v| format!("{:.1}%", v * 100.0)))
                 .with_string_to_value(Arc::new(|s| {
-                    s.trim().trim_end_matches('%').parse::<f32>().ok().map(|v| v / 100.0)
+                    s.trim()
+                        .trim_end_matches('%')
+                        .parse::<f32>()
+                        .ok()
+                        .map(|v| v / 100.0)
                 })),
-            output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 24.0 }).with_unit(" dB"),
+            output: FloatParam::new(
+                "Output",
+                0.0,
+                FloatRange::Linear {
+                    min: -24.0,
+                    max: 24.0,
+                },
+            )
+            .with_unit(" dB"),
             auto_gain: BoolParam::new("Auto gain", false),
             p0: point(0),
             p1: point(1),

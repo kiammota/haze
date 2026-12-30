@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 
 use crossbeam_queue::ArrayQueue;
 
-use super::{auto_bypass, multicore, notes, param_auto, pdc, ChannelState, InstClip, InstrumentRelease, InstTuning};
+use super::{
+    auto_bypass, multicore, notes, param_auto, pdc, ChannelState, InstClip, InstrumentRelease,
+    InstTuning,
+};
 use crate::instrument::{Instrument, MixerMidi, TransportInfo};
 
 /// What every generator channel's turn of a tick reads (`instrument_job`).
@@ -55,7 +58,14 @@ pub(super) struct InstLane<'a> {
 /// insert (its volume and pan, its pad) goes to `out` (`Engine::instruments_out` adds it in). An instrument busy
 /// elsewhere after the tick's wait misses the tick (`out.ran` stays false) and owes its frames.
 pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::MixScratch) {
-    let InstLane { c, fines, owed, pad, until, out } = lane;
+    let InstLane {
+        c,
+        fines,
+        owed,
+        pad,
+        until,
+        out,
+    } = lane;
     let n = cx.n;
     let ch = &cx.channels[c];
     (out.ran, out.active) = (false, false);
@@ -63,7 +73,9 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
     for e in &mut out.extra {
         e.clear();
     }
-    let Some(inst) = ch.instrument.0.as_ref() else { return };
+    let Some(inst) = ch.instrument.0.as_ref() else {
+        return;
+    };
     let Some(mut inst) = lock_busy(inst, until, cx.wait, cx.export) else {
         *owed += n;
         out.quiet.note(false, n);
@@ -92,7 +104,16 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         && fines.shift == ch.hosted_shift()
         && !cx.shapes.has_channel(c)
         && !inst.active();
-    if quiet_in && out.quiet.skip(true, Some(auto_bypass::hold_frames(auto_bypass::HOSTED_HOLD, cx.rate, out.delay))) {
+    if quiet_in
+        && out.quiet.skip(
+            true,
+            Some(auto_bypass::hold_frames(
+                auto_bypass::HOSTED_HOLD,
+                cx.rate,
+                out.delay,
+            )),
+        )
+    {
         out.active = false;
         return;
     }
@@ -144,7 +165,9 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         inst.midi(0, bytes);
     }
     // The layer whose notes it plays adds its levels to the channel's.
-    let layer = ch.via.and_then(|w| cx.channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
+    let layer = ch
+        .via
+        .and_then(|w| cx.channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
     let mut levels = ch.levels();
     if let Some((a, gain)) = layer {
         levels.volume = (f64::from(levels.volume) * a.volume * gain) as f32;
@@ -221,7 +244,11 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         inst.process(cx.rate, l, r);
     }
     drop(hosted);
-    out.delay = if cx.buffered { inst.reported_delay_buffered() } else { inst.reported_delay() };
+    out.delay = if cx.buffered {
+        inst.reported_delay_buffered()
+    } else {
+        inst.reported_delay()
+    };
     cx.preparation.observe(inst.needs_prepare(), out.delay);
     // An instrument without voice gains: the clips' shapes on its whole output. A clip that has ended keeps the channel
     // silent through its choke's tail only while no other clip of the channel plays; then the playing clips' gains
@@ -230,7 +257,10 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         for f in 0..n {
             let ended = |s: &InstClip| s.shape.since + s.age + f as u64 >= s.shape.total;
             let playing = shapes().any(|s| !ended(&*s));
-            let g: f32 = shapes().filter(|s| !(playing && ended(s))).map(|s| s.shape.at(s.age + f as u64)).product();
+            let g: f32 = shapes()
+                .filter(|s| !(playing && ended(s)))
+                .map(|s| s.shape.at(s.age + f as u64))
+                .product();
             l[f] *= g;
             r[f] *= g;
         }
@@ -241,7 +271,11 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
     let cl = if voiced { 1.0 } else { cl };
     // A third-party plugin gets twice the channel's volume through the pan split, as FL's plugin wrapper gives it.
     let wrapper = if inst.wrapper_levels() { 2.0 } else { 1.0 };
-    let (gl, gr) = if own_levels { (cl, cl) } else { ch.gain_after(n as u32, f64::from(cl) * wrapper, layer) };
+    let (gl, gr) = if own_levels {
+        (cl, cl)
+    } else {
+        ch.gain_after(n as u32, f64::from(cl) * wrapper, layer)
+    };
     // A level that changed smooths over the tick, as a voice's does: it has arrived when the curve says so (spec:
     // audio/automation.md).
     let (sl, sr) = out.gain.replace((gl, gr)).unwrap_or((gl, gr));
@@ -250,10 +284,15 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
             into.extend(l.iter().zip(r.iter()).flat_map(|(&a, &b)| [a * gl, b * gr]));
         } else {
             let (dl, dr) = ((gl - sl) / n as f32, (gr - sr) / n as f32);
-            into.extend(l.iter().zip(r.iter()).enumerate().flat_map(|(f, (&a, &b))| {
-                let x = (f + 1) as f32;
-                [a * (sl + dl * x), b * (sr + dr * x)]
-            }));
+            into.extend(
+                l.iter()
+                    .zip(r.iter())
+                    .enumerate()
+                    .flat_map(|(f, (&a, &b))| {
+                        let x = (f + 1) as f32;
+                        [a * (sl + dl * x), b * (sr + dr * x)]
+                    }),
+            );
         }
     };
     levels(l, r, &mut out.buf);
@@ -269,7 +308,10 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         levels(side(0), side(1), &mut out.extra[k]);
         loud_extra |= !auto_bypass::silent(&out.extra[k]);
     }
-    out.quiet.note(quiet_in && !out.active && !loud_extra && auto_bypass::silent(&out.buf), n);
+    out.quiet.note(
+        quiet_in && !out.active && !loud_extra && auto_bypass::silent(&out.buf),
+        n,
+    );
     // Delay compensation: the channel waits for the latest path into its track.
     if let Some(pad) = pad.filter(|p| p.len() > 0) {
         pad.run(&mut out.buf);
@@ -293,16 +335,30 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
             let tuning = semitones + fines.tuning(key) - fines.glide[usize::from(key & 127)];
             inst.voice_tune(off, fines.sent(key), tuning, voice);
         }
-        notes::Note::On { key, vel, start, end, fine, levels, voice } => {
+        notes::Note::On {
+            key,
+            vel,
+            start,
+            end,
+            fine,
+            levels,
+            voice,
+        } => {
             // An instrument that ignores a tuning plays the note's pitch to the nearest semitone on a moved key.
             let sent = match (fines.moves, fines.root_move) {
-                (true, _) => (i32::from(key) + (fines.shift + fine).round() as i32).clamp(0, 127) as u8,
+                (true, _) => {
+                    (i32::from(key) + (fines.shift + fine).round() as i32).clamp(0, 127) as u8
+                }
                 // A plugin that bends: the root note moves the key, the bend carries the rest.
                 (false, Some(m)) => (i32::from(key) + m).clamp(0, 127) as u8,
                 (false, None) => key,
             };
             let k = key & 127;
-            (fines.fine[usize::from(k)], fines.glide[usize::from(k)], fines.sent[usize::from(k)]) = (fine, 0.0, sent);
+            (
+                fines.fine[usize::from(k)],
+                fines.glide[usize::from(k)],
+                fines.sent[usize::from(k)],
+            ) = (fine, 0.0, sent);
             fines.keys |= 1 << k;
             let tuning = fines.tuning(key);
             // A plugin that bends has the bend in place before the note starts, as FL's wrapper sends it (a plugin may

@@ -14,14 +14,20 @@ pub struct TablerIcon {
 }
 
 /// `minus` (outline)
-pub const MINUS: TablerIcon = TablerIcon { filled: false, d: "M 5 12 L 19 12" };
+pub const MINUS: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 5 12 L 19 12",
+};
 /// `squares` (outline)
 pub const SQUARES: TablerIcon = TablerIcon {
     filled: false,
     d: "M 8 10 C 8 8.895 8.895 8 10 8 L 19 8 C 20.105 8 21 8.895 21 10 L 21 19 C 21 20.105 20.105 21 19 21 L 10 21 C 8.895 21 8 20.105 8 19 Z M 16 8 L 16 5 C 16 3.895 15.105 3 14 3 L 5 3 C 3.895 3 3 3.895 3 5 L 3 14 C 3 15.105 3.895 16 5 16 L 8 16",
 };
 /// `x` (outline)
-pub const X: TablerIcon = TablerIcon { filled: false, d: "M 18 6 L 6 18 M 6 6 L 18 18" };
+pub const X: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 18 6 L 6 18 M 6 6 L 18 18",
+};
 /// `player-play` (filled)
 pub const PLAYER_PLAY: TablerIcon = TablerIcon {
     filled: true,
@@ -108,8 +114,10 @@ pub const GRID_DOTS: TablerIcon = TablerIcon {
     d: "M 5 5 M 4 5 C 4 5.552 4.448 6 5 6 C 5.552 6 6 5.552 6 5 C 6 4.448 5.552 4 5 4 C 4.448 4 4 4.448 4 5 M 12 5 M 11 5 C 11 5.552 11.448 6 12 6 C 12.552 6 13 5.552 13 5 C 13 4.448 12.552 4 12 4 C 11.448 4 11 4.448 11 5 M 19 5 M 18 5 C 18 5.552 18.448 6 19 6 C 19.552 6 20 5.552 20 5 C 20 4.448 19.552 4 19 4 C 18.448 4 18 4.448 18 5 M 5 12 M 4 12 C 4 12.552 4.448 13 5 13 C 5.552 13 6 12.552 6 12 C 6 11.448 5.552 11 5 11 C 4.448 11 4 11.448 4 12 M 12 12 M 11 12 C 11 12.552 11.448 13 12 13 C 12.552 13 13 12.552 13 12 C 13 11.448 12.552 11 12 11 C 11.448 11 11 11.448 11 12 M 19 12 M 18 12 C 18 12.552 18.448 13 19 13 C 19.552 13 20 12.552 20 12 C 20 11.448 19.552 11 19 11 C 18.448 11 18 11.448 18 12 M 5 19 M 4 19 C 4 19.552 4.448 20 5 20 C 5.552 20 6 19.552 6 19 C 6 18.448 5.552 18 5 18 C 4.448 18 4 18.448 4 19 M 12 19 M 11 19 C 11 19.552 11.448 20 12 20 C 12.552 20 13 19.552 13 19 C 13 18.448 12.552 18 12 18 C 11.448 18 11 18.448 11 19 M 19 19 M 18 19 C 18 19.552 18.448 20 19 20 C 19.552 20 20 19.552 20 19 C 20 18.448 19.552 18 19 18 C 18.448 18 18 18.448 18 19",
 };
 /// `trending-up` (outline)
-pub const TRENDING_UP: TablerIcon =
-    TablerIcon { filled: false, d: "M 3 17 L 9 11 L 13 15 L 21 7 M 14 7 L 21 7 L 21 14" };
+pub const TRENDING_UP: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 3 17 L 9 11 L 13 15 L 21 7 M 14 7 L 21 7 L 21 14",
+};
 /// `link` (outline)
 pub const LINK: TablerIcon = TablerIcon {
     filled: false,
@@ -196,7 +204,10 @@ pub const CARET_UP: TablerIcon = TablerIcon {
     d: "M 11.293 7.293 C 11.649 6.937 12.215 6.901 12.613 7.21 L 12.707 7.293 L 18.707 13.293 L 18.79 13.387 L 18.844 13.464 L 18.898 13.56 L 18.915 13.596 L 18.942 13.663 L 18.974 13.771 L 18.984 13.824 L 18.994 13.884 L 18.998 13.941 L 19 14 L 18.998 14.059 L 18.993 14.117 L 18.984 14.177 L 18.974 14.229 L 18.942 14.337 L 18.915 14.404 L 18.845 14.536 L 18.78 14.626 L 18.707 14.707 L 18.613 14.79 L 18.536 14.844 L 18.44 14.898 L 18.404 14.915 L 18.337 14.942 L 18.229 14.974 L 18.176 14.984 L 18.116 14.994 L 18.059 14.998 L 18 15 L 6 15 C 5.148 15 4.703 14.014 5.217 13.377 L 5.293 13.293 L 11.293 7.293 Z",
 };
 /// `arrow-left` (outline)
-pub const ARROW_LEFT: TablerIcon = TablerIcon { filled: false, d: "M 5 12 L 19 12 M 5 12 L 11 18 M 5 12 L 11 6" };
+pub const ARROW_LEFT: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 5 12 L 19 12 M 5 12 L 11 18 M 5 12 L 11 6",
+};
 /// `star` (outline)
 pub const STAR: TablerIcon = TablerIcon {
     filled: false,
@@ -263,11 +274,15 @@ pub const VOLUME_OFF: TablerIcon = TablerIcon {
     d: "M 15 8 C 16.527 9.145 17.268 11.059 16.912 12.934 M 15.535 15.536 C 15.368 15.703 15.189 15.858 15 16 M 17.7 5 C 21.008 7.673 21.993 12.297 20.062 16.086 M 18.386 18.385 C 18.168 18.602 17.939 18.807 17.7 19 M 9.069 5.054 L 9.5 4.5 C 9.681 4.149 10.09 3.982 10.464 4.107 C 10.839 4.232 11.066 4.611 11 5 L 11 7 M 11 11 L 11 19 C 11.066 19.389 10.839 19.768 10.464 19.893 C 10.09 20.018 9.681 19.851 9.5 19.5 L 6 15 L 4 15 C 3.448 15 3 14.552 3 14 L 3 10 C 3 9.448 3.448 9 4 9 L 6 9 L 7.294 7.336 M 3 3 L 21 21",
 };
 /// `arrows-horizontal` (outline)
-pub const ARROWS_HORIZONTAL: TablerIcon =
-    TablerIcon { filled: false, d: "M 7 8 L 3 12 L 7 16 M 17 8 L 21 12 L 17 16 M 3 12 L 21 12" };
+pub const ARROWS_HORIZONTAL: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 7 8 L 3 12 L 7 16 M 17 8 L 21 12 L 17 16 M 3 12 L 21 12",
+};
 /// `slice` (outline)
-pub const SLICE: TablerIcon =
-    TablerIcon { filled: false, d: "M 3 19 L 18 4 L 21 7 L 15 13 L 17 15 C 13.448 18.846 8.047 20.389 3 19" };
+pub const SLICE: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 3 19 L 18 4 L 21 7 L 15 13 L 17 15 C 13.448 18.846 8.047 20.389 3 19",
+};
 /// `marquee-2` (outline)
 pub const MARQUEE_2: TablerIcon = TablerIcon {
     filled: false,
@@ -284,7 +299,10 @@ pub const VOLUME: TablerIcon = TablerIcon {
     d: "M 15 8 C 16.259 8.944 17 10.426 17 12 C 17 13.574 16.259 15.056 15 16 M 17.7 5 C 19.814 6.709 21.043 9.282 21.043 12 C 21.043 14.718 19.814 17.291 17.7 19 M 6 15 L 4 15 C 3.448 15 3 14.552 3 14 L 3 10 C 3 9.448 3.448 9 4 9 L 6 9 L 9.5 4.5 C 9.681 4.149 10.09 3.982 10.464 4.107 C 10.839 4.232 11.066 4.611 11 5 L 11 19 C 11.066 19.389 10.839 19.768 10.464 19.893 C 10.09 20.018 9.681 19.851 9.5 19.5 L 6 15",
 };
 /// `plus` (outline)
-pub const PLUS: TablerIcon = TablerIcon { filled: false, d: "M 12 5 L 12 19 M 5 12 L 19 12" };
+pub const PLUS: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 12 5 L 12 19 M 5 12 L 19 12",
+};
 /// `music` (outline)
 pub const MUSIC: TablerIcon = TablerIcon {
     filled: false,
@@ -316,10 +334,15 @@ pub const SETTINGS: TablerIcon = TablerIcon {
     d: "M 10.325 4.317 C 10.751 2.561 13.249 2.561 13.675 4.317 C 13.805 4.852 14.182 5.293 14.691 5.504 C 15.199 5.714 15.778 5.67 16.248 5.383 C 17.791 4.443 19.558 6.209 18.618 7.753 C 18.332 8.223 18.287 8.801 18.498 9.309 C 18.708 9.818 19.148 10.195 19.683 10.325 C 21.439 10.751 21.439 13.249 19.683 13.675 C 19.148 13.805 18.707 14.182 18.496 14.691 C 18.286 15.199 18.33 15.778 18.617 16.248 C 19.557 17.791 17.791 19.558 16.247 18.618 C 15.777 18.332 15.199 18.287 14.691 18.498 C 14.182 18.708 13.805 19.148 13.675 19.683 C 13.249 21.439 10.751 21.439 10.325 19.683 C 10.195 19.148 9.818 18.707 9.309 18.496 C 8.801 18.286 8.222 18.33 7.752 18.617 C 6.209 19.557 4.442 17.791 5.382 16.247 C 5.668 15.777 5.713 15.199 5.502 14.691 C 5.292 14.182 4.852 13.805 4.317 13.675 C 2.561 13.249 2.561 10.751 4.317 10.325 C 4.852 10.195 5.293 9.818 5.504 9.309 C 5.714 8.801 5.67 8.222 5.383 7.752 C 4.443 6.209 6.209 4.442 7.753 5.382 C 8.753 5.99 10.049 5.452 10.325 4.317 Z M 9 12 C 9 13.657 10.343 15 12 15 C 13.657 15 15 13.657 15 12 C 15 10.343 13.657 9 12 9 C 10.343 9 9 10.343 9 12",
 };
 /// `wave-square` (outline)
-pub const WAVE_SQUARE: TablerIcon =
-    TablerIcon { filled: false, d: "M 3 12 L 8 12 L 8 20 L 12 20 L 12 4 L 16 4 L 16 12 L 21 12" };
+pub const WAVE_SQUARE: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 3 12 L 8 12 L 8 20 L 12 20 L 12 4 L 16 4 L 16 12 L 21 12",
+};
 /// `wave-saw-tool` (outline)
-pub const WAVE_SAW_TOOL: TablerIcon = TablerIcon { filled: false, d: "M 3 12 L 8 12 L 12 20 L 12 4 L 16 12 L 21 12" };
+pub const WAVE_SAW_TOOL: TablerIcon = TablerIcon {
+    filled: false,
+    d: "M 3 12 L 8 12 L 12 20 L 12 4 L 16 12 L 21 12",
+};
 /// `timeline` (outline)
 pub const TIMELINE: TablerIcon = TablerIcon {
     filled: false,

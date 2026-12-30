@@ -11,11 +11,19 @@ fn impulses(rate: f64, channels: u8) -> SampleZone {
     for (seconds, amplitude) in [(0.0, 1.0), (0.1, 0.8), (0.25, 0.6), (0.4, 0.9)] {
         let frame = (seconds * rate) as usize;
         for channel in 0..usize::from(channels) {
-            pcm[frame * usize::from(channels) + channel] = if channel == 0 { amplitude } else { -amplitude };
+            pcm[frame * usize::from(channels) + channel] =
+                if channel == 0 { amplitude } else { -amplitude };
         }
     }
     SampleZone::new(
-        SampleZoneSpec { sample_rate: rate, channels, key_low: 60, key_high: 72, root_key: 60, ..Default::default() },
+        SampleZoneSpec {
+            sample_rate: rate,
+            channels,
+            key_low: 60,
+            key_high: 72,
+            root_key: 60,
+            ..Default::default()
+        },
         pcm,
     )
     .unwrap()
@@ -26,13 +34,25 @@ fn transient_analysis_detects_attacks_at_multiple_rates_and_channel_counts() {
     for rate in [22_050.0, 44_100.0, 48_000.0, 96_000.0] {
         for channels in [1, 2] {
             let preview = analyze(&impulses(rate, channels), 0.5, 12).unwrap();
-            assert_eq!(preview.markers.starts().len(), 4, "{rate} Hz, {channels} channels");
+            assert_eq!(
+                preview.markers.starts().len(),
+                4,
+                "{rate} Hz, {channels} channels"
+            );
             for (&actual, time) in preview.markers.starts().iter().zip([0.0, 0.1, 0.25, 0.4]) {
                 let expected = time * rate;
-                assert!((actual as f64 - expected).abs() < rate * 0.007, "{actual} != {expected}");
+                assert!(
+                    (actual as f64 - expected).abs() < rate * 0.007,
+                    "{actual} != {expected}"
+                );
                 assert!(actual as f64 <= expected + 1.0, "attack was cut");
             }
-            assert!(preview.peaks.iter().any(|[low, high]| *low < 0.0 || *high > 0.0));
+            assert!(
+                preview
+                    .peaks
+                    .iter()
+                    .any(|[low, high]| *low < 0.0 || *high > 0.0)
+            );
         }
     }
 }
@@ -77,11 +97,18 @@ fn sliced_bank_preserves_pcm_mapping_and_plays_each_key_after_round_trip() {
             loop_range: Some(2..8),
             ..Default::default()
         },
-        (0..12).flat_map(|i| [i as f32 / 16.0, -(i as f32) / 16.0]).collect(),
+        (0..12)
+            .flat_map(|i| [i as f32 / 16.0, -(i as f32) / 16.0])
+            .collect(),
     )
     .unwrap();
     let other = SampleZone::new(
-        SampleZoneSpec { key_low: 10, key_high: 10, root_key: 10, ..Default::default() },
+        SampleZoneSpec {
+            key_low: 10,
+            key_high: 10,
+            root_key: 10,
+            ..Default::default()
+        },
         vec![0.25, 0.5],
     )
     .unwrap();
@@ -111,8 +138,15 @@ fn sliced_bank_preserves_pcm_mapping_and_plays_each_key_after_round_trip() {
 
 #[test]
 fn slicing_rejects_out_of_range_mapping_and_mismatched_sources() {
-    let zone =
-        SampleZone::new(SampleZoneSpec { key_low: 60, key_high: 60, ..Default::default() }, vec![0.25; 20]).unwrap();
+    let zone = SampleZone::new(
+        SampleZoneSpec {
+            key_low: 60,
+            key_high: 60,
+            ..Default::default()
+        },
+        vec![0.25; 20],
+    )
+    .unwrap();
     let bank = SampleBank::new(vec![zone]).unwrap();
     let mut markers = SliceMarkers::new(20, 4).unwrap();
     markers.insert(10).unwrap();

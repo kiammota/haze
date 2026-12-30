@@ -20,13 +20,19 @@ impl State {
     /// Show `w` and bring it to the front.
     pub fn raise(&mut self, w: Win) {
         self.keyboard_follows_pointer = false;
-        if w.can_detach() && !self.shown(w) && WindowManagement::configured() == WindowManagement::Native {
+        if w.can_detach()
+            && !self.shown(w)
+            && WindowManagement::configured() == WindowManagement::Native
+        {
             self.detach_window(w);
         }
         self.z.retain(|&o| o != w);
         self.z.push(w);
         // Keep an anchored plugin palette visually attached above its summoning window.
-        if w != Win::PluginPalette && self.palette.anchor_win == Some(w) && self.shown(Win::PluginPalette) {
+        if w != Win::PluginPalette
+            && self.palette.anchor_win == Some(w)
+            && self.shown(Win::PluginPalette)
+        {
             self.z.retain(|&o| o != Win::PluginPalette);
             self.z.push(Win::PluginPalette);
         }

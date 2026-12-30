@@ -15,8 +15,10 @@ impl App {
         if !s.perf.placed {
             let w = s.work_rect();
             let (pw, ph) = views::perf::SIZE;
-            s.perf.pos =
-                ((w.x + (w.w - pw) / 2.0).max(0.0).round(), (w.y + (w.h - ph) / 2.0).max(views::work_y(s)).round());
+            s.perf.pos = (
+                (w.x + (w.w - pw) / 2.0).max(0.0).round(),
+                (w.y + (w.h - ph) / 2.0).max(views::work_y(s)).round(),
+            );
             s.perf.placed = true;
         }
         if !s.shown(Win::Perf) {
@@ -47,12 +49,18 @@ impl App {
             .iter()
             .map(|(&key, h)| {
                 let (synth, place) = match crate::plugins::fx_of(key) {
-                    None if key >= crate::plugins::MEMBER_KEY => (false, self.member_place(key).unwrap_or_default()),
+                    None if key >= crate::plugins::MEMBER_KEY => {
+                        (false, self.member_place(key).unwrap_or_default())
+                    }
                     None => (
                         true,
                         p.channels.get(key).map_or_else(
                             || format!("Channel {}", key + 1),
-                            |c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1)),
+                            |c| {
+                                c.name
+                                    .clone()
+                                    .unwrap_or_else(|| format!("Channel {}", c.index + 1))
+                            },
                         ),
                     ),
                     Some((0, slot)) => (false, format!("Master, slot {}", slot + 1)),
@@ -81,15 +89,21 @@ impl App {
             PerfAct::Find => p.finding = true,
             PerfAct::List => {}
             PerfAct::Row(i) => {
-                let Some(key) = p.shown().get(i).map(|r| r.key) else { return };
+                let Some(key) = p.shown().get(i).map(|r| r.key) else {
+                    return;
+                };
                 let now = crate::anim::now();
-                let double = p.last_click.is_some_and(|(k, t)| k == key && now.duration_since(t).as_millis() < 400);
+                let double = p
+                    .last_click
+                    .is_some_and(|(k, t)| k == key && now.duration_since(t).as_millis() < 400);
                 p.last_click = if double { None } else { Some((key, now)) };
                 if double {
                     // The channel's plugin window, or the mixer slot's.
                     match crate::plugins::fx_of(key) {
                         Some((track, slot)) => self.open_fx(track, slot),
-                        None if key >= crate::plugins::MEMBER_KEY => self.state.message = self.open_member_key(key),
+                        None if key >= crate::plugins::MEMBER_KEY => {
+                            self.state.message = self.open_member_key(key)
+                        }
                         None => self.state.session.pending_open = Some(key),
                     }
                 }
@@ -102,11 +116,18 @@ impl App {
         let fit = views::perf::rows_fit(&self.state);
         let p = &mut self.state.perf;
         let max = p.shown().len().saturating_sub(fit);
-        p.scroll = (p.scroll.min(max) as f32 - (notches * 3.0).round()).clamp(0.0, max as f32) as usize;
+        p.scroll =
+            (p.scroll.min(max) as f32 - (notches * 3.0).round()).clamp(0.0, max as f32) as usize;
     }
 
     /// Typing into the monitor's Find box. True when the key was taken.
-    pub(crate) fn perf_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+    pub(crate) fn perf_key(
+        &mut self,
+        key: &crate::keys::Key,
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+    ) -> bool {
         use crate::keys::{Key, NamedKey};
         let s = &mut self.state;
         let p = &mut s.perf;

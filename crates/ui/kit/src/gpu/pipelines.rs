@@ -16,7 +16,11 @@ pub struct PipelineManager {
 }
 
 impl PipelineManager {
-    pub fn new(device: &wgpu::Device, shaders: &ShaderManager, surface_format: wgpu::TextureFormat) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        shaders: &ShaderManager,
+        surface_format: wgpu::TextureFormat,
+    ) -> Self {
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("haze-globals-layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -137,6 +141,11 @@ impl PipelineManager {
             cache: None,
         });
 
-        Self { globals_layout, texture_layout, rect_pipeline, tex_pipeline }
+        Self {
+            globals_layout,
+            texture_layout,
+            rect_pipeline,
+            tex_pipeline,
+        }
     }
 }

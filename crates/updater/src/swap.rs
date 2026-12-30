@@ -24,7 +24,9 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
-        use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
         // SAFETY: a handle opened here is waited on and closed here.
         unsafe {
             let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
@@ -67,7 +69,10 @@ fn zombie(pid: u32) -> bool {
         // `/proc/<pid>/stat`: "pid (name) state ...": the state follows the last ')'.
         std::fs::read_to_string(format!("/proc/{pid}/stat"))
             .ok()
-            .and_then(|s| s.rfind(')').and_then(|i| s[i + 1..].trim_start().chars().next()))
+            .and_then(|s| {
+                s.rfind(')')
+                    .and_then(|i| s[i + 1..].trim_start().chars().next())
+            })
             .is_some_and(|c| c == 'Z' || c == 'X')
     }
     #[cfg(not(target_os = "linux"))]
@@ -79,12 +84,21 @@ fn zombie(pid: u32) -> bool {
 
 /// Puts `staged` (a file, or a `.app` folder) in place of `target`.
 pub fn replace(staged: &Path, target: &Path) -> Result<(), String> {
-    if staged.is_dir() { replace_bundle(staged, target) } else { replace_file(staged, target) }
+    if staged.is_dir() {
+        replace_bundle(staged, target)
+    } else {
+        replace_file(staged, target)
+    }
 }
 
 fn beside(target: &Path, suffix: &str) -> Result<PathBuf, String> {
-    let name = target.file_name().ok_or_else(|| format!("{}: no file name", target.display()))?.to_string_lossy();
-    let parent = target.parent().ok_or_else(|| format!("{}: no folder", target.display()))?;
+    let name = target
+        .file_name()
+        .ok_or_else(|| format!("{}: no file name", target.display()))?
+        .to_string_lossy();
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("{}: no folder", target.display()))?;
     Ok(parent.join(format!(".{name}.{suffix}")))
 }
 
@@ -193,13 +207,17 @@ pub fn relaunch(target: &Path) -> Result<(), String> {
     if let Some(dir) = target.parent() {
         cmd.current_dir(dir);
     }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    cmd.spawn().map(drop).map_err(|e| format!("starting {}: {e}", target.display()))
+    cmd.spawn()
+        .map(drop)
+        .map_err(|e| format!("starting {}: {e}", target.display()))
 }
 
 #[cfg(test)]
@@ -207,7 +225,8 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("haze-updater-test-{name}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("haze-updater-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -222,8 +241,10 @@ mod tests {
         replace(&staged, &target).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
         // Only the program is left (the staged copy is the caller's to delete).
-        let mut left: Vec<String> =
-            std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         left.sort();
         assert_eq!(left, ["Haze.exe", "staged.bin"]);
         std::fs::remove_dir_all(&d).unwrap();
@@ -240,7 +261,10 @@ mod tests {
         std::fs::write(target.join("Contents/MacOS/haze"), b"old").unwrap();
         std::fs::write(target.join("Contents/stale"), b"gone after").unwrap();
         replace(&staged, &target).unwrap();
-        assert_eq!(std::fs::read(target.join("Contents/MacOS/haze")).unwrap(), b"new");
+        assert_eq!(
+            std::fs::read(target.join("Contents/MacOS/haze")).unwrap(),
+            b"new"
+        );
         assert!(!target.join("Contents/stale").exists());
         assert!(!d.join(".Haze.app.old").exists());
         std::fs::remove_dir_all(&d).unwrap();

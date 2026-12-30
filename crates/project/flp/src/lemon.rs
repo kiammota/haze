@@ -97,18 +97,30 @@ pub fn to_lemon(file: &mut FlpFile, extra: &[Event]) -> Result<(), ReadError> {
     kept.retain(|e| !extra.iter().any(|x| x.id == e.id));
     kept.extend_from_slice(extra);
     let mut header = match file.chunks.first() {
-        Some(Chunk { tag, body: ChunkBody::Raw(raw) }) if *tag == HEADER => raw.clone(),
+        Some(Chunk {
+            tag,
+            body: ChunkBody::Raw(raw),
+        }) if *tag == HEADER => raw.clone(),
         _ => Vec::new(),
     };
     header.resize(header.len().max(4), 0);
     header[..2].copy_from_slice(&VERSION.to_le_bytes());
     file.chunks.retain(|c| c.tag != HEADER && c.tag != EXTRA);
-    file.chunks.insert(0, Chunk { tag: HEADER, body: ChunkBody::Raw(header) });
+    file.chunks.insert(
+        0,
+        Chunk {
+            tag: HEADER,
+            body: ChunkBody::Raw(header),
+        },
+    );
     let mut raw = Vec::new();
     for e in &kept {
         e.encode_into(&mut raw);
     }
-    file.chunks.push(Chunk { tag: EXTRA, body: ChunkBody::Raw(raw) });
+    file.chunks.push(Chunk {
+        tag: EXTRA,
+        body: ChunkBody::Raw(raw),
+    });
     Ok(())
 }
 
@@ -157,12 +169,22 @@ mod tests {
         assert!(is_lemon(&back));
         assert_eq!(version(&back), Some(VERSION));
         assert_eq!(saved_by_text(&back).as_deref(), Some("Haze 0.1"));
-        assert_eq!(back.header().and_then(|h| h.ppq()), Some(96), "the FLP chunks read as before");
+        assert_eq!(
+            back.header().and_then(|h| h.ppq()),
+            Some(96),
+            "the FLP chunks read as before"
+        );
         let mut again = back.clone();
         to_lemon(&mut again, &[saved_by("Haze 0.2")]).unwrap();
-        let ids: Vec<(u8, Vec<u8>)> =
-            events(&again).unwrap().iter().map(|e| (e.id, e.data().unwrap().to_vec())).collect();
-        assert_eq!(ids, vec![(230, vec![1, 2, 3]), (SAVED_BY, b"Haze 0.2".to_vec())]);
+        let ids: Vec<(u8, Vec<u8>)> = events(&again)
+            .unwrap()
+            .iter()
+            .map(|e| (e.id, e.data().unwrap().to_vec()))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![(230, vec![1, 2, 3]), (SAVED_BY, b"Haze 0.2".to_vec())]
+        );
         assert_eq!(again.chunks.iter().filter(|c| c.tag == EXTRA).count(), 1);
         to_flp(&mut again);
         assert_eq!(again.to_bytes().unwrap(), plain.to_bytes().unwrap());

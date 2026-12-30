@@ -21,7 +21,10 @@ pub fn press_ruler(app: &mut App, grid: Rect, right: bool) {
     } else {
         // A double click clears the time selection (a Haze choice, besides FL's right click).
         let now = crate::anim::now();
-        let double = s.playlist.last_ruler.is_some_and(|t| now.duration_since(t).as_millis() < 450);
+        let double = s
+            .playlist
+            .last_ruler
+            .is_some_and(|t| now.duration_since(t).as_millis() < 450);
         s.playlist.last_ruler = (!double).then_some(now);
         if double {
             s.playlist.range = None;
@@ -51,7 +54,8 @@ pub fn marker_at(s: &State, g: &PGeom, x: f32) -> Option<usize> {
 
 /// Width of a marker tab: its action's icon and its label.
 pub fn marker_w(s: &State, m: &TimeMarker) -> f32 {
-    let n = crate::perform_ui::pad_name(s, m).map_or_else(|| m.name.chars().count(), |p| p.chars().count());
+    let n = crate::perform_ui::pad_name(s, m)
+        .map_or_else(|| m.name.chars().count(), |p| p.chars().count());
     (n as f32 * 7.0 + 18.0 + marker_icon(m.kind).0).max(24.0)
 }
 
@@ -116,13 +120,20 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
     // Performance mode: a click on a playing track's header stops it at the next sync point, with Alt at once (spec:
     // ui/performance-mode.md §3).
     if crate::perform_ui::zone(s).is_some() && s.session.perform.live.contains_key(&t) {
-        let playing = app.state.session.transport.playing().then(|| app.state.session.transport.tick().max(0.0) as u32);
+        let playing = app
+            .state
+            .session
+            .transport
+            .playing()
+            .then(|| app.state.session.transport.tick().max(0.0) as u32);
         crate::perform_ui::stop(&mut app.state, t, playing, app.alt);
     }
     let s = &mut app.state;
     let now = crate::anim::now();
     let double = !shift
-        && s.playlist.last_header.is_some_and(|(lt, when)| lt == t && now.duration_since(when).as_millis() < 450);
+        && s.playlist
+            .last_header
+            .is_some_and(|(lt, when)| lt == t && now.duration_since(when).as_millis() < 450);
     if shift {
         select_track_range(s, t);
     } else {
@@ -138,7 +149,11 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
 /// Track LED: click mutes, Ctrl+click or right-click solos (§6).
 pub fn press_led(app: &mut App, t: u16, right: bool) {
     // Alt: the whole group the track is in (its group track and the tracks grouped under it).
-    let group = if app.alt { group_span(&app.state, t) } else { None };
+    let group = if app.alt {
+        group_span(&app.state, t)
+    } else {
+        None
+    };
     match group {
         Some(g) if right || app.ctrl => toggle_group_solo(&mut app.state, g),
         Some(g) => {
@@ -181,7 +196,9 @@ pub(super) fn toggle_group_solo(s: &mut State, (a, b): (u16, u16)) {
             return put_tracks_on(s, states);
         }
     }
-    let on = (0..states.len()).map(|k| (usize::from(a)..=usize::from(b)).contains(&k)).collect();
+    let on = (0..states.len())
+        .map(|k| (usize::from(a)..=usize::from(b)).contains(&k))
+        .collect();
     s.playlist.solo = Some((a, states));
     put_tracks_on(s, on);
 }
@@ -190,40 +207,71 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
     let text = match target {
         EditTarget::TrackName(t) => track_name(&s.session, t),
         EditTarget::ArrangementName => arrangement_name(&s.session),
-        EditTarget::MarkerName(i) => markers(&s.session).get(i).map(|m| m.name.clone()).unwrap_or_default(),
-        EditTarget::NewMarker(_) | EditTarget::MarkerBase(_) | EditTarget::MarkerTwo(..) => String::new(),
+        EditTarget::MarkerName(i) => markers(&s.session)
+            .get(i)
+            .map(|m| m.name.clone())
+            .unwrap_or_default(),
+        EditTarget::NewMarker(_) | EditTarget::MarkerBase(_) | EditTarget::MarkerTwo(..) => {
+            String::new()
+        }
         EditTarget::PointValue(ch, i) => {
-            let v = s.session.project.automation(ch).and_then(|a| a.points.get(i)).map_or(0.0, |p| p.value);
-            match s.session.project.automation(ch).and_then(|a| a.target()).map(target::decode) {
+            let v = s
+                .session
+                .project
+                .automation(ch)
+                .and_then(|a| a.points.get(i))
+                .map_or(0.0, |p| p.value);
+            match s
+                .session
+                .project
+                .automation(ch)
+                .and_then(|a| a.target())
+                .map(target::decode)
+            {
                 Some(target::Target::Tempo) => format!("{:.3}", auto_tempo(v)),
                 _ => format!("{:.1}%", v * 100.0),
             }
         }
         EditTarget::PatternName(n) => source_name(&s.session, ClipSource::Pattern(n)),
-        EditTarget::MixerName(n) => {
-            crate::edit::mixer::track(&s.session, n).and_then(|m| m.name.clone()).unwrap_or_default()
+        EditTarget::MixerName(n) => crate::edit::mixer::track(&s.session, n)
+            .and_then(|m| m.name.clone())
+            .unwrap_or_default(),
+        EditTarget::SlotName(t, k) => {
+            crate::edit::mixer::slot_name(&s.session, t, k).unwrap_or_default()
         }
-        EditTarget::SlotName(t, k) => crate::edit::mixer::slot_name(&s.session, t, k).unwrap_or_default(),
-        EditTarget::MemberName(t, k, id) => {
-            crate::edit::container::member(&s.session, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default()
-        }
+        EditTarget::MemberName(t, k, id) => crate::edit::container::member(&s.session, t, k, id)
+            .map(|m| m.shown().to_string())
+            .unwrap_or_default(),
         EditTarget::MixerInsert(_) => "2".into(),
         EditTarget::MixerGroup(_) | EditTarget::MixerSubmix(_) => String::new(),
         EditTarget::Chords => crate::chord_tool::last(),
         EditTarget::TypeIn(t, norm) => crate::typein_ui::text(s, t, norm),
         EditTarget::InlineText(_) => String::new(),
-        EditTarget::Handle(i, h) => {
-            clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default()
-        }
+        EditTarget::Handle(i, h) => clips(&s.session)
+            .get(i)
+            .map(|c| crate::clip_handles::text(c, h))
+            .unwrap_or_default(),
     };
-    let sel = matches!(target, EditTarget::Handle(..) | EditTarget::MixerName(_) | EditTarget::TrackName(_));
+    let sel = matches!(
+        target,
+        EditTarget::Handle(..) | EditTarget::MixerName(_) | EditTarget::TrackName(_)
+    );
     let len = crate::line_edit::char_len(&text);
-    s.playlist.edit = Some(TextEdit { target, text, at, sel, cursor: len, anchor: (sel && len > 0).then_some(0) });
+    s.playlist.edit = Some(TextEdit {
+        target,
+        text,
+        at,
+        sel,
+        cursor: len,
+        anchor: (sel && len > 0).then_some(0),
+    });
 }
 
 /// Enter in the text box.
 pub fn commit_edit(s: &mut State) {
-    let Some(e) = s.playlist.edit.take() else { return };
+    let Some(e) = s.playlist.edit.take() else {
+        return;
+    };
     if let EditTarget::InlineText(row) = e.target {
         crate::app::InlineEditor::commit_text(s, row, &e.text);
         return;
@@ -235,8 +283,17 @@ pub fn commit_edit(s: &mut State) {
         if added.is_some() && added == h.newest_id() && h.done() == h.steps.len() {
             // Inside the add's step: its undo takes the arrangement away whatever its name.
             let text = e.text.trim().to_string();
-            if let (false, Some(arrangement)) = (text.is_empty(), s.session.project.arrangement().map(|a| a.id.0)) {
-                if let Err(err) = crate::control_ui::run(s, vec![Command::SetArrangement { arrangement, name: text }]) {
+            if let (false, Some(arrangement)) = (
+                text.is_empty(),
+                s.session.project.arrangement().map(|a| a.id.0),
+            ) {
+                if let Err(err) = crate::control_ui::run(
+                    s,
+                    vec![Command::SetArrangement {
+                        arrangement,
+                        name: text,
+                    }],
+                ) {
                     s.message = Some(err);
                 }
                 s.session.dirty = true;
@@ -254,15 +311,18 @@ pub fn commit_edit(s: &mut State) {
     match e.target {
         // Names aren't in the playlist's step (`capture`): their own steps, which drop the empty one above.
         EditTarget::ArrangementName => {
-            if let (false, Some(arrangement)) =
-                (text.trim().is_empty(), s.session.project.arrangement().map(|a| a.id.0))
-                && let Err(err) = crate::control_ui::command(
-                    s,
-                    "Arrangement name",
-                    None,
-                    vec![Command::SetArrangement { arrangement, name: text.trim().to_string() }],
-                )
-            {
+            if let (false, Some(arrangement)) = (
+                text.trim().is_empty(),
+                s.session.project.arrangement().map(|a| a.id.0),
+            ) && let Err(err) = crate::control_ui::command(
+                s,
+                "Arrangement name",
+                None,
+                vec![Command::SetArrangement {
+                    arrangement,
+                    name: text.trim().to_string(),
+                }],
+            ) {
                 s.message = Some(err);
             }
         }
@@ -287,25 +347,45 @@ pub fn commit_edit(s: &mut State) {
             }
         }
         EditTarget::NewMarker(pos) => {
-            let name = if text.is_empty() { format!("Marker {}", markers(&s.session).len() + 1) } else { text };
+            let name = if text.is_empty() {
+                format!("Marker {}", markers(&s.session).len() + 1)
+            } else {
+                text
+            };
             add_markers(s, vec![TimeMarker::new(pos, &name)]);
         }
         EditTarget::MarkerBase(n) => {
-            let base = if text.is_empty() { "Marker".to_string() } else { text };
+            let base = if text.is_empty() {
+                "Marker".to_string()
+            } else {
+                text
+            };
             add_every(s, n, &base);
         }
         EditTarget::MarkerTwo(a, b) => {
             // FL's names, two spaces included: "Sec -  start", "Sec -  end" (measured).
-            let base = if text.is_empty() { "Marker".to_string() } else { text };
+            let base = if text.is_empty() {
+                "Marker".to_string()
+            } else {
+                text
+            };
             add_markers(
                 s,
-                vec![TimeMarker::new(a, &format!("{base} -  start")), TimeMarker::new(b, &format!("{base} -  end"))],
+                vec![
+                    TimeMarker::new(a, &format!("{base} -  start")),
+                    TimeMarker::new(b, &format!("{base} -  end")),
+                ],
             );
         }
         EditTarget::Handle(i, h) => crate::clip_handles::commit(s, i, h, &text),
         EditTarget::PointValue(ch, i) => {
             if let Some(v) = parse_value(&s.session, ch, &text) {
-                let beat = s.session.project.automation(ch).and_then(|a| a.points.get(i)).map_or(0.0, |p| p.beat);
+                let beat = s
+                    .session
+                    .project
+                    .automation(ch)
+                    .and_then(|a| a.points.get(i))
+                    .map_or(0.0, |p| p.beat);
                 auto_edit(s, ch, |s| move_point(&mut s.session, ch, i, beat, v));
             }
         }
@@ -358,12 +438,21 @@ pub fn commit_edit(s: &mut State) {
                 crate::control_ui::settle_ids(s);
             }
             let c = match s.session.project.pattern(n).map(|p| p.id.0) {
-                Some(pattern) => Some(Command::SetPattern { pattern, name: Some(text), color: None, length: None }),
-                None => {
-                    (!text.is_empty()).then_some(Command::AddPattern { name: Some(text), color: None, number: Some(n) })
-                }
+                Some(pattern) => Some(Command::SetPattern {
+                    pattern,
+                    name: Some(text),
+                    color: None,
+                    length: None,
+                }),
+                None => (!text.is_empty()).then_some(Command::AddPattern {
+                    name: Some(text),
+                    color: None,
+                    number: Some(n),
+                }),
             };
-            if let Some(Err(e)) = c.map(|c| crate::control_ui::command(s, "Pattern name", None, vec![c])) {
+            if let Some(Err(e)) =
+                c.map(|c| crate::control_ui::command(s, "Pattern name", None, vec![c]))
+            {
                 s.message = Some(e);
             }
         }

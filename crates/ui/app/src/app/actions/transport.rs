@@ -18,7 +18,14 @@ impl App {
     /// Auto scrolling switch (toolbar, OPTIONS menu): followed from the next move of the playhead.
     pub fn toggle_autoscroll(&mut self) {
         let on = crate::autoscroll::toggle();
-        self.state.message = Some(if on { "Auto scrolling on" } else { "Auto scrolling off" }.into());
+        self.state.message = Some(
+            if on {
+                "Auto scrolling on"
+            } else {
+                "Auto scrolling off"
+            }
+            .into(),
+        );
         self.invalidate();
     }
 
@@ -33,7 +40,12 @@ impl App {
             || now.paused
             || matches!(
                 self.drag,
-                Some(Drag::Scroll { .. } | Drag::BarZoom { .. } | Drag::BarEdge { .. } | Drag::BarRows { .. })
+                Some(
+                    Drag::Scroll { .. }
+                        | Drag::BarZoom { .. }
+                        | Drag::BarEdge { .. }
+                        | Drag::BarRows { .. }
+                )
             )
         {
             return;
@@ -58,7 +70,9 @@ impl App {
                 self.playlist_scrolled(before);
             }
         }
-        let Some(g) = self.piano_grid.filter(|_| self.state.shown(Win::PianoRoll)) else { return };
+        let Some(g) = self.piano_grid.filter(|_| self.state.shown(Win::PianoRoll)) else {
+            return;
+        };
         let Some(tick) = pattern_tick else { return };
         let left = self.scroll_get(Scroll::PianoX);
         let x = tick * self.state.piano.px_per_beat / ppq;
@@ -89,7 +103,11 @@ impl App {
             paused: self.state.session.transport.paused(),
             tick: self.state.session.transport.display_tick(),
             song: self.state.session.transport.song(),
-            sounding: if playing { self.state.session.transport.sounding() } else { Vec::new() },
+            sounding: if playing {
+                self.state.session.transport.sounding()
+            } else {
+                Vec::new()
+            },
             tempo: self.state.session.transport.tempo(),
         }
     }
@@ -109,8 +127,14 @@ impl App {
         drop(project);
         trace::mark(Mark::ProjectReady);
         self.state.session.transport.stop();
-        self.state.session.transport.set_loop(self.state.playlist.range);
-        self.state.session.transport.play_shared_counted(p, PlayMode::Song, f64::from(tick), 0);
+        self.state
+            .session
+            .transport
+            .set_loop(self.state.playlist.range);
+        self.state
+            .session
+            .transport
+            .play_shared_counted(p, PlayMode::Song, f64::from(tick), 0);
         crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Transport);
         crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Playlist);
         self.release_transport_keys();
@@ -125,7 +149,10 @@ impl App {
         clip.position = 0;
         clip.track = 0;
         clip.muted = false;
-        p.arrangements = vec![model::Arrangement { clips: vec![clip], ..Default::default() }];
+        p.arrangements = vec![model::Arrangement {
+            clips: vec![clip],
+            ..Default::default()
+        }];
         self.state.session.transport.preview_song(p);
     }
 

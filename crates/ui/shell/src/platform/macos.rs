@@ -76,12 +76,23 @@ extern "C-unwind" fn should_terminate(
 /// Files the Finder asked the app to open since the last call (a double-clicked project, a file dropped on the Dock
 /// icon), oldest first.
 pub fn take_opened() -> Vec<PathBuf> {
-    OPENED.lock().map(|mut o| std::mem::take(&mut *o)).unwrap_or_default()
+    OPENED
+        .lock()
+        .map(|mut o| std::mem::take(&mut *o))
+        .unwrap_or_default()
 }
 
 /// `-application:openURLs:` for winit's application delegate: the files go to the app (`take_opened`).
-extern "C-unwind" fn open_urls(_this: &AnyObject, _cmd: Sel, _app: &NSApplication, urls: &NSArray<NSURL>) {
-    let paths = urls.iter().filter_map(|u| u.path()).map(|p| PathBuf::from(p.to_string()));
+extern "C-unwind" fn open_urls(
+    _this: &AnyObject,
+    _cmd: Sel,
+    _app: &NSApplication,
+    urls: &NSArray<NSURL>,
+) {
+    let paths = urls
+        .iter()
+        .filter_map(|u| u.path())
+        .map(|p| PathBuf::from(p.to_string()));
     if let Ok(mut o) = OPENED.lock() {
         o.extend(paths);
     }
@@ -93,9 +104,13 @@ extern "C-unwind" fn open_urls(_this: &AnyObject, _cmd: Sel, _app: &NSApplicatio
 /// before the launch ends.
 pub fn hook_app(wake: fn()) {
     let _ = WAKE.set(wake);
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     let app = NSApplication::sharedApplication(mtm);
-    let Some(delegate) = app.delegate() else { return };
+    let Some(delegate) = app.delegate() else {
+        return;
+    };
     let delegate: &AnyObject = (*delegate).as_ref();
     let class = std::ptr::from_ref(delegate.class()).cast_mut();
     // SAFETY: each adds a method winit's delegate class does not implement, with the matching signature and type
@@ -105,7 +120,12 @@ pub fn hook_app(wake: fn()) {
             extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply,
             unsafe extern "C-unwind" fn(),
         >(should_terminate);
-        objc2::ffi::class_addMethod(class, sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr());
+        objc2::ffi::class_addMethod(
+            class,
+            sel!(applicationShouldTerminate:),
+            imp,
+            c"Q@:@".as_ptr(),
+        );
         let imp = std::mem::transmute::<
             extern "C-unwind" fn(&AnyObject, Sel, &NSApplication, &NSArray<NSURL>),
             unsafe extern "C-unwind" fn(),
@@ -118,7 +138,9 @@ pub fn hook_app(wake: fn()) {
 }
 
 fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
-    let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else { return None };
+    let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
     // SAFETY: winit's live content view.
     let view: &NSView = unsafe { h.ns_view.cast().as_ref() };
     view.window()
@@ -126,7 +148,9 @@ fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
 
 /// Height of the primary screen (points): AppKit counts y upward from its bottom.
 fn primary_height(mtm: MainThreadMarker) -> f64 {
-    NSScreen::screens(mtm).firstObject().map_or(0.0, |s| s.frame().size.height)
+    NSScreen::screens(mtm)
+        .firstObject()
+        .map_or(0.0, |s| s.frame().size.height)
 }
 
 /// Cursor position and outer window rect (left, top, right, bottom) in screen px.
@@ -138,16 +162,24 @@ pub fn screen_state(window: &Window) -> Option<crate::display::ScreenState> {
     let f = win.frame();
     let px = |v: f64| (v * k).round() as i32;
     let (l, t) = (px(f.origin.x), px(top - f.origin.y - f.size.height));
-    Some(((px(p.x), px(top - p.y)), (l, t, l + px(f.size.width), t + px(f.size.height))))
+    Some((
+        (px(p.x), px(top - p.y)),
+        (l, t, l + px(f.size.width), t + px(f.size.height)),
+    ))
 }
 
 /// Moves / resizes the window to `r` (left, top, right, bottom; screen px) in one call.
 pub fn set_rect(window: &Window, r: (i32, i32, i32, i32)) {
-    let (Some(mtm), Some(win)) = (MainThreadMarker::new(), ns_window(window)) else { return };
+    let (Some(mtm), Some(win)) = (MainThreadMarker::new(), ns_window(window)) else {
+        return;
+    };
     let (k, top) = (window.scale_factor(), primary_height(mtm));
     let pt = |v: i32| f64::from(v) / k;
     let size = NSSize::new(pt(r.2 - r.0), pt(r.3 - r.1));
-    win.setFrame_display(NSRect::new(NSPoint::new(pt(r.0), top - pt(r.1) - size.height), size), true);
+    win.setFrame_display(
+        NSRect::new(NSPoint::new(pt(r.0), top - pt(r.1) - size.height), size),
+        true,
+    );
 }
 
 /// The work area of the window's screen (points, AppKit's coordinates): the screen without the menu bar and the Dock.
@@ -157,8 +189,12 @@ fn work_area(win: &NSWindow) -> Option<NSRect> {
 
 /// Whether the window fills its screen's work area.
 pub fn is_maximized(window: &Window) -> bool {
-    let Some(win) = ns_window(window) else { return false };
-    let (f, Some(w)) = (win.frame(), work_area(&win)) else { return false };
+    let Some(win) = ns_window(window) else {
+        return false;
+    };
+    let (f, Some(w)) = (win.frame(), work_area(&win)) else {
+        return false;
+    };
     let near = |a: f64, b: f64| (a - b).abs() < 1.0;
     near(f.origin.x, w.origin.x)
         && near(f.origin.y, w.origin.y)
@@ -181,11 +217,20 @@ pub fn set_maximized(window: &Window, on: bool) {
         RESTORE.take().unwrap_or_else(|| {
             let k = window.scale_factor();
             let size = window.inner_size();
-            let (w, h) =
-                ((f64::from(size.width) / k).min(work.size.width), (f64::from(size.height) / k).min(work.size.height));
-            let (w, h) = if (w, h) == (work.size.width, work.size.height) { (w * 0.9, h * 0.85) } else { (w, h) };
+            let (w, h) = (
+                (f64::from(size.width) / k).min(work.size.width),
+                (f64::from(size.height) / k).min(work.size.height),
+            );
+            let (w, h) = if (w, h) == (work.size.width, work.size.height) {
+                (w * 0.9, h * 0.85)
+            } else {
+                (w, h)
+            };
             NSRect::new(
-                NSPoint::new(work.origin.x + (work.size.width - w) / 2.0, work.origin.y + (work.size.height - h) / 2.0),
+                NSPoint::new(
+                    work.origin.x + (work.size.width - w) / 2.0,
+                    work.origin.y + (work.size.height - h) / 2.0,
+                ),
                 NSSize::new(w, h),
             )
         })

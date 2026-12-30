@@ -37,13 +37,39 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
 /// page's ranges end before their last number (6 px apart, 8 px from the edges); a card's `x1` and `y1` are its last
 /// pixels.
 const CARDS: [Card; 2] = [
-    Card { x0: 8.0, x1: 155.0, y0: 28.0, y1: 103.0, heading: "CLIPPER" },
-    Card { x0: 162.0, x1: 311.0, y0: 28.0, y1: 151.0, heading: "CURVE" },
+    Card {
+        x0: 8.0,
+        x1: 155.0,
+        y0: 28.0,
+        y1: 103.0,
+        heading: "CLIPPER",
+    },
+    Card {
+        x0: 162.0,
+        x1: 311.0,
+        y0: 28.0,
+        y1: 151.0,
+        heading: "CURVE",
+    },
 ];
 
 const CONTROLS: [Control; 2] = [
-    Control::Knob { id: "threshold", cx: 46.0, cy: 62.0, r: 20.0, caption: "THRESHOLD", bipolar: false },
-    Control::Knob { id: "post", cx: 118.0, cy: 62.0, r: 20.0, caption: "POST GAIN", bipolar: false },
+    Control::Knob {
+        id: "threshold",
+        cx: 46.0,
+        cy: 62.0,
+        r: 20.0,
+        caption: "THRESHOLD",
+        bipolar: false,
+    },
+    Control::Knob {
+        id: "post",
+        cx: 118.0,
+        cy: 62.0,
+        r: 20.0,
+        caption: "POST GAIN",
+        bipolar: false,
+    },
 ];
 
 pub const SPEC: &Spec = &Spec {
@@ -60,8 +86,16 @@ pub const SPEC: &Spec = &Spec {
     size: (320, 160),
     cards: &CARDS,
     controls: &CONTROLS,
-    display: Some(Display { r: Rect::new(170.0, 36.0, 134.0, 108.0), draw: curve }),
-    mark: Mark { x: 82.0, y: 114.0, anchor: 0.5, stacked: true },
+    display: Some(Display {
+        r: Rect::new(170.0, 36.0, 134.0, 108.0),
+        draw: curve,
+    }),
+    mark: Mark {
+        x: 82.0,
+        y: 114.0,
+        anchor: 0.5,
+        stacked: true,
+    },
     hint: None,
     labels: &[],
     text,
@@ -86,7 +120,9 @@ fn parse(k: usize, s: &str) -> Option<i32> {
 }
 
 fn settings(v: &[i32]) -> Settings {
-    Settings { v: std::array::from_fn(|k| v[k]) }
+    Settings {
+        v: std::array::from_fn(|k| v[k]),
+    }
 }
 
 /// The curve the settings make (input -2..2 across, output -1.25..1.25 up), post gain included.
@@ -118,10 +154,14 @@ impl Kind for SoftClipperKind {
     const SPEC: &'static Spec = SPEC;
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-soft-clipper";
     const CLAP_DESCRIPTION: &'static str = "Haze's soft clipper";
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Distortion,
+        ClapFeature::Stereo,
+    ];
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Clipr";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
 }
 
 pub type HazeClip = SmallFx<SoftClipperKind>;

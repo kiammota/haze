@@ -24,7 +24,9 @@ impl Spectrum {
         assert!(size >= 2 && size.is_power_of_two());
         Self {
             fft: Fft::new(size),
-            window: (0..size).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / size as f32).cos()).collect(),
+            window: (0..size)
+                .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / size as f32).cos())
+                .collect(),
             re: vec![0.0; size],
             im: vec![0.0; size],
             magnitudes: vec![0.0; size / 2 + 1],
@@ -41,13 +43,21 @@ impl Spectrum {
             return false;
         }
         for ((re, &sample), &window) in self.re.iter_mut().zip(samples).zip(&self.window) {
-            *re = if sample.is_finite() { sample * window } else { 0.0 };
+            *re = if sample.is_finite() {
+                sample * window
+            } else {
+                0.0
+            };
         }
         self.im.fill(0.0);
         self.fft.run(&mut self.re, &mut self.im);
         let n = self.size() as f32;
         for (i, m) in self.magnitudes.iter_mut().enumerate() {
-            let scale = if i == 0 || i == self.re.len() / 2 { 2.0 / n } else { 4.0 / n };
+            let scale = if i == 0 || i == self.re.len() / 2 {
+                2.0 / n
+            } else {
+                4.0 / n
+            };
             *m = self.re[i].hypot(self.im[i]) * scale;
         }
         true
@@ -87,8 +97,9 @@ mod tests {
         let n = 4096;
         let rate = 48000.0;
         let bin = 128;
-        let samples: Vec<_> =
-            (0..n).map(|i| 0.5 * (std::f32::consts::TAU * bin as f32 * i as f32 / n as f32).sin()).collect();
+        let samples: Vec<_> = (0..n)
+            .map(|i| 0.5 * (std::f32::consts::TAU * bin as f32 * i as f32 / n as f32).sin())
+            .collect();
         let mut spectrum = Spectrum::new(n);
         assert!(spectrum.analyze(&samples));
         assert!((spectrum.magnitudes()[bin] - 0.5).abs() < 1e-4);

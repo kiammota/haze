@@ -28,7 +28,8 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::Input(t, v) => {
             // An input chosen where there was none asks whether to record it alone (§1.4).
             let fresh = track(&s.session, t).is_some_and(|m| m.audio_in < 0 && v >= 0);
-            let ask = fresh && track(&s.session, t).is_some_and(|m| m.rec_source != model::REC_EXTERNAL);
+            let ask =
+                fresh && track(&s.session, t).is_some_and(|m| m.rec_source != model::REC_EXTERNAL);
             if set_io(s, t, set_track!(s, t, audio_in: v)) {
                 // ... and arms the track (spec: audio/disk-recording.md §4).
                 if fresh && let Some(m) = app.arm_tracks(&[t], true) {
@@ -86,7 +87,9 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             m
         }
         MCmd::SelectGroup(n) => {
-            let Some(g) = group(&s.session, n) else { return Some("Not in a group".into()) };
+            let Some(g) = group(&s.session, n) else {
+                return Some("Not in a group".into());
+            };
             s.selected_mixer = n;
             s.mixer.sel = g.collect();
             None
@@ -142,7 +145,10 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::AutoClips => {
             let on = crate::prefs::toggle(&crate::prefs::AUTO_AUDIO_CLIPS);
-            Some(format!("Auto-create audio clips {}", if on { "on" } else { "off" }))
+            Some(format!(
+                "Auto-create audio clips {}",
+                if on { "on" } else { "off" }
+            ))
         }
         MCmd::RecCheck(i) => crate::disk_rec_menu::toggle(i),
         MCmd::RecDepth(i) => crate::disk_rec_menu::set_depth(i),
@@ -188,7 +194,10 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             if let Some(&t) = tracks.first() {
                 s.playlist.track = t;
             }
-            Some(format!("Selected {k} channel(s) and {} playlist track(s)", tracks.len()))
+            Some(format!(
+                "Selected {k} channel(s) and {} playlist track(s)",
+                tracks.len()
+            ))
         }
         MCmd::AssignAudio(n) => {
             let tg = targets(s, n);
@@ -201,8 +210,14 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::SelectDest(n) => select_linked(s, n, true),
         MCmd::SelectSources(n) => select_linked(s, n, false),
         MCmd::SelectAll => {
-            s.mixer.sel =
-                s.session.project.mixer.iter().map(|m| m.index).filter(|&t| t <= inserts(&s.session)).collect();
+            s.mixer.sel = s
+                .session
+                .project
+                .mixer
+                .iter()
+                .map(|m| m.index)
+                .filter(|&t| t <= inserts(&s.session))
+                .collect();
             s.mixer.faders = FaderGroup::default();
             None
         }
@@ -214,7 +229,8 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::MoveRight(n) => move_track(s, n, 1),
         MCmd::Delete(n) => delete_track(s, n),
         MCmd::InsertOne(n) => Some(
-            insert_tracks(s, Some(n.max(1)), 1).map_or_else(|e| e, |n| format!("Inserted {}", name(&s.session, n))),
+            insert_tracks(s, Some(n.max(1)), 1)
+                .map_or_else(|e| e, |n| format!("Inserted {}", name(&s.session, n))),
         ),
         MCmd::InsertMultiple(n) => {
             crate::playlist::start_edit(s, EditTarget::MixerInsert(n.max(1)), at);
@@ -280,25 +296,36 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::MemberRename(slot, i) => {
             let t = s.selected_mixer;
-            if let Some(m) = crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned()) {
+            if let Some(m) =
+                crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned())
+            {
                 crate::playlist::start_edit(s, EditTarget::MemberName(t, slot, m.id), at);
             }
             None
         }
         MCmd::MemberColor(slot, i, c) => {
             let t = s.selected_mixer;
-            if let Some(m) = crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned()) {
-                crate::container_ui::edit_own(s, t, slot, m.id, crate::container::COLOR, |m| m.color = c);
+            if let Some(m) =
+                crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned())
+            {
+                crate::container_ui::edit_own(s, t, slot, m.id, crate::container::COLOR, |m| {
+                    m.color = c
+                });
             }
             None
         }
         MCmd::MemberRandomColor(slot, i) => {
             let t = s.selected_mixer;
-            if let Some(m) = crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned()) {
-                let seed = (u64::from(t) << 16 | u64::from(slot) << 8 | u64::from(m.id)).wrapping_mul(0x9e37_79b9)
+            if let Some(m) =
+                crate::edit::container::members(&s.session, t, slot).and_then(|l| l.get(i).cloned())
+            {
+                let seed = (u64::from(t) << 16 | u64::from(slot) << 8 | u64::from(m.id))
+                    .wrapping_mul(0x9e37_79b9)
                     ^ u64::from(rand_seed());
                 let c = crate::patterns::random_color(seed);
-                crate::container_ui::edit_own(s, t, slot, m.id, crate::container::COLOR, |m| m.color = Some(c));
+                crate::container_ui::edit_own(s, t, slot, m.id, crate::container::COLOR, |m| {
+                    m.color = Some(c)
+                });
             }
             None
         }
@@ -340,7 +367,11 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
 
 /// Tracks a "selected track(s)" command acts on: the selection when `n` is in it, else `n` alone.
 pub(super) fn targets(s: &State, n: u16) -> Vec<u16> {
-    if is_selected(s, n) { selected(s) } else { vec![n] }
+    if is_selected(s, n) {
+        selected(s)
+    } else {
+        vec![n]
+    }
 }
 
 pub(super) fn rand_seed() -> u32 {
@@ -360,7 +391,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     }
     if ctrl {
         let msg = match key {
-            Key::Character(c) if !alt && !app.shift && letter(c, "e") => run(app, MCmd::AudioEditor(n)),
+            Key::Character(c) if !alt && !app.shift && letter(c, "e") => {
+                run(app, MCmd::AudioEditor(n))
+            }
             Key::Character(c) if letter(c, "l") && alt => run(app, MCmd::SelectSources(n)),
             Key::Character(c) if letter(c, "l") => {
                 let spread = app.shift;
@@ -376,7 +409,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         return true;
     }
     let msg = match key {
-        Key::Character(c) if !alt && app.shift && letter(c, "e") => run(app, MCmd::AudioEditorRecord(n)),
+        Key::Character(c) if !alt && app.shift && letter(c, "e") => {
+            run(app, MCmd::AudioEditorRecord(n))
+        }
         Key::Character(c) if alt && letter(c, "s") => run(app, MCmd::AltSolo(n)),
         Key::Character(c) if alt && letter(c, "l") => run(app, MCmd::SelectChannels(n)),
         Key::Character(c) if alt && letter(c, "w") => run(app, MCmd::ViewWaveforms),
@@ -414,7 +449,10 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
 pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
     let now = std::time::Instant::now();
     // Long gaps (the app was idle) count as one frame, so a meter does not vanish in a single step.
-    let dt = s.mixer.meter_at.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
+    let dt = s
+        .mixer
+        .meter_at
+        .map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
     s.mixer.meter_at = Some(now);
     let m = &mut s.mixer.meters;
     if m.len() < peaks.len() {
@@ -428,14 +466,18 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
     if !moving {
         s.mixer.meter_at = None;
     }
-    moving | s.mixer.activity.update_stereo(peaks, now, crate::activity::threshold_db())
+    moving
+        | s.mixer
+            .activity
+            .update_stereo(peaks, now, crate::activity::threshold_db())
 }
 
 /// Whether a visible waveform still has signal in its time window.
 pub fn waves_active(s: &State) -> bool {
     let m = &s.mixer;
     m.waveforms
-        && m.wave_last_signal.is_some_and(|f| m.wave_cursor - (f as f64) < f64::from(m.wave_rate) * WAVE_SECONDS)
+        && m.wave_last_signal
+            .is_some_and(|f| m.wave_cursor - (f as f64) < f64::from(m.wave_rate) * WAVE_SECONDS)
 }
 
 /// Consume timestamped audio bins using the existing mixer update. The cursor follows the device clock.
@@ -457,7 +499,9 @@ pub fn feed_waveforms(
         m.wave_at = None;
     }
     m.wave_rate = rate;
-    let elapsed = m.wave_at.map_or(0.0, |at| now.saturating_duration_since(at).as_secs_f64());
+    let elapsed = m
+        .wave_at
+        .map_or(0.0, |at| now.saturating_duration_since(at).as_secs_f64());
     if playing {
         if !m.wave_playing {
             m.wave_cursor = cursor as f64;
@@ -477,7 +521,8 @@ pub fn feed_waveforms(
             continue;
         }
         let previous = m.waves.len();
-        m.waves.resize_with(m.waves.len().max(peaks.len()), Default::default);
+        m.waves
+            .resize_with(m.waves.len().max(peaks.len()), Default::default);
         for wave in &mut m.waves[previous..] {
             wave.resize(m.wave_ends.len(), [0.0; 2]);
         }

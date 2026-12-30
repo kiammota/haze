@@ -95,12 +95,22 @@ impl Layout {
 
     /// The lane the waveform fills (between the flag strip and the loop strip).
     pub fn lane(&self) -> Rect {
-        Rect::new(self.wave.x, self.wave.y + FLAG_H, self.wave.w, self.wave.h - FLAG_H - LOOP_H)
+        Rect::new(
+            self.wave.x,
+            self.wave.y + FLAG_H,
+            self.wave.w,
+            self.wave.h - FLAG_H - LOOP_H,
+        )
     }
 
     /// The scroll bar's overview, between its arrows.
     pub fn overview(&self) -> Rect {
-        Rect::new(self.scroll.x + 15.0, self.scroll.y + 2.0, self.scroll.w - 30.0, self.scroll.h - 4.0)
+        Rect::new(
+            self.scroll.x + 15.0,
+            self.scroll.y + 2.0,
+            self.scroll.w - 30.0,
+            self.scroll.h - 4.0,
+        )
     }
 }
 
@@ -255,28 +265,108 @@ pub struct ToolDef {
 /// The tool grid. Edison's layout; the RUN button's place (scripting, not planned) holds Amp / Center; tools of later
 /// versions are shown greyed.
 pub const TOOLS: [ToolDef; 18] = [
-    ToolDef { glyph: Glyph::Undo, hint: "Undo / undo history", left: true, right: true },
-    ToolDef { glyph: Glyph::Normalize, hint: "Normalize / normalize regions", left: true, right: true },
-    ToolDef { glyph: Glyph::FadeIn, hint: "Fade in / declick in", left: true, right: true },
-    ToolDef { glyph: Glyph::Amp, hint: "Amp... / center", left: true, right: true },
-    ToolDef { glyph: Glyph::Reverb, hint: "Convolution reverb...", left: true, right: false },
-    ToolDef { glyph: Glyph::Eq, hint: "Equalize...", left: true, right: false },
-    ToolDef { glyph: Glyph::Flag, hint: "Add marker or region / remove marker or region", left: true, right: true },
-    ToolDef { glyph: Glyph::Loop, hint: "Set loop / remove loop", left: true, right: true },
-    ToolDef { glyph: Glyph::Drag, hint: "Drag / copy sample or selection", left: true, right: true },
-    ToolDef { glyph: Glyph::Reverse, hint: "Reverse / swap channels", left: true, right: true },
-    ToolDef { glyph: Glyph::Gate, hint: "Trim side noise / gate noise", left: true, right: true },
-    ToolDef { glyph: Glyph::FadeOut, hint: "Fade out / declick out", left: true, right: true },
+    ToolDef {
+        glyph: Glyph::Undo,
+        hint: "Undo / undo history",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Normalize,
+        hint: "Normalize / normalize regions",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::FadeIn,
+        hint: "Fade in / declick in",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Amp,
+        hint: "Amp... / center",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Reverb,
+        hint: "Convolution reverb...",
+        left: true,
+        right: false,
+    },
+    ToolDef {
+        glyph: Glyph::Eq,
+        hint: "Equalize...",
+        left: true,
+        right: false,
+    },
+    ToolDef {
+        glyph: Glyph::Flag,
+        hint: "Add marker or region / remove marker or region",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Loop,
+        hint: "Set loop / remove loop",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Drag,
+        hint: "Drag / copy sample or selection",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Reverse,
+        hint: "Reverse / swap channels",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Gate,
+        hint: "Trim side noise / gate noise",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::FadeOut,
+        hint: "Fade out / declick out",
+        left: true,
+        right: true,
+    },
     ToolDef {
         glyph: Glyph::Stretch,
         hint: "Time stretch / pitch shift... / drum(loop) stretch...",
         left: true,
         right: true,
     },
-    ToolDef { glyph: Glyph::Blur, hint: "Blur...", left: true, right: false },
-    ToolDef { glyph: Glyph::Clean, hint: "Clean up (denoise)... / acquire noise profile", left: true, right: true },
-    ToolDef { glyph: Glyph::Slice, hint: "Medium auto-slicing / auto-slicing", left: true, right: true },
-    ToolDef { glyph: Glyph::Save, hint: "Save as... / save as 24Bit .wav...", left: true, right: true },
+    ToolDef {
+        glyph: Glyph::Blur,
+        hint: "Blur...",
+        left: true,
+        right: false,
+    },
+    ToolDef {
+        glyph: Glyph::Clean,
+        hint: "Clean up (denoise)... / acquire noise profile",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Slice,
+        hint: "Medium auto-slicing / auto-slicing",
+        left: true,
+        right: true,
+    },
+    ToolDef {
+        glyph: Glyph::Save,
+        hint: "Save as... / save as 24Bit .wav...",
+        left: true,
+        right: true,
+    },
     ToolDef {
         glyph: Glyph::Send,
         hint: "Send to arranger as audio clip / to selected channel",
@@ -387,7 +477,9 @@ pub struct Shown<'a> {
 
 impl Shown<'_> {
     pub fn frames(&self) -> usize {
-        self.parts.last().map_or(0, |p| p.at + p.ch.first().map_or(0, |c| c.len()))
+        self.parts
+            .last()
+            .map_or(0, |p| p.at + p.ch.first().map_or(0, |c| c.len()))
     }
 
     /// Frame `i` of channel `c` (0 outside).
@@ -409,7 +501,9 @@ impl Shown<'_> {
             let (pa, pb) = (a.max(p.at), b.min(p.at + n));
             if pa < pb {
                 let src = p.ch[c.min(p.ch.len() - 1)];
-                let (lo, hi) = p.peaks.minmax(src, c.min(p.ch.len() - 1), pa - p.at, pb - p.at);
+                let (lo, hi) = p
+                    .peaks
+                    .minmax(src, c.min(p.ch.len() - 1), pa - p.at, pb - p.at);
                 r = Some(r.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
             }
         }
@@ -429,13 +523,24 @@ pub fn time_text(fmt: u8, frames: f64, rate: u32, tempo: f32, per_px: f64) -> St
             let bpm = if tempo > 0.0 { tempo as f64 } else { 120.0 };
             let beats = frames / rate * bpm / 60.0;
             let ticks = (beats * 96.0).floor() as i64;
-            format!("{}:{}:{:02}", ticks / 384 + 1, (ticks / 96) % 4 + 1, ticks % 96)
+            format!(
+                "{}:{}:{:02}",
+                ticks / 384 + 1,
+                (ticks / 96) % 4 + 1,
+                ticks % 96
+            )
         }
-        state::TIME_AUTO if per_px < 0.05 * rate / 1000.0 && per_px > 0.0 => format!("{}", frames.round() as i64),
+        state::TIME_AUTO if per_px < 0.05 * rate / 1000.0 && per_px > 0.0 => {
+            format!("{}", frames.round() as i64)
+        }
         _ => {
             let ms = (frames / rate * 1000.0).round() as i64;
             let (m, s, r) = (ms / 60000, (ms / 1000) % 60, ms % 1000);
-            if m > 0 { format!("{m}:{s:02}:{r:03}") } else { format!("{s}:{r:03}") }
+            if m > 0 {
+                format!("{m}:{s:02}:{r:03}")
+            } else {
+                format!("{s}:{r:03}")
+            }
         }
     }
 }
@@ -451,7 +556,11 @@ pub fn time_unit(fmt: u8) -> &'static str {
 
 /// A level in dB (as the hover readout shows it).
 pub fn db_text(v: f32) -> String {
-    if v == 0.0 { "-inf dB".into() } else { format!("{:.2}dB", 20.0 * v.abs().log10()) }
+    if v == 0.0 {
+        "-inf dB".into()
+    } else {
+        format!("{:.2}dB", 20.0 * v.abs().log10())
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -492,7 +601,12 @@ impl Ui<'_> {
 
     fn state(&self, r: Rect, t: Target, on: bool) -> State {
         let hover = self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-        State { hover, pressed: self.st.pressed == Some(t) && hover, on, disabled: false }
+        State {
+            hover,
+            pressed: self.st.pressed == Some(t) && hover,
+            on,
+            disabled: false,
+        }
     }
 
     /// A raised Pith button; returns the glyph colour.
@@ -513,8 +627,15 @@ impl Ui<'_> {
 /// The view range: the first frame shown and frames per pixel of the lane.
 pub fn span(doc: &Doc, frames: usize, lane_w: f32) -> (f64, f64) {
     let total = frames.max(1) as f64;
-    let len = if doc.view.len > 0.0 { doc.view.len.min(total) } else { total };
-    (doc.view.start.clamp(0.0, (total - len).max(0.0)), len / lane_w.max(1.0) as f64)
+    let len = if doc.view.len > 0.0 {
+        doc.view.len.min(total)
+    } else {
+        total
+    };
+    (
+        doc.view.start.clamp(0.0, (total - len).max(0.0)),
+        len / lane_w.max(1.0) as f64,
+    )
 }
 
 /// The x of frame `f` in the lane.
@@ -538,7 +659,11 @@ pub const GRAB: f32 = 5.0;
 pub fn paint(c: &mut Canvas, l: &Look, w: u32, h: u32) -> Vec<Hit> {
     let lay = Layout::new(w, h);
     c.clear(plug::BG);
-    let mut ui = Ui { c, st: l.st, hits: Vec::new() };
+    let mut ui = Ui {
+        c,
+        st: l.st,
+        hits: Vec::new(),
+    };
     toolbar(&mut ui, l, &lay);
     info_row(&mut ui, l, &lay);
     wave(&mut ui, l, &lay);
@@ -612,7 +737,11 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let rr = Rect::new(152.5, 6.5, 30.0, 30.0);
     let st = ui.state(rr, Target::Transport(Tr::Record), l.armed);
     ui.hit(rr, Target::Transport(Tr::Record));
-    let ring = if st.hover { Color::rgb(0x5a5a5a) } else { plug::FACE };
+    let ring = if st.hover {
+        Color::rgb(0x5a5a5a)
+    } else {
+        plug::FACE
+    };
     ui.c.fill_circle(rr.cx(), rr.cy(), 15.0, plug::FACE_LINE);
     ui.c.fill_circle(rr.cx(), rr.cy(), 14.0, ring);
     let disc = if l.capturing {
@@ -628,14 +757,27 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let st = ui.state(ar, Target::Append, l.rec.append);
     ui.hit(ar, Target::Append);
     lemon::toggle(ui.c, 161.0, 47.0, l.rec.append, st);
-    ui.c.text(CAPTION, 170.0, 41.5, if st.hover { brand::TEXT } else { plug::DIM }, "APPEND");
+    ui.c.text(
+        CAPTION,
+        170.0,
+        41.5,
+        if st.hover { brand::TEXT } else { plug::DIM },
+        "APPEND",
+    );
     // When and For.
     let wr = Rect::new(188.0, 11.0, 66.0, 20.0);
     let st = ui.state(wr, Target::When, false);
     ui.hit(wr, Target::When);
     lemon::field(ui.c, wr, st);
     let when = state::WHEN_NAMES[l.rec.when.min(3) as usize].to_uppercase();
-    ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, brand::TEXT, &when);
+    ui.c.text_clip(
+        LABEL,
+        wr.x + 6.0,
+        wr.y + 4.0,
+        wr.w - 16.0,
+        brand::TEXT,
+        &when,
+    );
     caret(ui.c, wr, plug::DIM);
     ui.c.text(CAPTION, 257.0, 16.0, plug::DIM, "FOR");
     let mr = MAX_SEL;
@@ -656,7 +798,10 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     for (x, _) in [(74.0, ()), (158.0, ())] {
         ui.c.fill_rect(Rect::new(x, 64.0, 1.0, 18.0), plug::TICK);
     }
-    for ((id, _), cx) in MENUS.iter().zip([32.5, 58.0, 91.0, 116.0, 141.0, 175.0, 199.0, 220.0, 244.0]) {
+    for ((id, _), cx) in MENUS
+        .iter()
+        .zip([32.5, 58.0, 91.0, 116.0, 141.0, 175.0, 199.0, 220.0, 244.0])
+    {
         let r = Rect::new(cx - 10.0, 61.0, 20.0, 23.0);
         let col = ui.flat(r, Target::Menu(*id), false, true);
         let g = Rect::new(cx - 8.0, r.cy() - 8.0, 16.0, 16.0);
@@ -677,15 +822,34 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     // The tool grid: two rows of nine 40 × 32 buttons side by side, rows at y 25 and 57 (spec:
     // plugins/edison/window.md "Tool grid").
     for (i, t) in TOOLS.iter().enumerate() {
-        let r = Rect::new(lay.grid_x + (i % 9) as f32 * TOOL_W, 25.0 + (i / 9) as f32 * TOOL_H, TOOL_W, TOOL_H);
+        let r = Rect::new(
+            lay.grid_x + (i % 9) as f32 * TOOL_W,
+            25.0 + (i / 9) as f32 * TOOL_H,
+            TOOL_W,
+            TOOL_H,
+        );
         let col = ui.button(r, Target::Tool(i), false, t.left || t.right);
-        glyph(ui.c, t.glyph, Rect::new(r.cx() - 9.0, r.cy() - 9.0, 18.0, 18.0), col);
+        glyph(
+            ui.c,
+            t.glyph,
+            Rect::new(r.cx() - 9.0, r.cy() - 9.0, 18.0, 18.0),
+            col,
+        );
     }
 
     // The wordmark and the input mute at the top right, the input level down the right edge.
     let mr = Rect::new(lay.w - 40.0, 2.0, 20.0, 20.0);
     let col = ui.flat(mr, Target::Mute, l.rec.mute, true);
-    ui.c.icon_stroke(if l.rec.mute { &tabler::VOLUME_OFF } else { &tabler::VOLUME }, mr.inset(2.5), col, 1.8);
+    ui.c.icon_stroke(
+        if l.rec.mute {
+            &tabler::VOLUME_OFF
+        } else {
+            &tabler::VOLUME
+        },
+        mr.inset(2.5),
+        col,
+        1.8,
+    );
     let name_w = lemon::spaced_width(ui.c, MARK, "TESLA", 3.0);
     let nx = lay.w - 45.0 - name_w;
     let wr = Rect::new(nx - 16.0, 3.0, name_w + 18.0, 19.0);
@@ -695,12 +859,20 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let lv = lay.meter;
     lemon::plug_well(ui.c, lv, 3.0);
     // −60 dB at the bottom (where On input and Input start) to 0 dB at the top.
-    let db = if l.level > 0.0 { 20.0 * l.level.log10() } else { -100.0 };
+    let db = if l.level > 0.0 {
+        20.0 * l.level.log10()
+    } else {
+        -100.0
+    };
     let f = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
     if f > 0.0 {
         let col = if l.level >= 1.0 { RECORD } else { brand::MAIN };
         let h = (lv.h - 2.0) * f;
-        ui.c.fill_rrect(Rect::new(lv.x + 1.0, lv.bottom() - 1.0 - h, lv.w - 2.0, h), 2.0, col);
+        ui.c.fill_rrect(
+            Rect::new(lv.x + 1.0, lv.bottom() - 1.0 - h, lv.w - 2.0, h),
+            2.0,
+            col,
+        );
     }
 }
 
@@ -715,7 +887,11 @@ pub fn elide(c: &mut Canvas, f: Font, s: &str, max_w: f32) -> String {
     let (mut lo, mut hi) = (0, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if c.text_width(f, &cut(mid)) <= max_w { lo = mid } else { hi = mid - 1 }
+        if c.text_width(f, &cut(mid)) <= max_w {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
     }
     cut(lo)
 }
@@ -729,7 +905,13 @@ fn caret(c: &mut Canvas, r: Rect, col: Color) {
 fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let r = lay.info;
     let right = lay.meter.x - 4.0;
-    lemon::outlined(ui.c, Rect::new(4.0, r.y + 1.0, right - 4.0, r.h - 2.0), 6.0, plug::PANEL_LINE, plug::PANEL);
+    lemon::outlined(
+        ui.c,
+        Rect::new(4.0, r.y + 1.0, right - 4.0, r.h - 2.0),
+        6.0,
+        plug::PANEL_LINE,
+        plug::PANEL,
+    );
     let s = &l.doc.sample;
     let rate = l.shown.rate;
     let (cap_y, val_y) = (r.y + 4.0, r.y + 14.0);
@@ -757,7 +939,11 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     if l.shown.channels == 2 {
         ui.c.stroke_circle(gx + 11.0, gy + 4.0, 4.0, 1.4, plug::DIM);
     }
-    let tempo = if s.tempo > 0.0 { format!("{:.1}", s.tempo) } else { "-".into() };
+    let tempo = if s.tempo > 0.0 {
+        format!("{:.1}", s.tempo)
+    } else {
+        "-".into()
+    };
     field(ui, 119.0, "TEMPO", &tempo, brand::TEXT);
     // FREE stays in its column, before TITLE's separator (narrowed, then cut, when long).
     let room = 193.0 - 2.0 - 162.0;
@@ -773,7 +959,11 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, "LENGTH");
     ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, "LENGTH");
     let len = time_text(
-        if fmt == state::TIME_AUTO { state::TIME_MSM } else { fmt },
+        if fmt == state::TIME_AUTO {
+            state::TIME_MSM
+        } else {
+            fmt
+        },
         l.shown.frames() as f64,
         rate,
         s.tempo,
@@ -782,13 +972,33 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     ui.c.text_right(VALUE, lw, val_y, brand::TEXT, &len);
     // Title ("RECORDING" in red while armed), and the hint where no host shows it.
     let title_x = 198.0;
-    let (title, col) = if l.armed { ("RECORDING".to_string(), RECORD) } else { (l.doc.title(), brand::TEXT) };
+    let (title, col) = if l.armed {
+        ("RECORDING".to_string(), RECORD)
+    } else {
+        (l.doc.title(), brand::TEXT)
+    };
     ui.c.text(CAPTION, title_x, cap_y, plug::FAINT, "TITLE");
-    let title_end = if l.hosted { len_x - 10.0 } else { (title_x + 150.0).min(len_x - 10.0) };
+    let title_end = if l.hosted {
+        len_x - 10.0
+    } else {
+        (title_x + 150.0).min(len_x - 10.0)
+    };
     let title = elide(ui.c, TITLE, &title, title_end - title_x);
-    ui.c.text_clip(TITLE, title_x, val_y - 1.0, title_end - title_x, col, &title);
+    ui.c.text_clip(
+        TITLE,
+        title_x,
+        val_y - 1.0,
+        title_end - title_x,
+        col,
+        &title,
+    );
     if !l.hosted {
-        let hr = Rect::new(title_end + 6.0, r.y + 5.0, len_x - title_end - 18.0, r.h - 10.0);
+        let hr = Rect::new(
+            title_end + 6.0,
+            r.y + 5.0,
+            len_x - title_end - 18.0,
+            r.h - 10.0,
+        );
         if hr.w > 40.0 {
             lemon::plug_well(ui.c, hr, 5.0);
             ui.c.text_clip(HINT, hr.x + 7.0, hr.y + 3.0, hr.w - 14.0, plug::DIM, l.hint);
@@ -802,19 +1012,38 @@ pub fn grid_step(fmt: u8, rate: u32, tempo: f32, per_px: f64, px: f64) -> f64 {
     let rate = rate.max(1) as f64;
     let units: Vec<f64> = if fmt == state::TIME_BBT {
         let beat = rate * 60.0 / if tempo > 0.0 { tempo as f64 } else { 120.0 };
-        [1.0 / 16.0, 1.0 / 8.0, 0.25, 0.5, 1.0, 4.0, 16.0, 64.0, 256.0].iter().map(|b| b * beat).collect()
+        [
+            1.0 / 16.0,
+            1.0 / 8.0,
+            0.25,
+            0.5,
+            1.0,
+            4.0,
+            16.0,
+            64.0,
+            256.0,
+        ]
+        .iter()
+        .map(|b| b * beat)
+        .collect()
     } else if fmt == state::TIME_SAMPLES {
-        (0..12).flat_map(|e| [1.0, 2.0, 5.0].map(|m| m * 10f64.powi(e))).collect()
+        (0..12)
+            .flat_map(|e| [1.0, 2.0, 5.0].map(|m| m * 10f64.powi(e)))
+            .collect()
     } else {
         [
-            0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0,
-            1800.0, 3600.0,
+            0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0,
+            120.0, 300.0, 600.0, 1800.0, 3600.0,
         ]
         .iter()
         .map(|s| s * rate)
         .collect()
     };
-    units.iter().copied().find(|&u| u >= want).unwrap_or(*units.last().unwrap())
+    units
+        .iter()
+        .copied()
+        .find(|&u| u >= want)
+        .unwrap_or(*units.last().unwrap())
 }
 
 fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
@@ -826,7 +1055,12 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     let doc = l.doc;
     if n == 0 && !l.armed {
         // Near the bottom, where Edison has it: 16 px over the wave area's bottom (y 421 at the default size).
-        ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 26.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
+        ui.c.text_center(
+            SMALL,
+            Rect::new(wr.x, wr.bottom() - 26.0, wr.w, 20.0),
+            plug::FAINT,
+            "Click to load a sample",
+        );
         return;
     }
     let (start, per_px) = span(doc, n, lane.w);
@@ -837,23 +1071,46 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     }
     // Selection.
     if let Some((a, b)) = doc.sel {
-        let (x0, x1) = (fx(a as f64).max(lane.x), fx(b as f64 + 1.0).min(lane.right()));
+        let (x0, x1) = (
+            fx(a as f64).max(lane.x),
+            fx(b as f64 + 1.0).min(lane.right()),
+        );
         if x1 > x0 {
-            ui.c.fill_rect(Rect::new(x0, wr.y + 1.0, (x1 - x0).max(1.0), wr.h - 2.0), SEL.with_alpha(34));
-            ui.c.fill_rect(Rect::new(x0, wr.y + 1.0, 1.0, wr.h - 2.0), SEL.with_alpha(120));
-            ui.c.fill_rect(Rect::new(x1 - 1.0, wr.y + 1.0, 1.0, wr.h - 2.0), SEL.with_alpha(120));
+            ui.c.fill_rect(
+                Rect::new(x0, wr.y + 1.0, (x1 - x0).max(1.0), wr.h - 2.0),
+                SEL.with_alpha(34),
+            );
+            ui.c.fill_rect(
+                Rect::new(x0, wr.y + 1.0, 1.0, wr.h - 2.0),
+                SEL.with_alpha(120),
+            );
+            ui.c.fill_rect(
+                Rect::new(x1 - 1.0, wr.y + 1.0, 1.0, wr.h - 2.0),
+                SEL.with_alpha(120),
+            );
         }
     }
     // Grid: quarter heights, and time lines.
     let mid = lane.cy();
     for k in 1..4 {
         let y = (lane.y + lane.h * k as f32 / 4.0).round();
-        ui.c.fill_rect(Rect::new(lane.x, y, lane.w, 1.0), if k == 2 { plug::TICK.with_alpha(160) } else { plug::GRID });
+        ui.c.fill_rect(
+            Rect::new(lane.x, y, lane.w, 1.0),
+            if k == 2 {
+                plug::TICK.with_alpha(160)
+            } else {
+                plug::GRID
+            },
+        );
     }
     let fmt = doc.view.time;
     let step = grid_step(fmt, l.shown.rate, doc.sample.tempo, per_px, 90.0);
     // Bars run through the first downbeat and count from it.
-    let db = if fmt == state::TIME_BBT { doc.sample.downbeat as f64 } else { 0.0 };
+    let db = if fmt == state::TIME_BBT {
+        doc.sample.downbeat as f64
+    } else {
+        0.0
+    };
     let mut g = ((start - db) / step).floor() * step + db;
     let end = start + per_px * lane.w as f64;
     while g <= end {
@@ -861,7 +1118,13 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
         if x >= lane.x {
             ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), plug::GRID);
             if g >= db - 0.5 {
-                let t = time_text(fmt, (g - db).max(0.0), l.shown.rate, doc.sample.tempo, per_px);
+                let t = time_text(
+                    fmt,
+                    (g - db).max(0.0),
+                    l.shown.rate,
+                    doc.sample.tempo,
+                    per_px,
+                );
                 // Over the spectrogram's bright low band the times sit on a dark backing.
                 if l.spectrum.is_some() {
                     let (tw, lh) = (ui.c.text_width(SMALL, &t), ui.c.line_height(SMALL));
@@ -875,7 +1138,11 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                     SMALL,
                     x + 3.0,
                     lane.bottom() - 13.0,
-                    if l.spectrum.is_some() { plug::DIM } else { plug::OFF },
+                    if l.spectrum.is_some() {
+                        plug::DIM
+                    } else {
+                        plug::OFF
+                    },
                     &t,
                 );
             }
@@ -947,7 +1214,10 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     if ui.st.mark && l.spectrum.is_none() {
         let thr = ui.st.gate.unwrap_or(crate::tools::GATE_DEFAULT).min(1.0);
         for y in [mid - thr * lane.h / 2.0, mid + thr * lane.h / 2.0] {
-            ui.c.fill_rect(Rect::new(lane.x, y.round(), lane.w, 1.0), brand::MAIN.with_alpha(170));
+            ui.c.fill_rect(
+                Rect::new(lane.x, y.round(), lane.w, 1.0),
+                brand::MAIN.with_alpha(170),
+            );
         }
     }
     // Markers and regions along the top, the loop along the bottom.
@@ -957,18 +1227,27 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
             if let Some(len) = q.len {
                 let x1 = fx((q.pos + len) as f64).round();
                 if x1 >= lane.x && x <= lane.right() {
-                    ui.c.fill_rect(Rect::new(x, wr.y + 1.0, (x1 - x).max(1.0), FLAG_H - 2.0), FLAG.with_alpha(40));
+                    ui.c.fill_rect(
+                        Rect::new(x, wr.y + 1.0, (x1 - x).max(1.0), FLAG_H - 2.0),
+                        FLAG.with_alpha(40),
+                    );
                     ui.c.fill_rect(
                         Rect::new(x1 - 1.0, wr.y + 1.0, 1.0, wr.h - 2.0),
                         Color::rgb(0x8a8a8a).with_alpha(110),
                     );
-                    ui.c.fill_rect(Rect::new(x1 - 5.0, wr.y + 1.0, 5.0, 5.0), Color::rgb(0x9a9a9a));
+                    ui.c.fill_rect(
+                        Rect::new(x1 - 5.0, wr.y + 1.0, 5.0, 5.0),
+                        Color::rgb(0x9a9a9a),
+                    );
                 }
             }
             if x < lane.x - 120.0 || x > lane.right() {
                 continue;
             }
-            ui.c.fill_rect(Rect::new(x, wr.y + 1.0, 1.0, wr.h - 2.0), FLAG.with_alpha(170));
+            ui.c.fill_rect(
+                Rect::new(x, wr.y + 1.0, 1.0, wr.h - 2.0),
+                FLAG.with_alpha(170),
+            );
             let tw = ui.c.text_width(SMALL, &q.name).max(6.0);
             let fr = Rect::new(x, wr.y + 1.0, tw + 8.0, FLAG_H - 1.0);
             ui.c.fill_rect(fr, FLAG);
@@ -983,12 +1262,23 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
         let y = wr.bottom() - LOOP_H;
         if x1 >= lane.x && x0 <= lane.right() {
             ui.c.fill_rect(
-                Rect::new(x0.max(lane.x), y + 3.0, (x1.min(lane.right()) - x0.max(lane.x)).max(1.0), 4.0),
+                Rect::new(
+                    x0.max(lane.x),
+                    y + 3.0,
+                    (x1.min(lane.right()) - x0.max(lane.x)).max(1.0),
+                    4.0,
+                ),
                 LOOP.with_alpha(200),
             );
             let fr = Rect::new(x0, y - 2.0, 30.0, LOOP_H + 1.0);
-            ui.c.fill_rect(Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
-            ui.c.fill_rect(Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
+            ui.c.fill_rect(
+                Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0),
+                LOOP.with_alpha(120),
+            );
+            ui.c.fill_rect(
+                Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0),
+                LOOP.with_alpha(120),
+            );
             ui.c.fill_rect(fr, LOOP);
             ui.c.text(SMALL, x0 + 4.0, y - 2.0, Color::rgb(0xffffff), "Loop");
             ui.hit(fr, Target::LoopFlag);
@@ -1030,7 +1320,10 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     }
     if l.playing {
         let x = fx(l.pos).round();
-        ui.c.fill_rect(Rect::new(x, wr.y + 1.0, 1.0, wr.h - 2.0), Color::rgb(0xffffff));
+        ui.c.fill_rect(
+            Rect::new(x, wr.y + 1.0, 1.0, wr.h - 2.0),
+            Color::rgb(0xffffff),
+        );
     }
     ui.c.pop_clip();
 }
@@ -1040,7 +1333,11 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
     lemon::plug_well(ui.c, r, 5.0);
     // The arrows at both ends step the view; the overview between them drags it.
     for right in [false, true] {
-        let ar = if right { Rect::new(r.right() - 14.0, r.y, 14.0, r.h) } else { Rect::new(r.x, r.y, 14.0, r.h) };
+        let ar = if right {
+            Rect::new(r.right() - 14.0, r.y, 14.0, r.h)
+        } else {
+            Rect::new(r.x, r.y, 14.0, r.h)
+        };
         let st = ui.state(ar, Target::ScrollStep(right), false);
         ui.hit(ar, Target::ScrollStep(right));
         let col = if st.hover { brand::TEXT } else { plug::DIM };
@@ -1053,8 +1350,14 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
         ui.c.polyline(&pts, 1.4, col);
     }
     let inner = lay.overview();
-    ui.c.fill_rect(Rect::new(inner.x - 1.0, r.y + 1.0, 1.0, r.h - 2.0), plug::WELL_LINE);
-    ui.c.fill_rect(Rect::new(inner.right(), r.y + 1.0, 1.0, r.h - 2.0), plug::WELL_LINE);
+    ui.c.fill_rect(
+        Rect::new(inner.x - 1.0, r.y + 1.0, 1.0, r.h - 2.0),
+        plug::WELL_LINE,
+    );
+    ui.c.fill_rect(
+        Rect::new(inner.right(), r.y + 1.0, 1.0, r.h - 2.0),
+        plug::WELL_LINE,
+    );
     ui.hit(inner, Target::Scroll);
     let n = l.shown.frames();
     if n == 0 {
@@ -1064,13 +1367,20 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
     let mid = inner.cy();
     let amp = inner.h / 2.0 - 1.0;
     for c in (0..l.shown.channels).rev() {
-        let col = if c == 1 { RIGHT_WAVE.with_alpha(120) } else { LEFT_WAVE.with_alpha(130) };
+        let col = if c == 1 {
+            RIGHT_WAVE.with_alpha(120)
+        } else {
+            LEFT_WAVE.with_alpha(130)
+        };
         let mut x = inner.x;
         while x < inner.right() {
             let a = ((x - inner.x) as f64 * per) as usize;
             let b = (((x - inner.x + 1.0) as f64 * per) as usize).max(a + 1);
             if let Some((lo, hi)) = l.shown.minmax(c, a, b) {
-                let (y0, y1) = (mid - hi.clamp(-1.0, 1.0) * amp, mid - lo.clamp(-1.0, 1.0) * amp);
+                let (y0, y1) = (
+                    mid - hi.clamp(-1.0, 1.0) * amp,
+                    mid - lo.clamp(-1.0, 1.0) * amp,
+                );
                 ui.c.fill_cell(Rect::new(x, y0, 1.0, (y1 - y0).max(1.0)), col);
             }
             x += 1.0;
@@ -1081,13 +1391,25 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
     let (start, per_px) = span(l.doc, n, lane.w);
     let x0 = inner.x + (start / per) as f32;
     let x1 = inner.x + ((start + per_px * lane.w as f64) / per) as f32;
-    let tr = Rect::new(x0.max(inner.x), r.y + 1.0, (x1.min(inner.right()) - x0.max(inner.x)).max(6.0), r.h - 2.0);
+    let tr = Rect::new(
+        x0.max(inner.x),
+        r.y + 1.0,
+        (x1.min(inner.right()) - x0.max(inner.x)).max(6.0),
+        r.h - 2.0,
+    );
     let st = ui.state(inner, Target::Scroll, false);
-    ui.c.fill_rrect(tr, 4.0, brand::MAIN.with_alpha(if st.hover { 46 } else { 30 }));
+    ui.c.fill_rrect(
+        tr,
+        4.0,
+        brand::MAIN.with_alpha(if st.hover { 46 } else { 30 }),
+    );
     ui.c.stroke_rrect(tr.inset(0.5), 4.0, 1.0, brand::MAIN.with_alpha(150));
     if l.playing {
         let px = inner.x + (l.pos / per) as f32;
-        ui.c.fill_rect(Rect::new(px.round(), r.y + 2.0, 1.0, r.h - 4.0), Color::rgb(0xffffff));
+        ui.c.fill_rect(
+            Rect::new(px.round(), r.y + 2.0, 1.0, r.h - 4.0),
+            Color::rgb(0xffffff),
+        );
     }
 }
 
@@ -1105,10 +1427,43 @@ fn bottom(ui: &mut Ui, l: &Look, lay: &Layout) {
             glyph(ui.c, g, gr, col);
         }
     };
-    btn(ui, 8.0, 14.0, Target::Menu(MenuId::Options), Glyph::Down, false, true);
-    btn(ui, 30.5, 22.0, Target::Bottom(Bt::Undo), Glyph::Undo, false, l.can_undo);
-    for (i, g) in [Glyph::Wave, Glyph::Pan, Glyph::Ramp, Glyph::BowTie, Glyph::Chain].into_iter().enumerate() {
-        btn(ui, 59.0 + i as f32 * 23.5, 22.0, Target::Bottom(Bt::Mode(i as u8)), g, l.doc.view.mode == i as u8, true);
+    btn(
+        ui,
+        8.0,
+        14.0,
+        Target::Menu(MenuId::Options),
+        Glyph::Down,
+        false,
+        true,
+    );
+    btn(
+        ui,
+        30.5,
+        22.0,
+        Target::Bottom(Bt::Undo),
+        Glyph::Undo,
+        false,
+        l.can_undo,
+    );
+    for (i, g) in [
+        Glyph::Wave,
+        Glyph::Pan,
+        Glyph::Ramp,
+        Glyph::BowTie,
+        Glyph::Chain,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        btn(
+            ui,
+            59.0 + i as f32 * 23.5,
+            22.0,
+            Target::Bottom(Bt::Mode(i as u8)),
+            g,
+            l.doc.view.mode == i as u8,
+            true,
+        );
     }
     let v = &l.doc.view;
     let right = [
@@ -1122,21 +1477,41 @@ fn bottom(ui: &mut Ui, l: &Look, lay: &Layout) {
         (Bt::Slide, Glyph::Slide, v.slide, true),
     ];
     for (i, (b, g, on, en)) in right.into_iter().enumerate() {
-        btn(ui, lay.w - 183.0 + i as f32 * 23.5, 22.0, Target::Bottom(b), g, on, en);
+        btn(
+            ui,
+            lay.w - 183.0 + i as f32 * 23.5,
+            22.0,
+            Target::Bottom(b),
+            g,
+            on,
+            en,
+        );
     }
     // The resize grip in the corner.
     let gr = Rect::new(lay.w - 7.0, lay.h - 7.0, 7.0, 7.0);
     ui.hit(gr, Target::Grip);
     for k in 0..2 {
         let o = 3.0 + k as f32 * 3.0;
-        ui.c.line(lay.w - 1.0 - o, lay.h - 1.0, lay.w - 1.0, lay.h - 1.0 - o, 1.0, plug::TICK);
+        ui.c.line(
+            lay.w - 1.0 - o,
+            lay.h - 1.0,
+            lay.w - 1.0,
+            lay.h - 1.0 - o,
+            1.0,
+            plug::TICK,
+        );
     }
 }
 
 /// The Amp panel's geometry: Edison's tall panel, centred over the wave area and as tall as the editor allows.
 pub fn amp_rect(lay: &Layout) -> Rect {
     let (w, h) = (208.0, (lay.h - 8.0).min(429.0));
-    Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h)
+    Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    )
 }
 
 /// The Amp panel's knobs, the law selector and the faders' slots, laid out as Edison's.
@@ -1168,14 +1543,22 @@ pub fn fader_travel(slot: Rect) -> (f32, f32) {
 /// the buttons, centred over the wave area.
 pub fn stretch_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 4]) {
     let (w, h) = (208.0, 268.0f32.min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
     (
         p,
         [
             (AmpCtl::Pitch, knob(58.0, 72.0)),
             (AmpCtl::Time, knob(150.0, 72.0)),
-            (AmpCtl::Preserve, Rect::new(p.x + 18.0, p.y + 128.0, 172.0, 18.0)),
+            (
+                AmpCtl::Preserve,
+                Rect::new(p.x + 18.0, p.y + 128.0, 172.0, 18.0),
+            ),
             (AmpCtl::Formant, knob(104.0, 184.0)),
         ],
     )
@@ -1184,10 +1567,26 @@ pub fn stretch_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 4]) {
 fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
     let (p, parts) = stretch_parts(lay);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Time stretch / pitch shift");
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    ui.c.text(
+        TITLE,
+        p.x + 12.0,
+        p.y + 7.0,
+        brand::TEXT,
+        "Time stretch / pitch shift",
+    );
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
         ui.hit(r, t);
@@ -1209,12 +1608,36 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
             _ => (
                 st.formant,
                 "FORMANT",
-                if st.preserve { format!("{:+.2} st", st.formant_semitones()) } else { "with pitch".into() },
+                if st.preserve {
+                    format!("{:+.2} st", st.formant_semitones())
+                } else {
+                    "with pitch".into()
+                },
             ),
         };
-        lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+        lemon::dial(
+            ui.c,
+            r.cx(),
+            r.cy(),
+            r.w / 2.0,
+            4.0,
+            (v + 1.0) / 2.0,
+            true,
+            brand::MAIN,
+            s,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0),
+            plug::DIM,
+            cap,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0),
+            brand::TEXT,
+            &val,
+        );
     }
     panel_buttons(ui, a, p);
 }
@@ -1223,16 +1646,30 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
 /// Auto-slice switches.
 pub fn drum_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
     let (w, h) = (208.0, 268.0f32.min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
     (
         p,
         [
             (AmpCtl::Time, knob(58.0, 72.0)),
             (AmpCtl::Slope, knob(150.0, 72.0)),
-            (AmpCtl::Filling, Rect::new(p.x + 18.0, p.y + 126.0, 172.0, 21.0)),
-            (AmpCtl::Tails, Rect::new(p.x + 18.0, p.y + 156.0, 172.0, 18.0)),
-            (AmpCtl::AutoSlice, Rect::new(p.x + 18.0, p.y + 180.0, 172.0, 18.0)),
+            (
+                AmpCtl::Filling,
+                Rect::new(p.x + 18.0, p.y + 126.0, 172.0, 21.0),
+            ),
+            (
+                AmpCtl::Tails,
+                Rect::new(p.x + 18.0, p.y + 156.0, 172.0, 18.0),
+            ),
+            (
+                AmpCtl::AutoSlice,
+                Rect::new(p.x + 18.0, p.y + 180.0, 172.0, 18.0),
+            ),
         ],
     )
 }
@@ -1240,10 +1677,26 @@ pub fn drum_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
 fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
     let (p, parts) = drum_parts(lay);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Drum(loop) stretch");
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    ui.c.text(
+        TITLE,
+        p.x + 12.0,
+        p.y + 7.0,
+        brand::TEXT,
+        "Drum(loop) stretch",
+    );
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
         // The Filling button pushes its own hit.
@@ -1253,24 +1706,67 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
         let s = ui.state(r, t, false);
         match ctl {
             AmpCtl::Tails | AmpCtl::AutoSlice => {
-                let (on, cap) = if ctl == AmpCtl::Tails { (ds.tails, "INSERT TAILS") } else { (ds.auto, "AUTO-SLICE") };
+                let (on, cap) = if ctl == AmpCtl::Tails {
+                    (ds.tails, "INSERT TAILS")
+                } else {
+                    (ds.auto, "AUTO-SLICE")
+                };
                 lemon::toggle(ui.c, r.x + 7.0, r.cy(), on, s);
-                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+                ui.c.text(
+                    CAPTION,
+                    r.x + 18.0,
+                    r.y + 3.5,
+                    if s.hover { brand::TEXT } else { plug::DIM },
+                    cap,
+                );
             }
             AmpCtl::Filling => {
                 let col = ui.button(r, t, false, ds.tails);
-                ui.c.text_center(CAPTION, r, col, &format!("FILL: {}", ds.fill.name().to_uppercase()));
+                ui.c.text_center(
+                    CAPTION,
+                    r,
+                    col,
+                    &format!("FILL: {}", ds.fill.name().to_uppercase()),
+                );
             }
             _ => {
                 let (v, cap, val) = if ctl == AmpCtl::Time {
                     (ds.time, "TIME", format!("x{:.3}", ds.ratio()))
                 } else {
                     let p = (ds.tail * 100.0).round() as i32;
-                    (ds.tail, "TAIL", if p == 0 { "smooth".into() } else { format!("{p:+}%") })
+                    (
+                        ds.tail,
+                        "TAIL",
+                        if p == 0 {
+                            "smooth".into()
+                        } else {
+                            format!("{p:+}%")
+                        },
+                    )
                 };
-                lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+                lemon::dial(
+                    ui.c,
+                    r.cx(),
+                    r.cy(),
+                    r.w / 2.0,
+                    4.0,
+                    (v + 1.0) / 2.0,
+                    true,
+                    brand::MAIN,
+                    s,
+                );
+                ui.c.text_center(
+                    CAPTION,
+                    Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0),
+                    plug::DIM,
+                    cap,
+                );
+                ui.c.text_center(
+                    CAPTION,
+                    Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0),
+                    brand::TEXT,
+                    &val,
+                );
             }
         }
     }
@@ -1280,7 +1776,12 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
 /// An envelope tool's panel geometry: one or two knobs.
 pub fn env_parts(lay: &Layout, e: &EnvDlg) -> (Rect, Vec<(AmpCtl, Rect)>) {
     let (w, h) = (208.0, 190.0f32.min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
     let knob = |cx: f32| Rect::new(p.x + cx - 22.0, p.y + 50.0, 44.0, 44.0);
     let parts = if e.tool.captions().1.is_some() {
         vec![(AmpCtl::EnvA, knob(58.0)), (AmpCtl::EnvB, knob(150.0))]
@@ -1293,21 +1794,55 @@ pub fn env_parts(lay: &Layout, e: &EnvDlg) -> (Rect, Vec<(AmpCtl, Rect)>) {
 fn env_panel(ui: &mut Ui, a: &AmpUi, e: &EnvDlg, lay: &Layout) {
     let (p, parts) = env_parts(lay, e);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
     ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, e.tool.name());
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     let (ca, cb) = e.tool.captions();
     let (ta, tb) = e.texts();
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
         ui.hit(r, t);
         let s = ui.state(r, t, false);
-        let (v, cap, val) = if ctl == AmpCtl::EnvA { (e.a, ca, &ta) } else { (e.b, cb.unwrap_or(""), &tb) };
+        let (v, cap, val) = if ctl == AmpCtl::EnvA {
+            (e.a, ca, &ta)
+        } else {
+            (e.b, cb.unwrap_or(""), &tb)
+        };
         let centred = e.tool == crate::env::EnvTool::Scale;
-        lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, val);
+        lemon::dial(
+            ui.c,
+            r.cx(),
+            r.cy(),
+            r.w / 2.0,
+            4.0,
+            (v + 1.0) / 2.0,
+            centred,
+            brand::MAIN,
+            s,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0),
+            plug::DIM,
+            cap,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0),
+            brand::TEXT,
+            val,
+        );
     }
     panel_buttons(ui, a, p);
 }
@@ -1315,7 +1850,12 @@ fn env_panel(ui: &mut Ui, a: &AmpUi, e: &EnvDlg, lay: &Layout) {
 /// The Convolution reverb panel's geometry: Dry, Wet and Decay knobs, then the Add tail and Clipboard switches.
 pub fn reverb_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
     let (w, h) = (208.0, 290.0f32.min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
     let knob = |cx: f32, cy: f32| Rect::new(p.x + cx - 22.0, p.y + cy - 22.0, 44.0, 44.0);
     (
         p,
@@ -1324,7 +1864,10 @@ pub fn reverb_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
             (AmpCtl::Wet, knob(150.0, 72.0)),
             (AmpCtl::Decay, knob(104.0, 160.0)),
             (AmpCtl::Tail, Rect::new(p.x + 18.0, p.y + 204.0, 80.0, 18.0)),
-            (AmpCtl::ClipImpulse, Rect::new(p.x + 104.0, p.y + 204.0, 92.0, 18.0)),
+            (
+                AmpCtl::ClipImpulse,
+                Rect::new(p.x + 104.0, p.y + 204.0, 92.0, 18.0),
+            ),
         ],
     )
 }
@@ -1332,28 +1875,82 @@ pub fn reverb_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
 fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
     let (p, parts) = reverb_parts(lay);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Convolution reverb");
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    ui.c.text(
+        TITLE,
+        p.x + 12.0,
+        p.y + 7.0,
+        brand::TEXT,
+        "Convolution reverb",
+    );
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     for (ctl, rr) in parts {
         let t = Target::Amp(ctl);
         ui.hit(rr, t);
         let s = ui.state(rr, t, false);
         if matches!(ctl, AmpCtl::Tail | AmpCtl::ClipImpulse) {
-            let (on, cap) = if ctl == AmpCtl::Tail { (r.tail, "ADD TAIL") } else { (r.clip, "CLIPBOARD") };
+            let (on, cap) = if ctl == AmpCtl::Tail {
+                (r.tail, "ADD TAIL")
+            } else {
+                (r.clip, "CLIPBOARD")
+            };
             lemon::toggle(ui.c, rr.x + 7.0, rr.cy(), on, s);
-            ui.c.text(CAPTION, rr.x + 18.0, rr.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+            ui.c.text(
+                CAPTION,
+                rr.x + 18.0,
+                rr.y + 3.5,
+                if s.hover { brand::TEXT } else { plug::DIM },
+                cap,
+            );
             continue;
         }
         let (v, cap, val) = match ctl {
             AmpCtl::Dry => (r.dry, "DRY", format!("x{:.2}", Reverb::gain(r.dry))),
             AmpCtl::Wet => (r.wet, "WET", format!("x{:.2}", Reverb::gain(r.wet))),
-            _ => (r.decay, "DECAY", if r.clip { "clipboard".into() } else { format!("{:.2} s", r.seconds()) }),
+            _ => (
+                r.decay,
+                "DECAY",
+                if r.clip {
+                    "clipboard".into()
+                } else {
+                    format!("{:.2} s", r.seconds())
+                },
+            ),
         };
-        lemon::dial(ui.c, rr.cx(), rr.cy(), rr.w / 2.0, 4.0, (v + 1.0) / 2.0, false, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.y - 15.0, rr.w + 40.0, 12.0), plug::DIM, cap);
-        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.bottom() + 4.0, rr.w + 40.0, 12.0), brand::TEXT, &val);
+        lemon::dial(
+            ui.c,
+            rr.cx(),
+            rr.cy(),
+            rr.w / 2.0,
+            4.0,
+            (v + 1.0) / 2.0,
+            false,
+            brand::MAIN,
+            s,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(rr.x - 20.0, rr.y - 15.0, rr.w + 40.0, 12.0),
+            plug::DIM,
+            cap,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(rr.x - 20.0, rr.bottom() + 4.0, rr.w + 40.0, 12.0),
+            brand::TEXT,
+            &val,
+        );
     }
     panel_buttons(ui, a, p);
 }
@@ -1361,10 +1958,21 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
 /// Vocal denoise / isolator's and Deverb's panel geometry: the MIX knob, and Deverb's SOURCE button.
 pub fn restore_parts(lay: &Layout, a: &AmpUi) -> (Rect, Vec<(AmpCtl, Rect)>) {
     let (w, h) = (240.0, 190.0f32.min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
     let knob = |cx: f32| Rect::new(p.x + cx - 22.0, p.y + 50.0, 44.0, 44.0);
     let parts = if a.deverb.is_some() {
-        vec![(AmpCtl::DeverbMix, knob(66.0)), (AmpCtl::Source, Rect::new(p.x + 122.0, p.y + 61.0, 102.0, 22.0))]
+        vec![
+            (AmpCtl::DeverbMix, knob(66.0)),
+            (
+                AmpCtl::Source,
+                Rect::new(p.x + 122.0, p.y + 61.0, 102.0, 22.0),
+            ),
+        ]
     } else {
         vec![(AmpCtl::VoiceMix, knob(120.0))]
     };
@@ -1374,18 +1982,37 @@ pub fn restore_parts(lay: &Layout, a: &AmpUi) -> (Rect, Vec<(AmpCtl, Rect)>) {
 fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     let (p, parts) = restore_parts(lay, a);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
-    let title = if a.deverb.is_some() { "Deverb" } else { "Vocal denoise / isolator" };
+    let title = if a.deverb.is_some() {
+        "Deverb"
+    } else {
+        "Vocal denoise / isolator"
+    };
     ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     let dv = a.deverb.unwrap_or_default();
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
         if ctl == AmpCtl::Source {
             // The button pushes its own hit.
             let col = ui.button(r, t, false, true);
-            ui.c.text_center(CAPTION, r, col, &format!("SOURCE: {}", dv.source().to_uppercase()));
+            ui.c.text_center(
+                CAPTION,
+                r,
+                col,
+                &format!("SOURCE: {}", dv.source().to_uppercase()),
+            );
             continue;
         }
         ui.hit(r, t);
@@ -1402,9 +2029,29 @@ fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             }
             None => (dv.mix * 2.0 - 1.0, false, format!("{:.0}%", dv.mix * 100.0)),
         };
-        lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, "MIX");
-        ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &val);
+        lemon::dial(
+            ui.c,
+            r.cx(),
+            r.cy(),
+            r.w / 2.0,
+            4.0,
+            (v + 1.0) / 2.0,
+            centred,
+            brand::MAIN,
+            s,
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0),
+            plug::DIM,
+            "MIX",
+        );
+        ui.c.text_center(
+            CAPTION,
+            Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0),
+            brand::TEXT,
+            &val,
+        );
     }
     panel_buttons(ui, a, p);
 }
@@ -1414,17 +2061,34 @@ pub fn spectral_parts(lay: &Layout, a: &AmpUi) -> (Rect, Rect, Vec<(AmpCtl, Rect
     // Clean up has a second row of controls.
     let extra = if a.clean.is_some() { 74.0 } else { 0.0 };
     let (w, h) = (432.0, (330.0f32 + extra).min(lay.h - 8.0));
-    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
-    let bx = Rect::new(p.x + 18.0, p.y + 40.0, p.w - 36.0, (p.h - 174.0 - extra).max(60.0));
+    let p = Rect::new(
+        (lay.wave.cx() - w / 2.0).round(),
+        ((lay.h - h) / 2.0).round(),
+        w,
+        h,
+    );
+    let bx = Rect::new(
+        p.x + 18.0,
+        p.y + 40.0,
+        p.w - 36.0,
+        (p.h - 174.0 - extra).max(60.0),
+    );
     let cy = bx.bottom() + 51.0;
     let cy2 = cy + 74.0;
     let knob = |cx: f32| Rect::new(p.x + cx - 18.0, cy - 18.0, 36.0, 36.0);
     let switch = |x: f32, dy: f32| Rect::new(p.x + x, cy + dy - 9.0, 96.0, 18.0);
     let mut c = vec![(AmpCtl::Curve, bx)];
     if a.eq.is_some() {
-        c.extend([(AmpCtl::Mix, knob(60.0)), (AmpCtl::Smooth, switch(104.0, 0.0))]);
+        c.extend([
+            (AmpCtl::Mix, knob(60.0)),
+            (AmpCtl::Smooth, switch(104.0, 0.0)),
+        ]);
     } else if a.blur.is_some() {
-        c.extend([(AmpCtl::Amount, knob(60.0)), (AmpCtl::Offset, knob(130.0)), (AmpCtl::Mix, knob(200.0))]);
+        c.extend([
+            (AmpCtl::Amount, knob(60.0)),
+            (AmpCtl::Offset, knob(130.0)),
+            (AmpCtl::Mix, knob(200.0)),
+        ]);
     } else {
         c.extend([
             (AmpCtl::Threshold, knob(60.0)),
@@ -1432,10 +2096,22 @@ pub fn spectral_parts(lay: &Layout, a: &AmpUi) -> (Rect, Rect, Vec<(AmpCtl, Rect
             (AmpCtl::NoiseOnly, switch(172.0, -11.0)),
             (AmpCtl::Declip, switch(172.0, 11.0)),
             (AmpCtl::ClipLevel, knob(300.0)),
-            (AmpCtl::Acquire, Rect::new(p.right() - 94.0, cy - 12.0, 76.0, 24.0)),
-            (AmpCtl::Sensitivity, Rect::new(p.x + 42.0, cy2 - 18.0, 36.0, 36.0)),
-            (AmpCtl::Declick, Rect::new(p.x + 90.0, cy2 - 9.0, 78.0, 18.0)),
-            (AmpCtl::Mode, Rect::new(p.x + 172.0, cy2 - 11.0, 100.0, 22.0)),
+            (
+                AmpCtl::Acquire,
+                Rect::new(p.right() - 94.0, cy - 12.0, 76.0, 24.0),
+            ),
+            (
+                AmpCtl::Sensitivity,
+                Rect::new(p.x + 42.0, cy2 - 18.0, 36.0, 36.0),
+            ),
+            (
+                AmpCtl::Declick,
+                Rect::new(p.x + 90.0, cy2 - 9.0, 78.0, 18.0),
+            ),
+            (
+                AmpCtl::Mode,
+                Rect::new(p.x + 172.0, cy2 - 11.0, 100.0, 22.0),
+            ),
             (AmpCtl::Safe, Rect::new(p.x + 282.0, cy2 - 9.0, 96.0, 18.0)),
         ]);
     }
@@ -1444,25 +2120,63 @@ pub fn spectral_parts(lay: &Layout, a: &AmpUi) -> (Rect, Rect, Vec<(AmpCtl, Rect
 
 /// A spectral panel's knob reading (0 to 1 or −1 to 1 settings), its caption and value text.
 fn spectral_knob(a: &AmpUi, ctl: AmpCtl) -> (f32, bool, &'static str, String) {
-    let (eq, bl, cl) = (a.eq.unwrap_or_default(), a.blur.unwrap_or_default(), a.clean.unwrap_or_default());
+    let (eq, bl, cl) = (
+        a.eq.unwrap_or_default(),
+        a.blur.unwrap_or_default(),
+        a.clean.unwrap_or_default(),
+    );
     match ctl {
         AmpCtl::Mix if a.eq.is_some() => (eq.mix, false, "MIX", format!("{:.0}%", eq.mix * 100.0)),
         AmpCtl::Mix => (bl.mix, false, "MIX", format!("{:.0}%", bl.mix * 100.0)),
-        AmpCtl::Amount => (bl.amount, false, "AMOUNT", format!("{:.0} ms", bl.seconds() * 1000.0)),
-        AmpCtl::Offset => ((bl.offset + 1.0) / 2.0, true, "OFFSET", format!("{:+.0}%", bl.offset * 100.0)),
-        AmpCtl::Threshold => {
-            (cl.denoise.threshold, false, "THRESHOLD", format!("+{:.1} dB", cl.denoise.threshold_db()))
-        }
-        AmpCtl::Reduction => (cl.denoise.amount, false, "AMOUNT", format!("-{:.0} dB", cl.denoise.reduction_db())),
-        AmpCtl::Sensitivity => (cl.sensitivity, false, "SENSITIVITY", format!("{:.0}%", cl.sensitivity * 100.0)),
-        _ => (cl.level, false, "CLIP LEVEL", format!("{:.0}%", cl.clip_ratio() * 100.0)),
+        AmpCtl::Amount => (
+            bl.amount,
+            false,
+            "AMOUNT",
+            format!("{:.0} ms", bl.seconds() * 1000.0),
+        ),
+        AmpCtl::Offset => (
+            (bl.offset + 1.0) / 2.0,
+            true,
+            "OFFSET",
+            format!("{:+.0}%", bl.offset * 100.0),
+        ),
+        AmpCtl::Threshold => (
+            cl.denoise.threshold,
+            false,
+            "THRESHOLD",
+            format!("+{:.1} dB", cl.denoise.threshold_db()),
+        ),
+        AmpCtl::Reduction => (
+            cl.denoise.amount,
+            false,
+            "AMOUNT",
+            format!("-{:.0} dB", cl.denoise.reduction_db()),
+        ),
+        AmpCtl::Sensitivity => (
+            cl.sensitivity,
+            false,
+            "SENSITIVITY",
+            format!("{:.0}%", cl.sensitivity * 100.0),
+        ),
+        _ => (
+            cl.level,
+            false,
+            "CLIP LEVEL",
+            format!("{:.0}%", cl.clip_ratio() * 100.0),
+        ),
     }
 }
 
 fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     let (p, bx, parts) = spectral_parts(lay, a);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
     let title = if a.eq.is_some() {
         "Equalize"
@@ -1472,7 +2186,11 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         "Clean up (denoise)"
     };
     ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     // The curve box: a dark field with its grid, what lies behind the curve, then the curve.
     lemon::outlined(ui.c, bx.outset(1.0), 0.0, plug::PANEL_LINE, plug::BG);
     let bx_x = |x: f64| bx.x + x as f32 * bx.w;
@@ -1481,13 +2199,25 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0] {
             let x = bx_x(spectral::eq_x(hz)).round();
             ui.c.fill_rect(Rect::new(x, bx.y, 1.0, bx.h), plug::TICK.with_alpha(60));
-            let label = if hz >= 1000.0 { format!("{}k", hz / 1000.0) } else { format!("{hz}") };
-            ui.c.text_center(CAPTION, Rect::new(x - 20.0, bx.bottom() + 3.0, 40.0, 11.0), plug::DIM, &label);
+            let label = if hz >= 1000.0 {
+                format!("{}k", hz / 1000.0)
+            } else {
+                format!("{hz}")
+            };
+            ui.c.text_center(
+                CAPTION,
+                Rect::new(x - 20.0, bx.bottom() + 3.0, 40.0, 11.0),
+                plug::DIM,
+                &label,
+            );
         }
     } else {
         for (x, label) in [(0.0, "BEFORE"), (0.5, "CENTRE"), (1.0, "AFTER")] {
             let px = bx_x(x).round();
-            ui.c.fill_rect(Rect::new(px.min(bx.right() - 1.0), bx.y, 1.0, bx.h), plug::TICK.with_alpha(60));
+            ui.c.fill_rect(
+                Rect::new(px.min(bx.right() - 1.0), bx.y, 1.0, bx.h),
+                plug::TICK.with_alpha(60),
+            );
             // The ends' labels start at the box's left edge and end at its right one, inside the well.
             let tw = ui.c.text_width(CAPTION, label);
             let lx = (px - tw / 2.0).clamp(bx.x, bx.right() - tw).round();
@@ -1495,19 +2225,29 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             ui.c.text(CAPTION, lx, ly, plug::DIM, label);
         }
     }
-    ui.c.fill_rect(Rect::new(bx.x, (bx.y + bx.h / 2.0).round(), bx.w, 1.0), plug::TICK.with_alpha(90));
+    ui.c.fill_rect(
+        Rect::new(bx.x, (bx.y + bx.h / 2.0).round(), bx.w, 1.0),
+        plug::TICK.with_alpha(90),
+    );
     let back = &ui.st.backdrop;
     if !back.is_empty() && a.blur.is_none() {
         let cw = bx.w / back.len() as f32;
         let mut pts = vec![(bx.x, bx.bottom())];
-        pts.extend(back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(*v))));
+        pts.extend(
+            back.iter()
+                .enumerate()
+                .map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(*v))),
+        );
         pts.push((bx.right(), bx.bottom()));
         ui.c.fill_polygon(&pts, LEFT_WAVE.with_alpha(50));
         if let Some(cl) = a.clean {
             // The threshold over the profile: what stays under it is taken away.
             let up = cl.denoise.threshold_db() as f32 / 96.0;
-            let line: Vec<(f32, f32)> =
-                back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(v + up))).collect();
+            let line: Vec<(f32, f32)> = back
+                .iter()
+                .enumerate()
+                .map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(v + up)))
+                .collect();
             ui.c.polyline(&line, 1.4, FLAG);
         }
     }
@@ -1515,12 +2255,26 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     ui.hit(bx, t);
     if a.clean.is_some() {
         if !ui.st.profile {
-            ui.c.text_center(LABEL, bx, plug::DIM, "Noise profile required: select noise only, then ACQUIRE (Alt+U)");
+            ui.c.text_center(
+                LABEL,
+                bx,
+                plug::DIM,
+                "Noise profile required: select noise only, then ACQUIRE (Alt+U)",
+            );
         }
     } else {
         let smooth = a.eq.is_none_or(|e| e.smooth);
         let pts: Vec<(f32, f32)> = (0..=bx.w as usize)
-            .map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth))))
+            .map(|i| {
+                (
+                    bx.x + i as f32,
+                    bx_y(spectral::curve_at(
+                        a.curve.points(),
+                        i as f64 / bx.w as f64,
+                        smooth,
+                    )),
+                )
+            })
             .collect();
         ui.c.polyline(&pts, 1.6, FLAG);
         for q in a.curve.points() {
@@ -1532,18 +2286,30 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     for (ctl, r) in parts.into_iter().skip(1) {
         let t = Target::Amp(ctl);
         match ctl {
-            AmpCtl::Smooth | AmpCtl::NoiseOnly | AmpCtl::Declip | AmpCtl::Declick | AmpCtl::Safe => {
+            AmpCtl::Smooth
+            | AmpCtl::NoiseOnly
+            | AmpCtl::Declip
+            | AmpCtl::Declick
+            | AmpCtl::Safe => {
                 ui.hit(r, t);
                 let s = ui.state(r, t, false);
                 let (on, cap) = match ctl {
                     AmpCtl::Smooth => (a.eq.is_some_and(|e| e.smooth), "SMOOTH"),
-                    AmpCtl::NoiseOnly => (a.clean.is_some_and(|c| c.denoise.noise_only), "NOISE ONLY"),
+                    AmpCtl::NoiseOnly => {
+                        (a.clean.is_some_and(|c| c.denoise.noise_only), "NOISE ONLY")
+                    }
                     AmpCtl::Declick => (a.clean.is_some_and(|c| c.declick), "DECLICKER"),
                     AmpCtl::Safe => (a.clean.is_some_and(|c| c.safe), "SAFE MODE"),
                     _ => (a.clean.is_some_and(|c| c.declip), "DECLIPPER"),
                 };
                 lemon::toggle(ui.c, r.x + 7.0, r.cy(), on, s);
-                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+                ui.c.text(
+                    CAPTION,
+                    r.x + 18.0,
+                    r.y + 3.5,
+                    if s.hover { brand::TEXT } else { plug::DIM },
+                    cap,
+                );
             }
             AmpCtl::Acquire => {
                 let col = ui.button(r, t, false, true);
@@ -1552,15 +2318,40 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             AmpCtl::Mode => {
                 let cl = a.clean.unwrap_or_default();
                 let col = ui.button(r, t, false, cl.declip);
-                ui.c.text_center(CAPTION, r, col, &format!("MODE: {}", cl.mode.name().to_uppercase()));
+                ui.c.text_center(
+                    CAPTION,
+                    r,
+                    col,
+                    &format!("MODE: {}", cl.mode.name().to_uppercase()),
+                );
             }
             _ => {
                 ui.hit(r, t);
                 let s = ui.state(r, t, false);
                 let (v, centred, cap, val) = spectral_knob(a, ctl);
-                lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, v, centred, brand::MAIN, s);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+                lemon::dial(
+                    ui.c,
+                    r.cx(),
+                    r.cy(),
+                    r.w / 2.0,
+                    4.0,
+                    v,
+                    centred,
+                    brand::MAIN,
+                    s,
+                );
+                ui.c.text_center(
+                    CAPTION,
+                    Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0),
+                    plug::DIM,
+                    cap,
+                );
+                ui.c.text_center(
+                    CAPTION,
+                    Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0),
+                    brand::TEXT,
+                    &val,
+                );
             }
         }
     }
@@ -1578,7 +2369,12 @@ fn panel_buttons(ui: &mut Ui, a: &AmpUi, p: Rect) {
     ];
     for (ctl, label, x, w) in buttons {
         let r = Rect::new(p.x + x, by, w, 29.0);
-        let col = ui.button(r, Target::Amp(ctl), ctl == AmpCtl::Preview && a.previewing, ctl == AmpCtl::Reset || ready);
+        let col = ui.button(
+            r,
+            Target::Amp(ctl),
+            ctl == AmpCtl::Preview && a.previewing,
+            ctl == AmpCtl::Reset || ready,
+        );
         ui.c.text_center(LABEL, r, col, label);
     }
     let cr = Rect::new(p.right() - 26.0, p.y + 5.0, 20.0, 20.0);
@@ -1608,18 +2404,42 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     }
     let (p, parts) = amp_parts(lay);
     ui.hit(p, Target::AmpPanel);
-    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::outlined(
+        ui.c,
+        p.outset(1.0),
+        11.0,
+        Color::rgb(0x111111),
+        plug::PANEL_LINE,
+    );
     lemon::plug_panel(ui.c, p);
     ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Amp");
-    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+    lemon::plug_well(
+        ui.c,
+        Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0),
+        7.0,
+    );
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
         ui.hit(r, t);
         let st = ui.state(r, t, false);
         match ctl {
             AmpCtl::Pan | AmpCtl::Sep => {
-                let v = if ctl == AmpCtl::Pan { a.amp.pan } else { a.amp.sep };
-                lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, st);
+                let v = if ctl == AmpCtl::Pan {
+                    a.amp.pan
+                } else {
+                    a.amp.sep
+                };
+                lemon::dial(
+                    ui.c,
+                    r.cx(),
+                    r.cy(),
+                    r.w / 2.0,
+                    4.0,
+                    (v + 1.0) / 2.0,
+                    true,
+                    brand::MAIN,
+                    st,
+                );
                 if ctl == AmpCtl::Sep {
                     ui.c.text_center(
                         CAPTION,
@@ -1632,7 +2452,11 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             AmpCtl::Law => {
                 ui.c.text_right(CAPTION, r.x - 5.0, r.y + 5.0, plug::DIM, "PANNING");
                 lemon::field(ui.c, r, st);
-                let s = if a.amp.law == Law::Circular { "CIRCULAR" } else { "TRIANGULAR" };
+                let s = if a.amp.law == Law::Circular {
+                    "CIRCULAR"
+                } else {
+                    "TRIANGULAR"
+                };
                 ui.c.text_clip(LABEL, r.x + 6.0, r.y + 4.0, r.w - 16.0, brand::TEXT, s);
                 caret(ui.c, r, plug::DIM);
             }
@@ -1643,12 +2467,19 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                     _ => a.amp.right,
                 };
                 let (top, bot) = fader_travel(r);
-                lemon::plug_well(ui.c, Rect::new(r.cx() - 2.0, top - 3.0, 4.0, bot - top + 6.0), 2.0);
+                lemon::plug_well(
+                    ui.c,
+                    Rect::new(r.cx() - 2.0, top - 3.0, 4.0, bot - top + 6.0),
+                    2.0,
+                );
                 // Scale ticks beside the slot, and the centre line across.
                 let ticks = 12;
                 for k in 0..=ticks {
                     let ty = (top + (bot - top) * k as f32 / ticks as f32).round();
-                    ui.c.fill_rect(Rect::new(r.cx() + 6.0, ty, 7.0, 1.0), plug::GRID.mix(plug::TICK, 0.5));
+                    ui.c.fill_rect(
+                        Rect::new(r.cx() + 6.0, ty, 7.0, 1.0),
+                        plug::GRID.mix(plug::TICK, 0.5),
+                    );
                 }
                 let mid = ((top + bot) / 2.0).round();
                 ui.c.fill_rect(Rect::new(r.x - 3.0, mid, r.w + 6.0, 1.0), plug::TICK);
@@ -1660,10 +2491,17 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 };
                 // The level from the centre line to the handle.
                 let (a0, a1) = (y.min(mid), y.max(mid));
-                ui.c.fill_rect(Rect::new(r.cx() - 1.0, a0, 2.0, a1 - a0), col.with_alpha(180));
+                ui.c.fill_rect(
+                    Rect::new(r.cx() - 1.0, a0, 2.0, a1 - a0),
+                    col.with_alpha(180),
+                );
                 let hr = Rect::new(r.x + 1.0, y - 7.0, r.w - 2.0, 14.0);
                 ui.c.fill_rrect(hr, 3.0, Color::rgb(0x111111));
-                ui.c.fill_rrect(hr.inset(1.0), 2.5, if st.hover { col.shade(0.2) } else { col });
+                ui.c.fill_rrect(
+                    hr.inset(1.0),
+                    2.5,
+                    if st.hover { col.shade(0.2) } else { col },
+                );
                 ui.c.fill_rect(
                     Rect::new(hr.x + 7.0, hr.cy() - 0.5, hr.w - 14.0, 1.0),
                     Color::rgb(0x111111).with_alpha(160),
@@ -1673,7 +2511,12 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                     AmpCtl::Right => "RIGHT",
                     _ => "LEFT / RIGHT",
                 };
-                ui.c.text_center(CAPTION, Rect::new(r.cx() - 40.0, r.y - 15.0, 80.0, 12.0), plug::DIM, cap);
+                ui.c.text_center(
+                    CAPTION,
+                    Rect::new(r.cx() - 40.0, r.y - 15.0, 80.0, 12.0),
+                    plug::DIM,
+                    cap,
+                );
             }
             _ => {}
         }
@@ -1691,7 +2534,10 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
         Glyph::Normalize => {
             for (i, hh) in [0.35f32, 0.7, 0.5, 0.9, 0.6].iter().enumerate() {
                 let bx = x + (0.1 + i as f32 * 0.17) * w;
-                c.fill_rect(Rect::new(bx, y + h * (1.0 - hh * 0.85), w * 0.11, h * hh * 0.85), col);
+                c.fill_rect(
+                    Rect::new(bx, y + h * (1.0 - hh * 0.85), w * 0.11, h * hh * 0.85),
+                    col,
+                );
             }
             c.fill_rect(Rect::new(x, y + h * 0.05, w, 1.5), col);
         }
@@ -1717,7 +2563,14 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
         }
         Glyph::Amp => {
             c.stroke_circle(r.cx(), r.cy(), w * 0.42, lw, col);
-            c.line(r.cx(), r.cy(), r.cx() + w * 0.25, r.cy() - h * 0.25, lw, col);
+            c.line(
+                r.cx(),
+                r.cy(),
+                r.cx() + w * 0.25,
+                r.cy() - h * 0.25,
+                lw,
+                col,
+            );
         }
         Glyph::Reverb => {
             for k in 0..4 {
@@ -1738,7 +2591,18 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             c.polyline(&[p(0.4, 0.25), p(0.1, 0.5), p(0.4, 0.75)], lw, col);
         }
         Glyph::Gate => {
-            c.polyline(&[p(0.0, 0.8), p(0.3, 0.8), p(0.3, 0.2), p(0.7, 0.2), p(0.7, 0.8), p(1.0, 0.8)], lw, col);
+            c.polyline(
+                &[
+                    p(0.0, 0.8),
+                    p(0.3, 0.8),
+                    p(0.3, 0.2),
+                    p(0.7, 0.2),
+                    p(0.7, 0.8),
+                    p(1.0, 0.8),
+                ],
+                lw,
+                col,
+            );
         }
         Glyph::Stretch => c.icon_stroke(&tabler::ARROWS_HORIZONTAL, r, col, 1.8),
         Glyph::Blur => c.icon_stroke(&tabler::BLEND_MODE, r, col, 1.8),
@@ -1765,7 +2629,12 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
         }
         Glyph::Pages => {
             c.stroke_rrect(Rect::new(x + w * 0.28, y, w * 0.62, h * 0.8), 2.0, lw, col);
-            c.stroke_rrect(Rect::new(x + w * 0.1, y + h * 0.2, w * 0.62, h * 0.8), 2.0, lw, col);
+            c.stroke_rrect(
+                Rect::new(x + w * 0.1, y + h * 0.2, w * 0.62, h * 0.8),
+                2.0,
+                lw,
+                col,
+            );
         }
         Glyph::Scrub => {
             c.stroke_circle(r.cx(), r.cy(), w * 0.4, lw, col);
@@ -1783,7 +2652,10 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             let pts: Vec<(f32, f32)> = (0..=12)
                 .map(|i| {
                     let t = i as f32 / 12.0;
-                    p(t, 0.9 - (0.5 - 0.5 * (std::f32::consts::PI * t).cos()) * 0.8)
+                    p(
+                        t,
+                        0.9 - (0.5 - 0.5 * (std::f32::consts::PI * t).cos()) * 0.8,
+                    )
                 })
                 .collect();
             c.polyline(&pts, lw, col);
@@ -1794,13 +2666,31 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
         }
         Glyph::Bars => {
             for (i, hh) in [0.4f32, 0.9, 0.6, 0.75].iter().enumerate() {
-                c.fill_rect(Rect::new(x + w * (0.08 + i as f32 * 0.24), y + h * (1.0 - hh), w * 0.14, h * hh), col);
+                c.fill_rect(
+                    Rect::new(
+                        x + w * (0.08 + i as f32 * 0.24),
+                        y + h * (1.0 - hh),
+                        w * 0.14,
+                        h * hh,
+                    ),
+                    col,
+                );
             }
         }
         Glyph::Threshold => {
             c.line(x, y + h * 0.35, x + w, y + h * 0.35, 1.0, col);
             c.line(x, y + h * 0.65, x + w, y + h * 0.65, 1.0, col);
-            c.polyline(&[p(0.0, 0.5), p(0.25, 0.2), p(0.5, 0.8), p(0.75, 0.3), p(1.0, 0.5)], lw, col);
+            c.polyline(
+                &[
+                    p(0.0, 0.5),
+                    p(0.25, 0.2),
+                    p(0.5, 0.8),
+                    p(0.75, 0.3),
+                    p(1.0, 0.5),
+                ],
+                lw,
+                col,
+            );
         }
         Glyph::Slide => {
             c.line(x, r.cy(), x + w, r.cy(), lw, col);
@@ -1811,7 +2701,10 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             let pts: Vec<(f32, f32)> = (0..=16)
                 .map(|i| {
                     let t = i as f32 / 16.0;
-                    p(t, 0.5 - (t * 4.0 * std::f32::consts::PI).sin() * 0.35 * (1.0 - t * 0.5))
+                    p(
+                        t,
+                        0.5 - (t * 4.0 * std::f32::consts::PI).sin() * 0.35 * (1.0 - t * 0.5),
+                    )
                 })
                 .collect();
             c.polyline(&pts, lw, col);
@@ -1851,11 +2744,21 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Transport(Tr::Scrub) => "Scrub (drag)".into(),
         Target::Transport(Tr::Stop) => "Stop \u{00b7} Space".into(),
         Target::Transport(Tr::Record) => "Record".into(),
-        Target::When => format!("When / what to record: {}", state::WHEN_NAMES[l.when.min(3) as usize]),
-        Target::Max => format!("Maximum recording time: {}", state::MAX_NAMES[l.max.min(11) as usize]),
+        Target::When => format!(
+            "When / what to record: {}",
+            state::WHEN_NAMES[l.when.min(3) as usize]
+        ),
+        Target::Max => format!(
+            "Maximum recording time: {}",
+            state::MAX_NAMES[l.max.min(11) as usize]
+        ),
         Target::Append => "Append recording to existing sample".into(),
         Target::Menu(MenuId::Options) => "Options".into(),
-        Target::Menu(m) => MENUS.iter().find(|(id, _)| id == m).map_or("", |(_, n)| n).to_string(),
+        Target::Menu(m) => MENUS
+            .iter()
+            .find(|(id, _)| id == m)
+            .map_or("", |(_, n)| n)
+            .to_string(),
         Target::Tool(i) => TOOLS[*i].hint.to_string(),
         Target::Wordmark => "HazeWave: Haze's audio editor and recorder".into(),
         Target::Mute => "Mute input".into(),
@@ -1893,14 +2796,18 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Amp(AmpCtl::Preserve) => "Formant preservation".into(),
         Target::Amp(AmpCtl::Slope) => "Tail envelope's slope (the filled tail's fade)".into(),
         Target::Amp(AmpCtl::Tails) => "Insert tails (fill the gaps between slices)".into(),
-        Target::Amp(AmpCtl::AutoSlice) => "Auto-slice (at the detected transients, not the regions)".into(),
+        Target::Amp(AmpCtl::AutoSlice) => {
+            "Auto-slice (at the detected transients, not the regions)".into()
+        }
         Target::Amp(AmpCtl::Filling) => "Filling method (click for the next)".into(),
         Target::Amp(AmpCtl::Dry) => "Dry (the original)".into(),
         Target::Amp(AmpCtl::Wet) => "Wet (the reverb)".into(),
         Target::Amp(AmpCtl::Decay) => "Decay of the default impulse".into(),
         Target::Amp(AmpCtl::Tail) => "Add tail (the range grows by the reverb's tail)".into(),
         Target::Amp(AmpCtl::ClipImpulse) => "Use the clipboard as the impulse".into(),
-        Target::Amp(AmpCtl::Curve) => "Click to add a point, drag to move it, right-click to delete it".into(),
+        Target::Amp(AmpCtl::Curve) => {
+            "Click to add a point, drag to move it, right-click to delete it".into()
+        }
         Target::Amp(AmpCtl::Mix) => "Mix (dry to processed)".into(),
         Target::Amp(AmpCtl::Smooth) => "Smooth the curve between its points".into(),
         Target::Amp(AmpCtl::Amount) => "Amount (the blur's length)".into(),
@@ -1911,14 +2818,20 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Amp(AmpCtl::Declip) => "Declipper (redraws flattened tops)".into(),
         Target::Amp(AmpCtl::ClipLevel) => "Declipper threshold (of the range's peak)".into(),
         Target::Amp(AmpCtl::Mode) => "Declipper mode (click for the next)".into(),
-        Target::Amp(AmpCtl::Safe) => "Safe mode (long runs left alone, tops kept near the clip level)".into(),
+        Target::Amp(AmpCtl::Safe) => {
+            "Safe mode (long runs left alone, tops kept near the clip level)".into()
+        }
         Target::Amp(AmpCtl::Declick) => "Declicker (redraws clicks and pops)".into(),
         Target::Amp(AmpCtl::Sensitivity) => "Declicker sensitivity".into(),
-        Target::Amp(AmpCtl::EnvA) | Target::Amp(AmpCtl::EnvB) => "Drag to change, double-click to reset".into(),
+        Target::Amp(AmpCtl::EnvA) | Target::Amp(AmpCtl::EnvB) => {
+            "Drag to change, double-click to reset".into()
+        }
         Target::Amp(AmpCtl::VoiceMix) | Target::Amp(AmpCtl::DeverbMix) => {
             "Mix: drag to change, double-click to reset".into()
         }
-        Target::Amp(AmpCtl::Source) => "Source: General (music, drums) or Vocal (a voice, spoken or sung)".into(),
+        Target::Amp(AmpCtl::Source) => {
+            "Source: General (music, drums) or Vocal (a voice, spoken or sung)".into()
+        }
         Target::Amp(AmpCtl::Acquire) => "Acquire noise profile from the selection (Alt+U)".into(),
         Target::Amp(AmpCtl::Reset) => "Reset".into(),
         Target::Amp(AmpCtl::Preview) => "Preview".into(),

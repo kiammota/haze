@@ -32,7 +32,11 @@ impl Engine {
     /// Applies the control points due on the tick starting now, smoothing volume and pan; a mixer track's values ramp
     /// over the tick's `len` frames as a clip's do (spec: audio/automation.md "Pattern control points").
     pub(super) fn run_controls(&mut self, len: usize) {
-        let len = if self.tick == self.auto_from { 0 } else { len.max(1) as u32 };
+        let len = if self.tick == self.auto_from {
+            0
+        } else {
+            len.max(1) as u32
+        };
         while let Some(&e) = self.controls.get(self.next_ctl) {
             if e.tick > self.tick {
                 break;
@@ -58,7 +62,10 @@ impl Engine {
             }
             CtlTo::Target(t) => {
                 if let Some(v) = point_level(t, e.value) {
-                    self.set_auto_values(std::iter::once((t, (v * 1_073_741_824.0).round() as i64)), len);
+                    self.set_auto_values(
+                        std::iter::once((t, (v * 1_073_741_824.0).round() as i64)),
+                        len,
+                    );
                 }
             }
             CtlTo::Param(t, Some(v)) => self.params.point(t, v),
@@ -72,7 +79,12 @@ impl Engine {
     pub(super) fn chase_automation(&mut self, tick: u64) {
         let mut last = std::mem::take(&mut self.chase_last);
         last.clear();
-        for (i, a) in self.autos.iter().enumerate().filter(|(_, a)| a.end <= tick && a.end > a.start) {
+        for (i, a) in self
+            .autos
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.end <= tick && a.end > a.start)
+        {
             for &t in &a.targets {
                 match last.as_mut_slice().iter_mut().find(|l| l.0 == t) {
                     Some(l) if self.autos[l.1].end <= a.end => l.1 = i,
@@ -87,8 +99,10 @@ impl Engine {
         for &(t, i) in last.as_slice() {
             let a = &self.autos[i];
             let steps = a.end - a.start;
-            let Some(level) = model::curve::value_at(&self.curves[a.curve].points, a.from_beat + steps as f64 * beat)
-            else {
+            let Some(level) = model::curve::value_at(
+                &self.curves[a.curve].points,
+                a.from_beat + steps as f64 * beat,
+            ) else {
                 continue;
             };
             let env = a.out.envelope(&mut None, steps, self.ppq);
@@ -105,7 +119,10 @@ impl Engine {
     /// Channels as they are at tick `tick`: their own settings with every control point before it applied.
     pub(super) fn sync_controls(&mut self, tick: u64) {
         // A hosted instrument's channel that automation had moved goes back to its own track first.
-        let moved = self.channels.iter().any(|ch| ch.instrument.0.is_some() && ch.insert != ch.stored.1);
+        let moved = self
+            .channels
+            .iter()
+            .any(|ch| ch.instrument.0.is_some() && ch.insert != ch.stored.1);
         for ch in &mut self.channels {
             ch.reset();
         }
@@ -149,7 +166,8 @@ impl Engine {
     pub(super) fn change_tempo(&mut self, bpm: f64) {
         if bpm.is_finite() && bpm > 0.0 && bpm != self.tempo {
             self.tempo = bpm;
-            self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
+            self.clock
+                .set_tempo(self.rate, self.ppq, self.clock_tempo());
             for track in &mut self.tracks {
                 for slot in &mut track.effects {
                     if let Fx::Own(effect) = &mut slot.fx {
@@ -198,7 +216,10 @@ impl Engine {
         values.clear();
         for a in self.autos.iter_mut().rev() {
             // Where clips on one target overlap, the latest decides that target.
-            if now < a.start || now >= a.end || a.targets.iter().all(|t| values.iter().any(|v| v.0 == *t)) {
+            if now < a.start
+                || now >= a.end
+                || a.targets.iter().all(|t| values.iter().any(|v| v.0 == *t))
+            {
                 continue;
             }
             let pts = &self.curves[a.curve].points;
@@ -207,7 +228,9 @@ impl Engine {
             let (mut walk, mut taken) = match a.walk {
                 Some(w) if w.1 <= steps => w,
                 _ => {
-                    let Some(mut w) = model::curve::Walk::new(pts) else { continue };
+                    let Some(mut w) = model::curve::Walk::new(pts) else {
+                        continue;
+                    };
                     if a.from_beat > 0.0 {
                         w.step(pts, a.from_beat);
                     }
@@ -230,7 +253,11 @@ impl Engine {
                 }
             }
         }
-        let len = if now == self.auto_from { 0 } else { len.max(1) as u32 };
+        let len = if now == self.auto_from {
+            0
+        } else {
+            len.max(1) as u32
+        };
         self.set_auto_values(values.drain(..), len);
         self.auto_values = values;
     }
@@ -239,11 +266,16 @@ impl Engine {
     /// `len`: the ticks volumes and pans glide over (0 = set in place). A value for a mixer track or slot whose audio
     /// is late waits the whole ticks that fit into the lateness; nothing waits on playback's first tick (spec:
     /// audio/delay-compensation.md "Automation waits for late audio").
-    pub(super) fn set_auto_values(&mut self, values: impl IntoIterator<Item = (model::target::Target, i64)>, len: u32) {
+    pub(super) fn set_auto_values(
+        &mut self,
+        values: impl IntoIterator<Item = (model::target::Target, i64)>,
+        len: u32,
+    ) {
         for (target, n) in values {
             let wait = if len == 0 { 0 } else { self.wait_ticks(target) };
             if wait > 0 {
-                self.pdc.queue_value(self.tick.saturating_add(wait), target, n);
+                self.pdc
+                    .queue_value(self.tick.saturating_add(wait), target, n);
             } else {
                 self.auto_value(target, n, len);
             }
@@ -270,12 +302,23 @@ impl Engine {
             // spec: audio/voice-levels.md "Values from automation"
             Target::ChannelVolume(c) => {
                 if let Some(ch) = self.channels.get_mut(usize::from(c)) {
-                    ch.glide(Some(f64::from(dsp::level::knob(r12800, dsp::level::R12800))), None, len);
+                    ch.glide(
+                        Some(f64::from(dsp::level::knob(r12800, dsp::level::R12800))),
+                        None,
+                        len,
+                    );
                 }
             }
             Target::ChannelPan(c) => {
                 if let Some(ch) = self.channels.get_mut(usize::from(c)) {
-                    ch.glide(None, Some(f64::from(dsp::level::knob(r12800 - 6400, dsp::level::R6400))), len);
+                    ch.glide(
+                        None,
+                        Some(f64::from(dsp::level::knob(
+                            r12800 - 6400,
+                            dsp::level::R6400,
+                        ))),
+                        len,
+                    );
                 }
             }
             Target::ChannelPitch(c) => {
@@ -295,7 +338,9 @@ impl Engine {
                 if let Some(m) = self.tracks.get_mut(usize::from(t)) {
                     match target {
                         Target::MixerVolume(_) => m.vol = (16000.0 * v).round_ties_even() as i32,
-                        Target::MixerPan(_) => m.pan = ((2.0 * v - 1.0) * 6400.0).round_ties_even() as i32,
+                        Target::MixerPan(_) => {
+                            m.pan = ((2.0 * v - 1.0) * 6400.0).round_ties_even() as i32
+                        }
                         _ => m.sep = ((2.0 * v - 1.0) * 64.0).round_ties_even() as i32,
                     }
                     m.matrix = m.compute_matrix();
@@ -361,10 +406,20 @@ impl Engine {
             Target::MainSwing => self.set_swing(model::target::swing_of(v)),
             Target::MainPitch => self.set_main_pitch(model::target::main_pitch_of(v)),
             Target::ChannelMixerTrack(c) => {
-                let last = self.tracks.len().saturating_sub(2).max(1).min(self.tracks.len() - 1);
-                self.route_channel(usize::from(c), usize::from(model::target::mixer_track_of(v, last as u16)));
+                let last = self
+                    .tracks
+                    .len()
+                    .saturating_sub(2)
+                    .max(1)
+                    .min(self.tracks.len() - 1);
+                self.route_channel(
+                    usize::from(c),
+                    usize::from(model::target::mixer_track_of(v, last as u16)),
+                );
             }
-            Target::ChannelOn(c) => self.switch_channel(usize::from(c), model::target::channel_on(v)),
+            Target::ChannelOn(c) => {
+                self.switch_channel(usize::from(c), model::target::channel_on(v))
+            }
             Target::ChannelParam(..) | Target::SlotParam(..) | Target::Other(_) => {}
         }
     }
@@ -373,7 +428,11 @@ impl Engine {
     /// that follows it has its pitch worked out again and its sounding voices follow, as for a change of the channel's
     /// own pitch; a channel that does not follow it is not touched.
     pub(super) fn set_main_pitch(&mut self, cents: i32) {
-        for ch in self.channels.iter_mut().filter(|c| c.main.is_some_and(|m| m != cents)) {
+        for ch in self
+            .channels
+            .iter_mut()
+            .filter(|c| c.main.is_some_and(|m| m != cents))
+        {
             ch.main = Some(cents);
             ch.retune(ch.knob);
         }

@@ -12,7 +12,11 @@ use super::*;
 pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     if let MCmd::SlotScale(slot, pct) = c {
         let key = crate::plugins::fx_key(app.state.selected_mixer, slot);
-        app.state.editor_host.set_editor_scale(&mut app.state.session.plugins, key, pct.map(|p| f32::from(p) / 100.0));
+        app.state.editor_host.set_editor_scale(
+            &mut app.state.session.plugins,
+            key,
+            pct.map(|p| f32::from(p) / 100.0),
+        );
         return None;
     }
     // A track's state takes its effects' settings from their instances.
@@ -21,16 +25,23 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         crate::project_plugins::store_hosted(&mut proj, &app.state.session.plugins);
         let m = proj.mixer.iter().find(|m| m.index == n)?;
         return Some(
-            match crate::mixer_state::save(&crate::mixer_state::TrackState::of(m), &name(&app.state.session, n)) {
+            match crate::mixer_state::save(
+                &crate::mixer_state::TrackState::of(m),
+                &name(&app.state.session, n),
+            ) {
                 Ok(p) => {
-                    format!("Saved the mixer track state \"{}\"", p.file_stem().unwrap_or_default().to_string_lossy())
+                    format!(
+                        "Saved the mixer track state \"{}\"",
+                        p.file_stem().unwrap_or_default().to_string_lossy()
+                    )
                 }
                 Err(e) => format!("Couldn't save the mixer track state: {e}"),
             },
         );
     }
     if let MCmd::SlotHelp(slot) = c {
-        let name = slot_name(&app.state.session, app.state.selected_mixer, slot).unwrap_or_default();
+        let name =
+            slot_name(&app.state.session, app.state.selected_mixer, slot).unwrap_or_default();
         return Some(match slot_help(app, slot) {
             Some(url) => {
                 crate::help_links::open(&url);
@@ -55,7 +66,11 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         return e.or_else(|| match c {
             MCmd::PdcAuto => Some(format!(
                 "Automatic plugin delay compensation {}",
-                if app.state.session.project.pdc_off { "off" } else { "on" }
+                if app.state.session.project.pdc_off {
+                    "off"
+                } else {
+                    "on"
+                }
             )),
             _ => None,
         });
@@ -79,8 +94,15 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         let gone = teslas(&app.state.session);
         track_ids(&mut app.state);
         let s = &app.state;
-        let c =
-            gone.iter().filter_map(|&(t, k)| Some(Command::RemoveEffect { track: id_of(s, t)?, slot: k })).collect();
+        let c = gone
+            .iter()
+            .filter_map(|&(t, k)| {
+                Some(Command::RemoveEffect {
+                    track: id_of(s, t)?,
+                    slot: k,
+                })
+            })
+            .collect();
         let e = apply(&mut app.state, "Remove audio editors", c);
         app.invalidate();
         return e.or_else(|| {
@@ -108,12 +130,17 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
 
 /// The menu commands that are commands of the control plane: their step's name and the commands.
 pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
-    let each = |n: u16, f: &dyn Fn(u16) -> Option<Command>| targets(s, n).into_iter().filter_map(f).collect::<Vec<_>>();
+    let each = |n: u16, f: &dyn Fn(u16) -> Option<Command>| {
+        targets(s, n).into_iter().filter_map(f).collect::<Vec<_>>()
+    };
     let color = |t: u16, c: Option<Rgb>| set_track!(s, t, color: color_text(c).unwrap_or_default());
     Some(match *c {
         MCmd::Polarity(n) => {
             let on = !track(&s.session, n)?.polarity;
-            ("Mixer track polarity", vec![set_track!(s, n, polarity: on)?])
+            (
+                "Mixer track polarity",
+                vec![set_track!(s, n, polarity: on)?],
+            )
         }
         MCmd::Swap(n) => {
             let on = !track(&s.session, n)?.swap;
@@ -121,7 +148,10 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
         }
         MCmd::Effects(n) => {
             let on = !track(&s.session, n)?.slots_enabled;
-            ("Mixer track effects", vec![set_track!(s, n, effects_enabled: on)?])
+            (
+                "Mixer track effects",
+                vec![set_track!(s, n, effects_enabled: on)?],
+            )
         }
         MCmd::Color(n, col) => ("Mixer track color", each(n, &|t| color(t, col))),
         MCmd::RandomColor(n) => (
@@ -140,7 +170,10 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
             t.sort_unstable();
             let mut c = Vec::new();
             if let (Some(&a), Some(&b)) = (t.first(), t.last()) {
-                let (a, b) = (track(&s.session, a).and_then(|m| m.color), track(&s.session, b).and_then(|m| m.color));
+                let (a, b) = (
+                    track(&s.session, a).and_then(|m| m.color),
+                    track(&s.session, b).and_then(|m| m.color),
+                );
                 c = crate::rack::gradient_colors(a, b, t.len())
                     .into_iter()
                     .zip(&t)
@@ -150,34 +183,62 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
             ("Mixer track color", c)
         }
         MCmd::AutoColorGroup(n) => {
-            let col = group(&s.session, n).and_then(|g| Some((g.clone(), track(&s.session, *g.start())?.color?)));
+            let col = group(&s.session, n)
+                .and_then(|g| Some((g.clone(), track(&s.session, *g.start())?.color?)));
             (
                 "Mixer track color",
-                col.map(|(g, col)| g.filter_map(|t| color(t, Some(col))).collect()).unwrap_or_default(),
+                col.map(|(g, col)| g.filter_map(|t| color(t, Some(col))).collect())
+                    .unwrap_or_default(),
             )
         }
         MCmd::Separator(n) => {
             let on = !track(&s.session, n).is_some_and(|m| m.separator);
-            ("Mixer track separator", each(n, &|t| (t > 0).then(|| set_track!(s, t, separator: on)).flatten()))
+            (
+                "Mixer track separator",
+                each(n, &|t| {
+                    (t > 0).then(|| set_track!(s, t, separator: on)).flatten()
+                }),
+            )
         }
         MCmd::Dock(n, d) => {
             let d = ["left", "middle", "right"][usize::from(d.min(model::DOCK_RIGHT))];
-            ("Mixer track docking", each(n, &|t| (t > 0).then(|| set_track!(s, t, dock: d.to_string())).flatten()))
+            (
+                "Mixer track docking",
+                each(n, &|t| {
+                    (t > 0)
+                        .then(|| set_track!(s, t, dock: d.to_string()))
+                        .flatten()
+                }),
+            )
         }
         MCmd::Threaded(n) => {
             let on = !track(&s.session, n).is_none_or(|m| m.threaded);
-            ("Mixer track threading", each(n, &|t| set_track!(s, t, threaded: on)))
+            (
+                "Mixer track threading",
+                each(n, &|t| set_track!(s, t, threaded: on)),
+            )
         }
-        MCmd::Reset(n) => ("Mixer track reset", each(n, &|t| Some(Command::ResetTrack { track: id_of(s, t)? }))),
+        MCmd::Reset(n) => (
+            "Mixer track reset",
+            each(n, &|t| {
+                Some(Command::ResetTrack {
+                    track: id_of(s, t)?,
+                })
+            }),
+        ),
         MCmd::ResetRouting(n) => {
             let mut c = Vec::new();
             for t in targets(s, n).into_iter().filter(|&t| t != 0) {
                 c.extend(unroute_all(s, t, None));
-                c.extend(id_of(s, t).zip(id_of(s, 0)).map(|(from, to)| Command::SetSend {
-                    from,
-                    to,
-                    level: Some(0.8),
-                }));
+                c.extend(
+                    id_of(s, t)
+                        .zip(id_of(s, 0))
+                        .map(|(from, to)| Command::SetSend {
+                            from,
+                            to,
+                            level: Some(0.8),
+                        }),
+                );
             }
             (ROUTING, c)
         }
@@ -195,24 +256,37 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
                     .collect();
                 dests.sort_unstable();
                 dests.dedup();
-                c.extend(
-                    dests
-                        .into_iter()
-                        .filter_map(|d| Some(Command::SetSend { from: m.id.0, to: id_of(s, d)?, level: None })),
-                );
+                c.extend(dests.into_iter().filter_map(|d| {
+                    Some(Command::SetSend {
+                        from: m.id.0,
+                        to: id_of(s, d)?,
+                        level: None,
+                    })
+                }));
             }
             (ROUTING, c)
         }
-        MCmd::SlotDelete(k) => {
-            ("Remove effect", vec![Command::RemoveEffect { track: id_of(s, s.selected_mixer)?, slot: k }])
-        }
+        MCmd::SlotDelete(k) => (
+            "Remove effect",
+            vec![Command::RemoveEffect {
+                track: id_of(s, s.selected_mixer)?,
+                slot: k,
+            }],
+        ),
         MCmd::SlotMove(k, d) => {
-            let n_slots =
-                track(&s.session, s.selected_mixer).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len()) as i32;
+            let n_slots = track(&s.session, s.selected_mixer)
+                .map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len())
+                as i32;
             let o = i32::from(k) + i32::from(d);
             let c = (0..n_slots)
                 .contains(&o)
-                .then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 }))
+                .then(|| {
+                    id_of(s, s.selected_mixer).map(|track| Command::MoveEffect {
+                        track,
+                        slot: k,
+                        to: o as u8,
+                    })
+                })
                 .flatten();
             ("Move effect", c.into_iter().collect())
         }
@@ -220,7 +294,8 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
         MCmd::SlotRandomColor(k) => {
             let t = s.selected_mixer;
             let col = crate::patterns::random_color(
-                (u64::from(t) << 8 | u64::from(k)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()),
+                (u64::from(t) << 8 | u64::from(k)).wrapping_mul(0x9e37_79b9)
+                    ^ u64::from(rand_seed()),
             );
             ("Effect slot color", vec![slot_color_cmd(s, k, Some(col))?])
         }
@@ -265,10 +340,25 @@ pub(super) fn add_effect(s: &mut State, k: u8, index: usize) -> Option<String> {
 
 /// Effect `index` into slot `k` of track `t`, from `state` when given: its command, one step "Add effect", the
 /// interface hosting it its own way so its window opens.
-pub(super) fn add_effect_on(s: &mut State, t: u16, k: u8, index: usize, state: Option<Vec<u8>>) -> Option<String> {
-    let nm = s.session.plugins.effects.get(index).map(|a| a.desc.name.clone())?;
+pub(super) fn add_effect_on(
+    s: &mut State,
+    t: u16,
+    k: u8,
+    index: usize,
+    state: Option<Vec<u8>>,
+) -> Option<String> {
+    let nm = s
+        .session
+        .plugins
+        .effects
+        .get(index)
+        .map(|a| a.desc.name.clone())?;
     track_ids(s);
-    let c = Command::AddEffect { track: id_of(s, t)?, slot: Some(k), plugin: nm };
+    let c = Command::AddEffect {
+        track: id_of(s, t)?,
+        slot: Some(k),
+        plugin: nm,
+    };
     if let Err(e) = crate::control_ui::command(s, "Add effect", None, vec![c]) {
         return Some(e);
     }
@@ -279,9 +369,18 @@ pub(super) fn add_effect_on(s: &mut State, t: u16, k: u8, index: usize, state: O
 /// The plugin of slot `k` of track `t`, just added by a command: made by the interface (plugin list `index`, with
 /// `state`) rather than by the control host.
 pub(super) fn effect_made(s: &mut State, t: u16, k: u8, index: usize, state: Option<Vec<u8>>) {
-    let id = track(&s.session, t).and_then(|m| m.slots[usize::from(k)].as_ref()).map(|p| p.id);
-    s.session.control.host.retain(|r| !matches!(r, crate::control::HostReq::Effect { slot, .. } if Some(*slot) == id));
-    s.session.fx_requests.push(FxReq::Create { track: t, slot: k, index, state });
+    let id = track(&s.session, t)
+        .and_then(|m| m.slots[usize::from(k)].as_ref())
+        .map(|p| p.id);
+    s.session.control.host.retain(
+        |r| !matches!(r, crate::control::HostReq::Effect { slot, .. } if Some(*slot) == id),
+    );
+    s.session.fx_requests.push(FxReq::Create {
+        track: t,
+        slot: k,
+        index,
+        state,
+    });
 }
 
 /// A monitor mode's name in `Command::SetTrack`.

@@ -103,7 +103,12 @@ impl ParamAuto {
                 Some((_, last)) => *last = level,
                 None => self.last.push((target, level)),
             }
-            self.events.push(ParamEvent { dest, offset: 0, index: u32::from(index), value: level });
+            self.events.push(ParamEvent {
+                dest,
+                offset: 0,
+                index: u32::from(index),
+                value: level,
+            });
         }
         self.points.clear();
     }
@@ -127,12 +132,20 @@ impl ParamAuto {
             Some((_, last)) => *last = n,
             None => self.last_tick.push((target, n)),
         }
-        self.ticks.push(ParamEvent { dest, offset: 0, index: u32::from(index), value: n as f64 / 1_073_741_824.0 });
+        self.ticks.push(ParamEvent {
+            dest,
+            offset: 0,
+            index: u32::from(index),
+            value: n as f64 / 1_073_741_824.0,
+        });
     }
 
     /// Channel `c`'s per-tick values for this tick.
     pub fn channel_ticks(&self, c: usize) -> impl Iterator<Item = (u32, f64)> + '_ {
-        self.ticks.iter().filter(move |e| e.dest == Dest::Channel(c)).map(|e| (e.index, e.value))
+        self.ticks
+            .iter()
+            .filter(move |e| e.dest == Dest::Channel(c))
+            .map(|e| (e.index, e.value))
     }
 
     /// Hands mixer track `t`'s slot events of this block to their hosted effects (before the track is processed).
@@ -143,7 +156,12 @@ impl ParamAuto {
         for fx in effects {
             let Fx::Hosted(h) = &fx.fx else { continue };
             let dest = Dest::Slot(t, fx.slot);
-            if !self.events.iter().chain(&self.ticks).any(|e| e.dest == dest) {
+            if !self
+                .events
+                .iter()
+                .chain(&self.ticks)
+                .any(|e| e.dest == dest)
+            {
                 continue;
             }
             // A busy instance misses these values: they are sent again at the next step.
@@ -165,7 +183,12 @@ impl ParamAuto {
     }
 
     /// Channel `c`'s events for the span `a..b` of the block (offsets from `a`), oldest first.
-    pub fn channel_span(&self, c: usize, a: usize, b: usize) -> impl Iterator<Item = (u32, u32, f64)> + '_ {
+    pub fn channel_span(
+        &self,
+        c: usize,
+        a: usize,
+        b: usize,
+    ) -> impl Iterator<Item = (u32, u32, f64)> + '_ {
         let (a, b) = (a as u32, b as u32);
         self.events
             .iter()
@@ -197,7 +220,11 @@ impl Engine {
         // A slot's parameters wait the whole ticks that fit into the lateness of the audio reaching the slot: its curve
         // is read that much earlier. Playback's first tick waits for nothing, so the curve holds where that tick left
         // it until the rest arrives (spec: audio/delay-compensation.md "Automation waits for late audio").
-        let (first, from, tick_len) = (self.tick == self.auto_from, self.auto_from as f64, self.tick_len());
+        let (first, from, tick_len) = (
+            self.tick == self.auto_from,
+            self.auto_from as f64,
+            self.tick_len(),
+        );
         let (pa, pdc) = (&mut self.params, &self.pdc);
         for step in (0..frames).step_by(PARAM_STEP) {
             // The position in ticks: the tick plus the share of it the step has reached.
@@ -212,7 +239,11 @@ impl Engine {
                         continue;
                     }
                     let wait = if first { 0 } else { pdc.wait(target, tick_len) };
-                    let g = if wait == 0 { f } else { (f - wait as f64).max(from + 1.0) };
+                    let g = if wait == 0 {
+                        f
+                    } else {
+                        (f - wait as f64).max(from + 1.0)
+                    };
                     if g < a.start as f64 || g >= a.end as f64 {
                         continue;
                     }
@@ -226,7 +257,10 @@ impl Engine {
                             let ticks = g + 1.0 - a.start as f64;
                             let v = self.curves[a.curve]
                                 .value_at(a.from_beat + ticks / ppq)
-                                .map(|v| f64::from(a.out.out_between(v as f32, ticks, self.ppq)).clamp(0.0, 1.0));
+                                .map(|v| {
+                                    f64::from(a.out.out_between(v as f32, ticks, self.ppq))
+                                        .clamp(0.0, 1.0)
+                                });
                             value = Some((g, v));
                             v
                         }
@@ -239,10 +273,17 @@ impl Engine {
                     }
                     let (dest, index) = match target {
                         Target::ChannelParam(c, k) => (Dest::Channel(usize::from(c)), k),
-                        Target::SlotParam(t, s, k) => (Dest::Slot(usize::from(t), usize::from(s)), k),
+                        Target::SlotParam(t, s, k) => {
+                            (Dest::Slot(usize::from(t), usize::from(s)), k)
+                        }
                         _ => continue,
                     };
-                    pa.events.push(ParamEvent { dest, offset: step as u32, index: u32::from(index), value: v });
+                    pa.events.push(ParamEvent {
+                        dest,
+                        offset: step as u32,
+                        index: u32::from(index),
+                        value: v,
+                    });
                 }
             }
         }
@@ -304,7 +345,11 @@ mod tests {
         }
         fn param_range_fx(&self, index: usize) -> Option<(f64, f64)> {
             // Parameter 0 in a whole range, as FL's own plugins state theirs; the others 0..1.
-            Some(if index == 0 { (-64.0, 64.0) } else { (0.0, 1.0) })
+            Some(if index == 0 {
+                (-64.0, 64.0)
+            } else {
+                (0.0, 1.0)
+            })
         }
     }
 
@@ -316,20 +361,32 @@ mod tests {
         let mut p = project(0);
         p.automations.clear();
         p.arrangements.clear();
-        let point = |position: u32, kind: u32, value: i32| ControlPoint { id: model::Id::NONE, position, kind, value };
+        let point = |position: u32, kind: u32, value: i32| ControlPoint {
+            id: model::Id::NONE,
+            position,
+            kind,
+            value,
+        };
         let controls = vec![
             point(0, target::slot_param(1, 3, 0), 32),
             point(96, target::slot_param(1, 3, 0), -64),
             point(96, target::slot_param(1, 3, 5), 16384),
         ];
-        p.patterns = vec![Pattern { number: 1, controls, ..Pattern::default() }];
+        p.patterns = vec![Pattern {
+            number: 1,
+            controls,
+            ..Pattern::default()
+        }];
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
         let probe = Arc::new(Mutex::new(Probe::default()));
         e.set_effect(1, 3, probe.clone());
         run(&mut e, 48000, 1000);
         // 96 ticks at 120 BPM, PPQ 96: one beat, 24000 frames.
-        assert_eq!(probe.lock().unwrap().seen, vec![(0, 0, 0.75), (24000, 0, 0.0), (24000, 5, 0.25)]);
+        assert_eq!(
+            probe.lock().unwrap().seen,
+            vec![(0, 0, 0.75), (24000, 0, 0.0), (24000, 5, 0.25)]
+        );
     }
 
     fn channel(index: u16, kind: ChannelKind) -> Channel {
@@ -342,8 +399,16 @@ mod tests {
             color: None,
             enabled: true,
             // An automation clip's channel at its range 0..1 (stored pan 0, volume 12800).
-            volume: if kind == ChannelKind::Automation { 1.0 } else { 0.78125 },
-            pan: if kind == ChannelKind::Automation { -1.0 } else { 0.0 },
+            volume: if kind == ChannelKind::Automation {
+                1.0
+            } else {
+                0.78125
+            },
+            pan: if kind == ChannelKind::Automation {
+                -1.0
+            } else {
+                0.0
+            },
             pitch_cents: 0,
             mixer_track: 0,
             sample_path: None,
@@ -371,7 +436,10 @@ mod tests {
         Project {
             ppq: 96,
             tempo: Some(120.0),
-            channels: vec![channel(0, ChannelKind::Plugin), channel(1, ChannelKind::Automation)],
+            channels: vec![
+                channel(0, ChannelKind::Plugin),
+                channel(1, ChannelKind::Automation),
+            ],
             automations: vec![auto],
             arrangements: vec![model::Arrangement {
                 clips: vec![Clip::new(0, 4 * 96, 0, ClipSource::Channel(1))],
@@ -411,7 +479,10 @@ mod tests {
         // The clip ends at 4 beats = 96000 frames: nothing after it.
         assert!(seen.iter().all(|&(f, _, _)| f < 96000));
         assert_eq!(seen[0].0, 0);
-        assert!(seen.windows(2).all(|w| w[1].0 - w[0].0 <= 64), "a value at least every 64 frames");
+        assert!(
+            seen.windows(2).all(|w| w[1].0 - w[0].0 <= 64),
+            "a value at least every 64 frames"
+        );
     }
 
     /// A slot plugin parameter target drives the hosted effect of that slot; a seek resends the value there.
@@ -449,14 +520,20 @@ mod tests {
         use model::target::{member_item, slot_param, MEMBER_WET};
         let param = |id: u32, item: u16| slot_param(1, 3, member_item(id, item).unwrap());
         let mut p = project(param(2, 12));
-        p.automations[0].targets.extend([param(5, 3), param(2, MEMBER_WET)]);
+        p.automations[0]
+            .targets
+            .extend([param(5, 3), param(2, MEMBER_WET)]);
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
         let (events, ticks, quiet) = (
             Arc::new(Mutex::new(Probe::default())),
-            Arc::new(Mutex::new(Probe { ticks: true, ..Probe::default() })),
+            Arc::new(Mutex::new(Probe {
+                ticks: true,
+                ..Probe::default()
+            })),
             Arc::new(Mutex::new(Probe::default())),
         );
-        let member = |id: u32, fx: &Arc<Mutex<Probe>>| crate::chain::Member::new(id, fx.clone(), 1.0, 0.0);
+        let member =
+            |id: u32, fx: &Arc<Mutex<Probe>>| crate::chain::Member::new(id, fx.clone(), 1.0, 0.0);
         let chain = Arc::new(Mutex::new(crate::chain::Chain::new(vec![
             member(5, &ticks),
             member(7, &quiet),
@@ -465,16 +542,27 @@ mod tests {
         e.set_effect(1, 3, chain.clone());
         run(&mut e, 24000, 1000);
         let seen = events.lock().unwrap().seen.clone();
-        assert!(seen.len() > 300 && seen.iter().all(|&(_, i, _)| i == 12), "{}", seen.len());
+        assert!(
+            seen.len() > 300 && seen.iter().all(|&(_, i, _)| i == 12),
+            "{}",
+            seen.len()
+        );
         let &(f, _, v) = seen.last().unwrap();
         assert!((v - (f + 250) as f64 / 96000.0).abs() < 1e-6);
         // One value per tick, at the tick start: one beat of 96 ticks.
         let seen = ticks.lock().unwrap().seen.clone();
         assert_eq!(seen.len(), 96);
-        assert!(seen.iter().enumerate().all(|(t, &(f, i, _))| (f, i) == (250 * t as u64, 3)));
+        assert!(
+            seen.iter()
+                .enumerate()
+                .all(|(t, &(f, i, _))| (f, i) == (250 * t as u64, 3))
+        );
         assert!(quiet.lock().unwrap().seen.is_empty());
         let wet = chain.lock().unwrap().members[2].wet;
-        assert!((0.24..0.26).contains(&wet), "the wet level follows the clip: {wet}");
+        assert!(
+            (0.24..0.26).contains(&wet),
+            "the wet level follows the clip: {wet}"
+        );
         assert_eq!(chain.lock().unwrap().members[0].wet, 1.0);
     }
 
@@ -501,7 +589,10 @@ mod tests {
         run(&mut e, 48000 * 3, 1000);
         let seen = probe.lock().unwrap().seen.clone();
         assert_eq!(seen[0].0, 0);
-        assert!(!seen.iter().any(|&(f, ..)| f > 250 && f <= 750), "the curve holds for two ticks");
+        assert!(
+            !seen.iter().any(|&(f, ..)| f > 250 && f <= 750),
+            "the curve holds for two ticks"
+        );
         for &(f, _, v) in &seen {
             let want = match f {
                 // The first tick, then where it left the curve, then the rest two ticks later.
@@ -512,7 +603,10 @@ mod tests {
             assert!((v - want).abs() < 1e-6, "frame {f}: {v} vs {want}");
         }
         let last = seen.last().unwrap().0;
-        assert!((96000..96500).contains(&last), "the clip ends two ticks later: {last}");
+        assert!(
+            (96000..96500).contains(&last),
+            "the clip ends two ticks later: {last}"
+        );
     }
 
     /// A plugin that takes one value per tick gets the value the clip hands on for that tick, at the tick start, only
@@ -521,10 +615,17 @@ mod tests {
     fn per_tick_plugins_get_the_handed_on_value_at_each_tick_start() {
         let mut lib = SampleLibrary::new(None);
         for slot in [false, true] {
-            let target = if slot { model::target::slot_param(1, 3, 12) } else { model::target::channel_param(0, 7) };
+            let target = if slot {
+                model::target::slot_param(1, 3, 12)
+            } else {
+                model::target::channel_param(0, 7)
+            };
             let p = project(target);
             let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-            let probe = Arc::new(Mutex::new(Probe { ticks: true, ..Probe::default() }));
+            let probe = Arc::new(Mutex::new(Probe {
+                ticks: true,
+                ..Probe::default()
+            }));
             if slot {
                 e.set_effect(1, 3, probe.clone());
             } else {
@@ -546,7 +647,10 @@ mod tests {
             let mut p = p;
             p.automations[0].points = vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(4.0, 0.25)];
             let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
-            let probe = Arc::new(Mutex::new(Probe { ticks: true, ..Probe::default() }));
+            let probe = Arc::new(Mutex::new(Probe {
+                ticks: true,
+                ..Probe::default()
+            }));
             if slot {
                 e.set_effect(1, 3, probe.clone());
             } else {

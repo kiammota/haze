@@ -62,9 +62,13 @@ pub fn child_main(args: &[String]) -> ! {
                 std::mem::forget(lib);
                 out
             }
-            Err(e) => serde_json::json!({ "ok": false, "error": e, "crashed": host::guard::tripped() }),
+            Err(e) => {
+                serde_json::json!({ "ok": false, "error": e, "crashed": host::guard::tripped() })
+            }
         },
-        _ => serde_json::json!({ "ok": false, "error": format!("usage: {ARG} clap|vst3|vst2|native <path>") }),
+        _ => {
+            serde_json::json!({ "ok": false, "error": format!("usage: {ARG} clap|vst3|vst2|native <path>") })
+        }
     };
     let mut stdout = std::io::stdout().lock();
     let _ = writeln!(stdout, "{TAG}{out}");
@@ -76,7 +80,8 @@ pub fn child_main(args: &[String]) -> ! {
 fn watch_parent(parent_id: u32) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, TerminateProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+        GetCurrentProcess, OpenProcess, TerminateProcess, WaitForSingleObject, INFINITE,
+        PROCESS_SYNCHRONIZE,
     };
 
     std::thread::Builder::new()
@@ -117,10 +122,24 @@ fn parse(line: &str) -> Scanned {
         let Ok(plugins) = serde_json::from_value::<Vec<Record>>(v["plugins"].clone()) else {
             return Scanned::failed(Status::Error, "the scanner returned an invalid plugin list");
         };
-        return Scanned { status: Status::Ok, error: v["error"].as_str().unwrap_or_default().into(), plugins };
+        return Scanned {
+            status: Status::Ok,
+            error: v["error"].as_str().unwrap_or_default().into(),
+            plugins,
+        };
     }
-    let error = v["error"].as_str().unwrap_or("the plugin did not load").to_string();
-    Scanned::failed(if v["crashed"].as_bool() == Some(true) { Status::Crashed } else { Status::Error }, error)
+    let error = v["error"]
+        .as_str()
+        .unwrap_or("the plugin did not load")
+        .to_string();
+    Scanned::failed(
+        if v["crashed"].as_bool() == Some(true) {
+            Status::Crashed
+        } else {
+            Status::Error
+        },
+        error,
+    )
 }
 
 /// Scans file `path` in a scanner process (§4), polling `cancel` if provided so cancellation kills active processes cleanly.
@@ -128,11 +147,17 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     scan_in_child_cancellable(path, format, None)
 }
 
-pub fn scan_in_child_cancellable(path: &Path, format: Format, cancel: Option<&AtomicBool>) -> Scanned {
+pub fn scan_in_child_cancellable(
+    path: &Path,
+    format: Format,
+    cancel: Option<&AtomicBool>,
+) -> Scanned {
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Scanned::failed(Status::Error, "Scan cancelled");
     }
-    let Ok(exe) = std::env::current_exe() else { return Scanned::failed(Status::Error, "no scanner program") };
+    let Ok(exe) = std::env::current_exe() else {
+        return Scanned::failed(Status::Error, "no scanner program");
+    };
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(ARG)
         .arg(format.as_str())
@@ -178,14 +203,19 @@ pub fn scan_in_child_cancellable(path: &Path, format: Format, cancel: Option<&At
             let _ = child.wait();
             return Scanned::failed(Status::Error, "Scan cancelled");
         }
-        let step = deadline.saturating_duration_since(Instant::now()).min(Duration::from_millis(50));
+        let step = deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(50));
         match rx.recv_timeout(step) {
             Ok(l) => break Some(l),
             Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => continue,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Scanned::failed(Status::Timeout, format!("still loading after {} s", TIMEOUT.as_secs()));
+                return Scanned::failed(
+                    Status::Timeout,
+                    format!("still loading after {} s", TIMEOUT.as_secs()),
+                );
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break None,
         }
@@ -202,7 +232,9 @@ pub fn scan_in_child_cancellable(path: &Path, format: Format, cancel: Option<&At
             }
         }
     };
-    let stderr_text = stderr_handle.and_then(|h| h.join().ok()).unwrap_or_default();
+    let stderr_text = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
     match line {
         Some(l) => {
             let mut res = parse(&l);
@@ -213,7 +245,10 @@ pub fn scan_in_child_cancellable(path: &Path, format: Format, cancel: Option<&At
         }
         None => {
             let code = status.and_then(|s| s.code()).map_or(0, |c| c as u32);
-            let base = format!("the scanner ended with {} while loading it", host::guard::describe(code));
+            let base = format!(
+                "the scanner ended with {} while loading it",
+                host::guard::describe(code)
+            );
             Scanned::failed(Status::Crashed, classify_loader_error(&base, &stderr_text))
         }
     }
@@ -274,7 +309,11 @@ pub fn forget_now_loadable(old: Cache) -> Cache {
 
 /// What the sweep thread tells the UI thread.
 pub enum Msg {
-    Progress { done: usize, total: usize, file: String },
+    Progress {
+        done: usize,
+        total: usize,
+        file: String,
+    },
     Done(Cache),
     Cancelled(Cache),
 }
@@ -300,7 +339,10 @@ impl Sweep {
     pub fn idle() -> Sweep {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(tx);
-        Sweep { rx, cancel: Arc::new(AtomicBool::new(false)) }
+        Sweep {
+            rx,
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
     }
 }
 
@@ -323,12 +365,19 @@ pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
         .name("plugin scan".into())
         .spawn(move || {
             let found = db::discover(&dirs, native);
-            let _ = tx.send(Msg::Progress { done: 0, total: 0, file: String::new() });
+            let _ = tx.send(Msg::Progress {
+                done: 0,
+                total: 0,
+                file: String::new(),
+            });
             let progress = |done: usize, total: usize, p: &Path| {
                 if worker_cancel.load(Ordering::Relaxed) {
                     return;
                 }
-                let file = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                let file = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
                 let _ = tx.send(Msg::Progress { done, total, file });
                 host::wake();
             };
@@ -344,7 +393,11 @@ pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
                 &|p, f| scan_file_with(p, f, Some(&worker_cancel)),
                 &progress,
             );
-            let msg = if cancelled { Msg::Cancelled(cache) } else { Msg::Done(cache) };
+            let msg = if cancelled {
+                Msg::Cancelled(cache)
+            } else {
+                Msg::Done(cache)
+            };
             let _ = tx.send(msg);
             host::wake();
         })
@@ -399,8 +452,14 @@ mod tests {
         assert_eq!(ok.status, Status::Ok);
         assert_eq!(ok.plugins[0].name, "A");
         let bad = parse(r#"{"ok":false,"error":"no clap_entry","crashed":false}"#);
-        assert_eq!((bad.status, bad.error.as_str()), (Status::Error, "no clap_entry"));
-        assert_eq!(parse(r#"{"ok":false,"error":"x","crashed":true}"#).status, Status::Crashed);
+        assert_eq!(
+            (bad.status, bad.error.as_str()),
+            (Status::Error, "no clap_entry")
+        );
+        assert_eq!(
+            parse(r#"{"ok":false,"error":"x","crashed":true}"#).status,
+            Status::Crashed
+        );
         assert_eq!(parse("garbage").status, Status::Error);
     }
 
@@ -431,7 +490,11 @@ mod tests {
             ],
             ..Cache::default()
         };
-        let kept: Vec<String> = forget_now_loadable(old).files.iter().map(|f| f.path.clone()).collect();
+        let kept: Vec<String> = forget_now_loadable(old)
+            .files
+            .iter()
+            .map(|f| f.path.clone())
+            .collect();
         assert_eq!(kept.len(), 2);
         assert!(!kept.iter().any(|p| p.ends_with("Was32.dll")));
         let _ = std::fs::remove_dir_all(&d);

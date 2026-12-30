@@ -74,7 +74,9 @@ impl App {
     pub(in crate::app) fn bar_hit(&mut self, h: crate::toolbar::BarHit) {
         use crate::toolbar::{BarDrag, BarHit, Moving};
         let (x, y) = self.mouse;
-        let r = self.top_hit(x, y).map_or(Rect::new(x, y, 0.0, 0.0), |h| h.rect);
+        let r = self
+            .top_hit(x, y)
+            .map_or(Rect::new(x, y, 0.0, 0.0), |h| h.rect);
         let k = views::band_k(&self.state);
         let moving = match h {
             BarHit::Item(row, i) => Moving::Item(row, i),
@@ -83,7 +85,11 @@ impl App {
             BarHit::Grip(row) => Moving::Row(row),
             BarHit::Presets => {
                 self.state.bar.user = crate::toolbar::user_presets();
-                self.state.playlist.popup = Some(views::menus::editor_presets_popup(&self.state, r.x, r.bottom()));
+                self.state.playlist.popup = Some(views::menus::editor_presets_popup(
+                    &self.state,
+                    r.x,
+                    r.bottom(),
+                ));
                 return self.invalidate();
             }
             BarHit::Rows(n) => {
@@ -94,7 +100,10 @@ impl App {
             BarHit::Done => return self.toolbar_edit(false),
             BarHit::Palette => return,
         };
-        self.drag = Some(Drag::Bar(BarDrag { moving, grab: ((x - r.x) / k, (y - r.y) / k) }));
+        self.drag = Some(Drag::Bar(BarDrag {
+            moving,
+            grab: ((x - r.x) / k, (y - r.y) / k),
+        }));
         self.invalidate();
     }
 
@@ -103,7 +112,13 @@ impl App {
     pub(in crate::app) fn bar_drop(&mut self, d: crate::toolbar::BarDrag) {
         let width = self.state.screen.0 / views::band_k(&self.state);
         let p = views::toolbar::palette(&self.state, width).rect;
-        let to = crate::toolbar::drop_at(&self.state.bar, width, &d, self.band_mouse(), (p.y, p.bottom()));
+        let to = crate::toolbar::drop_at(
+            &self.state.bar,
+            width,
+            &d,
+            self.band_mouse(),
+            (p.y, p.bottom()),
+        );
         let mut l = self.state.bar.layout.clone();
         if crate::toolbar::apply(&mut l, &d, to) {
             self.set_toolbar_layout(l);
@@ -116,7 +131,9 @@ impl App {
         use crate::toolbar::{Layout, PresetId, PRESETS};
         let l = match &id {
             PresetId::Factory(i) => PRESETS.get(*i).map(|p| p.layout()),
-            PresetId::User(path) => std::fs::read_to_string(path).ok().and_then(|t| Layout::parse(&t)),
+            PresetId::User(path) => std::fs::read_to_string(path)
+                .ok()
+                .and_then(|t| Layout::parse(&t)),
         };
         match l {
             Some(l) => {
@@ -138,7 +155,11 @@ impl App {
             return;
         };
         let _ = std::fs::create_dir_all(&dir);
-        let start = self.state.bar.user_current().map_or_else(|| "My toolbar".to_string(), |p| p.name.clone());
+        let start = self
+            .state
+            .bar
+            .user_current()
+            .map_or_else(|| "My toolbar".to_string(), |p| p.name.clone());
         let dlg = FileDlg::new(
             Mode::Save,
             "Save toolbar preset as",
@@ -153,10 +174,12 @@ impl App {
 
     /// The toolbar's layout written to `path`, chosen in the save dialog; it is then listed with the user's presets.
     pub(in crate::app) fn toolbar_saved(&mut self, path: PathBuf) {
-        self.state.message = Some(match crate::toolbar::write_preset(&path, &self.state.bar.layout) {
-            Ok(p) => format!("Toolbar preset saved: {}", crate::toolbar::preset_name(&p)),
-            Err(e) => format!("Toolbar preset not saved: {e}"),
-        });
+        self.state.message = Some(
+            match crate::toolbar::write_preset(&path, &self.state.bar.layout) {
+                Ok(p) => format!("Toolbar preset saved: {}", crate::toolbar::preset_name(&p)),
+                Err(e) => format!("Toolbar preset not saved: {e}"),
+            },
+        );
         self.state.bar.user = crate::toolbar::user_presets();
         self.invalidate();
     }
@@ -167,8 +190,14 @@ impl App {
         if self.state.bar.layout.factory().is_some() {
             return;
         }
-        let Some(p) = self.state.bar.user_current().cloned() else { return };
-        let text = vec![("Delete the toolbar preset ".to_string(), false), (p.name, true), ("?".to_string(), false)];
+        let Some(p) = self.state.bar.user_current().cloned() else {
+            return;
+        };
+        let text = vec![
+            ("Delete the toolbar preset ".to_string(), false),
+            (p.name, true),
+            ("?".to_string(), false),
+        ];
         self.show_msg(Msg::new(
             Kind::Question,
             "Delete preset",
@@ -181,7 +210,10 @@ impl App {
     /// The delete question answered Yes: the preset's file goes. The layout stays on the toolbar.
     pub(in crate::app) fn toolbar_deleted(&mut self, path: PathBuf) {
         self.state.message = Some(match std::fs::remove_file(&path) {
-            Ok(()) => format!("Toolbar preset deleted: {}", crate::toolbar::preset_name(&path)),
+            Ok(()) => format!(
+                "Toolbar preset deleted: {}",
+                crate::toolbar::preset_name(&path)
+            ),
             Err(e) => format!("Toolbar preset not deleted: {e}"),
         });
         self.state.bar.user = crate::toolbar::user_presets();

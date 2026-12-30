@@ -37,7 +37,12 @@ impl crate::app::App {
             Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
             Err(e) => return Some(e),
         };
-        let row = s.session.project.channels.iter().position(|c| c.id.0 == id)?;
+        let row = s
+            .session
+            .project
+            .channels
+            .iter()
+            .position(|c| c.id.0 == id)?;
         s.selected_channel = row;
         s.rack.select_only(row);
         crate::rack::autosize(s);
@@ -78,11 +83,22 @@ impl crate::app::App {
         use crate::control::command::Command;
         let s = &mut self.state;
         crate::mixer::track_ids(s);
-        let groups = cut_groups(&rows.iter().map(|&r| s.session.project.channels[r].misc.cut).collect::<Vec<_>>());
-        let ids: Vec<u32> = rows.iter().map(|&r| s.session.project.channels[r].id.0).collect();
+        let groups = cut_groups(
+            &rows
+                .iter()
+                .map(|&r| s.session.project.channels[r].misc.cut)
+                .collect::<Vec<_>>(),
+        );
+        let ids: Vec<u32> = rows
+            .iter()
+            .map(|&r| s.session.project.channels[r].id.0)
+            .collect();
         let first = ids
             .iter()
-            .map(|&channel| Command::ReplaceInstrument { channel, plugin: Some(LEMON_MIDI_OUT.into()) })
+            .map(|&channel| Command::ReplaceInstrument {
+                channel,
+                plugin: Some(LEMON_MIDI_OUT.into()),
+            })
             .collect();
         // The replaced channels' new ids, in order: each a MIDI channel of its own and a cut group of its own.
         let then = |_: &crate::app::State, r: &[serde_json::Value]| {
@@ -92,7 +108,10 @@ impl crate::app::App {
                 .flat_map(|(i, id)| {
                     let channel = id as u32;
                     let mut cut = Command::set_channel(channel);
-                    if let Command::SetChannel { cut: c, cut_by: b, .. } = &mut cut {
+                    if let Command::SetChannel {
+                        cut: c, cut_by: b, ..
+                    } = &mut cut
+                    {
                         (*c, *b) = (Some(groups[i]), Some(groups[i]));
                     }
                     let out = Command::SetMidiOut {
@@ -151,33 +170,90 @@ mod tests {
         let ch = &a.state.session.project.channels[row];
         assert!(is_midi_out(ch));
         assert_eq!(
-            (ch.name.as_deref(), ch.plugin.as_deref(), ch.mixer_track, ch.color),
+            (
+                ch.name.as_deref(),
+                ch.plugin.as_deref(),
+                ch.mixer_track,
+                ch.color
+            ),
             (Some(LEMON_MIDI_OUT), Some(FILE_NAME), 0, Some(COLOR))
         );
         assert_eq!(ch.plugin_state.as_deref(), Some(default_state().as_slice()));
-        assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some("Lemon MIDI Out"));
-        assert!(a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == row, "its window opens");
+        assert_eq!(
+            crate::project_plugins::plugin_title(ch).as_deref(),
+            Some("Lemon MIDI Out")
+        );
+        assert!(
+            a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == row,
+            "its window opens"
+        );
         // The window's values.
-        a.state.set_knob(KnobId::MidiOut(row, MoKnob::Channel), 9.0 / 15.0);
-        a.state.set_knob(KnobId::MidiOut(row, MoKnob::Port), 5.0 / 255.0);
-        a.state.set_knob(KnobId::MidiOut(row, MoKnob::Patch), 34.0 / 128.0);
+        a.state
+            .set_knob(KnobId::MidiOut(row, MoKnob::Channel), 9.0 / 15.0);
+        a.state
+            .set_knob(KnobId::MidiOut(row, MoKnob::Port), 5.0 / 255.0);
+        a.state
+            .set_knob(KnobId::MidiOut(row, MoKnob::Patch), 34.0 / 128.0);
         a.state.set_knob(KnobId::MidiOut(row, MoKnob::Bank), 0.0);
-        a.state.set_knob(KnobId::MidiOut(row, MoKnob::Bank2), 3.0 / 128.0);
-        assert_eq!(a.state.knob_text(KnobId::MidiOut(row, MoKnob::Patch)), "MIDI Out patch: 34 Electric Bass (finger)");
-        assert_eq!(a.state.knob_text(KnobId::MidiOut(row, MoKnob::Channel)), "MIDI Out channel: 10");
-        assert_eq!(a.state.knob_text(KnobId::MidiOut(row, MoKnob::Bank)), "MIDI Out bank: ---");
-        let want = Settings { channel: 9, port: 5, patch: 34, bank: [-1, 2], ..Settings::default() };
+        a.state
+            .set_knob(KnobId::MidiOut(row, MoKnob::Bank2), 3.0 / 128.0);
+        assert_eq!(
+            a.state.knob_text(KnobId::MidiOut(row, MoKnob::Patch)),
+            "MIDI Out patch: 34 Electric Bass (finger)"
+        );
+        assert_eq!(
+            a.state.knob_text(KnobId::MidiOut(row, MoKnob::Channel)),
+            "MIDI Out channel: 10"
+        );
+        assert_eq!(
+            a.state.knob_text(KnobId::MidiOut(row, MoKnob::Bank)),
+            "MIDI Out bank: ---"
+        );
+        let want = Settings {
+            channel: 9,
+            port: 5,
+            patch: 34,
+            bank: [-1, 2],
+            ..Settings::default()
+        };
         assert_eq!(row_settings(&a.state.session.project, row), Some(want));
         // Its instrument follows the settings.
         a.sync_midi_outs();
-        assert_eq!(a.state.session.plugins.midi_outs.get(&row).map(|i| i.lock().unwrap().live.settings), Some(want));
-        assert!(a.state.session.plugins.instruments().iter().any(|(r, _)| *r == row));
-        let state = a.state.session.project.channels[row].plugin_state.clone().unwrap();
+        assert_eq!(
+            a.state
+                .session
+                .plugins
+                .midi_outs
+                .get(&row)
+                .map(|i| i.lock().unwrap().live.settings),
+            Some(want)
+        );
+        assert!(
+            a.state
+                .session
+                .plugins
+                .instruments()
+                .iter()
+                .any(|(r, _)| *r == row)
+        );
+        let state = a.state.session.project.channels[row]
+            .plugin_state
+            .clone()
+            .unwrap();
         assert_eq!(state.len(), 967);
 
         a.save_to(path.clone());
-        assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Saved")),
+            "{:?}",
+            a.state.message
+        );
+        let saved =
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
+                .unwrap();
         let ch = &saved.channels[row];
         assert_eq!(
             (ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref()),
@@ -191,13 +267,16 @@ mod tests {
         b.sync_native();
         b.sync_midi_outs();
         assert!(
-            b.state.session.plugins.midi_outs.contains_key(&row) && !b.state.session.hosted_rows.contains(&row),
+            b.state.session.plugins.midi_outs.contains_key(&row)
+                && !b.state.session.hosted_rows.contains(&row),
             "{:?}",
             b.state.message
         );
         assert_eq!(row_settings(&b.state.session.project, row), Some(want));
         b.save_to(path.clone());
-        let again = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        let again =
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
+                .unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.channels[row], saved.channels[row]);
     }
@@ -214,8 +293,11 @@ mod tests {
             crate::osc3::LEMON_TRIO,
         );
         let auto = crate::projects::add_channel(a.state.session.project.project_mut_for_test());
-        a.state.session.project.project_mut_for_test().channels[auto].kind = ChannelKind::Automation;
-        a.state.session.project.project_mut_for_test().channels[1].misc.cut = 4;
+        a.state.session.project.project_mut_for_test().channels[auto].kind =
+            ChannelKind::Automation;
+        a.state.session.project.project_mut_for_test().channels[1]
+            .misc
+            .cut = 4;
         for _ in 0..4 {
             a.plugin_tick();
         }
@@ -227,30 +309,56 @@ mod tests {
         let before = a.state.session.project.channels.clone();
 
         a.ask_midi_export();
-        let Some(crate::dialog::Body::Msg(m)) = a.state.dialogs.last().map(|d| &d.body) else { panic!("the question") };
+        let Some(crate::dialog::Body::Msg(m)) = a.state.dialogs.last().map(|d| &d.body) else {
+            panic!("the question")
+        };
         assert_eq!(
             (m.title.as_str(), m.text[0].0.as_str(), &m.then),
-            ("Confirm", PREP_CONFIRM, &crate::dialog::Then::MidiExportConfirm)
+            (
+                "Confirm",
+                PREP_CONFIRM,
+                &crate::dialog::Then::MidiExportConfirm
+            )
         );
         a.state.dialogs.clear();
 
         let msg = a.prepare_midi_export();
-        assert_eq!(msg, "Set up for MIDI export: 6 channels now play Lemon MIDI Out");
+        assert_eq!(
+            msg,
+            "Set up for MIDI export: 6 channels now play Lemon MIDI Out"
+        );
         let p = &a.state.session.project;
         for (i, ch) in p.channels[..=trio].iter().enumerate() {
             assert!(is_midi_out(ch), "row {i}");
             assert_eq!(ch.name, before[i].name);
-            assert_eq!((ch.mixer_track, ch.color, ch.sample_path.as_deref()), (0, Some(COLOR), None));
-            assert_eq!(row_settings(p, i), Some(Settings { channel: i as u8, ..Settings::default() }));
+            assert_eq!(
+                (ch.mixer_track, ch.color, ch.sample_path.as_deref()),
+                (0, Some(COLOR), None)
+            );
+            assert_eq!(
+                row_settings(p, i),
+                Some(Settings {
+                    channel: i as u8,
+                    ..Settings::default()
+                })
+            );
         }
         let groups: Vec<u32> = p.channels[..=trio].iter().map(|c| c.misc.cut).collect();
         assert_eq!(groups, vec![1, 4, 2, 3, 5, 6]);
         assert_eq!(p.channels[auto], before[auto]);
-        assert!(!a.state.session.hosted_rows.iter().any(|&r| r <= trio), "the instruments went");
+        assert!(
+            !a.state.session.hosted_rows.iter().any(|&r| r <= trio),
+            "the instruments went"
+        );
         assert_eq!(a.state.session.plugins.midi_outs.len(), 6);
         assert!(a.state.shown(crate::app::Win::Plugin) && a.state.plugin_channel == 0);
         assert_eq!(
-            a.state.session.history.entries(&crate::settings_file::store()).last().map(|e| e.1),
+            a.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .last()
+                .map(|e| e.1),
             Some(PREP_LABEL)
         );
 
@@ -277,30 +385,64 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let (first, second) = (dir.join("a.flp"), dir.join("b.flp"));
         let mut a = app();
-        a.state.session.project.project_mut_for_test().patterns[0].notes.push(model::Note {
-            length: 48,
-            key: 60,
-            ..model::Note::step(2, 0)
-        });
+        a.state.session.project.project_mut_for_test().patterns[0]
+            .notes
+            .push(model::Note {
+                length: 48,
+                key: 60,
+                ..model::Note::step(2, 0)
+            });
         a.save_to(first.clone());
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.open(first.clone());
-        assert!(b.state.session.project.channels.iter().all(|c| c.rack.origin.is_some()));
+        assert!(
+            b.state
+                .session
+                .project
+                .channels
+                .iter()
+                .all(|c| c.rack.origin.is_some())
+        );
         b.prepare_midi_export();
-        let states: Vec<Option<Vec<u8>>> =
-            b.state.session.project.channels.iter().map(|c| c.plugin_state.clone()).collect();
+        let states: Vec<Option<Vec<u8>>> = b
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|c| c.plugin_state.clone())
+            .collect();
         b.save_to(second.clone());
-        assert!(b.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", b.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&second).unwrap()).unwrap()).unwrap();
+        assert!(
+            b.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Saved")),
+            "{:?}",
+            b.state.message
+        );
+        let saved =
+            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&second).unwrap()).unwrap())
+                .unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         let names = ["Kick", "Clap", "Hat", "Snare", "Pluck"];
         assert_eq!(saved.channels.len(), 5);
         for (i, ch) in saved.channels.iter().enumerate() {
             assert!(is_midi_out(ch), "row {i}: {:?} {:?}", ch.kind, ch.plugin);
-            assert_eq!((ch.name.as_deref(), ch.sample_path.as_deref(), ch.mixer_track), (Some(names[i]), None, 0));
+            assert_eq!(
+                (
+                    ch.name.as_deref(),
+                    ch.sample_path.as_deref(),
+                    ch.mixer_track
+                ),
+                (Some(names[i]), None, 0)
+            );
             assert_eq!(ch.plugin_state, states[i]);
-            assert_eq!(settings(ch.plugin_state.as_deref().unwrap()).channel, i as u8);
+            assert_eq!(
+                settings(ch.plugin_state.as_deref().unwrap()).channel,
+                i as u8
+            );
         }
         assert_eq!(saved.patterns[0].notes.len(), 1);
     }
@@ -314,9 +456,22 @@ mod tests {
         let id = KnobId::MidiOut(row, MoKnob::SendLevels);
         crate::history::knob(&mut a.state.session, id, false);
         a.state.set_knob(id, 0.0);
-        assert!(!row_settings(&a.state.session.project, row).unwrap().send_levels);
+        assert!(
+            !row_settings(&a.state.session.project, row)
+                .unwrap()
+                .send_levels
+        );
         a.undo_key(false);
-        assert!(row_settings(&a.state.session.project, row).unwrap().send_levels);
-        assert_eq!(a.state.session.project.channels[row].plugin_state.as_deref(), Some(default_state().as_slice()));
+        assert!(
+            row_settings(&a.state.session.project, row)
+                .unwrap()
+                .send_levels
+        );
+        assert_eq!(
+            a.state.session.project.channels[row]
+                .plugin_state
+                .as_deref(),
+            Some(default_state().as_slice())
+        );
     }
 }

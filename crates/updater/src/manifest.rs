@@ -72,20 +72,33 @@ pub fn url(base: &str, channel: &str) -> Result<String, String> {
 /// The manifest in `body`, once its minisign signature `sig` checks out against the public key `key` (base64, the last
 /// line of a `minisign.pub`), and it is for `channel`.
 pub fn verified(body: &[u8], sig: &str, key: &str, channel: &str) -> Result<Manifest, String> {
-    let key = key.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("");
-    let pk = minisign_verify::PublicKey::from_base64(key).map_err(|e| format!("update key: {e}"))?;
-    let sig = minisign_verify::Signature::decode(sig).map_err(|e| format!("manifest signature: {e}"))?;
-    pk.verify(body, &sig, false).map_err(|e| format!("manifest signature does not match: {e}"))?;
+    let key = key
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .unwrap_or("");
+    let pk =
+        minisign_verify::PublicKey::from_base64(key).map_err(|e| format!("update key: {e}"))?;
+    let sig =
+        minisign_verify::Signature::decode(sig).map_err(|e| format!("manifest signature: {e}"))?;
+    pk.verify(body, &sig, false)
+        .map_err(|e| format!("manifest signature does not match: {e}"))?;
     let m: Manifest = serde_json::from_slice(body).map_err(|e| format!("manifest: {e}"))?;
     if m.channel != channel {
-        return Err(format!("the manifest is for the {} channel, not {channel}", m.channel));
+        return Err(format!(
+            "the manifest is for the {} channel, not {channel}",
+            m.channel
+        ));
     }
     Ok(m)
 }
 
 /// A nightly's dated version, `YEAR.MONTH.DAY.N`.
 fn dated(v: &str) -> Option<[u32; 4]> {
-    let parts: Vec<u32> = v.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    let parts: Vec<u32> = v
+        .split('.')
+        .map(|p| p.parse().ok())
+        .collect::<Option<_>>()?;
     let [y, m, d, n] = parts[..] else { return None };
     ((1..=12).contains(&m) && (1..=31).contains(&d) && n >= 1).then_some([y, m, d, n])
 }
@@ -95,10 +108,14 @@ pub fn compare(channel: &str, candidate: &str, current: &str) -> Result<Ordering
     match channel {
         NIGHTLY => {
             let bad = |v: &str| format!("{v:?} is not a nightly version (YEAR.MONTH.DAY.N)");
-            Ok(dated(candidate).ok_or_else(|| bad(candidate))?.cmp(&dated(current).ok_or_else(|| bad(current))?))
+            Ok(dated(candidate)
+                .ok_or_else(|| bad(candidate))?
+                .cmp(&dated(current).ok_or_else(|| bad(current))?))
         }
         STABLE => {
-            let parse = |v: &str| semver::Version::parse(v.trim_start_matches('v')).map_err(|e| format!("{v:?}: {e}"));
+            let parse = |v: &str| {
+                semver::Version::parse(v.trim_start_matches('v')).map_err(|e| format!("{v:?}: {e}"))
+            };
             Ok(parse(candidate)?.cmp(&parse(current)?))
         }
         _ => Err(format!("unknown channel {channel:?}")),
@@ -118,15 +135,29 @@ mod tests {
     #[test]
     fn nightlies_compare_by_date_then_count() {
         assert!(newer(NIGHTLY, "2026.11.7.2", "2026.11.7.1").unwrap());
-        assert!(newer(NIGHTLY, "2026.11.10.1", "2026.11.7.3").unwrap(), "numbers, not text");
+        assert!(
+            newer(NIGHTLY, "2026.11.10.1", "2026.11.7.3").unwrap(),
+            "numbers, not text"
+        );
         assert!(newer(NIGHTLY, "2027.1.1.1", "2026.12.31.9").unwrap());
         assert!(!newer(NIGHTLY, "2026.11.7.1", "2026.11.7.1").unwrap());
-        assert!(!newer(NIGHTLY, "2026.11.6.4", "2026.11.7.1").unwrap(), "never back");
+        assert!(
+            !newer(NIGHTLY, "2026.11.6.4", "2026.11.7.1").unwrap(),
+            "never back"
+        );
     }
 
     #[test]
     fn nightly_versions_have_four_parts() {
-        for bad in ["2026.11.7", "2026.11.7.1.1", "2026.13.1.1", "2026.11.7.0", "0.0.1", "v2026.11.7.1", ""] {
+        for bad in [
+            "2026.11.7",
+            "2026.11.7.1.1",
+            "2026.13.1.1",
+            "2026.11.7.0",
+            "0.0.1",
+            "v2026.11.7.1",
+            "",
+        ] {
             assert!(compare(NIGHTLY, bad, "2026.11.7.1").is_err(), "{bad}");
         }
     }
@@ -135,10 +166,19 @@ mod tests {
     fn stable_versions_are_semantic() {
         assert!(newer(STABLE, "1.0.0", "0.9.12").unwrap());
         assert!(newer(STABLE, "1.10.0", "1.9.0").unwrap());
-        assert!(newer(STABLE, "v1.0.1", "1.0.0").unwrap(), "a tag's v is allowed");
+        assert!(
+            newer(STABLE, "v1.0.1", "1.0.0").unwrap(),
+            "a tag's v is allowed"
+        );
         assert!(newer(STABLE, "1.0.0", "1.0.0-rc.1").unwrap());
-        assert!(newer(STABLE, "0.1.1", "0.1.0").unwrap(), "from alpha to alpha");
-        assert!(newer(STABLE, "1.0.0", "0.12.3").unwrap(), "from an alpha on to the first stable release");
+        assert!(
+            newer(STABLE, "0.1.1", "0.1.0").unwrap(),
+            "from alpha to alpha"
+        );
+        assert!(
+            newer(STABLE, "1.0.0", "0.12.3").unwrap(),
+            "from an alpha on to the first stable release"
+        );
         assert!(!newer(STABLE, "0.1.0", "0.1.1").unwrap(), "never back");
         assert!(!newer(STABLE, "1.0.0", "1.0.0").unwrap());
         assert!(compare(STABLE, "2026.11.7.1", "1.0.0").is_err());
@@ -174,7 +214,9 @@ mod tests {
 
     #[test]
     fn a_changed_or_unsigned_manifest_is_refused() {
-        let changed = String::from_utf8(BODY.to_vec()).unwrap().replace("2026.11.7.1", "2026.11.7.2");
+        let changed = String::from_utf8(BODY.to_vec())
+            .unwrap()
+            .replace("2026.11.7.1", "2026.11.7.2");
         assert!(verified(changed.as_bytes(), SIG, KEY, NIGHTLY).is_err());
         assert!(verified(BODY, "not a signature", KEY, NIGHTLY).is_err());
         let other_key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
@@ -183,6 +225,10 @@ mod tests {
 
     #[test]
     fn a_manifest_for_another_channel_is_refused() {
-        assert!(verified(BODY, SIG, KEY, STABLE).unwrap_err().contains("nightly channel"));
+        assert!(
+            verified(BODY, SIG, KEY, STABLE)
+                .unwrap_err()
+                .contains("nightly channel")
+        );
     }
 }

@@ -107,11 +107,19 @@ impl Play {
             (uncurve(self.vol) * 100.0).round().clamp(0.0, 128.0) as u8
         };
         let byte = |v: f32, old: f32, b: u8, mid: f32, max: f32| {
-            if same(v, old) { b } else { (mid + v * mid).round().clamp(0.0, max) as u8 }
+            if same(v, old) {
+                b
+            } else {
+                (mid + v * mid).round().clamp(0.0, max) as u8
+            }
         };
         Note {
             position: self.start,
-            length: if self.step { 0 } else { (self.end - self.start).max(1) },
+            length: if self.step {
+                0
+            } else {
+                (self.end - self.start).max(1)
+            },
             key: key.clamp(0.0, 131.0) as u16,
             fine_pitch: fine,
             velocity,
@@ -140,7 +148,11 @@ pub fn generate(ch: &Channel, notes: &[Note], ppq: u16) -> Option<Vec<Note>> {
     }
     let m = &ch.misc;
     let step_ticks = u32::from(ppq / 4).max(1);
-    let mut kept: Vec<Note> = notes.iter().filter(|n| n.muted() || n.slide()).copied().collect();
+    let mut kept: Vec<Note> = notes
+        .iter()
+        .filter(|n| n.muted() || n.slide())
+        .copied()
+        .collect();
     // The notes as the engine sends them: a note repeat's retriggers one by one (spec: audio/pattern-controls.md).
     let mut plays = Vec::new();
     for n in notes.iter().filter(|n| !n.muted() && !n.slide()) {
@@ -154,8 +166,15 @@ pub fn generate(ch: &Channel, notes: &[Note], ppq: u16) -> Option<Vec<Note>> {
                 let mut off = 0;
                 while off < span {
                     let len = if n.length > 0 { n.length - off } else { 0 };
-                    plays
-                        .push(Play::of(&Note { position: n.position + off, length: len, repeat: 0, ..*n }, step_ticks));
+                    plays.push(Play::of(
+                        &Note {
+                            position: n.position + off,
+                            length: len,
+                            repeat: 0,
+                            ..*n
+                        },
+                        step_ticks,
+                    ));
                     off += iv.max(1);
                 }
             }
@@ -174,7 +193,11 @@ pub fn generate(ch: &Channel, notes: &[Note], ppq: u16) -> Option<Vec<Note>> {
         }
     }
     let plays = echoes(ch, plays, ppq);
-    let mut out = if m.arp.direction != 0 { Arps::new(ch, ppq, gate).run(plays) } else { plays };
+    let mut out = if m.arp.direction != 0 {
+        Arps::new(ch, ppq, gate).run(plays)
+    } else {
+        plays
+    };
     out.sort_by_key(|p| p.start);
     let mut notes: Vec<Note> = out.iter().map(Play::note).collect();
     notes.append(&mut kept);
@@ -211,30 +234,43 @@ fn echoes(ch: &Channel, plays: Vec<Play>, ppq: u16) -> Vec<Play> {
     for p in plays {
         // One row of echoes from the note's levels `from`, stepping by `sign`; `vol` the volume of each (fat mode),
         // else the volume falls by the feed.
-        let row = |from: Play, sign: f32, fat: Option<f32>, first_place: i32, out: &mut Vec<Play>| {
-            let (mut e2, mut step) = (from, step0 * sign);
-            for k in 1..=n {
-                let x = (e2.pan + step + chan_pan).clamp(-1.0, 1.0);
-                if e.ping_pong && x.abs() == 1.0 {
-                    step = -step;
+        let row =
+            |from: Play, sign: f32, fat: Option<f32>, first_place: i32, out: &mut Vec<Play>| {
+                let (mut e2, mut step) = (from, step0 * sign);
+                for k in 1..=n {
+                    let x = (e2.pan + step + chan_pan).clamp(-1.0, 1.0);
+                    if e.ping_pong && x.abs() == 1.0 {
+                        step = -step;
+                    }
+                    e2.pan = x - chan_pan;
+                    e2.vol = match fat {
+                        Some(v) => v,
+                        None => e2.vol * s,
+                    };
+                    e2.pitch += pitch * sign;
+                    e2.mx = moved(e2.mx, mods[0]);
+                    e2.my = moved(e2.my, mods[1]);
+                    let d = delay(k);
+                    let place = if fat.is_some() {
+                        first_place + 2 * k as i32
+                    } else {
+                        from.place
+                    };
+                    out.push(Play {
+                        start: p.start + d,
+                        end: p.end + d,
+                        place,
+                        ..e2
+                    });
                 }
-                e2.pan = x - chan_pan;
-                e2.vol = match fat {
-                    Some(v) => v,
-                    None => e2.vol * s,
-                };
-                e2.pitch += pitch * sign;
-                e2.mx = moved(e2.mx, mods[0]);
-                e2.my = moved(e2.my, mods[1]);
-                let d = delay(k);
-                let place = if fat.is_some() { first_place + 2 * k as i32 } else { from.place };
-                out.push(Play { start: p.start + d, end: p.end + d, place, ..e2 });
-            }
-        };
+            };
         if e.fat {
             let s2 = (f64::from(s) / ((f64::from(n) * 1.5 + 1.0) * 2.0)) as f32;
             let vol = p.vol;
-            let own = Play { vol: (f64::from(vol) * (1.5 - f64::from(s2 * n as f32 * 2.0))) as f32, ..p };
+            let own = Play {
+                vol: (f64::from(vol) * (1.5 - f64::from(s2 * n as f32 * 2.0))) as f32,
+                ..p
+            };
             out.push(own);
             let mut rows = Vec::new();
             row(p, 1.0, Some(vol * s2), -1, &mut rows);
@@ -323,15 +359,31 @@ impl Arps {
     /// The chord's notes: offsets in cents from the note (chord 0 or more), or the held notes (chord -1).
     fn chord_notes(&self, held: Option<&[Play]>) -> Vec<Entry> {
         if let Some(h) = held.filter(|h| !h.is_empty()) {
-            return h.iter().map(|p| Entry { pitch: p.pitch, held: Some(*p) }).collect();
+            return h
+                .iter()
+                .map(|p| Entry {
+                    pitch: p.pitch,
+                    held: Some(*p),
+                })
+                .collect();
         }
         let k = if held.is_some() { 1 } else { self.chord };
-        let mut v = vec![Entry { pitch: 0.0, held: None }];
-        if let Some(e) = usize::try_from(k).ok().filter(|&k| k >= 1).and_then(crate::chords::entry) {
+        let mut v = vec![Entry {
+            pitch: 0.0,
+            held: None,
+        }];
+        if let Some(e) = usize::try_from(k)
+            .ok()
+            .filter(|&k| k >= 1)
+            .and_then(crate::chords::entry)
+        {
             let mut at = 0.0;
             for &i in e.intervals {
                 at += f32::from(i) * 100.0;
-                v.push(Entry { pitch: at, held: None });
+                v.push(Entry {
+                    pitch: at,
+                    held: None,
+                });
             }
         }
         v
@@ -361,7 +413,10 @@ impl Arps {
                     octave += note.min(5);
                 }
                 let e = chord[note as usize];
-                Entry { pitch: e.pitch + octave as f32 * 1200.0, ..e }
+                Entry {
+                    pitch: e.pitch + octave as f32 * 1200.0,
+                    ..e
+                }
             })
             .collect()
     }
@@ -381,7 +436,8 @@ impl Arps {
         let e = lead.list[lead.index as usize];
         lead.chosen = true;
         lead.last = e.pitch;
-        lead.upcoming = (self.direction != 5).then(|| lead.list[((lead.index + 1) % count) as usize].pitch);
+        lead.upcoming =
+            (self.direction != 5).then(|| lead.list[((lead.index + 1) % count) as usize].pitch);
         e
     }
 
@@ -396,10 +452,22 @@ impl Arps {
                 step: false,
                 pitch: e.pitch,
                 place: -1,
-                src: Note { fine_pitch: 120, group: l.src.group, flags: l.src.flags, ..h.src },
+                src: Note {
+                    fine_pitch: 120,
+                    group: l.src.group,
+                    flags: l.src.flags,
+                    ..h.src
+                },
                 ..h
             },
-            None => Play { start: at, end: at, step: false, pitch: l.pitch + e.pitch, place: -1, ..*l },
+            None => Play {
+                start: at,
+                end: at,
+                step: false,
+                pitch: l.pitch + e.pitch,
+                place: -1,
+                ..*l
+            },
         }
     }
 
@@ -419,7 +487,11 @@ impl Arps {
         if self.hold || self.slide {
             // The voice sounds itself and its pitch follows the arpeggio: written as one note per choice, lasting
             // until the next (Haze's form of the glide; a held arpeggio chooses once).
-            let due = if self.hold { !lead.held_once } else { tick >= lead.next };
+            let due = if self.hold {
+                !lead.held_once
+            } else {
+                tick >= lead.next
+            };
             if due {
                 lead.held_once = true;
                 let e = self.choose(lead);
@@ -435,7 +507,9 @@ impl Arps {
         // Chord -1: one held key whose pitch is sounding is one held note.
         if lead.colour.is_some()
             && lead.list.len() == 1
-            && lead.sounding.is_some_and(|s| lead.list[0].held.is_some_and(|h| h.pitch == s.pitch))
+            && lead
+                .sounding
+                .is_some_and(|s| lead.list[0].held.is_some_and(|h| h.pitch == s.pitch))
         {
             if lead.marked {
                 lead.marked = false;
@@ -454,7 +528,9 @@ impl Arps {
     /// The notes the arpeggiator plays over `plays`, with the notes that lead no arpeggio as they are.
     fn run(mut self, plays: Vec<Play>) -> Vec<Play> {
         let mut out = Vec::new();
-        let Some(first) = plays.iter().map(|p| p.start).min() else { return out };
+        let Some(first) = plays.iter().map(|p| p.start).min() else {
+            return out;
+        };
         let last = plays.iter().map(|p| p.end).max().unwrap_or(first);
         let held_mode = self.chord < 0;
         let mut leads: Vec<Lead> = Vec::new();
@@ -521,7 +597,9 @@ impl Arps {
                 let rebuild = l.list.is_empty() || (held_mode && l.marked);
                 if rebuild {
                     let chord = match l.colour {
-                        Some(c) => self.chord_notes(Some(held.get(&c).map_or(&[][..], Vec::as_slice))),
+                        Some(c) => {
+                            self.chord_notes(Some(held.get(&c).map_or(&[][..], Vec::as_slice)))
+                        }
                         None => self.chord_notes(None),
                     };
                     l.list = self.list(chord);
@@ -612,7 +690,9 @@ pub fn plugin_pass(
     std::thread::scope(|sc| {
         sc.spawn(|| {
             let _audio = engine::parallel::AudioScope::enter();
-            let Ok(mut p) = plugin.lock() else { return Vec::new() };
+            let Ok(mut p) = plugin.lock() else {
+                return Vec::new();
+            };
             capture(&mut *p, notes, ppq, tempo, end, channel, sig)
         })
         .join()
@@ -638,7 +718,11 @@ pub fn capture(
     let mut events: Vec<(u32, bool, &Note)> = Vec::with_capacity(notes.len() * 2);
     for n in notes.iter().filter(|n| !n.muted() && !n.slide()) {
         events.push((n.position, true, n));
-        events.push((n.position + if n.length > 0 { n.length } else { step }, false, n));
+        events.push((
+            n.position + if n.length > 0 { n.length } else { step },
+            false,
+            n,
+        ));
     }
     // Offs before ons on one tick.
     events.sort_by_key(|&(t, on, _)| (t, on));
@@ -671,7 +755,8 @@ pub fn capture(
         let mut done = 0u64;
         while frame + done < to {
             let k = ((to - frame - done) as usize).min(PASS_BLOCK);
-            let beats = f64::from(tick) / f64::from(ppq_) + done as f64 / (per_tick * f64::from(ppq_));
+            let beats =
+                f64::from(tick) / f64::from(ppq_) + done as f64 / (per_tick * f64::from(ppq_));
             let bar = (beats / beats_per_bar).floor();
             engine::Instrument::transport(
                 p,
@@ -730,7 +815,11 @@ pub fn capture(
 
 /// Burn MIDI to ▸ on rack row `row`: enabled on a channel that plays notes (not an automation clip's).
 pub fn can_burn(s: &State, row: usize) -> bool {
-    s.session.project.channels.get(row).is_some_and(|c| c.kind != ChannelKind::Automation)
+    s.session
+        .project
+        .channels
+        .get(row)
+        .is_some_and(|c| c.kind != ChannelKind::Automation)
 }
 
 impl App {
@@ -747,7 +836,13 @@ impl App {
             .session
             .project
             .pattern(cur)
-            .map(|p| p.notes.iter().filter(|n| n.channel == ch.index).copied().collect())
+            .map(|p| {
+                p.notes
+                    .iter()
+                    .filter(|n| n.channel == ch.index)
+                    .copied()
+                    .collect()
+            })
             .unwrap_or_default();
         if !src.iter().any(|n| !n.muted() && !n.slide()) {
             return Some(format!("{name} has no notes in this pattern to burn"));
@@ -766,12 +861,22 @@ impl App {
             .filter(|h| h.lock().is_ok_and(|p| p.puts_out_notes()));
         let from_plugin = hosted.map(|h| {
             let input = own.as_deref().unwrap_or(&src);
-            let end = s
-                .session
-                .project
-                .pattern_length(cur)
-                .max(input.iter().map(|n| n.position + n.length.max(1)).max().unwrap_or(0));
-            plugin_pass(&h, input, ppq, s.tempo(), end, ch.index, s.session.project.signature().unwrap_or((4, 4)))
+            let end = s.session.project.pattern_length(cur).max(
+                input
+                    .iter()
+                    .map(|n| n.position + n.length.max(1))
+                    .max()
+                    .unwrap_or(0),
+            );
+            plugin_pass(
+                &h,
+                input,
+                ppq,
+                s.tempo(),
+                end,
+                ch.index,
+                s.session.project.signature().unwrap_or((4, 4)),
+            )
         });
         let notes = match (from_plugin, own) {
             (Some(p), _) if !p.is_empty() => p,
@@ -781,38 +886,72 @@ impl App {
                     "{name} generates no notes: its arpeggiator and echo delay are off, and its plugin put out none"
                 ));
             }
-            (None, None) => return Some(format!("{name} generates no notes: its arpeggiator and echo delay are off")),
+            (None, None) => {
+                return Some(format!(
+                    "{name} generates no notes: its arpeggiator and echo delay are off"
+                ));
+            }
         };
         let index = ch.index;
         let count = notes.iter().filter(|n| !n.muted() && !n.slide()).count();
         let s = &mut self.state;
-        let to = if new { crate::edit::patterns::next_empty(&s.session, cur) } else { cur };
+        let to = if new {
+            crate::edit::patterns::next_empty(&s.session, cur)
+        } else {
+            cur
+        };
         crate::mixer::track_ids(s);
         let channel = s.session.project.channels[row].id.0;
         let first = if s.session.project.pattern(to).is_none() {
-            vec![Command::AddPattern { name: None, color: None, number: Some(to) }]
+            vec![Command::AddPattern {
+                name: None,
+                color: None,
+                number: Some(to),
+            }]
         } else {
             Vec::new()
         };
         let r = crate::control_ui::command_then(s, STEP, first, |s, _| {
             let p = &s.session.project;
-            let Some(pat) = p.pattern(to) else { return Vec::new() };
+            let Some(pat) = p.pattern(to) else {
+                return Vec::new();
+            };
             let id = |ch: u16| p.channels.iter().find(|c| c.index == ch).map(|c| c.id.0);
             // The pattern's other notes, then the burnt ones, in position order.
-            let mut all: Vec<&Note> = pat.notes.iter().filter(|n| new || n.channel != index).collect();
+            let mut all: Vec<&Note> = pat
+                .notes
+                .iter()
+                .filter(|n| new || n.channel != index)
+                .collect();
             all.extend(notes.iter().filter(|n| !new || (!n.muted() && !n.slide())));
             all.sort_by_key(|n| n.position);
-            let list = all.into_iter().filter_map(|n| Some(NoteIn::of(n, id(n.channel)?))).collect();
+            let list = all
+                .into_iter()
+                .filter_map(|n| Some(NoteIn::of(n, id(n.channel)?)))
+                .collect();
             // The channel's own generators are off now: the notes are not made twice.
-            let off = Command::SetMisc { channel, values: [(M::ArpDir.key(), 0.0), (M::EchoFeed.key(), 0.0)].into() };
-            vec![Command::SetNotes { pattern: pat.id.0, channel: None, notes: list }, off]
+            let off = Command::SetMisc {
+                channel,
+                values: [(M::ArpDir.key(), 0.0), (M::EchoFeed.key(), 0.0)].into(),
+            };
+            vec![
+                Command::SetNotes {
+                    pattern: pat.id.0,
+                    channel: None,
+                    notes: list,
+                },
+                off,
+            ]
         });
         let msg = match r {
             Err(e) => e,
             Ok(_) => {
                 s.set_pattern(to);
                 if new {
-                    format!("{count} notes of {name} burnt to {}", crate::edit::patterns::name_of(&s.session, to))
+                    format!(
+                        "{count} notes of {name} burnt to {}",
+                        crate::edit::patterns::name_of(&s.session, to)
+                    )
                 } else {
                     format!("{count} notes of {name} burnt")
                 }
@@ -830,7 +969,11 @@ mod tests {
 
     /// A note of channel 0 at `pos`, `len` ticks long, on `key`.
     pub fn note(pos: u32, len: u32, key: u16) -> Note {
-        Note { length: len, key, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            key,
+            ..Note::step(0, pos)
+        }
     }
 
     fn keys(v: &[Note]) -> Vec<(u32, u32, u16)> {
@@ -871,7 +1014,14 @@ mod tests {
     /// Off: nothing generated.
     #[test]
     fn nothing_without_the_arpeggiator_or_echoes() {
-        assert_eq!(generate(&crate::projects::sampler_channel(0, "Ch", 0), &[note(0, 96, 60)], 96), None);
+        assert_eq!(
+            generate(
+                &crate::projects::sampler_channel(0, "Ch", 0),
+                &[note(0, 96, 60)],
+                96
+            ),
+            None
+        );
     }
 
     /// A major chord upwards, one step a note: a note four steps long plays C E G C (spec: "The note list", "Timing").
@@ -879,7 +1029,10 @@ mod tests {
     fn a_chord_arpeggio() {
         let ch = arp_channel(|a| (a.direction, a.chord) = (1, 1));
         let got = generate(&ch, &[note(0, 96, 60)], 96).unwrap();
-        assert_eq!(keys(&got), [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]);
+        assert_eq!(
+            keys(&got),
+            [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]
+        );
         // Down, two octaves, half-step gate.
         let ch = arp_channel(|a| (a.direction, a.chord, a.range, a.gate) = (2, 1, 2, 0.5));
         let got = generate(&ch, &[note(0, 72, 60)], 96).unwrap();
@@ -887,7 +1040,10 @@ mod tests {
         // Bounce: no repeated ends.
         let ch = arp_channel(|a| (a.direction, a.chord) = (3, 1));
         let got = generate(&ch, &[note(0, 120, 60)], 96).unwrap();
-        assert_eq!(got.iter().map(|n| n.key).collect::<Vec<_>>(), [60, 64, 67, 64, 60]);
+        assert_eq!(
+            got.iter().map(|n| n.key).collect::<Vec<_>>(),
+            [60, 64, 67, 64, 60]
+        );
     }
 
     /// Chord -1 plays the held notes in order of pitch, with their own levels, one held key as one note (spec: "Notes
@@ -898,11 +1054,17 @@ mod tests {
         let mut e = note(0, 96, 64);
         e.velocity = 50;
         let got = generate(&ch, &[note(0, 96, 67), e, note(0, 96, 60)], 96).unwrap();
-        assert_eq!(keys(&got), [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]);
+        assert_eq!(
+            keys(&got),
+            [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]
+        );
         assert_eq!(got[1].velocity, 50, "the held note's levels");
         // A note joining a held one: the arpeggio goes on from the pitch it played.
         let got = generate(&ch, &[note(0, 96, 60), note(24, 72, 72)], 96).unwrap();
-        assert_eq!(got.iter().map(|n| n.key).collect::<Vec<_>>(), [60, 72, 60, 72]);
+        assert_eq!(
+            got.iter().map(|n| n.key).collect::<Vec<_>>(),
+            [60, 72, 60, 72]
+        );
         // One held key is one held note.
         let got = generate(&ch, &[note(0, 96, 60)], 96).unwrap();
         assert_eq!(keys(&got), [(0, 96, 60)]);
@@ -918,7 +1080,10 @@ mod tests {
         assert_eq!(keys(&got), [(0, 12, 60), (24, 12, 61), (48, 12, 62)]);
         // Volume times 0.5, then 0.25 (feed 6400): the velocity whose curve gives that.
         let v = |n: &Note| dsp::level::curve(f32::from(n.velocity) * 0.01);
-        assert!((v(&got[1]) - 0.5).abs() < 0.02 && (v(&got[2]) - 0.25).abs() < 0.02, "{got:?}");
+        assert!(
+            (v(&got[1]) - 0.5).abs() < 0.02 && (v(&got[2]) - 0.25).abs() < 0.02,
+            "{got:?}"
+        );
         // A mono channel has no echoes.
         ch.misc.mono = true;
         assert_eq!(generate(&ch, &[note(0, 12, 60)], 96), None);
@@ -933,7 +1098,10 @@ mod tests {
         muted.set_muted(true);
         let got = generate(&ch, &[note(0, 24, 60), muted, note(0, 24, 90)], 96).unwrap();
         assert_eq!(got.len(), 2);
-        assert!(got.iter().any(|n| n.muted() && n.key == 62) && got.iter().any(|n| !n.muted() && n.key == 60));
+        assert!(
+            got.iter().any(|n| n.muted() && n.key == 62)
+                && got.iter().any(|n| !n.muted() && n.key == 60)
+        );
     }
 
     // -----------------------------------------------------------------------------------------------------
@@ -944,7 +1112,10 @@ mod tests {
     fn app_with(notes: &[Note]) -> App {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::default();
-        let (a, b) = (app.state.session.project.channels[0].index, app.state.session.project.channels[1].index);
+        let (a, b) = (
+            app.state.session.project.channels[0].index,
+            app.state.session.project.channels[1].index,
+        );
         let cur = app.state.pattern().max(1);
         app.state.set_pattern(cur);
         let p = crate::edit::patterns::pat_mut(&mut app.state.session, cur);
@@ -960,7 +1131,13 @@ mod tests {
             .session
             .project
             .pattern(pat)
-            .map(|p| p.notes.iter().filter(|n| n.channel == ch).copied().collect())
+            .map(|p| {
+                p.notes
+                    .iter()
+                    .filter(|n| n.channel == ch)
+                    .copied()
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -971,21 +1148,41 @@ mod tests {
         let mut app = app_with(&[note(0, 96, 60)]);
         assert_eq!(app.state.session.project.ppq, 96);
         (
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .direction,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .chord,
         ) = (1, 1);
         let cur = app.state.pattern();
         let msg = crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false));
-        assert_eq!(keys(&notes_of(&app, cur, 0)), [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]);
-        assert!(msg.is_some_and(|m| m.starts_with("4 notes of ")), "the hint bar's message");
-        assert_eq!(notes_of(&app, cur, 1).len(), 1, "another channel's notes stay");
+        assert_eq!(
+            keys(&notes_of(&app, cur, 0)),
+            [(0, 24, 60), (24, 24, 64), (48, 24, 67), (72, 24, 60)]
+        );
+        assert!(
+            msg.is_some_and(|m| m.starts_with("4 notes of ")),
+            "the hint bar's message"
+        );
+        assert_eq!(
+            notes_of(&app, cur, 1).len(),
+            1,
+            "another channel's notes stay"
+        );
         assert_eq!(
             app.state.session.project.channels[0].misc.arp.direction, 0,
             "the arpeggiator is off: not generated twice"
         );
         assert_eq!(app.state.pattern(), cur);
         crate::history_ui::undo(&mut app.state);
-        assert_eq!(keys(&notes_of(&app, cur, 0)), [(0, 96, 60)], "one undo step");
+        assert_eq!(
+            keys(&notes_of(&app, cur, 0)),
+            [(0, 96, 60)],
+            "one undo step"
+        );
         assert_eq!(app.state.session.project.channels[0].misc.arp.direction, 1);
     }
 
@@ -994,17 +1191,36 @@ mod tests {
     #[test]
     fn burning_echoes_into_a_new_pattern() {
         let mut app = app_with(&[note(0, 12, 60)]);
-        let e = &mut app.state.session.project.project_mut_for_test().channels[0].misc.echo;
+        let e = &mut app.state.session.project.project_mut_for_test().channels[0]
+            .misc
+            .echo;
         (e.feed, e.echoes, e.time, e.pitch) = (0.25, 2, 48.0 / 384.0, 100.0 / 1200.0);
         let cur = app.state.pattern();
         let to = crate::edit::patterns::next_empty(&app.state.session, cur);
         assert_ne!(to, cur);
         crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, true));
-        assert_eq!(app.state.pattern(), to, "the new pattern is the current one");
-        assert_eq!(keys(&notes_of(&app, to, 0)), [(0, 12, 60), (24, 12, 61), (48, 12, 62)]);
-        assert!(notes_of(&app, to, 1).is_empty(), "only the burnt channel's notes");
-        assert_eq!(keys(&notes_of(&app, cur, 0)), [(0, 12, 60)], "the pattern burnt from keeps its notes");
-        assert_eq!(app.state.session.project.channels[0].misc.echo.feed, 0.0, "the echo delay is off");
+        assert_eq!(
+            app.state.pattern(),
+            to,
+            "the new pattern is the current one"
+        );
+        assert_eq!(
+            keys(&notes_of(&app, to, 0)),
+            [(0, 12, 60), (24, 12, 61), (48, 12, 62)]
+        );
+        assert!(
+            notes_of(&app, to, 1).is_empty(),
+            "only the burnt channel's notes"
+        );
+        assert_eq!(
+            keys(&notes_of(&app, cur, 0)),
+            [(0, 12, 60)],
+            "the pattern burnt from keeps its notes"
+        );
+        assert_eq!(
+            app.state.session.project.channels[0].misc.echo.feed, 0.0,
+            "the echo delay is off"
+        );
         crate::history_ui::undo(&mut app.state);
         assert!(notes_of(&app, to, 0).is_empty(), "one undo step");
         assert_eq!(app.state.session.project.channels[0].misc.echo.feed, 0.25);
@@ -1016,18 +1232,44 @@ mod tests {
     fn nothing_to_burn() {
         let mut app = app_with(&[note(0, 96, 60)]);
         let cur = app.state.pattern();
-        let before = app.state.session.project.pattern(cur).unwrap().notes.clone();
+        let before = app
+            .state
+            .session
+            .project
+            .pattern(cur)
+            .unwrap()
+            .notes
+            .clone();
         let steps = app.state.session.history.len();
         let msg = crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false)).unwrap();
-        assert!(msg.ends_with("its arpeggiator and echo delay are off"), "{msg}");
+        assert!(
+            msg.ends_with("its arpeggiator and echo delay are off"),
+            "{msg}"
+        );
         let msg = crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(2, true)).unwrap();
-        assert!(msg.ends_with("has no notes in this pattern to burn"), "{msg}");
-        assert_eq!(app.state.session.project.pattern(cur).unwrap().notes, before);
-        assert_eq!((app.state.pattern(), app.state.session.history.len()), (cur, steps), "no undo step");
-        assert!(can_burn(&app.state, 0) && !can_burn(&app.state, app.state.session.project.channels.len()));
+        assert!(
+            msg.ends_with("has no notes in this pattern to burn"),
+            "{msg}"
+        );
+        assert_eq!(
+            app.state.session.project.pattern(cur).unwrap().notes,
+            before
+        );
+        assert_eq!(
+            (app.state.pattern(), app.state.session.history.len()),
+            (cur, steps),
+            "no undo step"
+        );
+        assert!(
+            can_burn(&app.state, 0)
+                && !can_burn(&app.state, app.state.session.project.channels.len())
+        );
         app.state.session.project.project_mut_for_test().channels[0].kind = ChannelKind::Automation;
         assert!(!can_burn(&app.state, 0));
-        assert_eq!(crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false)), None);
+        assert_eq!(
+            crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false)),
+            None
+        );
     }
 
     /// A hosted instrument that puts out every note it is played a fifth up, with its velocity, and its note off.
@@ -1043,7 +1285,13 @@ mod tests {
     impl Fifths {
         fn put(&mut self, key: u8, velocity: f32, on: bool) {
             if self.capture {
-                self.out.push(host::NoteOut { offset: 0, key: key + 7, channel: 0, velocity, on });
+                self.out.push(host::NoteOut {
+                    offset: 0,
+                    key: key + 7,
+                    channel: 0,
+                    velocity,
+                    on,
+                });
             }
         }
     }
@@ -1111,8 +1359,13 @@ mod tests {
     fn burning_the_notes_a_plugin_puts_out() {
         let mut app = app_with(&[note(0, 48, 60), note(48, 0, 62)]);
         let desc = crate::plugins::builtin()[0].desc.clone();
-        let fifths =
-            Arc::new(std::sync::Mutex::new(Fifths { desc, capture: false, out: Vec::new(), resets: 0, outputs: true }));
+        let fifths = Arc::new(std::sync::Mutex::new(Fifths {
+            desc,
+            capture: false,
+            out: Vec::new(),
+            resets: 0,
+            outputs: true,
+        }));
         let mut h = crate::plugins::Hosted::new(fifths.clone());
         h.owner = app.state.session.project.channels[0].id;
         app.state.session.plugins.hosted.insert(0, h);
@@ -1120,16 +1373,30 @@ mod tests {
         crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false));
         // A step plays a step long (24 ticks at 96 PPQ).
         assert_eq!(keys(&notes_of(&app, cur, 0)), [(0, 48, 67), (48, 24, 69)]);
-        assert_eq!(notes_of(&app, cur, 0)[0].velocity, 100, "the velocity it put out");
+        assert_eq!(
+            notes_of(&app, cur, 0)[0].velocity,
+            100,
+            "the velocity it put out"
+        );
         {
             let f = fifths.lock().unwrap();
-            assert_eq!((f.capture, f.resets), (false, 2), "reset before and after, not capturing");
+            assert_eq!(
+                (f.capture, f.resets),
+                (false, 2),
+                "reset before and after, not capturing"
+            );
         }
         crate::history_ui::undo(&mut app.state);
         // With the channel's arpeggiator on, the plugin is played the arpeggio.
         (
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .direction,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .chord,
         ) = (1, 1);
         let ch = app.state.session.project.channels[0].index;
         crate::edit::patterns::pat_mut(&mut app.state.session, cur)
@@ -1157,15 +1424,28 @@ mod tests {
         h.owner = app.state.session.project.channels[0].id;
         app.state.session.plugins.hosted.insert(0, h);
         (
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.direction,
-            app.state.session.project.project_mut_for_test().channels[0].misc.arp.chord,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .direction,
+            app.state.session.project.project_mut_for_test().channels[0]
+                .misc
+                .arp
+                .chord,
         ) = (1, 1);
         let cur = app.state.pattern();
-        let own =
-            generate(&app.state.session.project.channels[0], &notes_of(&app, cur, 0), app.state.session.project.ppq)
-                .expect("an arpeggio");
+        let own = generate(
+            &app.state.session.project.channels[0],
+            &notes_of(&app, cur, 0),
+            app.state.session.project.ppq,
+        )
+        .expect("an arpeggio");
         crate::rack::run(&mut app, crate::rack::RCmd::BurnMidi(0, false));
-        assert_eq!(keys(&notes_of(&app, cur, 0)), keys(&own), "the channel's own arpeggio, nothing a fifth up");
+        assert_eq!(
+            keys(&notes_of(&app, cur, 0)),
+            keys(&own),
+            "the channel's own arpeggio, nothing a fifth up"
+        );
         assert_eq!(silent.lock().unwrap().resets, 0, "never played");
     }
 }

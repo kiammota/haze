@@ -88,7 +88,11 @@ impl App {
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
         }
-        assert!(self.project_save.is_none(), "saving {} timed out", target.display());
+        assert!(
+            self.project_save.is_none(),
+            "saving {} timed out",
+            target.display()
+        );
         assert_eq!(
             self.project_save_status,
             ProjectSaveStatus::Completed,
@@ -101,8 +105,11 @@ impl App {
 
 #[cfg(test)]
 pub(crate) fn read_saved_project_for_test(path: &Path) -> model::Project {
-    let bytes =
-        if crate::project_files::is_hz(path) { hz::read_project(path).unwrap() } else { std::fs::read(path).unwrap() };
+    let bytes = if crate::project_files::is_hz(path) {
+        hz::read_project(path).unwrap()
+    } else {
+        std::fs::read(path).unwrap()
+    };
     flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap()
 }
 

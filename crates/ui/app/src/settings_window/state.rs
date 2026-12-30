@@ -46,7 +46,9 @@ impl InfoField {
 
     pub(crate) fn hint(self) -> &'static str {
         match self {
-            InfoField::Title => "Project title: the window caption shows it instead of the file name",
+            InfoField::Title => {
+                "Project title: the window caption shows it instead of the file name"
+            }
             InfoField::Author => "Project author",
             InfoField::Genre => "Project genre",
             InfoField::Comments => "Project comments",

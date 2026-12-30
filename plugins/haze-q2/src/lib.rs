@@ -62,8 +62,13 @@ impl Default for HazeQ2 {
         let scope = Arc::new(scope::Scope::default());
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
-            let state = Q2State { params: params.clone(), scope: scope.clone() };
-            plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
+            let state = Q2State {
+                params: params.clone(),
+                scope: scope.clone(),
+            };
+            plugkit::inline::EditorFactory(Arc::new(move || {
+                Box::new(editor::View::new(state.clone(), None))
+            }))
         });
         let mut result = Self {
             params,
@@ -103,7 +108,10 @@ impl HazeQ2 {
             // Linear FIRs contain the static response. Apply the varying
             // contribution separately, with the same detector and routing.
             let dynamic_band = dsp::parametric::Band {
-                enabled: band.enabled && dynamics.enabled && band.shape.supports_dynamics() && (!solo || band.solo),
+                enabled: band.enabled
+                    && dynamics.enabled
+                    && band.shape.supports_dynamics()
+                    && (!solo || band.solo),
                 solo: false,
                 gain_db: 0.0,
                 ..band
@@ -121,9 +129,23 @@ impl HazeQ2 {
     }
 
     fn frame(&mut self, input: [f32; 2], sidechain: Option<[f32; 2]>, auto: bool) -> [f32; 2] {
-        let eq = self.eq.process(input, if self.dynamic_external { sidechain } else { None });
+        let eq = self.eq.process(
+            input,
+            if self.dynamic_external {
+                sidechain
+            } else {
+                None
+            },
+        );
         let linear_input = if self.linear_dynamics_active && self.phase.has_phase() {
-            self.linear_dynamics.process(input, if self.dynamic_external { sidechain } else { None })
+            self.linear_dynamics.process(
+                input,
+                if self.dynamic_external {
+                    sidechain
+                } else {
+                    None
+                },
+            )
         } else {
             input
         };
@@ -146,7 +168,9 @@ impl HazeQ2 {
                 *energy += k * (power - *energy);
             }
             let target = if self.energy[0] > 1e-9 && self.energy[1] > 1e-9 {
-                (self.energy[0] / self.energy[1]).sqrt().clamp(0.2511886432, 3.981071706)
+                (self.energy[0] / self.energy[1])
+                    .sqrt()
+                    .clamp(0.2511886432, 3.981071706)
             } else {
                 1.0
             };
@@ -178,8 +202,12 @@ impl Plugin for HazeQ2 {
     const URL: &str = "";
     const EMAIL: &str = "";
     const VERSION: &str = env!("CARGO_PKG_VERSION");
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] =
-        &[layout(2, true), layout(2, false), layout(1, true), layout(1, false)];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[
+        layout(2, true),
+        layout(2, false),
+        layout(1, true),
+        layout(1, false),
+    ];
     type SysExMessage = ();
     type BackgroundTask = ();
 
@@ -189,19 +217,32 @@ impl Plugin for HazeQ2 {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::Q2Editor::new(Q2State { params: self.params.clone(), scope: self.scope.clone() })))
+        Some(Box::new(editor::Q2Editor::new(Q2State {
+            params: self.params.clone(),
+            scope: self.scope.clone(),
+        })))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, context: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _: &AudioIOLayout,
+        config: &BufferConfig,
+        context: &mut impl InitContext<Self>,
+    ) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
         self.rate = f64::from(config.sample_rate);
         self.spectral = Spectral::new(config.sample_rate, SPECTRAL_SIZE);
-        let bands: [dsp::parametric::Band; MAX_BANDS] = std::array::from_fn(|i| self.params.band(i));
-        self.phase.initialize(self.rate, bands, self.params.linear_phase());
+        let bands: [dsp::parametric::Band; MAX_BANDS] =
+            std::array::from_fn(|i| self.params.band(i));
+        self.phase
+            .initialize(self.rate, bands, self.params.linear_phase());
         #[cfg(feature = "editor")]
-        self.scope.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        self.scope.rate.store(
+            config.sample_rate.to_bits(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.output_step = (1.0 - (-1.0 / (self.rate * 0.01)).exp()) as f32;
         self.follow = 1.0 - (-1.0 / (self.rate * 0.5)).exp();
         self.reset();
@@ -277,7 +318,9 @@ impl Plugin for HazeQ2 {
         }
         #[cfg(feature = "editor")]
         if observe {
-            self.scope.phase.store(self.phase.status(), std::sync::atomic::Ordering::Relaxed);
+            self.scope
+                .phase
+                .store(self.phase.status(), std::sync::atomic::Ordering::Relaxed);
             for i in 0..dsp::parametric::MAX_BANDS {
                 self.scope.set_activity(i, self.eq.activity(i) as f32);
             }
@@ -296,13 +339,17 @@ impl ClapPlugin for HazeQ2 {
     const CLAP_DESCRIPTION: Option<&str> = Some("Advanced stereo parametric equalizer");
     const CLAP_MANUAL_URL: Option<&str> = None;
     const CLAP_SUPPORT_URL: Option<&str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Equalizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Equalizer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeQ2 {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Q2_01";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Eq];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Eq];
 }
 
 #[cfg(not(feature = "linked"))]
@@ -345,7 +392,9 @@ mod tests {
     fn host_receives_latency_changes_only_after_phase_is_ready() {
         use std::time::{Duration, Instant};
         let mut plugin = HazeQ2::default();
-        let mut context = TestContext { latencies: Default::default() };
+        let mut context = TestContext {
+            latencies: Default::default(),
+        };
         let mut previous = 0.0_f32;
         let mut largest_step = 0.0_f32;
         let mut samples = 0;
@@ -359,7 +408,10 @@ mod tests {
                     out.push(&mut right);
                 });
             }
-            let mut aux = AuxiliaryBuffers { inputs: &mut [], outputs: &mut [] };
+            let mut aux = AuxiliaryBuffers {
+                inputs: &mut [],
+                outputs: &mut [],
+            };
             plugin.process(&mut buffer, &mut aux, context);
             drop(buffer);
             for &sample in &left {
@@ -373,7 +425,10 @@ mod tests {
         for _ in 0..4 {
             process_block(&mut plugin, &mut context);
         }
-        plugin.params.live.set(plugin.params.linear_phase.as_ptr(), 1.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.linear_phase.as_ptr(), 1.0);
         let deadline = Instant::now() + Duration::from_secs(10);
         while !plugin.phase.has_phase() {
             assert!(Instant::now() < deadline, "FIR worker did not complete");
@@ -386,16 +441,28 @@ mod tests {
         }
         let expected = (dsp::parametric::LinearPhase::latency_at(48000.0) + SPECTRAL_SIZE) as u32;
         assert_eq!(*context.latencies.lock().unwrap(), vec![expected]);
-        plugin.params.live.set(plugin.params.linear_phase.as_ptr(), 0.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.linear_phase.as_ptr(), 0.0);
         for _ in 0..4 {
             process_block(&mut plugin, &mut context);
         }
-        assert_eq!(*context.latencies.lock().unwrap(), vec![expected, SPECTRAL_SIZE as u32]);
-        plugin.params.live.set(plugin.params.linear_phase.as_ptr(), 1.0);
+        assert_eq!(
+            *context.latencies.lock().unwrap(),
+            vec![expected, SPECTRAL_SIZE as u32]
+        );
+        plugin
+            .params
+            .live
+            .set(plugin.params.linear_phase.as_ptr(), 1.0);
         for _ in 0..8 {
             process_block(&mut plugin, &mut context);
         }
-        assert_eq!(*context.latencies.lock().unwrap(), vec![expected, SPECTRAL_SIZE as u32, expected]);
+        assert_eq!(
+            *context.latencies.lock().unwrap(),
+            vec![expected, SPECTRAL_SIZE as u32, expected]
+        );
         assert!(largest_step < 0.005, "transition step {largest_step}");
     }
 
@@ -407,10 +474,19 @@ mod tests {
         assert_eq!(ids.len(), 24 * (8 + 6) + 4 + params::SPECTRAL_IDS.len());
         let hashes: HashSet<_> = ids
             .iter()
-            .map(|id| id.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff)
+            .map(|id| {
+                id.bytes()
+                    .fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)))
+                    & 0x7fff_ffff
+            })
             .collect();
         assert_eq!(hashes.len(), ids.len());
-        assert!(plugin.frame([0.2, -0.3], None, false).iter().all(|x| x.is_finite()));
+        assert!(
+            plugin
+                .frame([0.2, -0.3], None, false)
+                .iter()
+                .all(|x| x.is_finite())
+        );
     }
 
     #[test]
@@ -419,7 +495,13 @@ mod tests {
         let mut plugin = HazeQ2::default();
         plugin.eq.set_band(
             0,
-            Band { shape: Shape::LowShelf, frequency: 2000.0, gain_db: 12.0, enabled: true, ..Band::default() },
+            Band {
+                shape: Shape::LowShelf,
+                frequency: 2000.0,
+                gain_db: 12.0,
+                enabled: true,
+                ..Band::default()
+            },
             Default::default(),
         );
         plugin.eq.snap();
@@ -466,10 +548,14 @@ mod tests {
         let p = &plugin.params;
         let b = &p.bands[0];
         p.live.set(b.enabled.as_ptr(), 1.0);
-        p.live.set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
+        p.live
+            .set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
         p.live.set(b.q.as_ptr(), b.q.preview_normalized(2.0));
         p.live.set(b.dynamic_enabled.as_ptr(), 1.0);
-        p.live.set(b.dynamic_threshold.as_ptr(), b.dynamic_threshold.preview_normalized(-30.0));
+        p.live.set(
+            b.dynamic_threshold.as_ptr(),
+            b.dynamic_threshold.preview_normalized(-30.0),
+        );
         p.live.set(p.dynamic_sidechain.as_ptr(), 1.0);
         plugin.apply();
         let mut wet = 0.0_f64;
@@ -491,7 +577,10 @@ mod tests {
     #[test]
     fn linear_phase_reports_and_renders_the_full_delay() {
         let mut plugin = HazeQ2::default();
-        plugin.params.live.set(plugin.params.linear_phase.as_ptr(), 1.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.linear_phase.as_ptr(), 1.0);
         let bands = std::array::from_fn(|i| plugin.params.band(i));
         plugin.phase.initialize(48000.0, bands, true);
         plugin.reset();
@@ -514,7 +603,8 @@ mod tests {
         let p = &plugin.params;
         let b = &p.bands[0];
         p.live.set(b.enabled.as_ptr(), 1.0);
-        p.live.set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
+        p.live
+            .set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
         p.live.set(b.gain.as_ptr(), b.gain.preview_normalized(12.0));
         p.live.set(b.q.as_ptr(), b.q.preview_normalized(1.0));
         p.live.set(p.linear_phase.as_ptr(), 1.0);
@@ -541,9 +631,13 @@ mod tests {
         let p = &plugin.params;
         let b = &p.bands[0];
         p.live.set(b.enabled.as_ptr(), 1.0);
-        p.live.set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
+        p.live
+            .set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
         p.live.set(b.dynamic_enabled.as_ptr(), 1.0);
-        p.live.set(b.dynamic_threshold.as_ptr(), b.dynamic_threshold.preview_normalized(-30.0));
+        p.live.set(
+            b.dynamic_threshold.as_ptr(),
+            b.dynamic_threshold.preview_normalized(-30.0),
+        );
         p.live.set(p.linear_phase.as_ptr(), 1.0);
         let bands = std::array::from_fn(|i| p.band(i));
         plugin.phase.initialize(48000.0, bands, true);
@@ -569,7 +663,8 @@ mod tests {
         let p = &plugin.params;
         let b = &p.bands[0];
         p.live.set(b.enabled.as_ptr(), 1.0);
-        p.live.set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
+        p.live
+            .set(b.frequency.as_ptr(), b.frequency.preview_normalized(1000.0));
         p.live.set(b.shape.as_ptr(), b.shape.preview_normalized(3));
         p.live.set(p.linear_phase.as_ptr(), 1.0);
         assert_eq!(p.band(0).shape, Shape::LowCut);
@@ -586,19 +681,25 @@ mod tests {
                 .collect()
         };
         let baseline = render(&mut plugin);
-        plugin.params.live.set(plugin.params.bands[0].dynamic_enabled.as_ptr(), 1.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.bands[0].dynamic_enabled.as_ptr(), 1.0);
         plugin.reset();
         assert!(!plugin.linear_dynamics_active);
         let enabled = render(&mut plugin);
         assert!(baseline[latency..].iter().any(|v| v[0].abs() > 0.01));
         for (a, b) in baseline.iter().zip(enabled) {
-            assert!((a[0] - b[0]).abs() < 2e-6 && (a[1] - b[1]).abs() < 2e-6, "{a:?} vs {b:?}");
+            assert!(
+                (a[0] - b[0]).abs() < 2e-6 && (a[1] - b[1]).abs() < 2e-6,
+                "{a:?} vs {b:?}"
+            );
         }
         for shape in [4, 5, 6] {
-            plugin
-                .params
-                .live
-                .set(plugin.params.bands[0].shape.as_ptr(), plugin.params.bands[0].shape.preview_normalized(shape));
+            plugin.params.live.set(
+                plugin.params.bands[0].shape.as_ptr(),
+                plugin.params.bands[0].shape.preview_normalized(shape),
+            );
             plugin.apply();
             assert!(!plugin.linear_dynamics_active, "shape {shape}");
         }
@@ -608,20 +709,32 @@ mod tests {
     #[test]
     fn spectral_bypass_keeps_the_reported_timeline_on_both_transitions() {
         let mut plugin = HazeQ2::default();
-        plugin.params.live.set(plugin.params.spectral.range.as_ptr(), 0.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.spectral.range.as_ptr(), 0.0);
         let mut input = Vec::new();
         for i in 0_usize..16_000 {
             if matches!(i, 3001 | 8007 | 9999 | 13005) {
                 let enabled = if matches!(i, 3001 | 9999) { 1.0 } else { 0.0 };
-                plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), enabled);
+                plugin
+                    .params
+                    .live
+                    .set(plugin.params.spectral.enabled.as_ptr(), enabled);
                 plugin.apply();
             }
-            let x = [(i as f32 * 0.117).sin() * 0.4, (i as f32 * 0.071).cos() * 0.3];
+            let x = [
+                (i as f32 * 0.117).sin() * 0.4,
+                (i as f32 * 0.071).cos() * 0.3,
+            ];
             input.push(x);
             let output = plugin.frame(x, None, false);
             let expected = i.checked_sub(SPECTRAL_SIZE).map_or([0.0; 2], |j| input[j]);
             for ch in 0..2 {
-                assert!((output[ch] - expected[ch]).abs() < 3e-5, "{i}: {output:?} vs {expected:?}");
+                assert!(
+                    (output[ch] - expected[ch]).abs() < 3e-5,
+                    "{i}: {output:?} vs {expected:?}"
+                );
             }
         }
     }
@@ -630,13 +743,19 @@ mod tests {
     #[test]
     fn spectral_bypass_fades_a_compressed_signal_without_a_step() {
         let mut plugin = HazeQ2::default();
-        plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), 1.0);
+        plugin
+            .params
+            .live
+            .set(plugin.params.spectral.enabled.as_ptr(), 1.0);
         plugin.reset();
         let mut previous = 0.0_f32;
         let mut largest_step = 0.0_f32;
         for i in 0..50_000 {
             if i == 48_028 {
-                plugin.params.live.set(plugin.params.spectral.enabled.as_ptr(), 0.0);
+                plugin
+                    .params
+                    .live
+                    .set(plugin.params.spectral.enabled.as_ptr(), 0.0);
                 plugin.apply();
             }
             let x = (std::f64::consts::TAU * 1000.0 * i as f64 / 48000.0).sin() as f32 * 0.5;

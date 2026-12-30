@@ -95,10 +95,13 @@ impl AudioDiagnostics {
         }
 
         if missed_delta > 0 {
-            self.missed_plugin_ticks.fetch_add(missed_delta, Ordering::Relaxed);
+            self.missed_plugin_ticks
+                .fetch_add(missed_delta, Ordering::Relaxed);
         }
-        self.peak_midi_queue_depth.fetch_max(midi_queue_depth as u64, Ordering::Relaxed);
-        self.active_voices.store(active_voices as u64, Ordering::Relaxed);
+        self.peak_midi_queue_depth
+            .fetch_max(midi_queue_depth as u64, Ordering::Relaxed);
+        self.active_voices
+            .store(active_voices as u64, Ordering::Relaxed);
     }
 
     /// Computes an aggregated snapshot (intended for control/UI/diagnostic threads).

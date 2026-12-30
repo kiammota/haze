@@ -16,7 +16,11 @@ pub(super) struct RouteFade {
 
 impl RouteFade {
     fn new(from: usize, frames: u32) -> Self {
-        Self { from, elapsed: 0, frames: frames.max(1) }
+        Self {
+            from,
+            elapsed: 0,
+            frames: frames.max(1),
+        }
     }
 
     /// Gain of the new route at this frame of the current tick.
@@ -32,12 +36,18 @@ impl ChannelState {
     /// Advance after rendering. A newer destination waits until the current crossfade finishes,
     /// keeping the two audible routes continuous even when the control moves repeatedly.
     pub(super) fn advance_route(&mut self, frames: u32) {
-        let Some(fade) = self.route_fade.as_mut() else { return };
+        let Some(fade) = self.route_fade.as_mut() else {
+            return;
+        };
         fade.elapsed = fade.elapsed.saturating_add(frames);
         if fade.elapsed >= fade.frames {
             let duration = fade.frames;
             self.route_fade = None;
-            if let Some(next) = self.route_pending.take().filter(|&next| next != self.insert) {
+            if let Some(next) = self
+                .route_pending
+                .take()
+                .filter(|&next| next != self.insert)
+            {
                 let from = self.insert;
                 self.insert = next;
                 self.route_fade = Some(RouteFade::new(from, duration));
@@ -60,7 +70,9 @@ impl Engine {
     /// hosted instruments retain their existing immediate routing and delay replanning.
     pub(super) fn route_channel(&mut self, c: usize, track: usize) {
         let track = track.min(self.tracks.len() - 1);
-        let Some(ch) = self.channels.get_mut(c) else { return };
+        let Some(ch) = self.channels.get_mut(c) else {
+            return;
+        };
         if ch.insert == track {
             ch.route_pending = None;
             return;
@@ -95,7 +107,9 @@ impl Engine {
     /// is silenced with it, not ended. On again, its later notes play. A channel that is off starts no notes
     /// (`start_trigger`), so a note under way when it comes on stays silent (Haze's reading of the spec).
     pub(super) fn switch_channel(&mut self, c: usize, on: bool) {
-        let Some(ch) = self.channels.get_mut(c) else { return };
+        let Some(ch) = self.channels.get_mut(c) else {
+            return;
+        };
         if ch.enabled == on {
             return;
         }
@@ -105,11 +119,9 @@ impl Engine {
             return;
         }
         if ch.vol_env.is_some() {
-            for v in self
-                .voices
-                .iter_mut()
-                .filter(|v| v.channel == c && v.cut.is_none() && v.live.is_none() && v.off.is_none())
-            {
+            for v in self.voices.iter_mut().filter(|v| {
+                v.channel == c && v.cut.is_none() && v.live.is_none() && v.off.is_none()
+            }) {
                 v.off = Some(v.age);
             }
         }
@@ -129,7 +141,8 @@ impl Engine {
 /// Input `k` (from 1) of track `t`: the tracks routed into it in track order, whatever the route's level, a number past
 /// the end meaning the last one; `None` when nothing is routed into it (spec: audio/sidechain.md "Settings").
 pub(super) fn input(tracks: &[MixTrack], t: usize, k: usize) -> Option<usize> {
-    let mut ins = (0..tracks.len()).filter(|&s| s != t && tracks[s].routes.iter().any(|r| r.dest == t));
+    let mut ins =
+        (0..tracks.len()).filter(|&s| s != t && tracks[s].routes.iter().any(|r| r.dest == t));
     let last = ins.clone().next_back();
     ins.nth(k.max(1) - 1).or(last)
 }
@@ -137,7 +150,9 @@ pub(super) fn input(tracks: &[MixTrack], t: usize, k: usize) -> Option<usize> {
 /// Input `k` (from 1) of track `t` with no stand-in: `None` past the last input, as for a hosted plugin's port (spec:
 /// audio/sidechain.md "Hosted plugins' input buses").
 pub(super) fn input_at(tracks: &[MixTrack], t: usize, k: usize) -> Option<usize> {
-    (0..tracks.len()).filter(|&s| s != t && tracks[s].routes.iter().any(|r| r.dest == t)).nth(k.checked_sub(1)?)
+    (0..tracks.len())
+        .filter(|&s| s != t && tracks[s].routes.iter().any(|r| r.dest == t))
+        .nth(k.checked_sub(1)?)
 }
 
 /// Output `k` (from 1) of track `t`: the tracks it is routed to in track order, a number past the end meaning the last
@@ -145,7 +160,12 @@ pub(super) fn input_at(tracks: &[MixTrack], t: usize, k: usize) -> Option<usize>
 pub(super) fn output(routes: &[Route], t: usize, k: usize) -> usize {
     let mut at = None;
     for _ in 0..k.max(1) {
-        match routes.iter().map(|r| r.dest).filter(|&d| at.is_none_or(|a| d > a)).min() {
+        match routes
+            .iter()
+            .map(|r| r.dest)
+            .filter(|&d| at.is_none_or(|a| d > a))
+            .min()
+        {
             Some(d) => at = Some(d),
             None => break,
         }

@@ -31,7 +31,9 @@ fn main() {
         if a == "--fl" {
             fl = PathBuf::from(args.next().expect("--fl needs a value"));
         } else if a == "--editor" {
-            editor_out = Some(PathBuf::from(args.next().expect("--editor needs an output .bmp")));
+            editor_out = Some(PathBuf::from(
+                args.next().expect("--editor needs an output .bmp"),
+            ));
         } else if a == "--sandbox71" {
             sandbox71 = true;
         } else if name.is_none() {
@@ -85,9 +87,16 @@ fn main() {
     if i.num_params > 12 {
         println!("  … {} more", i.num_params - 12);
     }
-    println!("methods sharing one function (unimplemented): {:?}", p.shared_methods());
+    println!(
+        "methods sharing one function (unimplemented): {:?}",
+        p.shared_methods()
+    );
     let state = p.save_state().unwrap_or_default();
-    println!("default state: {} bytes, head {:02x?}", state.len(), &state[..state.len().min(24)]);
+    println!(
+        "default state: {} bytes, head {:02x?}",
+        state.len(),
+        &state[..state.len().min(24)]
+    );
     report_log();
 
     #[cfg(windows)]
@@ -140,7 +149,8 @@ fn main() {
         let in_peak = inp.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         let out_peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         let in_rms = (inp.iter().map(|s| (s * s) as f64).sum::<f64>() / inp.len() as f64).sqrt();
-        let out_rms = (audio.iter().map(|s| (s * s) as f64).sum::<f64>() / audio.len() as f64).sqrt();
+        let out_rms =
+            (audio.iter().map(|s| (s * s) as f64).sum::<f64>() / audio.len() as f64).sqrt();
         println!(
             "effect: processed 1 s of 1 kHz sine; in peak {in_peak:.4} rms {in_rms:.4} -> out peak {out_peak:.4} rms {out_rms:.4}"
         );
@@ -181,8 +191,8 @@ fn pitch_of(x: &[f32], rate: u32) -> Option<f64> {
         .collect();
     let best = corr.iter().cloned().fold(f64::MIN, f64::max);
     // The first local peak within 95 % of the best.
-    let k =
-        (1..corr.len() - 1).find(|&k| corr[k] >= 0.95 * best && corr[k] >= corr[k - 1] && corr[k] >= corr[k + 1])?;
+    let k = (1..corr.len() - 1)
+        .find(|&k| corr[k] >= 0.95 * best && corr[k] >= corr[k - 1] && corr[k] >= corr[k + 1])?;
     // Parabolic refinement.
     let (a, b, c) = (corr[k - 1], corr[k], corr[k + 1]);
     let d = 0.5 * (a - c) / (a - 2.0 * b + c);
@@ -191,7 +201,9 @@ fn pitch_of(x: &[f32], rate: u32) -> Option<f64> {
 
 fn stats(x: &[f32]) -> (f32, f64) {
     let peak = x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-    let rms = (x.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / x.len().max(1) as f64).sqrt();
+    let rms = (x.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>()
+        / x.len().max(1) as f64)
+        .sqrt();
     (peak, rms)
 }
 
@@ -209,10 +221,18 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     // NewTick only for plugins that ask for it (others leave it unimplemented).
     let wants_tick = p.info.flags & native::abi::flags::WANT_NEW_TICK != 0;
     for (tag, pitch) in [(1000, 0.0f32), (1001, 6000.0)] {
-        let lv = native::abi::LevelParams { pan: 0.0, vol: 1.0, pitch, fcut: 0.0, fres: 0.0 };
+        let lv = native::abi::LevelParams {
+            pan: 0.0,
+            vol: 1.0,
+            pitch,
+            fcut: 0.0,
+            fres: 0.0,
+        };
         let Some(v) = p.trigger(lv, lv, 100.0 / 128.0, tag) else {
             match p.stop_reason() {
-                Some(why) => println!("pitch {pitch}: the plugin stopped while starting the voice ({why})"),
+                Some(why) => {
+                    println!("pitch {pitch}: the plugin stopped while starting the voice ({why})")
+                }
                 None => println!("pitch {pitch}: the plugin started no voice"),
             }
             continue;
@@ -300,13 +320,17 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
     let left: Vec<f32> = audio.chunks(2).map(|f| f[0]).collect();
     let sus = &left[rate as usize / 5..rate as usize];
     let (peak, rms) = stats(sus);
-    let (rpeak, rrms) = stats(&audio.chunks(2).map(|f| f[1]).collect::<Vec<_>>()[rate as usize / 5..rate as usize]);
+    let (rpeak, rrms) =
+        stats(&audio.chunks(2).map(|f| f[1]).collect::<Vec<_>>()[rate as usize / 5..rate as usize]);
     let f = pitch_of(&sus[..sus.len().min(8192)], rate);
     let audible = left.iter().rposition(|s| s.abs() > 1e-4).unwrap_or(0);
     println!(
         "hosted C5 vel 100: {} L peak {peak:.4} rms {rms:.4} | R peak {rpeak:.4} rms {rrms:.4}; note off at 1.000 s, voice {}, last audible {:.3} s",
         f.map_or("no pitch".into(), |f| format!("{f:8.2} Hz")),
-        ended_at.map_or("still alive at 11 s".into(), |e| format!("ended {:.3} s", e as f64 / f64::from(rate))),
+        ended_at.map_or("still alive at 11 s".into(), |e| format!(
+            "ended {:.3} s",
+            e as f64 / f64::from(rate)
+        )),
         audible as f64 / f64::from(rate),
     );
     g.reset();
@@ -316,7 +340,10 @@ fn generator_report(mut p: Plugin, rate: u32, out: Option<&std::path::Path>) {
         println!("wrote {}", out.display());
     }
     if let Some(code) = ::host::Plugin::stopped(&g) {
-        println!("hosted: the plugin stopped ({})", native::guard::describe_with(code, &native::guard::last_message()));
+        println!(
+            "hosted: the plugin stopped ({})",
+            native::guard::describe_with(code, &native::guard::last_message())
+        );
     }
 }
 

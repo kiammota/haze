@@ -25,8 +25,14 @@ pub fn show(s: &mut State, t: u16, slot: u8) {
 
 /// What a member's level knob shows: the level the chain plays while the window shows its container, else the list's.
 pub fn shown_level(s: &State, t: u16, k: u8, id: u32, wet: bool) -> f32 {
-    let live = s.container.live.get(&id).filter(|_| s.container.at == (t, k)).map(|l| if wet { l.0 } else { l.1 });
-    live.or_else(|| level(&s.session, t, k, id, wet)).unwrap_or(0.0)
+    let live = s
+        .container
+        .live
+        .get(&id)
+        .filter(|_| s.container.at == (t, k))
+        .map(|l| if wet { l.0 } else { l.1 });
+    live.or_else(|| level(&s.session, t, k, id, wet))
+        .unwrap_or(0.0)
 }
 
 /// A level knob turned (`State::set_knob`): the list takes the level, no undo step (a drag's is taken at its press), and
@@ -46,20 +52,35 @@ pub fn show_level(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) {
 
 /// The right-click menu of a member's level knob: Reset, then its level's parameter menu (`params::level_items`).
 pub fn knob_menu(s: &State, id: KnobId, x: f32, y: f32) -> Option<Popup> {
-    let KnobId::Member(t, k, m, wet) = id else { return None };
-    let mut items = vec![PItem::new("Reset", Cmd::Reset(crate::knobs::Control::Knob(id)))];
+    let KnobId::Member(t, k, m, wet) = id else {
+        return None;
+    };
+    let mut items = vec![PItem::new(
+        "Reset",
+        Cmd::Reset(crate::knobs::Control::Knob(id)),
+    )];
     items.extend(crate::params_ui::level_items(
         s,
         level_automation(&s.session, t, k, m, wet),
         crate::typein::Target::Member(t, k, m, wet),
     ));
-    Some(Popup { x, y, items, sub: None, scroll: [0; 2] })
+    Some(Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    })
 }
 
 /// Whether slot `slot` of the current track can be wrapped: a hosted effect, or (for Wrap all) a container.
 pub fn can_wrap(app: &App, slot: u8, all: bool) -> bool {
     let t = app.state.selected_mixer;
-    app.state.session.plugins.hosted.contains_key(&fx_key(t, slot))
+    app.state
+        .session
+        .plugins
+        .hosted
+        .contains_key(&fx_key(t, slot))
         || (all && members(&app.state.session, t, slot).is_some())
 }
 
@@ -89,7 +110,12 @@ fn container_id(s: &mut State, t: u16, k: u8) -> Option<u32> {
 }
 
 /// `Command::SetMember` on member `member` of the container at place (`t`, `k`) setting nothing yet.
-fn member_cmd(s: &mut State, t: u16, k: u8, member: u32) -> Option<crate::control::command::Command> {
+fn member_cmd(
+    s: &mut State,
+    t: u16,
+    k: u8,
+    member: u32,
+) -> Option<crate::control::command::Command> {
     let container = container_id(s, t, k)?;
     Some(crate::control::command::Command::SetMember {
         container,
@@ -105,7 +131,14 @@ fn member_cmd(s: &mut State, t: u16, k: u8, member: u32) -> Option<crate::contro
 }
 
 /// `member_cmd` setting the wet (`wet`) or dry level to `v`.
-fn level_cmd(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) -> Option<crate::control::command::Command> {
+fn level_cmd(
+    s: &mut State,
+    t: u16,
+    k: u8,
+    id: u32,
+    wet: bool,
+    v: f32,
+) -> Option<crate::control::command::Command> {
     let mut c = member_cmd(s, t, k, id)?;
     if let crate::control::command::Command::SetMember { wet: w, dry: d, .. } = &mut c {
         *(if wet { w } else { d }) = Some(f64::from(v));
@@ -145,12 +178,32 @@ pub fn set_level_run(s: &mut State, t: u16, k: u8, id: u32, wet: bool, v: f32) {
 /// Member `id` of the container at place (`t`, `k`) as `f` changes its own settings (its CPU switches, name, colour or
 /// icon; spec: plugins/patcher/README.md §4.5): one undo step `name`, none when nothing changed. Saved with the
 /// container; the chain takes an Auto-bypass switch on the next tick, keeping its instances.
-pub fn edit_own(s: &mut State, t: u16, k: u8, id: u32, name: &'static str, f: impl FnOnce(&mut Member)) {
-    let Some(was) = members(&s.session, t, k).and_then(|l| l.into_iter().find(|m| m.id == id)) else { return };
+pub fn edit_own(
+    s: &mut State,
+    t: u16,
+    k: u8,
+    id: u32,
+    name: &'static str,
+    f: impl FnOnce(&mut Member),
+) {
+    let Some(was) = members(&s.session, t, k).and_then(|l| l.into_iter().find(|m| m.id == id))
+    else {
+        return;
+    };
     let mut m = was.clone();
     f(&mut m);
-    let Some(mut c) = member_cmd(s, t, k, id) else { return };
-    if let crate::control::command::Command::SetMember { name: n, color, icon, auto_bypass, threaded, .. } = &mut c {
+    let Some(mut c) = member_cmd(s, t, k, id) else {
+        return;
+    };
+    if let crate::control::command::Command::SetMember {
+        name: n,
+        color,
+        icon,
+        auto_bypass,
+        threaded,
+        ..
+    } = &mut c
+    {
         if m.label != was.label {
             *n = Some(m.label.clone().unwrap_or_default());
         }
@@ -181,7 +234,9 @@ pub fn edit_own(s: &mut State, t: u16, k: u8, id: u32, name: &'static str, f: im
 /// clears it.
 pub fn rename(s: &mut State, t: u16, k: u8, id: u32, text: &str) {
     let text = text.trim();
-    edit_own(s, t, k, id, NAME, |m| m.label = (!text.is_empty() && text != m.name).then(|| text.to_string()));
+    edit_own(s, t, k, id, NAME, |m| {
+        m.label = (!text.is_empty() && text != m.name).then(|| text.to_string())
+    });
 }
 
 /// The slot menu's Container ▸ for a container in slot `slot` of the current track: its members, "1. Lemon Limiter
@@ -189,12 +244,19 @@ pub fn rename(s: &mut State, t: u16, k: u8, id: u32, text: &str) {
 pub fn list_items(s: &State, slot: u8) -> Option<Vec<PItem>> {
     let m = members(&s.session, s.selected_mixer, slot)?;
     let mx = |i: usize, op: Op| Cmd::Mixer(crate::mixer::MCmd::Member(slot, i, op));
-    let mut v: Vec<PItem> = m.iter().enumerate().map(|(i, m)| PItem::new(label(i, m), mx(i, Op::Open))).collect();
+    let mut v: Vec<PItem> = m
+        .iter()
+        .enumerate()
+        .map(|(i, m)| PItem::new(label(i, m), mx(i, Op::Open)))
+        .collect();
     if v.is_empty() {
         v.push(PItem::new("(empty)", Cmd::Nothing).off());
     }
     v.push(PItem::sep());
-    v.push(PItem::new("Edit list...", Cmd::Mixer(crate::mixer::MCmd::ContainerList(slot))));
+    v.push(PItem::new(
+        "Edit list...",
+        Cmd::Mixer(crate::mixer::MCmd::ContainerList(slot)),
+    ));
     Some(v)
 }
 
@@ -208,7 +270,14 @@ fn member_ops(s: &State, t: u16, slot: u8, m: &[Member], i: usize) -> Vec<PItem>
     let level = |id: u32, wet: bool, v: f32| {
         let label = format!("{}: {}%", if wet { "Wet" } else { "Dry" }, pct(v));
         let create = level_automation(&s.session, t, slot, id, wet);
-        PItem::sub(label, crate::params_ui::level_items(s, create, crate::typein::Target::Member(t, slot, id, wet)))
+        PItem::sub(
+            label,
+            crate::params_ui::level_items(
+                s,
+                create,
+                crate::typein::Target::Member(t, slot, id, wet),
+            ),
+        )
     };
     let mem = &m[i];
     vec![
@@ -230,8 +299,16 @@ impl App {
         let s = &mut self.state;
         crate::mixer::track_ids(s);
         let track = crate::mixer::track(&s.session, s.selected_mixer)?.id.0;
-        match crate::control_ui::command(s, name, None, vec![Command::WrapEffects { track, slot, all }]) {
-            Ok(r) => r.first().and_then(|v| v["message"].as_str()).map(str::to_string),
+        match crate::control_ui::command(
+            s,
+            name,
+            None,
+            vec![Command::WrapEffects { track, slot, all }],
+        ) {
+            Ok(r) => r
+                .first()
+                .and_then(|v| v["message"].as_str())
+                .map(str::to_string),
             Err(e) => Some(e.trim_start_matches("command 0: ").to_string()),
         }
     }
@@ -250,8 +327,22 @@ impl App {
         let container = container_id(s, t, slot)?;
         let (name, c) = match op {
             Op::Open => return self.open_member(t, slot, member),
-            Op::Up if i > 0 => (MOVE, Command::MoveMember { container, member, to: i - 1 }),
-            Op::Down if i + 1 < list.len() => (MOVE, Command::MoveMember { container, member, to: i + 1 }),
+            Op::Up if i > 0 => (
+                MOVE,
+                Command::MoveMember {
+                    container,
+                    member,
+                    to: i - 1,
+                },
+            ),
+            Op::Down if i + 1 < list.len() => (
+                MOVE,
+                Command::MoveMember {
+                    container,
+                    member,
+                    to: i + 1,
+                },
+            ),
             Op::Remove => (REMOVE, Command::RemoveMember { container, member }),
             _ => return None,
         };
@@ -278,14 +369,30 @@ impl App {
         let s = &mut self.state;
         let container = container_id(s, t, slot)?;
         let name = if instrument { ADD_INSTRUMENT } else { ADD };
-        member_edit(s, name, None, false, crate::control::command::Command::AddMember { container, plugin, instrument })
+        member_edit(
+            s,
+            name,
+            None,
+            false,
+            crate::control::command::Command::AddMember {
+                container,
+                plugin,
+                instrument,
+            },
+        )
     }
 
     /// A member window's Replace ▸: effect `index` (of `Plugins::effects`; an instrument of `Plugins::available` for
     /// `instrument`) in place of member `i` of the container in slot `slot` of the current track, from the plugin's
     /// defaults; the member keeps its place, id and levels, so its level's clips and links stay on it (as a slot's do
     /// when its effect is replaced). Inside the undo step (`mixer::run`).
-    pub fn replace_member(&mut self, slot: u8, i: usize, index: usize, instrument: bool) -> Option<String> {
+    pub fn replace_member(
+        &mut self,
+        slot: u8,
+        i: usize,
+        index: usize,
+        instrument: bool,
+    ) -> Option<String> {
         let t = self.state.selected_mixer;
         let list = members(&self.state.session, t, slot)?;
         let plugin = if instrument {
@@ -303,7 +410,12 @@ impl App {
             REPLACE,
             None,
             false,
-            crate::control::command::Command::ReplaceMember { container, member, plugin, instrument },
+            crate::control::command::Command::ReplaceMember {
+                container,
+                member,
+                plugin,
+                instrument,
+            },
         )
     }
 
@@ -323,7 +435,9 @@ impl App {
                 if let Ok(t) = u16::try_from(row) {
                     show(s, t, CHANNEL);
                 }
-                r.first().and_then(|v| v["message"].as_str()).map(str::to_string)
+                r.first()
+                    .and_then(|v| v["message"].as_str())
+                    .map(str::to_string)
             }
             Err(e) => Some(e.trim_start_matches("command 0: ").to_string()),
         }
@@ -336,8 +450,10 @@ impl App {
     /// the slots is a plain drop, as there is no plugin to wrap.
     pub fn drop_container_on_slot(&mut self, slot: Option<u8>, shift: bool) -> Option<String> {
         let t = self.state.selected_mixer;
-        let filled =
-            |k: u8| crate::mixer::track(&self.state.session, t).is_some_and(|m| m.slots[usize::from(k)].is_some());
+        let filled = |k: u8| {
+            crate::mixer::track(&self.state.session, t)
+                .is_some_and(|m| m.slots[usize::from(k)].is_some())
+        };
         if let Some(k) = slot.filter(|&k| shift && filled(k)) {
             return crate::mixer::run(self, crate::mixer::MCmd::Wrap(k, false));
         }
@@ -379,7 +495,12 @@ impl App {
             Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
             Err(e) => return Some(e),
         };
-        let row = s.session.project.channels.iter().position(|c| c.id.0 == id)?;
+        let row = s
+            .session
+            .project
+            .channels
+            .iter()
+            .position(|c| c.id.0 == id)?;
         s.selected_channel = row;
         s.rack.select_only(row);
         crate::rack::autosize(s);
@@ -390,12 +511,16 @@ impl App {
     /// The container window's controls (`CAct`).
     pub fn container_act(&mut self, a: CAct) {
         let (t, k) = self.state.container.at;
-        let Some(list) = members(&self.state.session, t, k) else { return };
+        let Some(list) = members(&self.state.session, t, k) else {
+            return;
+        };
         let (x, y) = self.mouse;
         let s = &self.state;
         let mut items = match a {
             CAct::Open(i) => {
-                let Some(id) = list.get(i).map(|m| m.id) else { return };
+                let Some(id) = list.get(i).map(|m| m.id) else {
+                    return;
+                };
                 if let Some(msg) = self.open_member(t, k, id) {
                     self.state.message = Some(msg);
                 }
@@ -404,14 +529,27 @@ impl App {
             CAct::Menu(i) if i < list.len() => member_ops(s, t, k, &list, i),
             CAct::Menu(_) => return,
             CAct::Add if list.len() >= MAX_MEMBERS => {
-                self.state.message = Some(format!("A container holds at most {MEMBER_IDS} effects"));
+                self.state.message =
+                    Some(format!("A container holds at most {MEMBER_IDS} effects"));
                 return;
             }
             // The plugin palette, its picks going to this container's track (spec: ui/plugin-menu.md §6).
-            CAct::Add => return self.open_plugin_palette(crate::plugin_menu::Target::Container(k), (x, y), Some(t)),
+            CAct::Add => {
+                return self.open_plugin_palette(
+                    crate::plugin_menu::Target::Container(k),
+                    (x, y),
+                    Some(t),
+                );
+            }
         };
         on_track(t, &mut items);
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
     }
 
     /// A right click in the container's window: a member's name opens its menu, a level knob its parameter menu.
@@ -421,7 +559,9 @@ impl App {
         let (x, y) = self.mouse;
         match *a {
             Action::Container(CAct::Open(i) | CAct::Menu(i)) => self.container_act(CAct::Menu(i)),
-            Action::Knob(id @ KnobId::Member(..)) => self.state.playlist.popup = knob_menu(&self.state, id, x, y),
+            Action::Knob(id @ KnobId::Member(..)) => {
+                self.state.playlist.popup = knob_menu(&self.state, id, x, y)
+            }
             _ => return false,
         }
         true
@@ -439,9 +579,12 @@ impl App {
             self.invalidate();
             return;
         }
-        let Some(live) = self.state.session.plugins.containers.get(&place_key(t, k)) else { return };
+        let Some(live) = self.state.session.plugins.containers.get(&place_key(t, k)) else {
+            return;
+        };
         let Ok(c) = live.fx.try_lock() else { return };
-        let now: BTreeMap<u32, (f32, f32)> = c.members.iter().map(|m| (m.id, (m.wet, m.dry))).collect();
+        let now: BTreeMap<u32, (f32, f32)> =
+            c.members.iter().map(|m| (m.id, (m.wet, m.dry))).collect();
         drop(c);
         if now != self.state.container.live {
             self.state.container.live = now;
@@ -451,8 +594,18 @@ impl App {
 
     /// Opens the window of member `id` of the container at place (`t`, `slot`).
     pub fn open_member(&mut self, t: u16, slot: u8, id: u32) -> Option<String> {
-        let live = self.state.session.plugins.containers.get(&place_key(t, slot))?;
-        let Some(key) = live.shape.iter().position(|s| s.0 == id).and_then(|at| live.keys[at]) else {
+        let live = self
+            .state
+            .session
+            .plugins
+            .containers
+            .get(&place_key(t, slot))?;
+        let Some(key) = live
+            .shape
+            .iter()
+            .position(|s| s.0 == id)
+            .and_then(|at| live.keys[at])
+        else {
             return Some("This plugin is not loaded (it was not found)".into());
         };
         self.open_member_key(key)
@@ -471,7 +624,11 @@ impl App {
                 return None;
             }
             let info = self.member_infos().remove(&key)?;
-            match self.state.editor_host.open_window(&mut self.state.session.plugins, key, info) {
+            match self
+                .state
+                .editor_host
+                .open_window(&mut self.state.session.plugins, key, info)
+            {
                 Ok(()) => {
                     self.state.raise(crate::app::Win::Hosted(key));
                     None
@@ -484,7 +641,9 @@ impl App {
     /// The plugin frame's title of every member hosted, by key: the member's name (the one typed for it, else its
     /// plugin's) over its container's slot's title, with the member's own icon.
     #[cfg(plugin_windows)]
-    pub fn member_infos(&self) -> std::collections::HashMap<usize, crate::plugin_window::ChannelInfo> {
+    pub fn member_infos(
+        &self,
+    ) -> std::collections::HashMap<usize, crate::plugin_window::ChannelInfo> {
         let mut v = std::collections::HashMap::new();
         for (&slot_key, live) in &self.state.session.plugins.containers {
             let info = match fx_of(slot_key) {
@@ -492,10 +651,14 @@ impl App {
                 None => crate::app::channel_info(&self.state.session.project, slot_key),
             };
             let Some(info) = info else { continue };
-            let list = key_place(slot_key).and_then(|(t, k)| members(&self.state.session, t, k)).unwrap_or_default();
+            let list = key_place(slot_key)
+                .and_then(|(t, k)| members(&self.state.session, t, k))
+                .unwrap_or_default();
             for ((id, _), key) in live.shape.iter().zip(&live.keys) {
                 let Some(key) = key else { continue };
-                let Some(h) = self.state.session.plugins.hosted.get(key) else { continue };
+                let Some(h) = self.state.session.plugins.hosted.get(key) else {
+                    continue;
+                };
                 let m = list.iter().find(|m| m.id == *id);
                 let name = m.map_or(h.name.as_str(), Member::shown);
                 v.insert(
@@ -513,7 +676,14 @@ impl App {
 
     /// Where member `key` plays, for the performance monitor: "Bus 2, slot 1, container", "Lemon Trio, container".
     pub fn member_place(&self, key: usize) -> Option<String> {
-        let slot_key = self.state.session.plugins.containers.iter().find(|(_, l)| l.keys.contains(&Some(key)))?.0;
+        let slot_key = self
+            .state
+            .session
+            .plugins
+            .containers
+            .iter()
+            .find(|(_, l)| l.keys.contains(&Some(key)))?
+            .0;
         Some(match key_place(*slot_key)? {
             (r, CHANNEL) => format!("{}, container", place_name(&self.state.session, r, CHANNEL)),
             (0, k) => format!("Master, slot {}, container", k + 1),
@@ -568,7 +738,10 @@ mod persistence_tests {
                 wet: 1.0,
                 dry: 0.0,
                 state: vec![1, 2, 3],
-                cpu: model::PluginCpu { threaded: false, smart_disable: true },
+                cpu: model::PluginCpu {
+                    threaded: false,
+                    smart_disable: true,
+                },
                 label: Some("Lead".into()),
                 color: Some(model::Rgb::new(1, 2, 3)),
                 icon: Some(crate::icon::ICONS[0].1),

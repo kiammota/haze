@@ -45,8 +45,10 @@ use browser::BrowserAction;
 pub const SIZE: (u32, u32) = (1080, 820);
 const BODY: Rect = Rect::new(18.0, 94.0, 1044.0, 584.0);
 // Formats supported by the shared sample decoder.
-const AUDIO_EXTENSIONS: &[&str] =
-    &["wav", "wave", "aif", "aiff", "aifc", "flac", "ogg", "oga", "mp3", "wv", "m4a", "mp4", "aac", "alac"];
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "wav", "wave", "aif", "aiff", "aifc", "flac", "ogg", "oga", "mp3", "wv", "m4a", "mp4", "aac",
+    "alac",
+];
 
 #[derive(Clone, Copy)]
 pub(super) enum ControlKind {
@@ -104,16 +106,48 @@ fn target_modulation_depth(vals: &Vals, control_id: &str) -> f32 {
     };
     let mut sum = 0.0_f32;
     const LEGACY_ROUTES: [(&str, &str, &str, &str, &str); 4] = [
-        ("route1_source", "route1_target", "route1_source-v2", "route1_target-v2", "route1_amount"),
-        ("route2_source", "route2_target", "route2_source-v2", "route2_target-v2", "route2_amount"),
-        ("route3_source", "route3_target", "route3_source-v2", "route3_target-v2", "route3_amount"),
-        ("route4_source", "route4_target", "route4_source-v2", "route4_target-v2", "route4_amount"),
+        (
+            "route1_source",
+            "route1_target",
+            "route1_source-v2",
+            "route1_target-v2",
+            "route1_amount",
+        ),
+        (
+            "route2_source",
+            "route2_target",
+            "route2_source-v2",
+            "route2_target-v2",
+            "route2_amount",
+        ),
+        (
+            "route3_source",
+            "route3_target",
+            "route3_source-v2",
+            "route3_target-v2",
+            "route3_amount",
+        ),
+        (
+            "route4_source",
+            "route4_target",
+            "route4_source-v2",
+            "route4_target-v2",
+            "route4_amount",
+        ),
     ];
     for (src1, tgt1, src2, tgt2, amt) in LEGACY_ROUTES {
         let s2 = vals.plain(src2).round() as i32;
         let t2 = vals.plain(tgt2).round() as i32;
-        let s = if s2 == 0 { vals.plain(src1).round() as i32 } else { s2 - 1 };
-        let t = if t2 == 0 { vals.plain(tgt1).round() as i32 } else { t2 - 1 };
+        let s = if s2 == 0 {
+            vals.plain(src1).round() as i32
+        } else {
+            s2 - 1
+        };
+        let t = if t2 == 0 {
+            vals.plain(tgt1).round() as i32
+        } else {
+            t2 - 1
+        };
         if s > 0 && t == target_idx {
             sum += vals.plain(amt);
         }
@@ -168,19 +202,40 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
                     c.fill_rect(Rect::new(bar_x, bar_y, bar_w, 2.5), t.sunken_dark);
                     let start = (norm * bar_w).clamp(0.0, bar_w);
                     let end = ((norm + mod_depth).clamp(0.0, 1.0) * bar_w).clamp(0.0, bar_w);
-                    let (lo, hi) = if start <= end { (start, end) } else { (end, start) };
-                    let color = if mod_depth >= 0.0 { t.accent } else { t.text_dim };
+                    let (lo, hi) = if start <= end {
+                        (start, end)
+                    } else {
+                        (end, start)
+                    };
+                    let color = if mod_depth >= 0.0 {
+                        t.accent
+                    } else {
+                        t.text_dim
+                    };
                     c.fill_rect(Rect::new(bar_x + lo, bar_y, (hi - lo).max(2.0), 2.5), color);
-                    c.fill_rect(Rect::new(bar_x + start - 1.0, bar_y - 0.5, 2.0, 3.5), t.text);
+                    c.fill_rect(
+                        Rect::new(bar_x + start - 1.0, bar_y - 0.5, 2.0, 3.5),
+                        t.text,
+                    );
                 }
-                c.text_center(label, Rect::new(r.x + 3.0, r.bottom() - 36.0, r.w - 6.0, 14.0), t.text, control.label);
+                c.text_center(
+                    label,
+                    Rect::new(r.x + 3.0, r.bottom() - 36.0, r.w - 6.0, 14.0),
+                    t.text,
+                    control.label,
+                );
                 let readout = Rect::new(r.x + 8.0, r.bottom() - 20.0, (r.w - 16.0).max(24.0), 15.0);
                 c.fill_rrect(readout, 1.5, t.sunken_dark);
                 c.stroke_rrect(readout, 1.5, 1.0, t.text.with_alpha(20));
                 c.text_center(value, readout, t.text_dim, &value_text(vals, control.id));
             }
             ControlKind::Choice(labels) => {
-                let button = Rect::new(r.x + 6.0, r.y + 8.0, r.w - 12.0, (r.h - 32.0).clamp(22.0, 30.0));
+                let button = Rect::new(
+                    r.x + 6.0,
+                    r.y + 8.0,
+                    r.w - 12.0,
+                    (r.h - 32.0).clamp(22.0, 30.0),
+                );
                 c.fill_rrect(button, 2.0, t.sunken_dark);
                 c.stroke_rrect(button, 2.0, 1.0, t.text.with_alpha(38));
                 let index = vals.plain(control.id).round().max(0.0) as usize;
@@ -195,11 +250,36 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
             }
             ControlKind::Toggle => {
                 let on = vals.norm(control.id) >= 0.5;
-                let button = Rect::new(r.x + 6.0, r.y + 8.0, r.w - 12.0, (r.h - 32.0).clamp(22.0, 30.0));
-                c.fill_rrect(button, 2.0, if on { t.accent.with_alpha(30) } else { t.sunken_dark });
-                c.stroke_rrect(button, 2.0, 1.0, if on { t.accent } else { t.text.with_alpha(32) });
+                let button = Rect::new(
+                    r.x + 6.0,
+                    r.y + 8.0,
+                    r.w - 12.0,
+                    (r.h - 32.0).clamp(22.0, 30.0),
+                );
+                c.fill_rrect(
+                    button,
+                    2.0,
+                    if on {
+                        t.accent.with_alpha(30)
+                    } else {
+                        t.sunken_dark
+                    },
+                );
+                c.stroke_rrect(
+                    button,
+                    2.0,
+                    1.0,
+                    if on { t.accent } else { t.text.with_alpha(32) },
+                );
                 let led = Rect::new(button.x + 6.0, button.cy() - 3.0, 6.0, 6.0);
-                c.fill_rect(led, if on { t.accent } else { t.text_dim.with_alpha(90) });
+                c.fill_rect(
+                    led,
+                    if on {
+                        t.accent
+                    } else {
+                        t.text_dim.with_alpha(90)
+                    },
+                );
                 c.text_center(
                     label,
                     Rect::new(button.x + 10.0, button.y, button.w - 10.0, button.h),
@@ -238,7 +318,9 @@ fn value_text(vals: &Vals, id: &str) -> String {
             }
         }
         "resonance" | "f2_resonance" => format!("{value:.2} Q"),
-        "detune" | "ob_det" | "oc_det" | "oa_fine" | "ob_fine" | "oc_fine" => format!("{value:.1} ct"),
+        "detune" | "ob_det" | "oc_det" | "oa_fine" | "ob_fine" | "oc_fine" => {
+            format!("{value:.1} ct")
+        }
         "mod-ratio" => format!("{value:.2}×"),
         _ => vals.text(id),
     }
@@ -263,7 +345,11 @@ impl HazeumEditor {
 }
 
 impl Editor for HazeumEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         #[cfg(any(windows, target_os = "linux"))]
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let view = View::new(self.state.clone(), Some(context));
@@ -278,7 +364,9 @@ impl Editor for HazeumEditor {
             #[cfg(windows)]
             ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win::open(hwnd, scale, view)),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(unix::open(window, scale, view, &self.slot)),
+            ParentWindowHandle::X11Window(window) => {
+                Box::new(unix::open(window, scale, view, &self.slot))
+            }
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(window) => {
                 let scale = plugkit::gui::backing_scale(window as usize);
@@ -339,7 +427,11 @@ impl Page {
     }
 
     fn tab_at(x: f32, y: f32, width: f32) -> Option<Self> {
-        Self::MAIN.iter().enumerate().find(|(i, _)| Self::tab(*i, width).contains(x, y)).map(|(_, p)| p.0)
+        Self::MAIN
+            .iter()
+            .enumerate()
+            .find(|(i, _)| Self::tab(*i, width).contains(x, y))
+            .map(|(_, p)| p.0)
     }
 }
 
@@ -375,8 +467,16 @@ struct ChoiceMenu {
 
 #[derive(Clone)]
 enum FileRequest {
-    Audio { slot: usize, revision: u64, frame_size: usize },
-    Source { slot: usize, revision: u64, append: bool },
+    Audio {
+        slot: usize,
+        revision: u64,
+        frame_size: usize,
+    },
+    Source {
+        slot: usize,
+        revision: u64,
+        append: bool,
+    },
     PresetOpen,
     PresetSave,
     PresetExport(crate::hzum::PresetKey),
@@ -507,25 +607,48 @@ impl View {
         let vals = Vals::new(&*state.params, state.params.live.clone(), context);
         let initial = state.params.table.revision() == 0
             && state.params.shapes.snapshot() == crate::shapes::ShapeBank::default()
-            && state.params.sources.snapshot().banks.iter().all(|bank| bank.zones().is_empty())
-            && vals.ptrs.keys().all(|id| (vals.actual(id) - vals.default_norm(id)).abs() < 1e-6);
+            && state
+                .params
+                .sources
+                .snapshot()
+                .banks
+                .iter()
+                .all(|bank| bank.zones().is_empty())
+            && vals
+                .ptrs
+                .keys()
+                .all(|id| (vals.actual(id) - vals.default_norm(id)).abs() < 1e-6);
         let library = crate::library::Library::memory();
         // A fresh instance starts at Init. Store its identity once so later edits and
         // host state reloads use the same persistent source of truth as loaded presets.
         if initial
-            && state.params.preset_identity.lock().expect("preset lock poisoned").is_none()
-            && let Some(entry) =
-                library.entries("", false).into_iter().find(|e| e.key().preset_id == crate::presets::INIT_PRESET_ID)
+            && state
+                .params
+                .preset_identity
+                .lock()
+                .expect("preset lock poisoned")
+                .is_none()
+            && let Some(entry) = library
+                .entries("", false)
+                .into_iter()
+                .find(|e| e.key().preset_id == crate::presets::INIT_PRESET_ID)
         {
             let identity = (
                 entry.key().container_id.clone(),
                 entry.key().preset_id.clone(),
                 entry.name().to_owned(),
                 parameter_snapshot(&vals),
-                sound_hash(&state.params.table.snapshot_bank(), &state.params.sources.snapshot()),
+                sound_hash(
+                    &state.params.table.snapshot_bank(),
+                    &state.params.sources.snapshot(),
+                ),
                 shape_hash(&state.params.shapes.snapshot()),
             );
-            *state.params.preset_identity.lock().expect("preset lock poisoned") = Some(identity);
+            *state
+                .params
+                .preset_identity
+                .lock()
+                .expect("preset lock poisoned") = Some(identity);
         }
         Self {
             state,
@@ -658,14 +781,22 @@ impl View {
         use ControlKind::*;
         match self.global {
             GlobalSection::Voice => &[
-                ("voice-mode", "Voice mode", Choice(&["Poly", "Mono", "Legato"])),
+                (
+                    "voice-mode",
+                    "Voice mode",
+                    Choice(&["Poly", "Mono", "Legato"]),
+                ),
                 ("glide", "Glide", Knob),
                 ("level", "Output", Knob),
                 ("oversampling", "Quality", Choice(&["1×", "2×", "4×"])),
             ],
             GlobalSection::Sources => &[
                 ("sub", "Sub level", Knob),
-                ("sub_shape", "Sub shape", Choice(&["Sine", "Triangle", "Saw", "Square"])),
+                (
+                    "sub_shape",
+                    "Sub shape",
+                    Choice(&["Sine", "Triangle", "Saw", "Square"]),
+                ),
                 ("sub_oct", "Sub octave", Knob),
                 ("sub_ph", "Sub phase", Knob),
                 ("sub_pan", "Sub pan", Knob),
@@ -673,12 +804,20 @@ impl View {
                 ("noise_pan", "Noise pan", Knob),
             ],
             GlobalSection::Warp => &[
-                ("mod-mode", "Modulation", Choice(&["Off", "Frequency", "Phase", "Ring"])),
+                (
+                    "mod-mode",
+                    "Modulation",
+                    Choice(&["Off", "Frequency", "Phase", "Ring"]),
+                ),
                 ("mod-ratio", "Mod ratio", Knob),
                 ("mod-depth", "Mod depth", Knob),
                 ("warp-mode", "Warp 1", Choice(crate::modulation::WARP_NAMES)),
                 ("warp-amount", "Warp 1 amount", Knob),
-                ("warp2-mode", "Warp 2", Choice(crate::modulation::WARP_NAMES)),
+                (
+                    "warp2-mode",
+                    "Warp 2",
+                    Choice(crate::modulation::WARP_NAMES),
+                ),
                 ("warp2-amount", "Warp 2 amount", Knob),
             ],
         }
@@ -703,7 +842,9 @@ impl View {
     }
 
     fn control_at(&self, x: f32, y: f32) -> Option<Control> {
-        self.controls().into_iter().find(|control| control.rect.contains(x, y))
+        self.controls()
+            .into_iter()
+            .find(|control| control.rect.contains(x, y))
     }
 
     fn preset_prev() -> Rect {
@@ -722,49 +863,94 @@ impl View {
         Rect::new(760.0, 10.0, 74.0, 27.0)
     }
     fn source_button(&self, index: usize) -> Rect {
-        Rect::new(SIZE.0 as f32 - 308.0 + index as f32 * 72.0, SIZE.1 as f32 - 45.0, 67.0, 29.0)
+        Rect::new(
+            SIZE.0 as f32 - 308.0 + index as f32 * 72.0,
+            SIZE.1 as f32 - 45.0,
+            67.0,
+            29.0,
+        )
     }
 
     fn preset_caption(&self) -> String {
-        let identity = self.state.params.preset_identity.lock().expect("preset lock poisoned");
+        let identity = self
+            .state
+            .params
+            .preset_identity
+            .lock()
+            .expect("preset lock poisoned");
         let Some((container, preset, name, baseline, tables, shapes)) = identity.as_ref() else {
             return "Custom".into();
         };
-        if !crate::hzum::valid_id(container) || !crate::hzum::valid_id(preset) || name.chars().count() > 256 {
+        if !crate::hzum::valid_id(container)
+            || !crate::hzum::valid_id(preset)
+            || name.chars().count() > 256
+        {
             return "Custom".into();
         }
-        let key = crate::hzum::PresetKey { container_id: container.clone(), preset_id: preset.clone() };
-        let name = self.library.get(&key).map_or(name.as_str(), |entry| entry.name());
+        let key = crate::hzum::PresetKey {
+            container_id: container.clone(),
+            preset_id: preset.clone(),
+        };
+        let name = self
+            .library
+            .get(&key)
+            .map_or(name.as_str(), |entry| entry.name());
         let modified = !matches_parameters(&self.vals, baseline)
             || *tables != self.table_signature()
             || *shapes != self.shape_signature();
-        if modified { format!("{name} *") } else { name.into() }
+        if modified {
+            format!("{name} *")
+        } else {
+            name.into()
+        }
     }
 
     fn active_preset(&self) -> Option<crate::hzum::PresetKey> {
-        let identity = self.state.params.preset_identity.lock().expect("preset lock poisoned");
+        let identity = self
+            .state
+            .params
+            .preset_identity
+            .lock()
+            .expect("preset lock poisoned");
         let (container, preset, ..) = identity.as_ref()?;
-        (crate::hzum::valid_id(container) && crate::hzum::valid_id(preset))
-            .then(|| crate::hzum::PresetKey { container_id: container.clone(), preset_id: preset.clone() })
+        (crate::hzum::valid_id(container) && crate::hzum::valid_id(preset)).then(|| {
+            crate::hzum::PresetKey {
+                container_id: container.clone(),
+                preset_id: preset.clone(),
+            }
+        })
     }
 
     fn table_signature(&self) -> u64 {
-        let revision = (self.state.params.table.revision(), self.state.params.sources.revision());
+        let revision = (
+            self.state.params.table.revision(),
+            self.state.params.sources.revision(),
+        );
         let (cached_revision, hash) = self.table_hash.get();
         if revision == cached_revision {
             return hash;
         }
-        let hash = sound_hash(&self.state.params.table.snapshot_bank(), &self.state.params.sources.snapshot());
+        let hash = sound_hash(
+            &self.state.params.table.snapshot_bank(),
+            &self.state.params.sources.snapshot(),
+        );
         self.table_hash.set((revision, hash));
         hash
     }
 
     fn step_preset(&mut self, backwards: bool) {
-        let keys: Vec<_> = self.library.entries("", false).into_iter().map(|e| e.key().clone()).collect();
+        let keys: Vec<_> = self
+            .library
+            .entries("", false)
+            .into_iter()
+            .map(|e| e.key().clone())
+            .collect();
         if keys.is_empty() {
             return;
         }
-        let current = self.active_preset().and_then(|key| keys.iter().position(|k| *k == key));
+        let current = self
+            .active_preset()
+            .and_then(|key| keys.iter().position(|k| *k == key));
         let index = match (current, backwards) {
             (Some(i), true) => (i + keys.len() - 1) % keys.len(),
             (Some(i), false) => (i + 1) % keys.len(),
@@ -804,7 +990,11 @@ impl View {
                     self.end(id);
                 }
             }
-            WaveAction::Commit { frame, samples, revision } => {
+            WaveAction::Commit {
+                frame,
+                samples,
+                revision,
+            } => {
                 let slot = self.wave_slot.take().unwrap_or_else(|| self.current_slot());
                 let state = self.state.clone();
                 self.spawn_job("Updating wavetable...", move || {
@@ -819,7 +1009,11 @@ impl View {
             WaveAction::Import => {
                 let slot = self.current_slot();
                 if let Some(revision) = self.state.params.table.slot_revision(slot) {
-                    self.request_file(FileRequest::Audio { slot, revision, frame_size: self.frame_size() });
+                    self.request_file(FileRequest::Audio {
+                        slot,
+                        revision,
+                        frame_size: self.frame_size(),
+                    });
                 }
             }
             WaveAction::CycleFrameSize => {
@@ -859,7 +1053,10 @@ impl View {
                 return;
             }
             if !self.inline {
-                self.dialog = Some(dialog::Dialog::new(&request, self.dialog_directory.as_deref()));
+                self.dialog = Some(dialog::Dialog::new(
+                    &request,
+                    self.dialog_directory.as_deref(),
+                ));
             }
             self.pending_file = Some(request);
             self.file_requested = self.inline;
@@ -871,7 +1068,10 @@ impl View {
         if matches!(action, dialog::Action::None) {
             return;
         }
-        self.dialog_directory = self.dialog.take().map(|dialog| dialog.directory().to_path_buf());
+        self.dialog_directory = self
+            .dialog
+            .take()
+            .map(|dialog| dialog.directory().to_path_buf());
         match action {
             dialog::Action::None => (),
             dialog::Action::Cancel => self.cancel_file(),
@@ -885,7 +1085,11 @@ impl View {
     }
 
     fn take_file_request(&mut self) -> Option<FileRequest> {
-        if std::mem::take(&mut self.file_requested) { self.pending_file.clone() } else { None }
+        if std::mem::take(&mut self.file_requested) {
+            self.pending_file.clone()
+        } else {
+            None
+        }
     }
 
     fn cancel_file(&mut self) {
@@ -904,15 +1108,21 @@ impl View {
         let done = Arc::new(AtomicBool::new(false));
         let result = Arc::new(Mutex::new(None));
         let (worker_done, worker_result, wake) = (done.clone(), result.clone(), self.wake.clone());
-        match std::thread::Builder::new().name("hazeum-editor".into()).spawn(move || {
-            let result = work();
-            *worker_result.lock().expect("editor result poisoned") = Some(result);
-            worker_done.store(true, Ordering::Release);
-            wake();
-        }) {
+        match std::thread::Builder::new()
+            .name("hazeum-editor".into())
+            .spawn(move || {
+                let result = work();
+                *worker_result.lock().expect("editor result poisoned") = Some(result);
+                worker_done.store(true, Ordering::Release);
+                wake();
+            }) {
             Ok(thread) => {
                 self.status = message.into();
-                self.import = Some(ImportJob { done, result, thread });
+                self.import = Some(ImportJob {
+                    done,
+                    result,
+                    thread,
+                });
             }
             Err(error) => self.status = format!("Operation failed: {error}"),
         }
@@ -922,7 +1132,10 @@ impl View {
     fn load_library(&mut self) {
         self.spawn_job("Loading preset library...", || {
             let library = crate::library::Library::default();
-            let message = library.warning().unwrap_or("Preset library ready").to_owned();
+            let message = library
+                .warning()
+                .unwrap_or("Preset library ready")
+                .to_owned();
             Ok(JobResult::Library(library, message))
         });
     }
@@ -932,20 +1145,40 @@ impl View {
     }
 
     fn file_chosen_with(&mut self, id: u32, path: PathBuf, replace: bool) {
-        if self.pending_file.as_ref().is_none_or(|request| request.id() != id) {
+        if self
+            .pending_file
+            .as_ref()
+            .is_none_or(|request| request.id() != id)
+        {
             return;
         }
-        let Some(request) = self.pending_file.take() else { return };
+        let Some(request) = self.pending_file.take() else {
+            return;
+        };
         self.file_requested = false;
         match request {
-            FileRequest::Audio { slot, revision, frame_size } => {
+            FileRequest::Audio {
+                slot,
+                revision,
+                frame_size,
+            } => {
                 let state = self.state.clone();
                 self.spawn_job("Importing wavetable...", move || {
-                    crate::import::load_into(&state.params.table, slot, &path, frame_size, revision)?;
+                    crate::import::load_into(
+                        &state.params.table,
+                        slot,
+                        &path,
+                        frame_size,
+                        revision,
+                    )?;
                     Ok(JobResult::Audio)
                 });
             }
-            FileRequest::Source { slot, revision, append } => {
+            FileRequest::Source {
+                slot,
+                revision,
+                append,
+            } => {
                 let params = self.state.params.clone();
                 self.spawn_job("Importing sample...", move || {
                     if params.sources.revision() != revision {
@@ -954,7 +1187,10 @@ impl View {
                     let snapshot = params.sources.snapshot();
                     let bank = crate::sources::import::load(&path, &snapshot.banks[slot], append)?;
                     let count = bank.zones().len();
-                    params.sources.publish_slot(slot, bank, Some(revision)).map_err(str::to_owned)?;
+                    params
+                        .sources
+                        .publish_slot(slot, bank, Some(revision))
+                        .map_err(str::to_owned)?;
                     Ok(JobResult::Sources { slot, count })
                 });
             }
@@ -977,10 +1213,17 @@ impl View {
             self.status = "Another operation is in progress".into();
             return;
         }
-        let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+        let extension = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let request = match extension.as_str() {
             "hzum" => FileRequest::PresetOpen,
-            ext if AUDIO_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)) => {
+            ext if AUDIO_EXTENSIONS
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known)) =>
+            {
                 if self.page == Page::Sources {
                     FileRequest::Source {
                         slot: self.source_page.oscillator(),
@@ -989,8 +1232,14 @@ impl View {
                     }
                 } else {
                     let slot = self.current_slot();
-                    let Some(revision) = self.state.params.table.slot_revision(slot) else { return };
-                    FileRequest::Audio { slot, revision, frame_size: self.frame_size() }
+                    let Some(revision) = self.state.params.table.slot_revision(slot) else {
+                        return;
+                    };
+                    FileRequest::Audio {
+                        slot,
+                        revision,
+                        frame_size: self.frame_size(),
+                    }
                 }
             }
             _ => {
@@ -1004,7 +1253,11 @@ impl View {
     }
 
     fn poll_import(&mut self) {
-        if !self.import.as_ref().is_some_and(|job| job.done.load(Ordering::Acquire)) {
+        if !self
+            .import
+            .as_ref()
+            .is_some_and(|job| job.done.load(Ordering::Acquire))
+        {
             return;
         }
         let job = self.import.take().expect("completed operation");
@@ -1015,7 +1268,16 @@ impl View {
                 self.edited();
                 self.status = "Wavetable imported".into();
             }
-            (Ok(()), Some(Ok(JobResult::SlicesAnalyzed { slot, zone, revision, sensitivity, preview }))) => {
+            (
+                Ok(()),
+                Some(Ok(JobResult::SlicesAnalyzed {
+                    slot,
+                    zone,
+                    revision,
+                    sensitivity,
+                    preview,
+                })),
+            ) => {
                 self.accept_slices(slot, zone, revision, sensitivity, preview);
             }
             (Ok(()), Some(Ok(JobResult::SlicesApplied { slot, zone }))) => {
@@ -1088,7 +1350,13 @@ impl View {
     }
 
     fn open_choice(&mut self, control: Control, labels: &'static [&'static str]) {
-        let menu = ChoiceMenu { id: control.id, labels, anchor: control.rect, native: !self.inline, scroll: 0 };
+        let menu = ChoiceMenu {
+            id: control.id,
+            labels,
+            anchor: control.rect,
+            native: !self.inline,
+            scroll: 0,
+        };
         self.menu = Some(menu);
         if self.inline {
             self.events.push(UiEvent::Menu(menu));
@@ -1099,7 +1367,11 @@ impl View {
         if self.inline {
             self.events.push(UiEvent::TypeIn(id.into(), x, y));
         } else if let Some(text) = self.text(id) {
-            self.text_edit = Some(TextEdit { id: id.into(), text, selected: true });
+            self.text_edit = Some(TextEdit {
+                id: id.into(),
+                text,
+                selected: true,
+            });
         }
     }
 
@@ -1154,7 +1426,14 @@ impl View {
             };
             if self.page == Page::Browser {
                 if let Some(key) = key {
-                    self.browser_key(key, plugkit::inline::Mods { ctrl, shift, alt: false });
+                    self.browser_key(
+                        key,
+                        plugkit::inline::Mods {
+                            ctrl,
+                            shift,
+                            alt: false,
+                        },
+                    );
                 }
             } else if sym == 0xff1b {
                 self.cancel_interaction();
@@ -1214,17 +1493,26 @@ impl View {
                 let mut library = self.library.clone();
                 self.spawn_job("Duplicating preset...", move || {
                     library.duplicate_preset(&key)?;
-                    Ok(JobResult::Library(library, "Preset duplicated to User bank".into()))
+                    Ok(JobResult::Library(
+                        library,
+                        "Preset duplicated to User bank".into(),
+                    ))
                 });
             }
             BrowserAction::Prev => {
-                if let Some(key) = self.browser.adjacent_in_view(&self.library, self.current_preset.as_ref(), -1) {
+                if let Some(key) =
+                    self.browser
+                        .adjacent_in_view(&self.library, self.current_preset.as_ref(), -1)
+                {
                     self.current_preset = Some(key.clone());
                     self.load_preset(key);
                 }
             }
             BrowserAction::Next => {
-                if let Some(key) = self.browser.adjacent_in_view(&self.library, self.current_preset.as_ref(), 1) {
+                if let Some(key) =
+                    self.browser
+                        .adjacent_in_view(&self.library, self.current_preset.as_ref(), 1)
+                {
                     self.current_preset = Some(key.clone());
                     self.load_preset(key);
                 }
@@ -1273,7 +1561,10 @@ impl View {
     }
 
     fn connect(&mut self, drag: RouteDrag) {
-        let Some(target) = self.control_at(drag.x, drag.y).and_then(|c| mod_page::target_for(c.id)) else {
+        let Some(target) = self
+            .control_at(drag.x, drag.y)
+            .and_then(|c| mod_page::target_for(c.id))
+        else {
             self.status = "Drop on a modulation destination".into();
             return;
         };
@@ -1285,26 +1576,35 @@ impl View {
                 if value > 0 {
                     value - 1
                 } else {
-                    let legacy = format!("route{}_{}", i + 1, if column == 0 { "source" } else { "target" });
+                    let legacy = format!(
+                        "route{}_{}",
+                        i + 1,
+                        if column == 0 { "source" } else { "target" }
+                    );
                     self.vals.plain(&legacy).round() as i32
                 }
             } else {
                 value
             }
         };
-        if (0..routes.len()).any(|i| effective(i, 0) == drag.source as i32 && effective(i, 1) == target) {
+        if (0..routes.len())
+            .any(|i| effective(i, 0) == drag.source as i32 && effective(i, 1) == target)
+        {
             self.status = "This modulation route already exists".into();
             return;
         }
-        let Some(i) = (0..routes.len()).find(|&i| effective(i, 0) == 0 || effective(i, 1) == 0) else {
+        let Some(i) = (0..routes.len()).find(|&i| effective(i, 0) == 0 || effective(i, 1) == 0)
+        else {
             self.status = "All modulation routes are in use".into();
             return;
         };
         let [source, destination, amount] = routes[i];
         let offset = i32::from(i < 4);
-        for (id, plain) in
-            [(source, (drag.source as i32 + offset) as f32), (destination, (target + offset) as f32), (amount, 0.5)]
-        {
+        for (id, plain) in [
+            (source, (drag.source as i32 + offset) as f32),
+            (destination, (target + offset) as f32),
+            (amount, 0.5),
+        ] {
             self.edit(id, self.vals.plain_to_norm(id, plain));
         }
         self.status = "Modulation route added".into();
@@ -1345,7 +1645,13 @@ impl View {
                 return;
             }
             if self.page == Page::Matrix
-                && self.modulation.remove_point(x, y, self.body(), &self.state.params.shapes, &self.vals)
+                && self.modulation.remove_point(
+                    x,
+                    y,
+                    self.body(),
+                    &self.state.params.shapes,
+                    &self.vals,
+                )
             {
                 self.edited();
                 return;
@@ -1360,11 +1666,19 @@ impl View {
             return;
         }
         if Self::scope_button().contains(x, y) {
-            self.set_page(if self.page == Page::Scope { Page::Osc } else { Page::Scope });
+            self.set_page(if self.page == Page::Scope {
+                Page::Osc
+            } else {
+                Page::Scope
+            });
             return;
         }
         if Self::browser_button().contains(x, y) {
-            self.set_page(if self.page == Page::Browser { Page::Osc } else { Page::Browser });
+            self.set_page(if self.page == Page::Browser {
+                Page::Osc
+            } else {
+                Page::Browser
+            });
             return;
         }
         if Self::preset_prev().contains(x, y) {
@@ -1422,7 +1736,14 @@ impl View {
                 if bounds.contains(x, y) {
                     let slot = self.current_slot();
                     if let Some((table, revision)) = self.state.params.table.snapshot_slot(slot) {
-                        let action = self.wave.down(bounds, &table, self.vals.norm(self.position_id()), revision, x, y);
+                        let action = self.wave.down(
+                            bounds,
+                            &table,
+                            self.vals.norm(self.position_id()),
+                            revision,
+                            x,
+                            y,
+                        );
                         self.wave_slot = Some(slot);
                         self.wave_action(action);
                         if !self.wave.captured() {
@@ -1442,7 +1763,13 @@ impl View {
                     }
                     return;
                 }
-                if self.modulation.pointer_down(x, y, self.body(), &self.state.params.shapes, &self.vals) {
+                if self.modulation.pointer_down(
+                    x,
+                    y,
+                    self.body(),
+                    &self.state.params.shapes,
+                    &self.vals,
+                ) {
                     self.shape_at_drag = Some(self.state.params.shapes.snapshot());
                     return;
                 }
@@ -1455,7 +1782,10 @@ impl View {
             Page::Sources => {
                 let snapshot = self.state.params.sources.snapshot();
                 let slot = self.source_page.oscillator();
-                if let Some(action) = self.source_page.click(x, y, &self.vals, &snapshot.banks[slot]) {
+                if let Some(action) =
+                    self.source_page
+                        .click(x, y, &self.vals, &snapshot.banks[slot])
+                {
                     self.source_action(action);
                     return;
                 }
@@ -1469,8 +1799,13 @@ impl View {
                 }
             }
             Page::Global => {
-                for (i, section) in
-                    [GlobalSection::Voice, GlobalSection::Sources, GlobalSection::Warp].into_iter().enumerate()
+                for (i, section) in [
+                    GlobalSection::Voice,
+                    GlobalSection::Sources,
+                    GlobalSection::Warp,
+                ]
+                .into_iter()
+                .enumerate()
                 {
                     if self.global_tab(i).contains(x, y) {
                         self.global = section;
@@ -1480,14 +1815,23 @@ impl View {
             }
             Page::Mix => (),
         }
-        let Some(control) = self.control_at(x, y) else { return };
+        let Some(control) = self.control_at(x, y) else {
+            return;
+        };
         if double {
             self.edit(control.id, self.vals.default_norm(control.id));
             return;
         }
         match control.kind {
             ControlKind::Choice(labels) => self.open_choice(control, labels),
-            ControlKind::Toggle => self.edit(control.id, if self.vals.norm(control.id) >= 0.5 { 0.0 } else { 1.0 }),
+            ControlKind::Toggle => self.edit(
+                control.id,
+                if self.vals.norm(control.id) >= 0.5 {
+                    0.0
+                } else {
+                    1.0
+                },
+            ),
             ControlKind::Knob => {
                 self.begin(control.id);
                 self.drag = Some(Drag { id: control.id, y });
@@ -1529,7 +1873,10 @@ impl View {
             return;
         }
         if let Some(Drag { id, y: previous }) = self.drag {
-            self.set_value(id, self.vals.norm(id) + (previous - y) / if fine { 1200.0 } else { 220.0 });
+            self.set_value(
+                id,
+                self.vals.norm(id) + (previous - y) / if fine { 1200.0 } else { 220.0 },
+            );
             self.drag = Some(Drag { id, y });
         }
     }
@@ -1591,7 +1938,9 @@ impl View {
             self.browser.wheel(delta);
             return;
         }
-        let Some(control) = self.control_at(x, y) else { return };
+        let Some(control) = self.control_at(x, y) else {
+            return;
+        };
         match control.kind {
             ControlKind::Choice(labels) => {
                 let next = (self.vals.plain(control.id).round() as i32 + delta.signum() as i32)
@@ -1599,9 +1948,10 @@ impl View {
                 self.edit(control.id, self.vals.plain_to_norm(control.id, next as f32));
             }
             ControlKind::Toggle => self.edit(control.id, if delta > 0.0 { 1.0 } else { 0.0 }),
-            ControlKind::Knob => {
-                self.edit(control.id, self.vals.norm(control.id) + delta * if fine { 0.001 } else { 0.0125 })
-            }
+            ControlKind::Knob => self.edit(
+                control.id,
+                self.vals.norm(control.id) + delta * if fine { 0.001 } else { 0.0125 },
+            ),
         }
     }
 
@@ -1632,7 +1982,8 @@ impl View {
             let name = entry.name().to_owned();
             let registry = crate::hzum::WaveRegistry::new(&params);
             let mut prepared =
-                crate::hzum::prepare_preset(entry.preset(), entry.resources(), &registry).map_err(|e| e.to_string())?;
+                crate::hzum::prepare_preset(entry.preset(), entry.resources(), &registry)
+                    .map_err(|e| e.to_string())?;
             // Missing slots in an older or partial preset use factory tables.
             // Build the complete bank here, away from the editor thread.
             let factory = crate::table::TableStore::default().snapshot();
@@ -1654,7 +2005,16 @@ impl View {
     }
 
     fn apply_prepared(&mut self, job: PreparedJob) {
-        let PreparedJob { preset, key, name, revision, source_revision, values, shapes, tables } = job;
+        let PreparedJob {
+            preset,
+            key,
+            name,
+            revision,
+            source_revision,
+            values,
+            shapes,
+            tables,
+        } = job;
         if self.state.params.table.revision() != revision
             || self.state.params.sources.revision() != source_revision
             || self.state.params.shapes.snapshot() != shapes
@@ -1663,11 +2023,21 @@ impl View {
             self.status = "Preset was superseded by an edit".into();
             return;
         }
-        if let Err(error) = self.state.params.table.publish_slots_if_revision(tables, Some(revision)) {
+        if let Err(error) = self
+            .state
+            .params
+            .table
+            .publish_slots_if_revision(tables, Some(revision))
+        {
             self.status = format!("Preset resources: {error}");
             return;
         }
-        if let Err(error) = self.state.params.shapes.publish(preset.shapes.unwrap_or_default()) {
+        if let Err(error) = self
+            .state
+            .params
+            .shapes
+            .publish(preset.shapes.unwrap_or_default())
+        {
             self.status = format!("Preset curves: {error}");
             return;
         }
@@ -1685,19 +2055,32 @@ impl View {
             self.table_signature(),
             self.shape_signature(),
         );
-        *self.state.params.preset_identity.lock().expect("preset lock poisoned") = Some(identity);
+        *self
+            .state
+            .params
+            .preset_identity
+            .lock()
+            .expect("preset lock poisoned") = Some(identity);
         self.edited();
         self.status = format!("Loaded {name}");
     }
 
     fn save_preset(&mut self, path: PathBuf, replace: bool) {
         let params = self.state.params.clone();
-        let values: std::collections::BTreeMap<_, _> =
-            self.vals.ptrs.keys().map(|id| (id.clone(), self.vals.norm(id))).collect();
+        let values: std::collections::BTreeMap<_, _> = self
+            .vals
+            .ptrs
+            .keys()
+            .map(|id| (id.clone(), self.vals.norm(id)))
+            .collect();
         let revision = params.table.revision();
         let source_revision = params.sources.revision();
         let shapes = params.shapes.snapshot();
-        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Hazeum Preset").to_owned();
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Hazeum Preset")
+            .to_owned();
         self.spawn_job("Saving preset...", move || {
             let check = || {
                 params.table.revision() == revision
@@ -1708,7 +2091,11 @@ impl View {
                 return Err("Preset changed before it could be saved".into());
             }
             let container_id = crate::hzum::new_id();
-            let meta = crate::hzum::PresetMeta { name: name.clone(), author: "Haze".into(), ..Default::default() };
+            let meta = crate::hzum::PresetMeta {
+                name: name.clone(),
+                author: "Haze".into(),
+                ..Default::default()
+            };
             let mut container = crate::hzum::Container::new(
                 container_id.clone(),
                 crate::hzum::ContainerMeta {
@@ -1730,7 +2117,11 @@ impl View {
             if !check() {
                 return Err("Preset changed while it was being captured".into());
             }
-            let write = if replace { crate::hzum::write_atomic } else { crate::hzum::write_atomic_new };
+            let write = if replace {
+                crate::hzum::write_atomic
+            } else {
+                crate::hzum::write_atomic_new
+            };
             write(&path, &container).map_err(|e| e.to_string())?;
             Ok(JobResult::Saved(format!("Saved {name}")))
         });
@@ -1738,7 +2129,11 @@ impl View {
 
     fn command(&self, x: f32, y: f32) -> Option<usize> {
         let id = self.control_at(x, y)?.id;
-        self.state.params.param_map().iter().position(|(key, _, _)| key == id)
+        self.state
+            .params
+            .param_map()
+            .iter()
+            .position(|(key, _, _)| key == id)
     }
 
     fn browser_key(&mut self, key: plugkit::inline::EditorKey, mods: plugkit::inline::Mods) {
@@ -1777,8 +2172,16 @@ impl View {
             ^ self.shape_signature().rotate_left(29)
             ^ self.ui_revision.rotate_left(7)
             ^ self.wave.revision().rotate_left(13)
-            ^ self.dialog.as_ref().map_or(0, |dialog| dialog.revision().rotate_left(23))
-            ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire))).rotate_left(59)
+            ^ self
+                .dialog
+                .as_ref()
+                .map_or(0, |dialog| dialog.revision().rotate_left(23))
+            ^ u64::from(
+                self.import
+                    .as_ref()
+                    .is_some_and(|j| j.done.load(Ordering::Acquire)),
+            )
+            .rotate_left(59)
             ^ self.scope_revision()
             ^ {
                 let active = self.state.params.active_notes.snapshot();
@@ -1802,15 +2205,17 @@ impl View {
         if current <= self.scope_hop {
             return;
         }
-        let first =
-            (self.scope_hop + 1).max(current.saturating_sub(7)).max((self.scope_start + WINDOW as u64).div_ceil(HOP));
+        let first = (self.scope_hop + 1)
+            .max(current.saturating_sub(7))
+            .max((self.scope_start + WINDOW as u64).div_ceil(HOP));
         let rate = f32::from_bits(self.state.params.rate.load(Ordering::Relaxed));
         for hop in first..=current {
             if self.state.scope.snapshot(hop * HOP, &mut self.scope_wave) {
                 for ch in 0..2 {
                     self.spectra[ch].analyze(&self.scope_wave[ch]);
                 }
-                self.spectrogram.push(&[&self.spectra[0], &self.spectra[1]], rate);
+                self.spectrogram
+                    .push(&[&self.spectra[0], &self.spectra[1]], rate);
             }
         }
         self.scope_hop = current;
@@ -1821,7 +2226,11 @@ impl View {
         let small = Font::new(10).bold();
         c.text(small, 20.0, 98.0, t.text_dim, "STEREO SPECTROGRAM");
         c_fill_scope(c, t, Rect::new(18.0, 118.0, 1044.0, 310.0));
-        self.spectrogram.draw(c, Rect::new(18.0, 118.0, 1044.0, 310.0), [t.sunken_dark, t.accent, t.text]);
+        self.spectrogram.draw(
+            c,
+            Rect::new(18.0, 118.0, 1044.0, 310.0),
+            [t.sunken_dark, t.accent, t.text],
+        );
         c.text(small, 20.0, 445.0, t.text_dim, "SPECTRUM");
         c.text(small, 548.0, 445.0, t.text_dim, "OSCILLOSCOPE");
         let a = Rect::new(18.0, 466.0, 516.0, 200.0);
@@ -1833,11 +2242,21 @@ impl View {
         let bins: [f32; 192] = std::array::from_fn(|i| {
             let lo = visualization::log_frequency(i as f32 / 192.0, 20.0, high);
             let hi = visualization::log_frequency((i + 1) as f32 / 192.0, 20.0, high);
-            20.0 * self.spectra.iter().map(|s| s.band(lo, hi, rate)).fold(1e-8_f32, f32::max).log10()
+            20.0 * self
+                .spectra
+                .iter()
+                .map(|s| s.band(lo, hi, rate))
+                .fold(1e-8_f32, f32::max)
+                .log10()
         });
         visualization::spectrum_db(c, a.inset(6.0), &bins, -80.0, 0.0, t.accent);
         visualization::oscilloscope(c, b.inset(6.0), &self.scope_wave[0], t.accent);
-        visualization::oscilloscope(c, b.inset(6.0), &self.scope_wave[1], t.text_dim.with_alpha(100));
+        visualization::oscilloscope(
+            c,
+            b.inset(6.0),
+            &self.scope_wave[1],
+            t.text_dim.with_alpha(100),
+        );
     }
 
     fn paint_menu(&self, c: &mut Canvas, t: &Palette, menu: ChoiceMenu) {
@@ -1862,21 +2281,59 @@ impl View {
         let chassis = t.sunken_dark.mix(t.window_body, 0.24);
         c.clear(chassis);
         // Rigid dark hardware header plate with crisp 1px metallic divider.
-        c.fill_rect(Rect::new(0.0, 0.0, SIZE.0 as f32, 44.0), t.sunken_dark.mix(t.window_body, 0.44));
+        c.fill_rect(
+            Rect::new(0.0, 0.0, SIZE.0 as f32, 44.0),
+            t.sunken_dark.mix(t.window_body, 0.44),
+        );
         c.line(0.0, 44.0, SIZE.0 as f32, 44.0, 1.0, t.text.with_alpha(28));
         c.fill_rect(Rect::new(18.0, 12.0, 3.0, 20.0), t.accent);
         c.text(Font::condensed(26, 0).bold(), 27.0, 8.0, t.text, "HAZEUM");
-        c.text(Font::new(10).bold(), 902.0, 16.0, t.text_dim, "WAVETABLE SYNTH");
+        c.text(
+            Font::new(10).bold(),
+            902.0,
+            16.0,
+            t.text_dim,
+            "WAVETABLE SYNTH",
+        );
         let small = Font::new(11).bold();
         for (rect, label, active) in [
             (Self::preset_prev(), "‹".to_owned(), false),
-            (Self::preset_bar(), self.preset_caption(), self.page == Page::Browser),
+            (
+                Self::preset_bar(),
+                self.preset_caption(),
+                self.page == Page::Browser,
+            ),
             (Self::preset_next(), "›".to_owned(), false),
-            (Self::browser_button(), "BROWSER".to_owned(), self.page == Page::Browser),
-            (Self::scope_button(), "SCOPE".to_owned(), self.page == Page::Scope),
+            (
+                Self::browser_button(),
+                "BROWSER".to_owned(),
+                self.page == Page::Browser,
+            ),
+            (
+                Self::scope_button(),
+                "SCOPE".to_owned(),
+                self.page == Page::Scope,
+            ),
         ] {
-            c.fill_rrect(rect, 2.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
-            c.stroke_rrect(rect, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(34) });
+            c.fill_rrect(
+                rect,
+                2.0,
+                if active {
+                    t.accent.with_alpha(30)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                rect,
+                2.0,
+                1.0,
+                if active {
+                    t.accent
+                } else {
+                    t.text.with_alpha(34)
+                },
+            );
             c.text_center(small, rect, t.text, &label);
         }
         // Pixel-aligned rigid hardware tab bar (Page::tab sits at y=49..81, x=18..SIZE.0-23).
@@ -1889,23 +2346,43 @@ impl View {
             if active {
                 c.fill_rrect(r, 1.5, t.sunken_dark.mix(t.window_body, 0.72));
                 c.stroke_rrect(r, 1.5, 1.0, t.text.with_alpha(44));
-                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+                c.fill_rect(
+                    Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5),
+                    t.accent,
+                );
             } else if i > 0 {
-                c.line(r.x - 2.5, r.y + 6.0, r.x - 2.5, r.bottom() - 6.0, 1.0, t.text.with_alpha(18));
+                c.line(
+                    r.x - 2.5,
+                    r.y + 6.0,
+                    r.x - 2.5,
+                    r.bottom() - 6.0,
+                    1.0,
+                    t.text.with_alpha(18),
+                );
             }
-            c.text_center(Font::new(11).bold(), r, if active { t.text } else { t.text_dim }, label);
+            c.text_center(
+                Font::new(11).bold(),
+                r,
+                if active { t.text } else { t.text_dim },
+                label,
+            );
         }
         let b = self.body();
         match self.page {
             Page::Overview => {
                 let tables = self.state.params.table.snapshot_bank();
                 let shapes = self.state.params.shapes.snapshot();
-                let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
-                self.overview.paint(c, t, &self.vals, &tables, &shapes, rate);
+                let rate = f64::from(f32::from_bits(
+                    self.state.params.rate.load(Ordering::Relaxed),
+                ));
+                self.overview
+                    .paint(c, t, &self.vals, &tables, &shapes, rate);
             }
             Page::Osc => {
                 self.osc.paint(c, t, &self.vals, b);
-                if let Some((table, revision)) = self.state.params.table.snapshot_slot(self.current_slot()) {
+                if let Some((table, revision)) =
+                    self.state.params.table.snapshot_slot(self.current_slot())
+                {
                     self.wave.paint(
                         c,
                         t,
@@ -1917,15 +2394,24 @@ impl View {
                 }
             }
             Page::Mix => {
-                let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
+                let rate = f64::from(f32::from_bits(
+                    self.state.params.rate.load(Ordering::Relaxed),
+                ));
                 self.filters.paint(c, t, &self.vals, b, rate);
             }
             Page::Fx => self.effects.paint(c, t, &self.vals, b),
-            Page::Matrix => self.modulation.paint(c, t, &self.vals, b, &self.state.params.shapes),
+            Page::Matrix => self
+                .modulation
+                .paint(c, t, &self.vals, b, &self.state.params.shapes),
             Page::Sequence => self.sequence.paint(c, t, &self.vals, b),
             Page::Sources => {
                 let snapshot = self.state.params.sources.snapshot();
-                self.source_page.paint(c, t, &self.vals, &snapshot.banks[self.source_page.oscillator()]);
+                self.source_page.paint(
+                    c,
+                    t,
+                    &self.vals,
+                    &snapshot.banks[self.source_page.oscillator()],
+                );
             }
             Page::Global => {
                 for (i, (section, label)) in [
@@ -1938,10 +2424,30 @@ impl View {
                 {
                     let r = self.global_tab(i);
                     let active = section == self.global;
-                    c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-                    c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+                    c.fill_rrect(
+                        r,
+                        2.0,
+                        if active {
+                            t.sunken_dark.mix(t.window_body, 0.72)
+                        } else {
+                            t.sunken_dark
+                        },
+                    );
+                    c.stroke_rrect(
+                        r,
+                        2.0,
+                        1.0,
+                        if active {
+                            t.text.with_alpha(44)
+                        } else {
+                            t.text.with_alpha(24)
+                        },
+                    );
                     if active {
-                        c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+                        c.fill_rect(
+                            Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5),
+                            t.accent,
+                        );
                     }
                     c.text_center(small, r, if active { t.text } else { t.text_dim }, label);
                 }
@@ -1954,16 +2460,39 @@ impl View {
         } else {
             paint_controls(c, t, &self.vals, &self.controls());
         }
-        self.keyboard.paint_with_active(c, t, self.state.params.active_notes.snapshot());
+        self.keyboard
+            .paint_with_active(c, t, self.state.params.active_notes.snapshot());
         c.text(Font::new(10), 18.0, 790.0, t.text_dim, &self.status);
         for (i, source) in [1usize, 2, 5, 6].into_iter().enumerate() {
             let name = mod_page::source_items()[source];
             let r = self.source_button(i);
             let dragging = self.route_drag.is_some_and(|d| d.source == source);
-            c.fill_rrect(r, 2.0, if dragging { t.accent.with_alpha(38) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if dragging { t.accent } else { t.text.with_alpha(32) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if dragging {
+                    t.accent.with_alpha(38)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if dragging {
+                    t.accent
+                } else {
+                    t.text.with_alpha(32)
+                },
+            );
             c.fill_rect(Rect::new(r.x + 7.0, r.cy() - 2.5, 5.0, 5.0), t.accent);
-            c.text_center(small, Rect::new(r.x + 8.0, r.y, r.w - 8.0, r.h), t.text, name);
+            c.text_center(
+                small,
+                Rect::new(r.x + 8.0, r.y, r.w - 8.0, r.h),
+                t.text,
+                name,
+            );
         }
         if let Some(drag) = self.route_drag
             && let Some(i) = [1, 2, 5, 6].iter().position(|s| *s == drag.source)
@@ -1980,9 +2509,29 @@ impl View {
             c.stroke_rrect(r, 8.0, 1.5, t.accent);
             c.text(small, r.x + 14.0, r.y + 10.0, t.text_dim, &edit.id);
             let field = Rect::new(r.x + 14.0, r.y + 32.0, r.w - 28.0, 34.0);
-            c.fill_rrect(field, 5.0, if edit.selected { t.accent_dim } else { t.sunken_dark });
-            c.text(Font::new(14), field.x + 8.0, field.y + 8.0, t.text, &edit.text);
-            c.text(Font::new(10), r.x + 14.0, r.y + 77.0, t.text_dim, "Enter to apply · Esc to cancel");
+            c.fill_rrect(
+                field,
+                5.0,
+                if edit.selected {
+                    t.accent_dim
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.text(
+                Font::new(14),
+                field.x + 8.0,
+                field.y + 8.0,
+                t.text,
+                &edit.text,
+            );
+            c.text(
+                Font::new(10),
+                r.x + 14.0,
+                r.y + 77.0,
+                t.text_dim,
+                "Enter to apply · Esc to cancel",
+            );
         }
         if let Some(dialog) = &self.dialog {
             dialog.paint(c, t, self.body());
@@ -2011,8 +2560,11 @@ fn canonical_value(ptr: ParamPtr, value: f32) -> f32 {
 }
 
 fn parameter_snapshot(vals: &Vals) -> Vec<(String, f32)> {
-    let mut values: Vec<_> =
-        vals.ptrs.iter().map(|(id, ptr)| (id.clone(), canonical_value(*ptr, vals.norm(id)))).collect();
+    let mut values: Vec<_> = vals
+        .ptrs
+        .iter()
+        .map(|(id, ptr)| (id.clone(), canonical_value(*ptr, vals.norm(id))))
+        .collect();
     values.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     values
 }
@@ -2023,7 +2575,10 @@ fn matches_parameters(vals: &Vals, baseline: &[(String, f32)]) -> bool {
         && baseline.iter().all(|(id, value)| {
             value.is_finite()
                 && (0.0..=1.0).contains(value)
-                && vals.ptrs.get(id).is_some_and(|ptr| (canonical_value(*ptr, vals.norm(id)) - value).abs() <= 1e-5)
+                && vals
+                    .ptrs
+                    .get(id)
+                    .is_some_and(|ptr| (canonical_value(*ptr, vals.norm(id)) - value).abs() <= 1e-5)
         })
 }
 
@@ -2043,7 +2598,10 @@ fn table_hash(bank: &crate::table::TableSnapshot) -> u64 {
     hash
 }
 
-fn sound_hash(tables: &crate::table::TableSnapshot, sources: &crate::sources::SourceSnapshot) -> u64 {
+fn sound_hash(
+    tables: &crate::table::TableSnapshot,
+    sources: &crate::sources::SourceSnapshot,
+) -> u64 {
     let mut hash = table_hash(tables);
     // Preserve the old identity hash when no sample banks are present.
     if sources.hashes.iter().any(|hash| *hash != 0) {
@@ -2082,7 +2640,10 @@ impl Drop for View {
 }
 
 fn pixel_size(scale: f32) -> (u32, u32) {
-    ((SIZE.0 as f32 * scale).round() as u32, (SIZE.1 as f32 * scale).round() as u32)
+    (
+        (SIZE.0 as f32 * scale).round() as u32,
+        (SIZE.1 as f32 * scale).round() as u32,
+    )
 }
 
 #[cfg(test)]
@@ -2091,15 +2652,30 @@ mod tests {
     use plugkit::inline::{Button, Editor as InlineEditor, Gesture, Input, Mods, Output};
 
     fn view() -> View {
-        View::new(HazeumState::new(Arc::new(crate::params::WaveParams::default())), None)
+        View::new(
+            HazeumState::new(Arc::new(crate::params::WaveParams::default())),
+            None,
+        )
     }
 
     fn control(view: &View, id: &str) -> Control {
-        view.controls().into_iter().find(|c| c.id == id).unwrap_or_else(|| panic!("missing control {id}"))
+        view.controls()
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("missing control {id}"))
     }
 
     fn click(view: &mut View, x: f32, y: f32, button: Button) -> Vec<Output> {
-        InlineEditor::input(view, Input::Down { x, y, button, mods: Mods::default(), double: false })
+        InlineEditor::input(
+            view,
+            Input::Down {
+                x,
+                y,
+                button,
+                mods: Mods::default(),
+                double: false,
+            },
+        )
     }
 
     fn wait_for_job(view: &mut View) {
@@ -2114,15 +2690,26 @@ mod tests {
     fn check_controls(view: &View) {
         let mut ids = std::collections::BTreeSet::new();
         for c in view.controls() {
-            assert!(view.vals.ptrs.contains_key(c.id), "unknown parameter {}", c.id);
+            assert!(
+                view.vals.ptrs.contains_key(c.id),
+                "unknown parameter {}",
+                c.id
+            );
             assert!(ids.insert(c.id), "duplicate parameter {}", c.id);
-            assert!(c.rect.x >= BODY.x && c.rect.y >= BODY.y, "outside body: {}", c.id);
+            assert!(
+                c.rect.x >= BODY.x && c.rect.y >= BODY.y,
+                "outside body: {}",
+                c.id
+            );
             assert!(
                 c.rect.right() <= BODY.right() + 0.01 && c.rect.bottom() <= BODY.bottom() + 0.01,
                 "outside body: {}",
                 c.id
             );
-            assert_eq!(view.control_at(c.rect.cx(), c.rect.cy()).map(|v| v.id), Some(c.id));
+            assert_eq!(
+                view.control_at(c.rect.cx(), c.rect.cy()).map(|v| v.id),
+                Some(c.id)
+            );
         }
     }
 
@@ -2131,44 +2718,81 @@ mod tests {
         let mut view = view();
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).expect("create test canvas");
         let palette = theme::current();
-        for page in Page::MAIN.map(|p| p.0).into_iter().chain([Page::Browser, Page::Scope]) {
+        for page in Page::MAIN
+            .map(|p| p.0)
+            .into_iter()
+            .chain([Page::Browser, Page::Scope])
+        {
             view.set_page(page);
             check_controls(&view);
             view.paint(&mut canvas, &palette);
             match page {
                 Page::Osc => {
                     for i in 0..3 {
-                        view.down(BODY.x + i as f32 * BODY.w / 3.0 + 12.0, BODY.y + 12.0, false, false, false);
+                        view.down(
+                            BODY.x + i as f32 * BODY.w / 3.0 + 12.0,
+                            BODY.y + 12.0,
+                            false,
+                            false,
+                            false,
+                        );
                         assert_eq!(view.osc.index(), i);
                         check_controls(&view);
                     }
                 }
                 Page::Mix => {
                     for id in FilterUi::all_ids() {
-                        assert!(view.vals.ptrs.contains_key(id), "unknown filter parameter {id}");
+                        assert!(
+                            view.vals.ptrs.contains_key(id),
+                            "unknown filter parameter {id}"
+                        );
                     }
                 }
                 Page::Fx => {
                     for i in 0..crate::effects::COUNT {
-                        view.down(BODY.x + 15.0, BODY.y + 60.0 + i as f32 * 62.0, false, false, false);
+                        view.down(
+                            BODY.x + 15.0,
+                            BODY.y + 60.0 + i as f32 * 62.0,
+                            false,
+                            false,
+                            false,
+                        );
                         check_controls(&view);
                     }
                     for id in fx_page::all_ids() {
-                        assert!(view.vals.ptrs.contains_key(id), "unknown effect parameter {id}");
+                        assert!(
+                            view.vals.ptrs.contains_key(id),
+                            "unknown effect parameter {id}"
+                        );
                     }
                 }
                 Page::Matrix => {
                     for i in 0..4 {
-                        view.down(BODY.x + 12.0 + i as f32 * 158.0, BODY.y + 12.0, false, false, false);
+                        view.down(
+                            BODY.x + 12.0 + i as f32 * 158.0,
+                            BODY.y + 12.0,
+                            false,
+                            false,
+                            false,
+                        );
                         check_controls(&view);
                     }
                     for id in mod_page::all_ids() {
-                        assert!(view.vals.ptrs.contains_key(id), "unknown modulation parameter {id}");
+                        assert!(
+                            view.vals.ptrs.contains_key(id),
+                            "unknown modulation parameter {id}"
+                        );
                     }
                 }
                 Page::Global => {
                     for i in 0..3 {
-                        view.down(BODY.x + 12.0 + i as f32 * BODY.w / 3.0, BODY.y + 12.0, false, false, false);
+                        view.down(
+                            BODY.x + 12.0 + i as f32 * BODY.w / 3.0,
+                            BODY.y + 12.0,
+                            false,
+                            false,
+                            false,
+                        );
                         check_controls(&view);
                     }
                 }
@@ -2176,7 +2800,10 @@ mod tests {
             }
         }
         for id in OscUi::all_ids() {
-            assert!(view.vals.ptrs.contains_key(id), "unknown oscillator parameter {id}");
+            assert!(
+                view.vals.ptrs.contains_key(id),
+                "unknown oscillator parameter {id}"
+            );
         }
         view.set_page(Page::Osc);
         assert!(!view.state.scope.active());
@@ -2189,16 +2816,26 @@ mod tests {
         let r = control(&view, "level").rect;
         let before = view.vals.norm("level");
         let out = click(&mut view, r.cx(), r.cy(), Button::Left);
-        assert!(matches!(&out[..], [Output::Gesture { id, phase: Gesture::Begin }, Output::Repaint] if id == "level"));
+        assert!(
+            matches!(&out[..], [Output::Gesture { id, phase: Gesture::Begin }, Output::Repaint] if id == "level")
+        );
         let out = InlineEditor::input(
             &mut view,
-            Input::Move { x: r.cx(), y: r.cy() - 22.0, dx: 0.0, dy: -22.0, mods: Mods::default() },
+            Input::Move {
+                x: r.cx(),
+                y: r.cy() - 22.0,
+                dx: 0.0,
+                dy: -22.0,
+                mods: Mods::default(),
+            },
         );
         assert!(matches!(&out[..], [Output::Param { id, .. }, Output::Repaint] if id == "level"));
         assert!(view.vals.norm("level") > before);
         assert!((view.state.params.settings().level - view.vals.plain("level")).abs() < 1e-5);
         let out = InlineEditor::input(&mut view, Input::Cancel);
-        assert!(matches!(&out[..], [Output::Gesture { id, phase: Gesture::End }, Output::Repaint] if id == "level"));
+        assert!(
+            matches!(&out[..], [Output::Gesture { id, phase: Gesture::End }, Output::Repaint] if id == "level")
+        );
         assert!(!view.captured());
 
         view.set_page(Page::Mix);
@@ -2212,7 +2849,10 @@ mod tests {
             Output::Gesture { phase: Gesture::Begin, .. }, Output::Param { id, .. },
             Output::Gesture { phase: Gesture::End, .. }, Output::Repaint
         ] if id == "filter-mode"));
-        assert_eq!(view.state.params.settings().filter.filters[0].mode, crate::filter::Mode::HighPass);
+        assert_eq!(
+            view.state.params.settings().filter.filters[0].mode,
+            crate::filter::Mode::HighPass
+        );
     }
 
     #[test]
@@ -2240,13 +2880,21 @@ mod tests {
         let mut view = view();
         view.set_page(Page::Browser);
         wait_for_job(&mut view);
-        let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
+        let out = click(
+            &mut view,
+            BODY.x + BODY.w * 0.1,
+            BODY.y + BODY.h * 0.13,
+            Button::Left,
+        );
         assert!(matches!(&out[..], [Output::Repaint]));
         assert!(view.browser.search_focused());
         for ch in "glass".chars() {
             InlineEditor::input(
                 &mut view,
-                Input::Key { key: plugkit::inline::EditorKey::Char(ch), mods: Default::default() },
+                Input::Key {
+                    key: plugkit::inline::EditorKey::Char(ch),
+                    mods: Default::default(),
+                },
             );
         }
         assert_eq!(view.browser.query(), "glass");
@@ -2273,17 +2921,28 @@ mod tests {
         let mut view = view();
         view.set_page(Page::Browser);
         wait_for_job(&mut view);
-        click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
+        click(
+            &mut view,
+            BODY.x + BODY.w * 0.1,
+            BODY.y + BODY.h * 0.13,
+            Button::Left,
+        );
         InlineEditor::input(
             &mut view,
-            Input::Key { key: plugkit::inline::EditorKey::Char('b'), mods: Default::default() },
+            Input::Key {
+                key: plugkit::inline::EditorKey::Char('b'),
+                mods: Default::default(),
+            },
         );
         assert!(InlineEditor::animating(&view));
         assert!(InlineEditor::text_input_active(&view));
         assert!(InlineEditor::input(&mut view, Input::Tick).is_empty());
 
         std::thread::sleep(std::time::Duration::from_millis(510));
-        assert!(matches!(&InlineEditor::input(&mut view, Input::Tick)[..], [Output::Repaint]));
+        assert!(matches!(
+            &InlineEditor::input(&mut view, Input::Tick)[..],
+            [Output::Repaint]
+        ));
         assert!(!InlineEditor::animating(&view));
         assert!(InlineEditor::text_input_active(&view));
         assert_eq!(view.browser.query(), "b");
@@ -2294,9 +2953,22 @@ mod tests {
         let mut view = view();
         view.set_page(Page::Browser);
         wait_for_job(&mut view);
-        let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Right);
-        assert!(matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search"));
-        InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "Baß 🎹".into() });
+        let out = click(
+            &mut view,
+            BODY.x + BODY.w * 0.1,
+            BODY.y + BODY.h * 0.13,
+            Button::Right,
+        );
+        assert!(
+            matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search")
+        );
+        InlineEditor::input(
+            &mut view,
+            Input::TextNamed {
+                id: "browser-search".into(),
+                value: "Baß 🎹".into(),
+            },
+        );
         assert_eq!(view.browser.query(), "Baß 🎹");
         assert!(InlineEditor::animating(&view));
     }
@@ -2334,7 +3006,12 @@ mod tests {
         original.edit("level", level);
         assert_eq!(original.preset_caption(), caption);
 
-        original.state.params.table.edit_frame(0, &[0.0; dsp::wavetable::TABLE_SIZE]).unwrap();
+        original
+            .state
+            .params
+            .table
+            .edit_frame(0, &[0.0; dsp::wavetable::TABLE_SIZE])
+            .unwrap();
         assert_eq!(original.preset_caption(), format!("{caption} *"));
         original.state.params.table.restore_slot_factory(0).unwrap();
         assert_eq!(original.preset_caption(), caption);
@@ -2377,7 +3054,10 @@ mod tests {
         view.drop_file(fixture.0.clone());
         wait_for_job(&mut view);
         assert_eq!(view.state.params.table.snapshot_slot(2).unwrap().0.len(), 2);
-        assert!(Arc::ptr_eq(&untouched, &view.state.params.table.snapshot_slot(0).unwrap().0));
+        assert!(Arc::ptr_eq(
+            &untouched,
+            &view.state.params.table.snapshot_slot(0).unwrap().0
+        ));
         assert!(view.take_table_change());
     }
 }

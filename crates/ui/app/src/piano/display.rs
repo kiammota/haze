@@ -29,13 +29,19 @@ pub fn open_tick(s: &mut State) -> bool {
 /// channel without notes: C5 centred at [`MIN_ROW`] rows.
 pub fn auto_zoom(s: &mut State, grid: Rect) {
     let ppq = f32::from(s.session.project.ppq.max(4));
-    let span = pattern_length(&s.session, s.pattern()) as f32 + s.session.project.bar_ticks() as f32 / 2.0;
+    let span =
+        pattern_length(&s.session, s.pattern()) as f32 + s.session.project.bar_ticks() as f32 / 2.0;
     s.piano.px_per_beat = (grid.w / span * ppq).clamp(6.0, 1600.0);
     let ch = channel(s);
-    let keys = notes(&s.session).iter().filter(|n| Some(n.channel) == ch).map(|n| i32::from(n.key));
+    let keys = notes(&s.session)
+        .iter()
+        .filter(|n| Some(n.channel) == ch)
+        .map(|n| i32::from(n.key));
     let range = keys.clone().min().zip(keys.max());
     s.piano.row_h = match range {
-        Some((lo, hi)) => (grid.h / (hi - lo + 1 + 4) as f32).floor().clamp(MIN_ROW, (ROW * 1.25).floor()),
+        Some((lo, hi)) => (grid.h / (hi - lo + 1 + 4) as f32)
+            .floor()
+            .clamp(MIN_ROW, (ROW * 1.25).floor()),
         None => MIN_ROW,
     };
     s.piano.zoom_back = None;
@@ -94,9 +100,14 @@ pub fn highlight_spans(s: &State) -> Vec<(u32, u16)> {
 pub fn scale_spans(s: &State) -> Vec<(u32, u16)> {
     let pat = s.session.project.pattern(s.pattern());
     let setting = s.session.project.scale_highlight.unwrap_or_default();
-    let base = setting.light_keys().unwrap_or_else(|| automatic(pat.map_or(&[][..], |p| &p.notes)));
-    let mut keys: Vec<(u32, u16)> =
-        pat.map_or(&[][..], |p| &p.markers).iter().filter_map(|m| Some((m.position, m.light_keys()?))).collect();
+    let base = setting
+        .light_keys()
+        .unwrap_or_else(|| automatic(pat.map_or(&[][..], |p| &p.notes)));
+    let mut keys: Vec<(u32, u16)> = pat
+        .map_or(&[][..], |p| &p.markers)
+        .iter()
+        .filter_map(|m| Some((m.position, m.light_keys()?)))
+        .collect();
     keys.sort_by_key(|&(at, _)| at);
     let mut v = vec![(0, base)];
     for (at, k) in keys {
@@ -112,11 +123,18 @@ pub fn scale_spans(s: &State) -> Vec<(u32, u16)> {
 /// `model::detect_scale` finds (Haze's rule).
 pub fn automatic(notes: &[Note]) -> u16 {
     let used = notes.iter().fold(0u16, |m, n| m | 1 << (n.key % 12));
-    let first = notes.iter().min_by_key(|n| (n.position, n.key)).map_or(0, |n| (n.key % 12) as u8);
+    let first = notes
+        .iter()
+        .min_by_key(|n| (n.position, n.key))
+        .map_or(0, |n| (n.key % 12) as u8);
     model::detect_scale(used, first).map_or(0xFFF, |(i, root)| model::scale_keys(i, root))
 }
 
 /// The pitch class the keyboard's root labels sit on (spec: ui/piano-scale-highlighting.md §4).
 pub fn label_root(s: &State) -> u8 {
-    s.session.project.scale_highlight.unwrap_or_default().label_root()
+    s.session
+        .project
+        .scale_highlight
+        .unwrap_or_default()
+        .label_root()
 }

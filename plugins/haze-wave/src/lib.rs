@@ -124,7 +124,11 @@ impl Default for Shared {
         let s = Shared {
             published: Mutex::new(d.sample.clone()),
             published_ver: AtomicU64::new(d.version),
-            published_env: Mutex::new(Arc::new(env::Playback::new(&d.env, d.frames(), d.sample.channels()))),
+            published_env: Mutex::new(Arc::new(env::Playback::new(
+                &d.env,
+                d.frames(),
+                d.sample.channels(),
+            ))),
             env_key: Mutex::new((d.env.clone(), d.version)),
             doc: Mutex::new(d),
             host_rate: AtomicU32::new(44100),
@@ -209,8 +213,10 @@ impl Shared {
         self.slave.store(r.slave, Ordering::Relaxed);
         self.armed.store(r.armed, Ordering::Relaxed);
         self.mute.store(r.mute, Ordering::Relaxed);
-        self.ignore_host_sel.store(v.ignore_host_sel, Ordering::Relaxed);
-        self.ignore_own_sel.store(v.ignore_own_sel, Ordering::Relaxed);
+        self.ignore_host_sel
+            .store(v.ignore_host_sel, Ordering::Relaxed);
+        self.ignore_own_sel
+            .store(v.ignore_own_sel, Ordering::Relaxed);
         // A size saved when the smallest width was still 680 opens at today's smallest (the tool grid grew,
         // 2026-11-05); smaller sizes are not HazeWave's and leave the default.
         if v.w >= OLD_MIN_W && v.h >= view::MIN_H {
@@ -295,7 +301,11 @@ impl Shared {
             let append = self.append.load(Ordering::Relaxed);
             self.with_doc(|d| {
                 let joined = joined(&d.sample, &take, append);
-                let path = if append { d.path.clone() } else { String::new() };
+                let path = if append {
+                    d.path.clone()
+                } else {
+                    String::new()
+                };
                 d.load_as(joined, &path, "Record");
             });
             self.take_ver.fetch_add(1, Ordering::AcqRel);
@@ -306,7 +316,11 @@ impl Shared {
 /// The document's sample with a take after it (`append`), or the take alone, at the document's rate and channels
 /// (a take alone keeps its own rate, stereo, 32-bit float).
 pub fn joined(s: &Sample, t: &Take, append: bool) -> Sample {
-    let take = Sample::from_channels(t.rate.max(1), vec![t.l.clone(), t.r.clone()], Format::Float32);
+    let take = Sample::from_channels(
+        t.rate.max(1),
+        vec![t.l.clone(), t.r.clone()],
+        Format::Float32,
+    );
     if !append || s.is_empty() {
         return take;
     }
@@ -347,15 +361,24 @@ impl Default for HazeWaveParams {
 // long as the host holds them.
 unsafe impl Params for HazeWaveParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        vec![("play".into(), self.play.as_ptr(), String::new()), ("record".into(), self.record.as_ptr(), String::new())]
+        vec![
+            ("play".into(), self.play.as_ptr(), String::new()),
+            ("record".into(), self.record.as_ptr(), String::new()),
+        ]
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
-        BTreeMap::from([(state::STATE_FIELD.to_string(), state::to_json(&self.shared.saved()))])
+        BTreeMap::from([(
+            state::STATE_FIELD.to_string(),
+            state::to_json(&self.shared.saved()),
+        )])
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(s) = serialized.get(state::STATE_FIELD).and_then(|t| state::from_json(t)) {
+        if let Some(s) = serialized
+            .get(state::STATE_FIELD)
+            .and_then(|t| state::from_json(t))
+        {
             self.shared.restore(s);
         }
     }
@@ -435,7 +458,11 @@ impl Player {
         }
         self.to = to.min(n - 1);
         self.from = from.min(self.to);
-        self.pos = if at >= self.from as f64 && at <= self.to as f64 { at } else { self.from as f64 };
+        self.pos = if at >= self.from as f64 && at <= self.to as f64 {
+            at
+        } else {
+            self.from as f64
+        };
         self.playing = true;
     }
 
@@ -458,7 +485,9 @@ impl Player {
     /// envelopes, as the mixdown would make them (Haze's design).
     fn frame(&mut self, s: &Sample, x: f64) -> (f32, f32) {
         let (l, r) = (Player::read(s, 0, x), Player::read(s, 1, x));
-        let Some(e) = self.env.as_ref().filter(|e| !e.flat) else { return (l, r) };
+        let Some(e) = self.env.as_ref().filter(|e| !e.flat) else {
+            return (l, r);
+        };
         let k = e.at(x);
         let m = match self.env_last {
             Some((last, m)) if last == k => m,
@@ -469,7 +498,10 @@ impl Player {
             }
         };
         let (l, r) = (f64::from(l), f64::from(r));
-        ((m[0][0] * l + m[0][1] * r) as f32, (m[1][0] * l + m[1][1] * r) as f32)
+        (
+            (m[0][0] * l + m[0][1] * r) as f32,
+            (m[1][0] * l + m[1][1] * r) as f32,
+        )
     }
 
     /// The sample at fractional frame `x` in channel `c`.
@@ -491,8 +523,11 @@ pub struct HazeWave {
 
 impl Default for HazeWave {
     fn default() -> Self {
-        let plugin =
-            HazeWave { params: Arc::new(HazeWaveParams::default()), player: Player::default(), drain_started: false };
+        let plugin = HazeWave {
+            params: Arc::new(HazeWaveParams::default()),
+            player: Player::default(),
+            drain_started: false,
+        };
         #[cfg(all(feature = "editor", feature = "linked"))]
         plugkit::inline::register(|| hosted::factory(plugin.params.clone()));
         plugin
@@ -537,11 +572,15 @@ impl Plugin for HazeWave {
         config: &BufferConfig,
         _ctx: &mut impl InitContext<Self>,
     ) -> bool {
-        self.shared().host_rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
+        self.shared()
+            .host_rate
+            .store(config.sample_rate.round() as u32, Ordering::Relaxed);
         if !self.drain_started {
             let weak = Arc::downgrade(self.shared());
-            self.drain_started =
-                std::thread::Builder::new().name("tesla-take".into()).spawn(move || drain_loop(weak)).is_ok();
+            self.drain_started = std::thread::Builder::new()
+                .name("tesla-take".into())
+                .spawn(move || drain_loop(weak))
+                .is_ok();
         }
         true
     }
@@ -579,28 +618,37 @@ impl Plugin for HazeWave {
         let rec = self.params.record.value();
         if rec != p.rec_param {
             p.rec_param = rec;
-            s.armed.store(!s.armed.load(Ordering::Relaxed), Ordering::Release);
+            s.armed
+                .store(!s.armed.load(Ordering::Relaxed), Ordering::Release);
         }
 
         // Slave playback to the host's transport (HazeWave's rule: the host's position from its start, or from its loop
         // start, lands on HazeWave's selection start, or on the sample's start).
         let t = ctx.transport();
         let host_playing = t.playing;
-        s.tempo.store(t.tempo.unwrap_or(0.0).to_bits(), Ordering::Relaxed);
+        s.tempo
+            .store(t.tempo.unwrap_or(0.0).to_bits(), Ordering::Relaxed);
         if s.slave.load(Ordering::Relaxed) && host_playing != p.host_was_playing {
             if host_playing {
                 let n = p.frames();
                 if n > 0 {
                     let sel = s.doc.try_lock().ok().and_then(|d| d.sel);
-                    let (from, to) =
-                        if s.ignore_own_sel.load(Ordering::Relaxed) { None } else { sel }.unwrap_or((0, n - 1));
+                    let (from, to) = if s.ignore_own_sel.load(Ordering::Relaxed) {
+                        None
+                    } else {
+                        sel
+                    }
+                    .unwrap_or((0, n - 1));
                     let mut host = t.pos_samples().unwrap_or(0).max(0);
                     if !s.ignore_host_sel.load(Ordering::Relaxed)
                         && let Some((a, _)) = t.loop_range_samples()
                     {
                         host = (host - a).max(0);
                     }
-                    let ratio = p.sample.as_ref().map_or(1.0, |x| x.rate as f64 / host_rate as f64);
+                    let ratio = p
+                        .sample
+                        .as_ref()
+                        .map_or(1.0, |x| x.rate as f64 / host_rate as f64);
                     let at = from as f64 + host as f64 * ratio;
                     if at <= to as f64 {
                         p.start(from, to, at);
@@ -683,7 +731,8 @@ impl Plugin for HazeWave {
                 }
             }
         }
-        s.playing.store(p.playing || p.scrub.is_some(), Ordering::Relaxed);
+        s.playing
+            .store(p.playing || p.scrub.is_some(), Ordering::Relaxed);
         s.pos.store(p.pos.to_bits(), Ordering::Relaxed);
         ProcessStatus::Normal
     }
@@ -694,13 +743,17 @@ impl ClapPlugin for HazeWave {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's audio editor and recorder");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Utility,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeWave {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Tesla";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -741,8 +794,22 @@ mod tests {
             ((800, view::MIN_H - 1), (view::W, view::H)),
         ] {
             let sh = Shared::default();
-            sh.restore_settings(&state::Rec::default(), &state::View { w, h, ..state::View::default() });
-            assert_eq!((sh.size.0.load(Ordering::Relaxed), sh.size.1.load(Ordering::Relaxed)), want, "{w} x {h}");
+            sh.restore_settings(
+                &state::Rec::default(),
+                &state::View {
+                    w,
+                    h,
+                    ..state::View::default()
+                },
+            );
+            assert_eq!(
+                (
+                    sh.size.0.load(Ordering::Relaxed),
+                    sh.size.1.load(Ordering::Relaxed)
+                ),
+                want,
+                "{w} x {h}"
+            );
         }
     }
 
@@ -751,7 +818,10 @@ mod tests {
         let sh = Shared::default();
         sh.host_rate.store(1000, Ordering::Relaxed);
         sh.with_doc(|d| {
-            d.load(Sample::from_channels(1000, vec![vec![0.5; 10], vec![0.5; 10]], Format::Float32), "a.wav")
+            d.load(
+                Sample::from_channels(1000, vec![vec![0.5; 10], vec![0.5; 10]], Format::Float32),
+                "a.wav",
+            )
         });
         sh.armed.store(true, Ordering::Relaxed);
         for _ in 0..5 {
@@ -803,7 +873,11 @@ mod tests {
         sh.drain();
         let d = sh.doc.lock().unwrap();
         assert_eq!(d.frames(), 60_000);
-        assert_eq!(d.sample.ch[0][0], 10_000.0 / 100_000.0, "the first 10 s are gone");
+        assert_eq!(
+            d.sample.ch[0][0],
+            10_000.0 / 100_000.0,
+            "the first 10 s are gone"
+        );
     }
 
     /// Playback hears the amp envelopes (as the mixdown would make them) without changing the sample, and follows
@@ -812,21 +886,35 @@ mod tests {
     fn envelopes_are_heard_while_playing() {
         let sh = Shared::default();
         sh.with_doc(|d| {
-            d.load(Sample::from_channels(1000, vec![vec![0.5; 101], vec![0.5; 101]], Format::Float32), "a.wav")
+            d.load(
+                Sample::from_channels(1000, vec![vec![0.5; 101], vec![0.5; 101]], Format::Float32),
+                "a.wav",
+            )
         });
         let mut p = Player::default();
         p.sync(&sh);
         let smp = p.sample.clone().unwrap();
         assert_eq!(p.frame(&smp, 50.0), (0.5, 0.5), "flat envelopes: as it is");
         // The volume envelope down to the bottom at the end: silence there, half way down at the middle.
-        sh.with_doc(|d| d.edit_env("Move envelope point").move_point(env::VOLUME, 101, 2, 100.0, 0.0));
+        sh.with_doc(|d| {
+            d.edit_env("Move envelope point")
+                .move_point(env::VOLUME, 101, 2, 100.0, 0.0)
+        });
         p.sync(&sh);
         assert_eq!(p.frame(&smp, 100.0), (0.0, 0.0));
         let mid = p.frame(&smp, 50.0).0;
         let mut mixed = (*smp).clone();
         sh.with_doc(|d| env::mixdown(&mut mixed, &d.env));
-        assert!((mid - mixed.ch[0][50]).abs() < 1e-6, "{mid} vs {}", mixed.ch[0][50]);
-        assert_eq!(sh.doc.lock().unwrap().sample.ch[0][100], 0.5, "the sample is unchanged");
+        assert!(
+            (mid - mixed.ch[0][50]).abs() < 1e-6,
+            "{mid} vs {}",
+            mixed.ch[0][50]
+        );
+        assert_eq!(
+            sh.doc.lock().unwrap().sample.ch[0][100],
+            0.5,
+            "the sample is unchanged"
+        );
         // Undone: heard flat again.
         sh.with_doc(|d| d.undo());
         p.sync(&sh);
@@ -837,7 +925,10 @@ mod tests {
     fn state_survives_the_params_round_trip() {
         let p = HazeWaveParams::default();
         p.shared.with_doc(|d| {
-            d.load(Sample::from_channels(48000, vec![vec![0.0, 0.5, -0.5]], Format::Int16), "x.wav");
+            d.load(
+                Sample::from_channels(48000, vec![vec![0.0, 0.5, -0.5]], Format::Int16),
+                "x.wav",
+            );
         });
         p.shared.when.store(state::WHEN_ON_PLAY, Ordering::Relaxed);
         let fields = p.serialize_fields();

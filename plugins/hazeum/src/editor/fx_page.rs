@@ -20,7 +20,12 @@ const FX_FILTER_MODES: &[&str] = &["Low pass", "Band pass", "High pass", "Notch"
 const TOTAL_SLOTS: usize = effects::COUNT + effects::EXT_COUNT;
 
 fn rect(b: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
-    Rect::new(b.x + x * b.w / W, b.y + y * b.h / H, w * b.w / W, h * b.h / H)
+    Rect::new(
+        b.x + x * b.w / W,
+        b.y + y * b.h / H,
+        w * b.w / W,
+        h * b.h / H,
+    )
 }
 
 pub(super) fn name(kind: Kind) -> &'static str {
@@ -48,10 +53,15 @@ pub(super) fn ext_name(kind: ExtKind) -> &'static str {
 pub(super) fn knobs(kind: Kind) -> &'static [(&'static str, &'static str, ControlKind)] {
     use ControlKind::{Choice, Knob};
     match kind {
-        Kind::Distortion => &[("fx_distortion-mix", "Mix", Knob), ("fx_distortion-drive", "Drive", Knob)],
-        Kind::Chorus => {
-            &[("fx_chorus-mix", "Mix", Knob), ("fx_chorus-rate", "Rate", Knob), ("fx_chorus-depth", "Depth", Knob)]
-        }
+        Kind::Distortion => &[
+            ("fx_distortion-mix", "Mix", Knob),
+            ("fx_distortion-drive", "Drive", Knob),
+        ],
+        Kind::Chorus => &[
+            ("fx_chorus-mix", "Mix", Knob),
+            ("fx_chorus-rate", "Rate", Knob),
+            ("fx_chorus-depth", "Depth", Knob),
+        ],
         Kind::Phaser => &[
             ("fx_phaser-mix", "Mix", Knob),
             ("fx_phaser-rate", "Rate", Knob),
@@ -64,9 +74,11 @@ pub(super) fn knobs(kind: Kind) -> &'static [(&'static str, &'static str, Contro
             ("fx_delay-feedback", "Feedback", Knob),
             ("fx_delay-mode", "Routing", Choice(DELAY_MODES)),
         ],
-        Kind::Reverb => {
-            &[("fx_reverb-mix", "Mix", Knob), ("fx_reverb-size", "Size", Knob), ("fx_reverb-damping", "Damping", Knob)]
-        }
+        Kind::Reverb => &[
+            ("fx_reverb-mix", "Mix", Knob),
+            ("fx_reverb-size", "Size", Knob),
+            ("fx_reverb-damping", "Damping", Knob),
+        ],
         Kind::Eq => &[
             ("fx_eq-mix", "Mix", Knob),
             ("fx_eq-low", "Low", Knob),
@@ -126,7 +138,11 @@ pub(super) fn all_ids() -> impl Iterator<Item = &'static str> {
     Kind::ALL
         .into_iter()
         .flat_map(|kind| knobs(kind).iter().map(|(id, _, _)| *id))
-        .chain(ExtKind::ALL.into_iter().flat_map(|kind| ext_knobs(kind).iter().map(|(id, _, _)| *id)))
+        .chain(
+            ExtKind::ALL
+                .into_iter()
+                .flat_map(|kind| ext_knobs(kind).iter().map(|(id, _, _)| *id)),
+        )
 }
 
 #[derive(Default)]
@@ -163,14 +179,26 @@ impl State {
                 id,
                 label,
                 kind,
-                rect: rect(b, 207.0 + (i % 2) as f32 * 209.0, 52.0 + (i / 2) as f32 * 140.0, 198.0, 130.0),
+                rect: rect(
+                    b,
+                    207.0 + (i % 2) as f32 * 209.0,
+                    52.0 + (i / 2) as f32 * 140.0,
+                    198.0,
+                    130.0,
+                ),
             })
             .collect()
     }
 
     /// None leaves the event for a parameter control. An empty list represents
     /// selection, while an order or routing change is returned as a host parameter edit.
-    pub(super) fn click(&mut self, x: f32, y: f32, b: Rect, vals: &Vals) -> Option<Vec<(&'static str, f32)>> {
+    pub(super) fn click(
+        &mut self,
+        x: f32,
+        y: f32,
+        b: Rect,
+        vals: &Vals,
+    ) -> Option<Vec<(&'static str, f32)>> {
         for i in 0..TOTAL_SLOTS {
             if Self::slot_rect(i, b).contains(x, y) {
                 self.slot = i;
@@ -178,8 +206,15 @@ impl State {
             }
         }
         if Self::route_btn(b).contains(x, y) {
-            let next = if vals.plain("fx_ext-route") >= 0.5 { 0.0 } else { 1.0 };
-            return Some(vec![("fx_ext-route", vals.plain_to_norm("fx_ext-route", next))]);
+            let next = if vals.plain("fx_ext-route") >= 0.5 {
+                0.0
+            } else {
+                1.0
+            };
+            return Some(vec![(
+                "fx_ext-route",
+                vals.plain_to_norm("fx_ext-route", next),
+            )]);
         }
         let delta = if Self::up(b).contains(x, y) {
             -1
@@ -189,24 +224,37 @@ impl State {
             return None;
         };
         if self.slot < effects::COUNT {
-            let Some(next) = self.slot.checked_add_signed(delta).filter(|next| *next < effects::COUNT) else {
+            let Some(next) = self
+                .slot
+                .checked_add_signed(delta)
+                .filter(|next| *next < effects::COUNT)
+            else {
                 return Some(Vec::new());
             };
             let rank = vals.plain("fx_order") as i32;
             let mut order = effects::order_from_index(rank);
             order.swap(self.slot, next);
             self.slot = next;
-            Some(vec![("fx_order", vals.plain_to_norm("fx_order", effects::order_index(order) as f32))])
+            Some(vec![(
+                "fx_order",
+                vals.plain_to_norm("fx_order", effects::order_index(order) as f32),
+            )])
         } else {
             let local = self.slot - effects::COUNT;
-            let Some(next) = local.checked_add_signed(delta).filter(|next| *next < effects::EXT_COUNT) else {
+            let Some(next) = local
+                .checked_add_signed(delta)
+                .filter(|next| *next < effects::EXT_COUNT)
+            else {
                 return Some(Vec::new());
             };
             let rank = vals.plain("fx_ext-order") as i32;
             let mut order = effects::ext_order_from_index(rank);
             order.swap(local, next);
             self.slot = effects::COUNT + next;
-            Some(vec![("fx_ext-order", vals.plain_to_norm("fx_ext-order", effects::ext_order_index(order) as f32))])
+            Some(vec![(
+                "fx_ext-order",
+                vals.plain_to_norm("fx_ext-order", effects::ext_order_index(order) as f32),
+            )])
         }
     }
 
@@ -217,39 +265,114 @@ impl State {
         let ext_order = effects::ext_order_from_index(vals.plain("fx_ext-order") as i32);
         let ext_pre = vals.plain("fx_ext-route") >= 0.5;
         c.text(small, b.x + 3.0, b.y + 7.0, t.text_dim, "EFFECT CHAIN (12)");
-        c.text(small, rect(b, 207.0, 7.0, 1.0, 1.0).x, b.y + 7.0, t.text_dim, "EFFECT PARAMETERS");
+        c.text(
+            small,
+            rect(b, 207.0, 7.0, 1.0, 1.0).x,
+            b.y + 7.0,
+            t.text_dim,
+            "EFFECT PARAMETERS",
+        );
 
         for (i, kind) in order.into_iter().enumerate() {
             let r = Self::slot_rect(i, b);
             let selected = self.slot == i;
-            c.fill_rrect(r, 2.0, if selected { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if selected { t.accent } else { t.text.with_alpha(26) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if selected {
+                    t.sunken_dark.mix(t.window_body, 0.72)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if selected {
+                    t.accent
+                } else {
+                    t.text.with_alpha(26)
+                },
+            );
             let mix_id = knobs(kind)[0].0;
             let active = vals.plain(mix_id) > 0.0001;
-            c.fill_rrect(Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0), 3.0, if active { t.accent } else { t.text_dim });
+            c.fill_rrect(
+                Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0),
+                3.0,
+                if active { t.accent } else { t.text_dim },
+            );
             c.text(text, r.x + 20.0, r.y + 9.0, t.text, name(kind));
         }
         for (j, kind) in ext_order.into_iter().enumerate() {
             let i = effects::COUNT + j;
             let r = Self::slot_rect(i, b);
             let selected = self.slot == i;
-            c.fill_rrect(r, 2.0, if selected { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if selected { t.accent } else { t.text.with_alpha(26) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if selected {
+                    t.sunken_dark.mix(t.window_body, 0.72)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if selected {
+                    t.accent
+                } else {
+                    t.text.with_alpha(26)
+                },
+            );
             let mix_id = ext_knobs(kind)[0].0;
             let active = vals.plain(mix_id) > 0.0001;
-            c.fill_rrect(Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0), 3.0, if active { t.accent } else { t.text_dim });
+            c.fill_rrect(
+                Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0),
+                3.0,
+                if active { t.accent } else { t.text_dim },
+            );
             c.text(text, r.x + 20.0, r.y + 9.0, t.text, ext_name(kind));
         }
-        let can_up = if self.slot < effects::COUNT { self.slot > 0 } else { self.slot > effects::COUNT };
-        let can_down =
-            if self.slot < effects::COUNT { self.slot + 1 < effects::COUNT } else { self.slot + 1 < TOTAL_SLOTS };
-        for (r, label, enabled) in [(Self::up(b), "Move up", can_up), (Self::down(b), "Move down", can_down)] {
-            c.fill_rrect(r, 5.0, if enabled { t.window_body } else { t.sunken_dark });
+        let can_up = if self.slot < effects::COUNT {
+            self.slot > 0
+        } else {
+            self.slot > effects::COUNT
+        };
+        let can_down = if self.slot < effects::COUNT {
+            self.slot + 1 < effects::COUNT
+        } else {
+            self.slot + 1 < TOTAL_SLOTS
+        };
+        for (r, label, enabled) in [
+            (Self::up(b), "Move up", can_up),
+            (Self::down(b), "Move down", can_down),
+        ] {
+            c.fill_rrect(
+                r,
+                5.0,
+                if enabled {
+                    t.window_body
+                } else {
+                    t.sunken_dark
+                },
+            );
             c.text_center(small, r, if enabled { t.text } else { t.text_dim }, label);
         }
         let route_r = Self::route_btn(b);
         c.fill_rrect(route_r, 5.0, t.window_body);
-        c.text_center(small, route_r, t.text, if ext_pre { "Extended: Pre-Core" } else { "Extended: Post-Core" });
+        c.text_center(
+            small,
+            route_r,
+            t.text,
+            if ext_pre {
+                "Extended: Pre-Core"
+            } else {
+                "Extended: Post-Core"
+            },
+        );
 
         let r = rect(b, 207.0, 488.0, 405.0, 76.0);
         c.fill_rrect(r, 6.0, t.sunken_dark);
@@ -295,7 +418,11 @@ mod tests {
     fn effect_controls_are_registered_and_reordering_updates_selection() {
         use nih_plug::prelude::Params;
         let params = crate::params::WaveParams::default();
-        let registered: std::collections::HashSet<_> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
+        let registered: std::collections::HashSet<_> = params
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
         for id in all_ids().chain(["fx_order", "fx_ext-order", "fx_ext-route"]) {
             assert!(registered.contains(id), "{id}");
         }

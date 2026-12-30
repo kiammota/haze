@@ -17,7 +17,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::{Engine, HostedEffect, Instrument, PlayMode, SampleLibrary, SharedEffect, SharedInstrument, TransportInfo};
+use engine::{
+    Engine, HostedEffect, Instrument, PlayMode, SampleLibrary, SharedEffect, SharedInstrument,
+    TransportInfo,
+};
 
 /// A hosted instrument that adds the time its `process` calls take to a counter.
 struct TimedInst(SharedInstrument, Arc<AtomicU64>);
@@ -30,10 +33,23 @@ impl Instrument for TimedInst {
         self.0.lock().unwrap().note_off(offset, key)
     }
     fn note_on_from(&mut self, offset: u32, key: u8, velocity: f32, start: f32) {
-        self.0.lock().unwrap().note_on_from(offset, key, velocity, start)
+        self.0
+            .lock()
+            .unwrap()
+            .note_on_from(offset, key, velocity, start)
     }
-    fn note_start(&mut self, offset: u32, key: u8, velocity: f32, start: f32, levels: engine::NoteLevels) {
-        self.0.lock().unwrap().note_start(offset, key, velocity, start, levels)
+    fn note_start(
+        &mut self,
+        offset: u32,
+        key: u8,
+        velocity: f32,
+        start: f32,
+        levels: engine::NoteLevels,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .note_start(offset, key, velocity, start, levels)
     }
     fn channel_levels(&mut self, levels: engine::ChannelLevels) -> bool {
         self.0.lock().unwrap().channel_levels(levels)
@@ -57,7 +73,10 @@ impl Instrument for TimedInst {
         levels: engine::NoteLevels,
         voice: u32,
     ) {
-        self.0.lock().unwrap().voice_start(offset, key, velocity, start, end, levels, voice)
+        self.0
+            .lock()
+            .unwrap()
+            .voice_start(offset, key, velocity, start, end, levels, voice)
     }
     fn voice_gains(&self) -> bool {
         self.0.lock().unwrap().voice_gains()
@@ -77,7 +96,8 @@ impl Instrument for TimedInst {
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         let t = Instant::now();
         self.0.lock().unwrap().process(rate, left, right);
-        self.1.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        self.1
+            .fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }
     fn active(&self) -> bool {
         self.0.lock().unwrap().active()
@@ -100,7 +120,8 @@ impl HostedEffect for TimedFx {
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         let t = Instant::now();
         self.0.lock().unwrap().process_fx(rate, left, right);
-        self.1.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        self.1
+            .fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
         self.0.lock().unwrap().param_fx(offset, index, value)
@@ -116,11 +137,15 @@ impl HostedEffect for TimedFx {
 #[test]
 #[ignore]
 fn audio_load() {
-    let path =
-        std::path::PathBuf::from(std::env::var_os("OS_AUDIO_BENCH").expect("set OS_AUDIO_BENCH to a project file"));
+    let path = std::path::PathBuf::from(
+        std::env::var_os("OS_AUDIO_BENCH").expect("set OS_AUDIO_BENCH to a project file"),
+    );
     assert!(path.is_file(), "project does not exist: {}", path.display());
     engine::parallel::configure_auto(std::env::var_os("OS_MIX_AUTO").is_some());
-    let limit: f64 = std::env::var("OS_AUDIO_BENCH_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(f64::MAX);
+    let limit: f64 = std::env::var("OS_AUDIO_BENCH_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(f64::MAX);
     let mut app = crate::app::App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
@@ -133,7 +158,11 @@ fn audio_load() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!app.loading(), "project loading timed out");
-    assert!(app.state.session.path.is_some(), "project failed to open: {:?}", app.state.message);
+    assert!(
+        app.state.session.path.is_some(),
+        "project failed to open: {:?}",
+        app.state.message
+    );
     // Mixer effects are hosted a few ticks after loading.
     for _ in 0..20 {
         app.plugin_tick();
@@ -146,19 +175,32 @@ fn audio_load() {
         .unwrap_or_else(|| crate::transport::Transport::device_rate().unwrap_or(48000));
     assert!((8000..=192000).contains(&rate), "invalid sample rate");
     let project = crate::rack::play_project(&app.state);
-    let mut library = SampleLibrary::new(crate::factory_folder::dir(&crate::settings_file::store()));
+    let mut library =
+        SampleLibrary::new(crate::factory_folder::dir(&crate::settings_file::store()));
     library.resample_stretches = true;
     let mut e = Engine::new(&project, &mut library, rate, PlayMode::Song);
     let inst = app.state.session.plugins.instruments();
     let fx = app.state.session.plugins.effects();
-    eprintln!("{} hosted instruments, {} hosted effects, {} Hz", inst.len(), fx.len(), rate);
+    eprintln!(
+        "{} hosted instruments, {} hosted effects, {} Hz",
+        inst.len(),
+        fx.len(),
+        rate
+    );
     // OS_AUDIO_BENCH_SKIP=inst|fx leaves those out, to see what each costs.
     let skip = std::env::var("OS_AUDIO_BENCH_SKIP").unwrap_or_default();
     let mut timers: Vec<(String, Arc<AtomicU64>)> = Vec::new();
     for (row, i) in inst.into_iter().filter(|_| skip != "inst") {
         let ns = Arc::new(AtomicU64::new(0));
         timers.push((
-            format!("inst {row} {}", project.channels.get(row).and_then(|c| c.name.as_deref()).unwrap_or("")),
+            format!(
+                "inst {row} {}",
+                project
+                    .channels
+                    .get(row)
+                    .and_then(|c| c.name.as_deref())
+                    .unwrap_or("")
+            ),
             ns.clone(),
         ));
         e.set_instrument(row, Arc::new(Mutex::new(TimedInst(i, ns))));
@@ -194,8 +236,16 @@ fn audio_load() {
             let load = spent.as_secs_f64() * 100.0;
             worst = worst.max(load);
             let from = ((second - 1) * u64::from(rate) * 2) as usize;
-            peak = out[from.min(out.len())..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
-            eprintln!("{:>4} s  {:>5.1} %  {}  peak {:.2}", second, load, "#".repeat((load / 2.0) as usize), peak);
+            peak = out[from.min(out.len())..]
+                .iter()
+                .fold(0.0f32, |m, v| m.max(v.abs()));
+            eprintln!(
+                "{:>4} s  {:>5.1} %  {}  peak {:.2}",
+                second,
+                load,
+                "#".repeat((load / 2.0) as usize),
+                peak
+            );
             spent = Duration::ZERO;
             second += 1;
             if done {
@@ -208,13 +258,23 @@ fn audio_load() {
     }
     let secs = out.len() as f64 / 2.0 / f64::from(rate);
     assert!(secs > 0.0, "project produced no audio frames");
-    eprintln!("QA_METRIC audio_render_ms_per_second {:.3}", total.as_secs_f64() * 1000.0 / secs);
-    eprintln!("QA_METRIC audio_load_ratio_pct {:.3}", total.as_secs_f64() / secs * 100.0);
+    eprintln!(
+        "QA_METRIC audio_render_ms_per_second {:.3}",
+        total.as_secs_f64() * 1000.0 / secs
+    );
+    eprintln!(
+        "QA_METRIC audio_load_ratio_pct {:.3}",
+        total.as_secs_f64() / secs * 100.0
+    );
     eprintln!("QA_METRIC audio_worst_second_pct {:.3}", worst);
     let (mut ti, mut tf) = (0u64, 0u64);
     for (name, ns) in &timers {
         let v = ns.load(Ordering::Relaxed);
-        if name.starts_with("inst") { ti += v } else { tf += v }
+        if name.starts_with("inst") {
+            ti += v
+        } else {
+            tf += v
+        }
     }
     eprintln!(
         "instruments {:.2} s, effects {:.2} s, engine {:.2} s",
@@ -224,7 +284,10 @@ fn audio_load() {
     );
     timers.sort_by_key(|(_, ns)| std::cmp::Reverse(ns.load(Ordering::Relaxed)));
     for (name, ns) in timers.iter().take(25) {
-        eprintln!("  {:>7.3} s  {name}", ns.load(Ordering::Relaxed) as f64 * 1e-9);
+        eprintln!(
+            "  {:>7.3} s  {name}",
+            ns.load(Ordering::Relaxed) as f64 * 1e-9
+        );
     }
     eprintln!(
         "{secs:.1} s of song in {:.2} s: average {:.1} %, worst second {:.1} % (last peak {peak:.2})",

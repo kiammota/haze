@@ -34,7 +34,11 @@ pub struct Table {
 
 impl Clone for Table {
     fn clone(&self) -> Table {
-        Table { t: self.t.clone(), spectrum: self.spectrum.clone(), limited: Mutex::new(Vec::new()) }
+        Table {
+            t: self.t.clone(),
+            spectrum: self.spectrum.clone(),
+            limited: Mutex::new(Vec::new()),
+        }
     }
 }
 
@@ -62,9 +66,12 @@ pub fn build(op: &OpBlock, smooth: bool) -> Table {
     }
     // 2. Tension.
     if tension != 0 {
-        let k =
-            s(f64::from(s(((f64::from(tension.unsigned_abs() as f32 * (1.0 / 128.0))) * 21f64.ln()).exp() - 1.0))
-                * 0.05);
+        let k = s(f64::from(s(((f64::from(
+            tension.unsigned_abs() as f32 * (1.0 / 128.0),
+        )) * 21f64.ln())
+        .exp()
+            - 1.0))
+            * 0.05);
         let v = s((f64::from(k) * 1e18f64.ln()).exp() - 1.0);
         let e = Expo::new(if tension < 0 { -v } else { v });
         for x in t[..N].iter_mut() {
@@ -81,9 +88,13 @@ pub fn build(op: &OpBlock, smooth: bool) -> Table {
     // 4. Pre-filter: the spectrum is kept with its bins from `cut` up set to 0.
     let mut spec = forward(&t[..N]);
     let pf = prefilter as f32 * (1.0 / 128.0);
-    let cut = round(f64::from(s(
-        f64::from(s((f64::from(s(f64::from(pf) * 0.35 + 0.65)) * 1e10f64.ln()).exp() - 1.0)) * 1.6384e-06
-    )));
+    let cut = round(f64::from(s(f64::from(s((f64::from(s(f64::from(pf)
+        * 0.35
+        + 0.65))
+        * 1e10f64.ln())
+    .exp()
+        - 1.0))
+        * 1.6384e-06)));
     let cut = cut.max(0) as usize;
     for b in spec.iter_mut().skip(cut) {
         *b = (0.0, 0.0);
@@ -111,7 +122,11 @@ pub fn build(op: &OpBlock, smooth: bool) -> Table {
     t[N] = t[0];
     // The note that first needs it does not pay for this.
     twiddles(true);
-    Table { t, spectrum: spec, limited: Mutex::new(Vec::new()) }
+    Table {
+        t,
+        spectrum: spec,
+        limited: Mutex::new(Vec::new()),
+    }
 }
 
 /// The tone generator: each harmonic with a level adds a sine at `(h + 1) / N` cycles per sample.
@@ -162,7 +177,11 @@ fn shape_values(shape: i32) -> (f64, f64, f64, f64) {
 fn shapes(op: &OpBlock, t: &mut [f32]) {
     let [shape, _, skew, sine, _] = op.shape;
     let (a4, a0, w, p) = shape_values(shape);
-    let k0 = if a0 < 2.0 { f64::from(s(2.0 / (2.0 - a0))) } else { 0.0 };
+    let k0 = if a0 < 2.0 {
+        f64::from(s(2.0 / (2.0 - a0)))
+    } else {
+        0.0
+    };
     let value = |x: f64| -> f64 {
         if p > 0.0 {
             return if x < 1.0 - p * 0.75 { 1.0 } else { -1.0 };
@@ -175,7 +194,15 @@ fn shapes(op: &OpBlock, t: &mut [f32]) {
             }
             let d = if y >= a0 {
                 let d = 1.0 - (y - a0) * k0;
-                if a4 != 0.0 { if y >= 1.0 { -a4 + d * (1.0 - a4) } else { a4 + d * (1.0 - a4) } } else { d }
+                if a4 != 0.0 {
+                    if y >= 1.0 {
+                        -a4 + d * (1.0 - a4)
+                    } else {
+                        a4 + d * (1.0 - a4)
+                    }
+                } else {
+                    d
+                }
             } else {
                 (y / a0) * 2.0 - 1.0
             };
@@ -184,7 +211,12 @@ fn shapes(op: &OpBlock, t: &mut [f32]) {
         v
     };
     let skew_e = (skew > 0).then(|| {
-        let k = s(f64::from(s(((f64::from(skew as f32 * (1.0 / 128.0))) * 21f64.ln()).exp() - 1.0)) * 0.05);
+        let k = s(
+            f64::from(s(((f64::from(skew as f32 * (1.0 / 128.0))) * 21f64.ln())
+                .exp()
+                - 1.0))
+                * 0.05,
+        );
         Expo::new(s((f64::from(k) * 1e9f64.ln()).exp() - 1.0))
     });
     let shaper = (sine > 0).then(|| f64::from(s(f64::from(sine) * 0.036_815_54)));
@@ -237,10 +269,24 @@ fn shapes(op: &OpBlock, t: &mut [f32]) {
 /// A band-limited copy of `table` for an operator at `hz` (spec "Band limiting"); `None` when the full table serves.
 /// Playing live (`live`) it is the copy of the next semitone up: the limits lie around 18 kHz, and the voices of a detuned
 /// unison then share one copy, where each would cost a transform in the note's first block. A render has the exact one.
-pub fn band_limited(table: &Table, hz: f32, rate: u32, smooth: bool, live: bool) -> Option<Arc<Vec<f32>>> {
+pub fn band_limited(
+    table: &Table,
+    hz: f32,
+    rate: u32,
+    smooth: bool,
+    live: bool,
+) -> Option<Arc<Vec<f32>>> {
     let hz = f64::from(hz.max(0.1));
-    let hz = if live { 2f64.powf((hz.log2() * 12.0).ceil() / 12.0) } else { hz };
-    let top = if smooth { 22050.0 } else { f64::from(s(f64::from(rate) * 0.5)) };
+    let hz = if live {
+        2f64.powf((hz.log2() * 12.0).ceil() / 12.0)
+    } else {
+        hz
+    };
+    let top = if smooth {
+        22050.0
+    } else {
+        f64::from(s(f64::from(rate) * 0.5))
+    };
     let d = (top - 18000.0) * 0.25;
     let ihz = f64::from(s(1.0 / hz));
     let lo = trunc(f64::from(s((d + 18000.0) * ihz))) + 1;
@@ -366,7 +412,11 @@ fn twiddles(inverse: bool) -> &'static [Vec<Twiddle>] {
         let mut len = 2;
         while len <= N {
             let ang = sign * 2.0 * PI / len as f64;
-            stages.push((0..len / 2).map(|k| ((ang * k as f64).cos(), (ang * k as f64).sin())).collect());
+            stages.push(
+                (0..len / 2)
+                    .map(|k| ((ang * k as f64).cos(), (ang * k as f64).sin()))
+                    .collect(),
+            );
             len <<= 1;
         }
         stages
@@ -428,7 +478,10 @@ mod tests {
         let (mut a, mut b) = (vec![0f32; N], vec![0f32; N]);
         inverse(&spec, &mut a);
         inverse_half(&spec, &mut b);
-        let worst = a.iter().zip(&b).fold(0f32, |m, (x, y)| m.max((x - y).abs()));
+        let worst = a
+            .iter()
+            .zip(&b)
+            .fold(0f32, |m, (x, y)| m.max((x - y).abs()));
         assert!(worst < 1e-5, "{worst}");
     }
 
@@ -440,11 +493,21 @@ mod tests {
             *x = (i as f32 / N as f32 * 2.0 - 1.0) * 0.9;
         }
         let spectrum = forward(&t[..N]);
-        let table = Table { t, spectrum, limited: Mutex::new(Vec::new()) };
+        let table = Table {
+            t,
+            spectrum,
+            limited: Mutex::new(Vec::new()),
+        };
         let a = band_limited(&table, 440.0, 48000, false, false).unwrap();
-        assert!(Arc::ptr_eq(&a, &band_limited(&table, 440.0, 48000, false, false).unwrap()));
+        assert!(Arc::ptr_eq(
+            &a,
+            &band_limited(&table, 440.0, 48000, false, false).unwrap()
+        ));
         // A hair higher has the same limits; an octave up does not.
-        assert!(Arc::ptr_eq(&a, &band_limited(&table, 440.001, 48000, false, false).unwrap()));
+        assert!(Arc::ptr_eq(
+            &a,
+            &band_limited(&table, 440.001, 48000, false, false).unwrap()
+        ));
         let b = band_limited(&table, 880.0, 48000, false, false).unwrap();
         assert!(!Arc::ptr_eq(&a, &b));
         let fresh = band_limited(&table.clone(), 440.0, 48000, false, false).unwrap();
@@ -476,7 +539,12 @@ mod tests {
         let peak = tb.t[..N].iter().fold(0f32, |m, &x| m.max(x.abs()));
         assert!((peak - 1.0).abs() < 1e-6, "{peak}");
         // Phase 0 starts the sine at 0 rising.
-        assert!(tb.t[0].abs() < 1e-3 && tb.t[N / 4] > 0.99, "{} {}", tb.t[0], tb.t[N / 4]);
+        assert!(
+            tb.t[0].abs() < 1e-3 && tb.t[N / 4] > 0.99,
+            "{} {}",
+            tb.t[0],
+            tb.t[N / 4]
+        );
     }
 
     #[test]

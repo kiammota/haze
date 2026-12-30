@@ -45,7 +45,8 @@ impl ApplicationHandler for Smoke {
             event_loop.exit();
         } else {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
-                self.finish_after.map_or(self.deadline, |end| end.min(self.deadline)),
+                self.finish_after
+                    .map_or(self.deadline, |end| end.min(self.deadline)),
             ));
         }
     }
@@ -57,18 +58,34 @@ impl ApplicationHandler for Smoke {
         let attrs = Window::default_attributes()
             .with_title("Haze platform smoke")
             .with_inner_size(winit::dpi::LogicalSize::new(160.0, 96.0));
-        let window = Rc::new(event_loop.create_window(attrs).expect("create native window"));
+        let window = Rc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("create native window"),
+        );
         let caps = PlatformCapabilities::for_window(&window);
-        assert_eq!(caps.backend, self.expected, "unexpected native window backend");
-        assert_eq!(caps.global_window_position, self.expected != Backend::Wayland);
+        assert_eq!(
+            caps.backend, self.expected,
+            "unexpected native window backend"
+        );
+        assert_eq!(
+            caps.global_window_position,
+            self.expected != Backend::Wayland
+        );
         assert_eq!(caps.plugin_embedding, self.expected != Backend::Wayland);
-        assert_eq!(caps.global_cursor_position, self.expected != Backend::Wayland);
+        assert_eq!(
+            caps.global_cursor_position,
+            self.expected != Backend::Wayland
+        );
         assert_eq!(caps.cursor_reposition, self.expected != Backend::Wayland);
         assert_eq!(caps.cursor_capture, self.expected != Backend::Wayland);
         if self.expected == Backend::Wayland {
             assert!(shell::input::global_cursor_position(&window).is_none());
         } else {
-            assert!(shell::input::global_cursor_position(&window).is_some(), "read native pointer position");
+            assert!(
+                shell::input::global_cursor_position(&window).is_some(),
+                "read native pointer position"
+            );
         }
 
         #[cfg(target_os = "linux")]
@@ -82,8 +99,11 @@ impl ApplicationHandler for Smoke {
             );
         }
 
-        let surface = shell::surface::create_window_surface(window.clone()).expect("create presentation surface");
-        self.cursors.register(event_loop, 1, vec![255; 4 * 8 * 8], 8, 8, (1, 1)).expect("register custom cursor");
+        let surface = shell::surface::create_window_surface(window.clone())
+            .expect("create presentation surface");
+        self.cursors
+            .register(event_loop, 1, vec![255; 4 * 8 * 8], 8, 8, (1, 1))
+            .expect("register custom cursor");
         for cursor in [
             Cursor::Default,
             Cursor::Pointer,
@@ -111,7 +131,9 @@ impl ApplicationHandler for Smoke {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(window) = self.window.as_ref().filter(|window| window.id() == id) else { return };
+        let Some(window) = self.window.as_ref().filter(|window| window.id() == id) else {
+            return;
+        };
         if let WindowEvent::Resized(size) = event
             && self.expected != Backend::Wayland
             && self.initial_size.is_some_and(|initial| initial != size)
@@ -142,7 +164,9 @@ impl ApplicationHandler for Smoke {
                     self.cursors.forget(id);
                     #[cfg(target_os = "linux")]
                     if self.transfer.is_some() {
-                        let end = *self.finish_after.get_or_insert_with(|| Instant::now() + Duration::from_millis(250));
+                        let end = *self
+                            .finish_after
+                            .get_or_insert_with(|| Instant::now() + Duration::from_millis(250));
                         event_loop.set_control_flow(ControlFlow::WaitUntil(end));
                         return;
                     }
@@ -169,7 +193,8 @@ impl ApplicationHandler for Smoke {
             self.cursors.apply(window, Cursor::Hidden);
             self.cursors.apply(window, Cursor::Default);
             if grab.is_some() {
-                shell::input::set_cursor_grab(window, CursorGrabMode::None).expect("release native pointer");
+                shell::input::set_cursor_grab(window, CursorGrabMode::None)
+                    .expect("release native pointer");
             }
             self.cursor_checked = true;
             self.presented = true;
@@ -206,7 +231,9 @@ fn main() {
         println!("HAZE_TEST_SKIP kind=fixture reason=HAZE_QA_BACKEND_unset");
         return;
     };
-    let backend = backend.into_string().expect("HAZE_QA_BACKEND must be valid Unicode");
+    let backend = backend
+        .into_string()
+        .expect("HAZE_QA_BACKEND must be valid Unicode");
     let expected = match backend.as_str() {
         "x11" => Backend::X11,
         "wayland" => Backend::Wayland,
@@ -220,9 +247,15 @@ fn main() {
         if std::env::var("HAZE_QA_FAIL_WAYLAND").as_deref() == Ok("1") {
             assert_eq!(expected, Backend::X11, "the retry must select X11");
             if std::env::var("HAZE_INTERNAL_X11_RETRY").as_deref() == Ok("1") {
-                assert!(shell::platform::linux::use_x11(), "retry did not select X11");
+                assert!(
+                    shell::platform::linux::use_x11(),
+                    "retry did not select X11"
+                );
             } else {
-                assert!(!shell::platform::linux::use_x11(), "initial selection must be Wayland");
+                assert!(
+                    !shell::platform::linux::use_x11(),
+                    "initial selection must be Wayland"
+                );
                 println!("HAZE_X11_FALLBACK_RETRY from=wayland");
                 shell::platform::linux::retry_display_after_failure();
                 panic!("Wayland failure did not restart on X11");
@@ -249,10 +282,24 @@ fn main() {
         finish_after: None,
         deadline: Instant::now() + Duration::from_secs(15),
     };
-    event_loop.run_app(&mut smoke).expect("run native event loop");
-    assert!(smoke.presented, "timed out before presenting a native buffer");
-    assert!(smoke.cursor_checked, "native cursor checks did not complete");
-    assert!(smoke.roundtrip, "timed out waiting for a native window event");
-    assert!(smoke.completed, "native presentation after the event did not complete");
+    event_loop
+        .run_app(&mut smoke)
+        .expect("run native event loop");
+    assert!(
+        smoke.presented,
+        "timed out before presenting a native buffer"
+    );
+    assert!(
+        smoke.cursor_checked,
+        "native cursor checks did not complete"
+    );
+    assert!(
+        smoke.roundtrip,
+        "timed out waiting for a native window event"
+    );
+    assert!(
+        smoke.completed,
+        "native presentation after the event did not complete"
+    );
     println!("HAZE_PLATFORM_SMOKE_PASS backend={backend}");
 }

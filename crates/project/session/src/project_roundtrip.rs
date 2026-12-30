@@ -5,7 +5,10 @@
 
 //! Semantic coverage for importing an FLP, editing it and reopening the saved HZ.
 
-use crate::{haze_state, project_io, projects, session::Session, settings_file::SettingsStore, transport::Transport};
+use crate::{
+    haze_state, project_io, projects, session::Session, settings_file::SettingsStore,
+    transport::Transport,
+};
 
 #[test]
 fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
@@ -21,7 +24,12 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     channel.volume = 0.625;
     channel.pan = -0.25;
     channel.mixer_track = 2;
-    channel.sound.stretch = [(768.0f32).to_bits(), (-700i32) as u32, (-10000i32) as u32, 0];
+    channel.sound.stretch = [
+        (768.0f32).to_bits(),
+        (-700i32) as u32,
+        (-10000i32) as u32,
+        0,
+    ];
     channel.envelopes[model::Envelope::VOLUME].enabled = true;
     channel.envelopes[model::Envelope::VOLUME].attack = 512;
     let mut note = model::Note::step(0, 24);
@@ -36,7 +44,10 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     original.mixer[1].routes = vec![0, 2];
     let mut clip = model::Clip::new(0, 384, 0, model::ClipSource::Channel(0));
     clip.set_gain(2.0);
-    original.arrangements.push(model::Arrangement { clips: vec![clip], ..Default::default() });
+    original.arrangements.push(model::Arrangement {
+        clips: vec![clip],
+        ..Default::default()
+    });
 
     let mut file = flp::project::create(&original).unwrap();
     flp::project::apply(&original, &mut file).unwrap();
@@ -50,8 +61,14 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     assert_eq!(imported.mixer[1].volume, Some(0.625));
     assert_eq!(imported.mixer[1].pan, Some(-0.25));
     assert_eq!(imported.mixer[1].routes, vec![0, 2]);
-    assert_eq!(imported.channels[0].sound.stretch, original.channels[0].sound.stretch);
-    assert_eq!(imported.channels[0].envelopes[model::Envelope::VOLUME].attack, 512);
+    assert_eq!(
+        imported.channels[0].sound.stretch,
+        original.channels[0].sound.stretch
+    );
+    assert_eq!(
+        imported.channels[0].envelopes[model::Envelope::VOLUME].attack,
+        512
+    );
     assert!(imported.patterns[0].notes[0].slide());
 
     let mut session = Session::new(imported.clone(), Transport::new(None), settings);
@@ -81,10 +98,19 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     assert_eq!(project.mixer[1].volume, Some(0.625));
     assert_eq!(project.mixer[1].pan, Some(-0.25));
     assert_eq!(project.mixer[1].routes, vec![0, 2]);
-    assert_eq!(project.channels[0].sound.stretch, original.channels[0].sound.stretch);
-    assert_eq!(project.channels[0].envelopes[model::Envelope::VOLUME].attack, 512);
+    assert_eq!(
+        project.channels[0].sound.stretch,
+        original.channels[0].sound.stretch
+    );
+    assert_eq!(
+        project.channels[0].envelopes[model::Envelope::VOLUME].attack,
+        512
+    );
     let restored_note = project.patterns[0].notes[0];
-    assert_eq!((restored_note.key, restored_note.velocity, restored_note.pan), (67, 83, 39));
+    assert_eq!(
+        (restored_note.key, restored_note.velocity, restored_note.pan),
+        (67, 83, 39)
+    );
     assert!(restored_note.slide());
     let clip = project.arrangements[0].clips[0];
     assert_eq!(clip.pitch_cents(), -723);
@@ -98,7 +124,10 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
 fn unavailable_plugin_state_and_unknown_wrapper_records_survive_saves() {
     use flp::wrapper::{self, Records};
 
-    let dir = std::env::temp_dir().join(format!("haze-missing-plugin-roundtrip-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "haze-missing-plugin-roundtrip-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let settings = SettingsStore::memory();
@@ -123,7 +152,11 @@ fn unavailable_plugin_state_and_unknown_wrapper_records_survive_saves() {
     let (result, message) = project_io::save(&mut session, &first);
     assert!(result.is_ok(), "{message}");
     let (file, project, _) = project_io::read(&first).unwrap();
-    let mut reopened = Session::new(project.clone(), Transport::new(None), SettingsStore::memory());
+    let mut reopened = Session::new(
+        project.clone(),
+        Transport::new(None),
+        SettingsStore::memory(),
+    );
     project_io::open_in(&mut reopened, file, project, first);
     let second = dir.join("second.hz");
     let (result, message) = project_io::save(&mut reopened, &second);
@@ -132,6 +165,9 @@ fn unavailable_plugin_state_and_unknown_wrapper_records_survive_saves() {
     let restored = project.channels[row].plugin_state.as_deref().unwrap();
     assert_eq!(restored, original);
     assert_eq!(wrapper::decode(restored), Some(reference));
-    assert_eq!(Records::parse(restored).unwrap().get(901), Some([17, 0, 200, 1].as_slice()));
+    assert_eq!(
+        Records::parse(restored).unwrap().get(901),
+        Some([17, 0, 200, 1].as_slice())
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

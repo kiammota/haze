@@ -35,7 +35,11 @@ pub struct SlotTimingSnapshot {
 impl SlotTiming {
     pub fn snapshot(&self, reset: bool) -> SlotTimingSnapshot {
         let read = |value: &AtomicU64| {
-            if reset { value.swap(0, Ordering::Relaxed) } else { value.load(Ordering::Relaxed) }
+            if reset {
+                value.swap(0, Ordering::Relaxed)
+            } else {
+                value.load(Ordering::Relaxed)
+            }
         };
         SlotTimingSnapshot {
             priority_inheritance: self.priority_inheritance.load(Ordering::Relaxed),
@@ -81,7 +85,9 @@ impl<T> SlotLock<T> {
         #[cfg(not(target_os = "linux"))]
         let inner = Inner::Standard(Mutex::new(value));
         #[cfg(target_os = "linux")]
-        timing.priority_inheritance.store(matches!(&inner, Inner::Priority(_)), Ordering::Relaxed);
+        timing
+            .priority_inheritance
+            .store(matches!(&inner, Inner::Priority(_)), Ordering::Relaxed);
         Self { inner, timing }
     }
 
@@ -97,23 +103,36 @@ impl<T> SlotLock<T> {
         let before = Instant::now();
         let result = match &self.inner {
             #[cfg(target_os = "linux")]
-            Inner::Priority(lock) => {
-                lock.lock().map(InnerGuard::Priority).map_err(|e| InnerGuard::Priority(e.into_inner()))
-            }
-            Inner::Standard(lock) => {
-                lock.lock().map(InnerGuard::Standard).map_err(|e| InnerGuard::Standard(e.into_inner()))
-            }
+            Inner::Priority(lock) => lock
+                .lock()
+                .map(InnerGuard::Priority)
+                .map_err(|e| InnerGuard::Priority(e.into_inner())),
+            Inner::Standard(lock) => lock
+                .lock()
+                .map(InnerGuard::Standard)
+                .map_err(|e| InnerGuard::Standard(e.into_inner())),
         };
         let acquired = Instant::now();
         if feeder {
-            self.timing.feeder_wait_ns.fetch_max(nanos(acquired.duration_since(before)), Ordering::Relaxed);
+            self.timing
+                .feeder_wait_ns
+                .fetch_max(nanos(acquired.duration_since(before)), Ordering::Relaxed);
         }
         let (inner, poisoned) = match result {
             Ok(guard) => (guard, false),
             Err(guard) => (guard, true),
         };
-        let guard = SlotGuard { inner, timing: &self.timing, feeder, acquired };
-        if poisoned { Err(PoisonError::new(guard)) } else { Ok(guard) }
+        let guard = SlotGuard {
+            inner,
+            timing: &self.timing,
+            feeder,
+            acquired,
+        };
+        if poisoned {
+            Err(PoisonError::new(guard))
+        } else {
+            Ok(guard)
+        }
     }
 }
 
@@ -145,7 +164,11 @@ impl<T> DerefMut for SlotGuard<'_, T> {
 impl<T> Drop for SlotGuard<'_, T> {
     fn drop(&mut self) {
         let hold = nanos(self.acquired.elapsed());
-        let max = if self.feeder { &self.timing.feeder_hold_ns } else { &self.timing.control_hold_ns };
+        let max = if self.feeder {
+            &self.timing.feeder_hold_ns
+        } else {
+            &self.timing.control_hold_ns
+        };
         max.fetch_max(hold, Ordering::Relaxed);
     }
 }
@@ -172,16 +195,22 @@ mod priority {
 
     impl<T> PriorityMutex<T> {
         pub(super) fn new(value: T) -> Result<Self, T> {
-            let mutex = Box::new(UnsafeCell::new(MaybeUninit::<libc::pthread_mutex_t>::uninit()));
+            let mutex = Box::new(UnsafeCell::new(
+                MaybeUninit::<libc::pthread_mutex_t>::uninit(),
+            ));
             let mut attr = MaybeUninit::<libc::pthread_mutexattr_t>::uninit();
             // SAFETY: attr and mutex point to uninitialized storage of the correct type.
             let initialized = unsafe {
                 if libc::pthread_mutexattr_init(attr.as_mut_ptr()) != 0 {
                     false
                 } else {
-                    let protocol = libc::pthread_mutexattr_setprotocol(attr.as_mut_ptr(), libc::PTHREAD_PRIO_INHERIT);
-                    let result =
-                        protocol == 0 && libc::pthread_mutex_init((*mutex.get()).as_mut_ptr(), attr.as_ptr()) == 0;
+                    let protocol = libc::pthread_mutexattr_setprotocol(
+                        attr.as_mut_ptr(),
+                        libc::PTHREAD_PRIO_INHERIT,
+                    );
+                    let result = protocol == 0
+                        && libc::pthread_mutex_init((*mutex.get()).as_mut_ptr(), attr.as_ptr())
+                            == 0;
                     libc::pthread_mutexattr_destroy(attr.as_mut_ptr());
                     result
                 }
@@ -189,7 +218,11 @@ mod priority {
             if !initialized {
                 return Err(value);
             }
-            Ok(Self { mutex, value: UnsafeCell::new(value), poisoned: AtomicBool::new(false) })
+            Ok(Self {
+                mutex,
+                value: UnsafeCell::new(value),
+                poisoned: AtomicBool::new(false),
+            })
         }
 
         pub(super) fn lock(&self) -> LockResult<PriorityGuard<'_, T>> {
@@ -197,8 +230,16 @@ mod priority {
             // cannot be destroyed while self is borrowed.
             let status = unsafe { libc::pthread_mutex_lock((*self.mutex.get()).as_mut_ptr()) };
             assert_eq!(status, 0, "locking the stream's PI mutex failed");
-            let guard = PriorityGuard { lock: self, was_panicking: std::thread::panicking(), not_send: PhantomData };
-            if self.poisoned.load(Ordering::Acquire) { Err(PoisonError::new(guard)) } else { Ok(guard) }
+            let guard = PriorityGuard {
+                lock: self,
+                was_panicking: std::thread::panicking(),
+                not_send: PhantomData,
+            };
+            if self.poisoned.load(Ordering::Acquire) {
+                Err(PoisonError::new(guard))
+            } else {
+                Ok(guard)
+            }
         }
     }
 

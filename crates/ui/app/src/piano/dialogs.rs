@@ -57,12 +57,20 @@ impl Tool {
 
     /// The title when opened from the event editor's Tools (event-editor.md §4).
     pub fn events_title(self) -> &'static str {
-        if self == Tool::Lfo { "Events - LFO" } else { "Events - level scaling" }
+        if self == Tool::Lfo {
+            "Events - LFO"
+        } else {
+            "Events - level scaling"
+        }
     }
 
     /// The title over the Control lane `lane`: LFO's says "Events" on a channel lane (piano-lfo.md §1).
     pub fn title_on(self, lane: Lane) -> &'static str {
-        if self == Tool::Lfo && lane.is_channel() { "Events - LFO" } else { self.title() }
+        if self == Tool::Lfo && lane.is_channel() {
+            "Events - LFO"
+        } else {
+            self.title()
+        }
     }
 
     /// The undo step an Accept makes.
@@ -147,7 +155,11 @@ impl DlgKnob for Knob {
 
     /// Position after Reset; Center's is on the velocity lane.
     fn default_pos(self) -> f32 {
-        let (f, l, c) = (flam::Settings::default(), levels::Settings::default(), claw::Settings::default());
+        let (f, l, c) = (
+            flam::Settings::default(),
+            levels::Settings::default(),
+            claw::Settings::default(),
+        );
         Ui::pos_of(
             self,
             &f,
@@ -331,7 +343,16 @@ impl Ui {
 
     /// The 0..1 position of knob `k`.
     pub fn get(&self, k: Knob) -> f32 {
-        Self::pos_of(k, &self.flam, &self.levels, &self.claw, &self.lfo, &self.quant, &self.chop, &self.rand)
+        Self::pos_of(
+            k,
+            &self.flam,
+            &self.levels,
+            &self.claw,
+            &self.lfo,
+            &self.quant,
+            &self.chop,
+            &self.rand,
+        )
     }
 
     pub fn set(&mut self, k: Knob, v: f32) {
@@ -389,17 +410,29 @@ impl Ui {
             Knob::QStart => quantize::Settings::pct_text(self.quant.start),
             Knob::QSens => self.quant.sens_text(ppq),
             Knob::QDur => quantize::Settings::pct_text(self.quant.dur),
-            Knob::QLevel(i) => quantize::Settings::pct_text(self.quant.levels[usize::from(i.min(5))]),
+            Knob::QLevel(i) => {
+                quantize::Settings::pct_text(self.quant.levels[usize::from(i.min(5))])
+            }
             Knob::ChopTimeMul => self.chop.time_mul_text(),
-            Knob::ChopLevel(i) => quantize::Settings::pct_text(self.chop.levels[usize::from(i.min(5))]),
+            Knob::ChopLevel(i) => {
+                quantize::Settings::pct_text(self.chop.levels[usize::from(i.min(5))])
+            }
             Knob::RandOctave => format!("Octave: {}", r.octave),
-            Knob::RandRange => format!("Range: {} octave{}", r.range, if r.range == 1 { "" } else { "s" }),
+            Knob::RandRange => format!(
+                "Range: {} octave{}",
+                r.range,
+                if r.range == 1 { "" } else { "s" }
+            ),
             Knob::RandStack => format!("Stack: {}", r.stack),
             Knob::RandLength => r.length_text(),
             Knob::RandVariation => r.variation_text(),
             Knob::RandPopulation => r.population_text(),
             Knob::RandLevel(i) => {
-                format!("{}: {}", quantize::LEVELS[usize::from(i.min(5))].1, r.amount_text(usize::from(i)))
+                format!(
+                    "{}: {}",
+                    quantize::LEVELS[usize::from(i.min(5))].1,
+                    r.amount_text(usize::from(i))
+                )
             }
         }
     }
@@ -435,7 +468,10 @@ impl Ui {
 
 /// Options ▸ (piano-flam.md §5).
 pub fn options_menu() -> Vec<PItem> {
-    flam::Preset::ALL.iter().map(|&p| PItem::new(p.name(), Cmd::FlamPreset(p))).collect()
+    flam::Preset::ALL
+        .iter()
+        .map(|&p| PItem::new(p.name(), Cmd::FlamPreset(p)))
+        .collect()
 }
 
 /// Start `tool`'s session on the piano roll's channel and preview the settings last accepted; another dialog's
@@ -489,7 +525,12 @@ pub fn open_events(s: &mut State, tool: Tool) {
     d.tool = tool;
     d.on_events = true;
     match tool {
-        Tool::Levels => d.levels = levels::Settings { center: if bipolar { 0.5 } else { 0.0 }, ..d.kept_levels },
+        Tool::Levels => {
+            d.levels = levels::Settings {
+                center: if bipolar { 0.5 } else { 0.0 },
+                ..d.kept_levels
+            }
+        }
         _ => d.lfo = d.kept_lfo,
     }
     preview(s);
@@ -498,7 +539,9 @@ pub fn open_events(s: &mut State, tool: Tool) {
 /// Scroll Limit's keyboard so its range shows, centred, when it would not (a Haze choice, piano-limit.md §5).
 fn show_range(s: &mut State) {
     let d = &mut s.piano_dlg;
-    let Some((lo, hi)) = d.limit.range else { return };
+    let Some((lo, hi)) = d.limit.range else {
+        return;
+    };
     let (a, b) = (white_x(i32::from(lo)), white_x(i32::from(hi)) + KEY_W);
     if a < d.kb_scroll || b > d.kb_scroll + KB_W {
         d.kb_scroll = ((a + b - KB_W) / 2.0).round();
@@ -542,19 +585,31 @@ pub fn act(s: &mut State, a: Act) {
             Tool::Flip => d.flip = flip::Settings::default(),
             Tool::Levels if d.on_events => {
                 d.levels = levels::Settings {
-                    center: if model::target::bipolar(s.events.target) { 0.5 } else { 0.0 },
+                    center: if model::target::bipolar(s.events.target) {
+                        0.5
+                    } else {
+                        0.0
+                    },
                     ..levels::Settings::reset(lane)
                 }
             }
             Tool::Levels => d.levels = levels::Settings::reset(lane),
             Tool::Limit => {
-                d.limit = limit::Settings { range: span, ..limit::Settings::default() };
+                d.limit = limit::Settings {
+                    range: span,
+                    ..limit::Settings::default()
+                };
                 show_range(s);
             }
             Tool::Claw => d.claw = claw::Settings::default(),
             Tool::Lfo => d.lfo = lfo::Settings::default(),
-            Tool::Quantize => (d.quant, d.quant_tpl) = (quantize::Settings::default(), quantize::Template::default()),
-            Tool::Chop => (d.chop, d.chop_pat) = (chop::Settings::default(), chop::ChopPattern::default()),
+            Tool::Quantize => {
+                (d.quant, d.quant_tpl) =
+                    (quantize::Settings::default(), quantize::Template::default())
+            }
+            Tool::Chop => {
+                (d.chop, d.chop_pat) = (chop::Settings::default(), chop::ChopPattern::default())
+            }
             Tool::Randomize => d.rand = d.rand.reset(),
         },
         Act::RandPattern => d.rand.pattern = !d.rand.pattern,
@@ -564,8 +619,16 @@ pub fn act(s: &mut State, a: Act) {
         Act::ResetBefore => d.rand.reset_before = !d.rand.reset_before,
         Act::Bipolar => d.rand.bipolar = !d.rand.bipolar,
         Act::Seed { levels, up } => {
-            let seed = if levels { &mut d.rand.levels_seed } else { &mut d.rand.pattern_seed };
-            *seed = if up { seed.wrapping_add(1) } else { seed.wrapping_sub(1) };
+            let seed = if levels {
+                &mut d.rand.levels_seed
+            } else {
+                &mut d.rand.pattern_seed
+            };
+            *seed = if up {
+                seed.wrapping_add(1)
+            } else {
+                seed.wrapping_sub(1)
+            };
         }
         Act::Absolute if d.tool == Tool::Chop => d.chop.absolute = !d.chop.absolute,
         Act::Group if d.tool == Tool::Chop => d.chop.group = !d.chop.group,
@@ -592,7 +655,11 @@ pub fn act(s: &mut State, a: Act) {
 
 /// The open dialog's key and scale: Randomize's, else Limit's.
 pub fn key_scale(d: &Ui) -> (u8, usize) {
-    if d.tool == Tool::Randomize { (d.rand.key, d.rand.scale) } else { (d.limit.key, d.limit.scale) }
+    if d.tool == Tool::Randomize {
+        (d.rand.key, d.rand.scale)
+    } else {
+        (d.limit.key, d.limit.scale)
+    }
 }
 
 /// Limit's Key ▸ menu (piano-limit.md §1), also Randomize's (piano-randomize.md §1), `key` ticked.
@@ -600,15 +667,18 @@ pub fn key_menu(key: u8) -> Vec<PItem> {
     limit::KEYS
         .iter()
         .enumerate()
-        .map(|(i, &n)| PItem::new(n, Cmd::Limit(LCmd::Key(i as u8))).mark(Mark::Radio(usize::from(key) == i)))
+        .map(|(i, &n)| {
+            PItem::new(n, Cmd::Limit(LCmd::Key(i as u8))).mark(Mark::Radio(usize::from(key) == i))
+        })
         .collect()
 }
 
 /// Limit's scale ▸ menu, also Randomize's: "(none)", then the chords file in two columns with its headings and
 /// separators (§1), `scale` ticked.
 pub fn scale_menu(scale: usize) -> Vec<PItem> {
-    let pick =
-        |k: usize, label: &'static str| PItem::new(label, Cmd::Limit(LCmd::Scale(k))).mark(Mark::Radio(scale == k));
+    let pick = |k: usize, label: &'static str| {
+        PItem::new(label, Cmd::Limit(LCmd::Scale(k))).mark(Mark::Radio(scale == k))
+    };
     let mut items = vec![pick(0, "(none)"), PItem::head("Chords")];
     for k in 1..=chords::ENTRIES.len() {
         if chords::SEPARATED.contains(&k) {
@@ -674,7 +744,11 @@ pub fn nearer_end(s: &State, k: i32) -> bool {
 pub fn set_end(s: &mut State, high: bool, k: i32) {
     let (lo, hi) = s.piano_dlg.limit.shown_range();
     let k = k.clamp(0, crate::piano::TOP_KEY) as u16;
-    let range = if high { (lo, k.max(lo)) } else { (k.min(hi), hi) };
+    let range = if high {
+        (lo, k.max(lo))
+    } else {
+        (k.min(hi), hi)
+    };
     if s.piano_dlg.limit.range != Some(range) {
         s.piano_dlg.limit.range = Some(range);
         preview(s);
@@ -686,7 +760,9 @@ pub fn period_menu(set: &claw::Settings) -> Vec<PItem> {
     claw::PERIODS
         .iter()
         .enumerate()
-        .map(|(i, &(_, name))| PItem::new(name, Cmd::Claw(CCmd::Period(i))).mark(Mark::Radio(set.period == i)))
+        .map(|(i, &(_, name))| {
+            PItem::new(name, Cmd::Claw(CCmd::Period(i))).mark(Mark::Radio(set.period == i))
+        })
         .collect()
 }
 
@@ -714,7 +790,10 @@ pub fn claw_cmd(s: &mut State, c: CCmd) {
 
 /// LFO's Shape ▸ menu (piano-lfo.md §1).
 pub fn shape_menu(set: &lfo::Settings) -> Vec<PItem> {
-    lfo::Shape::ALL.iter().map(|&w| PItem::new(w.name(), Cmd::LfoShape(w)).mark(Mark::Radio(set.shape == w))).collect()
+    lfo::Shape::ALL
+        .iter()
+        .map(|&w| PItem::new(w.name(), Cmd::LfoShape(w)).mark(Mark::Radio(set.shape == w)))
+        .collect()
 }
 
 /// A shape picked: it previews at once.
@@ -769,8 +848,16 @@ mod tests {
     fn knob_positions_round_trip() {
         let mut d = Ui::default();
         assert_eq!(
-            [Knob::FlamTime, Knob::FlamVel, Knob::Center, Knob::Mult, Knob::Offset, Knob::Tension, Knob::ClawTime]
-                .map(|k| d.get(k)),
+            [
+                Knob::FlamTime,
+                Knob::FlamVel,
+                Knob::Center,
+                Knob::Mult,
+                Knob::Offset,
+                Knob::Tension,
+                Knob::ClawTime
+            ]
+            .map(|k| d.get(k)),
             [1.0 / 3.0, 85.0 / 128.0, 0.0, 0.75, 0.5, 0.5, 0.5]
         );
         d.set(Knob::Mult, 0.75 - 5.0 / 64.0);
@@ -792,8 +879,20 @@ mod tests {
         assert!(d.on(Act::Stretch) && d.on(Act::Short));
         d.set(Knob::ClawTime, 0.5 - 16.0 / 64.0);
         assert_eq!(d.text(Knob::ClawTime, 96), "Time distribution: -50%");
-        let names = |items: Vec<PItem>| items.iter().map(|i| i.label.to_string()).collect::<Vec<_>>().join(",");
-        assert_eq!(names(period_menu(&d.claw)), "Beat,2 beats,4 beats,8 beats,16 beats");
-        assert_eq!(names(trash_menu(&d.claw)), "1/4,2/4,3/4,4/4,,1/3,2/3,3/3,,1/2,2/2,,(none)");
+        let names = |items: Vec<PItem>| {
+            items
+                .iter()
+                .map(|i| i.label.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        assert_eq!(
+            names(period_menu(&d.claw)),
+            "Beat,2 beats,4 beats,8 beats,16 beats"
+        );
+        assert_eq!(
+            names(trash_menu(&d.claw)),
+            "1/4,2/4,3/4,4/4,,1/3,2/3,3/3,,1/2,2/2,,(none)"
+        );
     }
 }

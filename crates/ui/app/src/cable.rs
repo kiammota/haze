@@ -56,7 +56,15 @@ const fn p(
     unit: &'static str,
     hint: &'static str,
 ) -> Param {
-    Param { name, default, min, max, decimals, unit, hint }
+    Param {
+        name,
+        default,
+        min,
+        max,
+        decimals,
+        unit,
+        hint,
+    }
 }
 
 /// Indices into `PARAMS`.
@@ -77,14 +85,70 @@ pub mod k {
 pub const PARAMS: [Param; 11] = [
     // Defaults tuned by eye in the debug panel (2026-10-15). The sockets sit about 39 px above the mixer's bottom, so
     // the sag dips the low point below the window.
-    p("Sag", 58.0, 0.0, 150.0, 0, "px", "How far a cable sags below its sockets at rest (sets each cable's length)"),
+    p(
+        "Sag",
+        58.0,
+        0.0,
+        150.0,
+        0,
+        "px",
+        "How far a cable sags below its sockets at rest (sets each cable's length)",
+    ),
     p("Gravity", 986.0, 0.0, 6000.0, 0, "px/s²", "Pull downward"),
-    p("Speed kept", 0.01, 0.01, 1.0, 2, "/s", "Share of its speed a cable keeps each second (lower settles sooner)"),
-    p("Stiffness", 1.0, 0.0, 1.0, 2, "x", "How straight a cable wants to stay (0 = a limp chain)"),
-    p("Bend strength", 0.71, 0.0, 1.0, 2, "x", "How hard the stiffness pushes back"),
-    p("Iterations", 16.0, 1.0, 60.0, 0, "", "Constraint passes per substep (more = less stretchy)"),
-    p("Point spacing", 3.0, 3.0, 30.0, 0, "px", "Length between a cable's points (smaller = smoother, more work)"),
-    p("Max speed", 878.0, 100.0, 10000.0, 0, "px/s", "Fastest a point may move"),
+    p(
+        "Speed kept",
+        0.01,
+        0.01,
+        1.0,
+        2,
+        "/s",
+        "Share of its speed a cable keeps each second (lower settles sooner)",
+    ),
+    p(
+        "Stiffness",
+        1.0,
+        0.0,
+        1.0,
+        2,
+        "x",
+        "How straight a cable wants to stay (0 = a limp chain)",
+    ),
+    p(
+        "Bend strength",
+        0.71,
+        0.0,
+        1.0,
+        2,
+        "x",
+        "How hard the stiffness pushes back",
+    ),
+    p(
+        "Iterations",
+        16.0,
+        1.0,
+        60.0,
+        0,
+        "",
+        "Constraint passes per substep (more = less stretchy)",
+    ),
+    p(
+        "Point spacing",
+        3.0,
+        3.0,
+        30.0,
+        0,
+        "px",
+        "Length between a cable's points (smaller = smoother, more work)",
+    ),
+    p(
+        "Max speed",
+        878.0,
+        100.0,
+        10000.0,
+        0,
+        "px/s",
+        "Fastest a point may move",
+    ),
     p(
         "Switch tug",
         4.0,
@@ -94,8 +158,24 @@ pub const PARAMS: [Param; 11] = [
         "px",
         "On a track change or a jump, how much of the move the cable feels as a yank (the rest moves it along)",
     ),
-    p("Switch kick", 0.0, 0.0, 3000.0, 0, "px/s", "On a track change, a sideways shove against the move"),
-    p("Switch lift", 43.0, 0.0, 3000.0, 0, "px/s", "On a track change, an upward pop"),
+    p(
+        "Switch kick",
+        0.0,
+        0.0,
+        3000.0,
+        0,
+        "px/s",
+        "On a track change, a sideways shove against the move",
+    ),
+    p(
+        "Switch lift",
+        43.0,
+        0.0,
+        3000.0,
+        0,
+        "px/s",
+        "On a track change, an upward pop",
+    ),
 ];
 
 /// What the debug panel's controls do (views/cabledebug.rs).
@@ -116,7 +196,9 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { v: PARAMS.map(|p| p.default) }
+        Tuning {
+            v: PARAMS.map(|p| p.default),
+        }
     }
 }
 
@@ -132,16 +214,27 @@ impl Tuning {
     }
     pub fn text(&self, i: usize) -> String {
         let p = &PARAMS[i];
-        format!("{:.*} {}", p.decimals, self.v[i], p.unit).trim_end().to_string()
+        format!("{:.*} {}", p.decimals, self.v[i], p.unit)
+            .trim_end()
+            .to_string()
     }
     /// One `name = value` line per factor (what the debug panel's Save writes).
     pub fn dump(&self) -> String {
-        PARAMS.iter().zip(self.v).map(|(p, v)| format!("{} = {v:.*}\n", p.name, p.decimals)).collect()
+        PARAMS
+            .iter()
+            .zip(self.v)
+            .map(|(p, v)| format!("{} = {v:.*}\n", p.name, p.decimals))
+            .collect()
     }
     pub fn load(&mut self, text: &str) {
         for line in text.lines() {
-            let Some((name, val)) = line.split_once('=') else { continue };
-            if let (Some(i), Ok(x)) = (PARAMS.iter().position(|p| p.name == name.trim()), val.trim().parse::<f32>()) {
+            let Some((name, val)) = line.split_once('=') else {
+                continue;
+            };
+            if let (Some(i), Ok(x)) = (
+                PARAMS.iter().position(|p| p.name == name.trim()),
+                val.trim().parse::<f32>(),
+            ) {
                 self.set(i, x);
             }
         }
@@ -153,7 +246,10 @@ impl Tuning {
         (0..=CURVE)
             .map(|i| {
                 let t = i as f32 / CURVE as f32;
-                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t + 4.0 * sag * t * (1.0 - t))
+                (
+                    a.0 + (b.0 - a.0) * t,
+                    a.1 + (b.1 - a.1) * t + 4.0 * sag * t * (1.0 - t),
+                )
             })
             .collect()
     }
@@ -208,7 +304,9 @@ pub struct Cables {
 }
 
 fn arc_len(pts: &[Pt]) -> f32 {
-    pts.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum()
+    pts.windows(2)
+        .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+        .sum()
 }
 
 /// `pts` resampled to `n` points evenly along its length.
@@ -226,14 +324,20 @@ fn resample(pts: &[Pt], n: usize) -> Vec<Pt> {
                 j += 1;
             }
             let k = ((at - acc[j]) / (acc[j + 1] - acc[j]).max(1e-4)).clamp(0.0, 1.0);
-            (pts[j].0 + (pts[j + 1].0 - pts[j].0) * k, pts[j].1 + (pts[j + 1].1 - pts[j].1) * k)
+            (
+                pts[j].0 + (pts[j + 1].0 - pts[j].0) * k,
+                pts[j].1 + (pts[j + 1].1 - pts[j].1) * k,
+            )
         })
         .collect()
 }
 
 impl Cables {
     pub fn with(tuning: Tuning) -> Self {
-        Cables { tuning, ..Default::default() }
+        Cables {
+            tuning,
+            ..Default::default()
+        }
     }
 
     /// Set factor `i` (the debug panel): the cables take it at once.
@@ -267,7 +371,11 @@ impl Cables {
     /// at animation rate (a large project with many sends), they hang still in their pre-rendered shapes until a
     /// new cable is plugged in (`end`); the Animations setting stays as the user set it.
     pub fn paint_cost(&mut self, cost: std::time::Duration) {
-        self.slow = if cost + std::mem::take(&mut self.sim) > SLOW { self.slow + 1 } else { 0 };
+        self.slow = if cost + std::mem::take(&mut self.sim) > SLOW {
+            self.slow + 1
+        } else {
+            0
+        };
         if self.slow >= SLOW_PAINTS {
             self.too_slow = true;
             self.update();
@@ -319,7 +427,15 @@ impl Cables {
         let Some(r) = self.ropes.iter_mut().find(|r| r.key == key) else {
             // A new cable starts at rest in its sag.
             let p = resample(&rest, n);
-            self.ropes.push(Rope { key, master, color, seg, q: p.clone(), p, seen: true });
+            self.ropes.push(Rope {
+                key,
+                master,
+                color,
+                seg,
+                q: p.clone(),
+                p,
+                seen: true,
+            });
             self.still = None;
             return;
         };
@@ -327,7 +443,10 @@ impl Cables {
         r.master = master;
         r.color = color;
         let last = r.p.len() - 1;
-        let (da, db) = ((a.0 - r.p[0].0, a.1 - r.p[0].1), (b.0 - r.p[last].0, b.1 - r.p[last].1));
+        let (da, db) = (
+            (a.0 - r.p[0].0, a.1 - r.p[0].1),
+            (b.0 - r.p[last].0, b.1 - r.p[last].1),
+        );
         if da == (0.0, 0.0) && db == (0.0, 0.0) && r.p.len() == n && r.seg == seg {
             return;
         }
@@ -336,13 +455,20 @@ impl Cables {
         // The rest the cable feels as a yank on its socket.
         let excess = |(dx, dy): Pt| {
             let d = dx.hypot(dy);
-            if d > tug { (dx * (1.0 - tug / d), dy * (1.0 - tug / d)) } else { (0.0, 0.0) }
+            if d > tug {
+                (dx * (1.0 - tug / d), dy * (1.0 - tug / d))
+            } else {
+                (0.0, 0.0)
+            }
         };
         let (ca, cb) = (excess(da), excess(db));
         if ca != (0.0, 0.0) || cb != (0.0, 0.0) {
             let (oa, ob) = (r.p[0], r.p[last]);
             let from = resample(&tu.curve(oa, ob), last + 1);
-            let to = resample(&tu.curve((oa.0 + ca.0, oa.1 + ca.1), (ob.0 + cb.0, ob.1 + cb.1)), last + 1);
+            let to = resample(
+                &tu.curve((oa.0 + ca.0, oa.1 + ca.1), (ob.0 + cb.0, ob.1 + cb.1)),
+                last + 1,
+            );
             for i in 0..=last {
                 let (dx, dy) = (to[i].0 - from[i].0, to[i].1 - from[i].1);
                 r.p[i] = (r.p[i].0 + dx, r.p[i].1 + dy);
@@ -363,11 +489,22 @@ impl Cables {
     fn hang_still(&mut self, key: u16, a: Pt, b: Pt, master: bool, color: Color, seg: f32) {
         let span = ((b.0 - a.0).round() as i32, (b.1 - a.1).round() as i32);
         let tu = &self.tuning;
-        let shape = self.shapes.entry(span).or_insert_with(|| settled(tu, (span.0 as f32, span.1 as f32)));
+        let shape = self
+            .shapes
+            .entry(span)
+            .or_insert_with(|| settled(tu, (span.0 as f32, span.1 as f32)));
         let mut p: Vec<Pt> = shape.iter().map(|&(x, y)| (a.0 + x, a.1 + y)).collect();
         let last = p.len() - 1;
         (p[0], p[last]) = (a, b);
-        let rope = Rope { key, master, color, seg, q: p.clone(), p, seen: true };
+        let rope = Rope {
+            key,
+            master,
+            color,
+            seg,
+            q: p.clone(),
+            p,
+            seen: true,
+        };
         match self.ropes.iter_mut().find(|r| r.key == key) {
             Some(r) => *r = rope,
             None => self.ropes.push(rope),
@@ -425,8 +562,16 @@ impl Cables {
         let tu = &self.tuning;
         while self.acc >= STEP {
             self.acc -= STEP;
-            let motion = self.ropes.iter_mut().map(|r| substep(r, tu)).fold(0.0, f32::max);
-            self.still = if motion < REST { Some(self.still.unwrap_or(0) + 1) } else { None };
+            let motion = self
+                .ropes
+                .iter_mut()
+                .map(|r| substep(r, tu))
+                .fold(0.0, f32::max);
+            self.still = if motion < REST {
+                Some(self.still.unwrap_or(0) + 1)
+            } else {
+                None
+            };
             if !self.ropes.is_empty() && self.still.is_some_and(|n| n >= SETTLE) {
                 break;
             }
@@ -457,11 +602,22 @@ fn settled(tu: &Tuning, d: Pt) -> Vec<Pt> {
     let len = arc_len(&rest);
     let n = ((len / tu.v[k::SPACING]).round() as usize + 1).clamp(MIN_POINTS, MAX_POINTS);
     let p = resample(&rest, n);
-    let mut r =
-        Rope { key: 0, master: false, color: Color::rgb(0), seg: len / (n - 1) as f32, q: p.clone(), p, seen: true };
+    let mut r = Rope {
+        key: 0,
+        master: false,
+        color: Color::rgb(0),
+        seg: len / (n - 1) as f32,
+        q: p.clone(),
+        p,
+        seen: true,
+    };
     let mut still = 0;
     for _ in 0..SETTLE_MAX {
-        still = if substep(&mut r, tu) < REST { still + 1 } else { 0 };
+        still = if substep(&mut r, tu) < REST {
+            still + 1
+        } else {
+            0
+        };
         if still >= SETTLE {
             break;
         }
@@ -496,7 +652,9 @@ fn substep(r: &mut Rope, tu: &Tuning) -> f32 {
             }
         }
     }
-    (1..last).map(|i| (r.p[i].0 - r.q[i].0).hypot(r.p[i].1 - r.q[i].1)).fold(0.0, f32::max)
+    (1..last)
+        .map(|i| (r.p[i].0 - r.q[i].0).hypot(r.p[i].1 - r.q[i].1))
+        .fold(0.0, f32::max)
 }
 
 /// Move points `a` and `b` toward distance `len` by `share` of the error (the sockets, the first and last points, never
@@ -508,7 +666,10 @@ fn pull(p: &mut [Pt], a: usize, b: usize, len: f32, share: f32, exact: bool) {
     if !exact && d >= len {
         return;
     }
-    let (wa, wb) = (if a == 0 { 0.0 } else { 1.0 }, if b == last { 0.0 } else { 1.0 });
+    let (wa, wb) = (
+        if a == 0 { 0.0 } else { 1.0 },
+        if b == last { 0.0 } else { 1.0 },
+    );
     if wa + wb == 0.0 {
         return;
     }
@@ -552,7 +713,10 @@ mod tests {
         plug(&mut c, 1, &[(5, (100.0, 200.0), (320.0, 203.0))]);
         assert!(settle(&mut c) < 3.0);
         let r = &c.ropes[0];
-        assert_eq!((r.p[0], r.p[r.p.len() - 1]), ((100.0, 200.0), (320.0, 203.0)));
+        assert_eq!(
+            (r.p[0], r.p[r.p.len() - 1]),
+            ((100.0, 200.0), (320.0, 203.0))
+        );
         let sag = lowest(&c, 0) - 203.0;
         assert!(sag > SAG * 0.6 && sag < SAG * 2.0, "sags {sag}");
     }
@@ -579,16 +743,34 @@ mod tests {
     #[test]
     fn a_track_change_moves_the_cables_and_unplugs_the_old_ones() {
         let mut c = Cables::default();
-        plug(&mut c, 1, &[(4, (50.0, 200.0), (230.0, 203.0)), (0, (50.0, 200.0), (20.0, 203.0))]);
+        plug(
+            &mut c,
+            1,
+            &[
+                (4, (50.0, 200.0), (230.0, 203.0)),
+                (0, (50.0, 200.0), (20.0, 203.0)),
+            ],
+        );
         settle(&mut c);
         // The current track is now far right: the cable into track 4 is replugged (more points for the longer span).
-        plug(&mut c, 9, &[(4, (650.0, 200.0), (230.0, 203.0)), (2, (650.0, 200.0), (140.0, 203.0))]);
+        plug(
+            &mut c,
+            9,
+            &[
+                (4, (650.0, 200.0), (230.0, 203.0)),
+                (2, (650.0, 200.0), (140.0, 203.0)),
+            ],
+        );
         assert_eq!(c.ropes.len(), 2);
         assert!(c.ropes.iter().all(|r| r.p.len() > MIN_POINTS));
         assert!(c.moving());
         assert!(settle(&mut c) < 15.0);
         for i in 0..2 {
-            assert!(lowest(&c, i) < 203.0 + SAG * 2.5, "cable {i} hangs {}", lowest(&c, i));
+            assert!(
+                lowest(&c, i) < 203.0 + SAG * 2.5,
+                "cable {i} hangs {}",
+                lowest(&c, i)
+            );
         }
     }
 
@@ -605,7 +787,10 @@ mod tests {
         plug(&mut c, 3, &[(4, (50.0, 200.0), (230.0, 203.0))]);
         c.advance(1.0 / 30.0);
         let now = mid(&c);
-        assert!(now.0 < rest.0 - 1.0 && now.1 < rest.1 - 1.0, "{rest:?} -> {now:?}");
+        assert!(
+            now.0 < rest.0 - 1.0 && now.1 < rest.1 - 1.0,
+            "{rest:?} -> {now:?}"
+        );
         assert!(settle(&mut c) < 15.0);
     }
 
@@ -615,15 +800,35 @@ mod tests {
             (o(a, b, c) > 0.0) != (o(a, b, d) > 0.0) && (o(c, d, a) > 0.0) != (o(c, d, b) > 0.0)
         };
         let n = pts.len();
-        (0..n - 1).map(|i| (i + 2..n - 1).filter(|&j| cross(pts[i], pts[i + 1], pts[j], pts[j + 1])).count()).sum()
+        (0..n - 1)
+            .map(|i| {
+                (i + 2..n - 1)
+                    .filter(|&j| cross(pts[i], pts[i + 1], pts[j], pts[j + 1]))
+                    .count()
+            })
+            .sum()
     }
 
     #[test]
     fn a_socket_passing_the_other_does_not_loop_the_cable() {
         let mut c = Cables::default();
-        plug(&mut c, 1, &[(4, (50.0, 200.0), (230.0, 198.0)), (0, (50.0, 200.0), (20.0, 198.0))]);
+        plug(
+            &mut c,
+            1,
+            &[
+                (4, (50.0, 200.0), (230.0, 198.0)),
+                (0, (50.0, 200.0), (20.0, 198.0)),
+            ],
+        );
         for (cur, x) in [(9, 650.0), (1, 50.0), (2, 90.0)] {
-            plug(&mut c, cur, &[(4, (x, 200.0), (230.0, 198.0)), (0, (x, 200.0), (20.0, 198.0))]);
+            plug(
+                &mut c,
+                cur,
+                &[
+                    (4, (x, 200.0), (230.0, 198.0)),
+                    (0, (x, 200.0), (20.0, 198.0)),
+                ],
+            );
             for f in 0..90 {
                 c.advance(1.0 / 60.0);
                 for r in &c.ropes {
@@ -652,7 +857,11 @@ mod tests {
         // The pre-rendered shape is where the simulation comes to rest (within its rest slack).
         let (s, t) = (&sim.ropes[0].p, &still.ropes[0].p);
         assert_eq!(s.len(), t.len());
-        let off = s.iter().zip(t).map(|(p, q)| (p.0 - q.0).hypot(p.1 - q.1)).fold(0.0, f32::max);
+        let off = s
+            .iter()
+            .zip(t)
+            .map(|(p, q)| (p.0 - q.0).hypot(p.1 - q.1))
+            .fold(0.0, f32::max);
         assert!(off < 4.0, "{off} px from the settled cable");
         assert_eq!((t[0], t[t.len() - 1]), (a, b));
         // A track change moves the still cable without a swing, and the kick does not apply.
@@ -679,7 +888,10 @@ mod tests {
         }
         assert!(c.moving() && !c.take_slowed());
         c.paint_cost(ms(20));
-        assert!(c.still_cables && !c.moving(), "slow paints in a row hang the cables still");
+        assert!(
+            c.still_cables && !c.moving(),
+            "slow paints in a row hang the cables still"
+        );
         assert!(c.take_slowed() && !c.take_slowed(), "reported once");
         // The user's setting is still on; turning animations back on tries again.
         assert!(c.animations());
@@ -694,8 +906,18 @@ mod tests {
         assert!(c.still_cables && c.take_slowed());
         plug(&mut c, 1, &[(4, (50.0, 200.0), (230.0, 198.0))]);
         assert!(c.still_cables, "no new cable");
-        plug(&mut c, 1, &[(4, (50.0, 200.0), (230.0, 198.0)), (5, (50.0, 200.0), (270.0, 198.0))]);
-        assert!(!c.still_cables && c.animations() && c.moving(), "a new route");
+        plug(
+            &mut c,
+            1,
+            &[
+                (4, (50.0, 200.0), (230.0, 198.0)),
+                (5, (50.0, 200.0), (270.0, 198.0)),
+            ],
+        );
+        assert!(
+            !c.still_cables && c.animations() && c.moving(),
+            "a new route"
+        );
         for _ in 0..SLOW_PAINTS - 1 {
             c.paint_cost(ms(20));
         }
@@ -703,7 +925,10 @@ mod tests {
         c.paint_cost(ms(20));
         assert!(c.still_cables);
         plug(&mut c, 2, &[(4, (90.0, 200.0), (230.0, 198.0))]);
-        assert!(!c.still_cables, "another current track, even with a cable to the same place");
+        assert!(
+            !c.still_cables,
+            "another current track, even with a cable to the same place"
+        );
         // With animations off a new cable leaves them still.
         c.animate(false);
         plug(&mut c, 1, &[(4, (50.0, 200.0), (230.0, 198.0))]);

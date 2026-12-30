@@ -63,7 +63,9 @@ pub fn new_tracks(s: &crate::session::Session) -> impl Iterator<Item = u16> + '_
 
 /// The audio tracks linked to mixer track `m`, top to bottom.
 pub fn audio_tracks_of(s: &crate::session::Session, m: u16) -> Vec<u16> {
-    (0..TRACKS).filter(|&t| audio_mixer(s, t) == Some(m)).collect()
+    (0..TRACKS)
+        .filter(|&t| audio_mixer(s, t) == Some(m))
+        .collect()
 }
 
 /// The instrument track of channel `ch` (its index), the first when there are several.
@@ -76,7 +78,9 @@ pub fn assignable(s: &crate::session::Session, mixers: &[u16]) -> Vec<u16> {
     mixers
         .iter()
         .copied()
-        .filter(|&m| m >= 1 && m <= crate::edit::mixer::inserts(s) && audio_tracks_of(s, m).is_empty())
+        .filter(|&m| {
+            m >= 1 && m <= crate::edit::mixer::inserts(s) && audio_tracks_of(s, m).is_empty()
+        })
         .collect()
 }
 
@@ -100,10 +104,9 @@ pub fn instrument_rows(s: &crate::session::Session, rows: &[usize]) -> Vec<usize
     rows.iter()
         .copied()
         .filter(|&r| {
-            s.project
-                .channels
-                .get(r)
-                .is_some_and(|c| instrument_kind(c.kind) && instrument_track_of(s, c.index).is_none())
+            s.project.channels.get(r).is_some_and(|c| {
+                instrument_kind(c.kind) && instrument_track_of(s, c.index).is_none()
+            })
         })
         .collect()
 }
@@ -142,7 +145,12 @@ pub fn audio_drop_track(s: &crate::session::Session, t: u16, a: u32, b: u32) -> 
         return t;
     }
     (t + 1..TRACKS)
-        .find(|&k| !is_instrument(s, k) && !clips(s).iter().any(|c| c.track == k && c.position < b && c.end() > a))
+        .find(|&k| {
+            !is_instrument(s, k)
+                && !clips(s)
+                    .iter()
+                    .any(|c| c.track == k && c.position < b && c.end() > a)
+        })
         .unwrap_or(t)
 }
 
@@ -165,14 +173,22 @@ pub fn route_moves(s: &crate::session::Session, idx: &[usize]) -> Vec<(u16, u16)
         .iter()
         .filter_map(|&i| clips(s).get(i))
         .filter_map(|c| match c.source {
-            ClipSource::Channel(ch) if is_audio_source(s, c.source) => audio_mixer(s, c.track).map(|m| (ch, m)),
+            ClipSource::Channel(ch) if is_audio_source(s, c.source) => {
+                audio_mixer(s, c.track).map(|m| (ch, m))
+            }
             _ => None,
         })
         .collect();
     let max = crate::edit::mixer::max_insert(&s.project);
     moves
         .into_iter()
-        .filter(|&(ch, m)| m <= max && s.project.channels.iter().any(|c| c.index == ch && c.mixer_track != m))
+        .filter(|&(ch, m)| {
+            m <= max
+                && s.project
+                    .channels
+                    .iter()
+                    .any(|c| c.index == ch && c.mixer_track != m)
+        })
         .collect()
 }
 
@@ -181,7 +197,11 @@ pub fn route_moves(s: &crate::session::Session, idx: &[usize]) -> Vec<(u16, u16)
 pub fn record_track(s: &crate::session::Session, m: u16, a: u32, b: u32) -> u16 {
     audio_tracks_of(s, m)
         .into_iter()
-        .find(|&t| !clips(s).iter().any(|c| c.track == t && c.position < b && c.end() > a))
+        .find(|&t| {
+            !clips(s)
+                .iter()
+                .any(|c| c.track == t && c.position < b && c.end() > a)
+        })
         .unwrap_or_else(|| crate::edit::playlist::free_track(s, 0, a, b))
 }
 

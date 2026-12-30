@@ -27,12 +27,20 @@ pub struct FollowPlan {
 
 pub fn follow_plan(ses: &crate::session::Session, rows_too: bool, fx_too: bool) -> FollowPlan {
     let p = &ses.project;
-    let rows: HashMap<u32, usize> = p.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
+    let rows: HashMap<u32, usize> = p
+        .channels
+        .iter()
+        .enumerate()
+        .map(|(r, c)| (c.id.0, r))
+        .collect();
     let slots: HashMap<u32, (u16, u8)> = p
         .mixer
         .iter()
         .flat_map(|m| {
-            m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8))))
+            m.slots
+                .iter()
+                .enumerate()
+                .filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8))))
         })
         .collect();
 
@@ -62,13 +70,27 @@ pub fn follow_plan(ses: &crate::session::Session, rows_too: bool, fx_too: bool) 
             }
         }
     }
-    FollowPlan { rows, slots, row_map, fx_map, rows_too, fx_too }
+    FollowPlan {
+        rows,
+        slots,
+        row_map,
+        fx_map,
+        rows_too,
+        fx_too,
+    }
 }
 
 /// `follow_plan` carried out: instances moved to where their channels and slots are, those back from an undo hosted
 /// again from their kept state.
 pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
-    let FollowPlan { rows, slots, row_map, fx_map, rows_too, fx_too } = plan;
+    let FollowPlan {
+        rows,
+        slots,
+        row_map,
+        fx_map,
+        rows_too,
+        fx_too,
+    } = plan;
     if !row_map.is_empty() {
         let m = |r: usize| row_map.get(&r).copied().unwrap_or(Some(r));
         crate::project_plugins::remap_rows_in(ses, &m);
@@ -76,10 +98,16 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
     if rows_too {
         // The rows hosted are the instances' rows: an edit may have moved or dropped rows of the list without
         // moving the instances (a command's delete, taken back before a tick).
-        ses.hosted_rows = ses.plugins.hosted.range(..FX_KEY).map(|(&r, _)| r).collect();
+        ses.hosted_rows = ses
+            .plugins
+            .hosted
+            .range(..FX_KEY)
+            .map(|(&r, _)| r)
+            .collect();
     }
     if !fx_map.is_empty() {
-        ses.plugins.remap_fx(&|t, k| fx_map.get(&(t, k)).copied().unwrap_or(Some((t, k))));
+        ses.plugins
+            .remap_fx(&|t, k| fx_map.get(&(t, k)).copied().unwrap_or(Some((t, k))));
         ses.transport.set_effects(ses.plugins.effects());
         ses.dirty = true;
     }
@@ -89,7 +117,11 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
     let p = &ses.project;
     let row_id = |r: usize| p.channels.get(r).map(|c| c.id);
     let slot_id = |t: u16, k: u8| {
-        p.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.id)
+        p.mixer
+            .iter()
+            .find(|m| m.index == t)
+            .and_then(|m| m.slots.get(usize::from(k))?.as_ref())
+            .map(|s| s.id)
     };
     let session = &*ses;
     let member_id = |key: usize| {
@@ -97,7 +129,10 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
             .plugin_members
             .get(&key)
             .and_then(|&(t, k, id)| {
-                crate::control::command::member_owner(crate::edit::container::place_id(session, t, k)?.0, id)
+                crate::control::command::member_owner(
+                    crate::edit::container::place_id(session, t, k)?.0,
+                    id,
+                )
             })
             .map(Id)
     };
@@ -131,8 +166,13 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
         .iter()
         .filter(|e| if e.1 { fx_too } else { rows_too })
         .filter_map(|(id, fx, uid, state)| {
-            let key = if *fx { slots.get(&id.0).map(|&(t, k)| fx_key(t, k)) } else { rows.get(&id.0).copied() }?;
-            (!ses.plugins.hosted.contains_key(&key)).then(|| (key, *id, *fx, uid.clone(), state.clone()))
+            let key = if *fx {
+                slots.get(&id.0).map(|&(t, k)| fx_key(t, k))
+            } else {
+                rows.get(&id.0).copied()
+            }?;
+            (!ses.plugins.hosted.contains_key(&key))
+                .then(|| (key, *id, *fx, uid.clone(), state.clone()))
         })
         .collect();
     for (key, id, fx, uid, state) in back {
@@ -170,12 +210,18 @@ pub fn host_commands(ses: &mut crate::session::Session) {
         let p = &ses.project;
         match r {
             crate::control::HostReq::Instrument { channel, plugin } => {
-                let Some(row) = p.channels.iter().position(|c| c.id.0 == channel.0) else { continue };
+                let Some(row) = p.channels.iter().position(|c| c.id.0 == channel.0) else {
+                    continue;
+                };
                 if ses.plugins.hosted.contains_key(&row) {
                     continue;
                 }
                 let Some(index) = ses.plugins.index_of(&plugin) else {
-                    ses.touched.views.push(crate::session::View::Message(format!("Plugin not found: {plugin}")));
+                    ses.touched
+                        .views
+                        .push(crate::session::View::Message(format!(
+                            "Plugin not found: {plugin}"
+                        )));
                     continue;
                 };
                 match ses.plugins.create(row, index) {
@@ -183,23 +229,36 @@ pub fn host_commands(ses: &mut crate::session::Session) {
                         ses.hosted_rows.push(row);
                         relink.0 = true;
                     }
-                    Err(e) => ses.touched.views.push(crate::session::View::Message(format!("Plugin: {e}"))),
+                    Err(e) => ses
+                        .touched
+                        .views
+                        .push(crate::session::View::Message(format!("Plugin: {e}"))),
                 }
             }
             crate::control::HostReq::Effect { slot, plugin } => {
                 let Some((t, k)) = p.mixer.iter().find_map(|m| {
-                    let k = m.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.id.0 == slot.0))?;
+                    let k = m
+                        .slots
+                        .iter()
+                        .position(|s| s.as_ref().is_some_and(|s| s.id.0 == slot.0))?;
                     Some((m.index, k as u8))
                 }) else {
                     continue;
                 };
                 let Some(index) = ses.plugins.effect_index(&plugin) else {
-                    ses.touched.views.push(crate::session::View::Message(format!("Effect not found: {plugin}")));
+                    ses.touched
+                        .views
+                        .push(crate::session::View::Message(format!(
+                            "Effect not found: {plugin}"
+                        )));
                     continue;
                 };
                 match ses.plugins.create_effect(t, k, index, None) {
                     Ok(_) => relink.1 = true,
-                    Err(e) => ses.touched.views.push(crate::session::View::Message(format!("Effect: {e}"))),
+                    Err(e) => ses
+                        .touched
+                        .views
+                        .push(crate::session::View::Message(format!("Effect: {e}"))),
                 }
             }
         }
@@ -212,13 +271,28 @@ pub fn host_commands(ses: &mut crate::session::Session) {
         crate::misc::follow_in(ses, row);
     }
     for (owner, param, v) in std::mem::take(&mut ses.control.params) {
-        let Some(key) = crate::control::command::owner_key(&*ses, owner) else { continue };
-        let known = ses.params.lists.get(&key).is_some_and(|l| l.params.iter().any(|p| p.id == param));
+        let Some(key) = crate::control::command::owner_key(&*ses, owner) else {
+            continue;
+        };
+        let known = ses
+            .params
+            .lists
+            .get(&key)
+            .is_some_and(|l| l.params.iter().any(|p| p.id == param));
         let queued = ses.transport.playing()
             && known
-            && ses.plugins.hosted.get(&key).and_then(|h| h.mailbox.as_ref()).is_some_and(|m| m.send(param, v));
+            && ses
+                .plugins
+                .hosted
+                .get(&key)
+                .and_then(|h| h.mailbox.as_ref())
+                .is_some_and(|m| m.send(param, v));
         let set = queued
-            || ses.plugins.hosted.get(&key).is_some_and(|h| h.plugin.lock().is_ok_and(|mut p| p.set_param(param, v)));
+            || ses
+                .plugins
+                .hosted
+                .get(&key)
+                .is_some_and(|h| h.plugin.lock().is_ok_and(|mut p| p.set_param(param, v)));
         if set {
             ses.plugins.mark_edited(key);
             ses.mark_plugin_edited();
@@ -235,11 +309,15 @@ pub fn host_commands(ses: &mut crate::session::Session) {
     let mut states = std::mem::take(&mut ses.control.states);
     for i in 0..states.len() {
         let (owner, fill) = (states[i].0, states[i].2);
-        let Some(key) = crate::control::command::owner_key(&*ses, owner).filter(|k| ses.plugins.hosted.contains_key(k))
+        let Some(key) = crate::control::command::owner_key(&*ses, owner)
+            .filter(|k| ses.plugins.hosted.contains_key(k))
         else {
             continue;
         };
-        let (now, preset) = (ses.plugins.state(key).unwrap_or_default(), ses.plugins.presets.get(&key).cloned());
+        let (now, preset) = (
+            ses.plugins.state(key).unwrap_or_default(),
+            ses.plugins.presets.get(&key).cloned(),
+        );
         match states[i + 1..].iter_mut().find(|e| e.1.fill == fill) {
             Some((_, side, _)) => (side.state, side.preset, side.fill) = (now, preset, 0),
             None => crate::history::fill_plugin_side(ses, fill, &now, preset.as_deref()),
@@ -278,11 +356,23 @@ pub fn sample_loads(ses: &mut crate::session::Session) {
         if !ses.hosted_rows.contains(&row) {
             continue;
         }
-        let set = ses.project.channels.get(row).map(crate::plugins::tag_params).unwrap_or_default();
+        let set = ses
+            .project
+            .channels
+            .get(row)
+            .map(crate::plugins::tag_params)
+            .unwrap_or_default();
         // A row hosted this tick already started from its channel's sample.
         let new = ses.plugins.sampler_path(row).as_deref() != Some(path.as_str());
-        if !ses.plugins.set_sampler(row, new.then_some(path.as_str()), &set) {
-            ses.touched.views.push(crate::session::View::Message(format!("Haze Sampler did not take {path}")));
+        if !ses
+            .plugins
+            .set_sampler(row, new.then_some(path.as_str()), &set)
+        {
+            ses.touched
+                .views
+                .push(crate::session::View::Message(format!(
+                    "Haze Sampler did not take {path}"
+                )));
             ses.touched.repaint = true;
         }
     }
@@ -304,7 +394,10 @@ pub fn pending_plugin(ses: &mut crate::session::Session) -> Option<usize> {
             ses.hosted_rows.push(row);
             ses.transport.set_instruments(ses.plugins.instruments());
             ses.dirty = true;
-            let format = ses.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
+            let format = ses
+                .plugins
+                .descriptor(row)
+                .map_or("", |d| crate::plugins::format_name(d.format));
             if show {
                 ses.pending_open = Some(row);
             }

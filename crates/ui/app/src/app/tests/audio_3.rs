@@ -17,7 +17,11 @@ fn channel_rack_window() {
     frame(&mut app, &mut a, None);
     // Clicking the playlist next to the rack puts the rack behind it; F6 brings it back.
     let rack = views::rack::rect(&app.state);
-    click(&mut app, &mut a, Rect::new(rack.right() + 50.0, rack.y + 100.0, 2.0, 2.0));
+    click(
+        &mut app,
+        &mut a,
+        Rect::new(rack.right() + 50.0, rack.y + 100.0, 2.0, 2.0),
+    );
     assert_eq!(app.state.z.last(), Some(&Win::Playlist));
     let over = (rack.right() - 60.0, rack.y + 100.0); // inside both windows
     assert_eq!(
@@ -29,19 +33,29 @@ fn channel_rack_window() {
     frame(&mut app, &mut a, None);
     assert_eq!(app.state.z.last(), Some(&Win::ChannelRack));
     app.act(Action::ToggleWin(Win::ChannelRack));
-    assert!(!app.state.shown(Win::ChannelRack), "F6 on the front rack hides it");
+    assert!(
+        !app.state.shown(Win::ChannelRack),
+        "F6 on the front rack hides it"
+    );
     app.act(Action::ToggleWin(Win::ChannelRack));
     frame(&mut app, &mut a, None);
 
     // Name button opens the channel's Haze Sampler (a sampler row never shows the info window); the slot selects.
     let hr = hit_rect(&app, &Action::ChannelSelect(2));
     click(&mut app, &mut a, hr);
-    assert_eq!((app.state.session.pending_open, app.state.selected_channel), (Some(2), 2));
+    assert_eq!(
+        (app.state.session.pending_open, app.state.selected_channel),
+        (Some(2), 2)
+    );
     assert!(!app.state.shown(Win::Plugin));
     let hr = hit_rect(&app, &Action::RackSelect(3));
     click(&mut app, &mut a, hr);
     assert_eq!(app.state.rack.sel, std::collections::BTreeSet::from([3]));
-    assert_eq!(app.state.z.last(), Some(&Win::ChannelRack), "clicking the rack raised it");
+    assert_eq!(
+        app.state.z.last(),
+        Some(&Win::ChannelRack),
+        "clicking the rack raised it"
+    );
 
     // Drag the mixer box up 20 px: +5 inserts, with damage repaint matching a full frame.
     let _ = app.take_damage();
@@ -59,7 +73,11 @@ fn channel_rack_window() {
     step(&mut app, &mut a, &|ap| {
         ap.mouse_move(mb.cx(), mb.cy() - 20.0);
     });
-    assert_eq!(app.state.session.project.channels[0].mixer_track, t0 + 2, "10 px per insert (Â§12)");
+    assert_eq!(
+        app.state.session.project.channels[0].mixer_track,
+        t0 + 2,
+        "10 px per insert (Â§12)"
+    );
     step(&mut app, &mut a, &|ap| ap.mouse_up());
 
     // Resize from the corner: wider shows more steps, taller more room.
@@ -73,7 +91,10 @@ fn channel_rack_window() {
         ap.mouse_move(r.right() + 318.0, r.bottom() + 58.0);
     });
     step(&mut app, &mut a, &|ap| ap.mouse_up());
-    assert_eq!((app.state.wins[3].rect.w, app.state.wins[3].rect.h), (views::rack::DEFAULT_SIZE.0 + 320.0, 306.0));
+    assert_eq!(
+        (app.state.wins[3].rect.w, app.state.wins[3].rect.h),
+        (views::rack::DEFAULT_SIZE.0 + 320.0, 306.0)
+    );
     assert_eq!(views::rack::visible_steps(&app.state), 36);
     frame(&mut app, &mut b, None);
     assert_same(&a, &b, "after mixer drag and resize");
@@ -87,28 +108,52 @@ fn channel_rack_window() {
     // Sizes snap to whole steps / rows (FL's widths plus the wider name button), down to four beats of the
     // project's signature but never under 16 steps (the title bar's buttons would collide), and one row.
     let d = crate::rack::NAME_W - crate::rack::FL_NAME_W;
-    assert_eq!(views::rack::snap_size(&app.state, 822.0 + d, 300.0), (819.0 + d, 306.0));
-    assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d, 126.0));
+    assert_eq!(
+        views::rack::snap_size(&app.state, 822.0 + d, 300.0),
+        (819.0 + d, 306.0)
+    );
+    assert_eq!(
+        views::rack::snap_size(&app.state, 10.0, 10.0),
+        (499.0 + d, 126.0)
+    );
     let keep = (app.state.wins[3].rect.w, app.state.wins[3].rect.h);
     (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = (499.0 + d, 126.0);
     assert_eq!(views::rack::visible_steps(&app.state), 16);
     (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = keep;
     let bar = app.state.session.project.bar;
     app.state.session.project.project_mut_for_test().bar = Some((2, 8));
-    assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d + 16.0 * views::rack::STEP_W, 126.0));
+    assert_eq!(
+        views::rack::snap_size(&app.state, 10.0, 10.0),
+        (499.0 + d + 16.0 * views::rack::STEP_W, 126.0)
+    );
     app.state.session.project.project_mut_for_test().bar = Some((6, 2));
-    assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d, 126.0));
+    assert_eq!(
+        views::rack::snap_size(&app.state, 10.0, 10.0),
+        (499.0 + d, 126.0)
+    );
     app.state.session.project.project_mut_for_test().bar = bar;
 
     // Piano-roll view toggle: rows become mini rolls; clicking one opens the Piano roll.
-    assert!(!app.hits.iter().any(|h| matches!(h.action, Action::RackRoll(_))));
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| matches!(h.action, Action::RackRoll(_)))
+    );
     let hr = hit_rect(&app, &Action::RackRollView);
     click(&mut app, &mut a, hr);
     assert!(app.state.rack_roll_view);
-    assert!(!app.hits.iter().any(|h| matches!(h.action, Action::Step(..))), "no steps in roll view");
+    assert!(
+        !app.hits
+            .iter()
+            .any(|h| matches!(h.action, Action::Step(..))),
+        "no steps in roll view"
+    );
     let hr = hit_rect(&app, &Action::RackRoll(1));
     click(&mut app, &mut a, hr);
-    assert_eq!((app.state.z.last(), app.state.selected_channel), (Some(&Win::PianoRoll), 1));
+    assert_eq!(
+        (app.state.z.last(), app.state.selected_channel),
+        (Some(&Win::PianoRoll), 1)
+    );
     app.state.rack_roll_view = false;
     app.act(Action::ToggleWin(Win::ChannelRack));
     frame(&mut app, &mut a, None);
@@ -128,12 +173,21 @@ fn channel_rack_window() {
     }
     assert_eq!(app.state.session.project.channels.len(), n + 6);
     assert_eq!(
-        app.state.session.project.channels.last().unwrap().mixer_track,
+        app.state
+            .session
+            .project
+            .channels
+            .last()
+            .unwrap()
+            .mixer_track,
         11,
         "after the highest insert in use (5)"
     );
     // Auto resize (minimum height, Â§7) grows the rack with its rows; with it off the rows overflow into a scroll bar.
-    assert!(app.bar(Scroll::RackY).is_none_or(|b| b.max == 0.0), "auto resize fits the rows");
+    assert!(
+        app.bar(Scroll::RackY).is_none_or(|b| b.max == 0.0),
+        "auto resize fits the rows"
+    );
     app.state.rack.auto_resize = crate::rack::AutoResize::Off;
     app.state.wins[3].rect.h = 200.0;
     frame(&mut app, &mut a, None);
@@ -161,18 +215,27 @@ fn event_panel_repeat_and_channel_lanes() {
     app.mouse_move(g.x_of(0.0) + 2.0, panel.bottom() - panel.h * 6.0 / 14.0);
     app.mouse_down();
     app.mouse_up();
-    let repeat = piano::notes(&app.state.session).iter().find(|n| n.channel == ch).map(|n| n.repeat);
+    let repeat = piano::notes(&app.state.session)
+        .iter()
+        .find(|n| n.channel == ch)
+        .map(|n| n.repeat);
     assert_eq!(repeat, Some(6));
 
     // Channel volume: a drag lays one point per snap step along the cursor path.
     app.state.piano.lane = piano::Lane::ChanVolume;
     frame(&mut app, &mut c, None);
-    let (y0, y1) = (panel.bottom() - panel.h * 0.25, panel.bottom() - panel.h * 0.75);
+    let (y0, y1) = (
+        panel.bottom() - panel.h * 0.25,
+        panel.bottom() - panel.h * 0.75,
+    );
     app.mouse_move(g.x_of(24.0) + 1.0, y0);
     app.mouse_down();
     for i in 1..=8 {
         let k = i as f32 / 8.0;
-        app.mouse_move(g.x_of(24.0) + 1.0 + (g.x_of(96.0) - g.x_of(24.0)) * k, y0 + (y1 - y0) * k);
+        app.mouse_move(
+            g.x_of(24.0) + 1.0 + (g.x_of(96.0) - g.x_of(24.0)) * k,
+            y0 + (y1 - y0) * k,
+        );
     }
     app.mouse_up();
     frame(&mut app, &mut c, None);
@@ -183,8 +246,14 @@ fn event_panel_repeat_and_channel_lanes() {
         .collect();
     let at: Vec<u32> = pts.iter().map(|p| p.0).collect();
     assert_eq!(at, vec![24, 48, 72, 96], "{pts:?}");
-    assert!(pts.windows(2).all(|w| w[0].1 < w[1].1), "values rise with the cursor: {pts:?}");
-    assert!((pts[0].1 - 3200).abs() < 400 && (pts[3].1 - 9600).abs() < 400, "{pts:?}");
+    assert!(
+        pts.windows(2).all(|w| w[0].1 < w[1].1),
+        "values rise with the cursor: {pts:?}"
+    );
+    assert!(
+        (pts[0].1 - 3200).abs() < 400 && (pts[3].1 - 9600).abs() < 400,
+        "{pts:?}"
+    );
 
     // The same drag in the pan lane adds separate points (other target), right-drag erases only this lane.
     app.state.piano.lane = piano::Lane::ChanPan;
@@ -199,11 +268,21 @@ fn event_panel_repeat_and_channel_lanes() {
     app.mouse_down_right();
     app.mouse_move(g.x_of(72.0) + 1.0, y0);
     app.mouse_up();
-    let left: Vec<(u16, u32)> = piano::controls(&app.state.session).iter().map(|p| (p.param(), p.position)).collect();
+    let left: Vec<(u16, u32)> = piano::controls(&app.state.session)
+        .iter()
+        .map(|p| (p.param(), p.position))
+        .collect();
     assert_eq!(left.len(), 3, "{left:?}");
-    assert!(left.contains(&(model::ControlPoint::PAN, 48)), "pan point kept: {left:?}");
+    assert!(
+        left.contains(&(model::ControlPoint::PAN, 48)),
+        "pan point kept: {left:?}"
+    );
     assert!(piano::undo(&mut app.state));
-    assert_eq!(piano::controls(&app.state.session).len(), 5, "undo restores the erased points");
+    assert_eq!(
+        piano::controls(&app.state.session).len(),
+        5,
+        "undo restores the erased points"
+    );
 }
 
 /// "Enter value..." from the toolbar's and the mixer's short menus (spec: ui/type-in-value.md Â§6, Â§8): master
@@ -221,7 +300,11 @@ fn type_in_value_toolbar_and_mixer() {
     frame(&mut app, &mut c, None);
     let typ = |app: &mut App, text: &str| {
         for ch in text.chars() {
-            let k = if ch == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(ch.to_string()) };
+            let k = if ch == ' ' {
+                Key::Named(NamedKey::Space)
+            } else {
+                Key::Character(ch.to_string())
+            };
             app.key(&k, false, false);
         }
         app.key(&Key::Named(NamedKey::Enter), false, false);
@@ -233,8 +316,18 @@ fn type_in_value_toolbar_and_mixer() {
         app.mouse_down_right();
         app.mouse_up();
         let menu = app.state.playlist.popup.clone().expect("knob menu");
-        assert_eq!(menu.items.iter().any(|i| i.label == "Create automation clip"), auto, "{a:?}");
-        let i = menu.items.iter().position(|i| i.label == "Enter value...").expect("item");
+        assert_eq!(
+            menu.items
+                .iter()
+                .any(|i| i.label == "Create automation clip"),
+            auto,
+            "{a:?}"
+        );
+        let i = menu
+            .items
+            .iter()
+            .position(|i| i.label == "Enter value...")
+            .expect("item");
         assert!(menu.items[i].enabled);
         app.act(Action::PlPopup(i));
         frame(app, c, None);
@@ -245,26 +338,47 @@ fn type_in_value_toolbar_and_mixer() {
     assert_eq!(e.target, EditTarget::TypeIn(pitch, false));
     assert_eq!(e.text, "440");
     assert_eq!(crate::typein::width(pitch), crate::typein::W_PLAIN);
-    assert_eq!(crate::typein_ui::caption(&app.state, pitch), "Master pitch (Hz)");
+    assert_eq!(
+        crate::typein_ui::caption(&app.state, pitch),
+        "Master pitch (Hz)"
+    );
     typ(&mut app, "466.16");
-    assert_eq!(app.state.knob_text(KnobId::MasterPitch), "Master pitch: +100 cents");
+    assert_eq!(
+        app.state.knob_text(KnobId::MasterPitch),
+        "Master pitch: +100 cents"
+    );
     frame(&mut app, &mut c, None);
     open(&mut app, &mut c, Action::Knob(KnobId::MasterVol), false);
     typ(&mut app, "-6");
-    assert!(app.state.knob_text(KnobId::MasterVol).contains("-6.0dB"), "{}", app.state.knob_text(KnobId::MasterVol));
+    assert!(
+        app.state.knob_text(KnobId::MasterVol).contains("-6.0dB"),
+        "{}",
+        app.state.knob_text(KnobId::MasterVol)
+    );
     // A mixer fader: dB through the fader law, clamped to its top.
     frame(&mut app, &mut c, None);
     let e = open(&mut app, &mut c, Action::Fader(1), true);
     assert_eq!(e.target, EditTarget::TypeIn(Target::Fader(1), false));
     assert_eq!(e.text, "0.0dB");
-    assert_eq!(crate::typein_ui::caption(&app.state, Target::Fader(1)), "Value for Bus 1 - Volume");
+    assert_eq!(
+        crate::typein_ui::caption(&app.state, Target::Fader(1)),
+        "Value for Bus 1 - Volume"
+    );
     typ(&mut app, "-6");
-    let vol = |app: &App| crate::edit::mixer::track(&app.state.session, 1).unwrap().volume.unwrap();
+    let vol = |app: &App| {
+        crate::edit::mixer::track(&app.state.session, 1)
+            .unwrap()
+            .volume
+            .unwrap()
+    };
     assert!(crate::mixer::level_text("Volume", vol(&app)).contains("-6.0dB"));
     frame(&mut app, &mut c, None);
     open(&mut app, &mut c, Action::Fader(1), true);
     typ(&mut app, "10");
-    assert_eq!(crate::mixer::level_text("Volume", vol(&app)), "Volume: 125%  5.6dB  1.90");
+    assert_eq!(
+        crate::mixer::level_text("Volume", vol(&app)),
+        "Volume: 125%  5.6dB  1.90"
+    );
     // The mixer pan and stereo separation.
     frame(&mut app, &mut c, None);
     open(&mut app, &mut c, Action::Knob(KnobId::MixPan(2)), true);
@@ -276,12 +390,22 @@ fn type_in_value_toolbar_and_mixer() {
     app.mouse_down_right();
     app.mouse_up();
     let menu = app.state.playlist.popup.take().expect("track menu");
-    let stereo = menu.items.iter().find(|item| item.label == "Stereo properties").expect("stereo menu");
-    let separation = stereo.children.iter().find(|item| item.label == "Stereo separation...").expect("separation");
+    let stereo = menu
+        .items
+        .iter()
+        .find(|item| item.label == "Stereo properties")
+        .expect("stereo menu");
+    let separation = stereo
+        .children
+        .iter()
+        .find(|item| item.label == "Stereo separation...")
+        .expect("separation");
     crate::playlist::run(&mut app, separation.cmd.clone());
     typ(&mut app, "50");
     assert!(
-        app.state.knob_text(KnobId::MixSep(2)).ends_with("50% merged"),
+        app.state
+            .knob_text(KnobId::MixSep(2))
+            .ends_with("50% merged"),
         "{}",
         app.state.knob_text(KnobId::MixSep(2))
     );
@@ -310,27 +434,44 @@ fn tall_tracks_leave_the_title_bar_clickable() {
     app.state.playlist.pick_rows = [pitch; 3];
     app.state.playlist.pick_scroll = pitch - 10.0;
     frame(&mut app, &mut c, None);
-    let mut wanted = vec![Action::PlStretch, Action::PlOptions, Action::PlSnap, Action::PlRuler];
+    let mut wanted = vec![
+        Action::PlStretch,
+        Action::PlOptions,
+        Action::PlSnap,
+        Action::PlRuler,
+    ];
     wanted.push(Action::PlToolMenu);
-    wanted.extend([PickKind::Pattern, PickKind::Audio, PickKind::Automation].map(Action::PlPickTab));
+    wanted
+        .extend([PickKind::Pattern, PickKind::Audio, PickKind::Automation].map(Action::PlPickTab));
     for a in wanted {
         let r = hit_rect(&app, &a);
-        assert_eq!(app.top_hit(r.cx(), r.cy()).map(|h| &h.action), Some(&a), "{a:?} under tall tracks");
+        assert_eq!(
+            app.top_hit(r.cx(), r.cy()).map(|h| &h.action),
+            Some(&a),
+            "{a:?} under tall tracks"
+        );
     }
     // Headers still take clicks inside the grid's rows.
     let g = pl::PGeom::new(&app.state, grid);
     let head = hit_rect(&app, &Action::PlHeader(2));
     assert!(
-        head.y >= grid.y && app.top_hit(head.cx(), g.y_of(2) + 20.0).is_some_and(|h| h.action == Action::PlHeader(2))
+        head.y >= grid.y
+            && app
+                .top_hit(head.cx(), g.y_of(2) + 20.0)
+                .is_some_and(|h| h.action == Action::PlHeader(2))
     );
     assert!(
-        app.top_hit(head.cx(), grid.y + 2.0).is_some_and(|h| h.action == Action::PlHeader(1)),
+        app.top_hit(head.cx(), grid.y + 2.0)
+            .is_some_and(|h| h.action == Action::PlHeader(1)),
         "the partly shown row"
     );
     assert!(!app.state.playlist.stretch);
     let r = hit_rect(&app, &Action::PlStretch);
     click(&mut app, &mut c, r);
-    assert!(app.state.playlist.stretch, "the stretch switch takes the click");
+    assert!(
+        app.state.playlist.stretch,
+        "the stretch switch takes the click"
+    );
 
     // Alt+wheel from a wheel reporting quarter notches (high-resolution wheels, touchpads): four make one 6 px step,
     // and a turn the other way starts counting again.
@@ -340,12 +481,17 @@ fn tall_tracks_leave_the_title_bar_clickable() {
     app.mouse_move(grid.cx(), grid.y + 100.0);
     app.alt = true;
     let mut heights = Vec::new();
-    for d in [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.6, 0.6] {
+    for d in [
+        0.25, 0.25, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.6, 0.6,
+    ] {
         app.wheel(0.0, d, false, false);
         heights.push(app.state.playlist.row_h - pl::ROW_H);
     }
     app.alt = false;
-    assert_eq!(heights, [0.0, 0.0, 0.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 0.0, 0.0, 6.0]);
+    assert_eq!(
+        heights,
+        [0.0, 0.0, 0.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 0.0, 0.0, 6.0]
+    );
 }
 
 /// Mixer look with routing, a sidechain, slots, meters and the menus: `OS_SHOT_DIR=dir cargo test -p app
@@ -354,14 +500,17 @@ fn tall_tracks_leave_the_title_bar_clickable() {
 #[ignore]
 fn mixer_shots() {
     use crate::mixer as mx;
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else {
+        return;
+    };
     let dir = std::path::PathBuf::from(dir);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Mixer];
     app.state.show_browser = false;
-    app.state.session.plugins.effects = vec![crate::plugin_db::fake("Test Delay", host::Kind::Effect)];
+    app.state.session.plugins.effects =
+        vec![crate::plugin_db::fake("Test Delay", host::Kind::Effect)];
     app.state.plugdb.rebuild(&app.state.session.plugins);
     mx::select(&mut app.state, 3, false);
     mx::route(&mut app.state, 5, false, false);
@@ -370,17 +519,29 @@ fn mixer_shots() {
     app.state.session.project.project_mut_for_test().mixer[6].swap = true;
     app.state.session.project.project_mut_for_test().mixer[2].enabled = false;
     app.state.session.project.project_mut_for_test().mixer[3].name = Some("Drums".into());
-    app.state.session.project.project_mut_for_test().mixer[3].slots[0] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
+    app.state.session.project.project_mut_for_test().mixer[3].slots[0] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "Test Delay".into(),
+        state: Vec::new(),
+    });
     app.state.session.project.project_mut_for_test().mixer[3].slot_on[1] = false;
     mx::select(&mut app.state, 6, true);
     mx::select(&mut app.state, 3, true);
     app.state.mixer.meters = (0..18)
         .map(|i| {
-            let db = [crate::meters::to_db(0.12 * i as f32), crate::meters::to_db(0.1 * i as f32)];
+            let db = [
+                crate::meters::to_db(0.12 * i as f32),
+                crate::meters::to_db(0.1 * i as f32),
+            ];
             crate::meters::Meter {
                 db,
-                hold: db.map(|d| if d > crate::meters::SILENT { d + 3.0 } else { d }),
+                hold: db.map(|d| {
+                    if d > crate::meters::SILENT {
+                        d + 3.0
+                    } else {
+                        d
+                    }
+                }),
                 held: [0.0; 2],
             }
         })
@@ -406,14 +567,22 @@ fn plugin_palette_adds_plugins_where_they_belong() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins = crate::plugins::Plugins::builtins();
-    app.state.session.plugins.effects.push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
+    app.state
+        .session
+        .plugins
+        .effects
+        .push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
     app.state.plugdb.rebuild(&app.state.session.plugins);
     frame(&mut app, &mut c, None);
     let f8 = Key::Named(NamedKey::F8);
     // Types `label` into the search and clicks its row.
     let pick = |app: &mut App, c: &mut Canvas, label: &str| {
         for ch in label.chars() {
-            let k = if ch == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(ch.to_string()) };
+            let k = if ch == ' ' {
+                Key::Named(NamedKey::Space)
+            } else {
+                Key::Character(ch.to_string())
+            };
             app.key(&k, false, false);
         }
         frame(app, c, None);
@@ -426,20 +595,40 @@ fn plugin_palette_adds_plugins_where_they_belong() {
         click(app, c, r);
     };
     app.key(&f8, false, false);
-    assert!(pal::is_open(&app.state) && app.state.playlist.popup.is_none(), "F8 opens the palette, not a menu");
-    let heads: Vec<Row> =
-        pal::rows(&app.state).into_iter().filter(|r| matches!(r, Row::Head { major: true, .. })).collect();
+    assert!(
+        pal::is_open(&app.state) && app.state.playlist.popup.is_none(),
+        "F8 opens the palette, not a menu"
+    );
+    let heads: Vec<Row> = pal::rows(&app.state)
+        .into_iter()
+        .filter(|r| matches!(r, Row::Head { major: true, .. }))
+        .collect();
     assert_eq!(
         heads,
-        [Row::Head { label: "Instruments".into(), major: true }, Row::Head { label: "Effects".into(), major: true }]
+        [
+            Row::Head {
+                label: "Instruments".into(),
+                major: true
+            },
+            Row::Head {
+                label: "Effects".into(),
+                major: true
+            }
+        ]
     );
     // An effect: the selected track's first empty slot.
     crate::mixer::select(&mut app.state, 2, false);
-    app.state.session.project.project_mut_for_test().mixer[2].slots[0] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
+    app.state.session.project.project_mut_for_test().mixer[2].slots[0] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "Taken".into(),
+        state: Vec::new(),
+    });
     pick(&mut app, &mut c, "Test FX");
     assert!(!pal::is_open(&app.state), "a pick closes it");
-    assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(), Some("Test FX"));
+    assert_eq!(
+        crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(),
+        Some("Test FX")
+    );
     // F8 twice: open, then closed.
     app.key(&f8, false, false);
     assert!(pal::is_open(&app.state));
@@ -449,21 +638,42 @@ fn plugin_palette_adds_plugins_where_they_belong() {
     frame(&mut app, &mut c, None);
     let b = hit_rect(&app, &Action::PickerOpen);
     click(&mut app, &mut c, b);
-    assert!(pal::is_open(&app.state) && pal::rect(&app.state).y >= b.bottom(), "under the button");
+    assert!(
+        pal::is_open(&app.state) && pal::rect(&app.state).y >= b.bottom(),
+        "under the button"
+    );
     let n = app.state.session.project.channels.len();
     pick(&mut app, &mut c, crate::osc3::LEMON_TRIO);
     assert_eq!(app.state.session.project.channels.len(), n + 1);
     assert_eq!(app.state.selected_channel, n);
     assert_eq!(
         app.state.session.pending_plugin,
-        Some((n, app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap()))
+        Some((
+            n,
+            app.state
+                .session
+                .plugins
+                .index_of(crate::osc3::LEMON_TRIO)
+                .unwrap()
+        ))
     );
     // An empty mixer slot's palette: effects only, into that slot.
-    app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(4)), (100.0, 100.0), None);
+    app.open_plugin_palette(
+        crate::plugin_menu::Target::Fx(Some(4)),
+        (100.0, 100.0),
+        None,
+    );
     assert_eq!(pal::title(&app.state.palette), "Add effect");
-    assert!(pal::rows(&app.state).iter().all(|r| !matches!(r, Row::Plugin { effect: false, .. })));
+    assert!(
+        pal::rows(&app.state)
+            .iter()
+            .all(|r| !matches!(r, Row::Plugin { effect: false, .. }))
+    );
     pick(&mut app, &mut c, "Test FX");
-    assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 4).as_deref(), Some("Test FX"));
+    assert_eq!(
+        crate::edit::mixer::slot_name(&app.state.session, 2, 4).as_deref(),
+        Some("Test FX")
+    );
 }
 
 /// The menu bar dropdown's â–¸ entries (spec: ui/menus.md "Look"): a click opens the submenu, the app's popup, to the
@@ -480,7 +690,10 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     app.state.session.plugins.available = crate::plugins::builtin();
     app.sync_samplers(None);
     app.mark_saved();
-    assert!(app.state.session.hosted_rows.contains(&1), "Haze Sampler plays the sampler channels");
+    assert!(
+        app.state.session.hosted_rows.contains(&1),
+        "Haze Sampler plays the sampler channels"
+    );
     app.state.rack.sel = [1, 3].into();
     let entry = views::menus::MENUS[PROJECT_MENU]
         .cols
@@ -494,7 +707,11 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     let row = hit_rect(&app, &Action::MenuSub(PROJECT_MENU, entry));
     click(&mut app, &mut c, row);
     let p = app.state.playlist.popup.clone().expect("the submenu opens");
-    assert_eq!((app.state.menu_open, app.state.menu_sub), (Some(PROJECT_MENU), Some(entry)), "over the open dropdown");
+    assert_eq!(
+        (app.state.menu_open, app.state.menu_sub),
+        (Some(PROJECT_MENU), Some(entry)),
+        "over the open dropdown"
+    );
     assert_eq!((p.x, p.y), (row.right(), row.y - 2.0), "right of its row");
     assert_eq!(p.items, crate::rack::declick_items(&app.state));
     // The entry again closes the submenu only; a click elsewhere closes both.
@@ -509,15 +726,29 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     click(&mut app, &mut c, row);
     let item = hit_rect(&app, &Action::PlPopup(3));
     assert!(
-        app.top_hit(item.cx(), item.cy()).is_some_and(|h| h.action == Action::PlPopup(3)),
+        app.top_hit(item.cx(), item.cy())
+            .is_some_and(|h| h.action == Action::PlPopup(3)),
         "the submenu is over the dropdown"
     );
     app.state.session.dirty = false;
     click(&mut app, &mut c, item);
-    assert!(app.state.playlist.popup.is_none() && app.state.menu_open.is_none(), "a pick closes both");
-    let modes: Vec<u8> = app.state.session.project.channels.iter().map(|ch| ch.sound.declick).collect();
+    assert!(
+        app.state.playlist.popup.is_none() && app.state.menu_open.is_none(),
+        "a pick closes both"
+    );
+    let modes: Vec<u8> = app
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .map(|ch| ch.sound.declick)
+        .collect();
     assert_eq!(modes, [0, 3, 0, 3, 0]);
-    assert!(app.unsaved() && app.state.session.dirty, "a change to the project, played at once");
+    assert!(
+        app.unsaved() && app.state.session.dirty,
+        "a change to the project, played at once"
+    );
     // Haze Sampler plays the new mode (and a save keeps it): the change reaches it on the next UI tick.
     app.plugin_tick();
     let mut ch = app.state.session.project.channels[1].clone();
@@ -530,7 +761,11 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     assert_eq!(ch.sound.declick, 3);
     // Without a selection the modes are greyed out and change nothing.
     app.state.rack.sel.clear();
-    assert!(crate::rack::declick_items(&app.state).iter().all(|i| !i.enabled));
+    assert!(
+        crate::rack::declick_items(&app.state)
+            .iter()
+            .all(|i| !i.enabled)
+    );
     click(&mut app, &mut c, tools);
     click(&mut app, &mut c, row);
     let item = hit_rect(&app, &Action::PlPopup(5));
@@ -539,7 +774,11 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     // The channel rack's options menu has the same submenu.
     app.state.rack.sel = [0].into();
     let rack = crate::rack::options_menu(&app.state, 0.0, 0.0);
-    let sub = rack.items.iter().find(|i| i.label == DECLICK_LABEL).expect("in the rack's options menu");
+    let sub = rack
+        .items
+        .iter()
+        .find(|i| i.label == DECLICK_LABEL)
+        .expect("in the rack's options menu");
     assert_eq!(sub.children, crate::rack::declick_items(&app.state));
     crate::playlist::run(&mut app, sub.children[4].cmd.clone());
     assert_eq!(app.state.session.project.channels[0].sound.declick, 4);
@@ -558,12 +797,22 @@ fn switch_all_plugin_editors() {
     app.state.session.plugins.available = crate::plugins::builtin();
     app.state.session.plugins.effects = crate::plugins::builtin_effects();
     app.sync_samplers(None);
-    app.state.session.plugins.create_effect(1, 0, 0, None).expect("an effect in a mixer slot");
-    assert!(app.state.session.plugins.hosted.len() >= 2 && app.state.editor_host.editors.values().all(|e| !e.detached));
+    app.state
+        .session
+        .plugins
+        .create_effect(1, 0, 0, None)
+        .expect("an effect in a mixer slot");
+    assert!(
+        app.state.session.plugins.hosted.len() >= 2
+            && app.state.editor_host.editors.values().all(|e| !e.detached)
+    );
     let items = submenu(PLUGINS_MENU, EDITORS_LABEL).unwrap()(&app.state);
     let rack = crate::rack::options_menu(&app.state, 0.0, 0.0);
     assert_eq!(
-        rack.items.iter().find(|i| i.label == EDITORS_LABEL).map(|i| &i.children),
+        rack.items
+            .iter()
+            .find(|i| i.label == EDITORS_LABEL)
+            .map(|i| &i.children),
         Some(&items),
         "the rack's is the same"
     );
@@ -578,7 +827,10 @@ fn switch_all_plugin_editors() {
         "Detached"
     );
     crate::playlist::run(&mut app, items[0].cmd.clone());
-    assert!(app.state.editor_host.editors.values().all(|e| !e.detached), "Attached");
+    assert!(
+        app.state.editor_host.editors.values().all(|e| !e.detached),
+        "Attached"
+    );
 }
 
 /// ADD > Effect â–¸: the effect plugin menu as a submenu; a pick goes into the selected mixer track's first empty
@@ -592,7 +844,11 @@ fn add_effect_submenu_fills_the_selected_track() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins = crate::plugins::Plugins::builtins();
-    app.state.session.plugins.effects.push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
+    app.state
+        .session
+        .plugins
+        .effects
+        .push(crate::plugin_db::fake("Test FX", host::Kind::Effect));
     app.state.plugdb.rebuild(&app.state.session.plugins);
     crate::mixer::select(&mut app.state, 2, false);
     let index = app.state.session.plugins.effects.len() - 1;
@@ -608,8 +864,16 @@ fn add_effect_submenu_fills_the_selected_track() {
         click(app, c, add);
         let row = hit_rect(app, &Action::MenuSub(PLUGINS_MENU, entry));
         click(app, c, row);
-        let p = app.state.playlist.popup.clone().expect("the effect menu opens");
-        assert!(!p.items.iter().any(|i| i.label == "Generators"), "effects only");
+        let p = app
+            .state
+            .playlist
+            .popup
+            .clone()
+            .expect("the effect menu opens");
+        assert!(
+            !p.items.iter().any(|i| i.label == "Generators"),
+            "effects only"
+        );
         assert!(p.items.iter().any(|i| i.label == "Manage plugins..."));
         let i = p
             .items
@@ -619,19 +883,32 @@ fn add_effect_submenu_fills_the_selected_track() {
         let item = hit_rect(app, &Action::PlPopup(i));
         click(app, c, item);
     };
-    app.state.session.project.project_mut_for_test().mixer[2].slots[0] =
-        Some(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
+    app.state.session.project.project_mut_for_test().mixer[2].slots[0] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "Taken".into(),
+        state: Vec::new(),
+    });
     pick(&mut app, &mut c);
-    assert_eq!(crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(), Some("Test FX"));
+    assert_eq!(
+        crate::edit::mixer::slot_name(&app.state.session, 2, 1).as_deref(),
+        Some("Test FX")
+    );
     assert!(app.state.menu_open.is_none() && app.state.playlist.popup.is_none());
     // Every slot in use: nothing is added.
     for slot in &mut app.state.session.project.project_mut_for_test().mixer[2].slots {
-        slot.get_or_insert(model::SlotPlugin { id: model::Id::NONE, name: "Taken".into(), state: Vec::new() });
+        slot.get_or_insert(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Taken".into(),
+            state: Vec::new(),
+        });
     }
     let before = app.state.session.project.mixer[2].slots.clone();
     pick(&mut app, &mut c);
     assert_eq!(app.state.session.project.mixer[2].slots, before);
-    assert_eq!(app.state.message.as_deref(), Some("Every slot of this track is in use"));
+    assert_eq!(
+        app.state.message.as_deref(),
+        Some("Every slot of this track is in use")
+    );
 }
 
 /// The channel rack and time signatures (spec: ui/channel-rack.md Â§23, FL's numbers): the lit steps, the Auto
@@ -645,38 +922,78 @@ fn rack_follows_time_signatures() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);
-    crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes.clear();
+    crate::edit::patterns::pat_mut(&mut app.state.session, 1)
+        .notes
+        .clear();
     let set_to = |app: &App| -> Vec<u32> {
         let items = crate::rack::length_menu(&app.state.session, 0.0, 0.0).items;
         items
             .into_iter()
-            .filter_map(
-                |it| if let crate::playlist::Cmd::Rack(RCmd::SetLen(Some(v))) = it.cmd { Some(v) } else { None },
-            )
+            .filter_map(|it| {
+                if let crate::playlist::Cmd::Rack(RCmd::SetLen(Some(v))) = it.cmd {
+                    Some(v)
+                } else {
+                    None
+                }
+            })
             .collect()
     };
     // 4/4 and no marker: one 16-step bar, beats of 4.
     let s = &app.state;
-    assert_eq!((pattern_steps(&s.session), beat_steps(&s.session), bar_steps(&s.session)), (16, 4, 16));
+    assert_eq!(
+        (
+            pattern_steps(&s.session),
+            beat_steps(&s.session),
+            bar_steps(&s.session)
+        ),
+        (16, 4, 16)
+    );
     // A 3/8 pattern in a 4/4 project: 6 lit steps, 12 with step 8 on; the groups stay at 4; Set to counts 16-step
     // bars; the pattern's bars are 6 steps.
-    let sig = TimeMarker { kind: TimeMarker::SIGNATURE, numerator: 3, denominator: 8, ..TimeMarker::new(0, "3/8") };
-    crate::edit::patterns::pat_mut(&mut app.state.session, 1).markers.push(sig);
-    assert_eq!((pattern_steps(&app.state.session), beat_steps(&app.state.session)), (6, 4));
+    let sig = TimeMarker {
+        kind: TimeMarker::SIGNATURE,
+        numerator: 3,
+        denominator: 8,
+        ..TimeMarker::new(0, "3/8")
+    };
+    crate::edit::patterns::pat_mut(&mut app.state.session, 1)
+        .markers
+        .push(sig);
+    assert_eq!(
+        (
+            pattern_steps(&app.state.session),
+            beat_steps(&app.state.session)
+        ),
+        (6, 4)
+    );
     crate::rack::set_step(&mut app.state, 0, 7, true);
     assert_eq!(pattern_steps(&app.state.session), 12);
     assert_eq!(set_to(&app), [16, 32, 64, 128, 256, 512]);
-    assert_eq!(pattern_bars(&app.state.session, 12 * 24), [(0, 144), (144, 288)]);
+    assert_eq!(
+        pattern_bars(&app.state.session, 12 * 24),
+        [(0, 144), (144, 288)]
+    );
     crate::edit::rack::set_len(&mut app.state.session, Some(6));
     app.rack_step(0, 8, false);
     app.drag = None;
-    assert_eq!(pattern_steps(&app.state.session), 12, "grown to the second 3/8 bar");
+    assert_eq!(
+        pattern_steps(&app.state.session),
+        12,
+        "grown to the second 3/8 bar"
+    );
     // A 6/8 project: beats of 2 steps and bars of 12 (an empty pattern without a marker, Set to's 1 bar); 6/16:
     // beats of 1 and bars of 6.
     app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     app.state.set_pattern(2);
     let s = &app.state;
-    assert_eq!((pattern_steps(&s.session), beat_steps(&s.session), bar_steps(&s.session)), (12, 2, 12));
+    assert_eq!(
+        (
+            pattern_steps(&s.session),
+            beat_steps(&s.session),
+            bar_steps(&s.session)
+        ),
+        (12, 2, 12)
+    );
     assert_eq!(set_to(&app)[0], 12);
     app.state.session.project.project_mut_for_test().bar = Some((6, 1));
     let s = &app.state;
@@ -694,7 +1011,10 @@ fn rack_follows_time_signatures() {
         at(c, r.x + 6.0, r.y + 12.0)
     };
     let f: Vec<_> = (0..5).map(|k| face(&app, &c, k)).collect();
-    assert!(f[0] == f[1] && f[1] != f[2] && f[2] == f[3] && f[3] != f[4], "pairs");
+    assert!(
+        f[0] == f[1] && f[1] != f[2] && f[2] == f[3] && f[3] != f[4],
+        "pairs"
+    );
     app.state.set_pattern(1);
     app.state.rack_roll_view = true;
     frame(&mut app, &mut c, None);
@@ -720,12 +1040,18 @@ fn rack_preview_mute_button_and_preview_under_the_steps() {
     let n = app.state.pattern().max(1);
     crate::edit::patterns::pat_mut(&mut app.state.session, n)
         .notes
-        .push(model::Note { length: ps, ..model::Note::step(ch, 12 * ps) });
+        .push(model::Note {
+            length: ps,
+            ..model::Note::step(ch, 12 * ps)
+        });
     app.state.raise(Win::ChannelRack);
     frame(&mut app, &mut c, None);
     let roll = hit_rect(&app, &Action::RackRoll(1));
     let button = hit_rect(&app, &Action::ChannelEnable(1));
-    assert!(roll.contains(button.cx(), button.cy()), "the button is on the preview");
+    assert!(
+        roll.contains(button.cx(), button.cy()),
+        "the button is on the preview"
+    );
     click(&mut app, &mut c, button);
     assert!(!app.state.session.project.channels[1].enabled);
     crate::rack::run(&mut app, crate::rack::RCmd::Opt(crate::rack::PREVIEW_MUTE));
@@ -740,7 +1066,9 @@ fn rack_preview_mute_button_and_preview_under_the_steps() {
     let (x10, x12) = (x(10), x(12));
     app.state.rack_roll_view = true;
     let column = |c: &Canvas, x: u32| {
-        (roll.y as u32 + 2..roll.bottom() as u32 - 2).map(|y| c.pixmap.pixel(x, y).unwrap()).collect::<Vec<_>>()
+        (roll.y as u32 + 2..roll.bottom() as u32 - 2)
+            .map(|y| c.pixmap.pixel(x, y).unwrap())
+            .collect::<Vec<_>>()
     };
     let both = |app: &mut App, c: &mut Canvas| {
         frame(app, c, None);
@@ -748,7 +1076,10 @@ fn rack_preview_mute_button_and_preview_under_the_steps() {
     };
     let (a, b) = both(&mut app, &mut c);
     assert_eq!(a, b, "complete: the note is not under its step");
-    crate::rack::run(&mut app, crate::rack::RCmd::Opt(crate::rack::COMPLETE_PREVIEW));
+    crate::rack::run(
+        &mut app,
+        crate::rack::RCmd::Opt(crate::rack::COMPLETE_PREVIEW),
+    );
     let (a, b) = both(&mut app, &mut c);
     assert_ne!(a, b, "under the steps: the note is under step 12");
 }

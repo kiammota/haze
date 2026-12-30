@@ -35,13 +35,28 @@ pub fn validated_hz_backup(project: &Path) -> Result<Option<PathBuf>, String> {
     match std::fs::symlink_metadata(&backup) {
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("Could not inspect HZ backup {}: {error}", backup.display())),
+        Err(error) => {
+            return Err(format!(
+                "Could not inspect HZ backup {}: {error}",
+                backup.display()
+            ));
+        }
     }
     // A rolling backup may itself be a link. Only read it if its target is a file.
     match std::fs::metadata(&backup) {
         Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err(format!("HZ backup is not a regular file: {}", backup.display())),
-        Err(error) => return Err(format!("Could not inspect HZ backup {}: {error}", backup.display())),
+        Ok(_) => {
+            return Err(format!(
+                "HZ backup is not a regular file: {}",
+                backup.display()
+            ));
+        }
+        Err(error) => {
+            return Err(format!(
+                "Could not inspect HZ backup {}: {error}",
+                backup.display()
+            ));
+        }
     }
 
     // Validate every indexed chunk as well as the project itself. A valid ZIP
@@ -55,7 +70,8 @@ pub fn validated_hz_backup(project: &Path) -> Result<Option<PathBuf>, String> {
         flp::project::load(&file).map_err(|error| error.to_string())?;
         Ok(())
     };
-    validate_project().map_err(|error| format!("Invalid HZ backup {}: {error}", backup.display()))?;
+    validate_project()
+        .map_err(|error| format!("Invalid HZ backup {}: {error}", backup.display()))?;
     Ok(Some(backup))
 }
 
@@ -107,7 +123,8 @@ impl Worker {
                                     |path| {
                                         snapshot.target = path.to_path_buf();
                                         snapshot.target_identity = None;
-                                        crate::project_io::execute_save_snapshot(*snapshot).map(|_| ())
+                                        crate::project_io::execute_save_snapshot(*snapshot)
+                                            .map(|_| ())
                                     },
                                 )
                             })();
@@ -130,7 +147,11 @@ impl Worker {
                 Ok(())
             })
             .map_err(|error| format!("Could not start recovery worker: {error}"))?;
-        Ok(Self { tx: Some(tx), thread: Some(thread), pending })
+        Ok(Self {
+            tx: Some(tx),
+            thread: Some(thread),
+            pending,
+        })
     }
 
     fn send(&self, work: Work) -> Result<(), String> {
@@ -144,7 +165,11 @@ impl Worker {
     fn finish(mut self) -> Result<(), String> {
         self.send(Work::Finish)?;
         self.tx.take();
-        self.thread.take().expect("recovery thread").join().map_err(|_| "Recovery worker panicked".to_string())?
+        self.thread
+            .take()
+            .expect("recovery thread")
+            .join()
+            .map_err(|_| "Recovery worker panicked".to_string())?
     }
 }
 
@@ -185,7 +210,9 @@ pub fn tick(
         return Ok(());
     }
     session.recovery.next = Some(now + INTERVAL);
-    let Some(directory) = directory() else { return Ok(()) };
+    let Some(directory) = directory() else {
+        return Ok(());
+    };
     tick_in(session, directory, unsaved, extra, edit)
 }
 
@@ -196,17 +223,32 @@ fn tick_in(
     extra: Vec<flp::Event>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> Result<(), String> {
-    if !unsaved || session.recovery.worker.as_ref().is_some_and(|worker| worker.pending.load(Ordering::Acquire)) {
+    if !unsaved
+        || session
+            .recovery
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.pending.load(Ordering::Acquire))
+    {
         return Ok(());
     }
     let target = directory.join("project.hz");
-    let snapshot =
-        crate::project_io::prepare_recovery_snapshot(session, &target, session.project.revision(), extra, edit)?;
+    let snapshot = crate::project_io::prepare_recovery_snapshot(
+        session,
+        &target,
+        session.project.revision(),
+        extra,
+        edit,
+    )?;
     let source = session.path.clone();
     if session.recovery.worker.is_none() {
         session.recovery.worker = Some(Worker::start(directory)?);
     }
-    let worker = session.recovery.worker.as_ref().expect("recovery worker started");
+    let worker = session
+        .recovery
+        .worker
+        .as_ref()
+        .expect("recovery worker started");
     worker.pending.store(true, Ordering::Release);
     if let Err(error) = worker.send(Work::Save(Box::new(snapshot), source)) {
         worker.pending.store(false, Ordering::Release);
@@ -261,8 +303,22 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
         let bytes = flp::project::create(&project).unwrap().to_bytes().unwrap();
-        let plugin = hz::PluginState { plugin_id: "test".into(), data: vec![1, 2, 3, 4], ..Default::default() };
-        hz::write_atomic(path, "test", "test", project.ppq, project.tempo, &bytes, &[plugin], &[]).unwrap();
+        let plugin = hz::PluginState {
+            plugin_id: "test".into(),
+            data: vec![1, 2, 3, 4],
+            ..Default::default()
+        };
+        hz::write_atomic(
+            path,
+            "test",
+            "test",
+            project.ppq,
+            project.tempo,
+            &bytes,
+            &[plugin],
+            &[],
+        )
+        .unwrap();
     }
 
     #[test]
@@ -275,7 +331,10 @@ mod tests {
         assert_eq!(validated_hz_backup(&dir.join("song.flp")).unwrap(), None);
         write_backup(&backup);
         let bytes = std::fs::read(&backup).unwrap();
-        assert_eq!(validated_hz_backup(&original).unwrap(), Some(backup.clone()));
+        assert_eq!(
+            validated_hz_backup(&original).unwrap(),
+            Some(backup.clone())
+        );
         assert_eq!(std::fs::read(&original).unwrap(), b"corrupt original");
         assert_eq!(std::fs::read(&backup).unwrap(), bytes);
         std::fs::remove_dir_all(dir).unwrap();
@@ -325,10 +384,17 @@ mod tests {
         let backup = original.with_extension("hz.bak");
         write_backup(&backup);
         let (_, index) = hz::read_manifest_and_index(&backup).unwrap();
-        let plugin = index.chunks.iter().find(|chunk| chunk.kind == "plugin-state").unwrap().name.clone();
+        let plugin = index
+            .chunks
+            .iter()
+            .find(|chunk| chunk.kind == "plugin-state")
+            .unwrap()
+            .name
+            .clone();
         let mut source = zip::ZipArchive::new(std::fs::File::open(&backup).unwrap()).unwrap();
         let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
         for index in 0..source.len() {
             let mut entry = source.by_index(index).unwrap();
             let name = entry.name().unwrap().into_owned();
@@ -380,9 +446,15 @@ mod tests {
         std::fs::write(&source, b"original").unwrap();
         let mut session = session();
         session.path = Some(source.clone());
-        tick_in(&mut session, dir.clone(), true, Vec::new(), &mut |project| {
-            project.tempo = Some(153.0);
-        })
+        tick_in(
+            &mut session,
+            dir.clone(),
+            true,
+            Vec::new(),
+            &mut |project| {
+                project.tempo = Some(153.0);
+            },
+        )
         .unwrap();
         drop(session);
         let recovered = discover(&dir).unwrap();

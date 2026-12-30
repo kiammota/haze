@@ -167,12 +167,24 @@ impl Default for PlaylistState {
 impl PlaylistState {
     /// Whether `src` is selected in the Picker Panel (falls back to the active source `cur` when `pick_sel` is empty).
     pub fn pick_is_selected(&self, src: ClipSource, cur: ClipSource) -> bool {
-        if self.pick_sel.is_empty() { src == cur } else { self.pick_sel.contains(&src) }
+        if self.pick_sel.is_empty() {
+            src == cur
+        } else {
+            self.pick_sel.contains(&src)
+        }
     }
 
     /// Selected Picker Panel sources in the visual order of `items`, always containing at least `fallback`.
-    pub fn pick_selected_ordered(&self, items: &[ClipSource], fallback: ClipSource) -> Vec<ClipSource> {
-        let mut out: Vec<ClipSource> = items.iter().copied().filter(|s| self.pick_sel.contains(s)).collect();
+    pub fn pick_selected_ordered(
+        &self,
+        items: &[ClipSource],
+        fallback: ClipSource,
+    ) -> Vec<ClipSource> {
+        let mut out: Vec<ClipSource> = items
+            .iter()
+            .copied()
+            .filter(|s| self.pick_sel.contains(s))
+            .collect();
         if out.is_empty() {
             out.push(fallback);
         }
@@ -183,7 +195,12 @@ impl PlaylistState {
     /// the track height comes with the project, `load_view`).
     pub fn reset(&mut self) {
         let (tool, snap, pick_rows) = (self.tool, self.snap, self.pick_rows);
-        *self = PlaylistState { tool, snap, pick_rows, ..PlaylistState::default() };
+        *self = PlaylistState {
+            tool,
+            snap,
+            pick_rows,
+            ..PlaylistState::default()
+        };
     }
 
     /// The shown picker list's item pitch.

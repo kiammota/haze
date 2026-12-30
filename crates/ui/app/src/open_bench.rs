@@ -18,8 +18,9 @@ const SLOW: Duration = Duration::from_millis(30);
 #[test]
 #[ignore]
 fn open_load() {
-    let path =
-        std::path::PathBuf::from(std::env::var_os("OS_OPEN_BENCH").expect("set OS_OPEN_BENCH to a project file"));
+    let path = std::path::PathBuf::from(
+        std::env::var_os("OS_OPEN_BENCH").expect("set OS_OPEN_BENCH to a project file"),
+    );
     assert!(path.is_file(), "project does not exist: {}", path.display());
     let mut app = crate::app::App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
@@ -61,11 +62,27 @@ fn open_load() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(quiet, 40, "project did not settle before the deadline");
-    assert!(app.state.session.path.is_some(), "project failed to open: {:?}", app.state.message);
-    eprintln!("QA_METRIC open_dispatch_ms {:.3}", dispatch.as_secs_f64() * 1000.0);
-    eprintln!("QA_METRIC open_loaded_ms {:.3}", loaded.expect("loaded project").as_secs_f64() * 1000.0);
-    eprintln!("QA_METRIC open_settled_ms {:.3}", t0.elapsed().as_secs_f64() * 1000.0);
-    eprintln!("QA_METRIC open_max_ui_step_ms {:.3}", worst.as_secs_f64() * 1000.0);
+    assert!(
+        app.state.session.path.is_some(),
+        "project failed to open: {:?}",
+        app.state.message
+    );
+    eprintln!(
+        "QA_METRIC open_dispatch_ms {:.3}",
+        dispatch.as_secs_f64() * 1000.0
+    );
+    eprintln!(
+        "QA_METRIC open_loaded_ms {:.3}",
+        loaded.expect("loaded project").as_secs_f64() * 1000.0
+    );
+    eprintln!(
+        "QA_METRIC open_settled_ms {:.3}",
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
+    eprintln!(
+        "QA_METRIC open_max_ui_step_ms {:.3}",
+        worst.as_secs_f64() * 1000.0
+    );
     eprintln!(
         "settled in {:.1} s: {ticks} ticks, {slow} slow, worst {:.0} ms",
         t0.elapsed().as_secs_f64(),
@@ -78,7 +95,9 @@ fn open_load() {
         }
     }
     // OS_OPEN_BENCH_ZIP=<out.zip>: then Export zipped project... to it, timed the same way.
-    let Some(out) = std::env::var_os("OS_OPEN_BENCH_ZIP") else { return };
+    let Some(out) = std::env::var_os("OS_OPEN_BENCH_ZIP") else {
+        return;
+    };
     app.state.dialogs.clear();
     let t0 = Instant::now();
     crate::zipped_ui::export(&mut app, out.into());

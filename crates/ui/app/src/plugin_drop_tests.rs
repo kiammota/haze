@@ -29,24 +29,42 @@ mod slicer_tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.plugin_tick();
-        assert!(a.state.session.hosted_rows.contains(&0), "Haze Sampler on channel 1");
+        assert!(
+            a.state.session.hosted_rows.contains(&0),
+            "Haze Sampler on channel 1"
+        );
         a.sample_from_plugin(first.to_string(), hostlink::AudioTo::Slicer);
         let slicer = a.state.session.project.channels.len() - 1;
-        assert!(a.state.session.plugins.slicer_file_state(slicer).is_some(), "Lemon Slicer on the last channel");
+        assert!(
+            a.state.session.plugins.slicer_file_state(slicer).is_some(),
+            "Lemon Slicer on the last channel"
+        );
         a.state.message = None;
         (a, slicer)
     }
 
     fn wav(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("app-plugin-drop-{}-{name}.wav", std::process::id()));
-        let ramp: Vec<f32> = (0..22050).flat_map(|k| [(k % 100) as f32 / 100.0 - 0.5; 2]).collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 44100, &ramp).unwrap();
+        let p =
+            std::env::temp_dir().join(format!("app-plugin-drop-{}-{name}.wav", std::process::id()));
+        let ramp: Vec<f32> = (0..22050)
+            .flat_map(|k| [(k % 100) as f32 / 100.0 - 0.5; 2])
+            .collect();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 44100, &ramp)
+            .unwrap();
         p
     }
 
     fn slicer_path(a: &App, row: usize) -> String {
-        let st = a.state.session.plugins.slicer_file_state(row).expect("Lemon Slicer");
-        lemon_slicer::state::State::parse(&st).expect("its state").path().to_string()
+        let st = a
+            .state
+            .session
+            .plugins
+            .slicer_file_state(row)
+            .expect("Lemon Slicer");
+        lemon_slicer::state::State::parse(&st)
+            .expect("its state")
+            .path()
+            .to_string()
     }
 
     fn under(row: Option<usize>) {
@@ -65,28 +83,59 @@ mod slicer_tests {
         under(Some(0));
         a.drop_file(kick.clone());
         a.host_commands();
-        assert_eq!(a.state.session.plugins.sampler_path(0).as_deref(), Some(&*kick.to_string_lossy()));
-        assert_eq!(a.state.session.project.channels[0].sample_path.as_deref(), Some(&*kick.to_string_lossy()));
-        assert_eq!(a.state.session.project.channels.len(), channels, "no new channel");
+        assert_eq!(
+            a.state.session.plugins.sampler_path(0).as_deref(),
+            Some(&*kick.to_string_lossy())
+        );
+        assert_eq!(
+            a.state.session.project.channels[0].sample_path.as_deref(),
+            Some(&*kick.to_string_lossy())
+        );
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            channels,
+            "no new channel"
+        );
 
         let looped = wav("loop");
         under(Some(slicer));
         a.drop_file(looped.clone());
         a.host_commands();
         assert_eq!(slicer_path(&a, slicer), looped.to_string_lossy());
-        assert_eq!(a.state.session.project.channels.len(), channels, "no new channel");
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            channels,
+            "no new channel"
+        );
         assert!(
-            a.state.message.as_deref().is_some_and(|m| m.contains("loaded in Lemon Slicer")),
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("loaded in Lemon Slicer")),
             "{:?}",
             a.state.message
         );
 
         // Over a plugin that takes no samples (a channel of a plugin not hosted here): it stays out, with a message.
-        let other = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Some Synth");
+        let other = crate::projects::add_plugin_channel(
+            a.state.session.project.project_mut_for_test(),
+            "Some Synth",
+        );
         under(Some(other));
         a.drop_file(kick.clone());
-        assert_eq!(a.state.session.project.channels.len(), channels + 1, "no new channel");
-        assert!(a.state.message.as_deref().is_some_and(|m| m.contains("does not take")), "{:?}", a.state.message);
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            channels + 1,
+            "no new channel"
+        );
+        assert!(
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.contains("does not take")),
+            "{:?}",
+            a.state.message
+        );
         under(None);
         for p in [first, kick, looped] {
             let _ = std::fs::remove_file(p);
@@ -104,14 +153,21 @@ mod slicer_tests {
         under(Some(0));
         a.browser_drop(Item::Sample(kick.to_string_lossy().into_owned()), true);
         a.host_commands();
-        assert_eq!(a.state.session.plugins.sampler_path(0).as_deref(), Some(&*kick.to_string_lossy()));
+        assert_eq!(
+            a.state.session.plugins.sampler_path(0).as_deref(),
+            Some(&*kick.to_string_lossy())
+        );
 
         let looped = wav("bloop");
         under(Some(slicer));
         a.browser_drop(Item::Sample(looped.to_string_lossy().into_owned()), true);
         a.host_commands();
         assert_eq!(slicer_path(&a, slicer), looped.to_string_lossy());
-        assert_eq!(a.state.session.project.channels.len(), channels, "no new channel");
+        assert_eq!(
+            a.state.session.project.channels.len(),
+            channels,
+            "no new channel"
+        );
         under(None);
         for p in [first, kick, looped] {
             let _ = std::fs::remove_file(p);

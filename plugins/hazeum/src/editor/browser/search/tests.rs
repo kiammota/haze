@@ -15,11 +15,23 @@ fn unicode_selection_and_deletion_stay_on_character_boundaries() {
     field.set_text("Baß🎹");
     field.down(200.0, Rect::new(0.0, 0.0, 300.0, 32.0), false);
     field.move_caret(field.text.len(), false);
-    field.key(EditorKey::Left, Mods { shift: true, ..Mods::default() });
+    field.key(
+        EditorKey::Left,
+        Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    );
     assert_eq!(&field.text[field.selection()], "🎹");
     assert!(field.key(EditorKey::Char('\u{8}'), Mods::default()));
     assert_eq!(field.text(), "Baß");
-    field.key(EditorKey::Char('a'), Mods { ctrl: true, ..Mods::default() });
+    field.key(
+        EditorKey::Char('a'),
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+    );
     assert!(field.key(EditorKey::Char('é'), Mods::default()));
     assert_eq!(field.text(), "é");
     assert!(field.key(EditorKey::Char('\u{8}'), Mods::default()));

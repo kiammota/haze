@@ -24,9 +24,13 @@ pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
 /// The browser options menu, from the FL screenshot (spec §4).
 pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
     let b = |label: &'static str, c: BCmd| PItem::new(label, Cmd::Browser(c));
-    let t = |label: &'static str, k: &'static str| b(label, BCmd::Toggle(k)).mark(Mark::Check(view::opt(s, k)));
+    let t = |label: &'static str, k: &'static str| {
+        b(label, BCmd::Toggle(k)).mark(Mark::Check(view::opt(s, k)))
+    };
     // Options with no effect yet: greyed out, showing their default tick.
-    let dead = |label: &'static str, k: &'static str| PItem::not_yet(label).mark(Mark::Check(view::opt(s, k)));
+    let dead = |label: &'static str, k: &'static str| {
+        PItem::not_yet(label).mark(Mark::Check(view::opt(s, k)))
+    };
     let searching = !s.browser_search.is_empty();
     let find = |label, key, dir| {
         let it = b(label, BCmd::Find(dir)).key(key);
@@ -85,7 +89,11 @@ pub fn select(s: &mut crate::app::State, key: &str) {
     s.browser_sel = Some(key.to_string());
     s.browser_pick.more.clear();
     if s.browser_hist.get(s.browser_hist_pos).map(String::as_str) != Some(key) {
-        let keep = if s.browser_hist.is_empty() { 0 } else { s.browser_hist_pos + 1 };
+        let keep = if s.browser_hist.is_empty() {
+            0
+        } else {
+            s.browser_hist_pos + 1
+        };
         s.browser_hist.truncate(keep);
         s.browser_hist.push(key.to_string());
         s.browser_hist_pos = s.browser_hist.len() - 1;
@@ -111,7 +119,12 @@ pub fn show_history(s: &mut crate::app::State) {
 /// Scroll the selected row into view.
 pub fn reveal(s: &mut crate::app::State) {
     let rows = view::rows(s);
-    let Some(i) = rows.iter().position(|r| Some(&r.key) == s.browser_sel.as_ref()) else { return };
+    let Some(i) = rows
+        .iter()
+        .position(|r| Some(&r.key) == s.browser_sel.as_ref())
+    else {
+        return;
+    };
     let y = i as f32 * view::ROW_H;
     let h = view::list_h(s);
     if y < s.browser_scroll {
@@ -134,7 +147,9 @@ pub(super) fn step(
         .iter()
         .position(|r| Some(&r.key) == s.browser_sel.as_ref())
         .map_or(if dir > 0 { -1 } else { n }, |i| i as isize);
-    (1..=n).map(|k| (cur + dir * k).rem_euclid(n.max(1)) as usize).find(|&i| ok(&rows[i]))
+    (1..=n)
+        .map(|k| (cur + dir * k).rem_euclid(n.max(1)) as usize)
+        .find(|&i| ok(&rows[i]))
 }
 
 /// Find previous / next match of the search text.
@@ -159,7 +174,9 @@ pub(super) fn send(s: &mut crate::app::State, dir: isize) -> Option<String> {
     let Some(i) = step(s, &rows, dir, |r| matches!(r.item, Item::Sample(_))) else {
         return Some("No samples in the browser to send".into());
     };
-    let Item::Sample(path) = rows[i].item.clone() else { return None };
+    let Item::Sample(path) = rows[i].item.clone() else {
+        return None;
+    };
     let key = rows[i].key.clone();
     select(s, &key);
     reveal(s);
@@ -181,7 +198,11 @@ pub(super) fn send_sample(s: &mut crate::app::State, path: &str, label: &str) ->
         s,
         crate::history::LOAD_SAMPLE,
         None,
-        vec![crate::control::command::Command::LoadSample { channel, path, preserve_tuning: false }],
+        vec![crate::control::command::Command::LoadSample {
+            channel,
+            path,
+            preserve_tuning: false,
+        }],
     ) {
         return Some(e);
     }
@@ -216,7 +237,10 @@ pub fn playlist_drop_rect_precise(
     if track >= pl::TRACKS {
         return None;
     }
-    let (top, bottom) = (g.y_of(track).max(grid.y), g.y_of(track + 1).min(grid.bottom()));
+    let (top, bottom) = (
+        g.y_of(track).max(grid.y),
+        g.y_of(track + 1).min(grid.bottom()),
+    );
     let x0 = (g.x64(tick) as f32).max(grid.x);
     let available = (grid.right() - x0).max(0.0);
     if bottom <= top || available < 1.0 {

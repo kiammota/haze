@@ -50,7 +50,11 @@ pub struct History {
 impl Default for Shared {
     fn default() -> Self {
         Shared {
-            history: Mutex::new(History { cols: vec![Column::default(); HISTORY], pos: 0, written: 0 }),
+            history: Mutex::new(History {
+                cols: vec![Column::default(); HISTORY],
+                pos: 0,
+                written: 0,
+            }),
             rate: AtomicU32::new(44100),
             editor_open: AtomicBool::new(false),
             column_len: AtomicU32::new(352),
@@ -64,7 +68,9 @@ impl History {
     pub fn latest(&self, n: usize) -> Vec<Column> {
         let len = self.cols.len();
         let n = n.min(len).min(self.written as usize);
-        (0..n).map(|i| self.cols[(self.pos + len - n + i) % len]).collect()
+        (0..n)
+            .map(|i| self.cols[(self.pos + len - n + i) % len])
+            .collect()
     }
 }
 
@@ -153,7 +159,10 @@ impl Plugin for HazeComp {
             main_input_channels: NonZeroU32::new(2),
             main_output_channels: NonZeroU32::new(2),
             aux_input_ports: &[new_nonzero_u32(2)],
-            names: PortNames { aux_inputs: &["Sidechain"], ..PortNames::const_default() },
+            names: PortNames {
+                aux_inputs: &["Sidechain"],
+                ..PortNames::const_default()
+            },
             ..AudioIOLayout::const_default()
         },
         AudioIOLayout {
@@ -173,11 +182,21 @@ impl Plugin for HazeComp {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::LimiterEditor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::LimiterEditor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
-    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
-        self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        config: &BufferConfig,
+        ctx: &mut impl InitContext<Self>,
+    ) -> bool {
+        self.shared
+            .rate
+            .store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         self.read_raw();
         let p = self.values();
@@ -207,7 +226,11 @@ impl Plugin for HazeComp {
             ctx.set_latency_samples(lat);
         }
         let meter = self.shared.editor_open.load(Ordering::Relaxed);
-        self.dsp.set_meter(if meter { self.shared.column_len.load(Ordering::Relaxed).max(1) as usize } else { 0 });
+        self.dsp.set_meter(if meter {
+            self.shared.column_len.load(Ordering::Relaxed).max(1) as usize
+        } else {
+            0
+        });
 
         let out = buffer.as_slice();
         if out.len() < 2 {
@@ -225,13 +248,18 @@ impl Plugin for HazeComp {
             self.publish();
         }
         // Asleep: the host may stop calling until sound comes in again (spec §7).
-        if self.dsp.asleep() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
+        if self.dsp.asleep() {
+            ProcessStatus::Normal
+        } else {
+            ProcessStatus::KeepAlive
+        }
     }
 }
 
 impl ClapPlugin for HazeComp {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-limiter";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's limiter, compressor and noise gate");
+    const CLAP_DESCRIPTION: Option<&'static str> =
+        Some("Haze's limiter, compressor and noise gate");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[
@@ -245,7 +273,8 @@ impl ClapPlugin for HazeComp {
 
 impl Vst3Plugin for HazeComp {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Limit";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -262,10 +291,17 @@ mod tests {
 
     #[test]
     fn history_returns_the_newest_columns_in_order() {
-        let mut h = History { cols: vec![Column::default(); 4], pos: 0, written: 0 };
+        let mut h = History {
+            cols: vec![Column::default(); 4],
+            pos: 0,
+            written: 0,
+        };
         for i in 0..6 {
             let p = h.pos;
-            h.cols[p] = Column { input: i as f32, ..Column::default() };
+            h.cols[p] = Column {
+                input: i as f32,
+                ..Column::default()
+            };
             h.pos = (p + 1) % 4;
             h.written += 1;
         }

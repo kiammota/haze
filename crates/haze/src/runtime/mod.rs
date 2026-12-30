@@ -40,7 +40,9 @@ use ::app::app::App;
 use ::app::*;
 use ui::Canvas;
 use winit::application::ApplicationHandler;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::ModifiersState;
 use winit::window::{ResizeDirection, Window, WindowId};
@@ -56,8 +58,8 @@ use diagnostics::{FrameLog, StartupTimings};
 use input::ctrl;
 use threads::ThreadSupervisor;
 use window::{
-    build_main_window_attributes, insets, is_maximized, past_drag_distance, place_k, screen_state, set_maximized,
-    set_rect, ui_scale, window_system, Grab,
+    build_main_window_attributes, insets, is_maximized, past_drag_distance, place_k, screen_state,
+    set_maximized, set_rect, ui_scale, window_system, Grab,
 };
 
 pub(crate) struct Runtime {
@@ -133,7 +135,11 @@ impl Runtime {
     /// True when presentation should be suspended because the main window is occluded or minimized.
     /// Audio, app ticking, recovery, and idle cache trimming continue without blocking on hidden surfaces.
     pub(crate) fn main_render_suspended(&self) -> bool {
-        self.occluded || self.window.as_ref().is_some_and(|w| w.is_minimized() == Some(true))
+        self.occluded
+            || self
+                .window
+                .as_ref()
+                .is_some_and(|w| w.is_minimized() == Some(true))
     }
 
     /// Drains asynchronous shell events (Wayland file transfer and clipboard) produced by background
@@ -181,7 +187,10 @@ impl Runtime {
             self.cache_trim_at = None;
             self.cache_trimmed_since_activity = true;
         }
-        if !self.cache_trimmed_since_activity && self.cache_trim_at.is_none() && self.caches_need_idle_trim() {
+        if !self.cache_trimmed_since_activity
+            && self.cache_trim_at.is_none()
+            && self.caches_need_idle_trim()
+        {
             self.cache_trim_at = Some(now + CACHE_IDLE_TRIM_DELAY);
         }
         if let Some(at) = self.cache_trim_at {
@@ -238,13 +247,20 @@ impl Runtime {
             );
         }
 
-        self.gfx.scheduler.animations.set_active(self.app.animating());
+        self.gfx
+            .scheduler
+            .animations
+            .set_active(self.app.animating());
         if suspended {
             if self.gfx.scheduler.is_pending() || self.app.has_damage() {
                 self.deferred_redraw = true;
             }
         } else {
-            match self.gfx.scheduler.decide(now, smooth::frame_cap(), self.app.monitor_dirty()) {
+            match self
+                .gfx
+                .scheduler
+                .decide(now, smooth::frame_cap(), self.app.monitor_dirty())
+            {
                 gfx::FrameDecision::Idle => {}
                 gfx::FrameDecision::RenderNow => {
                     self.gfx.scheduler.clear_pending();
@@ -298,7 +314,9 @@ impl Runtime {
         }
         // Throttle menu bar model rebuilds so high-refresh playback ticks do not allocate a full
         // `Vec<BarMenu>` every frame; always rebuild immediately after a menu pick.
-        if picked || now.saturating_duration_since(self.last_menu_bar_sync) >= MENU_BAR_SYNC_INTERVAL {
+        if picked
+            || now.saturating_duration_since(self.last_menu_bar_sync) >= MENU_BAR_SYNC_INTERVAL
+        {
             menu_bar::update(views::menus::bar_model(&self.app.state));
             self.last_menu_bar_sync = now;
         }
@@ -310,10 +328,16 @@ impl ApplicationHandler for Runtime {
         if let Some(log) = &mut self.frames {
             match cause {
                 StartCause::ResumeTimeReached { .. } => log.counters.resume_time_reached += 1,
-                StartCause::WaitCancelled { requested_resume: Some(_), .. } => {
+                StartCause::WaitCancelled {
+                    requested_resume: Some(_),
+                    ..
+                } => {
                     log.counters.wait_cancelled_with_deadline += 1;
                 }
-                StartCause::WaitCancelled { requested_resume: None, .. } => {
+                StartCause::WaitCancelled {
+                    requested_resume: None,
+                    ..
+                } => {
                     log.counters.wait_cancelled_without_deadline += 1;
                 }
                 StartCause::Poll => log.counters.poll_causes += 1,
@@ -352,7 +376,9 @@ impl ApplicationHandler for Runtime {
             .unwrap_or_else(|_| Err("GPU initialization failed".into()));
             self.gpu = match init {
                 Ok(gpu) => {
-                    self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
+                    self.gfx
+                        .resources
+                        .record_gpu_texture_size(gpu.texture_bytes());
                     Some(gpu)
                 }
                 Err(error) => {
@@ -363,11 +389,13 @@ impl ApplicationHandler for Runtime {
         }
         #[cfg(any(target_os = "linux", test))]
         if self.gpu.is_none() {
-            self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+            self.surface =
+                Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
         }
         #[cfg(not(any(target_os = "linux", test)))]
         {
-            self.surface = Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
+            self.surface =
+                Some(shell::surface::create_window_surface(window.clone()).expect("surface"));
         }
         self.startup.mark("gfx_init");
 
@@ -375,9 +403,8 @@ impl ApplicationHandler for Runtime {
             && let Some(handle) = shell::embedding::native_handle(&window)
         {
             self.app.state.session.plugins.owner = match handle {
-                shell::embedding::NativeHandle::Win32(handle) | shell::embedding::NativeHandle::AppKit(handle) => {
-                    handle
-                }
+                shell::embedding::NativeHandle::Win32(handle)
+                | shell::embedding::NativeHandle::AppKit(handle) => handle,
                 shell::embedding::NativeHandle::X11(handle) => handle as isize,
                 shell::embedding::NativeHandle::Xcb(handle) => handle as isize,
             };
@@ -394,10 +421,13 @@ impl ApplicationHandler for Runtime {
         self.window = Some(window.clone());
         #[cfg(target_os = "linux")]
         {
-            self.file_transfer = shell::file_transfer::FileTransfer::attach(window.clone(), wake_ui);
+            self.file_transfer =
+                shell::file_transfer::FileTransfer::attach(window.clone(), wake_ui);
         }
         self.publish_viewport(&window, ::app::viewport::WindowChange::Initial, None);
-        el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
+        el.set_control_flow(ControlFlow::WaitUntil(
+            Instant::now() + Duration::from_millis(16),
+        ));
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, _e: ()) {
@@ -461,9 +491,16 @@ impl ApplicationHandler for Runtime {
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if matches!(
             event,
-            WindowEvent::KeyboardInput { event: winit::event::KeyEvent { state: ElementState::Pressed, .. }, .. }
-                | WindowEvent::MouseInput { state: ElementState::Pressed, .. }
-                | WindowEvent::Focused(false)
+            WindowEvent::KeyboardInput {
+                event: winit::event::KeyEvent {
+                    state: ElementState::Pressed,
+                    ..
+                },
+                ..
+            } | WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } | WindowEvent::Focused(false)
                 | WindowEvent::Touch(_)
         ) {
             ::session::play_trace::input_event();
@@ -491,12 +528,16 @@ impl ApplicationHandler for Runtime {
         if let Some(i) = det
             && !matches!(
                 event,
-                WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_) | WindowEvent::Ime(_)
+                WindowEvent::KeyboardInput { .. }
+                    | WindowEvent::ModifiersChanged(_)
+                    | WindowEvent::Ime(_)
             )
         {
             return self.detached_event(i, event);
         }
-        let Some(window) = self.window.clone() else { return };
+        let Some(window) = self.window.clone() else {
+            return;
+        };
         let scale = ui_scale(&window) as f32;
         self.app.state.display_scale = window.scale_factor() as f32;
 
@@ -509,7 +550,13 @@ impl ApplicationHandler for Runtime {
         if press && self.app.loading() {
             let escape = matches!(&event, WindowEvent::KeyboardInput { event, .. }
                 if event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape));
-            let click = matches!(&event, WindowEvent::MouseInput { button: MouseButton::Left, .. });
+            let click = matches!(
+                &event,
+                WindowEvent::MouseInput {
+                    button: MouseButton::Left,
+                    ..
+                }
+            );
             if (escape || click) && self.app.loading_press(escape) {
                 window.request_redraw();
             }
@@ -520,7 +567,13 @@ impl ApplicationHandler for Runtime {
             return;
         }
         #[cfg(all(plugin_windows, any(target_os = "linux", windows)))]
-        if matches!(event, WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+        if matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            }
+        ) {
             crate::frames::focus_main();
         }
         if let Some(log) = &mut self.frames {
@@ -537,12 +590,23 @@ impl ApplicationHandler for Runtime {
         }
         #[cfg(target_os = "macos")]
         let event = match event {
-            WindowEvent::MouseInput { device_id, state, button: MouseButton::Left }
-                if if state == ElementState::Pressed { self.mods.control_key() } else { self.ctrl_click } =>
+            WindowEvent::MouseInput {
+                device_id,
+                state,
+                button: MouseButton::Left,
+            } if if state == ElementState::Pressed {
+                self.mods.control_key()
+            } else {
+                self.ctrl_click
+            } =>
             {
                 self.ctrl_click = state == ElementState::Pressed;
                 self.sync_mods();
-                WindowEvent::MouseInput { device_id, state, button: MouseButton::Right }
+                WindowEvent::MouseInput {
+                    device_id,
+                    state,
+                    button: MouseButton::Right,
+                }
             }
             e => e,
         };
@@ -577,7 +641,9 @@ impl ApplicationHandler for Runtime {
                     self.sync_cursor(&window);
                     return;
                 }
-                if let (Some((at, grab_y)), Some((cursor, (l, _, r, _)))) = (self.unmax, screen_state(&window)) {
+                if let (Some((at, grab_y)), Some((cursor, (l, _, r, _)))) =
+                    (self.unmax, screen_state(&window))
+                {
                     if !past_drag_distance(at, cursor) {
                         return;
                     }
@@ -589,7 +655,11 @@ impl ApplicationHandler for Runtime {
                         let left = at.0 - (frac * f64::from(w)) as i32;
                         let rect = (left, at.1 - grab_y, left + w, at.1 - grab_y + (nb - nt));
                         set_rect(&window, rect);
-                        self.grab = Some(Grab { cursor: at, rect, edge: None });
+                        self.grab = Some(Grab {
+                            cursor: at,
+                            rect,
+                            edge: None,
+                        });
                     }
                 }
                 if let (Some(g), Some((cursor, _))) = (self.grab, screen_state(&window)) {
@@ -598,7 +668,11 @@ impl ApplicationHandler for Runtime {
                     set_rect(&window, g.rect_at(cursor, min));
                     return;
                 }
-                self.edge = if self.app.drag.is_none() { self.edge_at(&window, position.x, position.y) } else { None };
+                self.edge = if self.app.drag.is_none() {
+                    self.edge_at(&window, position.x, position.y)
+                } else {
+                    None
+                };
                 let (mx, my) = self.to_app(&window, position.x, position.y);
                 let ime = self.app.ime_allowed();
                 self.app.mouse_move(mx, my);
@@ -614,11 +688,21 @@ impl ApplicationHandler for Runtime {
                     }
                 }
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
                 if state == ElementState::Pressed {
                     if let Some(dir) = self.edge {
                         match screen_state(&window) {
-                            Some((cursor, rect)) => self.grab = Some(Grab { cursor, rect, edge: Some(dir) }),
+                            Some((cursor, rect)) => {
+                                self.grab = Some(Grab {
+                                    cursor,
+                                    rect,
+                                    edge: Some(dir),
+                                })
+                            }
                             None => {
                                 let _ = window.drag_resize_window(dir);
                             }
@@ -645,7 +729,8 @@ impl ApplicationHandler for Runtime {
                         } else if is_maximized(&window) {
                             match screen_state(&window) {
                                 Some((cursor, _)) => {
-                                    let grab_y = (self.app.mouse.1 * scale) as i32 + self.inset.1 as i32;
+                                    let grab_y =
+                                        (self.app.mouse.1 * scale) as i32 + self.inset.1 as i32;
                                     self.unmax = Some((cursor, grab_y));
                                 }
                                 None => {
@@ -654,7 +739,13 @@ impl ApplicationHandler for Runtime {
                             }
                         } else {
                             match screen_state(&window) {
-                                Some((cursor, rect)) => self.grab = Some(Grab { cursor, rect, edge: None }),
+                                Some((cursor, rect)) => {
+                                    self.grab = Some(Grab {
+                                        cursor,
+                                        rect,
+                                        edge: None,
+                                    })
+                                }
                                 None => {
                                     let _ = window.drag_window();
                                 }
@@ -676,7 +767,11 @@ impl ApplicationHandler for Runtime {
                 window.set_ime_allowed(self.app.ime_allowed());
                 self.gfx.scheduler.mark_pending(true);
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => {
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } => {
                 self.app.mouse_down_right();
                 if self.app.cursor_locked() {
                     let (mx, my) = self.app.mouse;
@@ -689,7 +784,11 @@ impl ApplicationHandler for Runtime {
                 self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Middle,
+                ..
+            } => {
                 self.app.mouse_down_middle();
                 self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
@@ -711,7 +810,8 @@ impl ApplicationHandler for Runtime {
                     MouseScrollDelta::PixelDelta(p) => (p.x as f32 / 40.0, p.y as f32 / 40.0),
                 };
                 let from = self.app.mouse;
-                self.app.wheel(dx, dy, self.mods.shift_key(), ctrl(self.mods));
+                self.app
+                    .wheel(dx, dy, self.mods.shift_key(), ctrl(self.mods));
                 self.apply_pending_warp(&window, from);
                 self.gfx.scheduler.mark_pending(true);
             }
@@ -726,7 +826,11 @@ impl ApplicationHandler for Runtime {
                 let at = self.external_pointer_on_screen(&window);
                 let position = at.and_then(|(cx, cy)| {
                     window.inner_position().ok().map(|p| {
-                        self.to_app(&window, f64::from(cx.saturating_sub(p.x)), f64::from(cy.saturating_sub(p.y)))
+                        self.to_app(
+                            &window,
+                            f64::from(cx.saturating_sub(p.x)),
+                            f64::from(cy.saturating_sub(p.y)),
+                        )
                     })
                 });
                 self.app.drop_files_at(std::iter::once(path), position);
@@ -743,7 +847,11 @@ impl ApplicationHandler for Runtime {
             }
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
-                if !occluded && (self.deferred_redraw || self.gfx.scheduler.is_pending() || self.app.has_damage()) {
+                if !occluded
+                    && (self.deferred_redraw
+                        || self.gfx.scheduler.is_pending()
+                        || self.app.has_damage())
+                {
                     self.deferred_redraw = false;
                     self.gfx.scheduler.mark_pending(true);
                     window.request_redraw();
@@ -758,7 +866,10 @@ impl ApplicationHandler for Runtime {
                 window.set_ime_allowed(focused && self.app.ime_allowed());
                 if focused {
                     self.occluded = false;
-                    if self.deferred_redraw || self.gfx.scheduler.is_pending() || self.app.has_damage() {
+                    if self.deferred_redraw
+                        || self.gfx.scheduler.is_pending()
+                        || self.app.has_damage()
+                    {
                         self.deferred_redraw = false;
                         self.gfx.scheduler.mark_pending(true);
                         window.request_redraw();
@@ -777,18 +888,26 @@ impl ApplicationHandler for Runtime {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.app
-                    .state
-                    .editor_host
-                    .set_scale(&mut self.app.state.session.plugins, gui_scale(scale_factor) as f32);
+                self.app.state.editor_host.set_scale(
+                    &mut self.app.state.session.plugins,
+                    gui_scale(scale_factor) as f32,
+                );
                 self.inset = insets(&window);
-                self.publish_viewport(&window, ::app::viewport::WindowChange::ScaleFactorChanged, None);
+                self.publish_viewport(
+                    &window,
+                    ::app::viewport::WindowChange::ScaleFactorChanged,
+                    None,
+                );
             }
             WindowEvent::Resized(size) => {
                 self.follow_frame(&window);
                 self.inset = insets(&window);
                 self.publish_viewport(&window, ::app::viewport::WindowChange::Resized, None);
-                if size.width > 0 && size.height > 0 && self.deferred_redraw && !self.main_render_suspended() {
+                if size.width > 0
+                    && size.height > 0
+                    && self.deferred_redraw
+                    && !self.main_render_suspended()
+                {
                     self.deferred_redraw = false;
                     self.gfx.scheduler.mark_pending(true);
                     window.request_redraw();
@@ -803,12 +922,22 @@ impl ApplicationHandler for Runtime {
                     let size = window.inner_size();
                     let k = place_k(window.scale_factor());
                     self.main_win = Some(layout::MainWin {
-                        pos: ((f64::from(position.x) / k).round() as i32, (f64::from(position.y) / k).round() as i32),
-                        size: ((f64::from(size.width) / k).round() as u32, (f64::from(size.height) / k).round() as u32),
+                        pos: (
+                            (f64::from(position.x) / k).round() as i32,
+                            (f64::from(position.y) / k).round() as i32,
+                        ),
+                        size: (
+                            (f64::from(size.width) / k).round() as u32,
+                            (f64::from(size.height) / k).round() as u32,
+                        ),
                         max: false,
                     });
                 }
-                self.publish_viewport(&window, ::app::viewport::WindowChange::Moved, Some(position));
+                self.publish_viewport(
+                    &window,
+                    ::app::viewport::WindowChange::Moved,
+                    Some(position),
+                );
             }
             WindowEvent::RedrawRequested => self.render_main_window(el, &window, scale),
             _ => {}
@@ -818,11 +947,20 @@ impl ApplicationHandler for Runtime {
 
 impl Runtime {
     fn apply_pending_warp(&mut self, window: &Window, from: (f32, f32)) {
-        let Some((x, y)) = self.app.warp.take() else { return };
+        let Some((x, y)) = self.app.warp.take() else {
+            return;
+        };
         let k = ui_scale(window);
-        let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
+        let at = (
+            f64::from(x) * k + f64::from(self.inset.0),
+            f64::from(y) * k + f64::from(self.inset.1),
+        );
         let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
-        if shell::input::reposition_cursor(window, winit::dpi::PhysicalPosition::new(at.0, at.1), delta) {
+        if shell::input::reposition_cursor(
+            window,
+            winit::dpi::PhysicalPosition::new(at.0, at.1),
+            delta,
+        ) {
             self.app.state.mixer.add_scroll_fallback = None;
             self.app.mouse_move(x, y);
         } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
@@ -864,7 +1002,11 @@ mod tests {
             );
 
             prefs::set_choice(rate, 2);
-            assert_eq!(scheduler.animations.pace(refresh, smooth::frame_cap()), refresh, "Ultrasmooth on {mhz} Hz");
+            assert_eq!(
+                scheduler.animations.pace(refresh, smooth::frame_cap()),
+                refresh,
+                "Ultrasmooth on {mhz} Hz"
+            );
         }
         prefs::set_choice(rate, previous);
     }

@@ -94,7 +94,13 @@ impl PreparedText {
             }
         }
 
-        Self { folded, orig_idx, upper_orig, boundary, words }
+        Self {
+            folded,
+            orig_idx,
+            upper_orig,
+            boundary,
+            words,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -138,10 +144,18 @@ impl PreparedQuery {
                 let raw_upper: Vec<bool> = tok.chars().map(char::is_uppercase).collect();
                 let key: String = folded.iter().collect();
                 let aliases = alias_targets(&key);
-                Some(QueryToken { folded, raw_upper, aliases })
+                Some(QueryToken {
+                    folded,
+                    raw_upper,
+                    aliases,
+                })
             })
             .collect();
-        Self { trimmed_folded, full_folded, tokens }
+        Self {
+            trimmed_folded,
+            full_folded,
+            tokens,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -165,7 +179,11 @@ impl Default for UsageHistory {
 
 impl UsageHistory {
     pub fn new(max_recent: usize) -> Self {
-        Self { counts: BTreeMap::new(), recent: Vec::new(), max_recent: max_recent.max(1) }
+        Self {
+            counts: BTreeMap::new(),
+            recent: Vec::new(),
+            max_recent: max_recent.max(1),
+        }
     }
 
     /// Records usage of a canonical action/item identifier.
@@ -184,11 +202,9 @@ impl UsageHistory {
 
     /// Returns a moderate bonus (0..=140) combining recency and frequency without overpowering relevance.
     pub fn boost(&self, id: &str) -> i32 {
-        let recency_bonus = self
-            .recent
-            .iter()
-            .position(|r| r == id)
-            .map_or(0, |pos| ((self.max_recent - pos) as i32 * 80) / self.max_recent as i32);
+        let recency_bonus = self.recent.iter().position(|r| r == id).map_or(0, |pos| {
+            ((self.max_recent - pos) as i32 * 80) / self.max_recent as i32
+        });
         let freq = self.counts.get(id).copied().unwrap_or(0);
         let freq_bonus = (freq.min(16) as f32).sqrt() as i32 * 15; // max 60
         recency_bonus + freq_bonus
@@ -198,18 +214,34 @@ impl UsageHistory {
 /// Matches a pre-parsed query against raw `title` and `subtitle` strings.
 pub fn match_query(query: &PreparedQuery, title: &str, subtitle: &str) -> Option<Match> {
     if query.is_empty() {
-        return Some(Match { score: 0, title_indices: Vec::new(), subtitle_indices: Vec::new() });
+        return Some(Match {
+            score: 0,
+            title_indices: Vec::new(),
+            subtitle_indices: Vec::new(),
+        });
     }
     let t = PreparedText::new(title);
-    let s = if subtitle.is_empty() { None } else { Some(PreparedText::new(subtitle)) };
+    let s = if subtitle.is_empty() {
+        None
+    } else {
+        Some(PreparedText::new(subtitle))
+    };
     match_prepared(query, &t, s.as_ref())
 }
 
 /// Matches a multi-term query where each token must independently match either `title` or one of `fields`
 /// (prevents a single token from spuriously spanning across distinct metadata columns like vendor + status).
-pub fn match_fields(query: &PreparedQuery, title: &PreparedText, fields: &[&PreparedText]) -> Option<Match> {
+pub fn match_fields(
+    query: &PreparedQuery,
+    title: &PreparedText,
+    fields: &[&PreparedText],
+) -> Option<Match> {
     if query.is_empty() {
-        return Some(Match { score: 0, title_indices: Vec::new(), subtitle_indices: Vec::new() });
+        return Some(Match {
+            score: 0,
+            title_indices: Vec::new(),
+            subtitle_indices: Vec::new(),
+        });
     }
     let mut token_sum = 0i32;
     let mut title_hits = 0usize;
@@ -220,11 +252,23 @@ pub fn match_fields(query: &PreparedQuery, title: &PreparedText, fields: &[&Prep
         if let Some((ps, idx)) = score_raw_chars(&query.trimmed_folded, &[], title)
             && ps >= 1_100
         {
-            return Some(Match { score: ps + 1_280, title_indices: idx, subtitle_indices: Vec::new() });
+            return Some(Match {
+                score: ps + 1_280,
+                title_indices: idx,
+                subtitle_indices: Vec::new(),
+            });
         }
-        let joined_tok = QueryToken { folded: query.full_folded.clone(), raw_upper: Vec::new(), aliases: &[] };
+        let joined_tok = QueryToken {
+            folded: query.full_folded.clone(),
+            raw_upper: Vec::new(),
+            aliases: &[],
+        };
         if let Some((ps, idx)) = score_token_in_text(&joined_tok, title) {
-            return Some(Match { score: ps + 1_260, title_indices: idx, subtitle_indices: Vec::new() });
+            return Some(Match {
+                score: ps + 1_260,
+                title_indices: idx,
+                subtitle_indices: Vec::new(),
+            });
         }
     }
 
@@ -270,7 +314,11 @@ pub fn match_fields(query: &PreparedQuery, title: &PreparedText, fields: &[&Prep
     title_indices.dedup();
     subtitle_indices.sort_unstable();
     subtitle_indices.dedup();
-    Some(Match { score: avg + tier, title_indices, subtitle_indices })
+    Some(Match {
+        score: avg + tier,
+        title_indices,
+        subtitle_indices,
+    })
 }
 
 /// Convenience one-shot matcher when caching `PreparedQuery`/`PreparedText` is not practical.
@@ -280,9 +328,17 @@ pub fn fuzzy_match(query: &str, title: &str, subtitle: &str) -> Option<Match> {
 }
 
 /// Matches pre-normalized [`PreparedQuery`] against pre-normalized [`PreparedText`] buffers.
-pub fn match_prepared(query: &PreparedQuery, title: &PreparedText, subtitle: Option<&PreparedText>) -> Option<Match> {
+pub fn match_prepared(
+    query: &PreparedQuery,
+    title: &PreparedText,
+    subtitle: Option<&PreparedText>,
+) -> Option<Match> {
     if query.is_empty() {
-        return Some(Match { score: 0, title_indices: Vec::new(), subtitle_indices: Vec::new() });
+        return Some(Match {
+            score: 0,
+            title_indices: Vec::new(),
+            subtitle_indices: Vec::new(),
+        });
     }
 
     if query.tokens.len() == 1 {
@@ -293,12 +349,24 @@ pub fn match_prepared(query: &PreparedQuery, title: &PreparedText, subtitle: Opt
     if let Some((ps, idx)) = score_raw_chars(&query.trimmed_folded, &[], title)
         && ps >= 1_100
     {
-        return Some(Match { score: ps + 1_280, title_indices: idx, subtitle_indices: Vec::new() });
+        return Some(Match {
+            score: ps + 1_280,
+            title_indices: idx,
+            subtitle_indices: Vec::new(),
+        });
     }
     let mut best_single_phrase = None;
-    let joined_tok = QueryToken { folded: query.full_folded.clone(), raw_upper: Vec::new(), aliases: &[] };
+    let joined_tok = QueryToken {
+        folded: query.full_folded.clone(),
+        raw_upper: Vec::new(),
+        aliases: &[],
+    };
     if let Some((ps, idx)) = score_token_in_text(&joined_tok, title) {
-        best_single_phrase = Some(Match { score: ps + 1_240, title_indices: idx, subtitle_indices: Vec::new() });
+        best_single_phrase = Some(Match {
+            score: ps + 1_240,
+            title_indices: idx,
+            subtitle_indices: Vec::new(),
+        });
     }
 
     // Multi-term intersection: every query token must match title or subtitle.
@@ -352,28 +420,50 @@ pub fn match_prepared(query: &PreparedQuery, title: &PreparedText, subtitle: Opt
     subtitle_indices.sort_unstable();
     subtitle_indices.dedup();
 
-    let multi = Match { score: total_score, title_indices, subtitle_indices };
+    let multi = Match {
+        score: total_score,
+        title_indices,
+        subtitle_indices,
+    };
     match best_single_phrase {
         Some(p) if p.score > multi.score => Some(p),
         _ => Some(multi),
     }
 }
 
-fn match_single_token(tok: &QueryToken, title: &PreparedText, subtitle: Option<&PreparedText>) -> Option<Match> {
+fn match_single_token(
+    tok: &QueryToken,
+    title: &PreparedText,
+    subtitle: Option<&PreparedText>,
+) -> Option<Match> {
     let tm = score_token_in_text(tok, title);
     let sm = subtitle.and_then(|sub| score_token_in_text(tok, sub));
     match (tm, sm) {
         (Some((ts, tidx)), Some((ss, sidx))) => {
             if ts + 1_200 >= ss / 2 {
-                Some(Match { score: ts + 1_200, title_indices: tidx, subtitle_indices: Vec::new() })
+                Some(Match {
+                    score: ts + 1_200,
+                    title_indices: tidx,
+                    subtitle_indices: Vec::new(),
+                })
             } else {
-                Some(Match { score: ss / 2, title_indices: Vec::new(), subtitle_indices: sidx })
+                Some(Match {
+                    score: ss / 2,
+                    title_indices: Vec::new(),
+                    subtitle_indices: sidx,
+                })
             }
         }
-        (Some((ts, tidx)), None) => {
-            Some(Match { score: ts + 1_200, title_indices: tidx, subtitle_indices: Vec::new() })
-        }
-        (None, Some((ss, sidx))) => Some(Match { score: ss / 2, title_indices: Vec::new(), subtitle_indices: sidx }),
+        (Some((ts, tidx)), None) => Some(Match {
+            score: ts + 1_200,
+            title_indices: tidx,
+            subtitle_indices: Vec::new(),
+        }),
+        (None, Some((ss, sidx))) => Some(Match {
+            score: ss / 2,
+            title_indices: Vec::new(),
+            subtitle_indices: sidx,
+        }),
         (None, None) => None,
     }
 }
@@ -398,7 +488,11 @@ fn score_token_in_text(tok: &QueryToken, hay: &PreparedText) -> Option<(i32, Vec
     best
 }
 
-fn score_raw_chars(needle: &[char], raw_upper: &[bool], hay: &PreparedText) -> Option<(i32, Vec<usize>)> {
+fn score_raw_chars(
+    needle: &[char],
+    raw_upper: &[bool],
+    hay: &PreparedText,
+) -> Option<(i32, Vec<usize>)> {
     if needle.is_empty() || hay.is_empty() {
         return None;
     }
@@ -458,7 +552,11 @@ fn find_substring(hay: &[char], boundaries: &[Boundary], needle: &[char]) -> Opt
     fallback
 }
 
-fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) -> Option<(i32, Vec<usize>)> {
+fn optimal_subsequence(
+    needle: &[char],
+    raw_upper: &[bool],
+    hay: &PreparedText,
+) -> Option<(i32, Vec<usize>)> {
     let m = needle.len();
     let n = hay.folded.len();
     if m > n || m == 0 {
@@ -492,7 +590,11 @@ fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) 
 
     for j in 0..n {
         if hay.folded[j] == needle[0] {
-            let case_b = if raw_upper.first().copied().unwrap_or(false) && hay.upper_orig[j] { 3 } else { 0 };
+            let case_b = if raw_upper.first().copied().unwrap_or(false) && hay.upper_orig[j] {
+                3
+            } else {
+                0
+            };
             let bound_b = match hay.boundary[j] {
                 Boundary::Start if j == 0 => 56,
                 Boundary::Start => 42,
@@ -517,7 +619,11 @@ fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) 
             if hay.folded[j] != needle[i] {
                 continue;
             }
-            let case_b = if raw_upper.get(i).copied().unwrap_or(false) && hay.upper_orig[j] { 3 } else { 0 };
+            let case_b = if raw_upper.get(i).copied().unwrap_or(false) && hay.upper_orig[j] {
+                3
+            } else {
+                0
+            };
             let bound_b = match hay.boundary[j] {
                 Boundary::Start => 42,
                 Boundary::Word => 34,
@@ -526,13 +632,24 @@ fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) 
 
             // Option A: transition directly from `j - 1` (consecutive match!).
             let direct_prev = scores[(i - 1) * n + (j - 1)];
-            let direct_score = if direct_prev > NEG / 2 { direct_prev + 24 + 34 + bound_b / 2 + case_b } else { NEG };
+            let direct_score = if direct_prev > NEG / 2 {
+                direct_prev + 24 + 34 + bound_b / 2 + case_b
+            } else {
+                NEG
+            };
 
             // Option B: transition from best previous match `best_prev_j < j`.
-            let gap = if best_prev_j < j { (j - best_prev_j - 1) as i32 } else { 0 };
+            let gap = if best_prev_j < j {
+                (j - best_prev_j - 1) as i32
+            } else {
+                0
+            };
             let gap_pen = gap.min(12) * 3;
-            let best_jump_score =
-                if best_prev_score > NEG / 2 { best_prev_score + 24 + bound_b + case_b - gap_pen } else { NEG };
+            let best_jump_score = if best_prev_score > NEG / 2 {
+                best_prev_score + 24 + bound_b + case_b - gap_pen
+            } else {
+                NEG
+            };
 
             let idx = i * n + j;
             if direct_score >= best_jump_score && direct_score > NEG / 2 {
@@ -594,7 +711,11 @@ fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) 
         return None;
     }
 
-    let acronym_bonus = if is_acronym { 150 } else { (word_hits as i32) * 12 };
+    let acronym_bonus = if is_acronym {
+        150
+    } else {
+        (word_hits as i32) * 12
+    };
     let total = (best_score + acronym_bonus - (n as i32) / 3).max(40);
     Some((total, path))
 }
@@ -742,7 +863,9 @@ fn alias_targets(tok: &str) -> &'static [&'static str] {
         "hzum" => &["hazeum"],
         "fx" => &["effect", "effects", "mixer"],
         "gen" => &["generator", "instrument"],
-        "cfg" | "conf" | "pref" | "prefs" | "opt" | "opts" | "set" => &["settings", "preferences", "options"],
+        "cfg" | "conf" | "pref" | "prefs" | "opt" | "opts" | "set" => {
+            &["settings", "preferences", "options"]
+        }
         "lat" => &["latency"],
         "sr" => &["sample rate"],
         "rec" => &["record", "recording"],

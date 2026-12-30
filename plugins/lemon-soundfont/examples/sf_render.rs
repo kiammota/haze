@@ -25,7 +25,11 @@ fn main() {
     }
     let font = Arc::new(Font::open(std::path::Path::new(&a[1])).expect("font"));
     let (bank, prog): (u16, u16) = (a[2].parse().unwrap(), a[3].parse().unwrap());
-    let mode = if a[4] == "modern" { Mode::Modern } else { Mode::Classic };
+    let mode = if a[4] == "modern" {
+        Mode::Modern
+    } else {
+        Mode::Classic
+    };
     let secs: f64 = a[6].parse().unwrap();
     let mut ov = Overrides::default();
     for kv in &a[8..] {
@@ -50,7 +54,11 @@ fn main() {
     let preset = font.find(bank, prog).or(Some(0));
     let mut e = Engine::new(rate as f32);
     e.mode = mode;
-    e.set_patch(Some(Arc::new(Patch { font, preset, overrides: ov })));
+    e.set_patch(Some(Arc::new(Patch {
+        font,
+        preset,
+        overrides: ov,
+    })));
     // (frame, on, key, vel)
     let mut evs: Vec<(usize, bool, u8, f32)> = Vec::new();
     for n in a[7].split(',') {
@@ -63,14 +71,21 @@ fn main() {
     let total = (secs * rate) as usize;
     let (mut l, mut r) = (vec![0f32; total], vec![0f32; total]);
     let mut at = 0;
-    for (f, on, k, v) in evs.into_iter().chain(std::iter::once((total, false, 0, 0.0))) {
+    for (f, on, k, v) in evs
+        .into_iter()
+        .chain(std::iter::once((total, false, 0, 0.0)))
+    {
         let f = f.min(total);
         if f > at {
             e.render(&mut l[at..f], &mut r[at..f]);
             at = f;
         }
         if f < total {
-            if on { e.note_on(k, v, None) } else { e.note_off(k, None) }
+            if on {
+                e.note_on(k, v, None)
+            } else {
+                e.note_off(k, None)
+            }
         }
     }
     let mut data = Vec::with_capacity(total * 8);

@@ -45,7 +45,12 @@ pub struct Before {
 pub fn before(s: &State) -> Before {
     let clips = crate::edit::playlist::clips(&s.session);
     Before {
-        clips: s.playlist.sel.iter().filter_map(|&i| clips.get(i).map(|c| c.id.0)).collect(),
+        clips: s
+            .playlist
+            .sel
+            .iter()
+            .filter_map(|&i| clips.get(i).map(|c| c.id.0))
+            .collect(),
         rack: RackView::now(s),
     }
 }
@@ -67,7 +72,12 @@ pub fn after(s: &mut State, b: Before) -> bool {
     }
     if t.clips {
         let clips = crate::edit::playlist::clips(&s.session);
-        s.playlist.sel = clips.iter().enumerate().filter(|(_, c)| b.clips.contains(&c.id.0)).map(|(i, _)| i).collect();
+        s.playlist.sel = clips
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| b.clips.contains(&c.id.0))
+            .map(|(i, _)| i)
+            .collect();
         s.playlist.hover_clip = None;
     }
     if t.notes {
@@ -101,9 +111,11 @@ fn view(s: &mut State, v: crate::session::View) {
                 Some((t, k)) => slot(t, k).map(|(t, k)| session::plugins::fx_key(t, k)),
                 None => Some(key),
             });
-            s.multilink
-                .queue
-                .retain_mut(|l| session::edit::mixer::moved_link(*l, &track, &slot).map(|n| *l = n).is_some());
+            s.multilink.queue.retain_mut(|l| {
+                session::edit::mixer::moved_link(*l, &track, &slot)
+                    .map(|n| *l = n)
+                    .is_some()
+            });
             // The container window follows its slot, and the palette the track a container's pick goes to; a place that
             // goes closes them.
             let (t, k) = s.container.at;
@@ -127,11 +139,18 @@ fn view(s: &mut State, v: crate::session::View) {
         View::Rows(map) => {
             crate::rack::remap_view(s, &map);
             let m = |r: usize| map.get(r).copied().flatten();
-            crate::params_ui::remap(
-                &mut s.tweaks,
-                |key| if key >= session::plugins::FX_KEY { Some(key) } else { m(key) },
-            );
-            s.multilink.queue.retain_mut(|l| session::edit::rack::moved_link(*l, &m).map(|n| *l = n).is_some());
+            crate::params_ui::remap(&mut s.tweaks, |key| {
+                if key >= session::plugins::FX_KEY {
+                    Some(key)
+                } else {
+                    m(key)
+                }
+            });
+            s.multilink.queue.retain_mut(|l| {
+                session::edit::rack::moved_link(*l, &m)
+                    .map(|n| *l = n)
+                    .is_some()
+            });
         }
         View::RackAutosize => crate::rack::autosize(s),
         View::ClipsCleared => s.playlist.sel.clear(),
@@ -152,17 +171,26 @@ fn view(s: &mut State, v: crate::session::View) {
             s.piano.select(pattern, channel, Vec::new());
             s.piano.range = range;
         }
-        View::MemberLevel { t, k, id, wet, v } => crate::container_ui::show_level(s, t, k, id, wet, v),
+        View::MemberLevel { t, k, id, wet, v } => {
+            crate::container_ui::show_level(s, t, k, id, wet, v)
+        }
         View::PatternsMoved(map) => {
             // The playlist's Draw source and its clip brush follow their pattern; a pattern that goes takes them.
             let follow = |c: model::ClipSource| match c {
-                model::ClipSource::Pattern(n) => {
-                    map.get(usize::from(n)).copied().unwrap_or(Some(n)).map(model::ClipSource::Pattern)
-                }
+                model::ClipSource::Pattern(n) => map
+                    .get(usize::from(n))
+                    .copied()
+                    .unwrap_or(Some(n))
+                    .map(model::ClipSource::Pattern),
                 c => Some(c),
             };
             s.playlist.source = s.playlist.source.and_then(follow);
-            s.playlist.brush = s.playlist.brush.and_then(|c| Some(model::Clip { source: follow(c.source)?, ..c }));
+            s.playlist.brush = s.playlist.brush.and_then(|c| {
+                Some(model::Clip {
+                    source: follow(c.source)?,
+                    ..c
+                })
+            });
         }
         View::PatternsRenumbered => {
             s.playlist.sel.clear();
@@ -183,7 +211,9 @@ pub fn around<R>(s: &mut State, f: impl FnOnce(&mut State) -> R) -> R {
 
 /// The newest undo step holds the rack's side of adding a channel: the rack's view as it is now goes back with it.
 pub fn keep_rack_view(s: &mut State) {
-    let Some(id) = s.session.history.newest_id() else { return };
+    let Some(id) = s.session.history.newest_id() else {
+        return;
+    };
     let h = &s.session.history;
     s.rack_views.retain(|&k, _| h.has_step(k));
     s.rack_views.insert(id, RackView::now(s));

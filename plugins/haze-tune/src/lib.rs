@@ -64,7 +64,8 @@ impl Scope {
         let data = (u64::from(bin + 1) << 32) | (pack(pitch.input) << 16) | pack(pitch.output);
         self.contour[bin as usize % HISTORY].store(data, Ordering::Relaxed);
         self.target.store(pitch.target.to_bits(), Ordering::Relaxed);
-        self.confidence.store(pitch.confidence.to_bits(), Ordering::Relaxed);
+        self.confidence
+            .store(pitch.confidence.to_bits(), Ordering::Relaxed);
         self.position.store(bin, Ordering::Relaxed);
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
@@ -75,7 +76,10 @@ impl Scope {
         if data >> 32 != u64::from(bin) + 1 || data as u32 == 0 {
             return None;
         }
-        Some((((data >> 16) as u16) as f32 * 0.01, (data as u16) as f32 * 0.01))
+        Some((
+            ((data >> 16) as u16) as f32 * 0.01,
+            (data as u16) as f32 * 0.01,
+        ))
     }
 }
 
@@ -86,8 +90,19 @@ mod scope_tests {
     #[test]
     fn reset_clears_pitch_and_confidence() {
         let scope = Scope::default();
-        scope.push(12, Pitch { input: 69.0, output: 69.0, target: 69.0, confidence: 0.97 });
-        assert_eq!(f32::from_bits(scope.confidence.load(Ordering::Relaxed)), 0.97);
+        scope.push(
+            12,
+            Pitch {
+                input: 69.0,
+                output: 69.0,
+                target: 69.0,
+                confidence: 0.97,
+            },
+        );
+        assert_eq!(
+            f32::from_bits(scope.confidence.load(Ordering::Relaxed)),
+            0.97
+        );
         scope.reset();
         assert_eq!(scope.position.load(Ordering::Relaxed), NO_POSITION);
         assert_eq!(scope.confidence.load(Ordering::Relaxed), 0);
@@ -103,7 +118,11 @@ struct HeldNotes {
 
 impl Default for HeldNotes {
     fn default() -> Self {
-        Self { notes: [[0; 128]; 16], serial: 0, latest: None }
+        Self {
+            notes: [[0; 128]; 16],
+            serial: 0,
+            latest: None,
+        }
     }
 }
 
@@ -111,7 +130,12 @@ impl HeldNotes {
     fn event(&mut self, event: NoteEvent<()>, filter: i32) {
         let accepts = |ch: u8| ch < 16 && (filter == 0 || filter == i32::from(ch) + 1);
         match event {
-            NoteEvent::NoteOn { channel, note, velocity, .. } if accepts(channel) && note < 128 && velocity > 0.0 => {
+            NoteEvent::NoteOn {
+                channel,
+                note,
+                velocity,
+                ..
+            } if accepts(channel) && note < 128 && velocity > 0.0 => {
                 self.serial += 1;
                 self.notes[channel as usize][note as usize] = self.serial;
                 self.latest = Some(note);
@@ -127,9 +151,11 @@ impl HeldNotes {
                     return;
                 }
             }
-            NoteEvent::MidiCC { channel, cc: 120 | 123, .. } if accepts(channel) => {
-                self.notes[channel as usize].fill(0)
-            }
+            NoteEvent::MidiCC {
+                channel,
+                cc: 120 | 123,
+                ..
+            } if accepts(channel) => self.notes[channel as usize].fill(0),
             _ => return,
         }
         self.latest = self
@@ -214,10 +240,18 @@ impl Plugin for HazeTune {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::TuneEditor::new(self.params.clone(), self.scope.clone())))
+        Some(Box::new(editor::TuneEditor::new(
+            self.params.clone(),
+            self.scope.clone(),
+        )))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _: &AudioIOLayout,
+        config: &BufferConfig,
+        ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
@@ -269,7 +303,9 @@ impl Plugin for HazeTune {
         let mut event = ctx.next_event();
         let count = buffer.samples();
         let out = buffer.as_slice();
-        let [left, other @ ..] = out else { return ProcessStatus::Normal };
+        let [left, other @ ..] = out else {
+            return ProcessStatus::Normal;
+        };
         let right = other.first_mut();
         let mut right = right.map(|r| r.iter_mut());
         for (i, left) in left.iter_mut().enumerate() {
@@ -283,8 +319,8 @@ impl Plugin for HazeTune {
             let midi = std::mem::replace(&mut self.midi_delay[self.midi_cursor], self.notes.latest);
             self.midi_cursor = (self.midi_cursor + 1) % self.midi_delay.len();
             let source = time + i as i64 - self.tune.latency() as i64;
-            let bin =
-                (source.max(0) as f64 * f64::from(GRAPH_HZ) / f64::from(self.rate)).min(f64::from(u32::MAX - 1)) as u32;
+            let bin = (source.max(0) as f64 * f64::from(GRAPH_HZ) / f64::from(self.rate))
+                .min(f64::from(u32::MAX - 1)) as u32;
             if graph && song.is_some() && source >= 0 && self.graph_bin != Some(bin) {
                 self.graph_bin = Some(bin);
                 self.graph_note = self.params.graph.pitch(bin);
@@ -295,15 +331,21 @@ impl Plugin for HazeTune {
                 2 => Some(f32::from(n)),
                 _ => None,
             });
-            let target = midi.or(if graph && song.is_some() && source >= 0 { self.graph_note } else { None });
+            let target = midi.or(if graph && song.is_some() && source >= 0 {
+                self.graph_note
+            } else {
+                None
+            });
             let r = right.as_mut().and_then(Iterator::next);
             let input = [*left, r.as_deref().copied().unwrap_or(*left)];
             let (output, pitch) = self.tune.process(input, settings, target);
             if let Some(pitch) = pitch {
                 self.scope.push(bin, pitch);
             }
-            self.input_meter = (self.input_meter * self.meter_decay).max(input[0].abs().max(input[1].abs()));
-            self.output_meter = (self.output_meter * self.meter_decay).max(output[0].abs().max(output[1].abs()));
+            self.input_meter =
+                (self.input_meter * self.meter_decay).max(input[0].abs().max(input[1].abs()));
+            self.output_meter =
+                (self.output_meter * self.meter_decay).max(output[0].abs().max(output[1].abs()));
             *left = output[0];
             if let Some(r) = r {
                 *r = output[1];
@@ -323,13 +365,18 @@ impl ClapPlugin for HazeTune {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Real-time vocal pitch correction");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::AudioEffect, ClapFeature::PitchShifter, ClapFeature::Mono, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::PitchShifter,
+        ClapFeature::Mono,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeTune {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Tune!";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::PitchShift];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::PitchShift];
 }
 
 #[cfg(not(feature = "linked"))]

@@ -39,12 +39,18 @@ impl PreparationRequest {
 pub(super) const MAX_PREPARED_PLUGIN_DELAY: usize = 1_920_000;
 
 pub(super) fn plugin_delay_capacity(delay: u32, max_frames: usize) -> usize {
-    (delay as usize).saturating_add(max_frames.min(4096)).min(MAX_PREPARED_PLUGIN_DELAY)
+    (delay as usize)
+        .saturating_add(max_frames.min(4096))
+        .min(MAX_PREPARED_PLUGIN_DELAY)
 }
 
 /// Playback tempo can be automated down to 10 BPM, halved and nudged slower. Two extra frames cover clock rounding.
 pub(super) fn max_tick_frames(rate: u32, ppq: u16, steps: u16, tempo: f64) -> usize {
-    let lowest = if tempo.is_finite() && tempo > 0.0 { tempo.min(10.0) } else { 10.0 };
+    let lowest = if tempo.is_finite() && tempo > 0.0 {
+        tempo.min(10.0)
+    } else {
+        10.0
+    };
     let bpm = lowest * f64::from(steps.max(1)) / 4.0 * (1.0 - NUDGE) * 0.5;
     Clock::new(rate, ppq, bpm).nominal().saturating_add(2)
 }
@@ -52,15 +58,21 @@ pub(super) fn max_tick_frames(rate: u32, ppq: u16, steps: u16, tempo: f64) -> us
 impl PluginPreparation {
     /// Consume a request published by rendering, without touching any plugin mutex.
     pub fn take_request(&self) -> (bool, u32) {
-        (self.request.pending.swap(false, Ordering::AcqRel), self.request.unsupported.swap(0, Ordering::AcqRel))
+        (
+            self.request.pending.swap(false, Ordering::AcqRel),
+            self.request.unsupported.swap(0, Ordering::AcqRel),
+        )
     }
     /// Whether a plugin reported a larger buffer or delay than it has prepared.
     pub fn needs_prepare(&self) -> bool {
         self.instruments.iter().any(|i| {
-            i.try_lock().is_ok_and(|i| i.needs_prepare() && i.required_delay() as usize <= MAX_PREPARED_PLUGIN_DELAY)
+            i.try_lock().is_ok_and(|i| {
+                i.needs_prepare() && i.required_delay() as usize <= MAX_PREPARED_PLUGIN_DELAY
+            })
         }) || self.effects.iter().any(|f| {
-            f.try_lock()
-                .is_ok_and(|f| f.needs_prepare_fx() && f.required_delay_fx() as usize <= MAX_PREPARED_PLUGIN_DELAY)
+            f.try_lock().is_ok_and(|f| {
+                f.needs_prepare_fx() && f.required_delay_fx() as usize <= MAX_PREPARED_PLUGIN_DELAY
+            })
         })
     }
 
@@ -69,7 +81,11 @@ impl PluginPreparation {
         self.instruments
             .iter()
             .filter_map(|i| i.try_lock().ok().map(|i| i.required_delay()))
-            .chain(self.effects.iter().filter_map(|f| f.try_lock().ok().map(|f| f.required_delay_fx())))
+            .chain(
+                self.effects
+                    .iter()
+                    .filter_map(|f| f.try_lock().ok().map(|f| f.required_delay_fx())),
+            )
             .filter(|&delay| delay as usize > MAX_PREPARED_PLUGIN_DELAY)
             .max()
     }

@@ -61,7 +61,11 @@ pub(crate) fn run(args: &[String]) {
             "--screenshot" => out = it.next().cloned(),
             "--theme" => theme = it.next().map(std::path::PathBuf::from),
             "--scale" => {
-                scale = it.next().and_then(|v| v.parse().ok()).filter(|s: &f32| *s >= 0.5 && *s <= 4.0).unwrap_or(1.0)
+                scale = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .filter(|s: &f32| *s >= 0.5 && *s <= 4.0)
+                    .unwrap_or(1.0)
             }
             "--view" => view = it.next().cloned().unwrap_or_default(),
             "--no-rack" => rack = false,
@@ -83,8 +87,10 @@ pub(crate) fn run(args: &[String]) {
                 import_midi = it.next().map(|p| (p.clone(), a == "--import-midi-piano"))
             }
             "--mouse" => {
-                let v: Vec<f32> =
-                    it.next().map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+                let v: Vec<f32> = it
+                    .next()
+                    .map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect())
+                    .unwrap_or_default();
                 if let [x, y] = v[..] {
                     mouse = Some((x, y));
                 }
@@ -93,20 +99,30 @@ pub(crate) fn run(args: &[String]) {
                 let right = a == "--rclick";
                 let arg = it.next().cloned().unwrap_or_default();
                 let v: Vec<f32> = arg.split(',').filter_map(|n| n.parse().ok()).collect();
-                let held = |k: &str| arg.split(',').nth(2).is_some_and(|m| m.split('+').any(|p| p == k));
+                let held = |k: &str| {
+                    arg.split(',')
+                        .nth(2)
+                        .is_some_and(|m| m.split('+').any(|p| p == k))
+                };
                 if let [x, y] = v[..] {
                     clicks.push((x, y, right, [held("ctrl"), held("shift"), held("alt")]));
                 }
             }
             "--wheel" => {
-                let v: Vec<f32> =
-                    it.next().map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+                let v: Vec<f32> = it
+                    .next()
+                    .map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect())
+                    .unwrap_or_default();
                 if let [x, y, dy] = v[..] {
                     wheels.push((x, y, dy));
                 }
             }
             "--lane" => lane = it.next().and_then(|v| v.parse().ok()),
-            "--pans" => pans = it.next().map(|v| v.split(',').filter_map(|p| p.parse().ok()).collect()),
+            "--pans" => {
+                pans = it
+                    .next()
+                    .map(|v| v.split(',').filter_map(|p| p.parse().ok()).collect())
+            }
             "--settings" => settings = it.next().and_then(|v| v.parse().ok()),
             "--info-edit" => info_edit = it.next().and_then(|v| v.parse().ok()),
             "--lane-menu" => lane_menu = true,
@@ -124,8 +140,10 @@ pub(crate) fn run(args: &[String]) {
             "--perf" => perf = true,
             "--cpu" => cpu_view = it.next().cloned(),
             "--win" => {
-                let v: Vec<f32> =
-                    it.next().map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+                let v: Vec<f32> = it
+                    .next()
+                    .map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect())
+                    .unwrap_or_default();
                 if let [x, y, w, h] = v[..] {
                     win_rect = Some(ui::Rect::new(x, y, w, h));
                 }
@@ -145,8 +163,10 @@ pub(crate) fn run(args: &[String]) {
                 }
             }
             "--rack-pos" => {
-                let v: Vec<f32> =
-                    it.next().map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+                let v: Vec<f32> = it
+                    .next()
+                    .map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect())
+                    .unwrap_or_default();
                 if let [x, y, ..] = v[..] {
                     rack_pos = Some((x, y));
                 }
@@ -163,7 +183,9 @@ pub(crate) fn run(args: &[String]) {
     }
 
     let mut app = App::new(path);
-    let rack_slot = ::app::app::Win::ChannelRack.slot().expect("the channel rack has a window slot");
+    let rack_slot = ::app::app::Win::ChannelRack
+        .slot()
+        .expect("the channel rack has a window slot");
     if let Some(i) = insert {
         app.state.selected_mixer = i;
         app.state.mixer_scroll = (f32::from(i.saturating_sub(18)) * views::mixer::STRIP_W).max(0.0);
@@ -245,7 +267,14 @@ pub(crate) fn run(args: &[String]) {
     }
     if let Some(target) = plugin_menu {
         let (w, h) = app.state.screen;
-        app.open_plugin_palette(target, ((w / 2.0 - ::app::plugin_palette::W / 2.0).round(), (h / 4.0).round()), None);
+        app.open_plugin_palette(
+            target,
+            (
+                (w / 2.0 - ::app::plugin_palette::W / 2.0).round(),
+                (h / 4.0).round(),
+            ),
+            None,
+        );
     }
     if let Some((p, piano)) = import_midi {
         app.alt = true;
@@ -264,7 +293,13 @@ pub(crate) fn run(args: &[String]) {
     if let Some(r) = rack_scroll {
         app.state.rack_scroll = r * views::rack::ROW_H;
     }
-    if let Some(w) = app.state.z.first().copied().filter(|w| w.slot().is_some() && *w != ::app::app::Win::ChannelRack) {
+    if let Some(w) = app
+        .state
+        .z
+        .first()
+        .copied()
+        .filter(|w| w.slot().is_some() && *w != ::app::app::Win::ChannelRack)
+    {
         let ws = &mut app.state.wins[w.slot().unwrap_or(0)];
         match win_rect {
             Some(r) => {
@@ -306,7 +341,10 @@ pub(crate) fn run(args: &[String]) {
         app.state.cpu.update(Instant::now(), None, 0, 0, 0);
     }
     app.state.message = None;
-    let (w, h) = size.unwrap_or(((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32));
+    let (w, h) = size.unwrap_or((
+        (1920.0 * scale).round() as u32,
+        (1080.0 * scale).round() as u32,
+    ));
     ::app::anim::set_level(::app::anim::Level::Off);
     let mut canvas = Canvas::new(w, h, scale).expect("canvas");
     app.paint(&mut canvas, None);
@@ -333,7 +371,10 @@ pub(crate) fn run(args: &[String]) {
     if std::env::var_os("OS_BENCH").is_some() {
         run_benchmarks(&mut app, &mut canvas);
     }
-    canvas.pixmap.save_png(out.expect("--screenshot needs a path")).expect("write png");
+    canvas
+        .pixmap
+        .save_png(out.expect("--screenshot needs a path"))
+        .expect("write png");
     drop(app);
     plugins::sweep_retired();
 }
@@ -344,23 +385,41 @@ fn run_benchmarks(app: &mut App, canvas: &mut Canvas) {
         app.paint(canvas, None);
     }
     eprintln!("paint: {:.2} ms/frame", t0.elapsed().as_secs_f64() * 50.0);
-    let (cw, ch) = (canvas.pixmap.width() as usize, canvas.pixmap.height() as usize);
+    let (cw, ch) = (
+        canvas.pixmap.width() as usize,
+        canvas.pixmap.height() as usize,
+    );
     let mut buf = vec![0u32; cw * ch];
     let tc = Instant::now();
     for _ in 0..20 {
         canvas.copy_region_to_xrgb(&mut buf, (0, 0, cw, ch));
     }
-    eprintln!("  full present copy: {:.2} ms/frame", tc.elapsed().as_secs_f64() * 50.0);
+    eprintln!(
+        "  full present copy: {:.2} ms/frame",
+        tc.elapsed().as_secs_f64() * 50.0
+    );
     for (name, r) in [
-        ("rack-sized damage", ui::Rect::new(317.0, 195.0, 510.0, 260.0)),
-        ("fader-column damage", ui::Rect::new(317.0, 500.0, 50.0, 500.0)),
-        ("hover-button damage", ui::Rect::new(975.0, 45.0, 36.0, 36.0)),
+        (
+            "rack-sized damage",
+            ui::Rect::new(317.0, 195.0, 510.0, 260.0),
+        ),
+        (
+            "fader-column damage",
+            ui::Rect::new(317.0, 500.0, 50.0, 500.0),
+        ),
+        (
+            "hover-button damage",
+            ui::Rect::new(975.0, 45.0, 36.0, 36.0),
+        ),
     ] {
         let t1 = Instant::now();
         for _ in 0..20 {
             app.paint(canvas, Some(r));
         }
-        eprintln!("  {name}: {:.2} ms/frame", t1.elapsed().as_secs_f64() * 50.0);
+        eprintln!(
+            "  {name}: {:.2} ms/frame",
+            t1.elapsed().as_secs_f64() * 50.0
+        );
     }
     for song in [false, true] {
         let shown = |tick: f64, sounding: Vec<(u16, u16)>| ::app::app::Shown {
@@ -377,7 +436,11 @@ fn run_benchmarks(app: &mut App, canvas: &mut Canvas) {
         let n = 120;
         let t2 = Instant::now();
         for i in 1..=n {
-            let sounding = if (i / 6) % 2 == 0 { vec![(0, 60)] } else { Vec::new() };
+            let sounding = if (i / 6) % 2 == 0 {
+                vec![(0, 60)]
+            } else {
+                Vec::new()
+            };
             app.show_playback(shown(f64::from(i) * 4.0, sounding));
             if let Some(d) = app.take_damage() {
                 app.paint_region(canvas, d.as_deref());
@@ -412,7 +475,11 @@ fn run_benchmarks(app: &mut App, canvas: &mut Canvas) {
                     let t4 = Instant::now();
                     for m in app.take_moved() {
                         let size = (cw as u32, ch as u32);
-                        let keep: Vec<_> = m.keep.iter().map(|k| ui::keep_area(*k, canvas.scale, size)).collect();
+                        let keep: Vec<_> = m
+                            .keep
+                            .iter()
+                            .map(|k| ui::keep_area(*k, canvas.scale, size))
+                            .collect();
                         ui::shift_pixels(
                             &mut buf[..],
                             cw,

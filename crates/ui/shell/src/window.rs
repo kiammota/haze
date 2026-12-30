@@ -8,7 +8,9 @@ use winit::window::{Icon, Window, WindowAttributes};
 
 /// Attributes shared by Haze's main window.
 pub fn main_window_attributes(title: impl Into<String>, decorations: bool) -> WindowAttributes {
-    Window::default_attributes().with_title(title).with_decorations(decorations)
+    Window::default_attributes()
+        .with_title(title)
+        .with_decorations(decorations)
 }
 
 pub fn configure_platform_attributes(

@@ -20,7 +20,10 @@ pub struct Peaks {
 }
 
 fn block_of(c: &[f32]) -> (f32, f32) {
-    c.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)))
+    c.iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| {
+            (lo.min(v), hi.max(v))
+        })
 }
 
 impl Peaks {
@@ -81,7 +84,9 @@ mod tests {
 
     #[test]
     fn blocks_match_a_direct_scan() {
-        let v: Vec<f32> = (0..5000).map(|i| ((i * 7919) % 1000) as f32 / 500.0 - 1.0).collect();
+        let v: Vec<f32> = (0..5000)
+            .map(|i| ((i * 7919) % 1000) as f32 / 500.0 - 1.0)
+            .collect();
         let p = Peaks::new(&[&v]);
         for (a, b) in [(0, 5000), (13, 700), (255, 257), (1000, 1001), (4999, 5000)] {
             assert_eq!(p.minmax(&v, 0, a, b), block_of(&v[a..b]), "{a}..{b}");

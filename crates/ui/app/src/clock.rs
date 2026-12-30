@@ -31,7 +31,10 @@ impl Mode {
 
     /// The mode whose menu entry is `text`.
     fn of_label(text: &str) -> Option<Mode> {
-        [Mode::Bar, Mode::Msc].into_iter().chain((0..RATES.len()).map(Mode::Smpte)).find(|m| m.label() == text)
+        [Mode::Bar, Mode::Msc]
+            .into_iter()
+            .chain((0..RATES.len()).map(Mode::Smpte))
+            .find(|m| m.label() == text)
     }
 }
 
@@ -45,7 +48,12 @@ pub struct Rate {
 }
 
 const fn rate(label: &'static str, nominal: u32, slow: bool, drop: u32) -> Rate {
-    Rate { label, nominal, slow, drop }
+    Rate {
+        label,
+        nominal,
+        slow,
+        drop,
+    }
 }
 
 /// The SMPTE entries, in menu order (§1).
@@ -77,8 +85,13 @@ impl Clock {
     /// `Beat`); the default for one that is missing or not known.
     pub fn load() -> Clock {
         use crate::settings_file::get;
-        let mode = get("clock_mode").and_then(|t| Mode::of_label(&t)).unwrap_or_default();
-        Clock { mode, beat: get("clock_middle_unit").as_deref() == Some("Beat") }
+        let mode = get("clock_mode")
+            .and_then(|t| Mode::of_label(&t))
+            .unwrap_or_default();
+        Clock {
+            mode,
+            beat: get("clock_middle_unit").as_deref() == Some("Beat"),
+        }
     }
 
     /// Keeps the settings for the next start.
@@ -90,7 +103,11 @@ impl Clock {
 
     /// A left click: Bar and minute:second:centisecond in turn; SMPTE goes to Bar (§3).
     pub fn toggle(&mut self) {
-        self.mode = if self.mode == Mode::Bar { Mode::Msc } else { Mode::Bar };
+        self.mode = if self.mode == Mode::Bar {
+            Mode::Msc
+        } else {
+            Mode::Bar
+        };
     }
 
     /// The small label at the display's top right (§2).
@@ -153,7 +170,11 @@ pub fn bbt(ticks96: f64, num: u16, den: u16) -> (u32, u32, u32) {
 /// Minutes, seconds and frames of a position in seconds: the whole frames elapsed at the rate's real speed, as
 /// timecode (§3).
 pub fn smpte(secs: f64, r: &Rate) -> (u32, u32, u32) {
-    let fps = if r.slow { f64::from(r.nominal) * 1000.0 / 1001.0 } else { f64::from(r.nominal) };
+    let fps = if r.slow {
+        f64::from(r.nominal) * 1000.0 / 1001.0
+    } else {
+        f64::from(r.nominal)
+    };
     timecode((secs.max(0.0) * fps + 1e-9) as u64, r)
 }
 
@@ -166,7 +187,12 @@ pub fn timecode(count: u64, r: &Rate) -> (u32, u32, u32) {
         let drop = u64::from(r.drop);
         let (per_min, per_10) = (n * 60 - drop, n * 600 - drop * 9);
         let (tens, rest) = (f / per_10, f % per_10);
-        f += drop * 9 * tens + if rest > drop { drop * ((rest - drop) / per_min) } else { 0 };
+        f += drop * 9 * tens
+            + if rest > drop {
+                drop * ((rest - drop) / per_min)
+            } else {
+                0
+            };
     }
     ((f / (n * 60)) as u32, (f / n % 60) as u32, (f % n) as u32)
 }
@@ -192,18 +218,38 @@ mod tests {
         let read = |t: f64| c.bars_from(t, 768.0, (4, 4)).0;
         assert_eq!([0.0, 384.0, 768.0, 1152.0].map(read), [-1, 0, 1, 2]);
         let beats = Clock { beat: true, ..c };
-        assert_eq!(beats.bars_from(z - 96.0, z, (3, 4)), (0, 3, 0), "a 3/4 bar before it");
+        assert_eq!(
+            beats.bars_from(z - 96.0, z, (3, 4)),
+            (0, 3, 0),
+            "a 3/4 bar before it"
+        );
     }
 
     /// Every mode is kept as its menu entry and read back; an unknown entry or unit reads the default.
     #[test]
     fn settings_are_kept() {
         assert_eq!(Clock::load(), Clock::default());
-        for m in [Mode::Bar, Mode::Msc].into_iter().chain((0..RATES.len()).map(Mode::Smpte)) {
-            Clock { mode: m, beat: true }.save();
-            assert_eq!(Clock::load(), Clock { mode: m, beat: true });
+        for m in [Mode::Bar, Mode::Msc]
+            .into_iter()
+            .chain((0..RATES.len()).map(Mode::Smpte))
+        {
+            Clock {
+                mode: m,
+                beat: true,
+            }
+            .save();
+            assert_eq!(
+                Clock::load(),
+                Clock {
+                    mode: m,
+                    beat: true
+                }
+            );
         }
-        assert_eq!(crate::settings_file::get("clock_mode").as_deref(), Some("SMPTE 120 fps"));
+        assert_eq!(
+            crate::settings_file::get("clock_mode").as_deref(),
+            Some("SMPTE 120 fps")
+        );
         crate::settings_file::write("clock_mode", "SMPTE 1000 fps");
         crate::settings_file::write("clock_middle_unit", "Quarter");
         assert_eq!(Clock::load(), Clock::default());

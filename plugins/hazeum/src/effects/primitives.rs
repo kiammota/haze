@@ -8,7 +8,10 @@ use std::f32::consts::PI;
 use std::f64::consts::TAU as TAU64;
 
 pub(crate) fn mix(dry: [f32; 2], wet: [f32; 2], amount: f32) -> [f32; 2] {
-    [dry[0] + amount * (wet[0] - dry[0]), dry[1] + amount * (wet[1] - dry[1])]
+    [
+        dry[0] + amount * (wet[0] - dry[0]),
+        dry[1] + amount * (wet[1] - dry[1]),
+    ]
 }
 
 pub(crate) fn audible(frame: [f32; 2]) -> bool {
@@ -32,7 +35,10 @@ pub(crate) struct Line {
 impl Line {
     pub(crate) fn new(max_samples: usize) -> Self {
         let len = max_samples.max(2) + 2;
-        Self { data: [vec![0.0; len], vec![0.0; len]], write: 0 }
+        Self {
+            data: [vec![0.0; len], vec![0.0; len]],
+            write: 0,
+        }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -69,7 +75,11 @@ pub(crate) struct ReverbLine {
 
 impl ReverbLine {
     pub(crate) fn new(length: usize) -> Self {
-        Self { data: vec![0.0; length.max(1)], index: 0, low: 0.0 }
+        Self {
+            data: vec![0.0; length.max(1)],
+            index: 0,
+            low: 0.0,
+        }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -105,26 +115,48 @@ impl Biquad {
         // RBJ low/high shelves and a fixed-Q bell.
         let (b, denominator) = if band == 1 {
             let alpha = sin / 1.6;
-            ([1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a], [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a])
+            (
+                [1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a],
+                [1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a],
+            )
         } else {
             let beta = 2.0 * a.sqrt() * sin / 2.0_f64.sqrt();
             let plus = a + 1.0;
             let minus = a - 1.0;
             if band == 0 {
                 (
-                    [a * (plus - minus * cos + beta), 2.0 * a * (minus - plus * cos), a * (plus - minus * cos - beta)],
-                    [plus + minus * cos + beta, -2.0 * (minus + plus * cos), plus + minus * cos - beta],
+                    [
+                        a * (plus - minus * cos + beta),
+                        2.0 * a * (minus - plus * cos),
+                        a * (plus - minus * cos - beta),
+                    ],
+                    [
+                        plus + minus * cos + beta,
+                        -2.0 * (minus + plus * cos),
+                        plus + minus * cos - beta,
+                    ],
                 )
             } else {
                 (
-                    [a * (plus + minus * cos + beta), -2.0 * a * (minus + plus * cos), a * (plus + minus * cos - beta)],
-                    [plus - minus * cos + beta, 2.0 * (minus - plus * cos), plus - minus * cos - beta],
+                    [
+                        a * (plus + minus * cos + beta),
+                        -2.0 * a * (minus + plus * cos),
+                        a * (plus + minus * cos - beta),
+                    ],
+                    [
+                        plus - minus * cos + beta,
+                        2.0 * (minus - plus * cos),
+                        plus - minus * cos - beta,
+                    ],
                 )
             }
         };
         Self {
             b: b.map(|coefficient| (coefficient / denominator[0]) as f32),
-            a: [(denominator[1] / denominator[0]) as f32, (denominator[2] / denominator[0]) as f32],
+            a: [
+                (denominator[1] / denominator[0]) as f32,
+                (denominator[2] / denominator[0]) as f32,
+            ],
         }
     }
 

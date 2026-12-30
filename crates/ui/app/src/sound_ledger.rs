@@ -53,7 +53,10 @@ impl Metrics {
         let (mut prev_l, mut prev_r) = (0.0f64, 0.0f64);
         for s in stereo.as_chunks::<2>().0 {
             let (l, r) = (f64::from(s[0]), f64::from(s[1]));
-            assert!(l.is_finite() && r.is_finite(), "non-finite sample in render");
+            assert!(
+                l.is_finite() && r.is_finite(),
+                "non-finite sample in render"
+            );
             sum_l += l * l;
             sum_r += r * r;
             peak_l = peak_l.max(l.abs());
@@ -69,7 +72,11 @@ impl Metrics {
         let rms_l = (sum_l / frames.max(1) as f64).sqrt();
         let rms_r = (sum_r / frames.max(1) as f64).sqrt();
         // High-frequency energy ratio (first-difference energy vs total energy): catches filter/brightness shifts.
-        let hf_ratio = if tot_e > 1e-18 { (diff_e / tot_e).sqrt() } else { 0.0 };
+        let hf_ratio = if tot_e > 1e-18 {
+            (diff_e / tot_e).sqrt()
+        } else {
+            0.0
+        };
         Metrics {
             rms_l_db: db(rms_l),
             rms_r_db: db(rms_r),
@@ -94,7 +101,11 @@ fn base_project() -> Project {
     let mixer = (0..=4)
         .map(|i| {
             let mut m = MixerTrack::new(i);
-            m.name = Some(if i == 0 { "Master".into() } else { format!("Insert {i}") });
+            m.name = Some(if i == 0 {
+                "Master".into()
+            } else {
+                format!("Insert {i}")
+            });
             m.enabled = true;
             m.slots_enabled = true;
             m.volume = Some(0.8);
@@ -102,8 +113,17 @@ fn base_project() -> Project {
             m
         })
         .collect();
-    let mut p = Project { ppq: 96, tempo: Some(120.0), mixer, ..Project::default() };
-    p.patterns.push(Pattern { number: 1, name: Some("Ledger".into()), ..Pattern::default() });
+    let mut p = Project {
+        ppq: 96,
+        tempo: Some(120.0),
+        mixer,
+        ..Project::default()
+    };
+    p.patterns.push(Pattern {
+        number: 1,
+        name: Some("Ledger".into()),
+        ..Pattern::default()
+    });
     p
 }
 
@@ -122,7 +142,13 @@ fn plugin_channel(index: u16, name: &str, mixer_track: u16, pan: f64) -> Channel
 }
 
 fn note(ch: u16, key: u16, pos: u32, len: u32, vel: u8) -> Note {
-    Note { key, position: pos, length: len, velocity: vel, ..Note::step(ch, pos) }
+    Note {
+        key,
+        position: pos,
+        length: len,
+        velocity: vel,
+        ..Note::step(ch, pos)
+    }
 }
 
 fn render_with(p: &Project, plugins: &crate::plugins::Plugins, threads: Option<usize>) -> Vec<f32> {
@@ -154,19 +180,34 @@ fn setup_plugins() -> crate::plugins::Plugins {
 }
 
 fn host_inst(plugins: &mut crate::plugins::Plugins, row: usize, name: &str) {
-    let idx = plugins.index_of(name).unwrap_or_else(|| panic!("missing stock instrument {name}"));
-    plugins.create_with(row, idx, None).unwrap_or_else(|e| panic!("host {name}: {e}"));
+    let idx = plugins
+        .index_of(name)
+        .unwrap_or_else(|| panic!("missing stock instrument {name}"));
+    plugins
+        .create_with(row, idx, None)
+        .unwrap_or_else(|e| panic!("host {name}: {e}"));
 }
 
-fn host_fx(p: &mut Project, plugins: &mut crate::plugins::Plugins, track: u16, slot: u8, name: &str) {
+fn host_fx(
+    p: &mut Project,
+    plugins: &mut crate::plugins::Plugins,
+    track: u16,
+    slot: u8,
+    name: &str,
+) {
     let idx = plugins
         .effects
         .iter()
         .position(|a| a.desc.name == name)
         .unwrap_or_else(|| panic!("missing stock effect {name}"));
-    p.mixer[usize::from(track)].slots[usize::from(slot)] =
-        Some(SlotPlugin { id: Default::default(), name: name.into(), state: Vec::new() });
-    plugins.create_effect(track, slot, idx, None).unwrap_or_else(|e| panic!("host fx {name}: {e}"));
+    p.mixer[usize::from(track)].slots[usize::from(slot)] = Some(SlotPlugin {
+        id: Default::default(),
+        name: name.into(),
+        state: Vec::new(),
+    });
+    plugins
+        .create_effect(track, slot, idx, None)
+        .unwrap_or_else(|e| panic!("host fx {name}: {e}"));
 }
 
 fn add_send(p: &mut Project, from: usize, to: u16, level: f64) {
@@ -177,9 +218,14 @@ fn add_send(p: &mut Project, from: usize, to: u16, level: f64) {
 fn scenario_trio_chord() -> (Project, crate::plugins::Plugins) {
     let mut p = base_project();
     let mut plugins = setup_plugins();
-    p.channels.push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, 0.0));
-    p.patterns[0].notes =
-        vec![note(0, 48, 0, 144, 100), note(0, 60, 0, 144, 96), note(0, 64, 24, 120, 92), note(0, 67, 48, 96, 88)];
+    p.channels
+        .push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, 0.0));
+    p.patterns[0].notes = vec![
+        note(0, 48, 0, 144, 100),
+        note(0, 60, 0, 144, 96),
+        note(0, 64, 24, 120, 92),
+        note(0, 67, 48, 96, 88),
+    ];
     host_inst(&mut plugins, 0, crate::osc3::LEMON_TRIO);
     (p, plugins)
 }
@@ -187,8 +233,13 @@ fn scenario_trio_chord() -> (Project, crate::plugins::Plugins) {
 fn scenario_citrus_fx_chain() -> (Project, crate::plugins::Plugins) {
     let mut p = base_project();
     let mut plugins = setup_plugins();
-    p.channels.push(plugin_channel(0, crate::citrus::CITRUS, 1, 0.0));
-    p.patterns[0].notes = vec![note(0, 60, 0, 96, 105), note(0, 67, 48, 96, 95), note(0, 72, 96, 96, 90)];
+    p.channels
+        .push(plugin_channel(0, crate::citrus::CITRUS, 1, 0.0));
+    p.patterns[0].notes = vec![
+        note(0, 60, 0, 96, 105),
+        note(0, 67, 48, 96, 95),
+        note(0, 72, 96, 96, 90),
+    ];
     host_inst(&mut plugins, 0, crate::citrus::CITRUS);
     host_fx(&mut p, &mut plugins, 1, 0, crate::plugins::HAZE_EQ);
     host_fx(&mut p, &mut plugins, 1, 1, "HazeVerb");
@@ -202,8 +253,10 @@ fn scenario_sends_and_panning() -> (Project, crate::plugins::Plugins) {
     let mut p = base_project();
     let mut plugins = setup_plugins();
     // Hard-left and hard-right channels on separate inserts, both sending to a shared reverb bus on insert 3.
-    p.channels.push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, -1.0));
-    p.channels.push(plugin_channel(1, crate::osc3::LEMON_TRIO, 2, 1.0));
+    p.channels
+        .push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, -1.0));
+    p.channels
+        .push(plugin_channel(1, crate::osc3::LEMON_TRIO, 2, 1.0));
     add_send(&mut p, 1, 3, 0.6);
     add_send(&mut p, 2, 3, 0.6);
     p.patterns[0].notes = vec![note(0, 60, 0, 96, 100), note(1, 67, 48, 96, 100)];
@@ -249,8 +302,16 @@ fn check_entry(entry: &Entry, m: Metrics) {
         );
         return;
     }
-    assert!(m.rms_l_db > -80.0 && m.rms_r_db > -80.0, "{}: unexpected silence ({m:?})", entry.name);
-    assert!(m.peak_l_db < 6.0 && m.peak_r_db < 6.0, "{}: unexpected blowup ({m:?})", entry.name);
+    assert!(
+        m.rms_l_db > -80.0 && m.rms_r_db > -80.0,
+        "{}: unexpected silence ({m:?})",
+        entry.name
+    );
+    assert!(
+        m.peak_l_db < 6.0 && m.peak_r_db < 6.0,
+        "{}: unexpected blowup ({m:?})",
+        entry.name
+    );
     let chk = |field: &str, got: f64, want: f64| {
         let diff = got - want;
         assert!(
@@ -292,12 +353,19 @@ fn sound_ledger_multicore_matches_single_core_bit_for_bit() {
     let build = || {
         let mut p = base_project();
         let mut plugins = setup_plugins();
-        p.channels.push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, -0.5));
-        p.channels.push(plugin_channel(1, crate::citrus::CITRUS, 2, 0.5));
-        p.channels.push(plugin_channel(2, crate::osc3::LEMON_TRIO, 3, 0.0));
+        p.channels
+            .push(plugin_channel(0, crate::osc3::LEMON_TRIO, 1, -0.5));
+        p.channels
+            .push(plugin_channel(1, crate::citrus::CITRUS, 2, 0.5));
+        p.channels
+            .push(plugin_channel(2, crate::osc3::LEMON_TRIO, 3, 0.0));
         add_send(&mut p, 1, 4, 0.5);
         add_send(&mut p, 2, 4, 0.5);
-        p.patterns[0].notes = vec![note(0, 48, 0, 144, 100), note(1, 64, 24, 120, 96), note(2, 67, 48, 96, 92)];
+        p.patterns[0].notes = vec![
+            note(0, 48, 0, 144, 100),
+            note(1, 64, 24, 120, 96),
+            note(2, 67, 48, 96, 92),
+        ];
         host_inst(&mut plugins, 0, crate::osc3::LEMON_TRIO);
         host_inst(&mut plugins, 1, crate::citrus::CITRUS);
         host_inst(&mut plugins, 2, crate::osc3::LEMON_TRIO);
@@ -310,5 +378,8 @@ fn sound_ledger_multicore_matches_single_core_bit_for_bit() {
     let (p2, pl2) = build();
     let multi = render_with(&p2, &pl2, Some(3));
     assert!(Metrics::of(&single).rms_l_db > -60.0, "mix is audible");
-    assert_eq!(single, multi, "multi-core render diverged from single-core render");
+    assert_eq!(
+        single, multi,
+        "multi-core render diverged from single-core render"
+    );
 }

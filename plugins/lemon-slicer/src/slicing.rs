@@ -72,7 +72,10 @@ pub fn wav_info(b: &[u8]) -> WavInfo {
                     if sid == b"labl" && sb.len() >= 4 {
                         let text = &sb[4..];
                         let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
-                        labels.push((u32_at(sb, 0).unwrap_or(0), String::from_utf8_lossy(&text[..end]).into_owned()));
+                        labels.push((
+                            u32_at(sb, 0).unwrap_or(0),
+                            String::from_utf8_lossy(&text[..end]).into_owned(),
+                        ));
                     }
                     s += 8 + ssize + (ssize & 1);
                 }
@@ -83,7 +86,16 @@ pub fn wav_info(b: &[u8]) -> WavInfo {
     }
     info.cues = cues
         .iter()
-        .map(|&(id, frame)| (frame, labels.iter().find(|(l, _)| *l == id).map(|(_, s)| s.clone()).unwrap_or_default()))
+        .map(|&(id, frame)| {
+            (
+                frame,
+                labels
+                    .iter()
+                    .find(|(l, _)| *l == id)
+                    .map(|(_, s)| s.clone())
+                    .unwrap_or_default(),
+            )
+        })
         .collect();
     info
 }
@@ -91,12 +103,21 @@ pub fn wav_info(b: &[u8]) -> WavInfo {
 /// The file's own slices: its cue points in order, named from their labels; the first starts at 0. Empty when the
 /// file has none.
 pub fn builtin(info: &WavInfo, frames: usize) -> Vec<Slice> {
-    let mut cues: Vec<(u32, String)> =
-        info.cues.iter().filter(|(f, _)| (*f as usize) < frames.max(1)).cloned().collect();
+    let mut cues: Vec<(u32, String)> = info
+        .cues
+        .iter()
+        .filter(|(f, _)| (*f as usize) < frames.max(1))
+        .cloned()
+        .collect();
     cues.sort_by_key(|(f, _)| *f);
     cues.dedup_by_key(|(f, _)| *f);
-    let mut out: Vec<Slice> =
-        cues.into_iter().map(|(f, name)| Slice { name: name.into_bytes(), ..Slice::at(f) }).collect();
+    let mut out: Vec<Slice> = cues
+        .into_iter()
+        .map(|(f, name)| Slice {
+            name: name.into_bytes(),
+            ..Slice::at(f)
+        })
+        .collect();
     if let Some(first) = out.first_mut() {
         first.start = 0;
     }
@@ -116,14 +137,20 @@ pub fn by_beats(frames: usize, beats: f64, per_beat: u32) -> Vec<Slice> {
             } else {
                 (i + 1).to_string()
             };
-            Slice { name: name.into_bytes(), ..Slice::at(start) }
+            Slice {
+                name: name.into_bytes(),
+                ..Slice::at(start)
+            }
         })
         .collect()
 }
 
 /// One slice at 0 named `name` (No slicing).
 pub fn whole(name: &str) -> Vec<Slice> {
-    vec![Slice { name: name.as_bytes().to_vec(), ..Slice::at(0) }]
+    vec![Slice {
+        name: name.as_bytes().to_vec(),
+        ..Slice::at(0)
+    }]
 }
 
 /// The auto slicing's sensitivities: Dull, Medium, Sharp (the rise in dB a slice needs).
@@ -134,7 +161,10 @@ pub use dsp::transients::AUTO_DB;
 /// −40 dBFS, at least 50 ms after the previous slice, at the frame's first sample that reaches a quarter of the frame's
 /// peak. The first slice starts at 0; auto slices have no names.
 pub fn auto(left: &[f32], right: &[f32], rate: u32, rise_db: f32) -> Vec<Slice> {
-    transients::detect(left, right, rate, rise_db).into_iter().map(|f| Slice::at(f as u32)).collect()
+    transients::detect(left, right, rate, rise_db)
+        .into_iter()
+        .map(|f| Slice::at(f as u32))
+        .collect()
 }
 
 /// The zero-cross check: every slice's start moves to the nearest sign change of the summed channels within 2 ms (the
@@ -242,7 +272,14 @@ pub(crate) mod tests_support {
         assert_eq!(info.cues.len(), 3);
         let s = builtin(&info, 352_800);
         let got: Vec<(u32, String)> = s.iter().map(|s| (s.start, s.name())).collect();
-        assert_eq!(got, vec![(0, "Kick".into()), (22050, "Snare".into()), (44100, "HiHat".into())]);
+        assert_eq!(
+            got,
+            vec![
+                (0, "Kick".into()),
+                (22050, "Snare".into()),
+                (44100, "HiHat".into())
+            ]
+        );
         assert!(builtin(&wav_info(&wav(10, &[])), 10).is_empty());
         assert_eq!(wav_info(b"not a wav"), WavInfo::default());
     }
@@ -257,7 +294,10 @@ pub(crate) mod tests_support {
         let names: Vec<String> = s.iter().take(4).map(|s| s.name()).collect();
         assert_eq!(names, ["1 - Beat 1", "2", "3", "4 - Beat 2"]);
         assert_eq!((s[1].start, s[3].start), (14700, 44100));
-        assert!(s.iter().all(|s| s.root == -1 && s.f == -1.0 && s.flags == 0));
+        assert!(
+            s.iter()
+                .all(|s| s.root == -1 && s.f == -1.0 && s.flags == 0)
+        );
         assert_eq!(whole("DL Breaker")[0].name(), "DL Breaker");
     }
 
@@ -271,7 +311,8 @@ pub(crate) mod tests_support {
         }
         for at in [11025usize, 22050, 22050 + 882] {
             for k in 0..2000 {
-                l[at + k] += 0.8 * (-(k as f32) / 400.0).exp() * if k % 2 == 0 { 1.0 } else { -1.0 };
+                l[at + k] +=
+                    0.8 * (-(k as f32) / 400.0).exp() * if k % 2 == 0 { 1.0 } else { -1.0 };
             }
         }
         let r = l.clone();
@@ -279,7 +320,10 @@ pub(crate) mod tests_support {
         let starts: Vec<u32> = s.iter().map(|s| s.start).collect();
         assert_eq!(starts.len(), 3, "{starts:?}");
         assert_eq!(starts[0], 0);
-        assert!((10800..=11025).contains(&starts[1]) && (21800..=22050).contains(&starts[2]), "{starts:?}");
+        assert!(
+            (10800..=11025).contains(&starts[1]) && (21800..=22050).contains(&starts[2]),
+            "{starts:?}"
+        );
     }
 
     #[test]

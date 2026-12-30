@@ -16,16 +16,28 @@ use crate::project_files::*;
 /// `<root>/<category>/<name>/<name>.flp`, the category being the folder picked when it is one directly in `root` (or the template's own folder in one),
 /// else `User`.
 pub fn template_target(root: &Path, chosen: &Path) -> PathBuf {
-    let name = chosen.file_stem().map_or_else(|| "Template".to_string(), |n| n.to_string_lossy().into_owned());
+    let name = chosen.file_stem().map_or_else(
+        || "Template".to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     let parent = chosen.parent();
-    let cat = match (parent, parent.and_then(Path::parent), parent.and_then(Path::parent).and_then(Path::parent)) {
+    let cat = match (
+        parent,
+        parent.and_then(Path::parent),
+        parent.and_then(Path::parent).and_then(Path::parent),
+    ) {
         (Some(p), Some(pp), _) if pp == root => p.file_name(),
-        (Some(p), Some(pp), Some(ppp)) if ppp == root && p.file_name().is_some_and(|n| n.to_string_lossy() == name) => {
+        (Some(p), Some(pp), Some(ppp))
+            if ppp == root && p.file_name().is_some_and(|n| n.to_string_lossy() == name) =>
+        {
             pp.file_name()
         }
         _ => None,
     };
-    let cat = cat.map_or_else(|| USER_CATEGORY.to_string(), |c| c.to_string_lossy().into_owned());
+    let cat = cat.map_or_else(
+        || USER_CATEGORY.to_string(),
+        |c| c.to_string_lossy().into_owned(),
+    );
     // Always save in the native format, even when a legacy template exists.
     root.join(cat).join(&name).join(format!("{name}.{EXT}"))
 }
@@ -43,10 +55,16 @@ pub fn template_items(_: &State) -> Vec<PItem> {
                 .iter()
                 .map(|t| PItem::new(t.clone(), Cmd::NewTemplate(format!("{}/{t}", c.name))))
                 .collect();
-            PItem { children, ..PItem::new(c.name, Cmd::Nothing) }
+            PItem {
+                children,
+                ..PItem::new(c.name, Cmd::Nothing)
+            }
         })
         .collect();
-    items.push(PItem::new(crate::templates::EMPTY, Cmd::NewTemplate(crate::templates::EMPTY.into())));
+    items.push(PItem::new(
+        crate::templates::EMPTY,
+        Cmd::NewTemplate(crate::templates::EMPTY.into()),
+    ));
     items
 }
 
@@ -54,16 +72,26 @@ impl App {
     /// FILE ▸ Revert to last backup: the newest backup of the project, after the unsaved changes question as Open asks
     /// it; without one, a box says so.
     pub fn revert_to_backup(&mut self) {
-        let Some(path) = self.state.session.path.clone() else { return };
+        let Some(path) = self.state.session.path.clone() else {
+            return;
+        };
         let name = crate::backup::project_name(Some(&path));
         let mut dirs: Vec<PathBuf> =
-            crate::data_folder::backup_folder(&self.state.session, Some(&path)).into_iter().collect();
+            crate::data_folder::backup_folder(&self.state.session, Some(&path))
+                .into_iter()
+                .collect();
         dirs.extend(crate::backup::folder().filter(|d| !dirs.contains(d)));
         match newest_backup(&dirs, &name) {
             Some(b) => self.ask_discard("reverting to the last backup", Next::Revert(b)),
             None => {
-                let file = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                self.tell(Kind::Info, "Restore backup...", spans(&["There is no backup of ", &file, "."]));
+                let file = path
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                self.tell(
+                    Kind::Info,
+                    "Restore backup...",
+                    spans(&["There is no backup of ", &file, "."]),
+                );
             }
         }
     }
@@ -71,7 +99,9 @@ impl App {
     /// The revert goes on: backup `b` is opened as the project, keeping the project's file and name (Save writes it
     /// over the project file); the project counts as changed. It is not a recent or last used project.
     pub fn revert_from(&mut self, b: PathBuf) {
-        let Some(own) = self.state.session.path.clone() else { return };
+        let Some(own) = self.state.session.path.clone() else {
+            return;
+        };
         let (kept, recent) = (crate::templates::last_kept(), crate::recent::list());
         self.open(b.clone());
         crate::templates::restore_last(kept);
@@ -83,7 +113,9 @@ impl App {
         self.state.session.path = Some(own);
         // The project file still holds the last save: unsaved until saved again.
         self.state.session.saved.1 = f64::NAN;
-        let n = b.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let n = b
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         self.state.message = Some(format!("Reverted to {n}"));
     }
 
@@ -96,24 +128,36 @@ impl App {
         };
         let start = root.join(USER_CATEGORY);
         let _ = std::fs::create_dir_all(&start);
-        let name = format!("{}.{EXT}", crate::backup::project_name(self.state.session.path.as_deref()));
-        let dlg = FileDlg::new(Mode::Save, "Save as template", "template", Then::SaveTemplate)
-            .filter("Haze project", &[EXT])
-            .start(Some(&start))
-            .name(&name);
+        let name = format!(
+            "{}.{EXT}",
+            crate::backup::project_name(self.state.session.path.as_deref())
+        );
+        let dlg = FileDlg::new(
+            Mode::Save,
+            "Save as template",
+            "template",
+            Then::SaveTemplate,
+        )
+        .filter("Haze project", &[EXT])
+        .start(Some(&start))
+        .name(&name);
         self.file_dialog(dlg);
     }
 
     /// The template's name was given (`chosen`, from the save dialog): a copy of the project is written as that
     /// template (`template_target`); the project keeps its file and name.
     pub fn template_chosen(&mut self, chosen: PathBuf) {
-        let Some(root) = crate::templates::root() else { return };
+        let Some(root) = crate::templates::root() else {
+            return;
+        };
         let target = template_target(&root, &chosen);
         if let Some(Err(e)) = target.parent().map(std::fs::create_dir_all) {
             self.state.message = Some(format!("Save as template failed: {e}"));
             return;
         }
-        let name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let name = target
+            .file_stem()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         self.state.message = Some(match self.save_copy(target) {
             Some(Ok(())) => format!("Saved the template {name}"),
             Some(Err(e)) => format!("Save as template failed: {e}"),
@@ -124,17 +168,23 @@ impl App {
     /// A row of New from template ▸ (`Cmd::NewTemplate`: "Empty" or "<category>/<template>"): after the unsaved changes
     /// question as New asks it, a new untitled project from it.
     pub fn pick_new_template(&mut self, pick: &str) {
-        let file = pick
-            .split_once('/')
-            .and_then(|(cat, name)| Some(crate::templates::file_in(&crate::templates::root()?, cat, name)));
+        let file = pick.split_once('/').and_then(|(cat, name)| {
+            Some(crate::templates::file_in(
+                &crate::templates::root()?,
+                cat,
+                name,
+            ))
+        });
         self.ask_discard("starting a new project", Next::Template(file));
     }
 
     /// The new project from template `file` (None: Empty, or a template that does not load: the built-in project); the
     /// New project form follows as after New.
     pub fn new_from_pick(&mut self, file: Option<PathBuf>) {
-        let name =
-            file.as_deref().and_then(Path::file_stem).map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let name = file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if !file.is_some_and(|f| self.new_from_file(&f, &name)) {
             self.empty_project();
         }
@@ -145,9 +195,16 @@ impl App {
     /// folder goes.
     pub fn new_folder_dialog(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
-        let Some(path) = self.state.session.path.clone() else { return };
-        let dlg = FileDlg::new(Mode::Folder, "Save to new project folder", "project folder", Then::NewProjectFolder)
-            .start(path.parent());
+        let Some(path) = self.state.session.path.clone() else {
+            return;
+        };
+        let dlg = FileDlg::new(
+            Mode::Folder,
+            "Save to new project folder",
+            "project folder",
+            Then::NewProjectFolder,
+        )
+        .start(path.parent());
         self.file_dialog(dlg);
     }
 
@@ -163,22 +220,35 @@ impl App {
             return self.tell(
                 Kind::Warning,
                 TITLE,
-                spans(&["", &file.display().to_string(), " already exists. Nothing was saved."]),
+                spans(&[
+                    "",
+                    &file.display().to_string(),
+                    " already exists. Nothing was saved.",
+                ]),
             );
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
             return self.tell(
                 Kind::Error,
                 TITLE,
-                spans(&["", &dir.display().to_string(), &format!(" could not be made: {e}")]),
+                spans(&[
+                    "",
+                    &dir.display().to_string(),
+                    &format!(" could not be made: {e}"),
+                ]),
             );
         }
         if crate::prefs::check(&crate::prefs::COPY_USED_SAMPLES) {
             self.copy_used_samples_to(&dir);
         }
-        let relative = (crate::data_folder::choice(&self.state.session.project) == DataFolder::NONE)
+        let relative = (crate::data_folder::choice(&self.state.session.project)
+            == DataFolder::NONE)
             .then_some(DataFolder::RELATIVE);
-        crate::data_folder_ui::put(&mut self.state, relative, Some(crate::data_folder::folder_text(&dir)));
+        crate::data_folder_ui::put(
+            &mut self.state,
+            relative,
+            Some(crate::data_folder::folder_text(&dir)),
+        );
         self.save_to(file);
         crate::data_folder_ui::reread(&self.state);
     }
@@ -187,12 +257,24 @@ impl App {
     fn used_files(&self) -> Vec<PathBuf> {
         let mut used = Vec::new();
         for (row, ch) in self.state.session.project.channels.iter().enumerate() {
-            used.extend(self.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty()).map(PathBuf::from));
+            used.extend(
+                self.state
+                    .session
+                    .plugins
+                    .sampler_path(row)
+                    .filter(|p| !p.is_empty())
+                    .map(PathBuf::from),
+            );
             used.extend(
                 ch.sample_path
                     .as_deref()
                     .filter(|p| !p.is_empty())
-                    .map(|p| PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, p))),
+                    .map(|p| {
+                        PathBuf::from(crate::plugins::resolve_sample(
+                            &self.state.session.settings,
+                            p,
+                        ))
+                    }),
             );
         }
         used
@@ -203,7 +285,9 @@ impl App {
     /// data folder that holds other project files is not looked in.
     pub fn delete_unused_ask(&mut self) {
         const TITLE: &str = "Clean up";
-        let Some(path) = self.state.session.path.clone() else { return };
+        let Some(path) = self.state.session.path.clone() else {
+            return;
+        };
         let dir = crate::data_folder_ui::folder(&self.state).filter(|d| d.is_dir());
         if let Some(d) = dir.as_ref().filter(|d| shared_folder(d, &path)) {
             let text = spans(&[
@@ -213,7 +297,10 @@ impl App {
             ]);
             return self.tell(Kind::Warning, TITLE, text);
         }
-        let files = dir.as_deref().map(|d| unused_files(d, &self.used_files())).unwrap_or_default();
+        let files = dir
+            .as_deref()
+            .map(|d| unused_files(d, &self.used_files()))
+            .unwrap_or_default();
         if files.is_empty() {
             self.save_to(path);
             self.prefix_message("No unused files");
@@ -234,7 +321,13 @@ impl App {
         if files.len() > LISTED {
             text.push((format!("\nand {} more", files.len() - LISTED), false));
         }
-        self.show_msg(Msg::new(Kind::Question, TITLE, text, &[Answer::Yes, Answer::No], Then::DeleteUnused(files)));
+        self.show_msg(Msg::new(
+            Kind::Question,
+            TITLE,
+            text,
+            &[Answer::Yes, Answer::No],
+            Then::DeleteUnused(files),
+        ));
     }
 
     /// The delete question was answered: Yes deletes `files` and saves the project; No changes nothing.
@@ -242,20 +335,31 @@ impl App {
         if *reply != Reply::Button(Answer::Yes) {
             return;
         }
-        let Some(path) = self.state.session.path.clone() else { return };
-        let failed = files.iter().filter(|f| std::fs::remove_file(f).is_err()).count();
+        let Some(path) = self.state.session.path.clone() else {
+            return;
+        };
+        let failed = files
+            .iter()
+            .filter(|f| std::fs::remove_file(f).is_err())
+            .count();
         self.save_to(path);
         let done = files.len() - failed;
         match failed {
             0 => self.prefix_message(&format!("Deleted {done} unused files")),
-            n => self.prefix_message(&format!("Deleted {done} unused files ({n} could not be deleted)")),
+            n => self.prefix_message(&format!(
+                "Deleted {done} unused files ({n} could not be deleted)"
+            )),
         }
     }
 
     /// `what` goes before the message the save left: "<what>. Saved ...".
     fn prefix_message(&mut self, what: &str) {
         let m = self.state.message.take().unwrap_or_default();
-        self.state.message = Some(if m.is_empty() { what.to_string() } else { format!("{what}. {m}") });
+        self.state.message = Some(if m.is_empty() {
+            what.to_string()
+        } else {
+            format!("{what}. {m}")
+        });
     }
 }
 
@@ -264,7 +368,10 @@ mod tests {
     use super::*;
 
     fn at(m: u32, d: u32, h: u32, min: u32) -> chrono::NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()
+        chrono::NaiveDate::from_ymd_opt(2026, m, d)
+            .unwrap()
+            .and_hms_opt(h, min, 0)
+            .unwrap()
     }
 
     fn scratch(tag: &str) -> PathBuf {
@@ -291,12 +398,19 @@ mod tests {
         assert_eq!(app.state.tempo(), 111.0);
         app.state.set_tempo(123.0);
         // Later than the "overwritten on" copy the next save makes now.
-        assert_eq!(app.write_backup(at(12, 31, 23, 59)).map(|r| r.is_ok()), Some(true));
+        assert_eq!(
+            app.write_backup(at(12, 31, 23, 59)).map(|r| r.is_ok()),
+            Some(true)
+        );
         app.state.set_tempo(150.0);
         app.save_to(song.clone());
         app.revert_to_backup();
         assert_eq!(app.state.tempo(), 123.0, "the backup is open");
-        assert_eq!(app.state.session.path.as_deref(), Some(song.as_path()), "under the project's own name");
+        assert_eq!(
+            app.state.session.path.as_deref(),
+            Some(song.as_path()),
+            "under the project's own name"
+        );
         assert!(app.unsaved(), "the project file still holds the last save");
         crate::backup::TEST_DIR.with(|d| *d.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -336,10 +450,21 @@ mod tests {
         let song = work.join("song.lemon");
         app.save_to(song.clone());
         app.template_chosen(root.join("User").join("Slow.lemon"));
-        assert_eq!(app.state.session.path.as_deref(), Some(song.as_path()), "the project keeps its file");
-        assert!(root.join("User").join("Slow").join("Slow.hz").is_file(), "{:?}", app.state.message);
+        assert_eq!(
+            app.state.session.path.as_deref(),
+            Some(song.as_path()),
+            "the project keeps its file"
+        );
+        assert!(
+            root.join("User").join("Slow").join("Slow.hz").is_file(),
+            "{:?}",
+            app.state.message
+        );
         let rows = template_items(&app.state);
-        assert_eq!(rows.iter().map(|r| r.label.to_string()).collect::<Vec<_>>(), ["User", "Empty"]);
+        assert_eq!(
+            rows.iter().map(|r| r.label.to_string()).collect::<Vec<_>>(),
+            ["User", "Empty"]
+        );
         assert_eq!(rows[0].children.len(), 1);
         assert_eq!(
             (rows[0].children[0].label.as_ref(), &rows[0].children[0].cmd),
@@ -359,7 +484,12 @@ mod tests {
         std::fs::create_dir_all(&fl).unwrap();
         app.state.set_tempo(88.0);
         app.save_to(fl.join("Old.flp"));
-        assert!(template_items(&app.state)[0].children.iter().any(|r| r.label.as_ref() == "Old"));
+        assert!(
+            template_items(&app.state)[0]
+                .children
+                .iter()
+                .any(|r| r.label.as_ref() == "Old")
+        );
         app.pick_new_template("User/Old");
         assert_eq!(
             (app.state.tempo(), app.state.session.path.clone()),
@@ -367,7 +497,11 @@ mod tests {
             "an untitled project from the FLP template"
         );
         app.pick_new_template("Empty");
-        assert_eq!((app.state.tempo(), app.state.session.path.clone()), (130.0, None), "the built-in project");
+        assert_eq!(
+            (app.state.tempo(), app.state.session.path.clone()),
+            (130.0, None),
+            "the built-in project"
+        );
         crate::templates::TEST_DIR.with(|d| *d.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&work);
@@ -382,9 +516,17 @@ mod tests {
         app.save_to(dir.join("Tune.flp"));
         app.new_folder_chosen(dir.clone());
         let file = dir.join("Tune").join("Tune.hz");
-        assert_eq!(app.state.session.path.as_deref(), Some(file.as_path()), "{:?}", app.state.message);
+        assert_eq!(
+            app.state.session.path.as_deref(),
+            Some(file.as_path()),
+            "{:?}",
+            app.state.message
+        );
         assert!(file.is_file());
-        assert_eq!(crate::data_folder_ui::folder(&app.state), Some(dir.join("Tune")));
+        assert_eq!(
+            crate::data_folder_ui::folder(&app.state),
+            Some(dir.join("Tune"))
+        );
         app.new_folder_chosen(dir.clone());
         assert!(app.modal_open(), "already there: refused");
         let _ = std::fs::remove_dir_all(&dir);
@@ -408,8 +550,15 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, b"x").unwrap();
         }
-        let used = [dir.join("samples").join("KICK.wav"), dir.join("Recorded").join("other.wav")];
-        let used = if cfg!(windows) { used.to_vec() } else { vec![dir.join("Samples").join("kick.wav")] };
+        let used = [
+            dir.join("samples").join("KICK.wav"),
+            dir.join("Recorded").join("other.wav"),
+        ];
+        let used = if cfg!(windows) {
+            used.to_vec()
+        } else {
+            vec![dir.join("Samples").join("kick.wav")]
+        };
         let found = unused_files(&dir, &used);
         assert_eq!(
             found,
@@ -422,11 +571,25 @@ mod tests {
         // The project in the folder, with a channel on old.wav.
         let mut app = App::new(None);
         let song = dir.join("song.hz");
-        app.state.session.project.project_mut_for_test().data_folder =
-            Some(DataFolder { choice: DataFolder::RELATIVE, folder: String::new() });
+        app.state.session.project.project_mut_for_test().data_folder = Some(DataFolder {
+            choice: DataFolder::RELATIVE,
+            folder: String::new(),
+        });
         app.save_to_for_test(song.clone());
-        if let Some(ch) = app.state.session.project.project_mut_for_test().channels.first_mut() {
-            ch.sample_path = Some(dir.join("Samples").join("old.wav").to_string_lossy().into_owned());
+        if let Some(ch) = app
+            .state
+            .session
+            .project
+            .project_mut_for_test()
+            .channels
+            .first_mut()
+        {
+            ch.sample_path = Some(
+                dir.join("Samples")
+                    .join("old.wav")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
         let left = unused_files(&dir, &app.used_files());
         assert!(
@@ -436,7 +599,10 @@ mod tests {
         );
         app.delete_unused_ask();
         assert!(app.modal_open(), "asked first");
-        assert!(dir.join("Samples").join("kick.wav").is_file(), "nothing deleted before the answer");
+        assert!(
+            dir.join("Samples").join("kick.wav").is_file(),
+            "nothing deleted before the answer"
+        );
         app.state.dialogs.clear();
         app.delete_unused_done(left.clone(), &Reply::Button(Answer::No));
         assert!(left.iter().all(|f| f.is_file()), "No: nothing deleted");
@@ -449,7 +615,12 @@ mod tests {
                 && dir.join("Rendered").join("x.flp").is_file()
         );
         assert!(
-            !app.unsaved() && app.state.message.as_deref().is_some_and(|m| m.starts_with("Deleted")),
+            !app.unsaved()
+                && app
+                    .state
+                    .message
+                    .as_deref()
+                    .is_some_and(|m| m.starts_with("Deleted")),
             "{:?}",
             app.state.message
         );
@@ -468,8 +639,11 @@ mod tests {
     fn rows_need_a_saved_project() {
         use crate::views::menus::{active, item_at, DELETE_UNUSED_LABEL, PROJECT_MENU};
         let mut app = App::new(None);
-        let row =
-            |menu: usize, label: &str| (0..200).find_map(|i| item_at(menu, i).filter(|it| it.label == label)).unwrap();
+        let row = |menu: usize, label: &str| {
+            (0..200)
+                .find_map(|i| item_at(menu, i).filter(|it| it.label == label))
+                .unwrap()
+        };
         let rows = [
             (0, "Restore backup..."),
             (0, "Save to new project folder..."),
@@ -480,7 +654,8 @@ mod tests {
             assert!(!active(&app.state, m, row(m, l)), "{l}: never saved");
         }
         assert!(
-            active(&app.state, 0, row(0, "Save as template...")) && active(&app.state, 0, row(0, "New from template"))
+            active(&app.state, 0, row(0, "Save as template..."))
+                && active(&app.state, 0, row(0, "New from template"))
         );
         app.state.session.path = Some(std::env::temp_dir().join("song.flp"));
         for (m, l) in rows {
@@ -493,7 +668,11 @@ mod tests {
     fn backup_picking() {
         use crate::backup::file_name;
         let (a, b) = (scratch("bk_a"), scratch("bk_b"));
-        assert_eq!(newest_backup(&[a.clone(), b.clone()], "song"), None, "no backup");
+        assert_eq!(
+            newest_backup(&[a.clone(), b.clone()], "song"),
+            None,
+            "no backup"
+        );
         for (dir, f) in [
             (&a, file_name("song", "autosaved", at(10, 1, 9, 5))),
             (&a, file_name("song", "autosaved", at(9, 30, 23, 59))),
@@ -512,7 +691,11 @@ mod tests {
             Some(a.join(file_name("song", "autosaved", at(10, 1, 9, 5))))
         );
         // A tie: the autosave.
-        std::fs::write(a.join(file_name("song", "autosaved", at(10, 1, 10, 0))), b"x").unwrap();
+        std::fs::write(
+            a.join(file_name("song", "autosaved", at(10, 1, 10, 0))),
+            b"x",
+        )
+        .unwrap();
         assert_eq!(
             newest_backup(&[b.clone(), a.clone()], "song"),
             Some(a.join(file_name("song", "autosaved", at(10, 1, 10, 0))))

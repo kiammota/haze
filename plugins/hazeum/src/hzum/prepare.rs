@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use dsp::wavetable::Wavetable;
 use crate::shapes::ShapeBank;
 use super::{
-    digest, resource, shapes, valid_hash, OscillatorSlot, ParamValue, Preset, Resource, ResourceKind, ValidationIssue,
-    Value,
+    digest, resource, shapes, valid_hash, OscillatorSlot, ParamValue, Preset, Resource,
+    ResourceKind, ValidationIssue, Value,
 };
 
 /// The synth supplies stable IDs, enum names, and its normalized default values.
@@ -35,7 +35,9 @@ pub struct ValidatedResources<'a> {
     allowed: Option<BTreeSet<String>>,
 }
 
-pub fn validate_resources(resources: &BTreeMap<String, Resource>) -> Result<ValidatedResources<'_>, ValidationIssue> {
+pub fn validate_resources(
+    resources: &BTreeMap<String, Resource>,
+) -> Result<ValidatedResources<'_>, ValidationIssue> {
     validate_selected(resources, resources.keys(), None)
 }
 
@@ -55,13 +57,18 @@ fn validate_selected<'a, 'b>(
 ) -> Result<ValidatedResources<'a>, ValidationIssue> {
     let mut total = 0u64;
     for hash in keys {
-        let item =
-            resources.get(hash).ok_or_else(|| ValidationIssue::rejected("resources", "missing_resource", hash))?;
-        total = total
-            .checked_add(item.data.len() as u64)
-            .ok_or_else(|| ValidationIssue::rejected("resources", "resource_limit", "Resource size overflow"))?;
+        let item = resources
+            .get(hash)
+            .ok_or_else(|| ValidationIssue::rejected("resources", "missing_resource", hash))?;
+        total = total.checked_add(item.data.len() as u64).ok_or_else(|| {
+            ValidationIssue::rejected("resources", "resource_limit", "Resource size overflow")
+        })?;
         if item.data.len() > super::MAX_RESOURCE_BYTES || total > super::MAX_RAW_RESOURCES {
-            return Err(ValidationIssue::rejected("resources", "resource_limit", "Resource limit exceeded"));
+            return Err(ValidationIssue::rejected(
+                "resources",
+                "resource_limit",
+                "Resource limit exceeded",
+            ));
         }
         if !valid_hash(hash) || digest(&item.data) != *hash {
             return Err(ValidationIssue::rejected(
@@ -82,7 +89,15 @@ pub fn validate_preset_with_resources(
     resources: &ValidatedResources<'_>,
     registry: &impl ParameterRegistry,
 ) -> Result<(), ValidationIssue> {
-    prepare_inner(preset, resources.resources, registry, false, true, resources.allowed.as_ref()).map(|_| ())
+    prepare_inner(
+        preset,
+        resources.resources,
+        registry,
+        false,
+        true,
+        resources.allowed.as_ref(),
+    )
+    .map(|_| ())
 }
 
 /// Validates synth semantics without constructing FFT tables.
@@ -126,8 +141,15 @@ fn prepare_inner(
         }
         params.insert(id.clone(), norm);
     }
-    if params.values().any(|n| !n.is_finite() || !(0.0..=1.0).contains(n)) {
-        return Err(ValidationIssue::rejected("params", "registry", "Invalid registry default"));
+    if params
+        .values()
+        .any(|n| !n.is_finite() || !(0.0..=1.0).contains(n))
+    {
+        return Err(ValidationIssue::rejected(
+            "params",
+            "registry",
+            "Invalid registry default",
+        ));
     }
     let mut referenced = BTreeSet::new();
     let mut total = 0u64;
@@ -140,18 +162,31 @@ fn prepare_inner(
             ));
         }
         if allowed.is_some_and(|set| !set.contains(hash)) {
-            return Err(ValidationIssue::rejected("resources", "unvalidated_resource", hash));
+            return Err(ValidationIssue::rejected(
+                "resources",
+                "unvalidated_resource",
+                hash,
+            ));
         }
-        let item =
-            resources.get(hash).ok_or_else(|| ValidationIssue::rejected("resources", "missing_resource", hash))?;
-        total = total
-            .checked_add(item.data.len() as u64)
-            .ok_or_else(|| ValidationIssue::rejected("resources", "resource_limit", "Resource size overflow"))?;
+        let item = resources
+            .get(hash)
+            .ok_or_else(|| ValidationIssue::rejected("resources", "missing_resource", hash))?;
+        total = total.checked_add(item.data.len() as u64).ok_or_else(|| {
+            ValidationIssue::rejected("resources", "resource_limit", "Resource size overflow")
+        })?;
         if item.data.len() > super::MAX_RESOURCE_BYTES || total > super::MAX_RAW_RESOURCES {
-            return Err(ValidationIssue::rejected("resources", "resource_limit", "Resource limit exceeded"));
+            return Err(ValidationIssue::rejected(
+                "resources",
+                "resource_limit",
+                "Resource limit exceeded",
+            ));
         }
         if !validated && digest(&item.data) != *hash {
-            return Err(ValidationIssue::rejected("resources", "resource_hash", hash));
+            return Err(ValidationIssue::rejected(
+                "resources",
+                "resource_hash",
+                hash,
+            ));
         }
     }
     if preset.sections.contains_key("wavetable") {
@@ -162,7 +197,10 @@ fn prepare_inner(
         ));
     }
     if let Some(name) = preset.sections.keys().find(|name| {
-        !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks" | "factory_tables" | "factory_acoustic")
+        !matches!(
+            name.as_str(),
+            "wavetables" | "lfo_shapes" | "sample_banks" | "factory_tables" | "factory_acoustic"
+        )
     }) {
         return Err(ValidationIssue::rejected(
             format!("sections.{name}"),
@@ -174,7 +212,11 @@ fn prepare_inner(
     let mut built = BTreeMap::<String, Wavetable>::new();
     if let Some(section) = preset.sections.get("wavetables") {
         let Value::Map(section) = section else {
-            return Err(ValidationIssue::rejected("sections.wavetables", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.wavetables",
+                "section",
+                "Expected a map",
+            ));
         };
         if !matches!(section.get("version"), Some(Value::UInt(1))) {
             return Err(ValidationIssue::rejected(
@@ -184,11 +226,19 @@ fn prepare_inner(
             ));
         }
         let Some(Value::Map(slots)) = section.get("slots") else {
-            return Err(ValidationIssue::rejected("sections.wavetables.slots", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.wavetables.slots",
+                "section",
+                "Expected a map",
+            ));
         };
         for (name, value) in slots {
             let slot = OscillatorSlot::from_name(name).ok_or_else(|| {
-                ValidationIssue::rejected("sections.wavetables.slots", "slot", "Unknown oscillator slot")
+                ValidationIssue::rejected(
+                    "sections.wavetables.slots",
+                    "slot",
+                    "Unknown oscillator slot",
+                )
             })?;
             let Value::String(hash) = value else {
                 return Err(ValidationIssue::rejected(
@@ -225,7 +275,11 @@ fn prepare_inner(
     }
     if let Some(section) = preset.sections.get("factory_tables") {
         let Value::Map(section) = section else {
-            return Err(ValidationIssue::rejected("sections.factory_tables", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.factory_tables",
+                "section",
+                "Expected a map",
+            ));
         };
         if !matches!(section.get("version"), Some(Value::UInt(1))) {
             return Err(ValidationIssue::rejected(
@@ -235,11 +289,19 @@ fn prepare_inner(
             ));
         }
         let Some(Value::Map(slots)) = section.get("slots") else {
-            return Err(ValidationIssue::rejected("sections.factory_tables.slots", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.factory_tables.slots",
+                "section",
+                "Expected a map",
+            ));
         };
         for (name, value) in slots {
             let slot = OscillatorSlot::from_name(name).ok_or_else(|| {
-                ValidationIssue::rejected("sections.factory_tables.slots", "slot", "Unknown oscillator slot")
+                ValidationIssue::rejected(
+                    "sections.factory_tables.slots",
+                    "slot",
+                    "Unknown oscillator slot",
+                )
             })?;
             let Value::String(shape_name) = value else {
                 return Err(ValidationIssue::rejected(
@@ -249,18 +311,31 @@ fn prepare_inner(
                 ));
             };
             let shape = crate::presets::TableShape::from_name(shape_name).ok_or_else(|| {
-                ValidationIssue::rejected("sections.factory_tables.slots", "shape", "Unknown factory table shape")
+                ValidationIssue::rejected(
+                    "sections.factory_tables.slots",
+                    "shape",
+                    "Unknown factory table shape",
+                )
             })?;
             if build && !tables.contains_key(&slot) {
                 tables.insert(slot, shape.cached());
             }
         }
     }
-    let shapes = preset.sections.get("lfo_shapes").map(shapes::decode_shapes).transpose()?;
-    let mut sources = super::sources::prepare(preset.sections.get("sample_banks"), &referenced, resources)?;
+    let shapes = preset
+        .sections
+        .get("lfo_shapes")
+        .map(shapes::decode_shapes)
+        .transpose()?;
+    let mut sources =
+        super::sources::prepare(preset.sections.get("sample_banks"), &referenced, resources)?;
     if let Some(section) = preset.sections.get("factory_acoustic") {
         let Value::Map(section) = section else {
-            return Err(ValidationIssue::rejected("sections.factory_acoustic", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.factory_acoustic",
+                "section",
+                "Expected a map",
+            ));
         };
         if !matches!(section.get("version"), Some(Value::UInt(1))) {
             return Err(ValidationIssue::rejected(
@@ -270,11 +345,19 @@ fn prepare_inner(
             ));
         }
         let Some(Value::Map(slots)) = section.get("slots") else {
-            return Err(ValidationIssue::rejected("sections.factory_acoustic.slots", "section", "Expected a map"));
+            return Err(ValidationIssue::rejected(
+                "sections.factory_acoustic.slots",
+                "section",
+                "Expected a map",
+            ));
         };
         for (name, value) in slots {
             let slot = OscillatorSlot::from_name(name).ok_or_else(|| {
-                ValidationIssue::rejected("sections.factory_acoustic.slots", "slot", "Unknown oscillator slot")
+                ValidationIssue::rejected(
+                    "sections.factory_acoustic.slots",
+                    "slot",
+                    "Unknown oscillator slot",
+                )
             })?;
             let Value::String(inst_name) = value else {
                 return Err(ValidationIssue::rejected(
@@ -283,13 +366,14 @@ fn prepare_inner(
                     "Expected a factory acoustic instrument name",
                 ));
             };
-            let inst = crate::sources::acoustic::AcousticInstrument::from_name(inst_name).ok_or_else(|| {
-                ValidationIssue::rejected(
-                    "sections.factory_acoustic.slots",
-                    "instrument",
-                    "Unknown factory acoustic instrument",
-                )
-            })?;
+            let inst = crate::sources::acoustic::AcousticInstrument::from_name(inst_name)
+                .ok_or_else(|| {
+                    ValidationIssue::rejected(
+                        "sections.factory_acoustic.slots",
+                        "instrument",
+                        "Unknown factory acoustic instrument",
+                    )
+                })?;
             let osc_idx = match slot {
                 OscillatorSlot::A => 0,
                 OscillatorSlot::B => 1,
@@ -301,5 +385,10 @@ fn prepare_inner(
             }
         }
     }
-    Ok(PreparedPreset { params, tables, shapes, sources })
+    Ok(PreparedPreset {
+        params,
+        tables,
+        shapes,
+        sources,
+    })
 }

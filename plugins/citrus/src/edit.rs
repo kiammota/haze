@@ -44,7 +44,11 @@ pub fn move_point(c: &mut Curve, i: usize, t: f64, level: f32, slide: bool) {
     let t = if i == 0 || last_fixed {
         ts[i]
     } else {
-        let hi = if slide || i + 1 == n { f64::INFINITY } else { ts[i + 1] };
+        let hi = if slide || i + 1 == n {
+            f64::INFINITY
+        } else {
+            ts[i + 1]
+        };
         t.clamp(ts[i - 1], hi)
     };
     let t = if c.kind == MAP { t.min(1.0) } else { t };
@@ -64,7 +68,11 @@ pub fn insert_point(c: &mut Curve, t: f64, level: f32) -> usize {
     let ts = times(c);
     let i = ts.iter().rposition(|&x| x <= t).map_or(1, |k| k + 1).max(1);
     let prev = ts[i - 1];
-    let p = Point { dist: (t - prev).max(0.0) as f32, level: level.clamp(0.0, 1.0), ..Point::default() };
+    let p = Point {
+        dist: (t - prev).max(0.0) as f32,
+        level: level.clamp(0.0, 1.0),
+        ..Point::default()
+    };
     if i < ts.len() {
         c.points[i].dist = (ts[i] - t).max(0.0) as f32;
     }
@@ -143,8 +151,16 @@ pub fn flip(c: &mut Curve) {
 
 /// Stretches the levels to 0 .. 1.
 pub fn normalize(c: &mut Curve) {
-    let lo = c.points.iter().map(|p| p.level).fold(f32::INFINITY, f32::min);
-    let hi = c.points.iter().map(|p| p.level).fold(f32::NEG_INFINITY, f32::max);
+    let lo = c
+        .points
+        .iter()
+        .map(|p| p.level)
+        .fold(f32::INFINITY, f32::min);
+    let hi = c
+        .points
+        .iter()
+        .map(|p| p.level)
+        .fold(f32::NEG_INFINITY, f32::max);
     if hi - lo > 1e-6 {
         for p in c.points.iter_mut() {
             p.level = (p.level - lo) / (hi - lo);
@@ -165,12 +181,22 @@ pub fn all_smooth(c: &mut Curve) {
 /// from it (or towards it), then `mul` stretches them about it and `offset` moves them; clamped to 0 .. 1.
 pub fn scale_levels(c: &mut Curve, center: f32, mul: f32, offset: f32, tension: f32) {
     let k = 1000f64.ln() * f64::from(tension);
-    let bend = |z: f64| if k.abs() < 1e-9 { z } else { (1.0 - (-k * z).exp()) / (1.0 - (-k).exp()) };
+    let bend = |z: f64| {
+        if k.abs() < 1e-9 {
+            z
+        } else {
+            (1.0 - (-k * z).exp()) / (1.0 - (-k).exp())
+        }
+    };
     let cen = f64::from(center);
     for p in c.points.iter_mut() {
         let d = f64::from(p.level) - cen;
         let room = 1.0 - cen;
-        let x1 = if room < 1e-9 { f64::from(p.level) } else { cen + d.signum() * room * bend(d.abs() / room) };
+        let x1 = if room < 1e-9 {
+            f64::from(p.level)
+        } else {
+            cen + d.signum() * room * bend(d.abs() / room)
+        };
         let x2 = cen + (x1 - cen) * f64::from(mul);
         p.level = ((x2 + f64::from(offset)) as f32).clamp(0.0, 1.0);
     }
@@ -201,7 +227,11 @@ pub fn level_text(l: f32) -> String {
     }
     let decimals = (14 - v.abs().log10().floor() as i32).max(0) as usize;
     let s = format!("{v:.decimals$}");
-    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').into() } else { s }
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').into()
+    } else {
+        s
+    }
 }
 
 /// A typed level: up to 1 the level, above 1 (or with `%`) a percentage; clamped to 0 .. 1. None when it does not
@@ -261,7 +291,10 @@ fn fit_map(c: &mut Curve, from: usize) {
         return;
     }
     let ts = times(c);
-    let (start, end) = (ts[from.min(ts.len() - 1)], ts.last().copied().unwrap_or(0.0));
+    let (start, end) = (
+        ts[from.min(ts.len() - 1)],
+        ts.last().copied().unwrap_or(0.0),
+    );
     if end > 1.0 && end > start {
         let k = ((1.0 - start) / (end - start)) as f32;
         for p in c.points.iter_mut().skip(from + 1) {
@@ -277,7 +310,12 @@ pub fn count(sel: &[bool]) -> usize {
 
 /// The selected points, each with its own segment length.
 pub fn copy_points(c: &Curve, sel: &[bool]) -> Vec<Point> {
-    c.points.iter().zip(sel).filter(|(_, s)| **s).map(|(p, _)| *p).collect()
+    c.points
+        .iter()
+        .zip(sel)
+        .filter(|(_, s)| **s)
+        .map(|(p, _)| *p)
+        .collect()
 }
 
 /// Deletes the selected points; the points after keep their times. Not when fewer than two points would be left.
@@ -319,7 +357,9 @@ pub fn cut_points(c: &mut Curve, sel: &[bool]) -> bool {
 /// Paste (insert): `pts` right after point `after`, the first at zero length; returns the pasted points' indices.
 pub fn paste_insert(c: &mut Curve, after: usize, pts: &[Point]) -> std::ops::Range<usize> {
     let mut pts = pts.to_vec();
-    let Some(first) = pts.first_mut() else { return 0..0 };
+    let Some(first) = pts.first_mut() else {
+        return 0..0;
+    };
     first.dist = 0.0;
     let at = (after + 1).min(c.points.len());
     insert_run(c, at, &pts);
@@ -361,7 +401,11 @@ pub fn move_points(c: &mut Curve, orig: &Curve, sel: &[bool], dt: f64, dl: f32) 
             dt = dt.min(1.0 - ts[b]);
         }
     }
-    let new: Vec<f64> = ts.iter().zip(sel).map(|(&t, &s)| if s { t + dt } else { t }).collect();
+    let new: Vec<f64> = ts
+        .iter()
+        .zip(sel)
+        .map(|(&t, &s)| if s { t + dt } else { t })
+        .collect();
     *c = orig.clone();
     for (i, p) in c.points.iter_mut().enumerate() {
         if sel.get(i) == Some(&true) {
@@ -418,7 +462,10 @@ pub fn harmonics_of_cycle(t: &[f32], h: usize) -> (Vec<f32>, Vec<f32>) {
     }
     let top = mag.iter().copied().fold(0.0, f64::max);
     // FL keeps the smallest levels too (1e-6 of the largest seen).
-    let levels = mag.iter().map(|&m| if top > 0.0 { (m / top) as f32 } else { 0.0 }).collect();
+    let levels = mag
+        .iter()
+        .map(|&m| if top > 0.0 { (m / top) as f32 } else { 0.0 })
+        .collect();
     (levels, ph)
 }
 
@@ -506,7 +553,9 @@ pub fn shift(op: &mut OpBlock, right: bool) {
 
 /// Attenuate Gibbs phenomenon: the levels times the Lanczos factor up to the highest harmonic in use.
 pub fn attenuate_gibbs(op: &mut OpBlock) {
-    let Some(top) = op.levels.iter().rposition(|&l| l != 0.0) else { return };
+    let Some(top) = op.levels.iter().rposition(|&l| l != 0.0) else {
+        return;
+    };
     let m = (top + 2) as f64;
     for (k, l) in op.levels.iter_mut().enumerate().take(top + 1) {
         let x = std::f64::consts::PI * (k + 1) as f64 / m;
@@ -566,7 +615,10 @@ pub fn morph_operators(ops: &mut [&mut OpBlock; 5], smooth: bool) {
     for op in ops.iter_mut() {
         convert_to_harmonics(op, smooth);
     }
-    let (a, b) = ((ops[0].levels.clone(), ops[0].phases.clone()), (ops[4].levels.clone(), ops[4].phases.clone()));
+    let (a, b) = (
+        (ops[0].levels.clone(), ops[0].phases.clone()),
+        (ops[4].levels.clone(), ops[4].phases.clone()),
+    );
     for (k, op) in ops.iter_mut().enumerate().take(4).skip(1) {
         let x = k as f32 / 4.0;
         for h in 0..op.levels.len() {
@@ -586,10 +638,25 @@ mod tests {
     fn env() -> Curve {
         let mut c = Curve::default_of(ENVELOPE);
         c.points = vec![
-            Point { level: 0.0, ..Point::default() },
-            Point { dist: 1.0, level: 1.0, ..Point::default() },
-            Point { dist: 2.0, level: 0.5, ..Point::default() },
-            Point { dist: 1.0, level: 0.0, ..Point::default() },
+            Point {
+                level: 0.0,
+                ..Point::default()
+            },
+            Point {
+                dist: 1.0,
+                level: 1.0,
+                ..Point::default()
+            },
+            Point {
+                dist: 2.0,
+                level: 0.5,
+                ..Point::default()
+            },
+            Point {
+                dist: 1.0,
+                level: 0.0,
+                ..Point::default()
+            },
         ];
         c.sustain = 2;
         c.prepare();
@@ -604,11 +671,16 @@ mod tests {
         let t: Vec<f32> = (0..n)
             .map(|j| {
                 let x = std::f64::consts::TAU * j as f64 / n as f64;
-                (0.5 * (3.0 * x + std::f64::consts::TAU * 0.25).sin() + 0.25 * (5.0 * x).sin()) as f32
+                (0.5 * (3.0 * x + std::f64::consts::TAU * 0.25).sin() + 0.25 * (5.0 * x).sin())
+                    as f32
             })
             .collect();
         let (l, p) = harmonics_of_cycle(&t, 256);
-        assert!((l[2] - 1.0).abs() < 1e-5 && (l[4] - 0.5).abs() < 1e-5, "{:?}", &l[..6]);
+        assert!(
+            (l[2] - 1.0).abs() < 1e-5 && (l[4] - 0.5).abs() < 1e-5,
+            "{:?}",
+            &l[..6]
+        );
         assert!((p[2] - 0.25).abs() < 1e-5 && p[4].abs() < 1e-5);
         assert!(l[49..].iter().all(|&v| v == 0.0));
         let mut op = OpBlock::default();
@@ -618,7 +690,10 @@ mod tests {
         assert!(analyze_cycle(&mut op, &t));
         assert_eq!((op.shape[0], op.levels[2]), (0, l[2]));
         let w = cycle_wav(&t);
-        assert_eq!((&w[..4], &w[8..12], w.len()), (&b"RIFF"[..], &b"WAVE"[..], 44 + 4 * n));
+        assert_eq!(
+            (&w[..4], &w[8..12], w.len()),
+            (&b"RIFF"[..], &b"WAVE"[..], 44 + 4 * n)
+        );
         assert_eq!(f32::from_le_bytes(w[48..52].try_into().unwrap()), t[1]);
     }
 
@@ -631,7 +706,11 @@ mod tests {
         move_point(&mut c, 1, 9.0, 0.8, false);
         assert_eq!(times(&c)[1], 3.0, "not past the next point");
         move_point(&mut c, 1, 2.0, 0.8, true);
-        assert_eq!(times(&c), vec![0.0, 2.0, 2.0, 3.0], "slide: the rest moves along");
+        assert_eq!(
+            times(&c),
+            vec![0.0, 2.0, 2.0, 3.0],
+            "slide: the rest moves along"
+        );
         let mut c = env();
         move_point(&mut c, 0, 1.0, 0.25, false);
         assert_eq!((times(&c)[0], c.points[0].level), (0.0, 0.25));
@@ -651,7 +730,17 @@ mod tests {
     #[test]
     fn map_ends_stay() {
         let mut c = Curve::default_of(MAP);
-        c.points = vec![Point { level: 0.0, ..Point::default() }, Point { dist: 1.0, level: 1.0, ..Point::default() }];
+        c.points = vec![
+            Point {
+                level: 0.0,
+                ..Point::default()
+            },
+            Point {
+                dist: 1.0,
+                level: 1.0,
+                ..Point::default()
+            },
+        ];
         c.prepare();
         move_point(&mut c, 1, 0.5, 0.3, false);
         assert_eq!((times(&c)[1], c.points[1].level), (1.0, 0.3));
@@ -668,11 +757,20 @@ mod tests {
         let before = crate::wave::build(&op, false).t;
         convert_to_harmonics(&mut op, false);
         assert_eq!(op.shape[0], 0);
-        assert!((op.levels[1] - 0.5).abs() < 0.02, "a saw's second harmonic is half the first: {}", op.levels[1]);
+        assert!(
+            (op.levels[1] - 0.5).abs() < 0.02,
+            "a saw's second harmonic is half the first: {}",
+            op.levels[1]
+        );
         let after = crate::wave::build(&op, false).t;
         let n = crate::wave::N;
-        let rms =
-            (before[..n].iter().zip(&after[..n]).map(|(a, b)| f64::from(a - b).powi(2)).sum::<f64>() / n as f64).sqrt();
+        let rms = (before[..n]
+            .iter()
+            .zip(&after[..n])
+            .map(|(a, b)| f64::from(a - b).powi(2))
+            .sum::<f64>()
+            / n as f64)
+            .sqrt();
         assert!(rms < 0.02, "rms difference {rms}");
         transpose_up(&mut op);
         assert_eq!((op.levels[0], op.levels[1]), (0.0, 1.0));
@@ -700,7 +798,11 @@ mod tests {
         }
         let t = 30.0 / 256.0;
         scale_levels(&mut c, t, 98.0 / 128.0, t, t);
-        assert!(close(&levels(&c), &[0.34095, 0.79095, 0.66337]), "{:?}", levels(&c));
+        assert!(
+            close(&levels(&c), &[0.34095, 0.79095, 0.66337]),
+            "{:?}",
+            levels(&c)
+        );
         let mut c = env();
         scale_levels(&mut c, 0.0, 1.0, 0.0, 0.0);
         assert_eq!(levels(&c), levels(&env()), "the defaults change nothing");
@@ -714,13 +816,23 @@ mod tests {
         let mut c = env();
         c.points[2].dist = 0.0;
         c.points[1].dist = 0.0;
-        c.points.push(Point { dist: 0.0, level: 0.3, ..Point::default() });
+        c.points.push(Point {
+            dist: 0.0,
+            level: 0.3,
+            ..Point::default()
+        });
         c.prepare();
         smooth_abrupt(&mut c);
         let ts = times(&c);
         assert_eq!(ts.len(), 5);
-        assert!(ts[1] == 0.0 && ts[2] == 0.0, "the first jump and a jump after a jump stay: {ts:?}");
-        assert!((ts[3] - 0.96).abs() < 1e-6 && (ts[4] - 1.0).abs() < 1e-6, "{ts:?}");
+        assert!(
+            ts[1] == 0.0 && ts[2] == 0.0,
+            "the first jump and a jump after a jump stay: {ts:?}"
+        );
+        assert!(
+            (ts[3] - 0.96).abs() < 1e-6 && (ts[4] - 1.0).abs() < 1e-6,
+            "{ts:?}"
+        );
         let before = times(&c);
         smooth_abrupt(&mut c);
         assert_eq!(times(&c), before);
@@ -732,9 +844,18 @@ mod tests {
         assert_eq!(level_text(0.576_388_9), "0.576388895511627");
         assert_eq!(level_text(1.0), "1");
         assert_eq!(level_text(0.0), "0");
-        let cases = [("0.25", Some(0.25)), ("50", Some(0.5)), ("1.7", Some(0.017)), ("150", Some(1.0))];
-        for (t, v) in cases.into_iter().chain([("0.5%", Some(0.005)), ("-3", Some(0.0)), ("abc", None), ("1,5", None)])
-        {
+        let cases = [
+            ("0.25", Some(0.25)),
+            ("50", Some(0.5)),
+            ("1.7", Some(0.017)),
+            ("150", Some(1.0)),
+        ];
+        for (t, v) in cases.into_iter().chain([
+            ("0.5%", Some(0.005)),
+            ("-3", Some(0.0)),
+            ("abc", None),
+            ("1,5", None),
+        ]) {
             assert_eq!(parse_level(t), v, "{t}");
         }
     }
@@ -748,7 +869,10 @@ mod tests {
         assert!(delete_points(&mut c, &sel(&[1, 2], 4)));
         assert_eq!((times(&c), c.sustain), (vec![0.0, 4.0], -1));
         let mut c = env();
-        assert!(!delete_points(&mut c, &sel(&[1, 2, 3], 4)), "two points stay");
+        assert!(
+            !delete_points(&mut c, &sel(&[1, 2, 3], 4)),
+            "two points stay"
+        );
         // Cut: the time goes too.
         let mut c = env();
         let copied = copy_points(&c, &sel(&[1], 4));
@@ -757,7 +881,10 @@ mod tests {
         // Paste (insert) after the last selected, its first point at zero length.
         let r = paste_insert(&mut c, 1, &copied);
         assert_eq!(r, 2..3);
-        assert_eq!((times(&c), levels(&c), c.sustain), (vec![0.0, 0.0, 0.0, 1.0], vec![0.0, 0.5, 1.0, 0.0], 1));
+        assert_eq!(
+            (times(&c), levels(&c), c.sustain),
+            (vec![0.0, 0.0, 0.0, 1.0], vec![0.0, 0.5, 1.0, 0.0], 1)
+        );
         // Duplicate of two points.
         let mut c = env();
         let two = copy_points(&c, &sel(&[1, 2], 4));
@@ -766,7 +893,14 @@ mod tests {
         // Paste (replace): where the first selected was, the next point keeps its length.
         let mut c = env();
         let r = paste_replace(&mut c, &sel(&[2], 4), &two).unwrap();
-        assert_eq!((r, times(&c), levels(&c)), (2..4, vec![0.0, 1.0, 3.0, 5.0, 6.0], vec![0.0, 1.0, 1.0, 0.5, 0.0]));
+        assert_eq!(
+            (r, times(&c), levels(&c)),
+            (
+                2..4,
+                vec![0.0, 1.0, 3.0, 5.0, 6.0],
+                vec![0.0, 1.0, 1.0, 0.5, 0.0]
+            )
+        );
     }
 
     /// A group drag moves the selected points together, held between the others.
@@ -776,9 +910,16 @@ mod tests {
         let sel = vec![false, true, true, false];
         let mut c = orig.clone();
         move_points(&mut c, &orig, &sel, 0.5, -0.25);
-        assert_eq!((times(&c), levels(&c)), (vec![0.0, 1.5, 3.5, 4.0], vec![0.0, 0.75, 0.25, 0.0]));
+        assert_eq!(
+            (times(&c), levels(&c)),
+            (vec![0.0, 1.5, 3.5, 4.0], vec![0.0, 0.75, 0.25, 0.0])
+        );
         move_points(&mut c, &orig, &sel, 5.0, 0.0);
-        assert_eq!(times(&c), vec![0.0, 2.0, 4.0, 4.0], "not past the next point");
+        assert_eq!(
+            times(&c),
+            vec![0.0, 2.0, 4.0, 4.0],
+            "not past the next point"
+        );
         move_points(&mut c, &orig, &[true, true, false, false], 1.0, 0.0);
         assert_eq!(times(&c), times(&orig), "the first point holds the time");
     }
@@ -794,11 +935,22 @@ mod tests {
         o[4].phases[1] = 0.1;
         let [a, b, c, d, e] = &mut o;
         morph_operators(&mut [a, b, c, d, e], false);
-        assert!((o[1].levels[1] - 0.3).abs() < 1e-3 && (o[2].levels[1] - 0.4).abs() < 1e-3, "{}", o[1].levels[1]);
-        assert!((o[2].phases[1] - 0.0).abs() < 1e-3 || (o[2].phases[1] - 1.0).abs() < 1e-3, "{}", o[2].phases[1]);
+        assert!(
+            (o[1].levels[1] - 0.3).abs() < 1e-3 && (o[2].levels[1] - 0.4).abs() < 1e-3,
+            "{}",
+            o[1].levels[1]
+        );
+        assert!(
+            (o[2].phases[1] - 0.0).abs() < 1e-3 || (o[2].phases[1] - 1.0).abs() < 1e-3,
+            "{}",
+            o[2].phases[1]
+        );
         let mut r = base.clone();
         randomize_waveform(&mut r, 7);
         reset_waveform(&mut r);
-        assert_eq!((r.levels[0], r.levels[1], r.phases[1], r.shape), (1.0, 0.0, 0.0, [0, 0, 0, 0, 128]));
+        assert_eq!(
+            (r.levels[0], r.levels[1], r.phases[1], r.shape),
+            (1.0, 0.0, 0.0, [0, 0, 0, 0, 128])
+        );
     }
 }

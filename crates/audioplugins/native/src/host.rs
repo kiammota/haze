@@ -280,7 +280,9 @@ unsafe extern "system" fn dispatcher(
         // 22 OnHint_Direct, 24 GetInstance (none).
         2 | 3 | 5 | 10 | 13 | 22 | 23 | 24 | 33 | 35 | 46 | 48 | 50 | 72 | 86 => 0,
         _ => {
-            log_once(format!("host dispatcher id {id} (index {index}, value {value})"));
+            log_once(format!(
+                "host dispatcher id {id} (index {index}, value {value})"
+            ));
             if let Some(c) = ctx(this) {
                 *c.unhandled.entry(format!("dispatcher {id}")).or_default() += 1;
             }
@@ -300,7 +302,9 @@ fn try_book(context: &HostContext) -> Option<std::sync::MutexGuard<'_, VoiceBook
     }
 }
 
-fn book<'a>(this: *mut HostObject) -> Option<(&'a HostContext, std::sync::MutexGuard<'a, VoiceBook>)> {
+fn book<'a>(
+    this: *mut HostObject,
+) -> Option<(&'a HostContext, std::sync::MutexGuard<'a, VoiceBook>)> {
     let context = unsafe { this.as_ref().and_then(|h| h.ctx.as_ref()) }?;
     Some((context, try_book(context)?))
 }
@@ -353,7 +357,8 @@ unsafe extern "system" fn voice_process_event(
         1 => -1, // length in ticks: undefined (notes are released by the host)
         2 => 0,  // colour 0
         3 => {
-            let vel = book(this).and_then(|(_, b)| b.velocity.iter().find(|v| v.0 == sender).map(|v| v.1));
+            let vel = book(this)
+                .and_then(|(_, b)| b.velocity.iter().find(|v| v.0 == sender).map(|v| v.1));
             bits(vel.unwrap_or(DEFAULT_VELOCITY))
         }
         4 => bits(DEFAULT_RELEASE_VELOCITY),
@@ -389,7 +394,11 @@ unsafe fn add_wave(
             let t = (i + 1) as f32 / n as f32;
             let gl = l0 + (lvol - l0) * t;
             let gr = r0 + (rvol - r0) * t;
-            let (sl, sr) = if stereo_src { (*src.add(2 * i), *src.add(2 * i + 1)) } else { (*src.add(i), *src.add(i)) };
+            let (sl, sr) = if stereo_src {
+                (*src.add(2 * i), *src.add(2 * i + 1))
+            } else {
+                (*src.add(i), *src.add(i))
+            };
             *dst.add(2 * i) += sl * gl;
             *dst.add(2 * i + 1) += sr * gr;
         }
@@ -445,14 +454,26 @@ unsafe extern "system" fn time_f64(_this: *mut HostObject) -> f64 {
 
 /// ComputeLRVol: the host's pan split of `vol` at `pan` (spec: "Voices"; `audio/conventions.md` "Pan split"): centred,
 /// each side is `vol * 0.7071`.
-unsafe extern "system" fn compute_lr_vol(_this: *mut HostObject, l: *mut f32, r: *mut f32, pan: f32, vol: f32) {
+unsafe extern "system" fn compute_lr_vol(
+    _this: *mut HostObject,
+    l: *mut f32,
+    r: *mut f32,
+    pan: f32,
+    vol: f32,
+) {
     // SAFETY: the plugin supplies distinct writable output values or null.
     if let (Some(l), Some(r)) = unsafe { (l.as_mut(), r.as_mut()) } {
         (*l, *r) = dsp::level::pan_split(vol, pan);
     }
 }
 
-unsafe extern "system" fn compute_lr_vol_old(this: *mut HostObject, l: *mut f32, r: *mut f32, pan: i32, vol: f32) {
+unsafe extern "system" fn compute_lr_vol_old(
+    this: *mut HostObject,
+    l: *mut f32,
+    r: *mut f32,
+    pan: i32,
+    vol: f32,
+) {
     // SAFETY: forwards the same output pointers received from the plugin.
     unsafe { compute_lr_vol(this, l, r, pan as f32 / 64.0, vol) };
 }
@@ -473,7 +494,12 @@ struct IoBuffer {
     flags: u32,
 }
 
-unsafe extern "system" fn get_io_buffer(_this: *mut HostObject, _sender: IntPtr, _index: IntPtr, b: *mut IoBuffer) {
+unsafe extern "system" fn get_io_buffer(
+    _this: *mut HostObject,
+    _sender: IntPtr,
+    _index: IntPtr,
+    b: *mut IoBuffer,
+) {
     // SAFETY: the plugin supplies a writable IoBuffer or null.
     if let Some(b) = unsafe { b.as_mut() } {
         b.buffer = std::ptr::null_mut();
@@ -496,10 +522,11 @@ macro_rules! stubs {
     };
 }
 stubs!(
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
-    89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+    50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73,
+    74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97,
+    98, 99, 100, 101, 102, 103, 104, 105
 );
 
 /// No-op for documented methods that need no action (locks, MIDI out, hints, …).
@@ -549,7 +576,10 @@ static VTABLE: VTable = VTable(build_vtable());
 
 /// Returns the logged calls and clears the log.
 pub fn take_call_log() -> Vec<String> {
-    CALL_LOG.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default()
+    CALL_LOG
+        .lock()
+        .map(|mut l| std::mem::take(&mut *l))
+        .unwrap_or_default()
 }
 
 /// Exposed for diagnostics: the C string for a char pointer.
@@ -558,5 +588,11 @@ pub fn take_call_log() -> Vec<String> {
 /// A non-null `p` must point to a readable NUL-terminated string.
 pub unsafe fn cstr(p: *const c_char) -> String {
     // SAFETY: the caller guarantees a readable C string when non-null.
-    if p.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { std::ffi::CStr::from_ptr(p) }
+            .to_string_lossy()
+            .into_owned()
+    }
 }

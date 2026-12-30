@@ -46,7 +46,9 @@ pub fn clock() -> u64 {
     if cfg!(any(test, feature = "test-util")) {
         return 0x5eed;
     }
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// The seed's bits mixed (as `patterns::random_color` does).
@@ -107,6 +109,14 @@ pub const NAME_BUTTON: [u8; 3] = [0x2e, 0x31, 0x32];
 pub fn stored(drawn: [f32; 3]) -> Rgb {
     let face = Rgb::new(NAME_BUTTON[0], NAME_BUTTON[1], NAME_BUTTON[2]);
     let k = NAME_MIX;
-    let inv = |d: f32, f: u8| ((d - k * f32::from(f)) / (1.0 - k)).round().clamp(0.0, 255.0) as u8;
-    Rgb::new(inv(drawn[0], face.r), inv(drawn[1], face.g), inv(drawn[2], face.b))
+    let inv = |d: f32, f: u8| {
+        ((d - k * f32::from(f)) / (1.0 - k))
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    Rgb::new(
+        inv(drawn[0], face.r),
+        inv(drawn[1], face.g),
+        inv(drawn[2], face.b),
+    )
 }

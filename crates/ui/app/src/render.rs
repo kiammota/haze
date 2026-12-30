@@ -54,7 +54,14 @@ pub struct Opts {
 
 impl Opts {
     pub fn new(project: PathBuf, out: PathBuf) -> Opts {
-        Opts { project, out, rate: 44100, hosted: Hosted::LastScan, seconds: None, from: 0 }
+        Opts {
+            project,
+            out,
+            rate: 44100,
+            hosted: Hosted::LastScan,
+            seconds: None,
+            from: 0,
+        }
     }
 }
 
@@ -90,12 +97,22 @@ pub fn diagnose_parity_cli(args: &[String]) -> i32 {
     let mut hq = true;
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        let mut value = |name: &str| it.next().cloned().ok_or_else(|| format!("{name} needs a value"));
+        let mut value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
         let parsed: Result<(), String> = match a.as_str() {
-            "--rate" => value("--rate").and_then(|s| s.parse().map(|v| rate = v).map_err(|e| format!("--rate: {e}"))),
-            "--bars" => {
-                value("--bars").and_then(|s| s.parse().map(|v| bars = Some(v)).map_err(|e| format!("--bars: {e}")))
-            }
+            "--rate" => value("--rate").and_then(|s| {
+                s.parse()
+                    .map(|v| rate = v)
+                    .map_err(|e| format!("--rate: {e}"))
+            }),
+            "--bars" => value("--bars").and_then(|s| {
+                s.parse()
+                    .map(|v| bars = Some(v))
+                    .map_err(|e| format!("--bars: {e}"))
+            }),
             "--pattern" => {
                 song = false;
                 Ok(())
@@ -141,7 +158,14 @@ pub fn diagnose_parity_cli(args: &[String]) -> i32 {
         ..Default::default()
     };
     let span = bars.map(|b| (0, b.max(1) * 96 * 4));
-    match session::parity_diag::diagnose_project_file_in_mode(&path, rate, span, opts, hosted_scan, song) {
+    match session::parity_diag::diagnose_project_file_in_mode(
+        &path,
+        rate,
+        span,
+        opts,
+        hosted_scan,
+        song,
+    ) {
         Ok(report) => {
             println!("{}", report.text);
             0
@@ -160,20 +184,41 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
         match a.as_str() {
-            "--rate" => rate = value("--rate")?.parse().map_err(|e| format!("--rate: {e}"))?,
-            "--seconds" => seconds = Some(value("--seconds")?.parse().map_err(|e| format!("--seconds: {e}"))?),
-            "--from" => from = value("--from")?.parse().map_err(|e| format!("--from: {e}"))?,
+            "--rate" => {
+                rate = value("--rate")?
+                    .parse()
+                    .map_err(|e| format!("--rate: {e}"))?
+            }
+            "--seconds" => {
+                seconds = Some(
+                    value("--seconds")?
+                        .parse()
+                        .map_err(|e| format!("--seconds: {e}"))?,
+                )
+            }
+            "--from" => {
+                from = value("--from")?
+                    .parse()
+                    .map_err(|e| format!("--from: {e}"))?
+            }
             "--builtin-only" => hosted = Hosted::Builtin,
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             s => paths.push(PathBuf::from(s)),
         }
     }
-    let [project, out]: [PathBuf; 2] =
-        paths.try_into().map_err(|_| "needs a project file and an output file".to_string())?;
+    let [project, out]: [PathBuf; 2] = paths
+        .try_into()
+        .map_err(|_| "needs a project file and an output file".to_string())?;
     if !(8000..=384000).contains(&rate) {
         return Err(format!("--rate {rate}: outside 8000..384000"));
     }
-    Ok(Opts { rate, seconds, from, hosted, ..Opts::new(project, out) })
+    Ok(Opts {
+        rate,
+        seconds,
+        from,
+        hosted,
+        ..Opts::new(project, out)
+    })
 }
 
 /// Renders `o.project` into `o.out`. Progress and what plays each channel go to standard error.
@@ -182,7 +227,9 @@ pub fn render(o: &Opts) -> Result<(), String> {
     crate::transport::headless();
     let mut ses = crate::session::Session::new(
         model::Project::default(),
-        crate::transport::Transport::new(crate::factory_folder::dir(&crate::settings_file::store())),
+        crate::transport::Transport::new(
+            crate::factory_folder::dir(&crate::settings_file::store()),
+        ),
         crate::settings_file::store(),
     );
     ses.plugins = match o.hosted {
@@ -216,16 +263,27 @@ pub fn render(o: &Opts) -> Result<(), String> {
         last = n;
         std::thread::sleep(Duration::from_millis(10));
     }
-    eprintln!("HOSTED {} in {:.1} s", ses.plugins.hosted.len(), t0.elapsed().as_secs_f64());
+    eprintln!(
+        "HOSTED {} in {:.1} s",
+        ses.plugins.hosted.len(),
+        t0.elapsed().as_secs_f64()
+    );
     report(&ses);
 
     ses.plugins.set_offline(true);
     let _ = crate::init::apply(&mut ses);
     crate::perform::starting(&mut ses);
     let project = crate::rack::play_project_in(&ses);
-    let mut library = crate::transport::host_library(crate::factory_folder::dir(&crate::settings_file::store()));
+    let mut library =
+        crate::transport::host_library(crate::factory_folder::dir(&crate::settings_file::store()));
     haze_sampler::set_host_ticks(project.ppq);
-    let mut e = Engine::with_instruments(&project, &mut library, o.rate, PlayMode::Song, &ses.plugins.instruments());
+    let mut e = Engine::with_instruments(
+        &project,
+        &mut library,
+        o.rate,
+        PlayMode::Song,
+        &ses.plugins.instruments(),
+    );
     crate::effect_ports::attach_effects(&mut e, &project, ses.plugins.effects());
     crate::effect_ports::attach_outputs(&mut e, &project);
     if o.from > 0 {
@@ -236,7 +294,9 @@ pub fn render(o: &Opts) -> Result<(), String> {
     }
     let rate = u64::from(o.rate);
     let len = e.length().max(1);
-    let limit = o.seconds.map_or(u64::MAX, |s| (s.max(0.0) * rate as f64) as u64);
+    let limit = o
+        .seconds
+        .map_or(u64::MAX, |s| (s.max(0.0) * rate as f64) as u64);
     let cap = (len + rate * 30).min(limit);
     let mut audio: Vec<f32> = Vec::new();
     let t1 = Instant::now();
@@ -281,15 +341,28 @@ fn report(ses: &crate::session::Session) {
             Some(d) => format!("{} ({})", d.name, crate::plugins::format_name(d.format)),
             None => "engine".into(),
         };
-        let what = c.plugin.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{:?}", c.kind));
-        eprintln!("CH {row:>3} {:<28} {:<26} -> {who}", c.name.clone().unwrap_or_default(), what);
+        let what = c
+            .plugin
+            .clone()
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("{:?}", c.kind));
+        eprintln!(
+            "CH {row:>3} {:<28} {:<26} -> {who}",
+            c.name.clone().unwrap_or_default(),
+            what
+        );
     }
     for m in &p.mixer {
         for (k, s) in m.slots.iter().enumerate() {
             let Some(s) = s else { continue };
-            let who = match ses.plugins.descriptor(crate::plugins::fx_key(m.index, k as u8)) {
+            let who = match ses
+                .plugins
+                .descriptor(crate::plugins::fx_key(m.index, k as u8))
+            {
                 Some(d) => format!("{} ({})", d.name, crate::plugins::format_name(d.format)),
-                None if engine::effects::from_slot(&s.name, &s.state, 44100).is_some() => "engine".into(),
+                None if engine::effects::from_slot(&s.name, &s.state, 44100).is_some() => {
+                    "engine".into()
+                }
                 None => "nothing (sound passes)".into(),
             };
             eprintln!("FX {:>3}.{k} {:<26} -> {who}", m.index, s.name);
@@ -307,16 +380,27 @@ mod tests {
     #[test]
     #[ignore]
     fn render_project() {
-        let (Some(flp), Some(out)) = (std::env::var_os("HAZE_RENDER_FLP"), std::env::var_os("HAZE_RENDER_OUT")) else {
+        let (Some(flp), Some(out)) = (
+            std::env::var_os("HAZE_RENDER_FLP"),
+            std::env::var_os("HAZE_RENDER_OUT"),
+        ) else {
             eprintln!("set HAZE_RENDER_FLP and HAZE_RENDER_OUT");
             return;
         };
         let env = |k: &str| std::env::var(k).ok();
         let o = Opts {
-            rate: env("HAZE_RENDER_RATE").and_then(|s| s.parse().ok()).unwrap_or(44100),
-            hosted: if env("HAZE_RENDER_SCAN").is_some_and(|s| s == "1") { Hosted::ScanNow } else { Hosted::Builtin },
+            rate: env("HAZE_RENDER_RATE")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(44100),
+            hosted: if env("HAZE_RENDER_SCAN").is_some_and(|s| s == "1") {
+                Hosted::ScanNow
+            } else {
+                Hosted::Builtin
+            },
             seconds: env("HAZE_RENDER_SECS").and_then(|s| s.parse().ok()),
-            from: env("HAZE_RENDER_FROM").and_then(|s| s.parse().ok()).unwrap_or(0),
+            from: env("HAZE_RENDER_FROM")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             ..Opts::new(flp.into(), out.into())
         };
         render(&o).expect("render");
@@ -340,10 +424,19 @@ mod tests {
             "--builtin-only",
         ]))
         .unwrap();
-        assert_eq!((o.project, o.out), (PathBuf::from("song.flp"), PathBuf::from("out.wav")));
-        assert_eq!((o.rate, o.seconds, o.from, o.hosted), (48000, Some(12.5), 96, Hosted::Builtin));
+        assert_eq!(
+            (o.project, o.out),
+            (PathBuf::from("song.flp"), PathBuf::from("out.wav"))
+        );
+        assert_eq!(
+            (o.rate, o.seconds, o.from, o.hosted),
+            (48000, Some(12.5), 96, Hosted::Builtin)
+        );
         let d = parse(&args(&["a.flp", "b.wav"])).unwrap();
-        assert_eq!((d.rate, d.seconds, d.from, d.hosted), (44100, None, 0, Hosted::LastScan));
+        assert_eq!(
+            (d.rate, d.seconds, d.from, d.hosted),
+            (44100, None, 0, Hosted::LastScan)
+        );
     }
 
     #[test]
@@ -364,7 +457,11 @@ mod tests {
         let (flp, out) = (dir.join("song.flp"), dir.join("song.wav"));
         let file = flp::project::create(&crate::projects::test_project()).expect("create");
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
-        let o = Opts { hosted: Hosted::Builtin, seconds: Some(2.0), ..Opts::new(flp, out.clone()) };
+        let o = Opts {
+            hosted: Hosted::Builtin,
+            seconds: Some(2.0),
+            ..Opts::new(flp, out.clone())
+        };
         render(&o).expect("render");
         let wav = std::fs::read(&out).unwrap();
         assert_eq!(&wav[..4], b"RIFF");
@@ -380,11 +477,16 @@ mod tests {
         use model::{Arrangement, Clip, ClipSource, Note, Pattern};
         let dir = std::env::temp_dir().join(format!("lemon-render-loop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (flp, out, sample) = (dir.join("loop.flp"), dir.join("loop.wav"), dir.join("cycle.wav"));
+        let (flp, out, sample) = (
+            dir.join("loop.flp"),
+            dir.join("loop.wav"),
+            dir.join("cycle.wav"),
+        );
         // 550 frames of 16-bit mono at 44.1 kHz with a `smpl` loop over the whole file.
         let frames = 550u32;
-        let data: Vec<u8> =
-            (0..frames).flat_map(|i| (if i < frames / 2 { 12000i16 } else { -12000 }).to_le_bytes()).collect();
+        let data: Vec<u8> = (0..frames)
+            .flat_map(|i| (if i < frames / 2 { 12000i16 } else { -12000 }).to_le_bytes())
+            .collect();
         let mut smpl = vec![0u8; 36];
         smpl[28..32].copy_from_slice(&1u32.to_le_bytes());
         for v in [0u32, 0, 0, frames - 1, 0, 0] {
@@ -417,7 +519,11 @@ mod tests {
         // One beat (96 ticks at 130 BPM: about 0.46 s).
         p.patterns = vec![Pattern {
             number: 1,
-            notes: vec![Note { length: 96, key: 60, ..Note::step(0, 0) }],
+            notes: vec![Note {
+                length: 96,
+                key: 60,
+                ..Note::step(0, 0)
+            }],
             ..Pattern::default()
         }];
         p.arrangements = vec![Arrangement {
@@ -427,20 +533,48 @@ mod tests {
         }];
         let file = flp::project::create(&p).expect("create");
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
-        render(&Opts { hosted: Hosted::Builtin, seconds: Some(1.5), ..Opts::new(flp, out.clone()) }).expect("render");
+        render(&Opts {
+            hosted: Hosted::Builtin,
+            seconds: Some(1.5),
+            ..Opts::new(flp, out.clone())
+        })
+        .expect("render");
         // Its Haze Sampler is destroyed before the render returns, not left for the process's exit (where a plugin
         // that joins its own thread aborted a finished command-line render).
-        assert_eq!(crate::plugins::retired_count(), 0, "a render destroys the instances it hosted");
+        assert_eq!(
+            crate::plugins::retired_count(),
+            0,
+            "a render destroys the instances it hosted"
+        );
 
         let wav = std::fs::read(&out).unwrap();
-        let at = wav.windows(4).position(|w| w == b"data").expect("data chunk") + 8;
-        let audio: Vec<f32> = wav[at..].as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect();
+        let at = wav
+            .windows(4)
+            .position(|w| w == b"data")
+            .expect("data chunk")
+            + 8;
+        let audio: Vec<f32> = wav[at..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_le_bytes(c))
+            .collect();
         let peak = |from: f64, to: f64| {
-            audio[(from * 44100.0) as usize * 2..(to * 44100.0) as usize * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+            audio[(from * 44100.0) as usize * 2..(to * 44100.0) as usize * 2]
+                .iter()
+                .fold(0.0f32, |m, v| m.max(v.abs()))
         };
         // The sample alone lasts 12 ms: still sounding at 0.3 s is the loop.
-        assert!(peak(0.25, 0.4) > 0.05, "the loop plays for the note: {}", peak(0.25, 0.4));
-        assert!(peak(0.7, 1.4) < 1e-4, "quiet after the note's end: {}", peak(0.7, 1.4));
+        assert!(
+            peak(0.25, 0.4) > 0.05,
+            "the loop plays for the note: {}",
+            peak(0.25, 0.4)
+        );
+        assert!(
+            peak(0.7, 1.4) < 1e-4,
+            "quiet after the note's end: {}",
+            peak(0.7, 1.4)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

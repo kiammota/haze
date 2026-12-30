@@ -35,9 +35,14 @@ pub(super) fn apply_knob(s: &mut State, name: &'static str, commands: Vec<Comman
 pub(super) fn set_on(s: &mut State, rows: impl IntoIterator<Item = (usize, bool)>) {
     crate::mixer::track_ids(s);
     let p = &s.session.project;
-    let changes: Vec<(usize, bool)> =
-        rows.into_iter().filter(|&(r, on)| p.channels.get(r).is_some_and(|c| c.enabled != on)).collect();
-    let commands: Vec<Command> = changes.into_iter().filter_map(|(r, on)| set_channel!(s, r, enabled: on)).collect();
+    let changes: Vec<(usize, bool)> = rows
+        .into_iter()
+        .filter(|&(r, on)| p.channels.get(r).is_some_and(|c| c.enabled != on))
+        .collect();
+    let commands: Vec<Command> = changes
+        .into_iter()
+        .filter_map(|(r, on)| set_channel!(s, r, enabled: on))
+        .collect();
     if !commands.is_empty() {
         apply_knob(s, MUTE_SOLO, commands);
     }
@@ -63,7 +68,10 @@ pub(super) fn shown_id(s: &mut State) -> Option<u32> {
     if s.session.project.patterns.iter().any(|p| p.id.is_none()) {
         crate::control_ui::settle_ids(s);
     }
-    s.session.project.pattern(s.pattern().max(1)).map(|p| p.id.0)
+    s.session
+        .project
+        .pattern(s.pattern().max(1))
+        .map(|p| p.id.0)
 }
 
 /// The commands `make` builds for the shown pattern (given its id) as one step named `name` (with `run`, joining that
@@ -78,8 +86,16 @@ pub(super) fn on_pattern(
 ) -> Option<String> {
     crate::mixer::track_ids(s);
     let n = s.pattern().max(1);
-    let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["pattern"].as_u64()).map(|id| id as u32);
-    let add = vec![Command::AddPattern { name: None, color: None, number: Some(n) }];
+    let id_of = |r: &[serde_json::Value]| {
+        r.first()
+            .and_then(|v| v["pattern"].as_u64())
+            .map(|id| id as u32)
+    };
+    let add = vec![Command::AddPattern {
+        name: None,
+        color: None,
+        number: Some(n),
+    }];
     let r = match (shown_id(s), quiet) {
         (Some(id), true) => crate::control_ui::run(s, make(s, id)).map(drop),
         (Some(id), false) => {
@@ -112,21 +128,40 @@ pub(super) fn on_pattern(
 
 /// The shown pattern's loops changed by `c`, one step named `name` (`run`: a loop box's drag), which is no unsaved
 /// change (spec: ui/undo-steps.md).
-pub(super) fn set_loops(s: &mut State, name: &'static str, run: Option<crate::history::Run>, c: LoopChange) {
+pub(super) fn set_loops(
+    s: &mut State,
+    name: &'static str,
+    run: Option<crate::history::Run>,
+    c: LoopChange,
+) {
     if c == LoopChange::default() {
         return;
     }
     crate::mixer::track_ids(s);
     let dirty = s.session.dirty;
     let make = |s: &State, pattern| {
-        let ids: std::collections::HashMap<u16, u32> =
-            s.session.project.channels.iter().map(|ch| (ch.index, ch.id.0)).collect();
+        let ids: std::collections::HashMap<u16, u32> = s
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|ch| (ch.index, ch.id.0))
+            .collect();
         let loops = c
             .loops
             .iter()
-            .filter_map(|&(ch, value)| Some(crate::control::command::LoopIn { channel: *ids.get(&ch)?, value }))
+            .filter_map(|&(ch, value)| {
+                Some(crate::control::command::LoopIn {
+                    channel: *ids.get(&ch)?,
+                    value,
+                })
+            })
             .collect();
-        vec![Command::SetLoops { pattern, mode: c.mode, loops }]
+        vec![Command::SetLoops {
+            pattern,
+            mode: c.mode,
+            loops,
+        }]
     };
     if let Some(e) = on_pattern(s, name, run, false, make) {
         s.message = Some(e);
@@ -146,26 +181,46 @@ pub fn toggle_loop_mode(s: &mut State) {
 pub fn loop_box(s: &mut State, r: usize, v: i32, drag: bool) -> String {
     let (c, hint) = loop_box_change(&s.session, r, v);
     let run = drag.then_some(crate::history::Run::Loop(r));
-    set_loops(s, crate::history::LOOP_POINT, run, LoopChange { mode: None, loops: c.into_iter().collect() });
+    set_loops(
+        s,
+        crate::history::LOOP_POINT,
+        run,
+        LoopChange {
+            mode: None,
+            loops: c.into_iter().collect(),
+        },
+    );
     hint
 }
 
 /// Rows' notes in the shown pattern replaced (`rows`: each row with its new notes), one step, "Step seq edit".
 pub(super) fn set_rows_notes(s: &mut State, rows: Vec<(usize, Vec<Note>)>) -> Option<String> {
     crate::mixer::track_ids(s);
-    let rows: Vec<(u32, Vec<Note>)> = rows.into_iter().filter_map(|(r, n)| Some((ch_id(s, r)?, n))).collect();
+    let rows: Vec<(u32, Vec<Note>)> = rows
+        .into_iter()
+        .filter_map(|(r, n)| Some((ch_id(s, r)?, n)))
+        .collect();
     if rows.is_empty() {
         return None;
     }
-    let e = on_pattern(s, crate::history::STEP_SEQ_EDIT, None, false, |_, pattern| {
-        rows.into_iter()
-            .map(|(channel, notes)| Command::SetNotes {
-                pattern,
-                channel: Some(channel),
-                notes: notes.iter().map(|n| crate::control::command::NoteIn::of(n, channel)).collect(),
-            })
-            .collect()
-    });
+    let e = on_pattern(
+        s,
+        crate::history::STEP_SEQ_EDIT,
+        None,
+        false,
+        |_, pattern| {
+            rows.into_iter()
+                .map(|(channel, notes)| Command::SetNotes {
+                    pattern,
+                    channel: Some(channel),
+                    notes: notes
+                        .iter()
+                        .map(|n| crate::control::command::NoteIn::of(n, channel))
+                        .collect(),
+                })
+                .collect()
+        },
+    );
     if let Some(e) = &e {
         s.message = Some(e.clone());
     }
@@ -177,8 +232,14 @@ pub(super) fn set_rows_notes(s: &mut State, rows: Vec<(usize, Vec<Note>)>) -> Op
 pub fn set_length(s: &mut State, steps: Option<u32>) {
     let (ps, max) = (per_step(&s.session), max_steps(&s.session));
     let len = steps.filter(|&v| v > 0).map_or(0, |v| v.min(max) * ps);
-    let set =
-        move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
+    let set = move |_: &State, pattern| {
+        vec![Command::SetPattern {
+            pattern,
+            name: None,
+            color: None,
+            length: Some(len),
+        }]
+    };
     if let Some(e) = on_pattern(s, "", None, true, set) {
         s.message = Some(e);
     }
@@ -192,10 +253,28 @@ pub fn grow_for_step(s: &mut State, k: u32) {
         return;
     }
     let (ps, max) = (per_step(&s.session), max_steps(&s.session));
-    let len = s.session.project.pattern_bar_end(s.pattern(), (k + 1) * ps).div_ceil(ps).min(max) * ps;
-    let set =
-        move |_: &State, pattern| vec![Command::SetPattern { pattern, name: None, color: None, length: Some(len) }];
-    if let Some(e) = on_pattern(s, crate::history::STEP_SEQ_EDIT, Some(crate::history::Run::Steps), false, set) {
+    let len = s
+        .session
+        .project
+        .pattern_bar_end(s.pattern(), (k + 1) * ps)
+        .div_ceil(ps)
+        .min(max)
+        * ps;
+    let set = move |_: &State, pattern| {
+        vec![Command::SetPattern {
+            pattern,
+            name: None,
+            color: None,
+            length: Some(len),
+        }]
+    };
+    if let Some(e) = on_pattern(
+        s,
+        crate::history::STEP_SEQ_EDIT,
+        Some(crate::history::Run::Steps),
+        false,
+        set,
+    ) {
         s.message = Some(e);
     }
 }

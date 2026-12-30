@@ -8,10 +8,17 @@ use ui::Canvas;
 
 use super::{NativeAction, SIZE, View, pixel_size};
 
-pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -> Option<gui::EditorThread> {
+pub fn open(
+    parent: gui::Parent,
+    scale: f32,
+    mut view: View,
+    slot: &gui::Slot,
+) -> Option<gui::EditorThread> {
     let size = pixel_size(scale);
     let wake = slot.clone();
-    let peer = Peer::register(parent as u64, vec![PageIcon::Plugin], SIZE, move || gui::notify(&wake));
+    let peer = Peer::register(parent as u64, vec![PageIcon::Plugin], SIZE, move || {
+        gui::notify(&wake)
+    });
     let link = peer.clone();
     let thread = gui::spawn(parent, size, slot, move |mut window| {
         if let Ok(canvas) = Canvas::new(size.0, size.1, scale) {
@@ -36,7 +43,9 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                             match action {
                                 NativeAction::Menu(field) => {
                                     let menu = view.menu_def(field);
-                                    if let Some(choice) = window.popup(sx, sy, &menu, &theme::current(), scale) {
+                                    if let Some(choice) =
+                                        window.popup(sx, sy, &menu, &theme::current(), scale)
+                                    {
                                         view.picked(choice);
                                     }
                                 }
@@ -53,7 +62,9 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                     }
                     Input::Up { .. } | Input::Leave => view.up(),
                     Input::Move { x, y } => view.move_to(x / scale, y / scale, fine),
-                    Input::Wheel { x, y, notches } => view.wheel(x / scale, y / scale, notches, fine),
+                    Input::Wheel { x, y, notches } => {
+                        view.wheel(x / scale, y / scale, notches, fine)
+                    }
                     Input::Expose => {}
                     Input::Tick => {
                         let stamp = view.stamp(&theme::current());

@@ -58,7 +58,10 @@ pub enum WrapperStateKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WrapperStateStatus {
-    Decoded { kind: WrapperStateKind, plugin: PluginRef },
+    Decoded {
+        kind: WrapperStateKind,
+        plugin: PluginRef,
+    },
     Truncated,
     UnknownWrapper,
 }
@@ -91,7 +94,10 @@ impl Records {
     }
 
     pub fn get(&self, id: u32) -> Option<&[u8]> {
-        self.records.iter().find(|(i, _)| *i == id).map(|(_, b)| b.as_slice())
+        self.records
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, b)| b.as_slice())
     }
 
     /// Replaces record `id`'s bytes, or adds the record before the first one with a higher id.
@@ -100,7 +106,11 @@ impl Records {
             r.1 = body;
             return;
         }
-        let at = self.records.iter().position(|(i, _)| *i > id).unwrap_or(self.records.len());
+        let at = self
+            .records
+            .iter()
+            .position(|(i, _)| *i > id)
+            .unwrap_or(self.records.len());
         self.records.insert(at, (id, body));
     }
 
@@ -122,7 +132,10 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 /// The format of a wrapped plugin: by the file extension, else a VST2 id record = VST2, else a class-id record = VST3,
@@ -152,7 +165,9 @@ fn vst2_id(b: &[u8]) -> Option<String> {
 /// `data` is not a wrapper state or has no such record.
 pub fn bend_range(data: &[u8]) -> Option<u32> {
     let r = Records::parse(data)?;
-    Some(u32::from_le_bytes(r.get(rec::MIDI)?.get(8..12)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        r.get(rec::MIDI)?.get(8..12)?.try_into().ok()?,
+    ))
 }
 
 /// The plugin a wrapper state names. `None` when `data` is not a wrapper state.
@@ -161,7 +176,11 @@ pub fn decode(data: &[u8]) -> Option<PluginRef> {
     let path = text(r.get(rec::PATH));
     let format = format_of(&r, &path);
     let id = match format {
-        "vst3" => r.get(rec::GUID).filter(|g| g.len() == 16).map(hex).unwrap_or_default(),
+        "vst3" => r
+            .get(rec::GUID)
+            .filter(|g| g.len() == 16)
+            .map(hex)
+            .unwrap_or_default(),
         "vst2" => r.get(rec::FOURCC).and_then(vst2_id).unwrap_or_default(),
         _ => String::new(),
     };
@@ -177,7 +196,9 @@ pub fn decode(data: &[u8]) -> Option<PluginRef> {
 
 /// Classifies wrapper extraction without interpreting or discarding the plugin's opaque state.
 pub fn classify(data: &[u8]) -> WrapperStateStatus {
-    let Some(r) = Records::parse(data) else { return WrapperStateStatus::Truncated };
+    let Some(r) = Records::parse(data) else {
+        return WrapperStateStatus::Truncated;
+    };
     let path = text(r.get(rec::PATH));
     let format = format_of(&r, &path);
     let kind = match format {
@@ -195,9 +216,10 @@ pub fn classify(data: &[u8]) -> WrapperStateStatus {
 /// A wrapper state for plugin `p`. With a `base` wrapper state (the one the file held), only the identity and state
 /// records are replaced and every other record keeps its bytes and place; without one, a new state is built.
 pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
-    let mut r = base
-        .and_then(Records::parse)
-        .unwrap_or_else(|| Records { kind: NEW_TYPE, records: vec![(rec::INFO, vec![0; 16])] });
+    let mut r = base.and_then(Records::parse).unwrap_or_else(|| Records {
+        kind: NEW_TYPE,
+        records: vec![(rec::INFO, vec![0; 16])],
+    });
     if p.format == "vst3" {
         if let Some(g) = unhex(&p.id).filter(|g| g.len() == 16) {
             r.set(rec::GUID, g);
@@ -233,7 +255,9 @@ pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
 /// The port of each input bus (record 31) in the plugin's bus order: the number of a track's input counted from 1, 0
 /// for none (spec: flp/events/plugins.md "FL 26's own VST3 wrapper"). Empty when the state has no audio ports.
 pub fn input_ports(data: &[u8]) -> Vec<i32> {
-    let Some(r) = Records::parse(data) else { return Vec::new() };
+    let Some(r) = Records::parse(data) else {
+        return Vec::new();
+    };
     r.get(rec::INPUTS)
         .unwrap_or(&[])
         .as_chunks::<12>()
@@ -254,8 +278,16 @@ pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
             return Some(data.to_vec());
         }
         let ins = bus as u32 + 1;
-        r.set(rec::IO, [ins.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat());
-        r.set(rec::INPUTS, (0..=bus).flat_map(|b| entry(if b == bus { port } else { 0 })).collect());
+        r.set(
+            rec::IO,
+            [ins.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat(),
+        );
+        r.set(
+            rec::INPUTS,
+            (0..=bus)
+                .flat_map(|b| entry(if b == bus { port } else { 0 }))
+                .collect(),
+        );
         r.set(rec::OUTPUTS, entry(0));
         return Some(r.to_bytes());
     };
@@ -278,7 +310,9 @@ pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
 /// of mixer tracks after the channel's own the bus plays into, 0 for none (spec: audio/multi-output.md). Empty when the
 /// state has no audio ports.
 pub fn output_ports(data: &[u8]) -> Vec<i32> {
-    let Some(r) = Records::parse(data) else { return Vec::new() };
+    let Some(r) = Records::parse(data) else {
+        return Vec::new();
+    };
     r.get(rec::OUTPUTS)
         .unwrap_or(&[])
         .as_chunks::<12>()
@@ -323,7 +357,9 @@ pub fn set_output_ports(data: &[u8], ports: &[i32]) -> Option<Vec<u8>> {
 
 /// The name a wrapper state shows for its plugin (record 54), if `data` is one.
 pub fn plugin_name(data: &[u8]) -> Option<String> {
-    Records::parse(data).map(|r| text(r.get(rec::NAME))).filter(|n| !n.is_empty())
+    Records::parse(data)
+        .map(|r| text(r.get(rec::NAME)))
+        .filter(|n| !n.is_empty())
 }
 
 #[cfg(test)]
@@ -352,15 +388,28 @@ mod tests {
         v.path = "C:\\Plugins\\Synth.vst3".into();
         v.id = "000102030405060708090A0B0C0D0E0F".into();
         let b = encode(None, &v);
-        assert_eq!(Records::parse(&b).unwrap().get(rec::GUID), Some(&(0u8..16).collect::<Vec<_>>()[..]));
+        assert_eq!(
+            Records::parse(&b).unwrap().get(rec::GUID),
+            Some(&(0u8..16).collect::<Vec<_>>()[..])
+        );
         assert_eq!(decode(&b), Some(v));
     }
 
     /// The pitch-bend range is the MIDI record's third field (FL Studio's states hold 12 or 2).
     #[test]
     fn bend_range_from_the_midi_record() {
-        let midi = [(-1i32).to_le_bytes(), (-1i32).to_le_bytes(), 12u32.to_le_bytes(), [0; 4], [0; 4]].concat();
-        let r = Records { kind: 10, records: vec![(rec::MIDI, midi), (rec::NAME, b"Synth".to_vec())] };
+        let midi = [
+            (-1i32).to_le_bytes(),
+            (-1i32).to_le_bytes(),
+            12u32.to_le_bytes(),
+            [0; 4],
+            [0; 4],
+        ]
+        .concat();
+        let r = Records {
+            kind: 10,
+            records: vec![(rec::MIDI, midi), (rec::NAME, b"Synth".to_vec())],
+        };
         assert_eq!(bend_range(&r.to_bytes()), Some(12));
         assert_eq!(bend_range(&encode(None, &clap())), None, "no MIDI record");
         assert_eq!(bend_range(&[1, 2]), None);
@@ -381,7 +430,10 @@ mod tests {
         }
         .to_bytes();
         let mut p = decode(&base).unwrap();
-        assert_eq!((p.format.as_str(), p.id.as_str(), p.name.as_str()), ("vst2", "04030201", "Old"));
+        assert_eq!(
+            (p.format.as_str(), p.id.as_str(), p.name.as_str()),
+            ("vst2", "04030201", "Old")
+        );
         assert!(p.state.is_empty());
         // Unchanged: the same bytes.
         assert_eq!(encode(Some(&base), &p), base);
@@ -389,7 +441,18 @@ mod tests {
         let out = Records::parse(&encode(Some(&base), &p)).unwrap();
         assert_eq!(out.kind, 8);
         let ids: Vec<u32> = out.records.iter().map(|r| r.0).collect();
-        assert_eq!(ids, [2, rec::INFO, rec::FOURCC, rec::STATE, rec::NAME, rec::PATH, rec::VST_VERSION]);
+        assert_eq!(
+            ids,
+            [
+                2,
+                rec::INFO,
+                rec::FOURCC,
+                rec::STATE,
+                rec::NAME,
+                rec::PATH,
+                rec::VST_VERSION
+            ]
+        );
         assert_eq!(out.get(rec::FOURCC), Some(&[1, 2, 3, 4][..]));
         assert_eq!(out.get(2), Some(&[0xFF; 25][..]));
         assert_eq!(out.get(rec::STATE), Some(&[9; 7][..]));
@@ -428,7 +491,10 @@ mod tests {
     /// class id without a VST2 id or a known extension is VST3.
     #[test]
     fn the_vst2_id_decides_before_a_class_id() {
-        let mut r = Records { kind: 12, records: vec![] };
+        let mut r = Records {
+            kind: 12,
+            records: vec![],
+        };
         r.set(rec::FOURCC, b"rKkt".to_vec());
         r.set(rec::GUID, b"tTSVKkkrrush\0\0\0\0".to_vec());
         r.set(rec::NAME, b"Krush".to_vec());
@@ -450,18 +516,38 @@ mod tests {
         let s = set_input_port(&b, 1, 2).unwrap();
         assert_eq!(input_ports(&s), [0, 2]);
         let r = Records::parse(&s).unwrap();
-        assert_eq!(r.records.iter().map(|x| x.0).take(4).collect::<Vec<_>>(), [30, 31, 32, 50]);
-        assert_eq!(r.get(rec::IO).unwrap(), [2u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat());
-        assert_eq!(r.get(rec::OUTPUTS).unwrap(), [0i32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4]].concat());
+        assert_eq!(
+            r.records.iter().map(|x| x.0).take(4).collect::<Vec<_>>(),
+            [30, 31, 32, 50]
+        );
+        assert_eq!(
+            r.get(rec::IO).unwrap(),
+            [2u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat()
+        );
+        assert_eq!(
+            r.get(rec::OUTPUTS).unwrap(),
+            [0i32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4]].concat()
+        );
         assert_eq!(decode(&s), Some(clap()));
         // A state FL wrote: only the port changes, the active flag and the rest stay.
         let fl = Records {
             kind: 12,
             records: vec![
-                (rec::IO, [2u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat()),
+                (
+                    rec::IO,
+                    [2u32.to_le_bytes(), 1u32.to_le_bytes(), [0; 4], [0; 4]].concat(),
+                ),
                 (
                     rec::INPUTS,
-                    [[0; 4], 1u32.to_le_bytes(), [0; 4], 1i32.to_le_bytes(), 0u32.to_le_bytes(), [0; 4]].concat(),
+                    [
+                        [0; 4],
+                        1u32.to_le_bytes(),
+                        [0; 4],
+                        1i32.to_le_bytes(),
+                        0u32.to_le_bytes(),
+                        [0; 4],
+                    ]
+                    .concat(),
                 ),
                 (rec::OUTPUTS, [[0; 4], 1u32.to_le_bytes(), [0; 4]].concat()),
                 (rec::NAME, b"Synth".to_vec()),
@@ -485,8 +571,14 @@ mod tests {
         let s = set_output_ports(&b, &[0, 1, 2]).unwrap();
         assert_eq!(output_ports(&s), [0, 1, 2]);
         let r = Records::parse(&s).unwrap();
-        assert_eq!(r.records.iter().map(|x| x.0).take(3).collect::<Vec<_>>(), [30, 32, 50]);
-        assert_eq!(r.get(rec::IO).unwrap(), [0u32.to_le_bytes(), 3u32.to_le_bytes(), [0; 4], [0; 4]].concat());
+        assert_eq!(
+            r.records.iter().map(|x| x.0).take(3).collect::<Vec<_>>(),
+            [30, 32, 50]
+        );
+        assert_eq!(
+            r.get(rec::IO).unwrap(),
+            [0u32.to_le_bytes(), 3u32.to_le_bytes(), [0; 4], [0; 4]].concat()
+        );
         assert_eq!(decode(&s), Some(clap()));
         // Fewer ports than buses: the others keep theirs.
         let s2 = set_output_ports(&s, &[0, 4]).unwrap();
@@ -494,9 +586,15 @@ mod tests {
         // A state with input ports keeps them and their count.
         let with_in = set_input_port(&b, 1, 2).unwrap();
         let s = set_output_ports(&with_in, &[0, 1]).unwrap();
-        assert_eq!((input_ports(&s), output_ports(&s)), (vec![0, 2], vec![0, 1]));
+        assert_eq!(
+            (input_ports(&s), output_ports(&s)),
+            (vec![0, 2], vec![0, 1])
+        );
         let r = Records::parse(&s).unwrap();
-        assert_eq!(r.get(rec::IO).unwrap(), [2u32.to_le_bytes(), 2u32.to_le_bytes(), [0; 4], [0; 4]].concat());
+        assert_eq!(
+            r.get(rec::IO).unwrap(),
+            [2u32.to_le_bytes(), 2u32.to_le_bytes(), [0; 4], [0; 4]].concat()
+        );
         assert_eq!(set_output_ports(&[1, 2], &[1]), None);
     }
 

@@ -49,22 +49,40 @@ impl FontEditor {
 }
 
 impl Editor for FontEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let _ = &context;
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => {
-                Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), &self.slot))
-            }
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(
+                window,
+                scale,
+                self.params.clone(),
+                self.shared.clone(),
+                &self.slot,
+            )),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), &self.slot))
+                Box::new(gui::open(
+                    view as usize,
+                    scale,
+                    self.params.clone(),
+                    self.shared.clone(),
+                    &self.slot,
+                ))
             }
             _ => {
                 let _ = scale;
@@ -194,7 +212,11 @@ impl Logic {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| h.t.clone())
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.r.contains(x, y))
+            .map(|h| h.t.clone())
     }
 
     fn state(&self) -> State {
@@ -241,13 +263,22 @@ impl Logic {
 
     /// Moves to the first preset of the next (d > 0) or previous bank.
     fn step_bank(&mut self, d: i32) {
-        let Some(font) = self.shared.current_font() else { return };
+        let Some(font) = self.shared.current_font() else {
+            return;
+        };
         let i = self.shared.current_preset().unwrap_or(0);
-        let Some(bank) = font.presets.get(i).map(|p| p.bank) else { return };
+        let Some(bank) = font.presets.get(i).map(|p| p.bank) else {
+            return;
+        };
         let target = if d > 0 {
             font.presets.iter().position(|p| p.bank > bank)
         } else {
-            let prev = font.presets.iter().rev().find(|p| p.bank < bank).map(|p| p.bank);
+            let prev = font
+                .presets
+                .iter()
+                .rev()
+                .find(|p| p.bank < bank)
+                .map(|p| p.bank);
             prev.and_then(|b| font.presets.iter().position(|p| p.bank == b))
         };
         if let Some(t) = target {
@@ -257,8 +288,12 @@ impl Logic {
 
     fn mode_hint(m: Mode) -> &'static str {
         match m {
-            Mode::Classic => "Classic: the 32-bit player's sound (linear interpolation, its level laws)",
-            Mode::Modern => "Modern: the 64-bit player's sound (its sinc interpolation, level laws and quirks)",
+            Mode::Classic => {
+                "Classic: the 32-bit player's sound (linear interpolation, its level laws)"
+            }
+            Mode::Modern => {
+                "Modern: the 64-bit player's sound (its sinc interpolation, level laws and quirks)"
+            }
         }
     }
 
@@ -268,21 +303,31 @@ impl Logic {
         match t {
             Some(Target::Open) => {
                 let p = st.path();
-                if p.is_empty() { "Open a SoundFont (.sf2)".into() } else { format!("{p}\tclick: open another") }
+                if p.is_empty() {
+                    "Open a SoundFont (.sf2)".into()
+                } else {
+                    format!("{p}\tclick: open another")
+                }
             }
             Some(Target::Patch) => "Patch\tdrag or wheel: the font's presets in order".into(),
             Some(Target::Bank) => "Bank\twheel: the next bank's first preset".into(),
             Some(Target::Name) => "Preset\tclick: the font's presets".into(),
             Some(Target::Prev) => "Previous preset".into(),
             Some(Target::Next) => "Next preset".into(),
-            Some(Target::Value(c @ (Control::ReverbLevel | Control::ChorusLevel))) if mode == Mode::Classic => {
+            Some(Target::Value(c @ (Control::ReverbLevel | Control::ChorusLevel)))
+                if mode == Mode::Classic =>
+            {
                 format!(
                     "{}: {}	Classic plays no built-in effects",
                     view::name(*c),
                     view::text(*c, st.control(*c), mode)
                 )
             }
-            Some(Target::Value(c)) => format!("{}: {}", view::name(*c), view::text(*c, st.control(*c), mode)),
+            Some(Target::Value(c)) => format!(
+                "{}: {}",
+                view::name(*c),
+                view::text(*c, st.control(*c), mode)
+            ),
             Some(Target::Send(fx)) => {
                 let tr = st.send(*fx);
                 let what = if *fx == 0 { "Reverb" } else { "Chorus" };
@@ -298,7 +343,11 @@ impl Logic {
                     if *fx == 0 { "Reverb" } else { "Chorus" },
                     if st.built_in(*fx) { "on" } else { "off" }
                 );
-                if mode == Mode::Classic { format!("{s}	Classic plays no built-in effects") } else { s }
+                if mode == Mode::Classic {
+                    format!("{s}	Classic plays no built-in effects")
+                } else {
+                    s
+                }
             }
             Some(Target::Mode(m)) => Self::mode_hint(*m).into(),
             Some(Target::Logo) => "Lemon SoundFont Player".into(),
@@ -308,7 +357,9 @@ impl Logic {
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let mut acts = vec![Act::Repaint];
         match (&t, btn) {
             (Target::Open, Btn::Left) => acts.push(Act::OpenDialog),
@@ -332,7 +383,9 @@ impl Logic {
                 acts.push(Act::Lock);
             }
             (Target::Value(c), Btn::Right) => acts.push(Act::Menu(MenuReq::Value(*c), x, y)),
-            (Target::Send(fx), Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Send(*fx), x, y)),
+            (Target::Send(fx), Btn::Left | Btn::Right) => {
+                acts.push(Act::Menu(MenuReq::Send(*fx), x, y))
+            }
             (Target::BuiltIn(fx), Btn::Left) => {
                 let mut st = self.state();
                 let on = st.built_in(*fx);
@@ -358,7 +411,9 @@ impl Logic {
             self.hint = self.hint_for(Some(&Target::Patch));
             return vec![Act::Repaint];
         }
-        let Some((c, v)) = self.drag else { return vec![] };
+        let Some((c, v)) = self.drag else {
+            return vec![];
+        };
         let (lo, hi) = c.range();
         let lo = if c.can_be_off() { c.off() } else { lo };
         let per_px = ((hi - lo) as f32 / DRAG_PX) * if m.ctrl { FINE } else { 1.0 };
@@ -393,7 +448,9 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let d = notches.signum() as i32;
         match &t {
             Target::Value(c) => {
@@ -431,22 +488,46 @@ impl Logic {
                     m.head(&font.name, Cmd::None);
                     for (i, p) in font.presets.iter().enumerate() {
                         let label = format!("{:03}:{:03}  {}", p.bank, p.program + 1, p.name);
-                        m.add(MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == Some(i))), Cmd::Preset(i));
+                        m.add(
+                            MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == Some(i))),
+                            Cmd::Preset(i),
+                        );
                     }
                 }
             }
             MenuReq::Send(fx) => {
                 let cur = self.state().send(*fx);
-                m.head(if *fx == 0 { "Reverb send" } else { "Chorus send" }, Cmd::None);
-                m.add(MenuItem::item("None").mark(ui::kit::menu::Mark::Radio(cur < 0)), Cmd::Send(*fx, -1));
+                m.head(
+                    if *fx == 0 {
+                        "Reverb send"
+                    } else {
+                        "Chorus send"
+                    },
+                    Cmd::None,
+                );
+                m.add(
+                    MenuItem::item("None").mark(ui::kit::menu::Mark::Radio(cur < 0)),
+                    Cmd::Send(*fx, -1),
+                );
                 for t in 0..=125 {
-                    let label = if t == 0 { "Master".to_string() } else { format!("Insert {t}") };
-                    m.add(MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == t)), Cmd::Send(*fx, t));
+                    let label = if t == 0 {
+                        "Master".to_string()
+                    } else {
+                        format!("Insert {t}")
+                    };
+                    m.add(
+                        MenuItem::item(&label).mark(ui::kit::menu::Mark::Radio(cur == t)),
+                        Cmd::Send(*fx, t),
+                    );
                 }
             }
             MenuReq::About => {
                 m.head("Lemon SoundFont Player", Cmd::None);
-                m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
+                m.add(
+                    MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION")))
+                        .enabled(false),
+                    Cmd::None,
+                );
             }
         }
         m
@@ -469,7 +550,9 @@ impl Logic {
 
     /// The text a type-in box starts with: the control's number, or "off".
     pub fn value_text(&self, c: Control) -> String {
-        self.state().control(c).map_or_else(|| "off".into(), |v| v.to_string())
+        self.state()
+            .control(c)
+            .map_or_else(|| "off".into(), |v| v.to_string())
     }
 
     /// Applies a typed value: a number in the control's own units, or "off".
@@ -509,8 +592,17 @@ impl Logic {
             .current_preset()
             .and_then(|i| font.as_ref()?.presets.get(i))
             .map(|p| (p.bank, p.program, p.name.clone()));
-        let error = self.shared.error.lock().map(|e| e.clone()).unwrap_or_default();
-        let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        let error = self
+            .shared
+            .error
+            .lock()
+            .map(|e| e.clone())
+            .unwrap_or_default();
+        let hint = if self.hosted {
+            String::new()
+        } else {
+            self.hint.clone()
+        };
         let look = view::Look {
             state: &st,
             mode: self.params.mode(),
@@ -534,7 +626,9 @@ mod win32 {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW,
+    };
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
@@ -635,7 +729,11 @@ mod win32 {
 
     unsafe fn state(hwnd: HWND) -> Option<&'static mut Win> {
         let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-        if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { &mut *p })
+        }
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -656,7 +754,9 @@ mod win32 {
                 }
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
-            let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+            let Some(w) = state(hwnd) else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            };
             if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
@@ -670,7 +770,8 @@ mod win32 {
                     w.poll();
                     0
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN => {
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+                | WM_MBUTTONDOWN => {
                     SetFocus(hwnd);
                     let (x, y) = w.mouse(lp);
                     let btn = match msg {
@@ -698,7 +799,9 @@ mod win32 {
                     }
                     if let Some((dx, dy)) = w.lock.delta() {
                         if dx != 0 || dy != 0 {
-                            let acts = w.logic.delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
+                            let acts =
+                                w.logic
+                                    .delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
                             w.run(acts);
                         }
                         return 0;
@@ -735,7 +838,10 @@ mod win32 {
                     let mut r: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = pw::xy(lp);
-                    let (x, y) = ((sx - r.left) as f32 / w.scale, (sy - r.top) as f32 / w.scale);
+                    let (x, y) = (
+                        (sx - r.left) as f32 / w.scale,
+                        (sy - r.top) as f32 / w.scale,
+                    );
                     let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
                     let acts = w.logic.wheel(x, y, notches, mods());
                     w.run(acts);
@@ -804,7 +910,9 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) =
+                            pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale)
+                        {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -834,7 +942,9 @@ mod win32 {
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
             use hostlink::{Cmd, PageIcon};
-            let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
+            let Some(cmd) = Cmd::from_usize(wp) else {
+                return 0;
+            };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
@@ -872,7 +982,9 @@ mod win32 {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let filter: Vec<u16> = "SoundFonts (*.sf2)\0*.sf2\0All files\0*.*\0\0".encode_utf16().collect();
+        let filter: Vec<u16> = "SoundFonts (*.sf2)\0*.sf2\0All files\0*.*\0\0"
+            .encode_utf16()
+            .collect();
         let title = pw::wide("Open a SoundFont");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -943,13 +1055,23 @@ mod gui {
         slot: &px::Slot,
     ) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (view::H as f32 * scale).round() as u32,
+        );
         let sh = shared.clone();
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Plugin],
+            (view::W, view::H),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
-            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
+            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+                return;
+            };
             let logic = Logic::new(params, shared);
             let ed = Ed {
                 win,
@@ -988,15 +1110,21 @@ mod gui {
                     Input::Tick => self.poll(),
                     Input::Down { x, y, btn: b, dbl } => {
                         let (x, y) = (x / self.scale, y / self.scale);
-                        let acts = self.logic.down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
+                        let acts =
+                            self.logic
+                                .down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
                         self.act(acts);
                     }
                     Input::Move { x, y } => {
-                        let acts = self.logic.moved(x / self.scale, y / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .moved(x / self.scale, y / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Delta { dx, dy } => {
-                        let acts = self.logic.delta(dx / self.scale, dy / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .delta(dx / self.scale, dy / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Up { .. } => {
@@ -1011,7 +1139,9 @@ mod gui {
                         }
                     }
                     Input::Wheel { x, y, notches } => {
-                        let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
+                        let acts =
+                            self.logic
+                                .wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
                     Input::Drop { path } => {
@@ -1032,7 +1162,8 @@ mod gui {
         }
 
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
+            self.win
+                .to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
         fn poll(&mut self) {
@@ -1095,7 +1226,10 @@ mod gui {
             return None;
         }
         let path = win.dialog(move || {
-            rfd::FileDialog::new().set_title("Open a SoundFont").add_filter("SoundFonts", &["sf2"]).pick_file()
+            rfd::FileDialog::new()
+                .set_title("Open a SoundFont")
+                .add_filter("SoundFonts", &["sf2"])
+                .pick_file()
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
     }
@@ -1107,7 +1241,11 @@ mod tests {
 
     fn font_file(tag: &str) -> std::path::PathBuf {
         let p = std::env::temp_dir().join(format!("lemon-sf-ed-{}-{tag}.sf2", std::process::id()));
-        std::fs::write(&p, crate::sf2::tests::font_bytes(&[8000; 400], 44100, (0, 0), &[], 55)).unwrap();
+        std::fs::write(
+            &p,
+            crate::sf2::tests::font_bytes(&[8000; 400], 44100, (0, 0), &[], 55),
+        )
+        .unwrap();
         p
     }
 
@@ -1123,7 +1261,11 @@ mod tests {
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
-        let h = l.hits.iter().find(|h| &h.t == t).unwrap_or_else(|| panic!("{t:?}"));
+        let h = l
+            .hits
+            .iter()
+            .find(|h| &h.t == t)
+            .unwrap_or_else(|| panic!("{t:?}"));
         (h.r.cx(), h.r.cy())
     }
 
@@ -1174,25 +1316,30 @@ mod tests {
     /// Renders the editor to `OS_SHOT_DIR` (for a look by eye).
     #[test]
     fn render_editor() {
-        let Ok(dir) = std::env::var("OS_SHOT_DIR") else { return };
+        let Ok(dir) = std::env::var("OS_SHOT_DIR") else {
+            return;
+        };
         let mut l = logic();
-        let font = std::env::var("OS_SF2").map(std::path::PathBuf::from).unwrap_or_else(|_| {
-            let p = std::env::temp_dir().join(format!("lemon-sf-ed-{}-shot.sf2", std::process::id()));
-            std::fs::write(
-                &p,
-                crate::sf2::tests::named_font_bytes(
-                    &[8000; 400],
-                    44100,
-                    (0, 0),
-                    &[],
-                    4,
-                    "Lemon Demo Kit",
-                    "Soft Strings",
-                ),
-            )
-            .unwrap();
-            p
-        });
+        let font = std::env::var("OS_SF2")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| {
+                let p = std::env::temp_dir()
+                    .join(format!("lemon-sf-ed-{}-shot.sf2", std::process::id()));
+                std::fs::write(
+                    &p,
+                    crate::sf2::tests::named_font_bytes(
+                        &[8000; 400],
+                        44100,
+                        (0, 0),
+                        &[],
+                        4,
+                        "Lemon Demo Kit",
+                        "Soft Strings",
+                    ),
+                )
+                .unwrap();
+                p
+            });
         l.load(&font.to_string_lossy());
         let mut st = l.state();
         st.set_control(Control::Attack, Some(600));
@@ -1203,10 +1350,16 @@ mod tests {
         paint(&mut l);
         l.view.mouse = Some(centre(&l, &Target::Value(Control::Cutoff)));
         // `OS_SHOT_SCALE` sets the display scale (2 when unset).
-        let k: f32 =
-            std::env::var("OS_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).filter(|k: &f32| *k > 0.0).unwrap_or(2.0);
-        let mut c = ui::Canvas::new((view::W as f32 * k) as u32, (view::H as f32 * k) as u32, k).unwrap();
+        let k: f32 = std::env::var("OS_SHOT_SCALE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|k: &f32| *k > 0.0)
+            .unwrap_or(2.0);
+        let mut c =
+            ui::Canvas::new((view::W as f32 * k) as u32, (view::H as f32 * k) as u32, k).unwrap();
         l.paint(&mut c, &plugkit::palette());
-        c.pixmap.save_png(std::path::Path::new(&dir).join("lemon_soundfont.png")).unwrap();
+        c.pixmap
+            .save_png(std::path::Path::new(&dir).join("lemon_soundfont.png"))
+            .unwrap();
     }
 }

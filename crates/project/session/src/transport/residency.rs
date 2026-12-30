@@ -51,8 +51,12 @@ impl Prefetch {
             return;
         }
         self.last = Some(now);
-        let Some(arrangement) = project.arrangement() else { return };
-        let tempo = project.tick_tempo(project.tempo.unwrap_or(120.0)).clamp(10.0, 522.0);
+        let Some(arrangement) = project.arrangement() else {
+            return;
+        };
+        let tempo = project
+            .tick_tempo(project.tempo.unwrap_or(120.0))
+            .clamp(10.0, 522.0);
         let ticks_per_second = tempo * f64::from(project.ppq.max(1)) / 60.0;
         let end = tick + LOOKAHEAD_SECONDS * ticks_per_second;
         let mut clips = arrangement
@@ -69,23 +73,40 @@ impl Prefetch {
         self.recent.retain(|(_, _, at)| now - *at < WARM_FOR);
         let mut sent = 0;
         for clip in clips {
-            let ClipSource::Channel(ch) = clip.source else { continue };
-            let Some(channel) = project.channel(ch).filter(|c| c.enabled && c.kind == ChannelKind::AudioClip) else {
+            let ClipSource::Channel(ch) = clip.source else {
                 continue;
             };
-            let Some(path) = channel.sample_path.as_ref() else { continue };
+            let Some(channel) = project
+                .channel(ch)
+                .filter(|c| c.enabled && c.kind == ChannelKind::AudioClip)
+            else {
+                continue;
+            };
+            let Some(path) = channel.sample_path.as_ref() else {
+                continue;
+            };
             let played_ms = (tick - f64::from(clip.position)).max(0.0) * 1000.0 / ticks_per_second;
             let source = (clip.window.map_or(0.0, |w| w.0) + played_ms).max(0.0) as u64;
             // Quantize hints to coalesce overlapping clips. The actual reader's calculations remain exact.
             let source_ms = source / 500 * 500;
-            if self.recent.iter().any(|(prior, offset, _)| prior == path && *offset == source_ms) {
+            if self
+                .recent
+                .iter()
+                .any(|(prior, offset, _)| prior == path && *offset == source_ms)
+            {
                 continue;
             }
             if self.tx.is_none() {
                 self.tx = start_prefetch(self.generation.clone());
             }
             let Some(tx) = self.tx.as_ref() else { break };
-            if !send(tx, path, factory, source_ms, self.generation.load(Ordering::Relaxed)) {
+            if !send(
+                tx,
+                path,
+                factory,
+                source_ms,
+                self.generation.load(Ordering::Relaxed),
+            ) {
                 break;
             }
             self.remember(path, source_ms, now);
@@ -137,6 +158,18 @@ fn start_prefetch(generation: Arc<AtomicU64>) -> Option<SyncSender<Request>> {
     Some(tx)
 }
 
-fn send(tx: &SyncSender<Request>, path: &str, factory: Option<&PathBuf>, source_ms: u64, generation: u64) -> bool {
-    tx.try_send(Request { path: path.to_owned(), factory: factory.cloned(), source_ms, generation }).is_ok()
+fn send(
+    tx: &SyncSender<Request>,
+    path: &str,
+    factory: Option<&PathBuf>,
+    source_ms: u64,
+    generation: u64,
+) -> bool {
+    tx.try_send(Request {
+        path: path.to_owned(),
+        factory: factory.cloned(),
+        source_ms,
+        generation,
+    })
+    .is_ok()
 }

@@ -43,7 +43,11 @@ impl FrameInfo {
         if !scale.is_finite() || scale <= 0.0 {
             return Err(FrameInfoError::InvalidScale);
         }
-        Ok(Self { width_px, height_px, scale })
+        Ok(Self {
+            width_px,
+            height_px,
+            scale,
+        })
     }
 
     pub const fn width_px(self) -> u32 {
@@ -60,7 +64,12 @@ impl FrameInfo {
 
     /// Target bounds in the same logical coordinate space used by `ui::Canvas`.
     pub fn logical_bounds(self) -> Rect {
-        Rect::new(0.0, 0.0, self.width_px as f32 / self.scale, self.height_px as f32 / self.scale)
+        Rect::new(
+            0.0,
+            0.0,
+            self.width_px as f32 / self.scale,
+            self.height_px as f32 / self.scale,
+        )
     }
 }
 
@@ -75,7 +84,9 @@ impl fmt::Display for FrameInfoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyExtent => f.write_str("draw-list target dimensions must be non-zero"),
-            Self::InvalidScale => f.write_str("draw-list scale must be finite and greater than zero"),
+            Self::InvalidScale => {
+                f.write_str("draw-list scale must be finite and greater than zero")
+            }
         }
     }
 }
@@ -225,7 +236,10 @@ impl DrawList {
     }
 
     pub fn with_capacity(frame: FrameInfo, capacity: usize) -> Self {
-        Self { frame, commands: Vec::with_capacity(capacity) }
+        Self {
+            frame,
+            commands: Vec::with_capacity(capacity),
+        }
     }
 
     pub const fn frame(&self) -> FrameInfo {
@@ -270,7 +284,9 @@ impl DrawList {
         opacity: f32,
         clip: Rect,
     ) -> bool {
-        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        let Some(clip) = self.effective_clip(rect, clip) else {
+            return false;
+        };
         if !radius.is_finite() || !opacity.is_finite() {
             return false;
         }
@@ -279,15 +295,16 @@ impl DrawList {
             Some(_) => return false,
             None => None,
         };
-        self.commands.push(DrawCommand::RoundedRect(RoundedRectCommand {
-            rect,
-            radius: radius.max(0.0),
-            fill,
-            border,
-            opacity: opacity.clamp(0.0, 1.0),
-            gradient_bottom: None,
-            clip,
-        }));
+        self.commands
+            .push(DrawCommand::RoundedRect(RoundedRectCommand {
+                rect,
+                radius: radius.max(0.0),
+                fill,
+                border,
+                opacity: opacity.clamp(0.0, 1.0),
+                gradient_bottom: None,
+                clip,
+            }));
         true
     }
 
@@ -301,36 +318,57 @@ impl DrawList {
         opacity: f32,
         clip: Rect,
     ) -> bool {
-        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        let Some(clip) = self.effective_clip(rect, clip) else {
+            return false;
+        };
         if !radius.is_finite() || !opacity.is_finite() {
             return false;
         }
-        self.commands.push(DrawCommand::RoundedRect(RoundedRectCommand {
-            rect,
-            radius: radius.max(0.0),
-            fill: top,
-            border: None,
-            opacity: opacity.clamp(0.0, 1.0),
-            gradient_bottom: Some(bottom),
-            clip,
-        }));
+        self.commands
+            .push(DrawCommand::RoundedRect(RoundedRectCommand {
+                rect,
+                radius: radius.max(0.0),
+                fill: top,
+                border: None,
+                opacity: opacity.clamp(0.0, 1.0),
+                gradient_bottom: Some(bottom),
+                clip,
+            }));
         true
     }
 
     /// Appends a textured quad. Texture pixels are owned/uploaded by the renderer;
     /// this command only references the renderer's stable `TextureId`.
-    pub fn push_texture_quad(&mut self, texture: TextureId, rect: Rect, uv: [f32; 4], tint: Color, clip: Rect) -> bool {
-        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+    pub fn push_texture_quad(
+        &mut self,
+        texture: TextureId,
+        rect: Rect,
+        uv: [f32; 4],
+        tint: Color,
+        clip: Rect,
+    ) -> bool {
+        let Some(clip) = self.effective_clip(rect, clip) else {
+            return false;
+        };
         if uv.iter().any(|v| !v.is_finite()) {
             return false;
         }
-        self.commands.push(DrawCommand::TextureQuad(TextureQuadCommand { texture, rect, uv, tint, clip }));
+        self.commands
+            .push(DrawCommand::TextureQuad(TextureQuadCommand {
+                texture,
+                rect,
+                uv,
+                tint,
+                clip,
+            }));
         true
     }
 
     /// Records a snapshot in painter's order. Unchanged images can reuse their GPU upload.
     pub fn push_raster(&mut self, image: &RasterImage, rect: Rect, clip: Rect) -> bool {
-        let Some(clip) = self.effective_clip(rect, clip) else { return false };
+        let Some(clip) = self.effective_clip(rect, clip) else {
+            return false;
+        };
         self.commands.push(DrawCommand::Raster(RasterCommand {
             id: image.id,
             revision: image.revision,
@@ -374,10 +412,26 @@ impl DrawList {
             }
             pen += glyph.advance;
         }
-        let Some((left, top, right, bottom)) = bounds else { return false };
-        let rect = Rect::new(x + left / scale, y + top / scale, (right - left) / scale, (bottom - top) / scale);
-        let Some(clip) = self.effective_clip(rect, clip) else { return false };
-        self.commands.push(DrawCommand::TextRun(TextRunCommand { run, x, y, color, vertical, clip }));
+        let Some((left, top, right, bottom)) = bounds else {
+            return false;
+        };
+        let rect = Rect::new(
+            x + left / scale,
+            y + top / scale,
+            (right - left) / scale,
+            (bottom - top) / scale,
+        );
+        let Some(clip) = self.effective_clip(rect, clip) else {
+            return false;
+        };
+        self.commands.push(DrawCommand::TextRun(TextRunCommand {
+            run,
+            x,
+            y,
+            color,
+            vertical,
+            clip,
+        }));
         true
     }
 
@@ -411,10 +465,22 @@ mod tests {
 
     #[test]
     fn frame_info_rejects_empty_targets_and_invalid_scale() {
-        assert_eq!(FrameInfo::new(0, 100, 1.0), Err(FrameInfoError::EmptyExtent));
-        assert_eq!(FrameInfo::new(100, 0, 1.0), Err(FrameInfoError::EmptyExtent));
-        assert_eq!(FrameInfo::new(100, 100, 0.0), Err(FrameInfoError::InvalidScale));
-        assert_eq!(FrameInfo::new(100, 100, f32::NAN), Err(FrameInfoError::InvalidScale));
+        assert_eq!(
+            FrameInfo::new(0, 100, 1.0),
+            Err(FrameInfoError::EmptyExtent)
+        );
+        assert_eq!(
+            FrameInfo::new(100, 0, 1.0),
+            Err(FrameInfoError::EmptyExtent)
+        );
+        assert_eq!(
+            FrameInfo::new(100, 100, 0.0),
+            Err(FrameInfoError::InvalidScale)
+        );
+        assert_eq!(
+            FrameInfo::new(100, 100, f32::NAN),
+            Err(FrameInfoError::InvalidScale)
+        );
         assert_eq!(frame().logical_bounds(), Rect::new(0.0, 0.0, 400.0, 300.0));
     }
 
@@ -434,7 +500,9 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(matches!(list.commands()[0], DrawCommand::RoundedRect(_)));
         assert!(matches!(list.commands()[1], DrawCommand::TextureQuad(_)));
-        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("first command must be a rectangle") };
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else {
+            panic!("first command must be a rectangle")
+        };
         assert_eq!(command.rect, rect);
         assert_eq!(command.radius, 0.0);
         assert_eq!(command.opacity, 1.0);
@@ -448,7 +516,9 @@ mod tests {
         assert!(list.is_empty());
 
         assert!(list.push_rect(shape, color(), Rect::new(100.0, 100.0, 40.0, 40.0)));
-        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else {
+            panic!("expected rectangle")
+        };
         assert_eq!(command.rect, shape);
         assert_eq!(command.clip, Rect::new(100.0, 100.0, 40.0, 40.0));
     }
@@ -456,15 +526,25 @@ mod tests {
     #[test]
     fn clip_is_intersected_with_frame_bounds() {
         let mut list = DrawList::new(frame());
-        assert!(list.push_rect(Rect::new(390.0, 290.0, 20.0, 20.0), color(), Rect::new(380.0, 280.0, 40.0, 40.0),));
-        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        assert!(list.push_rect(
+            Rect::new(390.0, 290.0, 20.0, 20.0),
+            color(),
+            Rect::new(380.0, 280.0, 40.0, 40.0),
+        ));
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else {
+            panic!("expected rectangle")
+        };
         assert_eq!(command.clip, Rect::new(380.0, 280.0, 20.0, 20.0));
     }
 
     #[test]
     fn invalid_geometry_and_texture_coordinates_are_rejected() {
         let mut list = DrawList::new(frame());
-        assert!(!list.push_rect(Rect::new(f32::NAN, 0.0, 10.0, 10.0), color(), Rect::new(0.0, 0.0, 400.0, 300.0),));
+        assert!(!list.push_rect(
+            Rect::new(f32::NAN, 0.0, 10.0, 10.0),
+            color(),
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
         assert!(!list.push_texture_quad(
             TextureId::from_raw(1),
             Rect::new(0.0, 0.0, 10.0, 10.0),
@@ -482,11 +562,16 @@ mod tests {
             Rect::new(1.0, 2.0, 20.0, 10.0),
             -4.0,
             color(),
-            Some(DrawBorder { color: color(), width: 1.5 }),
+            Some(DrawBorder {
+                color: color(),
+                width: 1.5
+            }),
             2.0,
             Rect::new(0.0, 0.0, 400.0, 300.0),
         ));
-        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rectangle") };
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else {
+            panic!("expected rectangle")
+        };
         assert_eq!(command.radius, 0.0);
         assert_eq!(command.opacity, 1.0);
         assert_eq!(command.border.unwrap().width, 1.5);
@@ -495,7 +580,10 @@ mod tests {
             Rect::new(1.0, 2.0, 20.0, 10.0),
             2.0,
             color(),
-            Some(DrawBorder { color: color(), width: f32::NAN }),
+            Some(DrawBorder {
+                color: color(),
+                width: f32::NAN
+            }),
             1.0,
             Rect::new(0.0, 0.0, 400.0, 300.0),
         ));
@@ -512,7 +600,9 @@ mod tests {
             1.0,
             Rect::new(0.0, 0.0, 400.0, 300.0),
         ));
-        let DrawCommand::RoundedRect(command) = list.commands()[0] else { panic!("expected rounded rectangle") };
+        let DrawCommand::RoundedRect(command) = list.commands()[0] else {
+            panic!("expected rounded rectangle")
+        };
         assert_eq!(command.gradient_bottom, Some(theme::Color::rgb(0xabcdef)));
     }
 
@@ -532,8 +622,17 @@ mod tests {
             advance: 8.0,
             ascent: 12,
         };
-        assert!(list.push_text_run(run, 10.0, 20.0, color(), false, Rect::new(0.0, 0.0, 400.0, 300.0),));
-        let DrawCommand::TextRun(command) = &list.commands()[0] else { panic!("expected text run") };
+        assert!(list.push_text_run(
+            run,
+            10.0,
+            20.0,
+            color(),
+            false,
+            Rect::new(0.0, 0.0, 400.0, 300.0),
+        ));
+        let DrawCommand::TextRun(command) = &list.commands()[0] else {
+            panic!("expected text run")
+        };
         assert_eq!(command.run.glyphs.len(), 1);
         assert_eq!(command.run.glyphs[0].key, 7);
     }
@@ -554,9 +653,23 @@ mod tests {
             advance: 0.0,
             ascent: 12,
         };
-        assert!(list.push_text_run(run.clone(), 10.0, 10.0, color(), false, Rect::new(0.0, 0.0, 400.0, 300.0)));
+        assert!(list.push_text_run(
+            run.clone(),
+            10.0,
+            10.0,
+            color(),
+            false,
+            Rect::new(0.0, 0.0, 400.0, 300.0)
+        ));
         assert_eq!(list.commands().len(), 1);
         // The vertical renderer places this mark below its origin.
-        assert!(list.push_text_run(run, 10.0, 10.0, color(), true, Rect::new(0.0, 11.0, 20.0, 2.0)));
+        assert!(list.push_text_run(
+            run,
+            10.0,
+            10.0,
+            color(),
+            true,
+            Rect::new(0.0, 11.0, 20.0, 2.0)
+        ));
     }
 }

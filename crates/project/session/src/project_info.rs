@@ -48,7 +48,10 @@ impl WorkClock {
 
     /// Counted until `now`.
     pub fn elapsed(&self, now: Instant) -> Duration {
-        self.banked + self.since.map_or(Duration::ZERO, |t| now.saturating_duration_since(t))
+        self.banked
+            + self
+                .since
+                .map_or(Duration::ZERO, |t| now.saturating_duration_since(t))
     }
 
     /// Back to zero (a project opened or created, its working time reset); it goes on counting while the window is in
@@ -97,7 +100,11 @@ pub fn spent_text(days: f64) -> String {
     }
     let (h, m) = (minutes / 60, minutes % 60);
     let word = |n: u64, one: &'static str, many: &'static str| if n == 1 { one } else { many };
-    format!("Total time spent on it:  {h} {} {m} {}.", word(h, "hour", "hours"), word(m, "minute", "minutes"))
+    format!(
+        "Total time spent on it:  {h} {} {m} {}.",
+        word(h, "hour", "hours"),
+        word(m, "minute", "minutes")
+    )
 }
 
 /// The footer's counts (spec: flp/events/project-info.md "Info counts").
@@ -117,14 +124,23 @@ pub struct Counts {
 }
 
 pub fn counts(p: &Project) -> Counts {
-    let slots =
-        p.mixer.iter().flat_map(|m| m.slots.iter()).filter(|s| s.as_ref().is_some_and(|s| !s.name.is_empty())).count();
+    let slots = p
+        .mixer
+        .iter()
+        .flat_map(|m| m.slots.iter())
+        .filter(|s| s.as_ref().is_some_and(|s| !s.name.is_empty()))
+        .count();
     let clips = p.arrangement().map_or(&[][..], |a| &a.clips[..]);
     let mut tracks: Vec<u16> = clips.iter().map(|c| c.track).collect();
     tracks.sort_unstable();
     tracks.dedup();
     Counts {
-        plugins: p.channels.iter().filter(|c| c.plugin.as_deref().is_some_and(|n| !n.is_empty())).count() + slots,
+        plugins: p
+            .channels
+            .iter()
+            .filter(|c| c.plugin.as_deref().is_some_and(|n| !n.is_empty()))
+            .count()
+            + slots,
         channels: p.channels.len(),
         mixer_tracks: mixer_tracks(p),
         arrangements: p.arrangements.len(),
@@ -222,7 +238,10 @@ pub const GENRES: [&str; 56] = [
 pub fn work_time_now() -> WorkTime {
     #[cfg(any(test, feature = "test-util"))]
     if !crate::time::still() {
-        return WorkTime { started: 46_000.5, spent: 0.0 };
+        return WorkTime {
+            started: 46_000.5,
+            spent: 0.0,
+        };
     }
     flp::project::work_time_now()
 }
@@ -243,8 +262,18 @@ mod tests {
         p.channels[0].plugin = Some("Haze Sampler".into());
         p.channels[1].plugin = Some(String::new());
         p.channels[2].plugin = None;
-        (p.channels[0].mixer_track, p.channels[1].mixer_track, p.channels[2].mixer_track) = (1, 1, 0);
-        let slot = |name: &str| Some(SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() });
+        (
+            p.channels[0].mixer_track,
+            p.channels[1].mixer_track,
+            p.channels[2].mixer_track,
+        ) = (1, 1, 0);
+        let slot = |name: &str| {
+            Some(SlotPlugin {
+                id: model::Id::NONE,
+                name: name.into(),
+                state: Vec::new(),
+            })
+        };
         let mut m = MixerTrack::new(0);
         m.slots[0] = slot("Fruity Limiter");
         m.slots[3] = slot("");
@@ -253,16 +282,37 @@ mod tests {
         p.mixer = vec![m, m2, MixerTrack::new(2)];
         let clip = |pos, track| Clip::new(pos, 96, track, ClipSource::Pattern(1));
         p.arrangements = vec![
-            Arrangement { number: 0, clips: vec![clip(0, 0), clip(96, 0), clip(0, 4)], ..Default::default() },
-            Arrangement { number: 1, clips: vec![clip(0, 7)], ..Default::default() },
+            Arrangement {
+                number: 0,
+                clips: vec![clip(0, 0), clip(96, 0), clip(0, 4)],
+                ..Default::default()
+            },
+            Arrangement {
+                number: 1,
+                clips: vec![clip(0, 7)],
+                ..Default::default()
+            },
         ];
         p.current_arrangement = None;
         p.patterns = vec![
-            Pattern { notes: vec![Note::step(0, 0), Note::step(0, 24)], ..Default::default() },
-            Pattern { notes: vec![Note::step(1, 0)], ..Default::default() },
+            Pattern {
+                notes: vec![Note::step(0, 0), Note::step(0, 24)],
+                ..Default::default()
+            },
+            Pattern {
+                notes: vec![Note::step(1, 0)],
+                ..Default::default()
+            },
         ];
-        let want =
-            Counts { plugins: 3, channels: 3, mixer_tracks: 2, arrangements: 2, pl_tracks: 2, pl_clips: 3, notes: 3 };
+        let want = Counts {
+            plugins: 3,
+            channels: 3,
+            mixer_tracks: 2,
+            arrangements: 2,
+            pl_tracks: 2,
+            pl_clips: 3,
+            notes: 3,
+        };
         assert_eq!(counts(&p), want);
         // The playlist counts follow the current arrangement.
         p.current_arrangement = Some(1);
@@ -282,18 +332,29 @@ mod tests {
         p.mixer = (0..5).map(MixerTrack::new).collect();
         p.channels = vec![ch.clone()];
         p.channels[0].mixer_track = 0;
-        assert_eq!(mixer_tracks(&p), 1, "a channel on the master counts the master; routes to the master do not");
+        assert_eq!(
+            mixer_tracks(&p),
+            1,
+            "a channel on the master counts the master; routes to the master do not"
+        );
         // A named track holding an effect, which nothing routes to: not counted.
         p.mixer[2].name = Some("Bus".into());
-        p.mixer[2].slots[0] =
-            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new() });
+        p.mixer[2].slots[0] = Some(SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Limiter".into(),
+            state: Vec::new(),
+        });
         assert_eq!(mixer_tracks(&p), 1);
         // A send: insert 1 routes to insert 3 too, so 3 counts, but not 1 for its own routes.
         p.mixer[1].routes = vec![0, 3];
         assert_eq!(mixer_tracks(&p), 2);
         // Channels on inserts: each insert once, and the master no more once no channel goes to it.
         p.channels = vec![ch.clone(), ch.clone(), ch];
-        (p.channels[0].mixer_track, p.channels[1].mixer_track, p.channels[2].mixer_track) = (4, 4, 3);
+        (
+            p.channels[0].mixer_track,
+            p.channels[1].mixer_track,
+            p.channels[2].mixer_track,
+        ) = (4, 4, 3);
         assert_eq!(mixer_tracks(&p), 2, "inserts 3 and 4");
         p.mixer[4].routes = vec![2];
         assert_eq!(mixer_tracks(&p), 3, "insert 2 receives from insert 4");

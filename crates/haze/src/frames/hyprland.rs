@@ -85,34 +85,38 @@ pub fn plain() {
     if PLAIN_IN_FLIGHT.swap(true, Ordering::AcqRel) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("haze-hyprland-plain".into()).spawn(|| {
-        struct Guard;
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                PLAIN_IN_FLIGHT.store(false, Ordering::Release);
-            }
-        }
-        let _guard = Guard;
-
-        loop {
-            PLAIN_REARM.store(false, Ordering::Release);
-            let start = Instant::now();
-            let mut settled_until: Option<Instant> = None;
-            while start.elapsed() < Duration::from_millis(1500) {
-                std::thread::sleep(Duration::from_millis(30));
-                let Some((targets, main, worker_addrs)) = ours() else { return };
-                if !targets.is_empty() {
-                    apply_targets(targets, main.as_ref(), &worker_addrs);
-                    settled_until = Some(Instant::now() + Duration::from_millis(300));
-                } else if settled_until.is_some_and(|until| Instant::now() >= until) {
-                    break;
+    let spawned = std::thread::Builder::new()
+        .name("haze-hyprland-plain".into())
+        .spawn(|| {
+            struct Guard;
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    PLAIN_IN_FLIGHT.store(false, Ordering::Release);
                 }
             }
-            if !PLAIN_REARM.load(Ordering::Acquire) {
-                return;
+            let _guard = Guard;
+
+            loop {
+                PLAIN_REARM.store(false, Ordering::Release);
+                let start = Instant::now();
+                let mut settled_until: Option<Instant> = None;
+                while start.elapsed() < Duration::from_millis(1500) {
+                    std::thread::sleep(Duration::from_millis(30));
+                    let Some((targets, main, worker_addrs)) = ours() else {
+                        return;
+                    };
+                    if !targets.is_empty() {
+                        apply_targets(targets, main.as_ref(), &worker_addrs);
+                        settled_until = Some(Instant::now() + Duration::from_millis(300));
+                    } else if settled_until.is_some_and(|until| Instant::now() >= until) {
+                        break;
+                    }
+                }
+                if !PLAIN_REARM.load(Ordering::Acquire) {
+                    return;
+                }
             }
-        }
-    });
+        });
     if spawned.is_err() {
         PLAIN_IN_FLIGHT.store(false, Ordering::Release);
     }
@@ -125,36 +129,47 @@ pub fn ensure_workspace_guard() {
     if !running() || GUARD_STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("haze-hyprland-guard".into()).spawn(|| {
-        struct Guard;
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                GUARD_STARTED.store(false, Ordering::Release);
+    let spawned = std::thread::Builder::new()
+        .name("haze-hyprland-guard".into())
+        .spawn(|| {
+            struct Guard;
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    GUARD_STARTED.store(false, Ordering::Release);
+                }
             }
-        }
-        let _guard = Guard;
-        let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else { return };
-        let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else { return };
-        let path = std::path::Path::new(&dir).join("hypr").join(sig).join(".socket2.sock");
-        let Ok(stream) = UnixStream::connect(path) else { return };
-        let mut reader = std::io::BufReader::new(stream);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {
-                    if line.starts_with("movewindow>>")
-                        || line.starts_with("movewindowv2>>")
-                        || line.starts_with("workspace>>")
-                        || line.starts_with("workspacev2>>")
-                    {
-                        sync_workspace();
+            let _guard = Guard;
+            let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+                return;
+            };
+            let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else {
+                return;
+            };
+            let path = std::path::Path::new(&dir)
+                .join("hypr")
+                .join(sig)
+                .join(".socket2.sock");
+            let Ok(stream) = UnixStream::connect(path) else {
+                return;
+            };
+            let mut reader = std::io::BufReader::new(stream);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if line.starts_with("movewindow>>")
+                            || line.starts_with("movewindowv2>>")
+                            || line.starts_with("workspace>>")
+                            || line.starts_with("workspacev2>>")
+                        {
+                            sync_workspace();
+                        }
                     }
                 }
             }
-        }
-    });
+        });
     if spawned.is_err() {
         GUARD_STARTED.store(false, Ordering::Release);
     }
@@ -170,26 +185,28 @@ pub fn sync_workspace() {
         PLAIN_REARM.store(true, Ordering::Release);
         return;
     }
-    let spawned = std::thread::Builder::new().name("haze-hyprland-sync".into()).spawn(|| {
-        struct Guard;
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                PLAIN_IN_FLIGHT.store(false, Ordering::Release);
+    let spawned = std::thread::Builder::new()
+        .name("haze-hyprland-sync".into())
+        .spawn(|| {
+            struct Guard;
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    PLAIN_IN_FLIGHT.store(false, Ordering::Release);
+                }
             }
-        }
-        let _guard = Guard;
-        loop {
-            PLAIN_REARM.store(false, Ordering::Release);
-            if let Some((targets, main, worker_addrs)) = ours()
-                && !targets.is_empty()
-            {
-                apply_targets(targets, main.as_ref(), &worker_addrs);
+            let _guard = Guard;
+            loop {
+                PLAIN_REARM.store(false, Ordering::Release);
+                if let Some((targets, main, worker_addrs)) = ours()
+                    && !targets.is_empty()
+                {
+                    apply_targets(targets, main.as_ref(), &worker_addrs);
+                }
+                if !PLAIN_REARM.load(Ordering::Acquire) {
+                    break;
+                }
             }
-            if !PLAIN_REARM.load(Ordering::Acquire) {
-                break;
-            }
-        }
-    });
+        });
     if spawned.is_err() {
         PLAIN_IN_FLIGHT.store(false, Ordering::Release);
     }
@@ -223,14 +240,21 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>, worker_ad
             set_prop(&item.address, "no_anim", "noanim", "1");
             newly_plain.push(item.address.clone());
         }
-        ask(&format!("dispatch alterzorder top,address:{}", item.address));
+        ask(&format!(
+            "dispatch alterzorder top,address:{}",
+            item.address
+        ));
     }
     // Keep any open plugin-worker XWayland popups (e.g. JUCE/Surge XT menus) above Haze's frames.
     for addr in worker_addrs {
         let _ = ask(&format!("dispatch alterzorder top,address:{addr}"));
     }
     if !newly_plain.is_empty() {
-        PLAIN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).extend(newly_plain);
+        PLAIN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(HashSet::new)
+            .extend(newly_plain);
     }
 }
 
@@ -240,42 +264,50 @@ pub fn set_zorder(top: bool) {
     if !running() {
         return;
     }
-    let _ = std::thread::Builder::new().name("haze-hyprland-zorder".into()).spawn(move || {
-        let pid = std::process::id() as u64;
-        // If focus moved to a popup menu or dialog owned by an isolated plugin worker (e.g. JUCE/Surge XT),
-        // keep Haze's plugin frames raised so the plugin window and its popup stay above Haze.
-        if !top
-            && let Some(active_raw) = ask("j/activewindow")
-            && let Ok(active) = serde_json::from_str::<serde_json::Value>(&active_raw)
-            && active["pid"].as_u64().is_some_and(|p| p == pid || is_worker_pid(p, pid))
-        {
-            return;
-        }
-        let Some(raw) = ask("j/clients") else { return };
-        let Ok(list) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
-        let Some(clients) = list.as_array() else { return };
-        let dir = if top { "top" } else { "bottom" };
-        // Adjust Haze's own plugin frame windows, and when raising, keep any open worker-owned
-        // popup menus/dialogs (e.g. JUCE/Surge XT) stacked on top of the plugin frames.
-        for c in clients {
-            if c["xwayland"].as_bool() == Some(true)
-                && c["pid"].as_u64() == Some(pid)
-                && let Some(addr) = c["address"].as_str()
+    let _ = std::thread::Builder::new()
+        .name("haze-hyprland-zorder".into())
+        .spawn(move || {
+            let pid = std::process::id() as u64;
+            // If focus moved to a popup menu or dialog owned by an isolated plugin worker (e.g. JUCE/Surge XT),
+            // keep Haze's plugin frames raised so the plugin window and its popup stay above Haze.
+            if !top
+                && let Some(active_raw) = ask("j/activewindow")
+                && let Ok(active) = serde_json::from_str::<serde_json::Value>(&active_raw)
+                && active["pid"]
+                    .as_u64()
+                    .is_some_and(|p| p == pid || is_worker_pid(p, pid))
             {
-                let _ = ask(&format!("dispatch alterzorder {dir},address:{addr}"));
+                return;
             }
-        }
-        if top {
+            let Some(raw) = ask("j/clients") else { return };
+            let Ok(list) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                return;
+            };
+            let Some(clients) = list.as_array() else {
+                return;
+            };
+            let dir = if top { "top" } else { "bottom" };
+            // Adjust Haze's own plugin frame windows, and when raising, keep any open worker-owned
+            // popup menus/dialogs (e.g. JUCE/Surge XT) stacked on top of the plugin frames.
             for c in clients {
                 if c["xwayland"].as_bool() == Some(true)
-                    && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
+                    && c["pid"].as_u64() == Some(pid)
                     && let Some(addr) = c["address"].as_str()
                 {
-                    let _ = ask(&format!("dispatch alterzorder top,address:{addr}"));
+                    let _ = ask(&format!("dispatch alterzorder {dir},address:{addr}"));
                 }
             }
-        }
-    });
+            if top {
+                for c in clients {
+                    if c["xwayland"].as_bool() == Some(true)
+                        && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
+                        && let Some(addr) = c["address"].as_str()
+                    {
+                        let _ = ask(&format!("dispatch alterzorder top,address:{addr}"));
+                    }
+                }
+            }
+        });
 }
 
 /// A title-bar drag: the window under the pointer (one of ours) and where the pointer holds it.
@@ -308,8 +340,16 @@ impl Drag {
         let (c, at, win_size) = clients
             .iter()
             .filter(|c| c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64() == Some(pid))
-            .map(|c| (c, (num(&c["at"], 0), num(&c["at"], 1)), (num(&c["size"], 0), num(&c["size"], 1))))
-            .filter(|(_, at, size)| cx >= at.0 && cy >= at.1 && cx < at.0 + size.0 && cy < at.1 + size.1)
+            .map(|c| {
+                (
+                    c,
+                    (num(&c["at"], 0), num(&c["at"], 1)),
+                    (num(&c["size"], 0), num(&c["size"], 1)),
+                )
+            })
+            .filter(|(_, at, size)| {
+                cx >= at.0 && cy >= at.1 && cx < at.0 + size.0 && cy < at.1 + size.1
+            })
             .min_by_key(|(c, ..)| c["focusHistoryID"].as_i64().unwrap_or(i64::MAX))?;
         let address = c["address"].as_str()?.to_owned();
         let bounds = clamp_to_main
@@ -380,11 +420,24 @@ fn workspace_spec(ws: &serde_json::Value) -> Option<(i64, String)> {
 }
 
 fn find_main_window(clients: &[serde_json::Value], pid: u64) -> Option<MainWindow> {
-    let main = clients.iter().find(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(false))?;
+    let main = clients
+        .iter()
+        .find(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(false))?;
     let (ws_id, ws_spec) = workspace_spec(&main["workspace"])?;
-    let at = (main["at"][0].as_f64().unwrap_or(0.0), main["at"][1].as_f64().unwrap_or(0.0));
-    let size = (main["size"][0].as_f64().unwrap_or(0.0), main["size"][1].as_f64().unwrap_or(0.0));
-    Some(MainWindow { ws_id, ws_spec, at, size })
+    let at = (
+        main["at"][0].as_f64().unwrap_or(0.0),
+        main["at"][1].as_f64().unwrap_or(0.0),
+    );
+    let size = (
+        main["size"][0].as_f64().unwrap_or(0.0),
+        main["size"][1].as_f64().unwrap_or(0.0),
+    );
+    Some(MainWindow {
+        ws_id,
+        ws_spec,
+        at,
+        size,
+    })
 }
 
 /// Returns true when `client_pid` is a direct child process of Haze (such as `haze-plugin-worker`).
@@ -414,7 +467,12 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
     let main = find_main_window(clients, pid).or_else(|| {
         let active: serde_json::Value = serde_json::from_str(&ask("j/activeworkspace")?).ok()?;
         let (ws_id, ws_spec) = workspace_spec(&active)?;
-        Some(MainWindow { ws_id, ws_spec, at: (0.0, 0.0), size: (0.0, 0.0) })
+        Some(MainWindow {
+            ws_id,
+            ws_spec,
+            at: (0.0, 0.0),
+            size: (0.0, 0.0),
+        })
     });
     struct XWaylandClient<'a> {
         address: &'a str,
@@ -432,8 +490,16 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
             let address = c["address"].as_str()?;
             let workspace = c["workspace"]["id"].as_i64();
             let floating = c["floating"].as_bool().unwrap_or(false);
-            let size = (c["size"][0].as_f64().unwrap_or(0.0), c["size"][1].as_f64().unwrap_or(0.0));
-            Some(XWaylandClient { address, workspace, floating, size })
+            let size = (
+                c["size"][0].as_f64().unwrap_or(0.0),
+                c["size"][1].as_f64().unwrap_or(0.0),
+            );
+            Some(XWaylandClient {
+                address,
+                workspace,
+                floating,
+                size,
+            })
         })
         .collect();
     let live: HashSet<&str> = xw.iter().map(|client| client.address).collect();
@@ -445,7 +511,9 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
         .into_iter()
         .filter_map(|client| {
             let needs_plain = !done.as_ref().is_some_and(|d| d.contains(client.address));
-            let wrong_ws = main.as_ref().is_some_and(|m| client.workspace != Some(m.ws_id));
+            let wrong_ws = main
+                .as_ref()
+                .is_some_and(|m| client.workspace != Some(m.ws_id));
             let needs_float = !client.floating;
             (needs_plain || wrong_ws || needs_float).then(|| TargetFrame {
                 address: client.address.to_owned(),
@@ -458,7 +526,10 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
         .collect();
     let worker_addrs: Vec<String> = clients
         .iter()
-        .filter(|c| c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid)))
+        .filter(|c| {
+            c["xwayland"].as_bool() == Some(true)
+                && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
+        })
         .filter_map(|c| c["address"].as_str().map(str::to_owned))
         .collect();
     Some((targets, main, worker_addrs))
@@ -466,7 +537,8 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
 
 /// Sets a window floating (Hyprland Lua dispatch, else classic syntax).
 fn float_window(address: &str) {
-    let lua = format!("dispatch hl.dsp.window.float({{ action = 'set', window = 'address:{address}' }})");
+    let lua =
+        format!("dispatch hl.dsp.window.float({{ action = 'set', window = 'address:{address}' }})");
     if ask(&lua).as_deref() != Some("ok") {
         ask(&format!("dispatch setfloating address:{address}"));
     }
@@ -484,7 +556,10 @@ fn move_to_workspace(address: &str, main: &MainWindow) {
         "dispatch hl.dsp.window.move({{ workspace = {ws_lua}, follow = false, window = 'address:{address}' }})"
     );
     if ask(&lua).as_deref() != Some("ok") {
-        ask(&format!("dispatch movetoworkspacesilent {},address:{address}", main.ws_spec));
+        ask(&format!(
+            "dispatch movetoworkspacesilent {},address:{address}",
+            main.ws_spec
+        ));
     }
 }
 
@@ -493,16 +568,27 @@ fn move_to_workspace(address: &str, main: &MainWindow) {
 fn move_window(address: &str, x: i64, y: i64) {
     match IPC_DIALECT.load(Ordering::Relaxed) {
         1 => {
-            let _ = ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}"));
+            let _ = ask(&format!(
+                "dispatch movewindowpixel exact {x} {y},address:{address}"
+            ));
         }
         2 => {
-            let _ = ask(&format!("dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"));
+            let _ = ask(&format!(
+                "dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"
+            ));
         }
         _ => {
-            if ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}")).as_deref() == Some("ok") {
+            if ask(&format!(
+                "dispatch movewindowpixel exact {x} {y},address:{address}"
+            ))
+            .as_deref()
+                == Some("ok")
+            {
                 IPC_DIALECT.store(1, Ordering::Relaxed);
-            } else if ask(&format!("dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"))
-                .as_deref()
+            } else if ask(&format!(
+                "dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"
+            ))
+            .as_deref()
                 == Some("ok")
             {
                 IPC_DIALECT.store(2, Ordering::Relaxed);
@@ -521,11 +607,20 @@ fn set_prop(address: &str, modern: &str, classic: &str, value: &str) {
             return;
         }
     }
-    if ask(&format!("dispatch setprop address:{address} {classic} {value}")).as_deref() == Some("ok") {
+    if ask(&format!(
+        "dispatch setprop address:{address} {classic} {value}"
+    ))
+    .as_deref()
+        == Some("ok")
+    {
         return;
     }
     if modern != classic
-        && ask(&format!("dispatch setprop address:{address} {modern} {value}")).as_deref() == Some("ok")
+        && ask(&format!(
+            "dispatch setprop address:{address} {modern} {value}"
+        ))
+        .as_deref()
+            == Some("ok")
     {
         return;
     }
@@ -541,7 +636,10 @@ fn set_prop(address: &str, modern: &str, classic: &str, value: &str) {
 fn ask(request: &str) -> Option<String> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")?;
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
-    let path = std::path::Path::new(&dir).join("hypr").join(sig).join(".socket.sock");
+    let path = std::path::Path::new(&dir)
+        .join("hypr")
+        .join(sig)
+        .join(".socket.sock");
     let mut s = UnixStream::connect(path).ok()?;
     s.set_read_timeout(Some(Duration::from_millis(500))).ok()?;
     s.write_all(request.as_bytes()).ok()?;

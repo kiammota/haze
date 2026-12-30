@@ -17,7 +17,9 @@ impl crate::app::App {
 
     /// Answers the requests waiting (on every tick).
     pub fn control_tick(&mut self) {
-        let Some(mut server) = self.state.session.rpc_server.take() else { return };
+        let Some(mut server) = self.state.session.rpc_server.take() else {
+            return;
+        };
         while let Ok(req) = server.rx.try_recv() {
             let level = server.level;
             let headless = server.headless;

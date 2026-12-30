@@ -70,10 +70,12 @@ fn nonempty(name: &str) -> Option<OsString> {
 }
 
 fn runtime_dir() -> PathBuf {
-    nonempty("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        // SAFETY: getuid has no preconditions.
-        PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }))
-    })
+    nonempty("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            // SAFETY: getuid has no preconditions.
+            PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }))
+        })
 }
 
 fn candidates() -> Vec<PathBuf> {
@@ -107,22 +109,39 @@ fn candidates() -> Vec<PathBuf> {
 }
 
 fn discover() -> Selection {
-    let x11_available = nonempty("DISPLAY").is_some() && x11rb::rust_connection::RustConnection::connect(None).is_ok();
+    let x11_available = nonempty("DISPLAY").is_some()
+        && x11rb::rust_connection::RustConnection::connect(None).is_ok();
     // An inherited socket must remain unread for winit. Validate its peer without consuming bytes.
     if let Some(compositor) = inherited_socket() {
         let retry = nonempty("HAZE_INTERNAL_X11_RETRY").is_some();
         if !retry || !x11_available {
-            return Selection { protocol: Protocol::Wayland, x11_available, compositor, socket: None };
+            return Selection {
+                protocol: Protocol::Wayland,
+                x11_available,
+                compositor,
+                socket: None,
+            };
         }
     }
-    let wayland = candidates().into_iter().find_map(|p| probe(&p).map(|name| (p, name)));
-    let protocol = choose(wayland.is_some(), x11_available, nonempty("HAZE_INTERNAL_X11_RETRY").is_some());
+    let wayland = candidates()
+        .into_iter()
+        .find_map(|p| probe(&p).map(|name| (p, name)));
+    let protocol = choose(
+        wayland.is_some(),
+        x11_available,
+        nonempty("HAZE_INTERNAL_X11_RETRY").is_some(),
+    );
     let (socket, compositor) = if protocol == Protocol::Wayland {
         wayland.map(|(p, c)| (Some(p), c)).unwrap_or_default()
     } else {
         (None, None)
     };
-    Selection { protocol, x11_available, compositor, socket }
+    Selection {
+        protocol,
+        x11_available,
+        compositor,
+        socket,
+    }
 }
 
 fn inherited_socket() -> Option<Option<String>> {

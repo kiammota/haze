@@ -15,7 +15,10 @@ use crate::prefs::{self, Slider, HORIZONTAL_SCROLLING_SPEED, VERTICAL_SCROLLING_
 /// The wheel's steps (`dx` sideways, `dy` vertical) at the scrolling speeds.
 pub fn scaled(dx: f32, dy: f32) -> (f32, f32) {
     let k = |s: &Slider| f32::from(prefs::slider(s)) / 256.0;
-    (dx * k(&HORIZONTAL_SCROLLING_SPEED), dy * k(&VERTICAL_SCROLLING_SPEED))
+    (
+        dx * k(&HORIZONTAL_SCROLLING_SPEED),
+        dy * k(&VERTICAL_SCROLLING_SPEED),
+    )
 }
 
 #[cfg(test)]
@@ -38,8 +41,13 @@ mod tests {
         app.paint(c, None);
         let g = app.pl_grid().expect("the playlist grid");
         let at = (0..40)
-            .flat_map(|i| (0..10).map(move |j| (g.x + 40.0 + i as f32 * 30.0, g.y + 40.0 + j as f32 * 40.0)))
-            .find(|&(x, y)| app.top_hit(x, y).is_some_and(|h| h.action == Action::PlaylistArea))
+            .flat_map(|i| {
+                (0..10).map(move |j| (g.x + 40.0 + i as f32 * 30.0, g.y + 40.0 + j as f32 * 40.0))
+            })
+            .find(|&(x, y)| {
+                app.top_hit(x, y)
+                    .is_some_and(|h| h.action == Action::PlaylistArea)
+            })
             .expect("an empty spot of the grid");
         app.mouse_move(at.0, at.1);
         app
@@ -64,11 +72,27 @@ mod tests {
         assert!(step > 0.0, "the sideways wheel scrolls");
         for (v, k) in [(0, 0.0), (256, 1.0), (512, 2.0), (128, 0.5)] {
             speeds(v, 256);
-            assert_eq!(pl_notch(&mut app, 0.0, -1.0, false), (0.0, row * k), "vertical at {v}");
-            assert_eq!(pl_notch(&mut app, -1.0, 0.0, false), (step, 0.0), "the horizontal speed stays 256");
+            assert_eq!(
+                pl_notch(&mut app, 0.0, -1.0, false),
+                (0.0, row * k),
+                "vertical at {v}"
+            );
+            assert_eq!(
+                pl_notch(&mut app, -1.0, 0.0, false),
+                (step, 0.0),
+                "the horizontal speed stays 256"
+            );
             speeds(256, v);
-            assert_eq!(pl_notch(&mut app, -1.0, 0.0, false), (step * k, 0.0), "horizontal at {v}");
-            assert_eq!(pl_notch(&mut app, 0.0, -1.0, false), (0.0, row), "the vertical speed stays 256");
+            assert_eq!(
+                pl_notch(&mut app, -1.0, 0.0, false),
+                (step * k, 0.0),
+                "horizontal at {v}"
+            );
+            assert_eq!(
+                pl_notch(&mut app, 0.0, -1.0, false),
+                (0.0, row),
+                "the vertical speed stays 256"
+            );
         }
         speeds(256, 256);
     }
@@ -80,7 +104,10 @@ mod tests {
         let mut app = playlist(&mut c);
         speeds(256, 256);
         let shifted = pl_notch(&mut app, 0.0, -1.0, true);
-        assert!(shifted.0 > 0.0 && shifted.1 == 0.0, "Shift+wheel scrolls sideways");
+        assert!(
+            shifted.0 > 0.0 && shifted.1 == 0.0,
+            "Shift+wheel scrolls sideways"
+        );
         let zoom = |app: &mut App| {
             let w0 = app.state.playlist_bar_w;
             app.wheel(0.0, 1.0, false, true);
@@ -92,12 +119,23 @@ mod tests {
         assert!(zoomed > app.state.playlist_bar_w, "Ctrl+wheel zooms in");
         let mut piano = piano(&mut c);
         let (pz, pshift) = piano_zoom_and_shift(&mut piano);
-        assert!(pz != piano.state.piano.px_per_beat && pshift > 0.0, "the piano roll zooms and scrolls: {pz} {pshift}");
+        assert!(
+            pz != piano.state.piano.px_per_beat && pshift > 0.0,
+            "the piano roll zooms and scrolls: {pz} {pshift}"
+        );
         for (v, h) in [(0, 0), (512, 512), (0, 512)] {
             speeds(v, h);
-            assert_eq!(pl_notch(&mut app, 0.0, -1.0, true), shifted, "Shift+wheel at {v} / {h}");
+            assert_eq!(
+                pl_notch(&mut app, 0.0, -1.0, true),
+                shifted,
+                "Shift+wheel at {v} / {h}"
+            );
             assert_eq!(zoom(&mut app), zoomed, "Ctrl+wheel at {v} / {h}");
-            assert_eq!(piano_zoom_and_shift(&mut piano), (pz, pshift), "the piano roll at {v} / {h}");
+            assert_eq!(
+                piano_zoom_and_shift(&mut piano),
+                (pz, pshift),
+                "the piano roll at {v} / {h}"
+            );
         }
         speeds(256, 256);
     }
@@ -110,7 +148,10 @@ mod tests {
         app.paint(c, None);
         let g = app.piano_geom().expect("the piano roll").grid;
         let (x, y) = (g.x + g.w / 2.0, g.y + g.h / 2.0);
-        assert!(app.top_hit(x, y).is_some_and(|h| matches!(h.action, Action::PianoGrid | Action::PianoNote(_))));
+        assert!(
+            app.top_hit(x, y)
+                .is_some_and(|h| matches!(h.action, Action::PianoGrid | Action::PianoNote(_)))
+        );
         app.mouse_move(x, y);
         app
     }
@@ -142,13 +183,29 @@ mod tests {
         let row = app.state.piano.row_h;
         let step = piano_notch(&mut app, -1.0, 0.0, false).0;
         assert!(step > 0.0, "the sideways wheel scrolls");
-        assert_eq!(piano_notch(&mut app, 0.0, -1.0, false), (0.0, 3.0 * row), "three rows a notch at the default");
+        assert_eq!(
+            piano_notch(&mut app, 0.0, -1.0, false),
+            (0.0, 3.0 * row),
+            "three rows a notch at the default"
+        );
         for (v, k) in [(0, 0.0), (256, 1.0), (512, 2.0)] {
             speeds(v, 256);
-            assert_eq!(piano_notch(&mut app, 0.0, -1.0, false), (0.0, 3.0 * row * k), "vertical at {v}");
-            assert_eq!(piano_notch(&mut app, 0.0, 1.0, false), (0.0, -3.0 * row * k), "vertical up at {v}");
+            assert_eq!(
+                piano_notch(&mut app, 0.0, -1.0, false),
+                (0.0, 3.0 * row * k),
+                "vertical at {v}"
+            );
+            assert_eq!(
+                piano_notch(&mut app, 0.0, 1.0, false),
+                (0.0, -3.0 * row * k),
+                "vertical up at {v}"
+            );
             speeds(256, v);
-            assert_eq!(piano_notch(&mut app, -1.0, 0.0, false), (step * k, 0.0), "horizontal at {v}");
+            assert_eq!(
+                piano_notch(&mut app, -1.0, 0.0, false),
+                (step * k, 0.0),
+                "horizontal at {v}"
+            );
         }
         speeds(256, 256);
     }

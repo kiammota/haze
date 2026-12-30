@@ -17,30 +17,49 @@ use host::{Menu, MenuItem};
 /// inside a submenu is shown inline in it, under a header with its title.
 #[cfg_attr(not(plugin_windows), allow(dead_code))]
 pub fn popup(key: usize, m: &Menu, x: f32, y: f32) -> Popup {
-    Popup { x, y, items: rows(key, m.id, &m.items, 0), sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items: rows(key, m.id, &m.items, 0),
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 fn rows(key: usize, id: u64, items: &[MenuItem], depth: usize) -> Vec<PItem> {
     let mut out = Vec::new();
     for it in items {
         match it {
-            MenuItem::Entry { label, pick, enabled, checked } => {
-                let row = PItem::new(label.clone(), Cmd::PluginMenu(key, id, *pick)).mark(if *checked {
-                    Mark::Check(true)
-                } else {
-                    Mark::None
-                });
+            MenuItem::Entry {
+                label,
+                pick,
+                enabled,
+                checked,
+            } => {
+                let row =
+                    PItem::new(label.clone(), Cmd::PluginMenu(key, id, *pick)).mark(if *checked {
+                        Mark::Check(true)
+                    } else {
+                        Mark::None
+                    });
                 out.push(if *enabled { row } else { row.off() });
             }
             MenuItem::Separator => out.push(PItem::sep()),
             MenuItem::Sub { label, items } if depth == 0 => {
                 let sub = PItem::sub(label.clone(), rows(key, id, items, 1));
                 // Nothing in it: shown greyed, it opens nothing.
-                out.push(if sub.children.is_empty() { sub.off() } else { sub });
+                out.push(if sub.children.is_empty() {
+                    sub.off()
+                } else {
+                    sub
+                });
             }
             MenuItem::Sub { label, items } => {
                 out.push(PItem::sep());
-                out.push(PItem { head: true, ..PItem::new(label.clone(), Cmd::Nothing) });
+                out.push(PItem {
+                    head: true,
+                    ..PItem::new(label.clone(), Cmd::Nothing)
+                });
                 out.extend(rows(key, id, items, depth + 1));
                 out.push(PItem::sep());
             }
@@ -66,7 +85,9 @@ fn tidy(items: Vec<PItem>) -> Vec<PItem> {
 /// Popup `p` shows plugin menu `id`.
 pub fn holds(p: &Popup, id: u64) -> bool {
     fn any(items: &[PItem], id: u64) -> bool {
-        items.iter().any(|i| matches!(i.cmd, Cmd::PluginMenu(_, m, _) if m == id) || any(&i.children, id))
+        items
+            .iter()
+            .any(|i| matches!(i.cmd, Cmd::PluginMenu(_, m, _) if m == id) || any(&i.children, id))
     }
     any(&p.items, id)
 }
@@ -79,7 +100,13 @@ impl App {
     pub fn show_plugin_menu(&mut self, key: usize, m: &Menu, at: (f32, f32)) -> bool {
         let p = popup(key, m, at.0, at.1);
         if let Some((k, id)) = self.plugin_menu.take() {
-            if self.state.playlist.popup.as_ref().is_some_and(|q| holds(q, id)) {
+            if self
+                .state
+                .playlist
+                .popup
+                .as_ref()
+                .is_some_and(|q| holds(q, id))
+            {
                 self.state.playlist.popup = None;
             }
             if id != m.id {
@@ -98,8 +125,15 @@ impl App {
     /// Each tick: the plugin menu's popup closed without a pick (a click elsewhere, Escape, another popup), or the
     /// plugin's editor closed under it (the menu went with it, so the popup goes too). The plugin is told.
     pub fn plugin_menu_tick(&mut self) {
-        let Some((key, id)) = self.plugin_menu else { return };
-        let shown = self.state.playlist.popup.as_ref().is_some_and(|p| holds(p, id));
+        let Some((key, id)) = self.plugin_menu else {
+            return;
+        };
+        let shown = self
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .is_some_and(|p| holds(p, id));
         // An instance busy on the audio thread is taken as still showing its editor.
         let editor = self
             .state
@@ -137,22 +171,47 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     fn entry(label: &str, pick: usize) -> MenuItem {
-        MenuItem::Entry { label: label.into(), pick, enabled: true, checked: false }
+        MenuItem::Entry {
+            label: label.into(),
+            pick,
+            enabled: true,
+            checked: false,
+        }
     }
 
     /// What a VST 3 plugin's menu looks like after `IContextMenu::popup`: its entries, a submenu with a submenu in it,
     /// a disabled and a checked entry, then the host's entry for the parameter.
     fn menu(id: u64) -> Menu {
-        let sub = |label: &str, items| MenuItem::Sub { label: label.into(), items };
+        let sub = |label: &str, items| MenuItem::Sub {
+            label: label.into(),
+            items,
+        };
         Menu {
             id,
             at: (10, 20),
             items: vec![
-                MenuItem::Entry { label: "Soft".into(), pick: 0, enabled: true, checked: true },
-                sub("More", vec![entry("Deep", 2), sub("Deeper", vec![entry("Deepest", 4)]), entry("Last", 6)]),
+                MenuItem::Entry {
+                    label: "Soft".into(),
+                    pick: 0,
+                    enabled: true,
+                    checked: true,
+                },
+                sub(
+                    "More",
+                    vec![
+                        entry("Deep", 2),
+                        sub("Deeper", vec![entry("Deepest", 4)]),
+                        entry("Last", 6),
+                    ],
+                ),
                 sub("Empty", vec![]),
                 MenuItem::Separator,
-                MenuItem::Entry { label: "Off".into(), pick: 9, enabled: false, checked: false },
+                MenuItem::Entry {
+                    label: "Off".into(),
+                    pick: 9,
+                    enabled: false,
+                    checked: false,
+                },
                 MenuItem::Separator,
                 entry("Create automation clip", 11),
             ],
@@ -165,18 +224,48 @@ mod tests {
     fn plugin_menus_become_app_popups() {
         let p = popup(3, &menu(9), 40.0, 50.0);
         assert_eq!((p.x, p.y, p.sub), (40.0, 50.0, None));
-        let row = |i: &PItem| (i.label.to_string(), i.cmd.clone(), i.mark, i.enabled, i.sep, i.head);
+        let row = |i: &PItem| {
+            (
+                i.label.to_string(),
+                i.cmd.clone(),
+                i.mark,
+                i.enabled,
+                i.sep,
+                i.head,
+            )
+        };
         let pick = |n| Cmd::PluginMenu(3, 9, n);
         assert_eq!(
             p.items.iter().map(row).collect::<Vec<_>>(),
             [
-                ("Soft".into(), pick(0), Mark::Check(true), true, false, false),
+                (
+                    "Soft".into(),
+                    pick(0),
+                    Mark::Check(true),
+                    true,
+                    false,
+                    false
+                ),
                 ("More".into(), Cmd::Nothing, Mark::None, true, false, false),
-                ("Empty".into(), Cmd::Nothing, Mark::None, false, false, false),
+                (
+                    "Empty".into(),
+                    Cmd::Nothing,
+                    Mark::None,
+                    false,
+                    false,
+                    false
+                ),
                 (String::new(), Cmd::Nothing, Mark::None, true, true, false),
                 ("Off".into(), pick(9), Mark::None, false, false, false),
                 (String::new(), Cmd::Nothing, Mark::None, true, true, false),
-                ("Create automation clip".into(), pick(11), Mark::None, true, false, false),
+                (
+                    "Create automation clip".into(),
+                    pick(11),
+                    Mark::None,
+                    true,
+                    false,
+                    false
+                ),
             ]
         );
         assert_eq!(
@@ -195,7 +284,13 @@ mod tests {
         let bare = Menu {
             id: 1,
             at: (0, 0),
-            items: vec![MenuItem::Separator, MenuItem::Sub { label: "x".into(), items: vec![MenuItem::Separator] }],
+            items: vec![
+                MenuItem::Separator,
+                MenuItem::Sub {
+                    label: "x".into(),
+                    items: vec![MenuItem::Separator],
+                },
+            ],
         };
         assert!(!holds(&popup(0, &bare, 0.0, 0.0), 1));
     }
@@ -288,9 +383,18 @@ mod tests {
         let mut a = App::new(None);
         let done = Arc::new(Mutex::new(Vec::new()));
         let desc = crate::plugins::builtin()[0].desc.clone();
-        let fake =
-            Arc::new(Mutex::new(Fake { desc, done: done.clone(), automate: Vec::new(), editor: true, asks: None }));
-        a.state.session.plugins.hosted.insert(0, Hosted::new(fake.clone()));
+        let fake = Arc::new(Mutex::new(Fake {
+            desc,
+            done: done.clone(),
+            automate: Vec::new(),
+            editor: true,
+            asks: None,
+        }));
+        a.state
+            .session
+            .plugins
+            .hosted
+            .insert(0, Hosted::new(fake.clone()));
         (a, fake, done)
     }
 
@@ -304,7 +408,9 @@ mod tests {
         a.plugin_menu_tick();
         assert!(done.lock().unwrap().is_empty(), "still open");
         // A click on "Deep" in the More submenu.
-        let deep = a.state.playlist.popup.as_ref().unwrap().items[1].children[0].cmd.clone();
+        let deep = a.state.playlist.popup.as_ref().unwrap().items[1].children[0]
+            .cmd
+            .clone();
         assert!(crate::playlist::run(&mut a, deep).is_none());
         assert!(a.state.playlist.popup.is_none());
         assert_eq!(*done.lock().unwrap(), [(5, Some(2))]);
@@ -321,9 +427,20 @@ mod tests {
         assert!(a.show_plugin_menu(0, &menu(8), (0.0, 0.0)));
         assert_eq!(done.lock().unwrap()[2..], [(7, None)]);
         assert!(holds(a.state.playlist.popup.as_ref().unwrap(), 8));
-        assert!(!a.show_plugin_menu(0, &Menu { id: 9, at: (0, 0), items: vec![] }, (0.0, 0.0)));
+        assert!(!a.show_plugin_menu(
+            0,
+            &Menu {
+                id: 9,
+                at: (0, 0),
+                items: vec![]
+            },
+            (0.0, 0.0)
+        ));
         assert_eq!(done.lock().unwrap()[3..], [(8, None), (9, None)]);
-        assert!(a.state.playlist.popup.is_none(), "the replaced menu's popup went");
+        assert!(
+            a.state.playlist.popup.is_none(),
+            "the replaced menu's popup went"
+        );
         // The editor closed under an open menu: the popup goes with it.
         assert!(a.show_plugin_menu(0, &menu(10), (0.0, 0.0)));
         fake.lock().unwrap().editor = false;
@@ -358,11 +475,19 @@ mod tests {
         assert_eq!(a.state.session.project.automations.len(), clips + 1);
         let ch = a.state.session.project.channels[0].index;
         assert_eq!(
-            a.state.session.project.automations.last().and_then(|x| x.target()),
+            a.state
+                .session
+                .project
+                .automations
+                .last()
+                .and_then(|x| x.target()),
             Some(model::target::channel_param(ch, 0))
         );
         assert!(
-            a.state.message.as_deref().is_some_and(|m| m.starts_with("Created automation clip")),
+            a.state
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Created automation clip")),
             "{:?}",
             a.state.message
         );
@@ -374,8 +499,15 @@ mod tests {
     fn a_menu_without_a_window_closes_unpicked() {
         let (mut a, fake, done) = app();
         fake.lock().unwrap().asks = Some(menu(4));
-        let requests = a.state.editor_host.idle(&mut a.state.session.plugins, |_| None);
-        assert!(!requests.iter().any(|r| matches!(r, crate::editor_host::Request::PluginMenu(..))));
+        let requests = a
+            .state
+            .editor_host
+            .idle(&mut a.state.session.plugins, |_| None);
+        assert!(
+            !requests
+                .iter()
+                .any(|r| matches!(r, crate::editor_host::Request::PluginMenu(..)))
+        );
         assert_eq!(*done.lock().unwrap(), [(4, None)]);
         assert!(fake.lock().unwrap().asks.is_none());
     }

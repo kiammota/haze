@@ -46,7 +46,8 @@ impl EditorRaster {
                 for x in (0..width).step_by(TILE_EDGE as usize) {
                     let tile_width = (width - x).min(TILE_EDGE);
                     let tile_height = (height - y).min(TILE_EDGE);
-                    let image = RasterImage::new(tile_width, tile_height).expect("bounded editor tile");
+                    let image =
+                        RasterImage::new(tile_width, tile_height).expect("bounded editor tile");
                     self.tiles.push(Tile { x, y, image });
                 }
             }
@@ -61,8 +62,9 @@ impl EditorRaster {
                 let start = (y + row) * stride + x;
                 &pixels[start..start + tile_width]
             };
-            let changed = (0..tile_height)
-                .any(|row| tile.image.pixels()[row * tile_width..(row + 1) * tile_width] != *source_row(row));
+            let changed = (0..tile_height).any(|row| {
+                tile.image.pixels()[row * tile_width..(row + 1) * tile_width] != *source_row(row)
+            });
             if changed {
                 let dest = tile.image.pixels_mut();
                 for row in 0..tile_height {

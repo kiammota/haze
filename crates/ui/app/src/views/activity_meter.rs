@@ -19,7 +19,9 @@ pub(crate) fn paint(
 ) {
     match mode {
         ActivityMode::PeakMeter => paint_track_meter(c, t, r, level, peak, base),
-        ActivityMode::ActivityLight => paint_activity(c, r, level.clamp(0.0, 1.0).sqrt(), base, t.led(0xb6dcff)),
+        ActivityMode::ActivityLight => {
+            paint_activity(c, r, level.clamp(0.0, 1.0).sqrt(), base, t.led(0xb6dcff))
+        }
     }
 }
 
@@ -37,7 +39,12 @@ fn paint_meter_trough(c: &mut ui::Canvas, r: Rect, base: Color) -> Rect {
     let border = base.shade(-0.34).mix(Color::rgb(0x111517), 0.6);
     let trough = base.shade(-0.42).mix(Color::rgb(0x161a1d), 0.72);
     c.fill_rect(r, border);
-    let inner = Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(0.0), (r.h - 2.0).max(0.0));
+    let inner = Rect::new(
+        r.x + 1.0,
+        r.y + 1.0,
+        (r.w - 2.0).max(0.0),
+        (r.h - 2.0).max(0.0),
+    );
     if inner.w > 0.0 && inner.h > 0.0 {
         c.fill_rect(inner, trough);
     }
@@ -51,18 +58,32 @@ pub(crate) fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Colo
     if level <= 0.001 || inner.w <= 0.0 || inner.h <= 0.0 {
         return;
     }
-    let glow = base.shade(-0.25).mix(lit, (0.35 + 0.65 * level).clamp(0.0, 1.0));
+    let glow = base
+        .shade(-0.25)
+        .mix(lit, (0.35 + 0.65 * level).clamp(0.0, 1.0));
     let top_col = glow.mix(Color::rgb(0xffffff), level.powi(2) * 0.45);
-    let bot_col = glow.shade(-0.08).mix(Color::rgb(0xffffff), level.powi(3) * 0.25);
+    let bot_col = glow
+        .shade(-0.08)
+        .mix(Color::rgb(0xffffff), level.powi(3) * 0.25);
     c.fill_rect_gradient(inner, top_col, bot_col, 0.0);
     if inner.w >= 4.0 {
         let core = Rect::new(inner.x + 1.0, inner.y, inner.w - 2.0, inner.h);
-        c.fill_rect(core, Color::rgb(0xffffff).with_alpha((level * 70.0).round() as u8));
+        c.fill_rect(
+            core,
+            Color::rgb(0xffffff).with_alpha((level * 70.0).round() as u8),
+        );
     }
 }
 
 /// FL Studio-style vertical volume/peak meter with floating peak-hold line.
-fn paint_track_meter(c: &mut ui::Canvas, t: &theme::Palette, r: Rect, level: f32, peak: f32, base: Color) {
+fn paint_track_meter(
+    c: &mut ui::Canvas,
+    t: &theme::Palette,
+    r: Rect,
+    level: f32,
+    peak: f32,
+    base: Color,
+) {
     let inner = paint_meter_trough(c, r, base);
     if inner.w <= 0.0 || inner.h <= 0.0 {
         return;
@@ -77,7 +98,11 @@ fn paint_track_meter(c: &mut ui::Canvas, t: &theme::Palette, r: Rect, level: f32
         let green = (t.a(0xa0db40), t.a(0x88c838));
         let yellow = (t.h(0xfac050), t.h(0xeec757));
         let red = (t.meter_clip, t.meter_clip);
-        for (z0, z1, (ct, cb)) in [(y_yel, inner.bottom(), green), (y_red, y_yel, yellow), (inner.y, y_red, red)] {
+        for (z0, z1, (ct, cb)) in [
+            (y_yel, inner.bottom(), green),
+            (y_red, y_yel, yellow),
+            (inner.y, y_red, red),
+        ] {
             let a = bar_top.max(z0);
             let b = z1.min(inner.bottom());
             if b - a < 0.5 {
@@ -86,7 +111,10 @@ fn paint_track_meter(c: &mut ui::Canvas, t: &theme::Palette, r: Rect, level: f32
             c.fill_rect_gradient(Rect::new(inner.x, a, inner.w, b - a), ct, cb, 0.0);
         }
         if inner.w >= 4.0 {
-            c.fill_rect(Rect::new(inner.x + 1.0, bar_top, 1.0, bar_h), Color::rgb(0xffffff).with_alpha(38));
+            c.fill_rect(
+                Rect::new(inner.x + 1.0, bar_top, 1.0, bar_h),
+                Color::rgb(0xffffff).with_alpha(38),
+            );
         }
     }
     if peak_norm > 0.01 {
@@ -110,10 +138,21 @@ mod tests {
     #[test]
     fn both_indicator_sizes_support_the_same_modes() {
         let palette = theme::Palette::default();
-        for rect in [Rect::new(2.0, 2.0, 6.0, 22.0), Rect::new(2.0, 2.0, 9.0, 60.0)] {
+        for rect in [
+            Rect::new(2.0, 2.0, 6.0, 22.0),
+            Rect::new(2.0, 2.0, 9.0, 60.0),
+        ] {
             let render = |mode, level| {
                 let mut canvas = ui::Canvas::new(16, 64, 1.0).unwrap();
-                paint(&mut canvas, &palette, rect, mode, level, level, Color::rgb(0x30383c));
+                paint(
+                    &mut canvas,
+                    &palette,
+                    rect,
+                    mode,
+                    level,
+                    level,
+                    Color::rgb(0x30383c),
+                );
                 canvas.pixmap.data().to_vec()
             };
             let idle = render(ActivityMode::ActivityLight, 0.0);

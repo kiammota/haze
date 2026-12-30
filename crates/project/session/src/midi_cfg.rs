@@ -19,7 +19,10 @@ pub struct InCfg {
 
 impl Default for InCfg {
     fn default() -> InCfg {
-        InCfg { enabled: true, port: None }
+        InCfg {
+            enabled: true,
+            port: None,
+        }
     }
 }
 
@@ -35,7 +38,11 @@ pub struct OutCfg {
 
 impl Default for OutCfg {
     fn default() -> OutCfg {
-        OutCfg { port: None, sync: false, notes_off: true }
+        OutCfg {
+            port: None,
+            sync: false,
+            notes_off: true,
+        }
     }
 }
 
@@ -54,7 +61,9 @@ fn bit(b: bool) -> &'static str {
 
 /// `"1|---"`: enabled, port.
 pub fn input(st: &crate::settings_file::SettingsStore, name: &str) -> InCfg {
-    let Some(v) = st.get(&key("midi_in", name)) else { return InCfg::default() };
+    let Some(v) = st.get(&key("midi_in", name)) else {
+        return InCfg::default();
+    };
     let mut f = v.split('|');
     let enabled = f.next().is_none_or(|s| s.trim() != "0");
     let port = f.next().and_then(|s| s.trim().parse().ok());
@@ -62,22 +71,34 @@ pub fn input(st: &crate::settings_file::SettingsStore, name: &str) -> InCfg {
 }
 
 pub fn set_input(st: &crate::settings_file::SettingsStore, name: &str, c: InCfg) {
-    st.write(&key("midi_in", name), &format!("{}|{}", bit(c.enabled), port_text(c.port)));
+    st.write(
+        &key("midi_in", name),
+        &format!("{}|{}", bit(c.enabled), port_text(c.port)),
+    );
 }
 
 /// `"---|0|1"`: port, send master sync, send all notes off.
 pub fn output(st: &crate::settings_file::SettingsStore, name: &str) -> OutCfg {
-    let Some(v) = st.get(&key("midi_out", name)) else { return OutCfg::default() };
+    let Some(v) = st.get(&key("midi_out", name)) else {
+        return OutCfg::default();
+    };
     let d = OutCfg::default();
     let mut f = v.split('|');
     let port = f.next().and_then(|s| s.trim().parse().ok());
     let sync = f.next().map_or(d.sync, |s| s.trim() == "1");
     let notes_off = f.next().map_or(d.notes_off, |s| s.trim() != "0");
-    OutCfg { port, sync, notes_off }
+    OutCfg {
+        port,
+        sync,
+        notes_off,
+    }
 }
 
 pub fn set_output(st: &crate::settings_file::SettingsStore, name: &str, c: OutCfg) {
-    st.write(&key("midi_out", name), &format!("{}|{}|{}", port_text(c.port), bit(c.sync), bit(c.notes_off)));
+    st.write(
+        &key("midi_out", name),
+        &format!("{}|{}|{}", port_text(c.port), bit(c.sync), bit(c.notes_off)),
+    );
 }
 
 /// The OPTIONS menu's MIDI switches (spec §5), with FL's defaults.
@@ -128,7 +149,11 @@ pub struct Curve {
 }
 
 impl Curve {
-    pub const LINE: Curve = Curve { lo: 0.0, hi: 1.0, mid: 0.5 };
+    pub const LINE: Curve = Curve {
+        lo: 0.0,
+        hi: 1.0,
+        mid: 0.5,
+    };
 
     /// Where input `x` (0..1) maps to (0..1).
     pub fn map(&self, x: f32) -> f32 {
@@ -144,9 +169,18 @@ impl Curve {
     }
 
     fn parse(v: &str) -> Option<Curve> {
-        let mut f =
-            v.split(',').map(|s| s.trim().parse::<f32>().ok().filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0)));
-        Some(Curve { lo: f.next()??, hi: f.next()??, mid: f.next()?? })
+        let mut f = v.split(',').map(|s| {
+            s.trim()
+                .parse::<f32>()
+                .ok()
+                .filter(|x| x.is_finite())
+                .map(|x| x.clamp(0.0, 1.0))
+        });
+        Some(Curve {
+            lo: f.next()??,
+            hi: f.next()??,
+            mid: f.next()??,
+        })
     }
 }
 
@@ -175,7 +209,9 @@ impl CurveOf {
 }
 
 pub fn curve(st: &crate::settings_file::SettingsStore, of: CurveOf) -> Curve {
-    st.get(of.key()).and_then(|v| Curve::parse(&v)).unwrap_or(Curve::LINE)
+    st.get(of.key())
+        .and_then(|v| Curve::parse(&v))
+        .unwrap_or(Curve::LINE)
 }
 
 pub fn set_curve(st: &crate::settings_file::SettingsStore, of: CurveOf, c: Curve) {
@@ -201,7 +237,10 @@ impl Offset {
 }
 
 pub fn offset(st: &crate::settings_file::SettingsStore, o: Offset) -> i32 {
-    st.get(o.key()).and_then(|v| v.parse::<i32>().ok()).unwrap_or(0).clamp(-OFFSET_RANGE, OFFSET_RANGE)
+    st.get(o.key())
+        .and_then(|v| v.parse::<i32>().ok())
+        .unwrap_or(0)
+        .clamp(-OFFSET_RANGE, OFFSET_RANGE)
 }
 
 pub fn set_offset(st: &crate::settings_file::SettingsStore, o: Offset, ms: i32) {
@@ -224,12 +263,54 @@ mod tests {
     #[test]
     fn devices_are_kept_by_name() {
         let st = &crate::settings_file::SettingsStore::memory();
-        assert_eq!(input(st, "Keys"), InCfg { enabled: true, port: None }, "a new input is enabled");
-        set_input(st, "Keys", InCfg { enabled: false, port: Some(12) });
-        assert_eq!(input(st, "Keys"), InCfg { enabled: false, port: Some(12) });
-        assert_eq!(output(st, "Synth=1"), OutCfg { port: None, sync: false, notes_off: true });
-        set_output(st, "Synth=1", OutCfg { port: Some(3), sync: true, notes_off: false });
-        assert_eq!(output(st, "Synth=1"), OutCfg { port: Some(3), sync: true, notes_off: false });
+        assert_eq!(
+            input(st, "Keys"),
+            InCfg {
+                enabled: true,
+                port: None
+            },
+            "a new input is enabled"
+        );
+        set_input(
+            st,
+            "Keys",
+            InCfg {
+                enabled: false,
+                port: Some(12),
+            },
+        );
+        assert_eq!(
+            input(st, "Keys"),
+            InCfg {
+                enabled: false,
+                port: Some(12)
+            }
+        );
+        assert_eq!(
+            output(st, "Synth=1"),
+            OutCfg {
+                port: None,
+                sync: false,
+                notes_off: true
+            }
+        );
+        set_output(
+            st,
+            "Synth=1",
+            OutCfg {
+                port: Some(3),
+                sync: true,
+                notes_off: false,
+            },
+        );
+        assert_eq!(
+            output(st, "Synth=1"),
+            OutCfg {
+                port: Some(3),
+                sync: true,
+                notes_off: false
+            }
+        );
     }
 
     #[test]
@@ -245,10 +326,18 @@ mod tests {
         let st = &crate::settings_file::SettingsStore::memory();
         let c = Curve::LINE;
         assert!((c.map(0.25) - 0.25).abs() < 1e-5);
-        let soft = Curve { lo: 0.0, hi: 1.0, mid: 0.75 };
+        let soft = Curve {
+            lo: 0.0,
+            hi: 1.0,
+            mid: 0.75,
+        };
         assert!((soft.map(0.5) - 0.75).abs() < 1e-4, "through the handle");
         assert!(soft.map(0.0) == 0.0 && (soft.map(1.0) - 1.0).abs() < 1e-6);
-        let raised = Curve { lo: 0.2, hi: 0.8, mid: 0.5 };
+        let raised = Curve {
+            lo: 0.2,
+            hi: 0.8,
+            mid: 0.5,
+        };
         assert!((raised.map(0.0) - 0.2).abs() < 1e-6 && (raised.map(1.0) - 0.8).abs() < 1e-6);
         set_curve(st, CurveOf::Velocity, soft);
         assert!((curve(st, CurveOf::Velocity).mid - 0.75).abs() < 1e-4);

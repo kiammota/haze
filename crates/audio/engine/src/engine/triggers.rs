@@ -98,7 +98,12 @@ pub(super) enum ReleaseAction {
 
 impl Trigger {
     pub(super) fn origin(&self) -> Origin {
-        (self.via.map_or(self.channel, |w| w.layer), self.key, self.swing.map_or(self.at, |s| s.base), self.start_phase)
+        (
+            self.via.map_or(self.channel, |w| w.layer),
+            self.key,
+            self.swing.map_or(self.at, |s| s.base),
+            self.start_phase,
+        )
     }
 }
 
@@ -125,7 +130,11 @@ impl Swung {
         if self.len == 0 {
             return None;
         }
-        let end = if self.keep_end { self.base + self.len } else { tick + self.len };
+        let end = if self.keep_end {
+            self.base + self.len
+        } else {
+            tick + self.len
+        };
         Some(self.cap.map_or(end, |c| end.min(c)).max(tick + 1))
     }
 }
@@ -193,7 +202,8 @@ impl ClipShape {
         if self.gain_frames == 0 {
             return self.gain;
         }
-        let t = (age.saturating_sub(self.gain_start) as f64 / self.gain_frames as f64).min(1.0) as f32;
+        let t =
+            (age.saturating_sub(self.gain_start) as f64 / self.gain_frames as f64).min(1.0) as f32;
         self.gain_from + (self.gain - self.gain_from) * t
     }
 
@@ -384,7 +394,14 @@ pub(super) struct VoiceSlide {
 
 impl VoiceSlide {
     pub(super) fn new(rate: f64, velocity: u8, pan: f64) -> Self {
-        VoiceSlide { cents: 0.0, velocity: f32::from(velocity), pan: pan as f32, rate, step: (0.0, 0.0, 0.0), left: 0 }
+        VoiceSlide {
+            cents: 0.0,
+            velocity: f32::from(velocity),
+            pan: pan as f32,
+            rate,
+            step: (0.0, 0.0, 0.0),
+            left: 0,
+        }
     }
 }
 
@@ -402,24 +419,45 @@ impl Engine {
             return;
         }
         let frame = |t: u64| Clock::frame_of_tick(self.rate, self.ppq, self.tick_tempo(), t);
-        let phased = |t: u64, p| frame(t) + phase_frame(p, frame(t + 1).saturating_sub(frame(t)) as usize) as u64;
+        let phased = |t: u64, p| {
+            frame(t) + phase_frame(p, frame(t + 1).saturating_sub(frame(t)) as usize) as u64
+        };
         let at = frame(tick);
-        for t in self.triggers[..self.next_trigger]
-            .iter()
-            .filter(|t| t.cut.is_some_and(|c| c > tick || (c == tick && t.cut_phase > 0)))
-        {
-            let Some(ch) = self.channels.get(t.channel) else { continue };
-            let Some(frames) = ch.frames(t.buf) else { continue };
+        for t in self.triggers[..self.next_trigger].iter().filter(|t| {
+            t.cut
+                .is_some_and(|c| c > tick || (c == tick && t.cut_phase > 0))
+        }) {
+            let Some(ch) = self.channels.get(t.channel) else {
+                continue;
+            };
+            let Some(frames) = ch.frames(t.buf) else {
+                continue;
+            };
             let frames = frames as f64;
             let since = at.saturating_sub(phased(t.tick, t.start_phase));
-            let seek_rate = if ch.seek_pitch { t.rate * ch.base_rate } else { ch.src_ratio };
+            let seek_rate = if ch.seek_pitch {
+                t.rate * ch.base_rate
+            } else {
+                ch.src_ratio
+            };
             let from = t.from + since as f64 * seek_rate;
-            let total =
-                t.cut.map_or(u64::MAX, |c| phased(c, t.cut_phase).saturating_sub(phased(t.tick, t.start_phase)));
+            let total = t.cut.map_or(u64::MAX, |c| {
+                phased(c, t.cut_phase).saturating_sub(phased(t.tick, t.start_phase))
+            });
             let declick = (LATE_START_SECONDS * f64::from(self.rate)).round() as u64;
-            let shape = Some(ClipShape { since, declick, ..t.shape.unwrap_or_else(|| ClipShape::plain(total)) });
+            let shape = Some(ClipShape {
+                since,
+                declick,
+                ..t.shape.unwrap_or_else(|| ClipShape::plain(total))
+            });
             if from < frames {
-                out.push(Trigger { tick, from, start: (from / frames) as f32, shape, ..*t });
+                out.push(Trigger {
+                    tick,
+                    from,
+                    start: (from / frames) as f32,
+                    shape,
+                    ..*t
+                });
             }
         }
     }
@@ -487,9 +525,16 @@ impl Engine {
         while i < self.inst_offs.len() {
             let (end, ch, key, voice, _, phase) = self.inst_offs[i];
             if end <= tick || (song_end && voice.is_none()) {
-                let off = if end == tick { phase_frame(phase, tick_frames) as u32 } else { 0 };
+                let off = if end == tick {
+                    phase_frame(phase, tick_frames) as u32
+                } else {
+                    0
+                };
                 self.inst_events.push(match voice {
-                    Some(v) => notes::Event { voice: Some(v), ..notes::Event::choke(ch, off, key) },
+                    Some(v) => notes::Event {
+                        voice: Some(v),
+                        ..notes::Event::choke(ch, off, key)
+                    },
                     None => notes::Event::off(ch, off, key),
                 });
                 self.inst_offs.swap_remove(i);
@@ -501,10 +546,12 @@ impl Engine {
         // still holds is released with the song (spec: audio/song-structure.md "A note").
         if song_end {
             for (c, v) in self.note_voices.iter().enumerate() {
-                self.inst_events.extend(v.ending_keys().map(|key| notes::Event::off(c, 0, key)));
+                self.inst_events
+                    .extend(v.ending_keys().map(|key| notes::Event::off(c, 0, key)));
             }
         }
-        self.sounding.retain(|&(_, _, end)| end == u64::MAX || (end > tick && !song_end));
+        self.sounding
+            .retain(|&(_, _, end)| end == u64::MAX || (end > tick && !song_end));
     }
 
     /// A looping playback's pass is over: the steps (notes of length 0, which have no end of their own) that hosted
@@ -514,7 +561,8 @@ impl Engine {
     pub(super) fn release_steps(&mut self) {
         for (c, v) in self.note_voices.iter().enumerate() {
             let mono = self.channels.get(c).is_some_and(|ch| ch.rules.mono);
-            self.inst_events.extend(v.step_keys(mono).map(|key| notes::Event::off(c, 0, key)));
+            self.inst_events
+                .extend(v.step_keys(mono).map(|key| notes::Event::off(c, 0, key)));
         }
     }
 
@@ -570,20 +618,33 @@ impl Engine {
     /// A slide note on a layer moves the voices the layer's notes started, on all its children; a slide note on a
     /// child does not move those (spec: audio/note-rules.md "Layer channels").
     pub(super) fn start_slide(&mut self, t: Trigger) {
-        let n = t.end.map_or(0, |e| e.saturating_sub(t.tick)).min(u64::from(u32::MAX - 1)) as u32;
+        let n = t
+            .end
+            .map_or(0, |e| e.saturating_sub(t.tick))
+            .min(u64::from(u32::MAX - 1)) as u32;
         let key = t.key.min(127) as u8;
         let is_layer = self.channels[t.channel].layer.is_some();
         if let Some(layer) = &self.channels[t.channel].layer {
             for (i, &c) in layer.children.iter().enumerate() {
-                let hosted = self.channels.get(c).is_some_and(|ch| ch.plugin && ch.instrument.0.is_some());
+                let hosted = self
+                    .channels
+                    .get(c)
+                    .is_some_and(|ch| ch.plugin && ch.instrument.0.is_some());
                 if hosted && !layer.children[..i].contains(&c) {
                     let slide = notes::Event::slide(c, 0, key, n);
-                    self.inst_events.push(notes::Event { layer: Some(t.channel), colour: t.colour, ..slide });
+                    self.inst_events.push(notes::Event {
+                        layer: Some(t.channel),
+                        colour: t.colour,
+                        ..slide
+                    });
                 }
             }
         } else if self.channels[t.channel].plugin {
             if self.channels[t.channel].instrument.0.is_some() {
-                self.inst_events.push(notes::Event { colour: t.colour, ..notes::Event::slide(t.channel, 0, key, n) });
+                self.inst_events.push(notes::Event {
+                    colour: t.colour,
+                    ..notes::Event::slide(t.channel, 0, key, n)
+                });
             }
             return;
         }
@@ -594,7 +655,8 @@ impl Engine {
                 v.channel == t.channel && v.via.is_none()
             }
         };
-        let moves = |v: &Voice| own(v) && v.colour == t.colour && v.cut.is_none() && v.release.is_none();
+        let moves =
+            |v: &Voice| own(v) && v.colour == t.colour && v.cut.is_none() && v.release.is_none();
         let top = self
             .voices
             .iter()
@@ -608,7 +670,11 @@ impl Engine {
         for v in self.voices.iter_mut().filter(|v| moves(v)) {
             let s = &mut v.slide;
             let d = |to: f32, own: f32| if to == own { 0.0 } else { (to - own) / steps };
-            s.step = (if by == 0.0 { 0.0 } else { by / steps }, d(velocity, s.velocity), d(pan, s.pan));
+            s.step = (
+                if by == 0.0 { 0.0 } else { by / steps },
+                d(velocity, s.velocity),
+                d(pan, s.pan),
+            );
             s.left = n + 1;
         }
     }
@@ -645,7 +711,8 @@ impl Engine {
         if !self.channels[t.channel].enabled && t.cut.is_none() {
             return;
         }
-        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
+        self.sounding
+            .push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
         if self.channels[t.channel].plugin {
             if self.channels[t.channel].instrument.0.is_some() {
                 self.instrument_playlist_tracks[t.channel] = t.playlist_track;
@@ -659,8 +726,10 @@ impl Engine {
                     v
                 });
                 let offset = if t.tick == t.at {
-                    phase_frame(t.start_phase, self.clock.next_start().saturating_sub(self.clock.start()) as usize)
-                        as u32
+                    phase_frame(
+                        t.start_phase,
+                        self.clock.next_start().saturating_sub(self.clock.start()) as usize,
+                    ) as u32
                 } else {
                     0
                 };
@@ -676,7 +745,10 @@ impl Engine {
                     glide: 0,
                     // A hosted plugin gets the note on the MIDI channel of its colour group, as FL sends it (measured on
                     // FL 12.5.1: notes of colours 1, 2, 13 and 14 reached a VST 2 plugin on those channels).
-                    levels: crate::NoteLevels { channel: t.colour & 15, ..t.levels },
+                    levels: crate::NoteLevels {
+                        channel: t.colour & 15,
+                        ..t.levels
+                    },
                     cuts: t.cuts,
                     layer: t.via.map(|w| w.layer),
                     porta: t.porta,
@@ -684,7 +756,13 @@ impl Engine {
                     colour: t.colour,
                 });
                 if let (Some(shape), Some(voice)) = (t.shape, voice) {
-                    self.inst_shapes.push(InstClip { channel: t.channel, voice, shape, age: 0, sent: None });
+                    self.inst_shapes.push(InstClip {
+                        channel: t.channel,
+                        voice,
+                        shape,
+                        age: 0,
+                        sent: None,
+                    });
                 }
                 // An audio clip ends at its cut (spec: plugins/lemon-sampler.md Â§7), or by itself at its end frame
                 // on an instrument that ends it there (spec: audio/audio-clips.md "What a clip plays"): that one is
@@ -693,7 +771,9 @@ impl Engine {
                 let inst = self.channels[t.channel].instrument.0.as_ref();
                 let ends = t.stop > 0.0
                     && inst
-                        .and_then(|i| lock_busy(i, &mut self.busy_until, self.busy_wait, self.exporting))
+                        .and_then(|i| {
+                            lock_busy(i, &mut self.busy_until, self.busy_wait, self.exporting)
+                        })
                         .is_some_and(|i| i.voice_ends());
                 match t.cut {
                     Some(_) if ends => {
@@ -707,18 +787,24 @@ impl Engine {
                             0,
                         ));
                     }
-                    Some(c) => self.inst_offs.push((c, t.channel, k, voice, Some(t.origin()), t.cut_phase)),
+                    Some(c) => {
+                        self.inst_offs
+                            .push((c, t.channel, k, voice, Some(t.origin()), t.cut_phase))
+                    }
                     // A step has no end of its own: released with the song (`release_notes`).
                     None => {
                         if let Some(end) = t.end {
-                            self.inst_offs.push((end, t.channel, k, None, Some(t.origin()), 0));
+                            self.inst_offs
+                                .push((end, t.channel, k, None, Some(t.origin()), 0));
                         }
                     }
                 }
             }
             return;
         }
-        let layer = t.via.and_then(|w| self.channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
+        let layer = t
+            .via
+            .and_then(|w| self.channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
         let gain = self.channels[t.channel].start_gain_via(t.vel, t.pan, layer);
         let serial = self.channels[t.channel].serial;
         self.voices.push(Voice {
@@ -730,7 +816,10 @@ impl Engine {
             cut: t.cut,
             cut_phase: t.cut_phase,
             delay_frames: if t.tick == t.at {
-                phase_frame(t.start_phase, self.clock.next_start().saturating_sub(self.clock.start()) as usize)
+                phase_frame(
+                    t.start_phase,
+                    self.clock.next_start().saturating_sub(self.clock.start()) as usize,
+                )
             } else {
                 0
             },
@@ -768,17 +857,33 @@ impl Engine {
     /// choice: layers among a layer's children are not covered).
     pub(super) fn hand_on(&mut self, t: Trigger, step: u64) {
         let rng = &mut self.rng;
-        let Some(layer) = self.channels[t.channel].layer.as_mut() else { return };
-        let picked: Vec<(usize, f64)> = layer.places(rng).map(|i| (layer.children[i], layer.gain(i))).collect();
+        let Some(layer) = self.channels[t.channel].layer.as_mut() else {
+            return;
+        };
+        let picked: Vec<(usize, f64)> = layer
+            .places(rng)
+            .map(|i| (layer.children[i], layer.gain(i)))
+            .collect();
         let r = self.channels[t.channel].rules;
-        let mut cuts = (r.cut, notes::voice_group(&r, r.cut, r.cut_by, t.end.is_some()));
+        let mut cuts = (
+            r.cut,
+            notes::voice_group(&r, r.cut, r.cut_by, t.end.is_some()),
+        );
         if cuts.0 > 0 {
-            self.inst_events.push(notes::Event::cut(t.channel, 0, cuts.0));
+            self.inst_events
+                .push(notes::Event::cut(t.channel, 0, cuts.0));
         }
-        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
+        self.sounding
+            .push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
         let adds = self.channels[t.channel].layer_adds();
         for (child, gain) in picked {
-            let Some(ch) = self.channels.get(child).filter(|ch| ch.enabled && ch.layer.is_none()) else { continue };
+            let Some(ch) = self
+                .channels
+                .get(child)
+                .filter(|ch| ch.enabled && ch.layer.is_none())
+            else {
+                continue;
+            };
             let r = ch.rules;
             if r.one_shot && (r.cut > 0 || r.cut_by > 0) {
                 cuts = (r.cut, r.cut_by);
@@ -790,7 +895,10 @@ impl Engine {
             // the layer's pitch while they sound).
             let mut c = Trigger {
                 channel: child,
-                via: Some(Via { layer: t.channel, gain }),
+                via: Some(Via {
+                    layer: t.channel,
+                    gain,
+                }),
                 cuts: Some(cuts),
                 fine: t.fine + (adds.cents / 100.0) as f32,
                 ..t

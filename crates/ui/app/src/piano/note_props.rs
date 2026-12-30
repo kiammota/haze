@@ -18,8 +18,15 @@ use crate::piano::{self, Lane};
 pub const STEP: &str = "Piano roll note properties edit";
 
 /// The levels the window sets, in its order (§2): PAN, VEL, REL, MOD X, MOD Y, PITCH, REPEAT.
-pub const LEVELS: [Lane; 7] =
-    [Lane::Pan, Lane::Velocity, Lane::Release, Lane::Cutoff, Lane::Resonance, Lane::FinePitch, Lane::Repeat];
+pub const LEVELS: [Lane; 7] = [
+    Lane::Pan,
+    Lane::Velocity,
+    Lane::Release,
+    Lane::Cutoff,
+    Lane::Resonance,
+    Lane::FinePitch,
+    Lane::Repeat,
+];
 
 /// A control of the window that is not a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +102,10 @@ pub fn double_click(s: &mut State, i: usize, count: bool) -> bool {
     }
     let now = std::time::Instant::now();
     let p = s.pattern();
-    let double =
-        s.note_props.last.is_some_and(|(lp, li, t)| lp == p && li == i && now.duration_since(t).as_millis() < 450);
+    let double = s
+        .note_props
+        .last
+        .is_some_and(|(lp, li, t)| lp == p && li == i && now.duration_since(t).as_millis() < 450);
     s.note_props.last = (!double).then_some((p, i, now));
     double
 }
@@ -110,11 +119,22 @@ pub fn moved(s: &mut State) {
 pub fn open(s: &mut State, i: usize) -> bool {
     // Every note gets its id first (`session::control::ids`): the window finds its notes by them at Accept.
     session::control::settle_in(&mut s.session);
-    let Some(&n) = piano::notes(&s.session).get(i) else { return false };
+    let Some(&n) = piano::notes(&s.session).get(i) else {
+        return false;
+    };
     let notes = piano::notes(&s.session);
-    let targets = targets(s, i).into_iter().filter_map(|j| notes.get(j).map(|m| m.id)).collect();
-    s.note_props.session =
-        Some(Session { pattern: s.pattern(), targets, base: n, draft: n, offsets: default_offsets(), grid: false });
+    let targets = targets(s, i)
+        .into_iter()
+        .filter_map(|j| notes.get(j).map(|m| m.id))
+        .collect();
+    s.note_props.session = Some(Session {
+        pattern: s.pattern(),
+        targets,
+        base: n,
+        draft: n,
+        offsets: default_offsets(),
+        grid: false,
+    });
     true
 }
 
@@ -122,12 +142,18 @@ pub fn open(s: &mut State, i: usize) -> bool {
 /// left out.
 fn places(s: &State, ids: &[model::Id]) -> Vec<usize> {
     let notes = piano::notes(&s.session);
-    ids.iter().filter_map(|id| notes.iter().position(|n| !n.id.is_none() && n.id.0 == id.0)).collect()
+    ids.iter()
+        .filter_map(|id| notes.iter().position(|n| !n.id.is_none() && n.id.0 == id.0))
+        .collect()
 }
 
 /// The pattern shown is no longer the window's: the window closes, changing nothing (run on the app's tick).
 pub fn follow(s: &mut State) -> bool {
-    let gone = s.note_props.session.as_ref().is_some_and(|se| se.pattern != s.pattern());
+    let gone = s
+        .note_props
+        .session
+        .as_ref()
+        .is_some_and(|se| se.pattern != s.pattern());
     if gone {
         close(s);
         s.hide(crate::app::Win::NoteProps);
@@ -163,7 +189,9 @@ fn lane(k: u8) -> Lane {
 /// Level `k` (its place in `LEVELS`) as a knob position 0..1: the copy's value over the property's scale, or the
 /// offset knob's place (§4).
 pub fn knob(s: &State, k: u8) -> f32 {
-    let Some(se) = s.note_props.session.as_ref() else { return default_pos(k) };
+    let Some(se) = s.note_props.session.as_ref() else {
+        return default_pos(k);
+    };
     if se.targets.len() > 1 {
         return se.offsets[usize::from(k).min(6)];
     }
@@ -172,7 +200,9 @@ pub fn knob(s: &State, k: u8) -> f32 {
 
 /// Knob `k` turned to position `v` (0..1). Nothing in the roll changes until Accept (§2).
 pub fn set_knob(s: &mut State, k: u8, v: f32) {
-    let Some(se) = s.note_props.session.as_mut() else { return };
+    let Some(se) = s.note_props.session.as_mut() else {
+        return;
+    };
     let v = v.clamp(0.0, 1.0);
     if se.targets.len() > 1 {
         se.offsets[usize::from(k).min(6)] = v;
@@ -225,7 +255,9 @@ fn offset(l: Lane, v: u8, pos: f32) -> u8 {
 
 /// A switch or button (§2, §3).
 pub fn act(s: &mut State, a: Act) {
-    let Some(se) = s.note_props.session.as_mut() else { return };
+    let Some(se) = s.note_props.session.as_mut() else {
+        return;
+    };
     let many = se.targets.len() > 1;
     match a {
         Act::Slide if !many => {
@@ -253,7 +285,9 @@ pub fn act(s: &mut State, a: Act) {
 /// Accept (§2, §4): the copy (or the offsets) go to the notes as one undo step; the window closes. Returns the status
 /// message.
 pub fn accept(s: &mut State) -> String {
-    let Some(se) = s.note_props.session.take() else { return String::new() };
+    let Some(se) = s.note_props.session.take() else {
+        return String::new();
+    };
     if se.pattern != s.pattern() {
         return String::new();
     }
@@ -280,9 +314,15 @@ pub fn accept(s: &mut State) -> String {
     piano::snapshot_as(&mut s.session, STEP);
     piano::pattern_mut(&mut s.session).notes = notes;
     s.session.dirty = true;
-    s.piano.last_controls = at.first().and_then(|&i| piano::notes(&s.session).get(i)).copied();
+    s.piano.last_controls = at
+        .first()
+        .and_then(|&i| piano::notes(&s.session).get(i))
+        .copied();
     let k = at.len();
-    format!("Note properties: {k} note{} changed", if k == 1 { "" } else { "s" })
+    format!(
+        "Note properties: {k} note{} changed",
+        if k == 1 { "" } else { "s" }
+    )
 }
 
 /// The window closed without Accept: nothing changes (§2).
@@ -303,11 +343,19 @@ mod tests {
     }
 
     fn note(pos: u32, key: u16, vel: u8) -> Note {
-        Note { length: 96, key, velocity: vel, ..Note::step(4, pos) }
+        Note {
+            length: 96,
+            key,
+            velocity: vel,
+            ..Note::step(4, pos)
+        }
     }
 
     fn vels(s: &State) -> Vec<u8> {
-        piano::notes(&s.session).iter().map(|n| n.velocity).collect()
+        piano::notes(&s.session)
+            .iter()
+            .map(|n| n.velocity)
+            .collect()
     }
 
     #[test]
@@ -333,7 +381,12 @@ mod tests {
 
     #[test]
     fn step_properties_scale_the_velocity_of_every_selected_note() {
-        let mut app = app_with(vec![note(0, 60, 122), note(96, 64, 80), note(192, 67, 60), note(288, 67, 40)]);
+        let mut app = app_with(vec![
+            note(0, 60, 122),
+            note(96, 64, 80),
+            note(192, 67, 60),
+            note(288, 67, 40),
+        ]);
         let s = &mut app.state;
         let ch = piano::channel(s).unwrap();
         s.piano.select(s.pattern(), ch, vec![0, 1, 2]);
@@ -343,8 +396,15 @@ mod tests {
         act(s, Act::Slide);
         set_knob(s, 1, default_pos(1) * 0.85);
         accept(s);
-        assert_eq!(vels(s), vec![103, 68, 51, 40], "x0.85 rounded down, as FL: 122 -> 103, 80 -> 68, 60 -> 51");
-        assert!(!piano::notes(&s.session)[0].slide(), "no slide switch in Step properties");
+        assert_eq!(
+            vels(s),
+            vec![103, 68, 51, 40],
+            "x0.85 rounded down, as FL: 122 -> 103, 80 -> 68, 60 -> 51"
+        );
+        assert!(
+            !piano::notes(&s.session)[0].slide(),
+            "no slide switch in Step properties"
+        );
     }
 
     /// The roll stays usable while the window is open: Accept edits the note the window opened on wherever it went,
@@ -363,9 +423,21 @@ mod tests {
         accept(s);
         let n = piano::notes(&s.session);
         assert_eq!(n.len(), 3);
-        assert_eq!((n[0], n[1]), (note(48, 50, 90), note(0, 60, 100)), "the other notes are untouched");
-        assert_eq!((n[2].velocity, n[2].slide()), (30, true), "the window's levels and switches");
-        assert_eq!((n[2].key, n[2].position, n[2].length), (66, 192, 48), "the note's own place");
+        assert_eq!(
+            (n[0], n[1]),
+            (note(48, 50, 90), note(0, 60, 100)),
+            "the other notes are untouched"
+        );
+        assert_eq!(
+            (n[2].velocity, n[2].slide()),
+            (30, true),
+            "the window's levels and switches"
+        );
+        assert_eq!(
+            (n[2].key, n[2].position, n[2].length),
+            (66, 192, 48),
+            "the note's own place"
+        );
     }
 
     /// A note deleted while its window is open is not brought back by Accept.

@@ -22,11 +22,29 @@ pub const SIZE: (f32, f32) = (430.0, 200.0);
 pub const CLIP_SIZE: (f32, f32) = (430.0, 236.0);
 
 pub fn rect(s: &State) -> Rect {
-    let mo = s.session.project.channels.get(s.plugin_channel).is_some_and(crate::lemon_midi_out::is_midi_out);
-    let (w, h) = if s.is_clip_row(s.plugin_channel) || mo { CLIP_SIZE } else { SIZE };
+    let mo = s
+        .session
+        .project
+        .channels
+        .get(s.plugin_channel)
+        .is_some_and(crate::lemon_midi_out::is_midi_out);
+    let (w, h) = if s.is_clip_row(s.plugin_channel) || mo {
+        CLIP_SIZE
+    } else {
+        SIZE
+    };
     // An automation clip's window adds its Target links (spec: ui/automation-targets.md §3).
-    let auto = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Automation);
-    let h = if auto { h + crate::auto_targets::LINKS_H } else { h };
+    let auto = s
+        .session
+        .project
+        .channels
+        .get(s.plugin_channel)
+        .is_some_and(|c| c.kind == ChannelKind::Automation);
+    let h = if auto {
+        h + crate::auto_targets::LINKS_H
+    } else {
+        h
+    };
     Rect::new(s.plugin_pos.0, s.plugin_pos.1, w, h)
 }
 
@@ -37,26 +55,58 @@ pub fn bounds(s: &State) -> Rect {
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
-    let Some(ch) = s.session.project.channels.get(s.plugin_channel) else { return };
+    let Some(ch) = s.session.project.channels.get(s.plugin_channel) else {
+        return;
+    };
     ui.c.fill_rect(win, t.window_border);
     ui.c.fill_rect(win.inset(1.0), t.window_body);
     ui.hit(win, Action::Swallow, "");
-    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+    ui.c.fill_rect(
+        Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0),
+        t.window_title_hi,
+    );
     let bar = Rect::span(win.x + 1.0, win.right() - 1.0, win.y + 1.0, win.y + 29.0);
     ui.hit(bar, Action::WinDrag(Win::Plugin), "Drag to move");
-    let name = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
-    ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, &name);
+    let name = ch
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("Channel {}", ch.index + 1));
+    icons::draw(
+        ui.c,
+        Icon::Plug,
+        Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0),
+        t.glyph,
+    );
+    ui.c.text_clip(
+        Font::new(17),
+        win.x + 30.0,
+        win.y + 5.0,
+        win.w - 60.0,
+        t.text,
+        &name,
+    );
     let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
     let hov = super::close_button(ui, close, close, Action::CloseWin(Win::Plugin), "Close");
-    icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.inset(1.5),
+        if hov { ui.t.tx(0xffffff) } else { t.glyph },
+    );
 
-    let body = Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 6.0);
+    let body = Rect::span(
+        win.x + 5.0,
+        win.right() - 6.0,
+        win.y + 30.0,
+        win.bottom() - 6.0,
+    );
     ui.c.fill_rect(body.outset(1.0), t.rack_inset_border);
     ui.c.fill_rect(body, t.rack_inset);
     let kind = match ch.kind {
         ChannelKind::Sampler => "Sampler".to_string(),
-        ChannelKind::Plugin => crate::project_plugins::plugin_title(ch).unwrap_or_else(|| "Plugin".into()),
+        ChannelKind::Plugin => {
+            crate::project_plugins::plugin_title(ch).unwrap_or_else(|| "Plugin".into())
+        }
         ChannelKind::Layer => "Layer".into(),
         ChannelKind::AudioClip => "Audio clip".into(),
         ChannelKind::Automation => "Automation clip".into(),
@@ -87,28 +137,74 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
         ui.c.text_clip(f, body.x + 100.0, ly, body.w - 180.0, t.text, v);
     }
-    let (vol, pan) = (KnobId::ChanVol(s.plugin_channel), KnobId::ChanPan(s.plugin_channel));
-    ui.hit(Rect::new(body.right() - 68.0, body.y + 20.0, 28.0, 28.0), Action::Knob(vol), s.knob_text(vol));
-    ball_knob(ui, body.right() - 54.0, body.y + 34.0, 12.0, s.knob_at(vol, body.right() - 54.0, body.y + 34.0, 14.0));
-    ui.hit(Rect::new(body.right() - 68.0, body.y + 70.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
-    ball_knob(ui, body.right() - 54.0, body.y + 84.0, 12.0, s.knob_at(pan, body.right() - 54.0, body.y + 84.0, 14.0));
-    ui.c.text_center(Font::new(13), Rect::new(body.right() - 84.0, body.y + 48.0, 60.0, 14.0), t.text_dim, "VOL");
-    ui.c.text_center(Font::new(13), Rect::new(body.right() - 84.0, body.y + 98.0, 60.0, 14.0), t.text_dim, "PAN");
+    let (vol, pan) = (
+        KnobId::ChanVol(s.plugin_channel),
+        KnobId::ChanPan(s.plugin_channel),
+    );
+    ui.hit(
+        Rect::new(body.right() - 68.0, body.y + 20.0, 28.0, 28.0),
+        Action::Knob(vol),
+        s.knob_text(vol),
+    );
+    ball_knob(
+        ui,
+        body.right() - 54.0,
+        body.y + 34.0,
+        12.0,
+        s.knob_at(vol, body.right() - 54.0, body.y + 34.0, 14.0),
+    );
+    ui.hit(
+        Rect::new(body.right() - 68.0, body.y + 70.0, 28.0, 28.0),
+        Action::Knob(pan),
+        s.knob_text(pan),
+    );
+    ball_knob(
+        ui,
+        body.right() - 54.0,
+        body.y + 84.0,
+        12.0,
+        s.knob_at(pan, body.right() - 54.0, body.y + 84.0, 14.0),
+    );
+    ui.c.text_center(
+        Font::new(13),
+        Rect::new(body.right() - 84.0, body.y + 48.0, 60.0, 14.0),
+        t.text_dim,
+        "VOL",
+    );
+    ui.c.text_center(
+        Font::new(13),
+        Rect::new(body.right() - 84.0, body.y + 98.0, 60.0, 14.0),
+        t.text_dim,
+        "PAN",
+    );
 }
 
 /// A knob with its hit area, hint and caption below it.
 fn knob(ui: &mut Ui, s: &State, id: KnobId, cx: f32, cy: f32, caption: &str) {
     let t = ui.t;
-    ui.hit(Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0), Action::Knob(id), s.knob_text(id));
+    ui.hit(
+        Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0),
+        Action::Knob(id),
+        s.knob_text(id),
+    );
     ball_knob(ui, cx, cy, 12.0, s.knob_at(id, cx, cy, 14.0));
-    ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, cy + 14.0, 60.0, 14.0), t.text_dim, caption);
+    ui.c.text_center(
+        Font::new(13),
+        Rect::new(cx - 30.0, cy + 14.0, 60.0, 14.0),
+        t.text_dim,
+        caption,
+    );
 }
 
 /// A switch drawn as an LED with its label; a click flips it (`Action::Knob` on a two-position LFO or MIDI Out control).
 fn switch(ui: &mut Ui, s: &State, id: KnobId, x: f32, cy: f32, label: &str) {
     let t = ui.t;
     let w = 20.0 + ui.c.text_width(Font::new(13), label);
-    ui.hit(Rect::new(x, cy - 9.0, w, 18.0), Action::Knob(id), s.knob_text(id));
+    ui.hit(
+        Rect::new(x, cy - 9.0, w, 18.0),
+        Action::Knob(id),
+        s.knob_text(id),
+    );
     led(ui, x + 6.0, cy, s.knob(id) >= 0.5);
     ui.c.text(Font::new(13), x + 16.0, cy - 8.0, t.text, label);
 }
@@ -149,14 +245,49 @@ fn paint_midi_out(ui: &mut Ui, s: &State, body: Rect) {
         }
         if knobs[0] == MoKnob::Patch && st.patch > 0 {
             let name = crate::lemon_midi_out::GM_NAMES[usize::from(st.patch - 1)];
-            ui.c.text_clip(Font::new(13), body.x + 156.0, ly + 1.0, body.w - 260.0, t.text, name);
+            ui.c.text_clip(
+                Font::new(13),
+                body.x + 156.0,
+                ly + 1.0,
+                body.w - 260.0,
+                t.text,
+                name,
+            );
         }
     }
     let ly = body.y + 10.0 + 24.0 * 5.0 + 8.0;
-    switch(ui, s, KnobId::MidiOut(row, MoKnob::SendLevels), body.x + 12.0, ly + 8.0, MoKnob::SendLevels.caption());
-    switch(ui, s, KnobId::MidiOut(row, MoKnob::MapColor), body.x + 12.0, ly + 32.0, MoKnob::MapColor.caption());
-    knob(ui, s, KnobId::ChanVol(row), body.right() - 104.0, body.y + 34.0, "VOL");
-    knob(ui, s, KnobId::ChanPan(row), body.right() - 44.0, body.y + 34.0, "PAN");
+    switch(
+        ui,
+        s,
+        KnobId::MidiOut(row, MoKnob::SendLevels),
+        body.x + 12.0,
+        ly + 8.0,
+        MoKnob::SendLevels.caption(),
+    );
+    switch(
+        ui,
+        s,
+        KnobId::MidiOut(row, MoKnob::MapColor),
+        body.x + 12.0,
+        ly + 32.0,
+        MoKnob::MapColor.caption(),
+    );
+    knob(
+        ui,
+        s,
+        KnobId::ChanVol(row),
+        body.right() - 104.0,
+        body.y + 34.0,
+        "VOL",
+    );
+    knob(
+        ui,
+        s,
+        KnobId::ChanPan(row),
+        body.right() - 44.0,
+        body.y + 34.0,
+        "PAN",
+    );
 }
 
 /// An automation clip's settings: its curve, its range (the channel's pan knob is the minimum, its volume knob the
@@ -164,13 +295,22 @@ fn paint_midi_out(ui: &mut Ui, s: &State, body: Rect) {
 fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     let t = ui.t;
     let row = s.plugin_channel;
-    let Some(ch) = s.session.project.channels.get(row) else { return };
-    let points = s.session.project.automation(ch.index).map_or(0, |a| a.points.len());
+    let Some(ch) = s.session.project.channels.get(row) else {
+        return;
+    };
+    let points = s
+        .session
+        .project
+        .automation(ch.index)
+        .map_or(0, |a| a.points.len());
     let (min, max) = (s.knob(KnobId::ChanPan(row)), s.knob(KnobId::ChanVol(row)));
     let lines = [
         ("Generator", kind),
         ("Points", points.to_string()),
-        ("Range", format!("{:.0}% to {:.0}%", min * 100.0, max * 100.0)),
+        (
+            "Range",
+            format!("{:.0}% to {:.0}%", min * 100.0, max * 100.0),
+        ),
     ];
     let f = Font::new(15);
     for (i, (k, v)) in lines.iter().enumerate() {
@@ -178,15 +318,46 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
         ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
         ui.c.text_clip(f, body.x + 100.0, ly, body.w - 200.0, t.text, v);
     }
-    knob(ui, s, KnobId::ChanPan(row), body.right() - 104.0, body.y + 34.0, "MIN");
-    knob(ui, s, KnobId::ChanVol(row), body.right() - 44.0, body.y + 34.0, "MAX");
+    knob(
+        ui,
+        s,
+        KnobId::ChanPan(row),
+        body.right() - 104.0,
+        body.y + 34.0,
+        "MIN",
+    );
+    knob(
+        ui,
+        s,
+        KnobId::ChanVol(row),
+        body.right() - 44.0,
+        body.y + 34.0,
+        "MAX",
+    );
 
     // The LFO's row.
     let ly = body.y + 96.0;
-    ui.c.fill_rect(Rect::new(body.x + 8.0, ly, body.w - 16.0, 1.0), t.rack_inset_border);
+    ui.c.fill_rect(
+        Rect::new(body.x + 8.0, ly, body.w - 16.0, 1.0),
+        t.rack_inset_border,
+    );
     ui.c.text(Font::new(15), body.x + 12.0, ly + 10.0, t.text_dim, "LFO");
-    switch(ui, s, KnobId::AutoLfo(row, LfoKnob::On), body.x + 12.0, ly + 50.0, "On");
-    switch(ui, s, KnobId::AutoLfo(row, LfoKnob::Mode), body.x + 12.0, ly + 74.0, "Add");
+    switch(
+        ui,
+        s,
+        KnobId::AutoLfo(row, LfoKnob::On),
+        body.x + 12.0,
+        ly + 50.0,
+        "On",
+    );
+    switch(
+        ui,
+        s,
+        KnobId::AutoLfo(row, LfoKnob::Mode),
+        body.x + 12.0,
+        ly + 74.0,
+        "Add",
+    );
     let knobs = [
         (LfoKnob::Amount, "AMOUNT"),
         (LfoKnob::Speed, "SPEED"),
@@ -195,7 +366,14 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
         (LfoKnob::Pulse, "PULSE"),
     ];
     for (i, (k, caption)) in knobs.into_iter().enumerate() {
-        knob(ui, s, KnobId::AutoLfo(row, k), body.x + 110.0 + 60.0 * i as f32, ly + 50.0, caption);
+        knob(
+            ui,
+            s,
+            KnobId::AutoLfo(row, k),
+            body.x + 110.0 + 60.0 * i as f32,
+            ly + 50.0,
+            caption,
+        );
     }
     let links = Rect::new(
         body.x + 8.0,

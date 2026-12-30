@@ -17,8 +17,10 @@ impl App {
         if !s.shown(Win::Strum) {
             if !s.strum.placed {
                 let (w, h) = views::strum::SIZE;
-                s.strum.pos =
-                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.strum.pos = (
+                    ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                    ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round(),
+                );
                 s.strum.placed = true;
             }
             crate::strum::open(s);
@@ -51,8 +53,10 @@ impl App {
         }
         if !s.note_props.placed {
             let (w, h) = views::note_props::SIZE; // centred as the full window, Step properties or not
-            s.note_props.pos =
-                (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+            s.note_props.pos = (
+                ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round(),
+            );
             s.note_props.placed = true;
         }
         if crate::note_props::open(s, i) {
@@ -81,8 +85,10 @@ impl App {
         if !s.shown(Win::Arp) {
             if !s.arp.placed {
                 let (w, h) = views::arpeggiate::SIZE;
-                s.arp.pos =
-                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.arp.pos = (
+                    ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                    ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round(),
+                );
                 s.arp.placed = true;
             }
             crate::arpeggiate::open(s);
@@ -123,7 +129,13 @@ impl App {
                     m => arp::option_menu(&s.arp.set, m),
                 };
                 let (x, y) = self.mouse;
-                self.state.playlist.popup = Some(crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2] });
+                self.state.playlist.popup = Some(crate::playlist::Popup {
+                    x,
+                    y,
+                    items,
+                    sub: None,
+                    scroll: [0; 2],
+                });
             }
             a => arp::act(s, a),
         }
@@ -172,8 +184,10 @@ impl App {
             let i = tool.index();
             if !s.piano_dlg.placed[i] {
                 let (w, h) = views::piano_dlg::size(&s.piano_dlg, tool);
-                s.piano_dlg.pos[i] =
-                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.piano_dlg.pos[i] = (
+                    ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                    ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round(),
+                );
                 s.piano_dlg.placed[i] = true;
                 if tool == crate::piano_dlg::Tool::Limit {
                     s.piano_dlg.kb_scroll = crate::piano_dlg::KB_HOME;
@@ -213,13 +227,20 @@ impl App {
                     Act::TemplateMenu if s.piano_dlg.tool == dlg::Tool::Chop => {
                         crate::chop::pattern_menu(&s.piano_dlg.chop_pat.0, &crate::chop::folder())
                     }
-                    Act::TemplateMenu => {
-                        crate::quantize::template_menu(&s.piano_dlg.quant_tpl.0, &crate::quantize::folder())
-                    }
+                    Act::TemplateMenu => crate::quantize::template_menu(
+                        &s.piano_dlg.quant_tpl.0,
+                        &crate::quantize::folder(),
+                    ),
                     Act::DurMenu => crate::quantize::mode_menu(&s.piano_dlg.quant),
                     _ => dlg::options_menu(),
                 };
-                s.playlist.popup = Some(crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2] });
+                s.playlist.popup = Some(crate::playlist::Popup {
+                    x,
+                    y,
+                    items,
+                    sub: None,
+                    scroll: [0; 2],
+                });
             }
             Act::TemplateFolder => {
                 let chop = s.piano_dlg.tool == dlg::Tool::Chop;
@@ -228,15 +249,28 @@ impl App {
                 } else {
                     (&s.piano_dlg.quant_tpl.0, crate::quantize::folder())
                 };
-                let dir = cur.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or(home);
+                let dir = cur
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+                    .unwrap_or(home);
                 let (title, key, then) = if chop {
-                    ("Load chopping pattern", "chopper", crate::dialog::Then::ChopPattern)
+                    (
+                        "Load chopping pattern",
+                        "chopper",
+                        crate::dialog::Then::ChopPattern,
+                    )
                 } else {
-                    ("Load quantize template", "quantizer", crate::dialog::Then::QuantTemplate)
+                    (
+                        "Load quantize template",
+                        "quantizer",
+                        crate::dialog::Then::QuantTemplate,
+                    )
                 };
-                let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, title, key, then)
-                    .filter("Score", &["fsc"])
-                    .start(Some(&dir));
+                let dlg =
+                    crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, title, key, then)
+                        .filter("Score", &["fsc"])
+                        .start(Some(&dir));
                 self.file_dialog(dlg);
             }
             Act::Keys => {
@@ -253,8 +287,11 @@ impl App {
             // A press beside the handle brings its middle under the mouse first.
             Act::Scroll => {
                 let h = views::piano_dlg::kb_handle(s);
-                let dx =
-                    if h.outset(2.0).contains(self.mouse.0, self.mouse.1) { self.mouse.0 - h.x } else { h.w / 2.0 };
+                let dx = if h.outset(2.0).contains(self.mouse.0, self.mouse.1) {
+                    self.mouse.0 - h.x
+                } else {
+                    h.w / 2.0
+                };
                 self.limit_scroll_handle(self.mouse.0 - dx);
                 self.drag = Some(Drag::LimitScroll { dx });
             }
@@ -289,8 +326,10 @@ impl App {
         } else {
             if !s.tapper.placed {
                 let (w, h) = views::tapper::SIZE;
-                s.tapper.pos =
-                    (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+                s.tapper.pos = (
+                    ((s.screen.0 - w) / 2.0).max(0.0).round(),
+                    ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round(),
+                );
                 s.tapper.placed = true;
             }
             s.raise(Win::Tapper);
@@ -315,8 +354,10 @@ impl App {
             }
             // Held while playing (§6): the engine runs 2 % slower / faster until the release; stopped, it does nothing.
             TapAct::Nudge(n) => {
-                if self.state.session.transport.playing() && !self.state.session.transport.paused() {
-                    crate::transport::nudge_flag().store(n.signum(), std::sync::atomic::Ordering::Relaxed);
+                if self.state.session.transport.playing() && !self.state.session.transport.paused()
+                {
+                    crate::transport::nudge_flag()
+                        .store(n.signum(), std::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -332,17 +373,27 @@ impl App {
     pub(in crate::app) fn piano_split_press(&mut self) {
         let now = crate::anim::now();
         let p = &mut self.state.piano;
-        let double = p.split_click.is_some_and(|t| now.duration_since(t).as_millis() < 400);
+        let double = p
+            .split_click
+            .is_some_and(|t| now.duration_since(t).as_millis() < 400);
         p.split_click = if double { None } else { Some(now) };
         if double {
             p.split = p.split.toggled();
             crate::piano_split::save(p.split);
             return self.damage_piano();
         }
-        let band = self.hits.iter().find(|h| h.action == Action::PianoSplitter).map(|h| h.rect);
+        let band = self
+            .hits
+            .iter()
+            .find(|h| h.action == Action::PianoSplitter)
+            .map(|h| h.rect);
         if let (Some(band), Some(g), Some(panel)) = (band, self.piano_grid, self.piano_panel) {
             let h = panel.bottom() - g.y - crate::piano_split::BAND;
-            self.drag = Some(Drag::PianoSplit { dy: self.mouse.1 - band.y, top: g.y, h });
+            self.drag = Some(Drag::PianoSplit {
+                dy: self.mouse.1 - band.y,
+                top: g.y,
+                h,
+            });
         }
     }
 

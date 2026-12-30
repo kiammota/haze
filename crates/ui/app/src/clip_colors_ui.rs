@@ -13,7 +13,11 @@ use crate::clip_colors::*;
 pub fn of(fl: &FlTheme) -> ClipColors {
     ClipColors {
         note_colors: fl.override_clips,
-        list: fl.note_colors.iter().map(|c| Rgb::new(c.r, c.g, c.b)).collect(),
+        list: fl
+            .note_colors
+            .iter()
+            .map(|c| Rgb::new(c.r, c.g, c.b))
+            .collect(),
     }
 }
 
@@ -56,8 +60,16 @@ mod tests {
         // One file per call: tests run in parallel, and one writing the file while another loads it fails the load.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let k = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("app-clip-colors-{name}-{}-{k}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 48000, &[0.25; 9600]).unwrap();
+        let p = std::env::temp_dir().join(format!(
+            "app-clip-colors-{name}-{}-{k}.wav",
+            std::process::id()
+        ));
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&p).unwrap(),
+            48000,
+            &[0.25; 9600],
+        )
+        .unwrap();
         p.to_string_lossy().into_owned()
     }
 
@@ -75,12 +87,25 @@ mod tests {
         let mut audio = Vec::new();
         let mut auto = Vec::new();
         for k in 0..n {
-            crate::playlist::add_audio_clip(&mut app.state, &path, k as u16, 0).expect("audio clip added");
-            let ch = app.state.session.project.channels.last().expect("the clip's channel");
+            crate::playlist::add_audio_clip(&mut app.state, &path, k as u16, 0)
+                .expect("audio clip added");
+            let ch = app
+                .state
+                .session
+                .project
+                .channels
+                .last()
+                .expect("the clip's channel");
             assert_eq!(ch.kind, ChannelKind::AudioClip);
             audio.push(ch.color.expect("a colour"));
             crate::playlist::create_automation(&mut app.state, 0, "Auto", 0.5);
-            let ch = app.state.session.project.channels.last().expect("the clip's channel");
+            let ch = app
+                .state
+                .session
+                .project
+                .channels
+                .last()
+                .expect("the clip's channel");
             assert_eq!(ch.kind, ChannelKind::Automation);
             auto.push(ch.color.expect("a colour"));
         }
@@ -100,13 +125,26 @@ mod tests {
                 let hues: Vec<f32> = colours.iter().map(|&c| drawn(c).hsl().0).collect();
                 for &c in colours.iter() {
                     let (_, s, l) = drawn(c).hsl();
-                    assert!((s - OFF.0).abs() < 0.025 && (l - OFF.1).abs() < 0.01, "{c:?} draws at s {s}, l {l}");
+                    assert!(
+                        (s - OFF.0).abs() < 0.025 && (l - OFF.1).abs() < 0.01,
+                        "{c:?} draws at s {s}, l {l}"
+                    );
                 }
-                let spread = hues.iter().flat_map(|a| hues.iter().map(move |b| apart(*a, *b))).fold(0.0, f32::max);
+                let spread = hues
+                    .iter()
+                    .flat_map(|a| hues.iter().map(move |b| apart(*a, *b)))
+                    .fold(0.0, f32::max);
                 assert!(spread > 90.0, "hues vary: {hues:?}");
             }
             // The clip shows its channel's colour.
-            let ch = app.state.session.project.channels.last().expect("channel").index;
+            let ch = app
+                .state
+                .session
+                .project
+                .channels
+                .last()
+                .expect("channel")
+                .index;
             assert_eq!(
                 crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(ch)),
                 Some(*auto.last().expect("one"))
@@ -124,17 +162,27 @@ mod tests {
         let mut hues = Vec::new();
         for &c in audio.iter().chain(&auto) {
             let (h, s, l) = drawn(c).hsl();
-            assert!((ON_HUES.0 - 2.0..=ON_HUES.1 + 2.0).contains(&h), "{c:?} draws at hue {h}");
-            assert!((s - ON.0).abs() < 0.02 && (l - ON.1).abs() < 0.01, "{c:?} draws at s {s}, l {l}");
+            assert!(
+                (ON_HUES.0 - 2.0..=ON_HUES.1 + 2.0).contains(&h),
+                "{c:?} draws at hue {h}"
+            );
+            assert!(
+                (s - ON.0).abs() < 0.02 && (l - ON.1).abs() < 0.01,
+                "{c:?} draws at s {s}, l {l}"
+            );
             hues.push(h);
         }
-        let (lo, hi) = hues.iter().fold((360.0f32, 0.0f32), |(a, b), &h| (a.min(h), b.max(h)));
+        let (lo, hi) = hues
+            .iter()
+            .fold((360.0f32, 0.0f32), |(a, b), &h| (a.min(h), b.max(h)));
         assert!(hi - lo > 25.0, "hues vary within the greens: {hues:?}");
         // Many seeds: always within the range, and over most of it.
         let rule = app.clip_colors();
         let hues: Vec<f32> = (0..400).map(|k| drawn(rule.pick(k)).hsl().0).collect();
         assert!(hues.iter().all(|h| (78.0..=157.0).contains(h)), "{hues:?}");
-        let (lo, hi) = hues.iter().fold((360.0f32, 0.0f32), |(a, b), &h| (a.min(h), b.max(h)));
+        let (lo, hi) = hues
+            .iter()
+            .fold((360.0f32, 0.0f32), |(a, b), &h| (a.min(h), b.max(h)));
         assert!(lo < 85.0 && hi > 150.0, "{lo}..{hi}");
     }
 
@@ -143,7 +191,14 @@ mod tests {
     fn toggling_the_setting_keeps_existing_colours() {
         let mut app = app_with(Some(theme(false, &[])));
         let (audio, auto) = new_channels(&mut app, 2);
-        let before: Vec<Option<Rgb>> = app.state.session.project.channels.iter().map(|c| c.color).collect();
+        let before: Vec<Option<Rgb>> = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|c| c.color)
+            .collect();
         let tints: Vec<Option<Rgb>> = app
             .state
             .session
@@ -154,11 +209,21 @@ mod tests {
             .collect();
         for on in [true, false, true] {
             let text = app.state.fl_text.take().expect("theme");
-            app.state.fl_text = Some(theme::fl::set_key(&text, "OverrideClips", if on { "1" } else { "0" }));
+            app.state.fl_text = Some(theme::fl::set_key(
+                &text,
+                "OverrideClips",
+                if on { "1" } else { "0" },
+            ));
             app.tick();
             assert_eq!(app.state.session.clip_colors.note_colors, on, "followed");
             assert_eq!(
-                app.state.session.project.channels.iter().map(|c| c.color).collect::<Vec<_>>(),
+                app.state
+                    .session
+                    .project
+                    .channels
+                    .iter()
+                    .map(|c| c.color)
+                    .collect::<Vec<_>>(),
                 before,
                 "channels, setting {on}"
             );
@@ -168,7 +233,9 @@ mod tests {
                 .project
                 .channels
                 .iter()
-                .map(|c| crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index)))
+                .map(|c| {
+                    crate::playlist::clip_tint(&app.state.session, ClipSource::Channel(c.index))
+                })
                 .collect();
             assert_eq!(now, tints, "clips, setting {on}");
         }
@@ -178,7 +245,12 @@ mod tests {
             let h = drawn(*c).hsl().0;
             assert!((ON_HUES.0 - 2.0..=ON_HUES.1 + 2.0).contains(&h), "{c:?}");
         }
-        assert!(audio.iter().chain(&auto).all(|c| before.contains(&Some(*c))));
+        assert!(
+            audio
+                .iter()
+                .chain(&auto)
+                .all(|c| before.contains(&Some(*c)))
+        );
     }
 
     /// The colour stored is the one the rack draws at the measured values: for the measured buttons it lands among
@@ -197,7 +269,10 @@ mod tests {
                 "{hex:06x}: {back:?}"
             );
             let (lo, hi) = (s.r.min(s.g).min(s.b), s.r.max(s.g).max(s.b));
-            assert!((0x60..=0x70).contains(&lo) && (0x78..=0x88).contains(&hi), "{hex:06x} stored as {s:?}");
+            assert!(
+                (0x60..=0x70).contains(&lo) && (0x78..=0x88).contains(&hi),
+                "{hex:06x} stored as {s:?}"
+            );
         }
     }
 
@@ -206,8 +281,10 @@ mod tests {
     fn clip_channels_on_take_the_themes_note_colours() {
         // COLORREF: red in the low byte (ui/flstheme.md §2).
         let notes = [0x20_40_e0, 0x30_c0_50, 0xa0_60_10, 0x80_80_80];
-        let list: Vec<Rgb> =
-            notes.iter().map(|&v| Rgb::new((v & 0xff) as u8, (v >> 8 & 0xff) as u8, (v >> 16) as u8)).collect();
+        let list: Vec<Rgb> = notes
+            .iter()
+            .map(|&v| Rgb::new((v & 0xff) as u8, (v >> 8 & 0xff) as u8, (v >> 16) as u8))
+            .collect();
         let mut app = app_with(Some(theme(true, &notes)));
         assert_eq!(app.clip_colors().list, list);
         let (audio, auto) = new_channels(&mut app, 8);

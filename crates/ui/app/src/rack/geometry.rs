@@ -36,12 +36,23 @@ pub(super) fn groups_edit(s: &mut State, f: impl FnOnce(&mut Project)) {
     f(&mut p);
     let now = &s.session.project;
     let members = |p: &Project| p.channels.iter().map(|c| c.rack.group).collect::<Vec<_>>();
-    if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now) {
+    if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now)
+    {
         return;
     }
-    let channels =
-        p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
-    let c = Command::SetGroups { groups: p.groups, channels, shown: p.current_group };
+    let channels = p
+        .channels
+        .iter()
+        .map(|c| crate::control::command::GroupIn {
+            channel: c.id.0,
+            group: c.rack.group,
+        })
+        .collect();
+    let c = Command::SetGroups {
+        groups: p.groups,
+        channels,
+        shown: p.current_group,
+    };
     let dirty = s.session.dirty;
     if let Err(e) = crate::control_ui::run(s, vec![c]) {
         s.message = Some(e);
@@ -63,12 +74,23 @@ pub fn join_group_cmd(s: &State, r: usize, name: &str) -> Option<Command> {
     p.current_group = Some(g);
     let now = &s.session.project;
     let members = |p: &Project| p.channels.iter().map(|c| c.rack.group).collect::<Vec<_>>();
-    if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now) {
+    if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now)
+    {
         return None;
     }
-    let channels =
-        p.channels.iter().map(|c| crate::control::command::GroupIn { channel: c.id.0, group: c.rack.group }).collect();
-    Some(Command::SetGroups { groups: p.groups, channels, shown: p.current_group })
+    let channels = p
+        .channels
+        .iter()
+        .map(|c| crate::control::command::GroupIn {
+            channel: c.id.0,
+            group: c.rack.group,
+        })
+        .collect();
+    Some(Command::SetGroups {
+        groups: p.groups,
+        channels,
+        shown: p.current_group,
+    })
 }
 
 /// The filter shown set to `f` (§7; no step, `groups_edit`).
@@ -94,7 +116,10 @@ pub fn zip_rows(s: &mut State, rows: &BTreeSet<usize>) {
         .filter(|(r, c)| c.rack.zipped != rows.contains(r))
         .map(|(r, _)| (r, rows.contains(&r)))
         .collect();
-    let commands: Vec<Command> = changes.into_iter().filter_map(|(r, on)| set_channel!(s, r, zipped: on)).collect();
+    let commands: Vec<Command> = changes
+        .into_iter()
+        .filter_map(|(r, on)| set_channel!(s, r, zipped: on))
+        .collect();
     if !commands.is_empty()
         && let Err(e) = crate::control_ui::run(s, commands)
     {
@@ -140,8 +165,14 @@ pub const PREVIEW_MUTE: &str = "Show a mute button on the piano roll preview";
 pub const AUTO_FILTER: &str = "Auto switch display filter";
 
 /// The rack menus' check options that work; the other ones are shown greyed with their default ticks.
-pub(super) const LIVE_OPTS: [&str; 6] =
-    [ALWAYS_ADVANCED, FOCUS_ON_PLAY, MUTE_REMOVED, COMPLETE_PREVIEW, PREVIEW_MUTE, AUTO_FILTER];
+pub(super) const LIVE_OPTS: [&str; 6] = [
+    ALWAYS_ADVANCED,
+    FOCUS_ON_PLAY,
+    MUTE_REMOVED,
+    COMPLETE_PREVIEW,
+    PREVIEW_MUTE,
+    AUTO_FILTER,
+];
 
 /// Every tick: with Auto switch display filter ticked, a channel newly made the selected one (from the piano roll, a
 /// plugin window, the playlist...) that the display filter hides switches the filter to its group, else to Unsorted
@@ -153,7 +184,10 @@ pub fn filter_tick(s: &mut State) -> bool {
         return false;
     }
     s.rack.filter_seen = Some(r);
-    if !s.rack.opts.contains(AUTO_FILTER) || r >= s.session.project.channels.len() || in_filter(&s.session, r) {
+    if !s.rack.opts.contains(AUTO_FILTER)
+        || r >= s.session.project.channels.len()
+        || in_filter(&s.session, r)
+    {
         return false;
     }
     let f = s.session.project.channels[r]
@@ -184,12 +218,18 @@ pub fn focus_tick(s: &mut State, playing: bool) -> bool {
 pub fn scroll_to_row(s: &mut State, r: usize) -> bool {
     use crate::views::rack::{content_h, layout, panel, rect, ROW_H};
     let rows = layout(s);
-    let Some(i) = rows.iter().position(|p| p.row == r) else { return false };
+    let Some(i) = rows.iter().position(|p| p.row == r) else {
+        return false;
+    };
     let view_h = panel(rect(s)).h;
     // The row's band in content pixels, as `views::rack::row_at` hits it; the first and last rows take the padding.
     let band = rows[i].top - 2.0 - (ROW_H - 22.0) / 2.0;
     let top = if i == 0 { 0.0 } else { band };
-    let bottom = if i + 1 == rows.len() { content_h(s) } else { band + rows[i].pitch() };
+    let bottom = if i + 1 == rows.len() {
+        content_h(s)
+    } else {
+        band + rows[i].pitch()
+    };
     let now = s.rack_scroll;
     let to = if top < now {
         top
@@ -210,7 +250,9 @@ pub fn loop_boxes(s: &State) -> bool {
 /// Whether step `k` of channel `ch` has a note (a note anywhere inside the step counts); a muted note, which a removed
 /// step leaves with Mute removed steps on, does not.
 pub fn step_on(notes: &[Note], ch: u16, k: u32, ps: u32) -> bool {
-    notes.iter().any(|n| n.channel == ch && n.position / ps == k && !n.muted())
+    notes
+        .iter()
+        .any(|n| n.channel == ch && n.position / ps == k && !n.muted())
 }
 
 /// Cut / Copy (§11): rows `rows`' notes of the pattern go to the clipboard, a row each, in rack order.
@@ -232,12 +274,32 @@ pub(super) fn cut_rows(s: &mut State, rows: &[usize]) {
 /// Paste (§11): the clipboard's first row replaces row `r`'s notes of the pattern, the next ones those of the rows shown
 /// below it, in order; rows past the last one shown are left out (one undo step).
 pub(super) fn paste_at(s: &mut State, r: usize) {
-    let Some(rows) = s.rack.clipboard.clone() else { return };
+    let Some(rows) = s.rack.clipboard.clone() else {
+        return;
+    };
     let shown = shown(&s.session);
-    let below = shown.iter().position(|&x| x == r).map_or(vec![r], |i| shown[i..].to_vec());
+    let below = shown
+        .iter()
+        .position(|&x| x == r)
+        .map_or(vec![r], |i| shown[i..].to_vec());
     // The pasted notes are new ones (the copied ones may still be there).
-    let fresh = |notes: Vec<Note>| notes.into_iter().map(|n| Note { id: model::Id::NONE, ..n }).collect();
-    set_rows_notes(s, below.into_iter().zip(rows).map(|(to, notes)| (to, fresh(notes))).collect());
+    let fresh = |notes: Vec<Note>| {
+        notes
+            .into_iter()
+            .map(|n| Note {
+                id: model::Id::NONE,
+                ..n
+            })
+            .collect()
+    };
+    set_rows_notes(
+        s,
+        below
+            .into_iter()
+            .zip(rows)
+            .map(|(to, notes)| (to, fresh(notes)))
+            .collect(),
+    );
 }
 
 /// Turn step `k` of row `r` on or off.
@@ -246,8 +308,22 @@ pub fn set_step(s: &mut State, r: usize, k: u32, on: bool) {
     let mute = s.rack.opts.contains(MUTE_REMOVED);
     crate::mixer::track_ids(s);
     let Some(channel) = ch_id(s, r) else { return };
-    let set = move |_: &State, pattern| vec![Command::SetStep { pattern, channel, step: k, on, mute }];
-    if let Some(e) = on_pattern(s, crate::history::STEP_SEQ_EDIT, Some(crate::history::Run::Steps), false, set) {
+    let set = move |_: &State, pattern| {
+        vec![Command::SetStep {
+            pattern,
+            channel,
+            step: k,
+            on,
+            mute,
+        }]
+    };
+    if let Some(e) = on_pattern(
+        s,
+        crate::history::STEP_SEQ_EDIT,
+        Some(crate::history::Run::Steps),
+        false,
+        set,
+    ) {
         s.message = Some(e);
     }
 }
@@ -255,7 +331,10 @@ pub fn set_step(s: &mut State, r: usize, k: u32, on: bool) {
 /// Toggle step `k` of row `r`; returns its new state (§9).
 pub fn toggle_step(s: &mut State, r: usize, k: u32) -> bool {
     let on = !ch_index(&s.session, r).is_some_and(|ch| {
-        s.session.project.pattern(s.pattern()).is_some_and(|p| step_on(&p.notes, ch, k, per_step(&s.session)))
+        s.session
+            .project
+            .pattern(s.pattern())
+            .is_some_and(|p| step_on(&p.notes, ch, k, per_step(&s.session)))
     });
     set_step(s, r, k, on);
     on
@@ -284,19 +363,30 @@ pub fn join_group(s: &mut State, r: usize, name: &str) {
 /// Color selected > Gradient: from the first selected channel's colour to the last one's (a hue sweep when they
 /// match or have none; Haze's version of FL's gradient dialog).
 pub fn gradient(s: &mut State) -> Option<String> {
-    let rows: Vec<usize> = s.rack.sel.iter().copied().filter(|&r| r < s.session.project.channels.len()).collect();
+    let rows: Vec<usize> = s
+        .rack
+        .sel
+        .iter()
+        .copied()
+        .filter(|&r| r < s.session.project.channels.len())
+        .collect();
     if rows.len() < 2 {
         return None;
     }
-    let (a, b) =
-        (s.session.project.channels[rows[0]].color, s.session.project.channels[*rows.last().expect("len >= 2")].color);
+    let (a, b) = (
+        s.session.project.channels[rows[0]].color,
+        s.session.project.channels[*rows.last().expect("len >= 2")].color,
+    );
     let colors = gradient_colors(a, b, rows.len());
     set_colors(s, &rows, colors.into_iter().map(|c| Some(c.for_channel())))
 }
 
 /// Rows `rows` get random colours, `salt` added to each row's own number (`edit::rack::random_color_of`).
 pub(super) fn random_colors(s: &mut State, rows: &[usize], salt: u64) -> Option<String> {
-    let colors: Vec<Option<Rgb>> = rows.iter().map(|&r| Some(random_color_of(r as u64 + salt))).collect();
+    let colors: Vec<Option<Rgb>> = rows
+        .iter()
+        .map(|&r| Some(random_color_of(r as u64 + salt)))
+        .collect();
     set_colors(s, rows, colors)
 }
 
@@ -309,7 +399,9 @@ pub fn gradient_colors(a: Option<Rgb>, b: Option<Rgb>, k: usize) -> Vec<Rgb> {
             let t = i as f32 / n;
             match (a, b) {
                 (Some(a), Some(b)) if a != b => {
-                    let l = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+                    let l = |x: u8, y: u8| {
+                        (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8
+                    };
                     Rgb::new(l(a.r, b.r), l(a.g, b.g), l(a.b, b.b))
                 }
                 _ => crate::playlist::hsl_rgb(300.0 * t, 0.35, 0.45),
@@ -342,10 +434,20 @@ pub(super) fn solo_now(s: &mut State, r: usize) -> Vec<bool> {
     // A solo still in effect (the last solo click's shape, untouched since) keeps the states saved when it started.
     let in_solo = s.rack.soloed.is_some_and(|a| solo_of(&s.session, a));
     if !soloed_now && !in_solo {
-        s.rack.pre_solo = Some(s.session.project.channels.iter().map(|c| c.enabled).collect());
+        s.rack.pre_solo = Some(
+            s.session
+                .project
+                .channels
+                .iter()
+                .map(|c| c.enabled)
+                .collect(),
+        );
     }
     let back = if soloed_now {
-        s.rack.pre_solo.take().filter(|_| in_solo && crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO))
+        s.rack
+            .pre_solo
+            .take()
+            .filter(|_| in_solo && crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO))
     } else {
         None
     };

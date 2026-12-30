@@ -130,12 +130,24 @@ pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, InvalidCho
         return Ok(None);
     }
     let (head, bass) = match t.split_once('/') {
-        Some((h, b)) => (h, Some(note_name(b).filter(|(_, r)| r.is_empty()).ok_or(InvalidChord)?.0)),
+        Some((h, b)) => (
+            h,
+            Some(
+                note_name(b)
+                    .filter(|(_, r)| r.is_empty())
+                    .ok_or(InvalidChord)?
+                    .0,
+            ),
+        ),
         None => (t, None),
     };
     if let Some((root, rest)) = note_name(head) {
         let intervals = quality(rest, false).ok_or(InvalidChord)?;
-        return Ok(Some(Chord { root, intervals, bass }));
+        return Ok(Some(Chord {
+            root,
+            intervals,
+            bass,
+        }));
     }
     let (shift, body) = match head.chars().next() {
         Some('b') => (11u8, &head[1..]),
@@ -148,13 +160,19 @@ pub fn parse_chord(t: &str, key: (u8, bool)) -> Result<Option<Chord>, InvalidCho
     let scale = if key.1 { MINOR } else { MAJOR };
     let root = (key.0 + scale[deg] + shift) % 12;
     let intervals = quality(rest, !upper).ok_or(InvalidChord)?;
-    Ok(Some(Chord { root, intervals, bass }))
+    Ok(Some(Chord {
+        root,
+        intervals,
+        bass,
+    }))
 }
 
 /// A progression: its chords (`None` for a bar without one), or the first word it does not read.
 pub fn parse(text: &str) -> Result<Vec<Option<Chord>>, String> {
-    let mut words: Vec<&str> =
-        text.split(|c: char| c.is_whitespace() || c == ',' || c == '|').filter(|w| !w.is_empty()).collect();
+    let mut words: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '|')
+        .filter(|w| !w.is_empty())
+        .collect();
     let mut key = (0, false);
     if let Some(k) = words.first().and_then(|w| w.strip_suffix(':')) {
         let (pc, rest) = note_name(k).ok_or_else(|| words[0].to_string())?;
@@ -165,7 +183,10 @@ pub fn parse(text: &str) -> Result<Vec<Option<Chord>>, String> {
         };
         words.remove(0);
     }
-    words.iter().map(|w| parse_chord(w, key).map_err(|_| (*w).to_string())).collect()
+    words
+        .iter()
+        .map(|w| parse_chord(w, key).map_err(|_| (*w).to_string()))
+        .collect()
 }
 
 /// The notes of `chords` on `channel` from tick `at`, `bar` ticks each: the root between C4 and B4 (keys 48..59), the
@@ -175,7 +196,11 @@ pub fn notes(chords: &[Option<Chord>], channel: u16, at: u32, bar: u32) -> Vec<N
     for (i, c) in chords.iter().enumerate() {
         let Some(c) = c else { continue };
         let position = at + i as u32 * bar;
-        let note = |key: u8| Note { key: u16::from(key), length: bar, ..Note::step(channel, position) };
+        let note = |key: u8| Note {
+            key: u16::from(key),
+            length: bar,
+            ..Note::step(channel, position)
+        };
         if let Some(b) = c.bass {
             v.push(note(36 + b));
         }
@@ -192,7 +217,9 @@ pub fn write(s: &mut State, text: &str) -> String {
         Ok(_) => return "Chord progression: type chords, as C G Am F or I V vi IV".into(),
         Err(w) => return format!("Chord progression: \"{w}\" is not a chord"),
     };
-    let Some(ch) = crate::piano::channel(s) else { return "Chord progression: no instrument to write to".into() };
+    let Some(ch) = crate::piano::channel(s) else {
+        return "Chord progression: no instrument to write to".into();
+    };
     if let Ok(mut l) = LAST.lock() {
         *l = text.trim().to_string();
     }
@@ -212,7 +239,10 @@ pub fn write(s: &mut State, text: &str) -> String {
     s.piano.select(s.pattern(), ch, (first..last).collect());
     crate::piano::finish_edit(s);
     let n = chords.iter().filter(|c| c.is_some()).count();
-    format!("Wrote {n} chord{} into the pattern", if n == 1 { "" } else { "s" })
+    format!(
+        "Wrote {n} chord{} into the pattern",
+        if n == 1 { "" } else { "s" }
+    )
 }
 
 #[cfg(test)]
@@ -231,7 +261,15 @@ mod tests {
     #[test]
     fn progressions_are_read() {
         assert_eq!(keys("C G Am F"), keys("I, V, vi, IV"));
-        assert_eq!(keys("C G Am F"), vec![vec![0, 4, 7], vec![7, 11, 14], vec![9, 12, 16], vec![5, 9, 12]]);
+        assert_eq!(
+            keys("C G Am F"),
+            vec![
+                vec![0, 4, 7],
+                vec![7, 11, 14],
+                vec![9, 12, 16],
+                vec![5, 9, 12]
+            ]
+        );
         assert_eq!(
             keys("G7 | Cmaj7 Dm7 Bdim Bdim7 Caug Dsus4 Csus2 C6 Cadd9"),
             vec![
@@ -264,11 +302,17 @@ mod tests {
         let s = &mut app.state;
         let ch = crate::piano::channel(s).unwrap();
         let bar = s.session.project.bar_ticks();
-        crate::edit::notes::pattern_mut(&mut s.session).notes = vec![Note { length: 10, ..Note::step(ch, bar / 2) }];
+        crate::edit::notes::pattern_mut(&mut s.session).notes = vec![Note {
+            length: 10,
+            ..Note::step(ch, bar / 2)
+        }];
         let steps = s.session.history.at();
         assert_eq!(write(s, "C/E G"), "Wrote 2 chords into the pattern");
-        let notes: Vec<(u32, u16, u32)> =
-            crate::edit::notes::notes(&s.session).iter().skip(1).map(|n| (n.position, n.key, n.length)).collect();
+        let notes: Vec<(u32, u16, u32)> = crate::edit::notes::notes(&s.session)
+            .iter()
+            .skip(1)
+            .map(|n| (n.position, n.key, n.length))
+            .collect();
         assert_eq!(
             notes,
             vec![

@@ -13,22 +13,57 @@ use super::{Direction, Mode, Settings, Step, STEPS};
 
 pub const MODES: &[&str] = &["Off", "Arpeggiator", "Clip"];
 pub const DIRECTIONS: &[&str] = &["Up", "Down", "Up / down", "Played"];
-pub const DIVISIONS: &[&str] = &["1/4", "1/8", "1/16", "1/32", "1/4 triplet", "1/8 triplet", "1/16 triplet", "1/64"];
-const BEATS: [f64; 8] = [1.0, 0.5, 0.25, 0.125, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0, 0.0625];
+pub const DIVISIONS: &[&str] = &[
+    "1/4",
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/4 triplet",
+    "1/8 triplet",
+    "1/16 triplet",
+    "1/64",
+];
+const BEATS: [f64; 8] = [
+    1.0,
+    0.5,
+    0.25,
+    0.125,
+    2.0 / 3.0,
+    1.0 / 3.0,
+    1.0 / 6.0,
+    0.0625,
+];
 
 fn choice(name: &str, labels: &'static [&'static str], default: i32) -> IntParam {
-    IntParam::new(name, default, IntRange::Linear { min: 0, max: labels.len() as i32 - 1 })
-        .with_value_to_string(Arc::new(move |v| labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()))
-        .with_string_to_value(Arc::new(move |s| {
-            labels.iter().position(|v| v.eq_ignore_ascii_case(s.trim())).map(|i| i as i32)
-        }))
+    IntParam::new(
+        name,
+        default,
+        IntRange::Linear {
+            min: 0,
+            max: labels.len() as i32 - 1,
+        },
+    )
+    .with_value_to_string(Arc::new(move |v| {
+        labels[v.clamp(0, labels.len() as i32 - 1) as usize].into()
+    }))
+    .with_string_to_value(Arc::new(move |s| {
+        labels
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(s.trim()))
+            .map(|i| i as i32)
+    }))
 }
 
 fn percent(name: &str, default: f32, min: f32) -> FloatParam {
     FloatParam::new(name, default, FloatRange::Linear { min, max: 1.0 })
         .with_value_to_string(Arc::new(|v| format!("{:.0}%", v * 100.0)))
         .with_string_to_value(Arc::new(|s| {
-            s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
+            s.trim()
+                .trim_end_matches('%')
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .map(|v| v / 100.0)
         }))
 }
 
@@ -48,7 +83,8 @@ impl Default for StepParams {
     fn default() -> Self {
         Self {
             enabled: BoolParam::new("Step enabled", true),
-            pitch: IntParam::new("Transpose", 0, IntRange::Linear { min: -24, max: 24 }).with_unit(" st"),
+            pitch: IntParam::new("Transpose", 0, IntRange::Linear { min: -24, max: 24 })
+                .with_unit(" st"),
             velocity: percent("Velocity", 1.0, 0.0),
             gate: percent("Step gate", 1.0, 0.01),
         }
@@ -114,7 +150,14 @@ impl Default for SequenceParams {
             division: choice("Step division", DIVISIONS, 2),
             gate: percent("Gate", 0.8, 0.01),
             swing: percent("Swing", 0.0, 0.0),
-            length: IntParam::new("Clip length", 8, IntRange::Linear { min: 1, max: STEPS as i32 }),
+            length: IntParam::new(
+                "Clip length",
+                8,
+                IntRange::Linear {
+                    min: 1,
+                    max: STEPS as i32,
+                },
+            ),
             step01: Default::default(),
             step02: Default::default(),
             step03: Default::default(),

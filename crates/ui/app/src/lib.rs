@@ -266,7 +266,9 @@ pub mod file_assoc;
 /// The UI's scale (device pixels per logical one) on a monitor whose own is `system`: Settings > General > Display >
 /// Main GUI scaling keeps it (System) or replaces it with a percentage (spec: ui/ui-scaling.md Ã‚Â§1).
 pub fn gui_scale(system: f64) -> f64 {
-    let pct = prefs::choice(&prefs::MAIN_GUI_SCALING).strip_suffix('%').and_then(|p| p.parse::<f64>().ok());
+    let pct = prefs::choice(&prefs::MAIN_GUI_SCALING)
+        .strip_suffix('%')
+        .and_then(|p| p.parse::<f64>().ok());
     pct.map_or(system, |p| p / 100.0)
 }
 

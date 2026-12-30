@@ -44,7 +44,10 @@ mod tests {
 
     #[test]
     fn classifies_resize_redraw_and_lifecycle_separately() {
-        assert_eq!(classify(&WindowEvent::Resized(winit::dpi::PhysicalSize::new(1, 1))), EventKind::Resize);
+        assert_eq!(
+            classify(&WindowEvent::Resized(winit::dpi::PhysicalSize::new(1, 1))),
+            EventKind::Resize
+        );
         assert_eq!(classify(&WindowEvent::RedrawRequested), EventKind::Redraw);
         assert_eq!(classify(&WindowEvent::CloseRequested), EventKind::Lifecycle);
     }

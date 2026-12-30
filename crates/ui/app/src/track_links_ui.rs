@@ -17,7 +17,10 @@ pub fn assign_audio(s: &mut State, mixers: &[u16]) -> Option<String> {
     let todo = assignable(&s.session, mixers);
     let made: Vec<(u16, u16)> = todo.into_iter().zip(new_tracks(&s.session)).collect();
     let &(m, t) = made.last()?;
-    let cmds = made.iter().filter_map(|&(m, t)| audio_link(s, t, m)).collect();
+    let cmds = made
+        .iter()
+        .filter_map(|&(m, t)| audio_link(s, t, m))
+        .collect();
     if let Err(e) = crate::control_ui::command(s, ASSIGN_AUDIO, None, cmds) {
         return Some(e);
     }
@@ -35,14 +38,20 @@ pub fn assign_audio(s: &mut State, mixers: &[u16]) -> Option<String> {
 /// Unassign from Audio track(s): the audio tracks of `mixers` become plain tracks; names, colours and clips stay.
 pub fn unassign_audio(s: &mut State, mixers: &[u16]) -> Option<String> {
     crate::control_ui::settle_ids(s);
-    let tracks: Vec<u16> = mixers.iter().flat_map(|&m| audio_tracks_of(&s.session, m)).collect();
+    let tracks: Vec<u16> = mixers
+        .iter()
+        .flat_map(|&m| audio_tracks_of(&s.session, m))
+        .collect();
     let cmds = tracks.iter().map(|&t| link_cmd(t, None, None)).collect();
     if let Err(e) = crate::control_ui::command(s, UNASSIGN_AUDIO, None, cmds) {
         return Some(e);
     }
     match tracks.as_slice() {
         [] => Some("No audio track to unassign".into()),
-        [t] => Some(format!("Unassigned {}", crate::edit::playlist::track_name(&s.session, *t))),
+        [t] => Some(format!(
+            "Unassigned {}",
+            crate::edit::playlist::track_name(&s.session, *t)
+        )),
         v => Some(format!("Unassigned {} audio tracks", v.len())),
     }
 }
@@ -70,17 +79,27 @@ fn audio_link(s: &State, t: u16, m: u16) -> Option<Command> {
 /// takes its name and colour (measured: Assign to new instrument track on 808 Clap wrote both to Insert 2, events 204
 /// and 149); the master keeps its own.
 fn instrument_link(s: &State, t: u16, r: usize) -> Vec<Command> {
-    let Some(ch) = s.session.project.channels.get(r) else { return Vec::new() };
+    let Some(ch) = s.session.project.channels.get(r) else {
+        return Vec::new();
+    };
     let name = crate::edit::rack::channel_name(&s.session, r);
     let color = crate::control::command::color_text(ch.color);
     let mut c = link_cmd(t, None, Some(ch.id.0));
-    if let Command::SetPlaylistTrack { name: n, color: k, .. } = &mut c {
+    if let Command::SetPlaylistTrack {
+        name: n, color: k, ..
+    } = &mut c
+    {
         (*n, *k) = (Some(name.clone()), color.clone());
     }
     let mut v = vec![c];
-    if let Some(m) = crate::edit::mixer::track(&s.session, ch.mixer_track).filter(|_| ch.mixer_track != 0) {
+    if let Some(m) =
+        crate::edit::mixer::track(&s.session, ch.mixer_track).filter(|_| ch.mixer_track != 0)
+    {
         let mut c = Command::set_track(m.id.0);
-        if let Command::SetTrack { name: n, color: k, .. } = &mut c {
+        if let Command::SetTrack {
+            name: n, color: k, ..
+        } = &mut c
+        {
             (*n, *k) = (Some(name), color);
         }
         v.push(c);
@@ -96,7 +115,10 @@ pub fn assign_instrument(s: &mut State, rows: &[usize]) -> Option<String> {
     let todo = instrument_rows(&s.session, rows);
     let made: Vec<(usize, u16)> = todo.into_iter().zip(new_tracks(&s.session)).collect();
     let &(r, t) = made.last()?;
-    let cmds = made.iter().flat_map(|&(r, t)| instrument_link(s, t, r)).collect();
+    let cmds = made
+        .iter()
+        .flat_map(|&(r, t)| instrument_link(s, t, r))
+        .collect();
     if let Err(e) = crate::control_ui::command(s, ASSIGN_INSTRUMENT, None, cmds) {
         return Some(e);
     }
@@ -116,17 +138,35 @@ pub fn assign_instrument(s: &mut State, rows: &[usize]) -> Option<String> {
 pub fn set_mode(s: &mut State, t: u16, mode: Mode) -> Option<String> {
     crate::control_ui::settle_ids(s);
     let r = match mode {
-        Mode::Unassigned => crate::control_ui::command(s, TRACK_MODE, None, vec![link_cmd(t, None, None)]),
-        Mode::Audio(m) => crate::control_ui::command(s, TRACK_MODE, None, audio_link(s, t, m).into_iter().collect()),
-        // A new insert, then the link to it, in one step.
-        Mode::NewAudio => {
-            crate::control_ui::command_then(s, TRACK_MODE, vec![Command::AddTrack { at: None }], |s, r| {
-                let id = r.first().and_then(|v| v["track"].as_u64());
-                let m = s.session.project.mixer.iter().find(|m| Some(u64::from(m.id.0)) == id).map(|m| m.index);
-                m.and_then(|m| audio_link(s, t, m)).into_iter().collect()
-            })
+        Mode::Unassigned => {
+            crate::control_ui::command(s, TRACK_MODE, None, vec![link_cmd(t, None, None)])
         }
-        Mode::Instrument(r) => crate::control_ui::command(s, TRACK_MODE, None, instrument_link(s, t, r)),
+        Mode::Audio(m) => crate::control_ui::command(
+            s,
+            TRACK_MODE,
+            None,
+            audio_link(s, t, m).into_iter().collect(),
+        ),
+        // A new insert, then the link to it, in one step.
+        Mode::NewAudio => crate::control_ui::command_then(
+            s,
+            TRACK_MODE,
+            vec![Command::AddTrack { at: None }],
+            |s, r| {
+                let id = r.first().and_then(|v| v["track"].as_u64());
+                let m = s
+                    .session
+                    .project
+                    .mixer
+                    .iter()
+                    .find(|m| Some(u64::from(m.id.0)) == id)
+                    .map(|m| m.index);
+                m.and_then(|m| audio_link(s, t, m)).into_iter().collect()
+            },
+        ),
+        Mode::Instrument(r) => {
+            crate::control_ui::command(s, TRACK_MODE, None, instrument_link(s, t, r))
+        }
         // Needs the app to host the plugin (`new_instrument`).
         Mode::NewInstrument(_) => return None,
     };
@@ -153,16 +193,27 @@ pub fn new_instrument(app: &mut crate::app::App, t: u16, index: usize) -> Option
         children: Vec::new(),
         state: None,
     }];
-    let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
+    let id_of = |r: &[serde_json::Value]| {
+        r.first()
+            .and_then(|v| v["channel"].as_u64())
+            .map(|id| id as u32)
+    };
     let made = crate::control_ui::command_then(s, TRACK_MODE, first, |s, r| {
-        let row = id_of(r).and_then(|id| s.session.project.channels.iter().position(|c| c.id.0 == id));
-        row.map(|row| instrument_link(s, t, row)).unwrap_or_default()
+        let row =
+            id_of(r).and_then(|id| s.session.project.channels.iter().position(|c| c.id.0 == id));
+        row.map(|row| instrument_link(s, t, row))
+            .unwrap_or_default()
     });
     let id = match made {
         Ok(r) => id_of(&r)?,
         Err(e) => return Some(e),
     };
-    let row = s.session.project.channels.iter().position(|c| c.id.0 == id)?;
+    let row = s
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.id.0 == id)?;
     crate::plugin_menu::open_hosted(s, id, row, sampler, index);
     s.selected_channel = row;
     s.rack.select_only(row);
@@ -179,13 +230,23 @@ pub fn new_instrument(app: &mut crate::app::App, t: u16, index: usize) -> Option
 /// track ▸ (every channel an instrument track can play); on an audio track also its options, which act on its mixer
 /// track: Select audio input ▸ (as the mixer track's input menu, the current input marked), Arm recording (ticked while
 /// armed) and Disarm recording (spec: ui/playlist.md §6c, measured).
-pub fn mode_items(s: &State, t: u16, cmd: impl Fn(Mode) -> crate::playlist::Cmd) -> Vec<crate::playlist::PItem> {
+pub fn mode_items(
+    s: &State,
+    t: u16,
+    cmd: impl Fn(Mode) -> crate::playlist::Cmd,
+) -> Vec<crate::playlist::PItem> {
     use crate::playlist::{Mark, PItem};
     let l = link(&s.session, t);
-    let mut audio = vec![PItem::new("New mixer track", cmd(Mode::NewAudio)), PItem::sep()];
+    let mut audio = vec![
+        PItem::new("New mixer track", cmd(Mode::NewAudio)),
+        PItem::sep(),
+    ];
     audio.extend((1..=crate::edit::mixer::inserts(&s.session)).map(|m| {
-        PItem::new(format!("{m}. {}", crate::edit::mixer::name(&s.session, m)), cmd(Mode::Audio(m)))
-            .mark(Mark::Check(l.audio_mixer() == Some(m)))
+        PItem::new(
+            format!("{m}. {}", crate::edit::mixer::name(&s.session, m)),
+            cmd(Mode::Audio(m)),
+        )
+        .mark(Mark::Check(l.audio_mixer() == Some(m)))
     }));
     let chans: Vec<PItem> = s
         .session
@@ -195,8 +256,11 @@ pub fn mode_items(s: &State, t: u16, cmd: impl Fn(Mode) -> crate::playlist::Cmd)
         .enumerate()
         .filter(|(_, c)| instrument_kind(c.kind))
         .map(|(r, c)| {
-            PItem::new(crate::edit::rack::channel_name(&s.session, r), cmd(Mode::Instrument(r)))
-                .mark(Mark::Check(l.instrument_channel() == Some(c.index)))
+            PItem::new(
+                crate::edit::rack::channel_name(&s.session, r),
+                cmd(Mode::Instrument(r)),
+            )
+            .mark(Mark::Check(l.instrument_channel() == Some(c.index)))
         })
         .collect();
     // As the original's: Use existing channel ▸, then the generators, each making a new channel (§6c, measured).
@@ -223,7 +287,8 @@ pub fn mode_items(s: &State, t: u16, cmd: impl Fn(Mode) -> crate::playlist::Cmd)
                 Some(i) => PItem::sub("Select audio input", i),
                 None => PItem::new("Select audio input", Cmd::Nothing).off(),
             },
-            PItem::new("Arm recording", Cmd::Mixer(MCmd::ArmTrack(m, true))).mark(Mark::Check(armed)),
+            PItem::new("Arm recording", Cmd::Mixer(MCmd::ArmTrack(m, true)))
+                .mark(Mark::Check(armed)),
             PItem::new("Disarm recording", Cmd::Mixer(MCmd::ArmTrack(m, false))),
         ]);
     }
@@ -265,7 +330,11 @@ mod tests {
     }
 
     fn entry(items: &[crate::playlist::PItem], label: &str) -> crate::playlist::PItem {
-        items.iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}")).clone()
+        items
+            .iter()
+            .find(|i| i.label == label)
+            .unwrap_or_else(|| panic!("{label}"))
+            .clone()
     }
 
     /// Assign to new Audio track(s) (ui/mixer-track-commands.md §8): the first free track (no clips, link or name) is
@@ -275,13 +344,25 @@ mod tests {
         let mut app = app();
         let menu = |app: &App, n| crate::mixer::track_menu(&app.state, n, 0.0, 0.0).items;
         assert!(entry(&menu(&app, 3), "Assign to new Audio track(s)").enabled);
-        assert!(!entry(&menu(&app, 3), "Unassign from Audio track(s)").enabled, "nothing linked");
+        assert!(
+            !entry(&menu(&app, 3), "Unassign from Audio track(s)").enabled,
+            "nothing linked"
+        );
         // Track 1 has a clip and track 2 a name: the measured run skipped both.
-        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(clip(0, 0, ClipSource::Pattern(1)));
-        crate::edit::playlist::arr_mut(&mut app.state.session).tracks[1].name = Some("Drums".into());
+        crate::edit::playlist::arr_mut(&mut app.state.session)
+            .clips
+            .push(clip(0, 0, ClipSource::Pattern(1)));
+        crate::edit::playlist::arr_mut(&mut app.state.session).tracks[1].name =
+            Some("Drums".into());
         assert_eq!(
             crate::mixer::run(&mut app, MCmd::AssignAudio(3)).as_deref(),
-            Some(format!("Assigned {0} to {0}", crate::edit::mixer::name(&app.state.session, 3)).as_str())
+            Some(
+                format!(
+                    "Assigned {0} to {0}",
+                    crate::edit::mixer::name(&app.state.session, 3)
+                )
+                .as_str()
+            )
         );
         assert_eq!(link(&app.state.session, 2), TrackLink::audio(3));
         assert_eq!(
@@ -302,7 +383,11 @@ mod tests {
             crate::edit::mixer::name(&app.state.session, 3),
             "the name stays"
         );
-        assert_eq!(link(&app.state.session, 3), TrackLink::audio(5), "only that insert's");
+        assert_eq!(
+            link(&app.state.session, 3),
+            TrackLink::audio(5),
+            "only that insert's"
+        );
         // One undo step each.
         crate::history_ui::undo(&mut app.state);
         assert_eq!(link(&app.state.session, 2), TrackLink::audio(3));
@@ -317,7 +402,8 @@ mod tests {
     #[test]
     fn assign_instrument_track() {
         let mut app = app();
-        app.state.session.project.project_mut_for_test().channels[1].color = Some(model::Rgb::new(0xaa, 0x33, 0x55));
+        app.state.session.project.project_mut_for_test().channels[1].color =
+            Some(model::Rgb::new(0xaa, 0x33, 0x55));
         let insert2 = crate::edit::mixer::name(&app.state.session, 2);
         let menu = |app: &App| crate::rack::channel_menu(&app.state, 1, 0.0, 0.0).items;
         assert!(entry(&menu(&app), "Assign to new instrument track").enabled);
@@ -325,11 +411,27 @@ mod tests {
         assert_eq!(link(&app.state.session, 0), TrackLink::instrument(1));
         assert_eq!(instrument_track_of(&app.state.session, 1), Some(0));
         let tr = track_info(&app.state.session, 0).unwrap();
-        assert_eq!((tr.name.as_deref(), tr.color), (Some("Clap"), Some(model::Rgb::new(0xaa, 0x33, 0x55))));
-        assert_eq!(crate::edit::mixer::name(&app.state.session, 2), "Clap", "the channel's insert takes its name");
-        let insert = crate::edit::mixer::track(&app.state.session, 2).unwrap().color;
-        assert_eq!(insert, Some(model::Rgb::new(0xaa, 0x33, 0x55)), "and its colour");
-        assert_eq!(app.state.session.project.channels[1].mixer_track, 2, "its routing stays");
+        assert_eq!(
+            (tr.name.as_deref(), tr.color),
+            (Some("Clap"), Some(model::Rgb::new(0xaa, 0x33, 0x55)))
+        );
+        assert_eq!(
+            crate::edit::mixer::name(&app.state.session, 2),
+            "Clap",
+            "the channel's insert takes its name"
+        );
+        let insert = crate::edit::mixer::track(&app.state.session, 2)
+            .unwrap()
+            .color;
+        assert_eq!(
+            insert,
+            Some(model::Rgb::new(0xaa, 0x33, 0x55)),
+            "and its colour"
+        );
+        assert_eq!(
+            app.state.session.project.channels[1].mixer_track, 2,
+            "its routing stays"
+        );
         assert!(!entry(&menu(&app), "Assign to new instrument track").enabled);
         crate::history_ui::undo(&mut app.state);
         assert!(link(&app.state.session, 0).is_none());
@@ -346,11 +448,19 @@ mod tests {
         let items = mode_items(&app.state, 4, |m| Cmd::TrackMode(4, m));
         assert_eq!(items[1].mark, crate::playlist::Mark::Check(true));
         assert_eq!(
-            entry(&items[1].children, &format!("2. {}", crate::edit::mixer::name(&app.state.session, 2))).mark,
+            entry(
+                &items[1].children,
+                &format!("2. {}", crate::edit::mixer::name(&app.state.session, 2))
+            )
+            .mark,
             crate::playlist::Mark::Check(true)
         );
         crate::playlist::run(&mut app, Cmd::TrackMode(5, Mode::NewAudio));
-        assert_eq!(link(&app.state.session, 5), TrackLink::audio(inserts + 1), "a mixer track added for it");
+        assert_eq!(
+            link(&app.state.session, 5),
+            TrackLink::audio(inserts + 1),
+            "a mixer track added for it"
+        );
         assert_eq!(
             crate::edit::playlist::track_name(&app.state.session, 5),
             crate::edit::mixer::name(&app.state.session, inserts + 1)
@@ -358,10 +468,16 @@ mod tests {
         // Audio to instrument: the channel's insert takes its name.
         crate::playlist::run(&mut app, Cmd::TrackMode(4, Mode::Instrument(3)));
         assert_eq!(link(&app.state.session, 4), TrackLink::instrument(3));
-        assert_eq!(crate::edit::playlist::track_name(&app.state.session, 4), "Snare");
+        assert_eq!(
+            crate::edit::playlist::track_name(&app.state.session, 4),
+            "Snare"
+        );
         crate::playlist::run(&mut app, Cmd::TrackMode(4, Mode::Unassigned));
         assert!(link(&app.state.session, 4).is_none());
-        assert_eq!(crate::edit::playlist::track_name(&app.state.session, 4), "Snare");
+        assert_eq!(
+            crate::edit::playlist::track_name(&app.state.session, 4),
+            "Snare"
+        );
         crate::history_ui::undo(&mut app.state);
         assert_eq!(link(&app.state.session, 4), TrackLink::instrument(3));
     }
@@ -376,7 +492,12 @@ mod tests {
         assert_eq!(inst.children[0].label, "Use existing channel");
         assert!(entry(&inst.children[0].children, "Snare").enabled);
         app.state.session.plugins.available = crate::plugins::builtin();
-        let i = app.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER).expect("the built-in sampler");
+        let i = app
+            .state
+            .session
+            .plugins
+            .index_of(crate::plugins::HAZE_SAMPLER)
+            .expect("the built-in sampler");
         let rows = app.state.session.project.channels.len();
         let steps = app.state.session.history.at();
         let msg = crate::playlist::run(&mut app, Cmd::TrackMode(6, Mode::NewInstrument(i)));
@@ -384,10 +505,16 @@ mod tests {
         let ch = app.state.session.project.channels[rows].index;
         assert_eq!(link(&app.state.session, 6), TrackLink::instrument(ch));
         let name = crate::edit::rack::channel_name(&app.state.session, rows);
-        assert_eq!(crate::edit::playlist::track_name(&app.state.session, 6), name);
+        assert_eq!(
+            crate::edit::playlist::track_name(&app.state.session, 6),
+            name
+        );
         assert_eq!(msg, Some(format!("Added {name} on {name}")));
         assert_eq!(
-            (app.state.session.history.at(), app.state.session.history.newest_done()),
+            (
+                app.state.session.history.at(),
+                app.state.session.history.newest_done()
+            ),
             (steps + 1, Some(TRACK_MODE))
         );
         crate::history_ui::undo(&mut app.state);
@@ -402,26 +529,49 @@ mod tests {
     fn audio_track_options() {
         let mut app = app();
         let labels = |app: &App, t| {
-            mode_items(&app.state, t, |m| Cmd::TrackMode(t, m)).iter().map(|i| i.label.to_string()).collect::<Vec<_>>()
+            mode_items(&app.state, t, |m| Cmd::TrackMode(t, m))
+                .iter()
+                .map(|i| i.label.to_string())
+                .collect::<Vec<_>>()
         };
-        assert!(!labels(&app, 2).contains(&"Arm recording".to_string()), "not on a plain track");
+        assert!(
+            !labels(&app, 2).contains(&"Arm recording".to_string()),
+            "not on a plain track"
+        );
         crate::edit::playlist::arr_mut(&mut app.state.session).tracks[2].link = TrackLink::audio(3);
         assert_eq!(
             labels(&app, 2)[3..],
-            ["Audio track options", "Select audio input", "Arm recording", "Disarm recording"]
+            [
+                "Audio track options",
+                "Select audio input",
+                "Arm recording",
+                "Disarm recording"
+            ]
         );
         // The mixer has Inserts 3 and 4 selected: the audio track's option arms Insert 3 only.
         app.state.mixer.sel = [3, 4].into();
-        let arm = entry(&mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)), "Arm recording");
+        let arm = entry(
+            &mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)),
+            "Arm recording",
+        );
         assert_eq!(
             (arm.cmd.clone(), arm.mark),
-            (Cmd::Mixer(MCmd::ArmTrack(3, true)), crate::playlist::Mark::Check(false))
+            (
+                Cmd::Mixer(MCmd::ArmTrack(3, true)),
+                crate::playlist::Mark::Check(false)
+            )
         );
         crate::mixer::run(&mut app, MCmd::ArmTrack(3, true));
-        let armed = |app: &App, m| crate::edit::mixer::track(&app.state.session, m).is_some_and(|x| x.armed);
+        let armed = |app: &App, m| {
+            crate::edit::mixer::track(&app.state.session, m).is_some_and(|x| x.armed)
+        };
         assert!(armed(&app, 3) && !armed(&app, 4));
         assert_eq!(
-            entry(&mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)), "Arm recording").mark,
+            entry(
+                &mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)),
+                "Arm recording"
+            )
+            .mark,
             crate::playlist::Mark::Check(true)
         );
         crate::mixer::run(&mut app, MCmd::ArmTrack(3, false));
@@ -439,12 +589,22 @@ mod tests {
         crate::edit::playlist::arr_mut(&mut s.session).tracks[2].link = TrackLink::audio(7);
         crate::edit::playlist::arr_mut(&mut s.session).tracks[5].link = TrackLink::instrument(0);
         assert!(
-            !fits(&s.session, audio, 5) && fits(&s.session, audio, 2) && fits(&s.session, ClipSource::Pattern(1), 5)
+            !fits(&s.session, audio, 5)
+                && fits(&s.session, audio, 2)
+                && fits(&s.session, ClipSource::Pattern(1), 5)
         );
-        crate::edit::playlist::arr_mut(&mut s.session).clips.push(clip(6, 0, ClipSource::Pattern(1)));
-        assert_eq!(audio_drop_track(&s.session, 5, 0, 96), 7, "below the instrument track, past the busy track");
+        crate::edit::playlist::arr_mut(&mut s.session)
+            .clips
+            .push(clip(6, 0, ClipSource::Pattern(1)));
+        assert_eq!(
+            audio_drop_track(&s.session, 5, 0, 96),
+            7,
+            "below the instrument track, past the busy track"
+        );
         assert_eq!(audio_drop_track(&s.session, 4, 0, 96), 4);
-        crate::edit::playlist::arr_mut(&mut s.session).clips.push(clip(2, 0, audio));
+        crate::edit::playlist::arr_mut(&mut s.session)
+            .clips
+            .push(clip(2, 0, audio));
         let i = clips(&s.session).len() - 1;
         route_clips(&mut s.session, &[i]);
         assert_eq!(s.session.project.channels[4].mixer_track, 7);
@@ -455,7 +615,11 @@ mod tests {
         // A recorded take goes to the mixer track's audio track while it is free there.
         assert_eq!(record_track(&s.session, 7, 200, 300), 2);
         assert_eq!(tracks_routed_to(&s.session, &[7]), [2]);
-        assert_eq!(tracks_routed_to(&s.session, &[1]), [5], "the instrument track of a channel on Insert 1");
+        assert_eq!(
+            tracks_routed_to(&s.session, &[1]),
+            [5],
+            "the instrument track of a channel on Insert 1"
+        );
     }
 
     /// Deleting a linked mixer track or channel unlinks its tracks; the others follow the renumbering.

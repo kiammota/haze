@@ -78,7 +78,10 @@ pub fn get() -> Option<String> {
             return value.filter(|s| !s.is_empty());
         }
         let id = next_id();
-        requests().lock().expect("clipboard request lock").push_back(DesktopRequest::ReadText(id));
+        requests()
+            .lock()
+            .expect("clipboard request lock")
+            .push_back(DesktopRequest::ReadText(id));
         None
     }
 }
@@ -91,26 +94,39 @@ pub fn set(text: &str) {
     }
     #[cfg(not(test))]
     {
-        requests().lock().expect("clipboard request lock").push_back(DesktopRequest::WriteText(text.to_string()));
+        requests()
+            .lock()
+            .expect("clipboard request lock")
+            .push_back(DesktopRequest::WriteText(text.to_string()));
     }
 }
 
 /// Publishes file references to the native clipboard where the platform supports them.
 #[cfg(not(test))]
 pub fn set_files(paths: &[std::path::PathBuf]) {
-    requests().lock().expect("clipboard request lock").push_back(DesktopRequest::WriteFiles(paths.to_vec()));
+    requests()
+        .lock()
+        .expect("clipboard request lock")
+        .push_back(DesktopRequest::WriteFiles(paths.to_vec()));
 }
 
 /// Requests queued by key handlers; the shell executes these outside the UI thread.
 #[cfg(not(test))]
 pub fn take_requests() -> Vec<DesktopRequest> {
-    requests().lock().expect("clipboard request lock").drain(..).collect()
+    requests()
+        .lock()
+        .expect("clipboard request lock")
+        .drain(..)
+        .collect()
 }
 
 /// Completes a pending paste. The runtime replays Ctrl+V only after checking its focus token.
 #[cfg(not(test))]
 pub fn complete_read(id: u64, value: Option<String>) {
-    ready().lock().expect("clipboard result lock").insert(id, value);
+    ready()
+        .lock()
+        .expect("clipboard result lock")
+        .insert(id, value);
 }
 
 /// Binds the synthetic Ctrl+V replay to the exact asynchronous response.

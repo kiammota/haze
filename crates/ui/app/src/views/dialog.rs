@@ -68,7 +68,12 @@ pub(super) fn hit(ui: &mut Ui, r: Rect, h: DHit, hint: &'static str) -> bool {
 pub(super) fn place(s: &State, m: &Modal, w: f32, h: f32) -> Rect {
     let (sw, sh) = s.screen;
     let (x, y) = m.at.unwrap_or(((sw - w) / 2.0, (sh - h) / 2.0));
-    let r = Rect::new(x.min(sw - w).max(0.0).round(), y.min(sh - h).max(0.0).round(), w, h);
+    let r = Rect::new(
+        x.min(sw - w).max(0.0).round(),
+        y.min(sh - h).max(0.0).round(),
+        w,
+        h,
+    );
     m.rect.set(r);
     r
 }
@@ -81,11 +86,27 @@ pub(super) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     ui.c.fill_rect(r.inset(1.0), t.s(FRAME));
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
-    ui.c.text_clip(f, r.x + 7.0, (r.y + 1.0 + (CAP_H - lh) / 2.0).round(), r.w - 40.0, t.text, title);
-    hit(ui, Rect::new(r.x, r.y, r.w - 30.0, CAP_H), DHit::Caption, "Drag to move");
+    ui.c.text_clip(
+        f,
+        r.x + 7.0,
+        (r.y + 1.0 + (CAP_H - lh) / 2.0).round(),
+        r.w - 40.0,
+        t.text,
+        title,
+    );
+    hit(
+        ui,
+        Rect::new(r.x, r.y, r.w - 30.0, CAP_H),
+        DHit::Caption,
+        "Drag to move",
+    );
     let x = Rect::new(r.right() - 26.0, r.y + 3.0, 21.0, 21.0);
     let hov = super::close_button(ui, x, x, Action::Dlg(DHit::Close), "Close (Esc)");
-    ui.c.icon(&tabler::X, x.inset(5.0), if hov { t.tx(0xffffff) } else { t.text_dim });
+    ui.c.icon(
+        &tabler::X,
+        x.inset(5.0),
+        if hov { t.tx(0xffffff) } else { t.text_dim },
+    );
 }
 
 /// A body panel: square with darker lines along its top and bottom.
@@ -102,15 +123,30 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     let t = ui.t;
     let font = Font::new(14);
     let lines = wrap(ui, font, &msg.text, MAX_W - TEXT_X - TEXT_R);
-    let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
+    let text_w = lines
+        .iter()
+        .map(|l| line_width(ui, font, l))
+        .fold(0.0, f32::max);
     let bf = Font::new(13);
-    let widths: Vec<f32> =
-        (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, msg.label(i)) + 28.0).max(BTN_W).round()).collect();
+    let widths: Vec<f32> = (0..msg.buttons.len())
+        .map(|i| {
+            (ui.c.text_width(bf, msg.label(i)) + 28.0)
+                .max(BTN_W)
+                .round()
+        })
+        .collect();
     let buttons_w = widths.iter().sum::<f32>() + 6.0 * widths.len().saturating_sub(1) as f32;
     // Remember my choice sits left of the buttons (spec: ui/settings-choices.md "Hints and warnings: Manage messages
     // and Project data size warning (2026-10-16)").
-    let remember_w = if msg.remember.is_some() { super::remember_width(ui) + 24.0 } else { 0.0 };
-    let w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(MIN_W).ceil();
+    let remember_w = if msg.remember.is_some() {
+        super::remember_width(ui) + 24.0
+    } else {
+        0.0
+    };
+    let w = (text_w + TEXT_X + TEXT_R)
+        .max(buttons_w + 24.0 + remember_w)
+        .max(MIN_W)
+        .ceil();
     let body_h = (27.0 + lines.len() as f32 * LINE).max(91.0);
     let r = place(s, m, w, 28.0 + body_h + 63.0);
     frame(ui, r, &msg.title);
@@ -126,7 +162,13 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     }
     let by = body.bottom() + 20.0;
     if let Some((_, ticked)) = msg.remember {
-        super::remember_check(ui, r.x + 14.0, by + BTN_H / 2.0, ticked, Action::Dlg(DHit::Remember));
+        super::remember_check(
+            ui,
+            r.x + 14.0,
+            by + BTN_H / 2.0,
+            ticked,
+            Action::Dlg(DHit::Remember),
+        );
     }
     let mut bx = r.right() - 12.0 - buttons_w;
     for (i, bw) in widths.into_iter().enumerate() {
@@ -186,7 +228,12 @@ fn wrap(ui: &mut Ui, font: Font, text: &[(String, bool)], max_w: f32) -> Vec<Vec
 
 fn line_width(ui: &mut Ui, font: Font, line: &[(String, bool)]) -> f32 {
     let n = line.len();
-    line.iter().enumerate().map(|(i, (s, _))| ui.c.text_width(font, if i + 1 == n { s.trim_end() } else { s })).sum()
+    line.iter()
+        .enumerate()
+        .map(|(i, (s, _))| {
+            ui.c.text_width(font, if i + 1 == n { s.trim_end() } else { s })
+        })
+        .sum()
 }
 
 /// The icon in the body's left part: question, exclamation and the discs with a knocked-out "!" or "i". Classic draws
@@ -199,33 +246,68 @@ fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
         Kind::Question => {
             // A hook from the left over the top, down to the stem, and the dot.
             let (w, r, oy) = (7.0 * k, 10.0 * k, cy - 14.0 * k);
-            c.arc(cx, oy, r, std::f32::consts::PI, 1.25 * std::f32::consts::PI, w, glyph);
-            let end = (cx + r * std::f32::consts::FRAC_1_SQRT_2, oy + r * std::f32::consts::FRAC_1_SQRT_2);
+            c.arc(
+                cx,
+                oy,
+                r,
+                std::f32::consts::PI,
+                1.25 * std::f32::consts::PI,
+                w,
+                glyph,
+            );
+            let end = (
+                cx + r * std::f32::consts::FRAC_1_SQRT_2,
+                oy + r * std::f32::consts::FRAC_1_SQRT_2,
+            );
             c.fill_circle(end.0, end.1, w / 2.0, glyph);
             c.line(end.0, end.1, cx, cy + 0.5 * k, w, glyph);
-            c.fill_rrect(Rect::new(cx - w / 2.0, cy - 1.5 * k, w, 9.0 * k), w / 2.0, glyph);
+            c.fill_rrect(
+                Rect::new(cx - w / 2.0, cy - 1.5 * k, w, 9.0 * k),
+                w / 2.0,
+                glyph,
+            );
             c.fill_circle(cx, cy + 19.0 * k, 4.5 * k, glyph);
         }
         Kind::Warning => {
-            c.fill_rrect(Rect::new(cx - 4.0 * k, cy - 27.0 * k, 8.0 * k, 35.0 * k), 4.0 * k, glyph);
+            c.fill_rrect(
+                Rect::new(cx - 4.0 * k, cy - 27.0 * k, 8.0 * k, 35.0 * k),
+                4.0 * k,
+                glyph,
+            );
             c.fill_circle(cx, cy + 19.0 * k, 5.0 * k, glyph);
         }
         Kind::Error => {
             c.fill_circle(cx, cy, 27.0 * k, glyph);
-            c.fill_rrect(Rect::new(cx - 3.5 * k, cy - 17.0 * k, 7.0 * k, 22.0 * k), 3.5 * k, back);
+            c.fill_rrect(
+                Rect::new(cx - 3.5 * k, cy - 17.0 * k, 7.0 * k, 22.0 * k),
+                3.5 * k,
+                back,
+            );
             c.fill_circle(cx, cy + 12.0 * k, 4.0 * k, back);
         }
         Kind::Info => {
             c.fill_circle(cx, cy, 27.0 * k, glyph);
             c.fill_circle(cx, cy - 13.0 * k, 4.0 * k, back);
-            c.fill_rrect(Rect::new(cx - 3.5 * k, cy - 5.0 * k, 7.0 * k, 22.0 * k), 3.5 * k, back);
+            c.fill_rrect(
+                Rect::new(cx - 3.5 * k, cy - 5.0 * k, 7.0 * k, 22.0 * k),
+                3.5 * k,
+                back,
+            );
         }
     }
 }
 
 /// A dialog button (spec §1d, §3). `main`: the focused (message box) or default (file dialog) button. `accel`: the first
 /// letter gets the dotted underline.
-pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool, accel: bool) {
+pub(super) fn button(
+    ui: &mut Ui,
+    b: Rect,
+    label: &str,
+    main: bool,
+    hov: bool,
+    down: bool,
+    accel: bool,
+) {
     let t = ui.t;
     let ink = {
         ui.c.fill_rrect(b, 10.0, t.s(0x181b1c));
@@ -239,7 +321,10 @@ pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, d
                 (t.s(0x2a2e2f), t.s(0x232728))
             };
             ui.c.fill_rect_gradient(inner, top, bottom, 9.0);
-            ui.c.fill_rect(Rect::new(inner.x + 8.0, inner.y, inner.w - 16.0, 1.0), t.s(0x343839));
+            ui.c.fill_rect(
+                Rect::new(inner.x + 8.0, inner.y, inner.w - 16.0, 1.0),
+                t.s(0x343839),
+            );
         } else {
             ui.c.fill_rrect(
                 inner,
@@ -258,7 +343,10 @@ pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, d
     let f = Font::new(13);
     let tw = ui.c.text_width(f, label);
     let lh = ui.c.line_height(f);
-    let (x, y) = ((b.x + (b.w - tw) / 2.0).round(), (b.cy() - lh / 2.0).round());
+    let (x, y) = (
+        (b.x + (b.w - tw) / 2.0).round(),
+        (b.cy() - lh / 2.0).round(),
+    );
     ui.c.text(f, x, y, ink, label);
     if accel {
         let first: String = label.chars().take(1).collect();
@@ -280,9 +368,18 @@ fn sig_box(ui: &mut Ui, s: &State, m: &Modal, f: &SigForm) {
     let t = ui.t;
     let font = Font::new(13);
     let labels = ["Numerator", "Denominator"];
-    let label_w = labels.iter().map(|l| ui.c.text_width(font, l)).fold(0.0, f32::max).ceil();
+    let label_w = labels
+        .iter()
+        .map(|l| ui.c.text_width(font, l))
+        .fold(0.0, f32::max)
+        .ceil();
     let box_w = 48.0;
-    let r = place(s, m, (12.0 + label_w + 10.0 + box_w + 12.0).max(156.0), 143.0);
+    let r = place(
+        s,
+        m,
+        (12.0 + label_w + 10.0 + box_w + 12.0).max(156.0),
+        143.0,
+    );
     frame(ui, r, "Time signature change");
     panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 72.0));
     let lh = ui.c.line_height(font);
@@ -296,9 +393,19 @@ fn sig_box(ui: &mut Ui, s: &State, m: &Modal, f: &SigForm) {
             ui,
             b,
             DHit::SigValue(den),
-            if den { "Denominator: click to choose" } else { "Numerator: click to choose" },
+            if den {
+                "Denominator: click to choose"
+            } else {
+                "Numerator: click to choose"
+            },
         );
-        crate::views::menu_combo(ui, b, &value.to_string(), font, kit::State::new(hov, open == Some(den), false));
+        crate::views::menu_combo(
+            ui,
+            b,
+            &value.to_string(),
+            font,
+            kit::State::new(hov, open == Some(den), false),
+        );
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
     let b = Rect::new(r.right() - 12.0 - bw, r.y + 105.0, bw, BTN_H);
@@ -314,9 +421,18 @@ fn markers_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::perform::MarkerForm
     let t = ui.t;
     let font = Font::new(13);
     let labels = ["Marker count", "Spacing (bars)"];
-    let label_w = labels.iter().map(|l| ui.c.text_width(font, l)).fold(0.0, f32::max).ceil();
+    let label_w = labels
+        .iter()
+        .map(|l| ui.c.text_width(font, l))
+        .fold(0.0, f32::max)
+        .ceil();
     let box_w = 48.0;
-    let r = place(s, m, (12.0 + label_w + 10.0 + box_w + 12.0).max(156.0), 143.0);
+    let r = place(
+        s,
+        m,
+        (12.0 + label_w + 10.0 + box_w + 12.0).max(156.0),
+        143.0,
+    );
     frame(ui, r, "Marker settings");
     panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 72.0));
     let lh = ui.c.line_height(font);
@@ -330,9 +446,19 @@ fn markers_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::perform::MarkerForm
             ui,
             b,
             DHit::MarkerValue(spacing),
-            if spacing { "Spacing in bars: click to choose" } else { "Marker count: click to choose" },
+            if spacing {
+                "Spacing in bars: click to choose"
+            } else {
+                "Marker count: click to choose"
+            },
         );
-        crate::views::menu_combo(ui, b, &value.to_string(), font, kit::State::new(hov, open, false));
+        crate::views::menu_combo(
+            ui,
+            b,
+            &value.to_string(),
+            font,
+            kit::State::new(hov, open, false),
+        );
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
     let b = Rect::new(r.right() - 12.0 - bw, r.y + 105.0, bw, BTN_H);
@@ -372,11 +498,22 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
         let p = Rect::new(r.x + 8.0, y, r.w - 16.0, sc_group_h(n));
         section(ui, p, title);
         for k in 0..n {
-            let b = Rect::new(p.x + 10.0, p.y + 30.0 + k as f32 * SC_ROW, SC_BOX.0, SC_BOX.1);
+            let b = Rect::new(
+                p.x + 10.0,
+                p.y + 30.0 + k as f32 * SC_ROW,
+                SC_BOX.0,
+                SC_BOX.1,
+            );
             let open = f.open == Some(row);
             let hov = hit(ui, b, DHit::Shortcut(row), ROWS[row].label);
             crate::views::menu_combo(ui, b, f.text(row), font, kit::State::new(hov, open, false));
-            ui.c.text(font, b.right() + 10.0, (b.cy() - lh / 2.0).round(), t.text, ROWS[row].label);
+            ui.c.text(
+                font,
+                b.right() + 10.0,
+                (b.cy() - lh / 2.0).round(),
+                t.text,
+                ROWS[row].label,
+            );
             if open {
                 open_box = Some((row, b));
             }
@@ -390,8 +527,20 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
     let reset = Rect::new(r.x + 12.0, by, rw, BTN_H);
     let apply = Rect::new(r.right() - 12.0 - aw, by, aw, BTN_H);
     for (b, label, h, main, hint) in [
-        (reset, "Reset all", DHit::ResetAll, false, "Put the default shortcuts in the form (Apply keeps them)"),
-        (apply, "Apply", DHit::Apply, true, "Apply the shortcuts and close"),
+        (
+            reset,
+            "Reset all",
+            DHit::ResetAll,
+            false,
+            "Put the default shortcuts in the form (Apply keeps them)",
+        ),
+        (
+            apply,
+            "Apply",
+            DHit::Apply,
+            true,
+            "Apply the shortcuts and close",
+        ),
     ] {
         let act = Action::Dlg(h);
         let down = ui.down(b, &act);
@@ -405,12 +554,23 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
 
 /// The open list of a Manage shortcuts box: its choices under the box (above it when there is no room), the chosen one
 /// marked.
-fn shortcut_list(ui: &mut Ui, s: &State, f: &crate::shortcuts::Form, row: usize, b: Rect, dlg: Rect) {
+fn shortcut_list(
+    ui: &mut Ui,
+    s: &State,
+    f: &crate::shortcuts::Form,
+    row: usize,
+    b: Rect,
+    dlg: Rect,
+) {
     let t = ui.t;
     let choices = crate::shortcuts::ROWS[row].choices;
     let h = choices.len() as f32 * SC_ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w, h);
-    let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(b.x, b.y - 2.0 - h, b.w, h) } else { below };
+    let p = if below.bottom() > dlg.bottom() - 4.0 {
+        Rect::new(b.x, b.y - 2.0 - h, b.w, h)
+    } else {
+        below
+    };
     let key = crate::motion::key(("shortcut_list", row, b.x.to_bits(), b.y.to_bits()));
     crate::views::animated_menu(ui, s, key, p, (b.x, b.cy()), 1.0, |ui| {
         ui.c.fill_rect(p, t.menu_pop_border);
@@ -419,13 +579,25 @@ fn shortcut_list(ui: &mut Ui, s: &State, f: &crate::shortcuts::Form, row: usize,
         let font = Font::new(13);
         let lh = ui.c.line_height(font);
         for (i, ch) in choices.iter().enumerate() {
-            let rr = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * SC_ITEM_H, p.w - 2.0, SC_ITEM_H);
+            let rr = Rect::new(
+                p.x + 1.0,
+                p.y + 3.0 + i as f32 * SC_ITEM_H,
+                p.w - 2.0,
+                SC_ITEM_H,
+            );
             let hov = hit(ui, rr, DHit::ShortcutChoice(i), "");
             if hov {
                 ui.c.fill_rect(rr, t.menu_pop_hi);
             }
             let col = if i == f.vals[row] { t.glyph } else { t.text };
-            ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, ch);
+            ui.c.text_clip(
+                font,
+                rr.x + 10.0,
+                (rr.cy() - lh / 2.0).round(),
+                rr.w - 16.0,
+                col,
+                ch,
+            );
         }
     });
 }
@@ -441,7 +613,10 @@ pub(super) fn section(ui: &mut Ui, p: Rect, title: &str) {
     ui.c.fill_rect(hdr, t.s(0x1f2324));
     for k in 0..6 {
         let k = k as f32;
-        ui.c.fill_rect(Rect::new(hdr.right() + k, hdr.y, 1.0, hdr.h - k * 4.0), t.s(0x1f2324));
+        ui.c.fill_rect(
+            Rect::new(hdr.right() + k, hdr.y, 1.0, hdr.h - k * 4.0),
+            t.s(0x1f2324),
+        );
     }
     ui.c.text(f, p.x + 6.0, p.y + 4.0, t.text, title);
 }
@@ -504,5 +679,15 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
         sel_inset_y: 1.0,
         caret_inset_y: 1.0,
     };
-    crate::line_edit::draw(ui, style, inner, y, &fl.text, fl.caret, fl.resolved_anchor(), focused, None);
+    crate::line_edit::draw(
+        ui,
+        style,
+        inner,
+        y,
+        &fl.text,
+        fl.caret,
+        fl.resolved_anchor(),
+        focused,
+        None,
+    );
 }

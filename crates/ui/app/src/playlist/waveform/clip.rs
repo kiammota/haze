@@ -29,10 +29,14 @@ pub(crate) fn render_clip(
 ) {
     // A playhead repaint can also damage the clock far away from the clip. Render
     // each intersecting region separately so the gap never becomes waveform work.
-    let regions: Vec<_> = canvas.paint_regions_in(body.intersect(&grid.grid)).collect();
+    let regions: Vec<_> = canvas
+        .paint_regions_in(body.intersect(&grid.grid))
+        .collect();
     for region in regions {
         canvas.push_clip(region);
-        render_clip_region(canvas, session, grid, clip, channel, extent, body, colour, colours);
+        render_clip_region(
+            canvas, session, grid, clip, channel, extent, body, colour, colours,
+        );
         canvas.pop_clip();
     }
 }
@@ -52,9 +56,13 @@ fn render_clip_region(
     let (c, g, s) = (clip, grid, session);
     let (ch, col) = (channel, colour);
     let (body_x, body_w) = extent;
-    let Some(row) = s.project.channels.iter().position(|c| c.index == ch) else { return };
+    let Some(row) = s.project.channels.iter().position(|c| c.index == ch) else {
+        return;
+    };
     let channel = &s.project.channels[row];
-    let Some(path) = channel.sample_path.as_deref() else { return };
+    let Some(path) = channel.sample_path.as_deref() else {
+        return;
+    };
     let want_tones = colours.is_some_and(|(w, _)| w.on());
     let raw_wave = s.samples.display_wave(&s.settings, path);
     let processed = s.samples.channel_wave(&s.plugins, ch, row, want_tones);
@@ -68,8 +76,12 @@ fn render_clip_region(
     let bounds = body.intersect(&g.grid);
     let (wave, source, window, tones) = if let Some(cw) = processed {
         let raw_frames = raw_wave.as_ref().map_or(0.0, |w| w.frames as f64);
-        let raw_ms = raw_wave.as_ref().map(|w| w.secs() * 1000.0).filter(|&ms| ms > 0.0);
-        let stretched = raw_frames > 0.0 && cw.file_frames > 0.0 && (cw.file_frames - raw_frames).abs() > 1.0;
+        let raw_ms = raw_wave
+            .as_ref()
+            .map(|w| w.secs() * 1000.0)
+            .filter(|&ms| ms > 0.0);
+        let stretched =
+            raw_frames > 0.0 && cw.file_frames > 0.0 && (cw.file_frames - raw_frames).abs() > 1.0;
         let frames_per_ms = match raw_ms {
             Some(ms) if stretched => cw.file_frames / ms,
             _ => f64::from(cw.wave.rate) / 1000.0,
@@ -83,27 +95,45 @@ fn render_clip_region(
             ms_per_x,
             (body_x, body_w),
         );
-        (cw.wave, source, None, if want_tones { cw.tones } else { None })
+        (
+            cw.wave,
+            source,
+            None,
+            if want_tones { cw.tones } else { None },
+        )
     } else {
         let Some(wave) = raw_wave else { return };
         let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
-        let source = clip_source((w0, w1), wave.frames, wave.rate, rev, sample_reversed, ms_per_x, (body_x, body_w));
+        let source = clip_source(
+            (w0, w1),
+            wave.frames,
+            wave.rate,
+            rev,
+            sample_reversed,
+            ms_per_x,
+            (body_x, body_w),
+        );
         let window = if wave.pcm().is_none()
             && source.frames_per_x.abs() / f64::from(canvas.scale.max(1.0)) < wave.per as f64
         {
-            canvas.paint_bounds().map(|paint| bounds.intersect(&paint)).filter(|visible| !visible.is_empty()).and_then(
-                |visible| {
+            canvas
+                .paint_bounds()
+                .map(|paint| bounds.intersect(&paint))
+                .filter(|visible| !visible.is_empty())
+                .and_then(|visible| {
                     let a = source.frame(f64::from(visible.x));
                     let b = source.frame(f64::from(visible.right()));
                     let first = (a.min(b).floor() - 2.0).max(0.0) as usize;
                     let end = (a.max(b).ceil() + 2.0).max(0.0) as usize;
-                    s.samples.display_window(&s.settings, path, first, end, wave.frames)
-                },
-            )
+                    s.samples
+                        .display_window(&s.settings, path, first, end, wave.frames)
+                })
         } else {
             None
         };
-        let tones = want_tones.then(|| s.samples.display_tones(&s.settings, path)).flatten();
+        let tones = want_tones
+            .then(|| s.samples.display_tones(&s.settings, path))
+            .flatten();
         (wave, source, window, tones)
     };
     let (clip_start, clip_end) = c.precise_range();
@@ -124,14 +154,20 @@ fn render_clip_region(
     };
     let pixel = 1.0 / f64::from(canvas.scale.max(1.0));
     let mut colour_at = |x: f64| {
-        let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else { return col };
+        let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else {
+            return col;
+        };
         let a = source.frame(x);
         let b = source.frame(x + pixel);
         let t = tones.span(a.min(b), a.max(b));
         waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
     };
-    let colour_fn = tones.as_ref().map(|_| &mut colour_at as &mut dyn FnMut(f64) -> Color);
-    render_window(canvas, &wave, body, bounds, source, window, shape, col, colour_fn);
+    let colour_fn = tones
+        .as_ref()
+        .map(|_| &mut colour_at as &mut dyn FnMut(f64) -> Color);
+    render_window(
+        canvas, &wave, body, bounds, source, window, shape, col, colour_fn,
+    );
 }
 
 fn clip_source(
@@ -146,8 +182,17 @@ fn clip_source(
     let (w0, w1) = window;
     let (x0, width) = extent;
     let frames_per_ms = f64::from(rate) / 1000.0;
-    let first_ms = waveform_source_ms(if clip_reversed { w1 } else { w0 }, frames, rate, sample_reversed);
-    let direction = if clip_reversed ^ sample_reversed { -1.0 } else { 1.0 };
+    let first_ms = waveform_source_ms(
+        if clip_reversed { w1 } else { w0 },
+        frames,
+        rate,
+        sample_reversed,
+    );
+    let direction = if clip_reversed ^ sample_reversed {
+        -1.0
+    } else {
+        1.0
+    };
     Source {
         x0,
         x1: x0 + width.min((w1 - w0) / ms_per_x),
@@ -168,13 +213,26 @@ fn clip_source_processed(
     let (w0, w1) = window;
     let (x0, width) = extent;
     let offset_frames = f64::from(start_offset.clamp(0.0, 1.0)) * frames as f64;
-    let frame0 = if clip_reversed { w1 * frames_per_ms - offset_frames } else { offset_frames + w0 * frames_per_ms };
+    let frame0 = if clip_reversed {
+        w1 * frames_per_ms - offset_frames
+    } else {
+        offset_frames + w0 * frames_per_ms
+    };
     let direction = if clip_reversed { -1.0 } else { 1.0 };
-    Source { x0, x1: x0 + width.min((w1 - w0) / ms_per_x), frame0, frames_per_x: direction * ms_per_x * frames_per_ms }
+    Source {
+        x0,
+        x1: x0 + width.min((w1 - w0) / ms_per_x),
+        frame0,
+        frames_per_x: direction * ms_per_x * frames_per_ms,
+    }
 }
 
 pub(super) fn waveform_source_ms(ms: f64, frames: usize, rate: u32, reversed: bool) -> f64 {
-    if reversed && rate != 0 { frames as f64 * 1000.0 / f64::from(rate) - ms } else { ms }
+    if reversed && rate != 0 {
+        frames as f64 * 1000.0 / f64::from(rate) - ms
+    } else {
+        ms
+    }
 }
 
 #[cfg(test)]
@@ -186,16 +244,33 @@ mod tests {
         // The window already reflects the sample's start/length and stretch settings; ms_per_x also
         // includes source conversion and the clip's pitch.
         let map = |clip_reverse, sample_reverse| {
-            clip_source((125.0, 625.0), 96_000, 48_000, clip_reverse, sample_reverse, 5.0, (11.0, 200.0))
+            clip_source(
+                (125.0, 625.0),
+                96_000,
+                48_000,
+                clip_reverse,
+                sample_reverse,
+                5.0,
+                (11.0, 200.0),
+            )
         };
         let forward = map(false, false);
-        assert_eq!((forward.frame0, forward.frames_per_x, forward.x1), (6_000.0, 240.0, 111.0));
+        assert_eq!(
+            (forward.frame0, forward.frames_per_x, forward.x1),
+            (6_000.0, 240.0, 111.0)
+        );
 
         let channel_reverse = map(false, true);
-        assert_eq!((channel_reverse.frame0, channel_reverse.frames_per_x), (90_000.0, -240.0));
+        assert_eq!(
+            (channel_reverse.frame0, channel_reverse.frames_per_x),
+            (90_000.0, -240.0)
+        );
 
         let clip_reverse = map(true, false);
-        assert_eq!((clip_reverse.frame0, clip_reverse.frames_per_x), (30_000.0, -240.0));
+        assert_eq!(
+            (clip_reverse.frame0, clip_reverse.frames_per_x),
+            (30_000.0, -240.0)
+        );
 
         let both = map(true, true);
         assert_eq!((both.frame0, both.frames_per_x), (66_000.0, 240.0));
@@ -204,9 +279,18 @@ mod tests {
     #[test]
     fn reverse_keeps_real_clip_cut_offset_pitch_and_stretch_mapping() {
         let mut app = crate::app::App::new(None);
-        let row = app.state.session.project.channels.iter().position(|ch| ch.kind.is_sampler()).unwrap();
+        let row = app
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .position(|ch| ch.kind.is_sampler())
+            .unwrap();
         let channel = app.state.session.project.channels[row].index;
-        app.state.session.project.project_mut_for_test().channels[row].sound.set_stretch_multiplier(2.0);
+        app.state.session.project.project_mut_for_test().channels[row]
+            .sound
+            .set_stretch_multiplier(2.0);
         let mut clip = model::Clip::new(0, 960, 0, model::ClipSource::Channel(channel));
         clip.window = Some((125.0, 625.0));
         clip.set_pitch_semitones(12);
@@ -215,9 +299,22 @@ mod tests {
         let pitch_speed = pl::clip_pitch_speed(&app.state.session, &clip);
         let ms_per_x = pl::to_src(&app.state.session, clip.source, 1.0) * pitch_speed / 10.0;
         assert_eq!((w0, w1, pitch_speed), (125.0, 625.0, 2.0));
-        assert!(app.state.session.project.channels[row].sound.stretch_multiplier() > 1.99);
+        assert!(
+            app.state.session.project.channels[row]
+                .sound
+                .stretch_multiplier()
+                > 1.99
+        );
 
-        let source = clip_source((w0, w1), 96_000, 48_000, true, true, ms_per_x, (11.0, 200.0));
+        let source = clip_source(
+            (w0, w1),
+            96_000,
+            48_000,
+            true,
+            true,
+            ms_per_x,
+            (11.0, 200.0),
+        );
         let frames_per_ms = 48.0;
         assert_eq!(source.frame0, (2000.0 - w1) * frames_per_ms);
         assert_eq!(source.frames_per_x, ms_per_x * frames_per_ms);

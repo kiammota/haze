@@ -39,7 +39,12 @@ impl App {
 
     /// The detached windows that are shown: each needs its native window (the shell opens and closes them to match).
     pub fn detached_windows(&self) -> Vec<Win> {
-        self.state.detached.iter().map(|d| d.0).filter(|&w| self.state.shown(w)).collect()
+        self.state
+            .detached
+            .iter()
+            .map(|d| d.0)
+            .filter(|&w| self.state.shown(w))
+            .collect()
     }
 
     /// Where detached window `w` was in the main window (logical px), to open its native window over that place.
@@ -48,7 +53,12 @@ impl App {
         match w {
             Win::ChannelRack => {
                 let ((dx, dy), (aw, ah)) = s.rack_area();
-                Some(Rect::new(s.wins[3].rect.x - dx, s.wins[3].rect.y - dy, aw, ah))
+                Some(Rect::new(
+                    s.wins[3].rect.x - dx,
+                    s.wins[3].rect.y - dy,
+                    aw,
+                    ah,
+                ))
             }
             w => w.slot().map(|i| s.wins[i].rect),
         }
@@ -57,7 +67,11 @@ impl App {
     /// The native window that `w` was last in (outer x, y and inner w, h in window-system px), from this run or the
     /// settings.
     pub fn detached_frame(&self, w: Win) -> Option<[i32; 4]> {
-        self.state.detached_frames.iter().find(|d| d.0 == w).map(|d| d.1)
+        self.state
+            .detached_frames
+            .iter()
+            .find(|d| d.0 == w)
+            .map(|d| d.1)
     }
 
     /// The shell's native window for `w` now has this size (logical px): it is painted again at that size. The Channel
@@ -67,7 +81,10 @@ impl App {
         if w == Win::ChannelRack && s.is_detached(w) {
             let (_, (aw, ah)) = s.rack_area();
             let (ew, eh) = (aw - s.wins[3].rect.w, ah - s.wins[3].rect.h);
-            let to = ((size.0 - ew).max(views::rack::min_w(s)), (size.1 - eh).max(views::rack::MIN_H));
+            let to = (
+                (size.0 - ew).max(views::rack::min_w(s)),
+                (size.1 - eh).max(views::rack::MIN_H),
+            );
             if to != (s.wins[3].rect.w, s.wins[3].rect.h) {
                 (s.wins[3].rect.w, s.wins[3].rect.h) = to;
                 self.mark_detached(Some(w));
@@ -104,22 +121,45 @@ impl App {
         if !self.state.is_detached(w) {
             return None;
         }
-        Some(self.screens.iter().position(|d| d.0 == w).unwrap_or_else(|| {
-            self.screens.push((w, Screen { mouse: (-1.0, -1.0), dirty: true, ..Screen::default() }));
-            self.screens.len() - 1
-        }))
+        Some(
+            self.screens
+                .iter()
+                .position(|d| d.0 == w)
+                .unwrap_or_else(|| {
+                    self.screens.push((
+                        w,
+                        Screen {
+                            mouse: (-1.0, -1.0),
+                            dirty: true,
+                            ..Screen::default()
+                        },
+                    ));
+                    self.screens.len() - 1
+                }),
+        )
     }
 
     /// How opaque detached window `w` shows now (General ▸ Display ▸ Transparent windows, spec: ui/animations.md §4.9).
     pub fn detached_opacity(&mut self, w: Win) -> f32 {
         let s = &self.state;
-        let inactive = s.z.last() != Some(&w) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
+        let inactive =
+            s.z.last() != Some(&w) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
         let (width, height) = s.detached_size(w).unwrap_or((1.0, 1.0));
-        s.motion.borrow_mut().window_opacity(w, Some(w), inactive, Rect::new(0.0, 0.0, width, height))
+        s.motion.borrow_mut().window_opacity(
+            w,
+            Some(w),
+            inactive,
+            Rect::new(0.0, 0.0, width, height),
+        )
     }
 
     /// Whether detached window `w` has something new to show (painting it, `paint_detached`, clears that).
     pub fn detached_dirty(&self, w: Win) -> bool {
-        self.state.is_detached(w) && self.screens.iter().find(|d| d.0 == w).is_none_or(|d| d.1.dirty)
+        self.state.is_detached(w)
+            && self
+                .screens
+                .iter()
+                .find(|d| d.0 == w)
+                .is_none_or(|d| d.1.dirty)
     }
 }

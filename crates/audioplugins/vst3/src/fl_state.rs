@@ -50,7 +50,9 @@ impl FlState {
             chunk(KIND_CONTROLLER, c);
         }
         let mut ids = (self.params.len() as u32).to_le_bytes().to_vec();
-        self.params.iter().for_each(|id| ids.extend(id.to_le_bytes()));
+        self.params
+            .iter()
+            .for_each(|id| ids.extend(id.to_le_bytes()));
         chunk(KIND_PARAMS, &ids);
         for (kind, body) in &self.unknown_chunks {
             chunk(*kind, body);
@@ -61,7 +63,11 @@ impl FlState {
     /// Reads a saved state. `None` unless `data` is exactly the version and chunks of known kinds, one of them the
     /// component's (so a plugin's own state that happens to start with the value 1 is not taken for one).
     pub fn parse(data: &[u8]) -> Option<FlState> {
-        let u32_at = |p: usize| Some(u32::from_le_bytes(data.get(p..p.checked_add(4)?)?.try_into().ok()?));
+        let u32_at = |p: usize| {
+            Some(u32::from_le_bytes(
+                data.get(p..p.checked_add(4)?)?.try_into().ok()?,
+            ))
+        };
         if u32_at(0)? != VERSION {
             return None;
         }
@@ -70,25 +76,40 @@ impl FlState {
         let mut p = 4;
         while p < data.len() {
             let kind = u32_at(p)?;
-            let size = usize::try_from(u64::from_le_bytes(data.get(p + 4..p + 12)?.try_into().ok()?)).ok()?;
+            let size = usize::try_from(u64::from_le_bytes(
+                data.get(p + 4..p + 12)?.try_into().ok()?,
+            ))
+            .ok()?;
             let body = data.get(p + 12..(p + 12).checked_add(size)?)?;
             match kind {
                 KIND_HEAD => {}
                 KIND_COMPONENT => component = Some(body.to_vec()),
                 KIND_CONTROLLER => controller = Some(body.to_vec()),
                 KIND_PARAMS => {
-                    let count = usize::try_from(u32::from_le_bytes(body.get(..4)?.try_into().ok()?)).ok()?;
+                    let count =
+                        usize::try_from(u32::from_le_bytes(body.get(..4)?.try_into().ok()?))
+                            .ok()?;
                     let ids = body.get(4..)?;
                     if ids.len() != count.checked_mul(4)? {
                         return None;
                     }
-                    params = ids.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+                    params = ids
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|b| u32::from_le_bytes(*b))
+                        .collect();
                 }
                 kind => unknown_chunks.push((kind, body.to_vec())),
             }
             p += 12 + size;
         }
-        Some(FlState { component: component?, controller, params, unknown_chunks })
+        Some(FlState {
+            component: component?,
+            controller,
+            params,
+            unknown_chunks,
+        })
     }
 }
 
@@ -129,7 +150,12 @@ mod tests {
         assert_eq!(FlState::parse(&b), Some(s));
         assert_eq!(kinds(&b), [1, 3, 2, 4]);
         // A plugin without a separate controller has no kind 2 chunk.
-        let single = FlState { component: vec![9; 10], controller: None, params: vec![], unknown_chunks: Vec::new() };
+        let single = FlState {
+            component: vec![9; 10],
+            controller: None,
+            params: vec![],
+            unknown_chunks: Vec::new(),
+        };
         let b = single.to_bytes();
         assert_eq!(kinds(&b), [1, 3, 4]);
         assert_eq!(FlState::parse(&b), Some(single));
@@ -137,13 +163,21 @@ mod tests {
 
     #[test]
     fn only_whole_fl_states_are_taken() {
-        let b = FlState { component: vec![5; 8], controller: None, params: vec![1, 2], unknown_chunks: Vec::new() }
-            .to_bytes();
+        let b = FlState {
+            component: vec![5; 8],
+            controller: None,
+            params: vec![1, 2],
+            unknown_chunks: Vec::new(),
+        }
+        .to_bytes();
         // Cut inside a chunk. (Cut after the component's chunk, the state reads without its parameter ids.)
         for cut in (1..b.len()).filter(|&c| c != 4 + 76 + 20) {
             assert_eq!(FlState::parse(&b[..cut]), None, "cut at {cut}");
         }
-        assert_eq!(FlState::parse(&b[..100]).map(|s| s.component), Some(vec![5; 8]));
+        assert_eq!(
+            FlState::parse(&b[..100]).map(|s| s.component),
+            Some(vec![5; 8])
+        );
         // No component chunk.
         let mut no_comp = 1u32.to_le_bytes().to_vec();
         no_comp.extend([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);

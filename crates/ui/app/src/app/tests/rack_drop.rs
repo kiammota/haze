@@ -29,18 +29,39 @@ fn capture(canvas: &Canvas, name: &str) {
 fn rack_drop_indicators_select_boundaries_and_replacement() {
     let (mut app, mut canvas) = rack_app();
     let panel = views::rack::panel(views::rack::rect(&app.state));
-    let row = app.state.session.project.channels.iter().position(|c| c.kind.is_sampler()).unwrap();
+    let row = app
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.kind.is_sampler())
+        .unwrap();
     let name = views::rack::name_rect(&app.state, row).unwrap();
     let x = panel.x + 3.0;
-    assert_eq!(insertion::at(&app.state, x, name.y + 1.0, true), Some(Drop::Insert(row)));
-    assert_eq!(insertion::at(&app.state, x, name.bottom() - 1.0, true), Some(Drop::Insert(row + 1)));
-    assert_eq!(insertion::at(&app.state, name.cx(), name.cy(), true), Some(Drop::Replace(row)));
+    assert_eq!(
+        insertion::at(&app.state, x, name.y + 1.0, true),
+        Some(Drop::Insert(row))
+    );
+    assert_eq!(
+        insertion::at(&app.state, x, name.bottom() - 1.0, true),
+        Some(Drop::Insert(row + 1))
+    );
+    assert_eq!(
+        insertion::at(&app.state, name.cx(), name.cy(), true),
+        Some(Drop::Replace(row))
+    );
     assert!(insertion::at(&app.state, panel.right() + 1.0, name.cy(), true).is_none());
     assert!(insertion::scroll_delta(&app.state, x, panel.y + 1.0) < 0.0);
     assert!(insertion::scroll_delta(&app.state, x, panel.bottom() - 1.0) > 0.0);
 
     let path = std::env::temp_dir().join(format!("haze-rack-preview-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 9600]).unwrap();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&path).unwrap(),
+        48000,
+        &[0.25; 9600],
+    )
+    .unwrap();
     app.hover_file(path);
     app.external_drop_move(x, name.y + 1.0);
     let line = app.state.drop_on.expect("insertion line").1;
@@ -53,7 +74,9 @@ fn rack_drop_indicators_select_boundaries_and_replacement() {
     capture(&canvas, "rack_replace.png");
     app.cancel_hovered_file();
     assert!(app.state.drop_on.is_none());
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("haze-rack-preview-{}.wav", std::process::id())));
+    let _ = std::fs::remove_file(
+        std::env::temp_dir().join(format!("haze-rack-preview-{}.wav", std::process::id())),
+    );
 }
 
 #[test]
@@ -64,8 +87,21 @@ fn external_and_browser_samples_insert_in_order_with_undo() {
     let name = views::rack::name_rect(&app.state, row).unwrap();
     let (x, y) = (panel.x + 3.0, name.y + 1.0);
     let path = std::env::temp_dir().join(format!("haze-rack-insert-{}.wav", std::process::id()));
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 9600]).unwrap();
-    let ids = |app: &App| app.state.session.project.channels.iter().map(|c| c.id.0).collect::<Vec<_>>();
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&path).unwrap(),
+        48000,
+        &[0.25; 9600],
+    )
+    .unwrap();
+    let ids = |app: &App| {
+        app.state
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|c| c.id.0)
+            .collect::<Vec<_>>()
+    };
     let original = ids(&app);
     app.hover_file(path.clone());
     app.external_drop_move(x, y);
@@ -94,12 +130,25 @@ fn external_and_browser_samples_insert_in_order_with_undo() {
 #[test]
 fn multiple_files_over_a_sampler_replace_then_insert_below() {
     let (mut app, _) = rack_app();
-    let row = app.state.session.project.channels.iter().position(|c| c.kind.is_sampler()).unwrap();
+    let row = app
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| c.kind.is_sampler())
+        .unwrap();
     let name = views::rack::name_rect(&app.state, row).unwrap();
     let old = app.state.session.project.channels[row].id;
     let paths = ["first", "second"].map(|name| {
-        let path = std::env::temp_dir().join(format!("haze-rack-multi-{}-{name}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &[0.25; 9600]).unwrap();
+        let path =
+            std::env::temp_dir().join(format!("haze-rack-multi-{}-{name}.wav", std::process::id()));
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&path).unwrap(),
+            48000,
+            &[0.25; 9600],
+        )
+        .unwrap();
         path
     });
     let count = app.state.session.project.channels.len();
@@ -117,7 +166,15 @@ fn multiple_files_over_a_sampler_replace_then_insert_below() {
 #[test]
 fn dragging_a_channel_reorders_once_and_escape_cancels() {
     let (mut app, mut canvas) = rack_app();
-    let ids = |app: &App| app.state.session.project.channels.iter().map(|c| c.id.0).collect::<Vec<_>>();
+    let ids = |app: &App| {
+        app.state
+            .session
+            .project
+            .channels
+            .iter()
+            .map(|c| c.id.0)
+            .collect::<Vec<_>>()
+    };
     let original = ids(&app);
     assert!(original.len() >= 3);
     let from = views::rack::name_rect(&app.state, 0).unwrap();
@@ -129,7 +186,11 @@ fn dragging_a_channel_reorders_once_and_escape_cancels() {
     assert!(app.state.drop_on.is_some());
     frame(&mut app, &mut canvas, None);
     capture(&canvas, "rack_move.png");
-    app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+    app.key(
+        &crate::keys::Key::Named(crate::keys::NamedKey::Escape),
+        false,
+        false,
+    );
     app.mouse_up();
     assert_eq!(ids(&app), original);
     assert!(app.state.drop_on.is_none());

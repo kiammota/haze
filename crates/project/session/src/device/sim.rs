@@ -33,7 +33,10 @@ pub struct Config {
 }
 
 /// The device a build without the system's devices (feature `device` off) plays on when none is set.
-pub const STANDARD: Config = Config { block: 512, rate: 48000 };
+pub const STANDARD: Config = Config {
+    block: 512,
+    rate: 48000,
+};
 
 /// `None`: not set yet (`OS_SIM_DEVICE` is read on first use).
 static CONFIG: Mutex<Option<Option<Config>>> = Mutex::new(None);
@@ -41,7 +44,10 @@ static CONFIG: Mutex<Option<Option<Config>>> = Mutex::new(None);
 /// `OS_SIM_DEVICE`: "256" or "256@48000".
 fn parse(v: &str) -> Option<Config> {
     let (block, rate) = v.split_once('@').unwrap_or((v, "48000"));
-    let c = Config { block: block.trim().parse().ok()?, rate: rate.trim().parse().ok()? };
+    let c = Config {
+        block: block.trim().parse().ok()?,
+        rate: rate.trim().parse().ok()?,
+    };
     (c.block > 0 && c.rate > 0).then_some(c)
 }
 
@@ -67,7 +73,10 @@ pub struct Probe {
 
 impl Probe {
     pub fn new(name: &str, read: impl Fn() -> u64 + Send + Sync + 'static) -> Probe {
-        Probe { name: name.to_string(), read: Box::new(read) }
+        Probe {
+            name: name.to_string(),
+            read: Box::new(read),
+        }
     }
 }
 
@@ -120,7 +129,13 @@ static REC: Mutex<Rec> = Mutex::new(Rec {
     on: false,
     probes: Vec::new(),
     last: Vec::new(),
-    out: Recording { probes: Vec::new(), blocks: Vec::new(), moved: Vec::new(), config: None, started: None },
+    out: Recording {
+        probes: Vec::new(),
+        blocks: Vec::new(),
+        moved: Vec::new(),
+        config: None,
+        started: None,
+    },
 });
 
 /// Starts recording every block from the next one on, with `probes` read after each (a recording running is replaced).
@@ -129,7 +144,11 @@ pub fn record(probes: Vec<Probe>) {
     let names = probes.iter().map(|p| p.name.clone()).collect();
     r.last = probes.iter().map(|p| (p.read)()).collect();
     r.probes = probes;
-    r.out = Recording { probes: names, config: config(), ..Recording::default() };
+    r.out = Recording {
+        probes: names,
+        config: config(),
+        ..Recording::default()
+    };
     // Room for a few minutes, so the device's thread seldom allocates.
     r.out.blocks.reserve(1 << 16);
     let n = r.probes.len();
@@ -155,11 +174,16 @@ pub fn capture_audio(on: bool) {
 
 /// The mix played since the last call (stereo, interleaved).
 pub fn take_audio() -> Vec<f32> {
-    AUDIO.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default()
+    AUDIO
+        .lock()
+        .map(|mut a| std::mem::take(&mut *a))
+        .unwrap_or_default()
 }
 
 pub fn take() -> Recording {
-    let Ok(mut r) = REC.lock() else { return Recording::default() };
+    let Ok(mut r) = REC.lock() else {
+        return Recording::default();
+    };
     r.on = false;
     r.probes.clear();
     std::mem::take(&mut r.out)
@@ -174,7 +198,9 @@ fn keep(due: Instant, mut b: Block) {
     let started = *r.out.started.get_or_insert(due);
     b.due = due.saturating_duration_since(started);
     r.out.blocks.push(b);
-    let Rec { probes, last, out, .. } = &mut *r;
+    let Rec {
+        probes, last, out, ..
+    } = &mut *r;
     for (p, l) in probes.iter().zip(last.iter_mut()) {
         let v = (p.read)();
         out.moved.push(v.saturating_sub(*l));
@@ -201,7 +227,9 @@ impl Drop for SimOut {
 
 /// When block `k` is due, counted from `t0`.
 fn due(t0: Instant, k: u64, c: Config) -> Instant {
-    t0 + Duration::from_nanos((u128::from(k) * u128::from(c.block) * 1_000_000_000 / u128::from(c.rate)) as u64)
+    t0 + Duration::from_nanos(
+        (u128::from(k) * u128::from(c.block) * 1_000_000_000 / u128::from(c.rate)) as u64,
+    )
 }
 
 /// Opens the simulated device: its thread starts asking for blocks at once.
@@ -272,7 +300,17 @@ pub(super) fn open(
                     }
                     let done = Instant::now();
                     let xrun = done > at + period;
-                    keep(at, Block { due: Duration::ZERO, late: woke - at, took: done - woke, peak, xrun, step });
+                    keep(
+                        at,
+                        Block {
+                            due: Duration::ZERO,
+                            late: woke - at,
+                            took: done - woke,
+                            peak,
+                            xrun,
+                            step,
+                        },
+                    );
                     if xrun {
                         errors.xrun();
                         (t0, k) = (done, 0);
@@ -298,7 +336,10 @@ pub(super) fn open(
         latency: Some(c.block),
         instead: None,
     };
-    let sim = SimOut { stop, thread: Some(thread) };
+    let sim = SimOut {
+        stop,
+        thread: Some(thread),
+    };
     Ok(Open {
         _stream: Stream::Sim { _stream: sim },
         inbox,
@@ -318,8 +359,20 @@ mod tests {
 
     #[test]
     fn the_setting_reads_frames_and_rate() {
-        assert_eq!(parse("256"), Some(Config { block: 256, rate: 48000 }));
-        assert_eq!(parse("128@44100"), Some(Config { block: 128, rate: 44100 }));
+        assert_eq!(
+            parse("256"),
+            Some(Config {
+                block: 256,
+                rate: 48000
+            })
+        );
+        assert_eq!(
+            parse("128@44100"),
+            Some(Config {
+                block: 128,
+                rate: 44100
+            })
+        );
         assert_eq!(parse("0"), None);
         assert_eq!(parse("x"), None);
     }
@@ -327,10 +380,16 @@ mod tests {
     /// Blocks come at the rate's pace, from a clock that does not drift.
     #[test]
     fn blocks_are_due_on_the_clock() {
-        let c = Config { block: 441, rate: 44100 };
+        let c = Config {
+            block: 441,
+            rate: 44100,
+        };
         let t0 = Instant::now();
         assert_eq!(due(t0, 100, c) - t0, Duration::from_secs(1));
-        let c = Config { block: 256, rate: 48000 };
+        let c = Config {
+            block: 256,
+            rate: 48000,
+        };
         assert_eq!(due(t0, 187_500, c) - t0, Duration::from_secs(1000));
     }
 
@@ -345,7 +404,10 @@ mod tests {
         });
         waiting.recv_timeout(Duration::from_secs(10)).unwrap();
         let started = Instant::now();
-        drop(SimOut { stop, thread: Some(thread) });
+        drop(SimOut {
+            stop,
+            thread: Some(thread),
+        });
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 }

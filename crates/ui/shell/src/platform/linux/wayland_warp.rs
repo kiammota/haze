@@ -46,7 +46,12 @@ impl Dispatch<WlRegistry, ()> for WarpState {
         _: &Connection,
         qh: &QueueHandle<Self>,
     ) {
-        if let wl_registry::Event::Global { name, interface, version } = event {
+        if let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        {
             if interface == WlSeat::interface().name && state.seat.is_none() {
                 state.seat = Some(registry.bind::<WlSeat, _, _>(name, version.min(7), qh, ()));
             } else if interface == WpPointerWarpV1::interface().name && state.warp.is_none() {
@@ -57,8 +62,17 @@ impl Dispatch<WlRegistry, ()> for WarpState {
 }
 
 impl Dispatch<WlSeat, ()> for WarpState {
-    fn event(state: &mut Self, seat: &WlSeat, event: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = event
+    fn event(
+        state: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(caps),
+        } = event
             && caps.contains(wl_seat::Capability::Pointer)
             && state.pointer.is_none()
         {
@@ -68,7 +82,14 @@ impl Dispatch<WlSeat, ()> for WarpState {
 }
 
 impl Dispatch<WlPointer, ()> for WarpState {
-    fn event(state: &mut Self, _: &WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             wl_pointer::Event::Enter { serial, .. } | wl_pointer::Event::Button { serial, .. } => {
                 state.enter_serial = Some(serial);
@@ -97,7 +118,12 @@ impl WaylandWarp {
         let conn = Connection::from_backend(backend);
         let mut queue = conn.new_event_queue();
         let qh = queue.handle();
-        let mut state = WarpState { seat: None, pointer: None, warp: None, enter_serial: None };
+        let mut state = WarpState {
+            seat: None,
+            pointer: None,
+            warp: None,
+            enter_serial: None,
+        };
         let _registry = conn.display().get_registry(&qh, ());
         queue.roundtrip(&mut state).ok()?;
         if state.warp.is_none() || state.seat.is_none() {
@@ -105,7 +131,12 @@ impl WaylandWarp {
         }
         queue.roundtrip(&mut state).ok()?;
         state.pointer.as_ref()?;
-        Some(Self { display_ptr: display_ptr as usize, conn, queue, state })
+        Some(Self {
+            display_ptr: display_ptr as usize,
+            conn,
+            queue,
+            state,
+        })
     }
 }
 
@@ -125,10 +156,15 @@ fn wayland_surface_ptr(window: &Window) -> Option<*mut std::ffi::c_void> {
 
 /// Ensures the Wayland pointer listener and `wp_pointer_warp_v1` global are bound before pointer enter events.
 pub fn prepare(window: &Window) {
-    let Some(display_ptr) = wayland_display_ptr(window) else { return };
+    let Some(display_ptr) = wayland_display_ptr(window) else {
+        return;
+    };
     WARP.with(|slot| {
         let mut slot = slot.borrow_mut();
-        if slot.as_ref().is_some_and(|w| w.display_ptr == display_ptr as usize) {
+        if slot
+            .as_ref()
+            .is_some_and(|w| w.display_ptr == display_ptr as usize)
+        {
             return;
         }
         *slot = WaylandWarp::connect(display_ptr);
@@ -138,22 +174,31 @@ pub fn prepare(window: &Window) {
 /// Warps the Wayland pointer to `(x_logical, y_logical)` in `window`'s surface-local logical coordinates using
 /// `wp_pointer_warp_v1`. Returns `true` if the request was sent and flushed.
 pub fn warp_pointer(window: &Window, x_logical: f64, y_logical: f64) -> bool {
-    let (Some(display_ptr), Some(surface_ptr)) = (wayland_display_ptr(window), wayland_surface_ptr(window)) else {
+    let (Some(display_ptr), Some(surface_ptr)) =
+        (wayland_display_ptr(window), wayland_surface_ptr(window))
+    else {
         return false;
     };
     prepare(window);
     WARP.with(|slot| {
         let mut slot = slot.borrow_mut();
-        let Some(warp) = slot.as_mut().filter(|w| w.display_ptr == display_ptr as usize) else {
-            return false;
-        };
-        let _ = warp.queue.dispatch_pending(&mut warp.state);
-        let (Some(mgr), Some(pointer), Some(serial)) = (&warp.state.warp, &warp.state.pointer, warp.state.enter_serial)
+        let Some(warp) = slot
+            .as_mut()
+            .filter(|w| w.display_ptr == display_ptr as usize)
         else {
             return false;
         };
+        let _ = warp.queue.dispatch_pending(&mut warp.state);
+        let (Some(mgr), Some(pointer), Some(serial)) = (
+            &warp.state.warp,
+            &warp.state.pointer,
+            warp.state.enter_serial,
+        ) else {
+            return false;
+        };
         // SAFETY: `surface_ptr` is winit's live `wl_surface` on the same `wl_display`.
-        let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr.cast()) }) else {
+        let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr.cast()) })
+        else {
             return false;
         };
         let Ok(surface) = WlSurface::from_id(&warp.conn, id) else {

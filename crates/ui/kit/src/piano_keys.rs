@@ -28,7 +28,11 @@ pub const ACTIVE_MARK_ON_WHITE: Color = Color::rgb(0x16805f);
 
 /// Select a mark that contrasts with the corresponding physical key.
 pub fn marks(black: bool) -> (Color, Color) {
-    if black { (ROOT_MARK, ACTIVE_MARK) } else { (ROOT_MARK_ON_WHITE, ACTIVE_MARK_ON_WHITE) }
+    if black {
+        (ROOT_MARK, ACTIVE_MARK)
+    } else {
+        (ROOT_MARK_ON_WHITE, ACTIVE_MARK_ON_WHITE)
+    }
 }
 
 #[cfg(test)]
@@ -38,7 +42,11 @@ mod tests {
     fn luminance(c: Color) -> f32 {
         let linear = |v: u8| {
             let s = f32::from(v) / 255.0;
-            if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
     }
@@ -50,10 +58,20 @@ mod tests {
 
     #[test]
     fn physical_keys_are_neutral_and_labels_and_marks_are_readable() {
-        for color in [WHITE_LIGHT, WHITE_SHADE, BLACK_LIGHT, BLACK_SHADE, WHITE_EDGE, BLACK_EDGE] {
+        for color in [
+            WHITE_LIGHT,
+            WHITE_SHADE,
+            BLACK_LIGHT,
+            BLACK_SHADE,
+            WHITE_EDGE,
+            BLACK_EDGE,
+        ] {
             assert_eq!((color.r, color.g), (color.g, color.b));
         }
-        for (face, label, black) in [(WHITE_SHADE, WHITE_LABEL, false), (BLACK_LIGHT, BLACK_LABEL, true)] {
+        for (face, label, black) in [
+            (WHITE_SHADE, WHITE_LABEL, false),
+            (BLACK_LIGHT, BLACK_LABEL, true),
+        ] {
             assert!(contrast(face, label) >= 4.5);
             let (root, active) = marks(black);
             assert!(contrast(face, root) >= 3.0);

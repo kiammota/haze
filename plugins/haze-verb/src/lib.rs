@@ -34,7 +34,10 @@ pub struct Shared {
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false) }
+        Shared {
+            rate: AtomicU32::new(44100),
+            editor_open: AtomicBool::new(false),
+        }
     }
 }
 
@@ -103,7 +106,10 @@ impl Plugin for HazeVerb {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::ReverbEditor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::ReverbEditor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -112,7 +118,9 @@ impl Plugin for HazeVerb {
         config: &BufferConfig,
         _ctx: &mut impl InitContext<Self>,
     ) -> bool {
-        self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
+        self.shared
+            .rate
+            .store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
         self.dsp = Reverb::new(config.sample_rate.round() as u32, s, 120.0);
@@ -150,12 +158,17 @@ impl ClapPlugin for HazeVerb {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's plate reverb");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Reverb, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect,
+        ClapFeature::Reverb,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for HazeVerb {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Revrb";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Reverb];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Fx, Vst3SubCategory::Reverb];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -182,7 +195,10 @@ mod tests {
         params::set_field(&mut fl, 6, 0);
         let p = ReverbParams::default();
         p.set_raw(fl.clone());
-        let mut r = HazeVerb { params: Arc::new(p), ..HazeVerb::default() };
+        let mut r = HazeVerb {
+            params: Arc::new(p),
+            ..HazeVerb::default()
+        };
         // The parameter is at its default, the stored field differs: the parameter wins (it was edited).
         assert_eq!(r.settings().knobs[5], DEFAULTS[5]);
     }

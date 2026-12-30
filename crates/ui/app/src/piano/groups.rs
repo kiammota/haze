@@ -22,8 +22,12 @@ pub fn with_groups(notes: &[Note], mut idx: Vec<usize>) -> Vec<usize> {
     if !crate::enable_groups::on() {
         return idx;
     }
-    let groups: Vec<(u16, u16)> =
-        idx.iter().filter_map(|&i| notes.get(i)).filter(|n| n.unk14 != 0).map(|n| (n.channel, n.unk14)).collect();
+    let groups: Vec<(u16, u16)> = idx
+        .iter()
+        .filter_map(|&i| notes.get(i))
+        .filter(|n| n.unk14 != 0)
+        .map(|n| (n.channel, n.unk14))
+        .collect();
     if groups.is_empty() {
         return idx;
     }
@@ -47,16 +51,22 @@ pub struct Highlight {
 /// A press on note `i` (Draw or Select tool): its group is highlighted, a loose note clears the highlight.
 pub fn press(s: &mut State, i: usize) {
     let n = piano::notes(&s.session).get(i).copied();
-    s.piano.group_hl = n.filter(|n| n.unk14 != 0 && crate::enable_groups::on()).map(|n| Highlight {
-        pattern: s.pattern(),
-        channel: n.channel,
-        group: n.unk14,
-    });
+    s.piano.group_hl = n
+        .filter(|n| n.unk14 != 0 && crate::enable_groups::on())
+        .map(|n| Highlight {
+            pattern: s.pattern(),
+            channel: n.channel,
+            group: n.unk14,
+        });
 }
 
 /// The notes the group highlight outlines, in pattern order.
 pub fn highlighted(s: &State) -> Vec<usize> {
-    let Some(h) = s.piano.group_hl.filter(|h| h.pattern == s.pattern() && crate::enable_groups::on()) else {
+    let Some(h) = s
+        .piano
+        .group_hl
+        .filter(|h| h.pattern == s.pattern() && crate::enable_groups::on())
+    else {
         return Vec::new();
     };
     piano::notes(&s.session)
@@ -80,7 +90,9 @@ pub fn regroup_copies(notes: &mut [Note], from: usize) {
         let g = match map.iter().find(|(old, _)| *old == n.unk14) {
             Some(&(_, new)) => new,
             None => {
-                let new = (1..=u16::MAX).find(|g| !used.contains(g)).unwrap_or(u16::MAX);
+                let new = (1..=u16::MAX)
+                    .find(|g| !used.contains(g))
+                    .unwrap_or(u16::MAX);
                 used.push(new);
                 map.push((n.unk14, new));
                 new
@@ -92,12 +104,16 @@ pub fn regroup_copies(notes: &mut [Note], from: usize) {
 
 /// The lowest group number no note of the pattern uses (§2).
 pub fn free_group(notes: &[Note]) -> u16 {
-    (1..=u16::MAX).find(|g| !notes.iter().any(|n| n.unk14 == *g)).unwrap_or(u16::MAX)
+    (1..=u16::MAX)
+        .find(|g| !notes.iter().any(|n| n.unk14 == *g))
+        .unwrap_or(u16::MAX)
 }
 
 /// Shift+G (§2): the selected notes (with the groups they are in) become one new group. Returns how many notes.
 pub fn group(s: &mut State) -> usize {
-    let Some(ch) = piano::channel(s) else { return 0 };
+    let Some(ch) = piano::channel(s) else {
+        return 0;
+    };
     let sel = s.piano.selection(s.pattern(), Some(ch));
     let idx = with_groups(piano::notes(&s.session), sel);
     if idx.len() < 2 {
@@ -118,11 +134,19 @@ pub fn group(s: &mut State) -> usize {
 
 /// Alt+G (§2): the selected notes' groups are taken apart. Returns how many notes left a group.
 pub fn ungroup(s: &mut State) -> usize {
-    let Some(ch) = piano::channel(s) else { return 0 };
+    let Some(ch) = piano::channel(s) else {
+        return 0;
+    };
     let sel = s.piano.selection(s.pattern(), Some(ch));
     let idx = with_groups(piano::notes(&s.session), sel);
-    let grouped: Vec<usize> =
-        idx.into_iter().filter(|&i| piano::notes(&s.session).get(i).is_some_and(|n| n.unk14 != 0)).collect();
+    let grouped: Vec<usize> = idx
+        .into_iter()
+        .filter(|&i| {
+            piano::notes(&s.session)
+                .get(i)
+                .is_some_and(|n| n.unk14 != 0)
+        })
+        .collect();
     if grouped.is_empty() {
         return 0;
     }
@@ -146,7 +170,12 @@ mod tests {
     use super::*;
 
     fn n(ch: u16, g: u16) -> Note {
-        Note { unk14: g, key: 60, length: 24, ..Note::step(ch, 0) }
+        Note {
+            unk14: g,
+            key: 60,
+            length: 24,
+            ..Note::step(ch, 0)
+        }
     }
 
     #[test]
@@ -155,7 +184,11 @@ mod tests {
         let mut got = with_groups(&notes, vec![1]);
         got.sort_unstable();
         assert_eq!(got, vec![1, 2], "group 1 of channel 0 only");
-        assert_eq!(with_groups(&notes, vec![0]), vec![0], "a loose note stays alone");
+        assert_eq!(
+            with_groups(&notes, vec![0]),
+            vec![0],
+            "a loose note stays alone"
+        );
     }
 
     #[test]

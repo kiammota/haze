@@ -30,8 +30,17 @@ pub const DRY_WET: usize = 7;
 pub const GAIN: usize = 8;
 
 /// The knobs' ranges (spec "Settings").
-pub const RANGES: [(i32, i32); PARAMS] =
-    [(0, 5000), (0, 1000), (0, 1000), (0, 1024), (0, 1024), (0, 22), (0, 1000), (0, 1024), (0, 5000)];
+pub const RANGES: [(i32, i32); PARAMS] = [
+    (0, 5000),
+    (0, 1000),
+    (0, 1000),
+    (0, 1024),
+    (0, 1024),
+    (0, 22),
+    (0, 1000),
+    (0, 1024),
+    (0, 5000),
+];
 
 /// What a new Fruity Phaser holds (spec "Settings", the Default column).
 pub const DEFAULTS: [i32; PARAMS] = [2500, 100, 800, 0, 512, 7, 400, 512, 4000];
@@ -69,7 +78,11 @@ impl Settings {
     pub fn from_state(b: &[u8]) -> Option<Settings> {
         let version = super::field(b, 0)?;
         let v: [i32; PARAMS] = super::ints(b, 1)?;
-        Some(if version > VERSION { Settings::default() } else { Settings { v } })
+        Some(if version > VERSION {
+            Settings::default()
+        } else {
+            Settings { v }
+        })
     }
 
     /// The saved state (40 bytes).
@@ -206,8 +219,13 @@ pub struct Phaser {
 impl Phaser {
     /// A new instance started as at a render: the filters empty, the LFO as after [`IDLE`] frames from phase 0.
     pub fn with_settings(rate: u32, s: &Settings) -> Phaser {
-        let mut p =
-            Phaser { applied: s.v, rate, w: Working::new(&s.v, rate), phase: [0; 2], chain: [Chain::default(); 2] };
+        let mut p = Phaser {
+            applied: s.v,
+            rate,
+            w: Working::new(&s.v, rate),
+            phase: [0; 2],
+            chain: [Chain::default(); 2],
+        };
         p.start(IDLE);
         p
     }
@@ -310,7 +328,9 @@ mod tests {
 
     #[test]
     fn states_round_trip_and_a_later_version_is_not_read() {
-        let s = Settings { v: [5000, 0, 1000, 1024, 1024, 22, 1000, 0, 5000] };
+        let s = Settings {
+            v: [5000, 0, 1000, 1024, 1024, 22, 1000, 0, 5000],
+        };
         let b = s.to_state();
         assert_eq!(b.len(), STATE_LEN);
         assert_eq!(Settings::from_state(&b), Some(s));
@@ -324,8 +344,15 @@ mod tests {
     #[test]
     fn knobs_become_working_values() {
         // 2500 is 0.238 Hz on the 2 Hz range; 5000 gives 2 or 10 Hz; 0 stops the LFO.
-        assert!((speed(0.5, false) - 0.238_405_8).abs() < 1e-6, "{}", speed(0.5, false));
-        assert_eq!((speed(1.0, false), speed(1.0, true), speed(0.0, true)), (2.0, 10.0, 0.0));
+        assert!(
+            (speed(0.5, false) - 0.238_405_8).abs() < 1e-6,
+            "{}",
+            speed(0.5, false)
+        );
+        assert_eq!(
+            (speed(1.0, false), speed(1.0, true), speed(0.0, true)),
+            (2.0, 10.0, 0.0)
+        );
         // k = 380.43573 at 44100 Hz.
         assert_eq!(((4096.0 / 44100.0f64) * 4096.0) as f32, 380.435_73);
         let w = Working::new(&DEFAULTS, 44100);
@@ -339,9 +366,15 @@ mod tests {
         // The range switches above half: 512 is not, 513 is.
         let mut v = DEFAULTS;
         v[RANGE] = 513;
-        assert_eq!(Working::new(&v, 44100).inc, increment(speed(0.5, true), 44100));
+        assert_eq!(
+            Working::new(&v, 44100).inc,
+            increment(speed(0.5, true), 44100)
+        );
         // Stages: the stored value plus 1, within 3..23; stored values outside the range too.
-        assert_eq!([0, 1, 2, 7, 22, 40, -9].map(stages), [3, 3, 3, 8, 23, 23, 3]);
+        assert_eq!(
+            [0, 1, 2, 7, 22, 40, -9].map(stages),
+            [3, 3, 3, 8, 23, 23, 3]
+        );
         // Feedback 1000 makes the gain 0.
         let mut v = DEFAULTS;
         v[FEEDBACK] = 1000;
@@ -368,8 +401,16 @@ mod tests {
     #[test]
     fn a_zero_coefficient_makes_the_chain_a_delay() {
         // Sweep 0, depths 0, 3 stages (stored 2), no feedback, dry - wet 0 (only the chain), gain 2500 (x 0.5: g = 1).
-        let mut p = Phaser::with_settings(44100, &Settings { v: [0, 0, 0, 0, 0, 2, 0, 0, 2500] });
-        assert_eq!((p.working().inc, p.working().gain, p.working().stages), (0, 1.0, 3));
+        let mut p = Phaser::with_settings(
+            44100,
+            &Settings {
+                v: [0, 0, 0, 0, 0, 2, 0, 0, 2500],
+            },
+        );
+        assert_eq!(
+            (p.working().inc, p.working().gain, p.working().stages),
+            (0, 1.0, 3)
+        );
         let (mut l, mut r) = (vec![1.0f32, 0.5, 0.0, 0.0, 0.0, 0.0], vec![0.0f32; 6]);
         p.process(&mut l, &mut r);
         assert_eq!(l, [0.0, 0.0, 0.0, 1.0, 0.5, 0.0]);
@@ -380,7 +421,12 @@ mod tests {
     /// same peak (the coefficient held at -0.5).
     #[test]
     fn the_chain_passes_every_frequency_at_unity() {
-        let mut p = Phaser::with_settings(44100, &Settings { v: [0, 500, 500, 0, 0, 7, 0, 0, 2500] });
+        let mut p = Phaser::with_settings(
+            44100,
+            &Settings {
+                v: [0, 500, 500, 0, 0, 7, 0, 0, 2500],
+            },
+        );
         let n = 20000;
         let mut l: Vec<f32> = (0..n).map(|i| ((i as f32) * 0.05).sin() * 0.5).collect();
         let mut r = l.clone();

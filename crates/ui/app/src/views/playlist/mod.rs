@@ -62,7 +62,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let outer = r;
     let arr = pl::arrangement_name(&s.session);
     // Leave room for the animated arrangement indicator between the two names.
-    let title = format!("Arranger - {arr}     {}  \u{203a}", pl::source_name(&s.session, pl::source(s)));
+    let title = format!(
+        "Arranger - {arr}     {}  \u{203a}",
+        pl::source_name(&s.session, pl::source(s))
+    );
     // The grid covers most of the window and is painted all over (rows and gaps): the frame skips it.
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
     let cover = grid_rect(s, fr, fc);
@@ -79,7 +82,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let room = Rect::new(r.x, r.y, super::title_room(r, true).max(0.0), 23.0);
         let hit = Rect::new(x0 - 2.0, r.y, w + arrow_w * 0.7, 22.0).intersect(&room);
         ui.c.push_clip(room);
-        let hover = ui.hit(hit, Action::PlArrangement, "Arrangements (switch, add, clone, rename, delete)");
+        let hover = ui.hit(
+            hit,
+            Action::PlArrangement,
+            "Arrangements (switch, add, clone, rename, delete)",
+        );
         if hover {
             let bg = ui.t.window_title;
             ui.c.fill_rect(Rect::new(x0 - 1.0, r.y + 1.0, w + arrow_w * 0.7, 20.0), bg);
@@ -90,11 +97,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.menu_arrow(
             x0 + w + arrow_w * 0.35,
             r.y + 12.0,
-            ui::kit::MenuIndicator::Triangle { half_width: 2.5, half_height: 4.0 },
+            ui::kit::MenuIndicator::Triangle {
+                half_width: 2.5,
+                half_height: 4.0,
+            },
             hit,
             hover,
             open,
-            if hover || open { ui.t.h(0xf7a94c) } else { t.text_dim },
+            if hover || open {
+                ui.t.h(0xf7a94c)
+            } else {
+                t.text_dim
+            },
         );
         ui.c.pop_clip();
     }
@@ -112,7 +126,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let head_x = r.x + HEAD_X_OFF;
     let head_w = HEAD_W;
     let header_strip = Rect::new(head_x, client.y + 1.0, head_w, 38.0);
-    ui.part(Seg::PlHeaderStrip, header_strip, |ui| paint_header_strip(ui, s, header_strip));
+    ui.part(Seg::PlHeaderStrip, header_strip, |ui| {
+        paint_header_strip(ui, s, header_strip)
+    });
     let grid = grid_rect(s, r, client);
     // Both rectangles describe the same layout, but their y coordinate can be computed through
     // different floating-point operation orders (frame_rects before `framed`, client after it).
@@ -135,13 +151,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // the project's bars.
     let bar_t = (g.ppq * 4) as f32;
     let proj_bar = s.session.project.bar_ticks() as f32;
-    let mut visible = Vec::with_capacity(((grid.h / pl::STRIP_H).ceil() as usize).min(usize::from(TRACKS)));
+    let mut visible =
+        Vec::with_capacity(((grid.h / pl::STRIP_H).ceil() as usize).min(usize::from(TRACKS)));
     let mut row = g.track_at(grid.y);
     while row < TRACKS && g.y_of(row) < grid.bottom() {
         visible.push(row);
         row += 1;
     }
-    let visible_tracks = visible.first().zip(visible.last()).map(|(&first, &last)| (first, last));
+    let visible_tracks = visible
+        .first()
+        .zip(visible.last())
+        .map(|(&first, &last)| (first, last));
     let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
 
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
@@ -158,9 +178,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
     // Recomputing this from `client.y + 1.0` can differ by one f32 ULP from `grid.y - 41.0`.
     let over = overview_rect(s, grid);
-    let arrow = if super::small_scrollbars() { 0.0 } else { over.h };
+    let arrow = if super::small_scrollbars() {
+        0.0
+    } else {
+        over.h
+    };
     let over_track = if arrow > 0.0 && over.w > arrow * 2.0 + 12.0 {
-        super::scroll_arrow_button(ui, Rect::new(over.x, over.y, arrow, over.h), 0, crate::app::Scroll::PlaylistX);
+        super::scroll_arrow_button(
+            ui,
+            Rect::new(over.x, over.y, arrow, over.h),
+            0,
+            crate::app::Scroll::PlaylistX,
+        );
         super::scroll_arrow_button(
             ui,
             Rect::new(over.right() - arrow, over.y, arrow, over.h),
@@ -171,14 +200,36 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else {
         over
     };
-    super::scrollbar(ui, over_track, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
+    super::scrollbar(
+        ui,
+        over_track,
+        false,
+        sx,
+        grid_w,
+        bars * bar_w,
+        crate::app::Scroll::PlaylistX,
+    );
     // High visibility: two lighter edges at the top and bottom of the track, around the thumb (spec:
     // ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility").
     if crate::high_visibility::on() && over_track.h >= 6.0 {
-        for (i, hex) in crate::high_visibility::PLAYLIST_EDGES.into_iter().enumerate() {
+        for (i, hex) in crate::high_visibility::PLAYLIST_EDGES
+            .into_iter()
+            .enumerate()
+        {
             let k = i as f32;
-            ui.c.fill_rect(Rect::new(over_track.x, over_track.y + k, over_track.w, 1.0), t.s(hex));
-            ui.c.fill_rect(Rect::new(over_track.x, over_track.bottom() - 1.0 - k, over_track.w, 1.0), t.s(hex));
+            ui.c.fill_rect(
+                Rect::new(over_track.x, over_track.y + k, over_track.w, 1.0),
+                t.s(hex),
+            );
+            ui.c.fill_rect(
+                Rect::new(
+                    over_track.x,
+                    over_track.bottom() - 1.0 - k,
+                    over_track.w,
+                    1.0,
+                ),
+                t.s(hex),
+            );
         }
     }
     overview(ui, s, over_track, bars * bar_t);
@@ -202,7 +253,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else {
         Rect::new(vx, grid_y, vbar, (r.bottom() - grid_y).max(0.0))
     };
-    super::scrollbar(ui, vtrack, true, sy, vtrack.h, g.rows.total(), crate::app::Scroll::PlaylistY);
+    super::scrollbar(
+        ui,
+        vtrack,
+        true,
+        sy,
+        vtrack.h,
+        g.rows.total(),
+        crate::app::Scroll::PlaylistY,
+    );
     if has_markers {
         markers_paint(ui, s, &g, Rect::new(grid_x, lane_y, grid_w, MARKER_H));
     }
@@ -214,27 +273,49 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // frame skips the grid: `set_cover`).
     let scale = ui.c.scale();
     let (grid_top, grid_bottom) = (pixel_snap(grid.y, scale), pixel_snap(grid.bottom(), scale));
-    let end = visible.last().map_or(grid_top, |&r| pixel_snap(g.y_of(r) + g.rows.height(r), scale));
+    let end = visible.last().map_or(grid_top, |&r| {
+        pixel_snap(g.y_of(r) + g.rows.height(r), scale)
+    });
     if end < grid_bottom {
-        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), end, grid_bottom, scale), t.grid_gap);
+        ui.c.fill_rect(
+            pixel_rect(grid_x, grid.right(), end, grid_bottom, scale),
+            t.grid_gap,
+        );
     }
     for &row in &visible {
-        let (y, bottom) = (pixel_snap(g.y_of(row), scale), pixel_snap(g.y_of(row) + g.rows.height(row), scale));
+        let (y, bottom) = (
+            pixel_snap(g.y_of(row), scale),
+            pixel_snap(g.y_of(row) + g.rows.height(row), scale),
+        );
         let row_rect = pixel_rect(grid_x, grid.right(), y, bottom, scale);
         if !ui.c.visible(row_rect) {
             continue;
         }
         let gap_top = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
-        let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
-        let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
+        let c = if pl::track_on(&s.session, row) {
+            t.grid
+        } else {
+            t.grid.mix(t.grid_gap, 0.5)
+        };
+        let c = if g.rows.strip(row) {
+            c.mix(t.grid_gap, 0.5)
+        } else {
+            c
+        };
         ui.c.fill_rect(pixel_rect(grid_x, grid.right(), y, gap_top, scale), c);
         // Under the gap line, which a theme's line strength may make see-through.
-        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), gap_top, bottom, scale), t.grid);
+        ui.c.fill_rect(
+            pixel_rect(grid_x, grid.right(), gap_top, bottom, scale),
+            t.grid,
+        );
     }
     let start = pl::start_marker(&s.session);
     if let Some(p) = start {
         let x = g.x_of(p as f32).clamp(grid_x, grid.right());
-        ui.c.fill_rect(pixel_rect(grid_x, x, grid.y, grid.bottom(), scale), t.s(0x000000).with_alpha(70));
+        ui.c.fill_rect(
+            pixel_rect(grid_x, x, grid.y, grid.bottom(), scale),
+            t.s(0x000000).with_alpha(70),
+        );
     }
     let bars = pl::Bars::new(&s.session);
     grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
@@ -252,9 +333,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
         let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
-        ui.c.fill_rect(pixel_rect(x0, x1, grid.y, grid.bottom(), scale), ui.t.tx(0xffffff).with_alpha(18));
-        ui.c.fill_rect(pixel_line(x0, grid.y, grid.bottom(), scale), t.playhead.with_alpha(90));
-        ui.c.fill_rect(pixel_line(x1, grid.y, grid.bottom(), scale), t.playhead.with_alpha(90));
+        ui.c.fill_rect(
+            pixel_rect(x0, x1, grid.y, grid.bottom(), scale),
+            ui.t.tx(0xffffff).with_alpha(18),
+        );
+        ui.c.fill_rect(
+            pixel_line(x0, grid.y, grid.bottom(), scale),
+            t.playhead.with_alpha(90),
+        );
+        ui.c.fill_rect(
+            pixel_line(x1, grid.y, grid.bottom(), scale),
+            t.playhead.with_alpha(90),
+        );
     }
     // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
     // a clip draws inside its own rect.
@@ -265,12 +355,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else {
         // Include the 3px minimum clip width and 2px outline. Exact geometry
         // below filters the conservative tick bounds.
-        let from = ((f64::from(g.scroll_x) - 5.01) / f64::from(g.ppt)).floor().max(0.0) as u32;
+        let from = ((f64::from(g.scroll_x) - 5.01) / f64::from(g.ppt))
+            .floor()
+            .max(0.0) as u32;
         let to = ((f64::from(g.scroll_x + grid.w) + 2.01) / f64::from(g.ppt)).ceil() as u32;
         let mut candidates = s.playlist.render_index.borrow().candidates(clips, from, to);
         // A moved clip may enter the view from outside the committed range.
         if !s.playlist.move_preview.is_empty() {
-            candidates.extend(s.playlist.move_preview.keys().copied().filter(|&i| i < clips.len()));
+            candidates.extend(
+                s.playlist
+                    .move_preview
+                    .keys()
+                    .copied()
+                    .filter(|&i| i < clips.len()),
+            );
             candidates.sort_unstable();
             candidates.dedup();
         }
@@ -284,12 +382,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         {
             continue;
         }
-        visible_clips.push(VisibleClip { index: i, clip: c, rect: g.clip_rect(c) });
+        visible_clips.push(VisibleClip {
+            index: i,
+            clip: c,
+            rect: g.clip_rect(c),
+        });
     }
     let count = clips.len();
-    let selected = (s.playlist.sel.len() >= 16).then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
-    for VisibleClip { index: i, clip: c, rect: clip_rect } in &visible_clips {
-        let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(*i, count)) } else { None };
+    let selected = (s.playlist.sel.len() >= 16)
+        .then(|| s.playlist.sel.iter().copied().collect::<HashSet<_>>());
+    for VisibleClip {
+        index: i,
+        clip: c,
+        rect: clip_rect,
+    } in &visible_clips
+    {
+        let glide = if gliding {
+            s.motion.borrow_mut().clip_glide(pl::glide_key(*i, count))
+        } else {
+            None
+        };
         if let Some(at) = glide {
             clip_gliding(ui, s, &g, *i, c, at, &selected);
         } else {
@@ -306,7 +418,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Performance mode: the part of the zone the MIDI channel's notes reach (spec: ui/performance-mode.md §3).
     if let Some((tr, n, a, b)) = crate::perform_ui::grid_area(s) {
         let (y0, y1) = (g.y_of(tr), g.y_of(tr + n));
-        ui.c.stroke_rrect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), y0, y1), 0.0, 1.0, t.playhead.with_alpha(140));
+        ui.c.stroke_rrect(
+            Rect::span(g.x_of(a as f32), g.x_of(b as f32), y0, y1),
+            0.0,
+            1.0,
+            t.playhead.with_alpha(140),
+        );
     }
     // Performance mode: a launched clip's zone clip is outlined and filled as far as its pass has played (spec:
     // ui/performance-mode.md §3).
@@ -330,7 +447,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         Some(Overlay::Slice { tick, t0, t1 }) => {
             let x = g.x_of(tick as f32);
-            let (y0, y1) = (g.y_of(t0.min(t1)), g.y_of(t0.max(t1)) + g.rows.height(t0.max(t1)) - 3.0);
+            let (y0, y1) = (
+                g.y_of(t0.min(t1)),
+                g.y_of(t0.max(t1)) + g.rows.height(t0.max(t1)) - 3.0,
+            );
             ui.c.fill_rect(Rect::new(x - 0.5, y0, 1.5, y1 - y0), Color::rgb(0xff7a5a));
         }
         None => {}
@@ -338,9 +458,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Playhead. Keep the stopped song position visible in both PAT and SONG modes. While a song is playing, the
     // transport tick takes over from the stored position.
     let playing_song = f.playing && f.song;
-    let tick = if playing_song { f.tick } else { f64::from(s.session.song_pos) };
+    let tick = if playing_song {
+        f.tick
+    } else {
+        f64::from(s.session.song_pos)
+    };
     let x = g.x_of(tick as f32);
-    ui::kit::playhead::draw_line(ui.c, t, x, grid.y, grid.bottom(), playing_song, ui::kit::playhead::phase(tick));
+    ui::kit::playhead::draw_line(
+        ui.c,
+        t,
+        x,
+        grid.y,
+        grid.bottom(),
+        playing_song,
+        ui::kit::playhead::phase(tick),
+    );
     if let Some(clip) = f.clip_gain_drag
         && let Some(c) = pl::clips(&s.session).get(clip)
     {
@@ -351,7 +483,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if visible.w > 0.0 && visible.h > 0.0 {
             let r = pl::gain_tooltip_rect(ui.mouse, grid);
             ui.c.fill_rect(r, ui.t.s(0x20272b));
-            ui.c.text_clip(font, r.x + 6.0, r.y + 3.0, (r.w - 12.0).max(0.0), ui.t.tx(0xffffff), &label);
+            ui.c.text_clip(
+                font,
+                r.x + 6.0,
+                r.y + 3.0,
+                (r.w - 12.0).max(0.0),
+                ui.t.tx(0xffffff),
+                &label,
+            );
         }
     }
     ui.c.pop_clip();
@@ -368,14 +507,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.push_clip(heads);
         for &row in &visible {
             let (level, peak) = s.playlist.activity.get(usize::from(row));
-            header(ui, s, &g, row, heads, audio_tracks.contains(&row), level, peak);
+            header(
+                ui,
+                s,
+                &g,
+                row,
+                heads,
+                audio_tracks.contains(&row),
+                level,
+                peak,
+            );
         }
         // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
         if f.playing && f.song && s.playlist.perf_track_progress {
             for (row, k) in crate::perform_ui::track_progress(s, f.tick.max(0.0) as u32) {
                 if visible.contains(&row) {
                     let y = g.y_of(row) + g.rows.height(row) - 6.0;
-                    ui.c.fill_rect(Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0), ui.t.playhead);
+                    ui.c.fill_rect(
+                        Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0),
+                        ui.t.playhead,
+                    );
                 }
             }
         }
@@ -385,7 +536,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 }
 
 /// External OS file and Browser sample drop preview delegates to `drag_preview::paint_playlist_sample_preview`.
-fn external_drop_preview(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
+fn external_drop_preview(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    grid: Rect,
+    preview: &crate::file_drop::Preview,
+) {
     super::drag_preview::paint_playlist_sample_preview(ui, s, g, grid, preview);
 }
 

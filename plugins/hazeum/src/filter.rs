@@ -98,7 +98,10 @@ pub struct Routing {
 
 impl Default for Routing {
     fn default() -> Self {
-        Self { topology: Topology::Serial, sources: [SourceRoute::Filter1; SOURCE_COUNT] }
+        Self {
+            topology: Topology::Serial,
+            sources: [SourceRoute::Filter1; SOURCE_COUNT],
+        }
     }
 }
 
@@ -111,7 +114,11 @@ pub struct FilterSettings {
 
 impl Default for FilterSettings {
     fn default() -> Self {
-        Self { mode: Mode::Bypass, cutoff: 12000.0, resonance: 0.707 }
+        Self {
+            mode: Mode::Bypass,
+            cutoff: 12000.0,
+            resonance: 0.707,
+        }
     }
 }
 
@@ -249,7 +256,12 @@ impl State {
             let high = x - k * band - low;
             let allpass = low - k * band + high;
             let peak = x + shape.peak_gain * band;
-            out += low * w[1] + band * w[2] + high * w[3] + (low + high) * w[4] + allpass * w[11] + peak * w[12];
+            out += low * w[1]
+                + band * w[2]
+                + high * w[3]
+                + (low + high) * w[4]
+                + allpass * w[11]
+                + peak * w[12];
         }
 
         // 4-pole 24 dB/oct zero-delay-feedback transistor ladder with soft tanh saturation.
@@ -261,7 +273,11 @@ impl State {
             let g2 = big_g * big_g;
             let g3 = g2 * big_g;
             let g4 = g2 * g2;
-            let s = (g3 * self.ladder[0] + g2 * self.ladder[1] + big_g * self.ladder[2] + self.ladder[3]) * inv;
+            let s = (g3 * self.ladder[0]
+                + g2 * self.ladder[1]
+                + big_g * self.ladder[2]
+                + self.ladder[3])
+                * inv;
             // Soft drive and feedback saturation with unity small-signal gain.
             let sat = |v: f64| (v * 0.5).tanh() * 2.0;
             let u = (sat(x) - k * sat(s)) / (1.0 + k * g4);
@@ -356,9 +372,21 @@ struct Shape {
 
 impl Shape {
     fn new(mode: Mode, hz: f32, q: f32, rate: f64) -> Self {
-        let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
-        let hz = if hz.is_finite() { f64::from(hz).clamp(10.0, rate * 0.45) } else { 1000.0 };
-        let q = if q.is_finite() { f64::from(q).clamp(0.5, 20.0) } else { 0.707 };
+        let rate = if rate.is_finite() && rate >= 8000.0 {
+            rate
+        } else {
+            48000.0
+        };
+        let hz = if hz.is_finite() {
+            f64::from(hz).clamp(10.0, rate * 0.45)
+        } else {
+            1000.0
+        };
+        let q = if q.is_finite() {
+            f64::from(q).clamp(0.5, 20.0)
+        } else {
+            0.707
+        };
         let coefficients = svf_coeffs(hz, q, rate);
         let ladder_g = (std::f64::consts::PI * hz / rate).tan().clamp(1e-4, 4.0);
         // Map Q (0.5..20.0) smoothly onto ladder feedback k (0.0..3.65, just below runaway).
@@ -390,9 +418,21 @@ impl Shape {
 
 /// Steady-state magnitude of the filter used by the voice renderer.
 pub fn magnitude(mode: Mode, cutoff: f32, q: f32, rate: f64, frequency: f64) -> f64 {
-    let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
-    let cutoff = if cutoff.is_finite() { f64::from(cutoff).clamp(10.0, rate * 0.45) } else { 1000.0 };
-    let q = if q.is_finite() { f64::from(q).clamp(0.5, 20.0) } else { 0.707 };
+    let rate = if rate.is_finite() && rate >= 8000.0 {
+        rate
+    } else {
+        48000.0
+    };
+    let cutoff = if cutoff.is_finite() {
+        f64::from(cutoff).clamp(10.0, rate * 0.45)
+    } else {
+        1000.0
+    };
+    let q = if q.is_finite() {
+        f64::from(q).clamp(0.5, 20.0)
+    } else {
+        0.707
+    };
     if mode == Mode::Bypass {
         return 1.0;
     }
@@ -508,8 +548,15 @@ pub struct Prepared {
 
 impl Prepared {
     pub fn new(mode: Mode, hz: f32, q: f32, rate: f64) -> Self {
-        let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
-        Self { shape: Shape::new(mode, hz, q, rate), smoothing: 1.0 - (-1.0 / (rate * 0.005)).exp() }
+        let rate = if rate.is_finite() && rate >= 8000.0 {
+            rate
+        } else {
+            48000.0
+        };
+        Self {
+            shape: Shape::new(mode, hz, q, rate),
+            smoothing: 1.0 - (-1.0 / (rate * 0.005)).exp(),
+        }
     }
 }
 
@@ -528,7 +575,9 @@ impl Filter {
     pub fn set(&mut self, prepared: Prepared) {
         self.target = prepared.shape;
         self.smoothing = prepared.smoothing;
-        if !self.initialized || (self.current.weights == Mode::Bypass.weights() && self.target.weights[0] == 1.0) {
+        if !self.initialized
+            || (self.current.weights == Mode::Bypass.weights() && self.target.weights[0] == 1.0)
+        {
             self.current = self.target;
             self.initialized = true;
         }
@@ -540,43 +589,89 @@ impl Filter {
             return input;
         }
         fn smooth_val(v: &mut f64, t: f64, k: f64) {
-            *v = if (t - *v).abs() < 1e-7 { t } else { *v + (t - *v) * k };
+            *v = if (t - *v).abs() < 1e-7 {
+                t
+            } else {
+                *v + (t - *v) * k
+            };
         }
         fn smooth(current: &mut [f64], target: &[f64], k: f64) {
             for (v, &t) in current.iter_mut().zip(target) {
                 smooth_val(v, t, k);
             }
         }
-        smooth(&mut self.current.coefficients, &self.target.coefficients, self.smoothing);
-        smooth(&mut self.current.weights, &self.target.weights, self.smoothing);
+        smooth(
+            &mut self.current.coefficients,
+            &self.target.coefficients,
+            self.smoothing,
+        );
+        smooth(
+            &mut self.current.weights,
+            &self.target.weights,
+            self.smoothing,
+        );
         if self.current.weights[5] > 0.0 || self.target.weights[5] > 0.0 {
-            smooth_val(&mut self.current.ladder_g, self.target.ladder_g, self.smoothing);
-            smooth_val(&mut self.current.ladder_k, self.target.ladder_k, self.smoothing);
+            smooth_val(
+                &mut self.current.ladder_g,
+                self.target.ladder_g,
+                self.smoothing,
+            );
+            smooth_val(
+                &mut self.current.ladder_k,
+                self.target.ladder_k,
+                self.smoothing,
+            );
         }
         if self.current.weights[6] + self.current.weights[10] > 0.0
             || self.target.weights[6] + self.target.weights[10] > 0.0
         {
-            smooth_val(&mut self.current.comb_delay, self.target.comb_delay, self.smoothing);
-            smooth_val(&mut self.current.comb_fb, self.target.comb_fb, self.smoothing);
+            smooth_val(
+                &mut self.current.comb_delay,
+                self.target.comb_delay,
+                self.smoothing,
+            );
+            smooth_val(
+                &mut self.current.comb_fb,
+                self.target.comb_fb,
+                self.smoothing,
+            );
         }
         if self.current.weights[7] > 0.0 || self.target.weights[7] > 0.0 {
             for b in 0..3 {
-                smooth(&mut self.current.formant[b], &self.target.formant[b], self.smoothing);
+                smooth(
+                    &mut self.current.formant[b],
+                    &self.target.formant[b],
+                    self.smoothing,
+                );
             }
         }
         if self.current.weights[9] > 0.0 || self.target.weights[9] > 0.0 {
-            smooth_val(&mut self.current.phaser_a, self.target.phaser_a, self.smoothing);
-            smooth_val(&mut self.current.phaser_fb, self.target.phaser_fb, self.smoothing);
+            smooth_val(
+                &mut self.current.phaser_a,
+                self.target.phaser_a,
+                self.smoothing,
+            );
+            smooth_val(
+                &mut self.current.phaser_fb,
+                self.target.phaser_fb,
+                self.smoothing,
+            );
         }
         if self.current.weights[12] > 0.0 || self.target.weights[12] > 0.0 {
-            smooth_val(&mut self.current.peak_gain, self.target.peak_gain, self.smoothing);
+            smooth_val(
+                &mut self.current.peak_gain,
+                self.target.peak_gain,
+                self.smoothing,
+            );
         }
         if self.current.weights == Mode::Bypass.weights() {
             // A later transition out of bypass must not revive an old tail.
             self.channels = [State::default(); 2];
             return input;
         }
-        std::array::from_fn(|ch| self.channels[ch].process(f64::from(input[ch]), &self.current) as f32)
+        std::array::from_fn(|ch| {
+            self.channels[ch].process(f64::from(input[ch]), &self.current) as f32
+        })
     }
 }
 
@@ -589,7 +684,9 @@ pub struct PreparedBank {
 
 impl PreparedBank {
     pub fn new(settings: Settings, rate: f64) -> Self {
-        let filters = settings.filters.map(|f| Prepared::new(f.mode, f.cutoff, f.resonance, rate));
+        let filters = settings
+            .filters
+            .map(|f| Prepared::new(f.mode, f.cutoff, f.resonance, rate));
         Self::from_filters(filters, settings.routing)
     }
 
@@ -621,7 +718,10 @@ impl FilterBank {
         self.smoothing = prepared.filters[0].smoothing;
         if !self.initialized || self.routing != prepared.routing {
             self.routing = prepared.routing;
-            self.target_gains = self.routing.sources.map(|route| route.gains(self.routing.topology).map(f64::from));
+            self.target_gains = self
+                .routing
+                .sources
+                .map(|route| route.gains(self.routing.topology).map(f64::from));
             if self.initialized {
                 self.moving = true;
             } else {
@@ -657,8 +757,14 @@ impl FilterBank {
                 }
             };
             // Smooth every route with the same coefficient, preserving the sum of gains.
-            smooth(&mut self.serial, f64::from(self.routing.topology == Topology::Serial), self.smoothing);
-            for ((source, gains), target) in sources.iter().zip(&mut self.gains).zip(self.target_gains) {
+            smooth(
+                &mut self.serial,
+                f64::from(self.routing.topology == Topology::Serial),
+                self.smoothing,
+            );
+            for ((source, gains), target) in
+                sources.iter().zip(&mut self.gains).zip(self.target_gains)
+            {
                 for ((input, gain), target) in inputs.iter_mut().zip(gains).zip(target) {
                     smooth(gain, target, self.smoothing);
                     input[0] += source[0] * *gain as f32;
@@ -680,8 +786,15 @@ impl FilterBank {
         let [first, second, dry] = inputs;
         let first = self.filters[0].process(first);
         let serial = self.serial as f32;
-        let second = self.filters[1].process([second[0] + first[0] * serial, second[1] + first[1] * serial]);
-        [[first[0] * (1.0 - serial) + second[0], first[1] * (1.0 - serial) + second[1]], dry]
+        let second =
+            self.filters[1].process([second[0] + first[0] * serial, second[1] + first[1] * serial]);
+        [
+            [
+                first[0] * (1.0 - serial) + second[0],
+                first[1] * (1.0 - serial) + second[1],
+            ],
+            dry,
+        ]
     }
 }
 
@@ -706,8 +819,16 @@ mod tests {
     fn bank_settings(topology: Topology) -> Settings {
         Settings {
             filters: [
-                FilterSettings { mode: Mode::LowPass, cutoff: 900.0, resonance: 1.2 },
-                FilterSettings { mode: Mode::HighPass, cutoff: 2400.0, resonance: 0.9 },
+                FilterSettings {
+                    mode: Mode::LowPass,
+                    cutoff: 900.0,
+                    resonance: 1.2,
+                },
+                FilterSettings {
+                    mode: Mode::HighPass,
+                    cutoff: 2400.0,
+                    resonance: 0.9,
+                },
             ],
             routing: Routing {
                 topology,
@@ -726,12 +847,24 @@ mod tests {
     fn default_routing_preserves_the_legacy_single_filter() {
         let settings = Settings::default();
         assert_eq!(settings.routing.topology, Topology::Serial);
-        assert_eq!(settings.routing.sources, [SourceRoute::Filter1; SOURCE_COUNT]);
+        assert_eq!(
+            settings.routing.sources,
+            [SourceRoute::Filter1; SOURCE_COUNT]
+        );
         assert_eq!(settings.filters[1].mode, Mode::Bypass);
         let mut bank = FilterBank::default();
         bank.set(PreparedBank::new(settings, 48000.0));
-        let sources = [[0.2, -0.3], [0.1, 0.5], [-0.4, 0.2], [0.01, 0.02], [0.3, -0.1]];
-        close(bank.process(sources), sources.into_iter().fold([0.0; 2], add));
+        let sources = [
+            [0.2, -0.3],
+            [0.1, 0.5],
+            [-0.4, 0.2],
+            [0.01, 0.02],
+            [0.3, -0.1],
+        ];
+        close(
+            bank.process(sources),
+            sources.into_iter().fold([0.0; 2], add),
+        );
     }
 
     #[test]
@@ -742,7 +875,12 @@ mod tests {
             bank.set(PreparedBank::new(settings, 48000.0));
             let mut filters = [Filter::default(); 2];
             for (filter, config) in filters.iter_mut().zip(settings.filters) {
-                filter.set(Prepared::new(config.mode, config.cutoff, config.resonance, 48000.0));
+                filter.set(Prepared::new(
+                    config.mode,
+                    config.cutoff,
+                    config.resonance,
+                    48000.0,
+                ));
             }
             for i in 0..8192 {
                 let phase = i as f32 * 0.037;
@@ -791,7 +929,13 @@ mod tests {
                 bank.set(PreparedBank::new(initial, rate));
                 bank.set(PreparedBank::new(target, rate));
             }
-            let sources = [[0.25, -0.1], [0.1, 0.2], [-0.3, 0.1], [0.2, -0.1], [-0.1, 0.3]];
+            let sources = [
+                [0.25, -0.1],
+                [0.1, 0.2],
+                [-0.3, 0.1],
+                [0.2, -0.1],
+                [-0.1, 0.3],
+            ];
             let expected = sources.into_iter().fold([0.0; 2], add);
             for _ in 0..16384 {
                 repeated.set(PreparedBank::new(target, rate));
@@ -880,11 +1024,20 @@ mod tests {
 
     #[test]
     fn displayed_response_matches_the_rendered_filter() {
-        for mode in [Mode::Bypass, Mode::LowPass, Mode::BandPass, Mode::HighPass, Mode::Notch] {
+        for mode in [
+            Mode::Bypass,
+            Mode::LowPass,
+            Mode::BandPass,
+            Mode::HighPass,
+            Mode::Notch,
+        ] {
             for frequency in [100.0, 1000.0, 10000.0] {
                 let measured = rms(mode, frequency);
                 let expected = magnitude(mode, 1000.0, 0.707, 48000.0, frequency) / 2.0_f64.sqrt();
-                assert!((measured - expected).abs() < 0.002, "{mode:?} {frequency}: {measured} {expected}");
+                assert!(
+                    (measured - expected).abs() < 0.002,
+                    "{mode:?} {frequency}: {measured} {expected}"
+                );
             }
         }
     }
@@ -894,10 +1047,20 @@ mod tests {
         let mut f = Filter::default();
         f.set(Prepared::new(Mode::Bypass, 1000.0, 0.707, 48000.0));
         assert_eq!(f.process([0.25, -0.5]), [0.25, -0.5]);
-        f.set(Prepared::new(Mode::LowPass, f32::NAN, f32::INFINITY, 48000.0));
+        f.set(Prepared::new(
+            Mode::LowPass,
+            f32::NAN,
+            f32::INFINITY,
+            48000.0,
+        ));
         for i in 0..10000 {
             if i % 71 == 0 {
-                f.set(Prepared::new(Mode::from_index(i % MODE_COUNT as i32), (i % 25000) as f32, 20.0, 48000.0));
+                f.set(Prepared::new(
+                    Mode::from_index(i % MODE_COUNT as i32),
+                    (i % 25000) as f32,
+                    20.0,
+                    48000.0,
+                ));
             }
             let [left, right] = f.process([0.5, 0.0]);
             assert!(left.is_finite());

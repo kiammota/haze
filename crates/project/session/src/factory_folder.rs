@@ -29,7 +29,8 @@ pub const SET_FOLDER: &str = "Set FL Studio factory content folder...";
 pub const NONE_TEXT: &str = "(not found)";
 /// The hints of Reset and of the folder button.
 pub const RESET_HINT: &str = "Use the FL Studio installation found on this computer";
-pub const FOLDER_HINT: &str = "The FL Studio installation folder that projects' factory samples are read from";
+pub const FOLDER_HINT: &str =
+    "The FL Studio installation folder that projects' factory samples are read from";
 /// The folder picker's title.
 pub const PICK_TITLE: &str = "Select a directory";
 
@@ -45,5 +46,8 @@ pub fn dir(st: &crate::settings_file::SettingsStore) -> Option<PathBuf> {
 
 /// The path shown beside the folder button: the folder in use with a trailing separator, or `(not found)`.
 pub fn path_text(st: &crate::settings_file::SettingsStore) -> String {
-    dir(st).map_or_else(|| NONE_TEXT.to_string(), |d| format!("{}{}", d.display(), std::path::MAIN_SEPARATOR))
+    dir(st).map_or_else(
+        || NONE_TEXT.to_string(),
+        |d| format!("{}{}", d.display(), std::path::MAIN_SEPARATOR),
+    )
 }

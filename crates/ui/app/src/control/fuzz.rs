@@ -49,8 +49,12 @@ impl Rng {
 fn app() -> App {
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-    a.state.session.project.project_mut_for_test().arrangements = vec![flp::project::default_arrangement()];
-    a.state.session.control.settle(a.state.session.project.project_mut_for_test());
+    a.state.session.project.project_mut_for_test().arrangements =
+        vec![flp::project::default_arrangement()];
+    a.state
+        .session
+        .control
+        .settle(a.state.session.project.project_mut_for_test());
     a
 }
 
@@ -67,14 +71,19 @@ fn command(r: &mut Rng, a: &App) -> Value {
     let ch: Vec<u32> = p.channels.iter().map(|c| c.id.0).collect();
     let tr: Vec<u32> = p.mixer.iter().map(|m| m.id.0).collect();
     let pa: Vec<u32> = p.patterns.iter().map(|q| q.id.0).collect();
-    let clips: Vec<u32> = p.arrangement().map(|x| x.clips.iter().map(|c| c.id.0).collect()).unwrap_or_default();
+    let clips: Vec<u32> = p
+        .arrangement()
+        .map(|x| x.clips.iter().map(|c| c.id.0).collect())
+        .unwrap_or_default();
     let note = |r: &mut Rng, ch: &[u32]| json!({"channel": r.id(ch), "position": r.below(4) * 96, "length": 1 + r.below(96), "key": 36 + r.below(48), "velocity": r.below(128)});
     match r.below(59) {
         0 => json!({"op": "set_tempo", "bpm": 40.0 + r.unit() * 200.0}),
         1 => json!({"op": "set_swing", "swing": r.unit()}),
         2 => json!({"op": "set_main_volume", "volume": r.unit()}),
         3 => json!({"op": "set_main_pitch", "cents": r.below(2401) as i64 - 1200}),
-        4 => json!({"op": "set_time_signature", "numerator": 1 + r.below(16), "denominator": 2u32 << r.below(4)}),
+        4 => {
+            json!({"op": "set_time_signature", "numerator": 1 + r.below(16), "denominator": 2u32 << r.below(4)})
+        }
         5 => json!({"op": "set_info", "title": format!("T{}", r.below(100)), "author": "Fuzz"}),
         6 => {
             json!({"op": "set_channel", "channel": r.id(&ch), "name": format!("C{}", r.below(100)), "color": r.color(), "volume": r.unit(), "pan": r.unit() * 2.0 - 1.0, "pitch": r.below(201) as i64 - 100, "enabled": r.chance(0.5), "track": r.id(&tr), "declick": r.below(6), "swing": r.unit(), "truncate_swing": r.chance(0.5), "cut": r.below(3), "cut_by": r.below(3), "locked": r.chance(0.5)})
@@ -105,12 +114,18 @@ fn command(r: &mut Rng, a: &App) -> Value {
         }
         14 => json!({"op": "move_channel", "channel": r.id(&ch), "row": r.below(ch.len() + 1)}),
         15 => json!({"op": "delete_channel", "channel": r.id(&ch)}),
-        16 => json!({"op": "add_channel", "name": format!("N{}", r.below(100)), "track": r.id(&tr)}),
+        16 => {
+            json!({"op": "add_channel", "name": format!("N{}", r.below(100)), "track": r.id(&tr)})
+        }
         17 => json!({"op": "add_track", "at": r.below(tr.len() + 1)}),
         18 => json!({"op": "delete_track", "track": r.id(&tr)}),
-        19 => json!({"op": "add_pattern", "name": format!("A{}", r.below(100)), "color": r.color()}),
+        19 => {
+            json!({"op": "add_pattern", "name": format!("A{}", r.below(100)), "color": r.color()})
+        }
         20 => json!({"op": "delete_pattern", "pattern": r.id(&pa)}),
-        21 => json!({"op": "add_clip", "track": r.below(8), "position": r.below(16) * 96, "pattern": r.id(&pa)}),
+        21 => {
+            json!({"op": "add_clip", "track": r.below(8), "position": r.below(16) * 96, "pattern": r.id(&pa)})
+        }
         22 => {
             json!({"op": "set_clip", "clip": r.id(&clips), "position": r.below(16) * 96, "track": r.below(8), "length": 1 + r.below(384), "muted": r.chance(0.5)})
         }
@@ -134,15 +149,21 @@ fn command(r: &mut Rng, a: &App) -> Value {
         30 => json!({"op": "set_auto_bypass", "on": r.chance(0.5)}),
         31 => json!({"op": "move_track", "track": r.id(&tr), "to": 1 + r.below(8)}),
         32 => json!({"op": "remove_tracks", "tracks": [r.id(&tr), r.id(&tr)]}),
-        33 => json!({"op": "move_effect", "track": r.id(&tr), "slot": r.below(10), "to": r.below(10)}),
-        35 => json!({"op": "shift_patterns", "from": 1 + r.below(6), "by": if r.chance(0.5) { 1 } else { -1 }}),
+        33 => {
+            json!({"op": "move_effect", "track": r.id(&tr), "slot": r.below(10), "to": r.below(10)})
+        }
+        35 => {
+            json!({"op": "shift_patterns", "from": 1 + r.below(6), "by": if r.chance(0.5) { 1 } else { -1 }})
+        }
         36 => json!({"op": "move_pattern", "from": 1 + r.below(8), "to": 1 + r.below(8)}),
         37 => json!({"op": "clone_pattern", "pattern": r.id(&pa)}),
         38 => {
             json!({"op": "transpose_pattern", "pattern": r.id(&pa), "semitones": r.below(25) as i64 - 12, "channels": if r.chance(0.5) { vec![r.id(&ch)] } else { Vec::new() }})
         }
         39 => json!({"op": "split_pattern", "pattern": r.id(&pa)}),
-        40 => json!({"op": "set_pattern_signature", "pattern": r.id(&pa), "numerator": r.below(8), "denominator": 4}),
+        40 => {
+            json!({"op": "set_pattern_signature", "pattern": r.id(&pa), "numerator": r.below(8), "denominator": 4})
+        }
         57 => {
             json!({"op": "set_misc", "channel": r.id(&ch), "values": {"arp_dir": r.below(6) as f64, "echo_feed": r.unit(), "time_gate": r.unit()}})
         }
@@ -171,7 +192,9 @@ fn command(r: &mut Rng, a: &App) -> Value {
         50 => {
             json!({"op": "add_marker", "marker": {"position": r.below(8) * 384, "name": format!("M{}", r.below(9)), "kind": r.below(6)}})
         }
-        46 => json!({"op": "swap_playlist_tracks", "track": 1 + r.below(8), "with": 1 + r.below(8)}),
+        46 => {
+            json!({"op": "swap_playlist_tracks", "track": 1 + r.below(8), "with": 1 + r.below(8)})
+        }
         47 => json!({"op": "insert_playlist_track", "at": 1 + r.below(8)}),
         48 => json!({"op": "delete_playlist_track", "track": 1 + r.below(8)}),
         49 => json!({"op": "reset_playlist_track", "track": 1 + r.below(8)}),
@@ -184,7 +207,9 @@ fn command(r: &mut Rng, a: &App) -> Value {
         34 => {
             json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "name": format!("S{}", r.below(9)), "color": r.color()})
         }
-        _ => json!({"op": "load_sample", "channel": r.id(&ch), "path": "/no/such/folder/snare.wav"}),
+        _ => {
+            json!({"op": "load_sample", "channel": r.id(&ch), "path": "/no/such/folder/snare.wav"})
+        }
     }
 }
 
@@ -206,16 +231,30 @@ fn same<T: std::fmt::Debug + PartialEq>(a: &T, b: &T, what: &str) {
 /// numbers and rows they name, numbers compared within what the file keeps (`close`).
 fn as_saved(q: &Value) -> Value {
     let map = |key: &str, by: &str| -> std::collections::HashMap<u64, Value> {
-        q[key].as_array().into_iter().flatten().filter_map(|t| Some((t["id"].as_u64()?, t[by].clone()))).collect()
+        q[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| Some((t["id"].as_u64()?, t[by].clone())))
+            .collect()
     };
-    let (tracks, patterns, channels) = (map("mixer", "number"), map("patterns", "number"), map("channels", "row"));
+    let (tracks, patterns, channels) = (
+        map("mixer", "number"),
+        map("patterns", "number"),
+        map("channels", "row"),
+    );
     let named = |m: &std::collections::HashMap<u64, Value>, v: &Value| {
-        v.as_u64().and_then(|id| m.get(&id).cloned()).unwrap_or(Value::Null)
+        v.as_u64()
+            .and_then(|id| m.get(&id).cloned())
+            .unwrap_or(Value::Null)
     };
     let mut q = q.clone();
     let o = q.as_object_mut().unwrap();
     o.remove("selected_channel");
-    o.insert("current_pattern".into(), named(&patterns, &o["current_pattern"]));
+    o.insert(
+        "current_pattern".into(),
+        named(&patterns, &o["current_pattern"]),
+    );
     for c in o["channels"].as_array_mut().into_iter().flatten() {
         c["track"] = named(&tracks, &c["track"]);
     }
@@ -253,8 +292,12 @@ fn as_saved(q: &Value) -> Value {
 /// `a` and `b` the same, numbers within 0.02 of each other (volumes, pans and stereo are stored as integers).
 fn close(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() <= 0.02,
-        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q)),
+        (Value::Number(x), Value::Number(y)) => {
+            (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() <= 0.02
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q))
+        }
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| close(p, q)))
         }
@@ -265,11 +308,16 @@ fn close(a: &Value, b: &Value) -> bool {
 /// Where `a` and `b` first differ past `close`, as a path and the two values.
 fn far(a: &Value, b: &Value, at: &str) -> Option<String> {
     match (a, b) {
-        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            x.iter().zip(y).enumerate().find_map(|(i, (p, q))| far(p, q, &format!("{at}[{i}]")))
-        }
-        (Value::Object(x), Value::Object(y)) if x.len() == y.len() && x.keys().all(|k| y.contains_key(k)) => {
-            x.iter().find_map(|(k, p)| far(p, &y[k], &format!("{at}.{k}")))
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (p, q))| far(p, q, &format!("{at}[{i}]"))),
+        (Value::Object(x), Value::Object(y))
+            if x.len() == y.len() && x.keys().all(|k| y.contains_key(k)) =>
+        {
+            x.iter()
+                .find_map(|(k, p)| far(p, &y[k], &format!("{at}.{k}")))
         }
         _ => (!close(a, b)).then(|| format!("{at}: {a} / {b}")),
     }
@@ -283,17 +331,29 @@ fn sends_land(a: &App, what: &str) {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|m| m["sends"].as_array().unwrap().iter().any(|d| d["to"].is_null()))
+        .filter(|m| {
+            m["sends"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["to"].is_null())
+        })
         .map(|m| {
             format!(
                 "track {}: routes {:?}",
                 m["number"],
-                p.mixer.iter().find(|t| u64::from(t.id.0) == m["id"].as_u64().unwrap()).map(|t| &t.routes)
+                p.mixer
+                    .iter()
+                    .find(|t| u64::from(t.id.0) == m["id"].as_u64().unwrap())
+                    .map(|t| &t.routes)
             )
         })
         .collect();
     let numbers: Vec<u16> = p.mixer.iter().map(|m| m.index).collect();
-    assert!(lost.is_empty(), "{what}: a send to no track: {lost:?} (the mixer's numbers {numbers:?})");
+    assert!(
+        lost.is_empty(),
+        "{what}: a send to no track: {lost:?} (the mixer's numbers {numbers:?})"
+    );
 }
 
 fn fuzz(seed: u64, lists: usize) {
@@ -305,16 +365,22 @@ fn fuzz(seed: u64, lists: usize) {
     for k in 0..lists {
         let list: Vec<Value> = (0..1 + r.below(4)).map(|_| command(&mut r, &a)).collect();
         let what = format!("seed {seed}, list {k}: {}", Value::Array(list.clone()));
-        let cmds: Vec<Command> =
-            list.iter().map(|c| serde_json::from_value(c.clone()).unwrap_or_else(|e| panic!("{what}: {e}"))).collect();
-        let back: Vec<Command> = serde_json::from_value(serde_json::to_value(&cmds).unwrap()).unwrap();
+        let cmds: Vec<Command> = list
+            .iter()
+            .map(|c| serde_json::from_value(c.clone()).unwrap_or_else(|e| panic!("{what}: {e}")))
+            .collect();
+        let back: Vec<Command> =
+            serde_json::from_value(serde_json::to_value(&cmds).unwrap()).unwrap();
         assert_eq!(back, cmds, "{what}: the JSON form reads back");
         let (before, steps) = (reading(&a), a.state.session.history.at());
         let ra = apply(&mut a.state, &client, None, cmds.clone());
         let rb = apply(&mut b.state, &client, None, cmds);
         assert_eq!(ra.is_ok(), rb.is_ok(), "{what}: both copies agree");
         for x in [&mut a, &mut b] {
-            x.state.session.control.settle(x.state.session.project.project_mut_for_test());
+            x.state
+                .session
+                .control
+                .settle(x.state.session.project.project_mut_for_test());
         }
         match ra {
             Ok(_) => {
@@ -330,20 +396,42 @@ fn fuzz(seed: u64, lists: usize) {
             }
             Err(_) => {
                 assert_eq!(reading(&a), before, "{what}: a failed list changes nothing");
-                assert_eq!(a.state.session.history.at(), steps, "{what}: and makes no step");
+                assert_eq!(
+                    a.state.session.history.at(),
+                    steps,
+                    "{what}: and makes no step"
+                );
             }
         }
-        same(&reading(&a), &reading(&b), &format!("{what}: the same list gives the same project"));
+        same(
+            &reading(&a),
+            &reading(&b),
+            &format!("{what}: the same list gives the same project"),
+        );
     }
     let end = reading(&a);
     for i in 0..done {
-        assert!(crate::history_ui::undo(&mut a.state).is_some(), "seed {seed}: undo {i} of {done}");
+        assert!(
+            crate::history_ui::undo(&mut a.state).is_some(),
+            "seed {seed}: undo {i} of {done}"
+        );
     }
-    same(&reading(&a), &opened, &format!("seed {seed}: undoing every list gives the project as opened"));
+    same(
+        &reading(&a),
+        &opened,
+        &format!("seed {seed}: undoing every list gives the project as opened"),
+    );
     for i in 0..done {
-        assert!(crate::history_ui::redo(&mut a.state).is_some(), "seed {seed}: redo {i} of {done}");
+        assert!(
+            crate::history_ui::redo(&mut a.state).is_some(),
+            "seed {seed}: redo {i} of {done}"
+        );
     }
-    same(&reading(&a), &end, &format!("seed {seed}: redoing them gives the end again"));
+    same(
+        &reading(&a),
+        &end,
+        &format!("seed {seed}: redoing them gives the end again"),
+    );
     sends_land(&a, &format!("seed {seed}: the end"));
     // Saved and opened again, the client sees the same project.
     let dir = std::env::temp_dir().join(format!("os_fuzz_{seed}_{}", std::process::id()));
@@ -363,7 +451,10 @@ fn fuzz(seed: u64, lists: usize) {
         as_saved(&crate::control::query_ui::project(&c.state)),
     );
     if let Some(d) = far(&reopened, &saved, "") {
-        panic!("seed {seed}: saved and opened again (reopened / saved): {}", &d[..d.len().min(1500)]);
+        panic!(
+            "seed {seed}: saved and opened again (reopened / saved): {}",
+            &d[..d.len().min(1500)]
+        );
     }
 }
 

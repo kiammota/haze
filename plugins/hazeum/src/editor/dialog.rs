@@ -38,9 +38,13 @@ enum Kind {
 
 impl Kind {
     fn accepts(self, path: &Path) -> bool {
-        let Some(extension) = path.extension().and_then(|e| e.to_str()) else { return false };
+        let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
+            return false;
+        };
         match self {
-            Self::Audio | Self::Sample => AUDIO_EXTENSIONS.iter().any(|ext| extension.eq_ignore_ascii_case(ext)),
+            Self::Audio | Self::Sample => AUDIO_EXTENSIONS
+                .iter()
+                .any(|ext| extension.eq_ignore_ascii_case(ext)),
             Self::OpenPreset | Self::SavePreset => extension.eq_ignore_ascii_case("hzum"),
         }
     }
@@ -55,7 +59,11 @@ impl Kind {
     }
 
     fn verb(self) -> &'static str {
-        if self == Self::SavePreset { "Save" } else { "Open" }
+        if self == Self::SavePreset {
+            "Save"
+        } else {
+            "Open"
+        }
     }
 }
 
@@ -86,7 +94,10 @@ impl Field {
     }
 
     fn byte(&self, character: usize) -> usize {
-        self.text.char_indices().nth(character).map_or(self.text.len(), |(i, _)| i)
+        self.text
+            .char_indices()
+            .nth(character)
+            .map_or(self.text.len(), |(i, _)| i)
     }
 
     fn prefix(&self, character: usize) -> &str {
@@ -122,11 +133,15 @@ impl Field {
                 self.anchor = None;
             }
             0xff51 => {
-                self.cursor = self.selection().map_or_else(|| self.cursor.saturating_sub(1), |r| r.start);
+                self.cursor = self
+                    .selection()
+                    .map_or_else(|| self.cursor.saturating_sub(1), |r| r.start);
                 self.anchor = None;
             }
             0xff53 => {
-                self.cursor = self.selection().map_or_else(|| (self.cursor + 1).min(len), |r| r.end);
+                self.cursor = self
+                    .selection()
+                    .map_or_else(|| (self.cursor + 1).min(len), |r| r.end);
                 self.anchor = None;
             }
             0xff08 | 0xffff => {
@@ -191,16 +206,38 @@ impl Layout {
         let width = (r.w - 24.0).max(0.0);
         let path = Rect::new(x + 45.0, r.y + 42.0, (width - 82.0).max(0.0), 30.0);
         let up = Rect::new(path.right() + 4.0, path.y, 33.0, 30.0);
-        let list = Rect::new(x, r.y + 82.0, (width - 13.0).max(0.0), (r.h - 190.0).max(0.0));
+        let list = Rect::new(
+            x,
+            r.y + 82.0,
+            (width - 13.0).max(0.0),
+            (r.h - 190.0).max(0.0),
+        );
         let scrollbar = Rect::new(list.right() + 2.0, list.y, 11.0, list.h);
         let name = Rect::new(x + 45.0, r.bottom() - 98.0, (width - 45.0).max(0.0), 30.0);
         let status = Rect::new(x, r.bottom() - 64.0, width, 23.0);
         let accept = Rect::new(r.right() - 100.0, r.bottom() - 36.0, 88.0, 26.0);
         let cancel = Rect::new(accept.x - 92.0, accept.y, 84.0, 26.0);
         let confirmation = Rect::new(r.cx() - 160.0, r.cy() - 60.0, 320.0, 120.0);
-        let replace = Rect::new(confirmation.right() - 101.0, confirmation.bottom() - 36.0, 88.0, 25.0);
+        let replace = Rect::new(
+            confirmation.right() - 101.0,
+            confirmation.bottom() - 36.0,
+            88.0,
+            25.0,
+        );
         let keep = Rect::new(replace.x - 83.0, replace.y, 76.0, 25.0);
-        Self { path, up, list, scrollbar, name, status, accept, cancel, confirmation, replace, keep }
+        Self {
+            path,
+            up,
+            list,
+            scrollbar,
+            name,
+            status,
+            accept,
+            cancel,
+            confirmation,
+            replace,
+            keep,
+        }
     }
 
     fn rows(self) -> usize {
@@ -232,7 +269,8 @@ impl Dialog {
             FileRequest::PresetOpen => Kind::OpenPreset,
             FileRequest::PresetSave | FileRequest::PresetExport(_) => Kind::SavePreset,
         };
-        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        let home =
+            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
         let current = std::env::current_dir().ok();
         let directory = initial
             .filter(|p| p.is_dir())
@@ -246,7 +284,11 @@ impl Dialog {
             entries: Vec::new(),
             path: Field::default(),
             name: Field::default(),
-            focus: if kind == Kind::SavePreset { Focus::Name } else { Focus::List },
+            focus: if kind == Kind::SavePreset {
+                Focus::Name
+            } else {
+                Focus::List
+            },
             selected: None,
             scroll: 0,
             status: String::new(),
@@ -279,7 +321,11 @@ impl Dialog {
 
     fn resolve(&self, text: &str) -> PathBuf {
         let path = Path::new(text);
-        if path.is_absolute() { path.to_path_buf() } else { self.directory.join(path) }
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.directory.join(path)
+        }
     }
 
     /// A failed navigation leaves the current listing and directory intact.
@@ -309,16 +355,30 @@ impl Dialog {
             }
             let Ok(entry) = entry else { continue };
             let path = entry.path();
-            let Ok(file_type) = entry.file_type() else { continue };
-            let directory = if file_type.is_symlink() { path.is_dir() } else { file_type.is_dir() };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            let directory = if file_type.is_symlink() {
+                path.is_dir()
+            } else {
+                file_type.is_dir()
+            };
             if !directory && !self.kind.accepts(&path) {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
-            entries.push(Entry { sort_name: name.to_lowercase(), name, path, directory });
+            entries.push(Entry {
+                sort_name: name.to_lowercase(),
+                name,
+                path,
+                directory,
+            });
         }
         entries.sort_by(|a, b| {
-            b.directory.cmp(&a.directory).then_with(|| a.sort_name.cmp(&b.sort_name)).then_with(|| a.name.cmp(&b.name))
+            b.directory
+                .cmp(&a.directory)
+                .then_with(|| a.sort_name.cmp(&b.sort_name))
+                .then_with(|| a.name.cmp(&b.name))
         });
         if entries.len() > MAX_ENTRIES {
             entries.truncate(MAX_ENTRIES);
@@ -342,7 +402,9 @@ impl Dialog {
     }
 
     fn select(&mut self, index: usize, rows: usize) {
-        let Some(entry) = self.entries.get(index) else { return };
+        let Some(entry) = self.entries.get(index) else {
+            return;
+        };
         self.selected = Some(index);
         if !entry.directory {
             self.name.set(entry.name.clone());
@@ -403,7 +465,10 @@ impl Dialog {
                     self.touch();
                     Action::None
                 } else {
-                    Action::Choose { path, replace: false }
+                    Action::Choose {
+                        path,
+                        replace: false,
+                    }
                 }
             }
             Ok(_) => {
@@ -411,9 +476,15 @@ impl Dialog {
                 self.touch();
                 Action::None
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound && self.kind == Kind::SavePreset => {
-                if path.parent().is_some_and(|parent| parent.is_dir()) && path.file_name().is_some() {
-                    Action::Choose { path, replace: false }
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound && self.kind == Kind::SavePreset =>
+            {
+                if path.parent().is_some_and(|parent| parent.is_dir()) && path.file_name().is_some()
+                {
+                    Action::Choose {
+                        path,
+                        replace: false,
+                    }
                 } else {
                     self.status = "The destination folder does not exist.".into();
                     self.touch();
@@ -432,7 +503,10 @@ impl Dialog {
         let layout = Layout::new(bounds);
         if let Some(path) = &self.confirm {
             if layout.replace.contains(x, y) {
-                return Action::Choose { path: path.clone(), replace: true };
+                return Action::Choose {
+                    path: path.clone(),
+                    replace: true,
+                };
             }
             if layout.keep.contains(x, y) {
                 self.confirm = None;
@@ -453,13 +527,26 @@ impl Dialog {
             return Action::None;
         }
         if layout.path.contains(x, y) || layout.name.contains(x, y) {
-            let focus = if layout.path.contains(x, y) { Focus::Path } else { Focus::Name };
-            let field = if focus == Focus::Path { &mut self.path } else { &mut self.name };
+            let focus = if layout.path.contains(x, y) {
+                Focus::Path
+            } else {
+                Focus::Name
+            };
+            let field = if focus == Focus::Path {
+                &mut self.path
+            } else {
+                &mut self.name
+            };
             if self.focus != focus || double {
                 field.select_all();
             } else {
-                let rect = if focus == Focus::Path { layout.path } else { layout.name };
-                field.cursor = (((x - rect.x - 7.0).max(0.0) / 7.0) as usize).min(field.text.chars().count());
+                let rect = if focus == Focus::Path {
+                    layout.path
+                } else {
+                    layout.name
+                };
+                field.cursor =
+                    (((x - rect.x - 7.0).max(0.0) / 7.0) as usize).min(field.text.chars().count());
                 field.anchor = None;
             }
             self.focus = focus;
@@ -487,17 +574,29 @@ impl Dialog {
 
     pub(super) fn wheel(&mut self, bounds: Rect, x: f32, y: f32, delta: f32) {
         let layout = Layout::new(bounds);
-        if !delta.is_finite() || delta == 0.0 || !(layout.list.contains(x, y) || layout.scrollbar.contains(x, y)) {
+        if !delta.is_finite()
+            || delta == 0.0
+            || !(layout.list.contains(x, y) || layout.scrollbar.contains(x, y))
+        {
             return;
         }
         let steps = (delta.abs().ceil() as usize).clamp(1, 16) * 3;
         let max = self.entries.len().saturating_sub(layout.rows());
-        self.scroll =
-            if delta > 0.0 { self.scroll.saturating_sub(steps) } else { self.scroll.saturating_add(steps).min(max) };
+        self.scroll = if delta > 0.0 {
+            self.scroll.saturating_sub(steps)
+        } else {
+            self.scroll.saturating_add(steps).min(max)
+        };
         self.touch();
     }
 
-    pub(super) fn key(&mut self, bounds: Rect, sym: u32, character: Option<char>, ctrl: bool) -> Action {
+    pub(super) fn key(
+        &mut self,
+        bounds: Rect,
+        sym: u32,
+        character: Option<char>,
+        ctrl: bool,
+    ) -> Action {
         if self.confirm.is_some() {
             return match sym {
                 0xff1b => {
@@ -505,9 +604,10 @@ impl Dialog {
                     self.touch();
                     Action::None
                 }
-                0xff0d | 0xff8d => {
-                    Action::Choose { path: self.confirm.clone().expect("confirmation exists"), replace: true }
-                }
+                0xff0d | 0xff8d => Action::Choose {
+                    path: self.confirm.clone().expect("confirmation exists"),
+                    replace: true,
+                },
                 _ => Action::None,
             };
         }
@@ -557,7 +657,11 @@ impl Dialog {
     }
 
     fn field(c: &mut Canvas, t: &Palette, rect: Rect, field: &Field, focused: bool) {
-        c.fill_rrect(rect, 4.0, if focused { t.accent_dim } else { t.window_body });
+        c.fill_rrect(
+            rect,
+            4.0,
+            if focused { t.accent_dim } else { t.window_body },
+        );
         let inner = rect.inset(4.0);
         let font = Font::new(12);
         let caret = c.text_width(font, field.prefix(field.cursor));
@@ -568,20 +672,41 @@ impl Dialog {
             let left = c.text_width(font, field.prefix(range.start));
             let right = c.text_width(font, field.prefix(range.end));
             c.fill_rect(
-                Rect::new(x + left, inner.y + 2.0, (right - left).max(0.0), (inner.h - 4.0).max(0.0)),
+                Rect::new(
+                    x + left,
+                    inner.y + 2.0,
+                    (right - left).max(0.0),
+                    (inner.h - 4.0).max(0.0),
+                ),
                 t.accent_dim,
             );
         }
         c.text(font, x, inner.cy() - 7.0, t.text, &field.text);
         if focused {
-            c.line(x + caret, inner.y + 2.0, x + caret, inner.bottom() - 2.0, 1.0, t.accent);
+            c.line(
+                x + caret,
+                inner.y + 2.0,
+                x + caret,
+                inner.bottom() - 2.0,
+                1.0,
+                t.accent,
+            );
         }
         c.pop_clip();
     }
 
     fn button(c: &mut Canvas, t: &Palette, rect: Rect, label: &str, primary: bool) {
-        c.fill_rrect(rect, 4.0, if primary { t.accent_dim } else { t.window_body });
-        c.text_center(Font::new(11).bold(), rect, if primary { t.text } else { t.text_dim }, label);
+        c.fill_rrect(
+            rect,
+            4.0,
+            if primary { t.accent_dim } else { t.window_body },
+        );
+        c.text_center(
+            Font::new(11).bold(),
+            rect,
+            if primary { t.text } else { t.text_dim },
+            label,
+        );
     }
 
     pub(super) fn paint(&self, c: &mut Canvas, t: &Palette, bounds: Rect) {
@@ -590,14 +715,32 @@ impl Dialog {
         }
         let l = Layout::new(bounds);
         c.fill_rrect(bounds, 7.0, t.sunken_dark);
-        c.text(Font::new(15).bold(), bounds.x + 12.0, bounds.y + 12.0, t.text, self.kind.title());
+        c.text(
+            Font::new(15).bold(),
+            bounds.x + 12.0,
+            bounds.y + 12.0,
+            t.text,
+            self.kind.title(),
+        );
         let small = Font::new(11).bold();
-        c.text(small, bounds.x + 12.0, l.path.cy() - 6.0, t.text_dim, "Path");
+        c.text(
+            small,
+            bounds.x + 12.0,
+            l.path.cy() - 6.0,
+            t.text_dim,
+            "Path",
+        );
         Self::field(c, t, l.path, &self.path, self.focus == Focus::Path);
         Self::button(c, t, l.up, "Up", false);
         c.fill_rrect(l.list, 4.0, t.window_body);
         c.push_clip(l.list);
-        for (row, entry) in self.entries.iter().skip(self.scroll).take(l.rows()).enumerate() {
+        for (row, entry) in self
+            .entries
+            .iter()
+            .skip(self.scroll)
+            .take(l.rows())
+            .enumerate()
+        {
             let index = self.scroll + row;
             let rect = Rect::new(l.list.x, l.list.y + row as f32 * ROW, l.list.w, ROW);
             if self.selected == Some(index) {
@@ -607,14 +750,26 @@ impl Dialog {
             c.fill_rrect(
                 icon,
                 if entry.directory { 2.0 } else { 4.0 },
-                if entry.directory { t.accent } else { t.text_dim },
+                if entry.directory {
+                    t.accent
+                } else {
+                    t.text_dim
+                },
             );
-            c.text(Font::new(12), rect.x + 26.0, rect.cy() - 7.0, t.text, &entry.name);
+            c.text(
+                Font::new(12),
+                rect.x + 26.0,
+                rect.cy() - 7.0,
+                t.text,
+                &entry.name,
+            );
         }
         c.pop_clip();
         c.fill_rrect(l.scrollbar, 4.0, t.window_body);
         if self.entries.len() > l.rows() {
-            let size = (l.scrollbar.h * l.rows() as f32 / self.entries.len() as f32).max(12.0).min(l.scrollbar.h);
+            let size = (l.scrollbar.h * l.rows() as f32 / self.entries.len() as f32)
+                .max(12.0)
+                .min(l.scrollbar.h);
             let amount = self.scroll as f32 / (self.entries.len() - l.rows()) as f32;
             let thumb = Rect::new(
                 l.scrollbar.x + 2.0,
@@ -624,10 +779,22 @@ impl Dialog {
             );
             c.fill_rrect(thumb, 3.0, t.text_dim);
         }
-        c.text(small, bounds.x + 12.0, l.name.cy() - 6.0, t.text_dim, "Name");
+        c.text(
+            small,
+            bounds.x + 12.0,
+            l.name.cy() - 6.0,
+            t.text_dim,
+            "Name",
+        );
         Self::field(c, t, l.name, &self.name, self.focus == Focus::Name);
         c.push_clip(l.status);
-        c.text(Font::new(11), l.status.x, l.status.y + 3.0, t.text_dim, &self.status);
+        c.text(
+            Font::new(11),
+            l.status.x,
+            l.status.y + 3.0,
+            t.text_dim,
+            &self.status,
+        );
         c.pop_clip();
         Self::button(c, t, l.cancel, "Cancel", false);
         Self::button(c, t, l.accept, self.kind.verb(), true);
@@ -704,7 +871,14 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         let audio = root.file("Piano [coração].WAV");
         root.file("ignore.txt");
-        let mut picker = Dialog::new(&FileRequest::Audio { slot: 0, revision: 0, frame_size: 1024 }, Some(&root.0));
+        let mut picker = Dialog::new(
+            &FileRequest::Audio {
+                slot: 0,
+                revision: 0,
+                frame_size: 1024,
+            },
+            Some(&root.0),
+        );
         assert_eq!(picker.entries.len(), 2);
         assert!(picker.entries[0].directory);
         assert_eq!(picker.entries[1].path, audio);
@@ -716,7 +890,13 @@ mod tests {
         assert_eq!(picker.key(bounds(), 0xff0d, None, false), Action::None);
         assert_eq!(picker.directory(), root.0);
         picker.select(1, Layout::new(bounds()).rows());
-        assert_eq!(picker.key(bounds(), 0xff0d, None, false), Action::Choose { path: audio, replace: false });
+        assert_eq!(
+            picker.key(bounds(), 0xff0d, None, false),
+            Action::Choose {
+                path: audio,
+                replace: false
+            }
+        );
     }
 
     #[test]
@@ -731,12 +911,21 @@ mod tests {
         assert_eq!(picker.key(bounds(), 0xff1b, None, false), Action::None);
         assert!(picker.confirm.is_none());
         assert_eq!(picker.key(bounds(), 0xff0d, None, false), Action::None);
-        assert_eq!(picker.key(bounds(), 0xff0d, None, false), Action::Choose { path: existing, replace: true });
+        assert_eq!(
+            picker.key(bounds(), 0xff0d, None, false),
+            Action::Choose {
+                path: existing,
+                replace: true
+            }
+        );
         let mut fresh = Dialog::new(&FileRequest::PresetSave, Some(&root.0));
         enter_text(&mut fresh, "Novo 音");
         assert_eq!(
             fresh.key(bounds(), 0xff0d, None, false),
-            Action::Choose { path: root.0.join("Novo 音.hzum"), replace: false }
+            Action::Choose {
+                path: root.0.join("Novo 音.hzum"),
+                replace: false
+            }
         );
     }
 

@@ -64,7 +64,13 @@ fn project(hosted: bool, parallel: bool) -> Project {
         mixer: (0..=count).map(MixerTrack::new).collect(),
         patterns: vec![Pattern {
             number: 1,
-            notes: (0..count).map(|i| Note { length: END_TICK as u32, key: 60, ..Note::step(i, 0) }).collect(),
+            notes: (0..count)
+                .map(|i| Note {
+                    length: END_TICK as u32,
+                    key: 60,
+                    ..Note::step(i, 0)
+                })
+                .collect(),
             ..Default::default()
         }],
         ..Default::default()
@@ -73,7 +79,12 @@ fn project(hosted: bool, parallel: bool) -> Project {
 
 fn job(path: &Path, tail: Tail) -> Job {
     Job {
-        options: Options { tail, markers: false, loops: false, ..Default::default() },
+        options: Options {
+            tail,
+            markers: false,
+            loops: false,
+            ..Default::default()
+        },
         folder: path.parent().unwrap().to_path_buf(),
         name: path.file_stem().unwrap().to_str().unwrap().to_owned(),
         span: Some((0, END_TICK)),
@@ -138,7 +149,11 @@ fn read_float_wav(path: &Path) -> Vec<f32> {
     assert_eq!(u16::from_le_bytes(format[14..16].try_into().unwrap()), 32);
     let data = data.unwrap();
     assert!(data.len().is_multiple_of(8));
-    data.as_chunks::<4>().0.iter().map(|sample| f32::from_le_bytes(*sample)).collect()
+    data.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|sample| f32::from_le_bytes(*sample))
+        .collect()
 }
 
 /// A deterministic hosted generator which emits sound only in offline mode.
@@ -152,7 +167,13 @@ struct OfflineTone {
 
 impl OfflineTone {
     fn new(seen: Arc<AtomicBool>) -> Self {
-        Self { offline: false, seen, held: false, on: None, off: None }
+        Self {
+            offline: false,
+            seen,
+            held: false,
+            on: None,
+            off: None,
+        }
     }
 }
 
@@ -198,7 +219,12 @@ struct Lookahead {
 
 impl Lookahead {
     fn new(frames: usize, seen: Arc<AtomicBool>) -> Self {
-        Self { line: vec![[0.0; 2]; frames].into(), frames, offline: false, seen }
+        Self {
+            line: vec![[0.0; 2]; frames].into(),
+            frames,
+            offline: false,
+            seen,
+        }
     }
 }
 
@@ -212,7 +238,11 @@ impl HostedEffect for Lookahead {
 
     fn process_fx(&mut self, _rate: u32, left: &mut [f32], right: &mut [f32]) {
         for (l, r) in left.iter_mut().zip(right) {
-            let input = if self.offline { [*l * 0.5, *r * 0.5] } else { [0.0; 2] };
+            let input = if self.offline {
+                [*l * 0.5, *r * 0.5]
+            } else {
+                [0.0; 2]
+            };
             self.line.push_back(input);
             [*l, *r] = self.line.pop_front().unwrap();
         }
@@ -233,14 +263,25 @@ fn render_hosted(path: &Path, latency: usize) -> Vec<f32> {
     let effect_seen = Arc::new(AtomicBool::new(false));
     let transport = Transport::new(None);
     let instruments = (0..2)
-        .map(|i| (i, Arc::new(Mutex::new(OfflineTone::new(instrument_seen.clone()))) as SharedInstrument))
+        .map(|i| {
+            (
+                i,
+                Arc::new(Mutex::new(OfflineTone::new(instrument_seen.clone()))) as SharedInstrument,
+            )
+        })
         .collect();
     transport.set_instruments(instruments);
     let effect = Arc::new(Mutex::new(Lookahead::new(latency, effect_seen.clone()))) as SharedEffect;
     transport.set_effects(vec![(1, 0, effect)]);
     let audio = render(&project, &transport, path, Tail::Cut);
-    assert!(instrument_seen.load(Ordering::Acquire), "generator rendered in offline mode");
-    assert!(effect_seen.load(Ordering::Acquire), "effect rendered in offline mode");
+    assert!(
+        instrument_seen.load(Ordering::Acquire),
+        "generator rendered in offline mode"
+    );
+    assert!(
+        effect_seen.load(Ordering::Acquire),
+        "effect rendered in offline mode"
+    );
     audio
 }
 
@@ -250,14 +291,28 @@ fn hosted_offline_processing_and_pdc_align_parallel_paths() {
     let reference = render_hosted(&dir.0.join("reference.wav"), 0);
     let delayed = render_hosted(&dir.0.join("delayed.wav"), 401);
     assert_eq!(reference.len(), delayed.len());
-    assert!(reference.iter().any(|sample| sample.abs() > 0.02), "the hosted generator must be audible");
-    let max_error = reference.iter().zip(&delayed).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
-    assert!(max_error < 1e-5, "latency-compensated export differs from zero-latency reference by {max_error}");
+    assert!(
+        reference.iter().any(|sample| sample.abs() > 0.02),
+        "the hosted generator must be audible"
+    );
+    let max_error = reference
+        .iter()
+        .zip(&delayed)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_error < 1e-5,
+        "latency-compensated export differs from zero-latency reference by {max_error}"
+    );
 }
 
 fn native_effect_project(name: &str, state: Vec<u8>) -> Project {
     let mut project = project(false, false);
-    project.mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: name.into(), state });
+    project.mixer[1].slots[0] = Some(SlotPlugin {
+        id: Id::NONE,
+        name: name.into(),
+        state,
+    });
     project
 }
 
@@ -268,21 +323,55 @@ fn peak(audio: &[f32]) -> f32 {
 fn verify_tail(name: &str, state: Vec<u8>) {
     let dir = TestDirectory::new();
     let project = native_effect_project(name, state);
-    let ring = render(&project, &Transport::new(None), &dir.0.join("ring.wav"), Tail::Ring);
-    let cut = render(&project, &Transport::new(None), &dir.0.join("cut.wav"), Tail::Cut);
-    let wrap = render(&project, &Transport::new(None), &dir.0.join("wrap.wav"), Tail::Wrap);
-    let dry = render(&self::project(false, false), &Transport::new(None), &dir.0.join("dry.wav"), Tail::Cut);
+    let ring = render(
+        &project,
+        &Transport::new(None),
+        &dir.0.join("ring.wav"),
+        Tail::Ring,
+    );
+    let cut = render(
+        &project,
+        &Transport::new(None),
+        &dir.0.join("cut.wav"),
+        Tail::Cut,
+    );
+    let wrap = render(
+        &project,
+        &Transport::new(None),
+        &dir.0.join("wrap.wav"),
+        Tail::Wrap,
+    );
+    let dry = render(
+        &self::project(false, false),
+        &Transport::new(None),
+        &dir.0.join("dry.wav"),
+        Tail::Cut,
+    );
     // 24 ticks at 96 PPQ and 120 BPM is exactly 1/8 second.
     let song_frames = RATE as usize / 8;
     assert_eq!(cut.len(), song_frames * 2, "{name} cut length");
-    assert!(ring.len() > cut.len(), "{name} must ring beyond the selection");
-    assert!(peak(&ring[cut.len()..]) > 1e-4, "{name} must produce a non-silent tail");
+    assert!(
+        ring.len() > cut.len(),
+        "{name} must ring beyond the selection"
+    );
+    assert!(
+        peak(&ring[cut.len()..]) > 1e-4,
+        "{name} must produce a non-silent tail"
+    );
     assert!(peak(&cut) > 1e-4, "{name} must process audible input");
-    let difference = cut.iter().zip(dry).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
+    let difference = cut
+        .iter()
+        .zip(dry)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
     assert!(difference > 1e-4, "{name} must change the dry signal");
     let expected_wrap = export::tail(ring, song_frames, Tail::Wrap);
     assert_eq!(wrap.len(), expected_wrap.len());
-    let error = wrap.iter().zip(expected_wrap).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
+    let error = wrap
+        .iter()
+        .zip(expected_wrap)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
     assert!(error < 1e-5, "{name} wrapped tail differs by {error}");
 }
 
@@ -310,15 +399,35 @@ fn long_delay_echo_survives_a_silent_gap_after_the_song() {
     settings.v[delay::DRY] = 0;
     settings.v[delay::WET] = 6000;
     let project = native_effect_project("Fruity Delay 3", settings.to_state());
-    let audio = render(&project, &Transport::new(None), &dir.0.join("long-echo.wav"), Tail::Ring);
-    let wrapped = render(&project, &Transport::new(None), &dir.0.join("wrapped-echo.wav"), Tail::Wrap);
+    let audio = render(
+        &project,
+        &Transport::new(None),
+        &dir.0.join("long-echo.wav"),
+        Tail::Ring,
+    );
+    let wrapped = render(
+        &project,
+        &Transport::new(None),
+        &dir.0.join("wrapped-echo.wav"),
+        Tail::Wrap,
+    );
     let echo_start = RATE as usize / 2 * 2;
     let echo_end = echo_start + RATE as usize / 8 * 2;
-    assert!(audio.len() >= echo_end, "the file must include the delayed note");
-    assert!(peak(&audio[echo_start..echo_end]) > 1e-4, "the delayed note must survive the silent gap");
+    assert!(
+        audio.len() >= echo_end,
+        "the file must include the delayed note"
+    );
+    assert!(
+        peak(&audio[echo_start..echo_end]) > 1e-4,
+        "the delayed note must survive the silent gap"
+    );
     assert_eq!(wrapped.len(), RATE as usize / 8 * 2);
     let expected = export::tail(audio, RATE as usize / 8, Tail::Wrap);
-    let error = wrapped.iter().zip(expected).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
+    let error = wrapped
+        .iter()
+        .zip(expected)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
     assert!(error < 1e-5, "the long echo must wrap into the beginning");
 }
 
@@ -337,7 +446,10 @@ fn render_to_wave_file_captures_requested_tracks_without_split() {
     let silent = read_float_wav(&files[1]);
     assert_eq!(active.len(), RATE as usize / 8 * 2);
     assert_eq!(active.len(), silent.len());
-    assert!(peak(&active) > 1e-4, "requested track must contain its audio");
+    assert!(
+        peak(&active) > 1e-4,
+        "requested track must contain its audio"
+    );
     assert!(peak(&silent) < 1e-6, "a muted track must remain silent");
 }
 
@@ -347,7 +459,9 @@ fn shipped_synth_and_mixer_effect_produce_audible_offline_audio() {
     let dir = TestDirectory::new();
     let mut plugins = session::plugins::Plugins::builtins();
     plugins.set_rate(RATE);
-    let index = plugins.index_of(session::osc3::LEMON_TRIO).expect("built-in Lemon Trio");
+    let index = plugins
+        .index_of(session::osc3::LEMON_TRIO)
+        .expect("built-in Lemon Trio");
     plugins.create(0, index).expect("start built-in synth");
     let mut project = project(true, false);
     project.channels[0].plugin = Some(session::osc3::FILE_NAME.into());
@@ -361,6 +475,13 @@ fn shipped_synth_and_mixer_effect_produce_audible_offline_audio() {
     });
     let wet = render(&project, &transport, &dir.0.join("wet.wav"), Tail::Cut);
     assert!(peak(&dry) > 1e-4, "the real synth must render notes");
-    let difference = dry.iter().zip(&wet).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
-    assert!(difference > 1e-4, "the real reverb must change the synth output");
+    let difference = dry
+        .iter()
+        .zip(&wet)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        difference > 1e-4,
+        "the real reverb must change the synth output"
+    );
 }

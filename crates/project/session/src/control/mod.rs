@@ -195,9 +195,21 @@ impl Control {
         self.known.insert((owner, param), v);
     }
 
-    pub fn event(&mut self, by: &By, kind: &'static str, name: impl Into<String>, ops: Vec<&'static str>) {
+    pub fn event(
+        &mut self,
+        by: &By,
+        kind: &'static str,
+        name: impl Into<String>,
+        ops: Vec<&'static str>,
+    ) {
         self.seq += 1;
-        self.events.push_back(Event { seq: self.seq, by: by.label(), kind, name: name.into(), ops });
+        self.events.push_back(Event {
+            seq: self.seq,
+            by: by.label(),
+            kind,
+            name: name.into(),
+            ops,
+        });
         while self.events.len() > EVENTS_KEPT {
             self.events.pop_front();
         }
@@ -205,7 +217,14 @@ impl Control {
 
     /// The events after `since` (0: all kept), and the newest's number.
     pub fn events_since(&self, since: u64) -> (Vec<Event>, u64) {
-        (self.events.iter().filter(|e| e.seq > since).cloned().collect(), self.seq)
+        (
+            self.events
+                .iter()
+                .filter(|e| e.seq > since)
+                .cloned()
+                .collect(),
+            self.seq,
+        )
     }
 
     /// The project as it is now is known to clients (a command's event told them).
@@ -217,7 +236,11 @@ impl Control {
 
     /// Whether the project changed since `saw` (and notes it as seen). Always false while no one watches.
     pub fn changed_since_seen(&mut self, p: &crate::locked::Locked, tempo: f64) -> bool {
-        if !self.watched || self.seen.is_some_and(|(revision, t)| revision == p.revision() && t == tempo) {
+        if !self.watched
+            || self
+                .seen
+                .is_some_and(|(revision, t)| revision == p.revision() && t == tempo)
+        {
             return false;
         }
         let first = self.seen.is_none();
@@ -242,7 +265,11 @@ impl Control {
 fn count(p: &model::Project) -> [usize; 11] {
     let arr = |f: fn(&model::Arrangement) -> usize| p.arrangements.iter().map(f).sum();
     let pat = |f: fn(&model::Pattern) -> usize| p.patterns.iter().map(f).sum();
-    let slots = p.mixer.iter().map(|m| m.slots.iter().flatten().count()).sum();
+    let slots = p
+        .mixer
+        .iter()
+        .map(|m| m.slots.iter().flatten().count())
+        .sum();
     [
         p.channels.len(),
         p.patterns.len(),
@@ -262,7 +289,10 @@ fn count(p: &model::Project) -> [usize; 11] {
 fn op(c: &Command) -> &'static str {
     let name = op_name(c);
     #[cfg(debug_assertions)]
-    if let Some(serde) = serde_json::to_value(c).ok().and_then(|v| v["op"].as_str().map(str::to_owned)) {
+    if let Some(serde) = serde_json::to_value(c)
+        .ok()
+        .and_then(|v| v["op"].as_str().map(str::to_owned))
+    {
         assert_eq!(serde, name, "op of {c:?}");
     }
     name
@@ -358,7 +388,8 @@ fn op_name(c: &Command) -> &'static str {
 /// Gives ids to what has none (`Control::settle`), so commands can name it.
 pub fn settle_in(s: &mut crate::session::Session) {
     let control = &mut s.control;
-    s.project.write_for_command(&command::COMMAND_WRITE, |p| control.settle(p));
+    s.project
+        .write_for_command(&command::COMMAND_WRITE, |p| control.settle(p));
     control.settled_revision = Some(s.project.revision());
 }
 
@@ -405,8 +436,10 @@ pub fn run_in(
             Ok(done) => {
                 // The remote control links the command moved with what they drive (`remote::follow`) go back after
                 // it is undone.
-                let links: Vec<_> =
-                    std::mem::take(&mut s.link_moves).into_iter().map(|(from, to)| (to, from)).collect();
+                let links: Vec<_> = std::mem::take(&mut s.link_moves)
+                    .into_iter()
+                    .map(|(from, to)| (to, from))
+                    .collect();
                 if !links.is_empty() {
                     undo.push(Command::Put(Box::new(command::Taken::Links(links))));
                 }
@@ -425,7 +458,9 @@ pub fn run_in(
                 let expected = undo.len();
                 let restored = take_back_in(s, undo).len();
                 if restored != expected {
-                    return Err(format!("command {i}: {e}; only {restored} of {expected} changes could be restored"));
+                    return Err(format!(
+                        "command {i}: {e}; only {restored} of {expected} changes could be restored"
+                    ));
                 }
                 queues.put(s);
                 return Err(format!("command {i}: {e}"));
@@ -444,7 +479,9 @@ pub fn take_back_in(s: &mut crate::session::Session, undo: Vec<Command>) -> Vec<
         match c.apply(s) {
             Ok(d) => redo.push(d.undo),
             Err(e) => {
-                s.touched.views.push(crate::session::View::Message(format!("Undo: {e}")));
+                s.touched
+                    .views
+                    .push(crate::session::View::Message(format!("Undo: {e}")));
                 break;
             }
         }
@@ -456,7 +493,10 @@ pub fn take_back_in(s: &mut crate::session::Session, undo: Vec<Command>) -> Vec<
 
 /// Applies a history step as a unit. If a command no longer names an existing
 /// object, put back the commands already applied and leave the step available.
-pub(crate) fn try_take_back_in(s: &mut crate::session::Session, undo: &[Command]) -> Result<Vec<Command>, String> {
+pub(crate) fn try_take_back_in(
+    s: &mut crate::session::Session,
+    undo: &[Command],
+) -> Result<Vec<Command>, String> {
     let queues = Queues::of(s);
     let mut redo = Vec::with_capacity(undo.len());
     for c in undo {
@@ -465,7 +505,9 @@ pub(crate) fn try_take_back_in(s: &mut crate::session::Session, undo: &[Command]
             Err(error) => {
                 for command in redo.into_iter().rev() {
                     if let Err(rollback_error) = command.apply(s) {
-                        return Err(format!("{error}; restoring the partial step failed: {rollback_error}"));
+                        return Err(format!(
+                            "{error}; restoring the partial step failed: {rollback_error}"
+                        ));
                     }
                     settle_in(s);
                 }
@@ -490,16 +532,26 @@ pub fn apply_in(
         return Ok(Vec::new());
     }
     let ops: Vec<&'static str> = commands.iter().map(op).collect();
-    let step = name
-        .map(str::to_string)
-        .unwrap_or_else(|| if commands.len() == 1 { commands[0].name().to_string() } else { "Edit".into() });
+    let step = name.map(str::to_string).unwrap_or_else(|| {
+        if commands.len() == 1 {
+            commands[0].name().to_string()
+        } else {
+            "Edit".into()
+        }
+    });
     let (results, undo) = run_in(s, commands)?;
     commit(s, by, step, undo, ops);
     Ok(results)
 }
 
 /// An applied list made one undo step named `step` (after the client for a client's), and told to clients.
-fn commit(s: &mut crate::session::Session, by: &By, step: String, undo: Vec<Command>, ops: Vec<&'static str>) {
+fn commit(
+    s: &mut crate::session::Session,
+    by: &By,
+    step: String,
+    undo: Vec<Command>,
+    ops: Vec<&'static str>,
+) {
     let label: Cow<'static, str> = match by {
         By::User => step.clone().into(),
         By::Client(n) => format!("{n}: {}", lower(&step)).into(),
@@ -558,7 +610,12 @@ pub fn apply_run_in(
     n: u64,
     commands: Vec<Command>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let name = s.control.gestures.get(&n).ok_or_else(|| format!("no gesture {n}"))?.clone();
+    let name = s
+        .control
+        .gestures
+        .get(&n)
+        .ok_or_else(|| format!("no gesture {n}"))?
+        .clone();
     if commands.is_empty() {
         return Ok(Vec::new());
     }
@@ -580,7 +637,10 @@ pub fn apply_run_in(
 
 /// Ends gesture `n`: the next command is a step of its own.
 pub fn end_in(s: &mut crate::session::Session, n: u64) -> Result<(), String> {
-    s.control.gestures.remove(&n).ok_or_else(|| format!("no gesture {n}"))?;
+    s.control
+        .gestures
+        .remove(&n)
+        .ok_or_else(|| format!("no gesture {n}"))?;
     s.history.end_run_of(crate::history::Run::Gesture(n));
     Ok(())
 }
@@ -589,7 +649,10 @@ pub fn end_in(s: &mut crate::session::Session, n: u64) -> Result<(), String> {
 /// not taken again (the step puts it back as it was before the gesture), so a long drag keeps one of each.
 fn join_undo(held: &mut Vec<Command>, undo: Vec<Command>) {
     let keys: std::collections::HashSet<_> = held.iter().filter_map(region_key).collect();
-    let mut v: Vec<Command> = undo.into_iter().filter(|c| region_key(c).is_none_or(|k| !keys.contains(&k))).collect();
+    let mut v: Vec<Command> = undo
+        .into_iter()
+        .filter(|c| region_key(c).is_none_or(|k| !keys.contains(&k)))
+        .collect();
     v.append(held);
     *held = v;
 }
@@ -635,7 +698,10 @@ fn region_key(c: &Command) -> Option<(u8, u32, u32)> {
 pub fn record_edit(s: &mut crate::session::Session, name: &'static str, before: command::Taken) {
     let mut undo = vec![Command::Put(Box::new(before))];
     // The remote control links the edit moved with what they drive (`remote::follow`) go back with it.
-    let links: Vec<_> = std::mem::take(&mut s.link_moves).into_iter().map(|(from, to)| (to, from)).collect();
+    let links: Vec<_> = std::mem::take(&mut s.link_moves)
+        .into_iter()
+        .map(|(from, to)| (to, from))
+        .collect();
     if !links.is_empty() {
         undo.push(Command::Put(Box::new(command::Taken::Links(links))));
     }
@@ -652,7 +718,8 @@ pub fn param_edit(s: &mut crate::session::Session, owner: u32, before: &[(u32, f
     if !s.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS) {
         return;
     }
-    let put = |&(param, v): &(u32, f64)| Command::Put(Box::new(command::Taken::Param(owner, param, v)));
+    let put =
+        |&(param, v): &(u32, f64)| Command::Put(Box::new(command::Taken::Param(owner, param, v)));
     let r = crate::history::Run::Param(owner);
     if run && s.history.joins(r) {
         crate::history::extend_newest(s, |cmds| {
@@ -682,15 +749,25 @@ pub fn param_edit(s: &mut crate::session::Session, owner: u32, before: &[(u32, f
 /// window menu, a preset file dropped on it): one step, `name`, that puts `before` back (the state, the preset shown
 /// and its channel's or slot's name), keyed by the owner's id so it follows moves. The step comes from no change the
 /// release could judge.
-pub fn state_edit(s: &mut crate::session::Session, key: usize, name: &'static str, before: command::PluginSide) {
+pub fn state_edit(
+    s: &mut crate::session::Session,
+    key: usize,
+    name: &'static str,
+    before: command::PluginSide,
+) {
     if command::key_owner(s, key) == Some(0) {
         settle_in(s);
     }
-    let Some(owner) = command::key_owner(s, key).filter(|&o| o != 0) else { return };
+    let Some(owner) = command::key_owner(s, key).filter(|&o| o != 0) else {
+        return;
+    };
     crate::history::record(
         s,
         name,
-        crate::history::Snap::Commands(vec![Command::Put(Box::new(command::Taken::Plugin(owner, Box::new(before))))]),
+        crate::history::Snap::Commands(vec![Command::Put(Box::new(command::Taken::Plugin(
+            owner,
+            Box::new(before),
+        )))]),
     );
     crate::history::done_with(s);
 }
@@ -707,8 +784,11 @@ pub fn edit_press_all(
     name: &'static str,
     regions: impl IntoIterator<Item = command::Region>,
 ) {
-    let before: Vec<Command> =
-        regions.into_iter().filter_map(|r| command::Taken::of(s, r)).map(|t| Command::Put(Box::new(t))).collect();
+    let before: Vec<Command> = regions
+        .into_iter()
+        .filter_map(|r| command::Taken::of(s, r))
+        .map(|t| Command::Put(Box::new(t)))
+        .collect();
     if !before.is_empty() {
         crate::history::record(s, name, crate::history::Snap::Commands(before));
     }
@@ -717,7 +797,9 @@ pub fn edit_press_all(
 /// "Build Drum Kit" in a client's step name keeps its case; only the first letter goes lower ("Tempo" > "tempo").
 fn lower(t: &str) -> String {
     let mut c = t.chars();
-    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// What the app's queues and the interface's selections were before commands that are taken back at once (a dry
@@ -788,7 +870,9 @@ pub fn dry_run_in(
     let expected = undo.len();
     let restored = take_back_in(s, undo).len();
     if restored != expected {
-        return Err(format!("Dry run could only restore {restored} of {expected} changes"));
+        return Err(format!(
+            "Dry run could only restore {restored} of {expected} changes"
+        ));
     }
     queues.put(s);
     Ok(query::changes(&before, &after))
@@ -806,15 +890,32 @@ pub fn propose_in(
     let c = &mut s.control;
     c.proposal_seq += 1;
     let n = c.proposal_seq;
-    c.proposals.push(Proposal { n, by: by.clone(), name: name.to_string(), commands, changes: changes.clone() });
+    c.proposals.push(Proposal {
+        n,
+        by: by.clone(),
+        name: name.to_string(),
+        commands,
+        changes: changes.clone(),
+    });
     c.event(by, "proposal", name, Vec::new());
-    s.touched.views.push(crate::session::View::Message(format!("{} proposes: {name}", by.label())));
+    s.touched.views.push(crate::session::View::Message(format!(
+        "{} proposes: {name}",
+        by.label()
+    )));
     Ok((n, changes))
 }
 
 /// `accept` on the session.
-pub fn accept_in(s: &mut crate::session::Session, n: u64) -> Result<Vec<serde_json::Value>, String> {
-    let i = s.control.proposals.iter().position(|p| p.n == n).ok_or_else(|| format!("no proposal {n}"))?;
+pub fn accept_in(
+    s: &mut crate::session::Session,
+    n: u64,
+) -> Result<Vec<serde_json::Value>, String> {
+    let i = s
+        .control
+        .proposals
+        .iter()
+        .position(|p| p.n == n)
+        .ok_or_else(|| format!("no proposal {n}"))?;
     let p = s.control.proposals.remove(i);
     match apply_in(s, &p.by, Some(&p.name), p.commands.clone()) {
         Ok(r) => {
@@ -831,7 +932,12 @@ pub fn accept_in(s: &mut crate::session::Session, n: u64) -> Result<Vec<serde_js
 
 /// Discards proposal `n`.
 pub fn discard(s: &mut crate::session::Session, n: u64) -> Result<(), String> {
-    let i = s.control.proposals.iter().position(|p| p.n == n).ok_or_else(|| format!("no proposal {n}"))?;
+    let i = s
+        .control
+        .proposals
+        .iter()
+        .position(|p| p.n == n)
+        .ok_or_else(|| format!("no proposal {n}"))?;
     let p = s.control.proposals.remove(i);
     s.control.event(&p.by, "discarded", p.name, Vec::new());
     Ok(())
@@ -966,25 +1072,65 @@ pub const COMMAND_OPS: &[(&str, &str)] = &[
 /// command ops, so assistants, scripts, and editions can discover capabilities dynamically.
 pub fn describe() -> serde_json::Value {
     let methods = [
-        ("hello", "read", "Identify client and check protocol version and permission level"),
-        ("describe", "read", "Return protocol version, levels, RPC methods, and command operations"),
-        ("state", "read", "Read the current project state with stable object ids"),
+        (
+            "hello",
+            "read",
+            "Identify client and check protocol version and permission level",
+        ),
+        (
+            "describe",
+            "read",
+            "Return protocol version, levels, RPC methods, and command operations",
+        ),
+        (
+            "state",
+            "read",
+            "Read the current project state with stable object ids",
+        ),
         ("notes", "read", "Read a pattern's notes"),
         ("plugins", "read", "List available instruments and effects"),
-        ("params", "read", "List parameters (ranges, units, values) for a plugin owner id"),
+        (
+            "params",
+            "read",
+            "List parameters (ranges, units, values) for a plugin owner id",
+        ),
         ("history", "read", "Read the undo/redo history"),
-        ("events", "read", "Read control-plane events since a sequence number"),
+        (
+            "events",
+            "read",
+            "Read control-plane events since a sequence number",
+        ),
         ("proposals", "read", "List pending proposals"),
-        ("apply", "edit", "Apply one or more commands as a single undoable transaction"),
-        ("begin", "edit", "Start a streaming edit gesture (one combined undo step)"),
+        (
+            "apply",
+            "edit",
+            "Apply one or more commands as a single undoable transaction",
+        ),
+        (
+            "begin",
+            "edit",
+            "Start a streaming edit gesture (one combined undo step)",
+        ),
         ("end", "edit", "Finish a streaming edit gesture"),
-        ("propose", "propose", "Dry-run commands and queue a proposal for user approval"),
+        (
+            "propose",
+            "propose",
+            "Dry-run commands and queue a proposal for user approval",
+        ),
         ("accept", "edit", "Accept and apply a queued proposal"),
         ("discard", "edit", "Discard a queued proposal"),
         ("undo", "edit", "Undo the newest step"),
         ("redo", "edit", "Redo the next undone step"),
-        ("midi_target", "edit", "Select the live MIDI target channel in headless sessions"),
-        ("save", "edit", "Save the project (asks the user when running with a window)"),
+        (
+            "midi_target",
+            "edit",
+            "Select the live MIDI target channel in headless sessions",
+        ),
+        (
+            "save",
+            "edit",
+            "Save the project (asks the user when running with a window)",
+        ),
     ];
     serde_json::json!({
         "app": "Haze",
@@ -1014,29 +1160,49 @@ mod permission_and_describe_tests {
 
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::test_project();
-        project.patterns[0].notes = (0..4).map(|ch| model::Note::step(ch, u32::from(ch) * 96)).collect();
-        project.patterns[0].controls =
-            (0..4).map(|ch| model::ControlPoint::new(u32::from(ch) * 96, ch, model::ControlPoint::PAN, 6400)).collect();
+        project.patterns[0].notes = (0..4)
+            .map(|ch| model::Note::step(ch, u32::from(ch) * 96))
+            .collect();
+        project.patterns[0].controls = (0..4)
+            .map(|ch| {
+                model::ControlPoint::new(u32::from(ch) * 96, ch, model::ControlPoint::PAN, 6400)
+            })
+            .collect();
         let mut channel = crate::projects::sampler_channel(5, "Automation", 0);
         channel.kind = model::ChannelKind::Automation;
         project.channels.push(channel);
-        let mut automation = flp::project::new_automation(5, target::channel(0, target::CHANNEL_VOLUME), 0.5, 4.0);
-        automation.targets.push(target::channel(2, target::CHANNEL_PAN));
+        let mut automation =
+            flp::project::new_automation(5, target::channel(0, target::CHANNEL_VOLUME), 0.5, 4.0);
+        automation
+            .targets
+            .push(target::channel(2, target::CHANNEL_PAN));
         project.automations.push(automation);
-        let mut s = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut s =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         settle_in(&mut s);
 
         // Compare IDs explicitly because model::Id equality deliberately ignores the numeric identity.
         let snapshot = |s: &crate::session::Session| {
             let p = &*s.project;
-            let channel_id = |index: u16| p.channels.iter().find(|c| c.index == index).unwrap().id.0;
+            let channel_id =
+                |index: u16| p.channels.iter().find(|c| c.index == index).unwrap().id.0;
             let channels: Vec<_> = p.channels.iter().map(|c| (c.id.0, c.mixer_track)).collect();
-            let notes: Vec<_> = p.patterns[0].notes.iter().map(|n| (n.id.0, channel_id(n.channel))).collect();
-            let controls: Vec<_> =
-                p.patterns[0].controls.iter().map(|c| (c.id.0, channel_id(c.channel()), c.param())).collect();
+            let notes: Vec<_> = p.patterns[0]
+                .notes
+                .iter()
+                .map(|n| (n.id.0, channel_id(n.channel)))
+                .collect();
+            let controls: Vec<_> = p.patterns[0]
+                .controls
+                .iter()
+                .map(|c| (c.id.0, channel_id(c.channel()), c.param()))
+                .collect();
             let automation = &p.automations[0];
-            let targets: Vec<_> =
-                automation.targets.iter().map(|&t| (channel_id((t >> 16) as u16), t as u16)).collect();
+            let targets: Vec<_> = automation
+                .targets
+                .iter()
+                .map(|&t| (channel_id((t >> 16) as u16), t as u16))
+                .collect();
             let points: Vec<_> = automation.points.iter().map(|p| p.id.0).collect();
             (channels, notes, controls, targets, points)
         };
@@ -1044,12 +1210,24 @@ mod permission_and_describe_tests {
         let ids: Vec<_> = s.project.channels.iter().map(|c| c.id.0).collect();
         let gesture = begin_in(&mut s, Some("Move channels"));
         for (channel, row) in [(ids[0], 1), (ids[1], 1), (ids[2], 0), (ids[0], 3)] {
-            apply_run_in(&mut s, &By::User, gesture, vec![Command::MoveChannel { channel, row }]).unwrap();
+            apply_run_in(
+                &mut s,
+                &By::User,
+                gesture,
+                vec![Command::MoveChannel { channel, row }],
+            )
+            .unwrap();
         }
         end_in(&mut s, gesture).unwrap();
         let after = snapshot(&s);
-        assert_eq!(after.0.iter().map(|c| c.0).collect::<Vec<_>>(), [ids[2], ids[1], ids[3], ids[0], ids[4], ids[5]]);
-        assert_eq!((&after.1, &after.2, &after.3, &after.4), (&before.1, &before.2, &before.3, &before.4));
+        assert_eq!(
+            after.0.iter().map(|c| c.0).collect::<Vec<_>>(),
+            [ids[2], ids[1], ids[3], ids[0], ids[4], ids[5]]
+        );
+        assert_eq!(
+            (&after.1, &after.2, &after.3, &after.4),
+            (&before.1, &before.2, &before.3, &before.4)
+        );
         assert!(crate::history::undo_in(&mut s).is_some());
         assert_eq!(snapshot(&s), before);
         assert!(crate::history::redo_in(&mut s).is_some());
@@ -1061,14 +1239,21 @@ mod permission_and_describe_tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
         project.patterns[0].notes = (0..20_000).map(|tick| model::Note::step(0, tick)).collect();
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         settle_in(&mut session);
         let runs = session.control.settle_runs;
         let track = session.project.mixer[1].id.0;
         for i in 0..20 {
             command::set_track_volume_live(&mut session, track, f64::from(i) / 20.0).unwrap();
             session.control.settle_tick(&mut session.project, true);
-            run_in(&mut session, vec![Command::SetTempo { bpm: 120.0 + f64::from(i) }]).unwrap();
+            run_in(
+                &mut session,
+                vec![Command::SetTempo {
+                    bpm: 120.0 + f64::from(i),
+                }],
+            )
+            .unwrap();
             session.control.settle_tick(&mut session.project, true);
         }
         assert_eq!(session.control.settle_runs, runs);
@@ -1079,12 +1264,16 @@ mod permission_and_describe_tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
         project.patterns[0].notes = vec![model::Note::step(0, 0), model::Note::step(0, 96)];
-        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut session =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         settle_in(&mut session);
         let project = session.project.project_mut_for_test();
         project.patterns[0].notes[1] = project.patterns[0].notes[0];
         session.control.settle_tick(&mut session.project, true);
-        assert_ne!(session.project.patterns[0].notes[0].id.0, session.project.patterns[0].notes[1].id.0);
+        assert_ne!(
+            session.project.patterns[0].notes[0].id.0,
+            session.project.patterns[0].notes[1].id.0
+        );
     }
 
     #[test]
@@ -1097,14 +1286,20 @@ mod permission_and_describe_tests {
             let name = m["name"].as_str().unwrap();
             assert!(seen_m.insert(name), "duplicate method {name}");
         }
-        assert!(seen_m.contains("describe") && seen_m.contains("apply") && seen_m.contains("propose"));
+        assert!(
+            seen_m.contains("describe") && seen_m.contains("apply") && seen_m.contains("propose")
+        );
         let cmds = d["commands"].as_array().unwrap();
         let mut seen_c = std::collections::HashSet::new();
         for c in cmds {
             let op = c["op"].as_str().unwrap();
             assert!(seen_c.insert(op), "duplicate command op {op}");
         }
-        assert!(seen_c.contains("set_tempo") && seen_c.contains("set_param") && seen_c.contains("set_plugin_state"));
+        assert!(
+            seen_c.contains("set_tempo")
+                && seen_c.contains("set_param")
+                && seen_c.contains("set_plugin_state")
+        );
     }
 
     #[test]

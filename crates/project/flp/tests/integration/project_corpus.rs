@@ -22,7 +22,12 @@ fn corpus() -> Option<Vec<String>> {
         return None;
     };
     let text = std::fs::read_to_string(list).expect("corpus list readable");
-    let paths: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    let paths: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
     assert!(!paths.is_empty(), "corpus list is empty");
     Some(paths)
 }
@@ -46,7 +51,8 @@ fn unedited_model_round_trips_and_is_sane() {
         let mut bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
         // An older generation's file is converted as the app converts it on opening (spec: flp/layouts.md).
-        if file.events().next().is_some() && is_legacy(&file.events().cloned().collect::<Vec<_>>()) {
+        if file.events().next().is_some() && is_legacy(&file.events().cloned().collect::<Vec<_>>())
+        {
             legacy += 1;
             if let Err(e) = upgrade(&mut file) {
                 failures.push(format!("{path}: upgrade: {e}"));
@@ -68,7 +74,10 @@ fn unedited_model_round_trips_and_is_sane() {
         };
         let header_channels = file.header().and_then(|h| h.channel_count()).unwrap();
         if project.channels.len() != usize::from(header_channels) {
-            failures.push(format!("{path}: {} channels, header says {header_channels}", project.channels.len()));
+            failures.push(format!(
+                "{path}: {} channels, header says {header_channels}",
+                project.channels.len()
+            ));
         }
         for (n, ch) in project.channels.iter().enumerate() {
             if usize::from(ch.index) != n {
@@ -89,8 +98,16 @@ fn unedited_model_round_trips_and_is_sane() {
             failures.push(format!("{path}: unedited apply changed the bytes"));
         }
     }
-    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
-    eprintln!("{} files: load/apply round-trip OK, {legacy} of them converted from an older layout", paths.len());
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    eprintln!(
+        "{} files: load/apply round-trip OK, {legacy} of them converted from an older layout",
+        paths.len()
+    );
 }
 
 #[test]
@@ -100,7 +117,9 @@ fn edits_survive_a_write_read_cycle() {
     for path in &paths {
         let bytes = opened(path);
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         if project.saved_by.split('.').next() != Some("26") || project.channels.is_empty() {
             continue;
         }
@@ -125,7 +144,11 @@ fn edits_survive_a_write_read_cycle() {
                 t.send_levels = vec![(3, 0.5)];
             }
         }
-        if let Some(t) = project.arrangements.get_mut(0).and_then(|a| a.tracks.get_mut(2)) {
+        if let Some(t) = project
+            .arrangements
+            .get_mut(0)
+            .and_then(|a| a.tracks.get_mut(2))
+        {
             t.name = Some("Edited track".into());
             t.enabled = false;
             t.color = Some(Rgb::new(9, 8, 7));
@@ -175,7 +198,8 @@ fn playlist_edits_survive() {
                     c.track,
                     c.source,
                     c.muted,
-                    c.window.map(|(a, b)| ((a * 1000.0) as i64, (b * 1000.0) as i64)),
+                    c.window
+                        .map(|(a, b)| ((a * 1000.0) as i64, (b * 1000.0) as i64)),
                 )
             })
             .collect();
@@ -186,10 +210,15 @@ fn playlist_edits_survive() {
     for path in &paths {
         let bytes = opened(path);
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         // FL 24.2 and 25 files too: their clip records are 80 bytes (spec: flp/layouts.md).
         if !matches!(project.saved_by.split('.').next(), Some("24" | "25" | "26"))
-            || project.arrangements.first().is_none_or(|a| a.clips.len() < 3)
+            || project
+                .arrangements
+                .first()
+                .is_none_or(|a| a.clips.len() < 3)
         {
             continue;
         }
@@ -221,12 +250,24 @@ fn playlist_edits_survive() {
         ch.sample_path = None;
         ch.layer_children.clear();
         project.channels.push(ch);
-        project.automations.push(flp::project::new_automation(next, model::target::channel(0, 1), 0.5, 16.0));
+        project.automations.push(flp::project::new_automation(
+            next,
+            model::target::channel(0, 1),
+            0.5,
+            16.0,
+        ));
 
         apply(&project, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let reread = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
-        assert_eq!(strip(&reread.arrangements[0].clips), strip(&project.arrangements[0].clips), "{path}");
-        assert_eq!(reread.arrangements[0].markers, project.arrangements[0].markers, "{path}");
+        assert_eq!(
+            strip(&reread.arrangements[0].clips),
+            strip(&project.arrangements[0].clips),
+            "{path}"
+        );
+        assert_eq!(
+            reread.arrangements[0].markers, project.arrangements[0].markers,
+            "{path}"
+        );
         assert_eq!(reread.automations, project.automations, "{path}");
         assert_eq!(reread.channels.len(), project.channels.len(), "{path}");
         checked += 1;
@@ -246,7 +287,11 @@ fn control_points_survive_edits() {
         let bytes = opened(path);
         let mut file = FlpFile::parse(&bytes).unwrap();
         let Ok(original) = load(&file) else { continue };
-        let Some(pi) = original.patterns.iter().position(|p| !p.notes.is_empty() && p.controls.is_empty()) else {
+        let Some(pi) = original
+            .patterns
+            .iter()
+            .position(|p| !p.notes.is_empty() && p.controls.is_empty())
+        else {
             continue;
         };
         let mut project = original.clone();
@@ -259,9 +304,17 @@ fn control_points_survive_edits() {
         let mut file2 = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         let reread = load(&file2).unwrap();
         let got = &reread.patterns[pi];
-        assert_eq!(got.notes, original.patterns[pi].notes, "{path}: notes unchanged");
+        assert_eq!(
+            got.notes, original.patterns[pi].notes,
+            "{path}: notes unchanged"
+        );
         assert_eq!(got.controls.len(), 3, "{path}");
-        assert!(got.controls.windows(2).all(|w| w[0].position <= w[1].position), "{path}: sorted");
+        assert!(
+            got.controls
+                .windows(2)
+                .all(|w| w[0].position <= w[1].position),
+            "{path}: sorted"
+        );
 
         // Rewrite one value in place, then remove them all.
         let mut project = reread.clone();
@@ -271,7 +324,11 @@ fn control_points_survive_edits() {
         assert_eq!(reread.patterns[pi].controls[0].value, 777, "{path}");
         project.patterns[pi].controls.clear();
         apply(&project, &mut file2).unwrap();
-        assert_eq!(file2.to_bytes().unwrap(), bytes, "{path}: removing the points restores the file");
+        assert_eq!(
+            file2.to_bytes().unwrap(),
+            bytes,
+            "{path}: removing the points restores the file"
+        );
         checked += 1;
     }
     if checked == 0 {
@@ -291,17 +348,27 @@ fn channel_envelopes_decode() {
         let Ok(project) = load(&file) else { continue };
         for ch in &project.channels {
             for e in &ch.envelopes {
-                assert!((0..=128).contains(&e.sustain), "{path}: sustain {}", e.sustain);
+                assert!(
+                    (0..=128).contains(&e.sustain),
+                    "{path}: sustain {}",
+                    e.sustain
+                );
                 for t in [e.attack_tension, e.decay_tension, e.release_tension] {
                     assert!((-128..=128).contains(&t), "{path}: tension {t}");
                 }
-                assert!((0..=65536).contains(&e.attack) && (0..=65536).contains(&e.release), "{path}: time");
+                assert!(
+                    (0..=65536).contains(&e.attack) && (0..=65536).contains(&e.release),
+                    "{path}: time"
+                );
             }
             vol_on += usize::from(ch.envelopes[model::Envelope::VOLUME].enabled);
             pitch_on += usize::from(ch.envelopes[model::Envelope::PITCH].enabled);
         }
     }
-    assert!(vol_on > 50 && pitch_on > 5, "volume {vol_on}, pitch {pitch_on}");
+    assert!(
+        vol_on > 50 && pitch_on > 5,
+        "volume {vol_on}, pitch {pitch_on}"
+    );
 }
 
 /// Patterns that have no blocks yet gain note, control and metadata blocks (spec: flp/events/patterns.md,
@@ -319,10 +386,17 @@ fn new_pattern_blocks_are_added() {
         if original.channels.is_empty() {
             continue;
         }
-        let max = original.patterns.iter().map(|p| p.number).max().unwrap_or(0);
+        let max = original
+            .patterns
+            .iter()
+            .map(|p| p.number)
+            .max()
+            .unwrap_or(0);
         // A gap (a pattern number that has no blocks) in the middle when there is one, then two past the end.
-        let mut numbers: Vec<u16> =
-            (1..max).filter(|n| original.patterns.iter().all(|p| p.number != *n)).take(1).collect();
+        let mut numbers: Vec<u16> = (1..max)
+            .filter(|n| original.patterns.iter().all(|p| p.number != *n))
+            .take(1)
+            .collect();
         numbers.extend([max + 1, max + 2]);
         let mut project = original.clone();
         for (k, &n) in numbers.iter().enumerate() {
@@ -331,7 +405,11 @@ fn new_pattern_blocks_are_added() {
                 name: (k != 1).then(|| format!("New {n}")),
                 color: (k != 2).then(|| Rgb::new(10 + k as u8, 20, 30)),
                 notes: vec![Note::step(0, 24), Note::step(0, 0)],
-                controls: if k == 0 { vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 6400)] } else { vec![] },
+                controls: if k == 0 {
+                    vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 6400)]
+                } else {
+                    vec![]
+                },
                 ..Pattern::default()
             });
         }
@@ -346,7 +424,11 @@ fn new_pattern_blocks_are_added() {
                 p.number
             );
         }
-        for want in project.patterns.iter().filter(|p| numbers.contains(&p.number)) {
+        for want in project
+            .patterns
+            .iter()
+            .filter(|p| numbers.contains(&p.number))
+        {
             let got = reread
                 .patterns
                 .iter()
@@ -355,7 +437,11 @@ fn new_pattern_blocks_are_added() {
             let mut sorted = want.notes.clone();
             sorted.sort_by_key(|n| n.position);
             assert_eq!(got.notes, sorted, "{path}: notes of {}", want.number);
-            assert_eq!(got.controls, want.controls, "{path}: controls of {}", want.number);
+            assert_eq!(
+                got.controls, want.controls,
+                "{path}: controls of {}",
+                want.number
+            );
             assert_eq!(got.name, want.name, "{path}: name of {}", want.number);
             if want.color.is_some() {
                 assert_eq!(got.color, want.color, "{path}: colour of {}", want.number);
@@ -371,11 +457,19 @@ fn new_pattern_blocks_are_added() {
             let blocks: Vec<(usize, u32)> = ev
                 .iter()
                 .enumerate()
-                .filter(|(i, e)| e.id == 65 && matches!(ev.get(i + 1).map(|n| n.id), Some(223 | 224)))
+                .filter(|(i, e)| {
+                    e.id == 65 && matches!(ev.get(i + 1).map(|n| n.id), Some(223 | 224))
+                })
                 .map(|(i, e)| (i, e.int_value().unwrap()))
                 .collect();
-            assert!(blocks.iter().all(|&(i, _)| i < first_channel), "{path}: note blocks before the first channel");
-            assert!(blocks.windows(2).all(|w| w[0].1 < w[1].1), "{path}: note blocks ascend");
+            assert!(
+                blocks.iter().all(|&(i, _)| i < first_channel),
+                "{path}: note blocks before the first channel"
+            );
+            assert!(
+                blocks.windows(2).all(|w| w[0].1 < w[1].1),
+                "{path}: note blocks ascend"
+            );
         }
         checked += 1;
     }
@@ -403,7 +497,13 @@ fn new_pattern_file() {
             number: max + k,
             name: Some(format!("Haze {k}")),
             color: Some(Rgb::new(200, 60 * k as u8, 40)),
-            notes: (0..4).map(|s| Note { key: 60 + 4 * s as u16 * k, length: 48, ..Note::step(0, s * 96) }).collect(),
+            notes: (0..4)
+                .map(|s| Note {
+                    key: 60 + 4 * s as u16 * k,
+                    length: 48,
+                    ..Note::step(0, s * 96)
+                })
+                .collect(),
             controls: vec![ControlPoint::new(0, 0, ControlPoint::VOLUME, 6400)],
             ..Pattern::default()
         });
@@ -427,7 +527,9 @@ fn rack_settings_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         if project.channels.len() < 2 {
             continue;
         }
@@ -479,7 +581,9 @@ fn project_info_edits_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         let ordered = fl_order(&file);
         project.info = model::ProjectInfo {
             title: Some("Edited title".into()),
@@ -492,7 +596,10 @@ fn project_info_edits_survive() {
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         let back = load(&file).unwrap();
         assert_eq!(back, project, "{path}");
-        assert!(!ordered || fl_order(&file), "{path}: information events out of FL's order");
+        assert!(
+            !ordered || fl_order(&file),
+            "{path}: information events out of FL's order"
+        );
         checked += 1;
     }
     assert!(checked > 40, "only {checked} files checked");
@@ -506,7 +613,9 @@ fn mixer_switches_and_main_values_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         if project.mixer.len() < 3 {
             continue;
         }
@@ -551,7 +660,10 @@ fn restructured_channels_survive() {
         let mut again = back.clone();
         again.reorder_channels(&order);
         apply(&again, &mut file).unwrap();
-        assert!(file.to_bytes().unwrap() == bytes, "{path}: swapping back changed the file");
+        assert!(
+            file.to_bytes().unwrap() == bytes,
+            "{path}: swapping back changed the file"
+        );
 
         let mut edited = project.clone();
         let mut order: Vec<usize> = (0..n).filter(|&i| i != 1).collect();
@@ -575,9 +687,15 @@ fn slot_plugin_states_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         let mut any = false;
-        for s in project.mixer.iter_mut().flat_map(|m| m.slots.iter_mut().flatten()) {
+        for s in project
+            .mixer
+            .iter_mut()
+            .flat_map(|m| m.slots.iter_mut().flatten())
+        {
             // A plugin without a state event (some analysers) keeps having none.
             if let Some(b) = s.state.last_mut() {
                 *b ^= 0x5a;
@@ -591,7 +709,10 @@ fn slot_plugin_states_survive() {
         apply(&project, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(back, project, "{path}");
-        assert!(flp::project::unsaved_parts(&project, &file).is_empty(), "{path}");
+        assert!(
+            flp::project::unsaved_parts(&project, &file).is_empty(),
+            "{path}"
+        );
         checked += 1;
     }
     assert!(checked > 20, "only {checked} files checked");
@@ -606,10 +727,20 @@ fn plugin_channel_states_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         let mut any = false;
-        for c in project.channels.iter_mut().filter(|c| c.kind == ChannelKind::Plugin) {
-            assert!(c.plugin_state.is_some(), "{path}: plugin channel {} without a state", c.index);
+        for c in project
+            .channels
+            .iter_mut()
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
+            assert!(
+                c.plugin_state.is_some(),
+                "{path}: plugin channel {} without a state",
+                c.index
+            );
             if let Some(b) = c.plugin_state.as_mut().and_then(|s| s.last_mut()) {
                 *b ^= 0x5a;
             }
@@ -649,7 +780,11 @@ fn plugin_channel_states_survive() {
         let want = settled(project);
         assert_eq!(back.channels, want.channels, "{path}");
         let last = back.channels.last().unwrap();
-        assert_eq!(flp::wrapper::decode(last.plugin_state.as_deref().unwrap()), Some(p), "{path}");
+        assert_eq!(
+            flp::wrapper::decode(last.plugin_state.as_deref().unwrap()),
+            Some(p),
+            "{path}"
+        );
         checked += 1;
     }
     assert!(checked > 20, "only {checked} files checked");
@@ -668,19 +803,28 @@ fn slot_edits_survive() {
         let mut file = FlpFile::parse(&bytes).unwrap();
         let Ok(project) = load(&file) else { continue };
         // A track with a plugin and an empty slot, and a second track with an empty slot.
-        let Some(t) = project
+        let Some(t) = project.mixer.iter().position(|m| {
+            m.slots.iter().any(Option::is_some) && m.slots.iter().any(Option::is_none)
+        }) else {
+            continue;
+        };
+        let Some(u) = project
             .mixer
             .iter()
-            .position(|m| m.slots.iter().any(Option::is_some) && m.slots.iter().any(Option::is_none))
+            .position(|m| m.index != project.mixer[t].index && m.slots[9].is_none())
         else {
             continue;
         };
-        let Some(u) = project.mixer.iter().position(|m| m.index != project.mixer[t].index && m.slots[9].is_none())
-        else {
-            continue;
-        };
-        let from = project.mixer[t].slots.iter().position(Option::is_some).unwrap();
-        let to = project.mixer[t].slots.iter().position(Option::is_none).unwrap();
+        let from = project.mixer[t]
+            .slots
+            .iter()
+            .position(Option::is_some)
+            .unwrap();
+        let to = project.mixer[t]
+            .slots
+            .iter()
+            .position(Option::is_none)
+            .unwrap();
 
         // Move within the track (with its LED and mix), and back: the original bytes.
         let mut moved = project.clone();
@@ -696,7 +840,10 @@ fn slot_edits_survive() {
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(back.mixer, moved.mixer, "{path}");
         apply(&project, &mut file).unwrap();
-        assert!(file.to_bytes().unwrap() == bytes, "{path}: moving back changed the file");
+        assert!(
+            file.to_bytes().unwrap() == bytes,
+            "{path}: moving back changed the file"
+        );
 
         // Move to another track, remove one, add one.
         let mut edited = project.clone();
@@ -705,17 +852,24 @@ fn slot_edits_survive() {
         let cpu = std::mem::take(&mut edited.mixer[t].slot_cpu[from]);
         edited.mixer[u].slots[9] = Some(p);
         edited.mixer[u].slot_cpu[9] = cpu;
-        edited.mixer[t].slots[to] =
-            Some(SlotPlugin { id: model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3, 4] });
+        edited.mixer[t].slots[to] = Some(SlotPlugin {
+            id: model::Id::NONE,
+            name: "Fruity Parametric EQ 2".into(),
+            state: vec![1, 2, 3, 4],
+        });
         edited.mixer[t].slot_cpu[to] = Default::default();
-        if let Some(k) = (0..10).find(|&k| k != to && edited.mixer[u].slots[k].is_some() && k != 9) {
+        if let Some(k) = (0..10).find(|&k| k != to && edited.mixer[u].slots[k].is_some() && k != 9)
+        {
             edited.mixer[u].slots[k] = None;
             edited.mixer[u].slot_cpu[k] = Default::default();
         }
         apply(&edited, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(back.mixer, edited.mixer, "{path}");
-        assert!(flp::project::unsaved_parts(&edited, &file).is_empty(), "{path}");
+        assert!(
+            flp::project::unsaved_parts(&edited, &file).is_empty(),
+            "{path}"
+        );
         checked += 1;
     }
     assert!(checked > 20, "only {checked} files checked");
@@ -738,7 +892,9 @@ fn added_mixer_tracks_survive() {
         let mut grown = project.clone();
         let mut current = grown.mixer.pop().unwrap();
         current.index = n as u16 + 1;
-        grown.mixer.extend((n as u16 - 1..n as u16 + 1).map(MixerTrack::new));
+        grown
+            .mixer
+            .extend((n as u16 - 1..n as u16 + 1).map(MixerTrack::new));
         grown.mixer.push(current);
         grown.mixer[n].name = Some("Added".into());
         grown.mixer[n].volume = Some(0.5);
@@ -783,13 +939,18 @@ fn renumbered_mixer_tracks_survive() {
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
-        let Ok(project) = load(&FlpFile::parse(&bytes).unwrap()) else { continue };
+        let Ok(project) = load(&FlpFile::parse(&bytes).unwrap()) else {
+            continue;
+        };
         let n = project.mixer.len();
         if !(4..=200).contains(&n) {
             continue;
         }
         // An insert with effects, and another insert to swap it with.
-        let Some(a) = (1..n - 1).find(|&t| project.mixer[t].slots.iter().any(Option::is_some)) else { continue };
+        let Some(a) = (1..n - 1).find(|&t| project.mixer[t].slots.iter().any(Option::is_some))
+        else {
+            continue;
+        };
         let b = (1..n - 1)
             .rfind(|&t| t != a && project.mixer[t].slots.iter().any(Option::is_some))
             .unwrap_or(if a + 1 < n - 1 { a + 1 } else { a - 1 });
@@ -802,7 +963,17 @@ fn renumbered_mixer_tracks_survive() {
             let mut v: Vec<_> = original
                 .iter()
                 .filter_map(|((t, k), d)| {
-                    Some(((if *t == 501 || *t as usize >= n - 1 { *t } else { new_of(*t)? }, *k), d.clone()))
+                    Some((
+                        (
+                            if *t == 501 || *t as usize >= n - 1 {
+                                *t
+                            } else {
+                                new_of(*t)?
+                            },
+                            *k,
+                        ),
+                        d.clone(),
+                    ))
                 })
                 .collect();
             v.sort();
@@ -820,14 +991,23 @@ fn renumbered_mixer_tracks_survive() {
                     .filter(|&r| r != m.index)
                     .collect();
                 m.routes.sort_unstable();
-                m.send_levels =
-                    m.send_levels.iter().filter_map(|&(d, v)| new_of(d.into()).map(|d| (d as u16, v))).collect();
+                m.send_levels = m
+                    .send_levels
+                    .iter()
+                    .filter_map(|&(d, v)| new_of(d.into()).map(|d| (d as u16, v)))
+                    .collect();
                 m.send_levels.sort_by_key(|s| s.0);
             }
         };
         // Track EQ is not written by `apply` yet: it stays with the file's track positions.
         let no_eq = |mixer: &[MixerTrack]| {
-            mixer.iter().map(|m| MixerTrack { eq: model::EQ_DEFAULT, ..m.clone() }).collect::<Vec<_>>()
+            mixer
+                .iter()
+                .map(|m| MixerTrack {
+                    eq: model::EQ_DEFAULT,
+                    ..m.clone()
+                })
+                .collect::<Vec<_>>()
         };
         let swap = |t: usize| {
             Some(if t == a {
@@ -866,7 +1046,11 @@ fn renumbered_mixer_tracks_survive() {
         renumber(&mut back_again.mixer, &swap);
         let mut file2 = file.clone();
         apply(&back_again, &mut file2).unwrap_or_else(|e| panic!("{path}: {e}"));
-        assert_eq!(no_eq(&load(&file2).unwrap().mixer), no_eq(&project.mixer), "{path}");
+        assert_eq!(
+            no_eq(&load(&file2).unwrap().mixer),
+            no_eq(&project.mixer),
+            "{path}"
+        );
         assert_eq!(slot_records(&file2), original, "{path}: moved back");
 
         // Deleted: a goes, the later inserts move one down and a default insert comes before the current track.
@@ -881,7 +1065,11 @@ fn renumbered_mixer_tracks_survive() {
         let mut file = FlpFile::parse(&bytes).unwrap();
         apply(&fewer, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
-        assert_eq!(no_eq(&load(&file).unwrap().mixer), no_eq(&fewer.mixer), "{path}");
+        assert_eq!(
+            no_eq(&load(&file).unwrap().mixer),
+            no_eq(&fewer.mixer),
+            "{path}"
+        );
         let new_of = |t: u32| match t.cmp(&a32) {
             std::cmp::Ordering::Less => Some(t),
             std::cmp::Ordering::Equal => None,
@@ -903,18 +1091,29 @@ fn every_automation_link_is_read() {
     for path in &paths {
         let bytes = opened(path);
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         let links = |f: &FlpFile| -> Vec<(u16, u32)> {
             f.events()
                 .filter(|e| e.id == 227)
                 .filter_map(|e| e.data())
                 .filter(|d| d.len() >= 20 && d[0] == 0 && d[1] == 0)
-                .map(|d| (u16::from_le_bytes([d[2], d[3]]), u32::from_le_bytes(d[8..12].try_into().unwrap())))
+                .map(|d| {
+                    (
+                        u16::from_le_bytes([d[2], d[3]]),
+                        u32::from_le_bytes(d[8..12].try_into().unwrap()),
+                    )
+                })
                 .collect()
         };
         let all = links(&file);
         for a in &project.automations {
-            let want: Vec<u32> = all.iter().filter(|l| l.0 == a.channel).map(|l| l.1).collect();
+            let want: Vec<u32> = all
+                .iter()
+                .filter(|l| l.0 == a.channel)
+                .map(|l| l.1)
+                .collect();
             assert_eq!(a.targets, want, "{path}: clip channel {}", a.channel);
         }
         if !project.automations.iter().any(|a| a.targets.len() > 1) {
@@ -927,8 +1126,16 @@ fn every_automation_link_is_read() {
         }
         apply(&project, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
-        assert_eq!(file.events().count(), total, "{path}: links patched in place");
-        assert_eq!(load(&file).unwrap().automations, project.automations, "{path}");
+        assert_eq!(
+            file.events().count(),
+            total,
+            "{path}: links patched in place"
+        );
+        assert_eq!(
+            load(&file).unwrap().automations,
+            project.automations,
+            "{path}"
+        );
         files += 1;
     }
     if files == 0 {
@@ -947,7 +1154,9 @@ fn every_controller_link_is_read() {
     for path in &paths {
         let bytes = opened(path);
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok(mut project) = load(&file) else {
+            continue;
+        };
         let ev: Vec<_> = file.events().collect();
         let want: Vec<(Vec<u8>, bool)> = ev
             .iter()
@@ -959,8 +1168,11 @@ fn every_controller_link_is_read() {
                     .map(|d| (d.to_vec(), ev.get(i + 1).is_some_and(|n| n.id == 230)))
             })
             .collect();
-        let got: Vec<(Vec<u8>, bool)> =
-            project.controller_links.iter().map(|c| (c.bytes.to_vec(), c.formula.is_some())).collect();
+        let got: Vec<(Vec<u8>, bool)> = project
+            .controller_links
+            .iter()
+            .map(|c| (c.bytes.to_vec(), c.formula.is_some()))
+            .collect();
         assert_eq!(got, want, "{path}");
         if want.is_empty() {
             continue;
@@ -972,8 +1184,16 @@ fn every_controller_link_is_read() {
         let gone = project.controller_links.remove(0);
         apply(&project, &mut file).unwrap_or_else(|e| panic!("{path}: {e}"));
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
-        assert_eq!(file.events().count(), count - 1 - usize::from(gone.formula.is_some()), "{path}");
-        assert_eq!(load(&file).unwrap().controller_links, project.controller_links, "{path}");
+        assert_eq!(
+            file.events().count(),
+            count - 1 - usize::from(gone.formula.is_some()),
+            "{path}"
+        );
+        assert_eq!(
+            load(&file).unwrap().controller_links,
+            project.controller_links,
+            "{path}"
+        );
     }
     if total == 0 {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_controller_links");

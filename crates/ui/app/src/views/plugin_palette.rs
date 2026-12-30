@@ -38,23 +38,42 @@ pub fn rect(s: &State) -> Rect {
 }
 
 pub fn bounds(s: &State) -> Rect {
-    if s.palette.expanded { s.work_rect() } else { rect(s).outset(1.0) }
+    if s.palette.expanded {
+        s.work_rect()
+    } else {
+        rect(s).outset(1.0)
+    }
 }
 
 /// The list or grid well.
 fn well(win: Rect, expanded: bool) -> Rect {
     let pad = if expanded { EXP_PAD } else { PAD };
     let top = if expanded { EXP_LIST_Y } else { LIST_Y };
-    Rect::new(win.x + pad, win.y + top, (win.w - 2.0 * pad).max(40.0), (win.h - top - FOOT_H).max(40.0))
+    Rect::new(
+        win.x + pad,
+        win.y + top,
+        (win.w - 2.0 * pad).max(40.0),
+        (win.h - top - FOOT_H).max(40.0),
+    )
 }
 
 /// Where the rows or cards show (inside the well).
 fn content_rect(win: Rect, expanded: bool) -> Rect {
     let w = well(win, expanded);
     if expanded {
-        Rect::new(w.x + 8.0, w.y + 8.0, (w.w - 16.0).max(40.0), (w.h - 16.0).max(40.0))
+        Rect::new(
+            w.x + 8.0,
+            w.y + 8.0,
+            (w.w - 16.0).max(40.0),
+            (w.h - 16.0).max(40.0),
+        )
     } else {
-        Rect::new(w.x + 1.0, w.y + 3.0, (w.w - 2.0).max(40.0), (w.h - 6.0).max(40.0))
+        Rect::new(
+            w.x + 1.0,
+            w.y + 3.0,
+            (w.w - 2.0).max(40.0),
+            (w.h - 6.0).max(40.0),
+        )
     }
 }
 
@@ -79,15 +98,29 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     if expanded {
         let work = s.work_rect();
         ui.c.fill_rect(work, t.window_body.shade(-0.55).with_alpha(188));
-        ui.hit(work, Action::CloseWin(Win::PluginPalette), "Close Plugin Picker (Esc)");
+        ui.hit(
+            work,
+            Action::CloseWin(Win::PluginPalette),
+            "Close Plugin Picker (Esc)",
+        );
     }
 
     // Entrance animation on open: grows cleanly from its top-left anchor (spec: ui/animations.md §4.3).
-    let anchor = if expanded { (win.cx(), win.cy()) } else { (win.x, win.y) };
-    let draw = s.motion.borrow_mut().menu_begin(ui.c, Slot::Palette, 0, win, anchor, 1.0);
+    let anchor = if expanded {
+        (win.cx(), win.cy())
+    } else {
+        (win.x, win.y)
+    };
+    let draw = s
+        .motion
+        .borrow_mut()
+        .menu_begin(ui.c, Slot::Palette, 0, win, anchor, 1.0);
     ui.c.fill_rect(win, t.window_border);
     ui.c.fill_rect(win.inset(1.0), t.window_body);
-    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+    ui.c.fill_rect(
+        Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0),
+        t.window_title_hi,
+    );
     ui.hit(win, Action::Swallow, "");
 
     // Compute visible rows once per frame and share across header, list/grid, and footer.
@@ -121,18 +154,41 @@ fn paint_header(ui: &mut Ui, s: &State, win: Rect) {
         Action::WinDrag(Win::PluginPalette),
         "Drag to move",
     );
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0), t.glyph);
-    super::strum::label(ui, Font::new(17), win.x + 33.0, win.y + TITLE_H / 2.0, -1, t.text, pal::title(&s.palette));
+    icons::draw(
+        ui.c,
+        Icon::Plug,
+        Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0),
+        t.glyph,
+    );
+    super::strum::label(
+        ui,
+        Font::new(17),
+        win.x + 33.0,
+        win.y + TITLE_H / 2.0,
+        -1,
+        t.text,
+        pal::title(&s.palette),
+    );
     let close = Rect::new(win.right() - 25.0, win.y + 8.0, 16.0, 16.0);
     let hov = ui.hit(close, Action::CloseWin(Win::PluginPalette), "Close (Esc)");
-    icons::draw(ui.c, Icon::Close, close.inset(2.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.inset(2.5),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
 }
 
 /// Full-workspace Plugin Picker header: title, prominent `Total: N` badge, Compact toggle, and close button.
 fn paint_expanded_header(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
     let t = ui.t;
     let cy = win.y + EXP_TITLE_H / 2.0;
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + EXP_PAD, cy - 8.0, 16.0, 16.0), t.accent);
+    icons::draw(
+        ui.c,
+        Icon::Plug,
+        Rect::new(win.x + EXP_PAD, cy - 8.0, 16.0, 16.0),
+        t.accent,
+    );
     let title = pal::title(&s.palette);
     let tf = Font::new(18).bold();
     let tx = win.x + EXP_PAD + 24.0;
@@ -149,16 +205,34 @@ fn paint_expanded_header(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
     ui.c.text_center(bf, badge, t.glyph, &total);
 
     let close = Rect::new(win.right() - EXP_PAD - 18.0, cy - 9.0, 18.0, 18.0);
-    let hov = ui.hit(close, Action::CloseWin(Win::PluginPalette), "Close Plugin Picker (Esc)");
-    icons::draw(ui.c, Icon::Close, close.inset(3.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    let hov = ui.hit(
+        close,
+        Action::CloseWin(Win::PluginPalette),
+        "Close Plugin Picker (Esc)",
+    );
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        close.inset(3.0),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
 
     // Compact view button to return to the anchored palette.
     let cf = Font::new(13);
     let cw = (ui.c.text_width(cf, "Compact") + 16.0).round();
     let compact = Rect::new(close.x - cw - 8.0, (cy - 11.0).round(), cw, 22.0);
-    let chov = ui.hit(compact, Action::Palette(PalAct::ViewAll), "Return to compact plugin palette");
+    let chov = ui.hit(
+        compact,
+        Action::Palette(PalAct::ViewAll),
+        "Return to compact plugin palette",
+    );
     kit::button(ui.c, t, compact, kit::State::hover(chov));
-    ui.c.text_center(cf, compact, if chov { t.tx(0xffffff) } else { t.text }, "Compact");
+    ui.c.text_center(
+        cf,
+        compact,
+        if chov { t.tx(0xffffff) } else { t.text },
+        "Compact",
+    );
 }
 
 /// Full-workspace Plugin Picker toolbar: wide type-to-jump search bar + kind/sort pills on the right.
@@ -168,14 +242,24 @@ fn paint_expanded_toolbar(ui: &mut Ui, s: &State, win: Rect, keys: bool) {
     let pills_x = paint_pills_right(ui, s, right, y + (SEARCH_H - PILL_H) / 2.0);
     let search_x = win.x + EXP_PAD;
     let search_w = (pills_x - search_x - 14.0).clamp(180.0, 420.0);
-    paint_search(ui, s, Rect::new(search_x, y, search_w, SEARCH_H), keys, "Type to jump or search plugins...");
+    paint_search(
+        ui,
+        s,
+        Rect::new(search_x, y, search_w, SEARCH_H),
+        keys,
+        "Type to jump or search plugins...",
+    );
 }
 
 /// Shared search field (§6.2): magnifier, query text or placeholder, caret while focused, clear button.
 fn paint_search(ui: &mut Ui, s: &State, field: Rect, keys: bool, placeholder: &str) {
     let t = ui.t;
     let p = &s.palette;
-    ui.hit(field, Action::Palette(PalAct::Search), "Search by name, vendor, category or format (Esc clears)");
+    ui.hit(
+        field,
+        Action::Palette(PalAct::Search),
+        "Search by name, vendor, category or format (Esc clears)",
+    );
     kit::sunken(ui.c, t, field, t.window_body.shade(-0.3));
     if keys {
         ui.c.stroke_rrect(field, 0.0, 1.0, t.accent);
@@ -210,10 +294,25 @@ fn paint_search(ui: &mut Ui, s: &State, field: Rect, keys: bool, placeholder: &s
         caret_inset_y: 2.0,
     };
     let clip = Rect::new(tx, ty, room.max(0.0), lh);
-    crate::line_edit::draw(ui, style, clip, ty, &p.query, p.query_cursor, p.query_anchor, keys, None);
+    crate::line_edit::draw(
+        ui,
+        style,
+        clip,
+        ty,
+        &p.query,
+        p.query_cursor,
+        p.query_anchor,
+        keys,
+        None,
+    );
     let clear = Rect::new(field.right() - 25.0, field.cy() - 8.0, 16.0, 16.0);
     let hov = ui.hit(clear, Action::Palette(PalAct::Clear), "Clear the search");
-    icons::draw(ui.c, Icon::Close, clear.inset(3.0), if hov { t.tx(0xffffff) } else { t.text_dim });
+    icons::draw(
+        ui.c,
+        Icon::Close,
+        clear.inset(3.0),
+        if hov { t.tx(0xffffff) } else { t.text_dim },
+    );
 }
 
 /// Compact mode kind pills on the left and sort pills on the right (§6.2).
@@ -232,7 +331,14 @@ fn paint_pills(ui: &mut Ui, s: &State, left: f32, right: f32, y: f32) {
                 pal::Kind::Effects => "Effects only (Tab: the next kind)",
             };
             let hov = ui.hit(r, Action::Palette(PalAct::Kind(k)), hint);
-            kit::pill(ui.c, t, r, label, f, kit::State::new(hov, false, p.kind == k));
+            kit::pill(
+                ui.c,
+                t,
+                r,
+                label,
+                f,
+                kit::State::new(hov, false, p.kind == k),
+            );
             x = r.right() + 2.0;
         }
     }
@@ -247,7 +353,14 @@ fn paint_pills(ui: &mut Ui, s: &State, left: f32, right: f32, y: f32) {
             _ => "Arrange by vendor",
         };
         let hov = ui.hit(r, Action::Palette(PalAct::View(*v)), hint);
-        kit::pill(ui.c, t, r, label, f, kit::State::new(hov, false, s.plugdb.prefs.menu_view == *v));
+        kit::pill(
+            ui.c,
+            t,
+            r,
+            label,
+            f,
+            kit::State::new(hov, false, s.plugdb.prefs.menu_view == *v),
+        );
         x -= 2.0;
     }
 }
@@ -269,7 +382,14 @@ fn paint_pills_right(ui: &mut Ui, s: &State, right: f32, y: f32) -> f32 {
             _ => "Arrange by vendor",
         };
         let hov = ui.hit(r, Action::Palette(PalAct::View(*v)), hint);
-        kit::pill(ui.c, t, r, label, f, kit::State::new(hov, false, s.plugdb.prefs.menu_view == *v));
+        kit::pill(
+            ui.c,
+            t,
+            r,
+            label,
+            f,
+            kit::State::new(hov, false, s.plugdb.prefs.menu_view == *v),
+        );
         x -= 2.0;
     }
     if pal::mixed(p) {
@@ -284,7 +404,14 @@ fn paint_pills_right(ui: &mut Ui, s: &State, right: f32, y: f32) -> f32 {
                 pal::Kind::Effects => "Effects only (Tab: the next kind)",
             };
             let hov = ui.hit(r, Action::Palette(PalAct::Kind(*k)), hint);
-            kit::pill(ui.c, t, r, label, f, kit::State::new(hov, false, p.kind == *k));
+            kit::pill(
+                ui.c,
+                t,
+                r,
+                label,
+                f,
+                kit::State::new(hov, false, p.kind == *k),
+            );
             x -= 2.0;
         }
     }
@@ -333,12 +460,19 @@ fn paint_grid(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
                 super::strum::label(ui, small, r.x + 2.0, cy, -1, t.text_dim, label);
                 let x = r.x + 12.0 + ui.c.text_width(small, label);
                 if x < r.right() - 4.0 {
-                    ui.c.fill_rect(Rect::new(x, cy.round(), r.right() - 4.0 - x, 1.0), t.rack_inset_border);
+                    ui.c.fill_rect(
+                        Rect::new(x, cy.round(), r.right() - 4.0 - x, 1.0),
+                        t.rack_inset_border,
+                    );
                 }
             }
-            Row::Note(text) => super::strum::label(ui, Font::new(14), r.x + 6.0, r.cy(), -1, t.text_faint, text),
+            Row::Note(text) => {
+                super::strum::label(ui, Font::new(14), r.x + 6.0, r.cy(), -1, t.text_faint, text)
+            }
             &Row::Plugin { effect, at } => {
-                let Some(e) = pal::entry(s, effect, at) else { continue };
+                let Some(e) = pal::entry(s, effect, at) else {
+                    continue;
+                };
                 let hint = if p.replacing {
                     format!("Replace with {}", e.label)
                 } else {
@@ -365,8 +499,16 @@ fn paint_grid(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
                 ui.c.stroke_rrect(r, 6.0, if sel { 1.5 } else { 1.0 }, border);
 
                 // Subtle left accent strip differentiating instruments vs effects.
-                let strip_col = if effect { t.accent.mix(t.glyph, 0.35) } else { t.accent };
-                ui.c.fill_rrect(Rect::new(r.x + 2.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, strip_col);
+                let strip_col = if effect {
+                    t.accent.mix(t.glyph, 0.35)
+                } else {
+                    t.accent
+                };
+                ui.c.fill_rrect(
+                    Rect::new(r.x + 2.0, r.y + 8.0, 3.0, r.h - 16.0),
+                    1.5,
+                    strip_col,
+                );
 
                 // Top row: kind icon, highlighted plugin name, and clickable favorite star.
                 let kind_icon = if effect { Icon::Plug } else { Icon::PianoRoll };
@@ -381,7 +523,11 @@ fn paint_grid(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
                 let star_hov = ui.hit(
                     star_r,
                     Action::Palette(PalAct::Star(i)),
-                    if e.favorite { "Remove from favourites" } else { "Add to favourites" },
+                    if e.favorite {
+                        "Remove from favourites"
+                    } else {
+                        "Add to favourites"
+                    },
                 );
                 if e.favorite || hov || sel || star_hov {
                     let scol = if e.favorite {
@@ -450,7 +596,9 @@ fn paint_list(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
 
     ui.c.push_clip(area);
     // Smooth arrangement transition on kind/view changes; instant snap while typing/clearing search.
-    s.motion.borrow_mut().palette_list(rows, &tops, scroll, view, &p.query);
+    s.motion
+        .borrow_mut()
+        .palette_list(rows, &tops, scroll, view, &p.query);
     let list_moving = s.motion.borrow().list_moving();
     if list_moving {
         let gone = s.motion.borrow().list_gone();
@@ -467,7 +615,11 @@ fn paint_list(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
     for (i, row) in rows.iter().enumerate() {
         let ry = area.y + tops[i] - scroll;
         let h = row.height();
-        let (off, shows) = if list_moving { s.motion.borrow().list_row(row) } else { (0.0, 1.0) };
+        let (off, shows) = if list_moving {
+            s.motion.borrow().list_row(row)
+        } else {
+            (0.0, 1.0)
+        };
         let there = !(ry + h < area.y || ry > area.bottom());
         if !(there || ry + off + h >= area.y && ry + off <= area.bottom()) {
             continue;
@@ -521,24 +673,42 @@ fn paint_row(
             super::strum::label(ui, small, r.x + 10.0, cy, -1, t.text_dim, label);
             let x = r.x + 18.0 + ui.c.text_width(small, label);
             if x < r.right() - 10.0 {
-                ui.c.fill_rect(Rect::new(x, cy.round(), r.right() - 10.0 - x, 1.0), t.rack_inset_border);
+                ui.c.fill_rect(
+                    Rect::new(x, cy.round(), r.right() - 10.0 - x, 1.0),
+                    t.rack_inset_border,
+                );
             }
         }
-        Row::Note(text) => super::strum::label(ui, Font::new(14), r.x + 12.0, r.cy(), -1, t.text_faint, text),
+        Row::Note(text) => super::strum::label(
+            ui,
+            Font::new(14),
+            r.x + 12.0,
+            r.cy(),
+            -1,
+            t.text_faint,
+            text,
+        ),
         &Row::Plugin { effect, at } => {
-            let Some(e) = pal::entry(s, effect, at) else { return };
+            let Some(e) = pal::entry(s, effect, at) else {
+                return;
+            };
             let hint = if s.palette.replacing {
                 format!("Replace with {}", e.label)
             } else {
                 format!("Add {} (Shift+click: keep the palette open)", e.label)
             };
-            let hov = hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
+            let hov =
+                hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
             let sel = hit.is_some_and(|(i, _)| i == s.palette.sel);
             let bar = Rect::new(r.x + 3.0, r.y + 1.0, r.w - 6.0, r.h - 2.0);
             if sel {
                 let bg = t.menu_drop_hi;
                 ui.c.fill_rrect(bar, 4.0, if hov { bg.mix(t.button_hi, 0.25) } else { bg });
-                ui.c.fill_rrect(Rect::new(bar.x, bar.y + 4.0, 3.0, bar.h - 8.0), 1.5, t.accent);
+                ui.c.fill_rrect(
+                    Rect::new(bar.x, bar.y + 4.0, 3.0, bar.h - 8.0),
+                    1.5,
+                    t.accent,
+                );
             } else if hov {
                 kit::row_highlight(ui.c, t, Rect::new(r.x, r.y + 1.0, r.w, r.h - 2.0));
             }
@@ -550,7 +720,11 @@ fn paint_row(
                 ui.hit(
                     sp,
                     Action::Palette(PalAct::Star(i)),
-                    if e.favorite { "Remove from favourites" } else { "Add to favourites" },
+                    if e.favorite {
+                        "Remove from favourites"
+                    } else {
+                        "Add to favourites"
+                    },
                 )
             });
             if e.favorite || hov || star_hov {
@@ -568,7 +742,14 @@ fn paint_row(
             let detail = pal::detail(s, e, effect);
             let dw = ui.c.text_width(small, &detail).min(r.w * 0.4);
             let dx = r.right() - 10.0 - dw;
-            ui.c.text_clip(small, dx, (r.cy() - slh / 2.0).round(), dw, t.text_dim, &detail);
+            ui.c.text_clip(
+                small,
+                dx,
+                (r.cy() - slh / 2.0).round(),
+                dw,
+                t.text_dim,
+                &detail,
+            );
             let nx = r.x + 27.0;
             let hi = pal::highlight_indices(s, &e.label);
             super::draw_highlighted_text(
@@ -593,7 +774,10 @@ fn paint_footer(ui: &mut Ui, s: &State, win: Rect, rows: &[Row], expanded: bool)
     let cy = win.bottom() - FOOT_H / 2.0 + 1.0;
     let f = Font::new(13);
     let left_text = if expanded {
-        format!("{}   ·   Type to jump  ·  Arrows  ·  Enter  ·  Esc", pal::total_text(s, rows))
+        format!(
+            "{}   ·   Type to jump  ·  Arrows  ·  Enter  ·  Esc",
+            pal::total_text(s, rows)
+        )
     } else {
         pal::count_text(s, rows)
     };
@@ -602,21 +786,42 @@ fn paint_footer(ui: &mut Ui, s: &State, win: Rect, rows: &[Row], expanded: bool)
     let scanning = s.plugdb.progress.is_some();
     let mut x = win.right() - pad;
     let lib = Rect::new(x - 26.0, cy - 12.0, 26.0, 24.0);
-    let hov = ui.hit(lib, Action::Palette(PalAct::Library), "Plugin library (Shift+F8)");
+    let hov = ui.hit(
+        lib,
+        Action::Palette(PalAct::Library),
+        "Plugin library (Shift+F8)",
+    );
     super::button_face(ui, lib, if hov { Look::Hover } else { Look::Off });
-    icons::draw(ui.c, Icon::Browser, lib.inset(5.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    icons::draw(
+        ui.c,
+        Icon::Browser,
+        lib.inset(5.5),
+        if hov { t.tx(0xffffff) } else { t.glyph },
+    );
     x = lib.x - 4.0;
 
     let view_label = if expanded { "Compact" } else { "View All" };
-    let view_hint =
-        if expanded { "Return to compact plugin palette" } else { "Open full-screen Plugin Picker (all plugins)" };
+    let view_hint = if expanded {
+        "Return to compact plugin palette"
+    } else {
+        "Open full-screen Plugin Picker (all plugins)"
+    };
     for (act, label, hint, off) in [
         (PalAct::ViewAll, view_label, view_hint, false),
-        (PalAct::Manage, "Manage", "Manage plugins & scan folders (Settings > Plugins)", false),
+        (
+            PalAct::Manage,
+            "Manage",
+            "Manage plugins & scan folders (Settings > Plugins)",
+            false,
+        ),
         (
             PalAct::Scan,
             "Scan",
-            if scanning { "Scanning for new plugins..." } else { "Find new plugins (a background scan)" },
+            if scanning {
+                "Scanning for new plugins..."
+            } else {
+                "Find new plugins (a background scan)"
+            },
             scanning,
         ),
     ] {

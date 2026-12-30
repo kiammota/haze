@@ -65,7 +65,11 @@ impl TableShape {
             },
             Self::Brass => (0.32 + 0.68 * morph) / n.powf(0.75 + 0.7 * (1.0 - morph)),
             Self::Reed => {
-                let parity = if harmonic % 2 == 1 { 1.0 } else { 0.12 + 0.6 * morph };
+                let parity = if harmonic % 2 == 1 {
+                    1.0
+                } else {
+                    0.12 + 0.6 * morph
+                };
                 parity / n.powf(1.8 - 0.9 * morph)
             }
             Self::Glass => match harmonic {
@@ -79,7 +83,8 @@ impl TableShape {
             },
             Self::Vox => {
                 let peak = 3.0 + 9.0 * morph;
-                (-((n - peak) / 2.0).powi(2)).exp() / n.sqrt() + if harmonic == 1 { 0.45 } else { 0.0 }
+                (-((n - peak) / 2.0).powi(2)).exp() / n.sqrt()
+                    + if harmonic == 1 { 0.45 } else { 0.0 }
             }
             Self::Hollow => {
                 if harmonic % 2 == 1 {
@@ -155,7 +160,9 @@ impl TableShape {
             },
             // Bowed string body with rich odd/even upper partials and resonant wood formants.
             Self::BowedString => {
-                let wood = 1.0 + 0.45 * (-((n - 3.5) / 1.6).powi(2)).exp() + 0.35 * (-((n - 9.0) / 2.2).powi(2)).exp();
+                let wood = 1.0
+                    + 0.45 * (-((n - 3.5) / 1.6).powi(2)).exp()
+                    + 0.35 * (-((n - 9.0) / 2.2).powi(2)).exp();
                 let bow = 1.25 - 0.35 * morph;
                 wood / n.powf(bow)
             }
@@ -242,7 +249,8 @@ impl TableShape {
             return crate::synth::factory_table();
         }
         static SINE: OnceLock<[f64; TABLE_SIZE]> = OnceLock::new();
-        let sine = SINE.get_or_init(|| std::array::from_fn(|i| (TAU * i as f64 / TABLE_SIZE as f64).sin()));
+        let sine = SINE
+            .get_or_init(|| std::array::from_fn(|i| (TAU * i as f64 / TABLE_SIZE as f64).sin()));
         let frames: Vec<Vec<f32>> = (0..8)
             .map(|frame| {
                 let morph = frame as f64 / 7.0;

@@ -51,7 +51,13 @@ impl App {
             (path.display().to_string(), true),
             (".".into(), false),
         ];
-        let mut msg = Msg::new(Kind::Warning, "Save", text, &[Answer::Yes, Answer::No], Then::ClientSave(path));
+        let mut msg = Msg::new(
+            Kind::Warning,
+            "Save",
+            text,
+            &[Answer::Yes, Answer::No],
+            Then::ClientSave(path),
+        );
         msg.labels = vec!["Save", "Don't save"];
         self.show_msg(msg);
     }
@@ -60,14 +66,27 @@ impl App {
     /// "Proposals").
     pub fn ask_proposal(&mut self, n: u64) {
         use crate::dialog::{Answer, Kind, Msg, Then};
-        let Some(p) = self.state.session.control.proposals.iter().find(|p| p.n == n) else { return };
+        let Some(p) = self
+            .state
+            .session
+            .control
+            .proposals
+            .iter()
+            .find(|p| p.n == n)
+        else {
+            return;
+        };
         let who = match &p.by {
             super::By::Client(c) => c.clone(),
             super::By::User => "You".into(),
         };
         const SHOWN: usize = 8;
-        let mut lines: Vec<String> =
-            p.changes.iter().take(SHOWN).map(|c| format!("\n  {}: {} > {}", c.path, c.before, c.after)).collect();
+        let mut lines: Vec<String> = p
+            .changes
+            .iter()
+            .take(SHOWN)
+            .map(|c| format!("\n  {}: {} > {}", c.path, c.before, c.after))
+            .collect();
         if p.changes.len() > SHOWN {
             lines.push(format!("\n  and {} more", p.changes.len() - SHOWN));
         }
@@ -78,7 +97,13 @@ impl App {
             if p.changes.len() == 1 { "" } else { "s" }
         );
         let text = vec![(who, true), (head, false), (lines.concat(), false)];
-        let mut msg = Msg::new(Kind::Info, "Proposal", text, &[Answer::Yes, Answer::No], Then::Proposal(n));
+        let mut msg = Msg::new(
+            Kind::Info,
+            "Proposal",
+            text,
+            &[Answer::Yes, Answer::No],
+            Then::Proposal(n),
+        );
         msg.labels = vec!["Apply", "Discard"];
         self.show_msg(msg);
     }

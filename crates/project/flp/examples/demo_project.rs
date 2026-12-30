@@ -35,7 +35,10 @@ fn main() {
     let samples = dir.join("samples");
     write_samples(&samples);
     let project = project(&samples);
-    let bytes = create(&project).expect("build the project").to_bytes().expect("encode the project");
+    let bytes = create(&project)
+        .expect("build the project")
+        .to_bytes()
+        .expect("encode the project");
     let out = dir.join("Haze Demo.flp");
     std::fs::write(&out, bytes).expect("write the project");
     println!("{}", out.display());
@@ -46,7 +49,12 @@ const CHANNELS: [(&str, Rgb, u16, Option<&str>); 16] = [
     ("Kick", Rgb::new(0xE8, 0xB5, 0x2E), 1, Some("kick.wav")),
     ("Clap", Rgb::new(0xE8, 0x8A, 0x2E), 2, Some("clap.wav")),
     ("Closed Hat", Rgb::new(0xD9, 0xC8, 0x5A), 3, Some("hat.wav")),
-    ("Open Hat", Rgb::new(0xC9, 0xB0, 0x4A), 3, Some("open_hat.wav")),
+    (
+        "Open Hat",
+        Rgb::new(0xC9, 0xB0, 0x4A),
+        3,
+        Some("open_hat.wav"),
+    ),
     ("Perc", Rgb::new(0xD8, 0x6F, 0x3C), 4, Some("perc.wav")),
     ("Sub Bass", Rgb::new(0xD9, 0x4F, 0x4F), 5, None),
     ("Chords", Rgb::new(0x9B, 0x6B, 0xD9), 6, None),
@@ -54,7 +62,12 @@ const CHANNELS: [(&str, Rgb, u16, Option<&str>); 16] = [
     ("Arp", Rgb::new(0x4F, 0x8F, 0xE0), 8, None),
     ("Pad", Rgb::new(0xD9, 0x6F, 0xB0), 9, None),
     ("Piano", Rgb::new(0xC9, 0xA4, 0x6A), 10, None),
-    ("Vocal Chop", Rgb::new(0x5F, 0xC2, 0x6A), 11, Some("vocal_chop.wav")),
+    (
+        "Vocal Chop",
+        Rgb::new(0x5F, 0xC2, 0x6A),
+        11,
+        Some("vocal_chop.wav"),
+    ),
     ("Riser", Rgb::new(0x8A, 0x9A, 0xA8), 12, Some("riser.wav")),
     ("Impact", Rgb::new(0x7A, 0x84, 0x90), 12, Some("impact.wav")),
     ("Chords Cutoff", Rgb::new(0x9B, 0x6B, 0xD9), 0, None),
@@ -97,8 +110,15 @@ const PATTERNS: [(u16, &str, Rgb); 12] = [
 ];
 
 /// Song sections: marker name and first bar.
-const SECTIONS: [(&str, u32); 7] =
-    [("Intro", 0), ("Verse", 8), ("Build", 16), ("Drop", 20), ("Break", 36), ("Drop 2", 44), ("Outro", 60)];
+const SECTIONS: [(&str, u32); 7] = [
+    ("Intro", 0),
+    ("Verse", 8),
+    ("Build", 16),
+    ("Drop", 20),
+    ("Break", 36),
+    ("Drop 2", 44),
+    ("Outro", 60),
+];
 
 /// Playlist tracks, top to bottom: name, colour, and the bars (start, length) each source plays.
 type TrackSpec = (&'static str, Rgb, ClipSource, Vec<(u32, u32)>);
@@ -110,22 +130,85 @@ fn tracks() -> Vec<TrackSpec> {
     let c = ClipSource::Channel;
     let color = |ch: u16| CHANNELS[usize::from(ch)].1;
     vec![
-        ("Kick", PATTERNS[0].2, p(1), join(&[every4(4, 16), every4(20, 36), every4(44, 64)])),
-        ("Clap", PATTERNS[1].2, p(2), join(&[every4(8, 16), every4(20, 36), every4(44, 60)])),
-        ("Hats", PATTERNS[2].2, p(3), join(&[every4(0, 16), every4(20, 36), every4(40, 64)])),
-        ("Open Hat", PATTERNS[3].2, p(4), join(&[every4(12, 16), every4(20, 36), every4(44, 60)])),
-        ("Perc", PATTERNS[4].2, p(5), join(&[every4(4, 16), every4(24, 36), every4(48, 60)])),
+        (
+            "Kick",
+            PATTERNS[0].2,
+            p(1),
+            join(&[every4(4, 16), every4(20, 36), every4(44, 64)]),
+        ),
+        (
+            "Clap",
+            PATTERNS[1].2,
+            p(2),
+            join(&[every4(8, 16), every4(20, 36), every4(44, 60)]),
+        ),
+        (
+            "Hats",
+            PATTERNS[2].2,
+            p(3),
+            join(&[every4(0, 16), every4(20, 36), every4(40, 64)]),
+        ),
+        (
+            "Open Hat",
+            PATTERNS[3].2,
+            p(4),
+            join(&[every4(12, 16), every4(20, 36), every4(44, 60)]),
+        ),
+        (
+            "Perc",
+            PATTERNS[4].2,
+            p(5),
+            join(&[every4(4, 16), every4(24, 36), every4(48, 60)]),
+        ),
         ("Clap Roll", PATTERNS[5].2, p(6), vec![(16, 4), (40, 4)]),
-        ("Bass", PATTERNS[6].2, p(7), join(&[every4(8, 16), every4(20, 36), every4(44, 60)])),
-        ("Chords", PATTERNS[7].2, p(8), join(&[every4(4, 36), every4(40, 60)])),
-        ("Lead", PATTERNS[8].2, p(9), join(&[every4(20, 36), every4(44, 60)])),
-        ("Arp", PATTERNS[9].2, p(10), join(&[every4(16, 20), every4(28, 36), every4(40, 60)])),
-        ("Pad", PATTERNS[10].2, p(11), join(&[every4(0, 8), every4(36, 44), every4(60, 64)])),
+        (
+            "Bass",
+            PATTERNS[6].2,
+            p(7),
+            join(&[every4(8, 16), every4(20, 36), every4(44, 60)]),
+        ),
+        (
+            "Chords",
+            PATTERNS[7].2,
+            p(8),
+            join(&[every4(4, 36), every4(40, 60)]),
+        ),
+        (
+            "Lead",
+            PATTERNS[8].2,
+            p(9),
+            join(&[every4(20, 36), every4(44, 60)]),
+        ),
+        (
+            "Arp",
+            PATTERNS[9].2,
+            p(10),
+            join(&[every4(16, 20), every4(28, 36), every4(40, 60)]),
+        ),
+        (
+            "Pad",
+            PATTERNS[10].2,
+            p(11),
+            join(&[every4(0, 8), every4(36, 44), every4(60, 64)]),
+        ),
         ("Piano", PATTERNS[11].2, p(12), every4(36, 44)),
-        ("Vocal Chop", color(VOX), c(VOX), [20, 24, 28, 32, 40, 48, 52, 56].iter().map(|&b| (b, 2)).collect()),
+        (
+            "Vocal Chop",
+            color(VOX),
+            c(VOX),
+            [20, 24, 28, 32, 40, 48, 52, 56]
+                .iter()
+                .map(|&b| (b, 2))
+                .collect(),
+        ),
         ("Riser", color(RISER), c(RISER), vec![(16, 4), (40, 4)]),
         ("Impact", color(IMPACT), c(IMPACT), vec![(20, 2), (44, 2)]),
-        ("Chords Cutoff", color(CUTOFF_AUTO), c(CUTOFF_AUTO), vec![(4, 4), (16, 4)]),
+        (
+            "Chords Cutoff",
+            color(CUTOFF_AUTO),
+            c(CUTOFF_AUTO),
+            vec![(4, 4), (16, 4)],
+        ),
         ("Pad Volume", color(PAD_AUTO), c(PAD_AUTO), vec![(36, 8)]),
     ]
 }
@@ -159,7 +242,10 @@ fn project(samples: &Path) -> Project {
                 sample_path: sample.map(|s| samples.join(s).to_string_lossy().into_owned()),
                 layer_children: Vec::new(),
                 envelopes: Default::default(),
-                rack: ChannelRack { stored_color: Some(color), ..Default::default() },
+                rack: ChannelRack {
+                    stored_color: Some(color),
+                    ..Default::default()
+                },
                 misc: Default::default(),
                 sound: Default::default(),
                 lemon_icon: None,
@@ -184,7 +270,10 @@ fn project(samples: &Path) -> Project {
     }
 
     let mut arr = default_arrangement();
-    arr.markers = SECTIONS.iter().map(|&(name, bar)| TimeMarker::new(bar * BAR, name)).collect();
+    arr.markers = SECTIONS
+        .iter()
+        .map(|&(name, bar)| TimeMarker::new(bar * BAR, name))
+        .collect();
     let mut clips = Vec::new();
     for (row, (name, color, source, spans)) in tracks().into_iter().enumerate() {
         let t = &mut arr.tracks[row];
@@ -201,19 +290,44 @@ fn project(samples: &Path) -> Project {
     arr.clips = clips;
 
     // Automation clips: the chords' filter opening over 4 bars, the pad swelling in and out over 8.
-    let mut cutoff = new_automation(CUTOFF_AUTO, target::channel(CHORD, target::CHANNEL_CUTOFF), 0.15, 16.0);
-    cutoff.points = vec![point(0.0, 0.12, 0.0), point(8.0, 0.35, 0.4), point(16.0, 0.95, 0.5)];
-    let mut swell = new_automation(PAD_AUTO, target::channel(PAD, target::CHANNEL_VOLUME), 0.3, 32.0);
-    swell.points = vec![point(0.0, 0.25, 0.0), point(12.0, 0.85, -0.4), point(20.0, 0.85, 0.0), point(32.0, 0.3, 0.4)];
+    let mut cutoff = new_automation(
+        CUTOFF_AUTO,
+        target::channel(CHORD, target::CHANNEL_CUTOFF),
+        0.15,
+        16.0,
+    );
+    cutoff.points = vec![
+        point(0.0, 0.12, 0.0),
+        point(8.0, 0.35, 0.4),
+        point(16.0, 0.95, 0.5),
+    ];
+    let mut swell = new_automation(
+        PAD_AUTO,
+        target::channel(PAD, target::CHANNEL_VOLUME),
+        0.3,
+        32.0,
+    );
+    swell.points = vec![
+        point(0.0, 0.25, 0.0),
+        point(12.0, 0.85, -0.4),
+        point(20.0, 0.85, 0.0),
+        point(32.0, 0.3, 0.4),
+    ];
 
     // Named, coloured inserts, each routed to the master.
     let mut mixer: Vec<MixerTrack> = (0..18u16).map(MixerTrack::new).collect();
     mixer[17].routes.clear();
-    let inserts = ["Kick", "Clap", "Hats", "Perc", "Bass", "Chords", "Lead", "Arp", "Pad", "Piano", "Vocal", "FX"];
+    let inserts = [
+        "Kick", "Clap", "Hats", "Perc", "Bass", "Chords", "Lead", "Arp", "Pad", "Piano", "Vocal",
+        "FX",
+    ];
     for (i, name) in inserts.iter().enumerate() {
         let m = &mut mixer[i + 1];
         m.name = Some((*name).into());
-        m.color = CHANNELS.iter().find(|c| usize::from(c.2) == i + 1).map(|c| c.1);
+        m.color = CHANNELS
+            .iter()
+            .find(|c| usize::from(c.2) == i + 1)
+            .map(|c| c.1);
     }
 
     let mut view = PlaylistView::new(PPQ);
@@ -244,12 +358,21 @@ fn project(samples: &Path) -> Project {
 }
 
 fn point(beat: f64, value: f64, tension: f32) -> AutoPoint {
-    AutoPoint { tension, flag: if beat == 0.0 { 0 } else { 2 }, ..AutoPoint::new(beat, value) }
+    AutoPoint {
+        tension,
+        flag: if beat == 0.0 { 0 } else { 2 },
+        ..AutoPoint::new(beat, value)
+    }
 }
 
 /// A note of `channel` at `pos` ticks, `len` ticks long (0 = a step), with `velocity` 0..=128.
 fn note(channel: u16, pos: u32, len: u32, key: u16, velocity: u8) -> Note {
-    Note { length: len, key, velocity, ..Note::step(channel, pos) }
+    Note {
+        length: len,
+        key,
+        velocity,
+        ..Note::step(channel, pos)
+    }
 }
 
 /// A step on the 16th grid of bar `bar`.
@@ -263,7 +386,11 @@ fn pattern_notes() -> Vec<Vec<Note>> {
     // Four on the floor, with a skipped beat and a double kick to end the phrase.
     let kick: Vec<Note> = bars
         .clone()
-        .flat_map(|b| (0..4).filter(move |&q| !(b == 3 && q == 3)).map(move |q| step(KICK, b, q * 4, 110)))
+        .flat_map(|b| {
+            (0..4)
+                .filter(move |&q| !(b == 3 && q == 3))
+                .map(move |q| step(KICK, b, q * 4, 110))
+        })
         .chain([step(KICK, 3, 13, 90), step(KICK, 3, 14, 110)])
         .collect();
     let clap: Vec<Note> = bars
@@ -275,16 +402,37 @@ fn pattern_notes() -> Vec<Vec<Note>> {
     let hats: Vec<Note> = bars
         .clone()
         .flat_map(|b| {
-            (0..16)
-                .filter(|s| s % 4 != 2)
-                .map(move |s| step(HAT, b, s, if s % 4 == 0 { 100 } else { 64 + (s * 7 % 5) as u8 * 6 }))
+            (0..16).filter(|s| s % 4 != 2).map(move |s| {
+                step(
+                    HAT,
+                    b,
+                    s,
+                    if s % 4 == 0 {
+                        100
+                    } else {
+                        64 + (s * 7 % 5) as u8 * 6
+                    },
+                )
+            })
         })
         .collect();
-    let open: Vec<Note> = bars.clone().flat_map(|b| (0..4).map(move |q| step(OPEN_HAT, b, q * 4 + 2, 95))).collect();
-    let perc_steps: [&[u32]; 4] = [&[3, 7, 10], &[3, 6, 11, 14], &[3, 7, 10], &[2, 5, 9, 11, 14]];
+    let open: Vec<Note> = bars
+        .clone()
+        .flat_map(|b| (0..4).map(move |q| step(OPEN_HAT, b, q * 4 + 2, 95)))
+        .collect();
+    let perc_steps: [&[u32]; 4] = [
+        &[3, 7, 10],
+        &[3, 6, 11, 14],
+        &[3, 7, 10],
+        &[2, 5, 9, 11, 14],
+    ];
     let perc: Vec<Note> = bars
         .clone()
-        .flat_map(|b| perc_steps[b as usize].iter().map(move |&s| step(PERC, b, s, 80 + (s % 3) as u8 * 15)))
+        .flat_map(|b| {
+            perc_steps[b as usize]
+                .iter()
+                .map(move |&s| step(PERC, b, s, 80 + (s % 3) as u8 * 15))
+        })
         .collect();
     // The build: quarters, 8ths, 16ths, then 32nds, getting louder.
     let roll: Vec<Note> = bars
@@ -303,27 +451,34 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         .flat_map(|b| {
             let r = ROOTS[b as usize];
             (0..4)
-                .map(move |q| note(BASS, b * BAR + q * BEAT + BEAT / 2, 40, r, if q == 0 { 110 } else { 96 }))
+                .map(move |q| {
+                    note(
+                        BASS,
+                        b * BAR + q * BEAT + BEAT / 2,
+                        40,
+                        r,
+                        if q == 0 { 110 } else { 96 },
+                    )
+                })
                 .chain([note(BASS, b * BAR + 14 * STEP, 20, r + 12, 84)])
         })
         .collect();
     // Tresillo stabs (3 + 3 + 2 16ths), the last bar answering with an extra hit.
-    let chords: Vec<Note> = bars
-        .clone()
-        .flat_map(|b| {
-            let hits: &[(u32, u32, u8)] = if b == 3 {
-                &[(0, 132, 116), (144, 84, 92), (240, 40, 80), (288, 84, 100)]
-            } else {
-                &[(0, 132, 116), (144, 132, 94), (288, 84, 102)]
-            };
-            hits.iter().flat_map(move |&(pos, len, vel)| {
-                CHORDS[b as usize]
-                    .iter()
-                    .enumerate()
-                    .map(move |(k, &key)| note(CHORD, b * BAR + pos, len, key, vel - 6 * k as u8))
+    let chords: Vec<Note> =
+        bars.clone()
+            .flat_map(|b| {
+                let hits: &[(u32, u32, u8)] = if b == 3 {
+                    &[(0, 132, 116), (144, 84, 92), (240, 40, 80), (288, 84, 100)]
+                } else {
+                    &[(0, 132, 116), (144, 132, 94), (288, 84, 102)]
+                };
+                hits.iter().flat_map(move |&(pos, len, vel)| {
+                    CHORDS[b as usize].iter().enumerate().map(move |(k, &key)| {
+                        note(CHORD, b * BAR + pos, len, key, vel - 6 * k as u8)
+                    })
+                })
             })
-        })
-        .collect();
+            .collect();
     // The hook: (16th position, 16ths long, key, velocity).
     let hook: [(u32, u32, u16, u8); 26] = [
         (0, 3, 76, 118),
@@ -353,7 +508,10 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         (60, 2, 72, 88),
         (62, 2, 69, 84),
     ];
-    let lead: Vec<Note> = hook.iter().map(|&(s, l, key, vel)| note(LEAD, s * STEP, l * STEP - 4, key, vel)).collect();
+    let lead: Vec<Note> = hook
+        .iter()
+        .map(|&(s, l, key, vel)| note(LEAD, s * STEP, l * STEP - 4, key, vel))
+        .collect();
     // 16ths up and down the chord over two octaves.
     let arp: Vec<Note> = bars
         .clone()
@@ -362,7 +520,13 @@ fn pattern_notes() -> Vec<Vec<Note>> {
             let tones = [a + 12, c + 12, e + 12, a + 24];
             let order = [0, 1, 2, 3, 2, 1, 2, 3];
             (0..16).map(move |s| {
-                note(ARP, b * BAR + s * STEP, STEP - 4, tones[order[s as usize % 8]], if s % 4 == 0 { 108 } else { 78 })
+                note(
+                    ARP,
+                    b * BAR + s * STEP,
+                    STEP - 4,
+                    tones[order[s as usize % 8]],
+                    if s % 4 == 0 { 108 } else { 78 },
+                )
             })
         })
         .collect();
@@ -370,7 +534,9 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         .clone()
         .flat_map(|b| {
             let r = ROOTS[b as usize] + 12;
-            std::iter::once(r).chain(CHORDS[b as usize]).map(move |key| note(PAD, b * BAR, BAR - 8, key, 76))
+            std::iter::once(r)
+                .chain(CHORDS[b as usize])
+                .map(move |key| note(PAD, b * BAR, BAR - 8, key, 76))
         })
         .collect();
     // The break's piano: the hook an octave down over half-note triads in the left hand (A minor, then major).
@@ -378,14 +544,24 @@ fn pattern_notes() -> Vec<Vec<Note>> {
         let r = ROOTS[b as usize];
         let third = if b == 0 { 3 } else { 4 };
         [0, 2].into_iter().flat_map(move |half| {
-            [r, r + third, r + 7]
-                .into_iter()
-                .map(move |key| note(PIANO, b * BAR + half * BEAT, 2 * BEAT - 8, key, if half == 0 { 92 } else { 76 }))
+            [r, r + third, r + 7].into_iter().map(move |key| {
+                note(
+                    PIANO,
+                    b * BAR + half * BEAT,
+                    2 * BEAT - 8,
+                    key,
+                    if half == 0 { 92 } else { 76 },
+                )
+            })
         })
     });
-    let right = hook.iter().map(|&(s, l, key, vel)| note(PIANO, s * STEP, l * STEP - 4, key - 12, vel - 10));
+    let right = hook
+        .iter()
+        .map(|&(s, l, key, vel)| note(PIANO, s * STEP, l * STEP - 4, key - 12, vel - 10));
     let piano: Vec<Note> = left.chain(right).collect();
-    vec![kick, clap, hats, open, perc, roll, bass, chords, lead, arp, pad, piano]
+    vec![
+        kick, clap, hats, open, perc, roll, bass, chords, lead, arp, pad, piano,
+    ]
 }
 
 /// Synthesises the drum one-shots and the audio clips' sounds into `dir`.
@@ -393,17 +569,27 @@ fn write_samples(dir: &Path) {
     let bar_s = 4.0 * 60.0 / TEMPO;
     let mut noise = Noise(0x2545_F491);
     // A sine falling from 150 to 45 Hz (the phase is the integral of 45 + 105 e^(-30 t)).
-    let kick =
-        render(0.45, |t, _| (TAU * (45.0 * t + 105.0 / 30.0 * (1.0 - (-t * 30.0).exp()))).sin() * (-t * 7.0).exp());
+    let kick = render(0.45, |t, _| {
+        (TAU * (45.0 * t + 105.0 / 30.0 * (1.0 - (-t * 30.0).exp()))).sin() * (-t * 7.0).exp()
+    });
     let clap = render(0.3, |t, _| {
-        let burst =
-            [0.0, 0.011, 0.022].iter().map(|&o| if t >= o { (-(t - o) * 140.0).exp() } else { 0.0 }).sum::<f64>();
+        let burst = [0.0, 0.011, 0.022]
+            .iter()
+            .map(|&o| {
+                if t >= o {
+                    (-(t - o) * 140.0).exp()
+                } else {
+                    0.0
+                }
+            })
+            .sum::<f64>();
         noise.high() * (burst * 0.6 + (-t * 22.0).exp() * 0.4)
     });
     let hat = render(0.08, |t, _| noise.high() * (-t * 60.0).exp());
     let open_hat = render(0.4, |t, _| noise.high() * (-t * 9.0).exp());
-    let perc =
-        render(0.15, |t, _| (TAU * 620.0 * t).sin() * (-t * 28.0).exp() + noise.white() * 0.2 * (-t * 60.0).exp());
+    let perc = render(0.15, |t, _| {
+        (TAU * 620.0 * t).sin() * (-t * 28.0).exp() + noise.white() * 0.2 * (-t * 60.0).exp()
+    });
     // An "ah" sung on A, C and E, chopped on the 16th grid.
     let gates = [1u8, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0];
     let pitches = [220.0, 261.63, 329.63, 261.63];
@@ -422,7 +608,9 @@ fn write_samples(dir: &Path) {
                 .map(|&(c, a)| a * (-((f - c) / 180.0).powi(2)).exp())
                 .sum::<f64>()
         };
-        let voice = (1..=24).map(|h| formant(f0 * f64::from(h)) * (TAU * f0 * f64::from(h) * t).sin()).sum::<f64>();
+        let voice = (1..=24)
+            .map(|h| formant(f0 * f64::from(h)) * (TAU * f0 * f64::from(h) * t).sin())
+            .sum::<f64>();
         voice * env * 0.6
     });
     // Noise opening up and a tone sweeping up over 4 bars.
@@ -456,7 +644,9 @@ fn write_samples(dir: &Path) {
 /// `seconds` of mono audio from `f(time, length)`, normalised to a peak of 0.9.
 fn render(seconds: f64, mut f: impl FnMut(f64, f64) -> f64) -> Vec<f64> {
     let n = (seconds * f64::from(RATE)) as usize;
-    let mut v: Vec<f64> = (0..n).map(|i| f(i as f64 / f64::from(RATE), seconds)).collect();
+    let mut v: Vec<f64> = (0..n)
+        .map(|i| f(i as f64 / f64::from(RATE), seconds))
+        .collect();
     let peak = v.iter().fold(0.0f64, |m, x| m.max(x.abs())).max(1e-9);
     v.iter_mut().for_each(|x| *x *= 0.9 / peak);
     v

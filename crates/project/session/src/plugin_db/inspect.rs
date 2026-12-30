@@ -15,11 +15,12 @@ use host::Format;
 use sha2::{Digest, Sha256};
 
 use super::archive::{
-    detect_archive_kind, extract_archive_safely, is_suspicious_payload_name, unsupported_archive_reason, ArchiveKind,
+    detect_archive_kind, extract_archive_safely, is_suspicious_payload_name,
+    unsupported_archive_reason, ArchiveKind,
 };
 use super::{
-    classify_install_source, detect_arch, installed_catalog, InstallClassification, InstalledEntry, Prefs, Scanned,
-    Status as ScanStatus,
+    classify_install_source, detect_arch, installed_catalog, InstallClassification, InstalledEntry,
+    Prefs, Scanned, Status as ScanStatus,
 };
 
 const MAX_READ_TABLE: usize = 16 << 20;
@@ -41,7 +42,10 @@ pub struct InstallLogEntry {
 
 impl InstallLogEntry {
     pub fn new(level: LogLevel, message: impl Into<String>) -> Self {
-        Self { level, message: message.into() }
+        Self {
+            level,
+            message: message.into(),
+        }
     }
 }
 
@@ -97,10 +101,26 @@ impl PluginValidation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstallRelation {
     NewInstall,
-    AlreadyInstalled { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
-    UpdateAvailable { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
-    Downgrade { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
-    Reinstall { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
+    AlreadyInstalled {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    UpdateAvailable {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    Downgrade {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    Reinstall {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
 }
 
 impl InstallRelation {
@@ -117,10 +137,18 @@ impl InstallRelation {
     pub fn is_external(&self) -> bool {
         match self {
             InstallRelation::NewInstall => false,
-            InstallRelation::AlreadyInstalled { managed_by_haze, .. }
-            | InstallRelation::UpdateAvailable { managed_by_haze, .. }
-            | InstallRelation::Downgrade { managed_by_haze, .. }
-            | InstallRelation::Reinstall { managed_by_haze, .. } => !managed_by_haze,
+            InstallRelation::AlreadyInstalled {
+                managed_by_haze, ..
+            }
+            | InstallRelation::UpdateAvailable {
+                managed_by_haze, ..
+            }
+            | InstallRelation::Downgrade {
+                managed_by_haze, ..
+            }
+            | InstallRelation::Reinstall {
+                managed_by_haze, ..
+            } => !managed_by_haze,
         }
     }
 
@@ -153,11 +181,17 @@ pub enum ValidationStatus {
 
 impl ValidationStatus {
     pub fn is_installable(&self) -> bool {
-        !matches!(self, ValidationStatus::Blocked { .. } | ValidationStatus::Incompatible { .. })
+        !matches!(
+            self,
+            ValidationStatus::Blocked { .. } | ValidationStatus::Incompatible { .. }
+        )
     }
 
     pub fn is_recommended(&self) -> bool {
-        matches!(self, ValidationStatus::Verified | ValidationStatus::WineBridgeable { .. })
+        matches!(
+            self,
+            ValidationStatus::Verified | ValidationStatus::WineBridgeable { .. }
+        )
     }
 
     pub fn label(&self) -> &'static str {
@@ -237,7 +271,9 @@ pub fn classify_install_relation(
 ) -> InstallRelation {
     // 1. Match by native plugin identifier + format.
     let matched = if !plugin_id.is_empty() {
-        catalog.iter().find(|e| e.format == format && !e.id.is_empty() && e.id == plugin_id)
+        catalog
+            .iter()
+            .find(|e| e.format == format && !e.id.is_empty() && e.id == plugin_id)
     } else {
         None
     }
@@ -256,7 +292,10 @@ pub fn classify_install_relation(
         let fname = file_name?;
         catalog.iter().find(|e| {
             e.format == format
-                && e.path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(fname))
+                && e.path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.eq_ignore_ascii_case(fname))
         })
     });
 
@@ -347,9 +386,18 @@ fn expected_entry_points(format: Format) -> &'static [&'static str] {
 
 #[derive(Debug)]
 enum BinaryKind {
-    SharedLib { os: &'static str, arch: String, exports: Option<Vec<String>> },
-    Executable { os: &'static str, reason: String },
-    NotBinary { reason: String },
+    SharedLib {
+        os: &'static str,
+        arch: String,
+        exports: Option<Vec<String>>,
+    },
+    Executable {
+        os: &'static str,
+        reason: String,
+    },
+    NotBinary {
+        reason: String,
+    },
 }
 
 fn u16_le(b: &[u8], off: usize) -> Option<u16> {
@@ -404,11 +452,23 @@ fn elf_exports(f: &mut File, hdr: &[u8]) -> Option<Vec<String>> {
     let table = read_at(f, sh_off, sh_size.checked_mul(sh_num)?)?;
     let sec = |i: usize| table.get(i * sh_size..(i + 1) * sh_size);
     const SHT_DYNSYM: u32 = 11;
-    let syms = (0..sh_num).filter_map(sec).find(|s| u32_le(s, 4) == Some(SHT_DYNSYM))?;
+    let syms = (0..sh_num)
+        .filter_map(sec)
+        .find(|s| u32_le(s, 4) == Some(SHT_DYNSYM))?;
     let strings = sec(u32_le(syms, 0x28)? as usize)?;
-    let sym_bytes = read_at(f, u64_le(syms, 0x18)?, usize::try_from(u64_le(syms, 0x20)?).ok()?)?;
-    let str_bytes = read_at(f, u64_le(strings, 0x18)?, usize::try_from(u64_le(strings, 0x20)?).ok()?)?;
-    let entry = usize::try_from(u64_le(syms, 0x38)?).ok().filter(|&e| e >= 24)?;
+    let sym_bytes = read_at(
+        f,
+        u64_le(syms, 0x18)?,
+        usize::try_from(u64_le(syms, 0x20)?).ok()?,
+    )?;
+    let str_bytes = read_at(
+        f,
+        u64_le(strings, 0x18)?,
+        usize::try_from(u64_le(strings, 0x20)?).ok()?,
+    )?;
+    let entry = usize::try_from(u64_le(syms, 0x38)?)
+        .ok()
+        .filter(|&e| e >= 24)?;
     let out = sym_bytes
         .chunks_exact(entry)
         .take(MAX_SYMS)
@@ -440,8 +500,14 @@ fn pe_exports(f: &mut File, pe: u64) -> Option<Vec<String>> {
     let table = read_at(f, opt_at + opt_size as u64, sections.checked_mul(40)?)?;
     let to_off = |rva: u32| -> Option<u64> {
         table.as_chunks::<40>().0.iter().find_map(|s| {
-            let (vsize, va, raw_size, raw) = (u32_le(s, 8)?, u32_le(s, 12)?, u32_le(s, 16)?, u32_le(s, 20)?);
-            (rva >= va && rva - va < vsize.max(raw_size)).then(|| u64::from(raw) + u64::from(rva - va))
+            let (vsize, va, raw_size, raw) = (
+                u32_le(s, 8)?,
+                u32_le(s, 12)?,
+                u32_le(s, 16)?,
+                u32_le(s, 20)?,
+            );
+            (rva >= va && rva - va < vsize.max(raw_size))
+                .then(|| u64::from(raw) + u64::from(rva - va))
         })
     };
     let dir = read_at(f, to_off(export_rva)?, 40)?;
@@ -449,7 +515,9 @@ fn pe_exports(f: &mut File, pe: u64) -> Option<Vec<String>> {
     let names = read_at(f, to_off(u32_le(&dir, 32)?)?, count * 4)?;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let Some(at) = u32_le(&names, i * 4).and_then(to_off) else { continue };
+        let Some(at) = u32_le(&names, i * 4).and_then(to_off) else {
+            continue;
+        };
         if let Some(n) = read_upto(f, at, 96).and_then(|b| cstr_at(&b, 0)) {
             out.push(n);
         }
@@ -459,7 +527,12 @@ fn pe_exports(f: &mut File, pe: u64) -> Option<Vec<String>> {
 
 /// Returns true if `path` is a Windows PE shared library exporting a recognized VST2 entry point.
 pub(super) fn is_windows_vst2_dll(path: &Path) -> bool {
-    let BinaryKind::SharedLib { os: "windows", exports: Some(syms), .. } = inspect_binary(path) else {
+    let BinaryKind::SharedLib {
+        os: "windows",
+        exports: Some(syms),
+        ..
+    } = inspect_binary(path)
+    else {
         return false;
     };
     let expected = expected_entry_points(Format::Vst2);
@@ -471,25 +544,38 @@ pub(super) fn is_windows_vst2_dll(path: &Path) -> bool {
 
 fn inspect_binary(path: &Path) -> BinaryKind {
     let Ok(mut f) = File::open(path) else {
-        return BinaryKind::NotBinary { reason: "Could not open plugin binary".into() };
+        return BinaryKind::NotBinary {
+            reason: "Could not open plugin binary".into(),
+        };
     };
     let mut head = [0u8; 64];
     let n = f.read(&mut head).unwrap_or(0);
     if n < 8 {
-        return BinaryKind::NotBinary { reason: "File is too small to be a valid plugin binary".into() };
+        return BinaryKind::NotBinary {
+            reason: "File is too small to be a valid plugin binary".into(),
+        };
     }
     let b = &head[..n];
 
     // Check for disguised scripts, HTML, text, or nested archives.
     if b.starts_with(b"#!") {
-        return BinaryKind::NotBinary { reason: "Blocked: shell/interpreter script disguised as a plugin".into() };
+        return BinaryKind::NotBinary {
+            reason: "Blocked: shell/interpreter script disguised as a plugin".into(),
+        };
     }
     if b.starts_with(b"PK\x03\x04") || b.starts_with(b"\x1f\x8b\x08") {
-        return BinaryKind::NotBinary { reason: "Blocked: archive payload disguised as a plugin binary".into() };
+        return BinaryKind::NotBinary {
+            reason: "Blocked: archive payload disguised as a plugin binary".into(),
+        };
     }
     let lower_start = String::from_utf8_lossy(&b[..n.min(32)]).to_ascii_lowercase();
-    if lower_start.starts_with("<html") || lower_start.starts_with("<!doctype") || lower_start.starts_with("<?xml") {
-        return BinaryKind::NotBinary { reason: "Blocked: text/markup document disguised as a plugin".into() };
+    if lower_start.starts_with("<html")
+        || lower_start.starts_with("<!doctype")
+        || lower_start.starts_with("<?xml")
+    {
+        return BinaryKind::NotBinary {
+            reason: "Blocked: text/markup document disguised as a plugin".into(),
+        };
     }
 
     // ELF (Linux)
@@ -506,11 +592,16 @@ fn inspect_binary(path: &Path) -> BinaryKind {
         if e_type == 2 {
             return BinaryKind::Executable {
                 os: "linux",
-                reason: "Blocked: standalone Linux executable (ET_EXEC) masquerading as a plugin".into(),
+                reason: "Blocked: standalone Linux executable (ET_EXEC) masquerading as a plugin"
+                    .into(),
             };
         }
         let exports = elf_exports(&mut f, b);
-        return BinaryKind::SharedLib { os: "linux", arch, exports };
+        return BinaryKind::SharedLib {
+            os: "linux",
+            arch,
+            exports,
+        };
     }
 
     // PE (Windows)
@@ -531,13 +622,21 @@ fn inspect_binary(path: &Path) -> BinaryKind {
             if chars & IMAGE_FILE_DLL == 0 {
                 return BinaryKind::Executable {
                     os: "windows",
-                    reason: "Blocked: standalone Windows executable (.exe) masquerading as a plugin DLL".into(),
+                    reason:
+                        "Blocked: standalone Windows executable (.exe) masquerading as a plugin DLL"
+                            .into(),
                 };
             }
             let exports = pe_exports(&mut f, pe);
-            return BinaryKind::SharedLib { os: "windows", arch, exports };
+            return BinaryKind::SharedLib {
+                os: "windows",
+                arch,
+                exports,
+            };
         }
-        return BinaryKind::NotBinary { reason: "Invalid or corrupted PE header".into() };
+        return BinaryKind::NotBinary {
+            reason: "Invalid or corrupted PE header".into(),
+        };
     }
 
     // Mach-O (macOS)
@@ -554,20 +653,34 @@ fn inspect_binary(path: &Path) -> BinaryKind {
         if filetype == 2 {
             return BinaryKind::Executable {
                 os: "macos",
-                reason: "Blocked: standalone macOS executable (MH_EXECUTE) masquerading as a plugin".into(),
+                reason:
+                    "Blocked: standalone macOS executable (MH_EXECUTE) masquerading as a plugin"
+                        .into(),
             };
         }
-        return BinaryKind::SharedLib { os: "macos", arch, exports: None };
+        return BinaryKind::SharedLib {
+            os: "macos",
+            arch,
+            exports: None,
+        };
     }
     if matches!(magic_be, 0xCAFE_BABE | 0xCAFE_BABF) {
-        return BinaryKind::SharedLib { os: "macos", arch: "universal".into(), exports: None };
+        return BinaryKind::SharedLib {
+            os: "macos",
+            arch: "universal".into(),
+            exports: None,
+        };
     }
 
-    BinaryKind::NotBinary { reason: "Unrecognized binary format (not ELF, PE, or Mach-O)".into() }
+    BinaryKind::NotBinary {
+        reason: "Unrecognized binary format (not ELF, PE, or Mach-O)".into(),
+    }
 }
 
 fn sha256_file(path: &Path) -> String {
-    let Ok(mut f) = File::open(path) else { return String::new() };
+    let Ok(mut f) = File::open(path) else {
+        return String::new();
+    };
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 32 * 1024];
     loop {
@@ -582,7 +695,9 @@ fn sha256_file(path: &Path) -> String {
 
 fn dir_size_and_suspicious(dir: &Path, out_suspicious: &mut Vec<String>) -> u64 {
     let mut total = 0u64;
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     for entry in rd.flatten() {
         let Ok(ft) = entry.file_type() else { continue };
         let p = entry.path();
@@ -624,7 +739,14 @@ fn pick_module_binary(path: &Path, format: Format) -> Option<PathBuf> {
     {
         return Some(file);
     }
-    for sub in ["x86_64-linux", "aarch64-linux", "i386-linux", "x86_64-win", "x86-win", "arm64-win"] {
+    for sub in [
+        "x86_64-linux",
+        "aarch64-linux",
+        "i386-linux",
+        "x86_64-win",
+        "x86-win",
+        "arm64-win",
+    ] {
         let d = path.join("Contents").join(sub);
         if let Ok(rd) = std::fs::read_dir(&d)
             && let Some(file) = rd.flatten().map(|e| e.path()).find(|p| p.is_file())
@@ -644,8 +766,12 @@ fn inspect_candidate(
     run_runtime_probe: bool,
     cancel: Option<&AtomicBool>,
 ) -> PluginCandidate {
-    let mut name =
-        path.file_stem().or_else(|| path.file_name()).and_then(|n| n.to_str()).unwrap_or("Plugin").to_string();
+    let mut name = path
+        .file_stem()
+        .or_else(|| path.file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("Plugin")
+        .to_string();
 
     let mut suspicious_inside = Vec::new();
     let size_bytes = if path.is_dir() {
@@ -660,13 +786,17 @@ fn inspect_candidate(
         Format::Vst2 => "VST2",
         Format::Native => "Native",
     };
-    let managed_target_exists =
-        managed_root.and_then(|r| path.file_name().map(|n| r.join(dest_sub).join(n).exists())).unwrap_or(false);
+    let managed_target_exists = managed_root
+        .and_then(|r| path.file_name().map(|n| r.join(dest_sub).join(n).exists()))
+        .unwrap_or(false);
 
     if !suspicious_inside.is_empty() {
         let reason = format!(
             "Blocked: suspicious executable/script inside bundle ({})",
-            suspicious_inside.first().map(String::as_str).unwrap_or("payload")
+            suspicious_inside
+                .first()
+                .map(String::as_str)
+                .unwrap_or("payload")
         );
         return PluginCandidate {
             name,
@@ -798,8 +928,10 @@ fn inspect_candidate(
                             ValidationStatus::Incompatible { reason },
                         )
                     } else if let Some(env) = super::wine_bridge::detect() {
-                        let reason =
-                            format!("Windows ({arch}) • Bridge via Wine/yabridge (prefix: {})", env.prefix.display());
+                        let reason = format!(
+                            "Windows ({arch}) • Bridge via Wine/yabridge (prefix: {})",
+                            env.prefix.display()
+                        );
                         (
                             arch.clone(),
                             os.into(),
@@ -808,8 +940,10 @@ fn inspect_candidate(
                             ValidationStatus::WineBridgeable { reason },
                         )
                     } else {
-                        let reason =
-                            format!("Built for windows ({arch}): {}", super::wine_bridge::missing_tools_hint());
+                        let reason = format!(
+                            "Built for windows ({arch}): {}",
+                            super::wine_bridge::missing_tools_hint()
+                        );
                         (
                             arch.clone(),
                             os.into(),
@@ -850,7 +984,13 @@ fn inspect_candidate(
                 )
             } else {
                 // Static checks alone NEVER grant `Verified`: isolated runtime validation is required.
-                (arch, os.into(), matched, CompatibilityStatus::Compatible, ValidationStatus::ValidHeader)
+                (
+                    arch,
+                    os.into(),
+                    matched,
+                    CompatibilityStatus::Compatible,
+                    ValidationStatus::ValidHeader,
+                )
             }
         }
     };
@@ -867,7 +1007,12 @@ fn inspect_candidate(
     if run_runtime_probe && matches!(status, ValidationStatus::ValidHeader) {
         let probe = crate::plugin_scan::scan_in_child_cancellable(path, format, cancel);
         if probe.status == ScanStatus::Ok {
-            if let Some(rec) = probe.plugins.iter().find(|r| r.usable()).or_else(|| probe.plugins.first()) {
+            if let Some(rec) = probe
+                .plugins
+                .iter()
+                .find(|r| r.usable())
+                .or_else(|| probe.plugins.first())
+            {
                 plugin_id = rec.id.clone();
                 if !rec.name.is_empty() {
                     name = rec.name.clone();
@@ -911,7 +1056,11 @@ fn inspect_candidate(
     let selected = status.is_recommended()
         && matches!(
             relation,
-            InstallRelation::NewInstall | InstallRelation::UpdateAvailable { managed_by_haze: true, .. }
+            InstallRelation::NewInstall
+                | InstallRelation::UpdateAvailable {
+                    managed_by_haze: true,
+                    ..
+                }
         );
 
     PluginCandidate {
@@ -941,11 +1090,18 @@ fn inspect_candidate(
     }
 }
 
-fn collect_plugins_in_tree(root: &Path, cur: &Path, depth: u32, out: &mut Vec<(PathBuf, Format, String)>) {
+fn collect_plugins_in_tree(
+    root: &Path,
+    cur: &Path,
+    depth: u32,
+    out: &mut Vec<(PathBuf, Format, String)>,
+) {
     if depth > 8 {
         return;
     }
-    let Ok(rd) = std::fs::read_dir(cur) else { return };
+    let Ok(rd) = std::fs::read_dir(cur) else {
+        return;
+    };
     let mut entries: Vec<_> = rd.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
 
@@ -959,8 +1115,16 @@ fn collect_plugins_in_tree(root: &Path, cur: &Path, depth: u32, out: &mut Vec<(P
         if name.starts_with("__MACOSX") || name.starts_with('.') {
             continue;
         }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
-        let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .into_owned();
 
         if ext == "vst3" {
             out.push((path, Format::Vst3, rel));
@@ -977,7 +1141,9 @@ fn collect_plugins_in_tree(root: &Path, cur: &Path, depth: u32, out: &mut Vec<(P
         }
         if ft.is_file() && matches!(ext.as_str(), "so" | "dll" | "dylib") {
             #[cfg(feature = "vst2")]
-            if vst2::is_plugin(&path) || (cfg!(target_os = "linux") && ext == "dll" && is_windows_vst2_dll(&path)) {
+            if vst2::is_plugin(&path)
+                || (cfg!(target_os = "linux") && ext == "dll" && is_windows_vst2_dll(&path))
+            {
                 out.push((path, Format::Vst2, rel));
             }
             continue;
@@ -1037,14 +1203,18 @@ fn inspect_install_source_inner(
             format!(
                 "Detected {} archive: {}",
                 kind.label(),
-                src.file_name().and_then(|n| n.to_str()).unwrap_or("archive")
+                src.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("archive")
             ),
             0.08,
         );
         let stage_dir = std::env::temp_dir().join(format!(
             "haze_plug_stage_{}_{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
         ));
         emit(
             &mut logs,
@@ -1053,12 +1223,21 @@ fn inspect_install_source_inner(
             "Extracting safely with path-traversal & decompression-bomb checks...".into(),
             0.15,
         );
-        let summary = extract_archive_safely(src, kind, &stage_dir, cancel, &mut |done, total, entry| {
-            let frac = if total > 0 { 0.15 + 0.45 * (done as f32 / total as f32) } else { 0.35 };
-            if done == 1 || done % 25 == 0 || done == total {
-                on_log(LogLevel::Info, format!("Extracting ({done}): {entry}"), frac);
-            }
-        })?;
+        let summary =
+            extract_archive_safely(src, kind, &stage_dir, cancel, &mut |done, total, entry| {
+                let frac = if total > 0 {
+                    0.15 + 0.45 * (done as f32 / total as f32)
+                } else {
+                    0.35
+                };
+                if done == 1 || done % 25 == 0 || done == total {
+                    on_log(
+                        LogLevel::Info,
+                        format!("Extracting ({done}): {entry}"),
+                        frac,
+                    );
+                }
+            })?;
         emit(
             &mut logs,
             on_log,
@@ -1089,14 +1268,19 @@ fn inspect_install_source_inner(
             let _ = std::fs::remove_dir_all(&stage_dir);
             return Err(format!(
                 "No valid VST3, CLAP, or VST2 plugin found inside {}.",
-                src.file_name().and_then(|n| n.to_str()).unwrap_or("archive")
+                src.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("archive")
             ));
         }
         emit(
             &mut logs,
             on_log,
             LogLevel::Info,
-            format!("Found {} plugin candidate(s); verifying binaries & exports...", found.len()),
+            format!(
+                "Found {} plugin candidate(s); verifying binaries & exports...",
+                found.len()
+            ),
             0.72,
         );
 
@@ -1107,7 +1291,15 @@ fn inspect_install_source_inner(
                 let _ = std::fs::remove_dir_all(&stage_dir);
                 return Err("Installation cancelled".into());
             }
-            let cand = inspect_candidate(&path, fmt, rel, managed_root, &catalog, run_runtime_probe, cancel);
+            let cand = inspect_candidate(
+                &path,
+                fmt,
+                rel,
+                managed_root,
+                &catalog,
+                run_runtime_probe,
+                cancel,
+            );
             let frac = 0.72 + 0.28 * ((idx + 1) as f32 / total as f32);
             match &cand.status {
                 ValidationStatus::Verified => emit(
@@ -1140,26 +1332,42 @@ fn inspect_install_source_inner(
                     &mut logs,
                     on_log,
                     LogLevel::Info,
-                    format!("{} ({}) ready for Wine/yabridge bridge: {reason}", cand.name, fmt.as_str().to_uppercase()),
+                    format!(
+                        "{} ({}) ready for Wine/yabridge bridge: {reason}",
+                        cand.name,
+                        fmt.as_str().to_uppercase()
+                    ),
                     frac,
                 ),
                 ValidationStatus::RuntimeFailed { reason } => emit(
                     &mut logs,
                     on_log,
                     LogLevel::Error,
-                    format!("{} ({}) failed isolated validation: {reason}", cand.name, fmt.as_str().to_uppercase()),
+                    format!(
+                        "{} ({}) failed isolated validation: {reason}",
+                        cand.name,
+                        fmt.as_str().to_uppercase()
+                    ),
                     frac,
                 ),
                 ValidationStatus::Incompatible { reason } => emit(
                     &mut logs,
                     on_log,
                     LogLevel::Warning,
-                    format!("{} ({}) incompatible: {reason}", cand.name, fmt.as_str().to_uppercase()),
+                    format!(
+                        "{} ({}) incompatible: {reason}",
+                        cand.name,
+                        fmt.as_str().to_uppercase()
+                    ),
                     frac,
                 ),
-                ValidationStatus::Blocked { reason } => {
-                    emit(&mut logs, on_log, LogLevel::Error, format!("{} blocked: {reason}", cand.name), frac)
-                }
+                ValidationStatus::Blocked { reason } => emit(
+                    &mut logs,
+                    on_log,
+                    LogLevel::Error,
+                    format!("{} blocked: {reason}", cand.name),
+                    frac,
+                ),
             }
             candidates.push(cand);
         }
@@ -1182,15 +1390,38 @@ fn inspect_install_source_inner(
         InstallClassification::Unsupported(reason) => return Err(reason),
         InstallClassification::Archive(_) => unreachable!(),
     };
-    let rel = src.file_name().and_then(|n| n.to_str()).unwrap_or("plugin").to_string();
-    emit(&mut logs, on_log, LogLevel::Info, format!("Inspecting {} ({})...", rel, fmt.as_str().to_uppercase()), 0.4);
-    let cand = inspect_candidate(src, fmt, rel, managed_root, &catalog, run_runtime_probe, cancel);
+    let rel = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("plugin")
+        .to_string();
+    emit(
+        &mut logs,
+        on_log,
+        LogLevel::Info,
+        format!("Inspecting {} ({})...", rel, fmt.as_str().to_uppercase()),
+        0.4,
+    );
+    let cand = inspect_candidate(
+        src,
+        fmt,
+        rel,
+        managed_root,
+        &catalog,
+        run_runtime_probe,
+        cancel,
+    );
     match &cand.status {
         ValidationStatus::Verified => emit(
             &mut logs,
             on_log,
             LogLevel::Success,
-            format!("Verified {} ({}) via isolated scanner [{}]", cand.name, cand.arch, cand.relation.label()),
+            format!(
+                "Verified {} ({}) via isolated scanner [{}]",
+                cand.name,
+                cand.arch,
+                cand.relation.label()
+            ),
             1.0,
         ),
         ValidationStatus::ValidHeader => emit(
@@ -1224,10 +1455,22 @@ fn inspect_install_source_inner(
             );
         }
         ValidationStatus::Incompatible { reason } => {
-            emit(&mut logs, on_log, LogLevel::Warning, format!("{}: {reason}", cand.name), 1.0);
+            emit(
+                &mut logs,
+                on_log,
+                LogLevel::Warning,
+                format!("{}: {reason}", cand.name),
+                1.0,
+            );
         }
         ValidationStatus::Blocked { reason } => {
-            emit(&mut logs, on_log, LogLevel::Error, format!("{} blocked: {reason}", cand.name), 1.0);
+            emit(
+                &mut logs,
+                on_log,
+                LogLevel::Error,
+                format!("{} blocked: {reason}", cand.name),
+                1.0,
+            );
         }
     }
 
@@ -1248,7 +1491,8 @@ mod tests {
     use std::io::Write;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("haze_plug_inspect_{tag}_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze_plug_inspect_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1351,22 +1595,31 @@ mod tests {
             let f = File::create(&zip_path).unwrap();
             let mut zw = zip::ZipWriter::new(f);
             let opts = zip::write::SimpleFileOptions::default();
-            zw.start_file("MySynth.vst3/Contents/x86_64-linux/MySynth.so", opts).unwrap();
+            zw.start_file("MySynth.vst3/Contents/x86_64-linux/MySynth.so", opts)
+                .unwrap();
             zw.write_all(&vst3_bin).unwrap();
             zw.start_file("Setup.exe", opts).unwrap();
             zw.write_all(b"MZ").unwrap();
             zw.finish().unwrap();
         }
         assert!(crate::plugin_db::zip_looks_like_plugin_package(&zip_path));
-        let rep = inspect_install_source(&zip_path, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
+        let rep =
+            inspect_install_source(&zip_path, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
         assert_eq!(rep.candidates.len(), 1);
         assert_eq!(rep.candidates[0].format, Format::Vst3);
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         // Static ELF export inspection alone must NOT report `Verified` without isolated runtime validation.
         assert_eq!(rep.candidates[0].status, ValidationStatus::ValidHeader);
-        assert_eq!(rep.candidates[0].validation.runtime, RuntimeValidation::NotRun);
+        assert_eq!(
+            rep.candidates[0].validation.runtime,
+            RuntimeValidation::NotRun
+        );
         assert!(!rep.candidates[0].validation.is_runtime_verified());
-        assert!(!rep.warnings.is_empty(), "suspicious .exe in zip must produce warning");
+        assert!(
+            !rep.warnings.is_empty(),
+            "suspicious .exe in zip must produce warning"
+        );
 
         // 2. TAR.GZ with CLAP plugin.
         let mut tar_bytes = Vec::new();
@@ -1380,7 +1633,9 @@ mod tests {
             gz.write_all(&tar_bytes).unwrap();
             gz.finish().unwrap();
         }
-        let rep_tgz = inspect_install_source(&tgz_path, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
+        let rep_tgz =
+            inspect_install_source(&tgz_path, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
         assert_eq!(rep_tgz.candidates.len(), 1);
         assert_eq!(rep_tgz.candidates[0].format, Format::Clap);
 
@@ -1392,7 +1647,9 @@ mod tests {
             z.write_all(&tar_bytes).unwrap();
             z.finish().unwrap();
         }
-        let rep_tzst = inspect_install_source(&tzst_path, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
+        let rep_tzst =
+            inspect_install_source(&tzst_path, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
         assert_eq!(rep_tzst.candidates.len(), 1);
         assert_eq!(rep_tzst.candidates[0].format, Format::Clap);
 
@@ -1410,12 +1667,18 @@ mod tests {
         {
             let f = File::create(&slip_zip).unwrap();
             let mut zw = zip::ZipWriter::new(f);
-            zw.start_file("../../evil.clap", zip::write::SimpleFileOptions::default()).unwrap();
+            zw.start_file("../../evil.clap", zip::write::SimpleFileOptions::default())
+                .unwrap();
             zw.write_all(b"evil").unwrap();
             zw.finish().unwrap();
         }
-        let err = inspect_install_source(&slip_zip, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap_err();
-        assert!(err.contains("traversal"), "expected traversal block, got: {err}");
+        let err =
+            inspect_install_source(&slip_zip, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap_err();
+        assert!(
+            err.contains("traversal"),
+            "expected traversal block, got: {err}"
+        );
 
         // 2. Tar symlink blocked.
         let sym_tar = dir.join("Symlink.tar");
@@ -1425,40 +1688,70 @@ mod tests {
             finalize_tar(&mut tar_bytes);
             std::fs::write(&sym_tar, tar_bytes).unwrap();
         }
-        let err = inspect_install_source(&sym_tar, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap_err();
-        assert!(err.contains("unsafe link"), "expected link block, got: {err}");
+        let err = inspect_install_source(&sym_tar, Some(&managed), &prefs, None, &mut |_, _, _| {})
+            .unwrap_err();
+        assert!(
+            err.contains("unsafe link"),
+            "expected link block, got: {err}"
+        );
 
         // 3. Disguised shell script as .clap blocked.
         let script_clap = dir.join("Trojan.clap");
         std::fs::write(&script_clap, b"#!/bin/sh\nrm -rf /\n").unwrap();
-        let rep = inspect_install_source(&script_clap, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
-        assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
+        let rep = inspect_install_source(
+            &script_clap,
+            Some(&managed),
+            &prefs,
+            None,
+            &mut |_, _, _| {},
+        )
+        .unwrap();
+        assert!(matches!(
+            rep.candidates[0].status,
+            ValidationStatus::Blocked { .. }
+        ));
         assert!(!rep.candidates[0].selected);
 
         // 4. Standalone Linux executable (ET_EXEC) disguised as .clap blocked.
         let exec_clap = dir.join("Exec.clap");
         std::fs::write(&exec_clap, make_elf64_x86_64(2, Some("clap_entry"))).unwrap();
-        let rep = inspect_install_source(&exec_clap, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
-        assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
+        let rep =
+            inspect_install_source(&exec_clap, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
+        assert!(matches!(
+            rep.candidates[0].status,
+            ValidationStatus::Blocked { .. }
+        ));
 
         // 5. Non-plugin ELF shared library (missing clap_entry) blocked.
         let non_plugin = dir.join("NotAPlugin.clap");
         std::fs::write(&non_plugin, make_elf64_x86_64(3, Some("curl_easy_init"))).unwrap();
-        let rep = inspect_install_source(&non_plugin, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
-        assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
+        let rep =
+            inspect_install_source(&non_plugin, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
+        assert!(matches!(
+            rep.candidates[0].status,
+            ValidationStatus::Blocked { .. }
+        ));
 
         // An empty export table is also evidence that this is not a plugin.
         let no_exports = dir.join("NoExports.clap");
         std::fs::write(&no_exports, make_elf64_x86_64(3, Some(""))).unwrap();
-        let rep = inspect_install_source(&no_exports, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
-        assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
+        let rep =
+            inspect_install_source(&no_exports, Some(&managed), &prefs, None, &mut |_, _, _| {})
+                .unwrap();
+        assert!(matches!(
+            rep.candidates[0].status,
+            ValidationStatus::Blocked { .. }
+        ));
 
         // 6. Project ZIP (with .hz) must NOT classify as plugin package.
         let proj_zip = dir.join("MySong.zip");
         {
             let f = File::create(&proj_zip).unwrap();
             let mut zw = zip::ZipWriter::new(f);
-            zw.start_file("MySong.hz", zip::write::SimpleFileOptions::default()).unwrap();
+            zw.start_file("MySong.hz", zip::write::SimpleFileOptions::default())
+                .unwrap();
             zw.write_all(b"hz").unwrap();
             zw.finish().unwrap();
         }

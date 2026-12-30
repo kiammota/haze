@@ -71,7 +71,10 @@ impl StartupTimings {
 
     /// Formats a compact single-line summary of startup stages and total time.
     pub(crate) fn format_summary(&self) -> String {
-        let mut out = format!("startup total={:.1}ms", self.total_elapsed().as_secs_f64() * 1000.0);
+        let mut out = format!(
+            "startup total={:.1}ms",
+            self.total_elapsed().as_secs_f64() * 1000.0
+        );
         for &(name, dur) in self.stages() {
             use std::fmt::Write as _;
             let _ = write!(out, " {name}={:.1}ms", dur.as_secs_f64() * 1000.0);
@@ -112,9 +115,15 @@ impl EventCounters {
             cursor_events: self.cursor_events.saturating_sub(prev.cursor_events),
             mouse_events: self.mouse_events.saturating_sub(prev.mouse_events),
             keyboard_events: self.keyboard_events.saturating_sub(prev.keyboard_events),
-            device_motion_events: self.device_motion_events.saturating_sub(prev.device_motion_events),
-            other_window_events: self.other_window_events.saturating_sub(prev.other_window_events),
-            resume_time_reached: self.resume_time_reached.saturating_sub(prev.resume_time_reached),
+            device_motion_events: self
+                .device_motion_events
+                .saturating_sub(prev.device_motion_events),
+            other_window_events: self
+                .other_window_events
+                .saturating_sub(prev.other_window_events),
+            resume_time_reached: self
+                .resume_time_reached
+                .saturating_sub(prev.resume_time_reached),
             wait_cancelled_with_deadline: self
                 .wait_cancelled_with_deadline
                 .saturating_sub(prev.wait_cancelled_with_deadline),
@@ -151,18 +160,29 @@ impl FrameLog {
             last_counters: EventCounters::default(),
             last_report: start,
         };
-        let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+        let unix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
         log.line(format_args!("start {unix:.3}"));
         Some(log)
     }
 
     pub(crate) fn line(&mut self, text: std::fmt::Arguments) {
-        let _ = writeln!(self.out, "{:9.1} {text}", self.start.elapsed().as_secs_f64() * 1000.0);
+        let _ = writeln!(
+            self.out,
+            "{:9.1} {text}",
+            self.start.elapsed().as_secs_f64() * 1000.0
+        );
         // Flushed immediately so diagnostics survive abrupt termination.
         let _ = self.out.flush();
     }
 
-    pub(crate) fn record_startup(&mut self, timings: &StartupTimings, mem: MemoryBreakdown, threads: ThreadStats) {
+    pub(crate) fn record_startup(
+        &mut self,
+        timings: &StartupTimings,
+        mem: MemoryBreakdown,
+        threads: ThreadStats,
+    ) {
         let rss_kib = process_rss_bytes().map_or(0, |b| b / 1024);
         self.line(format_args!(
             "{} rss_kib={} tracked_kib={} gpu_kib={} threads_active={} threads_spawned={}",
@@ -184,7 +204,10 @@ impl FrameLog {
         blit_count: usize,
         painted: Instant,
     ) {
-        let wait = self.input.take().map_or(-1.0, |i| painted.duration_since(i).as_secs_f64() * 1000.0);
+        let wait = self
+            .input
+            .take()
+            .map_or(-1.0, |i| painted.duration_since(i).as_secs_f64() * 1000.0);
         if damage_is_none {
             self.line(format_args!(
                 "frame none total {:.2} paint {:.2} present {:.2} gpu {:?} input {wait:.1} hz {:.1} fps {:.1} miss {} count {} surface {}",
@@ -231,10 +254,19 @@ impl FrameLog {
         self.counters.steps += 1;
         let elapsed = now.saturating_duration_since(self.last_report);
         if elapsed >= Duration::from_secs(1) {
-            let (transport_playing, master_signal, meter_or_monitor, loading, external_pending, ui_pending_or_damage) =
-                idle_diag;
+            let (
+                transport_playing,
+                master_signal,
+                meter_or_monitor,
+                loading,
+                external_pending,
+                ui_pending_or_damage,
+            ) = idle_diag;
             let d = self.counters.delta(&self.last_counters);
-            let associated = d.window_events.saturating_add(d.device_events).saturating_add(d.user_events);
+            let associated = d
+                .window_events
+                .saturating_add(d.device_events)
+                .saturating_add(d.user_events);
             let unattributed = d.steps.saturating_sub(associated);
             let rss_kib = process_rss_bytes().map_or(0, |b| b / 1024);
             self.line(format_args!(
@@ -311,7 +343,9 @@ pub(crate) fn process_rss_bytes() -> Option<usize> {
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
         // SAFETY: `GetCurrentProcess` returns a valid pseudo-handle; `pmc` is properly sized.
         unsafe {
@@ -364,8 +398,17 @@ mod tests {
 
     #[test]
     fn event_counters_delta_computes_differences_safely() {
-        let prev = EventCounters { steps: 10, window_events: 4, ..EventCounters::default() };
-        let curr = EventCounters { steps: 25, window_events: 11, user_events: 3, ..EventCounters::default() };
+        let prev = EventCounters {
+            steps: 10,
+            window_events: 4,
+            ..EventCounters::default()
+        };
+        let curr = EventCounters {
+            steps: 25,
+            window_events: 11,
+            user_events: 3,
+            ..EventCounters::default()
+        };
         let d = curr.delta(&prev);
         assert_eq!(d.steps, 15);
         assert_eq!(d.window_events, 7);

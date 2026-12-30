@@ -13,8 +13,16 @@ impl App {
         let old = std::mem::replace(&mut self.shown, now.clone());
         let threshold = crate::activity::threshold_db();
         let channel_peaks = self.state.session.transport.take_channel_peaks();
-        let channel_peaks = if now.playing && !now.paused { &channel_peaks[..] } else { &[] };
-        if self.state.rack_activity.update(channel_peaks, crate::anim::now(), threshold) {
+        let channel_peaks = if now.playing && !now.paused {
+            &channel_peaks[..]
+        } else {
+            &[]
+        };
+        if self
+            .state
+            .rack_activity
+            .update(channel_peaks, crate::anim::now(), threshold)
+        {
             self.damage_live(Live::ChannelMeter);
         }
         if (now.playing && !now.paused && now.song) || self.state.playlist.activity.fading() {
@@ -23,7 +31,11 @@ impl App {
             } else {
                 Vec::new()
             };
-            if self.state.playlist.activity.update(&peaks, crate::anim::now(), threshold)
+            if self
+                .state
+                .playlist
+                .activity
+                .update(&peaks, crate::anim::now(), threshold)
                 && let Some(grid) = self.pl_grid
             {
                 self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);
@@ -36,7 +48,12 @@ impl App {
         // The song looped back to its start: the initial values again (spec: ui/settings-choices.md "Advanced:
         // Initialize controls automatically"). The engine sets them itself there; the project follows, so the controls
         // show them.
-        let looped = now.playing && old.playing && now.song && old.song && !now.paused && now.tick < old.tick;
+        let looped = now.playing
+            && old.playing
+            && now.song
+            && old.song
+            && !now.paused
+            && now.tick < old.tick;
         if looped && crate::init::apply(&mut self.state.session) {
             self.invalidate();
         }
@@ -69,16 +86,27 @@ impl App {
         }
         if now.tick != old.tick {
             self.damage_live(Live::Clock);
-            let (pl, piano, rack) =
-                (self.state.shown(Win::Playlist), self.state.shown(Win::PianoRoll), self.state.shown(Win::ChannelRack));
+            let (pl, piano, rack) = (
+                self.state.shown(Win::Playlist),
+                self.state.shown(Win::PianoRoll),
+                self.state.shown(Win::ChannelRack),
+            );
             if now.song
                 && pl
                 && let Some(g) = self.pl_grid
             {
                 self.damage_rect(views::playlist::scroll_parts(&self.state, g).heads);
-                if views::playlist::active_picker_sources(&self.state, old.playing, old.song, old.tick)
-                    != views::playlist::active_picker_sources(&self.state, now.playing, now.song, now.tick)
-                    && let Some(pick) = views::playlist::picker_rect(&self.state)
+                if views::playlist::active_picker_sources(
+                    &self.state,
+                    old.playing,
+                    old.song,
+                    old.tick,
+                ) != views::playlist::active_picker_sources(
+                    &self.state,
+                    now.playing,
+                    now.song,
+                    now.tick,
+                ) && let Some(pick) = views::playlist::picker_rect(&self.state)
                 {
                     self.damage_rect(pick);
                 }
@@ -99,9 +127,18 @@ impl App {
             if piano && let Some(g) = self.piano_geom() {
                 let grid = g.grid;
                 // In song mode the piano roll's playhead is where its pattern plays, while a clip of it does.
-                let at = |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
-                let xs: Vec<f32> =
-                    [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
+                let at = |t: f64| {
+                    if now.song {
+                        piano::pattern_tick_in_song(&self.state.session, t)
+                    } else {
+                        Some(t)
+                    }
+                };
+                let xs: Vec<f32> = [at(old.tick), at(now.tick)]
+                    .into_iter()
+                    .flatten()
+                    .map(|t| g.x_of(t as f32))
+                    .collect();
                 let ruler_top = grid.y - 22.0;
                 for &x in &xs {
                     self.damage_rect(Rect::new(
@@ -115,7 +152,12 @@ impl App {
                 if let [a, b] = xs[..]
                     && self.state.session.rec.holding()
                 {
-                    self.damage_rect(Rect::new(a.min(b) - 2.0, grid.y, (a - b).abs() + 5.0, grid.h));
+                    self.damage_rect(Rect::new(
+                        a.min(b) - 2.0,
+                        grid.y,
+                        (a - b).abs() + 5.0,
+                        grid.h,
+                    ));
                 }
             }
             if !now.song && rack {
@@ -175,7 +217,11 @@ impl App {
     pub fn tick(&mut self) -> bool {
         session::play_trace::report_if_due();
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
-        debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
+        debug_assert_eq!(
+            self.state.session.touched,
+            Default::default(),
+            "views left to follow"
+        );
         self.dialog_tick();
         self.sync_sampler_waveforms_tick();
         self.project_save_tick();
@@ -192,7 +238,9 @@ impl App {
         }
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
-        if events.contains(crate::ui_events::UiEvent::AsyncWork) && self.state.session.samples.take_display_updates() {
+        if events.contains(crate::ui_events::UiEvent::AsyncWork)
+            && self.state.session.samples.take_display_updates()
+        {
             for win in [Win::Playlist, Win::ChannelRack, Win::Browser] {
                 if self.state.shown(win) {
                     self.damage_win(win);
@@ -202,7 +250,11 @@ impl App {
                 && ghost.wave.is_none()
                 && let Some(path) = ghost.wave_path.clone()
             {
-                let wave = self.state.session.samples.display_wave(&self.state.session.settings, &path);
+                let wave = self
+                    .state
+                    .session
+                    .samples
+                    .display_wave(&self.state.session.settings, &path);
                 ghost.attach_wave(wave.as_ref());
                 if ghost.wave.is_some() {
                     let bounds = crate::views::drag_preview::ghost_bounds(ghost, self.state.screen);
@@ -224,7 +276,9 @@ impl App {
         }
         let edited = self.observe_project_save_revision();
         let s = &mut self.state;
-        s.session.control.settle_tick(&mut s.session.project, edited);
+        s.session
+            .control
+            .settle_tick(&mut s.session.project, edited);
         // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md Â§1).
         if crate::note_props::follow(s) {
             self.invalidate();
@@ -239,10 +293,19 @@ impl App {
             || self.state.monitor.active()
             || self.state.session.transport.has_master_signal()
         {
-            let (tp, rate) = (&self.state.session.transport, self.state.session.transport.sample_rate());
+            let (tp, rate) = (
+                &self.state.session.transport,
+                self.state.session.transport.sample_rate(),
+            );
             let now = std::time::Instant::now();
-            let mut dirty = self.state.monitor.update(now, rate, || tp.take_peaks(), |b| tp.tap(b));
-            dirty |= self.state.monitor.note_true_peaks(now, tp.take_true_peaks());
+            let mut dirty = self
+                .state
+                .monitor
+                .update(now, rate, || tp.take_peaks(), |b| tp.tap(b));
+            dirty |= self
+                .state
+                .monitor
+                .note_true_peaks(now, tp.take_true_peaks());
             if dirty {
                 self.monitor_dirty = true;
                 self.damage_band(MONITOR_RECT);
@@ -258,7 +321,8 @@ impl App {
         if crate::piano_tools::locate_tick(&mut self.state) {
             self.invalidate();
         }
-        let rack_before = (!self.state.is_detached(Win::ChannelRack)).then(|| crate::views::rack::bounds(&self.state));
+        let rack_before = (!self.state.is_detached(Win::ChannelRack))
+            .then(|| crate::views::rack::bounds(&self.state));
         let rack_focused = crate::rack::focus_tick(&mut self.state, playing);
         let rack_filtered = crate::rack::filter_tick(&mut self.state);
         if rack_filtered {
@@ -313,11 +377,16 @@ impl App {
             if self.state.cpu.update(now, load, voices, dropouts, heard) {
                 self.damage_band(CPU_RECT);
                 let (x, y) = self.mouse;
-                if self.top_hit(x, y).is_some_and(|h| h.action == Action::CpuPanel) {
+                if self
+                    .top_hit(x, y)
+                    .is_some_and(|h| h.action == Action::CpuPanel)
+                {
                     self.hint = Cow::Owned(self.state.cpu.hint());
                     self.damage_band(HINT_RECT);
                 }
-                if self.state.settings.open && self.state.settings.tab == views::settings::AUDIO && self.audio_status()
+                if self.state.settings.open
+                    && self.state.settings.tab == views::settings::AUDIO
+                    && self.audio_status()
                 {
                     self.invalidate();
                 }
@@ -358,7 +427,14 @@ impl App {
             let waves = if self.state.mixer.waveforms {
                 let (cursor, rate, bins) = self.state.session.transport.take_waveforms();
                 let playing = self.state.session.transport.playing();
-                let changed = crate::mixer::feed_waveforms(&mut self.state, cursor, rate, &bins, playing, now);
+                let changed = crate::mixer::feed_waveforms(
+                    &mut self.state,
+                    cursor,
+                    rate,
+                    &bins,
+                    playing,
+                    now,
+                );
                 self.state.session.transport.recycle_waveforms(bins);
                 changed
             } else {
@@ -389,7 +465,10 @@ impl App {
 
     /// Update playback damage immediately before taking the frame's damage.
     pub fn prepare_playback_frame(&mut self) {
-        if self.state.session.transport.playing() || self.playback_state_changed() || self.activity_needs_frame() {
+        if self.state.session.transport.playing()
+            || self.playback_state_changed()
+            || self.activity_needs_frame()
+        {
             self.playback_damage();
         }
     }
@@ -415,10 +494,16 @@ mod playback_frame_tests {
         let mut app = App::new(None);
         app.prepare_playback_frame();
         let previous = app.state.session.transport.song();
-        app.state.session.transport.set_preferred_song_mode(!previous);
+        app.state
+            .session
+            .transport
+            .set_preferred_song_mode(!previous);
         assert!(app.playback_state_changed());
         assert!(app.tick(), "a transport change requests a frame");
-        assert_eq!(app.shown.song, previous, "the event-loop tick does not sample the frame");
+        assert_eq!(
+            app.shown.song, previous,
+            "the event-loop tick does not sample the frame"
+        );
         app.prepare_playback_frame();
         assert_eq!(app.shown.song, !previous);
         assert!(!app.playback_state_changed());

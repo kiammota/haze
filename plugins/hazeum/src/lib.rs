@@ -111,8 +111,13 @@ impl Default for Hazeum {
         };
         #[cfg(all(feature = "linked", feature = "editor"))]
         plugkit::inline::register(|| {
-            let state = HazeumState { params: plugin.params.clone(), scope: plugin.scope.clone() };
-            plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
+            let state = HazeumState {
+                params: plugin.params.clone(),
+                scope: plugin.scope.clone(),
+            };
+            plugkit::inline::EditorFactory(Arc::new(move || {
+                Box::new(editor::View::new(state.clone(), None))
+            }))
         });
         plugin
     }
@@ -126,7 +131,12 @@ fn process_effect_buses(
 ) {
     let (left, right) = output;
     let (direct_left, direct_right) = direct;
-    for (((l, r), dl), dr) in left.iter_mut().zip(right).zip(direct_left).zip(direct_right) {
+    for (((l, r), dl), dr) in left
+        .iter_mut()
+        .zip(right)
+        .zip(direct_left)
+        .zip(direct_right)
+    {
         let [wet_l, wet_r] = effects.process([*l, *r]);
         *l = wet_l + *dl;
         *r = wet_r + *dr;
@@ -134,7 +144,12 @@ fn process_effect_buses(
 }
 
 fn end(ctx: &mut impl ProcessContext<Hazeum>, timing: u32, note: Note) {
-    ctx.send_event(NoteEvent::VoiceTerminated { timing, channel: note.channel, note: note.key, voice_id: note.id });
+    ctx.send_event(NoteEvent::VoiceTerminated {
+        timing,
+        channel: note.channel,
+        note: note.key,
+        voice_id: note.id,
+    });
 }
 
 /// Free-running LFOs need the renderer's clock to advance between notes.
@@ -193,7 +208,12 @@ impl Plugin for Hazeum {
         })))
     }
 
-    fn initialize(&mut self, _: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
+    fn initialize(
+        &mut self,
+        _: &AudioIOLayout,
+        config: &BufferConfig,
+        ctx: &mut impl InitContext<Self>,
+    ) -> bool {
         if !config.sample_rate.is_finite() || !(8000.0..=384000.0).contains(&config.sample_rate) {
             return false;
         }
@@ -202,7 +222,10 @@ impl Plugin for Hazeum {
         self.params.live.clear();
         self.rate = f64::from(config.sample_rate);
         self.direct = std::array::from_fn(|_| vec![0.0; config.max_buffer_size as usize]);
-        self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        self.params.rate.store(
+            config.sample_rate.to_bits(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.synth.reset(self.params.oversampling());
         self.sequence.reset();
         self.transport = sequencer::TransportState::default();
@@ -238,15 +261,21 @@ impl Plugin for Hazeum {
         _: &mut AuxiliaryBuffers,
         ctx: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        self.params.table.take_bank(&mut self.table, &mut self.retired);
+        self.params
+            .table
+            .take_bank(&mut self.table, &mut self.retired);
         self.params.shapes.take(&mut self.shapes);
-        self.params.sources.take(&mut self.sources, &mut self.retired_sources);
+        self.params
+            .sources
+            .take(&mut self.sources, &mut self.retired_sources);
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
             ch.fill(0.0);
         }
-        let [left, right] = out else { return ProcessStatus::Normal };
+        let [left, right] = out else {
+            return ProcessStatus::Normal;
+        };
         let [direct_left, direct_right] = &mut self.direct;
         // Hosts must honor BufferConfig::max_buffer_size. Do not allocate in the callback.
         if len > direct_left.len() || len > direct_right.len() {
@@ -261,9 +290,16 @@ impl Plugin for Hazeum {
         let spectra = self.table.spectra();
         let transport = ctx.transport();
         let playing = transport.playing;
-        let tempo_bpm = transport.tempo.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(120.0);
+        let tempo_bpm = transport
+            .tempo
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(120.0);
         let render = RenderContext {
-            tables: [tables[settings.osc_a.table], tables[settings.osc_b.table], tables[settings.osc_c.table]],
+            tables: [
+                tables[settings.osc_a.table],
+                tables[settings.osc_b.table],
+                tables[settings.osc_c.table],
+            ],
             spectra: [
                 Some(spectra[settings.osc_a.table]),
                 Some(spectra[settings.osc_b.table]),
@@ -276,7 +312,8 @@ impl Plugin for Hazeum {
             tempo_bpm,
         };
         self.synth.set_factor(self.params.oversampling());
-        self.synth.set_mode(settings.voice_mode, |note| end(ctx, 0, note));
+        self.synth
+            .set_mode(settings.voice_mode, |note| end(ctx, 0, note));
         let sequence = self.params.sequence_settings();
         self.sequence.set_mode(sequence.mode, |action| {
             sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, 0, note));
@@ -305,10 +342,18 @@ impl Plugin for Hazeum {
                 at = t;
             }
             let mut apply = |action| {
-                sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, t as u32, note));
+                sequencer::dispatch(&mut self.synth, &settings, action, |note| {
+                    end(ctx, t as u32, note)
+                });
             };
             match event {
-                NoteEvent::NoteOn { channel, note, voice_id, velocity, .. } => {
+                NoteEvent::NoteOn {
+                    channel,
+                    note,
+                    voice_id,
+                    velocity,
+                    ..
+                } => {
                     #[cfg(feature = "editor")]
                     {
                         let slot = &mut self.host_held[usize::from(note & 127)];
@@ -318,39 +363,94 @@ impl Plugin for Hazeum {
                             *slot = slot.saturating_sub(1);
                         }
                     }
-                    self.sequence.note_on(Note { channel, key: note, id: voice_id }, velocity, &mut apply);
+                    self.sequence.note_on(
+                        Note {
+                            channel,
+                            key: note,
+                            id: voice_id,
+                        },
+                        velocity,
+                        &mut apply,
+                    );
                 }
-                NoteEvent::NoteOff { channel, note, voice_id, .. } => {
+                NoteEvent::NoteOff {
+                    channel,
+                    note,
+                    voice_id,
+                    ..
+                } => {
                     #[cfg(feature = "editor")]
                     {
                         let slot = &mut self.host_held[usize::from(note & 127)];
                         *slot = slot.saturating_sub(1);
                     }
-                    self.sequence.note_off(Note { channel, key: note, id: voice_id }, false, &mut apply);
+                    self.sequence.note_off(
+                        Note {
+                            channel,
+                            key: note,
+                            id: voice_id,
+                        },
+                        false,
+                        &mut apply,
+                    );
                 }
-                NoteEvent::Choke { channel, note, voice_id, .. } => {
+                NoteEvent::Choke {
+                    channel,
+                    note,
+                    voice_id,
+                    ..
+                } => {
                     #[cfg(feature = "editor")]
                     {
                         let slot = &mut self.host_held[usize::from(note & 127)];
                         *slot = slot.saturating_sub(1);
                     }
-                    self.sequence.note_off(Note { channel, key: note, id: voice_id }, true, &mut apply);
+                    self.sequence.note_off(
+                        Note {
+                            channel,
+                            key: note,
+                            id: voice_id,
+                        },
+                        true,
+                        &mut apply,
+                    );
                 }
                 NoteEvent::MidiPitchBend { channel, value, .. } => {
                     self.synth.bend(channel, f64::from(value * 2.0 - 1.0) * 2.0)
                 }
-                NoteEvent::MidiCC { channel, cc: 1, value, .. } => self.synth.wheel(channel, value),
-                NoteEvent::MidiCC { channel, cc: 64, value, .. } => self.synth.sustain(channel, value >= 0.5),
-                NoteEvent::MidiChannelPressure { channel, pressure, .. } => self.synth.aftertouch(channel, pressure),
-                NoteEvent::PolyPressure { channel, note, pressure, .. } => {
-                    self.synth.poly_aftertouch(channel, note, pressure)
-                }
-                NoteEvent::MidiCC { channel, cc: cc @ (120 | 123), .. } => {
+                NoteEvent::MidiCC {
+                    channel,
+                    cc: 1,
+                    value,
+                    ..
+                } => self.synth.wheel(channel, value),
+                NoteEvent::MidiCC {
+                    channel,
+                    cc: 64,
+                    value,
+                    ..
+                } => self.synth.sustain(channel, value >= 0.5),
+                NoteEvent::MidiChannelPressure {
+                    channel, pressure, ..
+                } => self.synth.aftertouch(channel, pressure),
+                NoteEvent::PolyPressure {
+                    channel,
+                    note,
+                    pressure,
+                    ..
+                } => self.synth.poly_aftertouch(channel, note, pressure),
+                NoteEvent::MidiCC {
+                    channel,
+                    cc: cc @ (120 | 123),
+                    ..
+                } => {
                     #[cfg(feature = "editor")]
                     self.host_held.fill(0);
                     self.synth.sustain(channel, false);
                     self.sequence.all_off(channel, cc == 120, &mut |action| {
-                        sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, t as u32, note));
+                        sequencer::dispatch(&mut self.synth, &settings, action, |note| {
+                            end(ctx, t as u32, note)
+                        });
                     });
                 }
                 _ => {}
@@ -376,7 +476,11 @@ impl Plugin for Hazeum {
             (direct_left, direct_right),
         );
         self.effects.set(self.params.effects());
-        process_effect_buses(&mut self.effects, (left, right), (direct_left, direct_right));
+        process_effect_buses(
+            &mut self.effects,
+            (left, right),
+            (direct_left, direct_right),
+        );
         #[cfg(feature = "editor")]
         {
             let mut mask = 0u128;
@@ -409,16 +513,21 @@ impl Plugin for Hazeum {
 
 impl ClapPlugin for Hazeum {
     const CLAP_ID: &'static str = CLAP_ID;
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Polyphonic band-limited wavetable synthesizer");
+    const CLAP_DESCRIPTION: Option<&'static str> =
+        Some("Polyphonic band-limited wavetable synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for Hazeum {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Hzum!";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 
 #[cfg(not(feature = "linked"))]

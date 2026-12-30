@@ -32,7 +32,13 @@ pub trait Logic {
     fn dragging(&self) -> bool;
     fn input(&mut self, input: Input) -> Vec<Action<Self::Menu>>;
     fn menu(&self, request: &Self::Menu) -> MenuDef<Self::Command>;
-    fn pick(&mut self, request: &Self::Menu, command: Self::Command, x: f32, y: f32) -> Vec<Action<Self::Menu>>;
+    fn pick(
+        &mut self,
+        request: &Self::Menu,
+        command: Self::Command,
+        x: f32,
+        y: f32,
+    ) -> Vec<Action<Self::Menu>>;
     fn take_edit(&mut self) -> bool {
         false
     }
@@ -51,11 +57,20 @@ pub struct Simple<L: Logic> {
 
 impl<L: Logic> Simple<L> {
     pub fn new(logic: L) -> Self {
-        Self { logic, menu: None, gestures: BTreeSet::new() }
+        Self {
+            logic,
+            menu: None,
+            gestures: BTreeSet::new(),
+        }
     }
 
     fn values(&self) -> Vec<(String, f32)> {
-        self.logic.vals().ptrs.keys().map(|id| (id.clone(), self.logic.vals().norm(id))).collect()
+        self.logic
+            .vals()
+            .ptrs
+            .keys()
+            .map(|id| (id.clone(), self.logic.vals().norm(id)))
+            .collect()
     }
 
     fn actions(&mut self, acts: Vec<Action<L::Menu>>) -> Vec<Output> {
@@ -82,8 +97,12 @@ impl<L: Logic> Simple<L> {
     fn change(&mut self, input: Input) -> Vec<Output> {
         let before = self.values();
         let acts = if let Input::MenuPick(id) = input {
-            let Some((req, cmds, x, y)) = self.menu.take() else { return Vec::new() };
-            let Some(cmd) = cmds.get(id as usize).cloned() else { return Vec::new() };
+            let Some((req, cmds, x, y)) = self.menu.take() else {
+                return Vec::new();
+            };
+            let Some(cmd) = cmds.get(id as usize).cloned() else {
+                return Vec::new();
+            };
             self.logic.pick(&req, cmd, x, y)
         } else {
             self.logic.input(input)
@@ -96,14 +115,22 @@ impl<L: Logic> Simple<L> {
                 continue;
             }
             if dragging && self.gestures.insert(id.clone()) {
-                out.push(Output::Gesture { id: id.clone(), phase: Gesture::Begin });
+                out.push(Output::Gesture {
+                    id: id.clone(),
+                    phase: Gesture::Begin,
+                });
             }
             out.push(Output::Param { id, value });
         }
         self.logic.vals_mut().clear_overlay();
         if !dragging {
             out.extend(
-                std::mem::take(&mut self.gestures).into_iter().map(|id| Output::Gesture { id, phase: Gesture::End }),
+                std::mem::take(&mut self.gestures)
+                    .into_iter()
+                    .map(|id| Output::Gesture {
+                        id,
+                        phase: Gesture::End,
+                    }),
             );
         }
         if self.logic.take_edit() {
@@ -142,14 +169,25 @@ pub fn menu_items<C: Clone>(def: &MenuDef<C>, commands: &mut Vec<C>) -> Vec<Menu
         .iter()
         .enumerate()
         .filter_map(|(i, item)| match item {
-            Native::Head(label) => {
-                Some(MenuItem { label: label.clone(), id: 0, enabled: false, checked: false, children: Vec::new() })
-            }
+            Native::Head(label) => Some(MenuItem {
+                label: label.clone(),
+                id: 0,
+                enabled: false,
+                checked: false,
+                children: Vec::new(),
+            }),
             Native::Sep | Native::Column => None,
-            Native::Item { label, mark, enabled, .. } => {
+            Native::Item {
+                label,
+                mark,
+                enabled,
+                ..
+            } => {
                 let id = commands.len() as u32;
                 commands.push(def.cmds[i].clone());
-                let children = def.sub(i).map_or_else(Vec::new, |sub| menu_items(sub, commands));
+                let children = def
+                    .sub(i)
+                    .map_or_else(Vec::new, |sub| menu_items(sub, commands));
                 Some(MenuItem {
                     label: label.clone(),
                     id,

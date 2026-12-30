@@ -24,7 +24,9 @@ pub fn panel(c: &mut Canvas, t: &theme::Palette, title: &str, status: &str, prog
     let phase = {
         static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         let now = std::time::Instant::now();
-        now.saturating_duration_since(*EPOCH.get_or_init(|| now)).as_secs_f32() * std::f32::consts::TAU
+        now.saturating_duration_since(*EPOCH.get_or_init(|| now))
+            .as_secs_f32()
+            * std::f32::consts::TAU
     };
     c.arc(cx, cy, 8.0, phase, 4.2, 2.2, t.accent);
     c.text_clip(Font::new(14), x, r.y + 35.0, r.w - 32.0, t.text_dim, status);
@@ -32,14 +34,22 @@ pub fn panel(c: &mut Canvas, t: &theme::Palette, title: &str, status: &str, prog
     kit::sunken(c, t, track, t.sunken_dark);
     let w = ((track.w - 4.0) * progress.clamp(0.0, 1.0)).round();
     if w > 0.0 {
-        c.fill_rect(Rect::new(track.x + 2.0, track.y + 2.0, w, track.h - 4.0), t.accent);
+        c.fill_rect(
+            Rect::new(track.x + 2.0, track.y + 2.0, w, track.h - 4.0),
+            t.accent,
+        );
     }
 }
 
 /// The progress panel, centred in the window (Haze design, spec: ui/project-loading.md §3).
 pub fn panel_rect(screen: (f32, f32)) -> Rect {
     let (w, h) = (420.0, 92.0);
-    Rect::new(((screen.0 - w) / 2.0).round(), ((screen.1 - h) / 2.0).round(), w, h)
+    Rect::new(
+        ((screen.0 - w) / 2.0).round(),
+        ((screen.1 - h) / 2.0).round(),
+        w,
+        h,
+    )
 }
 
 #[cfg(test)]
@@ -51,7 +61,10 @@ mod tests {
         let started = std::time::Instant::now();
         while loading.status() == "Checking project samples" {
             loading.decode_done();
-            assert!(started.elapsed() < std::time::Duration::from_secs(10), "sample planning completes");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(10),
+                "sample planning completes"
+            );
             std::thread::yield_now();
         }
     }
@@ -64,7 +77,9 @@ mod tests {
     fn decoding_threads_follow_threaded_loading() {
         assert!(check(&THREADED_SAMPLE_LOADING), "on by default");
         set_check(&THREADED_SAMPLE_LOADING, true);
-        let cores = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
+        let cores = std::thread::available_parallelism()
+            .map_or(2, |n| n.get())
+            .clamp(1, 4);
         assert_eq!(
             (
                 workers(&crate::settings_file::store(), 0),
@@ -100,7 +115,10 @@ mod tests {
         // Off the UI thread all the same: every file comes back from the one worker.
         let t = std::time::Instant::now();
         while !l.decode_done() {
-            assert!(t.elapsed() < std::time::Duration::from_secs(10), "the worker finishes");
+            assert!(
+                t.elapsed() < std::time::Duration::from_secs(10),
+                "the worker finishes"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!((l.decoded, l.files), (6, 6));

@@ -56,12 +56,19 @@ impl Ring {
     /// Pushes up to `n` samples. Concurrent device callbacks never wait for
     /// each other. A contended callback reports its samples as dropped.
     pub(crate) fn push_with(&self, n: usize, mut at: impl FnMut(usize) -> f32) -> usize {
-        if self.producer.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        if self
+            .producer
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
             return 0;
         }
         let _producer = ProducerGuard(&self.producer);
         let head = self.head.load(Ordering::Relaxed);
-        let free = self.buf.len().saturating_sub(head.wrapping_sub(self.tail.load(Ordering::Acquire)));
+        let free = self
+            .buf
+            .len()
+            .saturating_sub(head.wrapping_sub(self.tail.load(Ordering::Acquire)));
         let n = n.min(free);
         for k in 0..n {
             // Safety: the slot is free (the consumer has read past it) and only this producer writes.
@@ -77,13 +84,16 @@ impl Ring {
         let head = self.head.load(Ordering::Acquire);
         // Safety: slots between tail and head were written and published by the producer.
         let count = head.wrapping_sub(tail).min(self.buf.len());
-        out.extend((0..count).map(|i| unsafe { *self.buf[tail.wrapping_add(i) % self.buf.len()].get() }));
+        out.extend(
+            (0..count).map(|i| unsafe { *self.buf[tail.wrapping_add(i) % self.buf.len()].get() }),
+        );
         self.tail.store(head, Ordering::Release);
     }
 
     /// Empties it. Consumer only.
     pub(crate) fn clear(&self) {
-        self.tail.store(self.head.load(Ordering::Acquire), Ordering::Release);
+        self.tail
+            .store(self.head.load(Ordering::Acquire), Ordering::Release);
     }
 }
 
@@ -142,7 +152,10 @@ impl Capture {
 
     /// The inputs to take: the first, and whether it is a pair.
     pub fn source(&self) -> (usize, bool) {
-        (self.first.load(Ordering::Relaxed) as usize, self.stereo.load(Ordering::Relaxed))
+        (
+            self.first.load(Ordering::Relaxed) as usize,
+            self.stereo.load(Ordering::Relaxed),
+        )
     }
 
     /// Stereo frames that came in since `start`.
@@ -162,8 +175,11 @@ impl Capture {
         }
         let (first, stereo) = self.source();
         let second = if stereo { first + 1 } else { first };
-        let went = self.ring.push_with(2 * frames, |k| at(if k % 2 == 0 { first } else { second }, k / 2));
-        self.dropped.fetch_add(((2 * frames - went) / 2) as u64, Ordering::Relaxed);
+        let went = self.ring.push_with(2 * frames, |k| {
+            at(if k % 2 == 0 { first } else { second }, k / 2)
+        });
+        self.dropped
+            .fetch_add(((2 * frames - went) / 2) as u64, Ordering::Relaxed);
         self.frames.fetch_add(frames as u64, Ordering::AcqRel);
     }
 
@@ -187,7 +203,11 @@ impl Input {
     /// "In 1 - In 2", "In 3" (spec §2 The button and the menu).
     pub fn label(&self) -> String {
         let n = self.first + 1;
-        if self.stereo { format!("In {n} - In {}", n + 1) } else { format!("In {n}") }
+        if self.stereo {
+            format!("In {n} - In {}", n + 1)
+        } else {
+            format!("In {n}")
+        }
     }
 
     /// As kept in `settings.txt` (`rec_input`).
@@ -206,12 +226,22 @@ impl Input {
         let asio = it.next()? == "asio";
         let first = it.next()?.parse().ok()?;
         let stereo = it.next()? == "stereo";
-        Some(Input { device: it.next()?.to_string(), asio, first, stereo })
+        Some(Input {
+            device: it.next()?.to_string(),
+            asio,
+            first,
+            stereo,
+        })
     }
 
     /// The inputs of a device with `channels` inputs: its pairs, then each channel.
     pub fn of(device: &str, asio: bool, channels: u16) -> Vec<Input> {
-        let d = |first, stereo| Input { device: device.to_string(), asio, first, stereo };
+        let d = |first, stereo| Input {
+            device: device.to_string(),
+            asio,
+            first,
+            stereo,
+        };
         let pairs = (0..channels / 2).map(|p| d(2 * p, true));
         pairs.chain((0..channels).map(|c| d(c, false))).collect()
     }
@@ -231,8 +261,9 @@ pub fn set_last_input(st: &crate::settings_file::SettingsStore, i: &Input) {
 pub fn devices() -> Vec<(String, bool, u16)> {
     let cfg = crate::audio_cfg::AudioCfg::current();
     if let Some(name) = cfg.asio_driver() {
-        let opened =
-            crate::device::last().filter(|d| d.host == crate::device::ASIO && d.name == name).map(|d| d.inputs);
+        let opened = crate::device::last()
+            .filter(|d| d.host == crate::device::ASIO && d.name == name)
+            .map(|d| d.inputs);
         return vec![(name.to_string(), true, opened.unwrap_or(2))];
     }
     #[cfg(feature = "device")]
@@ -249,14 +280,22 @@ fn system_inputs() -> Vec<(String, bool, u16)> {
     use cpal::traits::HostTrait;
     use crate::device::system_input::input_config;
     let cfg = crate::audio_cfg::AudioCfg::current();
-    let channels =
-        |d: &cpal::Device| input_config(d).inspect_err(|e| eprintln!("audio input {e}")).map_or(0, |c| c.channels());
+    let channels = |d: &cpal::Device| {
+        input_config(d)
+            .inspect_err(|e| eprintln!("audio input {e}"))
+            .map_or(0, |c| c.channels())
+    };
     let mut v: Vec<(String, bool, u16)> = crate::audio_cfg::input_device(&cfg)
         .map(|d| (crate::audio_cfg::device_name(&d), false, channels(&d)))
         .into_iter()
         .collect();
     let host = crate::audio_cfg::host(&cfg);
-    for d in host.input_devices().into_iter().flatten().filter(crate::audio_cfg::recordable) {
+    for d in host
+        .input_devices()
+        .into_iter()
+        .flatten()
+        .filter(crate::audio_cfg::recordable)
+    {
         let name = crate::audio_cfg::device_name(&d);
         if !v.iter().any(|(n, ..)| *n == name) {
             v.push((name, false, channels(&d)));
@@ -296,7 +335,8 @@ pub fn open_input(name: &str) -> Result<InputStream, String> {
     use cpal::traits::StreamTrait;
     use cpal::SampleFormat;
     let host = crate::audio_cfg::host(&crate::audio_cfg::AudioCfg::current());
-    let device = crate::audio_cfg::find_input(&host, name).ok_or_else(|| format!("{name} is not there"))?;
+    let device =
+        crate::audio_cfg::find_input(&host, name).ok_or_else(|| format!("{name} is not there"))?;
     let supported = crate::device::system_input::input_config(&device)?;
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
@@ -311,7 +351,11 @@ pub fn open_input(name: &str) -> Result<InputStream, String> {
     }?;
     stream.play().map_err(|e| e.to_string())?;
     let alsa = host.id().name() == "ALSA";
-    Ok(InputStream { stream: Some(stream), alsa, rate: config.sample_rate })
+    Ok(InputStream {
+        stream: Some(stream),
+        alsa,
+        rate: config.sample_rate,
+    })
 }
 
 #[cfg(feature = "device")]
@@ -327,8 +371,9 @@ where
             *config,
             move |data: &[T], _| {
                 // An input past the device's channels is its last one.
-                capture()
-                    .push(data.len() / channels, |c, f| data[f * channels + c.min(channels - 1)].to_sample::<f32>());
+                capture().push(data.len() / channels, |c, f| {
+                    data[f * channels + c.min(channels - 1)].to_sample::<f32>()
+                });
             },
             |e| eprintln!("audio input stream: {e}"),
             None,
@@ -422,16 +467,35 @@ impl Recorder {
                 drop(raw);
                 let frames = samples / 2;
                 let head = h.load(Ordering::Acquire);
-                let file = f.lock().map_or_else(|e| e.into_inner().clone(), |f| f.clone());
-                let n = segment_wav(&part, &file, r.load(Ordering::Acquire), b.load(Ordering::Acquire), head, frames)
-                    .map_err(|e| e.to_string());
+                let file = f
+                    .lock()
+                    .map_or_else(|e| e.into_inner().clone(), |f| f.clone());
+                let n = segment_wav(
+                    &part,
+                    &file,
+                    r.load(Ordering::Acquire),
+                    b.load(Ordering::Acquire),
+                    head,
+                    frames,
+                )
+                .map_err(|e| e.to_string());
                 if !k.load(Ordering::Acquire) {
                     let _ = std::fs::remove_file(&part);
                 }
                 Ok((file, n?))
             })
             .map_err(|e| e.to_string())?;
-        Ok(Recorder { stop, head, rate, written, part: p, keep, bits, file: target, thread: Some(thread) })
+        Ok(Recorder {
+            stop,
+            head,
+            rate,
+            written,
+            part: p,
+            keep,
+            bits,
+            file: target,
+            thread: Some(thread),
+        })
     }
 
     /// Frames on disk so far (in the raw file, before the head is left out).
@@ -483,7 +547,11 @@ impl Recorder {
 
     /// The WAV and its frames.
     pub fn join(mut self) -> Result<(PathBuf, u64), String> {
-        self.thread.take().ok_or("already joined")?.join().map_err(|_| "the recorder stopped".to_string())?
+        self.thread
+            .take()
+            .ok_or("already joined")?
+            .join()
+            .map_err(|_| "the recorder stopped".to_string())?
     }
 }
 
@@ -496,7 +564,14 @@ fn to_wav(part: &Path, wav: &Path, rate: u32, head: i64, frames: u64) -> std::io
 /// Makes WAV `wav` (stereo at `rate`, `bits` 16 or 24 for integer samples, else 32-bit float) of frames `start..end`
 /// of the raw frames in `part` (a negative start: that much silence first); returns its frames. A loop record pass is a
 /// part of its take (spec: audio/disk-recording.md §1); integer samples are rounded and clipped, not dithered (audio/disk-recording.md §2).
-pub fn segment_wav(part: &Path, wav: &Path, rate: u32, bits: u32, start: i64, end: u64) -> std::io::Result<u64> {
+pub fn segment_wav(
+    part: &Path,
+    wav: &Path,
+    rate: u32,
+    bits: u32,
+    start: i64,
+    end: u64,
+) -> std::io::Result<u64> {
     let (head, frames) = (start, end);
     let skip = head.max(0) as u64;
     let pad = (-head).max(0) as u64;
@@ -581,14 +656,24 @@ mod tests {
                 })
             })
         };
-        entered_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
-        assert_eq!(ring.push_with(4, |_| 99.0), 0, "a second callback must never wait or overwrite");
+        entered_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(
+            ring.push_with(4, |_| 99.0),
+            0,
+            "a second callback must never wait or overwrite"
+        );
         resume_tx.send(()).unwrap();
         assert_eq!(first.join().unwrap(), 4);
         let mut out = Vec::new();
         ring.pop_into(&mut out);
         assert_eq!(out, [0.0, 1.0, 2.0, 3.0]);
-        assert_eq!(ring.push_with(2, |_| 7.0), 2, "the producer slot is released");
+        assert_eq!(
+            ring.push_with(2, |_| 7.0),
+            2,
+            "the producer slot is released"
+        );
     }
 
     #[test]
@@ -623,8 +708,14 @@ mod tests {
         assert_eq!(labels, ["In 1 - In 2", "In 1", "In 2", "In 3"]);
         assert_eq!(Input::parse(&v[0].key()), Some(v[0].clone()));
         assert_eq!(Input::parse(&v[3].key()), Some(v[3].clone()));
-        let t = chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap().and_hms_opt(21, 48, 43).unwrap();
-        assert_eq!(file_name("untitled", t), "untitled_2026-10-19 21-48-43_REC.wav");
+        let t = chrono::NaiveDate::from_ymd_opt(2026, 10, 19)
+            .unwrap()
+            .and_hms_opt(21, 48, 43)
+            .unwrap();
+        assert_eq!(
+            file_name("untitled", t),
+            "untitled_2026-10-19 21-48-43_REC.wav"
+        );
     }
 
     /// The WAV leaves out the frames before the head, or starts with silence for a negative one.
@@ -638,23 +729,46 @@ mod tests {
         let wav = dir.join("t.wav");
         assert_eq!(to_wav(&part, &wav, 48000, 1, 4).unwrap(), 3);
         let b = std::fs::read(&wav).unwrap();
-        let data: Vec<f32> = b[44..].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
+        let data: Vec<f32> = b[44..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
         assert_eq!(data, [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
         assert_eq!(to_wav(&part, &wav, 48000, -1, 4).unwrap(), 5);
         let b = std::fs::read(&wav).unwrap();
         assert_eq!(b.len(), 44 + 5 * 8);
         assert_eq!(&b[44..52], &[0u8; 8]);
         // 16 and 24-bit integer: rounded and clipped.
-        let raw: Vec<u8> = [0.5f32, -1.0, 2.0, 0.25].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let raw: Vec<u8> = [0.5f32, -1.0, 2.0, 0.25]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
         std::fs::write(&part, raw).unwrap();
         assert_eq!(segment_wav(&part, &wav, 44100, 16, 0, 2).unwrap(), 2);
         let b = std::fs::read(&wav).unwrap();
-        assert_eq!((u16::from_le_bytes([b[20], b[21]]), u16::from_le_bytes([b[34], b[35]]), b.len()), (1, 16, 44 + 8));
-        let v: Vec<i16> = b[44..].as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
+        assert_eq!(
+            (
+                u16::from_le_bytes([b[20], b[21]]),
+                u16::from_le_bytes([b[34], b[35]]),
+                b.len()
+            ),
+            (1, 16, 44 + 8)
+        );
+        let v: Vec<i16> = b[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_le_bytes(*c))
+            .collect();
         assert_eq!(v, [16384, -32767, 32767, 8192]);
         assert_eq!(segment_wav(&part, &wav, 44100, 24, 1, 2).unwrap(), 1);
         let b = std::fs::read(&wav).unwrap();
-        assert_eq!((u16::from_le_bytes([b[34], b[35]]), &b[44..]), (24, &[0xff, 0xff, 0x7f, 0x00, 0x00, 0x20][..]));
+        assert_eq!(
+            (u16::from_le_bytes([b[34], b[35]]), &b[44..]),
+            (24, &[0xff, 0xff, 0x7f, 0x00, 0x00, 0x20][..])
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

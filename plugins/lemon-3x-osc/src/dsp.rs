@@ -91,7 +91,11 @@ impl Lfo {
             return 0.0;
         }
         let tl = t - self.delay;
-        let fade = if self.attack > 0.0 { (tl / self.attack).min(1.0) } else { 1.0 };
+        let fade = if self.attack > 0.0 {
+            (tl / self.attack).min(1.0)
+        } else {
+            1.0
+        };
         self.amount * fade * self.wave(self.hz * tl)
     }
 }
@@ -114,7 +118,9 @@ pub struct Target {
 impl Target {
     /// Envelope level × amount plus the LFO at time `t` (stored units), `None` once a volume envelope has ended.
     fn mod_at(&self, t: f64, off: Option<f64>) -> f64 {
-        let e = self.env.map_or(0.0, |e| e.amount * e.level(t, off).unwrap_or(0.0));
+        let e = self
+            .env
+            .map_or(0.0, |e| e.amount * e.level(t, off).unwrap_or(0.0));
         e + self.lfo.value(t)
     }
 
@@ -146,7 +152,10 @@ pub struct Block {
 
 impl Default for Block {
     fn default() -> Self {
-        let osc = |semis: f64| Osc { semis, ..Osc::default() };
+        let osc = |semis: f64| Osc {
+            semis,
+            ..Osc::default()
+        };
         Block {
             osc: [osc(0.0), osc(-12.0), osc(-24.0)],
             m2: 0.5,
@@ -231,7 +240,11 @@ fn prim1(shape: u8, u: f64) -> f64 {
         SAW => u * u - u,
         ROUNDED_SAW => {
             let p = |u: f64| u - 2.0 * RS_TAU * (1.0 - (-u / RS_TAU).exp());
-            if u < RS_DROP { p(u) } else { p(RS_DROP) - (u - RS_DROP) }
+            if u < RS_DROP {
+                p(u)
+            } else {
+                p(RS_DROP) - (u - RS_DROP)
+            }
         }
         _ => 0.0,
     }
@@ -339,7 +352,12 @@ impl Wave {
         let n = self.pts.len();
         let x = u * n as f64;
         let i = (x as usize).min(n - 1);
-        (i, x - i as f64, f64::from(self.pts[i]), f64::from(self.pts[(i + 1) % n]))
+        (
+            i,
+            x - i as f64,
+            f64::from(self.pts[i]),
+            f64::from(self.pts[(i + 1) % n]),
+        )
     }
 
     /// The wave at phase `u`.
@@ -380,7 +398,15 @@ fn log_interp(pts: &[(f64, f64)], x: f64) -> f64 {
 
 /// Natural frequency of the LP-family types (1..5) for a stored cutoff.
 pub fn lp_hz(c: f64) -> f64 {
-    log_interp(&[(32.0, 405.0), (64.0, 837.0), (128.0, 2727.0), (192.0, 8203.0)], c)
+    log_interp(
+        &[
+            (32.0, 405.0),
+            (64.0, 837.0),
+            (128.0, 2727.0),
+            (192.0, 8203.0),
+        ],
+        c,
+    )
 }
 
 /// Damping of the LP-family types for a stored resonance.
@@ -424,7 +450,12 @@ impl SvfCoefs {
     fn new(hz: f64, k: f64, sr: f64) -> Self {
         let g = (PI * hz.clamp(5.0, sr * 0.49) / sr).tan();
         let a1 = 1.0 / (1.0 + g * (g + k));
-        SvfCoefs { a1, a2: g * a1, a3: g * g * a1, k }
+        SvfCoefs {
+            a1,
+            a2: g * a1,
+            a3: g * g * a1,
+            k,
+        }
     }
 }
 
@@ -538,7 +569,10 @@ struct Voice {
 fn split(pan: f32, level: f32) -> [f64; 2] {
     let lv = f64::from(level);
     let a = (f64::from(pan.clamp(-1.0, 1.0)) + 1.0) * (PI / 4.0);
-    [f64::from((lv * a.cos()) as f32), f64::from((lv * a.sin()) as f32)]
+    [
+        f64::from((lv * a.cos()) as f32),
+        f64::from((lv * a.sin()) as f32),
+    ]
 }
 
 /// The closing fade's factor on its sample `j` (from 0): `(cos(single(j + 1) * single(pi / 442)) + 1) * 0.5`.
@@ -666,7 +700,11 @@ impl Engine {
     }
 
     pub fn note_off(&mut self, key: u8) {
-        for v in self.voices.iter_mut().filter(|v| v.key == key && v.off.is_none()) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.key == key && v.off.is_none())
+        {
             v.off = Some(v.n);
         }
     }
@@ -674,7 +712,10 @@ impl Engine {
     /// Note-off of one voice by its host id (falls back to the key).
     pub fn note_off_id(&mut self, key: u8, id: Option<i32>) {
         if let Some(i) = id
-            && let Some(v) = self.voices.iter_mut().find(|v| v.id == Some(i) && v.off.is_none())
+            && let Some(v) = self
+                .voices
+                .iter_mut()
+                .find(|v| v.id == Some(i) && v.off.is_none())
         {
             v.off = Some(v.n);
             return;
@@ -720,7 +761,11 @@ impl Engine {
 
     /// Cuts the voices of `key` with the short fade.
     pub fn choke(&mut self, key: u8) {
-        for v in self.voices.iter_mut().filter(|v| v.key == key && v.cut.is_none()) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.key == key && v.cut.is_none())
+        {
             v.cut = Some(v.n);
         }
     }
@@ -733,7 +778,11 @@ impl Engine {
 
     /// The sample on which a voice's closing fade starts: its note's end without a volume envelope, or a cut.
     fn closing(v: &Voice, b: &Block) -> Option<u64> {
-        let off = if b.targets[T_VOL].env.is_none() { v.off } else { None };
+        let off = if b.targets[T_VOL].env.is_none() {
+            v.off
+        } else {
+            None
+        };
         match (off, v.cut) {
             (Some(o), Some(c)) => Some(o.min(c)),
             (o, c) => o.or(c),
@@ -794,7 +843,10 @@ impl Engine {
             let t0 = v.n as f64 / sr;
             let off = v.off.map(|o| o as f64 / sr);
             let close = Self::closing(v, b);
-            let Some(g0) = self.gain_at(v, b, v.n).filter(|_| close.is_none_or(|c| v.n < c + FADE_SAMPLES)) else {
+            let Some(g0) = self
+                .gain_at(v, b, v.n)
+                .filter(|_| close.is_none_or(|c| v.n < c + FADE_SAMPLES))
+            else {
                 v.done = true;
                 continue;
             };
@@ -813,8 +865,11 @@ impl Engine {
             let co = if filter_off && v.mods == [0.0; 2] {
                 Coefs::Off
             } else {
-                let c = b.cutoff + v.mods[0] * 256.0 + b.targets[T_CUT].mod_at(t0, off) / 128.0 * 256.0;
-                let q = b.resonance + v.mods[1] * 256.0 + b.targets[T_RES].mod_at(t0, off) / 128.0 * 256.0;
+                let c =
+                    b.cutoff + v.mods[0] * 256.0 + b.targets[T_CUT].mod_at(t0, off) / 128.0 * 256.0;
+                let q = b.resonance
+                    + v.mods[1] * 256.0
+                    + b.targets[T_RES].mod_at(t0, off) / 128.0 * 256.0;
                 coefs(b.filter, c, q, sr)
             };
             let dg = (g1 - g0) / len as f64;
@@ -822,10 +877,14 @@ impl Engine {
             // the velocity in `g`); a change glides over the span.
             let to = split(v.pan + lpan, volume);
             let from = v.sides.replace(to).unwrap_or(to);
-            let ds = [(to[0] - from[0]) / len as f64, (to[1] - from[1]) / len as f64];
+            let ds = [
+                (to[0] - from[0]) / len as f64,
+                (to[1] - from[1]) / len as f64,
+            ];
             for i in 0..len {
                 let a = v.n + i as u64;
-                let g = (g0 + dg * i as f64) * close.map_or(1.0, |c| if a < c { 1.0 } else { fade(a - c) });
+                let g = (g0 + dg * i as f64)
+                    * close.map_or(1.0, |c| if a < c { 1.0 } else { fade(a - c) });
                 let k = (i + 1) as f64;
                 let side = [from[0] + ds[0] * k, from[1] + ds[1] * k];
                 let mut out = [0.0f64; 2];
@@ -853,7 +912,11 @@ impl Engine {
                         v.ph[n][s] = p - p.floor();
                     }
                     let mix12 = w[0] * osc[0] + w[1] * osc[1];
-                    let y = if b.am { mix12 * (1.0 - b.m3 * osc[2]) } else { (1.0 - b.m3) * mix12 + b.m3 * osc[2] };
+                    let y = if b.am {
+                        mix12 * (1.0 - b.m3 * osc[2])
+                    } else {
+                        (1.0 - b.m3) * mix12 + b.m3 * osc[2]
+                    };
                     *o = v.filt[s].tick(&co, y) * g * side[s];
                 }
                 l[i] += out[0] as f32;
@@ -876,7 +939,13 @@ mod tests {
 
     const SR: f32 = 44100.0;
 
-    fn render(b: &Block, key: u8, vel: f32, frames: usize, off_at: Option<usize>) -> (Vec<f32>, Vec<f32>) {
+    fn render(
+        b: &Block,
+        key: u8,
+        vel: f32,
+        frames: usize,
+        off_at: Option<usize>,
+    ) -> (Vec<f32>, Vec<f32>) {
         let mut e = Engine::new(SR);
         e.note_on(key, vel, None, b);
         let (mut l, mut r) = (vec![0.0; frames], vec![0.0; frames]);
@@ -893,7 +962,11 @@ mod tests {
 
     /// Only osc 1 sounds: mix levels 0.
     fn solo(shape: u8) -> Block {
-        let mut b = Block { m2: 0.0, m3: 0.0, ..Block::default() };
+        let mut b = Block {
+            m2: 0.0,
+            m3: 0.0,
+            ..Block::default()
+        };
         b.osc[0].shape = shape;
         b
     }
@@ -964,10 +1037,19 @@ mod tests {
         assert!((sum / n as f64 - 0.625).abs() < 0.01, "{}", sum / n as f64);
         // Noise: rms 1/√3, sides independent.
         let (l, r) = render(&solo(NOISE), 60, 100.0 / 128.0, 44100, None);
-        let rms = (l.iter().map(|x| f64::from(*x / 0.70711).powi(2)).sum::<f64>() / l.len() as f64).sqrt();
+        let rms = (l
+            .iter()
+            .map(|x| f64::from(*x / 0.70711).powi(2))
+            .sum::<f64>()
+            / l.len() as f64)
+            .sqrt();
         assert!((rms - 0.5774).abs() < 0.01, "{rms}");
-        let corr: f64 =
-            l.iter().zip(&r).map(|(a, b)| f64::from(*a) * f64::from(*b)).sum::<f64>() / (l.len() as f64 * 0.5 * 0.333);
+        let corr: f64 = l
+            .iter()
+            .zip(&r)
+            .map(|(a, b)| f64::from(*a) * f64::from(*b))
+            .sum::<f64>()
+            / (l.len() as f64 * 0.5 * 0.333);
         assert!(corr.abs() < 0.05);
     }
 
@@ -977,10 +1059,15 @@ mod tests {
         for sh in [SINE, TRIANGLE, SQUARE, SAW, ROUNDED_SAW] {
             for &(u, dt) in &[(0.1, 0.01), (0.49, 0.03), (0.98, 0.05), (0.8, 0.07)] {
                 let steps = 2000;
-                let num: f64 =
-                    (0..steps).map(|i| wave(sh, (u + dt * (i as f64 + 0.5) / steps as f64).fract())).sum::<f64>()
-                        / steps as f64;
-                assert!((boxed(sh, u, dt) - num).abs() < 2e-3, "shape {sh} at {u}: {} vs {num}", boxed(sh, u, dt));
+                let num: f64 = (0..steps)
+                    .map(|i| wave(sh, (u + dt * (i as f64 + 0.5) / steps as f64).fract()))
+                    .sum::<f64>()
+                    / steps as f64;
+                assert!(
+                    (boxed(sh, u, dt) - num).abs() < 2e-3,
+                    "shape {sh} at {u}: {} vs {num}",
+                    boxed(sh, u, dt)
+                );
             }
         }
         assert!(boxed(SAW, 0.99, 0.02) > -0.5 && boxed(SAW, 0.99, 0.02) < 0.5);
@@ -1022,8 +1109,14 @@ mod tests {
         let (l, r) = play((0.5, 0.25), -0.5, None);
         let [gl, gr] = split(-0.25, 0.5);
         for i in 0..4 * CTL {
-            assert!((f64::from(l[i]) - f64::from(l0[i]) * gl).abs() < 1e-6, "{i}");
-            assert!((f64::from(r[i]) - f64::from(r0[i]) * gr).abs() < 1e-6, "{i}");
+            assert!(
+                (f64::from(l[i]) - f64::from(l0[i]) * gl).abs() < 1e-6,
+                "{i}"
+            );
+            assert!(
+                (f64::from(r[i]) - f64::from(r0[i]) * gr).abs() < 1e-6,
+                "{i}"
+            );
         }
         // The channel moves to 1, centre: the third span glides from the old split to the new one.
         let (l, _) = play((0.5, 0.25), -0.5, Some((1.0, 0.0)));
@@ -1032,7 +1125,10 @@ mod tests {
             let i = 2 * CTL + k;
             let g = gl + (to - gl) * (k + 1) as f64 / CTL as f64;
             assert!((f64::from(l[i]) - f64::from(l0[i]) * g).abs() < 1e-6, "{i}");
-            assert!((f64::from(l[i + CTL]) - f64::from(l0[i + CTL]) * to).abs() < 1e-6, "{i}");
+            assert!(
+                (f64::from(l[i + CTL]) - f64::from(l0[i + CTL]) * to).abs() < 1e-6,
+                "{i}"
+            );
         }
     }
 
@@ -1042,7 +1138,11 @@ mod tests {
     fn a_notes_mods_move_its_filter() {
         let mut open = solo(SAW);
         open.filter = 1;
-        let shut = Block { cutoff: 128.0, resonance: 64.0, ..open };
+        let shut = Block {
+            cutoff: 128.0,
+            resonance: 64.0,
+            ..open
+        };
         let play = |b: &Block, id: i32| {
             let mut e = Engine::new(SR);
             e.note_on(60, 100.0 / 128.0, Some(7), b);
@@ -1054,7 +1154,11 @@ mod tests {
         };
         assert_eq!(play(&open, 7), play(&shut, 8));
         assert_ne!(play(&open, 8), play(&shut, 8));
-        assert_eq!(play(&open, 8), play(&solo(SAW), 8), "cutoff 256 without mods: no filter");
+        assert_eq!(
+            play(&open, 8),
+            play(&solo(SAW), 8),
+            "cutoff 256 without mods: no filter"
+        );
     }
 
     #[test]
@@ -1085,10 +1189,17 @@ mod tests {
         let mut b = solo(SINE);
         b.m3 = 1.0;
         b.am = true;
-        b.osc[2] = Osc { shape: SINE, ..Osc::default() };
+        b.osc[2] = Osc {
+            shape: SINE,
+            ..Osc::default()
+        };
         let (l, _) = render(&b, 60, 100.0 / 128.0, 200, None);
         for (i, x) in l.iter().enumerate().skip(1) {
-            let s = boxed(SINE, (i as f64 * KEY60_HZ / 44100.0).fract(), KEY60_HZ / 44100.0) * 0.70711;
+            let s = boxed(
+                SINE,
+                (i as f64 * KEY60_HZ / 44100.0).fract(),
+                KEY60_HZ / 44100.0,
+            ) * 0.70711;
             assert!((f64::from(*x) - s * (1.0 - s)).abs() < 1e-3);
         }
     }
@@ -1098,7 +1209,11 @@ mod tests {
         let b = solo(SQUARE);
         let (l, _) = render(&b, 60, 100.0 / 128.0, 4410, Some(2205));
         let ms = |m: f64| 2205 + (m * 44.1) as usize;
-        assert!((l[ms(5.0)].abs() / 0.70711 - 0.5).abs() < 0.02, "{}", l[ms(5.0)]);
+        assert!(
+            (l[ms(5.0)].abs() / 0.70711 - 0.5).abs() < 0.02,
+            "{}",
+            l[ms(5.0)]
+        );
         assert!((l[ms(2.0)].abs() / 0.70711 - 0.905).abs() < 0.02);
         assert!(l[ms(10.5)..].iter().all(|x| *x == 0.0));
         assert_eq!(fade(0), f64::from((PI / 442.0) as f32).cos() * 0.5 + 0.5);
@@ -1163,12 +1278,35 @@ mod tests {
         };
         b.targets[T_PITCH].env = envelope::Params::new(&rec);
         let (l, _) = render(&b, 60, 0.78, 22050, None);
-        assert!((freq(&l[4410..]) - 1046.5).abs() < 0.5, "{}", freq(&l[4410..]));
-        assert!((lfo_hz(32950, 0.0) - 0.5).abs() < 1e-3, "{}", lfo_hz(32950, 0.0));
-        assert!((lfo_hz(20000, 0.0) - 2.2).abs() < 0.05, "a higher value is slower: {}", lfo_hz(20000, 0.0));
-        assert!((lfo_hz(0, 0.01) - 1.0 / 0.03).abs() < 1e-9, "at least 3 ticks");
-        let lfo = Lfo { shape: 0, amount: 100.0, hz: 0.505, ..Lfo::default() };
-        assert!((lfo.value(0.495) - 100.0).abs() < 0.1, "a quarter period after the start: the top");
+        assert!(
+            (freq(&l[4410..]) - 1046.5).abs() < 0.5,
+            "{}",
+            freq(&l[4410..])
+        );
+        assert!(
+            (lfo_hz(32950, 0.0) - 0.5).abs() < 1e-3,
+            "{}",
+            lfo_hz(32950, 0.0)
+        );
+        assert!(
+            (lfo_hz(20000, 0.0) - 2.2).abs() < 0.05,
+            "a higher value is slower: {}",
+            lfo_hz(20000, 0.0)
+        );
+        assert!(
+            (lfo_hz(0, 0.01) - 1.0 / 0.03).abs() < 1e-9,
+            "at least 3 ticks"
+        );
+        let lfo = Lfo {
+            shape: 0,
+            amount: 100.0,
+            hz: 0.505,
+            ..Lfo::default()
+        };
+        assert!(
+            (lfo.value(0.495) - 100.0).abs() < 0.1,
+            "a quarter period after the start: the top"
+        );
     }
 
     /// The host's tuning moves the voices of its key (all of them without an id, one with), released ones too.
@@ -1181,7 +1319,12 @@ mod tests {
         e.note_on(64, 0.78, Some(3), &b);
         e.note_off_id(60, Some(1));
         e.tune(60, None, 7.0);
-        assert!(e.voices.iter().filter(|v| v.key == 60).all(|v| v.tune == 7.0));
+        assert!(
+            e.voices
+                .iter()
+                .filter(|v| v.key == 60)
+                .all(|v| v.tune == 7.0)
+        );
         e.tune(60, Some(2), -2.0);
         let tunes: Vec<f64> = e.voices.iter().map(|v| v.tune).collect();
         assert_eq!(tunes, vec![7.0, -2.0, 0.0]);
@@ -1192,12 +1335,19 @@ mod tests {
         let (mut l, mut r) = (vec![0.0; 22050], vec![0.0; 22050]);
         e.render(&mut l, &mut r, &b);
         let want = KEY60_HZ * 2f64.powf(7.0 / 12.0);
-        assert!((freq(&l[2205..]) - want).abs() < 0.5, "{}", freq(&l[2205..]));
+        assert!(
+            (freq(&l[2205..]) - want).abs() < 0.5,
+            "{}",
+            freq(&l[2205..])
+        );
     }
 
     #[test]
     fn filter_fits_the_measured_points() {
-        assert!((lp_hz(64.0) - 837.0).abs() < 1e-6 && (lp_hz(160.0) - (2727.0f64 * 8203.0).sqrt()).abs() < 1.0);
+        assert!(
+            (lp_hz(64.0) - 837.0).abs() < 1e-6
+                && (lp_hz(160.0) - (2727.0f64 * 8203.0).sqrt()).abs() < 1.0
+        );
         assert!((lp_damping(128.0) - 0.949).abs() < 1e-9);
         assert!((fast_lp_a(128.0) - 0.03914).abs() < 2e-4);
         assert_eq!(fast_lp_a(256.0), 1.0);
@@ -1217,11 +1367,23 @@ mod tests {
             20.0 * (acc / (n / 2 - 1) as f64 * 2.0).sqrt().log10()
         };
         assert!(gain(1, 128.0, 0.0, 50.0).abs() < 0.5);
-        assert!((gain(1, 128.0, 0.0, 273.0) + 3.0).abs() < 0.6, "{}", gain(1, 128.0, 0.0, 273.0));
+        assert!(
+            (gain(1, 128.0, 0.0, 273.0) + 3.0).abs() < 0.6,
+            "{}",
+            gain(1, 128.0, 0.0, 273.0)
+        );
         // Resonance 256: +13.5 dB at f0.
-        assert!((gain(1, 128.0, 256.0, 2727.0) - 13.5).abs() < 1.0, "{}", gain(1, 128.0, 256.0, 2727.0));
+        assert!(
+            (gain(1, 128.0, 256.0, 2727.0) - 13.5).abs() < 1.0,
+            "{}",
+            gain(1, 128.0, 256.0, 2727.0)
+        );
         // Fast LP c 128: −3 dB near 280 Hz.
-        assert!((gain(0, 128.0, 0.0, 280.0) + 3.0).abs() < 0.6, "{}", gain(0, 128.0, 0.0, 280.0));
+        assert!(
+            (gain(0, 128.0, 0.0, 280.0) + 3.0).abs() < 0.6,
+            "{}",
+            gain(0, 128.0, 0.0, 280.0)
+        );
         // HP passes the top; BS notches f0.
         assert!(gain(3, 128.0, 128.0, 12000.0).abs() < 0.5);
         assert!(gain(4, 128.0, 128.0, 2727.0) < -20.0);
@@ -1235,7 +1397,9 @@ mod tests {
         let (l, r) = render(&b, 60, 100.0 / 128.0, 4410, None);
         assert!(peak(&l) == 0.0 && peak(&r) == 0.0, "no wave: silence");
         // One cycle of a sine in 1000 points.
-        let cycle: Vec<f32> = (0..1000).map(|i| (2.0 * PI * i as f64 / 1000.0).sin() as f32).collect();
+        let cycle: Vec<f32> = (0..1000)
+            .map(|i| (2.0 * PI * i as f64 / 1000.0).sin() as f32)
+            .collect();
         let mut e = Engine::new(SR);
         e.custom = Wave::new(&cycle).map(Arc::new);
         e.note_on(60, 100.0 / 128.0, None, &b);
@@ -1246,14 +1410,23 @@ mod tests {
         let dt = KEY60_HZ / 44100.0;
         for (i, x) in l.iter().enumerate().take(200) {
             let want = boxed(SINE, (i as f64 * dt).fract(), dt) * 0.70711;
-            assert!((f64::from(*x) - want).abs() < 1e-3, "sample {i}: {x} vs {want}");
+            assert!(
+                (f64::from(*x) - want).abs() < 1e-3,
+                "sample {i}: {x} vs {want}"
+            );
         }
         // The average over an interval is the integral of the joined points.
         let w = Wave::new(&[0.0, 1.0, 0.0, -1.0]).unwrap();
         assert_eq!(w.at(0.125), 0.5);
         assert!((w.boxed(0.0, 0.25) - 0.5).abs() < 1e-12);
-        assert!((w.boxed(0.75, 0.5) - (-0.5 + 0.5) / 2.0).abs() < 1e-12, "across the end of the period");
-        assert!(w.boxed(0.1, 1.0).abs() < 1e-12, "a whole period averages to the mean");
+        assert!(
+            (w.boxed(0.75, 0.5) - (-0.5 + 0.5) / 2.0).abs() < 1e-12,
+            "across the end of the period"
+        );
+        assert!(
+            w.boxed(0.1, 1.0).abs() < 1e-12,
+            "a whole period averages to the mean"
+        );
     }
 
     #[test]
@@ -1263,9 +1436,14 @@ mod tests {
         let w = Wave::from_sample(&[1.0, 0.0], &[0.0, 0.0]).unwrap();
         assert_eq!(w.points(), &[0.5, 0.0]);
         // A right side of another length is not used.
-        assert_eq!(Wave::from_sample(&[0.25; 3], &[]).unwrap().points(), &[0.25; 3]);
+        assert_eq!(
+            Wave::from_sample(&[0.25; 3], &[]).unwrap().points(),
+            &[0.25; 3]
+        );
         // A long sample: WAVE_POINTS averages of equal shares.
-        let long: Vec<f32> = (0..WAVE_POINTS * 3).map(|i| if i % 3 == 0 { 0.9 } else { 0.0 }).collect();
+        let long: Vec<f32> = (0..WAVE_POINTS * 3)
+            .map(|i| if i % 3 == 0 { 0.9 } else { 0.0 })
+            .collect();
         let w = Wave::new(&long).unwrap();
         assert_eq!(w.points().len(), WAVE_POINTS);
         assert!(w.points().iter().all(|&p| (p - 0.3).abs() < 1e-6));

@@ -23,7 +23,10 @@ pub(crate) fn at(s: &State, x: f32, y: f32, allow_replace: bool) -> Option<Drop>
         return None;
     }
     let rows = layout(s);
-    if let Some(p) = rows.iter().find(|p| y >= band(s, p) && y < band(s, p) + p.pitch()) {
+    if let Some(p) = rows
+        .iter()
+        .find(|p| y >= band(s, p) && y < band(s, p) + p.pitch())
+    {
         if allow_replace
             && !p.zipped
             && s.session.project.channels[p.row].kind.is_sampler()
@@ -34,10 +37,13 @@ pub(crate) fn at(s: &State, x: f32, y: f32, allow_replace: bool) -> Option<Drop>
         let after = y >= band(s, p) + p.pitch() / 2.0;
         return Some(Drop::Insert(p.row + usize::from(after)));
     }
-    let pos = rows
-        .first()
-        .filter(|p| y < band(s, p))
-        .map_or_else(|| rows.last().map_or(s.session.project.channels.len(), |p| p.row + 1), |p| p.row);
+    let pos = rows.first().filter(|p| y < band(s, p)).map_or_else(
+        || {
+            rows.last()
+                .map_or(s.session.project.channels.len(), |p| p.row + 1)
+        },
+        |p| p.row,
+    );
     Some(Drop::Insert(pos))
 }
 
@@ -45,7 +51,9 @@ pub(crate) fn at(s: &State, x: f32, y: f32, allow_replace: bool) -> Option<Drop>
 pub(crate) fn indicator(s: &State, target: Drop) -> Option<Rect> {
     let panel = panel(rect(s));
     match target {
-        Drop::Replace(row) => name_rect(s, row).map(|r| r.intersect(&panel)).filter(|r| !r.is_empty()),
+        Drop::Replace(row) => name_rect(s, row)
+            .map(|r| r.intersect(&panel))
+            .filter(|r| !r.is_empty()),
         Drop::Insert(pos) => {
             let rows = layout(s);
             let y = rows
@@ -55,7 +63,12 @@ pub(crate) fn indicator(s: &State, target: Drop) -> Option<Rect> {
                 .or_else(|| rows.last().map(|p| band(s, p) + p.pitch()))
                 .unwrap_or(panel.y + 2.0);
             let y = y.clamp(panel.y, panel.bottom());
-            Some(Rect::new(panel.x + 2.0, (y - 1.0).max(panel.y), (panel.w - 14.0).max(0.0), 2.0))
+            Some(Rect::new(
+                panel.x + 2.0,
+                (y - 1.0).max(panel.y),
+                (panel.w - 14.0).max(0.0),
+                2.0,
+            ))
         }
     }
 }

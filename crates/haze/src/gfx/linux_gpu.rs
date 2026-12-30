@@ -50,7 +50,10 @@ pub enum PresentOutcome {
 ///   `Mailbox` and `Immediate` both avoid `VK_PRESENT_MODE_FIFO_KHR` acquisition stalls while
 ///   Haze's `FrameScheduler` paces frames to the monitor refresh rate.
 /// - On X11/other backends, prefer tear-free `Mailbox` before falling back to `Fifo`.
-pub(crate) fn select_present_mode(modes: &[wgpu::PresentMode], is_wayland: bool) -> wgpu::PresentMode {
+pub(crate) fn select_present_mode(
+    modes: &[wgpu::PresentMode],
+    is_wayland: bool,
+) -> wgpu::PresentMode {
     if modes.contains(&wgpu::PresentMode::Mailbox) {
         wgpu::PresentMode::Mailbox
     } else if is_wayland && modes.contains(&wgpu::PresentMode::Immediate) {
@@ -75,10 +78,19 @@ pub struct LinuxGpu {
     _window: Rc<Window>,
 }
 
-fn image(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, w: u32, h: u32) -> (wgpu::Texture, wgpu::BindGroup) {
+fn image(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    w: u32,
+    h: u32,
+) -> (wgpu::Texture, wgpu::BindGroup) {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Haze canvas"),
-        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -90,7 +102,10 @@ fn image(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, w: u32, h: u32) 
     let binding = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Haze canvas binding"),
         layout,
-        entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }],
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&view),
+        }],
     });
     (texture, binding)
 }
@@ -109,7 +124,10 @@ impl LinuxGpu {
             .find(|f| f.is_srgb())
             .or_else(|| caps.formats.first().copied())
             .ok_or("No supported surface format")?;
-        let alpha_mode = *caps.alpha_modes.first().ok_or("No supported surface alpha mode")?;
+        let alpha_mode = *caps
+            .alpha_modes
+            .first()
+            .ok_or("No supported surface alpha mode")?;
         let is_wayland = shell::display::backend(&window) == shell::display::Backend::Wayland;
         let present_mode = select_present_mode(&caps.present_modes, is_wayland);
         let size = window.inner_size();
@@ -124,76 +142,123 @@ impl LinuxGpu {
             desired_maximum_frame_latency: 2,
         };
         surface.configure(&ctx.device, &config);
-        let layout = ctx.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Haze canvas layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
+        let layout = ctx
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Haze canvas layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                }],
+            });
+        let pipeline_layout = ctx
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Haze canvas pipeline layout"),
+                bind_group_layouts: &[&layout],
+                push_constant_ranges: &[],
+            });
+        let shader = ctx
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Haze canvas shader"),
+                source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            });
+        let pipeline = ctx
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Haze canvas pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vertex"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
                 },
-                count: None,
-            }],
-        });
-        let pipeline_layout = ctx.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Haze canvas pipeline layout"),
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
-        });
-        let shader = ctx.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Haze canvas shader"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-        let pipeline = ctx.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Haze canvas pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some(if format.is_srgb() { "srgb" } else { "raw" }),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview: None,
-            cache: None,
-        });
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(if format.is_srgb() { "srgb" } else { "raw" }),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            });
         let (texture, binding) = image(&ctx.device, &layout, config.width, config.height);
-        eprintln!("Haze graphics: {} ({})", ctx.diagnostics.backend, ctx.diagnostics.name);
-        Ok(Self { surface, ctx, config, pipeline, layout, texture, binding, inset: None, _window: window })
+        eprintln!(
+            "Haze graphics: {} ({})",
+            ctx.diagnostics.backend, ctx.diagnostics.name
+        );
+        Ok(Self {
+            surface,
+            ctx,
+            config,
+            pipeline,
+            layout,
+            texture,
+            binding,
+            inset: None,
+            _window: window,
+        })
     }
 
     /// Size in bytes of the backing GPU canvas texture (`Rgba8Unorm`).
     pub fn texture_bytes(&self) -> usize {
-        (self.config.width as usize).saturating_mul(self.config.height as usize).saturating_mul(4)
+        (self.config.width as usize)
+            .saturating_mul(self.config.height as usize)
+            .saturating_mul(4)
     }
 
-    fn upload(&self, bytes: &[u8], (x, y, w, h): (usize, usize, usize, usize), stride: usize, off: (usize, usize)) {
+    fn upload(
+        &self,
+        bytes: &[u8],
+        (x, y, w, h): (usize, usize, usize, usize),
+        stride: usize,
+        off: (usize, usize),
+    ) {
         if w == 0 || h == 0 {
             return;
         }
         let start = (y * stride + x) * 4;
         let end = start + ((h - 1) * stride + w) * 4;
-        let Some(data) = bytes.get(start..end) else { return };
+        let Some(data) = bytes.get(start..end) else {
+            return;
+        };
         self.ctx.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.texture,
                 mip_level: 0,
-                origin: wgpu::Origin3d { x: (x + off.0) as u32, y: (y + off.1) as u32, z: 0 },
+                origin: wgpu::Origin3d {
+                    x: (x + off.0) as u32,
+                    y: (y + off.1) as u32,
+                    z: 0,
+                },
                 aspect: wgpu::TextureAspect::All,
             },
             data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some((stride * 4) as u32), rows_per_image: None },
-            wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some((stride * 4) as u32),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: w as u32,
+                height: h as u32,
+                depth_or_array_layers: 1,
+            },
         );
     }
 
@@ -233,7 +298,12 @@ impl LinuxGpu {
         let stride = canvas.pixmap.width() as usize;
         let bytes = canvas.pixmap.data();
         if reset || matches!(damage, Some(None)) {
-            self.upload(bytes, (0, 0, stride, canvas.pixmap.height() as usize), stride, off);
+            self.upload(
+                bytes,
+                (0, 0, stride, canvas.pixmap.height() as usize),
+                stride,
+                off,
+            );
         } else if let Some(Some(rects)) = damage {
             for r in rects.iter().copied().chain(moved.iter().map(|m| m.area)) {
                 let (x, y, w, h) = canvas.device_rect(r);
@@ -287,15 +357,21 @@ mod tests {
     #[test]
     fn presentation_shader_validates() {
         let module = naga::front::wgsl::parse_str(super::SHADER).expect("valid WGSL");
-        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
-            .validate(&module)
-            .expect("valid presentation shader");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("valid presentation shader");
     }
 
     #[test]
     fn wayland_prefers_non_blocking_present_modes_over_fifo() {
         use wgpu::PresentMode::*;
-        assert_eq!(select_present_mode(&[Fifo, Mailbox, Immediate], true), Mailbox);
+        assert_eq!(
+            select_present_mode(&[Fifo, Mailbox, Immediate], true),
+            Mailbox
+        );
         assert_eq!(select_present_mode(&[Fifo, Immediate], true), Immediate);
         assert_eq!(select_present_mode(&[Fifo], true), Fifo);
     }
@@ -303,7 +379,10 @@ mod tests {
     #[test]
     fn x11_prefers_mailbox_and_keeps_fifo_over_tearing_immediate() {
         use wgpu::PresentMode::*;
-        assert_eq!(select_present_mode(&[Fifo, Mailbox, Immediate], false), Mailbox);
+        assert_eq!(
+            select_present_mode(&[Fifo, Mailbox, Immediate], false),
+            Mailbox
+        );
         assert_eq!(select_present_mode(&[Fifo, Immediate], false), Fifo);
     }
 }

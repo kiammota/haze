@@ -13,7 +13,11 @@ pub(super) fn check(ui: &mut Ui, key: &'static str, on: bool, x: f32, cy: f32, e
     let t = ui.t;
     let tw = ui.c.text_width(Font::new(13), key);
     let hr = Rect::new(x - 8.0, cy - 9.0, tw + 26.0, 18.0);
-    let hint = if key == crate::prefs::SOLO_KEEPS_ROUTING.label { crate::prefs::SOLO_KEEPS_ROUTING_HINT } else { "" };
+    let hint = if key == crate::prefs::SOLO_KEEPS_ROUTING.label {
+        crate::prefs::SOLO_KEEPS_ROUTING_HINT
+    } else {
+        ""
+    };
     let hov = enabled && ui.hit(hr, Action::Settings(SAct::Check(key)), hint);
     if !enabled {
         ui.off(hr, key);
@@ -37,7 +41,13 @@ pub(super) fn check_greyed(ui: &mut Ui, key: &'static str, x: f32, cy: f32, hint
     ui.hit(hr, Action::Settings(SAct::Body), hint);
     led(ui, x, cy, on, false);
     let lh = ui.c.line_height(Font::new(13));
-    ui.c.text(Font::new(13), x + 11.0, (cy - lh / 2.0).round(), t.text, key);
+    ui.c.text(
+        Font::new(13),
+        x + 11.0,
+        (cy - lh / 2.0).round(),
+        t.text,
+        key,
+    );
     grey(ui, hr);
 }
 
@@ -75,7 +85,12 @@ pub(super) fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
     let t = ui.t;
     let f = LABEL;
     let lh = ui.c.line_height(f);
-    let edit = s.settings.info_edit.as_ref().filter(|e| e.field == field).map(|e| &e.text);
+    let edit = s
+        .settings
+        .info_edit
+        .as_ref()
+        .filter(|e| e.field == field)
+        .map(|e| &e.text);
     let hint = match (edit.is_some(), field.multiline()) {
         (false, _) => field.hint(),
         (true, false) => "Enter accepts, Esc cancels",
@@ -113,10 +128,18 @@ pub(super) fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
     } else {
         let lines = wrap(ui, f, text, inner.w - 2.0);
         // The caret's line: the last one starting at or before it.
-        let at = caret.map(|c| lines.iter().rposition(|&(start, _)| start <= c).unwrap_or(0));
+        let at = caret.map(|c| {
+            lines
+                .iter()
+                .rposition(|&(start, _)| start <= c)
+                .unwrap_or(0)
+        });
         let top = at.map_or(0, |l| (l + 1).saturating_sub(COMMENT_LINES));
         for (i, &(start, n)) in lines.iter().enumerate().skip(top).take(COMMENT_LINES) {
-            let y = inner.y + 1.0 + (i - top) as f32 * COMMENT_LINE_H + ((COMMENT_LINE_H - lh) / 2.0).round();
+            let y = inner.y
+                + 1.0
+                + (i - top) as f32 * COMMENT_LINE_H
+                + ((COMMENT_LINE_H - lh) / 2.0).round();
             let line = &text[byte_at(text, start)..byte_at(text, start + n)];
             if all {
                 let w = ui.c.text_width(f, line);
@@ -127,7 +150,8 @@ pub(super) fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
                 && l == i
                 && !all
             {
-                let cx = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, c)]);
+                let cx =
+                    ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, c)]);
                 ui.c.fill_rect(Rect::new((inner.x + cx).round(), y, 1.0, lh), t.text);
             }
         }
@@ -201,20 +225,41 @@ pub(super) fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
     let filled = rows(s);
     let edit = s.settings.folder_edit.as_ref();
     for i in 0..shown_rows(s) {
-        let rr = Rect::new(b.x + 2.0, b.y + 20.0 + i as f32 * SF_ROW_H, b.w - 4.0, SF_ROW_H);
+        let rr = Rect::new(
+            b.x + 2.0,
+            b.y + 20.0 + i as f32 * SF_ROW_H,
+            b.w - 4.0,
+            SF_ROW_H,
+        );
         if i % 2 == 1 {
             ui.c.fill_rect(rr, t.s(0x26292b));
         }
         let pick = Rect::new(rr.x + 4.0, rr.y, 22.0, rr.h);
-        let hint = if i < filled.len() { "Choose another folder for this row" } else { "Add a folder to the browser" };
+        let hint = if i < filled.len() {
+            "Choose another folder for this row"
+        } else {
+            "Add a folder to the browser"
+        };
         let hov = ui.hit(pick, Action::Settings(SAct::FolderPick(i)), hint);
         let icon = Rect::new(pick.x + 4.0, pick.y + 2.0, 13.0, 13.0);
-        crate::icons::draw(ui.c, crate::icons::Icon::Folder, icon, if hov { t.glyph } else { t.text_dim });
-        let Some((path, name)) = filled.get(i) else { continue };
+        crate::icons::draw(
+            ui.c,
+            crate::icons::Icon::Folder,
+            icon,
+            if hov { t.glyph } else { t.text_dim },
+        );
+        let Some((path, name)) = filled.get(i) else {
+            continue;
+        };
         let cells = [
             (
                 Col::Folder,
-                Rect::span(rr.x + SF_FOLDER_X, rr.x + SF_NAME_X - 6.0, rr.y, rr.bottom()),
+                Rect::span(
+                    rr.x + SF_FOLDER_X,
+                    rr.x + SF_NAME_X - 6.0,
+                    rr.y,
+                    rr.bottom(),
+                ),
                 path,
                 "The folder: click, type another one or empty it (removes it from the browser), Enter",
             ),
@@ -230,7 +275,11 @@ pub(super) fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
             let hov = ui.hit(
                 cr,
                 Action::Settings(SAct::FolderCell(i, col)),
-                if typing.is_some() { "Enter accepts, Esc cancels" } else { hint },
+                if typing.is_some() {
+                    "Enter accepts, Esc cancels"
+                } else {
+                    hint
+                },
             );
             cell_text(ui, cr, text, typing, hov);
         }
@@ -246,7 +295,14 @@ fn cell_text(ui: &mut Ui, r: Rect, text: &str, typing: Option<&crate::dialog::Fi
     let y = (r.cy() - lh / 2.0).round();
     let inner = Rect::new(r.x + 4.0, r.y, r.w - 8.0, r.h);
     let Some(e) = typing else {
-        ui.c.text_clip(f, inner.x, y, inner.w, if hov { t.glyph } else { t.text }, text);
+        ui.c.text_clip(
+            f,
+            inner.x,
+            y,
+            inner.w,
+            if hov { t.glyph } else { t.text },
+            text,
+        );
         return;
     };
     ui.c.fill_rect(r, t.s(0x141516));
@@ -273,7 +329,13 @@ pub(super) fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], 
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
     if list.is_empty() {
-        ui.c.text(f, b.x + 8.0, (b.y + 2.0 + 10.5 - lh / 2.0).round(), t.text_dim, "(no folders)");
+        ui.c.text(
+            f,
+            b.x + 8.0,
+            (b.y + 2.0 + 10.5 - lh / 2.0).round(),
+            t.text_dim,
+            "(no folders)",
+        );
     }
     for (i, (path, tag, on, added)) in list.iter().enumerate() {
         let rr = Rect::new(b.x + 2.0, b.y + 2.0 + i as f32 * 21.0, b.w - 4.0, 21.0);
@@ -281,13 +343,21 @@ pub(super) fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], 
             ui.c.fill_rect(rr, t.s(0x26292b));
         }
         let ty = (rr.cy() - lh / 2.0).round();
-        let right = if *added { rr.right() - 26.0 } else { rr.right() - 8.0 };
+        let right = if *added {
+            rr.right() - 26.0
+        } else {
+            rr.right() - 8.0
+        };
         let tag_w = ui.c.text_width(f, tag);
         let hr = Rect::span(rr.x, right - tag_w - 8.0, rr.y, rr.bottom());
         let hov = ui.hit(
             hr,
             Action::Settings(SAct::Plug(Plug::Folder(i))),
-            if *on { "Searched: click to skip this folder" } else { "Skipped: click to search this folder" },
+            if *on {
+                "Searched: click to skip this folder"
+            } else {
+                "Skipped: click to search this folder"
+            },
         );
         led(ui, rr.x + 12.0, rr.cy(), *on, hov);
         let col = if !*on {
@@ -301,8 +371,16 @@ pub(super) fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], 
         ui.c.text_right(f, right, ty, t.text_dim, tag);
         if *added {
             let xr = Rect::new(rr.right() - 21.0, rr.y + 2.0, 17.0, 17.0);
-            let hov = ui.hit(xr, Action::Settings(SAct::Plug(Plug::Remove(i))), "Remove this folder");
-            ui.c.icon(&ui::tabler::X, xr.inset(2.0), if hov { t.glyph } else { t.text_dim });
+            let hov = ui.hit(
+                xr,
+                Action::Settings(SAct::Plug(Plug::Remove(i))),
+                "Remove this folder",
+            );
+            ui.c.icon(
+                &ui::tabler::X,
+                xr.inset(2.0),
+                if hov { t.glyph } else { t.text_dim },
+            );
         }
     }
 }
@@ -325,7 +403,13 @@ pub(super) fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
             kit::bordered(ui.c, b, 2.0, t.s(0x161819), t.h(0xf09672));
             t.s(0x1c1e21)
         } else {
-            kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+            kit::bordered(
+                ui.c,
+                b,
+                2.0,
+                t.s(0x161819),
+                kit::face(t.s(0x212425), kit::State::hover(hov)),
+            );
             if hov { t.glyph } else { t.text }
         };
         ui.c.text_center(Font::new(13), b, ink, p.label());
@@ -334,7 +418,10 @@ pub(super) fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
 }
 
 /// A filled star (favourite).
-const STAR_ON: ui::tabler::TablerIcon = ui::tabler::TablerIcon { filled: true, d: ui::tabler::STAR.d };
+const STAR_ON: ui::tabler::TablerIcon = ui::tabler::TablerIcon {
+    filled: true,
+    d: ui::tabler::STAR.d,
+};
 
 /// The plugin table (spec: ui/plugin-manager.md §2): filter pills, sortable columns, ★ / Show toggles, Find box,
 /// and selected-plugin Inspector card.
@@ -361,7 +448,11 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         }
         let pr = Rect::new(px, area.y + 1.0, pw, 22.0);
         let active = d.filter == flt;
-        let hov = ui.hit(pr, Action::Settings(SAct::Plug(Plug::Filter(flt))), format!("Filter: {}", flt.label()));
+        let hov = ui.hit(
+            pr,
+            Action::Settings(SAct::Plug(Plug::Filter(flt))),
+            format!("Filter: {}", flt.label()),
+        );
         let pill_fade = s.motion.borrow_mut().hover_timed(
             crate::motion::key(("plug_flt", flt as usize)),
             hov || active,
@@ -370,7 +461,8 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         );
         let (bg, fg, border) = if active {
             (
-                t.sunken_dark.mix(t.accent.with_alpha(52), pill_fade.max(0.4)),
+                t.sunken_dark
+                    .mix(t.accent.with_alpha(52), pill_fade.max(0.4)),
                 t.glyph,
                 t.window_border.mix(t.accent, pill_fade.max(0.4)),
             )
@@ -383,11 +475,23 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         };
         ui.c.fill_rrect(pr, 4.0, bg);
         ui.c.stroke_rrect(pr, 4.0, 1.0, border);
-        ui.c.text_clip(small, pr.x + 6.0, (pr.cy() - slh / 2.0).round(), pr.w - 12.0, fg, &label);
+        ui.c.text_clip(
+            small,
+            pr.x + 6.0,
+            (pr.cy() - slh / 2.0).round(),
+            pr.w - 12.0,
+            fg,
+            &label,
+        );
         px += pw + 4.0;
     }
 
-    let b = Rect::new(area.x, area.y + 30.0, area.w, 4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 2.0);
+    let b = Rect::new(
+        area.x,
+        area.y + 30.0,
+        area.w,
+        4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 2.0,
+    );
     list_frame(ui, b);
     ui.hit(b, Action::Settings(SAct::Plug(Plug::Table)), "");
     let x0 = b.x + 2.0;
@@ -395,9 +499,18 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     let hy = b.y + 2.0;
     for (col, &(cx, cw)) in Col::ALL.iter().zip(&COLS) {
         let hr = Rect::new(x0 + cx, hy, cw, 18.0);
-        let hov = ui.hit(hr, Action::Settings(SAct::Plug(Plug::Sort(*col))), "Sort by this column");
-        let tw =
-            ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, col.title());
+        let hov = ui.hit(
+            hr,
+            Action::Settings(SAct::Plug(Plug::Sort(*col))),
+            "Sort by this column",
+        );
+        let tw = ui.c.text(
+            f,
+            hr.x + 4.0,
+            (hr.cy() - lh / 2.0).round(),
+            if hov { t.glyph } else { t.text_dim },
+            col.title(),
+        );
         if d.sort.0 == *col {
             kit::chevron(
                 ui.c,
@@ -409,14 +522,21 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             );
         }
     }
-    ui.c.fill_rect(Rect::new(b.x + 1.0, hy + 18.0, b.w - 2.0, 1.0), t.s(0x161819));
+    ui.c.fill_rect(
+        Rect::new(b.x + 1.0, hy + 18.0, b.w - 2.0, 1.0),
+        t.s(0x161819),
+    );
     // Rows.
     let ry0 = hy + 19.0;
     let n = d.rows.len();
     let scroll = n > TABLE_ROWS;
     let rw = b.w - 4.0 - if scroll { 10.0 } else { 0.0 };
     if n == 0 {
-        let msg = if d.find.is_empty() && d.filter == db::Filter::All { "(no plugins)" } else { "(no plugin matches)" };
+        let msg = if d.find.is_empty() && d.filter == db::Filter::All {
+            "(no plugins)"
+        } else {
+            "(no plugin matches)"
+        };
         ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
     }
     let pq = (!d.find.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&d.find));
@@ -466,7 +586,11 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             if row.favorite {
                 ui.c.icon(&STAR_ON, ir, t.h(0xfdc13d));
             } else {
-                ui.c.icon(&ui::tabler::STAR, ir, if hov { t.glyph } else { t.s(0x58595a) });
+                ui.c.icon(
+                    &ui::tabler::STAR,
+                    ir,
+                    if hov { t.glyph } else { t.s(0x58595a) },
+                );
             }
             let shr = Rect::new(x0 + COLS[1].0, rr.y, COLS[1].1, rr.h);
             let hov = ui.hit(
@@ -500,8 +624,10 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         } else {
             col
         };
-        let (name_hi, vendor_hi) =
-            pq.as_ref().map_or_else(|| (Vec::new(), Vec::new()), |q| db::match_row_indices(q, row));
+        let (name_hi, vendor_hi) = pq.as_ref().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |q| db::match_row_indices(q, row),
+        );
         let cells: [(&str, Color, &[usize]); 6] = [
             (&row.name, col, &name_hi),
             (row.format, col, &[]),
@@ -513,11 +639,26 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         for (k, (text, c, hi)) in cells.iter().enumerate() {
             let (cx, cw) = COLS[k + 2];
             let w = (cw - 8.0).min(rr.right() - (x0 + cx) - 6.0);
-            crate::views::draw_highlighted_text(ui.c, f, x0 + cx + 4.0, ty, w, *c, t.accent, text, hi);
+            crate::views::draw_highlighted_text(
+                ui.c,
+                f,
+                x0 + cx + 4.0,
+                ty,
+                w,
+                *c,
+                t.accent,
+                text,
+                hi,
+            );
         }
     }
     if scroll {
-        let track = Rect::new(b.right() - 10.0, ry0 + 2.0, 7.0, TABLE_ROW_H * TABLE_ROWS as f32 - 4.0);
+        let track = Rect::new(
+            b.right() - 10.0,
+            ry0 + 2.0,
+            7.0,
+            TABLE_ROW_H * TABLE_ROWS as f32 - 4.0,
+        );
         crate::views::scrollbar(
             ui,
             track,
@@ -531,8 +672,18 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     // Count and Find box.
     let fy = b.bottom() + 6.0;
     let all = d.all_rows.len();
-    let count = if n == all { format!("{n} plugins") } else { format!("{n} of {all} plugins") };
-    ui.c.text(f, b.x + 4.0, (fy + 11.0 - lh / 2.0).round(), t.text_dim, &count);
+    let count = if n == all {
+        format!("{n} plugins")
+    } else {
+        format!("{n} of {all} plugins")
+    };
+    ui.c.text(
+        f,
+        b.x + 4.0,
+        (fy + 11.0 - lh / 2.0).round(),
+        t.text_dim,
+        &count,
+    );
     crate::line_edit::SearchInput {
         rect: Rect::new(b.right() - 220.0, fy - 2.0, 220.0, 26.0),
         text: &d.find,
@@ -573,18 +724,42 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         "External"
     };
     let origin = format!("{} • {} • {}", row.format, row.kind, badge);
-    ui.c.text_right(Font::new(11), card.right() - 10.0, y + 1.0, t.accent, &origin);
+    ui.c.text_right(
+        Font::new(11),
+        card.right() - 10.0,
+        y + 1.0,
+        t.accent,
+        &origin,
+    );
 
     y += 19.0;
-    let ver = if row.version.is_empty() { "-" } else { &row.version };
-    let vendor = if row.vendor.is_empty() { "-" } else { &row.vendor };
-    let arch = if row.arch.is_empty() { "unknown" } else { &row.arch };
-    let meta = format!("Vendor: {vendor}   •   Version: {ver}   •   Arch: {arch}   •   Isolation: {}", row.isolation);
+    let ver = if row.version.is_empty() {
+        "-"
+    } else {
+        &row.version
+    };
+    let vendor = if row.vendor.is_empty() {
+        "-"
+    } else {
+        &row.vendor
+    };
+    let arch = if row.arch.is_empty() {
+        "unknown"
+    } else {
+        &row.arch
+    };
+    let meta = format!(
+        "Vendor: {vendor}   •   Version: {ver}   •   Arch: {arch}   •   Isolation: {}",
+        row.isolation
+    );
     ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &meta);
 
     y += 17.0;
-    let path_line =
-        if row.path.is_empty() { "Path: Built-in Haze module".to_string() } else { format!("Path: {}", row.path) };
+    let path_line = if row.path.is_empty() {
+        "Path: Built-in Haze module".to_string()
+    } else {
+        format!("Path: {}", row.path)
+    };
     ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &path_line);
 
     y += 17.0;
@@ -593,8 +768,16 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     } else {
         format!("Status: {} — {}", row.status, row.note)
     };
-    let bad = row.quarantined || row.missing || row.incompatible || (!row.toggles && row.status != "ok");
-    ui.c.text_clip(Font::new(12), ix, y, iw, if bad { t.h(0xf0b240) } else { t.text_dim }, &diag);
+    let bad =
+        row.quarantined || row.missing || row.incompatible || (!row.toggles && row.status != "ok");
+    ui.c.text_clip(
+        Font::new(12),
+        ix,
+        y,
+        iw,
+        if bad { t.h(0xf0b240) } else { t.text_dim },
+        &diag,
+    );
 
     let by = card.bottom() - 28.0;
     if row.path.is_empty() {
@@ -611,9 +794,18 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
 
     let mut bx = ix;
     let btns: [(&str, f32, Plug, &str); 3] = [
-        ("Rescan", 74.0, Plug::RescanOne, "Rescan this plugin file in the isolated scanner"),
         (
-            if row.quarantined { "Restore" } else { "Quarantine" },
+            "Rescan",
+            74.0,
+            Plug::RescanOne,
+            "Rescan this plugin file in the isolated scanner",
+        ),
+        (
+            if row.quarantined {
+                "Restore"
+            } else {
+                "Quarantine"
+            },
             86.0,
             Plug::ToggleQuarantine,
             if row.quarantined {
@@ -639,7 +831,13 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         if t.style.borderless {
             ui.c.fill_rrect(r, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
         } else {
-            kit::bordered(ui.c, r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+            kit::bordered(
+                ui.c,
+                r,
+                2.0,
+                t.s(0x4d545a),
+                kit::face(t.s(0x2a2d30), kit::State::hover(hov)),
+            );
         }
         ui.c.text_center(Font::new(12), r, if hov { t.glyph } else { t.text }, label);
         bx += bw + 8.0;
@@ -663,10 +861,21 @@ pub(super) fn ppi_ruler(ui: &mut Ui, s: &State, x: f32, cy: f32) {
     ui.c.fill_rrect(track, 3.0, t.s(0x161819));
     for i in 1..=4 {
         let tx = x + 100.0 * i as f32 * px;
-        ui.c.fill_rect(Rect::new(tx - px, track.bottom() + 2.0, px, 4.0), t.text_dim);
+        ui.c.fill_rect(
+            Rect::new(tx - px, track.bottom() + 2.0, px, 4.0),
+            t.text_dim,
+        );
     }
-    let col = if active { t.h(0xffbc40) } else { t.tx(0xb9bfc3) };
-    ui.c.fill_rrect(Rect::new(x, track.y, f32::from(n + 1) * px, track.h), 3.0, col);
+    let col = if active {
+        t.h(0xffbc40)
+    } else {
+        t.tx(0xb9bfc3)
+    };
+    ui.c.fill_rrect(
+        Rect::new(x, track.y, f32::from(n + 1) * px, track.h),
+        3.0,
+        col,
+    );
 }
 
 /// A slider's track `tr` filled up to `v` (0..=1) and its handle there, centred on `cy`.

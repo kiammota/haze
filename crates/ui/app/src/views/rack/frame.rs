@@ -12,7 +12,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let c = cols(s);
     let hv = crate::high_visibility::on();
     super::super::window_body(ui, win);
-    let (title, client) = super::super::framed(ui, s, Win::ChannelRack, win, "Channel rack", 5.0, true);
+    let (title, client) =
+        super::super::framed(ui, s, Win::ChannelRack, win, "Channel rack", 5.0, true);
     if !s.wins[3].mini {
         ui.c.fill_rect(client, t.window_body);
     }
@@ -28,7 +29,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let view_h = inner.h;
     let total_h = content_h(s);
     let vbar = total_h > view_h + 0.5;
-    let rows_clip = if vbar { Rect::span(inner.x, inner.right() - 11.0, inner.y, inner.bottom()) } else { inner };
+    let rows_clip = if vbar {
+        Rect::span(inner.x, inner.right() - 11.0, inner.y, inner.bottom())
+    } else {
+        inner
+    };
     let scroll = scroll(s);
     let steps_shown = visible_steps(s);
     let len = rk::pattern_steps(&s.session);
@@ -36,7 +41,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let total_steps = len.max(steps_shown) + 256;
     let first_step = (sx / STEP_W).floor() as u32;
     let per_step = rk::per_step(&s.session);
-    let (group, bars) = (rk::beat_steps(&s.session), rk::pattern_bars(&s.session, len * per_step));
+    let (group, bars) = (
+        rk::beat_steps(&s.session),
+        rk::pattern_bars(&s.session, len * per_step),
+    );
     let pat = s.session.project.pattern(s.pattern());
     let notes: &[model::Note] = pat.map_or(&[], |p| &p.notes);
     // Playback position (pattern mode): the current step (§16).
@@ -72,9 +80,18 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         }
         // Mute LED, or the padlock of a locked channel (§10).
         let lr = Rect::new(x + 11.5, ry + 6.5, 12.0, 12.0);
-        ui.hit(lr.outset(4.0), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
+        ui.hit(
+            lr.outset(4.0),
+            Action::ChannelEnable(i),
+            "Mute / solo  (shift/ctrl+)0..9",
+        );
         if ch.rack.locked {
-            icons::draw(ui.c, Icon::Lock, lr, if ch.enabled { t.glyph } else { t.text_dim });
+            icons::draw(
+                ui.c,
+                Icon::Lock,
+                lr,
+                if ch.enabled { t.glyph } else { t.text_dim },
+            );
         } else {
             super::super::led(ui, x + 17.5, ry + 12.5, ch.enabled);
         }
@@ -84,7 +101,14 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Action::Knob(KnobId::ChanPan(i)),
             s.knob_text(KnobId::ChanPan(i)),
         );
-        super::super::knob(ui, x + 34.5, ry + 13.0, 7.5, s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 7.5), true);
+        super::super::knob(
+            ui,
+            x + 34.5,
+            ry + 13.0,
+            7.5,
+            s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 7.5),
+            true,
+        );
         ui.hit(
             Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0),
             Action::Knob(KnobId::ChanVol(i)),
@@ -104,16 +128,33 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let mhov = ui.hit(
                 mb,
                 Action::RackMixer(i),
-                format!("Target mixer track: {}  (double-click)", insert_name(ch.mixer_track)),
+                format!(
+                    "Target mixer track: {}  (double-click)",
+                    insert_name(ch.mixer_track)
+                ),
             );
             let face = match (s.rack.colorful, ch.color) {
                 (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
                 _ => t.rack_row_box,
             };
-            ui::kit::bordered(ui.c, mb, ui::kit::METRICS.radius, t.rack_control_border, face);
+            ui::kit::bordered(
+                ui.c,
+                mb,
+                ui::kit::METRICS.radius,
+                t.rack_control_border,
+                face,
+            );
             // Brighter under High visibility.
-            let num_c = if mhov { t.glyph } else { crate::high_visibility::rack_number(t, false, hv) };
-            let label = if ch.mixer_track == 0 { "M".to_string() } else { ch.mixer_track.to_string() };
+            let num_c = if mhov {
+                t.glyph
+            } else {
+                crate::high_visibility::rack_number(t, false, hv)
+            };
+            let label = if ch.mixer_track == 0 {
+                "M".to_string()
+            } else {
+                ch.mixer_track.to_string()
+            };
             let nf = super::super::light(19.0);
             let lh = ui.c.line_height(nf);
             ui.c.text_right(nf, x + 91.0, (mb.cy() - lh / 2.0).round(), num_c, &label);
@@ -125,19 +166,41 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Action::ChannelSelect(i),
             "Click: plugin window, Shift+click: rename, right-click: channel menu",
         );
-        let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
-        let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
+        let base = ch
+            .color
+            .map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
+        let face = if focused {
+            base.shade(0.18).mix(t.name_button_sel, 0.5)
+        } else {
+            base
+        };
         let face = if nhov { face.shade(0.06) } else { face };
         // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
         let name_c = crate::high_visibility::rack_name(t, false, hv);
         let col = {
-            ui::kit::bordered(ui.c, nb, ui::kit::METRICS.radius, t.rack_control_border, face);
-            let col = if ch.color.is_some() { name_c.shade(0.2) } else { name_c };
+            ui::kit::bordered(
+                ui.c,
+                nb,
+                ui::kit::METRICS.radius,
+                t.rack_control_border,
+                face,
+            );
+            let col = if ch.color.is_some() {
+                name_c.shade(0.2)
+            } else {
+                name_c
+            };
             if focused { col.shade(0.25) } else { col }
         };
-        let label = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
-        let label =
-            if ch.kind.is_sampler() { crate::project_plugins::display_name(&label).into_owned() } else { label };
+        let label = ch
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("Channel {}", ch.index + 1));
+        let label = if ch.kind.is_sampler() {
+            crate::project_plugins::display_name(&label).into_owned()
+        } else {
+            label
+        };
         let nf = Font::new(14);
         // A channel locked to a note source shows a padlock at the button's right end (§18 Receive notes from ▸).
         let locked = s.rack.note_lock.contains(&Some(i));
@@ -147,15 +210,33 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         // A channel with an instrument track (playlist §6c): the "I" disc before the name, as on the track header.
         let inst = crate::track_links::instrument_track_of(&s.session, ch.index).is_some();
         let lead = icon_lead + if inst { 14.0 } else { 0.0 };
-        let tb = Rect::new(nb.x + lead, nb.y, nb.w - lead - if locked { 12.0 } else { 0.0 }, nb.h);
+        let tb = Rect::new(
+            nb.x + lead,
+            nb.y,
+            nb.w - lead - if locked { 12.0 } else { 0.0 },
+            nb.h,
+        );
         let label = shorten(ui, nf, &label, tb.w - 8.0);
         ui.c.push_clip(nb.inset(1.0));
         // Show waveform preview (§18, Haze's design): the sample's waveform across the face, under the name.
-        if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.display_wave(&s.session.settings, p)) {
-            name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6), ch.sound.fx.flags & model::SampleFx::REVERSE != 0);
+        if let Some(w) = rk::wave_preview(s, i)
+            .and_then(|p| s.session.samples.display_wave(&s.session.settings, p))
+        {
+            name_wave(
+                ui,
+                nb.inset(2.0),
+                &w,
+                col.mix(base, 0.6),
+                ch.sound.fx.flags & model::SampleFx::REVERSE != 0,
+            );
         }
         if let Some(ic) = icon {
-            icons::draw(ui.c, ic, Rect::new(nb.x + 4.0, nb.cy() - 6.0, 12.0, 12.0), col);
+            icons::draw(
+                ui.c,
+                ic,
+                Rect::new(nb.x + 4.0, nb.cy() - 6.0, 12.0, 12.0),
+                col,
+            );
         }
         if inst {
             let br = Rect::new(nb.x + icon_lead + 4.0, nb.cy() - 5.5, 11.0, 11.0);
@@ -164,12 +245,23 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         }
         if s.rack.align_left {
             let lh = ui.c.line_height(nf);
-            ui.c.text(nf, nb.x + lead + 5.0, (nb.cy() - lh / 2.0).round(), col, &label);
+            ui.c.text(
+                nf,
+                nb.x + lead + 5.0,
+                (nb.cy() - lh / 2.0).round(),
+                col,
+                &label,
+            );
         } else {
             ui.c.text_center(nf, tb, col, &label);
         }
         if locked {
-            icons::draw(ui.c, Icon::Lock, Rect::new(nb.right() - 17.0, nb.cy() - 6.0, 12.0, 12.0), col);
+            icons::draw(
+                ui.c,
+                Icon::Lock,
+                Rect::new(nb.right() - 17.0, nb.cy() - 6.0, 12.0, 12.0),
+                col,
+            );
         }
         ui.c.pop_clip();
         // Activity / select slot (§8, §16).
@@ -178,7 +270,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         ui.hit(sel_hit, Action::RackSelect(i), "Select (Up/Down)");
         ui.live(Live::ChannelMeter, slot);
         let (level, peak) = s.rack_activity.get(i);
-        crate::views::activity_meter::paint(ui.c, t, slot, s.activity_mode, level, peak, t.rack_inset);
+        crate::views::activity_meter::paint(
+            ui.c,
+            t,
+            slot,
+            s.activity_mode,
+            level,
+            peak,
+            t.rack_inset,
+        );
         if selected {
             let fr = Rect::span(x + c.slot_x - 1.0, x + c.slot_x + 7.0, ry, ry + 26.0);
             ui.c.fill_rect(Rect::new(fr.x, fr.y, fr.w, 2.0), t.accent);
@@ -191,8 +291,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         if s.rack_roll_view || !plain_steps(notes, ch.index) {
             let block = Rect::span(step_x0 - 2.0, steps_right + 2.0, ry - 2.0, ry + 28.0);
             // Show complete piano roll preview unticked: the preview follows the steps, showing the visible bars' notes.
-            let grid =
-                (!s.rack.opts.contains(rk::COMPLETE_PREVIEW)).then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
+            let grid = (!s.rack.opts.contains(rk::COMPLETE_PREVIEW))
+                .then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
             mini_roll(ui, block, notes, ch.index, per_step, &bars, focused, grid);
             ui.hit(
                 block.intersect(&rows_clip),
@@ -215,7 +315,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 } else {
                     t.glyph.shade(-0.3)
                 };
-                ui.c.icon(if ch.enabled { &ui::tabler::VOLUME } else { &ui::tabler::VOLUME_OFF }, mb, col);
+                ui.c.icon(
+                    if ch.enabled {
+                        &ui::tabler::VOLUME
+                    } else {
+                        &ui::tabler::VOLUME_OFF
+                    },
+                    mb,
+                    col,
+                );
             }
         } else {
             let row_len = rk::row_len(&s.session, i);
@@ -245,7 +353,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let lb = Rect::new(steps_right + 10.0, ry + 2.0, 24.0, 22.0);
             let has = notes.iter().any(|n| n.channel == ch.index);
             let lhov = ui.hit(lb, Action::RackLoopBox(i), "Set loop point");
-            ui::kit::bordered(ui.c, lb, ui::kit::METRICS.radius, t.rack_control_border, t.rack_row_box);
+            ui::kit::bordered(
+                ui.c,
+                lb,
+                ui::kit::METRICS.radius,
+                t.rack_control_border,
+                t.rack_row_box,
+            );
             let tc = if !has {
                 t.text_dim.shade(-0.3)
             } else if lhov {
@@ -255,7 +369,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             };
             // Advanced looping's words ("Beat") take a smaller font to fit.
             let txt = rk::loop_box_text(&s.session, i);
-            let font = if rk::advanced(&s.session) { Font::new(10) } else { Font::new(13) };
+            let font = if rk::advanced(&s.session) {
+                Font::new(10)
+            } else {
+                Font::new(13)
+            };
             ui.c.text_center(font, lb, tc, &txt);
         }
     }
@@ -276,7 +394,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     }
     let track = Rect::span(x + c.slot_x + 8.0, x + w - 8.0, y + h - 16.0, y + h - 9.0);
     let view = steps_shown as f32 * STEP_W;
-    super::super::scrollbar(ui, track, false, sx, view, total_steps as f32 * STEP_W, Scroll::RackX);
+    super::super::scrollbar(
+        ui,
+        track,
+        false,
+        sx,
+        view,
+        total_steps as f32 * STEP_W,
+        Scroll::RackX,
+    );
     super::super::resize_zones(ui, s, Win::ChannelRack, win);
     graph_editor(ui, s, sx, first_step, steps_shown);
 }

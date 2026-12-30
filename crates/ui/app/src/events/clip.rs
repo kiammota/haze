@@ -12,8 +12,16 @@ use super::*;
 /// points the line through their neighbours already passes within `tol` of are left out. Before the first event the
 /// clip holds `start` (the control's level), stepping to the event over its last tick; it ends on the last event,
 /// as the original's does (spec §6).
-pub fn clip_points(points: &[(u32, i32)], range: (f64, f64), ppq: u32, start: f64, tol: f64) -> Vec<AutoPoint> {
-    let Some(first) = points.first() else { return Vec::new() };
+pub fn clip_points(
+    points: &[(u32, i32)],
+    range: (f64, f64),
+    ppq: u32,
+    start: f64,
+    tol: f64,
+) -> Vec<AutoPoint> {
+    let Some(first) = points.first() else {
+        return Vec::new();
+    };
     let beat = |t: u32| f64::from(t) / f64::from(ppq.max(1));
     // The held levels as a line: a vertex where each event takes over.
     let mut line: Vec<(f64, f64)> = Vec::new();
@@ -31,7 +39,10 @@ pub fn clip_points(points: &[(u32, i32)], range: (f64, f64), ppq: u32, start: f6
         }
     });
     let keep = simplify(&line, tol);
-    let mut out: Vec<AutoPoint> = keep.iter().map(|&i| AutoPoint::new(line[i].0, line[i].1)).collect();
+    let mut out: Vec<AutoPoint> = keep
+        .iter()
+        .map(|&i| AutoPoint::new(line[i].0, line[i].1))
+        .collect();
     if let Some(p) = out.first_mut() {
         p.flag = 0;
         p.mode = AutoMode::Single;
@@ -54,7 +65,11 @@ fn simplify(line: &[(f64, f64)], tol: f64) -> Vec<usize> {
         let ((x0, y0), (x1, y1)) = (line[a], line[b]);
         let mut far = (0.0, 0);
         for (i, &(x, y)) in line.iter().enumerate().take(b).skip(a + 1) {
-            let on = if x1 > x0 { y0 + (y1 - y0) * (x - x0) / (x1 - x0) } else { y0 };
+            let on = if x1 > x0 {
+                y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+            } else {
+                y0
+            };
             let d = (y - on).abs();
             if d > far.0 {
                 far = (d, i);
@@ -82,6 +97,12 @@ pub fn turn_into_clip(s: &mut State) -> Option<String> {
     let (target, name) = (s.events.target, s.events.name.clone());
     let row = crate::playlist::automation_channel(s, target, &name, clip);
     close(s);
-    let name = s.session.project.channels.get(row).and_then(|c| c.name.clone()).unwrap_or(name);
+    let name = s
+        .session
+        .project
+        .channels
+        .get(row)
+        .and_then(|c| c.name.clone())
+        .unwrap_or(name);
     Some(format!("Created automation clip \"{name}\""))
 }

@@ -964,10 +964,22 @@ mod tests {
             assert_eq!(to_winit(code(c)), Some(c), "{c:?}");
             assert_eq!(format!("{:?}", code(c)), format!("{c:?}"));
         }
-        assert_eq!(key(&w::Key::Character("ß".into())), Key::Character("ß".into()));
-        assert_eq!(key(&w::Key::Named(w::NamedKey::Escape)), Key::Named(NamedKey::Escape));
-        assert_eq!(key(&w::Key::Named(w::NamedKey::F12)), Key::Named(NamedKey::F12));
+        assert_eq!(
+            key(&w::Key::Character("ß".into())),
+            Key::Character("ß".into())
+        );
+        assert_eq!(
+            key(&w::Key::Named(w::NamedKey::Escape)),
+            Key::Named(NamedKey::Escape)
+        );
+        assert_eq!(
+            key(&w::Key::Named(w::NamedKey::F12)),
+            Key::Named(NamedKey::F12)
+        );
         assert_eq!(key(&w::Key::Dead(Some('^'))), Key::Dead(Some('^')));
-        assert_eq!(physical(w::PhysicalKey::Code(w::KeyCode::ShiftRight)), KeyCode::ShiftRight);
+        assert_eq!(
+            physical(w::PhysicalKey::Code(w::KeyCode::ShiftRight)),
+            KeyCode::ShiftRight
+        );
     }
 }

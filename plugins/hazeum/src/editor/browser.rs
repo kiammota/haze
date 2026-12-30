@@ -56,7 +56,12 @@ const ROWS: usize = 12;
 
 // Coordinates are relative to the supplied editor bounds, so native and hosted views share hit testing.
 fn rect(bounds: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
-    Rect::new(bounds.x + bounds.w * x, bounds.y + bounds.h * y, bounds.w * w, bounds.h * h)
+    Rect::new(
+        bounds.x + bounds.w * x,
+        bounds.y + bounds.h * y,
+        bounds.w * w,
+        bounds.h * h,
+    )
 }
 
 fn row(bounds: Rect, i: usize) -> Rect {
@@ -157,7 +162,11 @@ impl Browser {
     fn all<'a>(&'a self, library: &'a Library) -> Vec<&'a LibraryEntry> {
         if let Some(preview) = &self.preview {
             let query = self.filter.query().to_lowercase();
-            preview.entries().iter().filter(|entry| entry.matches(&query)).collect()
+            preview
+                .entries()
+                .iter()
+                .filter(|entry| entry.matches(&query))
+                .collect()
         } else {
             library.entries(self.filter.query(), self.favorites_only)
         }
@@ -165,7 +174,10 @@ impl Browser {
 
     fn visible<'a>(&'a self, library: &'a Library) -> Vec<&'a LibraryEntry> {
         if self.preview.is_some() {
-            self.all(library).into_iter().filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c)).collect()
+            self.all(library)
+                .into_iter()
+                .filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c))
+                .collect()
         } else {
             library.entries_filtered(
                 self.filter.query(),
@@ -179,10 +191,17 @@ impl Browser {
 
     pub fn focused_key(&self, library: &Library) -> Option<PresetKey> {
         let entries = self.visible(library);
-        entries.get(self.focus.min(entries.len().saturating_sub(1))).map(|e| e.key().clone())
+        entries
+            .get(self.focus.min(entries.len().saturating_sub(1)))
+            .map(|e| e.key().clone())
     }
 
-    pub fn adjacent_in_view(&self, library: &Library, current: Option<&PresetKey>, delta: isize) -> Option<PresetKey> {
+    pub fn adjacent_in_view(
+        &self,
+        library: &Library,
+        current: Option<&PresetKey>,
+        delta: isize,
+    ) -> Option<PresetKey> {
         library.adjacent(
             current,
             delta,
@@ -195,7 +214,10 @@ impl Browser {
     }
 
     fn open_categories(&mut self, library: &Library) {
-        let categories = self.preview.as_ref().map_or_else(|| library.categories(), ImportPreview::categories);
+        let categories = self
+            .preview
+            .as_ref()
+            .map_or_else(|| library.categories(), ImportPreview::categories);
         self.category_menu = Some(CategoryMenu::new(categories, self.category.as_deref()));
     }
 
@@ -230,7 +252,14 @@ impl Browser {
         }
     }
 
-    pub fn down(&mut self, x: f32, y: f32, double: bool, bounds: Rect, library: &Library) -> BrowserAction {
+    pub fn down(
+        &mut self,
+        x: f32,
+        y: f32,
+        double: bool,
+        bounds: Rect,
+        library: &Library,
+    ) -> BrowserAction {
         let category_button = rect(bounds, 0.775, 0.105, 0.19, 0.06);
         if let Some(menu) = &mut self.category_menu {
             if menu.click_scrollbar(x, y, bounds) {
@@ -270,7 +299,11 @@ impl Browser {
             return BrowserAction::None;
         }
         if self.is_importing() && rect(bounds, 0.035, 0.175, 0.23, 0.055).contains(x, y) {
-            let keys: Vec<_> = self.visible(library).into_iter().map(|e| e.key().clone()).collect();
+            let keys: Vec<_> = self
+                .visible(library)
+                .into_iter()
+                .map(|e| e.key().clone())
+                .collect();
             if keys.iter().all(|k| self.selected.contains(k)) {
                 for key in keys {
                     self.selected.remove(&key);
@@ -292,7 +325,10 @@ impl Browser {
         if let Some(i) = clicked_row {
             let clicked = {
                 let entries = self.visible(library);
-                let index = self.offset.min(entries.len().saturating_sub(ROWS)).saturating_add(i);
+                let index = self
+                    .offset
+                    .min(entries.len().saturating_sub(ROWS))
+                    .saturating_add(i);
                 entries.get(index).map(|entry| (index, entry.key().clone()))
             };
             if let Some((index, key)) = clicked {
@@ -318,7 +354,10 @@ impl Browser {
             self.tag = match (&self.tag, tags.is_empty()) {
                 (_, true) => None,
                 (None, false) => tags.first().cloned(),
-                (Some(cur), false) => tags.iter().position(|t| t == cur).and_then(|i| tags.get(i + 1).cloned()),
+                (Some(cur), false) => tags
+                    .iter()
+                    .position(|t| t == cur)
+                    .and_then(|i| tags.get(i + 1).cloned()),
             };
             self.offset = 0;
             self.focus = 0;
@@ -353,7 +392,10 @@ impl Browser {
         {
             return BrowserAction::Export(key);
         }
-        if rect(bounds, 0.64, 0.88, 0.325, 0.075).contains(x, y) && self.is_importing() && !self.selected.is_empty() {
+        if rect(bounds, 0.64, 0.88, 0.325, 0.075).contains(x, y)
+            && self.is_importing()
+            && !self.selected.is_empty()
+        {
             return BrowserAction::Import(self.selected.iter().cloned().collect());
         }
         BrowserAction::None
@@ -438,8 +480,18 @@ impl Browser {
 
     pub fn paint(&mut self, c: &mut Canvas, t: &Palette, bounds: Rect, library: &Library) {
         c.fill_rrect(bounds, 8.0, t.window_body);
-        let title = if self.is_importing() { "Import HZUM presets" } else { "Preset browser" };
-        c.text(Font::condensed(24, 0).bold(), bounds.x + bounds.w * 0.035, bounds.y + bounds.h * 0.025, t.text, title);
+        let title = if self.is_importing() {
+            "Import HZUM presets"
+        } else {
+            "Preset browser"
+        };
+        c.text(
+            Font::condensed(24, 0).bold(),
+            bounds.x + bounds.w * 0.035,
+            bounds.y + bounds.h * 0.025,
+            t.text,
+            title,
+        );
         let button = |c: &mut Canvas, r: Rect, text: &str, active: bool| {
             c.fill_rrect(r, 5.0, if active { t.accent_dim } else { t.sunken_dark });
             let font = c.fit_font(Font::new(12).bold(), text, (r.w - 8.0).max(1.0));
@@ -449,7 +501,12 @@ impl Browser {
         };
         button(c, rect(bounds, 0.86, 0.025, 0.105, 0.055), "Close", false);
         self.search.paint(c, t, search_rect(bounds));
-        button(c, rect(bounds, 0.59, 0.105, 0.17, 0.06), "Favorites", self.favorites_only);
+        button(
+            c,
+            rect(bounds, 0.59, 0.105, 0.17, 0.06),
+            "Favorites",
+            self.favorites_only,
+        );
         button(
             c,
             rect(bounds, 0.775, 0.105, 0.19, 0.06),
@@ -457,7 +514,12 @@ impl Browser {
             self.category.is_some(),
         );
         if self.is_importing() {
-            button(c, rect(bounds, 0.035, 0.175, 0.23, 0.055), "Select / clear all", false);
+            button(
+                c,
+                rect(bounds, 0.035, 0.175, 0.23, 0.055),
+                "Select / clear all",
+                false,
+            );
             let policy = match self.policy {
                 ConflictPolicy::Reject => "Conflicts: reject",
                 ConflictPolicy::KeepExisting => "Conflicts: keep existing",
@@ -491,9 +553,22 @@ impl Browser {
                 BankScope::Factory => "Bank: Factory",
                 BankScope::User => "Bank: User",
             };
-            button(c, rect(bounds, 0.42, 0.175, 0.15, 0.055), scope_label, self.scope != BankScope::All);
-            let tag_label = self.tag.as_ref().map_or_else(|| "Tag: All".into(), |tag| format!("#{tag}"));
-            button(c, rect(bounds, 0.585, 0.175, 0.19, 0.055), &tag_label, self.tag.is_some());
+            button(
+                c,
+                rect(bounds, 0.42, 0.175, 0.15, 0.055),
+                scope_label,
+                self.scope != BankScope::All,
+            );
+            let tag_label = self
+                .tag
+                .as_ref()
+                .map_or_else(|| "Tag: All".into(), |tag| format!("#{tag}"));
+            button(
+                c,
+                rect(bounds, 0.585, 0.175, 0.19, 0.055),
+                &tag_label,
+                self.tag.is_some(),
+            );
             button(c, rect(bounds, 0.79, 0.175, 0.08, 0.055), "< Prev", false);
             button(c, rect(bounds, 0.885, 0.175, 0.08, 0.055), "Next >", false);
         }
@@ -502,23 +577,60 @@ impl Browser {
         for (i, entry) in entries.iter().skip(start).take(ROWS).enumerate() {
             let r = row(bounds, i);
             let selected = self.selected.contains(entry.key());
-            c.fill_rrect(r, 4.0, if selected || start + i == self.focus { t.accent_dim } else { t.sunken_dark });
+            c.fill_rrect(
+                r,
+                4.0,
+                if selected || start + i == self.focus {
+                    t.accent_dim
+                } else {
+                    t.sunken_dark
+                },
+            );
             c.push_clip(r);
-            let mark = if self.is_importing() { if selected { "[x] " } else { "[ ] " } } else { "" };
-            c.text(Font::new(13).bold(), r.x + 8.0, r.y + 3.0, t.text, &format!("{mark}{}", entry.name()));
-            c.text(Font::new(10), r.x + 8.0, r.y + r.h * 0.53, t.text_dim, entry.category());
+            let mark = if self.is_importing() {
+                if selected { "[x] " } else { "[ ] " }
+            } else {
+                ""
+            };
+            c.text(
+                Font::new(13).bold(),
+                r.x + 8.0,
+                r.y + 3.0,
+                t.text,
+                &format!("{mark}{}", entry.name()),
+            );
+            c.text(
+                Font::new(10),
+                r.x + 8.0,
+                r.y + r.h * 0.53,
+                t.text_dim,
+                entry.category(),
+            );
             if !self.is_importing() {
                 c.text_center(
                     Font::new(15).bold(),
                     rect(bounds, 0.87, 0.245 + i as f32 * 0.049, 0.095, 0.046),
-                    if library.is_favorite(entry.key()) { t.accent } else { t.text_dim },
-                    if library.is_favorite(entry.key()) { "★" } else { "☆" },
+                    if library.is_favorite(entry.key()) {
+                        t.accent
+                    } else {
+                        t.text_dim
+                    },
+                    if library.is_favorite(entry.key()) {
+                        "★"
+                    } else {
+                        "☆"
+                    },
                 );
             }
             c.pop_clip();
         }
         if entries.is_empty() {
-            c.text_center(Font::new(14), rect(bounds, 0.1, 0.32, 0.8, 0.12), t.text_dim, "No matching presets");
+            c.text_center(
+                Font::new(14),
+                rect(bounds, 0.1, 0.32, 0.8, 0.12),
+                t.text_dim,
+                "No matching presets",
+            );
         }
         if self.is_importing() {
             button(c, rect(bounds, 0.035, 0.88, 0.26, 0.075), "Cancel", false);
@@ -529,10 +641,30 @@ impl Browser {
                 !self.selected.is_empty(),
             );
         } else {
-            button(c, rect(bounds, 0.035, 0.88, 0.21, 0.075), "Open HZUM", false);
-            button(c, rect(bounds, 0.265, 0.88, 0.21, 0.075), "Save preset", false);
-            button(c, rect(bounds, 0.495, 0.88, 0.21, 0.075), "Duplicate", false);
-            button(c, rect(bounds, 0.725, 0.88, 0.24, 0.075), "Export HZUM", false);
+            button(
+                c,
+                rect(bounds, 0.035, 0.88, 0.21, 0.075),
+                "Open HZUM",
+                false,
+            );
+            button(
+                c,
+                rect(bounds, 0.265, 0.88, 0.21, 0.075),
+                "Save preset",
+                false,
+            );
+            button(
+                c,
+                rect(bounds, 0.495, 0.88, 0.21, 0.075),
+                "Duplicate",
+                false,
+            );
+            button(
+                c,
+                rect(bounds, 0.725, 0.88, 0.24, 0.075),
+                "Export HZUM",
+                false,
+            );
         }
         if let Some(menu) = &self.category_menu {
             menu.paint(c, t, bounds);
@@ -555,11 +687,21 @@ mod tests {
         let mut library = Library::memory();
         let mut browser = Browser::default();
         let first = browser.visible(&library)[0].key().clone();
-        assert_eq!(click(&mut browser, &library, row(BOUNDS, 0)), BrowserAction::Load(first.clone()));
+        assert_eq!(
+            click(&mut browser, &library, row(BOUNDS, 0)),
+            BrowserAction::Load(first.clone())
+        );
         let star = rect(BOUNDS, 0.87, 0.245, 0.095, 0.046);
-        assert_eq!(click(&mut browser, &library, star), BrowserAction::Favorite(first.clone()));
+        assert_eq!(
+            click(&mut browser, &library, star),
+            BrowserAction::Favorite(first.clone())
+        );
         library.toggle_favorite(&first).unwrap();
-        click(&mut browser, &library, rect(BOUNDS, 0.59, 0.105, 0.17, 0.06));
+        click(
+            &mut browser,
+            &library,
+            rect(BOUNDS, 0.59, 0.105, 0.17, 0.06),
+        );
         assert_eq!(browser.visible(&library).len(), 1);
         browser.set_query("no such preset".into());
         assert!(browser.poll_search_at(Instant::now() + std::time::Duration::from_secs(1)));
@@ -582,7 +724,10 @@ mod tests {
         let policy = rect(BOUNDS, 0.28, 0.175, 0.40, 0.055);
         click(&mut browser, &library, policy);
         assert_eq!(browser.conflict_policy(), ConflictPolicy::KeepExisting);
-        assert_eq!(click(&mut browser, &library, confirm), BrowserAction::Import(vec![expected]));
+        assert_eq!(
+            click(&mut browser, &library, confirm),
+            BrowserAction::Import(vec![expected])
+        );
         assert!(browser.take_import().is_some());
         assert!(!browser.is_importing());
     }
@@ -592,14 +737,26 @@ mod tests {
         let library = Library::memory();
         let mut browser = Browser::default();
         let next = browser.visible(&library)[1].key().clone();
-        assert_eq!(browser.key(EditorKey::Down, Mods::default(), &library), BrowserAction::None);
-        assert_eq!(browser.key(EditorKey::Char('\n'), Mods::default(), &library), BrowserAction::Load(next));
+        assert_eq!(
+            browser.key(EditorKey::Down, Mods::default(), &library),
+            BrowserAction::None
+        );
+        assert_eq!(
+            browser.key(EditorKey::Char('\n'), Mods::default(), &library),
+            BrowserAction::Load(next)
+        );
 
         browser.show_import(ImportPreview::from_container(crate::presets::factory_bank()).unwrap());
         let first = browser.visible(&library)[0].key().clone();
-        assert_eq!(browser.key(EditorKey::Space, Mods::default(), &library), BrowserAction::None);
+        assert_eq!(
+            browser.key(EditorKey::Space, Mods::default(), &library),
+            BrowserAction::None
+        );
         assert!(browser.selected.contains(&first));
-        assert_eq!(browser.key(EditorKey::Char('\r'), Mods::default(), &library), BrowserAction::None);
+        assert_eq!(
+            browser.key(EditorKey::Char('\r'), Mods::default(), &library),
+            BrowserAction::None
+        );
         assert!(!browser.selected.contains(&first));
     }
 
@@ -613,7 +770,10 @@ mod tests {
         assert!(browser.captured());
         browser.up();
         for ch in "Bass é".chars() {
-            assert_eq!(browser.key(EditorKey::Char(ch), Mods::default(), &library), BrowserAction::None);
+            assert_eq!(
+                browser.key(EditorKey::Char(ch), Mods::default(), &library),
+                BrowserAction::None
+            );
         }
         assert_eq!(browser.query(), "Bass é");
         assert!(browser.search_pending());
@@ -622,15 +782,31 @@ mod tests {
         assert!(browser.visible(&library).is_empty());
         browser.key(EditorKey::Char('\u{8}'), Mods::default(), &library);
         assert_eq!(browser.query(), "Bass ");
-        browser.key(EditorKey::Char('A'), Mods { ctrl: true, ..Mods::default() }, &library);
+        browser.key(
+            EditorKey::Char('A'),
+            Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            &library,
+        );
         browser.key(EditorKey::Char('x'), Mods::default(), &library);
         assert_eq!(browser.query(), "x");
-        assert_eq!(browser.key(EditorKey::Char('\n'), Mods::default(), &library), BrowserAction::None);
+        assert_eq!(
+            browser.key(EditorKey::Char('\n'), Mods::default(), &library),
+            BrowserAction::None
+        );
         assert!(!browser.search_focused());
         click(&mut browser, &library, field);
-        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::None);
+        assert_eq!(
+            browser.key(EditorKey::Escape, Mods::default(), &library),
+            BrowserAction::None
+        );
         assert!(!browser.search_focused());
-        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::Close);
+        assert_eq!(
+            browser.key(EditorKey::Escape, Mods::default(), &library),
+            BrowserAction::Close
+        );
     }
 
     #[test]
@@ -649,7 +825,11 @@ mod tests {
         assert_eq!(browser.category.as_deref(), Some(first_category.as_str()));
         assert!(browser.category_menu.is_none());
         click(&mut browser, &library, category_button);
-        click(&mut browser, &library, rect(BOUNDS, 0.565, 0.17, 0.40, 0.048));
+        click(
+            &mut browser,
+            &library,
+            rect(BOUNDS, 0.565, 0.17, 0.40, 0.048),
+        );
         assert_eq!(browser.category, None);
     }
 
@@ -663,7 +843,10 @@ mod tests {
         browser.key(EditorKey::Char('\n'), Mods::default(), &library);
         assert_eq!(browser.category.as_ref(), library.categories().last());
         click(&mut browser, &library, category_button);
-        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::None);
+        assert_eq!(
+            browser.key(EditorKey::Escape, Mods::default(), &library),
+            BrowserAction::None
+        );
         assert!(browser.category_menu.is_none());
         assert!(browser.category.is_some());
     }

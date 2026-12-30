@@ -148,7 +148,10 @@ pub struct Touched {
 pub enum View {
     /// Mixer places moved: each track's new number by its old one, and each slot's new place, `None` for what went
     /// (what is not listed stays where it is).
-    Places { tracks: Vec<Option<u16>>, slots: std::collections::HashMap<(u16, u8), Option<(u16, u8)>> },
+    Places {
+        tracks: Vec<Option<u16>>,
+        slots: std::collections::HashMap<(u16, u8), Option<(u16, u8)>>,
+    },
     /// The mixer's selection follows tracks renumbered (`tracks` as in `Places`).
     /// Mixer track `.0` becomes the current one, the only one selected.
     MixerSelect(u16),
@@ -162,7 +165,13 @@ pub enum View {
     /// The channel rack's rows changed in number: its height follows (`rack::autosize`).
     RackAutosize,
     /// A container member's level knob was set: the open list shows it (`container::show_level`).
-    MemberLevel { t: u16, k: u8, id: u32, wet: bool, v: f32 },
+    MemberLevel {
+        t: u16,
+        k: u8,
+        id: u32,
+        wet: bool,
+        v: f32,
+    },
     /// The playlist's clips were put back: its selection goes.
     ClipsCleared,
     /// The timebase went from `.0` to `.1` ticks per quarter: the views' ticks and the clipboards follow (`app::retime`).
@@ -192,7 +201,9 @@ impl View {
         let slots = p
             .mixer
             .iter()
-            .flat_map(|m| (0..m.slots.len().min(model::MAX_MIXER_SLOTS) as u8).map(move |k| (m.index, k)))
+            .flat_map(|m| {
+                (0..m.slots.len().min(model::MAX_MIXER_SLOTS) as u8).map(move |k| (m.index, k))
+            })
             .map(|(t, k)| ((t, k), slot(t, k)))
             .filter(|&(at, to)| to != Some(at))
             .collect();
@@ -382,13 +393,30 @@ impl Session {
     /// Plays `l` now: into the playback while playing, else into the live engine.
     pub fn live(&mut self, l: Live) {
         match l {
-            Live::NoteOn { row, key, velocity, midi } => self.transport.note_on_midi(row, key, velocity, midi),
+            Live::NoteOn {
+                row,
+                key,
+                velocity,
+                midi,
+            } => self.transport.note_on_midi(row, key, velocity, midi),
             Live::NoteOff { row, key } => self.transport.note_off(row, key),
-            Live::NoteOnTagged { row, key, velocity, midi, token } => {
-                self.transport.note_on_tagged(row, key, velocity, midi, token)
+            Live::NoteOnTagged {
+                row,
+                key,
+                velocity,
+                midi,
+                token,
+            } => self
+                .transport
+                .note_on_tagged(row, key, velocity, midi, token),
+            Live::NoteOffTagged { row, key, token } => {
+                self.transport.note_off_tagged(row, key, token)
             }
-            Live::NoteOffTagged { row, key, token } => self.transport.note_off_tagged(row, key, token),
-            Live::Midi { row, bytes, bend_cents } => self.transport.midi(row, bytes, bend_cents),
+            Live::Midi {
+                row,
+                bytes,
+                bend_cents,
+            } => self.transport.midi(row, bytes, bend_cents),
         }
     }
 }

@@ -31,14 +31,23 @@ pub fn newest_backup(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
     type BackupCandidate = ((u32, u32, u32, u32, u32), bool, PathBuf);
     let mut best: Option<BackupCandidate> = None;
     for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
         for e in entries.flatten() {
-            let Some(file) = e.file_name().to_str().map(str::to_string) else { continue };
+            let Some(file) = e.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
             let found = crate::backup::saved_at(&file, name, "autosaved")
                 .map(|t| (t, true))
-                .or_else(|| crate::backup::saved_at(&file, name, "overwritten").map(|t| (t, false)));
+                .or_else(|| {
+                    crate::backup::saved_at(&file, name, "overwritten").map(|t| (t, false))
+                });
             let Some((t, auto)) = found else { continue };
-            if best.as_ref().is_none_or(|(bt, ba, _)| (t, auto) > (*bt, *ba)) {
+            if best
+                .as_ref()
+                .is_none_or(|(bt, ba, _)| (t, auto) > (*bt, *ba))
+            {
                 best = Some((t, auto, e.path()));
             }
         }
@@ -49,7 +58,10 @@ pub fn newest_backup(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
 /// Two paths name the same file (Windows: whatever the case).
 fn same_file(a: &Path, b: &Path) -> bool {
     let norm = |p: &Path| {
-        let s = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().replace('\\', "/");
+        let s = std::path::absolute(p)
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .replace('\\', "/");
         if cfg!(windows) { s.to_lowercase() } else { s }
     };
     norm(a) == norm(b)
@@ -57,7 +69,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// The files under `dir`, every folder down.
 fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in entries.flatten() {
         let p = e.path();
         match e.file_type() {
@@ -79,7 +93,8 @@ pub const PROJECT_EXTS: [&str; 3] = [EXT, LEGACY_EXT, "flp"];
 
 /// Whether `p` is a project file by its extension (`.hz`, `.lemon` or `.flp`).
 pub fn is_project(p: &Path) -> bool {
-    p.extension().is_some_and(|e| PROJECT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+    p.extension()
+        .is_some_and(|e| PROJECT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 /// Whether `p` is an FLP: Save does not write over it but asks for a `.lemon` name (spec: flp/lemon-format.md
@@ -95,7 +110,8 @@ pub fn is_hz(p: &Path) -> bool {
 
 /// Whether `p` is a legacy Lemon container.
 pub fn is_lemon(p: &Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(LEGACY_EXT))
+    p.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(LEGACY_EXT))
 }
 
 /// `p` with the `.hz` extension.
@@ -122,8 +138,10 @@ pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
 /// Whether data folder `dir` holds a project file other than `own`: then it is not this project's alone, and Delete
 /// unused files leaves it alone.
 pub fn shared_folder(dir: &Path, own: &Path) -> bool {
-    std::fs::read_dir(dir)
-        .is_ok_and(|r| r.flatten().any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own)))
+    std::fs::read_dir(dir).is_ok_and(|r| {
+        r.flatten()
+            .any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own))
+    })
 }
 
 #[cfg(test)]
@@ -138,7 +156,10 @@ mod tests {
     }
 
     fn at(m: u32, d: u32, h: u32, min: u32) -> chrono::NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, min, 0).unwrap()
+        chrono::NaiveDate::from_ymd_opt(2026, m, d)
+            .unwrap()
+            .and_hms_opt(h, min, 0)
+            .unwrap()
     }
 
     #[test]
@@ -157,10 +178,26 @@ mod tests {
         let dir = scratch("newest");
         let other = dir.join("other");
         std::fs::create_dir_all(&other).unwrap();
-        let old = dir.join(crate::backup::file_name("Song", "autosaved", at(1, 2, 3, 4)));
-        let overwritten = dir.join(crate::backup::file_name("Song", "overwritten", at(1, 2, 3, 5)));
-        let latest = other.join(crate::backup::file_name("Song", "autosaved", at(1, 2, 3, 5)));
-        let unrelated = other.join(crate::backup::file_name("Other", "autosaved", at(1, 3, 0, 0)));
+        let old = dir.join(crate::backup::file_name(
+            "Song",
+            "autosaved",
+            at(1, 2, 3, 4),
+        ));
+        let overwritten = dir.join(crate::backup::file_name(
+            "Song",
+            "overwritten",
+            at(1, 2, 3, 5),
+        ));
+        let latest = other.join(crate::backup::file_name(
+            "Song",
+            "autosaved",
+            at(1, 2, 3, 5),
+        ));
+        let unrelated = other.join(crate::backup::file_name(
+            "Other",
+            "autosaved",
+            at(1, 3, 0, 0),
+        ));
         for file in [&old, &overwritten, &latest, &unrelated] {
             std::fs::write(file, b"project").unwrap();
         }

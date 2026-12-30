@@ -122,7 +122,11 @@ impl Sample {
 
     /// The length in beats, as `acid` stores it: at the sample's tempo, or at 120 BPM with none set, rounded down.
     pub fn beats(&self) -> u32 {
-        let bpm = if self.tempo > 0.0 { self.tempo as f64 } else { 120.0 };
+        let bpm = if self.tempo > 0.0 {
+            self.tempo as f64
+        } else {
+            120.0
+        };
         (self.seconds() * bpm / 60.0 + 1e-9).floor() as u32
     }
 
@@ -133,7 +137,12 @@ impl Sample {
 
     pub fn add_cue(&mut self, name: &str, pos: usize, len: Option<usize>) -> u32 {
         let id = self.next_id();
-        self.cues.push(Cue { id, name: name.to_string(), pos, len });
+        self.cues.push(Cue {
+            id,
+            name: name.to_string(),
+            pos,
+            len,
+        });
         id
     }
 
@@ -157,7 +166,10 @@ impl Sample {
             return 0.0;
         }
         let b = b.min(n - 1);
-        self.ch.iter().flat_map(|c| c[a..=b].iter()).fold(0.0f32, |m, v| m.max(v.abs()))
+        self.ch
+            .iter()
+            .flat_map(|c| c[a..=b].iter())
+            .fold(0.0f32, |m, v| m.max(v.abs()))
     }
 
     /// Rounds every value to 16 bits (Format > 16Bit int keeps what a 16-bit file would).
@@ -203,7 +215,11 @@ impl Sample {
         }
         if let Some((a, b)) = self.looped {
             let na = mv(a);
-            let nb = if delta >= 0 && a < at && b >= at { b + delta as usize } else { mv(b + 1).saturating_sub(1) };
+            let nb = if delta >= 0 && a < at && b >= at {
+                b + delta as usize
+            } else {
+                mv(b + 1).saturating_sub(1)
+            };
             self.looped = if nb >= na { Some((na, nb)) } else { None };
         }
         self.downbeat = mv(self.downbeat);

@@ -131,9 +131,20 @@ pub struct Resource {
 impl Resource {
     pub fn new(kind: ResourceKind, data: Vec<u8>) -> Result<(String, Self), ValidationIssue> {
         if data.len() > super::MAX_RESOURCE_BYTES {
-            return Err(ValidationIssue::fatal("resources", "resource_limit", "Resource exceeds 64 MiB"));
+            return Err(ValidationIssue::fatal(
+                "resources",
+                "resource_limit",
+                "Resource exceeds 64 MiB",
+            ));
         }
-        Ok((digest(&data), Self { kind, data, unknown: Map::new() }))
+        Ok((
+            digest(&data),
+            Self {
+                kind,
+                data,
+                unknown: Map::new(),
+            },
+        ))
     }
     pub fn wavetable(table: &Wavetable) -> Result<(String, Self), ValidationIssue> {
         Self::new(ResourceKind::Wavetable, resource::encode_wavetable(table)?)
@@ -149,12 +160,23 @@ impl Resource {
     ) -> Result<(), ValidationIssue> {
         let path = format!("resources.{hash}");
         if resource.data.len() > super::MAX_RESOURCE_BYTES {
-            return Err(ValidationIssue::rejected(path, "resource_limit", "Resource exceeds 64 MiB"));
+            return Err(ValidationIssue::rejected(
+                path,
+                "resource_limit",
+                "Resource exceeds 64 MiB",
+            ));
         }
         if !super::valid_hash(hash) || digest(&resource.data) != hash {
-            return Err(ValidationIssue::rejected(path, "resource_hash", "Invalid resource hash"));
+            return Err(ValidationIssue::rejected(
+                path,
+                "resource_hash",
+                "Invalid resource hash",
+            ));
         }
-        if ["kind", "codec", "raw_size", "data"].iter().any(|key| resource.unknown.contains_key(*key)) {
+        if ["kind", "codec", "raw_size", "data"]
+            .iter()
+            .any(|key| resource.unknown.contains_key(*key))
+        {
             return Err(ValidationIssue::rejected(
                 path,
                 "field_collision",
@@ -172,7 +194,11 @@ impl Resource {
                     "The existing resource has a different kind or content",
                 ));
             }
-            if resource.unknown.iter().any(|(key, value)| existing.unknown.get(key).is_some_and(|v| v != value)) {
+            if resource
+                .unknown
+                .iter()
+                .any(|(key, value)| existing.unknown.get(key).is_some_and(|v| v != value))
+            {
                 return Err(ValidationIssue::rejected(
                     path,
                     "resource_conflict",
@@ -226,7 +252,11 @@ pub struct Preset {
 impl Preset {
     pub fn new(id: String, container_id: String, meta: PresetMeta) -> Self {
         Self {
-            origin: Origin { container_id, preset_id: id.clone(), unknown: Map::new() },
+            origin: Origin {
+                container_id,
+                preset_id: id.clone(),
+                unknown: Map::new(),
+            },
             id,
             content_hash: String::new(),
             revision: 1,
@@ -252,9 +282,18 @@ impl Preset {
         use super::Value;
         let (hash, item) = Resource::wavetable(table)?;
         let mut section = match self.sections.get("wavetables") {
-            None => Map::from([("version".into(), Value::UInt(1)), ("slots".into(), Value::Map(Map::new()))]),
+            None => Map::from([
+                ("version".into(), Value::UInt(1)),
+                ("slots".into(), Value::Map(Map::new())),
+            ]),
             Some(Value::Map(m)) => m.clone(),
-            _ => return Err(ValidationIssue::fatal("sections.wavetables", "section", "Invalid wavetable section")),
+            _ => {
+                return Err(ValidationIssue::fatal(
+                    "sections.wavetables",
+                    "section",
+                    "Invalid wavetable section",
+                ));
+            }
         };
         if !matches!(section.get("version"), Some(Value::UInt(1))) {
             return Err(ValidationIssue::fatal(
@@ -264,7 +303,11 @@ impl Preset {
             ));
         }
         let Some(Value::Map(slots)) = section.get_mut("slots") else {
-            return Err(ValidationIssue::fatal("sections.wavetables.slots", "section", "Invalid wavetable slots"));
+            return Err(ValidationIssue::fatal(
+                "sections.wavetables.slots",
+                "section",
+                "Invalid wavetable slots",
+            ));
         };
         if let Some(old) = slots.get(slot.name())
             && !matches!(old, Value::String(s) if super::valid_hash(s))
@@ -277,7 +320,8 @@ impl Preset {
         }
         slots.insert(slot.name().into(), Value::String(hash.clone()));
         Resource::insert_shared(resources, hash.clone(), item)?;
-        self.sections.insert("wavetables".into(), Value::Map(section));
+        self.sections
+            .insert("wavetables".into(), Value::Map(section));
         // Keep the previous reference. Unknown fields and extension sections
         // can refer to it using an opaque representation that we cannot safely
         // interpret. Pruning requires an explicit, format-aware operation.
@@ -340,7 +384,11 @@ impl Decoded {
         &self.original
     }
     pub fn into_container(self) -> Result<Container, ValidationIssue> {
-        if self.issues.iter().any(|i| i.severity == Severity::ItemRejected) {
+        if self
+            .issues
+            .iter()
+            .any(|i| i.severity == Severity::ItemRejected)
+        {
             return Err(ValidationIssue::fatal(
                 "$",
                 "rejected_items",

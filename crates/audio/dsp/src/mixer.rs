@@ -44,7 +44,11 @@ pub fn fader_matrix_law(volume: i32, pan: i32, separation: i32, on: bool, law: P
     }
     if separation != 0 {
         let sep = separation as f32 * (1.0f32 / 64.0);
-        let add = if separation > 0 { ((f64::from(sep) * 5f64.ln()).exp() - 1.0) as f32 * 0.25 } else { sep };
+        let add = if separation > 0 {
+            ((f64::from(sep) * 5f64.ln()).exp() - 1.0) as f32 * 0.25
+        } else {
+            sep
+        };
         xl = (2.0 * xl + add).min(1.0) * 0.5;
         xr = (2.0 * xr + add).min(1.0) * 0.5;
     }
@@ -199,7 +203,10 @@ impl TrackEq {
                 count: None,
             }
         };
-        TrackEq { bands: [band(0), band(1), band(2)], rate }
+        TrackEq {
+            bands: [band(0), band(1), band(2)],
+            rate,
+        }
     }
 
     /// An equaliser whose bands take their type from `kinds` (0 low shelf, 1 peaking, 2 high shelf) and where every
@@ -224,7 +231,10 @@ impl TrackEq {
                 count,
             }
         };
-        TrackEq { bands: [band(0), band(1), band(2)], rate }
+        TrackEq {
+            bands: [band(0), band(1), band(2)],
+            rate,
+        }
     }
 
     /// True when no band runs (the equaliser passes its input unchanged).
@@ -241,7 +251,9 @@ impl TrackEq {
     /// whose gain is not 0 afterwards runs on from the memory it has; one whose gain is 0 starts its count afresh and
     /// runs at 0 dB until it ends.
     pub fn set(&mut self, band: usize, field: usize, value: i32) {
-        let (Some(b), true) = (self.bands.get_mut(band), field < 3) else { return };
+        let (Some(b), true) = (self.bands.get_mut(band), field < 3) else {
+            return;
+        };
         if b.running && b.settings[field] == value {
             return;
         }
@@ -251,7 +263,11 @@ impl TrackEq {
         b.settings[field] = value;
         b.smoothing = true;
         b.running = true;
-        b.count = if b.settings[0] == 0 { Some(idle_count(self.rate)) } else { None };
+        b.count = if b.settings[0] == 0 {
+            Some(idle_count(self.rate))
+        } else {
+            None
+        };
     }
 
     /// Processes one tick of interleaved stereo in place; each band hands the next its output rounded to single.
@@ -260,12 +276,17 @@ impl TrackEq {
     pub fn process(&mut self, buf: &mut [f32]) {
         let n = (buf.len() / 2) as i64;
         let rate = self.rate.max(1);
-        let smooth_alpha = 1.0 - (-f64::from(COEFFICIENT_INTERVAL) / (0.012 * f64::from(rate))).exp();
+        let smooth_alpha =
+            1.0 - (-f64::from(COEFFICIENT_INTERVAL) / (0.012 * f64::from(rate))).exp();
         for band in self.bands.iter_mut() {
             if !band.running {
                 continue;
             }
-            let target = [f64::from(band.settings[0]), f64::from(band.settings[1]), f64::from(band.settings[2])];
+            let target = [
+                f64::from(band.settings[0]),
+                f64::from(band.settings[1]),
+                f64::from(band.settings[2]),
+            ];
             if band.smoothing || band.coef_left > 0 {
                 for f in buf.as_chunks_mut::<2>().0 {
                     if band.coef_left == 0 && band.smoothing {
@@ -281,8 +302,9 @@ impl TrackEq {
                         }
                         band.smoothing = !settled;
                         let next = svf_design(band.kind, band.current, rate);
-                        band.coef_step =
-                            std::array::from_fn(|i| (next[i] - band.coef[i]) / f64::from(COEFFICIENT_INTERVAL));
+                        band.coef_step = std::array::from_fn(|i| {
+                            (next[i] - band.coef[i]) / f64::from(COEFFICIENT_INTERVAL)
+                        });
                         band.coef_left = COEFFICIENT_INTERVAL;
                     }
                     if band.coef_left > 0 {
@@ -348,8 +370,8 @@ pub fn eq_response_db(settings: [[i32; 3]; 3], rate: u32, hz: f64) -> f64 {
 fn svf_design(k: usize, [gain, freq, width]: [f64; 3], rate: u32) -> [f64; 6] {
     let db = gain.clamp(-1800.0, 1800.0) * 0.01;
     let x = (freq.clamp(0.0, 65536.0) / 65536.0) as f32;
-    let hz =
-        (((f64::from(x) * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0).min(f64::from(rate.max(1)) * 0.4999);
+    let hz = (((f64::from(x) * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0)
+        .min(f64::from(rate.max(1)) * 0.4999);
     let q = (width.clamp(0.0, 65536.0) / 65536.0) as f32;
     let a = 10f64.powf(db / 40.0);
     let g0 = (std::f64::consts::PI * hz / f64::from(rate.max(1))).tan();
@@ -388,7 +410,13 @@ fn design(k: usize, [gain, freq, width]: [i32; 3], rate: u32) -> [f64; 5] {
         let qq = f64::from((((f64::from(q) * 1001f64.ln()).exp()) - 1.0) as f32) * 0.0999 + 0.1;
         let alpha = sn / (2.0 * qq);
         let n = 1.0 / (alpha / a + 1.0);
-        (n * (1.0 + alpha * a), -2.0 * n * cs, n * (1.0 - alpha * a), -2.0 * n * cs, n * (1.0 - alpha / a))
+        (
+            n * (1.0 + alpha * a),
+            -2.0 * n * cs,
+            n * (1.0 - alpha * a),
+            -2.0 * n * cs,
+            n * (1.0 - alpha / a),
+        )
     } else {
         let s = f64::from(q) * 1.9 + 0.1;
         let beta = ((a * a + 1.0) / s - (a - 1.0) * (a - 1.0)).sqrt() * sn;
@@ -424,7 +452,10 @@ mod tests {
     /// The default bands sit at 90 Hz, 1500 Hz and 8000 Hz (spec: ui/mixer.md §8); the knob spans 10 Hz .. 16 kHz.
     #[test]
     fn eq_frequency_law() {
-        let hz: Vec<f32> = EQ_DEFAULT.iter().map(|b| eq_frequency(b[1]).round()).collect();
+        let hz: Vec<f32> = EQ_DEFAULT
+            .iter()
+            .map(|b| eq_frequency(b[1]).round())
+            .collect();
         assert_eq!(hz, [90.0, 1500.0, 8000.0]);
         assert_eq!(eq_frequency(0), 10.0);
         assert!((eq_frequency(65536) - 16000.0).abs() < 1.0);
@@ -440,10 +471,19 @@ mod tests {
         s[1][0] = 900;
         let at = |hz: f64| eq_response_db(s, 44100, hz);
         assert!((at(1500.0) - 9.0).abs() < 0.05, "{}", at(1500.0));
-        assert!(at(30.0).abs() < 0.5 && at(16000.0).abs() < 0.5, "{} {}", at(30.0), at(16000.0));
+        assert!(
+            at(30.0).abs() < 0.5 && at(16000.0).abs() < 0.5,
+            "{} {}",
+            at(30.0),
+            at(16000.0)
+        );
         s[1][0] = 0;
         s[0][0] = -1200;
-        assert!((eq_response_db(s, 44100, 15.0) + 12.0).abs() < 0.3, "low shelf: {}", eq_response_db(s, 44100, 15.0));
+        assert!(
+            (eq_response_db(s, 44100, 15.0) + 12.0).abs() < 0.3,
+            "low shelf: {}",
+            eq_response_db(s, 44100, 15.0)
+        );
     }
 
     /// Centred at unity the matrix is the identity; the pan law matches the measured mixer pan (at -0.5:
@@ -452,7 +492,12 @@ mod tests {
     fn fader_matrix_points() {
         assert_eq!(fader_matrix(12800, 0, 0, true), [1.0, 0.0, 1.0, 0.0]);
         let [ll, rl, rr, lr] = fader_matrix(12800, -3200, 0, true);
-        assert!((ll - 1.0068).abs() < 1e-4 && (rl - 0.2997).abs() < 1e-4 && (rr - 0.5412).abs() < 1e-4 && lr == 0.0);
+        assert!(
+            (ll - 1.0068).abs() < 1e-4
+                && (rl - 0.2997).abs() < 1e-4
+                && (rr - 0.5412).abs() < 1e-4
+                && lr == 0.0
+        );
         assert_eq!(fader_matrix(12800, 0, 0, false), [0.0; 4]);
         assert_eq!(fader_matrix(0, 0, 0, true), [0.0; 4]);
         // 16000 is curve(1.25).
@@ -483,11 +528,22 @@ mod tests {
         ];
         for (pan, want) in table {
             let got = tri(pan);
-            assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 2e-4), "{pan}: {got:?}");
+            assert!(
+                got.iter().zip(want).all(|(g, w)| (g - w).abs() < 2e-4),
+                "{pan}: {got:?}"
+            );
         }
         assert_eq!(tri(0), [1.0, 0.0, 0.0, 1.0]);
-        for (vol, pan, sep) in [(12800, 0, 0), (10000, -3200, 0), (16000, 1600, 20), (12800, 6400, -30)] {
-            assert_eq!(fader_matrix_law(vol, pan, sep, true, PanLaw::Circular), fader_matrix(vol, pan, sep, true));
+        for (vol, pan, sep) in [
+            (12800, 0, 0),
+            (10000, -3200, 0),
+            (16000, 1600, 20),
+            (12800, 6400, -30),
+        ] {
+            assert_eq!(
+                fader_matrix_law(vol, pan, sep, true, PanLaw::Circular),
+                fader_matrix(vol, pan, sep, true)
+            );
         }
         assert_eq!(
             fader_matrix_law(10000, 0, 0, true, PanLaw::Triangular),
@@ -501,7 +557,10 @@ mod tests {
     fn separation_merges_and_widens() {
         let [ll, rl, rr, lr] = fader_matrix(12800, 0, 64, true);
         assert!(
-            (ll - 0.5).abs() < 1e-6 && (rl - 0.5).abs() < 1e-6 && (rr - 0.5).abs() < 1e-6 && (lr - 0.5).abs() < 1e-6
+            (ll - 0.5).abs() < 1e-6
+                && (rl - 0.5).abs() < 1e-6
+                && (rr - 0.5).abs() < 1e-6
+                && (lr - 0.5).abs() < 1e-6
         );
         let [ll, rl, ..] = fader_matrix(12800, 0, -64, true);
         assert!((ll - 1.5).abs() < 1e-6 && (rl + 0.5).abs() < 1e-6);
@@ -530,7 +589,8 @@ mod tests {
         let mut eq = TrackEq::new(s, 44100);
         assert!(!eq.is_flat());
         let f = f64::from(
-            ((((33145.0f32 / 65536.0) as f64 * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0) as f32,
+            ((((33145.0f32 / 65536.0) as f64 * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9
+                + 10.0) as f32,
         );
         let n = 44100;
         let mut buf: Vec<f32> = (0..n)
@@ -541,7 +601,11 @@ mod tests {
             .collect();
         eq.process(&mut buf);
         let peak = buf[n..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!((20.0 * (peak / 0.1).log10() - 12.0).abs() < 0.2, "{} dB at {f} Hz", 20.0 * (peak / 0.1).log10());
+        assert!(
+            (20.0 * (peak / 0.1).log10() - 12.0).abs() < 0.2,
+            "{} dB at {f} Hz",
+            20.0 * (peak / 0.1).log10()
+        );
     }
 
     // spec: audio/mixer.md "Changes while the song plays" (the equaliser)
@@ -560,7 +624,10 @@ mod tests {
         let memory = eq.bands[1].state;
         assert!(memory[0][0] != 0.0);
         eq.set(1, 1, 20000);
-        assert_eq!(eq.bands[1].state, memory, "coefficients change, memory stays");
+        assert_eq!(
+            eq.bands[1].state, memory,
+            "coefficients change, memory stays"
+        );
         tick(&mut eq, 100);
         assert_eq!(eq.settings(1), [600, 20000, 17500]);
         // Back to 0 dB: it runs on for rate div 5 = 8820 samples counted in whole ticks: at 149 samples a tick the
@@ -592,14 +659,18 @@ mod tests {
             let n = 48000;
             let mut buf: Vec<f32> = (0..n)
                 .flat_map(|i| {
-                    let v = (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.1;
+                    let v =
+                        (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.1;
                     [v, v]
                 })
                 .collect();
             eq.process(&mut buf);
             let peak = buf[n..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
             let measured_db = 20.0 * f64::from(peak / 0.1).log10();
-            assert!((measured_db - expected_db).abs() < 0.15, "at {hz} Hz: {measured_db} vs {expected_db}");
+            assert!(
+                (measured_db - expected_db).abs() < 0.15,
+                "at {hz} Hz: {measured_db} vs {expected_db}"
+            );
             eq = TrackEq::new(s, 48000);
         }
 
@@ -626,7 +697,10 @@ mod tests {
                 prev = f[0];
             }
         }
-        assert!(max_step < 0.05, "unexpected discontinuity during sweep: max_step = {max_step}");
+        assert!(
+            max_step < 0.05,
+            "unexpected discontinuity during sweep: max_step = {max_step}"
+        );
     }
 
     // spec: audio/mixer.md "An effect slot", "A slot's mix level while it moves"
@@ -653,7 +727,11 @@ mod tests {
         assert_eq!(g.current, 0.01);
         assert_eq!(wet[0], 0.0);
         for k in 0..20 {
-            assert!((wet[2 * k] - 0.0005 * k as f32).abs() < 1e-7, "{k}: {}", wet[2 * k]);
+            assert!(
+                (wet[2 * k] - 0.0005 * k as f32).abs() < 1e-7,
+                "{k}: {}",
+                wet[2 * k]
+            );
             assert_eq!(wet[2 * k], wet[2 * k + 1]);
         }
         // The wet side is weighted by a running sum in doubles from single(1 - start).

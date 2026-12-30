@@ -23,15 +23,25 @@ fn run(
     let (tx, rx) = channel();
     let (done, total) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
     let (d, t) = (done.clone(), total.clone());
-    let spawned = std::thread::Builder::new().name("zipped-project".into()).spawn(move || {
-        let _ = tx.send(job(&d, &t));
-    });
+    let spawned = std::thread::Builder::new()
+        .name("zipped-project".into())
+        .spawn(move || {
+            let _ = tx.send(job(&d, &t));
+        });
     if let Err(e) = spawned {
         app.state.message = Some(format!("{title} failed: {e}"));
         return;
     }
-    let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    app.state.session.zipping = Some(Zipping { rx, title, name, done, total });
+    let name = file
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    app.state.session.zipping = Some(Zipping {
+        rx,
+        title,
+        name,
+        done,
+        total,
+    });
     app.invalidate();
 }
 
@@ -51,14 +61,19 @@ pub fn import(app: &mut App, zip: PathBuf) {
 pub fn export_dialog(app: &mut App) {
     use crate::filedlg::{FileDlg, Mode};
     let path = app.state.session.path.clone();
-    let stem = path
-        .as_deref()
-        .and_then(Path::file_stem)
-        .map_or_else(|| "Untitled".to_string(), |s| s.to_string_lossy().into_owned());
-    let dlg = FileDlg::new(Mode::Save, "Export zipped project", "zipped project", Then::ExportZip)
-        .filter("Zip file", &["zip"])
-        .start(path.as_deref().and_then(Path::parent))
-        .name(&format!("{stem}.zip"));
+    let stem = path.as_deref().and_then(Path::file_stem).map_or_else(
+        || "Untitled".to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    );
+    let dlg = FileDlg::new(
+        Mode::Save,
+        "Export zipped project",
+        "zipped project",
+        Then::ExportZip,
+    )
+    .filter("Zip file", &["zip"])
+    .start(path.as_deref().and_then(Path::parent))
+    .name(&format!("{stem}.zip"));
     app.file_dialog(dlg);
 }
 
@@ -70,12 +85,29 @@ fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
     // collisions. The legacy container references those files without trying
     // to embed their newly assigned names before extraction.
     let ext = crate::project_files::LEGACY_EXT;
-    let project = app.state.session.path.as_deref().and_then(Path::file_stem).map_or_else(
-        || format!("{}.{ext}", zip.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())),
-        |n| format!("{}.{ext}", n.to_string_lossy()),
-    );
-    let mut pack = Pack { project, ..Default::default() };
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let project = app
+        .state
+        .session
+        .path
+        .as_deref()
+        .and_then(Path::file_stem)
+        .map_or_else(
+            || {
+                format!(
+                    "{}.{ext}",
+                    zip.file_stem()
+                        .map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())
+                )
+            },
+            |n| format!("{}.{ext}", n.to_string_lossy()),
+        );
+    let mut pack = Pack {
+        project,
+        ..Default::default()
+    };
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let dir = std::env::temp_dir().join(format!("haze-zip-{}-{nanos}", std::process::id()));
     std::fs::create_dir(&dir).map_err(|error| error.to_string())?;
     struct TemporaryDirectory(PathBuf);
@@ -86,7 +118,9 @@ fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
     }
     let _temporary = TemporaryDirectory(dir.clone());
     let temp = dir.join(format!("project.{ext}"));
-    let saved = app.save_copy_with(temp.clone(), &mut |p| pack.gather(&crate::settings_file::store(), p));
+    let saved = app.save_copy_with(temp.clone(), &mut |p| {
+        pack.gather(&crate::settings_file::store(), p)
+    });
     let bytes = std::fs::read(&temp);
     let _ = std::fs::remove_file(&temp);
     match saved {
@@ -101,7 +135,10 @@ pub fn export(app: &mut App, zip: PathBuf) {
     if app.state.session.zipping.is_some() {
         return;
     }
-    let zip = if zip.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+    let zip = if zip
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+    {
         zip
     } else {
         let mut z = zip.into_os_string();
@@ -118,13 +155,19 @@ pub fn export(app: &mut App, zip: PathBuf) {
     let z = zip.clone();
     run(app, "Zipping project", &zip, move |done, total| {
         write_zip(&z, &flp, &pack, done, total)?;
-        Ok(Done::Zipped { zip: z, samples: pack.files.len(), missing: pack.missing })
+        Ok(Done::Zipped {
+            zip: z,
+            samples: pack.files.len(),
+            missing: pack.missing,
+        })
     });
 }
 
 /// Follows the running job: when it is over, an unzipped project opens, a written zip is reported.
 pub fn tick(app: &mut App) {
-    let Some(z) = &app.state.session.zipping else { return };
+    let Some(z) = &app.state.session.zipping else {
+        return;
+    };
     let result = match z.rx.try_recv() {
         Ok(r) => r,
         Err(TryRecvError::Empty) => {
@@ -136,19 +179,38 @@ pub fn tick(app: &mut App) {
     let z = app.state.session.zipping.take().expect("checked");
     match result {
         Ok(Done::Unzipped(project)) => app.open(project),
-        Ok(Done::Zipped { zip, samples, missing }) => {
+        Ok(Done::Zipped {
+            zip,
+            samples,
+            missing,
+        }) => {
             app.state.message = Some(format!("Exported {} with {samples} samples", zip.display()));
             if !missing.is_empty() {
                 let mut names = missing;
                 names.sort_by_key(|n| n.to_lowercase());
                 names.dedup();
-                let text = format!(" was written without these samples, which were not found: {}.", names.join(", "));
-                app.tell(Kind::Warning, "Samples not zipped", spans(&[&z.name, &text]));
+                let text = format!(
+                    " was written without these samples, which were not found: {}.",
+                    names.join(", ")
+                );
+                app.tell(
+                    Kind::Warning,
+                    "Samples not zipped",
+                    spans(&[&z.name, &text]),
+                );
             }
         }
         Err(e) => {
-            let what = if z.title.starts_with("Unzip") { "Could not open " } else { "Could not write " };
-            app.tell(Kind::Warning, z.title, spans(&[what, &z.name, &format!(": {e}")]));
+            let what = if z.title.starts_with("Unzip") {
+                "Could not open "
+            } else {
+                "Could not write "
+            };
+            app.tell(
+                Kind::Warning,
+                z.title,
+                spans(&[what, &z.name, &format!(": {e}")]),
+            );
         }
     }
     app.invalidate();
@@ -157,8 +219,18 @@ pub fn tick(app: &mut App) {
 /// The progress panel: the zip and how much of it is done.
 pub fn paint(c: &mut ui::Canvas, t: &theme::Palette, z: &Zipping) {
     let total = z.total.load(Ordering::Relaxed);
-    let p = if total == 0 { 0.0 } else { (z.done.load(Ordering::Relaxed) as f64 / total as f64).min(1.0) as f32 };
-    crate::loading_ui::panel(c, t, z.title, &format!("{}   {:.0} %", z.name, p * 100.0), p);
+    let p = if total == 0 {
+        0.0
+    } else {
+        (z.done.load(Ordering::Relaxed) as f64 / total as f64).min(1.0) as f32
+    };
+    crate::loading_ui::panel(
+        c,
+        t,
+        z.title,
+        &format!("{}   {:.0} %", z.name, p * 100.0),
+        p,
+    );
 }
 
 #[cfg(test)]
@@ -168,7 +240,9 @@ mod tests {
 
     fn names(zip: &Path) -> Vec<String> {
         let mut a = zip::ZipArchive::new(File::open(zip).unwrap()).unwrap();
-        (0..a.len()).map(|i| a.by_index(i).unwrap().name().unwrap().to_string()).collect()
+        (0..a.len())
+            .map(|i| a.by_index(i).unwrap().name().unwrap().to_string())
+            .collect()
     }
 
     fn temp(name: &str) -> PathBuf {
@@ -189,15 +263,20 @@ mod tests {
         std::fs::write(d.join("one/Kick.wav"), &wav).unwrap();
         std::fs::write(d.join("two/Kick.wav"), &wav[..wav.len() - 2]).unwrap();
         let mut app = App::new(None);
-        app.state.session.project =
-            crate::locked::Locked::new(crate::projects::default_project(&crate::settings_file::store()));
-        let rows: Vec<usize> =
-            (0..4).map(|_| crate::projects::add_channel(app.state.session.project.project_mut_for_test())).collect();
+        app.state.session.project = crate::locked::Locked::new(crate::projects::default_project(
+            &crate::settings_file::store(),
+        ));
+        let rows: Vec<usize> = (0..4)
+            .map(|_| crate::projects::add_channel(app.state.session.project.project_mut_for_test()))
+            .collect();
         let one = d.join("one/Kick.wav").to_string_lossy().into_owned();
         let two = d.join("two/Kick.wav").to_string_lossy().into_owned();
-        app.state.session.project.project_mut_for_test().channels[rows[0]].sample_path = Some(one.clone());
-        app.state.session.project.project_mut_for_test().channels[rows[1]].sample_path = Some(two.clone());
-        app.state.session.project.project_mut_for_test().channels[rows[2]].sample_path = Some(one.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[0]].sample_path =
+            Some(one.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[1]].sample_path =
+            Some(two.clone());
+        app.state.session.project.project_mut_for_test().channels[rows[2]].sample_path =
+            Some(one.clone());
         app.state.session.project.project_mut_for_test().channels[rows[3]].sample_path =
             Some(d.join("Gone.wav").to_string_lossy().into_owned());
         app.state.session.file = None;
@@ -206,12 +285,22 @@ mod tests {
         let zip = d.join("out").join("Song.zip");
         std::fs::create_dir_all(d.join("out")).unwrap();
         let (flp, pack) = prepare(&mut app, &zip).unwrap();
-        assert_eq!(app.state.session.project, before, "the project is not changed");
-        assert_eq!(app.state.session.path.as_deref(), Some(d.join("Song.flp").as_path()));
+        assert_eq!(
+            app.state.session.project, before,
+            "the project is not changed"
+        );
+        assert_eq!(
+            app.state.session.path.as_deref(),
+            Some(d.join("Song.flp").as_path())
+        );
         assert_eq!(pack.missing, vec!["Gone.wav".to_string()]);
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         write_zip(&zip, &flp, &pack, &done, &total).unwrap();
-        assert_eq!(names(&zip), vec!["Song.lemon", "Kick.wav", "Kick_2.wav"], "the project goes in as a .lemon file");
+        assert_eq!(
+            names(&zip),
+            vec!["Song.lemon", "Kick.wav", "Kick_2.wav"],
+            "the project goes in as a .lemon file"
+        );
         assert!(!d.join("out").join("Song.zip.part").exists());
         // On another computer: the original folders are gone.
         std::fs::remove_dir_all(d.join("one")).unwrap();
@@ -221,13 +310,25 @@ mod tests {
         let resolved = |row: usize| {
             crate::plugins::resolve_sample(
                 &crate::settings_file::store(),
-                app.state.session.project.channels[row].sample_path.as_deref().unwrap(),
+                app.state.session.project.channels[row]
+                    .sample_path
+                    .as_deref()
+                    .unwrap(),
             )
         };
         let unzipped = d.join("out").join("Song");
-        assert_eq!(resolved(rows[0]), unzipped.join("Kick.wav").to_string_lossy());
-        assert_eq!(resolved(rows[1]), unzipped.join("Kick_2.wav").to_string_lossy());
-        assert_eq!(resolved(rows[2]), unzipped.join("Kick.wav").to_string_lossy());
+        assert_eq!(
+            resolved(rows[0]),
+            unzipped.join("Kick.wav").to_string_lossy()
+        );
+        assert_eq!(
+            resolved(rows[1]),
+            unzipped.join("Kick_2.wav").to_string_lossy()
+        );
+        assert_eq!(
+            resolved(rows[2]),
+            unzipped.join("Kick.wav").to_string_lossy()
+        );
         engine::sample::set_search_folders(Vec::new());
         let _ = std::fs::remove_dir_all(&d);
     }

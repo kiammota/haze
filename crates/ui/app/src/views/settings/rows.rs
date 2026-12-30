@@ -17,12 +17,29 @@ fn name_of(label: &'static str, group: &'static str) -> &'static str {
     }
 }
 
-pub(super) fn paint_row(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32) {
+pub(super) fn paint_row(
+    ui: &mut Ui,
+    s: &State,
+    group: &'static str,
+    row: &Row,
+    g: Rect,
+    y: f32,
+    h: f32,
+) {
     paint_row_at(ui, s, group, row, g, y, h, 0.0)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32, dx: f32) {
+fn paint_row_at(
+    ui: &mut Ui,
+    s: &State,
+    group: &'static str,
+    row: &Row,
+    g: Rect,
+    y: f32,
+    h: f32,
+    dx: f32,
+) {
     let t = ui.t;
     let f = LABEL;
     let x0 = g.x + 12.0 + dx;
@@ -31,15 +48,21 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
     let ty = (cy - lh / 2.0).round();
     match row {
         // Project ▸ Data folder's rows.
-        _ if crate::views::data_folder::shows(group) => crate::views::data_folder::paint_row(ui, s, row, g, x0, y, h),
+        _ if crate::views::data_folder::shows(group) => {
+            crate::views::data_folder::paint_row(ui, s, row, g, x0, y, h)
+        }
         // General ▸ Display's Thick lines works from 200 % scaling: below, greyed out, it says so.
-        Row::Check(k, _) if *k == crate::prefs::THICK_LINES.label && !thick_lines_live(ui.c.scale) => {
+        Row::Check(k, _)
+            if *k == crate::prefs::THICK_LINES.label && !thick_lines_live(ui.c.scale) =>
+        {
             check_greyed(ui, k, x0 + 10.0, cy, "Thick lines: from 200 % scaling")
         }
         // General ▸ System's association: the system's own "Open with" settings decide on macOS and Linux (spec:
         // ui/settings-choices.md "System: Associate project files with application").
         #[cfg(not(windows))]
-        Row::Check(k, _) if *k == ASSOCIATE_CHECK => check_greyed(ui, k, x0 + 10.0, cy, ASSOCIATE_ELSEWHERE),
+        Row::Check(k, _) if *k == ASSOCIATE_CHECK => {
+            check_greyed(ui, k, x0 + 10.0, cy, ASSOCIATE_ELSEWHERE)
+        }
         // A check that is not available yet shows its default, greyed out.
         Row::Check(k, d) => check(ui, k, *d, x0 + 10.0, cy, live(k)),
         Row::Off(k, d) => check(ui, k, *d, x0 + 10.0, cy, false),
@@ -67,14 +90,20 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.text_clip(f, lx, ty, max_lw, t.text, label);
             grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
         }
-        Row::Combo(v, w, label) if live_combo(label) || crate::prefs::find_combo(label).is_some() => {
+        Row::Combo(v, w, label)
+            if live_combo(label) || crate::prefs::find_combo(label).is_some() =>
+        {
             // A combo declared in `crate::prefs` shows its choice.
             let v = match crate::prefs::find_combo(label) {
                 Some(c) => crate::prefs::choice(c),
                 None => v,
             };
             let avail = (g.right() - 12.0 - x0).max(80.0);
-            let bw = if *label == SET_AS { w.min(avail) } else { w.min((avail - 72.0).max(avail * 0.62)).max(70.0) };
+            let bw = if *label == SET_AS {
+                w.min(avail)
+            } else {
+                w.min((avail - 72.0).max(avail * 0.62)).max(70.0)
+            };
             let b = Rect::new(x0, y + 3.0, bw, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
             crate::views::menu_combo(ui, b, v, f, kit::State::hover(hov));
@@ -104,7 +133,13 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let b = Rect::new(x0, y + 3.0, 38.0, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Number(label)), "");
             value_red(ui, b, v);
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+            ui.c.text(
+                f,
+                b.right() + 8.0,
+                ty,
+                if hov { t.glyph } else { t.text },
+                label,
+            );
         }
         Row::Value(v, label) => {
             let b = Rect::new(x0, y + 3.0, 38.0, 21.0);
@@ -152,7 +187,13 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 if t.style.borderless {
                     ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
                 } else {
-                    kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+                    kit::bordered(
+                        ui.c,
+                        b,
+                        2.0,
+                        t.s(0x4d545a),
+                        kit::face(t.s(0x2a2d30), kit::State::hover(hov)),
+                    );
                 }
                 ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
                 if !on {
@@ -164,7 +205,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         // A slider declared in `crate::prefs` (General ▸ Display's Smoothing, Input's scrolling speeds): its handle is
         // at its value (no number shows); a click or a drag sets it (`App::pref_slider_press`), the wheel steps it.
         Row::Slider(label, _) if crate::prefs::find_slider(label).is_some() => {
-            let Some(sl) = crate::prefs::find_slider(label) else { return };
+            let Some(sl) = crate::prefs::find_slider(label) else {
+                return;
+            };
             let v = f32::from(crate::prefs::slider(sl)) / f32::from(sl.max.max(1));
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
             let hov = ui.hit(
@@ -173,7 +216,13 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 "",
             );
             slider_track(ui, tr, cy, v);
-            ui.c.text(f, tr.right() + 12.0, ty, if hov { t.glyph } else { t.text }, label);
+            ui.c.text(
+                f,
+                tr.right() + 12.0,
+                ty,
+                if hov { t.glyph } else { t.text },
+                label,
+            );
         }
         Row::Slider(label, v) => {
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
@@ -228,7 +277,14 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, 24.0);
             ui.c.fill_rect(b, t.s(0x1d1f21));
             let lh = ui.c.line_height(Font::new(14));
-            ui.c.text_clip(Font::new(14), b.x + 6.0, (b.cy() - lh / 2.0).round(), b.w - 12.0, t.text, v);
+            ui.c.text_clip(
+                Font::new(14),
+                b.x + 6.0,
+                (b.cy() - lh / 2.0).round(),
+                b.w - 12.0,
+                t.text,
+                v,
+            );
         }
         Row::Tiles(kind, names, sel) => {
             let previews = match kind {
@@ -237,14 +293,22 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let per_row = tiles_per_row(g.w);
             for (i, name) in names.iter().enumerate() {
                 let (col, rowi) = ((i % per_row) as f32, (i / per_row) as f32);
-                let b = Rect::new(x0 + col * TILE_PITCH_X, y + 4.0 + rowi * TILE_PITCH_Y, TILE_W, TILE_H);
+                let b = Rect::new(
+                    x0 + col * TILE_PITCH_X,
+                    y + 4.0 + rowi * TILE_PITCH_Y,
+                    TILE_W,
+                    TILE_H,
+                );
                 let (act, hint) = if i >= s.settings.user_from {
                     (
                         SAct::Preset(i),
                         "Use your theme (right-click to rename, duplicate, delete or show it in its folder)",
                     )
                 } else {
-                    (SAct::Preset(i), "Use this theme's colours (right-click to duplicate)")
+                    (
+                        SAct::Preset(i),
+                        "Use this theme's colours (right-click to duplicate)",
+                    )
                 };
                 let hov = ui.hit(b, Action::Settings(act), hint);
                 let inner = if t.style.borderless {
@@ -282,7 +346,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     ui.c.fill_rect(Rect::new(nr.x, nr.bottom() - 2.0, nr.w, 2.0), t.a(0x2d7cd0));
                 }
                 let f = ui.c.fit_font(Font::new(13).bold(), name, nr.w - 6.0);
-                ui.c.text_center(f, nr, if t.style.borderless && i == *sel { t.tx(0xffffff) } else { t.text }, name);
+                ui.c.text_center(
+                    f,
+                    nr,
+                    if t.style.borderless && i == *sel {
+                        t.tx(0xffffff)
+                    } else {
+                        t.text
+                    },
+                    name,
+                );
             }
         }
         // The applied theme's text is hard to read on some of its surfaces (`crate::theme_library::readability`).
@@ -296,9 +369,20 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             if t.style.borderless {
                 ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
             } else {
-                kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+                kit::bordered(
+                    ui.c,
+                    b,
+                    2.0,
+                    t.s(0x4d545a),
+                    kit::face(t.s(0x2a2d30), kit::State::hover(hov)),
+                );
             }
-            ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, FIX_TEXT);
+            ui.c.text_center(
+                Font::new(13),
+                b,
+                if hov { t.glyph } else { t.text },
+                FIX_TEXT,
+            );
             let warn = Color::rgb(0xffb020);
             let (cx, cy) = (b.right() + 20.0, cy);
             ui.c.fill_circle(cx, cy, 8.0, warn);
@@ -321,7 +405,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             use crate::theme_adjust as adj;
             let stops = adj::wave_stops(&adj::applied_text(s));
             let label_font = Font::new(12);
-            let track = Rect::new(x0 + 6.0, y + 23.0, (g.right() - 18.0 - x0 - 6.0).max(12.0), 16.0);
+            let track = Rect::new(
+                x0 + 6.0,
+                y + 23.0,
+                (g.right() - 18.0 - x0 - 6.0).max(12.0),
+                16.0,
+            );
             ui.c.text(label_font, track.x, y + 2.0, t.text_dim, "Bass  50 Hz");
             let high = "Treble  10 kHz";
             let high_x = track.right() - ui.c.text_width(label_font, high);
@@ -341,11 +430,17 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let hov = ui.hit(
                     handle,
                     Action::Settings(SAct::WaveStop(i as u8, track.x, track.w)),
-                    format!("{} - drag to change frequency", adj::wave_frequency_label(pos)),
+                    format!(
+                        "{} - drag to change frequency",
+                        adj::wave_frequency_label(pos)
+                    ),
                 );
                 ui.c.fill_rect(handle, if hov { t.accent } else { color });
                 ui.c.stroke_rrect(handle, 0.0, 1.0, t.window_border);
-                ui.c.fill_rect(Rect::new(x - 1.0, track.y, 2.0, track.h + 4.0), t.window_border);
+                ui.c.fill_rect(
+                    Rect::new(x - 1.0, track.y, 2.0, track.h + 4.0),
+                    t.window_border,
+                );
             }
             let columns = layout::wave_columns(g.w);
             let width = (g.right() - 12.0 - x0 - 6.0 * (columns - 1) as f32) / columns as f32;
@@ -364,11 +459,39 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     Action::Settings(SAct::Swatch(adj::WAVES as u8, i as u8)),
                     format!("Edit the colour at {label}"),
                 );
-                let selected = s.settings.picker.as_ref().is_some_and(|p| p.swatch == adj::WAVES && p.part == i);
-                ui.c.fill_rrect(b, 3.0, if selected || hov { t.button_hi } else { t.button });
-                ui.c.stroke_rrect(b, 3.0, 1.0, if selected || hov { t.accent } else { t.window_border });
+                let selected = s
+                    .settings
+                    .picker
+                    .as_ref()
+                    .is_some_and(|p| p.swatch == adj::WAVES && p.part == i);
+                ui.c.fill_rrect(
+                    b,
+                    3.0,
+                    if selected || hov {
+                        t.button_hi
+                    } else {
+                        t.button
+                    },
+                );
+                ui.c.stroke_rrect(
+                    b,
+                    3.0,
+                    1.0,
+                    if selected || hov {
+                        t.accent
+                    } else {
+                        t.window_border
+                    },
+                );
                 ui.c.fill_rrect(Rect::new(b.x + 4.0, b.y + 4.0, 18.0, 16.0), 2.0, color);
-                ui.c.text_clip(label_font, b.x + 26.0, b.y + 4.0, (b.w - 28.0).max(0.0), t.text, &label);
+                ui.c.text_clip(
+                    label_font,
+                    b.x + 26.0,
+                    b.y + 4.0,
+                    (b.w - 28.0).max(0.0),
+                    t.text,
+                    &label,
+                );
             }
         }
         Row::WaveBands => {
@@ -395,7 +518,10 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let v = adj::knob_value(&th, i);
                 let act = Action::Settings(SAct::ThemeKnob(i as u8));
                 let held = ui.held(&act);
-                let hint = format!("{} (drag or scroll; middle click: the theme's own value)", k.text(v));
+                let hint = format!(
+                    "{} (drag or scroll; middle click: the theme's own value)",
+                    k.text(v)
+                );
                 let hov = ui.hit(Rect::new(cx - 28.0, y + 4.0, 56.0, 58.0), act, hint);
                 kit::knob(
                     ui.c,
@@ -408,7 +534,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     kit::KnobLook::Ring,
                     kit::State::hover(hov || held),
                 );
-                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 42.0, 60.0, 18.0), t.text, k.label);
+                ui.c.text_center(
+                    Font::new(13),
+                    Rect::new(cx - 30.0, y + 42.0, 60.0, 18.0),
+                    t.text,
+                    k.label,
+                );
             }
             let open = s.settings.picker.as_ref().map(|p| p.swatch);
             for (i, k) in SWATCHES.iter().enumerate() {
@@ -439,8 +570,19 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     t.s(0x111213)
                 };
                 ui.c.fill_circle(cx, cy, 16.0, ring);
-                pie(ui.c, cx, cy, 14.5, &parts.iter().map(|p| p.colour).collect::<Vec<_>>());
-                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 110.0, 60.0, 18.0), t.text, k);
+                pie(
+                    ui.c,
+                    cx,
+                    cy,
+                    14.5,
+                    &parts.iter().map(|p| p.colour).collect::<Vec<_>>(),
+                );
+                ui.c.text_center(
+                    Font::new(13),
+                    Rect::new(cx - 30.0, y + 110.0, 60.0, 18.0),
+                    t.text,
+                    k,
+                );
             }
         }
         Row::Gap(_) => {}
@@ -458,7 +600,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         Row::Folders(list) => folders(ui, list, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
         Row::Ppi => ppi_ruler(ui, s, x0, cy),
-        Row::SearchFolders(_) => search_folders(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
+        Row::SearchFolders(_) => {
+            search_folders(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0))
+        }
         Row::Prefer(cur) => prefer(ui, *cur, x0, y, ty),
         Row::ScanProgress => {
             let track = Rect::new(x0, y + 3.0, g.w - 24.0, 16.0);
@@ -467,7 +611,11 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 if p.total > 0 {
                     let frac = (p.done as f32 / p.total as f32).clamp(0.0, 1.0);
                     let fill_w = ((track.w - 2.0) * frac).max(4.0);
-                    ui.c.fill_rrect(Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0), 2.0, t.accent);
+                    ui.c.fill_rrect(
+                        Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0),
+                        2.0,
+                        t.accent,
+                    );
                 } else {
                     let fill_w = (track.w * 0.25).max(12.0);
                     ui.c.fill_rrect(
@@ -498,13 +646,21 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             grey(ui, b);
         }
         Row::Edit(field, w) => {
-            let w = if *w > 0.0 { *w } else { g.right() - 8.0 - (x0 - 4.0) };
+            let w = if *w > 0.0 {
+                *w
+            } else {
+                g.right() - 8.0 - (x0 - 4.0)
+            };
             let b = Rect::new(x0 - 4.0, y + 2.0, w, h - 4.0);
             info_box(ui, s, *field, b);
             // The genre button (▸ at the box's right end) opens the genre menu (spec: ui/settings-choices.md "Info").
             if *field == InfoField::Genre {
                 let a = Rect::new(b.right() + 4.0, b.y, 22.0, b.h);
-                let hov = ui.hit(a, Action::Settings(SAct::Genres(a.x, a.bottom())), "MP3 music genres");
+                let hov = ui.hit(
+                    a,
+                    Action::Settings(SAct::Genres(a.x, a.bottom())),
+                    "MP3 music genres",
+                );
                 crate::views::menu_combo(ui, a, "", f, kit::State::hover(hov));
             }
         }
@@ -515,30 +671,66 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let by = y + h - 36.0;
             for (i, line) in lines.iter().enumerate() {
                 let ly = y + 4.0 + i as f32 * FOOTER_LINE_H;
-                let right = if ly + FOOTER_LINE_H > by + 4.0 { bx - 12.0 } else { g.right() - 8.0 };
+                let right = if ly + FOOTER_LINE_H > by + 4.0 {
+                    bx - 12.0
+                } else {
+                    g.right() - 8.0
+                };
                 ui.c.text_clip(Font::new(13), x0, ly, right - x0, t.text_dim, line);
             }
-            paint_row_at(ui, s, group, &Row::Buttons(vec![(RESET_WORK_TIME, 150.0)]), g, by, 36.0, bx - g.x - 12.0);
+            paint_row_at(
+                ui,
+                s,
+                group,
+                &Row::Buttons(vec![(RESET_WORK_TIME, 150.0)]),
+                g,
+                by,
+                36.0,
+                bx - g.x - 12.0,
+            );
         }
         Row::DataFolder => crate::views::data_folder::paint_row(ui, s, row, g, x0, y, h),
         Row::FactoryFolder => crate::views::factory_folder::paint_row(ui, g, x0, y, h),
         Row::Midi(m) => crate::views::midi_page::paint_row(ui, s, *m, g, x0, y, h),
         // As Steinberg provides it, with the notice beside it in the page's own font (its usage guidelines §14).
         Row::AsioLogo => {
-            let Some((iw, ih, px)) = asio_logo() else { return };
-            let r = Rect::new(x0, y + 2.0, (ASIO_LOGO_H * *iw as f32 / *ih as f32).round(), ASIO_LOGO_H);
+            let Some((iw, ih, px)) = asio_logo() else {
+                return;
+            };
+            let r = Rect::new(
+                x0,
+                y + 2.0,
+                (ASIO_LOGO_H * *iw as f32 / *ih as f32).round(),
+                ASIO_LOGO_H,
+            );
             ui.c.image(r, *iw, *ih, px);
             let small = Font::new(13);
             let lh = ui.c.line_height(small);
             let ty = (r.cy() - lh).round();
-            ui.c.text(small, r.right() + 8.0, ty, t.text_dim, "ASIO is a registered trademark of");
-            ui.c.text(small, r.right() + 8.0, ty + lh, t.text_dim, "Steinberg Media Technologies GmbH.");
+            ui.c.text(
+                small,
+                r.right() + 8.0,
+                ty,
+                t.text_dim,
+                "ASIO is a registered trademark of",
+            );
+            ui.c.text(
+                small,
+                r.right() + 8.0,
+                ty + lh,
+                t.text_dim,
+                "Steinberg Media Technologies GmbH.",
+            );
         }
         Row::ShortcutItem(idx) => {
             if let Some(combo) = crate::shortcuts::ROWS.get(*idx) {
                 let b = Rect::new(x0, y + 4.0, 118.0, 21.0);
                 let val = crate::prefs::choice(combo);
-                let hov = ui.hit(b, Action::Settings(SAct::ShortcutCombo(*idx, b.x, b.bottom())), combo.label);
+                let hov = ui.hit(
+                    b,
+                    Action::Settings(SAct::ShortcutCombo(*idx, b.x, b.bottom())),
+                    combo.label,
+                );
                 crate::views::menu_combo(ui, b, val, f, kit::State::hover(hov));
                 ui.c.text_clip(
                     f,
@@ -565,7 +757,11 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let conflict = s.settings.bindings.conflicting(*slot).is_some();
             let reset = Rect::new(g.right() - 61.0, y + 4.0, 49.0, 21.0);
             let key = Rect::new(reset.x - 132.0, y + 4.0, 124.0, 21.0);
-            let hov = ui.hit(key, Action::Settings(SAct::RecordBinding(*slot)), "Record shortcut");
+            let hov = ui.hit(
+                key,
+                Action::Settings(SAct::RecordBinding(*slot)),
+                "Record shortcut",
+            );
             kit::combo(
                 ui.c,
                 t,
@@ -583,11 +779,31 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             if conflict {
                 ui.c.stroke_rrect(key, 3.0, 1.0, t.h(0xd64b50));
             }
-            let rh = ui.hit(reset, Action::Settings(SAct::ResetBinding(*slot)), "Restore default shortcut");
+            let rh = ui.hit(
+                reset,
+                Action::Settings(SAct::ResetBinding(*slot)),
+                "Restore default shortcut",
+            );
             kit::button(ui.c, t, reset, kit::State::hover(rh));
-            ui.c.text_center(Font::new(12), reset, if rh { t.glyph } else { t.text }, "Reset");
-            let label = if slot.index == 0 { command.label } else { "Additional shortcut" };
-            ui.c.text_clip(f, x0, ty, key.x - x0 - 8.0, if conflict { t.h(0xe05b60) } else { t.text }, label);
+            ui.c.text_center(
+                Font::new(12),
+                reset,
+                if rh { t.glyph } else { t.text },
+                "Reset",
+            );
+            let label = if slot.index == 0 {
+                command.label
+            } else {
+                "Additional shortcut"
+            };
+            ui.c.text_clip(
+                f,
+                x0,
+                ty,
+                key.x - x0 - 8.0,
+                if conflict { t.h(0xe05b60) } else { t.text },
+                label,
+            );
         }
         Row::BindingConflict => {
             if let Some((_, _, other)) = &s.settings.bindings.pending {
@@ -599,7 +815,14 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     kit::button(ui.c, t, r, kit::State::hover(hov));
                     ui.c.text_center(Font::new(12), r, t.text, title);
                 }
-                ui.c.text_clip(Font::new(12), x0, ty, replace.x - x0 - 8.0, t.h(0xe05b60), &format!("Used by {label}"));
+                ui.c.text_clip(
+                    Font::new(12),
+                    x0,
+                    ty,
+                    replace.x - x0 - 8.0,
+                    t.h(0xe05b60),
+                    &format!("Used by {label}"),
+                );
             }
         }
         Row::MotionTuning => {
@@ -614,19 +837,47 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.stroke_rrect(box_r, 4.0, 1.0, edge);
 
             // Header bar
-            let hdr = Rect::new(box_r.x + 1.0, box_r.y + 1.0, (box_r.w - 2.0).max(0.0), header_h - 1.0);
+            let hdr = Rect::new(
+                box_r.x + 1.0,
+                box_r.y + 1.0,
+                (box_r.w - 2.0).max(0.0),
+                header_h - 1.0,
+            );
             ui.c.fill_rect(hdr, t.window_body.mix(t.sunken_dark, 0.35));
-            ui.c.fill_rect(Rect::new(box_r.x + 1.0, box_r.y + header_h, (box_r.w - 2.0).max(0.0), 1.0), edge);
+            ui.c.fill_rect(
+                Rect::new(
+                    box_r.x + 1.0,
+                    box_r.y + header_h,
+                    (box_r.w - 2.0).max(0.0),
+                    1.0,
+                ),
+                edge,
+            );
             let hf = Font::new(11);
             let hty = (hdr.cy() - ui.c.line_height(hf) / 2.0).round();
             let ctrl_w = 128.0_f32.min(table_w * 0.48);
-            let label_w =
-                if compact { (table_w - ctrl_w - 20.0).max(70.0) } else { (table_w * 0.30).clamp(108.0, 156.0) };
+            let label_w = if compact {
+                (table_w - ctrl_w - 20.0).max(70.0)
+            } else {
+                (table_w * 0.30).clamp(108.0, 156.0)
+            };
             ui.c.text(hf, box_r.x + 8.0, hty, t.text_dim, "Parameter");
             if !compact {
-                ui.c.text(hf, box_r.x + 10.0 + label_w, hty, t.text_dim, "Live response");
+                ui.c.text(
+                    hf,
+                    box_r.x + 10.0 + label_w,
+                    hty,
+                    t.text_dim,
+                    "Live response",
+                );
             }
-            ui.c.text_right(hf, box_r.right() - 8.0, hty, t.text_dim, "Value (click to type)");
+            ui.c.text_right(
+                hf,
+                box_r.right() - 8.0,
+                hty,
+                t.text_dim,
+                "Value (click to type)",
+            );
 
             let val_f = Font::new(12);
             let val_lh = ui.c.line_height(val_f);
@@ -652,8 +903,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
 
                 // Parameter label
                 let l_y = (ry + 13.0 - ui.c.line_height(f) / 2.0).round();
-                let l_max =
-                    (if compact { minus_r.x - 6.0 } else { box_r.x + 8.0 + label_w } - (box_r.x + 8.0)).max(24.0);
+                let l_max = (if compact {
+                    minus_r.x - 6.0
+                } else {
+                    box_r.x + 8.0 + label_w
+                } - (box_r.x + 8.0))
+                    .max(24.0);
                 let l_col = if modified { t.accent } else { t.text };
                 ui.c.text_clip(f, box_r.x + 8.0, l_y, l_max, l_col, p.label);
 
@@ -674,15 +929,33 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     p.unit,
                     crate::motion::tuning_format_num(i, p.default),
                 );
-                let _shov = ui.hit(tr, Action::Settings(SAct::MotionSlider(i, tr.x, tr.w)), tip.clone());
+                let _shov = ui.hit(
+                    tr,
+                    Action::Settings(SAct::MotionSlider(i, tr.x, tr.w)),
+                    tip.clone(),
+                );
                 slider_track(ui, tr, tr.cy(), norm);
 
                 // Step - button (same kit button style)
-                let mhov = ui.hit(minus_r, Action::Settings(SAct::MotionStep(i, -1)), format!("Decrease {}", p.label));
+                let mhov = ui.hit(
+                    minus_r,
+                    Action::Settings(SAct::MotionStep(i, -1)),
+                    format!("Decrease {}", p.label),
+                );
                 if t.style.borderless {
-                    ui.c.fill_rrect(minus_r, 3.0, kit::face(t.s(0x313438), kit::State::hover(mhov)));
+                    ui.c.fill_rrect(
+                        minus_r,
+                        3.0,
+                        kit::face(t.s(0x313438), kit::State::hover(mhov)),
+                    );
                 } else {
-                    kit::bordered(ui.c, minus_r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(mhov)));
+                    kit::bordered(
+                        ui.c,
+                        minus_r,
+                        2.0,
+                        t.s(0x4d545a),
+                        kit::face(t.s(0x2a2d30), kit::State::hover(mhov)),
+                    );
                 }
                 ui.c.text_center(val_f, minus_r, if mhov { t.glyph } else { t.text }, "-");
 
@@ -699,7 +972,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 };
                 ui.c.stroke_rrect(inp_r, 3.0, if editing { 1.5 } else { 1.0 }, iedge);
                 let iy = (inp_r.cy() - val_lh / 2.0).round();
-                let inner = Rect::new(inp_r.x + 4.0, inp_r.y + 1.0, (inp_r.w - 8.0).max(0.0), inp_r.h - 2.0);
+                let inner = Rect::new(
+                    inp_r.x + 4.0,
+                    inp_r.y + 1.0,
+                    (inp_r.w - 8.0).max(0.0),
+                    inp_r.h - 2.0,
+                );
                 if let Some((ei, ref buf, cur, anc)) = s.settings.motion_edit
                     && ei == i
                 {
@@ -718,15 +996,35 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     crate::line_edit::draw(ui, style, inner, iy, buf, cur, anchor, true, None);
                 } else {
                     let num = crate::motion::tuning_format_num(i, val);
-                    ui.c.text_right(val_f, inner.right(), iy, if modified { t.accent } else { t.text }, &num);
+                    ui.c.text_right(
+                        val_f,
+                        inner.right(),
+                        iy,
+                        if modified { t.accent } else { t.text },
+                        &num,
+                    );
                 }
 
                 // Step + button (same kit button style)
-                let phov = ui.hit(plus_r, Action::Settings(SAct::MotionStep(i, 1)), format!("Increase {}", p.label));
+                let phov = ui.hit(
+                    plus_r,
+                    Action::Settings(SAct::MotionStep(i, 1)),
+                    format!("Increase {}", p.label),
+                );
                 if t.style.borderless {
-                    ui.c.fill_rrect(plus_r, 3.0, kit::face(t.s(0x313438), kit::State::hover(phov)));
+                    ui.c.fill_rrect(
+                        plus_r,
+                        3.0,
+                        kit::face(t.s(0x313438), kit::State::hover(phov)),
+                    );
                 } else {
-                    kit::bordered(ui.c, plus_r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(phov)));
+                    kit::bordered(
+                        ui.c,
+                        plus_r,
+                        2.0,
+                        t.s(0x4d545a),
+                        kit::face(t.s(0x2a2d30), kit::State::hover(phov)),
+                    );
                 }
                 ui.c.text_center(val_f, plus_r, if phov { t.glyph } else { t.text }, "+");
 
@@ -743,7 +1041,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
 pub fn asio_logo() -> Option<&'static (usize, usize, Vec<u32>)> {
     static LOGO: std::sync::OnceLock<Option<(usize, usize, Vec<u32>)>> = std::sync::OnceLock::new();
     LOGO.get_or_init(|| {
-        ui::Canvas::decode_png(include_bytes!("../../../asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png"))
+        ui::Canvas::decode_png(include_bytes!(
+            "../../../asiosdk/logo/ASIO-compatible-logo-Steinberg-TM-BW.png"
+        ))
     })
     .as_ref()
 }

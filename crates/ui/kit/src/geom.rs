@@ -77,7 +77,12 @@ impl Rect {
     }
     /// From inclusive pixel ranges, as the spec tables give them (`x0–x1`, `y0–y1`).
     pub const fn span(x0: f32, x1: f32, y0: f32, y1: f32) -> Self {
-        Rect { x: x0, y: y0, w: x1 - x0 + 1.0, h: y1 - y0 + 1.0 }
+        Rect {
+            x: x0,
+            y: y0,
+            w: x1 - x0 + 1.0,
+            h: y1 - y0 + 1.0,
+        }
     }
     pub fn right(&self) -> f32 {
         self.x + self.w
@@ -95,12 +100,22 @@ impl Rect {
         x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
     }
     pub fn inset(&self, d: f32) -> Rect {
-        Rect::new(self.x + d, self.y + d, (self.w - 2.0 * d).max(0.0), (self.h - 2.0 * d).max(0.0))
+        Rect::new(
+            self.x + d,
+            self.y + d,
+            (self.w - 2.0 * d).max(0.0),
+            (self.h - 2.0 * d).max(0.0),
+        )
     }
     pub fn intersect(&self, o: &Rect) -> Rect {
         let x = self.x.max(o.x);
         let y = self.y.max(o.y);
-        Rect::new(x, y, (self.right().min(o.right()) - x).max(0.0), (self.bottom().min(o.bottom()) - y).max(0.0))
+        Rect::new(
+            x,
+            y,
+            (self.right().min(o.right()) - x).max(0.0),
+            (self.bottom().min(o.bottom()) - y).max(0.0),
+        )
     }
     pub fn is_empty(&self) -> bool {
         self.w <= 0.0 || self.h <= 0.0
@@ -108,7 +123,12 @@ impl Rect {
     pub fn union(&self, o: &Rect) -> Rect {
         let x = self.x.min(o.x);
         let y = self.y.min(o.y);
-        Rect::new(x, y, self.right().max(o.right()) - x, self.bottom().max(o.bottom()) - y)
+        Rect::new(
+            x,
+            y,
+            self.right().max(o.right()) - x,
+            self.bottom().max(o.bottom()) - y,
+        )
     }
     pub fn outset(&self, d: f32) -> Rect {
         Rect::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d)
@@ -146,7 +166,12 @@ pub fn keep_area(r: Rect, scale: f32, (w, h): (u32, u32)) -> (i32, i32, i32, i32
 pub fn inner_rect(r: Rect, scale: f32) -> Rect {
     let (x0, y0) = ((r.x * scale).ceil(), (r.y * scale).ceil());
     let (x1, y1) = ((r.right() * scale).floor(), (r.bottom() * scale).floor());
-    Rect::new(x0 / scale, y0 / scale, ((x1 - x0) / scale).max(0.0), ((y1 - y0) / scale).max(0.0))
+    Rect::new(
+        x0 / scale,
+        y0 / scale,
+        ((x1 - x0) / scale).max(0.0),
+        ((y1 - y0) / scale).max(0.0),
+    )
 }
 
 /// Move the pixels of the device area `(x0, y0, x1, y1)` of an image (`stride` pixels a row) by `dx`, `dy`, except
@@ -171,8 +196,9 @@ pub fn shift_pixels<T: Copy>(
         .map(|k| (k.0.max(x0), k.1.max(y0), k.2.min(x1), k.3.min(y1)))
         .filter(|k| k.0 < k.2 && k.1 < k.3)
         .map(|k| {
-            let rows =
-                (k.1..k.3).flat_map(|y| &data[y as usize * stride + k.0 as usize..y as usize * stride + k.2 as usize]);
+            let rows = (k.1..k.3).flat_map(|y| {
+                &data[y as usize * stride + k.0 as usize..y as usize * stride + k.2 as usize]
+            });
             (k, rows.copied().collect::<Vec<T>>())
         })
         .collect();

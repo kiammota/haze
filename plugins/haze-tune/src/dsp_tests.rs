@@ -41,7 +41,8 @@ fn amplitude(samples: &[f32], rate: f32, freq: f32) -> f32 {
     let mut real = 0.0;
     let mut imaginary = 0.0;
     for (i, &sample) in samples.iter().enumerate() {
-        let frame = f64::from(sample) * (1.0 - (f64::from(TAU) * i as f64 / samples.len() as f64).cos());
+        let frame =
+            f64::from(sample) * (1.0 - (f64::from(TAU) * i as f64 / samples.len() as f64).cos());
         let (sin, cos) = phase.sin_cos();
         real += frame * cos;
         imaginary += frame * sin;
@@ -59,7 +60,11 @@ fn peak(samples: &[f32], rate: f32, expected: f32) -> f32 {
 
 #[test]
 fn resolves_and_corrects_notes_in_rendered_audio_at_multiple_rates() {
-    for (rate, target, detune) in [(44100.0, 45.0, 0.35), (48000.0, 57.0, -0.36), (96000.0, 69.0, 0.39)] {
+    for (rate, target, detune) in [
+        (44100.0, 45.0, 0.35),
+        (48000.0, 57.0, -0.36),
+        (96000.0, 69.0, 0.39),
+    ] {
         let mut tune = Tune::new(rate);
         let mut output = Vec::new();
         let mut error = 0.0f32;
@@ -102,10 +107,17 @@ fn latency_and_unvoiced_material_match_the_delayed_dry_signal() {
     let mut input = Vec::new();
     let mut voiced = 0;
     let mut error = 0.0f32;
-    let settings = Settings { transpose: 7.0, ..hard() };
+    let settings = Settings {
+        transpose: 7.0,
+        ..hard()
+    };
     for i in 0..rate as usize {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let x = if i == 0 { 0.9 } else { (seed as i32 as f32 / i32::MAX as f32) * 0.13 };
+        let x = if i == 0 {
+            0.9
+        } else {
+            (seed as i32 as f32 / i32::MAX as f32) * 0.13
+        };
         input.push(x);
         let (frame, pitch) = tune.process([x, -x * 0.9], settings, None);
         voiced += pitch.is_some_and(|p| p.input > 0.0) as usize;
@@ -124,7 +136,11 @@ fn target_selection_respects_scale_reference_transpose_and_midi() {
     assert_eq!(nearest(60.2, 1 << 7), Some(55.0));
     let rate = 48000.0;
     let mut tune = Tune::new(rate);
-    let settings = Settings { reference: 444.0, transpose: 2.0, ..hard() };
+    let settings = Settings {
+        reference: 444.0,
+        transpose: 2.0,
+        ..hard()
+    };
     let pitch = (0..12000)
         .filter_map(|i| {
             let sample = (TAU * 444.0 * i as f32 / rate).sin() * 0.4;
@@ -144,7 +160,11 @@ fn vowel_spectrum_preserves_its_first_resonance_during_transpose() {
     let mut shift = Tune::new(rate);
     let mut kept = Vec::new();
     let mut moved = Vec::new();
-    let settings = Settings { mask: 0, transpose: 5.0, ..hard() };
+    let settings = Settings {
+        mask: 0,
+        transpose: 5.0,
+        ..hard()
+    };
     let harmonics: Vec<_> = (1..=18)
         .map(|harmonic| {
             let frequency = harmonic as f32 * f0;
@@ -154,9 +174,19 @@ fn vowel_spectrum_preserves_its_first_resonance_during_transpose() {
         .collect();
     for i in 0..24000 {
         let t = i as f32 / rate;
-        let dry = harmonics.iter().map(|&(f, a)| a * (TAU * f * t).sin()).sum();
+        let dry = harmonics
+            .iter()
+            .map(|&(f, a)| a * (TAU * f * t).sin())
+            .sum();
         let (a, _) = preserve.process([dry; 2], settings, None);
-        let (b, _) = shift.process([dry; 2], Settings { preserve: false, ..settings }, None);
+        let (b, _) = shift.process(
+            [dry; 2],
+            Settings {
+                preserve: false,
+                ..settings
+            },
+            None,
+        );
         if i > 8000 {
             kept.push(a[0]);
             moved.push(b[0]);
@@ -170,7 +200,9 @@ fn vowel_spectrum_preserves_its_first_resonance_during_transpose() {
             .unwrap()
     };
     let (preserved, shifted) = (formant(&kept), formant(&moved));
-    eprintln!("First resonance: input 720 Hz, preserved {preserved:.1} Hz, preservation off {shifted:.1} Hz");
+    eprintln!(
+        "First resonance: input 720 Hz, preserved {preserved:.1} Hz, preservation off {shifted:.1} Hz"
+    );
     assert!((preserved - 720.0).abs() < 100.0);
     assert!(shifted - preserved > 100.0);
 }
@@ -189,8 +221,14 @@ fn formant_automation_has_no_sample_discontinuities_at_any_buffer_size() {
                 let t = i as f64 / f64::from(rate);
                 let hz = 220.0 * (0.1 * (std::f64::consts::TAU * 6.0 * t).sin()).exp();
                 phase += std::f64::consts::TAU * hz / f64::from(rate);
-                let x = (0.35 * phase.sin() + 0.10 * (2.0 * phase).sin() + 0.06 * (3.0 * phase).cos()) as f32;
-                let formant = if ((t * 5.0) as usize).is_multiple_of(2) { 12.0 } else { -12.0 };
+                let x = (0.35 * phase.sin()
+                    + 0.10 * (2.0 * phase).sin()
+                    + 0.06 * (3.0 * phase).cos()) as f32;
+                let formant = if ((t * 5.0) as usize).is_multiple_of(2) {
+                    12.0
+                } else {
+                    -12.0
+                };
                 *out = tune.process([x; 2], Settings { formant, ..hard() }, None).0[0];
                 i += 1;
             }
@@ -203,9 +241,14 @@ fn formant_automation_has_no_sample_discontinuities_at_any_buffer_size() {
             assert_eq!(reference, render(rate, size), "rate {rate}, buffer {size}");
         }
         let start = (rate * 0.15) as usize;
-        let max_curvature =
-            reference[start..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max);
-        assert!(max_curvature < 0.025, "rate {rate}: discontinuity {max_curvature}");
+        let max_curvature = reference[start..]
+            .windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_curvature < 0.025,
+            "rate {rate}: discontinuity {max_curvature}"
+        );
     }
 }
 
@@ -214,7 +257,12 @@ fn aggressive_mode_removes_vibrato_from_the_rendered_signal() {
     let rate = 48000.0;
     let mut natural = Tune::new(rate);
     let mut aggressive = Tune::new(rate);
-    let settings = Settings { vibrato: 1.0, humanize: 1.0, flex: 0.8, ..hard() };
+    let settings = Settings {
+        vibrato: 1.0,
+        humanize: 1.0,
+        flex: 0.8,
+        ..hard()
+    };
     let (mut a, mut b) = (Vec::new(), Vec::new());
     let mut phase = 0.0f64;
     let mut aggressive_error = 0.0_f32;
@@ -224,7 +272,14 @@ fn aggressive_mode_removes_vibrato_from_the_rendered_signal() {
         phase += f64::from(TAU) * frequency / f64::from(rate);
         let x = phase.sin() as f32 * 0.4;
         let (n, _) = natural.process([x; 2], settings, None);
-        let (h, pitch) = aggressive.process([x; 2], Settings { aggressive: true, ..settings }, None);
+        let (h, pitch) = aggressive.process(
+            [x; 2],
+            Settings {
+                aggressive: true,
+                ..settings
+            },
+            None,
+        );
         if i >= 24000 {
             a.push(n[0]);
             b.push(h[0]);
@@ -250,12 +305,23 @@ fn correction_mode_automation_remains_continuous() {
     for i in 0..48000 {
         let phase = TAU * 455.0 * i as f32 / rate;
         let x = phase.sin() * 0.3;
-        let settings =
-            Settings { aggressive: (i / 3000) % 2 == 0, retune_ms: 35.0, humanize: 0.8, vibrato: 0.7, ..hard() };
+        let settings = Settings {
+            aggressive: (i / 3000) % 2 == 0,
+            retune_ms: 35.0,
+            humanize: 0.8,
+            vibrato: 0.7,
+            ..hard()
+        };
         output.push(tune.process([x; 2], settings, None).0[0]);
     }
-    let max_curvature = output[12000..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
-    assert!(max_curvature < 0.02, "mode transition curvature {max_curvature}");
+    let max_curvature = output[12000..]
+        .windows(3)
+        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_curvature < 0.02,
+        "mode transition curvature {max_curvature}"
+    );
 }
 
 #[test]
@@ -299,12 +365,23 @@ fn steady_in_tune_voice_does_not_chatter_between_dry_and_psola() {
                 0.75 * p.sin() + 0.15 * (2.0 * p).sin() + 0.05 * (3.0 * p).cos()
             })
             .collect();
-        let settings = Settings { aggressive: true, ..hard() };
-        let output: Vec<_> = input.iter().map(|&x| tune.process([x; 2], settings, None).0[0]).collect();
+        let settings = Settings {
+            aggressive: true,
+            ..hard()
+        };
+        let output: Vec<_> = input
+            .iter()
+            .map(|&x| tune.process([x; 2], settings, None).0[0])
+            .collect();
         let start = (rate * 0.25) as usize;
-        let error = (start..output.len()).map(|i| (output[i] - input[i - latency]).abs()).fold(0.0_f32, f32::max);
+        let error = (start..output.len())
+            .map(|i| (output[i] - input[i - latency]).abs())
+            .fold(0.0_f32, f32::max);
         eprintln!("{rate} Hz: steady unity error {error}");
-        assert!(error < 0.001, "unity correction modulates the signal: {error}");
+        assert!(
+            error < 0.001,
+            "unity correction modulates the signal: {error}"
+        );
     }
 }
 
@@ -315,7 +392,10 @@ fn overlap_add_preserves_headroom_and_delayed_bypass_at_all_rates() {
             let input: Vec<_> = (0..(rate * 0.18) as usize)
                 .map(|i| {
                     let phase = TAU * 173.0 * i as f32 / rate;
-                    level * (0.75 * phase.sin() + 0.2 * (2.0 * phase).sin() + 0.05 * (3.0 * phase).cos())
+                    level
+                        * (0.75 * phase.sin()
+                            + 0.2 * (2.0 * phase).sin()
+                            + 0.05 * (3.0 * phase).cos())
                 })
                 .collect();
             let peak = input.iter().map(|v| v.abs()).fold(0.0_f32, f32::max);
@@ -326,17 +406,34 @@ fn overlap_add_preserves_headroom_and_delayed_bypass_at_all_rates() {
                 let mut out_peak = 0.0_f32;
                 let mut difference = 0.0_f32;
                 for (i, &x) in input.iter().enumerate() {
-                    let y = tune.process([x, x * 0.7], Settings { transpose, ..hard() }, None).0;
-                    let dry = bypass.process([x, x * 0.7], Settings { mask: 0, ..hard() }, None).0;
+                    let y = tune
+                        .process(
+                            [x, x * 0.7],
+                            Settings {
+                                transpose,
+                                ..hard()
+                            },
+                            None,
+                        )
+                        .0;
+                    let dry = bypass
+                        .process([x, x * 0.7], Settings { mask: 0, ..hard() }, None)
+                        .0;
                     let reference = i.checked_sub(latency).map_or(0.0, |j| input[j]);
                     assert_eq!(dry, [reference, reference * 0.7]);
                     assert!(y.iter().all(|v| v.is_finite()));
                     out_peak = out_peak.max(y[0].abs()).max(y[1].abs());
                     difference = difference.max((y[0] - reference).abs());
                 }
-                assert!(out_peak <= peak + 0.00001, "{rate} Hz, {transpose} st: {out_peak} > {peak}");
+                assert!(
+                    out_peak <= peak + 0.00001,
+                    "{rate} Hz, {transpose} st: {out_peak} > {peak}"
+                );
                 if transpose != 0.0 {
-                    assert!(difference > 0.05, "pitch correction did not engage at {rate} Hz");
+                    assert!(
+                        difference > 0.05,
+                        "pitch correction did not engage at {rate} Hz"
+                    );
                 }
             }
         }
@@ -353,7 +450,11 @@ fn pitch_target_and_bypass_transitions_do_not_click() {
             let phase = TAU * 220.0 * i as f32 / rate;
             let x = 0.75 * phase.sin() + 0.1 * (2.0 * phase).sin();
             let active = (i / (rate * 0.05) as usize).is_multiple_of(2);
-            let settings = Settings { mask: 0, transpose: if active { 12.0 } else { 0.0 }, ..hard() };
+            let settings = Settings {
+                mask: 0,
+                transpose: if active { 12.0 } else { 0.0 },
+                ..hard()
+            };
             let y = tune.process([x; 2], settings, None).0[0];
             if i > tune.latency() + (rate * 0.05) as usize {
                 step = step.max((y - previous).abs());
@@ -361,7 +462,10 @@ fn pitch_target_and_bypass_transitions_do_not_click() {
             previous = y;
         }
         eprintln!("{rate} Hz: target/bypass max sample step {step}");
-        assert!(step < 0.15, "audible target transition at {rate} Hz: {step}");
+        assert!(
+            step < 0.15,
+            "audible target transition at {rate} Hz: {step}"
+        );
     }
 }
 
@@ -369,12 +473,16 @@ fn pitch_target_and_bypass_transitions_do_not_click() {
 fn pitch_glides_across_zero_do_not_switch_between_out_of_phase_paths() {
     for rate in [44100.0, 48000.0, 96000.0] {
         let mut tune = Tune::new(rate);
-        let settings = Settings { mask: note_mask(0, 1, 0xfff), ..hard() };
+        let settings = Settings {
+            mask: note_mask(0, 1, 0xfff),
+            ..hard()
+        };
         let mut phase = 0.0f64;
         let mut output = Vec::new();
         for i in 0..(rate * 2.0) as usize {
             let time = i as f64 / f64::from(rate);
-            let frequency = 329.6276 * ((std::f64::consts::TAU * 2.0 * time).sin() * 2.0 / 12.0).exp2();
+            let frequency =
+                329.6276 * ((std::f64::consts::TAU * 2.0 * time).sin() * 2.0 / 12.0).exp2();
             phase += std::f64::consts::TAU * frequency / f64::from(rate);
             let blend = (std::f64::consts::TAU * 4.0 * time).sin() * 0.5 + 0.5;
             let x = (0.5 * phase.sin()
@@ -384,10 +492,16 @@ fn pitch_glides_across_zero_do_not_switch_between_out_of_phase_paths() {
             output.push(tune.process([x; 2], settings, None).0[0]);
         }
         let start = (rate * 0.15) as usize;
-        let curvature = output[start..].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+        let curvature = output[start..]
+            .windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+            .fold(0.0_f32, f32::max);
         let limit = 0.012 * (48000.0 / rate).powi(2);
         eprintln!("{rate} Hz glide: maximum sample curvature {curvature}, limit {limit}");
-        assert!(curvature < limit, "phase switching click at {rate} Hz: {curvature}");
+        assert!(
+            curvature < limit,
+            "phase switching click at {rate} Hz: {curvature}"
+        );
     }
 }
 
@@ -399,10 +513,17 @@ fn bypass_after_pitch_shift_releases_without_a_click() {
     for i in 0..24000 {
         let phase = TAU * 220.0 * i as f32 / rate;
         let x = 0.65 * phase.sin() + 0.15 * (2.0 * phase).sin();
-        let settings = Settings { mask: 0, transpose: if i < 14000 { 7.0 } else { 0.0 }, ..hard() };
+        let settings = Settings {
+            mask: 0,
+            transpose: if i < 14000 { 7.0 } else { 0.0 },
+            ..hard()
+        };
         output.push(tune.process([x; 2], settings, None).0[0]);
     }
-    let curvature = output[14000..16000].windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+    let curvature = output[14000..16000]
+        .windows(3)
+        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+        .fold(0.0_f32, f32::max);
     eprintln!("Bypass release maximum sample curvature {curvature}");
     assert!(curvature < 0.012, "bypass release click: {curvature}");
 }
@@ -435,7 +556,17 @@ fn small_explicit_transpose_is_still_rendered() {
     for i in 0..(rate * 1.5) as usize {
         let x = (TAU * 440.0 * i as f32 / rate).sin() * 0.4;
         input.push(x);
-        let y = tune.process([x; 2], Settings { mask: 0, transpose: 0.02, ..hard() }, None).0[0];
+        let y = tune
+            .process(
+                [x; 2],
+                Settings {
+                    mask: 0,
+                    transpose: 0.02,
+                    ..hard()
+                },
+                None,
+            )
+            .0[0];
         if i > rate as usize {
             error += f64::from(y - input[i - tune.latency()]).powi(2);
             count += 1;
@@ -452,7 +583,12 @@ fn recorded_voice_preserves_headroom_and_bypass() {
     let path = std::env::var_os("HAZE_TUNE_VOICE_F32").expect("set HAZE_TUNE_VOICE_F32");
     let bytes = std::fs::read(path).unwrap();
     assert_eq!(bytes.len() % 4, 0);
-    let mut input: Vec<_> = bytes.as_chunks::<4>().0.iter().map(|&v| f32::from_le_bytes(v)).collect();
+    let mut input: Vec<_> = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&v| f32::from_le_bytes(v))
+        .collect();
     assert!(input.len() >= 48000 && input.iter().all(|x| x.is_finite()));
     let original_peak = input.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
     assert!(original_peak > 0.0);
@@ -461,8 +597,14 @@ fn recorded_voice_preserves_headroom_and_bypass() {
         *sample *= 0.95 / original_peak;
     }
     let peak = input.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
-    let input_step = input.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0_f32, f32::max);
-    let input_curvature = input.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0_f32, f32::max);
+    let input_step = input
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0_f32, f32::max);
+    let input_curvature = input
+        .windows(3)
+        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+        .fold(0.0_f32, f32::max);
     for transpose in [-12.0, 0.0, 7.0, 12.0] {
         let mut tune = Tune::new(48000.0);
         let mut bypass = Tune::new(48000.0);
@@ -475,10 +617,19 @@ fn recorded_voice_preserves_headroom_and_bypass() {
         let mut voiced = 0;
         let mut difference = 0.0_f32;
         for (i, &x) in input.iter().enumerate() {
-            let (frame, pitch) = tune.process([x; 2], Settings { transpose, ..hard() }, None);
+            let (frame, pitch) = tune.process(
+                [x; 2],
+                Settings {
+                    transpose,
+                    ..hard()
+                },
+                None,
+            );
             let y = frame[0];
             voiced += usize::from(pitch.is_some_and(|p| p.input > 0.0));
-            let dry = bypass.process([x; 2], Settings { mask: 0, ..hard() }, None).0[0];
+            let dry = bypass
+                .process([x; 2], Settings { mask: 0, ..hard() }, None)
+                .0[0];
             assert_eq!(dry, i.checked_sub(latency).map_or(0.0, |j| input[j]));
             assert!(y.is_finite());
             difference = difference.max((y - dry).abs());

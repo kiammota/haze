@@ -48,7 +48,11 @@ impl MRow {
         match self {
             MRow::Outputs => LIST_HEAD + ROW_H * OUT_ROWS as f32 + 10.0,
             MRow::Inputs => LIST_HEAD + ROW_H * IN_ROWS as f32 + 10.0,
-            MRow::OutOptions | MRow::InOptions | MRow::Offset(_) | MRow::Link(_) | MRow::ExtSync => 27.0,
+            MRow::OutOptions
+            | MRow::InOptions
+            | MRow::Offset(_)
+            | MRow::Link(_)
+            | MRow::ExtSync => 27.0,
             MRow::Status => 20.0,
         }
     }
@@ -151,7 +155,11 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                     } else {
                         crate::prefs::choice(&crate::prefs::CONTROLLER_TYPE).to_string()
                     };
-                    (i.name.clone(), format!("{kind}   port {}", port_text(c.port)), c.enabled)
+                    (
+                        i.name.clone(),
+                        format!("{kind}   port {}", port_text(c.port)),
+                        c.enabled,
+                    )
                 })
                 .collect();
             list(
@@ -165,7 +173,9 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             );
         }
         MRow::OutOptions => {
-            let out = p.selected_output().map(|n| cfg::output(&s.session.settings, n));
+            let out = p
+                .selected_output()
+                .map(|n| cfg::output(&s.session.settings, n));
             let c = out.unwrap_or_default();
             check(
                 ui,
@@ -198,7 +208,9 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             );
         }
         MRow::InOptions => {
-            let inp = p.selected_input().map(|i| cfg::input(&s.session.settings, &i.name));
+            let inp = p
+                .selected_input()
+                .map(|i| cfg::input(&s.session.settings, &i.name));
             let c = inp.unwrap_or_default();
             check(
                 ui,
@@ -263,7 +275,11 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 CurveOf::Release => (&crate::prefs::RELEASE_LINK, "Release velocity link target"),
             };
             let b = Rect::new(x0, y + 3.0, 100.0, 21.0);
-            let hov = ui.hit(b, Action::Settings(SAct::Combo(c.label, b.x, b.bottom())), hint);
+            let hov = ui.hit(
+                b,
+                Action::Settings(SAct::Combo(c.label, b.x, b.bottom())),
+                hint,
+            );
             crate::views::menu_combo(ui, b, crate::prefs::choice(c), f, kit::State::hover(hov));
             // The curve button: a small curve icon.
             let cb = Rect::new(b.right() + 4.0, y + 3.0, 24.0, 21.0);
@@ -275,21 +291,44 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 .map(|i| {
                     let x = i as f32 / 10.0;
                     let v = cfg::curve(&s.session.settings, of).map(x);
-                    (cb.x + 5.0 + x * (cb.w - 10.0), cb.bottom() - 5.0 - v * (cb.h - 10.0))
+                    (
+                        cb.x + 5.0 + x * (cb.w - 10.0),
+                        cb.bottom() - 5.0 - v * (cb.h - 10.0),
+                    )
                 })
                 .collect();
             ui.c.polyline(&pts, 1.3, col);
-            ui.c.text(f, cb.right() + 8.0, ty, if hov { t.glyph } else { t.text }, c.label);
+            ui.c.text(
+                f,
+                cb.right() + 8.0,
+                ty,
+                if hov { t.glyph } else { t.text },
+                c.label,
+            );
         }
         MRow::ExtSync => {
             let b = Rect::new(x0, y + 3.0, 168.0, 21.0);
-            let hov = ui.hit(b, act(MAct::ExtSync(b.x, b.bottom())), "Device whose MIDI clock drives playback");
+            let hov = ui.hit(
+                b,
+                act(MAct::ExtSync(b.x, b.bottom())),
+                "Device whose MIDI clock drives playback",
+            );
             let v = cfg::ext_sync(&s.session.settings).unwrap_or_else(|| "Off".into());
             crate::views::menu_combo(ui, b, &v, f, kit::State::hover(hov));
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "External clock sync");
+            ui.c.text(
+                f,
+                b.right() + 8.0,
+                ty,
+                if hov { t.glyph } else { t.text },
+                "External clock sync",
+            );
         }
         MRow::Status => {
-            let text = if p.status.is_empty() { "Status: off" } else { &p.status };
+            let text = if p.status.is_empty() {
+                "Status: off"
+            } else {
+                &p.status
+            };
             ui.c.text(f, x0, ty, t.text_dim, text);
         }
     }
@@ -298,7 +337,15 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
 /// A device list: title, rows (name, second column, power lit), the selected row, rows shown, whether rows have a
 /// power icon.
 #[allow(clippy::too_many_arguments)]
-fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool)], sel: usize, n: usize, power: bool) {
+fn list(
+    ui: &mut Ui,
+    b: Rect,
+    title: &'static str,
+    rows: &[(String, String, bool)],
+    sel: usize,
+    n: usize,
+    power: bool,
+) {
     let t = ui.t;
     ui.c.fill_rect(b, t.s(0x161819));
     ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
@@ -310,7 +357,11 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
     }
     for (i, (name, info, on)) in rows.iter().take(n).enumerate() {
         let rr = Rect::new(b.x + 2.0, top + i as f32 * ROW_H, b.w - 4.0, ROW_H);
-        let act_row = if power { MAct::Input(i) } else { MAct::Output(i) };
+        let act_row = if power {
+            MAct::Input(i)
+        } else {
+            MAct::Output(i)
+        };
         let hov = ui.hit(rr, act(act_row), title);
         if i == sel {
             ui.c.fill_rect(rr, t.a(0x2d5a8c));
@@ -321,15 +372,30 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
         }
         let col = if hov { t.glyph } else { t.text };
         ui.c.text_clip(f, rr.x + 4.0, rr.y + 1.0, rr.w * 0.55 - 8.0, col, name);
-        ui.c.text_clip(f, rr.x + rr.w * 0.55, rr.y + 1.0, rr.w * 0.45 - 30.0, t.text_dim, info);
+        ui.c.text_clip(
+            f,
+            rr.x + rr.w * 0.55,
+            rr.y + 1.0,
+            rr.w * 0.45 - 30.0,
+            t.text_dim,
+            info,
+        );
         if power {
             let pb = Rect::new(rr.right() - 20.0, rr.y + 1.0, 15.0, 15.0);
             ui.hit(
                 pb,
                 act(MAct::Power(i)),
-                if *on { "Enabled: click to switch this device off" } else { "Off: click to switch this device on" },
+                if *on {
+                    "Enabled: click to switch this device off"
+                } else {
+                    "Off: click to switch this device on"
+                },
             );
-            let c = if *on { Color::rgb(0x5fd35a) } else { t.s(0x55585a) };
+            let c = if *on {
+                Color::rgb(0x5fd35a)
+            } else {
+                t.s(0x55585a)
+            };
             // A power lamp: lit green while enabled.
             ui.c.fill_circle(pb.cx(), pb.cy(), 5.5, t.s(0x141516));
             ui.c.fill_circle(pb.cx(), pb.cy(), 4.0, c);
@@ -338,7 +404,16 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
 }
 
 #[allow(clippy::too_many_arguments)]
-fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: MAct, label: &'static str, hint: &'static str, enabled: bool) {
+fn check(
+    ui: &mut Ui,
+    x: f32,
+    cy: f32,
+    on: bool,
+    a: MAct,
+    label: &'static str,
+    hint: &'static str,
+    enabled: bool,
+) {
     let t = ui.t;
     let f = Font::new(13);
     let tw = ui.c.text_width(f, label);
@@ -351,7 +426,13 @@ fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: MAct, label: &'static str, h
     };
     led(ui, x, cy, on, hov);
     let lh = ui.c.line_height(f);
-    ui.c.text(f, x + 11.0, (cy - lh / 2.0).round(), if hov { t.glyph } else { t.text }, label);
+    ui.c.text(
+        f,
+        x + 11.0,
+        (cy - lh / 2.0).round(),
+        if hov { t.glyph } else { t.text },
+        label,
+    );
     if !enabled {
         grey(ui, hr);
     }
@@ -375,14 +456,25 @@ fn port_box(ui: &mut Ui, g: Rect, y: f32, v: &str, a: MAct, hint: &'static str, 
 
 fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
-    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+    kit::bordered(
+        ui.c,
+        b,
+        2.0,
+        t.s(0x161819),
+        kit::face(t.s(0x212425), kit::State::hover(hov)),
+    );
 }
 
 /// The curve window's rects in the settings window `win`: the panel (240 x 320, spec §3), the graph, Reset, Accept and
 /// the close button.
 pub fn curve_rects(win: Rect) -> (Rect, Rect, Rect, Rect, Rect) {
     let panel = Rect::new((win.cx() - 120.0).round(), win.y + 160.0, 240.0, 320.0);
-    let graph = Rect::new(panel.x + 14.0, panel.y + 36.0, panel.w - 28.0, panel.w - 28.0);
+    let graph = Rect::new(
+        panel.x + 14.0,
+        panel.y + 36.0,
+        panel.w - 28.0,
+        panel.w - 28.0,
+    );
     let reset = Rect::new(panel.x + 14.0, panel.bottom() - 38.0, 90.0, 26.0);
     let accept = Rect::new(panel.right() - 104.0, panel.bottom() - 38.0, 90.0, 26.0);
     let close = Rect::new(panel.right() - 26.0, panel.y + 5.0, 20.0, 20.0);
@@ -420,32 +512,62 @@ pub fn paint_curve(ui: &mut Ui, e: &CurveEdit, win: Rect) {
     ui.c.fill_rrect(panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
     ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));
     ui.c.fill_rrect(panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
-    ui.c.text(Font::new(13).bold(), panel.x + 10.0, panel.y + 8.0, t.text, e.of.title());
-    let hov = super::close_button(ui, close, close, act(MAct::CurveClose), "Close (drops the changes)");
-    ui.c.icon(&ui::tabler::X, close.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
+    ui.c.text(
+        Font::new(13).bold(),
+        panel.x + 10.0,
+        panel.y + 8.0,
+        t.text,
+        e.of.title(),
+    );
+    let hov = super::close_button(
+        ui,
+        close,
+        close,
+        act(MAct::CurveClose),
+        "Close (drops the changes)",
+    );
+    ui.c.icon(
+        &ui::tabler::X,
+        close.inset(3.0),
+        if hov { t.tx(0xffffff) } else { t.text },
+    );
     kit::sunken(ui.c, t, graph, t.s(0x141516));
     for k in 1..4 {
         let k = k as f32 / 4.0;
-        ui.c.fill_rect(Rect::new(graph.x + k * graph.w, graph.y, 1.0, graph.h), t.s(0x202224));
-        ui.c.fill_rect(Rect::new(graph.x, graph.y + k * graph.h, graph.w, 1.0), t.s(0x202224));
+        ui.c.fill_rect(
+            Rect::new(graph.x + k * graph.w, graph.y, 1.0, graph.h),
+            t.s(0x202224),
+        );
+        ui.c.fill_rect(
+            Rect::new(graph.x, graph.y + k * graph.h, graph.w, 1.0),
+            t.s(0x202224),
+        );
     }
     let pts: Vec<(f32, f32)> = (0..=64)
         .map(|i| {
             let x = i as f32 / 64.0;
-            (graph.x + x * graph.w, graph.bottom() - e.curve.map(x) * graph.h)
+            (
+                graph.x + x * graph.w,
+                graph.bottom() - e.curve.map(x) * graph.h,
+            )
         })
         .collect();
     ui.c.polyline(&pts, 1.8, t.glyph);
     for (i, (hx, hy)) in handles(graph, &e.curve).into_iter().enumerate() {
         let r = Rect::new(hx - 7.0, hy - 7.0, 14.0, 14.0);
-        let hint = ["Start level: drag up or down", "Tension: drag up or down", "End level: drag up or down"][i];
+        let hint = [
+            "Start level: drag up or down",
+            "Tension: drag up or down",
+            "End level: drag up or down",
+        ][i];
         let hov = ui.hit(r, act(MAct::CurveHandle(i as u8)), hint);
         ui.c.fill_circle(hx, hy, 5.5, if hov { t.glyph } else { t.text });
         ui.c.fill_circle(hx, hy, 3.5, t.s(0x141516));
     }
-    for (b, a, label, hint) in
-        [(reset, MAct::CurveReset, "Reset", "Straight line"), (accept, MAct::CurveAccept, "Accept", "Keep this curve")]
-    {
+    for (b, a, label, hint) in [
+        (reset, MAct::CurveReset, "Reset", "Straight line"),
+        (accept, MAct::CurveAccept, "Accept", "Keep this curve"),
+    ] {
         let hov = ui.hit(b, act(a), hint);
         button_face(ui, b, hov);
         ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);

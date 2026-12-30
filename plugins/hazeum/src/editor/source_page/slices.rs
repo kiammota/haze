@@ -22,7 +22,12 @@ pub(super) fn open_button() -> Rect {
 }
 
 fn button(row: usize, column: usize) -> Rect {
-    Rect::new(18.0 + column as f32 * (BUTTON_WIDTH + BUTTON_GAP), 551.0 + row as f32 * 39.0, BUTTON_WIDTH, 30.0)
+    Rect::new(
+        18.0 + column as f32 * (BUTTON_WIDTH + BUTTON_GAP),
+        551.0 + row as f32 * 39.0,
+        BUTTON_WIDTH,
+        30.0,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -52,8 +57,22 @@ pub(super) struct SlicePanel {
 }
 
 impl SlicePanel {
-    pub(super) fn new(slot: usize, zone: usize, revision: u64, sensitivity: f32, preview: SlicePreview) -> Self {
-        Self { preview, slot, zone, revision, sensitivity, selected: 0, placing: false }
+    pub(super) fn new(
+        slot: usize,
+        zone: usize,
+        revision: u64,
+        sensitivity: f32,
+        preview: SlicePreview,
+    ) -> Self {
+        Self {
+            preview,
+            slot,
+            zone,
+            revision,
+            sensitivity,
+            selected: 0,
+            placing: false,
+        }
     }
 
     pub(super) fn click(&self, x: f32, y: f32) -> Option<SliceAction> {
@@ -127,18 +146,50 @@ impl SlicePanel {
         }
         for (index, &frame) in markers.starts().iter().enumerate() {
             let x = WAVE.x + WAVE.w * frame as f32 / markers.frames() as f32;
-            let color = if index == self.selected { t.text } else { t.accent };
+            let color = if index == self.selected {
+                t.text
+            } else {
+                t.accent
+            };
             c.line(x, WAVE.y + 2.0, x, WAVE.bottom() - 2.0, 2.0, color);
-            c.text(Font::new(10), x + 3.0, WAVE.y + 3.0, color, &(index + 1).to_string());
+            c.text(
+                Font::new(10),
+                x + 3.0,
+                WAVE.y + 3.0,
+                color,
+                &(index + 1).to_string(),
+            );
         }
         for (row, labels) in [
-            ["Previous", "Next", "Add midpoint", "Delete", "Place marker", "−1 frame", "+1 frame", "Cancel"],
-            ["Sensitivity −", "Sensitivity +", "Detect", "−10 frames", "+10 frames", "Apply slices", "", ""],
+            [
+                "Previous",
+                "Next",
+                "Add midpoint",
+                "Delete",
+                "Place marker",
+                "−1 frame",
+                "+1 frame",
+                "Cancel",
+            ],
+            [
+                "Sensitivity −",
+                "Sensitivity +",
+                "Detect",
+                "−10 frames",
+                "+10 frames",
+                "Apply slices",
+                "",
+                "",
+            ],
         ]
         .into_iter()
         .enumerate()
         {
-            for (column, label) in labels.into_iter().enumerate().filter(|(_, label)| !label.is_empty()) {
+            for (column, label) in labels
+                .into_iter()
+                .enumerate()
+                .filter(|(_, label)| !label.is_empty())
+            {
                 let rect = button(row, column);
                 let active = row == 0 && column == 4 && self.placing;
                 c.fill_rrect(rect, 5.0, if active { t.accent_dim } else { t.window_body });
@@ -158,7 +209,9 @@ impl SlicePanel {
         let markers = &mut self.preview.markers;
         match action {
             SliceAction::SelectPrevious => self.selected = self.selected.saturating_sub(1),
-            SliceAction::SelectNext => self.selected = (self.selected + 1).min(markers.starts().len() - 1),
+            SliceAction::SelectNext => {
+                self.selected = (self.selected + 1).min(markers.starts().len() - 1)
+            }
             SliceAction::Insert => {
                 if let Some(range) = markers.range(self.selected)
                     && let Some(index) = markers.insert(range.start + (range.end - range.start) / 2)
@@ -186,8 +239,14 @@ impl SlicePanel {
                     return;
                 }
                 let tolerance = (markers.frames() as f32 * 6.0 / WAVE.w).max(1.0) as usize;
-                let closest = markers.starts().iter().enumerate().min_by_key(|(_, start)| start.abs_diff(frame));
-                if let Some((index, _)) = closest.filter(|(_, start)| start.abs_diff(frame) <= tolerance) {
+                let closest = markers
+                    .starts()
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, start)| start.abs_diff(frame));
+                if let Some((index, _)) =
+                    closest.filter(|(_, start)| start.abs_diff(frame) <= tolerance)
+                {
                     self.selected = index;
                 } else if let Some(index) = markers.insert(frame) {
                     self.selected = index;
@@ -207,7 +266,10 @@ impl SourcePage {
         sensitivity: f32,
         preview: SlicePreview,
     ) {
-        if self.slice_request != Some((slot, zone, revision)) || self.oscillator != slot || self.zone != zone {
+        if self.slice_request != Some((slot, zone, revision))
+            || self.oscillator != slot
+            || self.zone != zone
+        {
             return;
         }
         self.slice_request = None;
@@ -229,7 +291,8 @@ impl super::super::View {
             self.status = "Sample bank changed during analysis".into();
             return;
         }
-        self.source_page.accept_slices(slot, zone, revision, sensitivity, preview);
+        self.source_page
+            .accept_slices(slot, zone, revision, sensitivity, preview);
         self.status = "Slice markers ready".into();
     }
 
@@ -271,19 +334,34 @@ impl super::super::View {
                 let revision = store.revision();
                 let snapshot = store.snapshot();
                 let bank = &snapshot.banks[slot];
-                let Some(source) = bank.zone_at(zone).cloned() else { return };
+                let Some(source) = bank.zone_at(zone).cloned() else {
+                    return;
+                };
                 let spec = source.spec();
                 let key_count = usize::from(spec.key_high) - usize::from(spec.key_low) + 1;
                 let limit = key_count.min(MAX_ZONES.saturating_sub(bank.zones().len() - 1));
-                let sensitivity = self.source_page.slices.as_ref().map_or(0.5, |panel| panel.sensitivity);
+                let sensitivity = self
+                    .source_page
+                    .slices
+                    .as_ref()
+                    .map_or(0.5, |panel| panel.sensitivity);
                 self.source_page.slice_request = Some((slot, zone, revision));
                 self.spawn_job("Detecting transients...", move || {
-                    let preview = analyze(&source, sensitivity, limit).map_err(|error| error.to_string())?;
-                    Ok(super::super::JobResult::SlicesAnalyzed { slot, zone, revision, sensitivity, preview })
+                    let preview =
+                        analyze(&source, sensitivity, limit).map_err(|error| error.to_string())?;
+                    Ok(super::super::JobResult::SlicesAnalyzed {
+                        slot,
+                        zone,
+                        revision,
+                        sensitivity,
+                        preview,
+                    })
                 });
             }
             SliceAction::Apply => {
-                let Some(panel) = self.source_page.slices.as_ref() else { return };
+                let Some(panel) = self.source_page.slices.as_ref() else {
+                    return;
+                };
                 let (slot, zone, revision) = (panel.slot, panel.zone, panel.revision);
                 let markers = panel.preview.markers.clone();
                 let params = self.state.params.clone();
@@ -292,8 +370,12 @@ impl super::super::View {
                         return Err("Sample bank changed during editing".into());
                     }
                     let snapshot = params.sources.snapshot();
-                    let bank = slice_bank(&snapshot.banks[slot], zone, &markers).map_err(|error| error.to_string())?;
-                    params.sources.publish_slot(slot, bank, Some(revision)).map_err(str::to_owned)?;
+                    let bank = slice_bank(&snapshot.banks[slot], zone, &markers)
+                        .map_err(|error| error.to_string())?;
+                    params
+                        .sources
+                        .publish_slot(slot, bank, Some(revision))
+                        .map_err(str::to_owned)?;
                     Ok(super::super::JobResult::SlicesApplied { slot, zone })
                 });
             }

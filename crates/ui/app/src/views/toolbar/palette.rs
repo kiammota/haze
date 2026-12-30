@@ -52,7 +52,11 @@ pub(super) fn grips(ui: &mut Ui, s: &State) {
     for row in 0..l.rows.len() {
         let (top, bottom) = l.row_span(row);
         let r = Rect::new(0.0, top, crate::toolbar::GRIP_W, bottom - top);
-        let hov = ui.hit(r, Action::Bar(BarHit::Grip(row)), "Row - drag onto the other row to swap them");
+        let hov = ui.hit(
+            r,
+            Action::Bar(BarHit::Grip(row)),
+            "Row - drag onto the other row to swap them",
+        );
         let c = if hov { t.glyph } else { t.glyph_dim };
         let mut y = top + 6.0;
         while y + 2.0 <= bottom - 5.0 {
@@ -90,9 +94,15 @@ pub fn palette(s: &State, width: f32) -> PaletteLayout {
     let top = s.bar.layout.band_h();
     let (mut x, mut y) = (PAD, top + PAD);
     let mut tiles = Vec::new();
-    let linux_window_manager =
-        matches!(s.viewport.system, crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11);
-    for tile in PANELS.iter().filter(|&&p| !linux_window_manager || p != Panel::Caption).map(|&p| Tile::Panel(p)) {
+    let linux_window_manager = matches!(
+        s.viewport.system,
+        crate::viewport::WindowSystem::Wayland | crate::viewport::WindowSystem::X11
+    );
+    for tile in PANELS
+        .iter()
+        .filter(|&&p| !linux_window_manager || p != Panel::Caption)
+        .map(|&p| Tile::Panel(p))
+    {
         let w = tile_w(tile);
         if x > PAD && x + w > width - PAD {
             x = PAD;
@@ -102,7 +112,11 @@ pub fn palette(s: &State, width: f32) -> PaletteLayout {
         x += w + GAP;
     }
     let bar = Rect::new(0.0, y + ROW_H + LABEL_H + PAD, width, BAR_H);
-    PaletteLayout { rect: Rect::new(0.0, top, width, bar.bottom() - top), tiles, bar }
+    PaletteLayout {
+        rect: Rect::new(0.0, top, width, bar.bottom() - top),
+        tiles,
+        bar,
+    }
 }
 
 /// Whether tile `tile` is on the toolbar already (dimmed: it cannot be added twice).
@@ -121,7 +135,10 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let p = palette(s, width);
     let bg = t.toolbar.shade(-0.06);
     ui.c.fill_rect(p.rect, bg);
-    ui.c.fill_rect(Rect::new(0.0, p.rect.bottom() - 1.0, width, 1.0), t.toolbar_line);
+    ui.c.fill_rect(
+        Rect::new(0.0, p.rect.bottom() - 1.0, width, 1.0),
+        t.toolbar_line,
+    );
     ui.hit(p.rect, Action::Bar(BarHit::Palette), "");
     for &(tile, r) in &p.tiles {
         let name = match tile {
@@ -136,9 +153,22 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
                 let (row, x0, x1) = pn.home();
                 // Centred in a tile wider than the panel.
                 let dx = ((r.w - (x1 - x0)) / 2.0).floor();
-                let a = At { dx: r.x + dx - x0, dy: r.y - ROW_H * row as f32 };
+                let a = At {
+                    dx: r.x + dx - x0,
+                    dy: r.y - ROW_H * row as f32,
+                };
                 let mark = ui.mark();
-                panel(ui, &Ctx { s, f, a, fit: f32::INFINITY, preview: true }, pn);
+                panel(
+                    ui,
+                    &Ctx {
+                        s,
+                        f,
+                        a,
+                        fit: f32::INFINITY,
+                        preview: true,
+                    },
+                    pn,
+                );
                 ui.forget(mark);
             }
             Tile::Logo => {}
@@ -147,12 +177,25 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         let label = Rect::new(r.x - GAP / 2.0, r.bottom() + 2.0, r.w + GAP, LABEL_H - 2.0);
         if placed_already(s, tile) {
             ui.veil(r.outset(1.0), bg);
-            ui.hit(r, Action::Bar(BarHit::Palette), format!("{name} is on the toolbar"));
+            ui.hit(
+                r,
+                Action::Bar(BarHit::Palette),
+                format!("{name} is on the toolbar"),
+            );
             ui.c.text_center(Font::new(12), label, t.text_dim.mix(bg, 0.5), name);
         } else {
-            let hov = ui.hit(r, Action::Bar(BarHit::Tile(tile)), format!("{name} - drag onto the toolbar"));
+            let hov = ui.hit(
+                r,
+                Action::Bar(BarHit::Tile(tile)),
+                format!("{name} - drag onto the toolbar"),
+            );
             frame(ui, r.outset(1.0));
-            ui.c.text_center(Font::new(12), label, if hov { t.text } else { t.text_dim }, name);
+            ui.c.text_center(
+                Font::new(12),
+                label,
+                if hov { t.text } else { t.text_dim },
+                name,
+            );
         }
     }
 
@@ -165,18 +208,47 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     ui.c.text(font, PAD, b.y + 7.0, t.text_dim, text);
     let x = PAD + ui.c.text_width(font, text) + 24.0;
     let name = format!("Preset: {}", s.bar.name());
-    let pr = Rect::new(x, b.y + 4.0, ui.c.text_width(font, &name) + 30.0, BAR_H - 8.0);
-    let hov = ui.hit(pr, Action::Bar(BarHit::Presets), "The toolbar presets, Save preset as... and Delete preset");
+    let pr = Rect::new(
+        x,
+        b.y + 4.0,
+        ui.c.text_width(font, &name) + 30.0,
+        BAR_H - 8.0,
+    );
+    let hov = ui.hit(
+        pr,
+        Action::Bar(BarHit::Presets),
+        "The toolbar presets, Save preset as... and Delete preset",
+    );
     crate::views::menu_combo(ui, pr, &name, font, ui::kit::State::hover(hov));
     let done = Rect::new(width - PAD - 70.0, b.y + 4.0, 70.0, BAR_H - 8.0);
-    let hov = ui.hit(done, Action::Bar(BarHit::Done), "Done: the toolbar keeps this layout");
+    let hov = ui.hit(
+        done,
+        Action::Bar(BarHit::Done),
+        "Done: the toolbar keeps this layout",
+    );
     ui::kit::button(ui.c, t, done, ui::kit::State::hover(hov));
     ui.c.text_center(font, done, t.text, "Done");
     let rows = s.bar.layout.rows.len();
     for (i, label) in ["1 row", "2 rows"].into_iter().enumerate() {
-        let r = Rect::new(done.x - 24.0 - 64.0 * (2 - i) as f32, b.y + 5.0, 60.0, BAR_H - 10.0);
-        let hov = ui.hit(r, Action::Bar(BarHit::Rows(i + 1)), format!("The toolbar in {label}"));
-        ui::kit::pill(ui.c, t, r, label, Font::new(12), ui::kit::State::new(hov, false, rows == i + 1));
+        let r = Rect::new(
+            done.x - 24.0 - 64.0 * (2 - i) as f32,
+            b.y + 5.0,
+            60.0,
+            BAR_H - 10.0,
+        );
+        let hov = ui.hit(
+            r,
+            Action::Bar(BarHit::Rows(i + 1)),
+            format!("The toolbar in {label}"),
+        );
+        ui::kit::pill(
+            ui.c,
+            t,
+            r,
+            label,
+            Font::new(12),
+            ui::kit::State::new(hov, false, rows == i + 1),
+        );
     }
 
     if let Some(d) = f.bar_drag {
@@ -185,7 +257,13 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
 }
 
 /// What a drag carries, under the mouse, and where it would land: a caret between the panels of a row.
-pub(super) fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout, width: f32) {
+pub(super) fn ghost(
+    ui: &mut Ui,
+    s: &State,
+    d: &crate::toolbar::BarDrag,
+    p: &PaletteLayout,
+    width: f32,
+) {
     let t = ui.t;
     let l = &s.bar.layout;
     let (name, w, h) = match d.moving {
@@ -203,17 +281,30 @@ pub(super) fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &Pal
     ui.c.stroke_rrect(r, 4.0, 1.5, t.pill);
     ui.c.text_center(Font::new(13), r, t.text, name);
     let to = crate::toolbar::drop_at(&s.bar, width, d, (mx, my), (p.rect.y, p.rect.bottom()));
-    let Target::Insert { row, idx } = to else { return };
-    if matches!(d.moving, Moving::Row(_) | Moving::Logo | Moving::Tile(Tile::Logo)) {
+    let Target::Insert { row, idx } = to else {
+        return;
+    };
+    if matches!(
+        d.moving,
+        Moving::Row(_) | Moving::Logo | Moving::Tile(Tile::Logo)
+    ) {
         return;
     }
     let skip = match d.moving {
         Moving::Item(r, i) => Some((r, i)),
         _ => None,
     };
-    let others: Vec<Placed> =
-        place(l, width, true).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
-    let x = others.get(idx).map_or_else(|| others.last().map_or(crate::toolbar::GRIP_W, |q| q.x + q.w), |q| q.x);
+    let others: Vec<Placed> = place(l, width, true)
+        .into_iter()
+        .filter(|q| q.row == row && Some((q.row, q.idx)) != skip)
+        .collect();
+    let x = others.get(idx).map_or_else(
+        || others.last().map_or(crate::toolbar::GRIP_W, |q| q.x + q.w),
+        |q| q.x,
+    );
     let (top, bottom) = l.row_span(row);
-    ui.c.fill_rect(Rect::new(x - 1.0, top + 2.0, 2.0, bottom - top - 4.0), t.pill);
+    ui.c.fill_rect(
+        Rect::new(x - 1.0, top + 2.0, 2.0, bottom - top - 4.0),
+        t.pill,
+    );
 }

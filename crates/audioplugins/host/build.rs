@@ -21,6 +21,8 @@ fn main() {
     };
     match cc::Build::new().file(file).try_compile("os_host_guard") {
         Ok(()) => println!("cargo::rustc-cfg=plugin_guard"),
-        Err(e) => println!("cargo:warning=no C compiler for {file} ({e}); plugin crashes will not be contained"),
+        Err(e) => println!(
+            "cargo:warning=no C compiler for {file} ({e}); plugin crashes will not be contained"
+        ),
     }
 }

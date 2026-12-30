@@ -57,7 +57,10 @@ pub struct Deverb {
 
 impl Default for Deverb {
     fn default() -> Self {
-        Deverb { mix: 1.0, vocal: false }
+        Deverb {
+            mix: 1.0,
+            vocal: false,
+        }
     }
 }
 
@@ -68,7 +71,11 @@ impl Deverb {
 
     /// How far back the late reverb is read (s), the over-subtraction and the gain floor.
     fn params(&self) -> (f64, f32, f32) {
-        if self.vocal { (0.04, 3.0, 10f32.powf(-24.0 / 20.0)) } else { (0.05, 2.0, 10f32.powf(-18.0 / 20.0)) }
+        if self.vocal {
+            (0.04, 3.0, 10f32.powf(-24.0 / 20.0))
+        } else {
+            (0.05, 2.0, 10f32.powf(-18.0 / 20.0))
+        }
     }
 }
 
@@ -77,7 +84,12 @@ pub const RT60_FALLBACK: f64 = 0.8;
 
 /// Runs `f` on all the channels of frames `a..=b` at once, with a frame of context on both sides (where the sample has
 /// it), and writes back only `a..=b`.
-fn in_context_all(s: &mut Sample, a: usize, b: usize, f: impl FnOnce(&[&[f32]], u32) -> Vec<Vec<f32>>) {
+fn in_context_all(
+    s: &mut Sample,
+    a: usize,
+    b: usize,
+    f: impl FnOnce(&[&[f32]], u32) -> Vec<Vec<f32>>,
+) {
     let n = s.frames();
     if n == 0 || a > b || b >= n {
         return;
@@ -119,7 +131,9 @@ pub fn band(hz: f64) -> f32 {
 
 /// Each bin's voice likeness (0 to 1), frame by frame, for the channels' transforms `st` at `rate`.
 pub fn voice_mask(st: &[Stft], rate: u32) -> Vec<f32> {
-    let Some(s0) = st.first() else { return Vec::new() };
+    let Some(s0) = st.first() else {
+        return Vec::new();
+    };
     let (frames, bins, n) = (s0.frames, s0.bins(), s0.n);
     let cn = st.len() as f32;
     let size = frames * bins;
@@ -169,19 +183,33 @@ pub fn voice_mask(st: &[Stft], rate: u32) -> Vec<f32> {
                 1.0
             } else {
                 let (a, b) = (k.saturating_sub(1), (k + 1).min(bins - 1));
-                let (nu, de) = (a..=b).fold((0f32, 0f32), |(x, y), j| (x + num[t * bins + j], y + den[t * bins + j]));
+                let (nu, de) = (a..=b).fold((0f32, 0f32), |(x, y), j| {
+                    (x + num[t * bins + j], y + den[t * bins + j])
+                });
                 let r = if de > 1e-30 { nu / de } else { 1.0 };
                 ((r - 0.5) * 2.0).clamp(0.0, 1.0).powi(2)
             };
             // Harmonic against percussive: medians along time and along frequency.
             buf.clear();
-            buf.extend((t.saturating_sub(REACH)..=(t + REACH).min(frames - 1)).map(|u| mag[u * bins + k]));
+            buf.extend(
+                (t.saturating_sub(REACH)..=(t + REACH).min(frames - 1)).map(|u| mag[u * bins + k]),
+            );
             let h = median(&mut buf);
             buf.clear();
-            buf.extend((k.saturating_sub(REACH)..=(k + REACH).min(bins - 1)).map(|j| mag[t * bins + j]));
+            buf.extend(
+                (k.saturating_sub(REACH)..=(k + REACH).min(bins - 1)).map(|j| mag[t * bins + j]),
+            );
             let p = median(&mut buf);
-            let tonal = if h + p > 1e-15 { h * h / (h * h + p * p) } else { 0.0 };
-            let over = if smooth[i] > 1e-30 { (1.0 - steady[k] / smooth[i]).max(0.0).sqrt() } else { 0.0 };
+            let tonal = if h + p > 1e-15 {
+                h * h / (h * h + p * p)
+            } else {
+                0.0
+            };
+            let over = if smooth[i] > 1e-30 {
+                (1.0 - steady[k] / smooth[i]).max(0.0).sqrt()
+            } else {
+                0.0
+            };
             let hz = k as f64 * rate as f64 / n as f64;
             let v = centre * band(hz) * (0.25 + 0.75 * tonal) * over.max(tonal * tonal);
             let v = v.max(prev[k] * fall).min(1.0);
@@ -208,7 +236,11 @@ pub fn isolate(ch: &[&[f32]], rate: u32, iso: &Isolate) -> Vec<Vec<f32>> {
             for k in 0..bins {
                 let v = m[t * bins + k];
                 // Towards the voice alone, the rest goes down; towards the rest, the voice does.
-                let g = if a > 0.0 { 1.0 - a * (1.0 - v) } else { 1.0 + a * v };
+                let g = if a > 0.0 {
+                    1.0 - a * (1.0 - v)
+                } else {
+                    1.0 + a * v
+                };
                 re[k] *= g;
                 im[k] *= g;
             }
@@ -230,7 +262,11 @@ pub fn rt60(x: &[f32], rate: u32) -> Option<f64> {
     let db: Vec<f64> = x
         .chunks(blk)
         .filter(|c| c.len() == blk)
-        .map(|c| 10.0 * (c.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / blk as f64).max(1e-20).log10())
+        .map(|c| {
+            10.0 * (c.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / blk as f64)
+                .max(1e-20)
+                .log10()
+        })
         .collect();
     const W: usize = 15;
     if db.len() < W + 2 {
@@ -250,7 +286,11 @@ pub fn rt60(x: &[f32], rate: u32) -> Option<f64> {
             continue;
         }
         let ym = w.iter().sum::<f64>() / W as f64;
-        let sxy: f64 = w.iter().enumerate().map(|(i, y)| (i as f64 - xm) * (y - ym)).sum();
+        let sxy: f64 = w
+            .iter()
+            .enumerate()
+            .map(|(i, y)| (i as f64 - xm) * (y - ym))
+            .sum();
         let slope = sxy / sxx;
         let syy: f64 = w.iter().map(|y| (y - ym).powi(2)).sum();
         if slope >= 0.0 || syy <= 0.0 {
@@ -293,7 +333,9 @@ pub fn deverb(x: &[f32], rate: u32, rt60: f64, d: &Deverb) -> Vec<f32> {
             let (t, k) = (i / bins, i % bins);
             let (a, b) = (k.saturating_sub(1), (k + 1).min(bins - 1));
             let (u, v) = (t.saturating_sub(1), (t + 1).min(frames - 1));
-            let sum: f32 = (u..=v).map(|f| raw[f * bins + a..=f * bins + b].iter().sum::<f32>()).sum();
+            let sum: f32 = (u..=v)
+                .map(|f| raw[f * bins + a..=f * bins + b].iter().sum::<f32>())
+                .sum();
             sum / ((b + 1 - a) * (v + 1 - u)) as f32
         })
         .collect();
@@ -301,8 +343,16 @@ pub fn deverb(x: &[f32], rate: u32, rt60: f64, d: &Deverb) -> Vec<f32> {
         let (re, im) = s.frame(t);
         for k in 0..bins {
             let p = pw[t * bins + k];
-            let tail = if t >= lag { decay * pw[(t - lag) * bins + k] } else { 0.0 };
-            let g2 = if p > 1e-30 { (1.0 - over * tail / p).max(floor * floor) } else { floor * floor };
+            let tail = if t >= lag {
+                decay * pw[(t - lag) * bins + k]
+            } else {
+                0.0
+            };
+            let g2 = if p > 1e-30 {
+                (1.0 - over * tail / p).max(floor * floor)
+            } else {
+                floor * floor
+            };
             let g = 1.0 - mix + mix * g2.sqrt();
             re[k] *= g;
             im[k] *= g;
@@ -321,7 +371,9 @@ pub fn range_rt60(s: &Sample, a: usize, b: usize) -> Option<f64> {
     let ctx = frame_size(s.rate);
     let (lo, hi) = (a.saturating_sub(ctx), (b + 1 + ctx).min(n));
     let k = s.ch.len() as f32;
-    let mid: Vec<f32> = (lo..hi).map(|i| s.ch.iter().map(|c| c[i]).sum::<f32>() / k).collect();
+    let mid: Vec<f32> = (lo..hi)
+        .map(|i| s.ch.iter().map(|c| c[i]).sum::<f32>() / k)
+        .collect();
     rt60(&mid, s.rate)
 }
 
@@ -329,7 +381,9 @@ pub fn range_rt60(s: &Sample, a: usize, b: usize) -> Option<f64> {
 /// returns.
 pub fn deverb_range(s: &mut Sample, a: usize, b: usize, d: &Deverb) -> f64 {
     let rt = range_rt60(s, a, b).unwrap_or(RT60_FALLBACK);
-    in_context_all(s, a, b, |x, rate| x.iter().map(|c| deverb(c, rate, rt, d)).collect());
+    in_context_all(s, a, b, |x, rate| {
+        x.iter().map(|c| deverb(c, rate, rt, d)).collect()
+    });
     rt
 }
 
@@ -353,8 +407,14 @@ mod tests {
             .map(|i| {
                 let t = i as f64 / r;
                 let ph = t % 0.4;
-                let gate = if ph >= 0.3 { 0.0 } else { (ph / 0.01).min(1.0).min((0.3 - ph) / 0.01) };
-                let s: f64 = (1..=5).map(|h| (std::f64::consts::TAU * 220.0 * h as f64 * t).sin() / h as f64).sum();
+                let gate = if ph >= 0.3 {
+                    0.0
+                } else {
+                    (ph / 0.01).min(1.0).min((0.3 - ph) / 0.01)
+                };
+                let s: f64 = (1..=5)
+                    .map(|h| (std::f64::consts::TAU * 220.0 * h as f64 * t).sin() / h as f64)
+                    .sum();
                 (0.2 * gate * s) as f32
             })
             .collect()
@@ -385,7 +445,10 @@ mod tests {
         let cut = db(energy(&v), energy(&rest));
         assert!(cut > 8.0, "voice down by {cut:.1} dB");
         // At 0, nothing changes.
-        assert_eq!(isolate(&[&l, &r], rate, &Isolate { mix: 0.0 }), vec![l.clone(), r.clone()]);
+        assert_eq!(
+            isolate(&[&l, &r], rate, &Isolate { mix: 0.0 }),
+            vec![l.clone(), r.clone()]
+        );
         // Mono: steady hiss under the voice still goes down.
         let y = isolate(&[&l], rate, &Isolate::default());
         let rest: Vec<f32> = y[0].iter().zip(&v).map(|(a, b)| a - b).collect();
@@ -409,7 +472,9 @@ mod tests {
         let len = (rt * 1.2 * rate as f64) as usize;
         let delta = 3.0 * std::f64::consts::LN_10 / rt;
         let tail = |i: usize, g: f64| (g * 0.15 * (-delta * i as f64 / rate as f64).exp()) as f32;
-        let ir: Vec<f32> = (0..len).map(|i| if i == 0 { 1.0 } else { tail(i, r.gauss()) }).collect();
+        let ir: Vec<f32> = (0..len)
+            .map(|i| if i == 0 { 1.0 } else { tail(i, r.gauss()) })
+            .collect();
         let mut wet = vec![0f32; n];
         for (i, &d) in dry.iter().enumerate() {
             if d != 0.0 {
@@ -432,7 +497,10 @@ mod tests {
         let (mut tw, mut ty, mut bw, mut by) = (0.0, 0.0, 0.0, 0.0);
         let burst = (0.02 * rate as f64) as usize;
         for start in (rate as usize / 10..dry.len() - burst).step_by((0.6 * rate as f64) as usize) {
-            let (a, b) = (start + (0.1 * rate as f64) as usize, (start + (0.5 * rate as f64) as usize).min(dry.len()));
+            let (a, b) = (
+                start + (0.1 * rate as f64) as usize,
+                (start + (0.5 * rate as f64) as usize).min(dry.len()),
+            );
             tw += energy(&wet[a..b]);
             ty += energy(&y[a..b]);
             bw += energy(&wet[start..start + burst]);
@@ -442,9 +510,28 @@ mod tests {
         assert!(tail > 8.0, "tail down by {tail:.1} dB");
         assert!(click < 3.0, "clicks down by {click:.1} dB");
         // Vocal goes further; no mix changes nothing.
-        let yv = deverb(&wet, rate, est, &Deverb { vocal: true, ..Deverb::default() });
+        let yv = deverb(
+            &wet,
+            rate,
+            est,
+            &Deverb {
+                vocal: true,
+                ..Deverb::default()
+            },
+        );
         assert!(energy(&yv) < energy(&y));
-        assert_eq!(deverb(&wet, rate, est, &Deverb { mix: 0.0, vocal: false }), wet);
+        assert_eq!(
+            deverb(
+                &wet,
+                rate,
+                est,
+                &Deverb {
+                    mix: 0.0,
+                    vocal: false
+                }
+            ),
+            wet
+        );
         // Without decays to read, the fallback.
         assert_eq!(rt60(&vec![0.1; 4000], rate), None);
     }
@@ -453,7 +540,11 @@ mod tests {
     fn ranges_change_only_the_range() {
         let rate = 8000;
         let (_, wet) = room(rate, 0.8);
-        let mut s = Sample::from_channels(rate, vec![wet.clone(), wet.clone()], crate::sample::Format::Float32);
+        let mut s = Sample::from_channels(
+            rate,
+            vec![wet.clone(), wet.clone()],
+            crate::sample::Format::Float32,
+        );
         let used = deverb_range(&mut s, 4000, 15999, &Deverb::default());
         assert!((0.2..=3.0).contains(&used));
         assert_eq!(&s.ch[0][..4000], &wet[..4000]);

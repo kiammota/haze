@@ -12,7 +12,9 @@ use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use clap_sys::entry::clap_plugin_entry;
-use clap_sys::ext::timer_support::{clap_host_timer_support, clap_plugin_timer_support, CLAP_EXT_TIMER_SUPPORT};
+use clap_sys::ext::timer_support::{
+    clap_host_timer_support, clap_plugin_timer_support, CLAP_EXT_TIMER_SUPPORT,
+};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
 use clap_sys::host::clap_host;
 use clap_sys::id::clap_id;
@@ -54,15 +56,21 @@ unsafe extern "C" fn on_timer(_: *const clap_plugin, _: clap_id) {
     TICKS.fetch_add(1, Ordering::Relaxed);
 }
 
-static TIMER: clap_plugin_timer_support = clap_plugin_timer_support { on_timer: Some(on_timer) };
+static TIMER: clap_plugin_timer_support = clap_plugin_timer_support {
+    on_timer: Some(on_timer),
+};
 
 /// Registers the timer through the host the plugin was created with (kept in `plugin_data`).
 unsafe extern "C" fn init(p: *const clap_plugin) -> bool {
     unsafe {
         let host = (*p).plugin_data as *const clap_host;
-        let Some(get) = (*host).get_extension else { return false };
+        let Some(get) = (*host).get_extension else {
+            return false;
+        };
         let ext = get(host, CLAP_EXT_TIMER_SUPPORT.as_ptr()) as *const clap_host_timer_support;
-        let Some(register) = ext.as_ref().and_then(|e| e.register_timer) else { return false };
+        let Some(register) = ext.as_ref().and_then(|e| e.register_timer) else {
+            return false;
+        };
         let mut id = 0;
         register(host, 1, &mut id)
     }
@@ -98,7 +106,10 @@ unsafe extern "C" fn count(_: *const clap_plugin_factory) -> u32 {
     1
 }
 
-unsafe extern "C" fn descriptor(_: *const clap_plugin_factory, _: u32) -> *const clap_plugin_descriptor {
+unsafe extern "C" fn descriptor(
+    _: *const clap_plugin_factory,
+    _: u32,
+) -> *const clap_plugin_descriptor {
     &DESC.0
 }
 

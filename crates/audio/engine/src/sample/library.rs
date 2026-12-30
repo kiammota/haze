@@ -83,7 +83,10 @@ impl Decoded {
 
 impl SampleLibrary {
     pub fn new(factory_dir: Option<PathBuf>) -> Self {
-        SampleLibrary { factory_dir, ..Default::default() }
+        SampleLibrary {
+            factory_dir,
+            ..Default::default()
+        }
     }
 
     /// The FL Studio install folder on this machine, if one is found: the folder named by the environment
@@ -120,7 +123,10 @@ impl SampleLibrary {
                 }
             }
         }
-        for fallback in [r"C:\Program Files\Image-Line", r"C:\Program Files (x86)\Image-Line"] {
+        for fallback in [
+            r"C:\Program Files\Image-Line",
+            r"C:\Program Files (x86)\Image-Line",
+        ] {
             let p = PathBuf::from(fallback);
             if !bases.contains(&p) {
                 bases.push(p);
@@ -135,7 +141,9 @@ impl SampleLibrary {
             // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
             .filter(|p| {
                 p.join("Data").join("Patches").is_dir()
-                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("FL Studio"))
             })
             .collect();
         found.sort();
@@ -147,7 +155,11 @@ impl SampleLibrary {
         let mut found: Vec<PathBuf> = std::fs::read_dir("/Applications")
             .ok()?
             .flatten()
-            .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("FL Studio") && n.ends_with(".app")))
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.starts_with("FL Studio") && n.ends_with(".app"))
+            })
             .map(|e| e.path().join("Contents/Resources/FL"))
             .filter(|p| p.join("Data/Patches").is_dir())
             .collect();
@@ -164,16 +176,19 @@ impl SampleLibrary {
         let prefix = std::env::var_os("WINEPREFIX")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".wine")))?;
-        let mut found: Vec<PathBuf> = std::fs::read_dir(prefix.join("drive_c/Program Files/Image-Line"))
-            .ok()?
-            .flatten()
-            .map(|e| e.path())
-            // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
-            .filter(|p| {
-                p.join("Data/Patches").is_dir()
-                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
-            })
-            .collect();
+        let mut found: Vec<PathBuf> =
+            std::fs::read_dir(prefix.join("drive_c/Program Files/Image-Line"))
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                // (Image-Line's ASIO driver installs to "FL Studio ASIO": an install has the factory data.)
+                .filter(|p| {
+                    p.join("Data/Patches").is_dir()
+                        && p.file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.starts_with("FL Studio"))
+                })
+                .collect();
         found.sort();
         found.pop()
     }
@@ -183,7 +198,10 @@ impl SampleLibrary {
     /// (spec: flp/layouts.md "Older files", flp/sample-paths.md): where the path as written does not exist, each part
     /// is looked for ignoring case.
     pub fn resolve(&self, project_path: &str) -> Option<PathBuf> {
-        let rel = |rest: &str| rest.trim_start_matches(['\\', '/']).replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR);
+        let rel = |rest: &str| {
+            rest.trim_start_matches(['\\', '/'])
+                .replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR)
+        };
         let path = if let Some(rest) = strip_prefix_ignoring_case(project_path, FACTORY) {
             self.factory_dir.as_ref()?.join(rel(rest))
         } else if let Some(rest) = strip_prefix_ignoring_case(project_path, DATA) {
@@ -199,7 +217,10 @@ impl SampleLibrary {
         }
         if let Some(factory) = &self.factory_dir {
             let lower = project_path.to_ascii_lowercase();
-            if let Some(pos) = lower.find("\\data\\patches\\").or_else(|| lower.find("/data/patches/")) {
+            if let Some(pos) = lower
+                .find("\\data\\patches\\")
+                .or_else(|| lower.find("/data/patches/"))
+            {
                 let mapped = factory.join("Data").join(rel(&project_path[pos + 6..]));
                 if mapped.exists() {
                     return Some(mapped);
@@ -214,7 +235,9 @@ impl SampleLibrary {
 
     /// Whether a project's sample path starts with one of the install folder's placeholders (in any case).
     pub fn has_placeholder(project_path: &str) -> bool {
-        [FACTORY, DATA].iter().any(|p| strip_prefix_ignoring_case(project_path, p).is_some())
+        [FACTORY, DATA]
+            .iter()
+            .any(|p| strip_prefix_ignoring_case(project_path, p).is_some())
     }
 
     /// The install folder becomes `dir`: samples found through the old one are looked for again.
@@ -225,7 +248,12 @@ impl SampleLibrary {
         self.factory_dir = dir;
         self.cache.retain(|k, _| !Self::has_placeholder(k));
         self.decoded_order.retain(|k| self.cache.contains_key(k));
-        self.decoded_bytes = self.cache.values().flatten().map(|s| s.sample.decoded_bytes()).sum();
+        self.decoded_bytes = self
+            .cache
+            .values()
+            .flatten()
+            .map(|s| s.sample.decoded_bytes())
+            .sum();
         self.failures.retain(|(k, _)| !Self::has_placeholder(k));
     }
 
@@ -238,7 +266,11 @@ impl SampleLibrary {
     #[cfg(not(windows))]
     fn local_path(project_path: &str) -> PathBuf {
         let b = project_path.as_bytes();
-        if b.len() >= 3 && b[0].eq_ignore_ascii_case(&b'z') && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/') {
+        if b.len() >= 3
+            && b[0].eq_ignore_ascii_case(&b'z')
+            && b[1] == b':'
+            && (b[2] == b'\\' || b[2] == b'/')
+        {
             return PathBuf::from(project_path[2..].replace('\\', "/"));
         }
         PathBuf::from(project_path)
@@ -265,7 +297,8 @@ impl SampleLibrary {
         let started = std::time::Instant::now();
         let loaded = match self.resolve(project_path) {
             None => {
-                self.failures.push((project_path.into(), "factory folder not set".into()));
+                self.failures
+                    .push((project_path.into(), "factory folder not set".into()));
                 None
             }
             // Shared with the other users of the file (plugin instances, playlist waveforms).
@@ -294,7 +327,9 @@ impl SampleLibrary {
 
     pub(super) fn trim_decodes(&mut self, budget: usize) {
         while self.decoded_bytes > budget {
-            let Some(key) = self.decoded_order.pop_front() else { break };
+            let Some(key) = self.decoded_order.pop_front() else {
+                break;
+            };
             if let Some(Some(entry)) = self.cache.get_mut(&key)
                 && entry.chances > 0
             {
@@ -349,8 +384,12 @@ impl SampleLibrary {
     /// Whether the sample at `project_path` has a loop of its own the host's sampler plugin plays (`loop_reader`, read
     /// once per version of the file). False without a reader, or for a file that is not found.
     pub fn file_loops(&mut self, project_path: &str) -> bool {
-        let Some(read) = self.loop_reader else { return false };
-        let Some(path) = self.resolve(project_path) else { return false };
+        let Some(read) = self.loop_reader else {
+            return false;
+        };
+        let Some(path) = self.resolve(project_path) else {
+            return false;
+        };
         let Some(st) = stamp(&path) else { return false };
         match self.loops.get(project_path) {
             Some(&(s, l)) if s == st => l,
@@ -374,31 +413,51 @@ impl SampleLibrary {
 
     fn prepare(&mut self, raw: &Arc<Sample>, preparation: Preparation) -> Arc<Sample> {
         let source = Arc::downgrade(raw);
-        if let Some(index) =
-            self.prepared.iter().position(|entry| entry.source.ptr_eq(&source) && entry.preparation == preparation)
+        if let Some(index) = self
+            .prepared
+            .iter()
+            .position(|entry| entry.source.ptr_eq(&source) && entry.preparation == preparation)
         {
-            let entry = self.prepared.remove(index).expect("located prepared sample");
+            let entry = self
+                .prepared
+                .remove(index)
+                .expect("located prepared sample");
             let result = entry.sample.clone();
             self.prepared.push_back(entry);
             return result;
         }
         let (left, right) = match preparation {
-            Preparation::Stretch(frames, ratio) => {
-                dsp::stretch::whole(&raw.left, &raw.right, raw.rate, frames, f64::from_bits(ratio))
-            }
-            Preparation::Reverse => {
-                (raw.left.iter().rev().copied().collect(), raw.right.iter().rev().copied().collect())
-            }
+            Preparation::Stretch(frames, ratio) => dsp::stretch::whole(
+                &raw.left,
+                &raw.right,
+                raw.rate,
+                frames,
+                f64::from_bits(ratio),
+            ),
+            Preparation::Reverse => (
+                raw.left.iter().rev().copied().collect(),
+                raw.right.iter().rev().copied().collect(),
+            ),
         };
-        let sample = Arc::new(Sample { rate: raw.rate, left, right });
+        let sample = Arc::new(Sample {
+            rate: raw.rate,
+            left,
+            right,
+        });
         let bytes = sample.decoded_bytes();
         if bytes <= PREPARED_SAMPLE_BUDGET {
             while self.prepared_bytes > PREPARED_SAMPLE_BUDGET - bytes {
-                let Some(evicted) = self.prepared.pop_front() else { break };
+                let Some(evicted) = self.prepared.pop_front() else {
+                    break;
+                };
                 self.prepared_bytes -= evicted.sample.decoded_bytes();
             }
             self.prepared_bytes += bytes;
-            self.prepared.push_back(PreparedSample { source, preparation, sample: sample.clone() });
+            self.prepared.push_back(PreparedSample {
+                source,
+                preparation,
+                sample: sample.clone(),
+            });
         }
         sample
     }

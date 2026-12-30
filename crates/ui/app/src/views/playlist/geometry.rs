@@ -27,7 +27,12 @@ pub(super) fn pixel_line(x: f32, y0: f32, y1: f32, scale: f32) -> Rect {
 
 /// The overview bar above `grid` (a miniature of the clips that is also the horizontal scroll bar, §1).
 pub fn overview_rect(s: &State, grid: Rect) -> Rect {
-    let lane_y = grid.y - if pl::markers(&s.session).is_empty() { 0.0 } else { MARKER_H };
+    let lane_y = grid.y
+        - if pl::markers(&s.session).is_empty() {
+            0.0
+        } else {
+            MARKER_H
+        };
     Rect::new(grid.x, lane_y - 41.0, grid.w, bar_sizes().0)
 }
 
@@ -41,7 +46,11 @@ pub fn ruler_rect(s: &State, grid: Rect) -> Rect {
 /// with "Small scrollbars in editors" (FL measured 17 → 9 and about 19 → 10 px; spec: ui/settings-choices.md
 /// "Miscellaneous").
 pub(super) fn bar_sizes() -> (f32, f32) {
-    if crate::views::small_scrollbars() { (9.0, 10.0) } else { (18.0, 18.0) }
+    if crate::views::small_scrollbars() {
+        (9.0, 10.0)
+    } else {
+        (18.0, 18.0)
+    }
 }
 
 /// The grid the playlist would paint now: None while it is collapsed to its title bar.
@@ -73,9 +82,15 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
     ScrollParts {
         grid,
         ruler: ruler_rect(s, grid),
-        lane: (!pl::markers(&s.session).is_empty()).then(|| Rect::new(grid.x, overview.y + 41.0, grid.w, MARKER_H)),
+        lane: (!pl::markers(&s.session).is_empty())
+            .then(|| Rect::new(grid.x, overview.y + 41.0, grid.w, MARKER_H)),
         heads: Rect::new(grid.x - HEAD_W - HEAD_GAP, grid.y, HEAD_W, grid.h),
-        vbar: Rect::new(grid.right(), overview.y, 4.0 + bar_sizes().1, grid.bottom() - overview.y),
+        vbar: Rect::new(
+            grid.right(),
+            overview.y,
+            4.0 + bar_sizes().1,
+            grid.bottom() - overview.y,
+        ),
         overview,
     }
 }
@@ -84,7 +99,13 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
 pub(super) fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
     let grid_x = r.x + HEAD_X_OFF + HEAD_W + HEAD_GAP;
     let grid_w = (r.right() - grid_x - 4.0 - bar_sizes().1).max(1.0);
-    let grid_y = client.y + 42.0 + if pl::markers(&s.session).is_empty() { 0.0 } else { MARKER_H };
+    let grid_y = client.y
+        + 42.0
+        + if pl::markers(&s.session).is_empty() {
+            0.0
+        } else {
+            MARKER_H
+        };
     Rect::new(grid_x, grid_y, grid_w, (r.bottom() - grid_y).max(0.0))
 }
 
@@ -104,8 +125,19 @@ mod tests {
             let line = pixel_line(88.3, top, bottom, scale);
 
             assert_eq!(first.bottom(), second.y, "scale={scale}");
-            for edge in [first.x, first.right(), first.y, first.bottom(), line.x, line.y, line.bottom()] {
-                assert!((edge * scale - (edge * scale).round()).abs() < 1e-5, "scale={scale}, edge={edge}");
+            for edge in [
+                first.x,
+                first.right(),
+                first.y,
+                first.bottom(),
+                line.x,
+                line.y,
+                line.bottom(),
+            ] {
+                assert!(
+                    (edge * scale - (edge * scale).round()).abs() < 1e-5,
+                    "scale={scale}, edge={edge}"
+                );
             }
             assert!((line.w * scale - 1.0).abs() < 1e-5, "scale={scale}");
 
@@ -116,14 +148,26 @@ mod tests {
             let edge_y = (middle * scale).round() as u32;
             for x in (20.0 * scale) as u32..(140.0 * scale) as u32 {
                 let p = canvas.pixmap.pixel(x, edge_y).unwrap();
-                assert_eq!((p.red(), p.green(), p.blue()), (0, 0, 255), "scale={scale}, x={x}");
+                assert_eq!(
+                    (p.red(), p.green(), p.blue()),
+                    (0, 0, 255),
+                    "scale={scale}, x={x}"
+                );
             }
             let mut canvas = Canvas::new(400, 200, scale).unwrap();
             canvas.fill_rect(line, Color::rgb(0xffffff));
             let line_x = (line.x * scale).round() as u32;
             let line_y = (45.0 * scale) as u32;
-            assert_eq!(canvas.pixmap.pixel(line_x, line_y).unwrap().red(), 255, "scale={scale}");
-            assert_ne!(canvas.pixmap.pixel(line_x + 1, line_y).unwrap().red(), 255, "scale={scale}");
+            assert_eq!(
+                canvas.pixmap.pixel(line_x, line_y).unwrap().red(),
+                255,
+                "scale={scale}"
+            );
+            assert_ne!(
+                canvas.pixmap.pixel(line_x + 1, line_y).unwrap().red(),
+                255,
+                "scale={scale}"
+            );
         }
     }
 }

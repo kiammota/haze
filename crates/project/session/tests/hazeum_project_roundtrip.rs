@@ -20,17 +20,25 @@ const BLOCK: usize = 256;
 // NIH-plug's stable CLAP parameter IDs. Keep the original string IDs in these tests so a renamed
 // parameter or a reordered automation index is detected at the host boundary.
 fn parameter_id(name: &str) -> u32 {
-    name.bytes().fold(0u32, |hash, byte| hash.wrapping_mul(31).wrapping_add(u32::from(byte))) & 0x7fff_ffff
+    name.bytes().fold(0u32, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+    }) & 0x7fff_ffff
 }
 
 fn set(session: &Session, row: usize, name: &str, value: f64) {
     let mut plugin = session.plugins.hosted[&row].plugin.lock().unwrap();
-    assert!(plugin.set_param(parameter_id(name), value), "missing parameter {name}");
+    assert!(
+        plugin.set_param(parameter_id(name), value),
+        "missing parameter {name}"
+    );
     plugin.flush_pending();
 }
 
 fn value(session: &Session, row: usize, name: &str) -> f64 {
-    session.plugins.param_value(row, parameter_id(name)).unwrap_or_else(|| panic!("missing parameter {name}"))
+    session
+        .plugins
+        .param_value(row, parameter_id(name))
+        .unwrap_or_else(|| panic!("missing parameter {name}"))
 }
 
 fn state(session: &Session, row: usize) -> Value {
@@ -39,7 +47,11 @@ fn state(session: &Session, row: usize) -> Value {
 }
 
 fn install_state(session: &Session, row: usize, state: &Value) {
-    assert!(session.plugins.set_state(row, &serde_json::to_vec(state).unwrap()));
+    assert!(
+        session
+            .plugins
+            .set_state(row, &serde_json::to_vec(state).unwrap())
+    );
 }
 
 fn new_session() -> Session {
@@ -72,12 +84,19 @@ fn reopen(session: &mut Session, path: &std::path::Path, row: usize) {
     project_io::open_headless(&mut reopened, path).expect("open saved .hz");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while loading::tick(&mut reopened, false) != Some(true) {
-        assert!(std::time::Instant::now() < deadline, "project loader timed out");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "project loader timed out"
+        );
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    let reference = project_plugins::wrapped_channel(&reopened.project.channels[row]).expect("saved plugin wrapper");
+    let reference = project_plugins::wrapped_channel(&reopened.project.channels[row])
+        .expect("saved plugin wrapper");
     assert_eq!(reference.name, HAZEUM);
-    assert!(reopened.plugins.hosted.contains_key(&row), "Hazeum did not load");
+    assert!(
+        reopened.plugins.hosted.contains_key(&row),
+        "Hazeum did not load"
+    );
     *session = reopened;
 }
 
@@ -88,7 +107,11 @@ fn render(session: &Session, row: usize, automation: Option<(&str, f64)>) -> Vec
     plugin.note_on(0, 69, 0.8);
     if let Some((name, value)) = automation {
         let index = (0..plugin.param_count())
-            .find(|&index| plugin.param_info(index).is_some_and(|info| info.id == parameter_id(name)))
+            .find(|&index| {
+                plugin
+                    .param_info(index)
+                    .is_some_and(|info| info.id == parameter_id(name))
+            })
             .unwrap_or_else(|| panic!("missing automation parameter {name}"));
         plugin.param(128, index as u32, value);
     }
@@ -99,17 +122,24 @@ fn render(session: &Session, row: usize, automation: Option<(&str, f64)>) -> Vec
         audio.extend_from_slice(&left);
         audio.extend_from_slice(&right);
     }
-    assert!(audio.iter().all(|sample| sample.is_finite()), "non-finite audio");
+    assert!(
+        audio.iter().all(|sample| sample.is_finite()),
+        "non-finite audio"
+    );
     audio
 }
 
 fn peak(audio: &[f32]) -> f32 {
-    audio.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()))
+    audio
+        .iter()
+        .fold(0.0f32, |peak, sample| peak.max(sample.abs()))
 }
 
 fn difference(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len());
-    a.iter().zip(b).fold(0.0f32, |max, (a, b)| max.max((a - b).abs()))
+    a.iter()
+        .zip(b)
+        .fold(0.0f32, |max, (a, b)| max.max((a - b).abs()))
 }
 
 // Different waveforms and two frames per table make each oscillator and its position audible.
@@ -194,41 +224,67 @@ fn edited_bank_parameters_and_automation_survive_hz_and_render_identically() {
         "oc_pos",
         "macro1",
     ];
-    let expected_values: Vec<_> = names.iter().map(|name| value(&session, row, name)).collect();
+    let expected_values: Vec<_> = names
+        .iter()
+        .map(|name| value(&session, row, name))
+        .collect();
     let expected_state = state(&session, row);
     let expected = render(&session, row, None);
-    assert!(peak(&expected) > 0.01, "edited instrument must produce audio");
+    assert!(
+        peak(&expected) > 0.01,
+        "edited instrument must produce audio"
+    );
     let automated = render(&session, row, Some(("oa_table", 0.0)));
-    assert!(difference(&expected, &automated) > 0.001, "automation must change the sound");
+    assert!(
+        difference(&expected, &automated) > 0.001,
+        "automation must change the sound"
+    );
 
     // Automation is a live edit. Restore the pre-automation state before saving the project.
     install_state(&session, row, &expected_state);
     reopen(&mut session, &path, row);
     for (name, expected) in names.into_iter().zip(expected_values) {
         let actual = value(&session, row, name);
-        assert!((actual - expected).abs() < 0.0001, "{name}: {actual} != {expected}");
+        assert!(
+            (actual - expected).abs() < 0.0001,
+            "{name}: {actual} != {expected}"
+        );
     }
     let restored = render(&session, row, None);
-    assert!(peak(&restored) > 0.01, "restored instrument must produce audio");
+    assert!(
+        peak(&restored) > 0.01,
+        "restored instrument must produce audio"
+    );
     assert!(
         difference(&expected, &restored) < 0.0001,
         "render changed after save: {}",
         difference(&expected, &restored)
     );
     let restored_automation = render(&session, row, Some(("oa_table", 0.0)));
-    assert!(difference(&automated, &restored_automation) < 0.0001, "automation changed after save");
+    assert!(
+        difference(&automated, &restored_automation) < 0.0001,
+        "automation changed after save"
+    );
 
     // Solo each oscillator and change its table to demonstrate independent audible controls.
     for (osc, active_table) in [("oa", 1.0 / 3.0), ("ob", 2.0 / 3.0), ("oc", 1.0)] {
         for candidate in ["oa", "ob", "oc"] {
-            set(&session, row, &format!("{candidate}_on"), if candidate == osc { 1.0 } else { 0.0 });
+            set(
+                &session,
+                row,
+                &format!("{candidate}_on"),
+                if candidate == osc { 1.0 } else { 0.0 },
+            );
         }
         set(&session, row, &format!("{osc}_table"), active_table);
         let solo = render(&session, row, None);
         assert!(peak(&solo) > 0.005, "{osc} must produce audio");
         set(&session, row, &format!("{osc}_table"), 0.0);
         let changed = render(&session, row, None);
-        assert!(difference(&solo, &changed) > 0.001, "{osc}'s table selection must affect audio");
+        assert!(
+            difference(&solo, &changed) > 0.001,
+            "{osc}'s table selection must affect audio"
+        );
     }
 }
 
@@ -288,12 +344,19 @@ fn legacy_state_keeps_wavetable_parameters_and_automation_through_hz() {
     // The original oscillator B extension followed the 47 original parameters.
     let mut indices = ids.clone();
     indices.extend(
-        ["ob_on", "ob_oct", "ob_semi", "ob_fine", "ob_ph", "ob_lvl", "ob_pan", "ob_uni", "ob_det", "ob_spr"]
-            .map(str::to_owned),
+        [
+            "ob_on", "ob_oct", "ob_semi", "ob_fine", "ob_ph", "ob_lvl", "ob_pan", "ob_uni",
+            "ob_det", "ob_spr",
+        ]
+        .map(str::to_owned),
     );
     let infos = session.plugins.param_infos(row);
     for (index, name) in indices.iter().enumerate() {
-        assert_eq!(infos[index].id, parameter_id(name), "legacy automation index {index}: {name}");
+        assert_eq!(
+            infos[index].id,
+            parameter_id(name),
+            "legacy automation index {index}: {name}"
+        );
     }
     let params = legacy["params"].as_object_mut().unwrap();
     params.retain(|name, _| ids.contains(name));
@@ -311,7 +374,11 @@ fn legacy_state_keeps_wavetable_parameters_and_automation_through_hz() {
     assert!((value(&session, row, "position") - 0.37).abs() < 0.0001);
     let after = render(&session, row, None);
     assert!(peak(&after) > 0.01);
-    assert!(difference(&before, &after) < 0.0001, "legacy render changed: {}", difference(&before, &after));
+    assert!(
+        difference(&before, &after) < 0.0001,
+        "legacy render changed: {}",
+        difference(&before, &after)
+    );
     let after_automation = render(&session, row, Some(("position", 1.0)));
     assert!(difference(&automated, &after_automation) < 0.0001);
 }
@@ -334,5 +401,8 @@ fn preset_identity_survives_a_project_roundtrip() {
     saved["fields"]["preset-identity"] = Value::String(identity.clone());
     install_state(&session, row, &saved);
     reopen(&mut session, &path, row);
-    assert_eq!(state(&session, row)["fields"]["preset-identity"], Value::String(identity));
+    assert_eq!(
+        state(&session, row)["fields"]["preset-identity"],
+        Value::String(identity)
+    );
 }

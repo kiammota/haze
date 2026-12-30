@@ -26,15 +26,25 @@ pub fn sep_text(sep: f64) -> String {
 pub fn slot_help(app: &App, slot: u8) -> Option<String> {
     let s = &app.state;
     let t = s.selected_mixer;
-    let p = track(&s.session, t)?.slots.get(usize::from(slot))?.as_ref()?;
-    match app.state.session.plugins.hosted.get(&crate::plugins::fx_key(t, slot)) {
+    let p = track(&s.session, t)?
+        .slots
+        .get(usize::from(slot))?
+        .as_ref()?;
+    match app
+        .state
+        .session
+        .plugins
+        .hosted
+        .get(&crate::plugins::fx_key(t, slot))
+    {
         Some(h) => {
             let p = h.plugin.lock().ok()?;
             let own = crate::plugins::builtin_effects()
                 .iter()
                 .chain(&crate::plugins::builtin())
                 .any(|a| a.desc.id == p.desc().id);
-            p.help_url().or_else(|| own.then(|| crate::help_links::plugin_page(&p.desc().name)))
+            p.help_url()
+                .or_else(|| own.then(|| crate::help_links::plugin_page(&p.desc().name)))
         }
         None => {
             let name = crate::plugins::canonical_plugin_name(&p.name);
@@ -54,13 +64,27 @@ pub const SCALES: [u16; 5] = [100, 125, 150, 175, 200];
 /// the hosted plugin's window and editor, radio items; greyed for an effect the engine plays itself (no editor).
 pub(super) fn scaling_menu(app: &App, slot: u8) -> PItem {
     let key = crate::plugins::fx_key(app.state.selected_mixer, slot);
-    let now = app.state.session.plugins.editor_scales.get(&key).map(|k| (k * 100.0).round() as u16);
-    let mut items = vec![PItem::new("Main", Cmd::Mixer(MCmd::SlotScale(slot, None))).mark(Mark::Radio(now.is_none()))];
+    let now = app
+        .state
+        .session
+        .plugins
+        .editor_scales
+        .get(&key)
+        .map(|k| (k * 100.0).round() as u16);
+    let mut items = vec![
+        PItem::new("Main", Cmd::Mixer(MCmd::SlotScale(slot, None)))
+            .mark(Mark::Radio(now.is_none())),
+    ];
     items.extend(SCALES.iter().map(|&p| {
-        PItem::new(format!("{p}%"), Cmd::Mixer(MCmd::SlotScale(slot, Some(p)))).mark(Mark::Radio(now == Some(p)))
+        PItem::new(format!("{p}%"), Cmd::Mixer(MCmd::SlotScale(slot, Some(p))))
+            .mark(Mark::Radio(now == Some(p)))
     }));
     let it = PItem::sub("Scaling", items);
-    if app.state.session.plugins.hosted.contains_key(&key) { it } else { it.off() }
+    if app.state.session.plugins.hosted.contains_key(&key) {
+        it
+    } else {
+        it.off()
+    }
 }
 
 /// View ▸ Waveforms on or off; the waveforms start empty.
@@ -139,9 +163,18 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         MHit::Unroute(dst) => {
             let cur = s.selected_mixer;
             track_ids(s);
-            let c = Command::SetSend { from: id_of(s, cur)?, to: id_of(s, dst)?, level: None };
-            apply(s, ROUTING, vec![c])
-                .or_else(|| Some(format!("{} no longer sends to {}", name(&s.session, cur), name(&s.session, dst))))
+            let c = Command::SetSend {
+                from: id_of(s, cur)?,
+                to: id_of(s, dst)?,
+                level: None,
+            };
+            apply(s, ROUTING, vec![c]).or_else(|| {
+                Some(format!(
+                    "{} no longer sends to {}",
+                    name(&s.session, cur),
+                    name(&s.session, dst)
+                ))
+            })
         }
         MHit::Add => {
             let old_docks = crate::views::mixer::docks(s);
@@ -194,7 +227,11 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             let t = s.selected_mixer;
             track_ids(s);
             let id = id_of(s, t)?;
-            let err = apply(s, "Add effect slot", vec![Command::AddEffectSlot { track: id }]);
+            let err = apply(
+                s,
+                "Add effect slot",
+                vec![Command::AddEffectSlot { track: id }],
+            );
             if err.is_none()
                 && let Some(b) = slots_bar
             {
@@ -209,7 +246,9 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         MHit::SlotName(i) => {
             let t = s.selected_mixer;
             if slot_name(&s.session, t, i).is_some() {
-                s.session.fx_requests.push(FxReq::Toggle { track: t, slot: i });
+                s.session
+                    .fx_requests
+                    .push(FxReq::Toggle { track: t, slot: i });
             } else {
                 effect_palette(app, i, at);
             }
@@ -265,11 +304,23 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::InLatency => {
-            s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, true, at.0, at.1 + 10.0));
+            s.playlist.popup = Some(latency_menu(
+                &s.session,
+                s.selected_mixer,
+                true,
+                at.0,
+                at.1 + 10.0,
+            ));
             None
         }
         MHit::OutLatency => {
-            s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, false, at.0, at.1 + 10.0));
+            s.playlist.popup = Some(latency_menu(
+                &s.session,
+                s.selected_mixer,
+                false,
+                at.0,
+                at.1 + 10.0,
+            ));
             None
         }
         MHit::Scale | MHit::EqGraph | MHit::SlotsArea => None,
@@ -290,14 +341,23 @@ pub const REC_SOURCES: [(&str, &str); 6] = [
 ];
 
 /// The monitor modes (event 166) with their menu names.
-pub const MONITOR_MODES: [(u8, &str); 3] =
-    [(model::MONITOR_OFF, "Off"), (model::MONITOR_ARMED, "When armed"), (model::MONITOR_ON, "On")];
+pub const MONITOR_MODES: [(u8, &str); 3] = [
+    (model::MONITOR_OFF, "Off"),
+    (model::MONITOR_ARMED, "When armed"),
+    (model::MONITOR_ON, "On"),
+];
 
 /// The input menu of the current track (§1.2): `<driver> - stereo` and its pairs, `<driver> - mono` and the inputs,
 /// then "(none)". `None` when the device has no inputs.
 pub(super) fn input_menu(s: &State, x: f32, y: f32) -> Option<Popup> {
     let items = input_items(&s.session, s.selected_mixer, false)?;
-    Some(Popup { x, y, items, sub: None, scroll: [0; 2] })
+    Some(Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    })
 }
 
 /// The output menu of the current track (§1.2): an ASIO driver's `<driver> - stereo` and its pairs (a Windows device:
@@ -306,32 +366,57 @@ pub(super) fn output_menu(s: &State, x: f32, y: f32) -> Popup {
     let d = crate::device::last();
     let t = s.selected_mixer;
     let mut items = Vec::new();
-    if let Some(d) = d.as_ref().filter(|d| d.host == crate::device::ASIO && d.channels > 1) {
+    if let Some(d) = d
+        .as_ref()
+        .filter(|d| d.host == crate::device::ASIO && d.channels > 1)
+    {
         items.push(PItem::head(format!("{} - stereo", d.name)));
     }
     items.extend(
-        output_choices(d.as_ref()).into_iter().map(|(v, name)| PItem::new(name, Cmd::Mixer(MCmd::Output(t, v)))),
+        output_choices(d.as_ref())
+            .into_iter()
+            .map(|(v, name)| PItem::new(name, Cmd::Mixer(MCmd::Output(t, v)))),
     );
-    items.extend([PItem::sep(), PItem::new("(none)", Cmd::Mixer(MCmd::Output(t, -1)))]);
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    items.extend([
+        PItem::sep(),
+        PItem::new("(none)", Cmd::Mixer(MCmd::Output(t, -1))),
+    ]);
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The record-source icon's menu (§1.3): the record source, then the monitor mode, each choice marked.
 pub(super) fn record_menu(s: &State, x: f32, y: f32) -> Popup {
     let t = s.selected_mixer;
-    let (source, monitor) =
-        track(&s.session, t).map_or((model::REC_POST_EQ, model::MONITOR_ARMED), |m| (m.rec_source, m.monitor));
+    let (source, monitor) = track(&s.session, t)
+        .map_or((model::REC_POST_EQ, model::MONITOR_ARMED), |m| {
+            (m.rec_source, m.monitor)
+        });
     let mut items = vec![PItem::head("Record")];
     for (k, (label, _)) in REC_SOURCES.iter().enumerate() {
         items.push(
-            PItem::new(*label, Cmd::Mixer(MCmd::RecSource(t, k as u8))).mark(Mark::Radio(usize::from(source) == k)),
+            PItem::new(*label, Cmd::Mixer(MCmd::RecSource(t, k as u8)))
+                .mark(Mark::Radio(usize::from(source) == k)),
         );
     }
     items.push(PItem::head("Monitor external input"));
     for (v, label) in MONITOR_MODES {
-        items.push(PItem::new(label, Cmd::Mixer(MCmd::Monitor(t, v))).mark(Mark::Radio(monitor == v)));
+        items.push(
+            PItem::new(label, Cmd::Mixer(MCmd::Monitor(t, v))).mark(Mark::Radio(monitor == v)),
+        );
     }
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// A latency setting as the right panel's combo and the hints show it: "(none)", "12 ms", "-3.5 ms".
@@ -347,11 +432,15 @@ pub fn latency_text(ms: f32) -> String {
 /// at once (delay compensation works it out again).
 pub fn set_latency(s: &mut State, t: u16, input: bool, ms: f32) {
     track_ids(s);
-    if track(&s.session, t).is_none_or(|m| (if input { m.latency_in } else { m.latency_out }) == ms) {
+    if track(&s.session, t).is_none_or(|m| (if input { m.latency_in } else { m.latency_out }) == ms)
+    {
         return;
     }
-    let c =
-        if input { set_track!(s, t, latency_in: f64::from(ms)) } else { set_track!(s, t, latency_out: f64::from(ms)) };
+    let c = if input {
+        set_track!(s, t, latency_in: f64::from(ms))
+    } else {
+        set_track!(s, t, latency_out: f64::from(ms))
+    };
     if let Some(e) = c.and_then(|c| apply(s, LATENCY, vec![c])) {
         s.message = Some(e);
         return;
@@ -368,16 +457,34 @@ pub fn set_latency(s: &mut State, t: u16, input: bool, ms: f32) {
 /// latency", saved with the project (event 236 flags 0x8000 / 0x4000); playback takes it at once.
 pub fn set_latency_check(s: &mut State, t: u16, input: bool, on: bool) {
     track_ids(s);
-    if track(&s.session, t).is_none_or(|m| (if input { m.adjust_recorded } else { m.delay_output }) == on) {
+    if track(&s.session, t).is_none_or(|m| {
+        (if input {
+            m.adjust_recorded
+        } else {
+            m.delay_output
+        }) == on
+    }) {
         return;
     }
-    let c = if input { set_track!(s, t, adjust_recorded: on) } else { set_track!(s, t, delay_output: on) };
+    let c = if input {
+        set_track!(s, t, adjust_recorded: on)
+    } else {
+        set_track!(s, t, delay_output: on)
+    };
     if let Some(e) = c.and_then(|c| apply(s, LATENCY, vec![c])) {
         s.message = Some(e);
         return;
     }
-    let what = if input { "Adjust position of recorded audio" } else { "Delay audio output" };
-    s.message = Some(format!("{} - {what}: {}", name(&s.session, t), if on { "on" } else { "off" }));
+    let what = if input {
+        "Adjust position of recorded audio"
+    } else {
+        "Delay audio output"
+    };
+    s.message = Some(format!(
+        "{} - {what}: {}",
+        name(&s.session, t),
+        if on { "on" } else { "off" }
+    ));
 }
 
 /// The undo step of a latency setting.
@@ -400,7 +507,9 @@ pub fn eq_graph_db(g: ui::Rect, y: f32) -> f32 {
 pub fn eq_band_at(s: &State, g: ui::Rect, x: f32) -> u8 {
     let (t, p) = (s.selected_mixer, eq_graph_pos(g, x));
     let dist = |b: u8| (s.knob(KnobId::Eq(t, b, 1)) - p).abs();
-    (0..3).min_by(|&a, &b| dist(a).total_cmp(&dist(b))).unwrap_or(0)
+    (0..3)
+        .min_by(|&a, &b| dist(a).total_cmp(&dist(b)))
+        .unwrap_or(0)
 }
 
 /// The graph's hint at `x`: "1278Hz  Tweak band 2" (spec: ui/mixer.md §8).
@@ -422,13 +531,47 @@ pub fn eq_graph_drag(s: &mut State, t: u16, band: u8, g: ui::Rect, (x, y): (f32,
 /// Right click on a mixer control. Returns false when it is not handled here (knob menus).
 fn routing_menu(dst: u16, at: (f32, f32)) -> Popup {
     let items = vec![
-        PItem::new("Route to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: false })),
-        PItem::new("Route to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: false })),
+        PItem::new(
+            "Route to this track",
+            Cmd::Mixer(MCmd::Route {
+                dst,
+                only: false,
+                side: false,
+            }),
+        ),
+        PItem::new(
+            "Route to this track only",
+            Cmd::Mixer(MCmd::Route {
+                dst,
+                only: true,
+                side: false,
+            }),
+        ),
         PItem::sep(),
-        PItem::new("Sidechain to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: true })),
-        PItem::new("Sidechain to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: true })),
+        PItem::new(
+            "Sidechain to this track",
+            Cmd::Mixer(MCmd::Route {
+                dst,
+                only: false,
+                side: true,
+            }),
+        ),
+        PItem::new(
+            "Sidechain to this track only",
+            Cmd::Mixer(MCmd::Route {
+                dst,
+                only: true,
+                side: true,
+            }),
+        ),
     ];
-    Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x: at.0,
+        y: at.1,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 pub fn right(app: &mut App, h: MHit) -> bool {
@@ -460,7 +603,9 @@ pub fn right(app: &mut App, h: MHit) -> bool {
         MHit::SlotName(i) => {
             let t = s.selected_mixer;
             if slot_name(&s.session, t, i).is_some() {
-                s.session.fx_requests.push(FxReq::Show { track: t, slot: i });
+                s.session
+                    .fx_requests
+                    .push(FxReq::Show { track: t, slot: i });
             } else {
                 effect_palette(app, i, at);
             }
@@ -498,8 +643,18 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             select(s, n, false);
             s.playlist.popup = Some(latency_menu(&s.session, n, false, at.0, at.1));
         }
-        MHit::InLatency => s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, true, at.0, at.1)),
-        MHit::OutLatency => s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, false, at.0, at.1)),
+        MHit::InLatency => {
+            s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, true, at.0, at.1))
+        }
+        MHit::OutLatency => {
+            s.playlist.popup = Some(latency_menu(
+                &s.session,
+                s.selected_mixer,
+                false,
+                at.0,
+                at.1,
+            ))
+        }
         _ => return false,
     }
     true
@@ -530,7 +685,8 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
         _ => slot,
     };
     let start_slot = slot;
-    let n_slots = track(&app.state.session, t).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len()) as i32;
+    let n_slots =
+        track(&app.state.session, t).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len()) as i32;
     let d: i8 = if notches > 0 { -1 } else { 1 };
     for _ in 0..notches.unsigned_abs() {
         let to = i32::from(slot) + i32::from(d);
@@ -544,7 +700,9 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
     if slot != start_slot {
         let slot_rect = |k: u8| {
             app.hits.iter().rev().find_map(|h| match h.action {
-                crate::app::Action::Mix(MHit::SlotName(s) | MHit::SlotArrow(s)) if s == k => Some(h.rect),
+                crate::app::Action::Mix(MHit::SlotName(s) | MHit::SlotArrow(s)) if s == k => {
+                    Some(h.rect)
+                }
                 _ => None,
             })
         };
@@ -569,7 +727,9 @@ pub(super) fn start_rename(s: &mut State, n: u16, at: (f32, f32)) {
 pub fn create_group(s: &mut State, n: u16, text: &str) {
     track_ids(s);
     let tg: Vec<u16> = targets(s, n).into_iter().filter(|&t| t > 0).collect();
-    let (Some(&a), Some(&b)) = (tg.iter().min(), tg.iter().max()) else { return };
+    let (Some(&a), Some(&b)) = (tg.iter().min(), tg.iter().max()) else {
+        return;
+    };
     let last = inserts(&s.session);
     let def = format!("Bus {n}");
     let name = text.trim().to_string();
@@ -577,7 +737,12 @@ pub fn create_group(s: &mut State, n: u16, text: &str) {
     if !name.is_empty() {
         c.extend(set_track!(s, n, name: if name == def { String::new() } else { name }));
     }
-    c.extend([a, b + 1].into_iter().filter(|&t| t <= last).filter_map(|t| set_track!(s, t, separator: true)));
+    c.extend(
+        [a, b + 1]
+            .into_iter()
+            .filter(|&t| t <= last)
+            .filter_map(|t| set_track!(s, t, separator: true)),
+    );
     if let Some(e) = apply(s, "Create group", c) {
         s.message = Some(e);
     }

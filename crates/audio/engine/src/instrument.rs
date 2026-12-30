@@ -43,7 +43,14 @@ impl RenderMode {
 
 /// Converts a hosted plugin's reported tail into a hold for its slot. The maximum value means an infinite tail.
 pub fn hosted_tail_gap(frames: u32) -> (u64, bool) {
-    (if frames == u32::MAX { u64::MAX } else { u64::from(frames) }, false)
+    (
+        if frames == u32::MAX {
+            u64::MAX
+        } else {
+            u64::from(frames)
+        },
+        false,
+    )
 }
 
 /// A note-driven stereo generator.
@@ -195,7 +202,13 @@ pub trait Instrument: Send {
     fn process_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.process(rate, left, right);
     }
-    fn process_extra_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
+    fn process_extra_buffered(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        extra: &mut [f32],
+    ) {
         self.process_extra(rate, left, right, extra);
     }
     /// True while the instrument still has sound to deliver (ringing voices, a long sample): the engine keeps
@@ -294,7 +307,12 @@ pub struct ChannelLevels {
 
 impl Default for ChannelLevels {
     fn default() -> Self {
-        ChannelLevels { volume: 1.0, pan: 0.0, mod_x: 0.0, mod_y: 0.0 }
+        ChannelLevels {
+            volume: 1.0,
+            pan: 0.0,
+            mod_x: 0.0,
+            mod_y: 0.0,
+        }
     }
 }
 
@@ -433,7 +451,13 @@ impl TransportInfo {
         let beats = self.beats + frames as f64 / self.frames_per_beat(rate);
         let bar_len = f64::from(self.numerator.max(1)) * 4.0 / f64::from(self.denominator.max(1));
         let bar = (beats / bar_len).floor();
-        TransportInfo { frame: self.frame + frames, beats, bar_start: bar * bar_len, bar: bar as i32, ..*self }
+        TransportInfo {
+            frame: self.frame + frames,
+            beats,
+            bar_start: bar * bar_len,
+            bar: bar as i32,
+            ..*self
+        }
     }
 }
 
@@ -460,14 +484,24 @@ pub struct TuningBend {
 
 impl Default for TuningBend {
     fn default() -> Self {
-        TuningBend { range: DEFAULT_BEND_RANGE, sent: 8192, key: None, tune: 0.0, ahead: false }
+        TuningBend {
+            range: DEFAULT_BEND_RANGE,
+            sent: 8192,
+            key: None,
+            tune: 0.0,
+            ahead: false,
+        }
     }
 }
 
 impl TuningBend {
     /// The range in semitones (1..=48; others are taken as the default).
     pub fn set_range(&mut self, semitones: u32) {
-        self.range = if (1..=48).contains(&semitones) { semitones } else { DEFAULT_BEND_RANGE };
+        self.range = if (1..=48).contains(&semitones) {
+            semitones
+        } else {
+            DEFAULT_BEND_RANGE
+        };
     }
 
     /// A note of `key` starts: the bend follows it, untuned until its `tune`, unless it was tuned just before
@@ -499,7 +533,9 @@ impl TuningBend {
     }
 
     fn bend(&mut self) -> Option<[u8; 3]> {
-        let v = (8192.0 + f64::from(self.tune) / f64::from(self.range) * 8192.0).round().clamp(0.0, 16383.0) as u16;
+        let v = (8192.0 + f64::from(self.tune) / f64::from(self.range) * 8192.0)
+            .round()
+            .clamp(0.0, 16383.0) as u16;
         if v == self.sent {
             return None;
         }
@@ -516,7 +552,11 @@ pub struct Slot(pub Option<SharedInstrument>);
 
 impl fmt::Debug for Slot {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(if self.0.is_some() { "Slot(instrument)" } else { "Slot(none)" })
+        f.write_str(if self.0.is_some() {
+            "Slot(instrument)"
+        } else {
+            "Slot(none)"
+        })
     }
 }
 
@@ -552,7 +592,13 @@ pub trait HostedEffect: Send {
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]);
     /// `process_fx` with the slot's sidechain input `key` (left, right; as long as `left`) for the plugin's first
     /// auxiliary input bus (spec: audio/sidechain.md "Hosted plugins' input buses"). A plugin without one ignores it.
-    fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         let _ = key;
         self.process_fx(rate, left, right);
     }
@@ -560,7 +606,13 @@ pub trait HostedEffect: Send {
         self.process_fx(rate, left, right);
     }
     /// The buffered renderer may briefly wait for an isolated worker; device callbacks may not.
-    fn process_fx_keyed_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed_buffered(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         self.process_fx_keyed(rate, left, right, key);
     }
     /// Drops tails and delay lines (Stop).
@@ -620,16 +672,32 @@ mod tests {
     fn tunings_as_a_pitch_bend() {
         let mut b = TuningBend::default();
         assert_eq!(b.note_on(60), None, "centred already");
-        assert_eq!(b.tune(60, 6.0), Some([0xE0, 0x00, 0x60]), "half the range up: 12288");
+        assert_eq!(
+            b.tune(60, 6.0),
+            Some([0xE0, 0x00, 0x60]),
+            "half the range up: 12288"
+        );
         assert_eq!(b.tune(60, 6.0), None);
         assert_eq!(b.tune(60, -12.0), Some([0xE0, 0x00, 0x00]));
         assert_eq!(b.tune(60, -30.0), None, "clamped at the bottom");
-        assert_eq!(b.tune(60, 12.0), Some([0xE0, 0x7F, 0x7F]), "the top is 16383");
-        assert_eq!(b.note_on(64), Some([0xE0, 0x00, 0x40]), "a new note starts centred");
+        assert_eq!(
+            b.tune(60, 12.0),
+            Some([0xE0, 0x7F, 0x7F]),
+            "the top is 16383"
+        );
+        assert_eq!(
+            b.note_on(64),
+            Some([0xE0, 0x00, 0x40]),
+            "a new note starts centred"
+        );
         b.set_range(2);
         assert_eq!(b.tune(64, 1.0), Some([0xE0, 0x00, 0x60]));
         b.set_range(0);
-        assert_eq!(b.tune(64, 3.0), Some([0xE0, 0x00, 0x50]), "an unusable range is the default 12: 10240");
+        assert_eq!(
+            b.tune(64, 3.0),
+            Some([0xE0, 0x00, 0x50]),
+            "an unusable range is the default 12: 10240"
+        );
         assert_eq!(b.reset(), Some([0xE0, 0x00, 0x40]));
     }
 
@@ -638,10 +706,22 @@ mod tests {
     #[test]
     fn a_bend_set_ahead_of_its_note_stays() {
         let mut b = TuningBend::default();
-        assert_eq!(b.tune(60, -0.8), Some([0xE0, 94, 59]), "8192 - 0.8 / 12 * 8192 = 7646");
+        assert_eq!(
+            b.tune(60, -0.8),
+            Some([0xE0, 94, 59]),
+            "8192 - 0.8 / 12 * 8192 = 7646"
+        );
         assert_eq!(b.note_on(60), None, "kept for its note");
-        assert_eq!(b.note_on(60), Some([0xE0, 0x00, 0x40]), "the next note starts centred");
+        assert_eq!(
+            b.note_on(60),
+            Some([0xE0, 0x00, 0x40]),
+            "the next note starts centred"
+        );
         assert_eq!(b.tune(62, -0.8), Some([0xE0, 94, 59]));
-        assert_eq!(b.note_on(64), Some([0xE0, 0x00, 0x40]), "another key starts centred");
+        assert_eq!(
+            b.note_on(64),
+            Some([0xE0, 0x00, 0x40]),
+            "another key starts centred"
+        );
     }
 }

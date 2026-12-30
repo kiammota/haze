@@ -40,7 +40,13 @@ impl App {
     }
 
     /// `step_edit_down` for a note with more than a key and velocity (a MIDI note's Mod X / Y, another channel).
-    pub fn step_edit_down_with(&mut self, src: Src, key: u16, velocity: u8, extra: crate::record::Extra) {
+    pub fn step_edit_down_with(
+        &mut self,
+        src: Src,
+        key: u16,
+        velocity: u8,
+        extra: crate::record::Extra,
+    ) {
         // While playing, Record takes the note instead (spec: ui/recording.md §2 Taking notes).
         self.record_down_with(src.clone(), key, velocity, extra);
         if self.step_edit_live() && extra.channel.is_none() {
@@ -54,9 +60,16 @@ impl App {
     }
 
     /// `step_edit_up` with the note's release velocity and when it arrived, when it has them.
-    pub fn step_edit_up_with(&mut self, src: Src, release: Option<u8>, at: Option<std::time::Instant>) {
+    pub fn step_edit_up_with(
+        &mut self,
+        src: Src,
+        release: Option<u8>,
+        at: Option<std::time::Instant>,
+    ) {
         self.record_up_with(src.clone(), release, at);
-        let Some(keys) = self.step_chord.up(src) else { return };
+        let Some(keys) = self.step_chord.up(src) else {
+            return;
+        };
         if self.step_edit_live() && !keys.is_empty() {
             self.step_edit_write(&keys);
         }
@@ -68,10 +81,13 @@ impl App {
     /// (`piano::pattern_tick_in_song`); where no clip of it plays, nothing is written.
     fn step_edit_write(&mut self, keys: &[(u16, u8)]) {
         let s = &mut self.state;
-        let Some(ch) = crate::piano::channel(s) else { return };
+        let Some(ch) = crate::piano::channel(s) else {
+            return;
+        };
         let pos = crate::song_pos_ui::stored(s);
         let at = if s.song_mode() {
-            let Some(t) = crate::edit::notes::pattern_tick_in_song(&s.session, f64::from(pos)) else {
+            let Some(t) = crate::edit::notes::pattern_tick_in_song(&s.session, f64::from(pos))
+            else {
                 let m = format!(
                     "Step edit: {} does not play at the song position",
                     crate::edit::patterns::name_of(&s.session, s.pattern())
@@ -134,7 +150,13 @@ mod tests {
         app.state.z = vec![Win::PianoRoll];
         app.state.set_song_mode(false);
         app.state.selected_channel = 0;
-        app.state.session.project.project_mut_for_test().patterns.iter_mut().for_each(|p| p.notes.clear());
+        app.state
+            .session
+            .project
+            .project_mut_for_test()
+            .patterns
+            .iter_mut()
+            .for_each(|p| p.notes.clear());
         assert!(
             app.typing_on() && !on(&crate::settings_file::store()),
             "the typing keyboard is on and step edit off at start"
@@ -150,7 +172,10 @@ mod tests {
 
     /// A typing-keyboard key going down or up, as the shell sends it.
     fn typed(app: &mut App, code: KeyCode, down: bool) {
-        assert!(app.typing_key(code, down, false, false), "the typing keyboard takes {code:?}");
+        assert!(
+            app.typing_key(code, down, false, false),
+            "the typing keyboard takes {code:?}"
+        );
     }
 
     /// A key pressed and released.
@@ -161,11 +186,16 @@ mod tests {
 
     /// The pattern's notes as (position, length, key, velocity).
     fn notes(app: &App) -> Vec<(u32, u32, u16, u8)> {
-        piano::notes(&app.state.session).iter().map(|n| (n.position, n.length, n.key, n.velocity)).collect()
+        piano::notes(&app.state.session)
+            .iter()
+            .map(|n| (n.position, n.length, n.key, n.velocity))
+            .collect()
     }
 
     fn selected(app: &App) -> Vec<usize> {
-        app.state.piano.selection(app.state.pattern(), piano::channel(&app.state))
+        app.state
+            .piano
+            .selection(app.state.pattern(), piano::channel(&app.state))
     }
 
     /// One step in ticks.
@@ -180,10 +210,18 @@ mod tests {
     fn one_key_gives_a_step_long_note_and_the_position_moves_one_step() {
         let mut app = app();
         let (ch, st) = (piano::channel(&app.state).unwrap(), one_step(&app));
-        assert_eq!((app.state.global_snap.now, step(&app.state)), (Snap::Line, st), "Line counts as one step");
+        assert_eq!(
+            (app.state.global_snap.now, step(&app.state)),
+            (Snap::Line, st),
+            "Line counts as one step"
+        );
         typed(&mut app, KeyCode::KeyZ, true);
         assert!(notes(&app).is_empty(), "nothing while the key is held");
-        assert_eq!(app.state.piano.typed, [(ch, 48)], "the typing keyboard plays it");
+        assert_eq!(
+            app.state.piano.typed,
+            [(ch, 48)],
+            "the typing keyboard plays it"
+        );
         typed(&mut app, KeyCode::KeyZ, false);
         assert_eq!(notes(&app), [(0, st, 48, 100)]);
         assert_eq!(piano::notes(&app.state.session)[0].channel, ch);
@@ -191,22 +229,37 @@ mod tests {
         assert_eq!(app.hint, "Song position: 1:02:00");
         tap(&mut app, KeyCode::KeyX);
         assert_eq!(notes(&app), [(0, st, 48, 100), (st, st, 50, 100)]);
-        assert_eq!((app.state.session.pat_pos, selected(&app)), (2 * st, vec![1]), "the earlier note is deselected");
+        assert_eq!(
+            (app.state.session.pat_pos, selected(&app)),
+            (2 * st, vec![1]),
+            "the earlier note is deselected"
+        );
         assert_eq!(app.hint, "Song position: 1:03:00");
         // In SONG mode the song position is the playlist's, and the notes go where the pattern plays there, as the
         // piano roll shows it: a clip of it at bar 3, the position a beat into it.
         app.state.set_song_mode(true);
         let bar = app.state.session.project.bar_ticks();
-        let clip = model::Clip::new(2 * bar, bar, 0, model::ClipSource::Pattern(app.state.pattern()));
+        let clip = model::Clip::new(
+            2 * bar,
+            bar,
+            0,
+            model::ClipSource::Pattern(app.state.pattern()),
+        );
         crate::edit::playlist::arr_mut(&mut app.state.session).clips = vec![clip];
         app.state.session.song_pos = 2 * bar + 4 * st;
         tap(&mut app, KeyCode::KeyC);
         assert_eq!(notes(&app)[2], (4 * st, st, 52, 100));
-        assert_eq!((app.state.session.song_pos, app.state.session.pat_pos), (2 * bar + 5 * st, 2 * st));
+        assert_eq!(
+            (app.state.session.song_pos, app.state.session.pat_pos),
+            (2 * bar + 5 * st, 2 * st)
+        );
         // Where no clip of the pattern plays, nothing is written and the position stays.
         app.state.session.song_pos = bar / 2;
         tap(&mut app, KeyCode::KeyV);
-        assert_eq!((notes(&app).len(), app.state.session.song_pos), (3, bar / 2));
+        assert_eq!(
+            (notes(&app).len(), app.state.session.song_pos),
+            (3, bar / 2)
+        );
         let m = "Step edit: Pattern 1 does not play at the song position";
         assert_eq!(app.state.message.as_deref(), Some(m));
         // The hint bar shows it over the hint of what the pointer rests on, until the pointer moves.
@@ -227,8 +280,15 @@ mod tests {
         crate::snap::set(&mut app.state, Snap::Beat);
         assert_eq!(step(&app.state), ppq);
         tap(&mut app, KeyCode::KeyC);
-        assert_eq!(notes(&app)[2], (2 * st, ppq, 52, 100), "from 1:03, a beat long");
-        assert_eq!((app.state.session.pat_pos, selected(&app)), (2 * st + ppq, vec![2]));
+        assert_eq!(
+            notes(&app)[2],
+            (2 * st, ppq, 52, 100),
+            "from 1:03, a beat long"
+        );
+        assert_eq!(
+            (app.state.session.pat_pos, selected(&app)),
+            (2 * st + ppq, vec![2])
+        );
         assert_eq!(app.hint, "Song position: 1:07:00");
     }
 
@@ -269,7 +329,9 @@ mod tests {
         app.paint(c, None);
         let (w, d) = (c.pixmap.width() as usize, c.pixmap.data());
         let (x0, x1) = (r.x as usize, (r.x + r.w) as usize);
-        (r.y as usize..(r.y + r.h) as usize).flat_map(|y| d[(y * w + x0) * 4..(y * w + x1) * 4].to_vec()).collect()
+        (r.y as usize..(r.y + r.h) as usize)
+            .flat_map(|y| d[(y * w + x0) * 4..(y * w + x1) * 4].to_vec())
+            .collect()
     }
 
     /// Ctrl+E, OPTIONS > Step edit and the toolbar's third mode button toggle the one switch, off at start; the menu
@@ -282,22 +344,38 @@ mod tests {
         assert!(!on(&crate::settings_file::store()), "off at start");
         let ticked = |app: &App| {
             let rows = &bar_model(&app.state)[EDIT_MENU].rows;
-            let row = rows.iter().find(|r| r.label == "Step edit").expect("EDIT > Step edit");
+            let row = rows
+                .iter()
+                .find(|r| r.label == "Step edit")
+                .expect("EDIT > Step edit");
             assert!(row.enabled && row.shortcut == "Ctrl+E");
             row.mark == Mark::Check(true)
         };
         assert!(!ticked(&app));
-        let r = app.hits.iter().find(|h| h.action == Action::StepEdit).map(|h| h.rect).expect("the button");
+        let r = app
+            .hits
+            .iter()
+            .find(|h| h.action == Action::StepEdit)
+            .map(|h| h.rect)
+            .expect("the button");
         assert_eq!((r.x, r.y), (646.0, 45.0));
         let unlit = look(&mut app, &mut c, r);
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down();
         app.mouse_up();
-        assert!(on(&crate::settings_file::store()) && ticked(&app), "the button");
+        assert!(
+            on(&crate::settings_file::store()) && ticked(&app),
+            "the button"
+        );
         assert_ne!(look(&mut app, &mut c, r), unlit, "lit while on");
-        let opt = (0..60).find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == "Step edit")).unwrap();
+        let opt = (0..60)
+            .find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == "Step edit"))
+            .unwrap();
         app.menu_item(EDIT_MENU, opt);
-        assert!(!on(&crate::settings_file::store()) && !ticked(&app), "the menu");
+        assert!(
+            !on(&crate::settings_file::store()) && !ticked(&app),
+            "the menu"
+        );
         assert_eq!(look(&mut app, &mut c, r), unlit);
         ctrl_e(&mut app);
         assert!(on(&crate::settings_file::store()) && ticked(&app), "Ctrl+E");
@@ -317,18 +395,40 @@ mod tests {
         typed(&mut app, KeyCode::KeyC, true);
         typed(&mut app, KeyCode::KeyZ, false);
         assert!(notes(&app).is_empty(), "a key is still held");
-        app.midi_notes(vec![Msg::On { ch: 0, key: 67, vel: 90 }]);
+        app.midi_notes(vec![Msg::On {
+            ch: 0,
+            key: 67,
+            vel: 90,
+        }]);
         typed(&mut app, KeyCode::KeyV, true);
         typed(&mut app, KeyCode::KeyC, false);
         typed(&mut app, KeyCode::KeyV, false);
         assert!(notes(&app).is_empty(), "the MIDI key is still held");
-        app.midi_notes(vec![Msg::Off { ch: 0, key: 67, vel: 64 }]);
-        assert_eq!(notes(&app), [(0, st, 48, 100), (0, st, 52, 100), (0, st, 67, 90), (0, st, 53, 100)]);
-        assert_eq!((app.state.session.pat_pos, selected(&app)), (st, vec![0, 1, 2, 3]));
+        app.midi_notes(vec![Msg::Off {
+            ch: 0,
+            key: 67,
+            vel: 64,
+        }]);
+        assert_eq!(
+            notes(&app),
+            [
+                (0, st, 48, 100),
+                (0, st, 52, 100),
+                (0, st, 67, 90),
+                (0, st, 53, 100)
+            ]
+        );
+        assert_eq!(
+            (app.state.session.pat_pos, selected(&app)),
+            (st, vec![0, 1, 2, 3])
+        );
         let h = &app.state.session.history;
         assert_eq!(h.at(), at + 1, "one undo step");
         assert_eq!(
-            h.entries(&crate::settings_file::store()).into_iter().find(|e| e.0 == h.at()).map(|e| e.1),
+            h.entries(&crate::settings_file::store())
+                .into_iter()
+                .find(|e| e.0 == h.at())
+                .map(|e| e.1),
             Some("Step edit")
         );
         app.key(&Key::Character("z".into()), true, false);
@@ -348,7 +448,11 @@ mod tests_moved {
         let (a, b, m) = (
             crate::step_edit_ui::typing(KeyCode::KeyZ),
             crate::step_edit_ui::typing(KeyCode::KeyC),
-            Src::Midi { device: "Test".into(), channel: 0, key: 67 },
+            Src::Midi {
+                device: "Test".into(),
+                channel: 0,
+                key: 67,
+            },
         );
         let mut c = Chord::default();
         c.down(a.clone(), 48, 100);

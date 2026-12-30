@@ -65,7 +65,9 @@ fn shared_font(file: &str) -> Result<Arc<Font>, String> {
         return Ok(f);
     }
     fonts.retain(|_, w| w.strong_count() > 0);
-    let f = Font::open(Path::new(file)).map(Arc::new).map_err(|e| format!("{file}: {e}"))?;
+    let f = Font::open(Path::new(file))
+        .map(Arc::new)
+        .map_err(|e| format!("{file}: {e}"))?;
     fonts.insert(file.to_string(), Arc::downgrade(&f));
     Ok(f)
 }
@@ -75,7 +77,9 @@ pub fn resolve(stored: &str) -> String {
     let mut out = String::new();
     let mut rest = stored;
     while let Some(a) = rest.find('%') {
-        let Some(b) = rest[a + 1..].find('%') else { break };
+        let Some(b) = rest[a + 1..].find('%') else {
+            break;
+        };
         let name = &rest[a + 1..a + 1 + b];
         match std::env::var(name) {
             Ok(v) if !name.is_empty() => {
@@ -88,7 +92,8 @@ pub fn resolve(stored: &str) -> String {
     }
     out.push_str(rest);
     if out.contains('%')
-        && let Some(p) = engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir()).resolve(&out)
+        && let Some(p) =
+            engine::SampleLibrary::new(engine::SampleLibrary::default_factory_dir()).resolve(&out)
     {
         return p.to_string_lossy().into_owned();
     }
@@ -128,7 +133,11 @@ impl Shared {
                     self.set_error(String::new());
                     let st = params.state();
                     let preset = st.preset_in(&font);
-                    Some(Arc::new(Patch { font, preset, overrides: st.overrides() }))
+                    Some(Arc::new(Patch {
+                        font,
+                        preset,
+                        overrides: st.overrides(),
+                    }))
                 }
                 Err(e) => {
                     self.set_error(e);
@@ -171,7 +180,9 @@ impl Shared {
 
     /// Chooses preset `i` of the open font.
     pub fn choose(&self, params: &FontParams, i: usize) {
-        let Some(font) = self.current_font() else { return };
+        let Some(font) = self.current_font() else {
+            return;
+        };
         let mut st = params.state();
         st.set_preset(&font, i);
         params.set_raw(st.to_bytes());
@@ -245,7 +256,10 @@ impl Plugin for LemonSoundfont {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::FontEditor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::FontEditor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -295,19 +309,36 @@ impl Plugin for LemonSoundfont {
             let t = (ev.timing() as usize).min(len);
             if t > at {
                 let (left, right) = out.split_at_mut(1);
-                self.engine.render(&mut left[0][at..t], &mut right[0][at..t]);
+                self.engine
+                    .render(&mut left[0][at..t], &mut right[0][at..t]);
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => self.engine.note_on(note, velocity, voice_id),
+                NoteEvent::NoteOn {
+                    note,
+                    velocity,
+                    voice_id,
+                    ..
+                } => self.engine.note_on(note, velocity, voice_id),
                 NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off(note, voice_id),
-                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => {
-                    self.engine.set_tuning(note, voice_id, f64::from(tuning))
+                NoteEvent::PolyTuning {
+                    note,
+                    voice_id,
+                    tuning,
+                    ..
+                } => self.engine.set_tuning(note, voice_id, f64::from(tuning)),
+                NoteEvent::MidiPitchBend { value, .. } => {
+                    self.engine.controls.bend = value * 2.0 - 1.0
                 }
-                NoteEvent::MidiPitchBend { value, .. } => self.engine.controls.bend = value * 2.0 - 1.0,
-                NoteEvent::MidiChannelPressure { pressure, .. } => self.engine.controls.pressure = pressure,
-                NoteEvent::MidiCC { cc: 120 | 123, .. } | NoteEvent::Choke { .. } => self.engine.all_off(),
-                NoteEvent::MidiCC { cc, value, .. } if (cc as usize) < 128 && !matches!(cc, 7 | 10 | 11) => {
+                NoteEvent::MidiChannelPressure { pressure, .. } => {
+                    self.engine.controls.pressure = pressure
+                }
+                NoteEvent::MidiCC { cc: 120 | 123, .. } | NoteEvent::Choke { .. } => {
+                    self.engine.all_off()
+                }
+                NoteEvent::MidiCC { cc, value, .. }
+                    if (cc as usize) < 128 && !matches!(cc, 7 | 10 | 11) =>
+                {
                     self.engine.controls.cc[cc as usize] = value
                 }
                 _ => {}
@@ -316,15 +347,25 @@ impl Plugin for LemonSoundfont {
         }
         if at < len {
             let (left, right) = out.split_at_mut(1);
-            self.engine.render(&mut left[0][at..len], &mut right[0][at..len]);
+            self.engine
+                .render(&mut left[0][at..len], &mut right[0][at..len]);
         }
         ended.extend(self.engine.take_ended());
         // Voice ends go back to the host, at the end of the block (spec: audio/voices.md §4).
         let last = (len as u32).saturating_sub(1);
         for (note, voice_id) in ended {
-            ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
+            ctx.send_event(NoteEvent::VoiceTerminated {
+                timing: last,
+                voice_id,
+                channel: 0,
+                note,
+            });
         }
-        if self.engine.has_voices() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if self.engine.has_voices() {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -333,12 +374,17 @@ impl ClapPlugin for LemonSoundfont {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's SoundFont player");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Sampler, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Sampler,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for LemonSoundfont {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_SFont";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -356,7 +402,11 @@ mod tests {
     #[test]
     fn a_loaded_font_plays_its_preset() {
         let path = std::env::temp_dir().join(format!("lemon-sf-{}.sf2", std::process::id()));
-        std::fs::write(&path, sf2::tests::font_bytes(&[8000; 4000], 44100, (0, 0), &[], 3)).unwrap();
+        std::fs::write(
+            &path,
+            sf2::tests::font_bytes(&[8000; 4000], 44100, (0, 0), &[], 3),
+        )
+        .unwrap();
         let params = FontParams::default();
         let sh = Shared::default();
         sh.load(&params, &path.to_string_lossy()).unwrap();

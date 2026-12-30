@@ -24,7 +24,11 @@ pub struct ResizeCapabilities {
 impl ResizeCapabilities {
     /// A basic resizable editor without maximum dimensions or a fixed ratio.
     pub const fn variable(min: (u32, u32)) -> Self {
-        Self { min, max: None, aspect_ratio: None }
+        Self {
+            min,
+            max: None,
+            aspect_ratio: None,
+        }
     }
 }
 

@@ -21,7 +21,12 @@ impl Canvas {
             let (x0, y0) = ((x as i32).max(cx0), (y as i32).max(cy0));
             let (x1, y1) = (((x + w) as i32).min(cx1), ((y + h) as i32).min(cy1));
             (x, y, w, h) = if x0 < x1 && y0 < y1 {
-                (x0 as usize, y0 as usize, (x1 - x0) as usize, (y1 - y0) as usize)
+                (
+                    x0 as usize,
+                    y0 as usize,
+                    (x1 - x0) as usize,
+                    (y1 - y0) as usize,
+                )
             } else {
                 (0, 0, 0, 0)
             };
@@ -47,7 +52,8 @@ impl Canvas {
             return;
         }
         let pw = self.pixmap.width() as usize;
-        let lerp = |old: u8, new: u8| ((u32::from(old) * (256 - a) + u32::from(new) * a + 128) >> 8) as u8;
+        let lerp =
+            |old: u8, new: u8| ((u32::from(old) * (256 - a) + u32::from(new) * a + 128) >> 8) as u8;
         for i in 0..self.clip_count() {
             let (cx0, cy0, cx1, cy1) = self.clip_at(i);
             let (x0, x1) = ((l.x as i32).max(cx0), ((l.x + l.w) as i32).min(cx1));
@@ -88,7 +94,11 @@ impl Canvas {
             line.copy_from_slice(&l.px[row * l.w..(row + 1) * l.w]);
         }
         let k = self.scale;
-        Some(Sprite { x: l.x as f32 / k, y: l.y as f32 / k, pm })
+        Some(Sprite {
+            x: l.x as f32 / k,
+            y: l.y as f32 / k,
+            pm,
+        })
     }
 
     /// Draws a picture taken with `take_layer`: turned by `angle` (radians, clockwise on screen) and scaled by `zoom`
@@ -124,20 +134,34 @@ impl Canvas {
         let y0 = corners.iter().map(|c| c.1).fold(f32::MAX, f32::min).floor() as i32 - 1;
         let x1 = corners.iter().map(|c| c.0).fold(f32::MIN, f32::max).ceil() as i32 + 1;
         let y1 = corners.iter().map(|c| c.1).fold(f32::MIN, f32::max).ceil() as i32 + 1;
-        let bounds = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k);
+        let bounds = Rect::new(
+            x0 as f32 / k,
+            y0 as f32 / k,
+            (x1 - x0) as f32 / k,
+            (y1 - y0) as f32 / k,
+        );
         let (cb0, cb1, cb2, cb3) = self.clip_bounds();
         let (bx0, by0, bx1, by1) = (x0.max(cb0), y0.max(cb1), x1.min(cb2), y1.min(cb3));
         if bx0 >= bx1 || by0 >= by1 || alpha <= 0.0 {
             return bounds;
         }
         // Drawn into a picture of the reachable box first, then blended through the clips.
-        let Some(mut tmp) = Pixmap::new((bx1 - bx0) as u32, (by1 - by0) as u32) else { return bounds };
+        let Some(mut tmp) = Pixmap::new((bx1 - bx0) as u32, (by1 - by0) as u32) else {
+            return bounds;
+        };
         let paint = tiny_skia::PixmapPaint {
             opacity: alpha.min(1.0),
             blend_mode: tiny_skia::BlendMode::SourceOver,
             quality: tiny_skia::FilterQuality::Bilinear,
         };
-        tmp.draw_pixmap(0, 0, s.pm.as_ref(), &paint, t.post_translate(-bx0 as f32, -by0 as f32), None);
+        tmp.draw_pixmap(
+            0,
+            0,
+            s.pm.as_ref(),
+            &paint,
+            t.post_translate(-bx0 as f32, -by0 as f32),
+            None,
+        );
         let tw = tmp.width() as usize;
         for i in 0..self.clip_count() {
             let (cx0, cy0, cx1, cy1) = self.clip_at(i);
@@ -159,7 +183,9 @@ impl Canvas {
                     }
                     let d = &mut data[y as usize * pw + x as usize];
                     let inv = 255 - sa;
-                    let ch = |sv: u8, dv: u8| (u32::from(sv) + (u32::from(dv) * inv + 127) / 255).min(255) as u8;
+                    let ch = |sv: u8, dv: u8| {
+                        (u32::from(sv) + (u32::from(dv) * inv + 127) / 255).min(255) as u8
+                    };
                     let a = ch(s.alpha(), d.alpha());
                     *d = PremultipliedColorU8::from_rgba(
                         ch(s.red(), d.red()).min(a),
@@ -187,7 +213,12 @@ pub struct Layer {
 impl Layer {
     /// The layer's logical rect at scale `k`.
     pub fn rect(&self, k: f32) -> Rect {
-        Rect::new(self.x as f32 / k, self.y as f32 / k, self.w as f32 / k, self.h as f32 / k)
+        Rect::new(
+            self.x as f32 / k,
+            self.y as f32 / k,
+            self.w as f32 / k,
+            self.h as f32 / k,
+        )
     }
 }
 

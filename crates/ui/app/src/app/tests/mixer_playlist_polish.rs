@@ -12,7 +12,10 @@ fn mixer_readouts_repaint_while_dragging() {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Mixer];
-    let (mut partial, mut full) = (Canvas::new(1600, 900, 1.0).unwrap(), Canvas::new(1600, 900, 1.0).unwrap());
+    let (mut partial, mut full) = (
+        Canvas::new(1600, 900, 1.0).unwrap(),
+        Canvas::new(1600, 900, 1.0).unwrap(),
+    );
     frame(&mut app, &mut partial, None);
 
     for action in [Action::Knob(KnobId::MixPan(1)), Action::Fader(1)] {
@@ -47,7 +50,12 @@ fn rename_keeps_capture_until_explicit_dismissal() {
     app.mouse_down();
     app.mouse_up();
     app.key_on(None, &Key::Named(NamedKey::F2), false, false);
-    let edit = app.state.playlist.edit.as_ref().expect("F2 opens the name field");
+    let edit = app
+        .state
+        .playlist
+        .edit
+        .as_ref()
+        .expect("F2 opens the name field");
     let original = edit.text.clone();
     let field = edit.field_rect();
     frame(&mut app, &mut canvas, None);
@@ -62,16 +70,27 @@ fn rename_keeps_capture_until_explicit_dismissal() {
     assert!(app.state.playlist.edit.is_none());
     assert_ne!(crate::mixer::name(&app.state.session, 1), "x");
 
-    crate::playlist::start_edit(&mut app.state, crate::playlist::EditTarget::MixerName(1), (300.0, 200.0));
+    crate::playlist::start_edit(
+        &mut app.state,
+        crate::playlist::EditTarget::MixerName(1),
+        (300.0, 200.0),
+    );
     app.state.playlist.edit.as_mut().unwrap().text = "Renamed insert".into();
     app.key_on(None, &Key::Named(NamedKey::Enter), false, false);
     assert_eq!(crate::mixer::name(&app.state.session, 1), "Renamed insert");
-    crate::playlist::start_edit(&mut app.state, crate::playlist::EditTarget::MixerName(1), (300.0, 200.0));
+    crate::playlist::start_edit(
+        &mut app.state,
+        crate::playlist::EditTarget::MixerName(1),
+        (300.0, 200.0),
+    );
     frame(&mut app, &mut canvas, None);
     app.mouse_move(5.0, 300.0);
     app.mouse_down();
     app.mouse_up();
-    assert!(app.state.playlist.edit.is_none(), "an outside press accepts the edit");
+    assert!(
+        app.state.playlist.edit.is_none(),
+        "an outside press accepts the edit"
+    );
 }
 
 #[test]
@@ -87,7 +106,10 @@ fn sticky_clip_titles_match_full_repaint_in_both_scroll_directions() {
     ];
     app.state.z = vec![Win::Playlist];
     app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
-    let (mut partial, mut full) = (Canvas::new(1200, 800, 1.0).unwrap(), Canvas::new(1200, 800, 1.0).unwrap());
+    let (mut partial, mut full) = (
+        Canvas::new(1200, 800, 1.0).unwrap(),
+        Canvas::new(1200, 800, 1.0).unwrap(),
+    );
     frame(&mut app, &mut partial, None);
     let _ = app.take_damage();
     let grid = app.pl_grid.expect("playlist grid");
@@ -106,7 +128,10 @@ fn sticky_clip_titles_match_full_repaint_in_both_scroll_directions() {
                 .flat_map(|y| (grid.x as u32 + 4..grid.x as u32 + 60).map(move |x| (x, y)))
                 .map(|(x, y)| partial.pixmap.pixel(x, y).unwrap())
                 .collect();
-            assert!(pixels.windows(2).any(|p| p[0] != p[1]), "the title contains an icon or text");
+            assert!(
+                pixels.windows(2).any(|p| p[0] != p[1]),
+                "the title contains an icon or text"
+            );
             if let Some(previous) = &title_pixels {
                 assert_eq!(&pixels, previous, "the title stays at the viewport edge");
             }

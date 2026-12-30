@@ -17,12 +17,20 @@ pub use state::{InfoEdit, InfoField, SettingsUi};
 /// no signature (3) show the quotient to two decimals.
 pub fn denominator_text(steps: u16) -> String {
     let steps = steps.max(1);
-    if 16 % steps == 0 { (16 / steps).to_string() } else { format!("{:.2}", 16.0 / f64::from(steps)) }
+    if 16 % steps == 0 {
+        (16 / steps).to_string()
+    } else {
+        format!("{:.2}", 16.0 / f64::from(steps))
+    }
 }
 /// The grey, unclickable heading rows of combo `c`'s menu: (the choice each stands above, its text).
 fn headings(c: &Combo) -> &'static [(usize, &'static str)] {
     if c.key == RESAMPLING_QUALITY.key {
-        &[(0, "Low quality / fastest"), (2, "Average quality"), (5, "High quality / slowest")]
+        &[
+            (0, "Low quality / fastest"),
+            (2, "Average quality"),
+            (5, "High quality / slowest"),
+        ]
     } else {
         &[]
     }
@@ -35,7 +43,9 @@ impl App {
         let mut msg = Msg::new(
             Kind::Question,
             "Restart Required",
-            spans(&["The graphics configuration has been changed. Restart Haze now to apply the new settings?"]),
+            spans(&[
+                "The graphics configuration has been changed. Restart Haze now to apply the new settings?",
+            ]),
             &[Answer::Yes, Answer::No],
             Then::RestartGraphics,
         );
@@ -54,7 +64,9 @@ impl App {
         if c.key == GPU_ACCELERATION.key {
             self.ask_graphics_restart();
         }
-        if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key
+        if c.key == MULTITHREADED_MIXER.key
+            || c.key == MULTITHREADED_GENERATORS.key
+            || c.key == MULTITHREADED_AUTO.key
         {
             crate::mix_threads::apply(&self.state.session.settings);
         }
@@ -75,10 +87,21 @@ impl App {
         // Grey headings stand above the choices they group (`headings`).
         let mut items = Vec::new();
         for (i, &ch) in c.choices.iter().enumerate() {
-            items.extend(headings(c).iter().filter(|h| h.0 == i).map(|h| PItem::head(h.1)));
+            items.extend(
+                headings(c)
+                    .iter()
+                    .filter(|h| h.0 == i)
+                    .map(|h| PItem::head(h.1)),
+            );
             items.push(PItem::new(ch, Cmd::Pref(c, i)).mark(Mark::Radio(i == now)));
         }
-        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y: y + 1.0,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
         self.invalidate();
     }
 
@@ -92,16 +115,26 @@ impl App {
                 self.set_detached(w, false);
             }
             #[cfg(plugin_windows)]
-            self.state.editor_host.set_all_detached(&mut self.state.session.plugins, false);
+            self.state
+                .editor_host
+                .set_all_detached(&mut self.state.session.plugins, false);
         } else if c.key == WINDOW_MANAGEMENT.key
             && crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native
         {
-            let windows: Vec<_> = self.state.z.iter().copied().filter(|w| w.can_detach()).collect();
+            let windows: Vec<_> = self
+                .state
+                .z
+                .iter()
+                .copied()
+                .filter(|w| w.can_detach())
+                .collect();
             for w in windows {
                 self.set_detached(w, true);
             }
             #[cfg(plugin_windows)]
-            self.state.editor_host.set_all_detached(&mut self.state.session.plugins, true);
+            self.state
+                .editor_host
+                .set_all_detached(&mut self.state.session.plugins, true);
         }
         if c.key == GRAPHICS_BACKEND.key {
             self.ask_graphics_restart();
@@ -190,30 +223,61 @@ mod tests {
         let mut keys = Vec::new();
         let mut labels = Vec::new();
         for c in checks() {
-            assert!(checks_shown.contains(&c.label), "{} is a check on a settings page", c.label);
+            assert!(
+                checks_shown.contains(&c.label),
+                "{} is a check on a settings page",
+                c.label
+            );
             keys.push(c.key);
             labels.push(c.label);
         }
         for c in COMBOS {
-            assert!(combos_shown.contains(&c.label), "{} is a combo on a settings page", c.label);
-            assert!(c.default < c.choices.len(), "{}: default among its choices", c.label);
+            assert!(
+                combos_shown.contains(&c.label),
+                "{} is a combo on a settings page",
+                c.label
+            );
+            assert!(
+                c.default < c.choices.len(),
+                "{}: default among its choices",
+                c.label
+            );
             keys.push(c.key);
             labels.push(c.label);
         }
         for c in crate::shortcuts::OFF_PAGE_COMBOS {
-            assert!(!combos_shown.contains(&c.label), "{} is not on a settings page", c.label);
-            assert!(c.default < c.choices.len(), "{}: default among its choices", c.label);
+            assert!(
+                !combos_shown.contains(&c.label),
+                "{} is not on a settings page",
+                c.label
+            );
+            assert!(
+                c.default < c.choices.len(),
+                "{}: default among its choices",
+                c.label
+            );
             keys.push(c.key);
             labels.push(c.label);
         }
         for n in NUMBERS {
-            assert!(numbers_shown.contains(&n.label), "{} is a value box on a settings page", n.label);
-            assert!((n.min..=n.max).contains(&n.default), "{}: default in its range", n.label);
+            assert!(
+                numbers_shown.contains(&n.label),
+                "{} is a value box on a settings page",
+                n.label
+            );
+            assert!(
+                (n.min..=n.max).contains(&n.default),
+                "{}: default in its range",
+                n.label
+            );
             keys.push(n.key);
             labels.push(n.label);
         }
         for (i, k) in keys.iter().enumerate() {
-            assert!(!k.is_empty() && !k.contains('=') && k.trim() == *k, "key {k:?}");
+            assert!(
+                !k.is_empty() && !k.contains('=') && k.trim() == *k,
+                "key {k:?}"
+            );
             assert!(!keys[..i].contains(k), "key {k} declared twice");
             assert!(
                 !labels[..i].contains(&labels[i]),
@@ -224,7 +288,12 @@ mod tests {
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits
+            .iter()
+            .rev()
+            .find(|h| &h.action == a)
+            .map(|h| h.rect)
+            .unwrap_or_else(|| panic!("no hit for {a:?}"))
     }
 
     fn click(app: &mut App, c: &mut Canvas, r: Rect) {
@@ -252,7 +321,11 @@ mod tests {
         };
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
-        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("Language")));
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder("Language"))
+        );
         app.open_settings(settings::APPEARANCE);
         app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
@@ -262,7 +335,11 @@ mod tests {
         let labels: Vec<&str> = p.items.iter().map(|it| it.label.as_ref()).collect();
         assert_eq!(labels, MAIN_GUI_SCALING.choices);
         assert_eq!(p.items[0].mark, crate::playlist::Mark::Radio(true));
-        assert!(p.items[1..].iter().all(|it| it.mark == crate::playlist::Mark::Radio(false)));
+        assert!(
+            p.items[1..]
+                .iter()
+                .all(|it| it.mark == crate::playlist::Mark::Radio(false))
+        );
         assert!((p.y - r.bottom()).abs() < 2.0, "under its box");
         let item = hit_rect(&app, &Action::PlPopup(2));
         click(&mut app, &mut c, item);
@@ -271,7 +348,10 @@ mod tests {
         assert_eq!(app.state.message.as_deref(), Some("Main GUI scaling: 125%"));
         let r = combo(&app);
         click(&mut app, &mut c, r);
-        assert_eq!(app.state.playlist.popup.as_ref().unwrap().items[2].mark, crate::playlist::Mark::Radio(true));
+        assert_eq!(
+            app.state.playlist.popup.as_ref().unwrap().items[2].mark,
+            crate::playlist::Mark::Radio(true)
+        );
         app.state.playlist.popup = None;
         // The test check (Performance) toggles.
         app.open_settings(settings::PERFORMANCE);
@@ -280,7 +360,10 @@ mod tests {
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
         assert!(!check(&TEST_CHECK));
-        assert_eq!(app.state.message.as_deref(), Some("Use the high-performance power plan: off"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Use the high-performance power plan: off")
+        );
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
         assert!(check(&TEST_CHECK));
@@ -288,10 +371,22 @@ mod tests {
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
         let download = AUTO_DOWNLOAD_UPDATES.label;
-        assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(download))));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(download)));
+        assert!(
+            app.hits
+                .iter()
+                .any(|h| h.action == Action::Settings(SAct::Check(download)))
+        );
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(download))
+        );
         // Nothing about usage data.
-        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::Placeholder(l) if l.contains("usage"))));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| matches!(h.action, Action::Placeholder(l) if l.contains("usage")))
+        );
     }
 
     /// Pop-ups scaling: menus and combo lists are painted at its scale, rows as ui-scaling.md §2 has them, from where they
@@ -317,17 +412,32 @@ mod tests {
         assert_eq!(main.h, 19.0, "Main at 100 %");
         let item = hit_rect(&app, &Action::PlPopup(5));
         click(&mut app, &mut c, item);
-        assert_eq!((choice(&POPUPS_SCALING), app.state.message.as_deref()), ("200%", Some("Pop-ups scaling: 200%")));
+        assert_eq!(
+            (choice(&POPUPS_SCALING), app.state.message.as_deref()),
+            ("200%", Some("Pop-ups scaling: 200%"))
+        );
         // At 200 % on a 100 % window: item rows 12k + 7 = 31 px, the panel's border 2 px, text twice as wide.
         let r = combo(&app);
         click(&mut app, &mut c, r);
         let p = app.state.playlist.popup.as_ref().expect("its menu");
         let (px, py) = (p.x, p.y);
-        let (first, big) = (hit_rect(&app, &Action::PlPopup(0)), hit_rect(&app, &Action::PlPopup(1)));
+        let (first, big) = (
+            hit_rect(&app, &Action::PlPopup(0)),
+            hit_rect(&app, &Action::PlPopup(1)),
+        );
         assert_eq!((big.h, first.y - py, first.x - px), (31.0, 2.0, 2.0));
-        assert!((1.8..2.2).contains(&(big.w / main.w)), "{} -> {}", main.w, big.w);
+        assert!(
+            (1.8..2.2).contains(&(big.w / main.w)),
+            "{} -> {}",
+            main.w,
+            big.w
+        );
         click(&mut app, &mut c, first);
-        assert_eq!(choice(&POPUPS_SCALING), "Main", "the click finds the scaled entry");
+        assert_eq!(
+            choice(&POPUPS_SCALING),
+            "Main",
+            "the click finds the scaled entry"
+        );
         // Menu bar dropdowns too.
         set_choice(&POPUPS_SCALING, 3);
         app.state.settings.open = false;
@@ -358,7 +468,11 @@ mod tests {
                 app.state.z = vec![win];
                 app.paint(&mut c, None);
                 let bar = |t: Scroll| {
-                    app.bars.iter().find(|b| b.target == t).map(|b| b.track).unwrap_or_else(|| panic!("{t:?} bar"))
+                    app.bars
+                        .iter()
+                        .find(|b| b.target == t)
+                        .map(|b| b.track)
+                        .unwrap_or_else(|| panic!("{t:?} bar"))
                 };
                 let arrows = app
                     .hits
@@ -383,24 +497,58 @@ mod tests {
                     ),
                 }
             };
-            seen.push((measure(&mut app, Win::PianoRoll), measure(&mut app, Win::Playlist)));
+            seen.push((
+                measure(&mut app, Win::PianoRoll),
+                measure(&mut app, Win::Playlist),
+            ));
         }
         let ((piano, playlist), (piano_small, playlist_small)) = (seen[0], seen[1]);
-        assert_eq!((piano.0, piano.1, playlist.0, playlist.1), (22.0, 20.0, 18.0, 18.0), "off: as before");
         assert_eq!(
-            (piano_small.0, piano_small.1, playlist_small.0, playlist_small.1),
+            (piano.0, piano.1, playlist.0, playlist.1),
+            (22.0, 20.0, 18.0, 18.0),
+            "off: as before"
+        );
+        assert_eq!(
+            (
+                piano_small.0,
+                piano_small.1,
+                playlist_small.0,
+                playlist_small.1
+            ),
             (11.0, 10.0, 9.0, 10.0),
             "on: thin"
         );
-        assert_eq!((piano.2, playlist.2), (4, 4), "both editors have four arrow buttons");
-        assert_eq!((piano_small.2, playlist_small.2), (0, 0), "on: no arrow buttons");
+        assert_eq!(
+            (piano.2, playlist.2),
+            (4, 4),
+            "both editors have four arrow buttons"
+        );
+        assert_eq!(
+            (piano_small.2, playlist_small.2),
+            (0, 0),
+            "on: no arrow buttons"
+        );
         // The rulers end where they did and start higher; the grids keep their top and widen.
         for ((r0, g0), (r1, g1), freed_h, freed_w) in [
-            ((piano.3, piano.4), (piano_small.3, piano_small.4), 11.0, 10.0),
-            ((playlist.3, playlist.4), (playlist_small.3, playlist_small.4), 9.0, 8.0),
+            (
+                (piano.3, piano.4),
+                (piano_small.3, piano_small.4),
+                11.0,
+                10.0,
+            ),
+            (
+                (playlist.3, playlist.4),
+                (playlist_small.3, playlist_small.4),
+                9.0,
+                8.0,
+            ),
         ] {
             assert_eq!((r1.bottom(), r1.h), (r0.bottom(), r0.h + freed_h), "ruler");
-            assert_eq!((g1.x, g1.y, g1.h, g1.w), (g0.x, g0.y, g0.h, g0.w + freed_w), "grid");
+            assert_eq!(
+                (g1.x, g1.y, g1.h, g1.w),
+                (g0.x, g0.y, g0.h, g0.w + freed_w),
+                "grid"
+            );
         }
         set_check(&SMALL_SCROLLBARS, false);
     }
@@ -410,9 +558,15 @@ mod tests {
     /// Color map and Multiband and switches it.
     #[test]
     fn colorful_waveforms_setting() {
-        assert_eq!((index(&COLORFUL_WAVEFORMS), choice(&COLORFUL_WAVEFORMS)), (0, "Off"));
+        assert_eq!(
+            (index(&COLORFUL_WAVEFORMS), choice(&COLORFUL_WAVEFORMS)),
+            (0, "Off")
+        );
         assert_eq!(find_combo("Colorful waveforms"), Some(&COLORFUL_WAVEFORMS));
-        assert_eq!(COLORFUL_WAVEFORMS.choices, ["Off", "Color map", "Multiband"]);
+        assert_eq!(
+            COLORFUL_WAVEFORMS.choices,
+            ["Off", "Color map", "Multiband"]
+        );
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::APPEARANCE);
@@ -431,11 +585,18 @@ mod tests {
         let p = app.state.playlist.popup.as_ref().expect("its menu");
         let labels: Vec<&str> = p.items.iter().map(|it| it.label.as_ref()).collect();
         assert_eq!(labels, COLORFUL_WAVEFORMS.choices);
-        assert_eq!(p.items[0].mark, crate::playlist::Mark::Radio(true), "Off marked");
+        assert_eq!(
+            p.items[0].mark,
+            crate::playlist::Mark::Radio(true),
+            "Off marked"
+        );
         let item = hit_rect(&app, &Action::PlPopup(2));
         click(&mut app, &mut c, item);
         assert_eq!(choice(&COLORFUL_WAVEFORMS), "Multiband");
-        assert_eq!(app.state.message.as_deref(), Some("Colorful waveforms: Multiband"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Colorful waveforms: Multiband")
+        );
         set_choice(&COLORFUL_WAVEFORMS, 0);
     }
 
@@ -462,19 +623,38 @@ mod tests {
                 }
             }
         }
-        let mut keys: Vec<&str> =
-            checks().map(|c| c.key).chain(COMBOS.iter().map(|c| c.key)).chain(NUMBERS.iter().map(|n| n.key)).collect();
+        let mut keys: Vec<&str> = checks()
+            .map(|c| c.key)
+            .chain(COMBOS.iter().map(|c| c.key))
+            .chain(NUMBERS.iter().map(|n| n.key))
+            .collect();
         let mut labels: Vec<&str> = checks()
             .map(|c| c.label)
             .chain(COMBOS.iter().map(|c| c.label))
             .chain(NUMBERS.iter().map(|n| n.label))
             .collect();
         for s in SLIDERS {
-            assert!(shown.contains(&s.label), "{} is a slider on a settings page", s.label);
-            assert!(s.default <= s.max && s.step > 0, "{}: default and step", s.label);
-            assert!(!s.key.is_empty() && !s.key.contains('=') && s.key.trim() == s.key, "key {:?}", s.key);
+            assert!(
+                shown.contains(&s.label),
+                "{} is a slider on a settings page",
+                s.label
+            );
+            assert!(
+                s.default <= s.max && s.step > 0,
+                "{}: default and step",
+                s.label
+            );
+            assert!(
+                !s.key.is_empty() && !s.key.contains('=') && s.key.trim() == s.key,
+                "key {:?}",
+                s.key
+            );
             assert!(!keys.contains(&s.key), "key {} declared twice", s.key);
-            assert!(!s.label.is_empty() && !labels.contains(&s.label), "label {} declared twice", s.label);
+            assert!(
+                !s.label.is_empty() && !labels.contains(&s.label),
+                "label {} declared twice",
+                s.label
+            );
             keys.push(s.key);
             labels.push(s.label);
         }
@@ -487,29 +667,48 @@ mod tests {
     /// those of Main GUI scaling) and keeps the one picked.
     #[test]
     fn advanced_sample_and_scaling_settings() {
-        let checks =
-            |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
+        let checks = |s: &Store| {
+            [
+                &FAST_SAMPLE_PREVIEW,
+                &AUTO_KEEP_ON_DISK,
+                &THREADED_SAMPLE_LOADING,
+            ]
+            .map(|c| check_in(s, c))
+        };
         let combos = |s: &Store| (index_in(s, &CURSORS_SCALING), index_in(s, &LEGACY_SCALING));
         let s = Store::parse("");
-        assert_eq!((checks(&s), combos(&s)), ([true, true, true], (0, 0)), "as found");
+        assert_eq!(
+            (checks(&s), combos(&s)),
+            ([true, true, true], (0, 0)),
+            "as found"
+        );
         let s = Store::parse(
             "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
         );
         assert_eq!((checks(&s), combos(&s)), ([false, false, true], (6, 3)));
         assert_eq!(CURSORS_SCALING.choices, MAIN_GUI_SCALING.choices);
-        assert_eq!(LEGACY_SCALING.choices, ["Main", "100%", "200%", "300%", "400%"]);
+        assert_eq!(
+            LEGACY_SCALING.choices,
+            ["Main", "100%", "200%", "300%", "400%"]
+        );
 
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::PERFORMANCE);
         app.paint(&mut c, None);
-        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
+        for k in [
+            &FAST_SAMPLE_PREVIEW,
+            &AUTO_KEEP_ON_DISK,
+            &THREADED_SAMPLE_LOADING,
+        ] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
             assert!(
-                !app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)),
+                !app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Placeholder(k.label)),
                 "{} is not greyed out",
                 k.label
             );
@@ -539,7 +738,11 @@ mod tests {
             click(&mut app, &mut c, item);
             assert_eq!(index(k), pick, "{}", k.label);
         }
-        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
+        for k in [
+            &FAST_SAMPLE_PREVIEW,
+            &AUTO_KEEP_ON_DISK,
+            &THREADED_SAMPLE_LOADING,
+        ] {
             set_check(k, k.default);
         }
         set_choice(&CURSORS_SCALING, 0);
@@ -555,15 +758,27 @@ mod tests {
     fn display_and_input_settings() {
         let s = Store::parse("");
         assert_eq!(
-            (check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)),
+            (
+                check_in(&s, &FORCE_REFRESHES),
+                check_in(&s, &THICK_LINES),
+                index_in(&s, &OPTIMIZE_FOR)
+            ),
             (true, false, 0)
         );
-        let s = Store::parse("force_refreshes=0\nthick_lines=1\noptimize_for=Multi-touch monitor\n");
+        let s =
+            Store::parse("force_refreshes=0\nthick_lines=1\noptimize_for=Multi-touch monitor\n");
         assert_eq!(
-            (check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)),
+            (
+                check_in(&s, &FORCE_REFRESHES),
+                check_in(&s, &THICK_LINES),
+                index_in(&s, &OPTIMIZE_FOR)
+            ),
             (false, true, 2)
         );
-        assert_eq!(OPTIMIZE_FOR.choices, ["Multi-button mouse", "Pencil", "Multi-touch monitor"]);
+        assert_eq!(
+            OPTIMIZE_FOR.choices,
+            ["Multi-button mouse", "Pencil", "Multi-touch monitor"]
+        );
         assert_eq!(
             (find_check("Force refreshes"), find_check("Thick lines")),
             (Some(&FORCE_REFRESHES), Some(&THICK_LINES))
@@ -575,7 +790,12 @@ mod tests {
         app.open_settings(settings::PERFORMANCE);
         app.paint(&mut c, None);
         let r = hit_rect(&app, &Action::Settings(SAct::Check(FORCE_REFRESHES.label)));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label)), "not greyed out");
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label)),
+            "not greyed out"
+        );
         click(&mut app, &mut c, r);
         assert!(!check(&FORCE_REFRESHES));
         assert_eq!(app.state.message.as_deref(), Some("Force refreshes: off"));
@@ -591,12 +811,23 @@ mod tests {
         };
         let r = combo(&app);
         click(&mut app, &mut c, r);
-        let labels: Vec<String> =
-            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("its menu")
+            .items
+            .iter()
+            .map(|it| it.label.to_string())
+            .collect();
         assert_eq!(labels, OPTIMIZE_FOR.choices);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);
-        assert_eq!((choice(&OPTIMIZE_FOR), app.state.message.as_deref()), ("Pencil", Some("Optimize for: Pencil")));
+        assert_eq!(
+            (choice(&OPTIMIZE_FOR), app.state.message.as_deref()),
+            ("Pencil", Some("Optimize for: Pencil"))
+        );
         set_check(&FORCE_REFRESHES, true);
         set_choice(&OPTIMIZE_FOR, 0);
     }
@@ -609,12 +840,27 @@ mod tests {
     #[test]
     fn transparency_settings() {
         let s = Store::parse("");
-        assert_eq!((check_in(&s, &TRANSPARENT_MENUS), index_in(&s, &TRANSPARENT_WINDOWS)), (true, 0));
+        assert_eq!(
+            (
+                check_in(&s, &TRANSPARENT_MENUS),
+                index_in(&s, &TRANSPARENT_WINDOWS)
+            ),
+            (true, 0)
+        );
         let s = Store::parse("transparent_menus=0\ntransparent_windows=On\n");
-        assert_eq!((check_in(&s, &TRANSPARENT_MENUS), index_in(&s, &TRANSPARENT_WINDOWS)), (false, 1));
+        assert_eq!(
+            (
+                check_in(&s, &TRANSPARENT_MENUS),
+                index_in(&s, &TRANSPARENT_WINDOWS)
+            ),
+            (false, 1)
+        );
         assert_eq!(TRANSPARENT_WINDOWS.choices, ["Off", "On"]);
         assert_eq!(
-            (find_check("Transparent menus"), find_combo("Transparent windows")),
+            (
+                find_check("Transparent menus"),
+                find_combo("Transparent windows")
+            ),
             (Some(&TRANSPARENT_MENUS), Some(&TRANSPARENT_WINDOWS))
         );
 
@@ -623,8 +869,16 @@ mod tests {
         app.open_settings(settings::APPEARANCE);
         app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(TRANSPARENT_MENUS.label)), "not greyed out");
-        let r = hit_rect(&app, &Action::Settings(SAct::Check(TRANSPARENT_MENUS.label)));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(TRANSPARENT_MENUS.label)),
+            "not greyed out"
+        );
+        let r = hit_rect(
+            &app,
+            &Action::Settings(SAct::Check(TRANSPARENT_MENUS.label)),
+        );
         click(&mut app, &mut c, r);
         assert!(!check(&TRANSPARENT_MENUS));
         assert_eq!(app.state.message.as_deref(), Some("Transparent menus: off"));
@@ -636,8 +890,16 @@ mod tests {
             .map(|h| h.rect)
             .expect("the combo works");
         click(&mut app, &mut c, r);
-        let labels: Vec<String> =
-            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("its menu")
+            .items
+            .iter()
+            .map(|it| it.label.to_string())
+            .collect();
         assert_eq!(labels, TRANSPARENT_WINDOWS.choices);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);
@@ -655,16 +917,25 @@ mod tests {
     #[test]
     fn thick_lines_from_200_percent() {
         assert!(
-            !settings::thick_lines_live(1.0) && !settings::thick_lines_live(1.75) && !settings::thick_lines_live(1.994)
+            !settings::thick_lines_live(1.0)
+                && !settings::thick_lines_live(1.75)
+                && !settings::thick_lines_live(1.994)
         );
-        assert!(settings::thick_lines_live(2.0) && settings::thick_lines_live(2.5) && settings::thick_lines_live(4.0));
+        assert!(
+            settings::thick_lines_live(2.0)
+                && settings::thick_lines_live(2.5)
+                && settings::thick_lines_live(4.0)
+        );
         let key = Action::Settings(SAct::Check(THICK_LINES.label));
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::APPEARANCE);
         app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
-        assert!(!app.hits.iter().any(|h| h.action == key), "greyed out at 100 %");
+        assert!(
+            !app.hits.iter().any(|h| h.action == key),
+            "greyed out at 100 %"
+        );
         let greyed = app
             .hits
             .iter()
@@ -691,12 +962,21 @@ mod tests {
     /// each is live: a click toggles a check, the combo lists its choices and keeps the one picked.
     #[test]
     fn audio_cpu_and_mixer_settings() {
-        let checks = |s: &Store| [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS].map(|c| check_in(s, c));
+        let checks =
+            |s: &Store| [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS].map(|c| check_in(s, c));
         let s = Store::parse("");
-        assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([false, true, false], 3), "as found");
-        let s =
-            Store::parse("auto_close=1\nsmart_disable=0\nalign_tick_lengths=1\nresampling_quality=512-point sinc\n");
-        assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([true, false, true], 8));
+        assert_eq!(
+            (checks(&s), index_in(&s, &RESAMPLING_QUALITY)),
+            ([false, true, false], 3),
+            "as found"
+        );
+        let s = Store::parse(
+            "auto_close=1\nsmart_disable=0\nalign_tick_lengths=1\nresampling_quality=512-point sinc\n",
+        );
+        assert_eq!(
+            (checks(&s), index_in(&s, &RESAMPLING_QUALITY)),
+            ([true, false, true], 8)
+        );
         assert_eq!(
             RESAMPLING_QUALITY.choices,
             [
@@ -730,7 +1010,9 @@ mod tests {
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
             assert!(
-                !app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)),
+                !app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Placeholder(k.label)),
                 "{} is not greyed out",
                 k.label
             );
@@ -748,14 +1030,24 @@ mod tests {
         let r = combo(&app);
         click(&mut app, &mut c, r);
         let items = &app.state.playlist.popup.as_ref().expect("its menu").items;
-        let rows: Vec<(String, bool)> = items.iter().map(|it| (it.label.to_string(), it.head)).collect();
-        let mut want: Vec<(String, bool)> =
-            RESAMPLING_QUALITY.choices.iter().map(|ch| (ch.to_string(), false)).collect();
+        let rows: Vec<(String, bool)> = items
+            .iter()
+            .map(|it| (it.label.to_string(), it.head))
+            .collect();
+        let mut want: Vec<(String, bool)> = RESAMPLING_QUALITY
+            .choices
+            .iter()
+            .map(|ch| (ch.to_string(), false))
+            .collect();
         want.insert(5, ("High quality / slowest".into(), true));
         want.insert(2, ("Average quality".into(), true));
         want.insert(0, ("Low quality / fastest".into(), true));
         assert_eq!(rows, want);
-        assert_eq!(items[5].mark, crate::playlist::Mark::Radio(true), "24-point sinc marked");
+        assert_eq!(
+            items[5].mark,
+            crate::playlist::Mark::Radio(true),
+            "24-point sinc marked"
+        );
         let item = hit_rect(&app, &Action::PlPopup(11));
         click(&mut app, &mut c, item);
         assert_eq!(
@@ -789,7 +1081,9 @@ mod tests {
         };
         for s in SLIDERS {
             assert!(
-                !app.hits.iter().any(|h| h.action == Action::Placeholder(s.label)),
+                !app.hits
+                    .iter()
+                    .any(|h| h.action == Action::Placeholder(s.label)),
                 "{} is not greyed out",
                 s.label
             );
@@ -805,8 +1099,16 @@ mod tests {
         app.mouse_up();
         assert_eq!(slider(&VERTICAL_SCROLLING_SPEED), 128);
         app.mouse_move(x + w + 40.0, r.cy());
-        assert_eq!(slider(&VERTICAL_SCROLLING_SPEED), 128, "released: the mouse no longer moves it");
-        assert_eq!(slider(&HORIZONTAL_SCROLLING_SPEED), 256, "the other one stays");
+        assert_eq!(
+            slider(&VERTICAL_SCROLLING_SPEED),
+            128,
+            "released: the mouse no longer moves it"
+        );
+        assert_eq!(
+            slider(&HORIZONTAL_SCROLLING_SPEED),
+            256,
+            "the other one stays"
+        );
         app.paint(&mut c, None);
         // The wheel: 32 a notch, kept in 0..=512.
         let (r, _, _) = track(&app, &HORIZONTAL_SCROLLING_SPEED);
@@ -817,7 +1119,10 @@ mod tests {
         app.wheel(0.0, -1.0, false, false);
         app.wheel(0.0, -1.0, false, false);
         assert_eq!(slider(&HORIZONTAL_SCROLLING_SPEED), 224);
-        assert_eq!(app.state.settings.scroll, scroll, "the page does not scroll");
+        assert_eq!(
+            app.state.settings.scroll, scroll,
+            "the page does not scroll"
+        );
         set_slider(&HORIZONTAL_SCROLLING_SPEED, 500);
         app.wheel(0.0, 1.0, false, false);
         assert_eq!(slider(&HORIZONTAL_SCROLLING_SPEED), 512);
@@ -838,14 +1143,28 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         set_slider(&VERTICAL_SCROLLING_SPEED, 32);
         app.mouse_down_middle();
-        assert_eq!(slider(&VERTICAL_SCROLLING_SPEED), VERTICAL_SCROLLING_SPEED.default, "middle click");
+        assert_eq!(
+            slider(&VERTICAL_SCROLLING_SPEED),
+            VERTICAL_SCROLLING_SPEED.default,
+            "middle click"
+        );
         set_slider(&VERTICAL_SCROLLING_SPEED, 32);
         app.mouse_down_right();
         app.mouse_up();
         let menu = app.state.playlist.popup.clone().expect("the slider's menu");
-        assert_eq!(menu.items.iter().map(|i| i.label.to_string()).collect::<Vec<_>>(), ["Reset"]);
+        assert_eq!(
+            menu.items
+                .iter()
+                .map(|i| i.label.to_string())
+                .collect::<Vec<_>>(),
+            ["Reset"]
+        );
         app.act(Action::PlPopup(0));
-        assert_eq!(slider(&VERTICAL_SCROLLING_SPEED), VERTICAL_SCROLLING_SPEED.default, "Reset");
+        assert_eq!(
+            slider(&VERTICAL_SCROLLING_SPEED),
+            VERTICAL_SCROLLING_SPEED.default,
+            "Reset"
+        );
         set_slider(&VERTICAL_SCROLLING_SPEED, 256);
         set_slider(&HORIZONTAL_SCROLLING_SPEED, 256);
     }
@@ -860,22 +1179,38 @@ mod tests {
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
         let shown = |app: &App| {
-            let rows = settings::page(settings::AUDIO, &app.state).into_iter().flat_map(|g| g.rows);
+            let rows = settings::page(settings::AUDIO, &app.state)
+                .into_iter()
+                .flat_map(|g| g.rows);
             rows.into_iter().find_map(|r| match r {
                 Row::Value(v, l) if l == BROWSER_PREVIEW_TRACK.label => Some(v),
                 _ => None,
             })
         };
-        assert_eq!(shown(&app).as_deref(), Some("---"), "the box shows --- for none");
+        assert_eq!(
+            shown(&app).as_deref(),
+            Some("---"),
+            "the box shows --- for none"
+        );
         let key = Action::Settings(SAct::Number(BROWSER_PREVIEW_TRACK.label));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(BROWSER_PREVIEW_TRACK.label)));
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(BROWSER_PREVIEW_TRACK.label))
+        );
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
-        assert_eq!(app.state.message.as_deref(), Some("Browser preview track: the mouse wheel changes it"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Browser preview track: the mouse wheel changes it")
+        );
         app.mouse_move(r.cx(), r.cy());
         app.wheel(0.0, 1.0, false, false);
         assert_eq!(number(&BROWSER_PREVIEW_TRACK), 1);
-        assert_eq!(app.state.message.as_deref(), Some("Browser preview track: 1"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Browser preview track: 1")
+        );
         app.wheel(0.0, 2.0, false, false);
         assert_eq!(number(&BROWSER_PREVIEW_TRACK), 2, "one a notch");
         app.wheel(0.0, -1.0, false, false);
@@ -918,19 +1253,37 @@ mod tests {
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
         let r = hit_rect(&app, &Action::Settings(SAct::Number(METRONOME_TRACK.label)));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(METRONOME_TRACK.label)));
-        assert_eq!((number(&METRONOME_TRACK), crate::metronome::switch().track()), (0, 0), "the master by default");
+        assert!(
+            !app.hits
+                .iter()
+                .any(|h| h.action == Action::Placeholder(METRONOME_TRACK.label))
+        );
+        assert_eq!(
+            (number(&METRONOME_TRACK), crate::metronome::switch().track()),
+            (0, 0),
+            "the master by default"
+        );
         app.mouse_move(r.cx(), r.cy());
         app.wheel(0.0, 1.0, false, false);
-        assert_eq!((number(&METRONOME_TRACK), crate::metronome::switch().track()), (1, 1));
+        assert_eq!(
+            (number(&METRONOME_TRACK), crate::metronome::switch().track()),
+            (1, 1)
+        );
         assert_eq!(app.state.message.as_deref(), Some("Metronome track: 1"));
         let inserts = crate::edit::mixer::inserts(&app.state.session);
         set_number(&METRONOME_TRACK, inserts);
         app.wheel(0.0, 1.0, false, false);
-        assert_eq!(number(&METRONOME_TRACK), inserts, "up to the last insert track");
+        assert_eq!(
+            number(&METRONOME_TRACK),
+            inserts,
+            "up to the last insert track"
+        );
         set_number(&METRONOME_TRACK, 1);
         app.wheel(0.0, -1.0, false, false);
-        assert_eq!((number(&METRONOME_TRACK), crate::metronome::switch().track()), (0, 0));
+        assert_eq!(
+            (number(&METRONOME_TRACK), crate::metronome::switch().track()),
+            (0, 0)
+        );
         assert_eq!(app.state.message.as_deref(), Some("Metronome track: ---"));
     }
 
@@ -953,7 +1306,10 @@ mod tests {
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
         assert!(check(&INVERT_PENCIL_BUTTONS));
-        assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: on"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Swap mouse buttons for drawing: on")
+        );
         // Kept: a new start shows it ticked; a click unticks it.
         let mut app = App::new(None);
         app.open_settings(settings::SHORTCUTS);
@@ -962,7 +1318,10 @@ mod tests {
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
         assert!(!check(&INVERT_PENCIL_BUTTONS));
-        assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: off"));
+        assert_eq!(
+            app.state.message.as_deref(),
+            Some("Swap mouse buttons for drawing: off")
+        );
     }
 
     /// Settings ▸ Recording (spec: ui/settings.md "Recording"): every control works, and each is the setting the Record
@@ -974,9 +1333,15 @@ mod tests {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::RECORDING);
-        app.state.settings.folded.extend(["Input / output", "Mixer"]);
+        app.state
+            .settings
+            .folded
+            .extend(["Input / output", "Mixer"]);
         app.paint(&mut c, None);
-        assert_eq!(settings::TABS[settings::RECORDING].1, "Audio devices, mixer & recording");
+        assert_eq!(
+            settings::TABS[settings::RECORDING].1,
+            "Audio devices, mixer & recording"
+        );
         // Nothing in Recording is greyed out; About link stays inside the sidebar.
         let win = settings::rect(&app.state);
         let about = hit_rect(&app, &Action::Settings(SAct::Tab(settings::ABOUT)));
@@ -1012,7 +1377,11 @@ mod tests {
                 Some(format!("{label}: {}", if was { "off" } else { "on" }).as_str())
             );
             o.toggle(&crate::settings_file::store());
-            assert_eq!(check(o.check()), was, "{label}: the menus' toggle is the page's check");
+            assert_eq!(
+                check(o.check()),
+                was,
+                "{label}: the menus' toggle is the page's check"
+            );
         }
         // Start on input off from the page ends a wait for input, as its button does.
         Opt::Wait.toggle(&crate::settings_file::store());
@@ -1041,12 +1410,23 @@ mod tests {
         };
         let r = combo(&app, COUNT_IN_LENGTH.label);
         click(&mut app, &mut c, r);
-        let labels: Vec<String> =
-            app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
+        let labels: Vec<String> = app
+            .state
+            .playlist
+            .popup
+            .as_ref()
+            .expect("its menu")
+            .items
+            .iter()
+            .map(|it| it.label.to_string())
+            .collect();
         assert_eq!(labels, ["1 bar", "2 bars"]);
         let item = hit_rect(&app, &Action::PlPopup(1));
         click(&mut app, &mut c, item);
-        assert_eq!(crate::record::precount_bars(&crate::settings_file::store()), 2);
+        assert_eq!(
+            crate::record::precount_bars(&crate::settings_file::store()),
+            2
+        );
         crate::record::set_precount_bars(&crate::settings_file::store(), 1);
         assert_eq!(choice(&COUNT_IN_LENGTH), "1 bar");
         // Auto-create audio clips is the mixer menu's.

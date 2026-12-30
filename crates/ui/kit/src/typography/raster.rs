@@ -86,13 +86,15 @@ impl TextRenderer {
                 Rc::clone(bitmap)
             } else {
                 let data = self.layout.font_data(g.font)?;
-                let font = FontRef::from_index(&data, info.index)
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "font face no longer exists"))?;
+                let font = FontRef::from_index(&data, info.index).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "font face no longer exists")
+                })?;
                 let variations = axes.iter().filter_map(|(tag, value)| {
                     let axis = info.axes.iter().find(|axis| axis.tag == *tag)?;
-                    value
-                        .is_finite()
-                        .then_some(Setting { tag: u32::from_be_bytes(*tag), value: value.clamp(axis.min, axis.max) })
+                    value.is_finite().then_some(Setting {
+                        tag: u32::from_be_bytes(*tag),
+                        value: value.clamp(axis.min, axis.max),
+                    })
                 });
                 let mut scaler = self
                     .scale
@@ -101,7 +103,9 @@ impl TextRenderer {
                     .hint(true)
                     .variations(variations)
                     .build();
-                let image = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, g.glyph);
+                let image = Render::new(&[Source::Outline])
+                    .format(Format::Alpha)
+                    .render(&mut scaler, g.glyph);
                 let mut bitmap = GpuGlyph {
                     key: glyph_key,
                     coverage: Vec::new(),
@@ -133,7 +137,11 @@ impl TextRenderer {
             bytes = bytes.saturating_add(glyph.coverage.len() + std::mem::size_of::<GpuGlyph>());
             glyphs.push(glyph);
         }
-        let line = Rc::new(GpuGlyphRun { glyphs, advance: shaped.width, ascent: shaped.ascent.ceil() as i32 });
+        let line = Rc::new(GpuGlyphRun {
+            glyphs,
+            advance: shaped.width,
+            ascent: shaped.ascent.ceil() as i32,
+        });
         if bytes <= 8 << 20 {
             self.lines.insert(key, Rc::clone(&line), bytes.max(1));
         }
@@ -142,7 +150,14 @@ impl TextRenderer {
 }
 
 /// Composite the same glyph masks used by the GPU atlas onto the CPU canvas.
-pub(crate) fn draw_line(pix: &mut Pixmap, clip: (i32, i32, i32, i32), x: i32, y: i32, color: Color, run: &GpuGlyphRun) {
+pub(crate) fn draw_line(
+    pix: &mut Pixmap,
+    clip: (i32, i32, i32, i32),
+    x: i32,
+    y: i32,
+    color: Color,
+    run: &GpuGlyphRun,
+) {
     let width = pix.width() as i32;
     let height = pix.height() as i32;
     let data = pix.data_mut();
@@ -160,7 +175,8 @@ pub(crate) fn draw_line(pix: &mut Pixmap, clip: (i32, i32, i32, i32), x: i32, y:
                 if dx < clip.0.max(0) || dx >= clip.2.min(width) {
                     continue;
                 }
-                let a = u32::from(g.coverage[((j as u32 * g.width + i as u32) * 4 + 3) as usize]) * u32::from(color.a)
+                let a = u32::from(g.coverage[((j as u32 * g.width + i as u32) * 4 + 3) as usize])
+                    * u32::from(color.a)
                     / 255;
                 if a == 0 {
                     continue;
@@ -168,7 +184,8 @@ pub(crate) fn draw_line(pix: &mut Pixmap, clip: (i32, i32, i32, i32), x: i32, y:
                 let at = ((dy * width + dx) * 4) as usize;
                 for (channel, value) in [color.r, color.g, color.b, 255].into_iter().enumerate() {
                     data[at + channel] =
-                        ((u32::from(value) * a + u32::from(data[at + channel]) * (255 - a) + 127) / 255) as u8;
+                        ((u32::from(value) * a + u32::from(data[at + channel]) * (255 - a) + 127)
+                            / 255) as u8;
                 }
             }
         }
@@ -184,7 +201,8 @@ mod tests {
 
     fn renderer() -> (TextRenderer, FontId) {
         let mut renderer = TextRenderer::default();
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts/Barlow/BarlowSemiCondensed-Regular.ttf");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fonts/Barlow/BarlowSemiCondensed-Regular.ttf");
         let font = renderer.fonts_mut().register(path).unwrap()[0];
         (renderer, font)
     }
@@ -193,8 +211,17 @@ mod tests {
     fn cpu_and_gpu_use_the_same_cached_glyphs_at_different_scales() {
         let (mut renderer, font) = renderer();
         let small = renderer.line(font, "AV café", 20.0, &[]).unwrap();
-        assert!(small.glyphs.iter().any(|g| g.coverage.iter().skip(3).step_by(4).any(|&a| a > 0 && a < 255)));
-        assert!(Rc::ptr_eq(&small, &renderer.line(font, "AV café", 20.0, &[]).unwrap()));
+        assert!(small.glyphs.iter().any(|g| {
+            g.coverage
+                .iter()
+                .skip(3)
+                .step_by(4)
+                .any(|&a| a > 0 && a < 255)
+        }));
+        assert!(Rc::ptr_eq(
+            &small,
+            &renderer.line(font, "AV café", 20.0, &[]).unwrap()
+        ));
         let large = renderer.line(font, "AV café", 40.0, &[]).unwrap();
         assert!((large.advance - 2.0 * small.advance).abs() < 0.1);
         assert_ne!(small.glyphs[0].key, large.glyphs[0].key);
@@ -202,11 +229,32 @@ mod tests {
         let mut canvas = Canvas::new(160, 80, 2.0).unwrap();
         canvas.begin_gpu_draws();
         canvas.push_clip(Rect::new(4.0, 3.0, 30.0, 25.0));
-        canvas.shaped_text(&mut renderer, font, 20.0, &[], 0.0, 0.0, Color::rgb(0xffffff), "AV café").unwrap();
+        canvas
+            .shaped_text(
+                &mut renderer,
+                font,
+                20.0,
+                &[],
+                0.0,
+                0.0,
+                Color::rgb(0xffffff),
+                "AV café",
+            )
+            .unwrap();
         let draws = canvas.take_gpu_draws();
-        let DrawCommand::TextRun(command) = &draws.commands()[0] else { panic!("expected text") };
+        let DrawCommand::TextRun(command) = &draws.commands()[0] else {
+            panic!("expected text")
+        };
         assert_eq!(&command.run, &*large);
-        assert!(canvas.pixmap.data().as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        assert!(
+            canvas
+                .pixmap
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[3] > 0)
+        );
         for (i, p) in canvas.pixmap.data().as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (i % 160, i / 160);
             if !(8..68).contains(&x) || !(6..56).contains(&y) {
@@ -224,9 +272,21 @@ mod tests {
         }
         let mut renderer = TextRenderer::default();
         let font = renderer.fonts_mut().register(path).unwrap()[0];
-        assert!(renderer.fonts().info(font).unwrap().axes.iter().any(|a| a.tag == *b"wght"));
-        let light = renderer.line(font, "Haze", 32.0, &[(*b"wght", 300.0)]).unwrap();
-        let bold = renderer.line(font, "Haze", 32.0, &[(*b"wght", 800.0)]).unwrap();
+        assert!(
+            renderer
+                .fonts()
+                .info(font)
+                .unwrap()
+                .axes
+                .iter()
+                .any(|a| a.tag == *b"wght")
+        );
+        let light = renderer
+            .line(font, "Haze", 32.0, &[(*b"wght", 300.0)])
+            .unwrap();
+        let bold = renderer
+            .line(font, "Haze", 32.0, &[(*b"wght", 800.0)])
+            .unwrap();
         assert_ne!(light.glyphs[0].coverage, bold.glyphs[0].coverage);
         assert_ne!(light.glyphs[0].key, bold.glyphs[0].key);
     }

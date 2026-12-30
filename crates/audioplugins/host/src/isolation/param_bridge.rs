@@ -84,9 +84,21 @@ pub fn decode_request(bytes: &[u8]) -> Result<(u64, u32, f64, &[u8]), String> {
     if bytes.len() < REQUEST_BYTES || !(bytes.len() - REQUEST_BYTES).is_multiple_of(12) {
         return Err("invalid plugin parameter request".into());
     }
-    let request = u64::from_le_bytes(bytes[0..8].try_into().map_err(|_| "invalid request number")?);
-    let id = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| "invalid parameter id")?);
-    let value = f64::from_le_bytes(bytes[12..20].try_into().map_err(|_| "invalid parameter value")?);
+    let request = u64::from_le_bytes(
+        bytes[0..8]
+            .try_into()
+            .map_err(|_| "invalid request number")?,
+    );
+    let id = u32::from_le_bytes(
+        bytes[8..12]
+            .try_into()
+            .map_err(|_| "invalid parameter id")?,
+    );
+    let value = f64::from_le_bytes(
+        bytes[12..20]
+            .try_into()
+            .map_err(|_| "invalid parameter value")?,
+    );
     if !value.is_finite() || !(0.0..=1.0).contains(&value) {
         return Err("invalid normalized plugin parameter".into());
     }
@@ -107,13 +119,30 @@ pub fn decode_result(bytes: &[u8]) -> Result<ParamResult, String> {
     if bytes.len() != RESULT_BYTES || bytes[12] > 1 || bytes[13] > 1 {
         return Err("invalid plugin parameter result".into());
     }
-    let request = u64::from_le_bytes(bytes[0..8].try_into().map_err(|_| "invalid request number")?);
-    let id = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| "invalid parameter id")?);
-    let value = f64::from_le_bytes(bytes[14..22].try_into().map_err(|_| "invalid parameter value")?);
+    let request = u64::from_le_bytes(
+        bytes[0..8]
+            .try_into()
+            .map_err(|_| "invalid request number")?,
+    );
+    let id = u32::from_le_bytes(
+        bytes[8..12]
+            .try_into()
+            .map_err(|_| "invalid parameter id")?,
+    );
+    let value = f64::from_le_bytes(
+        bytes[14..22]
+            .try_into()
+            .map_err(|_| "invalid parameter value")?,
+    );
     if bytes[13] != 0 && (!value.is_finite() || !(0.0..=1.0).contains(&value)) {
         return Err("invalid normalized plugin parameter".into());
     }
-    Ok(ParamResult { request, id, accepted: bytes[12] != 0, value: (bytes[13] != 0).then_some(value) })
+    Ok(ParamResult {
+        request,
+        id,
+        accepted: bytes[12] != 0,
+        value: (bytes[13] != 0).then_some(value),
+    })
 }
 
 pub fn encode_events(events: &[ParamEvent]) -> Vec<u8> {
@@ -139,11 +168,18 @@ pub fn decode_events(bytes: &[u8]) -> Result<Vec<ParamEvent>, String> {
     events
         .iter()
         .map(|event| {
-            let id = u32::from_le_bytes(event[1..5].try_into().map_err(|_| "invalid parameter id")?);
-            let value = f64::from_le_bytes(event[5..13].try_into().map_err(|_| "invalid parameter value")?);
+            let id =
+                u32::from_le_bytes(event[1..5].try_into().map_err(|_| "invalid parameter id")?);
+            let value = f64::from_le_bytes(
+                event[5..13]
+                    .try_into()
+                    .map_err(|_| "invalid parameter value")?,
+            );
             match event[0] {
                 0 => Ok(ParamEvent::Begin(id)),
-                1 if value.is_finite() && (0.0..=1.0).contains(&value) => Ok(ParamEvent::Value(id, value)),
+                1 if value.is_finite() && (0.0..=1.0).contains(&value) => {
+                    Ok(ParamEvent::Value(id, value))
+                }
                 2 => Ok(ParamEvent::End(id)),
                 _ => Err("invalid plugin parameter event".into()),
             }

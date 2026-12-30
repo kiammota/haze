@@ -119,7 +119,9 @@ pub fn global_cursor_position(window: &Window) -> Option<(i32, i32)> {
     }
     #[cfg(target_os = "linux")]
     {
-        (backend(window) == Backend::X11).then(linux::global_pointer).flatten()
+        (backend(window) == Backend::X11)
+            .then(linux::global_pointer)
+            .flatten()
     }
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {

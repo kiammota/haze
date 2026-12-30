@@ -29,7 +29,9 @@ impl SearchView {
 
     pub fn hit_char(&self, text: &str, x: f32) -> usize {
         let len = line_edit::char_len(text);
-        let Some(rect) = self.rect.get() else { return len };
+        let Some(rect) = self.rect.get() else {
+            return len;
+        };
         line_edit::hit_char(len, rect.x, self.scroll.get(), &self.xs.borrow(), x)
     }
 
@@ -44,8 +46,11 @@ impl SearchView {
         let (focused, select_on_focus, shift) = focus;
         let ch = self.hit_char(text, x);
         let now = crate::anim::now();
-        let double =
-            focused && self.click.get().is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
+        let double = focused
+            && self
+                .click
+                .get()
+                .is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
         self.click.set(if double { None } else { Some((now, ch)) });
         if double && !text.is_empty() {
             let (lo, hi) = line_edit::word_bounds(text, ch);
@@ -99,12 +104,22 @@ impl SearchInput<'_> {
         };
         ui.c.fill_rrect(r, 4.0, t.sunken_dark);
         ui.c.stroke_rrect(r, 4.0, 1.0, edge);
-        icons::draw(ui.c, Icon::Search, Rect::new(r.x + 8.0, r.cy() - 7.0, 14.0, 14.0), t.text_dim);
+        icons::draw(
+            ui.c,
+            Icon::Search,
+            Rect::new(r.x + 8.0, r.cy() - 7.0, 14.0, 14.0),
+            t.text_dim,
+        );
 
         let font = Font::new(13);
         let y = (r.cy() - ui.c.line_height(font) / 2.0).round();
         let clear_w = if self.text.is_empty() { 0.0 } else { 24.0 };
-        let inner = Rect::new(r.x + 26.0, r.y + 3.0, (r.w - 30.0 - clear_w).max(0.0), r.h - 6.0);
+        let inner = Rect::new(
+            r.x + 26.0,
+            r.y + 3.0,
+            (r.w - 30.0 - clear_w).max(0.0),
+            r.h - 6.0,
+        );
         let style = Style {
             font,
             text: t.text,
@@ -116,8 +131,23 @@ impl SearchInput<'_> {
             sel_inset_y: 1.0,
             caret_inset_y: 1.0,
         };
-        let cache = ViewCache { rect: &self.view.rect, scroll: &self.view.scroll, xs: &self.view.xs, hit_rect: inner };
-        line_edit::draw(ui, style, inner, y, self.text, self.cursor, self.anchor, self.focused, Some(cache));
+        let cache = ViewCache {
+            rect: &self.view.rect,
+            scroll: &self.view.scroll,
+            xs: &self.view.xs,
+            hit_rect: inner,
+        };
+        line_edit::draw(
+            ui,
+            style,
+            inner,
+            y,
+            self.text,
+            self.cursor,
+            self.anchor,
+            self.focused,
+            Some(cache),
+        );
         if self.text.is_empty() && !self.focused {
             ui.c.text_clip(font, inner.x, y, inner.w, t.text_dim, self.placeholder);
         }
@@ -127,7 +157,11 @@ impl SearchInput<'_> {
             if hov {
                 ui.c.fill_rrect(clear, 3.0, t.window_border.with_alpha(70));
             }
-            ui.c.icon(&ui::tabler::X, clear.inset(3.0), if hov { t.glyph } else { t.text_dim });
+            ui.c.icon(
+                &ui::tabler::X,
+                clear.inset(3.0),
+                if hov { t.glyph } else { t.text_dim },
+            );
         }
     }
 }
@@ -140,7 +174,10 @@ pub enum SearchField {
     Mixer,
 }
 
-fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<usize>, &mut bool, &SearchView) {
+fn parts(
+    s: &mut State,
+    field: SearchField,
+) -> (&str, &mut usize, &mut Option<usize>, &mut bool, &SearchView) {
     match field {
         SearchField::Settings => (
             &s.settings.find,
@@ -176,10 +213,19 @@ fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<us
 impl App {
     pub(crate) fn search_press(&mut self, field: SearchField, select_on_focus: bool) {
         let (text, cursor, anchor, focused, view) = parts(&mut self.state, field);
-        let start = view.press(text, cursor, anchor, (*focused, select_on_focus, self.shift), self.mouse.0);
+        let start = view.press(
+            text,
+            cursor,
+            anchor,
+            (*focused, select_on_focus, self.shift),
+            self.mouse.0,
+        );
         *focused = true;
-        self.drag =
-            if self.pressed.is_some() { start.map(|anchor| Drag::SearchSelect { field, anchor }) } else { None };
+        self.drag = if self.pressed.is_some() {
+            start.map(|anchor| Drag::SearchSelect { field, anchor })
+        } else {
+            None
+        };
         self.invalidate();
     }
 
@@ -202,7 +248,9 @@ mod tests {
     fn search_view(text: &str) -> SearchView {
         let view = SearchView::default();
         view.rect.set(Some(Rect::new(20.0, 0.0, 200.0, 28.0)));
-        *view.xs.borrow_mut() = (0..=text.chars().count()).map(|i| i as f32 * 10.0).collect();
+        *view.xs.borrow_mut() = (0..=text.chars().count())
+            .map(|i| i as f32 * 10.0)
+            .collect();
         view
     }
 
@@ -211,11 +259,20 @@ mod tests {
         let text = "café kick";
         let view = search_view(text);
         let (mut cursor, mut anchor) = (0, None);
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, (false, false, false), 40.0), Some(2));
+        assert_eq!(
+            view.press(text, &mut cursor, &mut anchor, (false, false, false), 40.0),
+            Some(2)
+        );
         assert_eq!((cursor, anchor), (2, None));
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, (true, false, false), 40.0), None);
+        assert_eq!(
+            view.press(text, &mut cursor, &mut anchor, (true, false, false), 40.0),
+            None
+        );
         assert_eq!((cursor, anchor), (4, Some(0)));
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, (true, false, true), 90.0), Some(0));
+        assert_eq!(
+            view.press(text, &mut cursor, &mut anchor, (true, false, true), 90.0),
+            Some(0)
+        );
         assert_eq!((cursor, anchor), (7, Some(0)));
     }
 
@@ -229,12 +286,36 @@ mod tests {
         app.mouse = (40.0, 10.0);
         app.pressed = Some(Action::BrowserSearch);
         app.search_press(SearchField::Settings, true);
-        assert_eq!((app.state.settings.find_cursor, app.state.settings.find_anchor), (9, Some(0)));
+        assert_eq!(
+            (
+                app.state.settings.find_cursor,
+                app.state.settings.find_anchor
+            ),
+            (9, Some(0))
+        );
         app.search_drag(SearchField::Settings, 2, 90.0);
-        assert_eq!((app.state.settings.find_cursor, app.state.settings.find_anchor), (7, Some(2)));
+        assert_eq!(
+            (
+                app.state.settings.find_cursor,
+                app.state.settings.find_anchor
+            ),
+            (7, Some(2))
+        );
         app.search_press(SearchField::Browser, false);
-        assert_eq!((app.state.browser_search_cursor, app.state.browser_search_anchor), (2, None));
+        assert_eq!(
+            (
+                app.state.browser_search_cursor,
+                app.state.browser_search_anchor
+            ),
+            (2, None)
+        );
         app.search_drag(SearchField::Browser, 2, 90.0);
-        assert_eq!((app.state.browser_search_cursor, app.state.browser_search_anchor), (7, Some(2)));
+        assert_eq!(
+            (
+                app.state.browser_search_cursor,
+                app.state.browser_search_anchor
+            ),
+            (7, Some(2))
+        );
     }
 }

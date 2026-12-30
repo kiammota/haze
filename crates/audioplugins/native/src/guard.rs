@@ -21,7 +21,8 @@ pub const ACCESS_VIOLATION: u32 = 0xC000_0005;
 
 /// A plugin method: up to six integer or pointer arguments (unused trailing ones are ignored by the method). It may
 /// unwind: its runtime raises its errors as exceptions.
-type Method = unsafe extern "system-unwind" fn(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr) -> IntPtr;
+type Method =
+    unsafe extern "system-unwind" fn(IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr) -> IntPtr;
 
 /// Calls plugin method `f` (a function pointer read from the plugin's method table, or its entry point) with up to six
 /// integer / pointer arguments. `Err` carries the exception code when the plugin raised one it did not handle (its text
@@ -57,7 +58,11 @@ pub fn describe(code: u32) -> String {
 pub fn describe_with(code: u32, message: &str) -> String {
     let text = message.split_whitespace().collect::<Vec<_>>().join(" ");
     let text = text.trim_end_matches('.');
-    if text.is_empty() || text.chars().count() > 100 { describe(code) } else { format!("{}: {text}", describe(code)) }
+    if text.is_empty() || text.chars().count() > 100 {
+        describe(code)
+    } else {
+        format!("{}: {text}", describe(code))
+    }
 }
 
 #[cfg(test)]
@@ -70,12 +75,18 @@ mod tests {
 
     #[test]
     fn calls_with_fewer_arguments_than_six() {
-        assert_eq!(unsafe { call(add as *const (), [1, 2, 3, 99, 99, 99]) }, Ok(6));
+        assert_eq!(
+            unsafe { call(add as *const (), [1, 2, 3, 99, 99, 99]) },
+            Ok(6)
+        );
     }
 
     #[test]
     fn null_function_pointer_returns_access_violation() {
-        assert_eq!(unsafe { call(std::ptr::null(), [0; 6]) }, Err(ACCESS_VIOLATION));
+        assert_eq!(
+            unsafe { call(std::ptr::null(), [0; 6]) },
+            Err(ACCESS_VIOLATION)
+        );
     }
 
     #[test]
@@ -86,7 +97,10 @@ mod tests {
         unsafe extern "system" fn bad(p: IntPtr) -> IntPtr {
             unsafe { std::ptr::read_volatile(p as *const IntPtr) }
         }
-        assert_eq!(unsafe { call(bad as *const (), [8, 0, 0, 0, 0, 0]) }, Err(ACCESS_VIOLATION));
+        assert_eq!(
+            unsafe { call(bad as *const (), [8, 0, 0, 0, 0, 0]) },
+            Err(ACCESS_VIOLATION)
+        );
     }
 
     #[cfg(windows)]
@@ -103,7 +117,10 @@ mod tests {
             unsafe { RaiseException(RUNTIME_ERROR, 1, 0, std::ptr::null()) };
             0
         }
-        assert_eq!(unsafe { call(raise as *const (), [0; 6]) }, Err(RUNTIME_ERROR));
+        assert_eq!(
+            unsafe { call(raise as *const (), [0; 6]) },
+            Err(RUNTIME_ERROR)
+        );
     }
 
     /// A runtime error's object: class pointer, then the message as a counted UTF-16 string.
@@ -145,8 +162,14 @@ mod tests {
             }
             0
         }
-        assert_eq!(unsafe { call(raise as *const (), [0; 6]) }, Err(RUNTIME_ERROR));
+        assert_eq!(
+            unsafe { call(raise as *const (), [0; 6]) },
+            Err(RUNTIME_ERROR)
+        );
         assert_eq!(last_message(), "Bad index");
-        assert_eq!(describe_with(RUNTIME_ERROR, &last_message()), "plugin error: Bad index");
+        assert_eq!(
+            describe_with(RUNTIME_ERROR, &last_message()),
+            "plugin error: Bad index"
+        );
     }
 }

@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::ext::audio_ports::{
-    clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_MONO,
+    clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS,
+    CLAP_PORT_MONO,
 };
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
 use clap_sys::host::clap_host;
@@ -69,7 +70,10 @@ unsafe extern "C" fn port_get(
     true
 }
 
-static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports { count: Some(port_count), get: Some(port_get) };
+static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
+    count: Some(port_count),
+    get: Some(port_get),
+};
 
 unsafe extern "C" fn yes(_: *const clap_plugin) -> bool {
     true
@@ -97,7 +101,9 @@ unsafe extern "C" fn process(_: *const clap_plugin, p: *const clap_process) -> c
     match input {
         Some(b) => {
             let inp = unsafe { std::slice::from_raw_parts(*b.data32, n) };
-            out.iter_mut().zip(inp).for_each(|(o, i)| *o = i * 0.5 + 0.25);
+            out.iter_mut()
+                .zip(inp)
+                .for_each(|(o, i)| *o = i * 0.5 + 0.25);
         }
         None => out.fill(0.25),
     }
@@ -116,7 +122,10 @@ unsafe extern "C" fn count(_: *const clap_plugin_factory) -> u32 {
     1
 }
 
-unsafe extern "C" fn descriptor(_: *const clap_plugin_factory, _: u32) -> *const clap_plugin_descriptor {
+unsafe extern "C" fn descriptor(
+    _: *const clap_plugin_factory,
+    _: u32,
+) -> *const clap_plugin_descriptor {
     &DESC.0
 }
 

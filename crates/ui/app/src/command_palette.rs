@@ -127,7 +127,11 @@ fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
             }
         }
         settings::Row::ShortcutRef(act, _) => out.push((*act).to_string()),
-        settings::Row::Binding(slot, _) => out.push(crate::shortcuts::bindings::COMMANDS[slot.command].label.into()),
+        settings::Row::Binding(slot, _) => out.push(
+            crate::shortcuts::bindings::COMMANDS[slot.command]
+                .label
+                .into(),
+        ),
         settings::Row::MotionTuning => {
             out.push("Smooth & animation tuning (debug)".to_string());
             for p in &crate::motion::TUNING_PARAMS {
@@ -172,9 +176,21 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
 
     // 1. Direct workspace actions & menu commands across the 6 unified menus.
     for (id, menu_title, shortcut, label, act) in [
-        ("act:play", "Project", "global_play_pause", "Play / Pause transport", Action::Play),
+        (
+            "act:play",
+            "Project",
+            "global_play_pause",
+            "Play / Pause transport",
+            Action::Play,
+        ),
         ("act:stop", "Project", "", "Stop transport", Action::Stop),
-        ("act:settings", "Settings", "global_settings", "Open Settings...", Action::OpenSettings),
+        (
+            "act:settings",
+            "Settings",
+            "global_settings",
+            "Open Settings...",
+            Action::OpenSettings,
+        ),
         (
             "act:install_plugin",
             "Plugins • VST2 VST3 CLAP",
@@ -226,8 +242,15 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
             EntryKind::Setting,
             label,
             (*desc).into(),
-            if idx == settings::GENERAL { s.settings.bindings.primary_label("global_settings") } else { String::new() },
-            PaletteCmd::OpenSettingsTab { tab: idx, find: None },
+            if idx == settings::GENERAL {
+                s.settings.bindings.primary_label("global_settings")
+            } else {
+                String::new()
+            },
+            PaletteCmd::OpenSettingsTab {
+                tab: idx,
+                find: None,
+            },
             30,
             false,
         );
@@ -251,7 +274,10 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
                 format!("Setting: {} › {}", title, gr.title),
                 sub,
                 String::new(),
-                PaletteCmd::OpenSettingsTab { tab: idx, find: Some(gr.title.to_string()) },
+                PaletteCmd::OpenSettingsTab {
+                    tab: idx,
+                    find: Some(gr.title.to_string()),
+                },
                 20,
                 true,
             );
@@ -264,7 +290,10 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
                         format!("Setting: {title} › {cl}"),
                         format!("{title} • {}", gr.title),
                         String::new(),
-                        PaletteCmd::OpenSettingsTab { tab: idx, find: Some(cl) },
+                        PaletteCmd::OpenSettingsTab {
+                            tab: idx,
+                            find: Some(cl),
+                        },
                         18,
                         true,
                     );
@@ -279,15 +308,21 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
         "Settings: About Haze".into(),
         "Version, updates & links".into(),
         String::new(),
-        PaletteCmd::OpenSettingsTab { tab: settings::ABOUT, find: None },
+        PaletteCmd::OpenSettingsTab {
+            tab: settings::ABOUT,
+            find: None,
+        },
         25,
         false,
     );
 
     // 3. Installed instruments & effects (favorites receive slight boost).
     for g in &s.plugdb.lists.gens {
-        let sub =
-            format!("Add instrument to Channel Rack • {} • {}", crate::plugin_db::format_label(g.format), g.vendor);
+        let sub = format!(
+            "Add instrument to Channel Rack • {} • {}",
+            crate::plugin_db::format_label(g.format),
+            g.vendor
+        );
         push_catalog_item(
             &mut out,
             format!("inst:{}", g.name),
@@ -301,7 +336,11 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
         );
     }
     for fx in &s.plugdb.lists.fx {
-        let sub = format!("Add effect to Mixer track • {} • {}", crate::plugin_db::format_label(fx.format), fx.vendor);
+        let sub = format!(
+            "Add effect to Mixer track • {} • {}",
+            crate::plugin_db::format_label(fx.format),
+            fx.vendor
+        );
         push_catalog_item(
             &mut out,
             format!("fx:{}", fx.name),
@@ -350,14 +389,18 @@ pub fn collect_entries(s: &crate::app::State, query: &str) -> Vec<PaletteEntry> 
         let m = if pq.is_empty() {
             crate::fuzzy::Match::default()
         } else {
-            let Some(m) = crate::fuzzy::match_prepared(&pq, &item.prep_label, Some(&item.prep_sub)) else {
+            let Some(m) = crate::fuzzy::match_prepared(&pq, &item.prep_label, Some(&item.prep_sub))
+            else {
                 continue;
             };
             m
         };
         let hist_boost = s.cmd_palette.history.boost(&item.id);
-        let score =
-            if pq.is_empty() { item.base_bonus / 2 + hist_boost } else { m.score + item.base_bonus + hist_boost };
+        let score = if pq.is_empty() {
+            item.base_bonus / 2 + hist_boost
+        } else {
+            m.score + item.base_bonus + hist_boost
+        };
         entries.push(PaletteEntry {
             id: item.id.clone(),
             kind: item.kind,
@@ -463,7 +506,9 @@ impl App {
                     self.state.message = Some(msg);
                 }
             }
-            PaletteCmd::AppAction(Action::Settings(settings::SAct::Plug(settings::Plug::Install))) => {
+            PaletteCmd::AppAction(Action::Settings(settings::SAct::Plug(
+                settings::Plug::Install,
+            ))) => {
                 self.install_plugin_dialog();
             }
             PaletteCmd::AppAction(act) => self.act(act),
@@ -540,7 +585,15 @@ impl App {
             _ => {}
         }
 
-        let outcome = crate::line_edit::handle_key(&mut p.query, &mut p.cursor, &mut p.anchor, key, ctrl, alt, shift);
+        let outcome = crate::line_edit::handle_key(
+            &mut p.query,
+            &mut p.cursor,
+            &mut p.anchor,
+            key,
+            ctrl,
+            alt,
+            shift,
+        );
         if outcome == crate::line_edit::KeyOutcome::Changed {
             p.selected = 0;
             p.top = 0;
@@ -553,7 +606,9 @@ impl App {
         let entries = collect_entries(&self.state, &self.state.cmd_palette.query);
         let max_top = entries.len().saturating_sub(view::VISIBLE_ROWS);
         let p = &mut self.state.cmd_palette;
-        let next = (p.top as f32 - delta * 3.0).round().clamp(0.0, max_top as f32) as usize;
+        let next = (p.top as f32 - delta * 3.0)
+            .round()
+            .clamp(0.0, max_top as f32) as usize;
         p.top = next;
         self.invalidate();
     }

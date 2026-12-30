@@ -49,7 +49,9 @@ impl serde::Serialize for StateBytes {
 impl<'de> serde::Deserialize<'de> for StateBytes {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = <String as serde::Deserialize>::deserialize(d)?;
-        from_hex(&text).map(StateBytes).ok_or_else(|| serde::de::Error::custom("not a hex string"))
+        from_hex(&text)
+            .map(StateBytes)
+            .ok_or_else(|| serde::de::Error::custom("not a hex string"))
     }
 }
 
@@ -68,7 +70,9 @@ fn from_hex(t: &str) -> Option<Vec<u8>> {
     if !t.len().is_multiple_of(2) {
         return None;
     }
-    t.chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect()
+    t.chunks(2)
+        .map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok())
+        .collect()
 }
 
 /// The persisted field holding the Sytrus state.
@@ -122,10 +126,24 @@ impl Default for CitrusParams {
             edit: Mutex::new(None),
             previews: Mutex::new(Vec::new()),
             playing: [AtomicU64::new(0), AtomicU64::new(0)],
-            mod_x: FloatParam::new("Mod A", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
-                .with_poly_modulation_id(MOD_X_POLY),
-            mod_y: FloatParam::new("Mod B", 0.0, FloatRange::Linear { min: -1.0, max: 1.0 })
-                .with_poly_modulation_id(MOD_Y_POLY),
+            mod_x: FloatParam::new(
+                "Mod A",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_poly_modulation_id(MOD_X_POLY),
+            mod_y: FloatParam::new(
+                "Mod B",
+                0.0,
+                FloatRange::Linear {
+                    min: -1.0,
+                    max: 1.0,
+                },
+            )
+            .with_poly_modulation_id(MOD_Y_POLY),
         }
     }
 }
@@ -145,7 +163,9 @@ impl CitrusParams {
     /// become the state the host saves. False, and nothing changes, when the state was replaced since version `version`
     /// was read.
     pub fn stored(&self, version: u64, bytes: Vec<u8>) -> bool {
-        let Ok(mut s) = self.state.write() else { return false };
+        let Ok(mut s) = self.state.write() else {
+            return false;
+        };
         if self.state_version.load(Ordering::Acquire) != version {
             return false;
         }
@@ -156,7 +176,9 @@ impl CitrusParams {
     /// The patch of the edited state: the audio thread plays it from its next block. False, and nothing changes, when
     /// the state was replaced since version `version` was read.
     pub fn play(&self, version: u64, patch: patch::Patch) -> bool {
-        let Ok(_s) = self.state.read() else { return false };
+        let Ok(_s) = self.state.read() else {
+            return false;
+        };
         if self.state_version.load(Ordering::Acquire) != version {
             return false;
         }
@@ -170,7 +192,9 @@ impl CitrusParams {
     /// thread plays `patch` from its next block. The state version stays (the audio thread does not load the bytes
     /// again). False, and nothing changes, when the state was replaced since version `version` was read.
     pub fn edited(&self, version: u64, bytes: Vec<u8>, patch: patch::Patch) -> bool {
-        let Ok(mut s) = self.state.write() else { return false };
+        let Ok(mut s) = self.state.write() else {
+            return false;
+        };
         if self.state_version.load(Ordering::Acquire) != version {
             return false;
         }
@@ -213,9 +237,16 @@ const MOD_Y_POLY: u32 = 2;
 fn start_mods(rest: &[NoteEvent<ChannelLevels>], timing: u32, id: i32) -> [f32; 2] {
     let mut mods = [0.0; 2];
     for e in rest.iter().take_while(|e| e.timing() == timing) {
-        if let NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } = *e
+        if let NoteEvent::PolyModulation {
+            voice_id,
+            poly_modulation_id,
+            normalized_offset,
+            ..
+        } = *e
             && voice_id == id
-            && let Some(k) = [MOD_X_POLY, MOD_Y_POLY].iter().position(|&p| p == poly_modulation_id)
+            && let Some(k) = [MOD_X_POLY, MOD_Y_POLY]
+                .iter()
+                .position(|&p| p == poly_modulation_id)
         {
             mods[k] = normalized_offset;
         }
@@ -286,10 +317,23 @@ impl CitrusPlugin {
             for (note, on) in q.drain(..) {
                 if on {
                     let velocity = 100.0 / 128.0;
-                    let id =
-                        self.engine.note_on(NoteOn { levels: self.levels(note, velocity), velocity, release: 0.5 });
-                    self.held.push(Held { note, channel: PREVIEW, voice_id: None, id, tune: 0.0 });
-                } else if let Some(i) = self.held.iter().position(|h| h.note == note && h.channel == PREVIEW) {
+                    let id = self.engine.note_on(NoteOn {
+                        levels: self.levels(note, velocity),
+                        velocity,
+                        release: 0.5,
+                    });
+                    self.held.push(Held {
+                        note,
+                        channel: PREVIEW,
+                        voice_id: None,
+                        id,
+                        tune: 0.0,
+                    });
+                } else if let Some(i) = self
+                    .held
+                    .iter()
+                    .position(|h| h.note == note && h.channel == PREVIEW)
+                {
                     let h = self.held.remove(i);
                     self.engine.note_off(h.id);
                 }
@@ -309,11 +353,24 @@ impl CitrusPlugin {
     /// channel's, which Haze sends (spec: plugins/citrus.md §2).
     fn levels(&self, note: u8, velocity: f32) -> Levels {
         let link = self.engine.state().is_none_or(|s| s.switch(8) != 0);
-        let v = if link { (velocity * 128.0).round().min(128.0) * 0.01 } else { 1.0 };
+        let v = if link {
+            (velocity * 128.0).round().min(128.0) * 0.01
+        } else {
+            1.0
+        };
         Levels {
             vol: dsp::level::curve(v),
             pan: 0.0,
-            pitch: note_pitch(&Held { note, channel: 0, voice_id: None, id: 0, tune: 0.0 }, self.bend),
+            pitch: note_pitch(
+                &Held {
+                    note,
+                    channel: 0,
+                    voice_id: None,
+                    id: 0,
+                    tune: 0.0,
+                },
+                self.bend,
+            ),
             mod_x: self.params.mod_x.value(),
             mod_y: self.params.mod_y.value(),
         }
@@ -349,7 +406,8 @@ impl Plugin for CitrusPlugin {
         _ctx: &mut impl InitContext<Self>,
     ) -> bool {
         self.engine.set_rate(config.sample_rate.round() as u32);
-        self.engine.set_offline(config.process_mode == ProcessMode::Offline);
+        self.engine
+            .set_offline(config.process_mode == ProcessMode::Offline);
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
         self.params.state_version.fetch_add(1, Ordering::AcqRel);
         self.pick_up_state();
@@ -394,20 +452,43 @@ impl Plugin for CitrusPlugin {
             let t = (ev.timing() as usize).min(len);
             if t > at {
                 let (left, right) = out.split_at_mut(1);
-                self.engine.render(&mut left[0][at..t], &mut right[0][at..t]);
+                self.engine
+                    .render(&mut left[0][at..t], &mut right[0][at..t]);
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { timing, note, velocity, voice_id, channel } => {
+                NoteEvent::NoteOn {
+                    timing,
+                    note,
+                    velocity,
+                    voice_id,
+                    channel,
+                } => {
                     let mut levels = self.levels(note, velocity);
                     if let Some(v) = voice_id {
                         let [x, y] = start_mods(&self.events[i + 1..], timing, v);
                         (levels.mod_x, levels.mod_y) = (levels.mod_x + x, levels.mod_y + y);
                     }
-                    let id = self.engine.note_on(NoteOn { levels, velocity, release: 0.5 });
-                    self.held.push(Held { note, channel, voice_id, id, tune: 0.0 });
+                    let id = self.engine.note_on(NoteOn {
+                        levels,
+                        velocity,
+                        release: 0.5,
+                    });
+                    self.held.push(Held {
+                        note,
+                        channel,
+                        voice_id,
+                        id,
+                        tune: 0.0,
+                    });
                 }
-                NoteEvent::NoteOff { note, voice_id, channel, velocity, .. } => {
+                NoteEvent::NoteOff {
+                    note,
+                    voice_id,
+                    channel,
+                    velocity,
+                    ..
+                } => {
                     let _ = velocity;
                     if let Some(i) = self.held.iter().position(|h| match voice_id {
                         Some(v) => h.voice_id == Some(v),
@@ -428,12 +509,26 @@ impl Plugin for CitrusPlugin {
                 }
                 // Portamento and slide notes (spec: audio/channel-voices.md): the host's tuning of a key's notes, the
                 // one its id names or else every note of the key, ringing ones too.
-                NoteEvent::PolyTuning { note, voice_id, channel, tuning, .. } => {
-                    let named =
-                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                NoteEvent::PolyTuning {
+                    note,
+                    voice_id,
+                    channel,
+                    tuning,
+                    ..
+                } => {
+                    let named = voice_id.is_some_and(|v| {
+                        self.held
+                            .iter()
+                            .chain(&self.ringing)
+                            .any(|h| h.voice_id == Some(v))
+                    });
                     let bend = self.bend;
                     for h in self.held.iter_mut().chain(self.ringing.iter_mut()) {
-                        let hit = if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel };
+                        let hit = if named {
+                            h.voice_id == voice_id
+                        } else {
+                            h.note == note && h.channel == channel
+                        };
                         if hit {
                             h.tune = tuning * 100.0;
                             self.engine.bend(h.id, note_pitch(h, bend));
@@ -441,31 +536,57 @@ impl Plugin for CitrusPlugin {
                     }
                 }
                 // A note's own pan (a note expression): the note its id names, or else every note of the key.
-                NoteEvent::PolyPan { note, voice_id, channel, pan, .. } => {
-                    let named =
-                        voice_id.is_some_and(|v| self.held.iter().chain(&self.ringing).any(|h| h.voice_id == Some(v)));
+                NoteEvent::PolyPan {
+                    note,
+                    voice_id,
+                    channel,
+                    pan,
+                    ..
+                } => {
+                    let named = voice_id.is_some_and(|v| {
+                        self.held
+                            .iter()
+                            .chain(&self.ringing)
+                            .any(|h| h.voice_id == Some(v))
+                    });
                     for h in self.held.iter().chain(&self.ringing) {
-                        if if named { h.voice_id == voice_id } else { h.note == note && h.channel == channel } {
+                        if if named {
+                            h.voice_id == voice_id
+                        } else {
+                            h.note == note && h.channel == channel
+                        } {
                             self.engine.note_pan(h.id, pan);
                         }
                     }
                 }
                 // A note's mod X / Y (the host's per-note modulation of Mod X / Mod Y), added to the parameter.
-                NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => {
+                NoteEvent::PolyModulation {
+                    voice_id,
+                    poly_modulation_id,
+                    normalized_offset,
+                    ..
+                } => {
                     let k = match poly_modulation_id {
                         MOD_X_POLY => 0,
                         MOD_Y_POLY => 1,
                         _ => continue,
                     };
-                    let value = [&self.params.mod_x, &self.params.mod_y][k].value() + normalized_offset;
-                    for h in self.held.iter().chain(&self.ringing).filter(|h| h.voice_id == Some(voice_id)) {
+                    let value =
+                        [&self.params.mod_x, &self.params.mod_y][k].value() + normalized_offset;
+                    for h in self
+                        .held
+                        .iter()
+                        .chain(&self.ringing)
+                        .filter(|h| h.voice_id == Some(voice_id))
+                    {
                         self.engine.note_mod(h.id, k, value);
                     }
                 }
                 // The channel's volume and pan from Haze (spec: plugins/host-link.md "Channel levels").
-                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan), .. } => {
-                    self.engine.set_channel(volume, pan)
-                }
+                NoteEvent::MidiSysEx {
+                    message: ChannelLevels(volume, pan),
+                    ..
+                } => self.engine.set_channel(volume, pan),
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as the other Lemon instruments.
                     self.bend = (value * 2.0 - 1.0) * 200.0;
@@ -483,10 +604,15 @@ impl Plugin for CitrusPlugin {
         }
         if at < len {
             let (left, right) = out.split_at_mut(1);
-            self.engine.render(&mut left[0][at..len], &mut right[0][at..len]);
+            self.engine
+                .render(&mut left[0][at..len], &mut right[0][at..len]);
         }
         self.show_playing();
-        if self.engine.voices() > 0 { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if self.engine.voices() > 0 {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -495,13 +621,17 @@ impl ClapPlugin for CitrusPlugin {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's six-operator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for CitrusPlugin {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Citrs";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -528,28 +658,42 @@ mod tests {
     /// A note's mods are the per-note modulation right after its note-on, at the same time and for its voice.
     #[test]
     fn a_note_starts_with_its_mods() {
-        let m = |timing, voice_id, poly_modulation_id, normalized_offset| NoteEvent::PolyModulation {
-            timing,
-            voice_id,
-            poly_modulation_id,
-            normalized_offset,
-        };
+        let m =
+            |timing, voice_id, poly_modulation_id, normalized_offset| NoteEvent::PolyModulation {
+                timing,
+                voice_id,
+                poly_modulation_id,
+                normalized_offset,
+            };
         let rest = [
             m(5, 7, MOD_X_POLY, 0.25),
             m(5, 8, MOD_Y_POLY, 0.5),
-            NoteEvent::PolyPan { timing: 5, voice_id: Some(7), channel: 0, note: 60, pan: 1.0 },
+            NoteEvent::PolyPan {
+                timing: 5,
+                voice_id: Some(7),
+                channel: 0,
+                note: 60,
+                pan: 1.0,
+            },
             m(5, 7, MOD_Y_POLY, -0.5),
             m(6, 7, MOD_X_POLY, 1.0),
         ];
         assert_eq!(start_mods(&rest, 5, 7), [0.25, -0.5]);
         assert_eq!(start_mods(&rest, 5, 9), [0.0, 0.0]);
-        assert_eq!(start_mods(&rest[4..], 5, 7), [0.0, 0.0], "a later one is a change, not the start");
+        assert_eq!(
+            start_mods(&rest[4..], 5, 7),
+            [0.0, 0.0],
+            "a later one is a change, not the start"
+        );
     }
 
     #[test]
     fn held_keys_as_bits() {
         assert_eq!(playing_bits([].into_iter()), [0, 0]);
-        assert_eq!(playing_bits([0, 63, 64, 127, 60, 60].into_iter()), [1 | 1 << 63 | 1 << 60, 1 | 1 << 63]);
+        assert_eq!(
+            playing_bits([0, 63, 64, 127, 60, 60].into_iter()),
+            [1 | 1 << 63 | 1 << 60, 1 | 1 << 63]
+        );
     }
 
     /// A Sytrus state goes into a plugin state and comes back byte for byte; an empty one stands for the default patch.
@@ -557,16 +701,25 @@ mod tests {
     fn plugin_states_carry_the_sytrus_state() {
         let fl = preset::test_state(&[1.0]);
         let blob = plugin_state_from_fl(&fl);
-        assert_eq!(u64::from_le_bytes(blob[..8].try_into().unwrap()) as usize, blob.len() - 8);
+        assert_eq!(
+            u64::from_le_bytes(blob[..8].try_into().unwrap()) as usize,
+            blob.len() - 8
+        );
         assert_eq!(fl_from_plugin_state(&blob), Some(fl.clone()));
         assert_eq!(fl_from_plugin_state(&blob[8..]), Some(fl));
-        assert_eq!(fl_from_plugin_state(&plugin_state_from_fl(&[])), Some(Vec::new()));
+        assert_eq!(
+            fl_from_plugin_state(&plugin_state_from_fl(&[])),
+            Some(Vec::new())
+        );
         assert_eq!(fl_from_plugin_state(b"{\"params\":{},\"fields\":{}}"), None);
         assert_eq!(fl_from_plugin_state(&[1, 2, 3]), None);
         // The persisted field is the state as hex.
         let json = serde_json::to_string(&StateBytes(vec![0, 0xAB, 7])).unwrap();
         assert_eq!(json, "\"00ab07\"");
-        assert_eq!(serde_json::from_str::<StateBytes>(&json).unwrap(), StateBytes(vec![0, 0xAB, 7]));
+        assert_eq!(
+            serde_json::from_str::<StateBytes>(&json).unwrap(),
+            StateBytes(vec![0, 0xAB, 7])
+        );
         assert!(serde_json::from_str::<StateBytes>("\"0g\"").is_err());
     }
 
@@ -579,6 +732,9 @@ mod tests {
 
         let large: Vec<u8> = (0..65536).map(|i| (i * 31 + 17) as u8).collect();
         let json = serde_json::to_string(&StateBytes(large.clone())).unwrap();
-        assert_eq!(serde_json::from_str::<StateBytes>(&json).unwrap(), StateBytes(large));
+        assert_eq!(
+            serde_json::from_str::<StateBytes>(&json).unwrap(),
+            StateBytes(large)
+        );
     }
 }

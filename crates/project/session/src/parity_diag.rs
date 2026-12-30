@@ -35,7 +35,9 @@ impl SessionSignalProbe {
     pub fn set_max_frames(&self, limit: Option<u64>) {
         self.max_frames.store(limit.unwrap_or(0), Ordering::Relaxed);
         self.engine.set_max_frames(limit);
-        if let Some(frames) = limit.and_then(|n| usize::try_from(n).ok()).and_then(|n| n.checked_mul(2))
+        if let Some(frames) = limit
+            .and_then(|n| usize::try_from(n).ok())
+            .and_then(|n| n.checked_mul(2))
             && let Ok(mut samples) = self.device_samples.lock()
         {
             let additional = frames.saturating_sub(samples.len());
@@ -60,7 +62,9 @@ impl SessionSignalProbe {
         if width == 0 || !self.engine.has_delivered() {
             return;
         }
-        let Ok(mut samples) = self.device_samples.lock() else { return };
+        let Ok(mut samples) = self.device_samples.lock() else {
+            return;
+        };
         let available = interleaved.len() / width;
         let limit = self.max_frames.load(Ordering::Relaxed);
         let frames = if limit == 0 {
@@ -93,7 +97,10 @@ impl SessionSignalProbe {
     pub fn snapshot(&self) -> ParitySnapshot {
         let mut device_pre_clamp = SignalStats::default();
         let mut device_post_clamp = SignalStats::default();
-        let samples = self.device_samples.lock().map_or_else(|_| Vec::new(), |samples| samples.clone());
+        let samples = self
+            .device_samples
+            .lock()
+            .map_or_else(|_| Vec::new(), |samples| samples.clone());
         device_pre_clamp.push_interleaved(&samples);
         for block in samples.chunks(1024) {
             let mut clamped = [0.0; 1024];
@@ -106,8 +113,14 @@ impl SessionSignalProbe {
             stages: self.engine.snapshot(),
             device_pre_clamp,
             device_post_clamp,
-            encoder_input: self.encoder_input.lock().map_or_else(|_| SignalStats::default(), |g| g.clone()),
-            decoded_export: self.decoded_export.lock().map_or_else(|_| BTreeMap::new(), |g| g.clone()),
+            encoder_input: self
+                .encoder_input
+                .lock()
+                .map_or_else(|_| SignalStats::default(), |g| g.clone()),
+            decoded_export: self
+                .decoded_export
+                .lock()
+                .map_or_else(|_| BTreeMap::new(), |g| g.clone()),
         }
     }
 }
@@ -131,9 +144,15 @@ mod tests {
         clamped.push_interleaved(&[1.0, -1.0, 0.25, -0.5, 0.75, 0.75]);
         assert_eq!(snapshot.device_pre_clamp.frames, 3);
         assert_eq!(snapshot.device_pre_clamp.clipped, 2);
-        assert_eq!(snapshot.device_pre_clamp.delta_db(&expected), (0.0, 0.0, 0.0));
+        assert_eq!(
+            snapshot.device_pre_clamp.delta_db(&expected),
+            (0.0, 0.0, 0.0)
+        );
         assert_eq!(snapshot.device_post_clamp.clipped, 0);
-        assert_eq!(snapshot.device_post_clamp.delta_db(&clamped), (0.0, 0.0, 0.0));
+        assert_eq!(
+            snapshot.device_post_clamp.delta_db(&clamped),
+            (0.0, 0.0, 0.0)
+        );
 
         probe.clear();
         assert_eq!(probe.snapshot().device_pre_clamp.frames, 0);
@@ -152,7 +171,8 @@ pub struct ParitySnapshot {
 
 /// Decodes an exported audio file (WAV/FLAC/MP3/OGG) back into sample stats using the engine's Symphonia decoder.
 pub fn decode_audio_stats(path: &Path) -> Result<(u32, SignalStats), String> {
-    let sample = engine::sample::load(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
+    let sample =
+        engine::sample::load(path).map_err(|e| format!("decode {}: {e}", path.display()))?;
     let mut stats = SignalStats::default();
     let mut interleaved = Vec::with_capacity(sample.left.len() * 2);
     for (&l, &r) in sample.left.iter().zip(&sample.right) {
@@ -192,30 +212,69 @@ fn fmt_row(out: &mut String, label: &str, live: &SignalStats, exp: &SignalStats)
 }
 
 /// Formats a stage-by-stage comparison table between live playback and offline export snapshots.
-pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &ParitySnapshot) -> String {
+pub fn format_comparison_report(
+    title: &str,
+    live: &ParitySnapshot,
+    exp: &ParitySnapshot,
+) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "=== Parity Diagnostic Report: {title} ===");
-    fmt_row(&mut out, "generators_total", &live.stages.generators_total, &exp.stages.generators_total);
+    fmt_row(
+        &mut out,
+        "generators_total",
+        &live.stages.generators_total,
+        &exp.stages.generators_total,
+    );
 
-    let mut chs: Vec<usize> =
-        live.stages.instruments_by_channel.keys().chain(exp.stages.instruments_by_channel.keys()).copied().collect();
+    let mut chs: Vec<usize> = live
+        .stages
+        .instruments_by_channel
+        .keys()
+        .chain(exp.stages.instruments_by_channel.keys())
+        .copied()
+        .collect();
     chs.sort_unstable();
     chs.dedup();
     for c in chs {
-        let l = live.stages.instruments_by_channel.get(&c).cloned().unwrap_or_default();
-        let e = exp.stages.instruments_by_channel.get(&c).cloned().unwrap_or_default();
+        let l = live
+            .stages
+            .instruments_by_channel
+            .get(&c)
+            .cloned()
+            .unwrap_or_default();
+        let e = exp
+            .stages
+            .instruments_by_channel
+            .get(&c)
+            .cloned()
+            .unwrap_or_default();
         if l.peak_max() > 0.0 || e.peak_max() > 0.0 {
             fmt_row(&mut out, &format!("inst[{c}]"), &l, &e);
         }
     }
 
-    let mut gen_tracks: Vec<usize> =
-        live.stages.generators_by_track.keys().chain(exp.stages.generators_by_track.keys()).copied().collect();
+    let mut gen_tracks: Vec<usize> = live
+        .stages
+        .generators_by_track
+        .keys()
+        .chain(exp.stages.generators_by_track.keys())
+        .copied()
+        .collect();
     gen_tracks.sort_unstable();
     gen_tracks.dedup();
     for t in gen_tracks {
-        let l = live.stages.generators_by_track.get(&t).cloned().unwrap_or_default();
-        let e = exp.stages.generators_by_track.get(&t).cloned().unwrap_or_default();
+        let l = live
+            .stages
+            .generators_by_track
+            .get(&t)
+            .cloned()
+            .unwrap_or_default();
+        let e = exp
+            .stages
+            .generators_by_track
+            .get(&t)
+            .cloned()
+            .unwrap_or_default();
         if l.peak_max() > 0.0 || e.peak_max() > 0.0 {
             fmt_row(&mut out, &format!("gen_to_track[{t}]"), &l, &e);
         }
@@ -233,11 +292,32 @@ pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &Parity
     slots.sort_unstable();
     slots.dedup();
     for (t, s) in slots {
-        let li = live.stages.effects_in.get(&(t, s)).cloned().unwrap_or_default();
-        let ei = exp.stages.effects_in.get(&(t, s)).cloned().unwrap_or_default();
-        let lo = live.stages.effects_out.get(&(t, s)).cloned().unwrap_or_default();
-        let eo = exp.stages.effects_out.get(&(t, s)).cloned().unwrap_or_default();
-        if li.peak_max() > 0.0 || ei.peak_max() > 0.0 || lo.peak_max() > 0.0 || eo.peak_max() > 0.0 {
+        let li = live
+            .stages
+            .effects_in
+            .get(&(t, s))
+            .cloned()
+            .unwrap_or_default();
+        let ei = exp
+            .stages
+            .effects_in
+            .get(&(t, s))
+            .cloned()
+            .unwrap_or_default();
+        let lo = live
+            .stages
+            .effects_out
+            .get(&(t, s))
+            .cloned()
+            .unwrap_or_default();
+        let eo = exp
+            .stages
+            .effects_out
+            .get(&(t, s))
+            .cloned()
+            .unwrap_or_default();
+        if li.peak_max() > 0.0 || ei.peak_max() > 0.0 || lo.peak_max() > 0.0 || eo.peak_max() > 0.0
+        {
             fmt_row(&mut out, &format!("fx_in[{t}:{s}]"), &li, &ei);
             fmt_row(&mut out, &format!("fx_out[{t}:{s}]"), &lo, &eo);
         }
@@ -259,13 +339,20 @@ pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &Parity
         let ei = exp.stages.buses_in.get(&b).cloned().unwrap_or_default();
         let lo = live.stages.buses_out.get(&b).cloned().unwrap_or_default();
         let eo = exp.stages.buses_out.get(&b).cloned().unwrap_or_default();
-        if li.peak_max() > 0.0 || ei.peak_max() > 0.0 || lo.peak_max() > 0.0 || eo.peak_max() > 0.0 {
+        if li.peak_max() > 0.0 || ei.peak_max() > 0.0 || lo.peak_max() > 0.0 || eo.peak_max() > 0.0
+        {
             fmt_row(&mut out, &format!("bus_in[{b}]"), &li, &ei);
             fmt_row(&mut out, &format!("bus_out[{b}]"), &lo, &eo);
         }
     }
 
-    let mut tracks: Vec<usize> = live.stages.tracks_out.keys().chain(exp.stages.tracks_out.keys()).copied().collect();
+    let mut tracks: Vec<usize> = live
+        .stages
+        .tracks_out
+        .keys()
+        .chain(exp.stages.tracks_out.keys())
+        .copied()
+        .collect();
     tracks.sort_unstable();
     tracks.dedup();
     for t in tracks {
@@ -276,14 +363,49 @@ pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &Parity
         }
     }
 
-    fmt_row(&mut out, "master_pre_gain", &live.stages.master_pre_gain, &exp.stages.master_pre_gain);
-    fmt_row(&mut out, "master_post_gain", &live.stages.master_post_gain, &exp.stages.master_post_gain);
-    fmt_row(&mut out, "engine_delivered", &live.stages.engine_delivered, &exp.stages.engine_delivered);
-    fmt_row(&mut out, "device_pre_clamp", &live.device_pre_clamp, &exp.stages.master_post_gain);
-    fmt_row(&mut out, "device_post_clamp", &live.device_post_clamp, &exp.stages.master_post_gain);
-    fmt_row(&mut out, "encoder_input", &live.device_pre_clamp, &exp.encoder_input);
+    fmt_row(
+        &mut out,
+        "master_pre_gain",
+        &live.stages.master_pre_gain,
+        &exp.stages.master_pre_gain,
+    );
+    fmt_row(
+        &mut out,
+        "master_post_gain",
+        &live.stages.master_post_gain,
+        &exp.stages.master_post_gain,
+    );
+    fmt_row(
+        &mut out,
+        "engine_delivered",
+        &live.stages.engine_delivered,
+        &exp.stages.engine_delivered,
+    );
+    fmt_row(
+        &mut out,
+        "device_pre_clamp",
+        &live.device_pre_clamp,
+        &exp.stages.master_post_gain,
+    );
+    fmt_row(
+        &mut out,
+        "device_post_clamp",
+        &live.device_post_clamp,
+        &exp.stages.master_post_gain,
+    );
+    fmt_row(
+        &mut out,
+        "encoder_input",
+        &live.device_pre_clamp,
+        &exp.encoder_input,
+    );
     for (name, dec) in &exp.decoded_export {
-        fmt_row(&mut out, &format!("decoded[{name}]"), &live.device_pre_clamp, dec);
+        fmt_row(
+            &mut out,
+            &format!("decoded[{name}]"),
+            &live.device_pre_clamp,
+            dec,
+        );
     }
     out
 }
@@ -327,8 +449,11 @@ fn diagnose_project_inner(
 ) -> Result<ParityReport, String> {
     let settings = crate::settings_file::SettingsStore::memory();
     let factory = crate::factory_folder::dir(&settings);
-    let mut ses =
-        crate::session::Session::new(model::Project::default(), crate::transport::Transport::new(factory), settings);
+    let mut ses = crate::session::Session::new(
+        model::Project::default(),
+        crate::transport::Transport::new(factory),
+        settings,
+    );
     // The simulated device pulls the same queue and mixer as live playback,
     // but renders ahead inline so OS scheduling cannot insert silent gaps
     // into a signal-parity measurement.
@@ -372,17 +497,30 @@ fn diagnose_project_inner(
     }
     let project = crate::edit::rack::play_project_in(&ses);
     let pat = project.current_pattern.unwrap_or(1).max(1);
-    let mode = if song { PlayMode::Song } else { PlayMode::Pattern(pat) };
+    let mode = if song {
+        PlayMode::Song
+    } else {
+        PlayMode::Pattern(pat)
+    };
     let ppq = project.ppq.max(4);
     let tempo = project.tick_tempo(ses.tempo());
     let (start_tick, end_tick) = span_ticks.unwrap_or_else(|| {
         let end = if song {
-            project.arrangement().and_then(|a| a.clips.iter().map(|c| c.end()).max()).unwrap_or(0)
+            project
+                .arrangement()
+                .and_then(|a| a.clips.iter().map(|c| c.end()).max())
+                .unwrap_or(0)
         } else {
             project
                 .pattern(pat)
                 .map(|p| {
-                    p.length.unwrap_or_else(|| p.notes.iter().map(|n| n.position + n.length.max(24)).max().unwrap_or(0))
+                    p.length.unwrap_or_else(|| {
+                        p.notes
+                            .iter()
+                            .map(|n| n.position + n.length.max(24))
+                            .max()
+                            .unwrap_or(0)
+                    })
                 })
                 .unwrap_or(0)
         };
@@ -400,7 +538,11 @@ fn diagnose_project_inner(
         markers: Vec::new(),
         loop_frames: None,
         tempo: (tempo, (end_tick - start_tick) as f64 / f64::from(ppq)),
-        track_names: project.mixer.iter().map(|m| m.name.clone().unwrap_or_default()).collect(),
+        track_names: project
+            .mixer
+            .iter()
+            .map(|m| m.name.clone().unwrap_or_default())
+            .collect(),
         tracks: Vec::new(),
         stems: Vec::new(),
     };
@@ -430,7 +572,9 @@ fn diagnose_project_inner(
     };
     for path in &files {
         if let Ok((_, stats)) = decode_audio_stats(path) {
-            let label = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let label = path
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             export_probe.record_decoded_stats(label, stats);
         }
     }
@@ -442,9 +586,11 @@ fn diagnose_project_inner(
 
     // Live playback over [start_tick, end_tick] via Transport::play_counted -> Sim output device.
     ses.transport.set_loop(None);
-    ses.transport.play_counted(&project, mode, start_tick as f64, 0);
+    ses.transport
+        .play_counted(&project, mode, start_tick as f64, 0);
     let expected_secs =
-        engine::laws::tick_to_frame((end_tick - start_tick) as f64, ppq, tempo, rate) as f64 / f64::from(rate);
+        engine::laws::tick_to_frame((end_tick - start_tick) as f64, ppq, tempo, rate) as f64
+            / f64::from(rate);
     let deadline = Instant::now() + Duration::from_secs_f64((expected_secs * 3.0 + 3.0).max(5.0));
     while Instant::now() < deadline {
         if ses.transport.tick() >= end_tick as f64
@@ -463,14 +609,18 @@ fn diagnose_project_inner(
     let live_snap = live_probe.snapshot();
     ses.transport.set_live_probe(None);
     ses.transport.set_export_probe(None);
-    let title = project_path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let title = project_path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let mut text = format_comparison_report(&title, &live_snap, &export_snap);
     let master_out = project.mixer.first().map_or(0, |m| m.audio_out);
     let overlapping_direct: Vec<u16> = project
         .mixer
         .iter()
         .skip(1)
-        .filter(|m| m.enabled && m.audio_out >= 0 && m.audio_out == master_out && m.routes.contains(&0))
+        .filter(|m| {
+            m.enabled && m.audio_out >= 0 && m.audio_out == master_out && m.routes.contains(&0)
+        })
         .map(|m| m.index)
         .collect();
     if !overlapping_direct.is_empty() {
@@ -479,5 +629,10 @@ fn diagnose_project_inner(
             "note: insert track(s) {overlapping_direct:?} also send direct hardware output to pair {master_out} alongside Master routing (heard in live device output, omitted from stereo Master export)"
         );
     }
-    Ok(ParityReport { live: live_snap, export: export_snap, exported_files: files, text })
+    Ok(ParityReport {
+        live: live_snap,
+        export: export_snap,
+        exported_files: files,
+        text,
+    })
 }

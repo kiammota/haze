@@ -56,7 +56,11 @@ pub struct Notification {
 
 impl Notification {
     pub fn card_height(&self) -> f32 {
-        if self.details_expanded && self.details.is_some() { CARD_H + DETAILS_H } else { CARD_H }
+        if self.details_expanded && self.details.is_some() {
+            CARD_H + DETAILS_H
+        } else {
+            CARD_H
+        }
     }
 
     pub fn auto_dismiss_at(&self) -> Option<Instant> {
@@ -223,8 +227,10 @@ impl NotificationQueue {
         let now = Instant::now();
         let ttl = default_ttl(kind);
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) =
-            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
         {
             existing.kind = kind;
             existing.title = title.into();
@@ -276,8 +282,10 @@ impl NotificationQueue {
         let now = Instant::now();
         let progress = progress.map(|p| p.clamp(0.0, 1.0));
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) =
-            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
         {
             existing.kind = NotificationKind::Progress;
             existing.title = title.into();
@@ -329,8 +337,10 @@ impl NotificationQueue {
         let now = Instant::now();
         let ttl = default_ttl(kind);
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) =
-            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
         {
             existing.kind = kind;
             existing.title = title.into();
@@ -352,7 +362,12 @@ impl NotificationQueue {
     }
 
     pub fn success(&mut self, title: impl Into<String>, message: impl Into<String>) -> u64 {
-        self.push(NotificationKind::Success, title, message, DEFAULT_SUCCESS_TTL)
+        self.push(
+            NotificationKind::Success,
+            title,
+            message,
+            DEFAULT_SUCCESS_TTL,
+        )
     }
 
     pub fn warning(&mut self, title: impl Into<String>, message: impl Into<String>) -> u64 {
@@ -380,7 +395,11 @@ impl NotificationQueue {
     }
 
     pub fn toggle_details(&mut self, id: u64) -> bool {
-        let Some(n) = self.entries.iter_mut().find(|n| n.id == id && !n.exiting && n.details.is_some()) else {
+        let Some(n) = self
+            .entries
+            .iter_mut()
+            .find(|n| n.id == id && !n.exiting && n.details.is_some())
+        else {
             return false;
         };
         n.details_expanded = !n.details_expanded;
@@ -439,7 +458,11 @@ impl NotificationQueue {
         let instant = level == anim::Level::Off;
         let dt = self
             .last_tick
-            .map(|prev| now.saturating_duration_since(prev).as_secs_f64().clamp(0.001, 0.05))
+            .map(|prev| {
+                now.saturating_duration_since(prev)
+                    .as_secs_f64()
+                    .clamp(0.001, 0.05)
+            })
             .unwrap_or(1.0 / 60.0);
         self.last_tick = Some(now);
 
@@ -478,14 +501,28 @@ impl NotificationQueue {
                         changed = true;
                     }
                 } else {
-                    let next_p = anim::follow(f64::from(n.presence), 1.0, dt, enter_tau(level)) as f32;
-                    let next_p = if (1.0 - next_p).abs() < 0.01 { 1.0 } else { next_p };
+                    let next_p =
+                        anim::follow(f64::from(n.presence), 1.0, dt, enter_tau(level)) as f32;
+                    let next_p = if (1.0 - next_p).abs() < 0.01 {
+                        1.0
+                    } else {
+                        next_p
+                    };
                     if (next_p - n.presence).abs() > 1e-4 {
                         n.presence = next_p;
                         changed = true;
                     }
-                    let next_y = anim::follow(f64::from(n.y_pos), f64::from(target_y), dt, stack_tau(level)) as f32;
-                    let next_y = if (target_y - next_y).abs() < 0.35 { target_y } else { next_y };
+                    let next_y = anim::follow(
+                        f64::from(n.y_pos),
+                        f64::from(target_y),
+                        dt,
+                        stack_tau(level),
+                    ) as f32;
+                    let next_y = if (target_y - next_y).abs() < 0.35 {
+                        target_y
+                    } else {
+                        next_y
+                    };
                     if (next_y - n.y_pos).abs() > 1e-3 {
                         n.y_pos = next_y;
                         changed = true;
@@ -509,7 +546,10 @@ impl NotificationQueue {
     }
 
     pub fn next_expiry(&self) -> Option<Instant> {
-        self.entries.iter().filter_map(Notification::auto_dismiss_at).min()
+        self.entries
+            .iter()
+            .filter_map(Notification::auto_dismiss_at)
+            .min()
     }
 }
 
@@ -521,8 +561,10 @@ mod tests {
     fn groups_related_events_into_single_notification() {
         anim::set_level(anim::Level::Off);
         let mut center = NotificationQueue::default();
-        let id1 = center.upsert_progress("plugin.install", "Installing", "1/3 CLAP", Some(0.33), None);
-        let id2 = center.upsert_progress("plugin.install", "Installing", "2/3 VST3", Some(0.66), None);
+        let id1 =
+            center.upsert_progress("plugin.install", "Installing", "1/3 CLAP", Some(0.33), None);
+        let id2 =
+            center.upsert_progress("plugin.install", "Installing", "2/3 VST3", Some(0.66), None);
         let id3 = center.finish_progress(
             "plugin.install",
             NotificationKind::Success,

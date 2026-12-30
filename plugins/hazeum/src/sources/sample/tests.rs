@@ -9,7 +9,10 @@ fn zone(spec: SampleZoneSpec, pcm: &[f32]) -> SampleZone {
 }
 
 fn root_spec() -> SampleZoneSpec {
-    SampleZoneSpec { sample_rate: 48_000.0, ..SampleZoneSpec::default() }
+    SampleZoneSpec {
+        sample_rate: 48_000.0,
+        ..SampleZoneSpec::default()
+    }
 }
 
 fn bank(zones: Vec<SampleZone>) -> SampleBank {
@@ -24,7 +27,13 @@ fn close(a: [f32; 2], b: [f32; 2]) {
 
 #[test]
 fn stereo_and_mono_frames_are_interpolated_without_crossing_channels() {
-    let stereo = zone(SampleZoneSpec { channels: 2, ..root_spec() }, &[0.0, 1.0, 1.0, -1.0]);
+    let stereo = zone(
+        SampleZoneSpec {
+            channels: 2,
+            ..root_spec()
+        },
+        &[0.0, 1.0, 1.0, -1.0],
+    );
     close(stereo.frame(0), [0.0, 1.0]);
     close(stereo.interpolated_frame(0.5, false), [0.5, 0.0]);
     close(stereo.frame(2), [0.0, 0.0]);
@@ -36,8 +45,22 @@ fn stereo_and_mono_frames_are_interpolated_without_crossing_channels() {
 
 #[test]
 fn mapping_uses_key_velocity_and_first_matching_zone() {
-    let low = zone(SampleZoneSpec { key_high: 59, velocity_high: 0.5, ..root_spec() }, &[0.25, 0.5]);
-    let high = zone(SampleZoneSpec { key_low: 60, velocity_low: 0.5, ..root_spec() }, &[1.0, 0.0]);
+    let low = zone(
+        SampleZoneSpec {
+            key_high: 59,
+            velocity_high: 0.5,
+            ..root_spec()
+        },
+        &[0.25, 0.5],
+    );
+    let high = zone(
+        SampleZoneSpec {
+            key_low: 60,
+            velocity_low: 0.5,
+            ..root_spec()
+        },
+        &[1.0, 0.0],
+    );
     let fallback = zone(root_spec(), &[-1.0, 0.0]);
     let bank = bank(vec![low, high, fallback]);
     assert_eq!(bank.zone_index(59, 0.5), Some(0));
@@ -84,7 +107,13 @@ fn changing_output_rate_preserves_position_and_initial_offset() {
 
 #[test]
 fn loop_interpolation_wraps_to_the_loop_start_and_preserves_preroll() {
-    let sample = zone(SampleZoneSpec { loop_range: Some(1..4), ..root_spec() }, &[0.0, 0.25, 0.5, 0.75, 1.0]);
+    let sample = zone(
+        SampleZoneSpec {
+            loop_range: Some(1..4),
+            ..root_spec()
+        },
+        &[0.0, 0.25, 0.5, 0.75, 1.0],
+    );
     close(sample.interpolated_frame(0.5, true), [0.125; 2]);
     close(sample.interpolated_frame(3.5, true), [0.5; 2]);
     close(sample.interpolated_frame(4.5, true), [0.375; 2]);
@@ -98,15 +127,33 @@ fn loop_interpolation_wraps_to_the_loop_start_and_preserves_preroll() {
 #[test]
 fn invalid_data_and_out_of_range_reads_are_safe() {
     assert!(matches!(
-        SampleZone::new(SampleZoneSpec { channels: 0, ..root_spec() }, vec![0.0]),
+        SampleZone::new(
+            SampleZoneSpec {
+                channels: 0,
+                ..root_spec()
+            },
+            vec![0.0]
+        ),
         Err(SampleError::InvalidZone)
     ));
     assert!(matches!(
-        SampleZone::new(SampleZoneSpec { loop_range: Some(1..3), ..root_spec() }, vec![0.0; 2]),
+        SampleZone::new(
+            SampleZoneSpec {
+                loop_range: Some(1..3),
+                ..root_spec()
+            },
+            vec![0.0; 2]
+        ),
         Err(SampleError::InvalidZone)
     ));
-    assert!(matches!(SampleZone::new(root_spec(), vec![f32::NAN]), Err(SampleError::InvalidPcm)));
-    assert!(matches!(SampleZone::new(root_spec(), vec![17.0]), Err(SampleError::InvalidPcm)));
+    assert!(matches!(
+        SampleZone::new(root_spec(), vec![f32::NAN]),
+        Err(SampleError::InvalidPcm)
+    ));
+    assert!(matches!(
+        SampleZone::new(root_spec(), vec![17.0]),
+        Err(SampleError::InvalidPcm)
+    ));
     let sample = zone(root_spec(), &[0.25, 0.5]);
     close(sample.interpolated_frame(f64::NAN, true), [0.0; 2]);
     close(sample.interpolated_frame(-1.0, true), [0.0; 2]);
@@ -144,10 +191,19 @@ fn bank_codec_roundtrips_mapping_loops_and_pcm() {
     assert!(SampleBank::decode(&corrupt).is_err());
     corrupt = bytes;
     corrupt[4] = 2;
-    assert!(matches!(SampleBank::decode(&corrupt), Err(SampleError::UnsupportedFormat)));
+    assert!(matches!(
+        SampleBank::decode(&corrupt),
+        Err(SampleError::UnsupportedFormat)
+    ));
 }
 
-fn wav(encoding: u16, channels: u16, bits: u16, pcm: &[u8], extra: Option<(&[u8; 4], &[u8])>) -> Vec<u8> {
+fn wav(
+    encoding: u16,
+    channels: u16,
+    bits: u16,
+    pcm: &[u8],
+    extra: Option<(&[u8; 4], &[u8])>,
+) -> Vec<u8> {
     fn chunk(out: &mut Vec<u8>, name: &[u8; 4], data: &[u8]) {
         out.extend_from_slice(name);
         out.extend_from_slice(&(data.len() as u32).to_le_bytes());
@@ -182,7 +238,12 @@ fn wav_import_supports_pcm_and_float_and_rejects_truncation() {
         (1, 16, vec![0, 128, 0, 0], [-1.0, 0.0]),
         (1, 24, vec![0, 0, 128, 0, 0, 0], [-1.0, 0.0]),
         (1, 32, vec![0, 0, 0, 128, 0, 0, 0, 0], [-1.0, 0.0]),
-        (3, 32, [0.25_f32.to_le_bytes(), (-0.5_f32).to_le_bytes()].concat(), [0.25, -0.5]),
+        (
+            3,
+            32,
+            [0.25_f32.to_le_bytes(), (-0.5_f32).to_le_bytes()].concat(),
+            [0.25, -0.5],
+        ),
     ];
     for (encoding, bits, pcm, expected) in cases {
         let bytes = wav(encoding, 2, bits, &pcm, None);
@@ -221,5 +282,8 @@ fn wav_extensible_accepts_standard_pcm_subtype_only() {
     let sample = SampleZone::from_wav(&bytes, root_spec()).unwrap();
     close(sample.frame(0), [-1.0, 0.5]);
     bytes[44] = 0;
-    assert!(matches!(SampleZone::from_wav(&bytes, root_spec()), Err(SampleError::UnsupportedFormat)));
+    assert!(matches!(
+        SampleZone::from_wav(&bytes, root_spec()),
+        Err(SampleError::UnsupportedFormat)
+    ));
 }

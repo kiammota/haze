@@ -17,7 +17,8 @@ pub(super) fn remove_root(s: &mut crate::app::State, path: &std::path::Path) -> 
     s.browser_names.remove(path);
     save_folders(s);
     let below = format!("{key}/");
-    s.browser_open.retain(|k| *k != key && !k.starts_with(&below));
+    s.browser_open
+        .retain(|k| *k != key && !k.starts_with(&below));
     s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
     format!("Removed {} from the browser", path.display())
 }
@@ -37,18 +38,25 @@ pub(super) fn width_file() -> Option<std::path::PathBuf> {
 
 /// The value of `key=` in `browser.txt`'s text.
 pub(super) fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == key).map(|(_, v)| v.trim())
+    text.lines()
+        .filter_map(|l| l.split_once('='))
+        .find(|(k, _)| k.trim() == key)
+        .map(|(_, v)| v.trim())
 }
 
 pub(super) fn parse_width(text: &str) -> f32 {
     let w = value(text, "width").and_then(|v| v.parse::<f32>().ok());
-    w.filter(|w| w.is_finite()).map_or(crate::views::BROWSER_W, |w| w.max(crate::views::BROWSER_W))
+    w.filter(|w| w.is_finite())
+        .map_or(crate::views::BROWSER_W, |w| w.max(crate::views::BROWSER_W))
 }
 
 /// `options=` the options-menu toggles that are on, by name, comma-separated (spec §4); missing = the defaults.
 pub(super) fn parse_opts(text: &str) -> std::collections::HashSet<&'static str> {
     match value(text, "options") {
-        Some(v) => v.split(',').filter_map(|o| view::ALL_OPTS.iter().copied().find(|k| *k == o.trim())).collect(),
+        Some(v) => v
+            .split(',')
+            .filter_map(|o| view::ALL_OPTS.iter().copied().find(|k| *k == o.trim()))
+            .collect(),
         None => view::DEFAULT_OPTS.iter().copied().collect(),
     }
 }
@@ -64,7 +72,9 @@ pub fn load_opts() -> std::collections::HashSet<&'static str> {
 "
         ));
     }
-    let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let legacy = width_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
     if let Some(v) = value(&legacy, "options") {
         crate::settings_file::write("browser.options", v);
     }
@@ -92,7 +102,11 @@ pub(super) fn save_value(key: &str, v: &str) {
 
 /// Keeps the options for the next run.
 pub(super) fn save_opts(opts: &std::collections::HashSet<&'static str>) {
-    let on: Vec<&str> = view::ALL_OPTS.iter().copied().filter(|k| opts.contains(k)).collect();
+    let on: Vec<&str> = view::ALL_OPTS
+        .iter()
+        .copied()
+        .filter(|k| opts.contains(k))
+        .collect();
     save_value("options", &on.join(","));
 }
 
@@ -107,7 +121,9 @@ pub fn load_width() -> f32 {
 "
         ));
     }
-    let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let legacy = width_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
     if let Some(v) = value(&legacy, "width") {
         crate::settings_file::write("browser.width", v);
     }
@@ -132,19 +148,31 @@ pub(super) fn parse_favs(text: &str) -> Vec<Fav> {
         .filter(|l| !l.trim().is_empty())
         .map(|l| {
             let (path, label) = l.split_once('\t').unwrap_or((l, ""));
-            let label = if label.is_empty() { path.rsplit(['/', '\\']).next().unwrap_or(path) } else { label };
-            Fav { path: path.to_string(), label: label.to_string() }
+            let label = if label.is_empty() {
+                path.rsplit(['/', '\\']).next().unwrap_or(path)
+            } else {
+                label
+            };
+            Fav {
+                path: path.to_string(),
+                label: label.to_string(),
+            }
         })
         .collect()
 }
 
 pub(super) fn favs_text(favs: &[Fav]) -> String {
-    favs.iter().map(|f| format!("{}\t{}\n", f.path, f.label)).collect()
+    favs.iter()
+        .map(|f| format!("{}\t{}\n", f.path, f.label))
+        .collect()
 }
 
 /// The favorite files kept from the last run.
 pub fn load_favs() -> Vec<Fav> {
-    favs_file().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| parse_favs(&t)).unwrap_or_default()
+    favs_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| parse_favs(&t))
+        .unwrap_or_default()
 }
 
 pub(super) fn save_favs(favs: &[Fav]) {
@@ -172,7 +200,9 @@ pub(super) fn folders_file() -> Option<std::path::PathBuf> {
 }
 
 pub(super) fn read_folders() -> Vec<(std::path::PathBuf, String)> {
-    let Some(text) = folders_file().and_then(|p| std::fs::read_to_string(p).ok()) else { return Vec::new() };
+    let Some(text) = folders_file().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return Vec::new();
+    };
     crate::search_folders::parse_file(&text)
 }
 
@@ -182,7 +212,10 @@ pub fn load_folders() -> Vec<std::path::PathBuf> {
 
 /// The dropped folders' Browser names.
 pub fn load_names() -> std::collections::BTreeMap<std::path::PathBuf, String> {
-    read_folders().into_iter().filter(|f| !f.1.is_empty()).collect()
+    read_folders()
+        .into_iter()
+        .filter(|f| !f.1.is_empty())
+        .collect()
 }
 
 /// Keeps the dropped folders and their names.
@@ -191,5 +224,8 @@ pub fn save_folders(s: &crate::app::State) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(p, crate::search_folders::file_text(&s.browser_folders, &s.browser_names));
+    let _ = std::fs::write(
+        p,
+        crate::search_folders::file_text(&s.browser_folders, &s.browser_names),
+    );
 }

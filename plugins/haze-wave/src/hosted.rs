@@ -40,7 +40,9 @@ impl Hosted {
                 }
                 Act::Open => out.push(Output::OpenFile {
                     id: 0,
-                    extensions: ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"].map(str::to_owned).to_vec(),
+                    extensions: ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]
+                        .map(str::to_owned)
+                        .to_vec(),
                 }),
                 Act::Save(depth) => out.push(Output::SaveFile {
                     id: if depth == Depth::Own { 1 } else { 2 },
@@ -103,7 +105,10 @@ impl Drop for Hosted {
         if self.logic.dragging() {
             self.logic.up(Btn::Left);
         }
-        self.logic.shared.editor_open.store(false, Ordering::Release);
+        self.logic
+            .shared
+            .editor_open
+            .store(false, Ordering::Release);
     }
 }
 
@@ -129,7 +134,8 @@ impl api::Editor for Hosted {
     }
 
     fn animating(&self) -> bool {
-        self.logic.shared.playing.load(Ordering::Relaxed) || self.logic.shared.capturing.load(Ordering::Relaxed)
+        self.logic.shared.playing.load(Ordering::Relaxed)
+            || self.logic.shared.capturing.load(Ordering::Relaxed)
     }
 
     fn revision(&self) -> u64 {
@@ -152,20 +158,43 @@ impl api::Editor for Hosted {
             api::Button::Right => Btn::Right,
             api::Button::Middle => Btn::Middle,
         };
-        let mods = |m: api::Mods| Mods { ctrl: m.ctrl, shift: m.shift, alt: m.alt };
+        let mods = |m: api::Mods| Mods {
+            ctrl: m.ctrl,
+            shift: m.shift,
+            alt: m.alt,
+        };
         let acts = match event {
-            Input::Down { x, y, button: b, mods: m, double } => self.logic.down(x, y, button(b), mods(m), double),
+            Input::Down {
+                x,
+                y,
+                button: b,
+                mods: m,
+                double,
+            } => self.logic.down(x, y, button(b), mods(m), double),
             Input::Move { x, y, mods: m, .. } => self.logic.moved(x, y, mods(m)),
             Input::Up(b) => self.logic.up(button(b)),
-            Input::Wheel { x, y, delta, mods: m } => self.logic.wheel(x, y, delta, mods(m)),
+            Input::Wheel {
+                x,
+                y,
+                delta,
+                mods: m,
+            } => self.logic.wheel(x, y, delta, mods(m)),
             Input::Cancel => {
-                let mut acts = if self.logic.dragging() { self.logic.up(Btn::Left) } else { Vec::new() };
+                let mut acts = if self.logic.dragging() {
+                    self.logic.up(Btn::Left)
+                } else {
+                    Vec::new()
+                };
                 acts.extend(self.logic.leave());
                 acts
             }
             Input::MenuPick(id) => {
-                let Some((req, commands, x, y)) = self.menu.take() else { return Vec::new() };
-                let Some(cmd) = commands.get(id as usize).cloned() else { return Vec::new() };
+                let Some((req, commands, x, y)) = self.menu.take() else {
+                    return Vec::new();
+                };
+                let Some(cmd) = commands.get(id as usize).cloned() else {
+                    return Vec::new();
+                };
                 self.logic.pick(&req, cmd, x, y)
             }
             Input::TextNamed { id, value } => {
@@ -216,7 +245,11 @@ pub(crate) fn factory(params: Arc<HazeWaveParams>) -> api::EditorFactory {
         logic.hosted = true;
         logic.shared.editor_open.store(true, Ordering::Release);
         logic.take_edit();
-        Box::new(Hosted { logic, menu: None, prompts: BTreeMap::new() })
+        Box::new(Hosted {
+            logic,
+            menu: None,
+            prompts: BTreeMap::new(),
+        })
     }))
 }
 
@@ -231,7 +264,11 @@ mod tests {
         let shared = plugin.shared().clone();
         shared.with_doc(|d| {
             d.load(
-                crate::sample::Sample::from_channels(44100, vec![vec![0.25; 256]], crate::sample::Format::Float32),
+                crate::sample::Sample::from_channels(
+                    44100,
+                    vec![vec![0.25; 256]],
+                    crate::sample::Format::Float32,
+                ),
                 "test.wav",
             );
         });
@@ -247,12 +284,30 @@ mod tests {
         canvas.copy_to_xrgb(&mut pixels);
         assert!(pixels.iter().any(|p| *p != pixels[0]));
         let (x, y) = (w as f32 - 4.0, h as f32 - 4.0);
-        editor.input(Input::Down { x, y, button: api::Button::Left, mods: KeyMods::default(), double: false });
+        editor.input(Input::Down {
+            x,
+            y,
+            button: api::Button::Left,
+            mods: KeyMods::default(),
+            double: false,
+        });
         assert!(editor.capturing());
-        editor.input(Input::Move { x: x + 20.0, y: y + 20.0, dx: 20.0, dy: 20.0, mods: KeyMods::default() });
+        editor.input(Input::Move {
+            x: x + 20.0,
+            y: y + 20.0,
+            dx: 20.0,
+            dy: 20.0,
+            mods: KeyMods::default(),
+        });
         assert_eq!(editor.size(), (w + 20, h + 20));
         editor.input(Input::Up(api::Button::Left));
-        let shortcut = |key| Input::Key { key, mods: KeyMods { ctrl: true, ..KeyMods::default() } };
+        let shortcut = |key| Input::Key {
+            key,
+            mods: KeyMods {
+                ctrl: true,
+                ..KeyMods::default()
+            },
+        };
         let out = editor.input(shortcut(K::Char('C')));
         let wav = out
             .into_iter()
@@ -262,14 +317,31 @@ mod tests {
             })
             .unwrap();
         assert_eq!(&wav[..4], b"RIFF");
-        assert!(editor.input(shortcut(K::Char('V'))).iter().any(|o| matches!(o, Output::PasteAudio { id: 0 })));
-        editor.input(Input::Clipboard { id: 0, bytes: Some(wav) });
+        assert!(
+            editor
+                .input(shortcut(K::Char('V')))
+                .iter()
+                .any(|o| matches!(o, Output::PasteAudio { id: 0 }))
+        );
+        editor.input(Input::Clipboard {
+            id: 0,
+            bytes: Some(wav),
+        });
         assert_eq!(shared.with_doc(|d| d.frames()), 512);
         let out = editor.input(shortcut(K::Char('S')));
-        assert!(out.iter().any(|o| matches!(o, Output::SaveFile { id: 1, .. })));
-        editor.input(Input::Key { key: K::Space, mods: KeyMods::default() });
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Output::SaveFile { id: 1, .. }))
+        );
+        editor.input(Input::Key {
+            key: K::Space,
+            mods: KeyMods::default(),
+        });
         assert!(editor.animating());
-        editor.input(Input::Key { key: K::Space, mods: KeyMods::default() });
+        editor.input(Input::Key {
+            key: K::Space,
+            mods: KeyMods::default(),
+        });
         assert!(!editor.animating());
         drop(editor);
         assert!(!shared.editor_open.load(Ordering::Acquire));

@@ -57,14 +57,30 @@ pub fn track_routing(s: &State, n: u16) -> PItem {
     // The master has no sends of its own to give.
     let master = |it: PItem| if n == 0 { it.off() } else { it };
     items.extend([
-        master(PItem::new("Route this track to selected", from(false, false))),
-        master(PItem::new("Route this track to selected only", from(true, false))),
+        master(PItem::new(
+            "Route this track to selected",
+            from(false, false),
+        )),
+        master(PItem::new(
+            "Route this track to selected only",
+            from(true, false),
+        )),
         PItem::sep(),
-        master(PItem::new("Sidechain this track to selected", from(false, true))),
-        master(PItem::new("Sidechain this track to selected only", from(true, true))),
+        master(PItem::new(
+            "Sidechain this track to selected",
+            from(false, true),
+        )),
+        master(PItem::new(
+            "Sidechain this track to selected only",
+            from(true, true),
+        )),
     ]);
     let it = PItem::sub("Track routing", items);
-    if is_selected(s, n) && !others(s, n).is_empty() { it } else { it.off() }
+    if is_selected(s, n) && !others(s, n).is_empty() {
+        it
+    } else {
+        it.off()
+    }
 }
 
 /// Route this track to selected (only) (spec: ui/mixer-selection.md §1): track `src` sends to each other selected
@@ -91,7 +107,11 @@ pub fn route_from(s: &mut State, src: u16, only: bool, side: bool) -> Option<Str
     if dests.is_empty() {
         return msg;
     }
-    let mut c = if only { unroute_all(s, src, None) } else { Vec::new() };
+    let mut c = if only {
+        unroute_all(s, src, None)
+    } else {
+        Vec::new()
+    };
     for dst in dests {
         c.push(Command::SetSend {
             from: id_of(s, src)?,
@@ -106,7 +126,9 @@ pub fn route_from(s: &mut State, src: u16, only: bool, side: bool) -> Option<Str
 /// the first source and after the run when the sources are one contiguous run (the run takes `t` in when `t`
 /// directly follows it); none otherwise.
 pub fn submix_separators(sources: &[u16], t: u16) -> Vec<u16> {
-    let (Some(&a), Some(&b)) = (sources.first(), sources.last()) else { return Vec::new() };
+    let (Some(&a), Some(&b)) = (sources.first(), sources.last()) else {
+        return Vec::new();
+    };
     if usize::from(b - a) + 1 != sources.len() {
         return Vec::new();
     }
@@ -129,8 +151,11 @@ pub fn create_submix(s: &mut State, t: u16) -> Option<String> {
     sources.retain(|&src| {
         let ok = !makes_loop(&s.session, src, t);
         if !ok {
-            msg =
-                Some(format!("Can't route {} to {}: it would make a loop", name(&s.session, src), name(&s.session, t)));
+            msg = Some(format!(
+                "Can't route {} to {}: it would make a loop",
+                name(&s.session, src),
+                name(&s.session, t)
+            ));
         }
         ok
     });
@@ -140,7 +165,11 @@ pub fn create_submix(s: &mut State, t: u16) -> Option<String> {
     }
     for &src in &sources {
         c.extend(unroute_all(s, src, None));
-        c.push(Command::SetSend { from: id_of(s, src)?, to: id_of(s, t)?, level: Some(0.8) });
+        c.push(Command::SetSend {
+            from: id_of(s, src)?,
+            to: id_of(s, t)?,
+            level: Some(0.8),
+        });
     }
     let last = inserts(&s.session);
     c.extend(
@@ -154,25 +183,43 @@ pub fn create_submix(s: &mut State, t: u16) -> Option<String> {
         return Some(e);
     }
     // The routing's own step, none when it changed nothing (the names then make one of their own).
-    let step = s.session.history.newest_id().filter(|&id| Some(id) != before);
-    s.mixer.submix = Some(Submix { track: t, sources, step });
+    let step = s
+        .session
+        .history
+        .newest_id()
+        .filter(|&id| Some(id) != before);
+    s.mixer.submix = Some(Submix {
+        track: t,
+        sources,
+        step,
+    });
     msg
 }
 
 /// Enter in Create submix...'s name box (spec: ui/mixer-selection.md §1.1): the sources are named `text`, the submix
 /// track "`text` master", in the routing's undo step while it is the newest one. An empty box names nothing.
 pub fn name_submix(s: &mut State, t: u16, text: &str) {
-    let Some(sub) = s.mixer.submix.take().filter(|m| m.track == t) else { return };
+    let Some(sub) = s.mixer.submix.take().filter(|m| m.track == t) else {
+        return;
+    };
     let text = text.trim();
     if text.is_empty() {
         return;
     }
     track_ids(s);
-    let mut c: Vec<Command> = sub.sources.iter().filter_map(|&n| set_track!(s, n, name: text.to_string())).collect();
+    let mut c: Vec<Command> = sub
+        .sources
+        .iter()
+        .filter_map(|&n| set_track!(s, n, name: text.to_string()))
+        .collect();
     c.extend(set_track!(s, t, name: format!("{text} master")));
     // The routing's step is still the newest and done (not undone while the box was open).
     let h = &s.session.history;
-    if sub.step.is_some() && h.newest_id() == sub.step && h.done() == h.steps.len() && h.newest_is_commands() {
+    if sub.step.is_some()
+        && h.newest_id() == sub.step
+        && h.done() == h.steps.len()
+        && h.newest_is_commands()
+    {
         if let Ok((_, mut undo)) = crate::control_ui::run(s, c) {
             s.session.dirty = true;
             crate::history::extend_newest(&mut s.session, |old| {
@@ -205,7 +252,10 @@ pub fn led_click(s: &mut State, n: u16, ctrl: bool, shift: bool, alt: bool) -> O
         apply_quietly(s, vec![set_track!(s, n, mute_lock: !locked)?]);
     } else {
         let tracks = if group { selected(s) } else { vec![n] };
-        let c = tracks.into_iter().filter_map(|t| set_track!(s, t, enabled: on)).collect();
+        let c = tracks
+            .into_iter()
+            .filter_map(|t| set_track!(s, t, enabled: on))
+            .collect();
         apply_quietly(s, c);
     }
     changed(&mut s.session);
@@ -252,7 +302,10 @@ mod tests {
     }
 
     fn entry(a: &App, n: u16) -> PItem {
-        track_items(&a.state, n).into_iter().find(|i| i.label == "Track routing").unwrap()
+        track_items(&a.state, n)
+            .into_iter()
+            .find(|i| i.label == "Track routing")
+            .unwrap()
     }
 
     fn cmd(e: &PItem, label: &str) -> Cmd {
@@ -274,7 +327,12 @@ mod tests {
         let e = entry(&a, 5);
         assert!(e.enabled);
         assert!(!entry(&a, 9).enabled, "a track outside the selection");
-        let labels: Vec<&str> = e.children.iter().filter(|i| !i.sep && !i.col).map(|i| i.label.as_ref()).collect();
+        let labels: Vec<&str> = e
+            .children
+            .iter()
+            .filter(|i| !i.sep && !i.col)
+            .map(|i| i.label.as_ref())
+            .collect();
         assert_eq!(
             labels,
             [
@@ -303,15 +361,27 @@ mod tests {
         a.state.raise(crate::app::Win::Mixer);
         select_all(&mut a, &[2, 3, 5]);
         let items = track_items(&a.state, 5);
-        let at = items.iter().position(|i| i.label == "Track routing").unwrap();
+        let at = items
+            .iter()
+            .position(|i| i.label == "Track routing")
+            .unwrap();
         let e = items[at].clone();
-        a.state.playlist.popup =
-            Some(crate::playlist::Popup { x: 300.0, y: 100.0, items, sub: Some(at), scroll: [0; 2] });
+        a.state.playlist.popup = Some(crate::playlist::Popup {
+            x: 300.0,
+            y: 100.0,
+            items,
+            sub: Some(at),
+            scroll: [0; 2],
+        });
         let mut c = ui::Canvas::new(1600, 900, 1.0).expect("create test canvas");
         a.invalidate();
         a.paint(&mut c, None);
         let row = |label: &str| {
-            let i = e.children.iter().position(|i| i.label == label && !i.head).unwrap();
+            let i = e
+                .children
+                .iter()
+                .position(|i| i.label == label && !i.head)
+                .unwrap();
             a.hits
                 .iter()
                 .rev()
@@ -319,9 +389,18 @@ mod tests {
                 .map(|h| h.rect)
                 .unwrap_or_else(|| panic!("{label} not drawn"))
         };
-        let (first, second) = (row("Route selected to this track"), row("Route this track to selected"));
-        assert!(second.x >= first.right() - 1.0, "a column of its own: {first:?} {second:?}");
-        assert!((second.y - first.y).abs() < 1.0, "both columns start at the top: {first:?} {second:?}");
+        let (first, second) = (
+            row("Route selected to this track"),
+            row("Route this track to selected"),
+        );
+        assert!(
+            second.x >= first.right() - 1.0,
+            "a column of its own: {first:?} {second:?}"
+        );
+        assert!(
+            (second.y - first.y).abs() < 1.0,
+            "both columns start at the top: {first:?} {second:?}"
+        );
         assert!(row("Create submix...").y > first.y);
     }
 
@@ -335,7 +414,11 @@ mod tests {
         let steps = a.state.session.history.at();
         crate::playlist::run(&mut a, cmd(&e, "Route selected to this track"));
         assert_eq!(
-            (send(&a.state.session, 2, 5), send(&a.state.session, 3, 5), send(&a.state.session, 2, 0)),
+            (
+                send(&a.state.session, 2, 5),
+                send(&a.state.session, 3, 5),
+                send(&a.state.session, 2, 0)
+            ),
             (Some(0.8), Some(0.8), Some(0.8))
         );
         assert_eq!(a.state.session.history.at(), steps + 1);
@@ -345,7 +428,11 @@ mod tests {
             (Some(0.0), None),
             "sidechained only: the master route goes"
         );
-        assert_eq!(send(&a.state.session, 5, 5), None, "this track does not route to itself");
+        assert_eq!(
+            send(&a.state.session, 5, 5),
+            None,
+            "this track does not route to itself"
+        );
 
         // Measured: Insert 1 with 5 and 7 selected, Route this track to selected only: 1 sends to 5 and 7, not the master.
         let mut a = app();
@@ -353,7 +440,10 @@ mod tests {
         let e = entry(&a, 1);
         crate::playlist::run(&mut a, cmd(&e, "Route this track to selected only"));
         let s = &a.state.session;
-        assert_eq!((send(s, 1, 5), send(s, 1, 7), send(s, 1, 0)), (Some(0.8), Some(0.8), None));
+        assert_eq!(
+            (send(s, 1, 5), send(s, 1, 7), send(s, 1, 0)),
+            (Some(0.8), Some(0.8), None)
+        );
         crate::playlist::run(&mut a, cmd(&e, "Sidechain this track to selected"));
         assert_eq!(send(&a.state.session, 1, 5), Some(0.0));
     }
@@ -369,19 +459,32 @@ mod tests {
         crate::playlist::run(&mut a, c);
         let s = &a.state.session;
         for t in [2, 3, 4] {
-            assert_eq!((send(s, t, 6), send(s, t, 0)), (Some(0.8), None), "track {t} to the submix only");
+            assert_eq!(
+                (send(s, t, 6), send(s, t, 0)),
+                (Some(0.8), None),
+                "track {t} to the submix only"
+            );
         }
         assert_eq!(send(s, 6, 0), Some(0.8), "the submix keeps its master send");
-        let seps: Vec<u16> = (1..=inserts(s)).filter(|&t| track(s, t).unwrap().separator).collect();
+        let seps: Vec<u16> = (1..=inserts(s))
+            .filter(|&t| track(s, t).unwrap().separator)
+            .collect();
         assert_eq!(seps, vec![2, 5]);
         let e = a.state.playlist.edit.as_ref().expect("the name box");
-        assert_eq!((e.target, e.text.as_str()), (EditTarget::MixerSubmix(6), ""));
+        assert_eq!(
+            (e.target, e.text.as_str()),
+            (EditTarget::MixerSubmix(6), "")
+        );
         a.state.playlist.edit.as_mut().unwrap().text = "Drums".into();
         crate::playlist::commit_edit(&mut a.state);
         let s = &a.state.session;
         assert_eq!(
             (name(s, 2), name(s, 4), name(s, 6)),
-            ("Drums".to_string(), "Drums".to_string(), "Drums master".to_string())
+            (
+                "Drums".to_string(),
+                "Drums".to_string(),
+                "Drums master".to_string()
+            )
         );
         assert_eq!(a.state.session.history.at(), steps + 1, "one step");
         assert_eq!(a.state.session.history.newest_done(), Some(SUBMIX));
@@ -415,9 +518,17 @@ mod tests {
         let s = &a.state.session;
         assert_eq!(
             (send(s, 8, 12), send(s, 10, 12), name(s, 8), name(s, 12)),
-            (Some(0.8), Some(0.8), "Bus 8".to_string(), "Bus 12".to_string())
+            (
+                Some(0.8),
+                Some(0.8),
+                "Bus 8".to_string(),
+                "Bus 12".to_string()
+            )
         );
-        assert!((1..=inserts(s)).all(|t| !track(s, t).unwrap().separator), "not contiguous: no group");
+        assert!(
+            (1..=inserts(s)).all(|t| !track(s, t).unwrap().separator),
+            "not contiguous: no group"
+        );
     }
 
     fn on(a: &App, t: u16) -> bool {
@@ -445,7 +556,10 @@ mod tests {
         let c = cmd(&entry(&a, 6), "Route selected to this track only");
         crate::playlist::run(&mut a, c);
         led(&mut a, 6, false, false, true);
-        assert!(on(&a, 2) && on(&a, 3) && on(&a, 6) && !on(&a, 4), "alt solo");
+        assert!(
+            on(&a, 2) && on(&a, 3) && on(&a, 6) && !on(&a, 4),
+            "alt solo"
+        );
         led(&mut a, 6, false, false, true);
         assert!((1..=8).all(|t| on(&a, t)));
 
@@ -456,13 +570,22 @@ mod tests {
         led(&mut a, 8, false, true, false);
         assert!(track(&a.state.session, 8).unwrap().mute_lock && !on(&a, 8));
         right(&mut a, MHit::Led(1));
-        assert!(on(&a, 1) && !on(&a, 2) && !on(&a, 7) && !on(&a, 8), "unrelated tracks are muted");
+        assert!(
+            on(&a, 1) && !on(&a, 2) && !on(&a, 7) && !on(&a, 8),
+            "unrelated tracks are muted"
+        );
         right(&mut a, MHit::Led(1));
-        assert!(on(&a, 2) && on(&a, 7) && !on(&a, 8), "unsolo: 8 still muted");
+        assert!(
+            on(&a, 2) && on(&a, 7) && !on(&a, 8),
+            "unsolo: 8 still muted"
+        );
         led(&mut a, 8, false, false, false);
         assert!(on(&a, 8), "a plain click still toggles a locked track");
         led(&mut a, 8, false, true, false);
-        assert!(!track(&a.state.session, 8).unwrap().mute_lock, "Shift+click again unlocks");
+        assert!(
+            !track(&a.state.session, 8).unwrap().mute_lock,
+            "Shift+click again unlocks"
+        );
     }
 
     /// spec: ui/mixer-selection.md §4.1: on one of several selected tracks, a click mutes them all and keeps the
@@ -482,7 +605,10 @@ mod tests {
         assert!(on(&a, 13) && on(&a, 12), "the selection is unsoloed");
         right(&mut a, MHit::Led(2));
         right(&mut a, MHit::Led(2));
-        assert!((1..=16).all(|t| on(&a, t)), "a solo and unsolo elsewhere brings all back");
+        assert!(
+            (1..=16).all(|t| on(&a, t)),
+            "a solo and unsolo elsewhere brings all back"
+        );
     }
 
     /// spec: ui/mixer.md §4: on selected faders, Ctrl drags at a quarter of the rate and Shift gives them the pressed
@@ -493,7 +619,9 @@ mod tests {
         let mut a = app();
         a.state.z = vec![crate::app::Win::Mixer];
         let set = |a: &mut App, t: u16, v: f64| {
-            crate::edit::mixer::track_mut(&mut a.state.session, t).unwrap().volume = Some(v)
+            crate::edit::mixer::track_mut(&mut a.state.session, t)
+                .unwrap()
+                .volume = Some(v)
         };
         let vol = |a: &App, t: u16| volume(&a.state.session, t);
         for (t, v) in [(3, 0.5), (4, 0.7), (5, 0.6)] {
@@ -502,7 +630,13 @@ mod tests {
         select_all(&mut a, &[3, 5, 4]);
         a.invalidate();
         a.paint(&mut c, None);
-        let r = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Fader(4)).map(|h| h.rect).unwrap();
+        let r = a
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == crate::app::Action::Fader(4))
+            .map(|h| h.rect)
+            .unwrap();
         let drag = |a: &mut App, dy: f32, ctrl: bool, shift: bool| {
             (a.ctrl, a.shift) = (ctrl, shift);
             a.mouse_move(r.cx(), r.y + 2.0);
@@ -513,25 +647,53 @@ mod tests {
         };
         let steps = a.state.session.history.len();
         drag(&mut a, 40.0, false, false);
-        assert_eq!(a.state.session.history.len(), steps + 1, "one step for the whole group");
+        assert_eq!(
+            a.state.session.history.len(),
+            steps + 1,
+            "one step for the whole group"
+        );
         let plain = 0.7 - vol(&a, 4);
         let moved = (vol(&a, 3), vol(&a, 4), vol(&a, 5));
-        assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(crate::history::MIXER_VOLUME));
-        assert_eq!((vol(&a, 3), vol(&a, 4), vol(&a, 5)), (0.5, 0.7, 0.6), "undo restores the group");
-        assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(crate::history::MIXER_VOLUME));
-        assert_eq!((vol(&a, 3), vol(&a, 4), vol(&a, 5)), moved, "redo restores the group");
+        assert_eq!(
+            crate::history_ui::undo(&mut a.state).as_deref(),
+            Some(crate::history::MIXER_VOLUME)
+        );
+        assert_eq!(
+            (vol(&a, 3), vol(&a, 4), vol(&a, 5)),
+            (0.5, 0.7, 0.6),
+            "undo restores the group"
+        );
+        assert_eq!(
+            crate::history_ui::redo(&mut a.state).as_deref(),
+            Some(crate::history::MIXER_VOLUME)
+        );
+        assert_eq!(
+            (vol(&a, 3), vol(&a, 4), vol(&a, 5)),
+            moved,
+            "redo restores the group"
+        );
         crate::history_ui::undo(&mut a.state);
         drag(&mut a, 40.0, true, false);
-        assert!(((0.7 - vol(&a, 4)) - plain / 4.0).abs() < 1e-9, "a quarter: {} against {plain}", 0.7 - vol(&a, 4));
+        assert!(
+            ((0.7 - vol(&a, 4)) - plain / 4.0).abs() < 1e-9,
+            "a quarter: {} against {plain}",
+            0.7 - vol(&a, 4)
+        );
         assert!(vol(&a, 3) < 0.5 && vol(&a, 5) < 0.6, "the others follow");
         assert_eq!(selected(&a.state).len(), 3);
         crate::history_ui::undo(&mut a.state);
         let kept = (vol(&a, 3), vol(&a, 5));
         drag(&mut a, -40.0, false, true);
         let v = vol(&a, 4);
-        assert!(v > 0.7 && vol(&a, 3) == v && vol(&a, 5) == v, "Shift: all at the pressed one's value");
+        assert!(
+            v > 0.7 && vol(&a, 3) == v && vol(&a, 5) == v,
+            "Shift: all at the pressed one's value"
+        );
         drag(&mut a, 10.0, false, false);
-        assert!(vol(&a, 3) < vol(&a, 5) && vol(&a, 5) < vol(&a, 4), "the kept differences come back: {kept:?}");
+        assert!(
+            vol(&a, 3) < vol(&a, 5) && vol(&a, 5) < vol(&a, 4),
+            "the kept differences come back: {kept:?}"
+        );
 
         // A single fader outside the selection: Ctrl drags at the plain rate (the quarter is measured on a selection).
         select(&mut a.state, 9, false);
@@ -539,7 +701,11 @@ mod tests {
         a.invalidate();
         a.paint(&mut c, None);
         drag(&mut a, 40.0, true, false);
-        assert!(((0.7 - vol(&a, 4)) - plain).abs() < 1e-9, "the plain rate: {} against {plain}", 0.7 - vol(&a, 4));
+        assert!(
+            ((0.7 - vol(&a, 4)) - plain).abs() < 1e-9,
+            "the plain rate: {} against {plain}",
+            0.7 - vol(&a, 4)
+        );
     }
 
     /// Routes `src` to `dst` in a step of its own.
@@ -577,7 +743,10 @@ mod tests {
 
         // A whole project put back (a track move) keeps it too.
         track_ids(&mut a.state);
-        let c = Command::MoveTrack { track: id_of(&a.state, 9).unwrap(), to: 10 };
+        let c = Command::MoveTrack {
+            track: id_of(&a.state, 9).unwrap(),
+            to: 10,
+        };
         assert_eq!(apply(&mut a.state, "Move mixer track", vec![c]), None);
         led(&mut a, 2, false, true, false);
         crate::history_ui::undo(&mut a.state);
@@ -595,7 +764,11 @@ mod tests {
         let m = route_from(&mut a.state, 2, true, false);
         assert!(m.is_some_and(|m| m.contains("loop")));
         let s = &a.state.session;
-        assert_eq!((send(s, 2, 0), send(s, 2, 3)), (Some(0.8), None), "still to the master");
+        assert_eq!(
+            (send(s, 2, 0), send(s, 2, 3)),
+            (Some(0.8), None),
+            "still to the master"
+        );
         assert_eq!(s.history.at(), steps, "no step");
     }
 
@@ -609,7 +782,10 @@ mod tests {
         select_all(&mut a, &[2, 6]);
         let c = cmd(&entry(&a, 6), "Create submix...");
         let m = crate::playlist::run(&mut a, c);
-        assert!(a.state.playlist.edit.is_none() && a.state.mixer.submix.is_none(), "no name box: {m:?}");
+        assert!(
+            a.state.playlist.edit.is_none() && a.state.mixer.submix.is_none(),
+            "no name box: {m:?}"
+        );
         assert_eq!(a.state.session.history.at(), steps);
 
         let mut a = app();
@@ -622,11 +798,19 @@ mod tests {
         assert_eq!(apply(&mut a.state, "Rename mixer track", vec![r]), None);
         let steps = a.state.session.history.at();
         crate::playlist::run(&mut a, c);
-        assert_eq!(a.state.session.history.at(), steps, "routed already: no routing step");
+        assert_eq!(
+            a.state.session.history.at(),
+            steps,
+            "routed already: no routing step"
+        );
         a.state.playlist.edit.as_mut().expect("the name box").text = "Bass".into();
         crate::playlist::commit_edit(&mut a.state);
         assert_eq!(name(&a.state.session, 6), "Bass master");
-        assert_eq!(a.state.session.history.at(), steps + 1, "a step of their own");
+        assert_eq!(
+            a.state.session.history.at(),
+            steps + 1,
+            "a step of their own"
+        );
         crate::history_ui::undo(&mut a.state);
         assert_eq!(
             (name(&a.state.session, 6), name(&a.state.session, 9)),
@@ -648,12 +832,20 @@ mod tests {
         select_all(&mut a, &[2, 5, 0]);
         let e = entry(&a, 0);
         assert!(e.enabled);
-        let sub = e.children.iter().find(|i| i.label == "Create submix...").unwrap();
+        let sub = e
+            .children
+            .iter()
+            .find(|i| i.label == "Create submix...")
+            .unwrap();
         assert!(!sub.enabled, "greyed on the master");
         select_all(&mut a, &[0, 5]);
         let e = entry(&a, 5);
         assert!(
-            !e.children.iter().find(|i| i.label == "Create submix...").unwrap().enabled,
+            !e.children
+                .iter()
+                .find(|i| i.label == "Create submix...")
+                .unwrap()
+                .enabled,
             "no source but the master"
         );
     }

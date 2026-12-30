@@ -17,14 +17,18 @@ fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, SampleError> {
     let data = bytes
         .get(offset..offset.checked_add(2).ok_or(SampleError::InvalidFormat)?)
         .ok_or(SampleError::InvalidFormat)?;
-    Ok(u16::from_le_bytes(data.try_into().map_err(|_| SampleError::InvalidFormat)?))
+    Ok(u16::from_le_bytes(
+        data.try_into().map_err(|_| SampleError::InvalidFormat)?,
+    ))
 }
 
 fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, SampleError> {
     let data = bytes
         .get(offset..offset.checked_add(4).ok_or(SampleError::InvalidFormat)?)
         .ok_or(SampleError::InvalidFormat)?;
-    Ok(u32::from_le_bytes(data.try_into().map_err(|_| SampleError::InvalidFormat)?))
+    Ok(u32::from_le_bytes(
+        data.try_into().map_err(|_| SampleError::InvalidFormat)?,
+    ))
 }
 
 fn format(bytes: &[u8]) -> Result<Format, SampleError> {
@@ -59,7 +63,12 @@ fn format(bytes: &[u8]) -> Result<Format, SampleError> {
     if block_align != usize::from(channels) * bytes_per_sample || sample_rate == 0 {
         return Err(SampleError::InvalidFormat);
     }
-    Ok(Format { encoding, channels, sample_rate, bytes_per_sample })
+    Ok(Format {
+        encoding,
+        channels,
+        sample_rate,
+        bytes_per_sample,
+    })
 }
 
 fn sample(bytes: &[u8], encoding: u16) -> Result<f32, SampleError> {
@@ -84,14 +93,19 @@ fn forward_loop(bytes: &[u8]) -> Result<Option<std::ops::Range<usize>>, SampleEr
         return Err(SampleError::InvalidFormat);
     }
     let count = u32_at(bytes, 28)? as usize;
-    let length = count.checked_mul(24).and_then(|n| n.checked_add(36)).ok_or(SampleError::InvalidFormat)?;
+    let length = count
+        .checked_mul(24)
+        .and_then(|n| n.checked_add(36))
+        .ok_or(SampleError::InvalidFormat)?;
     if length > bytes.len() {
         return Err(SampleError::InvalidFormat);
     }
     for entry in bytes[36..length].as_chunks::<24>().0 {
         if u32_at(entry, 4)? == 0 {
             let start = u32_at(entry, 8)? as usize;
-            let end = (u32_at(entry, 12)? as usize).checked_add(1).ok_or(SampleError::InvalidFormat)?;
+            let end = (u32_at(entry, 12)? as usize)
+                .checked_add(1)
+                .ok_or(SampleError::InvalidFormat)?;
             return Ok(Some(start..end));
         }
     }
@@ -105,7 +119,9 @@ pub(super) fn decode(bytes: &[u8], mut spec: SampleZoneSpec) -> Result<SampleZon
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(SampleError::InvalidFormat);
     }
-    let end = (u32_at(bytes, 4)? as usize).checked_add(8).ok_or(SampleError::InvalidFormat)?;
+    let end = (u32_at(bytes, 4)? as usize)
+        .checked_add(8)
+        .ok_or(SampleError::InvalidFormat)?;
     if end < 12 || end > bytes.len() {
         return Err(SampleError::InvalidFormat);
     }
@@ -119,7 +135,9 @@ pub(super) fn decode(bytes: &[u8], mut spec: SampleZoneSpec) -> Result<SampleZon
             return Err(SampleError::InvalidFormat);
         }
         let length = u32_at(bytes, offset + 4)? as usize;
-        let chunk_end = header_end.checked_add(length).ok_or(SampleError::InvalidFormat)?;
+        let chunk_end = header_end
+            .checked_add(length)
+            .ok_or(SampleError::InvalidFormat)?;
         if chunk_end > end {
             return Err(SampleError::InvalidFormat);
         }
@@ -127,10 +145,14 @@ pub(super) fn decode(bytes: &[u8], mut spec: SampleZoneSpec) -> Result<SampleZon
         match &bytes[offset..offset + 4] {
             b"fmt " if fmt.is_none() => fmt = Some(format(chunk)?),
             b"data" if pcm.is_none() => pcm = Some(chunk),
-            b"smpl" if loop_range.is_none() && spec.loop_range.is_none() => loop_range = forward_loop(chunk)?,
+            b"smpl" if loop_range.is_none() && spec.loop_range.is_none() => {
+                loop_range = forward_loop(chunk)?
+            }
             _ => {}
         }
-        offset = chunk_end.checked_add(length & 1).ok_or(SampleError::InvalidFormat)?;
+        offset = chunk_end
+            .checked_add(length & 1)
+            .ok_or(SampleError::InvalidFormat)?;
         if offset > end {
             return Err(SampleError::InvalidFormat);
         }
@@ -146,7 +168,9 @@ pub(super) fn decode(bytes: &[u8], mut spec: SampleZoneSpec) -> Result<SampleZon
         return Err(SampleError::TooLarge);
     }
     let mut decoded = Vec::new();
-    decoded.try_reserve_exact(count).map_err(|_| SampleError::TooLarge)?;
+    decoded
+        .try_reserve_exact(count)
+        .map_err(|_| SampleError::TooLarge)?;
     for value in pcm.chunks_exact(fmt.bytes_per_sample) {
         decoded.push(sample(value, fmt.encoding)?);
     }

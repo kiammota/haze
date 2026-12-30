@@ -50,7 +50,12 @@ struct Cache {
     generation: u64,
 }
 
-static CACHE: Mutex<Cache> = Mutex::new(Cache { found: None, at: None, asking: false, generation: 0 });
+static CACHE: Mutex<Cache> = Mutex::new(Cache {
+    found: None,
+    at: None,
+    asking: false,
+    generation: 0,
+});
 
 /// Set by `forget`: an input that failed to open is tried again (`OutputDevice::sync_inputs`).
 static RETRY: AtomicBool = AtomicBool::new(false);
@@ -78,13 +83,15 @@ pub fn info() -> Option<Info> {
     if !c.asking && c.at.is_none_or(|t| t.elapsed() >= KEEP) {
         c.asking = true;
         let generation = c.generation;
-        let spawned = std::thread::Builder::new().name("input device".into()).spawn(move || {
-            let found = ask(&AudioCfg::current());
-            let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            if c.generation == generation {
-                (c.found, c.at, c.asking) = (found, Some(Instant::now()), false);
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("input device".into())
+            .spawn(move || {
+                let found = ask(&AudioCfg::current());
+                let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                if c.generation == generation {
+                    (c.found, c.at, c.asking) = (found, Some(Instant::now()), false);
+                }
+            });
         if spawned.is_err() {
             c.asking = false;
         }
@@ -104,7 +111,10 @@ fn ask(cfg: &AudioCfg) -> Option<Info> {
 fn ask(cfg: &AudioCfg) -> Option<Info> {
     let device = audio_cfg::input_device(cfg)?;
     let channels = usize::from(input_config(&device).ok()?.channels()).min(INPUT_CHANNELS);
-    (channels > 0).then(|| Info { name: audio_cfg::device_name(&device), channels })
+    (channels > 0).then(|| Info {
+        name: audio_cfg::device_name(&device),
+        channels,
+    })
 }
 
 /// The format an input device records in: its default, else the first it lists at its highest rate (a device that
@@ -112,8 +122,11 @@ fn ask(cfg: &AudioCfg) -> Option<Info> {
 #[cfg(feature = "device")]
 pub fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, String> {
     device.default_input_config().or_else(|e| {
-        let listed =
-            device.supported_input_configs().ok().and_then(|mut cs| cs.next()).map(|c| c.with_max_sample_rate());
+        let listed = device
+            .supported_input_configs()
+            .ok()
+            .and_then(|mut cs| cs.next())
+            .map(|c| c.with_max_sample_rate());
         listed.ok_or_else(|| format!("{}: {e}", audio_cfg::device_name(device)))
     })
 }
@@ -201,7 +214,12 @@ pub fn open(cfg: &AudioCfg, rate: u32, block: Option<u32>) -> Result<SystemInput
         input_ring().open(0, 0);
         e.to_string()
     })?;
-    Ok(SystemInput { stream: Some(stream), name, failed, alsa: host.id().name() == "ALSA" })
+    Ok(SystemInput {
+        stream: Some(stream),
+        name,
+        failed,
+        alsa: host.id().name() == "ALSA",
+    })
 }
 
 #[cfg(feature = "device")]
@@ -298,19 +316,29 @@ impl Resampler {
     }
 
     /// Resample `frames` input frames, emitting interleaved output in bounded chunks without growing the scratch buffer.
-    fn run(&mut self, frames: usize, at: impl Fn(usize, usize) -> f32, mut emit: impl FnMut(&[f32])) {
+    fn run(
+        &mut self,
+        frames: usize,
+        at: impl Fn(usize, usize) -> f32,
+        mut emit: impl FnMut(&[f32]),
+    ) {
         self.out.clear();
         if frames == 0 {
             return;
         }
-        let sample = |s: &Self, c: usize, i: isize| if i < 0 { s.last[c] } else { at(c, i as usize) };
+        let sample =
+            |s: &Self, c: usize, i: isize| if i < 0 { s.last[c] } else { at(c, i as usize) };
         while self.pos <= (frames - 1) as f64 {
             let i = self.pos.floor();
             let t = (self.pos - i) as f32;
             let i = i as isize;
             for c in 0..self.ch {
                 let a = sample(self, c, i);
-                let b = if i + 1 < frames as isize { sample(self, c, i + 1) } else { a };
+                let b = if i + 1 < frames as isize {
+                    sample(self, c, i + 1)
+                } else {
+                    a
+                };
                 self.out.push(a + (b - a) * t);
             }
             self.pos += self.step;
@@ -341,15 +369,26 @@ mod tests {
         let mut n = 0usize;
         for block in [441usize, 100, 1, 512, 300] {
             let start = n;
-            r.run(block, |_, f| (start + f) as f32, |out| got.extend_from_slice(out));
+            r.run(
+                block,
+                |_, f| (start + f) as f32,
+                |out| got.extend_from_slice(out),
+            );
             n += block;
         }
         let step = 44100.0 / 48000.0;
         for (k, v) in got.iter().enumerate() {
-            assert!((v - (k as f64 * step) as f32).abs() < 1e-3, "frame {k}: {v}");
+            assert!(
+                (v - (k as f64 * step) as f32).abs() < 1e-3,
+                "frame {k}: {v}"
+            );
         }
         let expected = (n as f64 / step) as usize;
-        assert!(got.len().abs_diff(expected) <= 1, "{} frames for {n} in", got.len());
+        assert!(
+            got.len().abs_diff(expected) <= 1,
+            "{} frames for {n} in",
+            got.len()
+        );
         assert!(Resampler::new(48000, 48000, 2).is_none());
     }
 

@@ -39,7 +39,11 @@ pub fn reversed(s: &Sample) -> Sample {
 pub fn stretch(s: &Sample, ratio: f64, shift: f64) -> Sample {
     let frames = (s.frames() as f64 * ratio).round().max(1.0) as usize;
     let (left, right) = dsp::stretch::whole(&s.left, &s.right, s.rate, frames, shift);
-    Sample { rate: s.rate, left, right }
+    Sample {
+        rate: s.rate,
+        left,
+        right,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -122,7 +126,13 @@ pub struct Time {
 
 impl Default for Time {
     fn default() -> Self {
-        Time { tempo: 130.0, ppq: 96, steps: 4, song_tick: None, host_ticks: false }
+        Time {
+            tempo: 130.0,
+            ppq: 96,
+            steps: 4,
+            song_tick: None,
+            host_ticks: false,
+        }
     }
 }
 
@@ -157,8 +167,15 @@ pub fn declick(mode: i32) -> Declick {
         bleed,
     };
     match mode {
-        1 => Declick { step_removal: true, sweep: true, ..d(4.0, 10.0, 0.0, false) },
-        2 => Declick { step_removal: true, ..d(4.0, 20.0, 0.0, true) },
+        1 => Declick {
+            step_removal: true,
+            sweep: true,
+            ..d(4.0, 10.0, 0.0, false)
+        },
+        2 => Declick {
+            step_removal: true,
+            ..d(4.0, 20.0, 0.0, true)
+        },
         3 => d(20.0, 20.0, 0.0, true),
         4 => d(100.0, 100.0, 0.0, true),
         5 => d(200.0, 200.0, 5.0, true),
@@ -175,14 +192,19 @@ fn fade_len(ms: f64, rate: f64) -> u32 {
 
 /// Samples in a mode's opening at `rate`: none in modes 0 and 6.
 fn open_len(d: &Declick, rate: f64) -> u32 {
-    if d.open_ms > 0.0 { fade_len(d.open_ms, rate) } else { 0 }
+    if d.open_ms > 0.0 {
+        fade_len(d.open_ms, rate)
+    } else {
+        0
+    }
 }
 
 /// The step removal's share of the first sample taken off at output sample `i` of an opening of `n` samples: a falling
 /// raised cosine with the exact cosine, `single((cos((i + 1) * (1 / (n + 1)) * pi) + 1) * 0.5)` in doubles (spec:
 /// audio/declick.md "Step removal").
 fn step_gain(i: u32, n: u32) -> f32 {
-    (((f64::from(i + 1) * (1.0 / f64::from(n + 1)) * std::f64::consts::PI).cos() + 1.0) * 0.5) as f32
+    (((f64::from(i + 1) * (1.0 / f64::from(n + 1)) * std::f64::consts::PI).cos() + 1.0) * 0.5)
+        as f32
 }
 
 /// A gain fade's value at table index `j` (1..=n) of a fade of `n` samples: a raised cosine, bent by the tension.
@@ -194,7 +216,11 @@ fn fade_gain(j: u32, n: u32, tension: f32) -> f32 {
         return g;
     }
     let (k4, k8) = (1.0 / tension.abs(), (tension.abs() + 1.0).ln());
-    if tension > 0.0 { 1.0 - (((1.0 - g) * k8).exp() - 1.0) * k4 } else { ((g * k8).exp() - 1.0) * k4 }
+    if tension > 0.0 {
+        1.0 - (((1.0 - g) * k8).exp() - 1.0) * k4
+    } else {
+        ((g * k8).exp() - 1.0) * k4
+    }
 }
 
 /// The closing of a voice: its declick mode's fade (or sweep), `n` samples long, from the sample it starts on.
@@ -214,9 +240,18 @@ impl Close {
     fn new(d: &Declick, rate: f64) -> Close {
         let n = fade_len(d.close_ms, rate);
         let sweep = d.sweep.then(|| {
-            (22050f64.ln() / (2f64.ln() * f64::from(n)) * 2f64.ln(), n.min(((rate * 0.001).round() as u32).max(1)))
+            (
+                22050f64.ln() / (2f64.ln() * f64::from(n)) * 2f64.ln(),
+                n.min(((rate * 0.001).round() as u32).max(1)),
+            )
         });
-        Close { i: 0, n, tension: d.tension, sweep, lp: [0.0; 2] }
+        Close {
+            i: 0,
+            n,
+            tension: d.tension,
+            sweep,
+            lp: [0.0; 2],
+        }
     }
 
     /// Ends every voice quickly (Stop, all notes off): mode 0's 10 ms fade.
@@ -239,7 +274,11 @@ impl Close {
                 let w = if i < self.n - m {
                     1.0
                 } else {
-                    (((f64::from(i + 1 - (self.n - m)) * (1.0 / f64::from(m + 1)) * std::f64::consts::PI).cos() + 1.0)
+                    (((f64::from(i + 1 - (self.n - m))
+                        * (1.0 / f64::from(m + 1))
+                        * std::f64::consts::PI)
+                        .cos()
+                        + 1.0)
                         * 0.5) as f32
                 };
                 self.lp[0] += c * (l - self.lp[0]);
@@ -286,7 +325,11 @@ fn glide_step(gain: f32, target: f32, n: u32, limit: f32) -> f32 {
         return step;
     }
     let step = limit.copysign(step);
-    if (gain + step * n).abs() < TINY { -gain / n } else { step }
+    if (gain + step * n).abs() < TINY {
+        -gain / n
+    } else {
+        step
+    }
 }
 
 /// One side's gain through a tick, by sums in single precision as FL builds it (spec: audio/sampler.md "Gains"): the
@@ -305,7 +348,13 @@ struct Ramp {
 
 impl Ramp {
     fn new(gain: f32, step: f32, len: u32) -> Ramp {
-        Ramp { even: gain, odd: gain + step, step, j: 0, pairs: len - len % 8 }
+        Ramp {
+            even: gain,
+            odd: gain + step,
+            step,
+            j: 0,
+            pairs: len - len % 8,
+        }
     }
 
     #[inline]
@@ -318,7 +367,11 @@ impl Ramp {
             return g;
         }
         let two = self.step * 2.0;
-        let s = if j.is_multiple_of(2) { &mut self.even } else { &mut self.odd };
+        let s = if j.is_multiple_of(2) {
+            &mut self.even
+        } else {
+            &mut self.odd
+        };
         let g = *s;
         *s += two;
         g
@@ -427,7 +480,11 @@ impl HostGain {
         let g = self.now;
         if self.left > 0 {
             self.left -= 1;
-            self.now = if self.left == 0 { self.to } else { self.now + self.step };
+            self.now = if self.left == 0 {
+                self.to
+            } else {
+                self.now + self.step
+            };
         }
         g
     }
@@ -547,9 +604,21 @@ impl Rt {
     /// stretched note starts like the same sample stretched first). A voice further in (a start offset, a trimmed
     /// clip, a voice that starts stretching while it plays) first gives the stretcher the frames before `pos` and runs
     /// it one analysis interval ahead, so the note is heard at once and at full level.
-    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: bool) {
+    fn start(
+        &mut self,
+        s: &Sample,
+        pos: f64,
+        transpose: f64,
+        speed: f64,
+        lp: (f64, Option<f64>),
+        formant: bool,
+    ) {
         let fresh = pos < 1.0;
-        let (hist, ahead) = if fresh { (0, 0) } else { (self.st.history(), self.st.interval()) };
+        let (hist, ahead) = if fresh {
+            (0, 0)
+        } else {
+            (self.st.history(), self.st.interval())
+        };
         let back = (ahead as f64 * speed).round() as i64;
         self.rpos = pos.max(0.0).floor() as i64 - back - hist as i64;
         self.owed = 0.0;
@@ -568,7 +637,14 @@ impl Rt {
     }
 
     /// The next output frame: `transpose` = the pitch factor, `speed` = input frames per output frame.
-    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: bool) -> (f32, f32) {
+    fn frame(
+        &mut self,
+        s: &Sample,
+        transpose: f64,
+        speed: f64,
+        lp: (f64, Option<f64>),
+        formant: bool,
+    ) -> (f32, f32) {
         loop {
             if self.at < RT_BLOCK {
                 let (mut a, mut b) = (self.l[self.at], self.r[self.at]);
@@ -755,7 +831,11 @@ impl Engine {
     /// The records' times in ticks for the records, the PPQ and the tempo in force (spec: audio/envelopes-and-lfos.md
     /// "Time knobs": the tempo held as a single). Voices carry on from where they are.
     fn retime(&mut self, records: &[Record; 5]) {
-        let key = (*records, self.time.ppq.max(1), self.time.tempo.max(1.0) as f32);
+        let key = (
+            *records,
+            self.time.ppq.max(1),
+            self.time.tempo.max(1.0) as f32,
+        );
         if self.timed != Some(key) {
             self.timing = Timing::all(records, key.1, f64::from(key.2));
             self.timed = Some(key);
@@ -774,7 +854,11 @@ impl Engine {
         let spt = self.time.samples_per_tick(f64::from(self.rate));
         self.nominal = (spt.round_ties_even() as u32).max(1);
         self.left = if self.time.host_ticks && self.call > 0 {
-            if self.call <= self.nominal + 1 { self.call } else { self.nominal }
+            if self.call <= self.nominal + 1 {
+                self.call
+            } else {
+                self.nominal
+            }
         } else {
             self.clock += spt;
             let end = self.clock.round_ties_even().max(0.0) as u64;
@@ -793,7 +877,8 @@ impl Engine {
     /// Plays `disk` (a played sample kept on disk) from now on, or `sample` when `None`. Voices reading another file
     /// let go of their rings.
     pub fn set_disk(&mut self, disk: Option<Arc<Played>>) {
-        let same = matches!((&self.disk, &disk), (Some(a), Some(b)) if Arc::ptr_eq(a.disk(), b.disk()));
+        let same =
+            matches!((&self.disk, &disk), (Some(a), Some(b)) if Arc::ptr_eq(a.disk(), b.disk()));
         if !same {
             self.release_feeds();
         }
@@ -859,7 +944,10 @@ impl Engine {
 
     /// Keys currently sounding.
     pub fn sounding(&self) -> impl Iterator<Item = u8> + '_ {
-        self.voices.iter().filter(|v| v.close.is_none()).map(|v| v.key)
+        self.voices
+            .iter()
+            .filter(|v| v.close.is_none())
+            .map(|v| v.key)
     }
 
     /// The loop the voices play: the played sample's, when "Use loop points" is on and its end lies after its start
@@ -892,7 +980,11 @@ impl Engine {
     }
 
     fn start(&mut self, key: u8, velocity: f32, id: Option<i32>, host: bool, b: &Block) {
-        let zkey = if b.add_key { i32::from(key) - (b.root - 60) } else { i32::from(key) };
+        let zkey = if b.add_key {
+            i32::from(key) - (b.root - 60)
+        } else {
+            i32::from(key)
+        };
         let (frames, rate) = match self.shape() {
             Some((n, rate)) if zkey >= b.zone.0 && zkey <= b.zone.1 && n > 0 => (n, rate),
             _ => {
@@ -914,13 +1006,21 @@ impl Engine {
         // FL velocity byte = plugin velocity × 128; 100 = unity (spec: audio/sampler-playback.md).
         let vel = laws::velocity_gain((velocity.clamp(0.0, 1.0) * 128.0).round() as u8) as f32;
         let pos = (b.start_offset.clamp(0.0, 1.0) * frames as f64).floor();
-        let open = if pos > 0.0 { open_len(&declick(b.declick), f64::from(self.rate)) } else { 0 };
+        let open = if pos > 0.0 {
+            open_len(&declick(b.declick), f64::from(self.rate))
+        } else {
+            0
+        };
         self.retime(&b.records);
         let art = Articulators::start(&b.records, &self.timing);
         // A volume envelope that starts in its delay or attack ramps the gain in from 0 (spec: audio/sampler.md "Gains").
         let ramp_in = art.envelope(VOL).out() == 0.0;
         // The realtime methods stretch a sample in memory (one kept on disk is decoded for them).
-        let rt = if b.realtime && self.disk.is_none() { self.take_stream() } else { None };
+        let rt = if b.realtime && self.disk.is_none() {
+            self.take_stream()
+        } else {
+            None
+        };
         // From disk: START OFFSET's frames are held, unless the knob just moved (the frames there start coming now).
         let mut feed = Feed::default();
         if let Some(d) = &self.disk {
@@ -974,7 +1074,9 @@ impl Engine {
         self.retime(&b.records);
         let close = Close::new(&declick(b.declick), f64::from(self.rate));
         let vol_env = b.records[VOL].on;
-        let looped = self.shape().is_some_and(|(n, _)| self.loop_frames(b, n).1.is_some());
+        let looped = self
+            .shape()
+            .is_some_and(|(n, _)| self.loop_frames(b, n).1.is_some());
         for v in self.voices.iter_mut().filter(|v| {
             !v.released
                 && match id {
@@ -1001,9 +1103,17 @@ impl Engine {
     pub fn start_later(&mut self, id: i32, extra: f32, b: &Block) {
         let Some((n, _)) = self.shape() else { return };
         let n = n as f64;
-        let file = if self.file_frames > 0.0 { self.file_frames } else { n };
+        let file = if self.file_frames > 0.0 {
+            self.file_frames
+        } else {
+            n
+        };
         let open = open_len(&declick(b.declick), f64::from(self.rate));
-        for v in self.voices.iter_mut().filter(|v| v.id == Some(id) && v.age == 0) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.id == Some(id) && v.age == 0)
+        {
             let at = b.start_offset.clamp(0.0, 1.0) * n + f64::from(extra.max(0.0)) * file;
             v.pos = at.min(n).floor();
             v.open = if v.pos > 0.0 { open } else { 0 };
@@ -1021,8 +1131,16 @@ impl Engine {
     pub fn end_at(&mut self, id: i32, frac: f32, b: &Block) {
         let Some((n, _)) = self.shape() else { return };
         let n = n as f64;
-        let file = if self.file_frames > 0.0 { self.file_frames } else { n };
-        for v in self.voices.iter_mut().filter(|v| v.id == Some(id) && v.age == 0) {
+        let file = if self.file_frames > 0.0 {
+            self.file_frames
+        } else {
+            n
+        };
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.id == Some(id) && v.age == 0)
+        {
             let at = b.start_offset.clamp(0.0, 1.0) * n + f64::from(frac.max(0.0)) * file;
             v.end = Some(at.round_ties_even().clamp(v.pos, n));
         }
@@ -1036,7 +1154,11 @@ impl Engine {
     /// sampler yet.
     pub fn reverse(&mut self, id: i32) {
         let mut any = false;
-        for v in self.voices.iter_mut().filter(|v| v.id == Some(id) && v.age == 0) {
+        for v in self
+            .voices
+            .iter_mut()
+            .filter(|v| v.id == Some(id) && v.age == 0)
+        {
             v.rev = true;
             any = true;
         }
@@ -1100,8 +1222,18 @@ impl Engine {
         let (to, n) = (gain.max(0.0), VOICE_GAIN_FRAMES);
         for v in self.of_note(id, key) {
             v.vol = Some(match v.vol {
-                None => HostGain { now: to, to, step: 0.0, left: 0 },
-                Some(h) => HostGain { now: h.now, to, step: (to - h.now) / n as f32, left: n },
+                None => HostGain {
+                    now: to,
+                    to,
+                    step: 0.0,
+                    left: 0,
+                },
+                Some(h) => HostGain {
+                    now: h.now,
+                    to,
+                    step: (to - h.now) / n as f32,
+                    left: n,
+                },
             });
         }
     }
@@ -1127,8 +1259,11 @@ impl Engine {
         if src.is_none() {
             self.end_all();
         }
-        let rev =
-            self.reversed.clone().filter(|r| src.as_ref().is_some_and(|s| s.frames() == r.frames())).map(Src::Ram);
+        let rev = self
+            .reversed
+            .clone()
+            .filter(|r| src.as_ref().is_some_and(|s| s.frames() == r.frames()))
+            .map(Src::Ram);
         let mut f = 0;
         while f < len {
             if self.left == 0 {
@@ -1165,7 +1300,12 @@ impl Engine {
                         (Some(r), true) => r,
                         (None, true) => {
                             let mut v = self.voices.remove(i);
-                            retire(&mut v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
+                            retire(
+                                &mut v,
+                                &mut self.streams,
+                                self.disk.as_ref(),
+                                &mut self.ended,
+                            );
                             continue;
                         }
                         _ => s,
@@ -1174,9 +1314,22 @@ impl Engine {
                         Src::Ram(_) => v.rt.and_then(|k| self.streams.get_mut(usize::from(k))),
                         Src::Disk(_) => None,
                     };
-                    if !render_voice(v, rt, s, b, &cx, &mut out_l[f..f + chunk], &mut out_r[f..f + chunk]) {
+                    if !render_voice(
+                        v,
+                        rt,
+                        s,
+                        b,
+                        &cx,
+                        &mut out_l[f..f + chunk],
+                        &mut out_r[f..f + chunk],
+                    ) {
                         let mut v = self.voices.remove(i);
-                        retire(&mut v, &mut self.streams, self.disk.as_ref(), &mut self.ended);
+                        retire(
+                            &mut v,
+                            &mut self.streams,
+                            self.disk.as_ref(),
+                            &mut self.ended,
+                        );
                     }
                 }
             }
@@ -1194,7 +1347,12 @@ impl Engine {
 }
 
 /// A voice is over: its stretcher and its ring are free and a host voice's end is noted.
-fn retire(v: &mut Voice, streams: &mut [Rt], disk: Option<&Arc<Played>>, ended: &mut Vec<(u8, Option<i32>)>) {
+fn retire(
+    v: &mut Voice,
+    streams: &mut [Rt],
+    disk: Option<&Arc<Played>>,
+    ended: &mut Vec<(u8, Option<i32>)>,
+) {
     if let Some(r) = v.rt.and_then(|i| streams.get_mut(usize::from(i))) {
         r.busy = false;
     }
@@ -1233,12 +1391,25 @@ struct Cx {
 
 impl TickState {
     /// Between ticks, and before a voice's first.
-    const DONE: TickState =
-        TickState { len: 0, done: 0, ratio: 1.0, pitch_ratio: 1.0, from: None, copy: false, ramp: [Ramp::FLAT; 2] };
+    const DONE: TickState = TickState {
+        len: 0,
+        done: 0,
+        ratio: 1.0,
+        pitch_ratio: 1.0,
+        from: None,
+        copy: false,
+        ramp: [Ramp::FLAT; 2],
+    };
 }
 
 impl Ramp {
-    const FLAT: Ramp = Ramp { even: 0.0, odd: 0.0, step: 0.0, j: 0, pairs: 0 };
+    const FLAT: Ramp = Ramp {
+        even: 0.0,
+        odd: 0.0,
+        step: 0.0,
+        j: 0,
+        pairs: 0,
+    };
 }
 
 /// A voice's tick ends after `done` samples: each gain ends at `gain + step * done` (one product), the position at
@@ -1275,7 +1446,8 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     }
     // The ratio: the voice's pitch and the envelope's and LFO's cents as one single (spec: audio/sampler.md "The
     // ratio"); a realtime voice's transposition (with the stretch's PITCH).
-    let cents = (f64::from(v.key_cents) + b.cents + v.tune * 100.0 + b.ts_cents) as f32 + parts.pitch;
+    let cents =
+        (f64::from(v.key_cents) + b.cents + v.tune * 100.0 + b.ts_cents) as f32 + parts.pitch;
     let pitch_ratio = (f64::from(cents) * C).exp();
     let ratio = pitch_ratio * v.q * cx.rs;
     // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH, MUL 1
@@ -1298,20 +1470,30 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     // `note pan + channel pan`. The first tick starts at the plain gain, or at 0 when the volume envelope starts in
     // its delay or attack.
     let (volume, pan) = cx.levels;
-    let plain = split((v.note_pan as f32 + pan) + parts.pan, (v.vel * volume) * parts.volume);
+    let plain = split(
+        (v.note_pan as f32 + pan) + parts.pan,
+        (v.vel * volume) * parts.volume,
+    );
     if v.ticks == 0 {
         v.gain = if v.ramp_in { [0.0; 2] } else { plain };
     }
     v.ticks += 1;
     let gain = v.gain;
-    let ramp = |k: usize| Ramp::new(gain[k], glide_step(gain[k], plain[k] * corr, cx.nominal, cx.limit), len);
+    let ramp = |k: usize| {
+        Ramp::new(
+            gain[k],
+            glide_step(gain[k], plain[k] * corr, cx.nominal, cx.limit),
+            len,
+        )
+    };
     // Near an edge of the sample or of its loop the positions are summed sample by sample.
     let (ls, le) = voice_lp(v, cx);
     let n = resample::half_width(ratio) as f64;
     let first = if v.looped { ls } else { 0.0 };
     let sample_end = src.frames() as f64;
     let end = le.unwrap_or_else(|| v.end.unwrap_or(sample_end).min(sample_end));
-    let near = v.pos.round_ties_even() < first + n + 2.0 || v.pos + ratio * f64::from(len) >= end - n - 3.0;
+    let near = v.pos.round_ties_even() < first + n + 2.0
+        || v.pos + ratio * f64::from(len) >= end - n - 3.0;
     // The fades are worked on from the tick at whose end the position is at or past the end frame (spec:
     // audio/declick.md "When the opening applies").
     let advance = if stretching { cx.speed } else { ratio };
@@ -1319,8 +1501,19 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
         v.fades = true;
     }
     let from = (!near && !stretching).then_some(v.pos);
-    let copy = from.is_some() && ratio == 1.0 && (v.pos as f32).fract() == 0.0 && matches!(src, Src::Ram(_));
-    v.tick = TickState { len, done: 0, ratio, pitch_ratio, from, copy, ramp: [ramp(0), ramp(1)] };
+    let copy = from.is_some()
+        && ratio == 1.0
+        && (v.pos as f32).fract() == 0.0
+        && matches!(src, Src::Ram(_));
+    v.tick = TickState {
+        len,
+        done: 0,
+        ratio,
+        pitch_ratio,
+        from,
+        copy,
+        ramp: [ramp(0), ramp(1)],
+    };
 }
 
 /// The loop voice `v` plays: the sample's, but none for a reversed voice (a reversed audio clip plays its window once;
@@ -1350,7 +1543,11 @@ fn render_voice(
     // "What a clip plays", audio/declick.md "When the closing starts").
     // A replacement sample may be shorter than the one on which the clip was started.
     let end = v.end.unwrap_or(n).min(n);
-    let kept = if cx.dc.bleed { src.frames() } else { (end as usize).max(1) };
+    let kept = if cx.dc.bleed {
+        src.frames()
+    } else {
+        (end as usize).max(1)
+    };
     let (ls, le) = voice_lp(v, cx);
     let stretching = rt.as_ref().is_some_and(|x| x.started);
     let ratio = v.tick.ratio;
@@ -1402,7 +1599,9 @@ fn render_voice(
                 let i = (pos.round_ties_even() as usize).min(kept - 1);
                 (s.left[i], s.right[i])
             }
-            (_, Src::Ram(s)) => resample::read(&s.left[..kept], &s.right[..kept], pos, ratio, cx.quality),
+            (_, Src::Ram(s)) => {
+                resample::read(&s.left[..kept], &s.right[..kept], pos, ratio, cx.quality)
+            }
             // From disk: the same frames read the same way. While its frames are late (live playback) the voice is
             // silent and keeps time (the frames are skipped); it fades back in once they are there.
             (_, Src::Disk(d)) => match d.read(&mut v.feed, pos, ratio, cx.quality, cx.wait) {
@@ -1544,10 +1743,14 @@ impl Filter {
             1..=5 => {
                 let ln51 = 51f64.ln() as f32;
                 let lnq = (0.625 * 51f64.ln()) as f32;
-                let w = ((curve(f64::from(x), ln51) * f64::from(0.0596f32) + 0.02) * f64::from(k)) as f32;
+                let w = ((curve(f64::from(x), ln51) * f64::from(0.0596f32) + 0.02) * f64::from(k))
+                    as f32;
                 let w = w.max((0.02 * f64::from(k)) as f32).min(3.0);
-                let q =
-                    if y > 0.0 { (curve(f64::from(y.min(1.0)), lnq) * f64::from(0.4f32) + 0.1) as f32 } else { 0.1 };
+                let q = if y > 0.0 {
+                    (curve(f64::from(y.min(1.0)), lnq) * f64::from(0.4f32) + 0.1) as f32
+                } else {
+                    0.1
+                };
                 let (sn, cs) = (f64::from(w).sin() as f32, f64::from(w).cos() as f32);
                 let alpha = sn / (2.0 * q);
                 let nn = 1.0 / (f64::from(alpha) + 1.0);
@@ -1572,12 +1775,22 @@ impl Filter {
                         [b1 * 0.5, b1, b1 * 0.5, a1, a2]
                     }
                 };
-                self.coef = Coef::Biquad { b, twice: kind == 5 };
-                if kind == 5 { (1.0 - f64::from(q) * (3.2 - f64::from(w)) * 0.046875) as f32 } else { 1.0 }
+                self.coef = Coef::Biquad {
+                    b,
+                    twice: kind == 5,
+                };
+                if kind == 5 {
+                    (1.0 - f64::from(q) * (3.2 - f64::from(w)) * 0.046875) as f32
+                } else {
+                    1.0
+                }
             }
             6 | 7 => {
-                let f =
-                    if x > 0.0 { (((f64::from(x) * 26f64.ln()).exp() - 1.0) as f32 * 0.04 * k).min(1.0) } else { 0.0 };
+                let f = if x > 0.0 {
+                    (((f64::from(x) * 26f64.ln()).exp() - 1.0) as f32 * 0.04 * k).min(1.0)
+                } else {
+                    0.0
+                };
                 let yd = f64::from(y);
                 let d = if y <= 0.0 {
                     1.0
@@ -1586,7 +1799,11 @@ impl Filter {
                 } else {
                     0.2
                 };
-                self.coef = Coef::Svf { f: f64::from(f), d, d2: (kind == 7).then_some(d + (1.0 - d) * 0.25) };
+                self.coef = Coef::Svf {
+                    f: f64::from(f),
+                    d,
+                    d2: (kind == 7).then_some(d + (1.0 - d) * 0.25),
+                };
                 1.0
             }
             _ => {
@@ -1594,12 +1811,17 @@ impl Filter {
                 let target = if x <= 0.0 {
                     0.0
                 } else if x < 1.0 {
-                    (f64::from((curve(f64::from(x), ln601) * f64::from(INV600)) as f32) * f64::from(k)).min(1.0)
+                    (f64::from((curve(f64::from(x), ln601) * f64::from(INV600)) as f32)
+                        * f64::from(k))
+                    .min(1.0)
                 } else {
                     1.0
                 };
                 let r = if y > 0.0 {
-                    1.0 - f64::from((curve(1.0 - 0.625 * f64::from(y.min(1.0)), ln601) * f64::from(INV600)) as f32)
+                    1.0 - f64::from(
+                        (curve(1.0 - 0.625 * f64::from(y.min(1.0)), ln601) * f64::from(INV600))
+                            as f32,
+                    )
                 } else {
                     0.0
                 };
@@ -1675,14 +1897,19 @@ impl Filter {
 /// A state-variable value at the end of a tick: rounded to single, set to 0 below 2^-24 in magnitude.
 fn round_small(v: f64) -> f64 {
     let s = v as f32;
-    if s.abs() < 5.960_464_5e-8 { 0.0 } else { f64::from(s) }
+    if s.abs() < 5.960_464_5e-8 {
+        0.0
+    } else {
+        f64::from(s)
+    }
 }
 
 #[inline]
 fn biquad(m: &mut Biquad, b: &[f32; 5], x: f32) -> f32 {
     let d = |v: f32| f64::from(v);
-    let y =
-        (d(x) * d(b[0]) + (((d(m.x2) * d(b[2]) + d(m.x1) * d(b[1])) - d(m.y1) * d(b[3])) - d(m.y2) * d(b[4]))) as f32;
+    let y = (d(x) * d(b[0])
+        + (((d(m.x2) * d(b[2]) + d(m.x1) * d(b[1])) - d(m.y1) * d(b[3])) - d(m.y2) * d(b[4])))
+        as f32;
     (m.x2, m.x1, m.y2, m.y1) = (m.x1, x, m.y1, y);
     y
 }
@@ -1703,7 +1930,11 @@ mod tests {
 
     fn ramp(n: usize) -> Sample {
         let left: Vec<f32> = (0..n).map(|i| i as f32 / n as f32).collect();
-        Sample { rate: 48000, right: left.clone(), left }
+        Sample {
+            rate: 48000,
+            right: left.clone(),
+            left,
+        }
     }
 
     #[test]
@@ -1721,11 +1952,19 @@ mod tests {
         e.render(&mut l2, &mut r2, &b);
         assert_eq!(l2[35], s.left[99]);
         // Past the end the last frame is held under the 10 ms closing (spec: audio/declick.md).
-        assert!((l2[36] - s.left[99]).abs() < 1e-3 && l2[63] < l2[36], "{} {}", l2[36], l2[63]);
+        assert!(
+            (l2[36] - s.left[99]).abs() < 1e-3 && l2[63] < l2[36],
+            "{} {}",
+            l2[36],
+            l2[63]
+        );
         assert_eq!(e.sounding().count(), 0, "closing");
         let (mut l3, mut r3) = (vec![0.0; 480], vec![0.0; 480]);
         e.render(&mut l3, &mut r3, &b);
-        assert!(l3[451] > 0.0 && l3[452..].iter().all(|v| *v == 0.0), "480 closing samples");
+        assert!(
+            l3[451] > 0.0 && l3[452..].iter().all(|v| *v == 0.0),
+            "480 closing samples"
+        );
         assert!(!e.has_voices());
     }
 
@@ -1759,7 +1998,10 @@ mod tests {
         assert_eq!(e.voices.len(), 2);
         assert_eq!(e.sounding().count(), 2);
         // A choke closes both through the mode's closing: 20 ms in mode 2.
-        let b2 = Block { declick: 2, ..Block::default() };
+        let b2 = Block {
+            declick: 2,
+            ..Block::default()
+        };
         e.choke(None, 60, &b2);
         for _ in 0..2 {
             l.fill(0.0);
@@ -1778,7 +2020,11 @@ mod tests {
     #[test]
     fn host_gains_and_chokes_reach_one_voice() {
         let mut e = Engine::new(48000.0);
-        e.sample = Some(Arc::new(Sample { rate: 48000, left: vec![0.5; 48000], right: vec![0.5; 48000] }));
+        e.sample = Some(Arc::new(Sample {
+            rate: 48000,
+            left: vec![0.5; 48000],
+            right: vec![0.5; 48000],
+        }));
         let b = Block::default();
         e.note_on_id(60, 100.0 / 128.0, Some(1), &b);
         e.note_on_id(60, 100.0 / 128.0, Some(2), &b);
@@ -1795,8 +2041,15 @@ mod tests {
         e.choke(Some(1), 60, &b);
         let (mut l, mut r) = (vec![0.0; 1440], vec![0.0; 1440]);
         e.render(&mut l, &mut r, &b);
-        assert!(l[960..].iter().all(|v| (v - 0.25).abs() < 1e-6), "the other voice plays on: {}", l[1439]);
-        assert_eq!(e.voices.iter().map(|v| v.id).collect::<Vec<_>>(), vec![Some(2)]);
+        assert!(
+            l[960..].iter().all(|v| (v - 0.25).abs() < 1e-6),
+            "the other voice plays on: {}",
+            l[1439]
+        );
+        assert_eq!(
+            e.voices.iter().map(|v| v.id).collect::<Vec<_>>(),
+            vec![Some(2)]
+        );
     }
 
     /// A voice of note id 1 started `start` and ended `end` of the way into `s` (a trimmed audio clip), rendered for
@@ -1804,7 +2057,10 @@ mod tests {
     fn clip(s: &Sample, mode: i32, start: f32, end: f32, len: usize) -> (Engine, Vec<f32>) {
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(s.clone()));
-        let b = Block { declick: mode, ..Block::default() };
+        let b = Block {
+            declick: mode,
+            ..Block::default()
+        };
         e.note_on_id(60, 100.0 / 128.0, Some(1), &b);
         e.start_later(1, start, &b);
         e.end_at(1, end, &b);
@@ -1822,16 +2078,30 @@ mod tests {
         for (mode, bleed) in [(0, false), (3, true)] {
             let (e, l) = clip(&s, mode, 0.25, 0.75, 4800);
             for j in [0, 600, 2399] {
-                assert!((l[j] - s.left[1200 + j]).abs() < 1e-5, "mode {mode}, sample {j}: {}", l[j]);
+                assert!(
+                    (l[j] - s.left[1200 + j]).abs() < 1e-5,
+                    "mode {mode}, sample {j}: {}",
+                    l[j]
+                );
             }
             let n = fade_len(declick(mode).close_ms, 48000.0);
             for i in 0..n {
-                let from = if bleed { s.left[3600 + i as usize] } else { s.left[3599] };
+                let from = if bleed {
+                    s.left[3600 + i as usize]
+                } else {
+                    s.left[3599]
+                };
                 let want = from * fade_gain(i + 1, n, 0.0);
                 let got = l[2400 + i as usize];
-                assert!((got - want).abs() < 1e-5, "mode {mode}, closing sample {i}: {got} vs {want}");
+                assert!(
+                    (got - want).abs() < 1e-5,
+                    "mode {mode}, closing sample {i}: {got} vs {want}"
+                );
             }
-            assert!(l[2400 + n as usize..].iter().all(|v| *v == 0.0), "mode {mode}: over after the closing");
+            assert!(
+                l[2400 + n as usize..].iter().all(|v| *v == 0.0),
+                "mode {mode}: over after the closing"
+            );
             assert!(!e.has_voices());
         }
         // A clip whose start and end frame coincide plays nothing.
@@ -1841,10 +2111,19 @@ mod tests {
 
     #[test]
     fn replacing_a_sample_with_a_shorter_one_closes_active_voices_safely() {
-        for (start, mode, cents) in [(0.65, 0, 0.0), (0.65, 0, 17.0), (0.8, 0, 0.0), (0.8, 3, 17.0)] {
+        for (start, mode, cents) in [
+            (0.65, 0, 0.0),
+            (0.65, 0, 17.0),
+            (0.8, 0, 0.0),
+            (0.8, 3, 17.0),
+        ] {
             let mut e = Engine::new(48000.0);
             e.set_samples(Some(Arc::new(ramp(185697))), None);
-            let before = Block { declick: mode, cents, ..Block::default() };
+            let before = Block {
+                declick: mode,
+                cents,
+                ..Block::default()
+            };
             e.note_on_id(60, 100.0 / 128.0, Some(1), &before);
             e.start_later(1, start, &before);
             e.end_at(1, 0.9, &before);
@@ -1853,7 +2132,10 @@ mod tests {
 
             // Switching from a precomputed stretch to a realtime mode can shorten the played sample.
             e.set_samples(Some(Arc::new(ramp(124558))), None);
-            let after = Block { realtime: true, ..before };
+            let after = Block {
+                realtime: true,
+                ..before
+            };
             let (mut l, mut r) = (vec![0.0; 6000], vec![0.0; 6000]);
             e.render(&mut l, &mut r, &after);
             assert!(l.iter().chain(&r).all(|x| x.is_finite()));
@@ -1866,7 +2148,11 @@ mod tests {
     // its start.
     #[test]
     fn step_removal_opens_a_clip_that_ends_in_its_first_tick() {
-        let s = Sample { rate: 48000, left: vec![0.5; 4800], right: vec![0.5; 4800] };
+        let s = Sample {
+            rate: 48000,
+            left: vec![0.5; 4800],
+            right: vec![0.5; 4800],
+        };
         let n = fade_len(4.0, 48000.0);
         assert_eq!(n, 192);
         assert!(step_gain(0, n) > 0.9999 && step_gain(n - 1, n) < 1e-4);
@@ -1876,10 +2162,19 @@ mod tests {
             assert!(l[0].abs() < 1e-4, "mode {mode}: starts from zero: {}", l[0]);
             for i in 0..48 {
                 let want = 0.5 - 0.5 * step_gain(i, n);
-                assert!((l[i as usize] - want).abs() < 1e-5, "mode {mode}, sample {i}: {} vs {want}", l[i as usize]);
+                assert!(
+                    (l[i as usize] - want).abs() < 1e-5,
+                    "mode {mode}, sample {i}: {} vs {want}",
+                    l[i as usize]
+                );
             }
             let (_, l) = clip(&s, mode, 0.1, 0.5, 960);
-            assert!((l[0] - 0.5).abs() < 1e-5 && (l[100] - 0.5).abs() < 1e-5, "mode {mode}: {} {}", l[0], l[100]);
+            assert!(
+                (l[0] - 0.5).abs() < 1e-5 && (l[100] - 0.5).abs() < 1e-5,
+                "mode {mode}: {} {}",
+                l[0],
+                l[100]
+            );
         }
         // Modes 0 and 6 have no opening.
         for mode in [0, 6] {
@@ -1893,7 +2188,11 @@ mod tests {
     // only, and the opening runs on under the closing.
     #[test]
     fn a_short_clip_opens_in_the_tick_it_ends_in() {
-        let s = Sample { rate: 48000, left: vec![0.5; 4800], right: vec![0.5; 4800] };
+        let s = Sample {
+            rate: 48000,
+            left: vec![0.5; 4800],
+            right: vec![0.5; 4800],
+        };
         // Frames 480 to 1080: 600 samples in mode 3, whose opening is 960.
         let (_, l) = clip(&s, 3, 0.1, 0.225, 1600);
         let spt = Time::default().samples_per_tick(48000.0);
@@ -1901,12 +2200,24 @@ mod tests {
         let last = ends.take_while(|&e| 480 + e < 1080).last().unwrap_or(0);
         assert_eq!(last, 462);
         let open = |age: usize| fade_gain(960 - age as u32, 960, 0.0);
-        assert!((l[last - 1] - 0.5).abs() < 1e-5, "untouched before the tick: {}", l[last - 1]);
+        assert!(
+            (l[last - 1] - 0.5).abs() < 1e-5,
+            "untouched before the tick: {}",
+            l[last - 1]
+        );
         for age in [last, 500, 599] {
-            assert!((l[age] - 0.5 * open(age)).abs() < 1e-5, "sample {age}: {}", l[age]);
+            assert!(
+                (l[age] - 0.5 * open(age)).abs() < 1e-5,
+                "sample {age}: {}",
+                l[age]
+            );
         }
         let want = 0.5 * open(600) * fade_gain(1, 960, 0.0);
-        assert!((l[600] - want).abs() < 1e-5, "the closing's first sample: {} vs {want}", l[600]);
+        assert!(
+            (l[600] - want).abs() < 1e-5,
+            "the closing's first sample: {} vs {want}",
+            l[600]
+        );
     }
 
     // spec: audio/declick.md "Gain fade": the closing falls from just under 1 to just over 0; tension 5 bends it.
@@ -1936,10 +2247,16 @@ mod tests {
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(ramp(100)));
         e.looped = Some((50, 99));
-        let b = Block { zone: (48, 59), ..Block::default() };
+        let b = Block {
+            zone: (48, 59),
+            ..Block::default()
+        };
         e.note_on(60, 0.78, &b);
         assert!(!e.has_voices(), "outside the zone");
-        let b = Block { loop_on: true, ..Block::default() };
+        let b = Block {
+            loop_on: true,
+            ..Block::default()
+        };
         e.note_on(60, 100.0 / 128.0, &b);
         let (mut l, mut r) = (vec![0.0; 400], vec![0.0; 400]);
         e.render(&mut l, &mut r, &b);
@@ -1949,7 +2266,10 @@ mod tests {
         e.note_off(60, &b);
         let (mut l, mut r) = (vec![0.0; 2000], vec![0.0; 2000]);
         e.render(&mut l, &mut r, &b);
-        assert!(!e.has_voices(), "note-off ends a loop without a volume envelope");
+        assert!(
+            !e.has_voices(),
+            "note-off ends a loop without a volume envelope"
+        );
         // With "Use loop points" off the sample plays once, and the note's end does not cut it.
         let b = Block::default();
         e.note_on(60, 100.0 / 128.0, &b);
@@ -1967,24 +2287,46 @@ mod tests {
         e.reversed = Some(Arc::new(reversed(&s)));
         e.sample = Some(Arc::new(s));
         e.looped = Some((50, 99));
-        let b = Block { loop_on: true, ..Block::default() };
+        let b = Block {
+            loop_on: true,
+            ..Block::default()
+        };
         e.note_on_id(60, 100.0 / 128.0, Some(1), &b);
         e.reverse(1);
         let (mut l, mut r) = (vec![0.0; 400], vec![0.0; 400]);
         e.render(&mut l, &mut r, &b);
-        assert!(l[10] > l[60] && l[60] > 0.0, "backwards: {} {}", l[10], l[60]);
-        assert!(l[150..].iter().all(|v| *v == 0.0), "once, no loop: {}", l[150]);
+        assert!(
+            l[10] > l[60] && l[60] > 0.0,
+            "backwards: {} {}",
+            l[10],
+            l[60]
+        );
+        assert!(
+            l[150..].iter().all(|v| *v == 0.0),
+            "once, no loop: {}",
+            l[150]
+        );
     }
 
     fn sine(hz: f64, n: usize) -> Sample {
-        let x: Vec<f32> = (0..n).map(|i| (2.0 * PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
-        Sample { rate: 48000, left: x.clone(), right: x }
+        let x: Vec<f32> = (0..n)
+            .map(|i| (2.0 * PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5)
+            .collect();
+        Sample {
+            rate: 48000,
+            left: x.clone(),
+            right: x,
+        }
     }
 
     /// Frequency from the rising zero crossings.
     fn hz(x: &[f32]) -> f64 {
-        let ups: Vec<usize> =
-            x.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+        let ups: Vec<usize> = x
+            .windows(2)
+            .enumerate()
+            .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
+            .map(|(i, _)| i)
+            .collect();
         (ups.len() - 1) as f64 * 48000.0 / (ups[ups.len() - 1] - ups[0]) as f64
     }
 
@@ -2011,7 +2353,12 @@ mod tests {
         for realtime in [false, true] {
             let mut e = Engine::new(48000.0);
             e.sample = Some(Arc::new(sine(440.0, 48000)));
-            let b = Block { realtime, ts_time: Some(0.75), ts_ratio: 2.0, ..Block::default() };
+            let b = Block {
+                realtime,
+                ts_time: Some(0.75),
+                ts_ratio: 2.0,
+                ..Block::default()
+            };
             let out = play(&mut e, 60, &b, 2.0);
             let expected = if realtime { 440.0 } else { 440.0 / 1.5 };
             let f = hz(&out[12000..28000]);
@@ -2028,11 +2375,19 @@ mod tests {
         e.sample = Some(Arc::new(sine(440.0, 48000)));
         // Twice as long, an octave up by the key; then by PITCH.
         for (key, cents) in [(72u8, 0.0), (60, 1200.0)] {
-            let b = Block { realtime: true, ts_ratio: 2.0, ts_cents: cents, ..Block::default() };
+            let b = Block {
+                realtime: true,
+                ts_ratio: 2.0,
+                ts_cents: cents,
+                ..Block::default()
+            };
             let out = play(&mut e, key, &b, 2.5);
             let f = hz(&out[24000..72000]);
             assert!((f - 880.0).abs() < 4.0, "key {key}: {f} Hz");
-            assert!(rms(&out[80000..92000]) > 0.1, "key {key}: still playing after the sample's own length");
+            assert!(
+                rms(&out[80000..92000]) > 0.1,
+                "key {key}: still playing after the sample's own length"
+            );
             assert!(!e.has_voices(), "key {key}: over after twice its length");
             e.reset();
         }
@@ -2043,32 +2398,64 @@ mod tests {
     fn realtime_stretch_preserves_pitch_across_sample_rates() {
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(sine(440.0, 44100)));
-        let b = Block { realtime: true, ts_ratio: 2.0, ..Block::default() };
+        let b = Block {
+            realtime: true,
+            ts_ratio: 2.0,
+            ..Block::default()
+        };
         let out = play(&mut e, 60, &b, 2.5);
         let f = hz(&out[24000..72000]);
-        assert!((f - 440.0).abs() < 4.0, "expected 440 Hz at 48 kHz host for 44.1 kHz sample, got {f} Hz");
+        assert!(
+            (f - 440.0).abs() < 4.0,
+            "expected 440 Hz at 48 kHz host for 44.1 kHz sample, got {f} Hz"
+        );
     }
 
     // spec: audio/time-stretch.md "Haze" (OS): a realtime voice with nothing to stretch plays the sample as
     // it is, its stretcher never started (here a 44.1 kHz sample at 48 kHz: rate conversion alone).
     #[test]
     fn a_realtime_voice_with_nothing_to_stretch_plays_the_sample_as_it_is() {
-        let x: Vec<f32> =
-            (0..30000).map(|i| ((i * 7919 % 2003) as f32 / 2003.0 - 0.5) * (-(i as f32) / 9000.0).exp()).collect();
-        let s = Arc::new(Sample { rate: 44100, left: x.clone(), right: x });
+        let x: Vec<f32> = (0..30000)
+            .map(|i| ((i * 7919 % 2003) as f32 / 2003.0 - 0.5) * (-(i as f32) / 9000.0).exp())
+            .collect();
+        let s = Arc::new(Sample {
+            rate: 44100,
+            left: x.clone(),
+            right: x,
+        });
         let mut plain = Engine::new(48000.0);
         plain.sample = Some(s.clone());
         let mut e = Engine::new(48000.0);
         e.sample = Some(s);
-        let rt = Block { realtime: true, ts_ratio: 1.0, ..Block::default() };
-        assert_eq!(play(&mut e, 60, &rt, 0.8), play(&mut plain, 60, &Block::default(), 0.8));
-        assert!(!e.streams.is_empty() && e.streams.iter().all(|r| !r.started), "the stretcher stayed off");
+        let rt = Block {
+            realtime: true,
+            ts_ratio: 1.0,
+            ..Block::default()
+        };
+        assert_eq!(
+            play(&mut e, 60, &rt, 0.8),
+            play(&mut plain, 60, &Block::default(), 0.8)
+        );
+        assert!(
+            !e.streams.is_empty() && e.streams.iter().all(|r| !r.started),
+            "the stretcher stayed off"
+        );
         // TIME a little off the duration (0.68 s to 0.6826 s): still nothing to stretch.
         e.reset();
         plain.reset();
-        let near = Block { realtime: true, ts_ratio: 1.004, ..Block::default() };
-        assert_eq!(play(&mut e, 60, &near, 0.8), play(&mut plain, 60, &Block::default(), 0.8));
-        assert!(e.streams.iter().all(|r| !r.started), "the stretcher stayed off");
+        let near = Block {
+            realtime: true,
+            ts_ratio: 1.004,
+            ..Block::default()
+        };
+        assert_eq!(
+            play(&mut e, 60, &near, 0.8),
+            play(&mut plain, 60, &Block::default(), 0.8)
+        );
+        assert!(
+            e.streams.iter().all(|r| !r.started),
+            "the stretcher stayed off"
+        );
         // The same on a long sample is 0.1 s longer: stretched.
         e.reset();
         e.sample = Some(Arc::new(sine(440.0, 1_200_000)));
@@ -2082,14 +2469,21 @@ mod tests {
     fn a_realtime_voice_starts_stretching_when_its_pitch_moves() {
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(sine(440.0, 48000)));
-        let b = Block { realtime: true, ts_ratio: 1.0, ..Block::default() };
+        let b = Block {
+            realtime: true,
+            ts_ratio: 1.0,
+            ..Block::default()
+        };
         let mut out = play(&mut e, 60, &b, 0.1);
         assert!(e.streams.iter().all(|r| !r.started));
         e.tune(60, 1.0);
         let (mut l, mut r) = (vec![0.0; 480], vec![0.0; 480]);
         for i in 0..110 {
             if i == 85 {
-                assert!(e.has_voices(), "still playing before the sample's own length");
+                assert!(
+                    e.has_voices(),
+                    "still playing before the sample's own length"
+                );
             }
             l.fill(0.0);
             r.fill(0.0);
@@ -2101,7 +2495,10 @@ mod tests {
         let f = hz(&out[14400..43200]);
         assert!((f - 440.0 * 2f64.powf(1.0 / 12.0)).abs() < 3.0, "{f} Hz");
         // No click where it changes over: no step much bigger than the sine's own.
-        let jump = out[4700..5400].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        let jump = out[4700..5400]
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
         assert!(jump < 0.05, "{jump}");
         assert!(rms(&out[4800..5400]) > 0.3, "{}", rms(&out[4800..5400]));
     }
@@ -2113,16 +2510,34 @@ mod tests {
         let x: Vec<f32> = (0..24000)
             .map(|i| {
                 let t = i as f64 / 48000.0;
-                ((2.0 * PI * (50.0 * t + 110.0 / 30.0 * (1.0 - (-30.0 * t).exp()))).sin() * (-12.0 * t).exp() * 0.9)
-                    as f32
+                ((2.0 * PI * (50.0 * t + 110.0 / 30.0 * (1.0 - (-30.0 * t).exp()))).sin()
+                    * (-12.0 * t).exp()
+                    * 0.9) as f32
             })
             .collect();
-        let s = Sample { rate: 48000, left: x.clone(), right: x };
+        let s = Sample {
+            rate: 48000,
+            left: x.clone(),
+            right: x,
+        };
         let whole = stretch(&s, 2.0, 1.0);
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(s));
-        let out = play(&mut e, 60, &Block { realtime: true, ts_ratio: 2.0, ..Block::default() }, 0.1);
-        let err = out.iter().zip(&whole.left).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let out = play(
+            &mut e,
+            60,
+            &Block {
+                realtime: true,
+                ts_ratio: 2.0,
+                ..Block::default()
+            },
+            0.1,
+        );
+        let err = out
+            .iter()
+            .zip(&whole.left)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
         assert!(err < 1e-4, "{err}");
     }
 
@@ -2134,12 +2549,20 @@ mod tests {
         e.sample = Some(Arc::new(sine(1000.0, 96000)));
         let peak = |x: &[f32]| x.iter().fold(0.0, |m: f32, v| m.max(v.abs()));
         for (ratio, key) in [(2.0, 60u8), (0.5, 60), (1.0, 67)] {
-            let b = Block { realtime: true, ts_ratio: ratio, start_offset: 0.5, ..Block::default() };
+            let b = Block {
+                realtime: true,
+                ts_ratio: ratio,
+                start_offset: 0.5,
+                ..Block::default()
+            };
             let out = play(&mut e, key, &b, 0.1);
             // Peaks over two periods or more.
             for (a, z) in [(0, 96), (96, 240), (240, 480), (480, 1440)] {
                 let db = 20.0 * (peak(&out[a..z]) / 0.5).log10();
-                assert!(db.abs() < 1.0, "ratio {ratio} key {key}, frames {a}..{z}: {db} dB");
+                assert!(
+                    db.abs() < 1.0,
+                    "ratio {ratio} key {key}, frames {a}..{z}: {db} dB"
+                );
             }
             e.reset();
         }
@@ -2150,7 +2573,11 @@ mod tests {
     fn resample_fits_the_time_by_speed() {
         let mut e = Engine::new(48000.0);
         e.sample = Some(Arc::new(sine(440.0, 48000)));
-        let b = Block { ts_time: Some(2.0), ts_cents: 0.0, ..Block::default() };
+        let b = Block {
+            ts_time: Some(2.0),
+            ts_cents: 0.0,
+            ..Block::default()
+        };
         let out = play(&mut e, 60, &b, 1.0);
         assert!((hz(&out[4800..43200]) - 220.0).abs() < 1.0);
     }
@@ -2158,8 +2585,14 @@ mod tests {
     #[test]
     fn stretch_keeps_pitch_and_changes_length() {
         let n = 48000;
-        let sine: Vec<f32> = (0..n).map(|i| (2.0 * PI * 440.0 * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
-        let s = Sample { rate: 48000, left: sine.clone(), right: sine };
+        let sine: Vec<f32> = (0..n)
+            .map(|i| (2.0 * PI * 440.0 * i as f64 / 48000.0).sin() as f32 * 0.5)
+            .collect();
+        let s = Sample {
+            rate: 48000,
+            left: sine.clone(),
+            right: sine,
+        };
         let st = stretch(&s, 2.0, 1.0);
         assert_eq!(st.frames(), 2 * n);
         // A fifth up at the same length.
@@ -2243,11 +2676,17 @@ mod tests {
             assert_eq!(f.tick(kind, 0.7, 0.4, CTL, 44100.0), 1.0, "type {kind}");
         }
         let g = f.tick(5, 1.0, 0.0, CTL, 44100.0);
-        assert!((g - (1.0 - 0.1 * 0.2 * 0.046875) as f32).abs() < 1e-6, "{g}");
+        assert!(
+            (g - (1.0 - 0.1 * 0.2 * 0.046875) as f32).abs() < 1e-6,
+            "{g}"
+        );
         // Full resonance at the lowest cutoff: q = 0.4 * (51^0.625 - 1) + 0.1, w = 0.02.
         let g = f.tick(5, 0.0, 1.0, CTL, 44100.0);
         let q = 0.4 * ((0.625 * 51f64.ln()).exp() - 1.0) + 0.1;
-        assert!((f64::from(g) - (1.0 - q * 3.18 * 0.046875)).abs() < 1e-4, "{g}");
+        assert!(
+            (f64::from(g) - (1.0 - q * 3.18 * 0.046875)).abs() < 1e-4,
+            "{g}"
+        );
     }
 
     /// The level of a voice playing a sine of `hz` with the given block, after it settles.
@@ -2266,7 +2705,11 @@ mod tests {
         let open = level(9000.0, &Block::default(), |_| {}).0;
         assert!((open - 0.5 / 2f32.sqrt()).abs() < 1e-3, "{open}");
         for kind in [0u8, 1, 5, 6, 7] {
-            let b = Block { f_type: kind, f_cut: 0.2, ..Block::default() };
+            let b = Block {
+                f_type: kind,
+                f_cut: 0.2,
+                ..Block::default()
+            };
             let dull = level(9000.0, &b, |_| {}).0;
             assert!(dull < open * 0.1, "type {kind}: {dull}");
         }
@@ -2275,14 +2718,22 @@ mod tests {
     // spec: audio/voice-levels.md "Final levels": the note's mod X adds to the channel's.
     #[test]
     fn a_note_offset_moves_its_voices_filter() {
-        let b = Block { f_type: 1, f_cut: 1.0, ..Block::default() };
+        let b = Block {
+            f_type: 1,
+            f_cut: 1.0,
+            ..Block::default()
+        };
         let open = level(1000.0, &b, |_| {}).0;
         let dull = level(1000.0, &b, |e| e.modulate(7, Some(-0.8), None)).0;
         assert!(open > 0.25 && dull < open * 0.2, "{open} {dull}");
         // Other notes keep theirs; mod Y raises the resonance.
         let other = level(1000.0, &b, |e| e.modulate(8, Some(-0.8), None)).0;
         assert_eq!(other, open);
-        let b = Block { f_type: 1, f_cut: 0.75, ..Block::default() };
+        let b = Block {
+            f_type: 1,
+            f_cut: 0.75,
+            ..Block::default()
+        };
         let plain = level(1000.0, &b, |_| {}).0;
         let res = level(1000.0, &b, |e| e.modulate(7, None, Some(1.0))).0;
         assert!(res != plain, "{plain} {res}");
@@ -2303,7 +2754,10 @@ mod tests {
         assert_eq!(pan_gains(3.0), pan_gains(1.0));
         let (open_l, open_r) = level(9000.0, &Block::default(), |_| {});
         let (left, right) = level(9000.0, &Block::default(), |e| e.pan(Some(7), 60, -1.0));
-        assert!((left - open_l * 2f32.sqrt()).abs() < 1e-4 && right < 1e-6, "{left} {right} {open_r}");
+        assert!(
+            (left - open_l * 2f32.sqrt()).abs() < 1e-4 && right < 1e-6,
+            "{left} {right} {open_r}"
+        );
         // By key when the host names no note.
         let (_, right) = level(9000.0, &Block::default(), |e| e.pan(None, 60, -1.0));
         assert!(right < 1e-6);
@@ -2312,7 +2766,10 @@ mod tests {
     /// Host ticks of the given lengths (Haze's engine: one tick per call), at 130 BPM and 96 PPQ; the left
     /// side of each.
     fn host(e: &mut Engine, b: &Block, lens: &[usize]) -> Vec<Vec<f32>> {
-        let time = Time { host_ticks: true, ..Time::default() };
+        let time = Time {
+            host_ticks: true,
+            ..Time::default()
+        };
         lens.iter()
             .map(|&len| {
                 let (mut l, mut r) = (vec![0.0; len], vec![0.0; len]);
@@ -2325,8 +2782,14 @@ mod tests {
 
     /// A 44100 Hz sample of `n` frames that changes from frame to frame.
     fn wobble(n: usize) -> Sample {
-        let left: Vec<f32> = (0..n).map(|i| ((i as f64 * 0.01).sin() * 0.5) as f32).collect();
-        Sample { rate: 44100, right: left.clone(), left }
+        let left: Vec<f32> = (0..n)
+            .map(|i| ((i as f64 * 0.01).sin() * 0.5) as f32)
+            .collect();
+        Sample {
+            rate: 44100,
+            right: left.clone(),
+            left,
+        }
     }
 
     // spec: audio/timing.md "Samples per tick", "The tick clock": without host ticks the voices count ticks of
@@ -2334,7 +2797,10 @@ mod tests {
     #[test]
     fn the_voices_count_ticks_by_the_running_sum() {
         let mut e = Engine::new(44100.0);
-        let time = Time { tempo: 185.0, ..Time::default() };
+        let time = Time {
+            tempo: 185.0,
+            ..Time::default()
+        };
         assert!((time.samples_per_tick(44100.0) - 148.986).abs() < 1e-3);
         let b = Block::default();
         let (mut l, mut r) = (vec![0.0; 100], vec![0.0; 100]);
@@ -2436,14 +2902,24 @@ mod tests {
         // Velocity 100 and the centred split give the voice a gain of exactly 1.
         e.note_on(60, 100.0 / 128.0, &b);
         let (mut l, mut r) = (vec![0.0; 212], vec![0.0; 212]);
-        e.begin(212, Time { host_ticks: true, ..Time::default() });
+        e.begin(
+            212,
+            Time {
+                host_ticks: true,
+                ..Time::default()
+            },
+        );
         e.render(&mut l[..10], &mut r[..10], &b);
         assert!(!e.voices[0].tick.copy);
         e.render(&mut l[10..], &mut r[10..], &b);
         let out = host(&mut e, &b, &[212]);
         assert_eq!(out[0], s.left[212..424]);
         let v = &e.voices[0];
-        assert_eq!((v.tick.len, v.pos), (0, 424.0), "the position moved on by R * L");
+        assert_eq!(
+            (v.tick.len, v.pos),
+            (0, 424.0),
+            "the position moved on by R * L"
+        );
     }
 
     // spec: audio/envelopes-and-lfos.md "State and timing", audio/sampler.md "Gains", "The end of a voice": a volume
@@ -2452,7 +2928,11 @@ mod tests {
     #[test]
     fn the_volume_envelope_steps_per_tick() {
         let mut e = Engine::new(44100.0);
-        e.sample = Some(Arc::new(Sample { rate: 44100, left: vec![0.5; 441000], right: vec![0.5; 441000] }));
+        e.sample = Some(Arc::new(Sample {
+            rate: 44100,
+            left: vec![0.5; 441000],
+            right: vec![0.5; 441000],
+        }));
         let mut b = Block::default();
         let vol = &mut b.records[VOL];
         (vol.on, vol.attack, vol.release) = (true, 1000, 1000);
@@ -2462,7 +2942,10 @@ mod tests {
         // Steps of at most 0.001 per sample (on a signal of 0.5). A tick ends at `gain + step * L`, a product, not the
         // running sums: a step at a tick's end may be a little longer.
         let all: Vec<f32> = out.concat();
-        assert!(all.windows(2).all(|w| (w[1] - w[0]).abs() <= 0.5 * 0.001 * 1.01));
+        assert!(
+            all.windows(2)
+                .all(|w| (w[1] - w[0]).abs() <= 0.5 * 0.001 * 1.01)
+        );
         assert!(out[39][0] > 0.1, "{}", out[39][0]);
         e.note_off(60, &b);
         let mut ticks = 0;
@@ -2485,7 +2968,11 @@ mod tests {
             let p = &mut b.records[PITCH];
             (p.lfo_amount, p.lfo_delay, p.lfo_attack) = (100, 0, 100);
             p.flags = if global { Record::GLOBAL_LFO } else { 0 };
-            let time = Time { host_ticks: true, song_tick: Some(0), ..Time::default() };
+            let time = Time {
+                host_ticks: true,
+                song_tick: Some(0),
+                ..Time::default()
+            };
             let tick = |e: &mut Engine| {
                 let (mut l, mut r) = (vec![0.0; 212], vec![0.0; 212]);
                 e.begin(212, time);
@@ -2497,7 +2984,10 @@ mod tests {
             }
             e.note_on(64, 0.5, &b);
             tick(&mut e);
-            let (old, new) = (e.voices[0].art.lfo(PITCH).value(), e.voices[1].art.lfo(PITCH).value());
+            let (old, new) = (
+                e.voices[0].art.lfo(PITCH).value(),
+                e.voices[1].art.lfo(PITCH).value(),
+            );
             assert_eq!(old == new, global, "{old} {new}");
         }
     }
@@ -2508,19 +2998,29 @@ mod tests {
     #[test]
     fn the_channel_levels_are_part_of_the_voice() {
         let mut e = Engine::new(44100.0);
-        e.sample = Some(Arc::new(Sample { rate: 44100, left: vec![0.5; 44100], right: vec![0.5; 44100] }));
+        e.sample = Some(Arc::new(Sample {
+            rate: 44100,
+            left: vec![0.5; 44100],
+            right: vec![0.5; 44100],
+        }));
         let b = Block::default();
         e.set_levels(0.5, 0.25);
         e.note_on(60, 100.0 / 128.0, &b);
         host(&mut e, &b, &[212]);
         let at = split(0.25, e.voices[0].vel * 0.5);
-        assert_eq!(e.voices[0].gain, at, "the first tick starts at the plain gain");
+        assert_eq!(
+            e.voices[0].gain, at,
+            "the first tick starts at the plain gain"
+        );
         e.set_levels(1.0, 0.25);
         host(&mut e, &b, &[212]);
         let target = split(0.25, e.voices[0].vel);
         for ((gain, target), at) in e.voices[0].gain.iter().zip(target).zip(at) {
             assert!(target - at > 0.212, "{target} {at}");
-            assert!((*gain - (at + 0.001 * 212.0)).abs() < 1e-5, "one tick at the limit");
+            assert!(
+                (*gain - (at + 0.001 * 212.0)).abs() < 1e-5,
+                "one tick at the limit"
+            );
         }
         host(&mut e, &b, &[212; 4]);
         for (gain, target) in e.voices[0].gain.iter().zip(target) {

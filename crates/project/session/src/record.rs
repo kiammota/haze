@@ -93,12 +93,20 @@ impl Opt {
 
 /// The button's hint: what the filter records (spec §2 The button).
 pub fn hint(st: &crate::settings_file::SettingsStore) -> String {
-    let what: Vec<&str> = [(Opt::Notes, "notes"), (Opt::Automation, "automation"), (Opt::Audio, "audio")]
-        .into_iter()
-        .filter(|(o, _)| o.on(st))
-        .map(|(_, w)| w)
-        .collect();
-    let what = if what.is_empty() { "nothing".to_string() } else { what.join(", ") };
+    let what: Vec<&str> = [
+        (Opt::Notes, "notes"),
+        (Opt::Automation, "automation"),
+        (Opt::Audio, "audio"),
+    ]
+    .into_iter()
+    .filter(|(o, _)| o.on(st))
+    .map(|(_, w)| w)
+    .collect();
+    let what = if what.is_empty() {
+        "nothing".to_string()
+    } else {
+        what.join(", ")
+    };
     format!("Record ({what}) (R) - right-click for options")
 }
 
@@ -108,7 +116,10 @@ pub fn precount_bars(st: &crate::settings_file::SettingsStore) -> u32 {
 }
 
 pub fn set_precount_bars(st: &crate::settings_file::SettingsStore, bars: u32) {
-    st.set_choice(&crate::prefs::COUNT_IN_LENGTH, if bars == 2 { 1 } else { 0 });
+    st.set_choice(
+        &crate::prefs::COUNT_IN_LENGTH,
+        if bars == 2 { 1 } else { 0 },
+    );
 }
 
 /// The three option buttons' hints (spec §3).
@@ -133,7 +144,8 @@ impl CountIn {
     /// Beats left (the clock's "REC IN n"); 0 once over.
     pub fn left(&self) -> u32 {
         let done = (self.from.elapsed().as_secs_f64() / self.beat.max(1e-6)).floor();
-        self.beats.saturating_sub(done.min(f64::from(u32::MAX)) as u32)
+        self.beats
+            .saturating_sub(done.min(f64::from(u32::MAX)) as u32)
     }
 }
 
@@ -236,7 +248,12 @@ pub fn round(t: u32, u: u32) -> u32 {
 }
 
 /// `quantized` on grid `u` (None: as played).
-pub fn quantized_on(st: &crate::settings_file::SettingsStore, u: Option<u32>, start: u32, end: u32) -> (u32, u32) {
+pub fn quantized_on(
+    st: &crate::settings_file::SettingsStore,
+    u: Option<u32>,
+    start: u32,
+    end: u32,
+) -> (u32, u32) {
     let q = |t: u32, on: bool| match u {
         Some(u) if on => round(t, u),
         _ => t,
@@ -252,15 +269,20 @@ pub fn point_in(s: &mut Session, kind: u32, value: i32) {
     let song = s.transport.song();
     let t = s.transport.tick();
     open_take_in(s, song);
-    let Some(at) = rec_pattern_tick_in(s, t, song) else { return };
+    let Some(at) = rec_pattern_tick_in(s, t, song) else {
+        return;
+    };
     let tick = at.max(0.0).round() as u32;
-    let Some(take) = s.rec.take.as_mut() else { return };
+    let Some(take) = s.rec.take.as_mut() else {
+        return;
+    };
     let last = take.controls.iter().find(|c| c.0 == kind).map(|c| c.1);
     take.controls.retain(|c| c.0 != kind);
     take.controls.push((kind, tick));
     if let Some(last) = last.filter(|&l| l < tick && !Opt::Blend.on(&s.settings)) {
         let p = crate::edit::notes::pattern_mut(s);
-        p.controls.retain(|c| !(c.kind == kind && c.position > last && c.position < tick));
+        p.controls
+            .retain(|c| !(c.kind == kind && c.position > last && c.position < tick));
     }
     crate::edit::notes::set_control(s, (kind >> 16) as u16, kind as u16, tick, value);
     s.dirty = true;
@@ -274,12 +296,25 @@ pub fn down_in(s: &mut Session, src: Src, key: u16, velocity: u8, channel: u16, 
         return;
     }
     let ppq = s.project.ppq;
-    let start = extra.at.map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq));
+    let start = extra
+        .at
+        .map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq));
     open_take_in(s, song);
-    let Some(at) = rec_pattern_tick_in(s, start, song) else { return };
+    let Some(at) = rec_pattern_tick_in(s, start, song) else {
+        return;
+    };
     let r = &mut s.rec;
     r.held.retain(|h| h.src != src);
-    r.held.push(Held { src, key, velocity, channel, start, at, extra, release: None });
+    r.held.push(Held {
+        src,
+        key,
+        velocity,
+        channel,
+        start,
+        at,
+        extra,
+        release: None,
+    });
     if let Some(t) = r.take.as_mut().filter(|t| !t.channels.contains(&channel)) {
         t.channels.push(channel);
     }
@@ -290,18 +325,27 @@ pub fn down_in(s: &mut Session, src: Src, key: u16, velocity: u8, channel: u16, 
 pub fn up_in(s: &mut Session, src: Src, release: Option<u8>, at: Option<std::time::Instant>) {
     let ppq = s.project.ppq;
     let r = &mut s.rec;
-    let Some(i) = r.held.iter().position(|h| h.src == src) else { return };
+    let Some(i) = r.held.iter().position(|h| h.src == src) else {
+        return;
+    };
     let mut h = r.held.remove(i);
     h.release = release;
     let playing = s.transport.playing() && !s.transport.paused();
-    let now =
-        if playing { Some(at.map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq))) } else { r.last };
+    let now = if playing {
+        Some(at.map_or_else(|| s.transport.tick(), |t| s.transport.tick_at(t, ppq)))
+    } else {
+        r.last
+    };
     write_held_in(s, h, now);
 }
 
 /// The take starts: one undo step for it, with the playlist too in SONG mode (a clip may be placed).
 fn open_take_in(s: &mut Session, song: bool) {
-    if s.rec.take.as_ref().is_some_and(|t| t.pattern == s.pattern()) {
+    if s.rec
+        .take
+        .as_ref()
+        .is_some_and(|t| t.pattern == s.pattern())
+    {
         return;
     }
     let pattern = s.pattern();
@@ -316,8 +360,14 @@ fn open_take_in(s: &mut Session, song: bool) {
         snap
     };
     crate::history::record(s, RECORDED, snap);
-    s.rec.take =
-        Some(Take { pattern, channels: Vec::new(), span: None, new: Vec::new(), controls: Vec::new(), clip: None });
+    s.rec.take = Some(Take {
+        pattern,
+        channels: Vec::new(),
+        span: None,
+        new: Vec::new(),
+        controls: Vec::new(),
+        clip: None,
+    });
 }
 
 /// The current pattern's tick at playback tick `t`: the tick itself in PAT mode; in SONG mode where a clip of the
@@ -339,7 +389,9 @@ fn rec_pattern_tick_in(s: &mut Session, t: f64, song: bool) -> Option<f64> {
         // The whole-pattern clip playing there becomes the take's.
         let under = crate::edit::playlist::clips(s)
             .iter()
-            .filter(|c| whole(c) && c.position <= ti && (f64::from(c.position) + p - t).abs() < 1e-6)
+            .filter(|c| {
+                whole(c) && c.position <= ti && (f64::from(c.position) + p - t).abs() < 1e-6
+            })
             .max_by_key(|c| c.position)
             .map(|c| (c.track, c.position));
         if let Some(k) = s.rec.take.as_mut().filter(|k| k.clip.is_none()) {
@@ -354,10 +406,19 @@ fn rec_pattern_tick_in(s: &mut Session, t: f64, song: bool) -> Option<f64> {
     let before = clips
         .iter()
         .filter(|c| whole(c) && !c.muted && c.end() <= ti && ti < c.end().div_ceil(bar) * bar + bar)
-        .filter(|c| !clips.iter().any(|o| o.track == c.track && o.position < end && o.end() > c.end()))
+        .filter(|c| {
+            !clips
+                .iter()
+                .any(|o| o.track == c.track && o.position < end && o.end() > c.end())
+        })
         .max_by_key(|c| c.end())
         .map(|c| (c.track, c.position));
-    if let Some(k) = s.rec.take.as_mut().filter(|k| k.clip.is_none() && before.is_some()) {
+    if let Some(k) = s
+        .rec
+        .take
+        .as_mut()
+        .filter(|k| k.clip.is_none() && before.is_some())
+    {
         k.clip = before;
         return grow_take_clip(s, t).map(|(p, _)| p);
     }
@@ -376,7 +437,9 @@ fn rec_pattern_tick_in(s: &mut Session, t: f64, song: bool) -> Option<f64> {
 /// Writes held note `h`, ending at playback tick `now` (None: where it started). A note held over the pattern's
 /// loop ends at the pattern's end.
 fn write_held_in(s: &mut Session, h: Held, now: Option<f64>) {
-    let Some(take) = s.rec.take.as_mut() else { return };
+    let Some(take) = s.rec.take.as_mut() else {
+        return;
+    };
     let start = h.at.max(0.0).round() as u32;
     let end = match now {
         Some(n) if n >= h.start => (h.at + (n - h.start)).round() as u32,
@@ -386,7 +449,12 @@ fn write_held_in(s: &mut Session, h: Held, now: Option<f64>) {
     let pattern = take.pattern;
     let (a, b) = quantized_on(&s.settings, s.rec.unit, start, end);
     let take = s.rec.take.as_mut().expect("checked");
-    let mut note = Note { length: b - a, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
+    let mut note = Note {
+        length: b - a,
+        key: h.key,
+        velocity: h.velocity,
+        ..Note::step(h.channel, a)
+    };
     note.mod_x = h.extra.mod_x.unwrap_or(note.mod_x);
     note.mod_y = h.extra.mod_y.unwrap_or(note.mod_y);
     if let Some(g) = h.extra.group {
@@ -396,16 +464,24 @@ fn write_held_in(s: &mut Session, h: Held, now: Option<f64>) {
     let (lo, hi) = take.span.map_or((a, b), |(lo, hi)| (lo.min(a), hi.max(b)));
     take.span = Some((lo, hi));
     // Blend recorded notes: the earlier notes stay (spec §3).
-    let (lo, hi) = if Opt::Blend.on(&s.settings) { (0, 0) } else { (lo, hi) };
+    let (lo, hi) = if Opt::Blend.on(&s.settings) {
+        (0, 0)
+    } else {
+        (lo, hi)
+    };
     // The pattern as it is now, so edits made during the take stay: the take's span replaces the other notes on its
     // channels, and the new note joins.
     let p = crate::edit::patterns::recording_pattern_mut(&mut s.project, pattern);
     p.notes.retain(|n| {
-        take.new.contains(n) || !(take.channels.contains(&n.channel) && n.position >= lo && n.position < hi)
+        take.new.contains(n)
+            || !(take.channels.contains(&n.channel) && n.position >= lo && n.position < hi)
     });
     p.notes.push(note);
     take.new.push(note);
-    s.touched.views.push(View::Recorded { pattern, channel: h.channel });
+    s.touched.views.push(View::Recorded {
+        pattern,
+        channel: h.channel,
+    });
     s.dirty = true;
     s.touched.repaint = true;
 }
@@ -471,7 +547,9 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
         let mut passed: Vec<(u32, u8)> = crate::edit::playlist::markers(s)
             .iter()
             .filter(|m| matches!(m.kind, TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT))
-            .filter(|m| from.is_some_and(|l| f64::from(m.position) > l && f64::from(m.position) <= now))
+            .filter(|m| {
+                from.is_some_and(|l| f64::from(m.position) > l && f64::from(m.position) <= now)
+            })
             .map(|m| (m.position, m.kind))
             .collect();
         passed.sort_unstable();
@@ -489,7 +567,11 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
         s.rec.punched_out = false;
     }
     // SONG mode: a note held past the take's clip makes it longer as playback runs (spec §2).
-    if live && s.transport.song() && !s.rec.held.is_empty() && grow_take_clip(s, now).is_some_and(|(_, g)| g) {
+    if live
+        && s.transport.song()
+        && !s.rec.held.is_empty()
+        && grow_take_clip(s, now).is_some_and(|(_, g)| g)
+    {
         s.touched.repaint = true;
     }
     if live {
@@ -507,9 +589,10 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
     {
         let n = crate::perform::record(s, stop.max(0.0) as u32);
         if n > 0 {
-            s.touched
-                .views
-                .push(View::Message(format!("Performance recorded: {n} clip{}", if n == 1 { "" } else { "s" })));
+            s.touched.views.push(View::Message(format!(
+                "Performance recorded: {n} clip{}",
+                if n == 1 { "" } else { "s" }
+            )));
             s.touched.repaint = true;
         }
     }
@@ -542,9 +625,15 @@ fn grow_take_clip(s: &mut Session, t: f64) -> Option<(f64, bool)> {
     }
     let bar = s.project.bar_ticks().max(1);
     let pattern = s.pattern();
-    let c = crate::edit::playlist::arr_mut(s).clips.iter_mut().find(|c| {
-        c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at
-    })?;
+    let c = crate::edit::playlist::arr_mut(s)
+        .clips
+        .iter_mut()
+        .find(|c| {
+            c.source == ClipSource::Pattern(pattern)
+                && c.window.is_none()
+                && c.track == track
+                && c.position == at
+        })?;
     let grow = ti >= at + c.length;
     if grow {
         c.length = (ti / bar + 1) * bar - at;
@@ -552,14 +641,21 @@ fn grow_take_clip(s: &mut Session, t: f64) -> Option<(f64, bool)> {
         s.dirty = true;
         // Grown into another clip on its track: it moves to the first track free over its whole length.
         let own = |c: &model::Clip| {
-            c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at
+            c.source == ClipSource::Pattern(pattern)
+                && c.window.is_none()
+                && c.track == track
+                && c.position == at
         };
         if crate::edit::playlist::clips(s)
             .iter()
             .any(|o| o.track == track && o.position < end && o.end() > at && !own(o))
         {
             let free = crate::edit::playlist::free_track(s, 0, at, end);
-            if let Some(c) = crate::edit::playlist::arr_mut(s).clips.iter_mut().find(|c| own(c)) {
+            if let Some(c) = crate::edit::playlist::arr_mut(s)
+                .clips
+                .iter_mut()
+                .find(|c| own(c))
+            {
                 c.track = free;
             }
             if let Some(k) = s.rec.take.as_mut() {

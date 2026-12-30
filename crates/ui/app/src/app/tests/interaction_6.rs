@@ -18,7 +18,12 @@ fn the_mode_combo_on_windows_devices() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.open_settings(AUDIO);
-    let rows = |app: &App| page(AUDIO, &app.state).into_iter().flat_map(|g| g.rows).collect::<Vec<_>>();
+    let rows = |app: &App| {
+        page(AUDIO, &app.state)
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .collect::<Vec<_>>()
+    };
     let mode = |app: &App| {
         rows(app).iter().find_map(|r| match r {
             Row::Combo(v, _, l) if *l == MODE => Some(v.clone()),
@@ -26,13 +31,21 @@ fn the_mode_combo_on_windows_devices() {
         })
     };
     let alone = |app: &App| {
-        rows(app).iter().any(|r| matches!(r, Row::Text(t, _) if t.starts_with("Other programs can't play on")))
+        rows(app)
+            .iter()
+            .any(|r| matches!(r, Row::Text(t, _) if t.starts_with("Other programs can't play on")))
     };
     let has_mode = cfg!(windows) || cfg!(target_os = "linux");
-    assert_eq!((mode(&app), alone(&app)), (has_mode.then(|| "Shared".to_string()), false));
+    assert_eq!(
+        (mode(&app), alone(&app)),
+        (has_mode.then(|| "Shared".to_string()), false)
+    );
     if cfg!(target_os = "linux") {
         app.state.settings.audio = AudioCfg::default().with(Set::Mode(true));
-        assert_eq!((mode(&app).as_deref(), alone(&app)), (Some("Exclusive"), true));
+        assert_eq!(
+            (mode(&app).as_deref(), alone(&app)),
+            (Some("Exclusive"), true)
+        );
     }
     if !cfg!(windows) {
         return;
@@ -48,7 +61,10 @@ fn the_mode_combo_on_windows_devices() {
     app.state.settings.audio = AudioCfg::default().with(Set::Mode(true));
     app.state.settings.periods = Some(realtek);
     app.state.settings.rate = Some(48000);
-    assert_eq!((mode(&app).as_deref(), alone(&app)), (Some("Exclusive"), true));
+    assert_eq!(
+        (mode(&app).as_deref(), alone(&app)),
+        (Some("Exclusive"), true)
+    );
     app.invalidate();
     frame(&mut app, &mut c, None);
     let combo = |app: &App, label: &str| {
@@ -60,9 +76,24 @@ fn the_mode_combo_on_windows_devices() {
     };
     let r = combo(&app, BUFFER_LENGTH).expect("buffer length");
     click(&mut app, &mut c, r);
-    let labels: Vec<String> =
-        app.state.playlist.popup.take().expect("a menu").items.iter().map(|i| i.label.to_string()).collect();
-    assert_eq!(labels[..3], ["Device (480 frames (10.0 ms))", "Smallest (144 frames (3.0 ms))", "256 frames (5.3 ms)"]);
+    let labels: Vec<String> = app
+        .state
+        .playlist
+        .popup
+        .take()
+        .expect("a menu")
+        .items
+        .iter()
+        .map(|i| i.label.to_string())
+        .collect();
+    assert_eq!(
+        labels[..3],
+        [
+            "Device (480 frames (10.0 ms))",
+            "Smallest (144 frames (3.0 ms))",
+            "256 frames (5.3 ms)"
+        ]
+    );
     app.state.settings.audio.buffer = Some(SMALLEST);
     let buffer = rows(&app).iter().find_map(|r| match r {
         Row::Combo(v, _, l) if *l == BUFFER_LENGTH => Some(v.clone()),
@@ -70,10 +101,15 @@ fn the_mode_combo_on_windows_devices() {
     });
     assert_eq!(buffer.as_deref(), Some("Smallest (144 frames (3.0 ms))"));
     // Under an ASIO driver: shown greyed, no menu.
-    app.state.settings.audio = AudioCfg::default().with(Set::Mode(true)).with(Set::Asio("Some ASIO".into()));
+    app.state.settings.audio = AudioCfg::default()
+        .with(Set::Mode(true))
+        .with(Set::Asio("Some ASIO".into()));
     app.invalidate();
     frame(&mut app, &mut c, None);
-    assert_eq!((mode(&app).as_deref(), alone(&app)), (Some("Exclusive"), false));
+    assert_eq!(
+        (mode(&app).as_deref(), alone(&app)),
+        (Some("Exclusive"), false)
+    );
     assert!(combo(&app, MODE).is_none(), "greyed");
 }
 

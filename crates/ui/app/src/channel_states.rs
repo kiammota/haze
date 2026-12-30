@@ -41,7 +41,12 @@ pub fn savable(app: &App, row: usize) -> bool {
         .project
         .channels
         .get(row)
-        .is_some_and(|c| matches!(c.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::AudioClip))
+        .is_some_and(|c| {
+            matches!(
+                c.kind,
+                ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::AudioClip
+            )
+        })
 }
 
 /// The commands of the plugin window menu's Channel column and the browser.
@@ -70,7 +75,8 @@ fn save_as(app: &mut App, row: usize) -> Option<String> {
     }
     let dir = root()?;
     let _ = std::fs::create_dir_all(&dir);
-    let name = crate::presets::folder_name(&crate::edit::rack::channel_name(&app.state.session, row));
+    let name =
+        crate::presets::folder_name(&crate::edit::rack::channel_name(&app.state.session, row));
     let dlg = crate::filedlg::FileDlg::new(
         crate::filedlg::Mode::Save,
         "Save channel state as",
@@ -86,15 +92,26 @@ fn save_as(app: &mut App, row: usize) -> Option<String> {
 
 /// The file chosen in Save channel state as...: channel `row` is written there. Returns the status message.
 pub fn save_chosen(app: &mut App, row: usize, target: PathBuf) -> Option<String> {
-    let target = if is_state_file(&target) { target } else { target.with_extension(EXT) };
-    let shown = target.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    Some(match state_bytes(app, row).and_then(|b| std::fs::write(&target, b).map_err(|e| e.to_string())) {
-        Ok(()) => {
-            app.state.browser_dirs.borrow_mut().clear();
-            format!("Saved channel state {shown}")
-        }
-        Err(e) => format!("Channel state not saved: {e}"),
-    })
+    let target = if is_state_file(&target) {
+        target
+    } else {
+        target.with_extension(EXT)
+    };
+    let shown = target
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Some(
+        match state_bytes(app, row)
+            .and_then(|b| std::fs::write(&target, b).map_err(|e| e.to_string()))
+        {
+            Ok(()) => {
+                app.state.browser_dirs.borrow_mut().clear();
+                format!("Saved channel state {shown}")
+            }
+            Err(e) => format!("Channel state not saved: {e}"),
+        },
+    )
 }
 
 /// Channel `row` as a channel state file: its settings and its plugin's current state, as a save writes them.
@@ -108,23 +125,39 @@ pub fn state_bytes(app: &mut App, row: usize) -> Result<Vec<u8>, String> {
     crate::project_plugins::store_hosted(&mut proj, &app.state.session.plugins);
     let mut ch = proj.channels.swap_remove(row);
     if ch.kind.is_sampler() {
-        let lemon = app.state.session.plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER);
+        let lemon = app
+            .state
+            .session
+            .plugins
+            .descriptor(row)
+            .is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER);
         if let Some(st) = app.state.session.plugins.state(row).filter(|_| lemon) {
             crate::plugins::store_sampler(&app.state.session.settings, &mut ch, &st);
         }
-        if let Some(p) = app.state.session.plugins.sampler_path(row).filter(|p| !p.is_empty())
-            && ch
-                .sample_path
-                .as_deref()
-                .is_none_or(|old| crate::plugins::resolve_sample(&app.state.session.settings, old) != p)
+        if let Some(p) = app
+            .state
+            .session
+            .plugins
+            .sampler_path(row)
+            .filter(|p| !p.is_empty())
+            && ch.sample_path.as_deref().is_none_or(|old| {
+                crate::plugins::resolve_sample(&app.state.session.settings, old) != p
+            })
         {
             ch.sample_path = Some(p);
         }
     }
     ch.index = 0;
     ch.id = model::Id::NONE;
-    let one = model::Project { ppq: proj.ppq, channels: vec![ch], ..Default::default() };
-    flp::project::create(&one).map_err(|e| e.to_string())?.to_bytes().map_err(|e| e.to_string())
+    let one = model::Project {
+        ppq: proj.ppq,
+        channels: vec![ch],
+        ..Default::default()
+    };
+    flp::project::create(&one)
+        .map_err(|e| e.to_string())?
+        .to_bytes()
+        .map_err(|e| e.to_string())
 }
 
 /// The channel a channel state file holds.
@@ -136,16 +169,32 @@ pub fn read(path: &Path) -> Result<model::Channel, String> {
 /// channel state"); its plugin starts on the next tick, from the state the file holds. Returns the status message.
 pub fn add(app: &mut App, path: &Path) -> Option<String> {
     use crate::control::command::Command;
-    let shown = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let shown = path
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let s = &mut app.state;
     crate::control_ui::settle_ids(s);
-    let c = Command::LoadChannelState { path: path.to_string_lossy().into_owned(), name: None };
+    let c = Command::LoadChannelState {
+        path: path.to_string_lossy().into_owned(),
+        name: None,
+    };
     let r = match crate::control_ui::command(s, LOAD, None, vec![c]) {
         Ok(r) => r,
-        Err(e) => return Some(format!("Channel state {shown} not loaded: {}", e.rsplit(": ").next().unwrap_or(&e))),
+        Err(e) => {
+            return Some(format!(
+                "Channel state {shown} not loaded: {}",
+                e.rsplit(": ").next().unwrap_or(&e)
+            ));
+        }
     };
     let id = r.first().and_then(|v| v["channel"].as_u64());
-    let row = s.session.project.channels.iter().position(|c| Some(u64::from(c.id.0)) == id)?;
+    let row = s
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|c| Some(u64::from(c.id.0)) == id)?;
     s.selected_channel = row;
     s.rack.select_only(row);
     app.invalidate();
@@ -209,7 +258,11 @@ pub mod tests {
         let back = read(&file).unwrap();
         assert_eq!(
             (back.name.as_deref(), back.kind, back.volume),
-            (Some("Snare top"), app.state.session.project.channels[row].kind, 0.25)
+            (
+                Some("Snare top"),
+                app.state.session.project.channels[row].kind,
+                0.25
+            )
         );
 
         let n = app.state.session.project.channels.len();
@@ -217,7 +270,10 @@ pub mod tests {
         assert_eq!(m, "Loaded channel state Snare top");
         assert_eq!(app.state.session.project.channels.len(), n + 1);
         let added = &app.state.session.project.channels[n];
-        assert_eq!((added.index as usize, added.name.as_deref(), added.volume), (n, Some("Snare top"), 0.25));
+        assert_eq!(
+            (added.index as usize, added.name.as_deref(), added.volume),
+            (n, Some("Snare top"), 0.25)
+        );
         assert_eq!(app.state.selected_channel, n);
         crate::history_ui::undo(&mut app.state);
         assert_eq!(app.state.session.project.channels.len(), n, "one undo step");
@@ -229,7 +285,8 @@ pub mod tests {
         let rows = crate::views::browser::rows(&app.state);
         assert!(
             rows.iter().any(|r| r.label == "Snare top.oschannel"
-                && r.item == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())),
+                && r.item
+                    == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())),
             "{:?}",
             rows.iter().map(|r| &r.label).collect::<Vec<_>>()
         );

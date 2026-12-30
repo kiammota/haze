@@ -28,7 +28,12 @@ const CHORUS_MIN: f64 = 0.0035;
 impl Chorus {
     pub fn new(rate: f64) -> Chorus {
         let n = ((CHORUS_MIN + CHORUS_DEPTH) * rate) as usize + 4;
-        Chorus { line: vec![0.0; n.next_power_of_two()], at: 0, phase: 0.0, rate }
+        Chorus {
+            line: vec![0.0; n.next_power_of_two()],
+            at: 0,
+            phase: 0.0,
+            rate,
+        }
     }
 
     /// The wet signal's gain for level control `level` (0..=2560): it grows with the square of the level.
@@ -96,13 +101,32 @@ impl Reverb {
         let len = |ms: f64| ((ms / 1000.0 * rate) as usize).max(1);
         let side = |s: f64| -> (Vec<Comb>, Vec<Allpass>) {
             (
-                COMB_MS.iter().map(|&m| Comb { buf: vec![0.0; len(m + s)], at: 0, store: 0.0 }).collect(),
-                ALL_MS.iter().map(|&m| Allpass { buf: vec![0.0; len(m + s)], at: 0 }).collect(),
+                COMB_MS
+                    .iter()
+                    .map(|&m| Comb {
+                        buf: vec![0.0; len(m + s)],
+                        at: 0,
+                        store: 0.0,
+                    })
+                    .collect(),
+                ALL_MS
+                    .iter()
+                    .map(|&m| Allpass {
+                        buf: vec![0.0; len(m + s)],
+                        at: 0,
+                    })
+                    .collect(),
             )
         };
         let (cl, al) = side(0.0);
         let (cr, ar) = side(SPREAD_MS);
-        Reverb { pre: vec![0.0; len(PRE_DELAY * 1000.0)], pre_at: 0, combs: [cl, cr], alls: [al, ar], rate }
+        Reverb {
+            pre: vec![0.0; len(PRE_DELAY * 1000.0)],
+            pre_at: 0,
+            combs: [cl, cr],
+            alls: [al, ar],
+            rate,
+        }
     }
 
     /// The reverb time (s) and wet gain for level control `level` (0..=2560): past the default the tail also grows
@@ -119,7 +143,10 @@ impl Reverb {
             (2560.0, 17.4, 61.8),
         ];
         let l = f64::from(level.clamp(0, 2560));
-        let k = T.windows(2).position(|w| l <= w[1].0).unwrap_or(T.len() - 2);
+        let k = T
+            .windows(2)
+            .position(|w| l <= w[1].0)
+            .unwrap_or(T.len() - 2);
         let (a, b) = (T[k], T[k + 1]);
         let f = (l - a.0) / (b.0 - a.0);
         let rt = a.1 + (b.1 - a.1) * f;
@@ -170,8 +197,14 @@ pub const REVERB_SCALE_DB: f64 = 0.0;
 
 /// The reverb's impulse energy (one side, unit impulse, gain 1) at reverb times (s), measured from [`Reverb`] at
 /// 44.1 kHz.
-const REVERB_E1: [(f64, f64); 6] =
-    [(0.5, 310.45), (1.0, 386.91), (1.82, 474.77), (2.4, 523.62), (5.9, 731.48), (17.4, 1130.91)];
+const REVERB_E1: [(f64, f64); 6] = [
+    (0.5, 310.45),
+    (1.0, 386.91),
+    (1.82, 474.77),
+    (2.4, 523.62),
+    (5.9, 731.48),
+    (17.4, 1130.91),
+];
 
 /// The output gain that gives the reverb a tail energy of `energy_db` (both sides, dB re the dry impulse's energy on
 /// one side, as measured from the 64-bit player) at reverb time `rt`.
@@ -179,7 +212,10 @@ pub fn reverb_gain(rt: f64, energy_db: f64) -> f64 {
     if energy_db <= -150.0 {
         return 0.0;
     }
-    let k = REVERB_E1.windows(2).position(|w| rt <= w[1].0).unwrap_or(REVERB_E1.len() - 2);
+    let k = REVERB_E1
+        .windows(2)
+        .position(|w| rt <= w[1].0)
+        .unwrap_or(REVERB_E1.len() - 2);
     let (a, b) = (REVERB_E1[k], REVERB_E1[k + 1]);
     let f = ((rt - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
     let e1 = (a.1.ln() + (b.1.ln() - a.1.ln()) * f).exp();
@@ -202,7 +238,8 @@ mod tests {
         let mut d = vec![0i16; 4000];
         d[100] = 16384;
         let font = std::sync::Arc::new(
-            crate::sf2::Font::parse(&crate::sf2::tests::font_bytes(&d, 44100, (0, 0), &[], 0)).unwrap(),
+            crate::sf2::Font::parse(&crate::sf2::tests::font_bytes(&d, 44100, (0, 0), &[], 0))
+                .unwrap(),
         );
         let ov = Overrides {
             reverb_on: true,
@@ -214,7 +251,11 @@ mod tests {
         for (mode, rings) in [(Mode::Modern, true), (Mode::Classic, false)] {
             let mut e = Engine::new(44100.0);
             e.mode = mode;
-            e.set_patch(Some(std::sync::Arc::new(Patch { font: font.clone(), preset: Some(0), overrides: ov })));
+            e.set_patch(Some(std::sync::Arc::new(Patch {
+                font: font.clone(),
+                preset: Some(0),
+                overrides: ov,
+            })));
             e.note_on(60, 1.0, None);
             let (mut l, mut r) = (vec![0.0; 22050], vec![0.0; 22050]);
             e.render(&mut l, &mut r);

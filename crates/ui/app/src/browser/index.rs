@@ -58,15 +58,19 @@ impl Index {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let r = roots.clone();
-        let spawned = std::thread::Builder::new().name("browser-index".into()).spawn(move || {
-            let _ = tx.send(build(&r));
-        });
+        let spawned = std::thread::Builder::new()
+            .name("browser-index".into())
+            .spawn(move || {
+                let _ = tx.send(build(&r));
+            });
         self.job = spawned.ok().map(|_| (roots, rx));
     }
 
     /// Takes a finished build; true when one finished now.
     pub fn poll(&mut self) -> bool {
-        let Some((_, rx)) = &self.job else { return false };
+        let Some((_, rx)) = &self.job else {
+            return false;
+        };
         match rx.try_recv() {
             Ok(b) => {
                 self.done = Some(b);
@@ -122,11 +126,20 @@ impl Index {
     /// search opens. `folders`: folders match too ("Search for folders"). `None` without a finished index.
     pub fn match_dirs(&self, q: &str, folders: bool) -> Option<Rc<HashSet<PathBuf>>> {
         let b = self.done.as_ref()?;
-        if let Some((_, _, set)) = self.cache.borrow().as_ref().filter(|(cq, cf, _)| cq == q && *cf == folders) {
+        if let Some((_, _, set)) = self
+            .cache
+            .borrow()
+            .as_ref()
+            .filter(|(cq, cf, _)| cq == q && *cf == folders)
+        {
             return Some(set.clone());
         }
         let mut set = HashSet::new();
-        for e in b.entries.iter().filter(|e| (folders || !e.dir) && e.label.contains(q)) {
+        for e in b
+            .entries
+            .iter()
+            .filter(|e| (folders || !e.dir) && e.label.contains(q))
+        {
             let root = &b.roots[e.root];
             let mut p = e.path.parent();
             while let Some(d) = p {
@@ -144,8 +157,14 @@ impl Index {
 
 /// Whether the browser takes a file for audio, by its extension (spec §6 table).
 pub fn is_audio_file(name: &str) -> bool {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "oga" | "flac" | "aif" | "aiff" | "m4a" | "aac" | "opus")
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "wav" | "mp3" | "ogg" | "oga" | "flac" | "aif" | "aiff" | "m4a" | "aac" | "opus"
+    )
 }
 
 /// Whether a regular file is a music/DAW file that belongs in the file browser (audio, MIDI/scores,
@@ -155,7 +174,10 @@ pub fn is_music_file(name: &str) -> bool {
     if is_audio_file(name) {
         return true;
     }
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     matches!(
         ext.as_str(),
         "mid"
@@ -186,7 +208,11 @@ pub fn is_music_file(name: &str) -> bool {
 /// and folders by their whole name.
 pub fn disk_label(name: &str, path: &Path, dir: bool) -> String {
     let stem = || name.rsplit_once('.').map_or(name, |(a, _)| a).to_string();
-    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) { stem() } else { name.to_string() }
+    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) {
+        stem()
+    } else {
+        name.to_string()
+    }
 }
 
 /// Whether a directory entry is listed in the browser: hidden and system entries, dot files, `desktop.ini`,
@@ -218,7 +244,11 @@ pub fn listed_metadata(e: &std::fs::DirEntry) -> Option<std::fs::Metadata> {
     if !listed(&name, &md) {
         return None;
     }
-    let resolved = if md.file_type().is_symlink() { std::fs::metadata(e.path()).ok()? } else { md };
+    let resolved = if md.file_type().is_symlink() {
+        std::fs::metadata(e.path()).ok()?
+    } else {
+        md
+    };
     if !resolved.is_dir() && !is_music_file(&name) {
         return None;
     }
@@ -238,9 +268,13 @@ pub fn build(roots: &[PathBuf]) -> Built {
             if !seen.insert(std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone())) {
                 continue;
             }
-            let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+            let Ok(rd) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for e in rd.flatten() {
-                let Some(md) = listed_metadata(&e) else { continue };
+                let Some(md) = listed_metadata(&e) else {
+                    continue;
+                };
                 let name = e.file_name().to_string_lossy().into_owned();
                 let path = e.path();
                 let is_dir = md.is_dir();
@@ -260,7 +294,11 @@ pub fn build(roots: &[PathBuf]) -> Built {
             }
         }
     }
-    Built { roots: roots.to_vec(), entries, cut }
+    Built {
+        roots: roots.to_vec(),
+        entries,
+        cut,
+    }
 }
 
 #[cfg(test)]
@@ -285,16 +323,43 @@ mod tests {
         let mut ix = Index::default();
         ix.start(vec![root.clone()]);
         assert!(ix.covers(std::slice::from_ref(&root)) && !ix.building());
-        assert_eq!(ix.len(), 5, "two folders, a folder inside, two music files; dot/non-music files left out");
+        assert_eq!(
+            ix.len(),
+            5,
+            "two folders, a folder inside, two music files; dot/non-music files left out"
+        );
         let set = ix.match_dirs("kick", true).unwrap();
-        assert_eq!(*set, HashSet::from([root.clone(), root.join("Kits"), deep.clone()]));
-        assert!(ix.match_dirs("big kick.wav", true).unwrap().is_empty(), "audio labels have no extension");
-        assert!(ix.match_dirs("chord.mid", true).unwrap().contains(&root.join("Loops")));
-        assert!(ix.match_dirs("notes.txt", true).unwrap().is_empty(), "non-music files are hidden");
-        assert!(ix.match_dirs("asd", true).unwrap().is_empty(), "sidecar .asd files are hidden");
-        assert!(ix.match_dirs("macosx", true).unwrap().is_empty(), "__MACOSX metadata folder is hidden");
+        assert_eq!(
+            *set,
+            HashSet::from([root.clone(), root.join("Kits"), deep.clone()])
+        );
+        assert!(
+            ix.match_dirs("big kick.wav", true).unwrap().is_empty(),
+            "audio labels have no extension"
+        );
+        assert!(
+            ix.match_dirs("chord.mid", true)
+                .unwrap()
+                .contains(&root.join("Loops"))
+        );
+        assert!(
+            ix.match_dirs("notes.txt", true).unwrap().is_empty(),
+            "non-music files are hidden"
+        );
+        assert!(
+            ix.match_dirs("asd", true).unwrap().is_empty(),
+            "sidecar .asd files are hidden"
+        );
+        assert!(
+            ix.match_dirs("macosx", true).unwrap().is_empty(),
+            "__MACOSX metadata folder is hidden"
+        );
         // A folder's name matches only with "Search for folders".
-        assert!(ix.match_dirs("808", true).unwrap().contains(&root.join("Kits")));
+        assert!(
+            ix.match_dirs("808", true)
+                .unwrap()
+                .contains(&root.join("Kits"))
+        );
         assert!(ix.match_dirs("808", false).unwrap().is_empty());
         ix.clear();
         assert!(ix.match_dirs("kick", true).is_none() && !ix.covers(std::slice::from_ref(&root)));
@@ -315,18 +380,24 @@ mod tests {
     #[test]
     fn links_to_folders_are_folders() {
         let root = std::env::temp_dir().join(format!("os_index_links_{}", std::process::id()));
-        let elsewhere = std::env::temp_dir().join(format!("os_index_elsewhere_{}", std::process::id()));
+        let elsewhere =
+            std::env::temp_dir().join(format!("os_index_elsewhere_{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&elsewhere).unwrap();
         std::fs::write(elsewhere.join("Snare.wav"), b"").unwrap();
         if !link_dir(&elsewhere, &root.join("Downloads")) || !link_dir(&root, &root.join("Up")) {
-            eprintln!("links_to_folders_are_folders: this machine can't make folder links; skipped");
+            eprintln!(
+                "links_to_folders_are_folders: this machine can't make folder links; skipped"
+            );
             return;
         }
         let listed: Vec<(String, bool)> = std::fs::read_dir(&root)
             .unwrap()
             .flatten()
-            .filter_map(|e| listed_metadata(&e).map(|m| (e.file_name().to_string_lossy().into_owned(), m.is_dir())))
+            .filter_map(|e| {
+                listed_metadata(&e)
+                    .map(|m| (e.file_name().to_string_lossy().into_owned(), m.is_dir()))
+            })
             .collect();
         assert!(listed.contains(&("Downloads".into(), true)), "{listed:?}");
         let mut ix = Index::default();

@@ -18,8 +18,8 @@ fn test_canvas() -> Canvas {
 #[test]
 fn installer_candidates_scroll_independently_and_remain_selectable() {
     use crate::plugin_db::{
-        AuthenticityStatus, CompatibilityStatus, FileIntegrity, InspectionReport, InstallRelation, PluginCandidate,
-        PluginValidation, RuntimeValidation, ValidationStatus,
+        AuthenticityStatus, CompatibilityStatus, FileIntegrity, InspectionReport, InstallRelation,
+        PluginCandidate, PluginValidation, RuntimeValidation, ValidationStatus,
     };
     use crate::plugin_install_ui::{PluginInstallAct, PluginInstallStage, PluginInstallState};
 
@@ -75,20 +75,39 @@ fn installer_candidates_scroll_independently_and_remain_selectable() {
     });
     let mut canvas = test_canvas();
     frame(&mut app, &mut canvas, None);
-    let first = hit_rect(&app, &Action::PluginInstall(PluginInstallAct::ToggleCandidate(0)));
+    let first = hit_rect(
+        &app,
+        &Action::PluginInstall(PluginInstallAct::ToggleCandidate(0)),
+    );
     app.mouse_move(first.cx(), first.cy());
     app.wheel(0.0, -20.0, false, false);
     frame(&mut app, &mut canvas, None);
     let st = app.state.plugin_install.as_ref().unwrap();
     assert!(st.candidate_scroll > 0.0);
     assert_eq!(st.log_top, 0);
-    let last = hit_rect(&app, &Action::PluginInstall(PluginInstallAct::ToggleCandidate(11)));
+    let last = hit_rect(
+        &app,
+        &Action::PluginInstall(PluginInstallAct::ToggleCandidate(11)),
+    );
     click(&mut app, &mut canvas, last);
-    assert!(app.state.plugin_install.as_ref().unwrap().report.as_ref().unwrap().candidates[11].selected);
+    assert!(
+        app.state
+            .plugin_install
+            .as_ref()
+            .unwrap()
+            .report
+            .as_ref()
+            .unwrap()
+            .candidates[11]
+            .selected
+    );
     app.mouse_move(last.cx(), last.cy());
     app.wheel(0.0, 20.0, false, false);
     frame(&mut app, &mut canvas, None);
-    assert_eq!(app.state.plugin_install.as_ref().unwrap().candidate_scroll, 0.0);
+    assert_eq!(
+        app.state.plugin_install.as_ref().unwrap().candidate_scroll,
+        0.0
+    );
 }
 
 #[test]
@@ -115,7 +134,10 @@ fn six_menu_bar_keyboard_navigation_and_settings_shortcuts() {
     frame(&mut app, &mut c, None);
     // 1. Exactly 6 clean top-level menus: File, Edit, View, Project, Plugins, Help.
     let titles: Vec<&str> = menus::MENUS.iter().map(|m| m.title).collect();
-    assert_eq!(titles, vec!["File", "Edit", "View", "Project", "Plugins", "Help"]);
+    assert_eq!(
+        titles,
+        vec!["File", "Edit", "View", "Project", "Plugins", "Help"]
+    );
 
     // 2. Open File menu and navigate with Arrow keys.
     app.act(Action::Menu(menus::FILE_MENU));
@@ -143,7 +165,17 @@ fn six_menu_bar_keyboard_navigation_and_settings_shortcuts() {
     assert_eq!(TABS.len(), 9);
     assert_eq!(
         TABS.iter().map(|t| t.0).collect::<Vec<_>>(),
-        vec!["General", "Audio", "MIDI", "Plugins", "Appearance", "Files", "Performance", "Shortcuts", "Session"]
+        vec![
+            "General",
+            "Audio",
+            "MIDI",
+            "Plugins",
+            "Appearance",
+            "Files",
+            "Performance",
+            "Shortcuts",
+            "Session"
+        ]
     );
     app.key(&Key::Character(",".into()), true, false);
     assert!(!app.state.settings.open);
@@ -165,7 +197,10 @@ fn unified_settings_search_reset_and_shortcuts() {
         app.key(&Key::Character(ch.to_string()), false, false);
     }
     let groups = crate::views::settings::matching_groups(&app.state);
-    assert!(!groups.is_empty(), "cross-category search should match Audio/Plugins settings");
+    assert!(
+        !groups.is_empty(),
+        "cross-category search should match Audio/Plugins settings"
+    );
     // Esc clears search text first before closing Settings.
     app.key(&Key::Named(NamedKey::Escape), false, false);
     assert!(app.state.settings.open);
@@ -183,7 +218,12 @@ fn unified_settings_search_reset_and_shortcuts() {
     app.open_settings(crate::views::settings::SHORTCUTS);
     app.shortcut_pick(0, 1);
     app.reset_shortcuts();
-    assert!(app.state.message.as_deref().is_some_and(|m| m.contains("Shortcuts")));
+    assert!(
+        app.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("Shortcuts"))
+    );
     let _ = menus::MENUS
         .iter()
         .flat_map(|m| m.cols.iter())
@@ -231,7 +271,14 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
 
     // Open Command Palette again, search for built-in effect "Haze EQ", and add to Mixer slot 0.
     app.state.selected_mixer = 1;
-    let empty_before = app.state.session.project.mixer.iter().find(|m| m.index == 1).map(|m| m.slots[0].is_none());
+    let empty_before = app
+        .state
+        .session
+        .project
+        .mixer
+        .iter()
+        .find(|m| m.index == 1)
+        .map(|m| m.slots[0].is_none());
     assert_eq!(empty_before, Some(true));
     app.shift = true;
     app.key(&Key::Character("P".into()), true, false);
@@ -249,7 +296,10 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
         .find(|m| m.index == 1)
         .and_then(|m| m.slots[0].as_ref())
         .map(|s| s.name.clone());
-    assert!(slot_after.is_some(), "Effect should be inserted into selected Mixer track slot");
+    assert!(
+        slot_after.is_some(),
+        "Effect should be inserted into selected Mixer track slot"
+    );
 }
 
 #[test]
@@ -293,15 +343,22 @@ fn plugin_manager_filters_inspector_quarantine_install_cancel_and_safe_removal()
     std::fs::write(&installer, b"DMG").unwrap();
     app.install_plugin_in_dir(&installer, Some(&managed_root));
     assert!(
-        app.state.message.as_deref().is_some_and(|m| m.contains("disk image") || m.contains("proprietary")),
+        app.state
+            .message
+            .as_deref()
+            .is_some_and(|m| m.contains("disk image") || m.contains("proprietary")),
         "unexpected message: {:?}",
         app.state.message
     );
 
     // 2. Test cooperative scan cancellation.
     app.sweep = Some(crate::plugin_scan::Sweep::idle());
-    app.state.plugdb.progress =
-        Some(crate::plugin_db::Progress { done: 1, total: 5, file: "Slow.vst3".into(), first: false });
+    app.state.plugdb.progress = Some(crate::plugin_db::Progress {
+        done: 1,
+        total: 5,
+        file: "Slow.vst3".into(),
+        first: false,
+    });
     app.open_settings(crate::views::settings::PLUGINS);
     frame(&mut app, &mut c, None);
     let cancel_btn = hit_rect(&app, &Action::Settings(SAct::Button("Cancel scan")));
@@ -318,33 +375,68 @@ fn plugin_manager_filters_inspector_quarantine_install_cancel_and_safe_removal()
     synth.desc.vendor = "ExternalDev".into();
     app.state.session.plugins.available.push(synth);
     // The scan after install already indexed DroppedPlugin.clap (ELF stub) as failed & auto-quarantined.
-    assert!(app.state.plugdb.prefs.is_quarantined(&managed_path.to_string_lossy()));
+    assert!(
+        app.state
+            .plugdb
+            .prefs
+            .is_quarantined(&managed_path.to_string_lossy())
+    );
     app.state.plugdb.rebuild(&app.state.session.plugins);
 
     // Filter to Quarantined and select row 0 -> safe removal deletes managed file on disk.
     app.plugin_act(Plug::Filter(Filter::Quarantined));
     assert_eq!(app.state.plugdb.rows.len(), 1);
     app.plugin_act(Plug::Row(0));
-    assert!(app.state.plugdb.selected_row().is_some_and(|r| r.managed && r.quarantined));
+    assert!(
+        app.state
+            .plugdb
+            .selected_row()
+            .is_some_and(|r| r.managed && r.quarantined)
+    );
     app.plugin_act(Plug::RemoveSelected);
-    assert!(!managed_path.exists(), "Haze-managed plugin must be deleted on disk upon Uninstall");
+    assert!(
+        !managed_path.exists(),
+        "Haze-managed plugin must be deleted on disk upon Uninstall"
+    );
 
     // Switch back to All, find ExternalSynth, quarantine & restore it, then remove -> external file stays on disk!
     app.plugin_act(Plug::Filter(Filter::All));
-    let ext_idx = app.state.plugdb.rows.iter().position(|r| r.name == "ExternalSynth").unwrap();
+    let ext_idx = app
+        .state
+        .plugdb
+        .rows
+        .iter()
+        .position(|r| r.name == "ExternalSynth")
+        .unwrap();
     app.plugin_act(Plug::Row(ext_idx));
     app.plugin_act(Plug::ToggleQuarantine);
-    assert!(app.state.plugdb.prefs.is_quarantined(&ext_path.to_string_lossy()));
+    assert!(
+        app.state
+            .plugdb
+            .prefs
+            .is_quarantined(&ext_path.to_string_lossy())
+    );
     // Verify Prefs JSON round-trip preserves quarantined state across restart.
     let saved_json = serde_json::to_string(&app.state.plugdb.prefs).unwrap();
     let reloaded: crate::plugin_db::Prefs = serde_json::from_str(&saved_json).unwrap();
     assert!(reloaded.is_quarantined(&ext_path.to_string_lossy()));
 
     app.plugin_act(Plug::ToggleQuarantine);
-    assert!(!app.state.plugdb.prefs.is_quarantined(&ext_path.to_string_lossy()));
+    assert!(
+        !app.state
+            .plugdb
+            .prefs
+            .is_quarantined(&ext_path.to_string_lossy())
+    );
     app.plugin_act(Plug::RemoveSelected);
-    assert!(ext_path.exists(), "External plugin file MUST NOT be deleted from disk");
-    assert_eq!(RemoveOutcome::UnlistedExternal, RemoveOutcome::UnlistedExternal);
+    assert!(
+        ext_path.exists(),
+        "External plugin file MUST NOT be deleted from disk"
+    );
+    assert_eq!(
+        RemoveOutcome::UnlistedExternal,
+        RemoveOutcome::UnlistedExternal
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -401,13 +493,25 @@ fn restart_persistence_and_plugin_upgrade_preserve_saved_project() {
         }],
         ..Default::default()
     };
-    app.state.plugdb.prefs.unquarantine(&installed_path.to_string_lossy());
-    app.state.plugdb.prefs.favorites.push("clap:org.test.upgradable".into());
+    app.state
+        .plugdb
+        .prefs
+        .unquarantine(&installed_path.to_string_lossy());
+    app.state
+        .plugdb
+        .prefs
+        .favorites
+        .push("clap:org.test.upgradable".into());
     app.state.session.plugins.merge(&app.state.plugdb.cache);
     app.state.plugdb.rebuild(&app.state.session.plugins);
 
     // Add a real built-in Lemon Trio channel and save .hz project.
-    let trio_idx = app.state.session.plugins.index_of("Lemon Trio").expect("built-in Lemon Trio");
+    let trio_idx = app
+        .state
+        .session
+        .plugins
+        .index_of("Lemon Trio")
+        .expect("built-in Lemon Trio");
     crate::plugin_menu::add_generator(&mut app, trio_idx, None);
     let hz_path = dir.join("UpgradeTest.hz");
     app.save_to(hz_path.clone());
@@ -422,24 +526,43 @@ fn restart_persistence_and_plugin_upgrade_preserve_saved_project() {
     let mut app2 = App::new(None);
     app2.state.session.plugins = crate::plugins::Plugins::builtins();
     app2.state.plugdb.prefs = crate::plugin_db::Prefs::load_from_dir(&state_dir);
-    app2.state.plugdb.cache = crate::plugin_db::Cache::load_from_dir(&state_dir).expect("cache persisted");
+    app2.state.plugdb.cache =
+        crate::plugin_db::Cache::load_from_dir(&state_dir).expect("cache persisted");
     app2.state.session.plugins.merge(&app2.state.plugdb.cache);
     app2.state.plugdb.rebuild(&app2.state.session.plugins);
 
     assert!(app2.state.plugdb.prefs.is_managed(&installed_path));
-    assert!(app2.state.plugdb.prefs.is_favorite("clap:org.test.upgradable"));
-    assert!(app2.state.plugdb.rows.iter().any(|r| r.name == "UpgradableSynth" && r.version == "1.0.0" && r.favorite));
+    assert!(
+        app2.state
+            .plugdb
+            .prefs
+            .is_favorite("clap:org.test.upgradable")
+    );
+    assert!(
+        app2.state
+            .plugdb
+            .rows
+            .iter()
+            .any(|r| r.name == "UpgradableSynth" && r.version == "1.0.0" && r.favorite)
+    );
 
     // Upgrade same plugin path in-place to v2.0.
     let v2_src = dir.join("UpgradableSynth.clap");
     let mut v2 = v1.clone();
     v2[24..28].copy_from_slice(b"V2.0");
     std::fs::write(&v2_src, &v2).unwrap();
-    let res = crate::plugin_db::install_plugin_to(&v2_src, &managed_root, &mut app2.state.plugdb.prefs).unwrap();
+    let res =
+        crate::plugin_db::install_plugin_to(&v2_src, &managed_root, &mut app2.state.plugdb.prefs)
+            .unwrap();
     assert!(res.overwritten);
     assert_eq!(std::fs::read(&installed_path).unwrap(), v2);
     // Favorites & managed status remain intact after upgrade.
-    assert!(app2.state.plugdb.prefs.is_favorite("clap:org.test.upgradable"));
+    assert!(
+        app2.state
+            .plugdb
+            .prefs
+            .is_favorite("clap:org.test.upgradable")
+    );
     assert!(app2.state.plugdb.prefs.is_managed(&installed_path));
 
     // Saved project reopens cleanly after plugin upgrade.
@@ -452,14 +575,19 @@ fn restart_persistence_and_plugin_upgrade_preserve_saved_project() {
 
 #[test]
 fn plugin_scan_does_not_disrupt_audio_playback() {
-    let _exclusive = crate::app::SIM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _exclusive = crate::app::SIM_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     struct Sim;
     impl Drop for Sim {
         fn drop(&mut self) {
             crate::device::sim::set(None);
         }
     }
-    crate::device::sim::set(Some(crate::device::sim::Config { block: 256, rate: 48000 }));
+    crate::device::sim::set(Some(crate::device::sim::Config {
+        block: 256,
+        rate: 48000,
+    }));
     let _sim = Sim;
 
     let dir = std::env::temp_dir().join(format!("haze_audio_scan_{}", std::process::id()));
@@ -480,13 +608,21 @@ fn plugin_scan_does_not_disrupt_audio_playback() {
     app.start_scan(crate::plugin_db::Mode::All);
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while (app.state.session.transport.seconds() <= 0.08 || app.sweep.is_some()) && std::time::Instant::now() < deadline
+    while (app.state.session.transport.seconds() <= 0.08 || app.sweep.is_some())
+        && std::time::Instant::now() < deadline
     {
         app.scan_tick();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    assert!(app.state.session.transport.seconds() > 0.08, "playback must advance continuously during scan");
-    assert_eq!(app.state.session.transport.heard_dropouts(), 0, "scanning must not cause audio dropouts");
+    assert!(
+        app.state.session.transport.seconds() > 0.08,
+        "playback must advance continuously during scan"
+    );
+    assert_eq!(
+        app.state.session.transport.heard_dropouts(),
+        0,
+        "scanning must not cause audio dropouts"
+    );
     assert!(app.sweep.is_none());
 
     app.act(Action::Stop);
@@ -515,12 +651,16 @@ fn render_modern_ux_visual_audit() {
     app.open_settings(crate::views::settings::PLUGINS);
     app.plugin_act(Plug::Row(0));
     frame(&mut app, &mut c, None);
-    c.pixmap.save_png(out.join("02_plugin_manager.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("02_plugin_manager.png"))
+        .unwrap();
 
     // 3. Open Unified Settings > Appearance.
     app.open_settings(crate::views::settings::APPEARANCE);
     frame(&mut app, &mut c, None);
-    c.pixmap.save_png(out.join("03_settings_appearance.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("03_settings_appearance.png"))
+        .unwrap();
 
     // 4. Open Command Palette with fuzzy query.
     app.state.settings.open = false;
@@ -529,7 +669,9 @@ fn render_modern_ux_visual_audit() {
         app.key(&Key::Character(ch.to_string()), false, false);
     }
     frame(&mut app, &mut c, None);
-    c.pixmap.save_png(out.join("04_command_palette.png")).unwrap();
+    c.pixmap
+        .save_png(out.join("04_command_palette.png"))
+        .unwrap();
 }
 
 #[test]
@@ -556,7 +698,8 @@ fn interactive_archive_plugin_install_modal_bottom_bar_and_cascade_notifications
         let opts = zip::write::SimpleFileOptions::default();
         zw.start_file("WaveCraft.clap", opts).unwrap();
         zw.write_all(&elf).unwrap();
-        zw.start_file("Trojan.vst3/Contents/x86_64-linux/Trojan.so", opts).unwrap();
+        zw.start_file("Trojan.vst3/Contents/x86_64-linux/Trojan.so", opts)
+            .unwrap();
         zw.write_all(b"#!/bin/sh\necho bad\n").unwrap();
         zw.finish().unwrap();
     }
@@ -590,32 +733,55 @@ fn interactive_archive_plugin_install_modal_bottom_bar_and_cascade_notifications
     assert!(app.plugin_install_worker.is_none());
 
     {
-        let st = app.state.plugin_install.as_ref().expect("install state present");
+        let st = app
+            .state
+            .plugin_install
+            .as_ref()
+            .expect("install state present");
         assert_eq!(st.stage, PluginInstallStage::Review);
         let rep = st.report.as_ref().expect("inspection report");
         assert_eq!(rep.candidates.len(), 2);
         // Trojan script was blocked; WaveCraft ELF was selected (on Linux x86_64) or marked incompatible on other archs.
         assert!(
-            rep.candidates.iter().any(|cand| cand.name == "Trojan" && !cand.selected && !cand.status.is_installable())
+            rep.candidates.iter().any(|cand| cand.name == "Trojan"
+                && !cand.selected
+                && !cand.status.is_installable())
         );
     }
     frame(&mut app, &mut c, None);
 
     // Confirm install (on Linux x86_64 WaveCraft is selected; test full install flow there).
-    if app.state.plugin_install.as_ref().is_some_and(|s| s.selected_count() > 0) {
+    if app
+        .state
+        .plugin_install
+        .as_ref()
+        .is_some_and(|s| s.selected_count() > 0)
+    {
         app.plugin_install_act(PluginInstallAct::ConfirmInstall);
-        assert!(app.state.plugin_install.as_ref().is_some_and(|s| s.stage == PluginInstallStage::Installing));
+        assert!(
+            app.state
+                .plugin_install
+                .as_ref()
+                .is_some_and(|s| s.stage == PluginInstallStage::Installing)
+        );
         frame(&mut app, &mut c, None);
         // Bottom bar + modal both render without panic.
         assert!(crate::views::plugin_install::bottom_bar_damage(&app.state).is_some());
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while (app.plugin_install_worker.is_some() || app.sweep.is_some()) && std::time::Instant::now() < deadline {
+        while (app.plugin_install_worker.is_some() || app.sweep.is_some())
+            && std::time::Instant::now() < deadline
+        {
             app.tick();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert!(managed_root.join("CLAP/WaveCraft.clap").exists());
-        assert!(app.state.plugdb.prefs.is_managed(&managed_root.join("CLAP/WaveCraft.clap")));
+        assert!(
+            app.state
+                .plugdb
+                .prefs
+                .is_managed(&managed_root.join("CLAP/WaveCraft.clap"))
+        );
         assert!(matches!(
             app.state.plugin_install.as_ref().map(|s| &s.stage),
             Some(PluginInstallStage::Completed { installed: 1, .. })

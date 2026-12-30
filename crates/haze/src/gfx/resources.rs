@@ -34,7 +34,8 @@ impl MemoryBreakdown {
     }
 
     pub fn total_bytes(&self) -> usize {
-        self.total_cpu_bytes().saturating_add(self.gpu_texture_bytes)
+        self.total_cpu_bytes()
+            .saturating_add(self.gpu_texture_bytes)
     }
 }
 
@@ -93,7 +94,11 @@ impl ResourceManager {
     }
 
     pub fn surface_bytes(&self) -> usize {
-        if self.memory.gpu_texture_bytes > 0 { self.memory.gpu_texture_bytes } else { self.memory.main_surface_bytes }
+        if self.memory.gpu_texture_bytes > 0 {
+            self.memory.gpu_texture_bytes
+        } else {
+            self.memory.main_surface_bytes
+        }
     }
 
     pub fn breakdown(&self) -> MemoryBreakdown {
@@ -147,7 +152,9 @@ impl ResourceManager {
 }
 
 pub fn rgba_bytes(width: u32, height: u32) -> usize {
-    (width as usize).saturating_mul(height as usize).saturating_mul(4)
+    (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(4)
 }
 
 impl Default for ResourceManager {

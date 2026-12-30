@@ -34,9 +34,13 @@ pub(crate) fn render_window(
     colour: Color,
     colours: Option<&mut dyn FnMut(f64) -> Color>,
 ) {
-    let Some(paint) = canvas.paint_bounds() else { return };
+    let Some(paint) = canvas.paint_bounds() else {
+        return;
+    };
     let visible = bounds.intersect(&paint);
-    let Some((start, end)) = source.bounds(wave) else { return };
+    let Some((start, end)) = source.bounds(wave) else {
+        return;
+    };
     let scale = f64::from(canvas.scale.max(1.0));
     if source.frames_per_x.abs() / scale < wave.per as f64
         && let Some((offset, sample)) = window.as_ref()
@@ -123,5 +127,7 @@ fn render(
     colour: Color,
     colours: Option<&mut dyn FnMut(f64) -> Color>,
 ) {
-    render_window(canvas, wave, body, bounds, source, None, gain, colour, colours);
+    render_window(
+        canvas, wave, body, bounds, source, None, gain, colour, colours,
+    );
 }

@@ -17,12 +17,16 @@ impl App {
         let c = &self.state.cpu;
         let refresh = Refresh::ALL
             .iter()
-            .map(|&r| PItem::new(r.label(), Cmd::Cpu(CpuCmd::Refresh(r))).mark(Mark::Radio(c.refresh == r)))
+            .map(|&r| {
+                PItem::new(r.label(), Cmd::Cpu(CpuCmd::Refresh(r)))
+                    .mark(Mark::Radio(c.refresh == r))
+            })
             .collect();
         let items = vec![
             PItem::sub("Refresh", refresh),
             PItem::sep(),
-            PItem::new("View voice count", Cmd::Cpu(CpuCmd::Fps(false))).mark(Mark::Radio(!c.fps_view)),
+            PItem::new("View voice count", Cmd::Cpu(CpuCmd::Fps(false)))
+                .mark(Mark::Radio(!c.fps_view)),
             PItem::new("View FPS", Cmd::Cpu(CpuCmd::Fps(true))).mark(Mark::Radio(c.fps_view)),
             PItem::new("Misc", Cmd::Cpu(CpuCmd::Misc)).mark(Mark::Check(c.misc)),
             PItem::sep(),
@@ -30,7 +34,13 @@ impl App {
                 .mark(Mark::Check(self.state.shown(Win::Perf))),
             PItem::new("Audio settings", Cmd::Cpu(CpuCmd::AudioSettings)),
         ];
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
     }
 
     /// The metronome button's right-click menu: the sound and the volume (spec: ui/metronome.md §2), and Recording
@@ -42,13 +52,16 @@ impl App {
         let now = crate::metronome::sound();
         let mut items = vec![PItem::head("Metronome sound")];
         items.extend(
-            Sound::ALL.iter().map(|&s| PItem::new(s.label(), Cmd::MetronomeSound(s)).mark(Mark::Radio(s == now))),
+            Sound::ALL.iter().map(|&s| {
+                PItem::new(s.label(), Cmd::MetronomeSound(s)).mark(Mark::Radio(s == now))
+            }),
         );
         let db = crate::metronome::volume();
         items.push(PItem::head("Metronome volume"));
         for v in engine::metronome::VOLUMES {
             items.push(
-                PItem::new(engine::metronome::volume_label(v), Cmd::MetronomeVolume(v)).mark(Mark::Radio(v == db)),
+                PItem::new(engine::metronome::volume_label(v), Cmd::MetronomeVolume(v))
+                    .mark(Mark::Radio(v == db)),
             );
         }
         let bars = if Opt::Precount.on(&self.state.session.settings) {
@@ -58,9 +71,17 @@ impl App {
         };
         items.push(PItem::head("Count-in"));
         for (label, n) in [("Off", 0), ("1 bar", 1), ("2 bars", 2)] {
-            items.push(PItem::new(label, Cmd::Rec(RecCmd::Precount(n))).mark(Mark::Radio(bars == n)));
+            items.push(
+                PItem::new(label, Cmd::Rec(RecCmd::Precount(n))).mark(Mark::Radio(bars == n)),
+            );
         }
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
     }
 
     /// The auto-scrolling button's right-click menu (spec: ui/auto-scrolling.md §2).
@@ -70,7 +91,13 @@ impl App {
             PItem::new("Continuous scrolling", Cmd::ContinuousScrolling)
                 .mark(Mark::Check(crate::autoscroll::continuous())),
         ];
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup {
+            x,
+            y,
+            items,
+            sub: None,
+            scroll: [0; 2],
+        });
     }
 
     /// A command of the CPU panel's menu.

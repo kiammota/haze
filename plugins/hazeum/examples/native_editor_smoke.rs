@@ -16,11 +16,13 @@ mod linux {
     use hazeum::editor::HazeumEditor;
     use hazeum::params::WaveParams;
     use hazeum::HazeumState;
-    use nih_plug::prelude::{Editor, GuiContext, ParamPtr, Params, ParentWindowHandle, PluginApi, PluginState};
+    use nih_plug::prelude::{
+        Editor, GuiContext, ParamPtr, Params, ParentWindowHandle, PluginApi, PluginState,
+    };
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{
-        ButtonPressEvent, ConnectionExt as _, CreateWindowAux, EventMask, ImageFormat, ImageOrder, KeyButMask,
-        MapState, WindowClass, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT,
+        ButtonPressEvent, ConnectionExt as _, CreateWindowAux, EventMask, ImageFormat, ImageOrder,
+        KeyButMask, MapState, WindowClass, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT,
     };
     use x11rb::rust_connection::RustConnection;
     use x11rb::wrapper::ConnectionExt as _;
@@ -50,16 +52,29 @@ mod linux {
             false
         }
         unsafe fn raw_begin_set_parameter(&self, param: ParamPtr) {
-            self.calls.lock().expect("host calls").push(Call::Begin(param));
+            self.calls
+                .lock()
+                .expect("host calls")
+                .push(Call::Begin(param));
         }
         unsafe fn raw_set_parameter_normalized(&self, param: ParamPtr, value: f32) {
-            self.calls.lock().expect("host calls").push(Call::Set(param, value));
+            self.calls
+                .lock()
+                .expect("host calls")
+                .push(Call::Set(param, value));
         }
         unsafe fn raw_end_set_parameter(&self, param: ParamPtr) {
-            self.calls.lock().expect("host calls").push(Call::End(param));
+            self.calls
+                .lock()
+                .expect("host calls")
+                .push(Call::End(param));
         }
         fn get_state(&self) -> PluginState {
-            PluginState { version: String::new(), params: Default::default(), fields: Default::default() }
+            PluginState {
+                version: String::new(),
+                params: Default::default(),
+                fields: Default::default(),
+            }
         }
         fn set_state(&self, _: PluginState) {
             panic!("unexpected state restore");
@@ -92,12 +107,18 @@ mod linux {
     }
 
     fn image(c: &RustConnection, window: u32) -> Result<Vec<u8>> {
-        Ok(c.get_image(ImageFormat::Z_PIXMAP, window, 0, 0, WIDTH, HEIGHT, u32::MAX)?.reply()?.data)
+        Ok(
+            c.get_image(ImageFormat::Z_PIXMAP, window, 0, 0, WIDTH, HEIGHT, u32::MAX)?
+                .reply()?
+                .data,
+        )
     }
 
     /// Optionally save the painted editor for visual review on the isolated display.
     fn capture(frame: &[u8], little_endian: bool) -> Result<()> {
-        let Some(path) = std::env::var_os("HAZEUM_EDITOR_CAPTURE_PATH") else { return Ok(()) };
+        let Some(path) = std::env::var_os("HAZEUM_EDITOR_CAPTURE_PATH") else {
+            return Ok(());
+        };
         let pixels = usize::from(WIDTH) * usize::from(HEIGHT);
         if frame.len() < pixels * 4 {
             return Err("Incomplete X11 capture".into());
@@ -105,7 +126,11 @@ mod linux {
         let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
         write!(file, "P6\n{WIDTH} {HEIGHT}\n255\n")?;
         for bytes in frame[..pixels * 4].as_chunks::<4>().0 {
-            let pixel = if little_endian { u32::from_le_bytes(*bytes) } else { u32::from_be_bytes(*bytes) };
+            let pixel = if little_endian {
+                u32::from_le_bytes(*bytes)
+            } else {
+                u32::from_be_bytes(*bytes)
+            };
             file.write_all(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8])?;
         }
         file.flush()?;
@@ -121,7 +146,11 @@ mod linux {
             for x in (10..usize::from(WIDTH) - 10).step_by(4) {
                 let offset = (y * usize::from(WIDTH) + x) * 4;
                 let pixel: [u8; 4] = data[offset..offset + 4].try_into().expect("pixel");
-                let value = if little_endian { u32::from_le_bytes(pixel) } else { u32::from_be_bytes(pixel) };
+                let value = if little_endian {
+                    u32::from_le_bytes(pixel)
+                } else {
+                    u32::from_be_bytes(pixel)
+                };
                 colors.insert(value & 0x00ff_ffff);
                 if colors.len() >= 20 {
                     return true;
@@ -138,7 +167,11 @@ mod linux {
         if screen.width_in_pixels < WIDTH || screen.height_in_pixels < HEIGHT {
             return Err("The isolated X11 display is too small for the scaled editor".into());
         }
-        if !setup.pixmap_formats.iter().any(|f| f.depth == screen.root_depth && f.bits_per_pixel == 32) {
+        if !setup
+            .pixmap_formats
+            .iter()
+            .any(|f| f.depth == screen.root_depth && f.bits_per_pixel == 32)
+        {
             return Err("The X11 display must provide 32-bit pixels".into());
         }
         let little_endian = setup.image_byte_order == ImageOrder::LSB_FIRST;
@@ -158,7 +191,10 @@ mod linux {
             &CreateWindowAux::new(),
         )?
         .check()?;
-        let _parent = Parent { connection: &c, window: parent };
+        let _parent = Parent {
+            connection: &c,
+            window: parent,
+        };
         c.map_window(parent)?.check()?;
         c.sync()?;
 
@@ -181,7 +217,9 @@ mod linux {
             if children.len() > 1 {
                 return Err("More than one editor child was created".into());
             }
-            let Some(&child) = children.first() else { return Ok(None) };
+            let Some(&child) = children.first() else {
+                return Ok(None);
+            };
             let attrs = c.get_window_attributes(child)?.reply()?;
             Ok((attrs.map_state == MapState::VIEWABLE).then_some(child))
         })?;
@@ -209,12 +247,18 @@ mod linux {
             same_screen: true,
             ..Default::default()
         };
-        c.send_event(false, child, EventMask::BUTTON_PRESS, press)?.check()?;
+        c.send_event(false, child, EventMask::BUTTON_PRESS, press)?
+            .check()?;
         c.send_event(
             false,
             child,
             EventMask::BUTTON_RELEASE,
-            ButtonPressEvent { response_type: BUTTON_RELEASE_EVENT, time: 1001, state: KeyButMask::BUTTON1, ..press },
+            ButtonPressEvent {
+                response_type: BUTTON_RELEASE_EVENT,
+                time: 1001,
+                state: KeyButMask::BUTTON1,
+                ..press
+            },
         )?
         .check()?;
         c.flush()?;
@@ -241,7 +285,13 @@ mod linux {
 
         drop(handle);
         c.sync()?;
-        wait_for("editor child cleanup", || Ok(c.query_tree(parent)?.reply()?.children.is_empty().then_some(())))?;
+        wait_for("editor child cleanup", || {
+            Ok(c.query_tree(parent)?
+                .reply()?
+                .children
+                .is_empty()
+                .then_some(()))
+        })?;
         println!("HAZE_HAZEUM_EDITOR_SMOKE_PASS backend=x11");
         Ok(())
     }

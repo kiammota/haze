@@ -19,7 +19,13 @@ pub fn tool_menu(s: &State, x: f32, y: f32) -> Popup {
                 .mark(Mark::Radio(s.playlist.tool == tool))
         })
         .collect();
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Add an audio clip channel for a sample file and place it at `tick` on `track` (§9). The channel's colour comes from
@@ -29,9 +35,20 @@ pub fn add_audio_clip(s: &mut State, path: &str, track: u16, tick: u32) -> Optio
 }
 
 /// `add_audio_clip` as the undo step `name` (One-click audio recording's "Recorded items").
-pub fn add_audio_clip_as(s: &mut State, path: &str, track: u16, tick: u32, name: &'static str) -> Option<usize> {
+pub fn add_audio_clip_as(
+    s: &mut State,
+    path: &str,
+    track: u16,
+    tick: u32,
+    name: &'static str,
+) -> Option<usize> {
     s.session.samples.wave(&s.session.settings, path)?;
-    let c = Command::AddAudioClip { path: path.to_string(), track: track + 1, position: tick, mixer: None };
+    let c = Command::AddAudioClip {
+        path: path.to_string(),
+        track: track + 1,
+        position: tick,
+        mixer: None,
+    };
     let r = crate::control_ui::command(s, name, None, vec![c]).ok()?;
     let clip = r.first().and_then(|v| v["clip"].as_u64())? as u32;
     clips(&s.session).iter().position(|c| c.id.0 == clip)
@@ -43,21 +60,45 @@ pub fn add_audio_clips(s: &mut State, files: &[(&str, u16)], tick: u32) -> Vec<u
     let mut cmds = Vec::new();
     for &(path, track) in files {
         if s.session.samples.wave(&s.session.settings, path).is_some() {
-            cmds.push(Command::AddAudioClip { path: path.to_string(), track: track + 1, position: tick, mixer: None });
+            cmds.push(Command::AddAudioClip {
+                path: path.to_string(),
+                track: track + 1,
+                position: tick,
+                mixer: None,
+            });
         }
     }
     if cmds.is_empty() {
         return Vec::new();
     }
-    let Ok(r) = crate::control_ui::command(s, "Arranger edit", None, cmds) else { return Vec::new() };
-    let ids: Vec<u32> = r.iter().filter_map(|v| v["clip"].as_u64()).map(|c| c as u32).collect();
-    clips(&s.session).iter().enumerate().filter(|(_, c)| ids.contains(&c.id.0)).map(|(i, _)| i).collect()
+    let Ok(r) = crate::control_ui::command(s, "Arranger edit", None, cmds) else {
+        return Vec::new();
+    };
+    let ids: Vec<u32> = r
+        .iter()
+        .filter_map(|v| v["clip"].as_u64())
+        .map(|c| c as u32)
+        .collect();
+    clips(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| ids.contains(&c.id.0))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// `add_audio_clip_as` with no undo step of its own (the caller took one), its channel on mixer track `mixer` (`None`:
 /// the track after the highest any channel uses).
-pub fn add_audio_clip_in(s: &mut State, path: &str, track: u16, tick: u32, mixer: Option<u16>) -> Option<usize> {
-    crate::follow::around(s, |s| add_audio_clip_on(&mut s.session, path, track, tick, mixer, None))
+pub fn add_audio_clip_in(
+    s: &mut State,
+    path: &str,
+    track: u16,
+    tick: u32,
+    mixer: Option<u16>,
+) -> Option<usize> {
+    crate::follow::around(s, |s| {
+        add_audio_clip_on(&mut s.session, path, track, tick, mixer, None)
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -81,21 +122,30 @@ pub fn auto_tempo(v: f64) -> f64 {
 /// The text shown for an automation value: the target's own unit where known (spec: audio/voice-levels.md "Values
 /// from automation").
 pub fn value_text(s: &State, ch: u16, v: f64) -> String {
-    let tgt = s.session.project.automation(ch).and_then(|a| a.target()).map(target::decode);
+    let tgt = s
+        .session
+        .project
+        .automation(ch)
+        .and_then(|a| a.target())
+        .map(target::decode);
     match tgt {
         Some(target::Target::Tempo) => format!("{:.3} BPM", auto_tempo(v)),
         Some(target::Target::ChannelPan(_) | target::Target::MixerPan(_)) => {
             crate::knobs::pan_text(((v - 0.5) * 2.0) as f32)
         }
-        Some(target::Target::ChannelPitch(_)) => format!("{:+} cents", engine::laws::auto_pitch_cents(v)),
+        Some(target::Target::ChannelPitch(_)) => {
+            format!("{:+} cents", engine::laws::auto_pitch_cents(v))
+        }
         Some(target::Target::MixerVolume(_)) => crate::views::mixer::fader_db_text(v),
         // The rack's swing knob, mixer box and LED as they show the value (spec: flp/events/automation.md "Targets").
         Some(target::Target::MainSwing) => format!("{:.0}%", f64::from(target::swing_of(v)) / 1.28),
         Some(target::Target::MainPitch) => format!("{:+} cents", target::main_pitch_of(v)),
-        Some(target::Target::ChannelMixerTrack(_)) => {
-            crate::views::rack::insert_name(target::mixer_track_of(v, crate::mixer::max_insert(&s.session.project)))
+        Some(target::Target::ChannelMixerTrack(_)) => crate::views::rack::insert_name(
+            target::mixer_track_of(v, crate::mixer::max_insert(&s.session.project)),
+        ),
+        Some(target::Target::ChannelOn(_)) => {
+            (if target::channel_on(v) { "On" } else { "Off" }).into()
         }
-        Some(target::Target::ChannelOn(_)) => (if target::channel_on(v) { "On" } else { "Off" }).into(),
         Some(t @ (target::Target::ChannelParam(..) | target::Target::SlotParam(..))) => {
             crate::params_ui::value_text(s, t, v).unwrap_or_else(|| format!("{:.0}%", v * 100.0))
         }
@@ -134,11 +184,26 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Prepare for performance mode…", Cmd::PerfPrepare),
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sep(),
-        PItem::new("Sample appearance…", Cmd::SettingsGroup(APPEARANCE, SAMPLES)),
-        PItem::new("Activity indicators…", Cmd::SettingsGroup(APPEARANCE, METERS)),
-        PItem::new("Session settings…", Cmd::SettingsGroup(SESSION, "Arranger / Playlist (Session)")),
+        PItem::new(
+            "Sample appearance…",
+            Cmd::SettingsGroup(APPEARANCE, SAMPLES),
+        ),
+        PItem::new(
+            "Activity indicators…",
+            Cmd::SettingsGroup(APPEARANCE, METERS),
+        ),
+        PItem::new(
+            "Session settings…",
+            Cmd::SettingsGroup(SESSION, "Arranger / Playlist (Session)"),
+        ),
     ];
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// The ▸ menu's Time markers submenu (§7a), in FL's order. FL's Ctrl+T for Add auto is not bound: in Haze
@@ -149,7 +214,11 @@ pub(super) fn time_marker_items(s: &State) -> Vec<PItem> {
     vec![
         PItem::new("Add one...", Cmd::AddMarker).key("Alt+T"),
         PItem::new("Add auto", Cmd::AddAutoMarker),
-        if s.playlist.range.is_some() { two } else { two.off() },
+        if s.playlist.range.is_some() {
+            two
+        } else {
+            two.off()
+        },
         PItem::new("Add one every…", Cmd::MarkerEveryMenu),
         PItem::new("Add jump to next bar", Cmd::AddJumpMarker),
         PItem::new("Add time signature change...", Cmd::AddSignature).key("Shift+Alt+T"),
@@ -165,7 +234,10 @@ pub(crate) fn jump_items(s: &State) -> Vec<PItem> {
     JUMP_UNITS
         .iter()
         .enumerate()
-        .map(|(k, l)| PItem::new(*l, Cmd::JumpQuantize(k as u8)).mark(Mark::Radio(s.playlist.jump_quantize == k as u8)))
+        .map(|(k, l)| {
+            PItem::new(*l, Cmd::JumpQuantize(k as u8))
+                .mark(Mark::Radio(s.playlist.jump_quantize == k as u8))
+        })
         .collect()
 }
 
@@ -190,12 +262,9 @@ pub fn jump_unit(s: &State) -> Option<u32> {
 pub fn key_items(s: &State) -> Vec<PItem> {
     let pl = &s.playlist;
     let mut items = vec![PItem::head("Root note")];
-    items.extend(
-        model::NOTE_NAMES
-            .iter()
-            .enumerate()
-            .map(|(k, n)| PItem::new(*n, Cmd::KeyRoot(k as u8)).mark(Mark::Radio(pl.key_root == k as u8))),
-    );
+    items.extend(model::NOTE_NAMES.iter().enumerate().map(|(k, n)| {
+        PItem::new(*n, Cmd::KeyRoot(k as u8)).mark(Mark::Radio(pl.key_root == k as u8))
+    }));
     items.extend([PItem::col(), PItem::head("Scale")]);
     let check = |k: i32| Mark::Check(pl.key_scale == k);
     items.extend([
@@ -232,19 +301,38 @@ pub(super) fn snap_items(s: &State) -> Vec<PItem> {
         PItem::sep(),
     ];
     items.extend(
-        Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(EditorSnap::Grid(sn))),
+        Snap::MENU
+            .iter()
+            .filter(|sn| !matches!(sn, Snap::Line | Snap::Cell))
+            .map(|&sn| radio(EditorSnap::Grid(sn))),
     );
-    items.extend([PItem::sep(), radio(EditorSnap::Events), radio(EditorSnap::Markers)]);
+    items.extend([
+        PItem::sep(),
+        radio(EditorSnap::Events),
+        radio(EditorSnap::Markers),
+    ]);
     items
 }
 
 pub fn snap_menu(s: &State, x: f32, y: f32) -> Popup {
-    Popup { x, y, items: snap_items(s), sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items: snap_items(s),
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Runs a picker item's command on the channel with index `ch` (§10a).
 pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
-    let row = app.state.session.project.channels.iter().position(|x| x.index == ch)?;
+    let row = app
+        .state
+        .session
+        .project
+        .channels
+        .iter()
+        .position(|x| x.index == ch)?;
     let src = ClipSource::Channel(ch);
     let at = crate::patterns::box_at_mouse(app.mouse);
     let s = &mut app.state;
@@ -254,15 +342,21 @@ pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
             let fit = audio_fits(&s.session)
                 .and_then(|f| f.get(&ch).copied().flatten())
                 .map(|(t, _)| t.round().max(1.0) as u32);
-            let len = fit.or_else(|| clips(&s.session).iter().find(|c| c.source == src).map(|c| c.length))?;
+            let len = fit.or_else(|| {
+                clips(&s.session)
+                    .iter()
+                    .find(|c| c.source == src)
+                    .map(|c| c.length)
+            })?;
             app.preview_clip(&Clip::new(0, len, 0, src));
         }
         PickCmd::SelectInPlaylist => {
-            let targets: Vec<ClipSource> = if s.playlist.pick_sel.len() > 1 && s.playlist.pick_sel.contains(&src) {
-                s.playlist.pick_sel.clone()
-            } else {
-                vec![src]
-            };
+            let targets: Vec<ClipSource> =
+                if s.playlist.pick_sel.len() > 1 && s.playlist.pick_sel.contains(&src) {
+                    s.playlist.pick_sel.clone()
+                } else {
+                    vec![src]
+                };
             s.playlist.sel = clips(&s.session)
                 .iter()
                 .enumerate()
@@ -314,11 +408,20 @@ fn selected_pick_rows(s: &State, src: ClipSource, fallback_row: usize) -> Vec<us
         .pick_sel
         .iter()
         .filter_map(|&item| match item {
-            ClipSource::Channel(idx) => s.session.project.channels.iter().position(|c| c.index == idx),
+            ClipSource::Channel(idx) => s
+                .session
+                .project
+                .channels
+                .iter()
+                .position(|c| c.index == idx),
             ClipSource::Pattern(_) => None,
         })
         .collect();
-    if rows.is_empty() { vec![fallback_row] } else { rows }
+    if rows.is_empty() {
+        vec![fallback_row]
+    } else {
+        rows
+    }
 }
 
 /// Edit sample... of a picker item (Haze's design; the original opens its audio editor): rack row `row`'s
@@ -326,11 +429,27 @@ fn selected_pick_rows(s: &State, src: ClipSource, fallback_row: usize) -> Vec<us
 /// free slot, as Open capture in audio editor puts the retro audio capture there (spec: plugins/tesla/README.md
 /// "Recording into Tesla from Haze"). Tesla keeps the file's path; the channel keeps its sample as it was.
 pub(super) fn edit_sample(app: &mut App, row: usize) -> Option<String> {
-    let path = app.state.session.project.channels.get(row)?.sample_path.clone().filter(|p| !p.is_empty())?;
-    let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &path));
-    let name = file.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+    let path = app
+        .state
+        .session
+        .project
+        .channels
+        .get(row)?
+        .sample_path
+        .clone()
+        .filter(|p| !p.is_empty())?;
+    let file = std::path::PathBuf::from(crate::plugins::resolve_sample(
+        &app.state.session.settings,
+        &path,
+    ));
+    let name = file
+        .file_name()
+        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
     // A WAV keeps its own sample format; other files are decoded as the engine plays them.
-    let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| haze_wave::wav::read(&b)) {
+    let sample = match std::fs::read(&file)
+        .map_err(|e| e.to_string())
+        .and_then(|b| haze_wave::wav::read(&b))
+    {
         Ok(s) => s,
         Err(_) => match engine::sample::load(&file) {
             Ok(s) => haze_wave::sample::Sample::from_channels(
@@ -360,10 +479,18 @@ pub fn reveal_source(s: &mut State, ch: u16) -> bool {
     let src = ClipSource::Channel(ch);
     s.playlist.source = Some(src);
     s.playlist.picker = PickKind::Automation;
-    s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect();
+    s.playlist.sel = clips(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.source == src)
+        .map(|(i, _)| i)
+        .collect();
     s.raise(crate::app::Win::Playlist);
-    let Some(first) =
-        clips(&s.session).iter().filter(|c| c.source == src).min_by_key(|c| (c.position, c.track)).copied()
+    let Some(first) = clips(&s.session)
+        .iter()
+        .filter(|c| c.source == src)
+        .min_by_key(|c| (c.position, c.track))
+        .copied()
     else {
         return false;
     };
@@ -381,17 +508,20 @@ pub fn icon_items(s: &crate::session::Session, key: usize) -> Vec<PItem> {
         None => window_icon(&s.project, key),
     };
     let mut v = vec![PItem::new("None", Cmd::SetIcon(key, None)).mark(Mark::Check(cur.is_none()))];
-    v.extend(
-        ICONS.iter().enumerate().map(|(i, &(name, icon))| {
-            PItem::new(name, Cmd::SetIcon(key, Some(i))).mark(Mark::Check(cur == Some(icon)))
-        }),
-    );
+    v.extend(ICONS.iter().enumerate().map(|(i, &(name, icon))| {
+        PItem::new(name, Cmd::SetIcon(key, Some(i))).mark(Mark::Check(cur == Some(icon)))
+    }));
     v
 }
 
 /// Topmost clip under (x, y): the last one in the list (drawn on top).
 pub fn clip_at(s: &crate::session::Session, g: &PGeom, x: f32, y: f32) -> Option<usize> {
-    clips(s).iter().enumerate().rev().find(|(_, c)| g.clip_rect(c).contains(x, y)).map(|(i, _)| i)
+    clips(s)
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, c)| g.clip_rect(c).contains(x, y))
+        .map(|(i, _)| i)
 }
 
 /// `c` as drawn with its edges `left` and `right` px from where they are, for a resize on its way
@@ -426,24 +556,45 @@ pub fn beat_at(s: &crate::session::Session, g: &PGeom, c: &Clip, x: f32) -> f64 
 }
 
 /// The point of an automation clip near (x, y) (8 px).
-pub fn point_near(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y: f32) -> Option<usize> {
+pub fn point_near(
+    s: &crate::session::Session,
+    g: &PGeom,
+    ci: usize,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
     let c = clips(s).get(ci)?;
-    let ClipSource::Channel(ch) = c.source else { return None };
+    let ClipSource::Channel(ch) = c.source else {
+        return None;
+    };
     let a = s.project.automation(ch)?;
     let body = g.body(c);
     a.points
         .iter()
         .enumerate()
-        .map(|(i, p)| (i, (point_x(s, g, c, p.beat) - x).hypot(value_y(body, p.value) - y)))
+        .map(|(i, p)| {
+            (
+                i,
+                (point_x(s, g, c, p.beat) - x).hypot(value_y(body, p.value) - y),
+            )
+        })
         .filter(|&(_, d)| d <= 11.0)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }
 
 /// The tension handle (the segment's midpoint on the curve) near (x, y): index of the segment's end point.
-pub fn handle_near(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y: f32) -> Option<usize> {
+pub fn handle_near(
+    s: &crate::session::Session,
+    g: &PGeom,
+    ci: usize,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
     let c = clips(s).get(ci)?;
-    let ClipSource::Channel(ch) = c.source else { return None };
+    let ClipSource::Channel(ch) = c.source else {
+        return None;
+    };
     let a = s.project.automation(ch)?;
     let body = g.body(c);
     (1..a.points.len()).find(|&i| {
@@ -454,14 +605,23 @@ pub fn handle_near(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y:
         let mid = (p.beat + q.beat) / 2.0;
         let hx = point_x(s, g, c, mid);
         let hy = value_y(body, a.value_at(mid).unwrap_or(0.0));
-        (hx - x).hypot(hy - y) <= 9.5 && (point_x(s, g, c, q.beat) - point_x(s, g, c, p.beat)) > 16.0
+        (hx - x).hypot(hy - y) <= 9.5
+            && (point_x(s, g, c, q.beat) - point_x(s, g, c, p.beat)) > 16.0
     })
 }
 
 /// Distance from (x, y) to the curve at x.
-pub fn curve_dist(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y: f32) -> Option<f32> {
+pub fn curve_dist(
+    s: &crate::session::Session,
+    g: &PGeom,
+    ci: usize,
+    x: f32,
+    y: f32,
+) -> Option<f32> {
     let c = clips(s).get(ci)?;
-    let ClipSource::Channel(ch) = c.source else { return None };
+    let ClipSource::Channel(ch) = c.source else {
+        return None;
+    };
     let a = s.project.automation(ch)?;
     let v = a.value_at(beat_at(s, g, c, x))?;
     Some((value_y(g.body(c), v) - y).abs())
@@ -492,16 +652,28 @@ pub fn clip_menu(s: &crate::session::Session, i: usize, x: f32, y: f32) -> Popup
         }
         PickKind::Audio => {
             items.push(PItem::new("Make unique", Cmd::ClipUnique(i)));
-            items.push(PItem::new("Make unique as sample", Cmd::ClipUniqueSample(i)));
+            items.push(PItem::new(
+                "Make unique as sample",
+                Cmd::ClipUniqueSample(i),
+            ));
             items.extend(crate::clip_props::menu_items(&c, i));
             items.extend(crate::clip_chop::menu_items(s, i));
             items.push(crate::auto_targets::automate_item(i));
         }
         PickKind::Automation => {}
     }
-    items.push(PItem::new("Select all similar clips", Cmd::ClipSelectSimilar(i)));
+    items.push(PItem::new(
+        "Select all similar clips",
+        Cmd::ClipSelectSimilar(i),
+    ));
     items.push(PItem::new("Delete", Cmd::ClipDelete(i)));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// Right-click on an audio or automation clip in the picker (§10a): its channel's menu, as FL shows it there.
@@ -528,11 +700,20 @@ pub fn pick_menu(s: &crate::session::Session, ch: u16, x: f32, y: f32) -> Popup 
     if audio {
         // Greyed while the channel has no sample to open.
         let edit = it("Edit sample...", PickCmd::EditSample);
-        let has = s.project.channel(ch).is_some_and(|c| c.sample_path.as_deref().is_some_and(|p| !p.is_empty()));
-        items.extend([it("Load sample...", PickCmd::LoadSample), if has { edit } else { edit.off() }]);
+        let has = s
+            .project
+            .channel(ch)
+            .is_some_and(|c| c.sample_path.as_deref().is_some_and(|p| !p.is_empty()));
+        items.extend([
+            it("Load sample...", PickCmd::LoadSample),
+            if has { edit } else { edit.off() },
+        ]);
     }
     // Ticked while the channel's cut and cut by are one group, as on the rack's channel menu (ui/channel-rack.md §18).
-    let cuts = s.project.channel(ch).is_some_and(|c| crate::rack::cuts_itself(&c.misc));
+    let cuts = s
+        .project
+        .channel(ch)
+        .is_some_and(|c| crate::rack::cuts_itself(&c.misc));
     items.extend([
         it("Chokes itself", PickCmd::CutItself).mark(Mark::Check(cuts)),
         PItem::sep(),
@@ -542,7 +723,13 @@ pub fn pick_menu(s: &crate::session::Session, ch: u16, x: f32, y: f32) -> Popup 
         items.push(it("Clone with links", PickCmd::Clone));
     }
     items.push(it("Delete...", PickCmd::Delete));
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// A track's Performance settings ▸ (spec: ui/performance-mode.md §4): Press, Motion, Trigger sync with Queue and
@@ -551,20 +738,25 @@ pub fn perf_items(s: &crate::session::Session, t: u16) -> Vec<PItem> {
     use model::PerfSettings as P;
     let p = track_info(s, t).map(|x| x.perf).unwrap_or_default();
     let list = |head: &'static str, which: u8, labels: &[&'static str], on: u8, col: bool| {
-        let mut v = vec![PItem { col, ..PItem::head(head) }];
-        v.extend(
-            labels
-                .iter()
-                .enumerate()
-                .map(|(k, l)| PItem::new(*l, Cmd::PerfSet(t, which, k as u8)).mark(Mark::Radio(on == k as u8))),
-        );
+        let mut v = vec![PItem {
+            col,
+            ..PItem::head(head)
+        }];
+        v.extend(labels.iter().enumerate().map(|(k, l)| {
+            PItem::new(*l, Cmd::PerfSet(t, which, k as u8)).mark(Mark::Radio(on == k as u8))
+        }));
         v
     };
     let mut items = list("Press", 0, &P::PRESSES, p.press, false);
     items.extend(list("Motion", 1, &P::MOTIONS, p.motion, true));
     items.extend(list("Trigger sync", 2, &P::SYNCS, p.trigger_sync, true));
-    items.push(PItem::new("Queue", Cmd::PerfSet(t, 4, u8::from(!p.queue))).mark(Mark::Check(p.queue)));
-    items.push(PItem::new("Tolerant", Cmd::PerfSet(t, 5, u8::from(!p.tolerant))).mark(Mark::Check(p.tolerant)));
+    items.push(
+        PItem::new("Queue", Cmd::PerfSet(t, 4, u8::from(!p.queue))).mark(Mark::Check(p.queue)),
+    );
+    items.push(
+        PItem::new("Tolerant", Cmd::PerfSet(t, 5, u8::from(!p.tolerant)))
+            .mark(Mark::Check(p.tolerant)),
+    );
     items.extend(list("Position sync", 3, &P::SYNCS, p.position_sync, true));
     items
 }
@@ -572,11 +764,17 @@ pub fn perf_items(s: &crate::session::Session, t: u16) -> Vec<PItem> {
 /// Marker `i`'s menu (§7a): the row's items at `tick`, a header "<name> at <bar>:<step>:<tick>", Delete, Rename...,
 /// Move content left / right, then its action.
 pub fn marker_menu(s: &crate::session::Session, i: usize, tick: u32, x: f32, y: f32) -> Popup {
-    let Some(m) = markers(s).get(i) else { return lane_menu(tick, x, y) };
-    let (b, st, t) = crate::views::toolbar::bst_ticks(f64::from(m.position) * 96.0 / f64::from(ppq(s)));
+    let Some(m) = markers(s).get(i) else {
+        return lane_menu(tick, x, y);
+    };
+    let (b, st, t) =
+        crate::views::toolbar::bst_ticks(f64::from(m.position) * 96.0 / f64::from(ppq(s)));
     let mut items = lane_items(tick);
     items.extend([
-        PItem { head: true, ..PItem::new(format!("{} at {b}:{st:02}:{t:02}", m.name), Cmd::Nothing) },
+        PItem {
+            head: true,
+            ..PItem::new(format!("{} at {b}:{st:02}:{t:02}", m.name), Cmd::Nothing)
+        },
         PItem::new("Delete", Cmd::DeleteMarker(i)),
         PItem::new("Rename...", Cmd::RenameMarker(i)),
         PItem::sep(),
@@ -585,14 +783,24 @@ pub fn marker_menu(s: &crate::session::Session, i: usize, tick: u32, x: f32, y: 
         PItem::head("Action"),
     ]);
     items.extend(
-        MARKER_ACTIONS.iter().map(|&(l, k)| PItem::new(l, Cmd::MarkerAction(i, k)).mark(Mark::Radio(m.kind == k))),
+        MARKER_ACTIONS
+            .iter()
+            .map(|&(l, k)| PItem::new(l, Cmd::MarkerAction(i, k)).mark(Mark::Radio(m.kind == k))),
     );
-    Popup { x, y, items, sub: None, scroll: [0; 2] }
+    Popup {
+        x,
+        y,
+        items,
+        sub: None,
+        scroll: [0; 2],
+    }
 }
 
 /// An audio clip (not a collapsed group's strip): the clips with fades and gain.
 pub fn is_audio_clip(s: &crate::session::Session, g: &PGeom, c: &Clip) -> bool {
-    source_kind(s, c.source) == PickKind::Audio && matches!(c.source, ClipSource::Channel(_)) && !g.rows.strip(c.track)
+    source_kind(s, c.source) == PickKind::Audio
+        && matches!(c.source, ClipSource::Channel(_))
+        && !g.rows.strip(c.track)
 }
 
 /// Pixels of `ms` milliseconds of an audio clip's fades: the song's time at the tempo, as the engine plays them
@@ -606,9 +814,18 @@ pub fn ms_px(s: &crate::session::Session, g: &PGeom, ms: f32) -> f32 {
 /// stored fade plays.
 pub fn fade_xs(s: &crate::session::Session, g: &PGeom, c: &Clip) -> (f32, f32) {
     let body = g.body(c);
-    let fin = c.stored_fade_in().map_or(0.0, |f| ms_px(s, g, f.0)).min(body.w);
-    let fout = c.stored_fade_out().map_or(0.0, |f| ms_px(s, g, f.0)).min(body.w);
-    (snap(f64::from(body.x) + f64::from(fin)), snap(f64::from(body.right()) - f64::from(fout)))
+    let fin = c
+        .stored_fade_in()
+        .map_or(0.0, |f| ms_px(s, g, f.0))
+        .min(body.w);
+    let fout = c
+        .stored_fade_out()
+        .map_or(0.0, |f| ms_px(s, g, f.0))
+        .min(body.w);
+    (
+        snap(f64::from(body.x) + f64::from(fin)),
+        snap(f64::from(body.right()) - f64::from(fout)),
+    )
 }
 
 /// The crossfade audio clip `b` makes with an earlier clip, when there is one to draw: the switch is on, both edges
@@ -619,5 +836,12 @@ pub fn crossfade(s: &crate::session::Session, g: &PGeom, b: usize) -> Option<Xfa
     let a = model::crossfade::partner_before(&s.project, all, b).filter(|&a| !all[a].muted)?;
     let (_, t_in) = c.stored_fade_in()?;
     let t_out = all[a].fade_out_tension();
-    Some(Xfade { a, b, x0: g.body(c).x, x1: fade_xs(s, g, c).0, t_in, t_out })
+    Some(Xfade {
+        a,
+        b,
+        x0: g.body(c).x,
+        x1: fade_xs(s, g, c).0,
+        t_in,
+        t_out,
+    })
 }

@@ -11,14 +11,30 @@ use super::*;
 use crate::prefs::{Check, Combo};
 
 /// Routing cables: the current track's cables into its sends are drawn (the default template shows them).
-pub const CABLES: Check = Check { key: "mixer_routing_cables", label: "Routing cables", default: true };
+pub const CABLES: Check = Check {
+    key: "mixer_routing_cables",
+    label: "Routing cables",
+    default: true,
+};
 /// Compact plugin list: hide empty slots except the first available one.
-pub const COMPACT: Check = Check { key: "mixer_compact_plugins", label: "Compact plugin list", default: false };
+pub const COMPACT: Check = Check {
+    key: "mixer_compact_plugins",
+    label: "Compact plugin list",
+    default: false,
+};
 /// Lines between tracks: a light line divides the strips.
-pub const LINES: Check = Check { key: "mixer_track_lines", label: "Lines between tracks", default: false };
+pub const LINES: Check = Check {
+    key: "mixer_track_lines",
+    label: "Lines between tracks",
+    default: false,
+};
 /// Colorful mixer ▸: how much of a coloured track's strip its colour fills; Off colours only the strip's top.
-pub const COLORFUL: Combo =
-    Combo { key: "mixer_colorful", label: "Colorful mixer", choices: &["Off", "Low", "Medium", "High"], default: 2 };
+pub const COLORFUL: Combo = Combo {
+    key: "mixer_colorful",
+    label: "Colorful mixer",
+    choices: &["Off", "Low", "Medium", "High"],
+    default: 2,
+};
 
 /// A View ▸ entry (`MCmd::ViewOpt`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,7 +92,12 @@ mod tests {
     }
 
     fn strip(a: &App, n: u16) -> ui::Rect {
-        a.hits.iter().rev().find(|h| h.action == Action::Mix(MHit::Strip(n))).map(|h| h.rect).expect("the strip")
+        a.hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::Mix(MHit::Strip(n)))
+            .map(|h| h.rect)
+            .expect("the strip")
     }
 
     /// The pixels of `r` in the last frame.
@@ -123,7 +144,11 @@ mod tests {
         );
         let mark = |a: &App, l: &str| view(a).into_iter().find(|e| e.0 == l).unwrap().1;
         assert_eq!(
-            [mark(&a, "Routing cables"), mark(&a, "Compact plugin list"), mark(&a, "Lines between tracks")],
+            [
+                mark(&a, "Routing cables"),
+                mark(&a, "Compact plugin list"),
+                mark(&a, "Lines between tracks")
+            ],
             [Mark::Check(true), Mark::Check(false), Mark::Check(false)]
         );
         let steps = a.state.session.history.at();
@@ -131,13 +156,21 @@ mod tests {
             super::super::run(&mut a, MCmd::ViewOpt(o));
         }
         assert_eq!(
-            [mark(&a, "Routing cables"), mark(&a, "Compact plugin list"), mark(&a, "Lines between tracks")],
+            [
+                mark(&a, "Routing cables"),
+                mark(&a, "Compact plugin list"),
+                mark(&a, "Lines between tracks")
+            ],
             [Mark::Check(false), Mark::Check(true), Mark::Check(true)]
         );
         let colors = |a: &mut App| {
             crate::editor_settings::combo_menu(a, COLORFUL.label, 0.0, 0.0);
             let popup = a.state.playlist.popup.take().unwrap();
-            popup.items.iter().map(|i| (i.label.to_string(), i.mark)).collect::<Vec<_>>()
+            popup
+                .items
+                .iter()
+                .map(|i| (i.label.to_string(), i.mark))
+                .collect::<Vec<_>>()
         };
         assert_eq!(colors(&mut a)[2], ("Medium".into(), Mark::Radio(true)));
         super::super::run(&mut a, MCmd::ViewOpt(Opt::Colorful(1)));
@@ -155,11 +188,26 @@ mod tests {
         use crate::mixer::MHit;
         let mut a = app();
         let selected = a.state.selected_mixer;
-        let track =
-            a.state.session.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == selected).unwrap();
-        track.slots[2] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Test effect".into(), state: vec![] });
+        let track = a
+            .state
+            .session
+            .project
+            .project_mut_for_test()
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == selected)
+            .unwrap();
+        track.slots[2] = Some(model::SlotPlugin {
+            id: model::Id::NONE,
+            name: "Test effect".into(),
+            state: vec![],
+        });
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
-        let has_slot = |a: &App, slot| a.hits.iter().any(|h| h.action == Action::Mix(MHit::SlotName(slot)));
+        let has_slot = |a: &App, slot| {
+            a.hits
+                .iter()
+                .any(|h| h.action == Action::Mix(MHit::SlotName(slot)))
+        };
         frame(&mut a, &mut c);
         assert!(has_slot(&a, 1));
         a.settings_act(SAct::Check(COMPACT.label));
@@ -183,7 +231,12 @@ mod tests {
         // Strips 1 to 3 from above their send arrows to the window's bottom, where the cable hangs.
         let below = |a: &App| {
             let (l, r) = (strip(a, 1), strip(a, 3));
-            ui::Rect::new(l.x, l.bottom() - 80.0, r.right() - l.x, 1079.0 - (l.bottom() - 80.0))
+            ui::Rect::new(
+                l.x,
+                l.bottom() - 80.0,
+                r.right() - l.x,
+                1079.0 - (l.bottom() - 80.0),
+            )
         };
         let with = pixels(&c, below(&a));
         run(Opt::Cables);
@@ -202,9 +255,15 @@ mod tests {
         run(Opt::Lines);
         frame(&mut a, &mut c);
         let lined = pixels(&c, edge(&a));
-        let light =
-            |p: &[(u8, u8, u8)]| p.iter().map(|&(r, g, b)| u32::from(r) + u32::from(g) + u32::from(b)).sum::<u32>();
-        assert!(light(&lined) > light(&plain), "a lighter line divides the strips");
+        let light = |p: &[(u8, u8, u8)]| {
+            p.iter()
+                .map(|&(r, g, b)| u32::from(r) + u32::from(g) + u32::from(b))
+                .sum::<u32>()
+        };
+        assert!(
+            light(&lined) > light(&plain),
+            "a lighter line divides the strips"
+        );
         run(Opt::Lines);
     }
 
@@ -223,18 +282,28 @@ mod tests {
             ui::Rect::new(s.x + 3.0, s.y + 600.0, 5.0, 40.0)
         };
         let red = |p: &[(u8, u8, u8)]| {
-            p.iter().map(|&(r, g, _)| i32::from(r) - i32::from(g)).sum::<i32>() / p.len().max(1) as i32
+            p.iter()
+                .map(|&(r, g, _)| i32::from(r) - i32::from(g))
+                .sum::<i32>()
+                / p.len().max(1) as i32
         };
         let mut last = red(&pixels(&c, body(&a)));
         assert!(last < 6, "Off: the body stays plain ({last})");
         let s = strip(&a, 4);
         let header = pixels(&c, ui::Rect::new(s.x + 3.0, s.y, 6.0, 2.0));
-        assert!(red(&header) > 20, "Off: the header band is coloured ({})", red(&header));
+        assert!(
+            red(&header) > 20,
+            "Off: the header band is coloured ({})",
+            red(&header)
+        );
         for level in 1..=3 {
             run(Opt::Colorful(level));
             frame(&mut a, &mut c);
             let now = red(&pixels(&c, body(&a)));
-            assert!(now > last, "level {level}: more colour ({now} after {last})");
+            assert!(
+                now > last,
+                "level {level}: more colour ({now} after {last})"
+            );
             last = now;
         }
         run(Opt::Colorful(2));

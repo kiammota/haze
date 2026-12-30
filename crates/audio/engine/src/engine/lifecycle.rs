@@ -44,8 +44,11 @@ impl Engine {
     }
 
     fn send_release(&self, release: InstrumentRelease) {
-        if let Some(Ok(mut inst)) =
-            self.channels.get(release.channel).and_then(|ch| ch.instrument.0.as_ref()).map(|i| i.lock())
+        if let Some(Ok(mut inst)) = self
+            .channels
+            .get(release.channel)
+            .and_then(|ch| ch.instrument.0.as_ref())
+            .map(|i| i.lock())
         {
             release.send(&mut *inst);
         }
@@ -63,7 +66,9 @@ impl Engine {
     /// Copy the releases into the audio worker's queue without locking a hosted instrument.
     pub(super) fn queue_held_offs(&mut self) {
         let mut releases = std::mem::take(&mut self.deferred_releases);
-        self.visit_held_releases(|release| Self::push_deferred_release(&mut releases, &self.channels, release));
+        self.visit_held_releases(|release| {
+            Self::push_deferred_release(&mut releases, &self.channels, release)
+        });
         self.deferred_releases = releases;
     }
 
@@ -73,8 +78,12 @@ impl Engine {
         channels: &[super::ChannelState],
         release: InstrumentRelease,
     ) {
-        if channels.get(release.channel).is_none_or(|c| c.instrument.0.is_none())
-            || queue.last().is_some_and(|r| matches!(r.action, ReleaseAction::Reset))
+        if channels
+            .get(release.channel)
+            .is_none_or(|c| c.instrument.0.is_none())
+            || queue
+                .last()
+                .is_some_and(|r| matches!(r.action, ReleaseAction::Reset))
         {
             return;
         }
@@ -82,8 +91,16 @@ impl Engine {
             queue.push(release);
         } else {
             queue.clear();
-            for channel in channels.iter().enumerate().filter_map(|(c, ch)| ch.instrument.0.is_some().then_some(c)) {
-                queue.push(InstrumentRelease { channel, key: 0, action: ReleaseAction::Reset });
+            for channel in channels
+                .iter()
+                .enumerate()
+                .filter_map(|(c, ch)| ch.instrument.0.is_some().then_some(c))
+            {
+                queue.push(InstrumentRelease {
+                    channel,
+                    key: 0,
+                    action: ReleaseAction::Reset,
+                });
             }
         }
     }
@@ -101,7 +118,11 @@ impl Engine {
         // Audio clips end with a choke of their voice: a note off would leave a sample without an envelope playing.
         for &(_, c, key, voice, _, _) in &self.inst_offs {
             if let Some(v) = voice {
-                visit(InstrumentRelease { channel: c, key: sent(c, key), action: ReleaseAction::VoiceChoke(v) });
+                visit(InstrumentRelease {
+                    channel: c,
+                    key: sent(c, key),
+                    action: ReleaseAction::VoiceChoke(v),
+                });
             }
         }
         // A note is held in both lists: one note off each. A key held twice gets two. Fixed-size
@@ -117,7 +138,10 @@ impl Engine {
             for &(ch, key, end) in &self.sounding {
                 if ch == c
                     && end == u64::MAX
-                    && !self.keyboard_voices.iter().any(|v| v.channel == ch && u16::from(v.key) == key)
+                    && !self
+                        .keyboard_voices
+                        .iter()
+                        .any(|v| v.channel == ch && u16::from(v.key) == key)
                 {
                     notes[usize::from(key.min(127))] += 1;
                 }
@@ -129,7 +153,11 @@ impl Engine {
             }
             for key in 0..128 {
                 for _ in 0..notes[key].max(voices[key]) {
-                    visit(InstrumentRelease { channel: c, key: sent(c, key as u8), action: ReleaseAction::Off });
+                    visit(InstrumentRelease {
+                        channel: c,
+                        key: sent(c, key as u8),
+                        action: ReleaseAction::Off,
+                    });
                 }
             }
         }

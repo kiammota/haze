@@ -23,7 +23,11 @@ pub fn nearest(pitch: f32, mask: u16) -> Option<f32> {
     let center = pitch.round() as i32;
     (center - 6..=center + 6)
         .filter(|note| mask & (1 << note.rem_euclid(12)) != 0)
-        .min_by(|a, b| (*a as f32 - pitch).abs().total_cmp(&(*b as f32 - pitch).abs()))
+        .min_by(|a, b| {
+            (*a as f32 - pitch)
+                .abs()
+                .total_cmp(&(*b as f32 - pitch).abs())
+        })
         .map(|note| note as f32)
 }
 
@@ -193,7 +197,8 @@ impl Tune {
             _ => (MIN_HZ, 1100.0),
         };
         let min_lag = (rate / max_hz).floor().max(2.0) as usize;
-        let max_lag = ((rate / min_hz.max(settings.minimum_hz)).ceil() as usize).min(CORRELATION_SIZE - 2);
+        let max_lag =
+            ((rate / min_hz.max(settings.minimum_hz)).ceil() as usize).min(CORRELATION_SIZE - 2);
         if min_lag > max_lag {
             return None;
         }
@@ -211,7 +216,12 @@ impl Tune {
         }
         let mut score = [0.0; CORRELATION_SIZE];
         let mut best = 0.0f32;
-        for (lag, score) in score.iter_mut().enumerate().take(max_lag + 2).skip(min_lag - 1) {
+        for (lag, score) in score
+            .iter_mut()
+            .enumerate()
+            .take(max_lag + 2)
+            .skip(min_lag - 1)
+        {
             let mut dot = 0.0;
             let mut delayed_energy = 0.0;
             for (i, sample) in reference[..count as usize].iter().enumerate() {
@@ -223,8 +233,9 @@ impl Tune {
             best = best.max(*score);
         }
         let threshold = (0.86 - settings.tracking * 0.32).max(best * 0.91);
-        let lag = (min_lag..=max_lag)
-            .find(|&i| score[i] >= threshold && score[i] >= score[i - 1] && score[i] > score[i + 1])?;
+        let lag = (min_lag..=max_lag).find(|&i| {
+            score[i] >= threshold && score[i] >= score[i - 1] && score[i] > score[i + 1]
+        })?;
         let [a, b, c] = [score[lag - 1], score[lag], score[lag + 1]];
         let offset = (0.5 * (a - c) / (a - 2.0 * b + c)).clamp(-0.5, 0.5);
         Some(((lag as f32 + offset) * step as f32, b))
@@ -256,7 +267,10 @@ impl Tune {
             return self.tracked;
         }
         self.unstable_hops = self.unstable_hops.saturating_add(1);
-        let count = self.pending.filter(|(p, _)| distance(period, *p) <= 2.0).map_or(1, |(_, n)| n + 1);
+        let count = self
+            .pending
+            .filter(|(p, _)| distance(period, *p) <= 2.0)
+            .map_or(1, |(_, n)| n + 1);
         self.pending = Some((period, count));
         if count >= 3 {
             self.tracked = Some((period, confidence));
@@ -285,7 +299,12 @@ impl Tune {
             self.target_voice = 0.0;
             self.correction = 0.0;
             self.shift_hold = 0;
-            return Pitch { input, output: input, target: input, confidence: confidence.clamp(0.0, 1.0) };
+            return Pitch {
+                input,
+                output: input,
+                target: input,
+                confidence: confidence.clamp(0.0, 1.0),
+            };
         }
         let target = match manual {
             Some(n) if n < 0.0 => nearest(input, 1 << (-1.0 - n) as u32),
@@ -303,26 +322,52 @@ impl Tune {
         self.sustained += dt;
         self.target = target;
         let error = target.map_or(0.0, |target| target - input);
-        let flex = if settings.aggressive { 0.0 } else { settings.flex * 0.49 };
-        let strength = if flex > 0.0 { (error.abs() / flex).min(1.0).powi(2) } else { 1.0 };
-        let vibrato =
-            if settings.aggressive { 0.0 } else { (input - self.pitch_center).clamp(-0.65, 0.65) * settings.vibrato };
-        let goal = (error + if target.is_some() { vibrato } else { 0.0 }) * strength + settings.transpose;
+        let flex = if settings.aggressive {
+            0.0
+        } else {
+            settings.flex * 0.49
+        };
+        let strength = if flex > 0.0 {
+            (error.abs() / flex).min(1.0).powi(2)
+        } else {
+            1.0
+        };
+        let vibrato = if settings.aggressive {
+            0.0
+        } else {
+            (input - self.pitch_center).clamp(-0.65, 0.65) * settings.vibrato
+        };
+        let goal =
+            (error + if target.is_some() { vibrato } else { 0.0 }) * strength + settings.transpose;
         let human_ms = if settings.aggressive {
             0.0
         } else {
             230.0 * settings.humanize * ((self.sustained - 0.085) * 4.0).clamp(0.0, 1.0)
         };
-        let retune_ms = if settings.aggressive { settings.retune_ms * 0.1 } else { settings.retune_ms };
+        let retune_ms = if settings.aggressive {
+            settings.retune_ms * 0.1
+        } else {
+            settings.retune_ms
+        };
         let tau = (retune_ms + human_ms) * 0.001;
-        let speed = if tau > 0.0 { 1.0 - (-dt / tau).exp() } else { 1.0 };
+        let speed = if tau > 0.0 {
+            1.0 - (-dt / tau).exp()
+        } else {
+            1.0
+        };
         self.correction += (goal.clamp(-24.0, 24.0) - self.correction) * speed;
         self.ratio = (self.correction / 12.0).exp2();
-        self.formant_ratio = (settings.formant / 12.0).exp2() * if settings.preserve { 1.0 } else { self.ratio };
+        self.formant_ratio =
+            (settings.formant / 12.0).exp2() * if settings.preserve { 1.0 } else { self.ratio };
         // Automatic estimates on an already tuned voice can wobble by a few
         // cents. Preserve small intentional transpose and manual adjustments.
-        let threshold = if settings.transpose != 0.0 || manual.is_some() { 0.005 } else { 0.03 };
-        let shifted = self.correction.abs() > threshold || (self.formant_ratio - 1.0).abs() > 0.0005;
+        let threshold = if settings.transpose != 0.0 || manual.is_some() {
+            0.005
+        } else {
+            0.03
+        };
+        let shifted =
+            self.correction.abs() > threshold || (self.formant_ratio - 1.0).abs() > 0.0005;
         // A correction crossing zero must not switch to the dry path while
         // the synthesis phase is still displaced from it. Keep the grain grid
         // running across short crossings and release it smoothly on bypass.
@@ -333,8 +378,11 @@ impl Tune {
         } else {
             self.shift_hold = self.shift_hold.saturating_sub(1);
         }
-        self.target_voice =
-            if shifted || self.shift_hold > 0 { ((confidence - 0.49) * 3.8).clamp(0.0, 1.0) } else { 0.0 };
+        self.target_voice = if shifted || self.shift_hold > 0 {
+            ((confidence - 0.49) * 3.8).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Pitch {
             input,
             output: input + self.correction,
@@ -348,12 +396,17 @@ impl Tune {
         // pitch changes can temporarily increase the number of overlapping grains.
         let Some(slot) = (0..GRAINS)
             .map(|i| (self.grain_index + i) % GRAINS)
-            .find(|&i| self.grains[i].width == 0.0 || self.grains[i].center + f64::from(self.grains[i].width) <= now)
+            .find(|&i| {
+                self.grains[i].width == 0.0
+                    || self.grains[i].center + f64::from(self.grains[i].width) <= now
+            })
         else {
             return;
         };
         let period = f64::from(self.period);
-        let predicted = self.epoch.map_or(center, |e| e + ((center - self.phase_offset - e) / period).round() * period);
+        let predicted = self.epoch.map_or(center, |e| {
+            e + ((center - self.phase_offset - e) / period).round() * period
+        });
         // Keep the phase grid anchored to the waveform. The strongest positive slope near a
         // predicted rising crossing is much less sensitive to vibrato than integrating F0.
         let init = self.epoch.is_none();
@@ -383,7 +436,14 @@ impl Tune {
         // been scheduled inside its window. Fade it in from zero at insertion.
         let late = (f64::from(width) - (center - now)).max(0.0);
         let fade = late.min(f64::from(self.rate) * 0.003) as f32;
-        self.grains[slot] = Grain { source, center, width, speed, start: now, fade };
+        self.grains[slot] = Grain {
+            source,
+            center,
+            width,
+            speed,
+            start: now,
+            fade,
+        };
         self.grain_index = (slot + 1) % GRAINS;
     }
 
@@ -397,11 +457,19 @@ impl Tune {
         let i = frame as usize;
         let a = self.ring[i & self.index_mask];
         let b = self.ring[(i + 1) & self.index_mask];
-        [a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1])]
+        [
+            a[0] + fraction * (b[0] - a[0]),
+            a[1] + fraction * (b[1] - a[1]),
+        ]
     }
 
     /// Returns delayed audio and a contour point on analysis hops.
-    pub fn process(&mut self, input: [f32; 2], settings: Settings, manual: Option<f32>) -> ([f32; 2], Option<Pitch>) {
+    pub fn process(
+        &mut self,
+        input: [f32; 2],
+        settings: Settings,
+        manual: Option<f32>,
+    ) -> ([f32; 2], Option<Pitch>) {
         let input = input.map(|x| if x.is_finite() { x } else { 0.0 });
         let i = self.frames & self.index_mask;
         let mono = (input[0] + input[1]) * 0.5;
@@ -410,7 +478,12 @@ impl Tune {
         self.analysis[i] = self.low - self.dc;
         let level = mono.abs();
         let transient = (level > 0.004 && level > 5.0 * self.envelope) as u8 as f32;
-        self.envelope += (level - self.envelope) * if level > self.envelope { self.attack } else { self.release };
+        self.envelope += (level - self.envelope)
+            * if level > self.envelope {
+                self.attack
+            } else {
+                self.release
+            };
         self.power[i] = transient;
         self.ring[i] = input;
         self.frames += 1;
@@ -424,7 +497,11 @@ impl Tune {
         let transient = self.power[time as usize & self.index_mask];
         let target = self.target_voice * (1.0 - transient);
         let follow = if target < self.voice {
-            if transient > 0.0 && self.target_voice > 0.0 { self.attack } else { self.release }
+            if transient > 0.0 && self.target_voice > 0.0 {
+                self.attack
+            } else {
+                self.release
+            }
         } else {
             self.mix_follow
         };
@@ -439,7 +516,9 @@ impl Tune {
         // A fixed synthesis lookahead keeps scheduled centers sample accurate as the period changes.
         // The grain read stays within the 35 ms signal delay even at the lowest supported F0.
         let speed = self.formant_ratio.clamp(0.5, 2.0);
-        let width = (self.period / speed).max(output_period * 0.87).min(self.rate * 0.022);
+        let width = (self.period / speed)
+            .max(output_period * 0.87)
+            .min(self.rate * 0.022);
         let next = self.next_grain.unwrap_or(now);
         if next <= now + f64::from(width.min(self.rate * 0.013)) {
             self.grain(next, width, speed, now);
@@ -470,7 +549,10 @@ impl Tune {
         let coverage = (weight / 0.25).clamp(0.0, 1.0);
         let mix = self.mix * self.voice * coverage * coverage * (3.0 - 2.0 * coverage);
         let output = if weight > 1e-8 {
-            [dry[0] + mix * (wet[0] / weight - dry[0]), dry[1] + mix * (wet[1] / weight - dry[1])]
+            [
+                dry[0] + mix * (wet[0] / weight - dry[0]),
+                dry[1] + mix * (wet[1] / weight - dry[1]),
+            ]
         } else {
             dry
         };

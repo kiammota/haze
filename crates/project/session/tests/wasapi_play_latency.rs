@@ -22,17 +22,35 @@ use session::transport::Transport;
 fn profile_isolated_instrument_onset() {
     use engine::{Instrument, RenderMode};
     use host::Plugin;
-    let path = std::env::var_os("HAZE_LATENCY_PLUGIN").expect("set HAZE_LATENCY_PLUGIN to a VST3 instrument");
-    let worker = std::env::var_os("HAZE_LATENCY_WORKER").expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
+    let path = std::env::var_os("HAZE_LATENCY_PLUGIN")
+        .expect("set HAZE_LATENCY_PLUGIN to a VST3 instrument");
+    let worker = std::env::var_os("HAZE_LATENCY_WORKER")
+        .expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
     host::isolation::set_worker_executable_override(Some(worker.into()));
-    let library = host::isolation::IsolatedLibrary::scan_and_open(host::Format::Vst3, std::path::Path::new(&path))
-        .expect("open VST3");
-    let descriptor = library.plugins().iter().find(|p| p.is_instrument()).expect("instrument");
+    let library = host::isolation::IsolatedLibrary::scan_and_open(
+        host::Format::Vst3,
+        std::path::Path::new(&path),
+    )
+    .expect("open VST3");
+    let descriptor = library
+        .plugins()
+        .iter()
+        .find(|p| p.is_instrument())
+        .expect("instrument");
     let mut offline_onset = None;
-    for (mode, buffered) in
-        [(RenderMode::Offline { high_quality: false }, false), (RenderMode::Live, false), (RenderMode::Live, true)]
-    {
-        let mut plugin = library.create_isolated(&descriptor.id).expect("create isolated instrument");
+    for (mode, buffered) in [
+        (
+            RenderMode::Offline {
+                high_quality: false,
+            },
+            false,
+        ),
+        (RenderMode::Live, false),
+        (RenderMode::Live, true),
+    ] {
+        let mut plugin = library
+            .create_isolated(&descriptor.id)
+            .expect("create isolated instrument");
         assert!(plugin.activate(48_000));
         plugin.set_render_mode(mode);
         plugin.note_on(0, 60, 100.0 / 128.0);
@@ -54,12 +72,19 @@ fn profile_isolated_instrument_onset() {
                 }
             }
             if mode == RenderMode::Live && !buffered {
-                let deadline = start + Duration::from_secs_f64((block + 1) as f64 * 256.0 / 48_000.0);
+                let deadline =
+                    start + Duration::from_secs_f64((block + 1) as f64 * 256.0 / 48_000.0);
                 std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
             }
         }
-        let delay = if buffered { plugin.reported_delay_buffered() } else { plugin.reported_delay() };
-        eprintln!("{mode:?}, buffered={buffered}: onset frames {onset:?}, peak {peak}, reported delay {delay} frames");
+        let delay = if buffered {
+            plugin.reported_delay_buffered()
+        } else {
+            plugin.reported_delay()
+        };
+        eprintln!(
+            "{mode:?}, buffered={buffered}: onset frames {onset:?}, peak {peak}, reported delay {delay} frames"
+        );
         assert!(onset.is_some(), "plugin produced no signal");
         if mode != RenderMode::Live {
             offline_onset = onset;
@@ -78,9 +103,16 @@ fn measure_real_output_after_idle() {
     let host = cpal::default_host();
     let output = host.default_output_device().expect("default output device");
     let config = output.default_output_config().expect("output config");
-    assert_eq!(config.sample_format(), cpal::SampleFormat::F32, "loopback test requires f32");
+    assert_eq!(
+        config.sample_format(),
+        cpal::SampleFormat::F32,
+        "loopback test requires f32"
+    );
     let rate = config.sample_rate();
-    assert_eq!(rate, 48_000, "loopback correlation currently requires 48 kHz");
+    assert_eq!(
+        rate, 48_000,
+        "loopback correlation currently requires 48 kHz"
+    );
     let channels = usize::from(config.channels());
     let clock = Instant::now();
     let armed = Arc::new(AtomicBool::new(false));
@@ -121,31 +153,53 @@ fn measure_real_output_after_idle() {
             let noise = noise_state as f32 / u32::MAX as f32 * 2.0 - 1.0;
             noise_low += 0.35 * (noise - noise_low);
             noise_smooth += 0.35 * (noise_low - noise_smooth);
-            let v = if i < 4_800 { 0.4 * noise_smooth } else { 0.2 * (std::f32::consts::TAU * 440.0 * t).sin() };
+            let v = if i < 4_800 {
+                0.4 * noise_smooth
+            } else {
+                0.2 * (std::f32::consts::TAU * 440.0 * t).sin()
+            };
             [v, v]
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &samples).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &samples)
+        .unwrap();
     let mut project = session::projects::test_project();
     let ch = project.channels[0].index;
     project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
     let isolated = std::env::var_os("HAZE_LATENCY_PLUGIN").map(|path| {
         use host::Plugin;
-        let worker = std::env::var_os("HAZE_LATENCY_WORKER").expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
+        let worker = std::env::var_os("HAZE_LATENCY_WORKER")
+            .expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
         host::isolation::set_worker_executable_override(Some(worker.into()));
-        let library = host::isolation::IsolatedLibrary::scan_and_open(host::Format::Vst3, std::path::Path::new(&path))
-            .expect("open VST3");
-        let descriptor = library.plugins().iter().find(|p| p.is_instrument()).expect("instrument");
-        let mut plugin = library.create_isolated(&descriptor.id).expect("create isolated instrument");
+        let library = host::isolation::IsolatedLibrary::scan_and_open(
+            host::Format::Vst3,
+            std::path::Path::new(&path),
+        )
+        .expect("open VST3");
+        let descriptor = library
+            .plugins()
+            .iter()
+            .find(|p| p.is_instrument())
+            .expect("instrument");
+        let mut plugin = library
+            .create_isolated(&descriptor.id)
+            .expect("create isolated instrument");
         assert!(plugin.activate(48_000));
         project.channels[0].kind = model::ChannelKind::Plugin;
         project.channels[0].sample_path = None;
         Arc::new(Mutex::new(plugin)) as engine::SharedInstrument
     });
-    let count = std::env::var("HAZE_LATENCY_NOTES").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let count = std::env::var("HAZE_LATENCY_NOTES")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
     let empty = std::env::var_os("HAZE_LATENCY_EMPTY").is_some();
-    project.patterns[0].notes =
-        (0..count).map(|i| model::Note { length: 24, ..model::Note::step(ch, 192 + i * 48) }).collect();
+    project.patterns[0].notes = (0..count)
+        .map(|i| model::Note {
+            length: 24,
+            ..model::Note::step(ch, 192 + i * 48)
+        })
+        .collect();
     if empty {
         project.patterns[0].notes.clear();
     } else {
@@ -153,14 +207,24 @@ fn measure_real_output_after_idle() {
         // sustained synthesizers whose waveforms repeat every few milliseconds.
         if isolated.is_some() {
             for (tick, key) in [(96, 60), (108, 67), (120, 72), (132, 64)] {
-                project.patterns[0].notes.push(model::Note { length: 8, key, ..model::Note::step(ch, tick) });
+                project.patterns[0].notes.push(model::Note {
+                    length: 8,
+                    key,
+                    ..model::Note::step(ch, tick)
+                });
             }
         } else {
-            project.patterns[0].notes.push(model::Note { length: 192, ..model::Note::step(ch, 96) });
+            project.patterns[0].notes.push(model::Note {
+                length: 192,
+                ..model::Note::step(ch, 96)
+            });
         }
     }
-    let mut session =
-        session::session::Session::new(project, Transport::new(None), session::settings_file::SettingsStore::memory());
+    let mut session = session::session::Session::new(
+        project,
+        Transport::new(None),
+        session::settings_file::SettingsStore::memory(),
+    );
     if let Some(plugin) = isolated {
         session.transport.set_instruments(vec![(0, plugin)]);
     }
@@ -169,15 +233,25 @@ fn measure_real_output_after_idle() {
     while session.transport.opened().is_none() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(session.transport.opened().is_some(), "device did not open: {:?}", session.transport.take_error());
+    assert!(
+        session.transport.opened().is_some(),
+        "device did not open: {:?}",
+        session.transport.take_error()
+    );
     eprintln!("output: {:?}", session.transport.opened());
-    let idle_ms = std::env::var("HAZE_LATENCY_IDLE_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(2000);
+    let idle_ms = std::env::var("HAZE_LATENCY_IDLE_MS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2000);
     for _ in 0..3 {
         std::thread::sleep(Duration::from_millis(idle_ms));
         captured.lock().unwrap().clear();
         let start = clock.elapsed().as_micros() as u64;
         trace::begin();
-        assert!(trace::active(), "set HAZE_PLAY_TRACE=1 for loopback correlation");
+        assert!(
+            trace::active(),
+            "set HAZE_PLAY_TRACE=1 for loopback correlation"
+        );
         armed.store(true, Ordering::Release);
         // Match the pattern Play path in the UI, including its project expansion.
         let controls = Span::new(Work::Controls);
@@ -189,7 +263,9 @@ fn measure_real_output_after_idle() {
         drop(project);
         trace::mark(Mark::ProjectReady);
         session.transport.set_loop(None);
-        session.transport.play_shared_counted(playback, PlayMode::Pattern(1), 96.0, 0);
+        session
+            .transport
+            .play_shared_counted(playback, PlayMode::Pattern(1), 96.0, 0);
         if empty {
             std::thread::sleep(Duration::from_millis(100));
             eprintln!("Empty pattern: silence expected");
@@ -214,7 +290,10 @@ fn measure_real_output_after_idle() {
             );
         } else {
             trace::mark_at(Mark::Loopback, candidate);
-            eprintln!("WASAPI loopback candidate: {:.2} ms, correlation {score:.3}", (at - start) as f64 / 1000.0);
+            eprintln!(
+                "WASAPI loopback candidate: {:.2} ms, correlation {score:.3}",
+                (at - start) as f64 / 1000.0
+            );
         }
         trace::report();
         drop(blocks);
@@ -226,7 +305,11 @@ fn measure_real_output_after_idle() {
 }
 
 /// Match the device's actual first signal to the loopback, rejecting unrelated system audio.
-fn correlate_loopback(reference: &[f32], blocks: &[(u64, Vec<f32>)], rate: u32) -> Option<(u64, f64)> {
+fn correlate_loopback(
+    reference: &[f32],
+    blocks: &[(u64, Vec<f32>)],
+    rate: u32,
+) -> Option<(u64, f64)> {
     let template = reference.get(..512)?;
     let samples: Vec<f32> = blocks.iter().flat_map(|(_, b)| b.iter().copied()).collect();
     let mut scores = Vec::with_capacity(samples.len().saturating_sub(template.len()));
@@ -244,7 +327,10 @@ fn correlate_loopback(reference: &[f32], blocks: &[(u64, Vec<f32>)], rate: u32) 
     let best = scores.iter().copied().reduce(f64::max)?;
     // Prefer the first strong local peak. Periodic instruments can match again
     // later, and a loopback underrun can reduce the first match's score.
-    let mut offset = scores.windows(3).position(|s| s[1] >= best * 0.98 && s[1] >= s[0] && s[1] >= s[2])? + 1;
+    let mut offset = scores
+        .windows(3)
+        .position(|s| s[1] >= best * 0.98 && s[1] >= s[0] && s[1] >= s[2])?
+        + 1;
     let score = scores[offset];
     for (end_us, block) in blocks {
         if offset < block.len() {

@@ -36,7 +36,10 @@ pub struct ShapeStore {
 
 impl Default for ShapeStore {
     fn default() -> Self {
-        Self { published: Mutex::new(ShapeBank::default()), pending: ArrayQueue::new(1) }
+        Self {
+            published: Mutex::new(ShapeBank::default()),
+            pending: ArrayQueue::new(1),
+        }
     }
 }
 
@@ -92,7 +95,12 @@ impl<'a> PersistentField<'a, Vec<Vec<[f32; 3]>>> for ShapeStore {
         let curves = bank
             .lfos
             .iter()
-            .map(|shape| shape.points[..usize::from(shape.len)].iter().map(|p| [p.x, p.y, p.curve]).collect())
+            .map(|shape| {
+                shape.points[..usize::from(shape.len)]
+                    .iter()
+                    .map(|p| [p.x, p.y, p.curve])
+                    .collect()
+            })
             .collect();
         f(&curves)
     }
@@ -126,7 +134,11 @@ mod tests {
         let mut bank = store.snapshot();
         bank.lfos[0].points[1].curve = -0.75;
         bank.lfos[3].len = 2;
-        bank.lfos[3].points[1] = Point { x: 1.0, y: 0.5, curve: 0.0 };
+        bank.lfos[3].points[1] = Point {
+            x: 1.0,
+            y: 0.5,
+            curve: 0.0,
+        };
         store.publish(bank).unwrap();
         let saved = store.map(Clone::clone);
         let restored = ShapeStore::default();

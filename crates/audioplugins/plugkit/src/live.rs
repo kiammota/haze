@@ -36,7 +36,11 @@ struct Slot {
 
 impl Slot {
     const fn new() -> Self {
-        Self { address: AtomicUsize::new(0), stamp: AtomicU64::new(0), values: [AtomicU64::new(0), AtomicU64::new(0)] }
+        Self {
+            address: AtomicUsize::new(0),
+            stamp: AtomicU64::new(0),
+            values: [AtomicU64::new(0), AtomicU64::new(0)],
+        }
     }
 
     fn bank(stamp: u64) -> usize {
@@ -58,7 +62,11 @@ struct Page {
 
 impl Page {
     const fn new() -> Self {
-        Self { slots: [const { Slot::new() }; PAGE_SLOTS], used: AtomicUsize::new(0), next: OnceLock::new() }
+        Self {
+            slots: [const { Slot::new() }; PAGE_SLOTS],
+            used: AtomicUsize::new(0),
+            next: OnceLock::new(),
+        }
     }
 
     fn index(address: usize) -> usize {
@@ -121,7 +129,11 @@ pub struct LiveEdits {
 
 impl Default for LiveEdits {
     fn default() -> Self {
-        Self { first: Page::new(), writer: Mutex::new(()), active: AtomicUsize::new(0) }
+        Self {
+            first: Page::new(),
+            writer: Mutex::new(()),
+            active: AtomicUsize::new(0),
+        }
     }
 }
 
@@ -165,7 +177,10 @@ impl LiveEdits {
     /// resets host state. Concurrent readers may finish their current read,
     /// but cannot remove a later edit.
     pub fn clear(&self) {
-        let _writer = self.writer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _writer = self
+            .writer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut page = Some(&self.first);
         while let Some(current) = page {
             for slot in &current.slots {
@@ -180,7 +195,10 @@ impl LiveEdits {
     }
 
     fn set_at(&self, address: usize, norm: f32, host: f32) {
-        let _writer = self.writer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _writer = self
+            .writer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let changed = (norm - host).abs() > EPSILON;
         if !changed {
             if let Some(slot) = self.find(address) {
@@ -205,7 +223,11 @@ impl LiveEdits {
             if was_inactive {
                 self.active.fetch_add(1, Ordering::AcqRel);
             }
-            if slot.stamp.compare_exchange(stamp, next, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            if slot
+                .stamp
+                .compare_exchange(stamp, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
                 return;
             }
             if was_inactive {
@@ -218,7 +240,11 @@ impl LiveEdits {
     /// Clear only the exact edit the reader observed.
     fn clear_slot(&self, slot: &Slot, stamp: u64) -> bool {
         let next = Slot::next_stamp(stamp, stamp & BANK, false);
-        if slot.stamp.compare_exchange(stamp, next, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+        if slot
+            .stamp
+            .compare_exchange(stamp, next, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
             self.active.fetch_sub(1, Ordering::AcqRel);
             true
         } else {
@@ -407,7 +433,9 @@ mod tests {
                 });
             }
             for _ in 0..20_000 {
-                let norm = live.pending_norm(8, || 0.0).expect("an edit remains published");
+                let norm = live
+                    .pending_norm(8, || 0.0)
+                    .expect("an edit remains published");
                 assert!([0.25, 0.5, 0.75].contains(&norm));
             }
         });

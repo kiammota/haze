@@ -25,7 +25,11 @@ fn true_peak_taps() -> &'static [[f64; 8]; 3] {
             let mut sum = 0.0;
             for (k, slot) in row.iter_mut().enumerate() {
                 let t = k as f64 - (3.0 + mu);
-                let sinc = if t == 0.0 { 1.0 } else { (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t) };
+                let sinc = if t == 0.0 {
+                    1.0
+                } else {
+                    (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t)
+                };
                 let x = std::f64::consts::PI * t / half;
                 let win = 0.42 + 0.5 * x.cos() + 0.08 * (2.0 * x).cos();
                 *slot = sinc * win;
@@ -164,7 +168,11 @@ impl SignalStats {
     }
 
     pub fn rms_stereo(&self) -> f64 {
-        if self.frames == 0 { 0.0 } else { ((self.sum_sq[0] + self.sum_sq[1]) / (2.0 * self.frames as f64)).sqrt() }
+        if self.frames == 0 {
+            0.0
+        } else {
+            ((self.sum_sq[0] + self.sum_sq[1]) / (2.0 * self.frames as f64)).sqrt()
+        }
     }
 
     pub fn peak_db(&self) -> f64 {
@@ -181,12 +189,20 @@ impl SignalStats {
 
     /// Compares `other` relative to `self` (`other_db - self_db`, e.g. export minus live).
     pub fn delta_db(&self, other: &Self) -> (f64, f64, f64) {
-        (other.peak_db() - self.peak_db(), other.rms_db() - self.rms_db(), other.true_peak_db() - self.true_peak_db())
+        (
+            other.peak_db() - self.peak_db(),
+            other.rms_db() - self.rms_db(),
+            other.true_peak_db() - self.true_peak_db(),
+        )
     }
 }
 
 pub fn to_db(linear: f64) -> f64 {
-    if linear > 1e-12 { 20.0 * linear.log10() } else { -240.0 }
+    if linear > 1e-12 {
+        20.0 * linear.log10()
+    } else {
+        -240.0
+    }
 }
 
 /// Complete per-stage snapshot captured by [`SignalProbe`].
@@ -250,13 +266,18 @@ impl SignalProbe {
     }
 
     pub fn snapshot(&self) -> StageSnapshot {
-        self.inner.lock().map_or_else(|_| StageSnapshot::default(), |g| g.clone())
+        self.inner
+            .lock()
+            .map_or_else(|_| StageSnapshot::default(), |g| g.clone())
     }
 
     pub fn record_instrument(&self, channel: usize, stereo: &[f32]) {
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.instruments_by_channel.entry(channel).or_default().push_interleaved_limited(stereo, limit);
+            g.instruments_by_channel
+                .entry(channel)
+                .or_default()
+                .push_interleaved_limited(stereo, limit);
         }
     }
 
@@ -268,15 +289,21 @@ impl SignalProbe {
         let samples = len * 2;
         let mut summed = vec![0.0f32; samples];
         if let Ok(mut g) = self.inner.lock() {
-            let cap_take =
-                if limit == 0 { len } else { len.min(limit.saturating_sub(g.generators_total.frames) as usize) };
+            let cap_take = if limit == 0 {
+                len
+            } else {
+                len.min(limit.saturating_sub(g.generators_total.frames) as usize)
+            };
             if cap_take == 0 {
                 return;
             }
             let cap_samples = cap_take * 2;
             for (t, bus) in buses.iter().enumerate() {
                 if bus.len() >= samples && bus[..cap_samples].iter().any(|&s| s != 0.0) {
-                    g.generators_by_track.entry(t).or_default().push_interleaved_limited(&bus[..cap_samples], limit);
+                    g.generators_by_track
+                        .entry(t)
+                        .or_default()
+                        .push_interleaved_limited(&bus[..cap_samples], limit);
                     for (acc, &v) in summed[..cap_samples].iter_mut().zip(&bus[..cap_samples]) {
                         *acc += v;
                     }
@@ -289,14 +316,20 @@ impl SignalProbe {
     pub fn record_effect_in(&self, track: usize, slot: usize, stereo: &[f32]) {
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.effects_in.entry((track, slot)).or_default().push_interleaved_limited(stereo, limit);
+            g.effects_in
+                .entry((track, slot))
+                .or_default()
+                .push_interleaved_limited(stereo, limit);
         }
     }
 
     pub fn record_effect_out(&self, track: usize, slot: usize, stereo: &[f32]) {
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.effects_out.entry((track, slot)).or_default().push_interleaved_limited(stereo, limit);
+            g.effects_out
+                .entry((track, slot))
+                .or_default()
+                .push_interleaved_limited(stereo, limit);
         }
     }
 
@@ -304,14 +337,19 @@ impl SignalProbe {
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
             let map = if after { &mut g.eq_out } else { &mut g.eq_in };
-            map.entry(track).or_default().push_interleaved_limited(input, limit);
+            map.entry(track)
+                .or_default()
+                .push_interleaved_limited(input, limit);
         }
     }
 
     pub fn record_bus_in(&self, track: usize, stereo: &[f32]) {
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.buses_in.entry(track).or_default().push_interleaved_limited(stereo, limit);
+            g.buses_in
+                .entry(track)
+                .or_default()
+                .push_interleaved_limited(stereo, limit);
         }
     }
 
@@ -321,9 +359,15 @@ impl SignalProbe {
         }
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.tracks_out.entry(track).or_default().push_interleaved_limited(stereo, limit);
+            g.tracks_out
+                .entry(track)
+                .or_default()
+                .push_interleaved_limited(stereo, limit);
             if is_bus {
-                g.buses_out.entry(track).or_default().push_interleaved_limited(stereo, limit);
+                g.buses_out
+                    .entry(track)
+                    .or_default()
+                    .push_interleaved_limited(stereo, limit);
             }
         }
     }
@@ -348,7 +392,8 @@ impl SignalProbe {
         }
         let limit = self.max_frames.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.lock() {
-            g.engine_delivered.push_wide_limited(interleaved, width, limit);
+            g.engine_delivered
+                .push_wide_limited(interleaved, width, limit);
         }
     }
 }

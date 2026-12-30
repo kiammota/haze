@@ -69,8 +69,12 @@ impl Queue {
         self.fade_in.store(fade_in, Ordering::Relaxed);
         self.epoch_at.store(at, Ordering::Release);
         self.epoch.store(epoch, Ordering::Release);
-        self.visible_ticks_written.store(self.ticks_written.load(Ordering::Relaxed), Ordering::Release);
-        self.visible_written.store(self.written.load(Ordering::Relaxed), Ordering::Release);
+        self.visible_ticks_written.store(
+            self.ticks_written.load(Ordering::Relaxed),
+            Ordering::Release,
+        );
+        self.visible_written
+            .store(self.written.load(Ordering::Relaxed), Ordering::Release);
     }
 
     /// Where engine `epoch` starts in the queue, once the feeder has started on it.
@@ -82,12 +86,17 @@ impl Queue {
 
     /// Samples waiting.
     pub(super) fn queued(&self) -> u64 {
-        self.visible_written.load(Ordering::Acquire).saturating_sub(self.read.load(Ordering::Acquire))
+        self.visible_written
+            .load(Ordering::Acquire)
+            .saturating_sub(self.read.load(Ordering::Acquire))
     }
 
     /// Room for one more tick.
     pub(super) fn has_room(&self) -> bool {
-        self.written.load(Ordering::Relaxed).saturating_sub(self.read.load(Ordering::Acquire)) as usize + TICK_ROOM
+        self.written
+            .load(Ordering::Relaxed)
+            .saturating_sub(self.read.load(Ordering::Acquire)) as usize
+            + TICK_ROOM
             <= QUEUE_SAMPLES
             && self.ticks_written.load(Ordering::Relaxed) - self.ticks_read.load(Ordering::Acquire)
                 < QUEUE_TICKS as u64 - 1
@@ -99,7 +108,14 @@ impl Queue {
     }
 
     /// Feeder: appends a first tick without exposing it until `begin` commits the engine's queue epoch.
-    pub(super) fn push_staged(&self, s: &[f32], tick: f64, frame: u64, held: bool, tick_frames: u64) {
+    pub(super) fn push_staged(
+        &self,
+        s: &[f32],
+        tick: f64,
+        frame: u64,
+        held: bool,
+        tick_frames: u64,
+    ) {
         self.write(s, tick, frame, held, tick_frames, false);
     }
 
@@ -120,17 +136,23 @@ impl Queue {
         self.written.store(w + s.len() as u64, Ordering::Release);
         if publish {
             self.visible_ticks_written.store(tw + 1, Ordering::Release);
-            self.visible_written.store(w + s.len() as u64, Ordering::Release);
+            self.visible_written
+                .store(w + s.len() as u64, Ordering::Release);
         }
     }
 
     /// Callback: copies up to `out.len()` samples, none from `until` on, and returns how many.
     pub(super) fn pop(&self, out: &mut [f32], until: Option<u64>) -> usize {
         let r = self.read.load(Ordering::Relaxed);
-        let w = self.visible_written.load(Ordering::Acquire).min(until.unwrap_or(u64::MAX));
+        let w = self
+            .visible_written
+            .load(Ordering::Acquire)
+            .min(until.unwrap_or(u64::MAX));
         let n = (w.saturating_sub(r) as usize).min(out.len());
         for (i, o) in out[..n].iter_mut().enumerate() {
-            *o = f32::from_bits(self.samples[(r as usize + i) % QUEUE_SAMPLES].load(Ordering::Relaxed));
+            *o = f32::from_bits(
+                self.samples[(r as usize + i) % QUEUE_SAMPLES].load(Ordering::Relaxed),
+            );
         }
         self.read.store(r + n as u64, Ordering::Release);
         n
@@ -141,7 +163,9 @@ impl Queue {
         let r = self.read.load(Ordering::Relaxed);
         let tw = self.visible_ticks_written.load(Ordering::Acquire);
         let mut at = self.ticks_read.load(Ordering::Relaxed);
-        while at + 1 < tw && self.ticks[(at + 1) as usize % QUEUE_TICKS][0].load(Ordering::Relaxed) <= r {
+        while at + 1 < tw
+            && self.ticks[(at + 1) as usize % QUEUE_TICKS][0].load(Ordering::Relaxed) <= r
+        {
             at += 1;
         }
         self.ticks_read.store(at, Ordering::Release);
@@ -151,9 +175,16 @@ impl Queue {
         let rec = &self.ticks[at as usize % QUEUE_TICKS];
         // The samples a whole tick lasts: a block delay compensation cut short still moves at the song's pace.
         let w = self.w as u64;
-        let (start, len) = (rec[0].load(Ordering::Relaxed), w * rec[5].load(Ordering::Relaxed).max(1));
+        let (start, len) = (
+            rec[0].load(Ordering::Relaxed),
+            w * rec[5].load(Ordering::Relaxed).max(1),
+        );
         // A held tick is heard at its start all through (the paused position stays put).
-        let into = if rec[4].load(Ordering::Relaxed) != 0 { 0 } else { r.saturating_sub(start) };
+        let into = if rec[4].load(Ordering::Relaxed) != 0 {
+            0
+        } else {
+            r.saturating_sub(start)
+        };
         Some((
             rec[3].load(Ordering::Relaxed) + into / w,
             f64::from_bits(rec[2].load(Ordering::Relaxed)) + into as f64 / len as f64,

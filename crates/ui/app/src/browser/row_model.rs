@@ -88,7 +88,9 @@ pub fn sections() -> impl Iterator<Item = &'static str> {
 
 /// Tree key of section `name` of the Current project tab; `None` for a section the tree does not list.
 pub fn section_key(name: &str) -> Option<String> {
-    sections().any(|l| l == name).then(|| format!("{}/{name}", project_root()))
+    sections()
+        .any(|l| l == name)
+        .then(|| format!("{}/{name}", project_root()))
 }
 
 /// What a row stands for; everything but `None`, `File` and `History` can be dragged (spec §3).

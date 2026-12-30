@@ -40,8 +40,13 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> Self {
-        let parent = std::env::var_os("LEMON_STREAM_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).expect("system time").as_nanos();
+        let parent = std::env::var_os("LEMON_STREAM_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time")
+            .as_nanos();
         let path = parent.join(format!("lemon-stream-{}-{nonce}", std::process::id()));
         fs::create_dir(&path).expect("create benchmark directory");
         Self(path)
@@ -51,7 +56,10 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         if let Err(error) = fs::remove_dir_all(&self.0) {
-            eprintln!("stream benchmark cleanup failed for {}: {error}", self.0.display());
+            eprintln!(
+                "stream benchmark cleanup failed for {}: {error}",
+                self.0.display()
+            );
         }
     }
 }
@@ -59,7 +67,9 @@ impl Drop for TempDir {
 fn setting(name: &str, default: usize, max: usize) -> usize {
     match std::env::var(name) {
         Ok(value) => {
-            let n: usize = value.parse().unwrap_or_else(|_| panic!("{name} must be an integer"));
+            let n: usize = value
+                .parse()
+                .unwrap_or_else(|_| panic!("{name} must be an integer"));
             assert!((1..=max).contains(&n), "{name} must be in 1..={max}");
             n
         }
@@ -69,16 +79,26 @@ fn setting(name: &str, default: usize, max: usize) -> usize {
 }
 
 fn check_deadline(deadline: Instant) {
-    assert!(Instant::now() < deadline, "stream benchmark exceeded its runtime limit");
+    assert!(
+        Instant::now() < deadline,
+        "stream benchmark exceeded its runtime limit"
+    );
 }
 
 fn sample(file: usize, frame: usize) -> (i16, i16) {
     let phase = (frame.wrapping_mul(17).wrapping_add(file * 31) & 255) as i32;
-    (((phase - 128) * 173) as i16, ((((phase * 3 + file as i32 * 7) & 255) - 128) * 137) as i16)
+    (
+        ((phase - 128) * 173) as i16,
+        ((((phase * 3 + file as i32 * 7) & 255) - 128) * 137) as i16,
+    )
 }
 
 fn write_wav(path: &Path, file_index: usize, deadline: Instant) {
-    let file = OpenOptions::new().write(true).create_new(true).open(path).expect("create WAV");
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .expect("create WAV");
     let mut out = BufWriter::new(file);
     let data_bytes = u32::try_from(FRAMES * 4).expect("WAV size");
     out.write_all(b"RIFF").unwrap();
@@ -110,7 +130,11 @@ fn write_wav(path: &Path, file_index: usize, deadline: Instant) {
 #[cfg(target_os = "linux")]
 fn rss_bytes() -> Option<u64> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
-    let kb = status.lines().find_map(|line| line.strip_prefix("VmRSS:"))?.split_whitespace().next()?;
+    let kb = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))?
+        .split_whitespace()
+        .next()?;
     kb.parse::<u64>().ok()?.checked_mul(1024)
 }
 
@@ -124,7 +148,12 @@ fn rss_bytes() -> Option<u64> {
     if !output.status.success() {
         return None;
     }
-    std::str::from_utf8(&output.stdout).ok()?.trim().parse::<u64>().ok()?.checked_mul(1024)
+    std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim()
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1024)
 }
 
 #[cfg(windows)]
@@ -147,7 +176,11 @@ fn rss_bytes() -> Option<u64> {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> *mut c_void;
-        fn K32GetProcessMemoryInfo(process: *mut c_void, counters: *mut ProcessMemoryCounters, size: u32) -> i32;
+        fn K32GetProcessMemoryInfo(
+            process: *mut c_void,
+            counters: *mut ProcessMemoryCounters,
+            size: u32,
+        ) -> i32;
     }
     // SAFETY: the counter structure contains only integer fields and the OS
     // receives its exact size and a writable pointer for the current process.
@@ -169,7 +202,12 @@ fn report(phase: &str, held_frames: usize, ring_reads: usize) -> stream::Residen
     println!(
         "phase={phase} rss_bytes={rss} workers={} files={} hot_rings={} warm_rings={} ring_bytes={} \
          warm_budget_bytes={} held_frames={held_frames} ring_frames_read={ring_reads}",
-        stats.workers, stats.files, stats.hot_rings, stats.warm_rings, stats.ring_bytes, stats.warm_budget_bytes
+        stats.workers,
+        stats.files,
+        stats.hot_rings,
+        stats.warm_rings,
+        stats.ring_bytes,
+        stats.warm_budget_bytes
     );
     stats
 }
@@ -177,7 +215,10 @@ fn report(phase: &str, held_frames: usize, ring_reads: usize) -> stream::Residen
 fn wait_for(deadline: Instant, description: &str, mut condition: impl FnMut() -> bool) {
     let local_deadline = deadline.min(Instant::now() + Duration::from_secs(15));
     while !condition() {
-        assert!(Instant::now() < local_deadline, "timed out waiting for {description}");
+        assert!(
+            Instant::now() < local_deadline,
+            "timed out waiting for {description}"
+        );
         thread::sleep(Duration::from_millis(5));
     }
 }
@@ -204,12 +245,21 @@ fn check_sample(file: usize, pos: f64, ratio: f64, actual: (f32, f32)) {
         let (l, r) = sample(file, frame);
         (f32::from(l) / 32768.0, f32::from(r) / 32768.0)
     });
-    assert!((actual.0 - expected.0).abs() < 0.000_02, "left file={file} pos={pos}");
-    assert!((actual.1 - expected.1).abs() < 0.000_02, "right file={file} pos={pos}");
+    assert!(
+        (actual.0 - expected.0).abs() < 0.000_02,
+        "left file={file} pos={pos}"
+    );
+    assert!(
+        (actual.1 - expected.1).abs() < 0.000_02,
+        "right file={file} pos={pos}"
+    );
 }
 
 fn ring_reads(entries: &[Entry]) -> usize {
-    entries.iter().map(|entry| entry.played.disk().frames_read()).sum()
+    entries
+        .iter()
+        .map(|entry| entry.played.disk().frames_read())
+        .sum()
 }
 
 #[test]
@@ -246,11 +296,17 @@ fn stream_residency() {
         assert_eq!(layout.channels, 2);
         let disk = Disk::open(path, layout).expect("open stream");
         let played = Played::new(disk, &[0], None);
-        entries.push(Entry { played, voices: (0..voices).map(|_| Feed::default()).collect() });
+        entries.push(Entry {
+            played,
+            voices: (0..voices).map(|_| Feed::default()).collect(),
+        });
     }
     let held: usize = entries.iter().map(|entry| entry.played.held_frames()).sum();
     assert_eq!(held, files * stream::HEAD);
-    assert!(held * 8 < files * FRAMES, "held frames unexpectedly cover the whole kit");
+    assert!(
+        held * 8 < files * FRAMES,
+        "held frames unexpectedly cover the whole kit"
+    );
     println!(
         "open_and_hold_ms={} full_pcm_f32_bytes={}",
         opening.elapsed().as_millis(),
@@ -268,16 +324,29 @@ fn stream_residency() {
     for (file, entry) in entries.iter_mut().enumerate() {
         for (voice, feed) in entry.voices.iter_mut().enumerate() {
             let pos = stream::HEAD + stream::RING / 4 + voice * READ_FRAMES;
-            check_sample(file, pos as f64, 1.0, ready(&entry.played, feed, pos as f64, 1.0, deadline));
+            check_sample(
+                file,
+                pos as f64,
+                1.0,
+                ready(&entry.played, feed, pos as f64, 1.0, deadline),
+            );
         }
     }
     let hot_count = files * voices;
-    wait_for(deadline, "all hot rings", || stream::residency_stats().hot_rings == hot_count);
+    wait_for(deadline, "all hot rings", || {
+        stream::residency_stats().hot_rings == hot_count
+    });
     let hot = report("hot", held, ring_reads(&entries));
     assert_eq!(hot.files, files);
-    assert_eq!(hot.ring_bytes, hot_count * 2 * stream::RING * size_of::<f32>());
+    assert_eq!(
+        hot.ring_bytes,
+        hot_count * 2 * stream::RING * size_of::<f32>()
+    );
     let full_pcm_bytes = files * FRAMES * 2 * size_of::<f32>();
-    assert!(held * 2 * size_of::<f32>() + hot.ring_bytes < full_pcm_bytes, "resident PCM covers the whole kit");
+    assert!(
+        held * 2 * size_of::<f32>() + hot.ring_bytes < full_pcm_bytes,
+        "resident PCM covers the whole kit"
+    );
     println!("hot_start_ms={}", hot_start.elapsed().as_millis());
 
     // Read two segments per voice from the real rings, seeking well beyond
@@ -288,7 +357,10 @@ fn stream_residency() {
         for (voice, feed) in entry.voices.iter_mut().enumerate() {
             // Alternate native-rate playback with fractional semitone ratios.
             let ratio = 2.0_f64.powf(voice as f64 / 12.0);
-            for base in [stream::HEAD + stream::RING / 4, stream::HEAD + 3 * stream::RING] {
+            for base in [
+                stream::HEAD + stream::RING / 4,
+                stream::HEAD + 3 * stream::RING,
+            ] {
                 let start = base + voice * READ_FRAMES;
                 entry.played.start_at(feed, start as f64, false);
                 for frame in 0..READ_FRAMES {
@@ -327,7 +399,9 @@ fn stream_residency() {
     });
     let warm = report("warm", held, reads);
     assert!(warm.ring_bytes <= warm.warm_budget_bytes);
-    wait_for(deadline, "cold ring reclamation", || stream::residency_stats().ring_bytes == 0);
+    wait_for(deadline, "cold ring reclamation", || {
+        stream::residency_stats().ring_bytes == 0
+    });
     let cold = report("cold", held, reads);
     assert_eq!(cold.hot_rings + cold.warm_rings, 0);
     println!("release_to_cold_ms={}", release.elapsed().as_millis());
@@ -336,12 +410,28 @@ fn stream_residency() {
     let restart = Instant::now();
     let entry = &mut entries[0];
     let pos = stream::HEAD + stream::RING;
-    entry.played.start_at(&mut entry.voices[0], pos as f64, false);
-    check_sample(0, pos as f64, 1.0, ready(&entry.played, &mut entry.voices[0], pos as f64, 1.0, deadline));
+    entry
+        .played
+        .start_at(&mut entry.voices[0], pos as f64, false);
+    check_sample(
+        0,
+        pos as f64,
+        1.0,
+        ready(
+            &entry.played,
+            &mut entry.voices[0],
+            pos as f64,
+            1.0,
+            deadline,
+        ),
+    );
     entry.played.release(&mut entry.voices[0]);
     println!("cold_restart_ms={}", restart.elapsed().as_millis());
 
-    let alive: Vec<_> = entries.iter().map(|entry| entry.played.disk().reader_alive()).collect();
+    let alive: Vec<_> = entries
+        .iter()
+        .map(|entry| entry.played.disk().reader_alive())
+        .collect();
     drop(entries);
     wait_for(deadline, "reader file cleanup", || {
         stream::open_files() == baseline

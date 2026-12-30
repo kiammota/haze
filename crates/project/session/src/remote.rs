@@ -26,7 +26,13 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 5] = [Mode::Default, Mode::Hold, Mode::Latch, Mode::Inc, Mode::Stay];
+    pub const ALL: [Mode; 5] = [
+        Mode::Default,
+        Mode::Hold,
+        Mode::Latch,
+        Mode::Inc,
+        Mode::Stay,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -50,7 +56,12 @@ pub enum Formula {
 }
 
 impl Formula {
-    pub const ALL: [Formula; 4] = [Formula::Input, Formula::Inverted, Formula::Square, Formula::Root];
+    pub const ALL: [Formula; 4] = [
+        Formula::Input,
+        Formula::Inverted,
+        Formula::Square,
+        Formula::Root,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -106,7 +117,16 @@ pub struct Link {
 
 impl Link {
     pub fn new(ch: u8, cc: u8, target: Target) -> Link {
-        Link { port: None, ch, cc, mode: Mode::Default, formula: Formula::Input, smooth: None, omni: false, target }
+        Link {
+            port: None,
+            ch,
+            cc,
+            mode: Mode::Default,
+            formula: Formula::Input,
+            smooth: None,
+            omni: false,
+            target,
+        }
     }
 
     /// Whether a controller message from a device of port `port` drives it.
@@ -168,7 +188,10 @@ fn target_text(t: Target) -> String {
         Target::RackTrack(r) => format!("racktrack:{r}"),
         Target::RackPitch(r) => format!("rackpitch:{r}"),
         Target::RackLed(r) => format!("rackled:{r}"),
-        Target::Member(m, k, id, wet) => format!("{}:{m}:{k}:{id}", if wet { "memberwet" } else { "memberdry" }),
+        Target::Member(m, k, id, wet) => format!(
+            "{}:{m}:{k}:{id}",
+            if wet { "memberwet" } else { "memberdry" }
+        ),
         Target::MemberParam(m, k, id, i) => format!("memberparam:{m}:{k}:{id}:{i}"),
         Target::Latency(..) => "none".into(),
         Target::Tempo => "tempo".into(),
@@ -196,7 +219,9 @@ fn parse_target(s: &str) -> Option<Target> {
         "racktrack" => Target::RackTrack(n()?),
         "rackpitch" => Target::RackPitch(n()?),
         "rackled" => Target::RackLed(n()?),
-        "memberwet" | "memberdry" => Target::Member(n()? as u16, n()? as u8, n()? as u32, kind == "memberwet"),
+        "memberwet" | "memberdry" => {
+            Target::Member(n()? as u16, n()? as u8, n()? as u32, kind == "memberwet")
+        }
         "memberparam" => Target::MemberParam(n()? as u16, n()? as u8, n()? as u32, n()?),
         _ => return None,
     })
@@ -205,7 +230,10 @@ fn parse_target(s: &str) -> Option<Target> {
 /// `port|channel|controller|mode|formula|smoothing ms (0 = off)|omni|target`.
 fn link_text(l: &Link) -> String {
     let mode = Mode::ALL.iter().position(|&m| m == l.mode).unwrap_or(0);
-    let formula = Formula::ALL.iter().position(|&f| f == l.formula).unwrap_or(0);
+    let formula = Formula::ALL
+        .iter()
+        .position(|&f| f == l.formula)
+        .unwrap_or(0);
     let port = l.port.map_or_else(|| "---".into(), |p| p.to_string());
     format!(
         "{port}|{}|{}|{mode}|{formula}|{}|{}|{}",
@@ -239,7 +267,9 @@ const KEY: &str = "midi_links";
 
 /// The links kept (spec §5).
 pub fn links(st: &crate::settings_file::SettingsStore) -> Vec<Link> {
-    st.get(KEY).map(|v| v.split(';').filter_map(parse_link).collect()).unwrap_or_default()
+    st.get(KEY)
+        .map(|v| v.split(';').filter_map(parse_link).collect())
+        .unwrap_or_default()
 }
 
 pub fn set_links(st: &crate::settings_file::SettingsStore, l: &[Link]) {
@@ -285,7 +315,10 @@ pub fn follow(s: &mut crate::session::Session, f: impl Fn(Target) -> Option<Targ
     let mut moves = Vec::new();
     all.retain_mut(|l| {
         let Some(to) = f(l.target) else { return false };
-        let from = before.iter().find(|m| m.1 == l.target).map_or(l.target, |m| m.0);
+        let from = before
+            .iter()
+            .find(|m| m.1 == l.target)
+            .map_or(l.target, |m| m.0);
         if from != to {
             moves.push((from, to));
         }
@@ -342,7 +375,11 @@ pub struct LinkBox {
 }
 
 impl LinkBox {
-    pub fn new(st: &crate::settings_file::SettingsStore, target: Target, at: (f32, f32)) -> LinkBox {
+    pub fn new(
+        st: &crate::settings_file::SettingsStore,
+        target: Target,
+        at: (f32, f32),
+    ) -> LinkBox {
         let mut b = LinkBox {
             target,
             at,
@@ -404,23 +441,36 @@ impl LinkBox {
 
     /// Link all parameters... of hosted instance `key` (spec §6): its visible parameters `params`, the box blank.
     pub fn all(key: usize, params: Vec<usize>, at: (f32, f32)) -> LinkBox {
-        LinkBox::group(params.into_iter().map(|i| Target::Param(key, i)).collect(), at)
+        LinkBox::group(
+            params.into_iter().map(|i| Target::Param(key, i)).collect(),
+            at,
+        )
     }
 
     /// Link all parameters... over `targets` (at least one), the box blank.
     pub fn group(targets: Vec<Target>, at: (f32, f32)) -> LinkBox {
         let first = targets.first().copied().unwrap_or(Target::Param(0, 0));
-        LinkBox { at, all: targets, ..LinkBox::new_blank(first) }
+        LinkBox {
+            at,
+            all: targets,
+            ..LinkBox::new_blank(first)
+        }
     }
 
     /// The links Accept makes: the one link, or for Link all parameters... one per parameter on the controller set and
     /// the ones after it, as far as controller 127 goes.
     pub fn links(&self) -> Vec<Link> {
-        let Some(l) = self.link() else { return Vec::new() };
+        let Some(l) = self.link() else {
+            return Vec::new();
+        };
         if self.all.is_empty() {
             return vec![l];
         }
-        self.all.iter().zip(l.cc..=127).map(|(&target, cc)| Link { cc, target, ..l }).collect()
+        self.all
+            .iter()
+            .zip(l.cc..=127)
+            .map(|(&target, cc)| Link { cc, target, ..l })
+            .collect()
     }
 
     /// The link it makes on Accept: none while Ctrl is "---".
@@ -525,8 +575,14 @@ pub const NEAR: f32 = 1.0 / 127.0;
 /// pan, stereo separation, the equaliser's three bands (gain, frequency, width each), the send levels of its routes,
 /// then the mix levels of its filled slots.
 pub fn track_targets(s: &crate::session::Session, t: u16) -> Vec<Target> {
-    let Some(track) = crate::edit::mixer::track(s, t) else { return Vec::new() };
-    let mut v = vec![Target::Fader(t), Target::Knob(KnobId::MixPan(t)), Target::Knob(KnobId::MixSep(t))];
+    let Some(track) = crate::edit::mixer::track(s, t) else {
+        return Vec::new();
+    };
+    let mut v = vec![
+        Target::Fader(t),
+        Target::Knob(KnobId::MixPan(t)),
+        Target::Knob(KnobId::MixSep(t)),
+    ];
     v.extend((0..3).flat_map(|b| (0..3).map(move |f| Target::Knob(KnobId::Eq(t, b, f)))));
     let mut routes: Vec<u16> = track.routes.iter().copied().filter(|&d| d != t).collect();
     routes.sort_unstable();
@@ -557,7 +613,10 @@ mod tests {
         add(st, p, true);
         assert_eq!(links(st), vec![l, p]);
         // The same controller: the earlier link goes.
-        let m = Link { target: Target::Fader(2), ..l };
+        let m = Link {
+            target: Target::Fader(2),
+            ..l
+        };
         add(st, m, true);
         assert_eq!(links(st), vec![p, m]);
         remove(st, Target::Param(1, 12));
@@ -573,11 +632,18 @@ mod tests {
             assert_eq!(parse_target(&target_text(t)), Some(t));
         }
         // The effects inside a container, by place and id (their hosted keys are the session's).
-        for t in [Target::Member(3, 9, 15, true), Target::Member(0, 0, 1, false), Target::MemberParam(2, 4, 7, 1999)] {
+        for t in [
+            Target::Member(3, 9, 15, true),
+            Target::Member(0, 0, 1, false),
+            Target::MemberParam(2, 4, 7, 1999),
+        ] {
             assert!(linkable(t));
             assert_eq!(parse_target(&target_text(t)), Some(t));
         }
-        assert_eq!(target_text(Target::MemberParam(2, 4, 7, 19)), "memberparam:2:4:7:19");
+        assert_eq!(
+            target_text(Target::MemberParam(2, 4, 7, 19)),
+            "memberparam:2:4:7:19"
+        );
     }
 
     #[test]

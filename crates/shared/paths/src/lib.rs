@@ -48,7 +48,9 @@ pub fn user_file(name: &str) -> Option<PathBuf> {
 
 /// A set, absolute environment variable (empty and relative values are ignored, as XDG asks).
 fn var(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute())
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 #[cfg(windows)]
@@ -99,7 +101,10 @@ fn win_fl_dir() -> Option<PathBuf> {
             }
         }
     }
-    for fallback in [r"C:\Program Files\Image-Line", r"C:\Program Files (x86)\Image-Line"] {
+    for fallback in [
+        r"C:\Program Files\Image-Line",
+        r"C:\Program Files (x86)\Image-Line",
+    ] {
         let p = PathBuf::from(fallback);
         if !bases.contains(&p) {
             bases.push(p);
@@ -112,8 +117,11 @@ fn win_fl_dir() -> Option<PathBuf> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("FL Studio"))
-                && (p.join("Data").join("Patches").is_dir() || p.join("Plugins").join("Fruity").is_dir())
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("FL Studio"))
+                && (p.join("Data").join("Patches").is_dir()
+                    || p.join("Plugins").join("Fruity").is_dir())
         })
         .collect();
     found.sort();

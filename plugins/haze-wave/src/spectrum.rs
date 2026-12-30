@@ -11,9 +11,36 @@
 
 /// The gradients: name and colour stops (position, 0xRRGGBB) from silence to full level.
 pub const GRADIENTS: [(&str, &[(f32, u32)]); 4] = [
-    ("Ember", &[(0.0, 0x000000), (0.3, 0x5a0a06), (0.55, 0xc1400c), (0.8, 0xf5b324), (1.0, 0xfffbe6)]),
-    ("Lemon", &[(0.0, 0x000000), (0.35, 0x34320a), (0.65, 0xa8a020), (0.85, 0xffe24a), (1.0, 0xffffff)]),
-    ("Ice", &[(0.0, 0x000000), (0.35, 0x0a1a4a), (0.65, 0x1b78b0), (0.85, 0x7fe0f0), (1.0, 0xffffff)]),
+    (
+        "Ember",
+        &[
+            (0.0, 0x000000),
+            (0.3, 0x5a0a06),
+            (0.55, 0xc1400c),
+            (0.8, 0xf5b324),
+            (1.0, 0xfffbe6),
+        ],
+    ),
+    (
+        "Lemon",
+        &[
+            (0.0, 0x000000),
+            (0.35, 0x34320a),
+            (0.65, 0xa8a020),
+            (0.85, 0xffe24a),
+            (1.0, 0xffffff),
+        ],
+    ),
+    (
+        "Ice",
+        &[
+            (0.0, 0x000000),
+            (0.35, 0x0a1a4a),
+            (0.65, 0x1b78b0),
+            (0.85, 0x7fe0f0),
+            (1.0, 0xffffff),
+        ],
+    ),
     ("Graphite", &[(0.0, 0x000000), (1.0, 0xffffff)]),
 ];
 
@@ -24,7 +51,11 @@ const FLOOR_DB: f32 = -100.0;
 pub fn color(g: usize, t: f32) -> u32 {
     let stops = GRADIENTS[g.min(GRADIENTS.len() - 1)].1;
     let t = t.clamp(0.0, 1.0);
-    let k = stops.iter().position(|&(p, _)| p >= t).unwrap_or(stops.len() - 1).max(1);
+    let k = stops
+        .iter()
+        .position(|&(p, _)| p >= t)
+        .unwrap_or(stops.len() - 1)
+        .max(1);
     let ((p0, c0), (p1, c1)) = (stops[k - 1], stops[k]);
     let f = if p1 > p0 { (t - p0) / (p1 - p0) } else { 1.0 };
     let ch = |s: u32| -> u32 {
@@ -96,7 +127,9 @@ pub fn render(
     let (w, h) = size;
     let n = (bands * 2).next_power_of_two().max(64);
     let fft = Fft::new(n);
-    let win: Vec<f32> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos()).collect();
+    let win: Vec<f32> = (0..n)
+        .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos())
+        .collect();
     let (mut re, mut im) = (vec![0.0f32; n], vec![0.0f32; n]);
     let mut out = vec![0u32; w * h];
     // A Hann window's coherent gain is ½: a full-scale sine reads 0 dB.
@@ -122,7 +155,10 @@ pub fn render(
             // Linear frequency: the top row is Nyquist.
             let f0 = (h - 1 - y) as f32 / h as f32 * (n / 2) as f32;
             let f1 = (h - y) as f32 / h as f32 * (n / 2) as f32;
-            let (k0, k1) = (f0 as usize, (f1.ceil() as usize).clamp(f0 as usize + 1, n / 2));
+            let (k0, k1) = (
+                f0 as usize,
+                (f1.ceil() as usize).clamp(f0 as usize + 1, n / 2),
+            );
             let v = col[k0..k1].iter().fold(0f32, |m, &v| m.max(v));
             out[y * w + x] = color(gradient, v);
         }

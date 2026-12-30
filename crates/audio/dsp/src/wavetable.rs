@@ -41,7 +41,8 @@ impl std::fmt::Display for Error {
                 Self::TooManyFrames => "the bank has too many frames",
                 Self::InvalidFrameLength => "invalid frame length",
                 Self::NonFiniteSample => "the frame contains a non-finite sample",
-                Self::SampleOutOfRange => "the frame contains a sample outside the supported amplitude range",
+                Self::SampleOutOfRange =>
+                    "the frame contains a sample outside the supported amplitude range",
                 Self::FrameOutOfRange => "frame index out of range",
             }
         )
@@ -91,8 +92,11 @@ fn resample_period(samples: &[f32]) -> Box<[f32]> {
                         if d.abs() >= radius as f64 {
                             return 0.0;
                         }
-                        let sinc =
-                            if d.abs() < 1e-12 { 2.0 * cutoff } else { (2.0 * PI * cutoff * d).sin() / (PI * d) };
+                        let sinc = if d.abs() < 1e-12 {
+                            2.0 * cutoff
+                        } else {
+                            (2.0 * PI * cutoff * d).sin() / (PI * d)
+                        };
                         let a = PI * d / radius as f64;
                         sinc * (0.42 + 0.5 * a.cos() + 0.08 * (2.0 * a).cos())
                     })
@@ -108,7 +112,8 @@ fn resample_period(samples: &[f32]) -> Box<[f32]> {
                 .enumerate()
                 .map(|(k, &w)| {
                     let offset = k as isize - radius;
-                    let index = (center as isize + offset).rem_euclid(samples.len() as isize) as usize;
+                    let index =
+                        (center as isize + offset).rem_euclid(samples.len() as isize) as usize;
                     f64::from(samples[index]) * w
                 })
                 .sum::<f64>() as f32
@@ -162,13 +167,18 @@ impl Wavetable {
             return Err(Error::TooManyFrames);
         }
         let fft = Fft::new(TABLE_SIZE);
-        let frames = frames.iter().map(|samples| Frame::new(samples, &fft).map(Arc::new)).collect::<Result<_, _>>()?;
+        let frames = frames
+            .iter()
+            .map(|samples| Frame::new(samples, &fft).map(Arc::new))
+            .collect::<Result<_, _>>()?;
         Ok(Self { frames })
     }
 
     /// Split an imported recording into consecutive periods of exactly frame_len samples.
     pub fn from_samples(samples: &[f32], frame_len: usize) -> Result<Self, Error> {
-        if !(2..=MAX_SOURCE_SAMPLES).contains(&frame_len) || !samples.len().is_multiple_of(frame_len) {
+        if !(2..=MAX_SOURCE_SAMPLES).contains(&frame_len)
+            || !samples.len().is_multiple_of(frame_len)
+        {
             return Err(Error::InvalidFrameLength);
         }
         if samples.len() / frame_len > MAX_FRAMES {
@@ -213,7 +223,11 @@ impl Wavetable {
         let p = position.clamp(0.0, 1.0) * (self.frames.len() - 1) as f64;
         let a = p as usize;
         let b = (a + 1).min(self.frames.len() - 1);
-        let allowed = if frequency == 0.0 { f64::INFINITY } else { sample_rate * 0.5 / frequency.abs() };
+        let allowed = if frequency == 0.0 {
+            f64::INFINITY
+        } else {
+            sample_rate * 0.5 / frequency.abs()
+        };
         // Crossfade towards a richer table only after its harmonics fit below Nyquist.
         let octave = allowed.log2().max(0.0);
         let hi = (octave as usize).min(LEVELS);
@@ -276,7 +290,9 @@ mod tests {
     use std::f64::consts::TAU;
 
     fn sine(harmonic: usize) -> Vec<f32> {
-        (0..TABLE_SIZE).map(|i| (TAU * harmonic as f64 * i as f64 / TABLE_SIZE as f64).sin() as f32).collect()
+        (0..TABLE_SIZE)
+            .map(|i| (TAU * harmonic as f64 * i as f64 / TABLE_SIZE as f64).sin() as f32)
+            .collect()
     }
 
     #[test]
@@ -308,9 +324,14 @@ mod tests {
     #[test]
     fn extreme_finite_samples_are_rejected_before_the_fft() {
         for value in [f32::MAX, -f32::MAX, MAX_SOURCE_AMPLITUDE + 0.01] {
-            assert!(matches!(Wavetable::from_frames(&[&[value, 0.0]]), Err(Error::SampleOutOfRange)));
+            assert!(matches!(
+                Wavetable::from_frames(&[&[value, 0.0]]),
+                Err(Error::SampleOutOfRange)
+            ));
         }
-        let bank = Wavetable::from_frames(&[&[0.0, MAX_SOURCE_AMPLITUDE, 0.0, -MAX_SOURCE_AMPLITUDE]]).unwrap();
+        let bank =
+            Wavetable::from_frames(&[&[0.0, MAX_SOURCE_AMPLITUDE, 0.0, -MAX_SOURCE_AMPLITUDE]])
+                .unwrap();
         let reader = bank.reader(0.0, 440.0, 48000.0);
         assert!((0..TABLE_SIZE).all(|i| reader.sample(i as f64 / TABLE_SIZE as f64).is_finite()));
     }
@@ -322,7 +343,9 @@ mod tests {
         let low = bank.reader(0.0, 20.0, 48000.0);
         let high = bank.reader(0.0, 2000.0, 48000.0);
         let rms = |r: &Reader<'_>| {
-            ((0..TABLE_SIZE).map(|i| f64::from(r.sample(i as f64 / TABLE_SIZE as f64)).powi(2)).sum::<f64>()
+            ((0..TABLE_SIZE)
+                .map(|i| f64::from(r.sample(i as f64 / TABLE_SIZE as f64)).powi(2))
+                .sum::<f64>()
                 / TABLE_SIZE as f64)
                 .sqrt()
         };
@@ -335,25 +358,37 @@ mod tests {
     fn importing_long_periods_rejects_frequencies_above_new_nyquist() {
         let n = 2048;
         let sine = |harmonic: usize| -> Vec<f32> {
-            (0..n).map(|i| (TAU * harmonic as f64 * i as f64 / n as f64).sin() as f32).collect()
+            (0..n)
+                .map(|i| (TAU * harmonic as f64 * i as f64 / n as f64).sin() as f32)
+                .collect()
         };
         let bank = Wavetable::from_frames(&[&sine(50), &sine(700)]).unwrap();
         let rms = |position| {
             let reader = bank.reader(position, 20.0, 48000.0);
-            ((0..TABLE_SIZE).map(|i| f64::from(reader.sample(i as f64 / TABLE_SIZE as f64)).powi(2)).sum::<f64>()
+            ((0..TABLE_SIZE)
+                .map(|i| f64::from(reader.sample(i as f64 / TABLE_SIZE as f64)).powi(2))
+                .sum::<f64>()
                 / TABLE_SIZE as f64)
                 .sqrt()
         };
         assert!(rms(0.0) > 0.69, "passband attenuated");
-        assert!(rms(1.0) < 1e-4, "out-of-band input aliased to 324 cycles: {}", rms(1.0));
+        assert!(
+            rms(1.0) < 1e-4,
+            "out-of-band input aliased to 324 cycles: {}",
+            rms(1.0)
+        );
     }
 
     #[test]
     fn importing_and_editing_validate_before_replacing() {
         let a = sine(1);
-        let mut bank = Wavetable::from_samples(&[a.clone(), a.clone()].concat(), TABLE_SIZE).unwrap();
+        let mut bank =
+            Wavetable::from_samples(&[a.clone(), a.clone()].concat(), TABLE_SIZE).unwrap();
         assert_eq!(bank.len(), 2);
-        assert_eq!(bank.replace_frame(1, &[0.0, f32::NAN]), Err(Error::NonFiniteSample));
+        assert_eq!(
+            bank.replace_frame(1, &[0.0, f32::NAN]),
+            Err(Error::NonFiniteSample)
+        );
         assert_eq!(bank.frame(1).unwrap().len(), TABLE_SIZE);
         bank.replace_frame(1, &[0.0, 0.0]).unwrap();
         assert_eq!(bank.reader(1.0, 440.0, 48000.0).sample(0.25), 0.0);

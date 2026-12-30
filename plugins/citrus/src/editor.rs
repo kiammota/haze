@@ -53,14 +53,23 @@ impl CitrusEditor {
 }
 
 impl Editor for CitrusEditor {
-    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+    fn spawn(
+        &self,
+        parent: ParentWindowHandle,
+        context: Arc<dyn GuiContext>,
+    ) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
         let (params, keys) = (self.params.clone(), self.no_keys.clone());
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, params, keys, context, self.hwnd.clone()))
-            }
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(
+                hwnd,
+                scale,
+                params,
+                keys,
+                context,
+                self.hwnd.clone(),
+            )),
             #[cfg(target_os = "linux")]
             ParentWindowHandle::X11Window(window) => {
                 Box::new(gui::open(window, scale, params, keys, context, &self.slot))
@@ -68,7 +77,9 @@ impl Editor for CitrusEditor {
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
                 let scale = plugkit::gui::backing_scale(v as usize);
-                Box::new(gui::open(v as usize, scale, params, keys, context, &self.slot))
+                Box::new(gui::open(
+                    v as usize, scale, params, keys, context, &self.slot,
+                ))
             }
             _ => {
                 let _ = (context, scale, params, keys);
@@ -370,8 +381,11 @@ pub struct Logic {
 impl Logic {
     pub fn new(params: Arc<CitrusParams>, no_keys: Arc<AtomicBool>) -> Self {
         // FL opens each page on its VOL target.
-        let view =
-            ViewState { no_keys: no_keys.load(Ordering::Relaxed), target: [1; view::PAGES], ..ViewState::default() };
+        let view = ViewState {
+            no_keys: no_keys.load(Ordering::Relaxed),
+            target: [1; view::PAGES],
+            ..ViewState::default()
+        };
         let mut l = Logic {
             params,
             st: crate::preset::default_patch(),
@@ -412,8 +426,15 @@ impl Logic {
     /// Reads the plugin's state again: the default patch for none, or for one that does not read.
     fn reload(&mut self) {
         self.version = self.params.state_version.load(Ordering::Acquire);
-        let bytes = self.params.state.read().map(|s| s.0.clone()).unwrap_or_default();
-        let read = (!bytes.is_empty()).then(|| State::from_bytes(&bytes).zip(State::unpack(&bytes))).flatten();
+        let bytes = self
+            .params
+            .state
+            .read()
+            .map(|s| s.0.clone())
+            .unwrap_or_default();
+        let read = (!bytes.is_empty())
+            .then(|| State::from_bytes(&bytes).zip(State::unpack(&bytes)))
+            .flatten();
         (self.st, self.body) = match read {
             Some((st, (_, body))) => (st, Some(body)),
             None => (crate::preset::default_patch(), None),
@@ -425,8 +446,13 @@ impl Logic {
     /// the notes playing. True when the editor has to repaint.
     pub fn poll(&mut self) -> bool {
         self.flush();
-        let playing = self.params.playing.each_ref().map(|a| a.load(Ordering::Relaxed));
-        let keys = std::mem::replace(&mut self.view.playing, playing) != playing && !self.view.no_keys;
+        let playing = self
+            .params
+            .playing
+            .each_ref()
+            .map(|a| a.load(Ordering::Relaxed));
+        let keys =
+            std::mem::replace(&mut self.view.playing, playing) != playing && !self.view.no_keys;
         if self.params.state_version.load(Ordering::Acquire) != self.version {
             self.reload();
             return true;
@@ -532,7 +558,10 @@ impl Logic {
     /// A time and level on the snap tool's grid (when it is on).
     fn snapped(&self, t: f64, l: f32, span: f64) -> (f64, f32) {
         if self.view.tools[2] {
-            ((t / span * SNAP_T).round() * span / SNAP_T, (l * SNAP_L).round() / SNAP_L)
+            (
+                (t / span * SNAP_T).round() * span / SNAP_T,
+                (l * SNAP_L).round() / SNAP_L,
+            )
         } else {
             (t, l)
         }
@@ -542,21 +571,35 @@ impl Logic {
     /// are half seconds (`s:ms`, the milliseconds truncated), `bar:beat:tick` when tempo-based; a map's positions
     /// are shown as percent (KEY M too: FL's note names were not measured).
     fn point_hint(&self, i: usize) -> String {
-        let Some(id) = self.curve_id() else { return String::new() };
+        let Some(id) = self.curve_id() else {
+            return String::new();
+        };
         let c = self.curve(id);
-        let Some(p) = c.points.get(i) else { return String::new() };
+        let Some(p) = c.points.get(i) else {
+            return String::new();
+        };
         let t = edit::times(c)[i];
         let time = if c.kind == MAP {
             format!("{}%", (t * 100.0).round())
         } else if c.flags & crate::curve::SYNCED != 0 {
             let ticks = (t * 96.0).round() as i64;
-            format!("{:03}:{:02}:{:03}", ticks / 384 + 1, ticks / 96 % 4 + 1, ticks % 96)
+            format!(
+                "{:03}:{:02}:{:03}",
+                ticks / 384 + 1,
+                ticks / 96 % 4 + 1,
+                ticks % 96
+            )
         } else {
             // FL's sum is single precision.
             let ms = (t as f32 * 500.0).floor() as i64;
             format!("{}:{:03}", ms / 1000, ms % 1000)
         };
-        format!("Point {}/{}:{time}\t{}", i + 1, c.points.len(), Self::level_hint(id, p.level))
+        format!(
+            "Point {}/{}:{time}\t{}",
+            i + 1,
+            c.points.len(),
+            Self::level_hint(id, p.level)
+        )
     }
 
     /// A point's level as its target shows it: a pan as left / right, a bipolar target (and every LFO) signed.
@@ -589,7 +632,11 @@ impl Logic {
     /// The selection on curve `id`: none when it was made on another curve or the points changed since.
     fn selection(&self, id: CurveId) -> Vec<bool> {
         let n = self.curve(id).points.len();
-        if self.sel_of == Some(id) && self.sel.len() == n { self.sel.clone() } else { vec![false; n] }
+        if self.sel_of == Some(id) && self.sel.len() == n {
+            self.sel.clone()
+        } else {
+            vec![false; n]
+        }
     }
 
     fn select(&mut self, id: CurveId, sel: Vec<bool>) {
@@ -632,7 +679,9 @@ impl Logic {
             }),
             // Paste (insert) does nothing without a selection.
             CurveCmd::PasteInsert | CurveCmd::Duplicate if last.is_some() && !clip.is_empty() => {
-                self.edit_curve(id, |c| pasted = Some(edit::paste_insert(c, last.unwrap(), &clip)));
+                self.edit_curve(id, |c| {
+                    pasted = Some(edit::paste_insert(c, last.unwrap(), &clip))
+                });
             }
             CurveCmd::PasteReplace if !clip.is_empty() => {
                 self.edit_curve(id, |c| pasted = edit::paste_replace(c, &sel, &clip))
@@ -653,11 +702,15 @@ impl Logic {
 
     /// Sets a Level scaling control; the curve follows.
     fn scale_set(&mut self, k: usize, v: f32) {
-        let Some(mut vals) = self.view.scale else { return };
+        let Some(mut vals) = self.view.scale else {
+            return;
+        };
         let (lo, hi) = view::SCALE_RANGE[k];
         vals[k] = v.clamp(lo, hi);
         self.view.scale = Some(vals);
-        let Some((id, base)) = self.scaling.clone() else { return };
+        let Some((id, base)) = self.scaling.clone() else {
+            return;
+        };
         let mut c = base;
         edit::scale_levels(&mut c, vals[0], vals[1], vals[2], vals[3]);
         self.edit_curve(id, |cur| *cur = c);
@@ -678,7 +731,10 @@ impl Logic {
 
     /// A key (Windows key codes: letters as their upper case, 0x2E Delete): the curve view's selection shortcuts.
     pub fn key(&mut self, vk: u32, m: Mods) -> Vec<Act> {
-        let Some(id) = self.curve_id().filter(|_| self.view.scale.is_none() && self.view.cover == Cover::None) else {
+        let Some(id) = self
+            .curve_id()
+            .filter(|_| self.view.scale.is_none() && self.view.cover == Cover::None)
+        else {
             return vec![];
         };
         let k = match (vk, m.ctrl) {
@@ -698,7 +754,9 @@ impl Logic {
     }
 
     fn tension_hint(&self, i: usize) -> String {
-        let Some(c) = self.curve_id().map(|id| self.curve(id)) else { return String::new() };
+        let Some(c) = self.curve_id().map(|id| self.curve(id)) else {
+            return String::new();
+        };
         let t = c.points.get(i).map_or(0.0, |p| p.tension);
         format!("Point {} to {} tension\t{:.2}%", i, i + 1, t * 100.0)
     }
@@ -706,7 +764,12 @@ impl Logic {
     fn harm_hint(&self, h: usize) -> String {
         let m = view::module_of(self.view.page);
         let l = self.st.modules[m].op.levels.get(h).copied().unwrap_or(0.0);
-        format!("Harmonic {} magnitude: {}%\t+{}oct", h + 1, (l * 100.0).round(), (h + 1).ilog2())
+        format!(
+            "Harmonic {} magnitude: {}%\t+{}oct",
+            h + 1,
+            (l * 100.0).round(),
+            (h + 1).ilog2()
+        )
     }
 
     /// Sets harmonics `a` ..= `b` of operator `m`, their levels on a line from `la` to `lb`.
@@ -714,7 +777,11 @@ impl Logic {
         let levels = &mut self.st.modules[m].op.levels;
         let before = levels.clone();
         for h in a.min(b)..=a.max(b).min(levels.len() - 1) {
-            let x = if a == b { 1.0 } else { (h as f32 - a as f32) / (b as f32 - a as f32) };
+            let x = if a == b {
+                1.0
+            } else {
+                (h as f32 - a as f32) / (b as f32 - a as f32)
+            };
             levels[h] = la + (lb - la) * x;
         }
         if *levels != before {
@@ -723,7 +790,11 @@ impl Logic {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| h.t.clone())
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.r.contains(x, y))
+            .map(|h| h.t.clone())
     }
 
     /// The setting a target edits with drags, the wheel and its menu.
@@ -750,9 +821,13 @@ impl Logic {
                 7..=9 => format!("Filter {}", i - 6),
                 _ => "Effects".into(),
             },
-            Some(Target::Header(i)) => {
-                ["Options", "Show info", "Show block diagram", "Show / hide testing keyboard"][*i].into()
-            }
+            Some(Target::Header(i)) => [
+                "Options",
+                "Show info",
+                "Show block diagram",
+                "Show / hide testing keyboard",
+            ][*i]
+                .into(),
             Some(Target::Choice(f, _)) => ctl::hint(&self.st, *f, false),
             Some(Target::Pad) => "X / Y modulation".into(),
             Some(Target::Row(r)) if *r < OPERATORS => format!("Select operator {}", r + 1),
@@ -785,13 +860,19 @@ impl Logic {
                 format!("{}: {}%", view::SCALE_NAMES[*k], (v * 100.0).round() as i32)
             }
             Some(Target::ScaleBtn(k)) => ["Reset", "Accept", "Close"][*k].into(),
-            Some(t) => Self::field(t).map(|f| ctl::hint(&self.st, f, dragging)).unwrap_or_default(),
+            Some(t) => Self::field(t)
+                .map(|f| ctl::hint(&self.st, f, dragging))
+                .unwrap_or_default(),
         }
     }
 
     fn pad_to(&mut self, x: f32, y: f32) {
         let (vx, vy) = view::pad_values(x, y);
-        if (ctl::get(&self.st, Field::S(25)), ctl::get(&self.st, Field::S(26))) != (vx, vy) {
+        if (
+            ctl::get(&self.st, Field::S(25)),
+            ctl::get(&self.st, Field::S(26)),
+        ) != (vx, vy)
+        {
             self.st.s[25] = vx;
             self.st.s[26] = vy;
             self.commit();
@@ -800,13 +881,17 @@ impl Logic {
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let mut acts = vec![Act::Repaint];
         let resettable = Self::field(&t);
         match (&t, btn) {
             (Target::Cover, _) => self.view.cover = Cover::None,
             (Target::Dialog, _) => {}
-            (Target::ScaleCtl(k), Btn::Left) if m.alt => self.scale_set(*k, view::SCALE_DEFAULT[*k]),
+            (Target::ScaleCtl(k), Btn::Left) if m.alt => {
+                self.scale_set(*k, view::SCALE_DEFAULT[*k])
+            }
             (Target::ScaleCtl(k), Btn::Middle) => self.scale_set(*k, view::SCALE_DEFAULT[*k]),
             (Target::ScaleCtl(k), Btn::Left) => {
                 self.drag = Some(Drag::Scale(*k));
@@ -872,7 +957,8 @@ impl Logic {
             (Target::CurveArea, Btn::Right) if !self.view.tools[0] => {
                 if let Some(id) = self.curve_id() {
                     let span = view::curve_span(self.curve(id));
-                    let (t, l) = self.snapped(view::x_to_t(x, span).min(span), view::y_to_level(y), span);
+                    let (t, l) =
+                        self.snapped(view::x_to_t(x, span).min(span), view::y_to_level(y), span);
                     self.edit_curve(id, |c| {
                         edit::insert_point(c, if c.kind == MAP { t.min(1.0 - 1e-3) } else { t }, l);
                     });
@@ -886,9 +972,11 @@ impl Logic {
                     acts.push(Act::Menu(MenuReq::Curve(id), x, y));
                 }
             }
-            (Target::HarmOptions, Btn::Left) => {
-                acts.push(Act::Menu(MenuReq::Harm(view::module_of(self.view.page)), x, y))
-            }
+            (Target::HarmOptions, Btn::Left) => acts.push(Act::Menu(
+                MenuReq::Harm(view::module_of(self.view.page)),
+                x,
+                y,
+            )),
             (Target::Harm(h), Btn::Left) => {
                 let (m, l) = (view::module_of(self.view.page), view::harm_level(y));
                 self.paint_harmonics(m, (*h, l), (*h, l));
@@ -901,7 +989,9 @@ impl Logic {
                 acts.push(Act::Capture);
             }
             (Target::Header(0), Btn::Left) => acts.push(Act::Menu(MenuReq::Options, x, y)),
-            (Target::Header(1), Btn::Left) | (Target::Logo, Btn::Left) => self.view.cover = Cover::Info,
+            (Target::Header(1), Btn::Left) | (Target::Logo, Btn::Left) => {
+                self.view.cover = Cover::Info
+            }
             (Target::Header(2), Btn::Left) => self.view.cover = Cover::Diagram,
             (Target::Header(_), Btn::Left) => {
                 self.view.no_keys = !self.view.no_keys;
@@ -952,11 +1042,19 @@ impl Logic {
                 self.commit();
             }
             (
-                Target::Slider(f) | Target::Knob(f) | Target::Box(f) | Target::Cycle(f) | Target::Digit(f, _),
+                Target::Slider(f)
+                | Target::Knob(f)
+                | Target::Box(f)
+                | Target::Cycle(f)
+                | Target::Digit(f, _),
                 Btn::Right,
             ) => acts.push(Act::Menu(MenuReq::Param(*f), x, y)),
-            (Target::Row(i), Btn::Left) => self.view.page = view::label_page(true, *i).unwrap_or(self.view.page),
-            (Target::Col(i), Btn::Left) => self.view.page = view::label_page(false, *i).unwrap_or(self.view.page),
+            (Target::Row(i), Btn::Left) => {
+                self.view.page = view::label_page(true, *i).unwrap_or(self.view.page)
+            }
+            (Target::Col(i), Btn::Left) => {
+                self.view.page = view::label_page(false, *i).unwrap_or(self.view.page)
+            }
             (Target::MatrixTab(ring), Btn::Left) => self.view.ring = *ring,
             (Target::Key(k), Btn::Left) => {
                 self.drag = Some(Drag::Key);
@@ -1002,15 +1100,20 @@ impl Logic {
                 self.set(f, v);
             }
             Some(Drag::Scale(k)) => {
-                let Some(v) = self.view.scale else { return vec![] };
+                let Some(v) = self.view.scale else {
+                    return vec![];
+                };
                 let per = if k == 1 { 1.0 / 128.0 } else { 1.0 / 256.0 };
                 let f = if m.ctrl { FINE } else { 1.0 };
                 self.scale_set(k, v[k] - dy * per * f);
             }
             Some(Drag::Tension(i, sign)) => {
-                let Some(id) = self.curve_id() else { return vec![] };
+                let Some(id) = self.curve_id() else {
+                    return vec![];
+                };
                 let k = if m.ctrl { FINE } else { 1.0 };
-                let t = self.curve(id).points.get(i).map_or(0.0, |p| p.tension) - sign * dy * k / TENSION_PX;
+                let t = self.curve(id).points.get(i).map_or(0.0, |p| p.tension)
+                    - sign * dy * k / TENSION_PX;
                 self.edit_curve(id, |c| edit::set_tension(c, i, t));
             }
             _ => return vec![],
@@ -1021,7 +1124,9 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
-        let Some(d) = self.drag.take() else { return vec![] };
+        let Some(d) = self.drag.take() else {
+            return vec![];
+        };
         self.flush();
         self.view.pressed = None;
         self.view.span = None;
@@ -1070,13 +1175,20 @@ impl Logic {
                 }
             }
             Some(Drag::Band(x0, y0)) => {
-                self.view.band = Some(ui::Rect::new(x0.min(x), y0.min(y), (x - x0).abs(), (y - y0).abs()));
+                self.view.band = Some(ui::Rect::new(
+                    x0.min(x),
+                    y0.min(y),
+                    (x - x0).abs(),
+                    (y - y0).abs(),
+                ));
             }
             // Bars skipped between two moves are painted on the line between them.
             Some(Drag::Harm(h0, l0)) => {
                 let m = view::module_of(self.view.page);
-                let (h, l) =
-                    (view::harm_at(x, self.view.harm_scroll.min(256 - view::HARM_VISIBLE)), view::harm_level(y));
+                let (h, l) = (
+                    view::harm_at(x, self.view.harm_scroll.min(256 - view::HARM_VISIBLE)),
+                    view::harm_level(y),
+                );
                 self.paint_harmonics(m, (h0, l0), (h, l));
                 self.drag = Some(Drag::Harm(h, l));
                 self.hint = self.harm_hint(h);
@@ -1113,7 +1225,9 @@ impl Logic {
 
     /// Wheel: 1/32 of the range per notch (at least one step); a box one step; a switch flips.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(t) = self.hit(x, y) else {
+            return vec![];
+        };
         let d = notches.signum() as i32;
         match &t {
             Target::Slider(f) | Target::Knob(f) | Target::Cell(f) => {
@@ -1142,7 +1256,10 @@ impl Logic {
                 m.add(MenuItem::item("Reset"), Cmd::Reset(*f));
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Copy value"), Cmd::CopyValue(*f));
-                m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(*f));
+                m.add(
+                    MenuItem::item("Paste value").enabled(self.copied.is_some()),
+                    Cmd::PasteValue(*f),
+                );
                 m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*f));
                 m
             }
@@ -1150,11 +1267,19 @@ impl Logic {
             // The shape's corners (plugins/sytrus.md, "Shape"); converting to harmonics comes with the harmonics editor.
             MenuReq::Wave(m) => {
                 let mut w = MenuDef::new(MenuStyle::Context);
-                for (l, v) in [("Square", 384), ("Saw", 256), ("Triangle", 128), ("Sine", 0)] {
+                for (l, v) in [
+                    ("Square", 384),
+                    ("Saw", 256),
+                    ("Triangle", 128),
+                    ("Sine", 0),
+                ] {
                     w.add(MenuItem::item(l), Cmd::Set(Field::Op(*m, 3), v));
                 }
                 w.sep(Cmd::None);
-                w.add(MenuItem::item("Convert shape to sine harmonics"), Cmd::Harm(*m, HarmCmd::Convert));
+                w.add(
+                    MenuItem::item("Convert shape to sine harmonics"),
+                    Cmd::Harm(*m, HarmCmd::Convert),
+                );
                 w
             }
             MenuReq::Point(id, i) => self.point_menu(*id, *i),
@@ -1170,27 +1295,50 @@ impl Logic {
         let cmd = |k| Cmd::Curve(id, k);
         let mut m = MenuDef::new(MenuStyle::Context);
         m.head(&format!("Point {}/{}", i + 1, c.points.len()), Cmd::None);
-        m.add(MenuItem::item("Delete").enabled(i > 0 && c.points.len() > 2), cmd(CurveCmd::Delete(i)));
+        m.add(
+            MenuItem::item("Delete").enabled(i > 0 && c.points.len() > 2),
+            cmd(CurveCmd::Delete(i)),
+        );
         m.head("Mode", Cmd::None);
         for (l, v) in POINT_MODES {
-            m.add(MenuItem::item(l).mark(Mark::Radio(p.mode == v)), cmd(CurveCmd::Mode(i, v)));
+            m.add(
+                MenuItem::item(l).mark(Mark::Radio(p.mode == v)),
+                cmd(CurveCmd::Mode(i, v)),
+            );
         }
         if c.kind != MAP {
             m.head("Arpeggiator break", Cmd::None);
             for (v, l) in ["None", "Previous", "Same", "Next"].into_iter().enumerate() {
-                m.add(MenuItem::item(l).mark(Mark::Radio(p.step == v as u8)), cmd(CurveCmd::Break(i, v as u8)));
+                m.add(
+                    MenuItem::item(l).mark(Mark::Radio(p.step == v as u8)),
+                    cmd(CurveCmd::Break(i, v as u8)),
+                );
             }
         }
-        let marks = [("Decay", c.decay), ("Loop start", c.loop_start), ("Sustain / loop end", c.sustain)];
+        let marks = [
+            ("Decay", c.decay),
+            ("Loop start", c.loop_start),
+            ("Sustain / loop end", c.sustain),
+        ];
         if (0..3).any(|k| edit::keeps_marker(c, k)) {
             m.head("ADSR section", Cmd::None);
-            for (k, (l, at)) in marks.into_iter().enumerate().filter(|(k, _)| edit::keeps_marker(c, *k)) {
-                m.add(MenuItem::item(l).mark(Mark::Check(at == i as i32)), cmd(CurveCmd::Marker(i, k)));
+            for (k, (l, at)) in marks
+                .into_iter()
+                .enumerate()
+                .filter(|(k, _)| edit::keeps_marker(c, *k))
+            {
+                m.add(
+                    MenuItem::item(l).mark(Mark::Check(at == i as i32)),
+                    cmd(CurveCmd::Marker(i, k)),
+                );
             }
         }
         m.sep(Cmd::None);
         m.add(MenuItem::item("Copy value"), cmd(CurveCmd::CopyLevel(i)));
-        m.add(MenuItem::item("Paste value").enabled(self.level_clip.is_some()), cmd(CurveCmd::PasteLevel(i)));
+        m.add(
+            MenuItem::item("Paste value").enabled(self.level_clip.is_some()),
+            cmd(CurveCmd::PasteLevel(i)),
+        );
         m.add(MenuItem::item("Enter value..."), cmd(CurveCmd::TypeIn(i)));
         m
     }
@@ -1206,10 +1354,14 @@ impl Logic {
         };
         let mut m = MenuDef::new(MenuStyle::Context);
         m.head("State", Cmd::None);
-        off(&mut m, &["Presets", "Open state file...", "Save state file..."]);
+        off(
+            &mut m,
+            &["Presets", "Open state file...", "Save state file..."],
+        );
         m.add(MenuItem::item("Copy state"), cmd(CurveCmd::CopyState));
         m.add(
-            MenuItem::item("Paste state").enabled(self.curve_clip.as_ref().is_some_and(|s| s.kind == c.kind)),
+            MenuItem::item("Paste state")
+                .enabled(self.curve_clip.as_ref().is_some_and(|s| s.kind == c.kind)),
             cmd(CurveCmd::PasteState),
         );
         m.head("Points selection", Cmd::None);
@@ -1224,17 +1376,31 @@ impl Logic {
             ("Duplicate", "Ctrl+B", CurveCmd::Duplicate),
             ("Delete", "Del", CurveCmd::DeleteSel),
         ] {
-            m.add(MenuItem::item(l).shortcut(key).enabled(self.sel_enabled(id, k)), cmd(k));
+            m.add(
+                MenuItem::item(l)
+                    .shortcut(key)
+                    .enabled(self.sel_enabled(id, k)),
+                cmd(k),
+            );
         }
         m.head("Tools", Cmd::None);
-        m.add(MenuItem::item("Make all loop").enabled(edit::keeps_marker(c, 1)), cmd(CurveCmd::AllLoop));
+        m.add(
+            MenuItem::item("Make all loop").enabled(edit::keeps_marker(c, 1)),
+            cmd(CurveCmd::AllLoop),
+        );
         off(&mut m, &["Insert point at locator"]);
         m.add(MenuItem::item("Flip vertically"), cmd(CurveCmd::Flip));
         m.add(MenuItem::item("Scale levels..."), cmd(CurveCmd::Scale));
         m.add(MenuItem::item("Normalize levels"), cmd(CurveCmd::Normalize));
         off(&mut m, &["Decimate points...", "Filter...", "Smooth up..."]);
-        m.add(MenuItem::item("Smooth up abrupt changes"), cmd(CurveCmd::SmoothAbrupt));
-        m.add(MenuItem::item("Turn all points smooth"), cmd(CurveCmd::AllSmooth));
+        m.add(
+            MenuItem::item("Smooth up abrupt changes"),
+            cmd(CurveCmd::SmoothAbrupt),
+        );
+        m.add(
+            MenuItem::item("Turn all points smooth"),
+            cmd(CurveCmd::AllSmooth),
+        );
         off(&mut m, &["Create sequence...", "Analyze audio file..."]);
         m.head("Options", Cmd::None);
         off(&mut m, &["Focus on click"]);
@@ -1249,11 +1415,26 @@ impl Logic {
         let cmd = |k| Cmd::Harm(op, k);
         let mut m = MenuDef::new(MenuStyle::Context);
         let add = |m: &mut MenuDef<Cmd>, l: &str, k: Option<HarmCmd>| {
-            m.add(MenuItem::item(l).enabled(k.is_some()), k.map_or(Cmd::None, cmd));
+            m.add(
+                MenuItem::item(l).enabled(k.is_some()),
+                k.map_or(Cmd::None, cmd),
+            );
         };
-        add(&mut m, "Convert shape to sine harmonics", Some(HarmCmd::Convert));
-        add(&mut m, "Analyze single-cycle waveform...", Some(HarmCmd::Analyze));
-        add(&mut m, "Export single-cycle waveform...", Some(HarmCmd::Export));
+        add(
+            &mut m,
+            "Convert shape to sine harmonics",
+            Some(HarmCmd::Convert),
+        );
+        add(
+            &mut m,
+            "Analyze single-cycle waveform...",
+            Some(HarmCmd::Analyze),
+        );
+        add(
+            &mut m,
+            "Export single-cycle waveform...",
+            Some(HarmCmd::Export),
+        );
         add(&mut m, "Lock harmonics", None);
         m.sep(Cmd::None);
         add(&mut m, "Transpose one octave up", Some(HarmCmd::Transpose));
@@ -1268,7 +1449,10 @@ impl Logic {
         add(&mut m, "Randomize phases", Some(HarmCmd::RandomPhases));
         m.sep(Cmd::None);
         add(&mut m, "Copy", Some(HarmCmd::Copy));
-        m.add(MenuItem::item("Paste").enabled(self.harm_clip.is_some()), cmd(HarmCmd::Paste));
+        m.add(
+            MenuItem::item("Paste").enabled(self.harm_clip.is_some()),
+            cmd(HarmCmd::Paste),
+        );
         m
     }
 
@@ -1355,11 +1539,18 @@ impl Logic {
     /// a single-cycle sample's harmonics as the oscillator's, Export writes the current waveform as a .wav file). The
     /// whole file is one cycle; its channels are mixed. Failures show in the hint.
     pub fn file_chosen(&mut self, req: FileReq, path: &str) {
-        let name = std::path::Path::new(path).file_name().map_or(path.into(), |n| n.to_string_lossy().into_owned());
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map_or(path.into(), |n| n.to_string_lossy().into_owned());
         match req {
             FileReq::Analyze(m) => {
-                let cycle = engine::sample::load(std::path::Path::new(path))
-                    .map(|s| s.left.iter().zip(&s.right).map(|(l, r)| 0.5 * (l + r)).collect::<Vec<f32>>());
+                let cycle = engine::sample::load(std::path::Path::new(path)).map(|s| {
+                    s.left
+                        .iter()
+                        .zip(&s.right)
+                        .map(|(l, r)| 0.5 * (l + r))
+                        .collect::<Vec<f32>>()
+                });
                 match cycle {
                     Ok(t) if edit::analyze_cycle(&mut self.st.modules[m].op, &t) => self.commit(),
                     _ => self.hint = format!("Can't analyze {name}"),
@@ -1378,15 +1569,25 @@ impl Logic {
     fn options(&self) -> MenuDef<Cmd> {
         let sw = |n: usize| i32::from(self.st.switches[n]);
         let check = |m: &mut MenuDef<Cmd>, label: &str, f: Field, on: bool, value: i32| {
-            m.add(MenuItem::item(label).mark(Mark::Check(on)), Cmd::Set(f, value));
+            m.add(
+                MenuItem::item(label).mark(Mark::Check(on)),
+                Cmd::Set(f, value),
+            );
         };
         let radios = |m: &mut MenuDef<Cmd>, labels: &[&str], n: usize| {
             for (k, l) in labels.iter().enumerate() {
-                m.add(MenuItem::item(l).mark(Mark::Radio(sw(n) == k as i32)), Cmd::Set(Field::Switch(n), k as i32));
+                m.add(
+                    MenuItem::item(l).mark(Mark::Radio(sw(n) == k as i32)),
+                    Cmd::Set(Field::Switch(n), k as i32),
+                );
             }
         };
         let mut dist = MenuDef::new(MenuStyle::Context);
-        radios(&mut dist, &["Original", "Improved", "Uniform", "Blurred"], 11);
+        radios(
+            &mut dist,
+            &["Original", "Improved", "Uniform", "Blurred"],
+            11,
+        );
         // Presets: only Unison's Default was measured; the others are shown disabled.
         let presets = |labels: &[&str], first: Cmd| {
             let mut p = MenuDef::new(MenuStyle::Context);
@@ -1399,8 +1600,23 @@ impl Logic {
         let mut unison = MenuDef::new(MenuStyle::Context);
         unison.submenu("Distribution", dist, Cmd::None);
         unison.sep(Cmd::None);
-        for (k, l) in ["Default", "Detuned", "Flanged", "Sub", "Stereoized", "Fat", "None"].into_iter().enumerate() {
-            let cmd = if k == 0 { Cmd::UnisonDefault } else { Cmd::None };
+        for (k, l) in [
+            "Default",
+            "Detuned",
+            "Flanged",
+            "Sub",
+            "Stereoized",
+            "Fat",
+            "None",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let cmd = if k == 0 {
+                Cmd::UnisonDefault
+            } else {
+                Cmd::None
+            };
             unison.add(MenuItem::item(l).enabled(k == 0), cmd);
         }
         let chorus = presets(
@@ -1419,18 +1635,41 @@ impl Logic {
             Cmd::None,
         );
         let reverb = presets(
-            &["Default", "Drum room", "The venue", "Cathedral", "Large hall", "Small studio", "None"],
+            &[
+                "Default",
+                "Drum room",
+                "The venue",
+                "Cathedral",
+                "Large hall",
+                "Small studio",
+                "None",
+            ],
             Cmd::None,
         );
         let mut size = MenuDef::new(MenuStyle::Context);
         for (k, l) in ["Small", "Medium", "Large", "XL"].into_iter().enumerate() {
-            size.add(MenuItem::item(l).mark(Mark::Radio(k == 0)).enabled(k == 0), Cmd::None);
+            size.add(
+                MenuItem::item(l).mark(Mark::Radio(k == 0)).enabled(k == 0),
+                Cmd::None,
+            );
         }
         let mut arp = MenuDef::new(MenuStyle::Context);
-        check(&mut arp, "Invert", Field::Switch(3), sw(3) != 0, i32::from(sw(3) == 0));
+        check(
+            &mut arp,
+            "Invert",
+            Field::Switch(3),
+            sw(3) != 0,
+            i32::from(sw(3) == 0),
+        );
         let mut porta = MenuDef::new(MenuStyle::Context);
         for (n, l) in [(5, "Variable time"), (6, "Track origin")] {
-            check(&mut porta, l, Field::Switch(n), sw(n) != 0, i32::from(sw(n) == 0));
+            check(
+                &mut porta,
+                l,
+                Field::Switch(n),
+                sw(n) != 0,
+                i32::from(sw(n) == 0),
+            );
         }
         porta.sep(Cmd::None);
         radios(
@@ -1446,23 +1685,51 @@ impl Logic {
             7,
         );
         let mut vel = MenuDef::new(MenuStyle::Context);
-        check(&mut vel, "Link velocity to volume", Field::Switch(8), sw(8) != 0, i32::from(sw(8) == 0));
-        for (bit, l) in [(1, "Link velocity to attack time"), (2, "Link velocity to attack length")] {
+        check(
+            &mut vel,
+            "Link velocity to volume",
+            Field::Switch(8),
+            sw(8) != 0,
+            i32::from(sw(8) == 0),
+        );
+        for (bit, l) in [
+            (1, "Link velocity to attack time"),
+            (2, "Link velocity to attack length"),
+        ] {
             check(&mut vel, l, Field::Switch(9), sw(9) & bit != 0, sw(9) ^ bit);
         }
-        check(&mut vel, "Link release to release length", Field::Switch(10), sw(10) != 0, i32::from(sw(10) == 0));
+        check(
+            &mut vel,
+            "Link release to release length",
+            Field::Switch(10),
+            sw(10) != 0,
+            i32::from(sw(10) == 0),
+        );
         let mut m = MenuDef::new(MenuStyle::Context);
         // The oscillator items work on the operator page shown.
-        let op = (1..=OPERATORS).contains(&self.view.page).then(|| self.view.page - 1);
+        let op = (1..=OPERATORS)
+            .contains(&self.view.page)
+            .then(|| self.view.page - 1);
         m.head("Oscillators", Cmd::None);
         for (l, k, on) in [
             ("Copy oscillator settings", op.map(OscCmd::Copy), true),
-            ("Paste oscillator settings", op.map(OscCmd::Paste), self.op_clip.is_some()),
+            (
+                "Paste oscillator settings",
+                op.map(OscCmd::Paste),
+                self.op_clip.is_some(),
+            ),
             ("Reset waveform settings", op.map(OscCmd::Reset), true),
-            ("Randomize waveform settings", op.map(OscCmd::Randomize), true),
+            (
+                "Randomize waveform settings",
+                op.map(OscCmd::Randomize),
+                true,
+            ),
             ("Morph oscillators 1 to 5", Some(OscCmd::Morph), true),
         ] {
-            m.add(MenuItem::item(l).enabled(on && k.is_some()), k.map_or(Cmd::None, Cmd::Osc));
+            m.add(
+                MenuItem::item(l).enabled(on && k.is_some()),
+                k.map_or(Cmd::None, Cmd::Osc),
+            );
         }
         m.head("Effects", Cmd::None);
         m.submenu("Unison", unison, Cmd::None);
@@ -1474,7 +1741,12 @@ impl Logic {
         m.submenu("Velocity", vel, Cmd::None);
         m.head("Options", Cmd::None);
         m.submenu("Size", size, Cmd::None);
-        m.add(MenuItem::item("HQ WaveShaper").mark(Mark::Check(true)).enabled(false), Cmd::None);
+        m.add(
+            MenuItem::item("HQ WaveShaper")
+                .mark(Mark::Check(true))
+                .enabled(false),
+            Cmd::None,
+        );
         m
     }
 
@@ -1484,7 +1756,10 @@ impl Logic {
             self.op_clip = Some(self.st.modules[m].op.clone());
             return;
         }
-        let before: Vec<OpBlock> = self.st.modules[..OPERATORS].iter().map(|m| m.op.clone()).collect();
+        let before: Vec<OpBlock> = self.st.modules[..OPERATORS]
+            .iter()
+            .map(|m| m.op.clone())
+            .collect();
         let smooth = self.st.switch(2) != 0;
         self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
         match k {
@@ -1496,8 +1771,13 @@ impl Logic {
             OscCmd::Reset(m) => edit::reset_waveform(&mut self.st.modules[m].op),
             OscCmd::Randomize(m) => edit::randomize_waveform(&mut self.st.modules[m].op, self.seed),
             OscCmd::Morph => {
-                let [a, b, c, d, e, ..] = &mut self.st.modules[..] else { return };
-                edit::morph_operators(&mut [&mut a.op, &mut b.op, &mut c.op, &mut d.op, &mut e.op], smooth);
+                let [a, b, c, d, e, ..] = &mut self.st.modules[..] else {
+                    return;
+                };
+                edit::morph_operators(
+                    &mut [&mut a.op, &mut b.op, &mut c.op, &mut d.op, &mut e.op],
+                    smooth,
+                );
             }
             OscCmd::Copy(_) => {}
         }
@@ -1517,7 +1797,9 @@ impl Logic {
                 }
             }
             Cmd::TypeIn(f) => return vec![Act::TypeIn(TypeTarget::Field(f), x, y)],
-            Cmd::Curve(id, CurveCmd::TypeIn(i)) => return vec![Act::TypeIn(TypeTarget::Point(id, i), x, y)],
+            Cmd::Curve(id, CurveCmd::TypeIn(i)) => {
+                return vec![Act::TypeIn(TypeTarget::Point(id, i), x, y)];
+            }
             Cmd::Set(f, v) => self.set(f, v),
             Cmd::Curve(id, k) => self.curve_cmd(id, k),
             Cmd::Harm(m, HarmCmd::Analyze) => return vec![Act::File(FileReq::Analyze(m))],
@@ -1540,9 +1822,12 @@ impl Logic {
     pub fn value_text(&self, t: &TypeTarget) -> String {
         match *t {
             TypeTarget::Field(f) => ctl::text(f, ctl::get(&self.st, f)),
-            TypeTarget::Point(id, i) => {
-                self.curve(id).points.get(i).map(|p| edit::level_text(p.level)).unwrap_or_default()
-            }
+            TypeTarget::Point(id, i) => self
+                .curve(id)
+                .points
+                .get(i)
+                .map(|p| edit::level_text(p.level))
+                .unwrap_or_default(),
         }
     }
 
@@ -1558,7 +1843,8 @@ impl Logic {
                 }
             }
             TypeTarget::Point(id, i) => {
-                if let Some(l) = edit::parse_level(text).filter(|_| i < self.curve(id).points.len()) {
+                if let Some(l) = edit::parse_level(text).filter(|_| i < self.curve(id).points.len())
+                {
                     self.edit_curve(id, |c| {
                         c.points[i].level = l;
                         c.prepare();
@@ -1576,23 +1862,45 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut ui::Canvas) {
         self.flush();
-        let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        let hint = if self.hosted {
+            String::new()
+        } else {
+            self.hint.clone()
+        };
         if (1..=OPERATORS).contains(&self.view.page) {
             let o = self.view.page - 1;
             let op = &self.st.modules[o].op;
             let smooth = self.st.switch(2) != 0;
-            if !self.wave.as_ref().is_some_and(|(k, s, _)| k == op && *s == smooth) {
+            if !self
+                .wave
+                .as_ref()
+                .is_some_and(|(k, s, _)| k == op && *s == smooth)
+            {
                 // The patch's own table (flushed just above), not a second build.
                 let table = self.tables.get(o, op, smooth);
                 let t = &table.t;
                 let n = crate::wave::N;
-                let w = (0..WAVE_POINTS).map(|i| t[i * n / (WAVE_POINTS - 1)]).collect();
+                let w = (0..WAVE_POINTS)
+                    .map(|i| t[i * n / (WAVE_POINTS - 1)])
+                    .collect();
                 self.wave = Some((op.clone(), smooth, w));
             }
         }
-        self.view.selected = self.curve_id().map(|id| self.selection(id)).unwrap_or_default();
-        let wave = self.wave.as_ref().filter(|_| (1..=OPERATORS).contains(&self.view.page)).map(|w| w.2.as_slice());
-        let model = view::Model { st: &self.st, used: self.used, version: env!("CARGO_PKG_VERSION"), wave };
+        self.view.selected = self
+            .curve_id()
+            .map(|id| self.selection(id))
+            .unwrap_or_default();
+        let wave = self
+            .wave
+            .as_ref()
+            .filter(|_| (1..=OPERATORS).contains(&self.view.page))
+            .map(|w| w.2.as_slice());
+        let model = view::Model {
+            st: &self.st,
+            used: self.used,
+            version: env!("CARGO_PKG_VERSION"),
+            wave,
+        };
         self.hits = view::paint(c, &model, &self.view, &hint);
     }
 }
@@ -1628,7 +1936,8 @@ mod win32 {
     /// The harmonics editor's open (Analyze) or save (Export) dialog for a single-cycle .wav file.
     fn file_dialog(owner: HWND, save: bool) -> Option<String> {
         use windows_sys::Win32::UI::Controls::Dialogs::{
-            GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OPENFILENAMEW,
+            GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
+            OFN_OVERWRITEPROMPT, OPENFILENAMEW,
         };
         if plugkit::no_modal() {
             return None;
@@ -1642,7 +1951,11 @@ mod win32 {
         }
         .encode_utf16()
         .collect();
-        let title = wide(if save { "Export single-cycle waveform" } else { "Analyze single-cycle waveform" });
+        let title = wide(if save {
+            "Export single-cycle waveform"
+        } else {
+            "Analyze single-cycle waveform"
+        });
         let ext = wide("wav");
         unsafe {
             let mut ofn: OPENFILENAMEW = std::mem::zeroed();
@@ -1653,8 +1966,17 @@ mod win32 {
             ofn.nMaxFile = file.len() as u32;
             ofn.lpstrTitle = title.as_ptr();
             ofn.lpstrDefExt = ext.as_ptr();
-            ofn.Flags = OFN_NOCHANGEDIR | if save { OFN_OVERWRITEPROMPT } else { OFN_FILEMUSTEXIST };
-            let ok = if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) };
+            ofn.Flags = OFN_NOCHANGEDIR
+                | if save {
+                    OFN_OVERWRITEPROMPT
+                } else {
+                    OFN_FILEMUSTEXIST
+                };
+            let ok = if save {
+                GetSaveFileNameW(&mut ofn)
+            } else {
+                GetOpenFileNameW(&mut ofn)
+            };
             if ok == 0 {
                 return None;
             }
@@ -1748,7 +2070,11 @@ mod win32 {
 
     unsafe fn state(hwnd: HWND) -> Option<&'static mut Win> {
         let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Win;
-        if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { &mut *p })
+        }
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1769,7 +2095,9 @@ mod win32 {
                 }
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
-            let Some(w) = state(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
+            let Some(w) = state(hwnd) else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            };
             if msg == hostlink::message() {
                 return w.host_link(wp, lp);
             }
@@ -1783,7 +2111,8 @@ mod win32 {
                     w.poll();
                     0
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN => {
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+                | WM_MBUTTONDOWN => {
                     SetFocus(hwnd);
                     let (x, y) = w.mouse(lp);
                     let btn = match msg {
@@ -1808,7 +2137,9 @@ mod win32 {
                     }
                     if let Some((dx, dy)) = w.lock.delta() {
                         if dx != 0 || dy != 0 {
-                            let acts = w.logic.delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
+                            let acts =
+                                w.logic
+                                    .delta(dx as f32 / w.scale, dy as f32 / w.scale, mods());
                             w.run(acts);
                         }
                         return 0;
@@ -1847,7 +2178,10 @@ mod win32 {
                     let mut r: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = pw::xy(lp);
-                    let (x, y) = ((sx - r.left) as f32 / w.scale, (sy - r.top) as f32 / w.scale);
+                    let (x, y) = (
+                        (sx - r.left) as f32 / w.scale,
+                        (sy - r.top) as f32 / w.scale,
+                    );
                     let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
                     let acts = w.logic.wheel(x, y, notches, mods());
                     w.run(acts);
@@ -1913,7 +2247,9 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) =
+                            pw::popup(self.hwnd, sx, sy, &def, &self.palette, self.scale)
+                        {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -1928,8 +2264,11 @@ mod win32 {
                         repaint = true;
                     }
                     Act::Note(k, on) => {
-                        let ans =
-                            hostlink::to_host(self.hwnd as isize, hostlink::Cmd::Note, hostlink::pack_note(k, 100, on));
+                        let ans = hostlink::to_host(
+                            self.hwnd as isize,
+                            hostlink::Cmd::Note,
+                            hostlink::pack_note(k, 100, on),
+                        );
                         if ans != 1
                             && let Ok(mut q) = self.logic.params.previews.lock()
                         {
@@ -1941,7 +2280,9 @@ mod win32 {
                         repaint = true;
                     }
                     Act::File(req) => {
-                        if let Some(path) = file_dialog(self.hwnd, matches!(req, FileReq::Export(_))) {
+                        if let Some(path) =
+                            file_dialog(self.hwnd, matches!(req, FileReq::Export(_)))
+                        {
                             self.logic.file_chosen(req, &path);
                         }
                         repaint = true;
@@ -1979,7 +2320,9 @@ mod win32 {
         /// Answers the host (spec `plugins/host-link.md`): one page, the hint line. Unknown commands return 0.
         unsafe fn host_link(&mut self, wp: WPARAM, lp: LPARAM) -> LRESULT {
             use hostlink::{Cmd, PageIcon};
-            let Some(cmd) = Cmd::from_usize(wp) else { return 0 };
+            let Some(cmd) = Cmd::from_usize(wp) else {
+                return 0;
+            };
             match cmd {
                 Cmd::Hello => {
                     self.logic.hosted = true;
@@ -2043,10 +2386,15 @@ mod gui {
         let path = win.dialog(move || {
             let d = rfd::FileDialog::new();
             if save {
-                d.set_title("Export single-cycle waveform").add_filter("WAV files", &["wav"]).save_file()
+                d.set_title("Export single-cycle waveform")
+                    .add_filter("WAV files", &["wav"])
+                    .save_file()
             } else {
                 d.set_title("Analyze single-cycle waveform")
-                    .add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"])
+                    .add_filter(
+                        "Audio files",
+                        &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"],
+                    )
                     .pick_file()
             }
         });
@@ -2090,12 +2438,22 @@ mod gui {
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let logic = Logic::new(params, no_keys);
         let h = logic.height();
-        let size = ((view::W as f32 * scale).round() as u32, (h as f32 * scale).round() as u32);
+        let size = (
+            (view::W as f32 * scale).round() as u32,
+            (h as f32 * scale).round() as u32,
+        );
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, h), move || px::notify(&wake));
+        let link = Peer::register(
+            parent as u64,
+            vec![PageIcon::Plugin],
+            (view::W, h),
+            move || px::notify(&wake),
+        );
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
-            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
+            let Ok(canvas) = Canvas::new(size.0, size.1, scale) else {
+                return;
+            };
             let ed = Ed {
                 win,
                 canvas,
@@ -2133,15 +2491,21 @@ mod gui {
                     Input::Tick => self.poll(),
                     Input::Down { x, y, btn: b, dbl } => {
                         let (x, y) = (x / self.scale, y / self.scale);
-                        let acts = self.logic.down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
+                        let acts =
+                            self.logic
+                                .down(x, y, btn(b), self.mods(), dbl && b == Button::Left);
                         self.act(acts);
                     }
                     Input::Move { x, y } => {
-                        let acts = self.logic.moved(x / self.scale, y / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .moved(x / self.scale, y / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Delta { dx, dy } => {
-                        let acts = self.logic.delta(dx / self.scale, dy / self.scale, self.mods());
+                        let acts = self
+                            .logic
+                            .delta(dx / self.scale, dy / self.scale, self.mods());
                         self.act(acts);
                     }
                     Input::Up { .. } => {
@@ -2156,7 +2520,9 @@ mod gui {
                         }
                     }
                     Input::Wheel { x, y, notches } => {
-                        let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
+                        let acts =
+                            self.logic
+                                .wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
                     // The logic takes Windows key codes: letters as their upper case, Delete 0x2E.
@@ -2186,7 +2552,8 @@ mod gui {
         }
 
         fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-            self.win.to_root((x * self.scale) as i32, (y * self.scale) as i32)
+            self.win
+                .to_root((x * self.scale) as i32, (y * self.scale) as i32)
         }
 
         /// Timer: a state replaced from outside, the hint for the host.
@@ -2231,7 +2598,10 @@ mod gui {
                         self.dirty = true;
                     }
                     Act::Note(k, on) => {
-                        if self.link.to_host(Cmd::Note, hostlink::pack_note(k, 100, on)) != 1
+                        if self
+                            .link
+                            .to_host(Cmd::Note, hostlink::pack_note(k, 100, on))
+                            != 1
                             && let Ok(mut q) = self.logic.params.previews.lock()
                         {
                             q.push((k, on));
@@ -2246,7 +2616,9 @@ mod gui {
                         self.dirty = true;
                     }
                     Act::File(req) => {
-                        if let Some(path) = file_dialog(&self.win, matches!(req, FileReq::Export(_))) {
+                        if let Some(path) =
+                            file_dialog(&self.win, matches!(req, FileReq::Export(_)))
+                        {
                             self.logic.file_chosen(req, &path);
                         }
                         self.dirty = true;
@@ -2270,7 +2642,10 @@ mod tests {
     use super::*;
 
     fn logic() -> Logic {
-        let mut l = Logic::new(Arc::new(CitrusParams::default()), Arc::new(AtomicBool::new(false)));
+        let mut l = Logic::new(
+            Arc::new(CitrusParams::default()),
+            Arc::new(AtomicBool::new(false)),
+        );
         paint(&mut l);
         l
     }
@@ -2281,7 +2656,12 @@ mod tests {
     }
 
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
-        let h = l.hits.iter().rev().find(|h| &h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
+        let h = l
+            .hits
+            .iter()
+            .rev()
+            .find(|h| &h.t == t)
+            .unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
     }
 
@@ -2303,7 +2683,11 @@ mod tests {
             (Target::Cell(Field::Cell(8, 8)), 830.0, 311.0),
             (Target::Tab(10), 6.0 + 680.0 + 33.0, 15.0),
         ] {
-            let h = l.hits.iter().find(|h| h.t == t).unwrap_or_else(|| panic!("{t:?}"));
+            let h = l
+                .hits
+                .iter()
+                .find(|h| h.t == t)
+                .unwrap_or_else(|| panic!("{t:?}"));
             assert!(h.r.contains(x, y), "{t:?} at {:?}", h.r);
         }
         assert!(l.hits.iter().any(|h| h.t == Target::Key(60)));
@@ -2340,7 +2724,10 @@ mod tests {
         let mut l = logic();
         let t = Target::Knob(Field::Soften);
         let (x, y) = centre(&l, &t);
-        assert!(l.down(x, y, Btn::Left, Mods::default(), false).contains(&Act::Lock));
+        assert!(
+            l.down(x, y, Btn::Left, Mods::default(), false)
+                .contains(&Act::Lock)
+        );
         // 125 px up = half of 0..128.
         for _ in 0..125 {
             l.delta(0.0, -1.0, Mods::default());
@@ -2353,13 +2740,29 @@ mod tests {
         assert_eq!(l.hint, "Soften attack of lower-velocity voices: 50%");
         l.down(x, y, Btn::Left, Mods::default(), false);
         for _ in 0..100 {
-            l.delta(0.0, -1.0, Mods { ctrl: true, ..Mods::default() });
+            l.delta(
+                0.0,
+                -1.0,
+                Mods {
+                    ctrl: true,
+                    ..Mods::default()
+                },
+            );
         }
         l.up(Btn::Left);
         assert_eq!(saved(&l).soften, 64 + 3);
         l.wheel(x, y, 1.0, Mods::default());
         assert_eq!(saved(&l).soften, 67 + 4);
-        l.down(x, y, Btn::Left, Mods { alt: true, ..Mods::default() }, false);
+        l.down(
+            x,
+            y,
+            Btn::Left,
+            Mods {
+                alt: true,
+                ..Mods::default()
+            },
+            false,
+        );
         assert_eq!(saved(&l).soften, 0);
         // The edit reached the audio thread's slot, for the state version it edits.
         let e = l.params.edit.lock().unwrap().take().expect("an edit");
@@ -2431,15 +2834,26 @@ mod tests {
         let mut l = logic();
         let m = l.menu(&MenuReq::Options);
         assert_eq!(m.find("Blurred"), Some(Cmd::Set(Field::Switch(11), 3)));
-        assert_eq!(m.find("2 semitones limit"), Some(Cmd::Set(Field::Switch(7), 4)));
-        assert_eq!(m.find("Link velocity to attack length"), Some(Cmd::Set(Field::Switch(9), 2)));
+        assert_eq!(
+            m.find("2 semitones limit"),
+            Some(Cmd::Set(Field::Switch(7), 4))
+        );
+        assert_eq!(
+            m.find("Link velocity to attack length"),
+            Some(Cmd::Set(Field::Switch(9), 2))
+        );
         l.pick(&MenuReq::Options, Cmd::Set(Field::Switch(3), 1), 0.0, 0.0);
         assert_eq!(saved(&l).switch(3), 1);
         let m = l.menu(&MenuReq::Param(Field::Main(0)));
         assert_eq!(m.find("Enter value..."), Some(Cmd::TypeIn(Field::Main(0))));
         l.typed(&TypeTarget::Field(Field::Main(0)), "50%");
         assert_eq!(saved(&l).main_volume, 64);
-        l.pick(&MenuReq::Param(Field::Main(0)), Cmd::Reset(Field::Main(0)), 0.0, 0.0);
+        l.pick(
+            &MenuReq::Param(Field::Main(0)),
+            Cmd::Reset(Field::Main(0)),
+            0.0,
+            0.0,
+        );
         assert_eq!(saved(&l).main_volume, 128);
     }
 
@@ -2477,10 +2891,16 @@ mod tests {
     fn keyboard_and_header() {
         let mut l = logic();
         let (x, y) = centre(&l, &Target::Key(60));
-        assert!(l.down(x, y, Btn::Left, Mods::default(), false).contains(&Act::Note(60, true)));
+        assert!(
+            l.down(x, y, Btn::Left, Mods::default(), false)
+                .contains(&Act::Note(60, true))
+        );
         assert!(l.up(Btn::Left).contains(&Act::Note(60, false)));
         let (x, y) = centre(&l, &Target::Header(3));
-        assert!(l.down(x, y, Btn::Left, Mods::default(), false).contains(&Act::Resize));
+        assert!(
+            l.down(x, y, Btn::Left, Mods::default(), false)
+                .contains(&Act::Resize)
+        );
         assert_eq!(l.height(), view::H_NO_KEYS);
         paint(&mut l);
         assert!(!l.hits.iter().any(|h| matches!(h.t, Target::Key(_))));
@@ -2496,9 +2916,14 @@ mod tests {
     #[test]
     #[ignore]
     fn render_editor() {
-        let Some(dir) = std::env::var_os("CITRUS_PNG") else { return };
+        let Some(dir) = std::env::var_os("CITRUS_PNG") else {
+            return;
+        };
         let save = |l: &mut Logic, name: &str, scale: f32| {
-            let (w, h) = ((view::W as f32 * scale) as u32, (l.height() as f32 * scale) as u32);
+            let (w, h) = (
+                (view::W as f32 * scale) as u32,
+                (l.height() as f32 * scale) as u32,
+            );
             let mut c = ui::Canvas::new(w, h, scale).unwrap();
             l.paint(&mut c);
             let mut px = vec![0u32; (w * h) as usize];
@@ -2507,13 +2932,16 @@ mod tests {
             for (o, p) in pm.data_mut().chunks_mut(4).zip(&px) {
                 o.copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
             }
-            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
+            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png")))
+                .unwrap();
         };
         let mut l = logic();
         save(&mut l, "citrus_default", 1.0);
-        let deep =
-            r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Plugin presets\Generators\Sytrus\Bass\Deep.fst";
-        if let Some(fl) = std::fs::read(deep).ok().and_then(|b| crate::preset::state_from_fst(&b)) {
+        let deep = r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Plugin presets\Generators\Sytrus\Bass\Deep.fst";
+        if let Some(fl) = std::fs::read(deep)
+            .ok()
+            .and_then(|b| crate::preset::state_from_fst(&b))
+        {
             l.params.set_state(fl);
             l.poll();
             l.hint = "Master level: 100%".into();
@@ -2534,7 +2962,13 @@ mod tests {
             l.view.tools = [false; 4];
             l.view.mouse = None;
             // Every point selected, then the Level scaling dialog.
-            l.key(0x41, Mods { ctrl: true, ..Mods::default() });
+            l.key(
+                0x41,
+                Mods {
+                    ctrl: true,
+                    ..Mods::default()
+                },
+            );
             save(&mut l, "citrus_deep_op1_sel", 1.0);
             if let Some(id) = l.curve_id() {
                 l.open_scaling(id);
@@ -2573,7 +3007,11 @@ mod tests {
     fn module_pages_sit_where_fl_has_them() {
         let mut l = logic();
         let at = |l: &Logic, t: Target, x: f32, y: f32| {
-            let h = l.hits.iter().find(|h| h.t == t).unwrap_or_else(|| panic!("{t:?}"));
+            let h = l
+                .hits
+                .iter()
+                .find(|h| h.t == t)
+                .unwrap_or_else(|| panic!("{t:?}"));
             assert!(h.r.contains(x, y), "{t:?} at {:?}", h.r);
         };
         l.view.page = 2;
@@ -2590,11 +3028,19 @@ mod tests {
             (Target::PartTab(0), 30.0, 157.0),
             (Target::Switch(Field::Part(1, OP_VOLUME, 0, 0)), 15.0, 320.0),
             (Target::Knob(Field::Part(1, OP_VOLUME, 0, 4)), 104.0, 323.0),
-            (Target::Switch(Field::Part(1, OP_VOLUME, 0, 6)), 123.0, 335.0),
+            (
+                Target::Switch(Field::Part(1, OP_VOLUME, 0, 6)),
+                123.0,
+                335.0,
+            ),
         ] {
             at(&l, t, x, y);
         }
-        assert!(l.hits.iter().any(|h| matches!(h.t, Target::Digit(Field::Op(1, 0), 1)) && h.r.x > 440.0));
+        assert!(
+            l.hits
+                .iter()
+                .any(|h| matches!(h.t, Target::Digit(Field::Op(1, 0), 1)) && h.r.x > 440.0)
+        );
         l.view.page = 8;
         paint(&mut l);
         for (t, x, y) in [
@@ -2637,8 +3083,12 @@ mod tests {
         l.view.page = 1;
         paint(&mut l);
         // The ratio's first decimal (1000 = 0.1 x): 30 px up = three steps.
-        let h =
-            l.hits.iter().find(|h| h.t == Target::Digit(Field::Op(0, 0), 1000)).expect("the ratio's first decimal").r;
+        let h = l
+            .hits
+            .iter()
+            .find(|h| h.t == Target::Digit(Field::Op(0, 0), 1000))
+            .expect("the ratio's first decimal")
+            .r;
         l.down(h.cx(), h.cy(), Btn::Left, Mods::default(), false);
         for _ in 0..30 {
             l.delta(0.0, -1.0, Mods::default());
@@ -2669,7 +3119,10 @@ mod tests {
         l.down(x, y, Btn::Left, Mods::default(), false);
         let env = &saved(&l).modules[0].arts[OP_VOLUME].env;
         assert!(env.enabled);
-        assert_eq!((env.scales[0], env.flags & crate::curve::SYNCED), (120, crate::curve::SYNCED));
+        assert_eq!(
+            (env.scales[0], env.flags & crate::curve::SYNCED),
+            (120, crate::curve::SYNCED)
+        );
         // The LFO's part tab and its speed.
         let (x, y) = centre(&l, &Target::PartTab(1));
         l.down(x, y, Btn::Left, Mods::default(), false);
@@ -2699,7 +3152,14 @@ mod tests {
         }
         l.up(Btn::Left);
         let st = saved(&l);
-        assert_eq!((st.modules[6].filter.kind, st.modules[6].header[0], st.modules[6].header[2]), (1, 2, 128));
+        assert_eq!(
+            (
+                st.modules[6].filter.kind,
+                st.modules[6].header[0],
+                st.modules[6].header[2]
+            ),
+            (1, 2, 128)
+        );
         assert_eq!(l.hint, "Cutoff frequency: 50%");
         l.view.page = view::PAGE_FX;
         paint(&mut l);
@@ -2717,7 +3177,10 @@ mod tests {
         assert!(st.delays[1].on && st.delays[1].synced && !st.delays[0].on);
         assert_eq!(st.delays[1].mode, 2);
         ctl::set(&mut l.st, Field::Delay(1, 1), 144);
-        assert_eq!(ctl::hint(&l.st, Field::Delay(1, 1), false), "Delay time: 3:00");
+        assert_eq!(
+            ctl::hint(&l.st, Field::Delay(1, 1), false),
+            "Delay time: 3:00"
+        );
         let (x, y) = centre(&l, &Target::FxUnit(3));
         l.down(x, y, Btn::Left, Mods::default(), false);
         paint(&mut l);
@@ -2728,7 +3191,10 @@ mod tests {
         assert!(l.hint.starts_with("Reverb decay"), "{}", l.hint);
         let (x, y) = centre(&l, &Target::Box(Field::S(24)));
         l.wheel(x, y, 1.0, Mods::default());
-        assert_eq!(saved(&l).s[24], ctl::get(&crate::preset::default_patch(), Field::S(24)) + 1);
+        assert_eq!(
+            saved(&l).s[24],
+            ctl::get(&crate::preset::default_patch(), Field::S(24)) + 1
+        );
     }
 
     /// No control's area takes part of another's (the last painted would win it): the bar's enable switch and ATT
@@ -2757,7 +3223,10 @@ mod tests {
             for (i, a) in controls.iter().enumerate() {
                 for b in &controls[i + 1..] {
                     let (p, q) = (a.r, b.r);
-                    let apart = p.right() <= q.x || q.right() <= p.x || p.bottom() <= q.y || q.bottom() <= p.y;
+                    let apart = p.right() <= q.x
+                        || q.right() <= p.x
+                        || p.bottom() <= q.y
+                        || q.bottom() <= p.y;
                     assert!(
                         apart,
                         "page {} part {:?} unit {}: {:?} {p:?} and {:?} {q:?}",
@@ -2770,7 +3239,11 @@ mod tests {
         for p in 0..2 {
             l.view.part[1] = p;
             paint(&mut l);
-            assert!(l.hits.iter().any(|h| matches!(h.t, Target::Switch(Field::Part(_, _, _, 0)))));
+            assert!(
+                l.hits
+                    .iter()
+                    .any(|h| matches!(h.t, Target::Switch(Field::Part(_, _, _, 0))))
+            );
             check(&l);
         }
         l.view.page = view::PAGE_FX;
@@ -2779,14 +3252,22 @@ mod tests {
             paint(&mut l);
             check(&l);
         }
-        assert!(l.hits.iter().any(|h| h.t == Target::Switch(Field::Reverb(10))));
+        assert!(
+            l.hits
+                .iter()
+                .any(|h| h.t == Target::Switch(Field::Reverb(10)))
+        );
         // The main page, and a filter page's stage rows (13.8 px apart).
         for page in [0, 7] {
             l.view.page = page;
             paint(&mut l);
             check(&l);
         }
-        assert!(l.hits.iter().any(|h| matches!(h.t, Target::Choice(Field::Head(_, 0), 5))));
+        assert!(
+            l.hits
+                .iter()
+                .any(|h| matches!(h.t, Target::Choice(Field::Head(_, 0), 5)))
+        );
     }
 
     /// The curve view: a right click on empty space adds a point, a drag moves it, its menu sets its mode and a
@@ -2802,22 +3283,39 @@ mod tests {
         let n = l.st.modules[0].arts[OP_VOLUME].env.points.len();
         let inner = view::curve_inner();
         // Right of the last point (the view spans the curve and a tenth more).
-        l.down(inner.right() - 4.0, inner.y + inner.h * 0.25, Btn::Right, Mods::default(), false);
+        l.down(
+            inner.right() - 4.0,
+            inner.y + inner.h * 0.25,
+            Btn::Right,
+            Mods::default(),
+            false,
+        );
         let c = env(&l);
         assert_eq!(c.points.len(), n + 1);
-        assert!((c.points[n].level - 0.75).abs() < 0.01, "{}", c.points[n].level);
+        assert!(
+            (c.points[n].level - 0.75).abs() < 0.01,
+            "{}",
+            c.points[n].level
+        );
         // Drag it to the top.
         paint(&mut l);
         let (px, py) = centre(&l, &Target::Point(n));
         let acts = l.down(px, py, Btn::Left, Mods::default(), false);
         assert!(acts.contains(&Act::Capture));
-        assert!(l.hint.starts_with(&format!("Point {}/{}:", n + 1, n + 1)), "{}", l.hint);
+        assert!(
+            l.hint.starts_with(&format!("Point {}/{}:", n + 1, n + 1)),
+            "{}",
+            l.hint
+        );
         l.moved(px, inner.y - 10.0, Mods::default());
         assert!(l.hint.ends_with("\t100%"), "{}", l.hint);
         l.up(Btn::Left);
         let c = env(&l);
         assert_eq!(c.points[n].level, 1.0);
-        assert!((edit::times(&c)[n] - edit::times(&l.st.modules[0].arts[OP_VOLUME].env)[n]).abs() < 1e-9);
+        assert!(
+            (edit::times(&c)[n] - edit::times(&l.st.modules[0].arts[OP_VOLUME].env)[n]).abs()
+                < 1e-9
+        );
         // Its menu.
         paint(&mut l);
         let (px, py) = centre(&l, &Target::Point(n));
@@ -2837,7 +3335,12 @@ mod tests {
         let acts = l.down(tx, ty, Btn::Left, Mods::default(), false);
         assert!(acts.contains(&Act::Lock));
         l.delta(0.0, -30.0, Mods::default());
-        assert!(l.hint.starts_with(&format!("Point {} to {} tension\t", n, n + 1)), "{}", l.hint);
+        assert!(
+            l.hint
+                .starts_with(&format!("Point {} to {} tension\t", n, n + 1)),
+            "{}",
+            l.hint
+        );
         l.up(Btn::Left);
         let c = env(&l);
         assert!(edit::segment_level(&c, n, 0.5) > before);
@@ -2857,26 +3360,49 @@ mod tests {
         let acts = l.down(ox, oy, Btn::Left, Mods::default(), false);
         assert!(acts.contains(&Act::Menu(MenuReq::Curve(id), ox, oy)));
         let _ = l.menu(&MenuReq::Curve(id));
-        l.pick(&MenuReq::Curve(id), Cmd::Curve(id, CurveCmd::CopyState), ox, oy);
+        l.pick(
+            &MenuReq::Curve(id),
+            Cmd::Curve(id, CurveCmd::CopyState),
+            ox,
+            oy,
+        );
         l.pick(&MenuReq::Curve(id), Cmd::Curve(id, CurveCmd::Flip), ox, oy);
         assert_eq!(env(&l).points[n].level, 0.5);
         assert_eq!(env(&l).points[0].level, 1.0 - c.points[0].level);
         let lfo = CurveId::Part(0, OP_VOLUME, 1);
         let lfo_before = l.st.modules[0].arts[OP_VOLUME].lfo.clone();
-        l.pick(&MenuReq::Curve(lfo), Cmd::Curve(lfo, CurveCmd::PasteState), ox, oy);
-        assert_eq!(l.st.modules[0].arts[OP_VOLUME].lfo, lfo_before, "a state pastes into a curve of its kind only");
+        l.pick(
+            &MenuReq::Curve(lfo),
+            Cmd::Curve(lfo, CurveCmd::PasteState),
+            ox,
+            oy,
+        );
+        assert_eq!(
+            l.st.modules[0].arts[OP_VOLUME].lfo, lfo_before,
+            "a state pastes into a curve of its kind only"
+        );
         // Freeze hides the points.
         let (fx, fy) = centre(&l, &Target::Tool(0));
         l.down(fx, fy, Btn::Left, Mods::default(), false);
         paint(&mut l);
-        assert!(!l.hits.iter().any(|h| matches!(h.t, Target::Point(_) | Target::Tension(_))));
+        assert!(
+            !l.hits
+                .iter()
+                .any(|h| matches!(h.t, Target::Point(_) | Target::Tension(_)))
+        );
         // A filter's wave shaper: a map, its ends kept.
         l.view.tools = [false; 4];
         l.view.page = 7;
         l.view.target[7] = 7;
         paint(&mut l);
         let ws = l.st.modules[6].filter.shaper.points.len();
-        l.down(inner.x + inner.w * 0.5, inner.y + inner.h * 0.5, Btn::Right, Mods::default(), false);
+        l.down(
+            inner.x + inner.w * 0.5,
+            inner.y + inner.h * 0.5,
+            Btn::Right,
+            Mods::default(),
+            false,
+        );
         let s = saved(&l).modules[6].filter.shaper.clone();
         assert_eq!(s.points.len(), ws + 1);
         assert!((edit::times(&s).last().unwrap() - 1.0).abs() < 1e-6);
@@ -2895,16 +3421,30 @@ mod tests {
         let inner = view::curve_inner();
         for k in 1..=3 {
             let x = inner.right() - 40.0 + 10.0 * k as f32;
-            l.down(x, inner.y + inner.h * 0.5, Btn::Right, Mods::default(), false);
+            l.down(
+                x,
+                inner.y + inner.h * 0.5,
+                Btn::Right,
+                Mods::default(),
+                false,
+            );
         }
         let n = env(&l).points.len();
         assert!(n >= 4);
-        let ctrl = Mods { ctrl: true, ..Mods::default() };
+        let ctrl = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
         let enabled = |l: &Logic, label: &str| {
             let m = l.menu(&MenuReq::Curve(id));
-            m.items.iter().any(|it| it.clickable() && matches!(it, MenuItem::Item { label: s, .. } if s == label))
+            m.items.iter().any(|it| {
+                it.clickable() && matches!(it, MenuItem::Item { label: s, .. } if s == label)
+            })
         };
-        assert!(!enabled(&l, "Copy") && enabled(&l, "Paste (insert)"), "nothing selected");
+        assert!(
+            !enabled(&l, "Copy") && enabled(&l, "Paste (insert)"),
+            "nothing selected"
+        );
         assert_eq!(l.key(0x41, ctrl), vec![Act::Repaint]);
         paint(&mut l);
         assert!(l.view.selected.iter().all(|&s| s) && l.view.selected.len() == n);
@@ -2927,7 +3467,10 @@ mod tests {
         assert!(l.view.band.is_some());
         l.up(Btn::Left);
         let sel = l.selection(id);
-        assert_eq!((edit::count(&sel), sel[n - 3], sel[n - 4]), (3, true, false));
+        assert_eq!(
+            (edit::count(&sel), sel[n - 3], sel[n - 4]),
+            (3, true, false)
+        );
         paint(&mut l);
         let before = env(&l);
         let (px, py) = centre(&l, &Target::Point(n - 2));
@@ -2936,7 +3479,10 @@ mod tests {
         l.up(Btn::Left);
         let after = env(&l);
         for i in n - 3..n {
-            assert!((after.points[i].level - (before.points[i].level - 0.25).max(0.0)).abs() < 1e-4, "point {i}");
+            assert!(
+                (after.points[i].level - (before.points[i].level - 0.25).max(0.0)).abs() < 1e-4,
+                "point {i}"
+            );
         }
         assert_eq!(after.points[n - 4].level, before.points[n - 4].level);
         // Duplicate: three more points, selected; Delete removes them.
@@ -2948,7 +3494,12 @@ mod tests {
         assert_eq!(env(&l).points.len(), n);
         assert_eq!(saved(&l).modules[0].arts[OP_VOLUME].env.points.len(), n);
         // Type in value: the level's text, a percentage typed.
-        let acts = l.pick(&MenuReq::Point(id, 1), Cmd::Curve(id, CurveCmd::TypeIn(1)), 5.0, 6.0);
+        let acts = l.pick(
+            &MenuReq::Point(id, 1),
+            Cmd::Curve(id, CurveCmd::TypeIn(1)),
+            5.0,
+            6.0,
+        );
         let t = TypeTarget::Point(id, 1);
         assert_eq!(acts, vec![Act::TypeIn(t, 5.0, 6.0)]);
         l.typed(&t, "50");
@@ -2959,9 +3510,18 @@ mod tests {
         // The hint's right part: VOL unsigned, an LFO signed, PAN as left / right.
         assert!(l.point_hint(1).ends_with("\t50%"), "{}", l.point_hint(1));
         assert_eq!(Logic::level_hint(CurveId::Part(0, OP_VOLUME, 1), 0.5), "0%");
-        assert_eq!(Logic::level_hint(CurveId::Part(0, OP_PAN, 0), 0.0), "100 left");
-        assert_eq!(Logic::level_hint(CurveId::Part(6, F_CUTOFF, 0), 1.0), "100%");
-        assert_eq!(Logic::level_hint(CurveId::Part(0, OP_PITCH, 2), 0.25), "-50%");
+        assert_eq!(
+            Logic::level_hint(CurveId::Part(0, OP_PAN, 0), 0.0),
+            "100 left"
+        );
+        assert_eq!(
+            Logic::level_hint(CurveId::Part(6, F_CUTOFF, 0), 1.0),
+            "100%"
+        );
+        assert_eq!(
+            Logic::level_hint(CurveId::Part(0, OP_PITCH, 2), 0.25),
+            "-50%"
+        );
     }
 
     /// Scale levels...: the dialog blocks the editor, its controls move the curve, close reverts, Accept keeps.
@@ -2975,13 +3535,23 @@ mod tests {
         let orig = env(&l);
         let (ox, oy) = centre(&l, &Target::CurveOptions);
         let m = l.menu(&MenuReq::Curve(id));
-        assert_eq!(m.find("Scale levels..."), Some(Cmd::Curve(id, CurveCmd::Scale)));
+        assert_eq!(
+            m.find("Scale levels..."),
+            Some(Cmd::Curve(id, CurveCmd::Scale))
+        );
         l.pick(&MenuReq::Curve(id), Cmd::Curve(id, CurveCmd::Scale), ox, oy);
         paint(&mut l);
-        assert_eq!(l.hit(10.0, 10.0), Some(Target::Dialog), "the dialog blocks the rest");
+        assert_eq!(
+            l.hit(10.0, 10.0),
+            Some(Target::Dialog),
+            "the dialog blocks the rest"
+        );
         // The offset fader: 64 px up = +0.25.
         let (x, y) = centre(&l, &Target::ScaleCtl(2));
-        assert!(l.down(x, y, Btn::Left, Mods::default(), false).contains(&Act::Lock));
+        assert!(
+            l.down(x, y, Btn::Left, Mods::default(), false)
+                .contains(&Act::Lock)
+        );
         for _ in 0..64 {
             l.delta(0.0, -1.0, Mods::default());
         }
@@ -2993,7 +3563,11 @@ mod tests {
         }
         let (x, y) = centre(&l, &Target::ScaleBtn(2));
         l.down(x, y, Btn::Left, Mods::default(), false);
-        assert_eq!((env(&l), l.view.scale), (orig.clone(), None), "closing reverts");
+        assert_eq!(
+            (env(&l), l.view.scale),
+            (orig.clone(), None),
+            "closing reverts"
+        );
         l.pick(&MenuReq::Curve(id), Cmd::Curve(id, CurveCmd::Scale), ox, oy);
         paint(&mut l);
         let (x, y) = centre(&l, &Target::ScaleCtl(1));
@@ -3005,7 +3579,10 @@ mod tests {
         assert_eq!(l.view.scale, None);
         let kept = saved(&l).modules[0].arts[OP_VOLUME].env.clone();
         for (a, b) in kept.points.iter().zip(&orig.points) {
-            assert!((a.level - b.level * 0.5).abs() < 1e-5, "multiplier 0.5 kept");
+            assert!(
+                (a.level - b.level * 0.5).abs() < 1e-5,
+                "multiplier 0.5 kept"
+            );
         }
     }
 
@@ -3014,11 +3591,21 @@ mod tests {
     fn options_oscillator_items() {
         let mut l = logic();
         let m = l.menu(&MenuReq::Options);
-        assert_eq!(m.find("Copy oscillator settings"), Some(Cmd::None), "not on the main page");
-        assert_eq!(m.find("Morph oscillators 1 to 5"), Some(Cmd::Osc(OscCmd::Morph)));
+        assert_eq!(
+            m.find("Copy oscillator settings"),
+            Some(Cmd::None),
+            "not on the main page"
+        );
+        assert_eq!(
+            m.find("Morph oscillators 1 to 5"),
+            Some(Cmd::Osc(OscCmd::Morph))
+        );
         l.view.page = 2;
         let m = l.menu(&MenuReq::Options);
-        assert_eq!(m.find("Randomize waveform settings"), Some(Cmd::Osc(OscCmd::Randomize(1))));
+        assert_eq!(
+            m.find("Randomize waveform settings"),
+            Some(Cmd::Osc(OscCmd::Randomize(1)))
+        );
         l.pick(&MenuReq::Options, Cmd::Osc(OscCmd::Randomize(1)), 0.0, 0.0);
         let op = saved(&l).modules[1].op.clone();
         assert!(op.levels.iter().skip(1).any(|&v| v > 0.0));
@@ -3027,8 +3614,18 @@ mod tests {
         assert_eq!(saved(&l).modules[2].op, op);
         l.pick(&MenuReq::Options, Cmd::Osc(OscCmd::Reset(1)), 0.0, 0.0);
         let r = saved(&l).modules[1].op.clone();
-        assert_eq!((r.levels[0], r.levels.iter().skip(1).any(|&v| v != 0.0), r.shape), (1.0, false, [0, 0, 0, 0, 128]));
-        assert_eq!(l.menu(&MenuReq::Options).find("Default"), Some(Cmd::UnisonDefault));
+        assert_eq!(
+            (
+                r.levels[0],
+                r.levels.iter().skip(1).any(|&v| v != 0.0),
+                r.shape
+            ),
+            (1.0, false, [0, 0, 0, 0, 128])
+        );
+        assert_eq!(
+            l.menu(&MenuReq::Options).find("Default"),
+            Some(Cmd::UnisonDefault)
+        );
         l.pick(&MenuReq::Options, Cmd::UnisonDefault, 0.0, 0.0);
         assert_eq!(saved(&l).s[8..=14], [4, 128, 100, 128, 0, 16, 0]);
     }
@@ -3044,26 +3641,50 @@ mod tests {
         let b = view::harm_bars();
         let (x0, _) = centre(&l, &Target::Harm(0));
         let (x4, _) = centre(&l, &Target::Harm(4));
-        let acts = l.down(x0, b.bottom() - b.h * 0.5, Btn::Left, Mods::default(), false);
+        let acts = l.down(
+            x0,
+            b.bottom() - b.h * 0.5,
+            Btn::Left,
+            Mods::default(),
+            false,
+        );
         assert!(acts.contains(&Act::Capture));
         l.moved(x4, b.y - 5.0, Mods::default());
         assert_eq!(l.hint, "Harmonic 5 magnitude: 100%\t+2oct");
         l.up(Btn::Left);
         let levels = saved(&l).modules[0].op.levels.clone();
         for (h, want) in [0.5, 0.625, 0.75, 0.875, 1.0].into_iter().enumerate() {
-            assert!((levels[h] - want).abs() < 0.01, "harmonic {h}: {}", levels[h]);
+            assert!(
+                (levels[h] - want).abs() < 0.01,
+                "harmonic {h}: {}",
+                levels[h]
+            );
         }
         l.wheel(x0, b.cy(), -1.0, Mods::default());
         paint(&mut l);
-        let first = l.hits.iter().find(|h| matches!(h.t, Target::Harm(_))).unwrap();
+        let first = l
+            .hits
+            .iter()
+            .find(|h| matches!(h.t, Target::Harm(_)))
+            .unwrap();
         assert_eq!(first.t, Target::Harm(8));
         let (ox, oy) = centre(&l, &Target::HarmOptions);
         let acts = l.down(ox, oy, Btn::Left, Mods::default(), false);
         assert!(acts.contains(&Act::Menu(MenuReq::Harm(0), ox, oy)));
         let _ = l.menu(&MenuReq::Harm(0));
-        l.pick(&MenuReq::Harm(0), Cmd::Harm(0, HarmCmd::Shift(true)), ox, oy);
+        l.pick(
+            &MenuReq::Harm(0),
+            Cmd::Harm(0, HarmCmd::Shift(true)),
+            ox,
+            oy,
+        );
         assert!((saved(&l).modules[0].op.levels[1] - 0.5).abs() < 0.01);
-        l.pick(&MenuReq::Harm(0), Cmd::Harm(0, HarmCmd::RandomPhases), ox, oy);
+        l.pick(
+            &MenuReq::Harm(0),
+            Cmd::Harm(0, HarmCmd::RandomPhases),
+            ox,
+            oy,
+        );
         assert!(saved(&l).modules[0].op.phases.iter().any(|&p| p != 0.0));
         // The waveform menu: a saw over the painted harmonics, converted, plays the same cycle (normalised again: the
         // pre-filter had lowered its peak).
@@ -3077,7 +3698,11 @@ mod tests {
         let n = crate::wave::N;
         let peak = |t: &[f32]| t[..n].iter().fold(0f32, |m, x| m.max(x.abs()));
         let (pb, pa) = (peak(&before), peak(&after));
-        let rms = (before[..n].iter().zip(&after[..n]).map(|(a, b)| f64::from(a / pb - b / pa).powi(2)).sum::<f64>()
+        let rms = (before[..n]
+            .iter()
+            .zip(&after[..n])
+            .map(|(a, b)| f64::from(a / pb - b / pa).powi(2))
+            .sum::<f64>()
             / n as f64)
             .sqrt();
         assert!(rms < 0.02, "rms difference {rms}");
@@ -3090,7 +3715,10 @@ mod tests {
     fn harmonics_export_and_analyze_single_cycle() {
         let mut l = logic();
         let m = l.menu(&MenuReq::Harm(0));
-        assert_eq!(m.find("Analyze single-cycle waveform..."), Some(Cmd::Harm(0, HarmCmd::Analyze)));
+        assert_eq!(
+            m.find("Analyze single-cycle waveform..."),
+            Some(Cmd::Harm(0, HarmCmd::Analyze))
+        );
         assert!(m.items.iter().any(
             |it| matches!(it, MenuItem::Item { label, enabled: true, .. } if label == "Export single-cycle waveform...")
         ));
@@ -3124,12 +3752,25 @@ mod tests {
         // What operator 1's cycle holds (its harmonics as its table plays them).
         let (levels, phases) = edit::harmonics_of(&l.st.modules[0].op, l.st.switch(2) != 0);
         for (h, &level) in levels.iter().enumerate() {
-            assert!((level - b.levels[h]).abs() < 1e-3, "harmonic {h}: {level} {}", b.levels[h]);
+            assert!(
+                (level - b.levels[h]).abs() < 1e-3,
+                "harmonic {h}: {level} {}",
+                b.levels[h]
+            );
         }
-        assert!(b.levels[2] > 0.3 && b.levels[1] < 0.05, "{:?}", &b.levels[..8]);
+        assert!(
+            b.levels[2] > 0.3 && b.levels[1] < 0.05,
+            "{:?}",
+            &b.levels[..8]
+        );
         for h in [0, 2, 6] {
             let d = (phases[h] - b.phases[h]).rem_euclid(1.0);
-            assert!(d.min(1.0 - d) < 1e-3, "phase {h}: {} {}", phases[h], b.phases[h]);
+            assert!(
+                d.min(1.0 - d) < 1e-3,
+                "phase {h}: {} {}",
+                phases[h],
+                b.phases[h]
+            );
         }
 
         let junk = dir.join("junk.wav");

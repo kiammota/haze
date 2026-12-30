@@ -40,7 +40,8 @@ mod tests {
         b.extend(b"data");
         b.extend((data as u32).to_le_bytes());
         b.resize(b.len() + data, 0);
-        let p = std::env::temp_dir().join(format!("app-keep-{name}-{}-{k}.wav", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("app-keep-{name}-{}-{k}.wav", std::process::id()));
         std::fs::write(&p, b).unwrap();
         p
     }
@@ -85,7 +86,10 @@ mod tests {
         let mut app = App::new(None);
         let n = app.state.session.project.channels.len();
         let p = wav("new-row", 44100, 2, 1_323_000);
-        app.sample_to_rack(p.to_string_lossy().into_owned(), crate::views::rack::rect(&app.state).bottom() + 40.0);
+        app.sample_to_rack(
+            p.to_string_lossy().into_owned(),
+            crate::views::rack::rect(&app.state).bottom() + 40.0,
+        );
         assert_eq!(app.state.session.project.channels.len(), n + 1);
         assert_eq!(flags(&app, n), KEPT, "a channel a drop made");
         let _ = std::fs::remove_file(p);
@@ -96,12 +100,24 @@ mod tests {
     fn a_short_file_after_a_long_one_keeps_it() {
         let mut app = App::new(None);
         let r = sampler_row(&app);
-        app.state.session.project.project_mut_for_test().channels[r].sound.sampler_flags = Some(ChannelSound::RESAMPLE);
-        let (long, short) = (wav("long", 44100, 1, 31 * 44100), wav("short", 44100, 1, 5 * 44100));
+        app.state.session.project.project_mut_for_test().channels[r]
+            .sound
+            .sampler_flags = Some(ChannelSound::RESAMPLE);
+        let (long, short) = (
+            wav("long", 44100, 1, 31 * 44100),
+            wav("short", 44100, 1, 5 * 44100),
+        );
         sample_chosen(&mut app, r, long.clone());
-        assert_eq!(flags(&app, r), Some(ChannelSound::RESAMPLE | ChannelSound::KEEP_ON_DISK));
+        assert_eq!(
+            flags(&app, r),
+            Some(ChannelSound::RESAMPLE | ChannelSound::KEEP_ON_DISK)
+        );
         sample_chosen(&mut app, r, short.clone());
-        assert_eq!(flags(&app, r), Some(ChannelSound::RESAMPLE | ChannelSound::KEEP_ON_DISK), "still on");
+        assert_eq!(
+            flags(&app, r),
+            Some(ChannelSound::RESAMPLE | ChannelSound::KEEP_ON_DISK),
+            "still on"
+        );
         for p in [long, short] {
             let _ = std::fs::remove_file(p);
         }
@@ -131,7 +147,11 @@ mod tests {
         assert_eq!(flags(&app, r), KEPT);
         assert_eq!(app.state.session.history.len(), steps + 1, "one step");
         assert_eq!(
-            app.state.session.history.entries(&crate::settings_file::store()).last(),
+            app.state
+                .session
+                .history
+                .entries(&crate::settings_file::store())
+                .last(),
             Some(&(steps + 1, LOAD_SAMPLE))
         );
         ctrl_z(&mut app.state);
@@ -149,7 +169,10 @@ mod tests {
         app.state.session.plugins.available = crate::plugins::builtin();
         let r = sampler_row(&app);
         app.plugin_tick();
-        assert!(app.state.session.hosted_rows.contains(&r), "Haze Sampler hosts the row");
+        assert!(
+            app.state.session.hosted_rows.contains(&r),
+            "Haze Sampler hosts the row"
+        );
         let keep_disk = |app: &App| {
             let st = app.state.session.plugins.state(r).expect("state");
             let (_, json) = crate::plugins::state_json(&st);
@@ -159,7 +182,10 @@ mod tests {
         let p = wav("hosted", 48000, 2, 30 * 48000);
         sample_chosen(&mut app, r, p.clone());
         app.plugin_tick();
-        assert_eq!(app.state.session.plugins.sampler_path(r).as_deref(), Some(p.to_string_lossy().as_ref()));
+        assert_eq!(
+            app.state.session.plugins.sampler_path(r).as_deref(),
+            Some(p.to_string_lossy().as_ref())
+        );
         assert_eq!(keep_disk(&app), Some(true));
         ctrl_z(&mut app.state);
         app.plugin_tick();

@@ -138,7 +138,11 @@ pub unsafe fn copy_out_text(dst: *mut u8, cap: usize, src: &[u8]) {
     if dst.is_null() || cap == 0 {
         return;
     }
-    let n = src.iter().position(|&b| b == 0).unwrap_or(src.len()).min(cap - 1);
+    let n = src
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(src.len())
+        .min(cap - 1);
     unsafe {
         std::ptr::copy_nonoverlapping(src.as_ptr(), dst, n);
         *dst.add(n) = 0;
@@ -150,7 +154,10 @@ pub unsafe fn copy_out_text(dst: *mut u8, cap: usize, src: &[u8]) {
 pub fn out_text(opcode: i32) -> bool {
     // program name, param label / display / name, program name by index, effect / vendor / product name, a shell's
     // next plugin.
-    matches!(opcode, 0x05 | 0x06 | 0x07 | 0x08 | 0x1D | 0x2D | 0x2F | 0x30 | 0x46)
+    matches!(
+        opcode,
+        0x05 | 0x06 | 0x07 | 0x08 | 0x1D | 0x2D | 0x2F | 0x30 | 0x46
+    )
 }
 
 /// Op-codes whose pointer carries text to the plugin: program name, parameter from text, supports.
@@ -200,7 +207,10 @@ mod tests {
         unsafe { copy_out_text(buf.as_mut_ptr(), OUT_TEXT_CAP, &payload) };
         assert!(buf[..OUT_TEXT_CAP - 1].iter().all(|&b| b == b'x'));
         assert_eq!(buf[OUT_TEXT_CAP - 1], 0);
-        assert!(buf[OUT_TEXT_CAP..].iter().all(|&b| b == 0xAA), "bytes past cap untouched");
+        assert!(
+            buf[OUT_TEXT_CAP..].iter().all(|&b| b == 0xAA),
+            "bytes past cap untouched"
+        );
 
         // Embedded NUL stops the copy early.
         let mut short = [0x55u8; 16];

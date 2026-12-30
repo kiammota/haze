@@ -23,8 +23,8 @@ use model::target::{member_of, MEMBER_DRY, MEMBER_WET};
 
 use crate::engine::auto_bypass::{self, Quiet};
 use crate::instrument::{
-    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, RenderMode, SharedEffect, SharedInstrument,
-    TransportInfo,
+    ChannelLevels, ChannelVoicing, HostedEffect, Instrument, NoteLevels, RenderMode, SharedEffect,
+    SharedInstrument, TransportInfo,
 };
 
 /// What a member plays: an effect on the chain's signal, or an instrument whose sound takes the signal's place.
@@ -64,7 +64,10 @@ struct Recovery {
 
 impl Recovery {
     fn new(instrument: bool) -> Self {
-        Self { offs: Vec::with_capacity(if instrument { MAX_PENDING_OFFS } else { 0 }), reset: false }
+        Self {
+            offs: Vec::with_capacity(if instrument { MAX_PENDING_OFFS } else { 0 }),
+            reset: false,
+        }
     }
 
     fn defer(&mut self, off: PendingOff) {
@@ -168,7 +171,11 @@ impl Member {
 
     /// The dry line takes `delay` samples, empty (a new delay, or a reset).
     fn set_delay(&mut self, delay: u32) {
-        debug_assert!(self.line.iter().all(|line| line.capacity() >= delay as usize));
+        debug_assert!(
+            self.line
+                .iter()
+                .all(|line| line.capacity() >= delay as usize)
+        );
         self.delay = delay;
         for l in &mut self.line {
             l.clear();
@@ -199,8 +206,13 @@ impl Member {
             }
             return;
         }
-        let capacity =
-            if delay == 0 { 0 } else { (delay as usize).saturating_add(max_frames.min(4096)).min(max_delay) };
+        let capacity = if delay == 0 {
+            0
+        } else {
+            (delay as usize)
+                .saturating_add(max_frames.min(4096))
+                .min(max_delay)
+        };
         for line in &mut self.line {
             line.reserve_exact(capacity.saturating_sub(line.len()));
         }
@@ -353,7 +365,11 @@ impl Chain {
     }
 
     /// Delivers a change to each instrument. Releases that miss the lock are retried before its next event or block.
-    fn change_instruments(&mut self, off: Option<PendingOff>, mut f: impl FnMut(&mut dyn Instrument)) {
+    fn change_instruments(
+        &mut self,
+        off: Option<PendingOff>,
+        mut f: impl FnMut(&mut dyn Instrument),
+    ) {
         for m in &mut self.members {
             if let Node::Inst(inst) = &m.node {
                 if let Ok(mut inst) = inst.try_lock() {
@@ -382,7 +398,11 @@ impl Chain {
         let auto = auto_bypass::enabled();
         for m in &mut self.members {
             // The sidechain input is the first effect's, run or not.
-            let k = if matches!(m.node, Node::Fx(_)) { key.take() } else { None };
+            let k = if matches!(m.node, Node::Fx(_)) {
+                key.take()
+            } else {
+                None
+            };
             if m.pending_prepare {
                 if matches!(m.node, Node::Inst(_)) {
                     left[..n].fill(0.0);
@@ -397,7 +417,15 @@ impl Chain {
                 && auto_bypass::silent(&left[..n])
                 && auto_bypass::silent(&right[..n])
                 && k.is_none_or(|k| auto_bypass::silent(k.0) && auto_bypass::silent(k.1));
-            if smart && m.quiet.skip(quiet_in, Some(auto_bypass::hold_frames(auto_bypass::HOSTED_HOLD, rate, m.delay)))
+            if smart
+                && m.quiet.skip(
+                    quiet_in,
+                    Some(auto_bypass::hold_frames(
+                        auto_bypass::HOSTED_HOLD,
+                        rate,
+                        m.delay,
+                    )),
+                )
             {
                 continue;
             }
@@ -415,12 +443,25 @@ impl Chain {
                             fx.reset_fx();
                         }
                         match (buffered, k) {
-                            (true, Some(k)) => fx.process_fx_keyed_buffered(rate, &mut left[..n], &mut right[..n], k),
-                            (true, None) => fx.process_fx_buffered(rate, &mut left[..n], &mut right[..n]),
-                            (false, Some(k)) => fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k),
+                            (true, Some(k)) => fx.process_fx_keyed_buffered(
+                                rate,
+                                &mut left[..n],
+                                &mut right[..n],
+                                k,
+                            ),
+                            (true, None) => {
+                                fx.process_fx_buffered(rate, &mut left[..n], &mut right[..n])
+                            }
+                            (false, Some(k)) => {
+                                fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k)
+                            }
                             (false, None) => fx.process_fx(rate, &mut left[..n], &mut right[..n]),
                         }
-                        if buffered { fx.reported_delay_fx_buffered() } else { fx.reported_delay_fx() }
+                        if buffered {
+                            fx.reported_delay_fx_buffered()
+                        } else {
+                            fx.reported_delay_fx()
+                        }
                     }
                     Err(_) => {
                         ran = false;
@@ -435,7 +476,11 @@ impl Chain {
                         } else {
                             i.process(rate, &mut left[..n], &mut right[..n]);
                         }
-                        if buffered { i.reported_delay_buffered() } else { i.reported_delay() }
+                        if buffered {
+                            i.reported_delay_buffered()
+                        } else {
+                            i.reported_delay()
+                        }
                     }
                     Err(_) => {
                         left[..n].fill(0.0);
@@ -463,7 +508,12 @@ impl Chain {
             }
             if smart {
                 // A busy effect passed the block through: not counted as silence it made.
-                m.quiet.note(ran && quiet_in && auto_bypass::silent(&left[..n]) && auto_bypass::silent(&right[..n]), n);
+                m.quiet.note(
+                    ran && quiet_in
+                        && auto_bypass::silent(&left[..n])
+                        && auto_bypass::silent(&right[..n]),
+                    n,
+                );
             }
             if !blend {
                 continue;
@@ -486,8 +536,12 @@ impl Chain {
 
     /// A member's parameter goes to its plugin; its wet and dry levels are set here, for the whole of the next block.
     fn set_param(&mut self, offset: u32, index: u32, value: f64) {
-        let Some((id, item)) = u16::try_from(index).ok().and_then(member_of) else { return };
-        let Some(m) = self.members.iter_mut().find(|m| m.id == id) else { return };
+        let Some((id, item)) = u16::try_from(index).ok().and_then(member_of) else {
+            return;
+        };
+        let Some(m) = self.members.iter_mut().find(|m| m.id == id) else {
+            return;
+        };
         let level = value.clamp(0.0, 1.0) as f32;
         match item {
             MEMBER_WET => m.wet = level,
@@ -581,14 +635,20 @@ impl Chain {
 
     /// The chain's delay: its members' reported delays added up.
     fn delay(&self) -> u32 {
-        self.members.iter().fold(0u32, |sum, m| sum.saturating_add(m.delay))
+        self.members
+            .iter()
+            .fold(0u32, |sum, m| sum.saturating_add(m.delay))
     }
 
     fn buffered_delay(&self) -> u32 {
         self.members.iter().fold(0u32, |sum, m| {
             let delay = match &m.node {
-                Node::Fx(fx) => fx.try_lock().map_or(m.delay, |fx| fx.reported_delay_fx_buffered()),
-                Node::Inst(inst) => inst.try_lock().map_or(m.delay, |inst| inst.reported_delay_buffered()),
+                Node::Fx(fx) => fx
+                    .try_lock()
+                    .map_or(m.delay, |fx| fx.reported_delay_fx_buffered()),
+                Node::Inst(inst) => inst
+                    .try_lock()
+                    .map_or(m.delay, |inst| inst.reported_delay_buffered()),
             };
             sum.saturating_add(delay)
         })
@@ -612,7 +672,11 @@ impl HostedEffect for Chain {
     }
 
     fn set_render_offline_fx(&mut self, offline: bool) {
-        self.apply_render_mode(if offline { RenderMode::Offline { high_quality: true } } else { RenderMode::Live });
+        self.apply_render_mode(if offline {
+            RenderMode::Offline { high_quality: true }
+        } else {
+            RenderMode::Live
+        });
     }
 
     fn set_render_mode_fx(&mut self, mode: RenderMode) {
@@ -631,7 +695,13 @@ impl HostedEffect for Chain {
         self.run(rate, left, right, None, false);
     }
 
-    fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         self.run(rate, left, right, Some(key), false);
     }
 
@@ -639,7 +709,13 @@ impl HostedEffect for Chain {
         self.run(rate, left, right, None, true);
     }
 
-    fn process_fx_keyed_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+    fn process_fx_keyed_buffered(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: (&[f32], &[f32]),
+    ) {
         self.run(rate, left, right, Some(key), true);
     }
 
@@ -680,7 +756,11 @@ impl Instrument for Chain {
     }
 
     fn set_render_offline(&mut self, offline: bool) {
-        self.apply_render_mode(if offline { RenderMode::Offline { high_quality: true } } else { RenderMode::Live });
+        self.apply_render_mode(if offline {
+            RenderMode::Offline { high_quality: true }
+        } else {
+            RenderMode::Live
+        });
     }
 
     fn set_render_mode(&mut self, mode: RenderMode) {
@@ -725,15 +805,21 @@ impl Instrument for Chain {
         levels: NoteLevels,
         voice: u32,
     ) {
-        self.change_instruments(None, |i| i.voice_start(offset, key, velocity, start, end, levels, voice));
+        self.change_instruments(None, |i| {
+            i.voice_start(offset, key, velocity, start, end, levels, voice)
+        });
     }
 
     fn voice_off(&mut self, offset: u32, key: u8, voice: u32) {
-        self.change_instruments(Some(PendingOff::Voice(key, voice)), |i| i.voice_off(offset, key, voice));
+        self.change_instruments(Some(PendingOff::Voice(key, voice)), |i| {
+            i.voice_off(offset, key, voice)
+        });
     }
 
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
-        self.change_instruments(Some(PendingOff::VoiceChoke(key, voice)), |i| i.voice_choke(offset, key, voice));
+        self.change_instruments(Some(PendingOff::VoiceChoke(key, voice)), |i| {
+            i.voice_choke(offset, key, voice)
+        });
     }
 
     fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
@@ -795,7 +881,11 @@ impl Instrument for Chain {
 
     /// While an instrument inside rings, or the chain's last block was not silent (an effect's tail).
     fn active(&self) -> bool {
-        let mut any = self.sounding || self.members.iter().any(|m| m.recovery.pending() || m.reset_fx);
+        let mut any = self.sounding
+            || self
+                .members
+                .iter()
+                .any(|m| m.recovery.pending() || m.reset_fx);
         self.instruments(|i| any |= i.active());
         any
     }
@@ -827,7 +917,11 @@ impl Instrument for Chain {
     /// of its own, so an instrument that splits its levels itself (spec: audio/conventions.md "Pan split") is at unity
     /// when centred.
     fn channel_levels(&mut self, levels: ChannelLevels) -> bool {
-        let inner = ChannelLevels { volume: dsp::level::unity_at_centre(1.0), pan: 0.0, ..levels };
+        let inner = ChannelLevels {
+            volume: dsp::level::unity_at_centre(1.0),
+            pan: 0.0,
+            ..levels
+        };
         self.change_instruments(None, |i| {
             i.channel_levels(inner);
         });
@@ -885,17 +979,37 @@ mod tests {
         latency.store(20, Ordering::Relaxed);
         let (mut left, mut right) = ([1.0; 4], [2.0; 4]);
         chain.process_fx(48000, &mut left, &mut right);
-        assert_eq!((left, right), ([1.0; 4], [2.0; 4]), "the overflowing block passes through");
+        assert_eq!(
+            (left, right),
+            ([1.0; 4], [2.0; 4]),
+            "the overflowing block passes through"
+        );
         assert!(chain.needs_prepare_fx());
-        assert_eq!(chain.reported_delay_fx(), 0, "the bypassed member adds no latency");
-        assert_eq!(chain.required_delay_fx(), 20, "the host can prepare the newly reported latency");
+        assert_eq!(
+            chain.reported_delay_fx(),
+            0,
+            "the bypassed member adds no latency"
+        );
+        assert_eq!(
+            chain.required_delay_fx(),
+            20,
+            "the host can prepare the newly reported latency"
+        );
         chain.process_fx(48000, &mut left, &mut right);
-        assert_eq!((left, right), ([1.0; 4], [2.0; 4]), "the member remains bypassed");
+        assert_eq!(
+            (left, right),
+            ([1.0; 4], [2.0; 4]),
+            "the member remains bypassed"
+        );
         chain.prepare_fx(4, 100);
         assert!(!chain.needs_prepare_fx());
         assert_eq!(chain.reported_delay_fx(), 20);
         chain.process_fx(48000, &mut left, &mut right);
-        assert_eq!((left, right), ([2.0; 4], [4.0; 4]), "the wet signal resumes with the dry line empty");
+        assert_eq!(
+            (left, right),
+            ([2.0; 4], [4.0; 4]),
+            "the wet signal resumes with the dry line empty"
+        );
     }
 
     #[test]
@@ -915,12 +1029,19 @@ mod tests {
 
     #[test]
     fn an_untrusted_latency_above_the_budget_is_never_allocated() {
-        let fx = Arc::new(Mutex::new(ChangingLatency(Arc::new(AtomicU32::new(u32::MAX)))));
+        let fx = Arc::new(Mutex::new(ChangingLatency(Arc::new(AtomicU32::new(
+            u32::MAX,
+        )))));
         let mut chain = Chain::new(vec![Member::new(1, fx, 1.0, 1.0)]);
         chain.prepare_fx(4, 100);
         assert!(chain.needs_prepare_fx());
         assert_eq!(chain.required_delay_fx(), u32::MAX);
-        assert!(chain.members[0].line.iter().all(|line| line.capacity() == 0));
+        assert!(
+            chain.members[0]
+                .line
+                .iter()
+                .all(|line| line.capacity() == 0)
+        );
         let (mut left, mut right) = ([1.0; 4], [2.0; 4]);
         chain.process_fx(48000, &mut left, &mut right);
         assert_eq!((left, right), ([1.0; 4], [2.0; 4]));
@@ -947,7 +1068,10 @@ mod tests {
             Late {
                 gain,
                 late,
-                line: [VecDeque::from(vec![0.0; late]), VecDeque::from(vec![0.0; late])],
+                line: [
+                    VecDeque::from(vec![0.0; late]),
+                    VecDeque::from(vec![0.0; late]),
+                ],
                 ticks: false,
                 got: Vec::new(),
                 runs: 0,
@@ -1011,13 +1135,24 @@ mod tests {
         let out = impulse(&mut c, 16);
         // In at sample 16: the first member puts out 0.5 at 19; the second takes it 5 later at 24, times 2 times wet
         // 0.25 plus its dry 0.5 times 0.75, delayed to the same 24.
-        let at: Vec<(usize, f32)> = out.iter().copied().enumerate().filter(|&(_, v)| v != 0.0).collect();
+        let at: Vec<(usize, f32)> = out
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|&(_, v)| v != 0.0)
+            .collect();
         assert_eq!(at, vec![(24, 0.5 * 2.0 * 0.25 + 0.5 * 0.75)]);
         c.set_levels(1, 0.0, 1.0);
         let out = impulse(&mut c, 16);
-        assert_eq!(out.iter().position(|&v| v != 0.0), Some(24), "dry only: still delayed to match");
+        assert_eq!(
+            out.iter().position(|&v| v != 0.0),
+            Some(24),
+            "dry only: still delayed to match"
+        );
         // A busy member passes the block through.
-        let Node::Fx(held) = c.members[0].node.clone() else { panic!("an effect") };
+        let Node::Fx(held) = c.members[0].node.clone() else {
+            panic!("an effect")
+        };
         let _guard = held.lock().unwrap();
         let mut l = vec![1.0; 4];
         let mut r = vec![1.0; 4];
@@ -1033,9 +1168,18 @@ mod tests {
     #[test]
     fn members_parameters_and_levels() {
         use model::target::member_item;
-        let ticked = Late { ticks: true, ..Late::new(1.0, 0) };
-        let (a, b) = (Arc::new(Mutex::new(Late::new(1.0, 0))), Arc::new(Mutex::new(ticked)));
-        let mut c = Chain::new(vec![Member::new(4, b.clone(), 1.0, 0.0), Member::new(2, a.clone(), 1.0, 0.0)]);
+        let ticked = Late {
+            ticks: true,
+            ..Late::new(1.0, 0)
+        };
+        let (a, b) = (
+            Arc::new(Mutex::new(Late::new(1.0, 0))),
+            Arc::new(Mutex::new(ticked)),
+        );
+        let mut c = Chain::new(vec![
+            Member::new(4, b.clone(), 1.0, 0.0),
+            Member::new(2, a.clone(), 1.0, 0.0),
+        ]);
         let k = |id: u32, item: u16| u32::from(member_item(id, item).unwrap());
         c.param_fx(5, k(2, 0), 0.5);
         c.param_fx(0, k(2, 9), 0.25);
@@ -1044,7 +1188,11 @@ mod tests {
         assert!(b.lock().unwrap().got.is_empty());
         c.param_fx(0, k(4, MEMBER_WET), 0.5);
         c.param_fx(0, k(4, MEMBER_DRY), 1.5);
-        assert_eq!((c.members[0].wet, c.members[0].dry), (0.5, 1.0), "levels clamp to 0..1");
+        assert_eq!(
+            (c.members[0].wet, c.members[0].dry),
+            (0.5, 1.0),
+            "levels clamp to 0..1"
+        );
         // Not a member: a plain index, an id not in the chain.
         c.param_fx(0, 3, 1.0);
         c.param_fx(0, k(3, 0), 1.0);
@@ -1055,7 +1203,10 @@ mod tests {
         assert!(!HostedEffect::tick_params_at(&c, k(2, 0)));
         assert!(!HostedEffect::tick_params_at(&c, k(4, MEMBER_WET)));
         assert_eq!(c.param_range_fx(k(2, 0) as usize), Some((0.0, 4.0)));
-        assert_eq!(c.param_range_fx(k(2, MEMBER_DRY) as usize), Some((0.0, 1.0)));
+        assert_eq!(
+            c.param_range_fx(k(2, MEMBER_DRY) as usize),
+            Some((0.0, 1.0))
+        );
         assert_eq!(c.param_range_fx(k(2, 1) as usize), None);
         // The levels sound: member 4 at wet 0.5, dry 1 over member 2 at gain 2.
         let (mut l, mut r) = (vec![1.0; 4], vec![1.0; 4]);
@@ -1067,9 +1218,14 @@ mod tests {
     /// with the program's setting off, it always runs. The other members run either way.
     #[test]
     fn a_members_auto_bypass() {
-        let (a, b) = (Arc::new(Mutex::new(Late::new(1.0, 0))), Arc::new(Mutex::new(Late::new(0.5, 0))));
-        let mut c =
-            Chain::new(vec![Member::new(1, a.clone(), 1.0, 0.0).with_smart(true), Member::new(2, b.clone(), 1.0, 0.0)]);
+        let (a, b) = (
+            Arc::new(Mutex::new(Late::new(1.0, 0))),
+            Arc::new(Mutex::new(Late::new(0.5, 0))),
+        );
+        let mut c = Chain::new(vec![
+            Member::new(1, a.clone(), 1.0, 0.0).with_smart(true),
+            Member::new(2, b.clone(), 1.0, 0.0),
+        ]);
         // At 1000 Hz the hold is 4000 frames: four silent blocks of 1000, then it is passed by.
         let block = |c: &mut Chain, v: f32| {
             let (mut l, mut r) = (vec![v; 1000], vec![v; 1000]);
@@ -1118,7 +1274,13 @@ mod tests {
 
     impl Tone {
         fn shared(level: f32, late: u32, tuning: bool) -> Arc<Mutex<Tone>> {
-            Arc::new(Mutex::new(Tone { level, held: Vec::new(), late, got: Vec::new(), tuning }))
+            Arc::new(Mutex::new(Tone {
+                level,
+                held: Vec::new(),
+                late,
+                got: Vec::new(),
+                tuning,
+            }))
         }
     }
 
@@ -1147,7 +1309,10 @@ mod tests {
             self.got.push(format!("param {offset} {index} {value}"));
         }
         fn channel_levels(&mut self, levels: ChannelLevels) -> bool {
-            self.got.push(format!("levels {} {} {}", levels.volume, levels.pan, levels.mod_x));
+            self.got.push(format!(
+                "levels {} {} {}",
+                levels.volume, levels.pan, levels.mod_x
+            ));
             true
         }
         fn takes_tuning(&self) -> bool {
@@ -1172,7 +1337,11 @@ mod tests {
         assert_eq!(guard.held, [(60, 1.0)]);
         drop(guard);
         chain.note_on(0, 62, 0.5);
-        assert_eq!(tone.lock().unwrap().held, [(62, 0.5)], "release precedes the new note");
+        assert_eq!(
+            tone.lock().unwrap().held,
+            [(62, 0.5)],
+            "release precedes the new note"
+        );
     }
 
     #[test]
@@ -1186,7 +1355,10 @@ mod tests {
         drop(guard);
         let (mut left, mut right) = ([0.0; 4], [0.0; 4]);
         chain.process(48000, &mut left, &mut right);
-        assert!(tone.lock().unwrap().held.is_empty(), "the delayed reset clears the old note");
+        assert!(
+            tone.lock().unwrap().held.is_empty(),
+            "the delayed reset clears the old note"
+        );
         chain.note_on(0, 62, 1.0);
         let guard = tone.lock().unwrap();
         for _ in 0..=MAX_PENDING_OFFS {
@@ -1194,7 +1366,10 @@ mod tests {
         }
         drop(guard);
         chain.process(48000, &mut left, &mut right);
-        assert!(tone.lock().unwrap().held.is_empty(), "overflow requests a reset");
+        assert!(
+            tone.lock().unwrap().held.is_empty(),
+            "overflow requests a reset"
+        );
     }
 
     /// A channel's container: the channel's notes reach every instrument inside, whose sound goes through the effects
@@ -1222,17 +1397,31 @@ mod tests {
         assert!(inst.active());
         assert!(!inst.takes_tuning(), "the second does not take a tuning");
         assert!(
-            !inst.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, mod_x: 0.25, mod_y: 0.0 }),
+            !inst.channel_levels(ChannelLevels {
+                volume: 0.5,
+                pan: -1.0,
+                mod_x: 0.25,
+                mod_y: 0.0
+            }),
             "the engine applies the volume"
         );
-        assert_eq!(a.lock().unwrap().got, vec!["levels 1.4142135 0 0.25".to_string()]);
+        assert_eq!(
+            a.lock().unwrap().got,
+            vec!["levels 1.4142135 0 0.25".to_string()]
+        );
         let k = |id: u32, item: u16| u32::from(member_item(id, item).unwrap());
         inst.param(7, k(3, 12), 0.5);
         inst.param(0, k(1, MEMBER_DRY), 1.0);
-        assert_eq!(b.lock().unwrap().got.last().map(String::as_str), Some("param 7 12 0.5"));
+        assert_eq!(
+            b.lock().unwrap().got.last().map(String::as_str),
+            Some("param 7 12 0.5")
+        );
         assert_eq!(c.members[0].dry, 1.0);
         let inst: &mut dyn Instrument = &mut c;
-        assert_eq!(inst.param_range(k(3, MEMBER_WET) as usize), Some((0.0, 1.0)));
+        assert_eq!(
+            inst.param_range(k(3, MEMBER_WET) as usize),
+            Some((0.0, 1.0))
+        );
         inst.note_off(0, 60);
         assert_eq!(inst.voices(), 0);
         let (mut l, mut r) = (vec![0.0; 4], vec![0.0; 4]);
@@ -1240,8 +1429,10 @@ mod tests {
         assert!(!inst.active(), "no voice, a silent block");
         // A delay inside an instrument is the chain's; its dry part waits for it.
         let late = Tone::shared(1.0, 2, false);
-        let mut c =
-            Chain::new(vec![Member::instrument(1, late, 1.0, 0.0), Member::new(2, Late::shared(1.0, 3), 1.0, 0.0)]);
+        let mut c = Chain::new(vec![
+            Member::instrument(1, late, 1.0, 0.0),
+            Member::new(2, Late::shared(1.0, 3), 1.0, 0.0),
+        ]);
         let (mut l, mut r) = (vec![0.0; 4], vec![0.0; 4]);
         Instrument::process(&mut c, 48000, &mut l, &mut r);
         assert_eq!(Instrument::reported_delay(&c), 5);

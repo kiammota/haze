@@ -37,7 +37,8 @@ pub fn heal() -> Vec<String> {
 
 /// A card's profile that plays (records) needs a sink (a source other than a monitor) of that card on the server.
 fn lost(profile: &str, sinks: bool, sources: bool) -> bool {
-    profile != "off" && ((profile.contains("output") && !sinks) || (profile.contains("input") && !sources))
+    profile != "off"
+        && ((profile.contains("output") && !sinks) || (profile.contains("input") && !sources))
 }
 
 struct Conn {
@@ -48,14 +49,28 @@ struct Conn {
 
 impl Conn {
     fn open() -> Result<Option<Conn>, Box<dyn std::error::Error>> {
-        let Some(path) = pulseaudio::socket_path_from_env() else { return Ok(None) };
-        let Ok(stream) = UnixStream::connect(path) else { return Ok(None) };
+        let Some(path) = pulseaudio::socket_path_from_env() else {
+            return Ok(None);
+        };
+        let Ok(stream) = UnixStream::connect(path) else {
+            return Ok(None);
+        };
         stream.set_read_timeout(Some(TIMEOUT))?;
         stream.set_write_timeout(Some(TIMEOUT))?;
-        let mut c = Conn { sock: BufReader::new(stream), version: protocol::MAX_VERSION, seq: 0 };
-        let cookie = pulseaudio::cookie_path_from_env().and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
-        let auth =
-            protocol::AuthParams { version: protocol::MAX_VERSION, supports_shm: false, supports_memfd: false, cookie };
+        let mut c = Conn {
+            sock: BufReader::new(stream),
+            version: protocol::MAX_VERSION,
+            seq: 0,
+        };
+        let cookie = pulseaudio::cookie_path_from_env()
+            .and_then(|p| std::fs::read(p).ok())
+            .unwrap_or_default();
+        let auth = protocol::AuthParams {
+            version: protocol::MAX_VERSION,
+            supports_shm: false,
+            supports_memfd: false,
+            cookie,
+        };
         let reply: protocol::AuthReply = c.ask(Command::Auth(auth))?;
         c.version = c.version.min(reply.version);
         let mut props = protocol::Props::new();
@@ -71,7 +86,10 @@ impl Conn {
         Ok(seq)
     }
 
-    fn ask<R: protocol::CommandReply>(&mut self, cmd: Command) -> Result<R, protocol::ProtocolError> {
+    fn ask<R: protocol::CommandReply>(
+        &mut self,
+        cmd: Command,
+    ) -> Result<R, protocol::ProtocolError> {
         self.send(&cmd)?;
         Ok(protocol::read_reply_message::<R>(&mut self.sock, self.version)?.1)
     }
@@ -83,15 +101,21 @@ impl Conn {
 }
 
 fn try_heal() -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let Some(mut c) = Conn::open()? else { return Ok(Vec::new()) };
+    let Some(mut c) = Conn::open()? else {
+        return Ok(Vec::new());
+    };
     let cards: protocol::CardInfoList = c.ask(Command::GetCardInfoList)?;
     let sinks: protocol::SinkInfoList = c.ask(Command::GetSinkInfoList)?;
     let sources: protocol::SourceInfoList = c.ask(Command::GetSourceInfoList)?;
     let mut healed = Vec::new();
     for card in cards {
-        let Some(profile) = card.active_profile.clone() else { continue };
+        let Some(profile) = card.active_profile.clone() else {
+            continue;
+        };
         let has_sink = sinks.iter().any(|s| s.card_index == Some(card.index));
-        let has_source = sources.iter().any(|s| s.card_index == Some(card.index) && s.monitor_of_sink_index.is_none());
+        let has_source = sources
+            .iter()
+            .any(|s| s.card_index == Some(card.index) && s.monitor_of_sink_index.is_none());
         if !lost(&profile.to_string_lossy(), has_sink, has_source) {
             continue;
         }
@@ -120,9 +144,15 @@ mod tests {
         assert!(lost(duplex, false, true), "the speakers are gone");
         assert!(lost(duplex, true, false), "the microphone is gone");
         assert!(!lost(duplex, true, true));
-        assert!(!lost("output:hdmi-stereo", true, false), "no input in the profile");
+        assert!(
+            !lost("output:hdmi-stereo", true, false),
+            "no input in the profile"
+        );
         assert!(!lost("off", false, false));
-        assert!(!lost("pro-audio", false, false), "a profile naming neither is left alone");
+        assert!(
+            !lost("pro-audio", false, false),
+            "a profile naming neither is left alone"
+        );
     }
 
     /// The cards this computer's sound server gave up on are given back, and checking again finds none. Needs a sound

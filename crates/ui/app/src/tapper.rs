@@ -45,7 +45,11 @@ impl Tapper {
             n => gap >= GAP_FACTOR * (self.last - self.first) / (n - 1) as f64,
         };
         if restart {
-            *self = Tapper { first: t, last: t, taps: 1 };
+            *self = Tapper {
+                first: t,
+                last: t,
+                taps: 1,
+            };
         } else {
             self.last = t;
             self.taps += 1;
@@ -82,7 +86,11 @@ impl Tapper {
         if n == 0 {
             return None;
         }
-        let end = if n >= BAR_TAPS { BAR_X1 } else { (8.4 * n as f32 + 8.6).min(BAR_X1) };
+        let end = if n >= BAR_TAPS {
+            BAR_X1
+        } else {
+            (8.4 * n as f32 + 8.6).min(BAR_X1)
+        };
         Some((end, n % 4 == 1))
     }
 }
@@ -147,13 +155,17 @@ impl TapperUi {
         if let Some(t) = self.test_time {
             return t;
         }
-        crate::anim::now().saturating_duration_since(self.epoch).as_secs_f64()
+        crate::anim::now()
+            .saturating_duration_since(self.epoch)
+            .as_secs_f64()
     }
 
     /// Fades the pad's flash (spec §4, §8: over 250 ms). Returns whether it is still fading or just went out (the pad
     /// needs painting).
     pub fn fade(&mut self, now: Instant) -> bool {
-        let Some(at) = self.flash_at else { return false };
+        let Some(at) = self.flash_at else {
+            return false;
+        };
         let k = 1.0 - now.saturating_duration_since(at).as_secs_f32() / FLASH_SECS;
         if k <= 0.0 {
             self.flash_at = None;
@@ -178,7 +190,11 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { apply: true, sync: false, mute: false }
+        Settings {
+            apply: true,
+            sync: false,
+            mute: false,
+        }
     }
 }
 
@@ -202,7 +218,10 @@ fn with<R>(f: impl FnOnce(&mut Settings) -> R) -> R {
     });
     #[cfg(not(test))]
     {
-        let mut s = SETTINGS.get_or_init(|| Mutex::new(load())).lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = SETTINGS
+            .get_or_init(|| Mutex::new(load()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let before = *s;
         let r = f(&mut s);
         if *s != before {
@@ -229,7 +248,9 @@ pub fn toggle_apply() -> bool {
 pub fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
     for line in text.lines() {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let on = v.trim() == "1";
         match k.trim() {
             "apply" => s.apply = on,
@@ -242,7 +263,12 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn text(s: &Settings) -> String {
-    format!("apply={}\nsync={}\nmute={}\n", u8::from(s.apply), u8::from(s.sync), u8::from(s.mute))
+    format!(
+        "apply={}\nsync={}\nmute={}\n",
+        u8::from(s.apply),
+        u8::from(s.sync),
+        u8::from(s.mute)
+    )
 }
 
 #[cfg_attr(test, allow(dead_code))]
@@ -259,7 +285,9 @@ fn load() -> Settings {
     if !raw.is_empty() {
         return parse(&raw);
     }
-    if let Some(legacy) = paths::user_file("tapper.txt").and_then(|f| std::fs::read_to_string(f).ok()) {
+    if let Some(legacy) =
+        paths::user_file("tapper.txt").and_then(|f| std::fs::read_to_string(f).ok())
+    {
         let saved = parse(&legacy);
         save(&saved);
         return saved;
@@ -307,12 +335,19 @@ mod tests {
     /// spec §2: every interval since the count started is averaged (no sliding window).
     #[test]
     fn every_interval_of_the_count_is_averaged() {
-        let gaps: Vec<f64> = std::iter::repeat_n(0.5, 19).chain(std::iter::repeat_n(0.4, 8)).collect();
+        let gaps: Vec<f64> = std::iter::repeat_n(0.5, 19)
+            .chain(std::iter::repeat_n(0.4, 8))
+            .collect();
         let (tp, out) = run(&gaps);
         assert_eq!(tp.taps(), 28);
         // Taps 24, 26 and 28 (the measured 124, 126, 128).
-        assert_eq!((out[23], out[25], out[27]), (Some(124.0), Some(126.0), Some(128.0)));
-        let gaps: Vec<f64> = std::iter::repeat_n(0.5, 7).chain(std::iter::repeat_n(0.4, 8)).collect();
+        assert_eq!(
+            (out[23], out[25], out[27]),
+            (Some(124.0), Some(126.0), Some(128.0))
+        );
+        let gaps: Vec<f64> = std::iter::repeat_n(0.5, 7)
+            .chain(std::iter::repeat_n(0.4, 8))
+            .collect();
         assert_eq!(run(&gaps).1[15], Some(134.0));
     }
 
@@ -323,7 +358,11 @@ mod tests {
         let (tp, out) = run(&[1.98]);
         assert_eq!((tp.taps(), out[1]), (2, Some(30.0)));
         let (tp, out) = run(&[2.0]);
-        assert_eq!((tp.taps(), out[1]), (1, None), "2 s restarts: the display goes back to TAP");
+        assert_eq!(
+            (tp.taps(), out[1]),
+            (1, None),
+            "2 s restarts: the display goes back to TAP"
+        );
         // Average 0.5 s: 1.47 x counts, 1.5 x restarts.
         let (tp, out) = run(&[0.5, 0.5, 0.735]);
         assert_eq!((tp.taps(), out[3]), (4, Some(104.0)));
@@ -380,10 +419,24 @@ mod tests {
 
     #[test]
     fn settings_file_round_trips_and_defaults_to_apply() {
-        assert_eq!(parse(""), Settings { apply: true, sync: false, mute: false });
+        assert_eq!(
+            parse(""),
+            Settings {
+                apply: true,
+                sync: false,
+                mute: false
+            }
+        );
         assert_eq!(parse("junk\nother=1\n"), Settings::default());
         let s = parse("apply=0\nsync=1\nmute=1\nx=2\n");
-        assert_eq!(s, Settings { apply: false, sync: true, mute: true });
+        assert_eq!(
+            s,
+            Settings {
+                apply: false,
+                sync: true,
+                mute: true
+            }
+        );
         assert_eq!(text(&s), "apply=0\nsync=1\nmute=1\n");
         assert_eq!(parse(&text(&Settings::default())), Settings::default());
     }

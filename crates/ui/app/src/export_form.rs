@@ -22,8 +22,11 @@ pub const TRACKS_TITLE: &str = "Render to wave file";
 pub const MAIN: &str = "Export";
 
 /// The segmented rows: their labels and segments.
-pub const SEGS: [(&str, &[&str]); 3] =
-    [("Play", &["Song", "Pattern"]), ("Range", &["Whole", "Selection"]), ("Tail", &ex::TAILS)];
+pub const SEGS: [(&str, &[&str]); 3] = [
+    ("Play", &["Song", "Pattern"]),
+    ("Range", &["Whole", "Selection"]),
+    ("Tail", &ex::TAILS),
+];
 pub const SEG_HINTS: [&str; 3] = [
     "What to render: the arrangement, or one pass of the current pattern",
     "The whole song, or only the time selection",
@@ -120,12 +123,20 @@ impl ExportForm {
         if !self.selection {
             return None;
         }
-        if self.song { self.song_sel } else { self.pat_sel }
+        if self.song {
+            self.song_sel
+        } else {
+            self.pat_sel
+        }
     }
 
     /// Whether Range's Selection can be chosen.
     pub fn has_selection(&self) -> bool {
-        if self.song { self.song_sel.is_some() } else { self.pat_sel.is_some() }
+        if self.song {
+            self.song_sel.is_some()
+        } else {
+            self.pat_sel.is_some()
+        }
     }
 
     /// The segment chosen in segmented row `row`.
@@ -144,7 +155,10 @@ impl ExportForm {
         match k {
             0 => (o.dither, o.ticked().any(|f| o.integer(f))),
             1 => (o.hq, true),
-            2 => (o.split, self.tracks.is_empty() && (o.formats[ex::WAV] || o.formats[ex::FLAC])),
+            2 => (
+                o.split,
+                self.tracks.is_empty() && (o.formats[ex::WAV] || o.formats[ex::FLAC]),
+            ),
             3 => (o.split_master, self.tracks.is_empty() && o.split),
             4 => (o.insert_fx, true),
             5 => (o.master_fx, true),
@@ -186,17 +200,35 @@ impl ExportForm {
             )
         };
         match k {
-            0 => (ex::WAV_DEPTHS.iter().map(|s| s.to_string()).collect(), o.wav_depth),
-            1 => (ex::FLAC_DEPTHS.iter().map(|s| s.to_string()).collect(), o.flac_depth),
-            2 => ((0..=8).map(|l| format!("Level {l}")).collect(), usize::from(o.flac_level)),
+            0 => (
+                ex::WAV_DEPTHS.iter().map(|s| s.to_string()).collect(),
+                o.wav_depth,
+            ),
+            1 => (
+                ex::FLAC_DEPTHS.iter().map(|s| s.to_string()).collect(),
+                o.flac_depth,
+            ),
+            2 => (
+                (0..=8).map(|l| format!("Level {l}")).collect(),
+                usize::from(o.flac_level),
+            ),
             3 => kbps(o.mp3_kbps),
             4 => kbps(o.ogg_kbps),
             5 => {
                 let mut v = vec![format!("{} Hz (device)", self.device_rate)];
                 v.extend(ex::RATES.iter().map(|r| format!("{r} Hz")));
-                (v, ex::RATES.iter().position(|&r| r == o.rate).map_or(0, |i| i + 1))
+                (
+                    v,
+                    ex::RATES
+                        .iter()
+                        .position(|&r| r == o.rate)
+                        .map_or(0, |i| i + 1),
+                )
             }
-            6 => (ex::CHANNELS.iter().map(|s| s.to_string()).collect(), o.channels),
+            6 => (
+                ex::CHANNELS.iter().map(|s| s.to_string()).collect(),
+                o.channels,
+            ),
             _ => (
                 ex::POINTS
                     .iter()
@@ -219,7 +251,11 @@ impl ExportForm {
     pub fn combo_text(&self, k: u8) -> String {
         let (items, i) = self.list_items(k);
         let text = items.get(i).cloned().unwrap_or_default();
-        if k == 5 && i == 0 { format!("{} Hz", self.device_rate) } else { text }
+        if k == 5 && i == 0 {
+            format!("{} Hz", self.device_rate)
+        } else {
+            text
+        }
     }
 
     fn pick(&mut self, k: u8, i: usize) {
@@ -230,7 +266,13 @@ impl ExportForm {
             2 => o.flac_level = i.min(8) as u8,
             3 => o.mp3_kbps = ex::BITRATES.get(i).copied().unwrap_or(o.mp3_kbps),
             4 => o.ogg_kbps = ex::BITRATES.get(i).copied().unwrap_or(o.ogg_kbps),
-            5 => o.rate = if i == 0 { 0 } else { ex::RATES.get(i - 1).copied().unwrap_or(0) },
+            5 => {
+                o.rate = if i == 0 {
+                    0
+                } else {
+                    ex::RATES.get(i - 1).copied().unwrap_or(0)
+                }
+            }
             6 => o.channels = i.min(ex::CHANNELS.len() - 1),
             _ => o.points = ex::POINTS.get(i).copied().unwrap_or(o.points),
         }
@@ -254,8 +296,16 @@ impl ExportForm {
             None if self.song => self.song_secs,
             None => self.pat_secs,
         };
-        let rate = if self.o.rate == 0 { self.device_rate } else { self.o.rate };
-        let bytes: f64 = self.o.ticked().map(|f| self.o.bytes_per_second(f, rate) * secs).sum();
+        let rate = if self.o.rate == 0 {
+            self.device_rate
+        } else {
+            self.o.rate
+        };
+        let bytes: f64 = self
+            .o
+            .ticked()
+            .map(|f| self.o.bytes_per_second(f, rate) * secs)
+            .sum();
         (secs, bytes)
     }
 
@@ -270,7 +320,11 @@ impl ExportForm {
         } else {
             format!("{:.0} KB", bytes / 1024.0)
         };
-        format!("{}:{:02} long, about {size}", (secs / 60.0) as u32, (secs % 60.0) as u32)
+        format!(
+            "{}:{:02} long, about {size}",
+            (secs / 60.0) as u32,
+            (secs % 60.0) as u32
+        )
     }
 
     /// The name as typed, trimmed; what is wrong with it.
@@ -309,7 +363,11 @@ impl App {
         // empty pattern still exports the playlist). Only with neither is it refused, in a warning box: a hint-bar
         // message is lost under the menu's own hint at once.
         let song_ok = p.arrangement().is_some_and(|a| !a.clips.is_empty());
-        let pat_ok = p.patterns.iter().find(|q| q.number == s.pattern()).is_some_and(|q| !q.notes.is_empty());
+        let pat_ok = p
+            .patterns
+            .iter()
+            .find(|q| q.number == s.pattern())
+            .is_some_and(|q| !q.notes.is_empty());
         if !song_ok && !pat_ok {
             let text = format!(
                 "Nothing to export: the arranger is empty and {} has no notes.",
@@ -327,11 +385,28 @@ impl App {
             .path
             .as_ref()
             .and_then(|p| p.file_stem())
-            .map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
-        let folder = match crate::settings_file::get("export_folder").map(PathBuf::from).filter(|d| d.is_dir()) {
+            .map_or_else(
+                || "Untitled".to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+        let folder = match crate::settings_file::get("export_folder")
+            .map(PathBuf::from)
+            .filter(|d| d.is_dir())
+        {
             // The project's folder first, else the last one used.
-            _ if s.session.path.as_ref().and_then(|p| p.parent()).is_some_and(|d| d.is_dir()) => {
-                s.session.path.as_ref().and_then(|p| p.parent()).unwrap().to_path_buf()
+            _ if s
+                .session
+                .path
+                .as_ref()
+                .and_then(|p| p.parent())
+                .is_some_and(|d| d.is_dir()) =>
+            {
+                s.session
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .unwrap()
+                    .to_path_buf()
             }
             Some(d) => d,
             None => crate::save_form::default_root().unwrap_or_else(std::env::temp_dir),
@@ -339,7 +414,11 @@ impl App {
         let device_rate = crate::transport::Transport::device_rate().unwrap_or(44100);
         let tempo = s.session.project.tick_tempo(s.tempo());
         let secs_per_tick = 60.0 / tempo.max(1.0) / f64::from(s.session.project.ppq.max(1));
-        let song_end = crate::edit::playlist::clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
+        let song_end = crate::edit::playlist::clips(&s.session)
+            .iter()
+            .map(|c| c.end())
+            .max()
+            .unwrap_or(0);
         let pat_len = crate::edit::notes::pattern_length(&s.session, s.pattern());
         let sel = |r: Option<(u32, u32)>| r.filter(|(a, b)| b > a);
         let mut name_field = Field::default();
@@ -385,7 +464,9 @@ impl App {
                 f.selection &= f.has_selection();
             }
             FHit::Seg(1, i) => f.selection = i == 1 && f.has_selection(),
-            FHit::Seg(_, i) => f.o.tail = [Tail::Cut, Tail::Ring, Tail::Wrap][usize::from(i).min(2)],
+            FHit::Seg(_, i) => {
+                f.o.tail = [Tail::Cut, Tail::Ring, Tail::Wrap][usize::from(i).min(2)]
+            }
             // A format toggles; the last one ticked stays.
             FHit::Tile(t) => {
                 let t = usize::from(t).min(3);
@@ -394,7 +475,9 @@ impl App {
                 }
             }
             FHit::Check(k) if f.check(k).1 => f.toggle(k),
-            FHit::Combo(k) if ExportForm::combo_format(k).is_none_or(|t| f.o.formats[t]) => f.list = Some(k),
+            FHit::Combo(k) if ExportForm::combo_format(k).is_none_or(|t| f.o.formats[t]) => {
+                f.list = Some(k)
+            }
             FHit::Folder => self.export_folder_pick(),
             FHit::Main => return self.export_form_accept(),
             _ => {}
@@ -440,7 +523,8 @@ impl App {
     fn export_folder_pick(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
         let start = top(self).map(|f| f.folder.clone()).filter(|d| d.is_dir());
-        let dlg = FileDlg::new(Mode::Folder, "Export to", "export", Then::ExportFolder).start(start.as_deref());
+        let dlg = FileDlg::new(Mode::Folder, "Export to", "export", Then::ExportFolder)
+            .start(start.as_deref());
         self.file_dialog(dlg);
     }
 
@@ -499,14 +583,21 @@ impl App {
         let rate = f.device_rate;
         let tempo = s.session.project.tick_tempo(s.tempo());
         let ppq = s.session.project.ppq;
-        let song_end = crate::edit::playlist::clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
+        let song_end = crate::edit::playlist::clips(&s.session)
+            .iter()
+            .map(|c| c.end())
+            .max()
+            .unwrap_or(0);
         // The spans of ticks the file plays, in order: the export's span; a whole song from its start marker, broken at
         // skips (spec: audio/song-structure.md "Time markers"); else everything. A tick is placed in the file through
         // them, or is not in it.
         let spans: Vec<(u64, u64)> = match f.span() {
             Some((a, b)) => vec![(u64::from(a), u64::from(b))],
             None if f.song => engine::engine::rendered_spans(
-                s.session.project.arrangement().map_or(&[], |a| a.markers.as_slice()),
+                s.session
+                    .project
+                    .arrangement()
+                    .map_or(&[], |a| a.markers.as_slice()),
                 u64::from(song_end),
             ),
             None => vec![(0, u64::MAX)],
@@ -528,11 +619,17 @@ impl App {
             let list = if f.song {
                 s.session.project.arrangement().map(|a| a.markers.clone())
             } else {
-                s.session.project.pattern(s.pattern()).map(|p| p.markers.clone())
+                s.session
+                    .project
+                    .pattern(s.pattern())
+                    .map(|p| p.markers.clone())
             };
             for m in list.unwrap_or_default().iter().filter(|m| m.kind == 0) {
                 if let Some(t) = place(m.position) {
-                    markers.push(ex::Marker { frame: frame(t), name: m.name.clone() });
+                    markers.push(ex::Marker {
+                        frame: frame(t),
+                        name: m.name.clone(),
+                    });
                 }
             }
         }
@@ -545,7 +642,10 @@ impl App {
                 .unwrap_or_default();
             starts.sort_unstable();
             starts.dedup();
-            markers.extend(starts.into_iter().map(|t| ex::Marker { frame: frame(t), name: String::new() }));
+            markers.extend(starts.into_iter().map(|t| ex::Marker {
+                frame: frame(t),
+                name: String::new(),
+            }));
         }
         markers.sort_by_key(|m| m.frame);
         // Loop points: the time selection when the whole song renders, else the file.
@@ -557,12 +657,27 @@ impl App {
         };
         let ticks = match f.span() {
             Some((a, b)) => b - a,
-            None if f.song => spans.iter().map(|&(a, b)| b - a).sum::<u64>().min(u64::from(u32::MAX)) as u32,
+            None if f.song => spans
+                .iter()
+                .map(|&(a, b)| b - a)
+                .sum::<u64>()
+                .min(u64::from(u32::MAX)) as u32,
             None => crate::edit::notes::pattern_length(&s.session, s.pattern()),
         };
-        let tracks = s.session.project.mixer.iter().map(|m| m.index).max().unwrap_or(0);
+        let tracks = s
+            .session
+            .project
+            .mixer
+            .iter()
+            .map(|m| m.index)
+            .max()
+            .unwrap_or(0);
         // Render to wave file... renders the tracks' outputs, as Split mixer tracks does.
-        let o = if f.tracks.is_empty() { o } else { Options { split: true, ..o } };
+        let o = if f.tracks.is_empty() {
+            o
+        } else {
+            Options { split: true, ..o }
+        };
         ex::Job {
             options: o,
             folder: f.folder.clone(),
@@ -571,7 +686,9 @@ impl App {
             markers,
             loop_frames,
             tempo: (tempo, f64::from(ticks) / f64::from(ppq.max(1))),
-            track_names: (0..=tracks).map(|t| crate::edit::mixer::name(&s.session, t)).collect(),
+            track_names: (0..=tracks)
+                .map(|t| crate::edit::mixer::name(&s.session, t))
+                .collect(),
             tracks: f.tracks.clone(),
             stems: f.stems.clone(),
         }
@@ -590,14 +707,20 @@ impl App {
             _ => None,
         };
         self.open_export(false);
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = self.state.dialogs.last_mut()
+        let Some(crate::dialog::Modal {
+            body: Body::Project(Form::Export(f)),
+            ..
+        }) = self.state.dialogs.last_mut()
         else {
             return;
         };
         f.tracks = tracks;
         f.o.formats = [true, false, false, false];
         if let Some(n) = name {
-            let n: String = n.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
+            let n: String = n
+                .chars()
+                .map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+                .collect();
             f.name.set(&n);
             f.name.select_all();
         }
@@ -626,7 +749,9 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
+        app.state.session.project.project_mut_for_test().patterns[0]
+            .notes
+            .push(Note::step(0, 0));
         app.state.set_song_mode(false);
         app
     }
@@ -637,19 +762,18 @@ mod tests {
     fn opens_with_the_last_choices() {
         let mut empty = App::new(None);
         empty.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        empty.state.session.project.project_mut_for_test().patterns[0].notes.clear();
+        empty.state.session.project.project_mut_for_test().patterns[0]
+            .notes
+            .clear();
         empty.state.set_song_mode(false);
         empty.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
         assert!(form(&empty).is_none());
         assert_eq!(empty.state.dialogs.len(), 1, "a warning says why");
         // PAT with an empty pattern still exports the playlist (and SONG with an empty playlist the pattern).
         empty.state.dialogs.clear();
-        crate::edit::playlist::arr_mut(&mut empty.state.session).clips.push(model::Clip::new(
-            0,
-            96,
-            0,
-            model::ClipSource::Pattern(1),
-        ));
+        crate::edit::playlist::arr_mut(&mut empty.state.session)
+            .clips
+            .push(model::Clip::new(0, 96, 0, model::ClipSource::Pattern(1)));
         empty.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
         let f = form(&empty).expect("the Export form");
         assert!(f.song && f.song_ok && !f.pat_ok, "Play starts on Song");
@@ -673,7 +797,11 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         app.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
-        assert_eq!(form(&app).unwrap().o.formats, [true, true, false, false], "WAV (the default) and FLAC");
+        assert_eq!(
+            form(&app).unwrap().o.formats,
+            [true, true, false, false],
+            "WAV (the default) and FLAC"
+        );
         app.dialog_key(&Key::Named(NamedKey::Escape), false, false);
         for e in ["wav", "flac"] {
             let _ = std::fs::remove_file(form_folder().join(format!("Untitled.{e}")));
@@ -681,7 +809,9 @@ mod tests {
     }
 
     fn form_folder() -> PathBuf {
-        crate::settings_file::get("export_folder").map(PathBuf::from).unwrap_or_default()
+        crate::settings_file::get("export_folder")
+            .map(PathBuf::from)
+            .unwrap_or_default()
     }
 
     /// Segments, tiles, checks and combos (spec §3): Selection only with a selection; the last format stays ticked;
@@ -690,27 +820,39 @@ mod tests {
     fn the_parts_change_the_choices() {
         let mut app = app();
         app.state.piano.range = Some((0, 96));
-        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(model::Clip::new(
-            0,
-            96,
-            0,
-            model::ClipSource::Pattern(1),
-        ));
+        crate::edit::playlist::arr_mut(&mut app.state.session)
+            .clips
+            .push(model::Clip::new(0, 96, 0, model::ClipSource::Pattern(1)));
         app.act(crate::app::Action::MenuItem(0, FILE_EXPORT_MP3));
         click(&mut app, FHit::Seg(1, 1));
-        assert_eq!(form(&app).unwrap().span(), Some((0, 96)), "the piano roll's selection");
+        assert_eq!(
+            form(&app).unwrap().span(),
+            Some((0, 96)),
+            "the piano roll's selection"
+        );
         click(&mut app, FHit::Seg(0, 0));
-        assert_eq!(form(&app).unwrap().span(), None, "the playlist has no selection");
+        assert_eq!(
+            form(&app).unwrap().span(),
+            None,
+            "the playlist has no selection"
+        );
         click(&mut app, FHit::Seg(2, 2));
         assert_eq!(form(&app).unwrap().o.tail, Tail::Wrap);
 
         click(&mut app, FHit::Tile(ex::MP3 as u8));
-        assert_eq!(form(&app).unwrap().o.formats, [false, false, true, false], "the last format stays");
+        assert_eq!(
+            form(&app).unwrap().o.formats,
+            [false, false, true, false],
+            "the last format stays"
+        );
         // MP3 only: Dither (no integer format) and Split (WAV and FLAC only) are greyed.
         let dither = form(&app).unwrap().o.dither;
         click(&mut app, FHit::Check(0));
         click(&mut app, FHit::Check(2));
-        assert_eq!((form(&app).unwrap().o.dither, form(&app).unwrap().o.split), (dither, false));
+        assert_eq!(
+            (form(&app).unwrap().o.dither, form(&app).unwrap().o.split),
+            (dither, false)
+        );
         click(&mut app, FHit::Combo(0));
         assert_eq!(form(&app).unwrap().list, None, "WAV's depth is greyed");
         click(&mut app, FHit::Tile(ex::WAV as u8));
@@ -720,13 +862,19 @@ mod tests {
         click(&mut app, FHit::Combo(3));
         assert_eq!(form(&app).unwrap().list, Some(3));
         click(&mut app, FHit::Item(ex::BITRATES.len() as u8 - 1));
-        assert_eq!((form(&app).unwrap().list, form(&app).unwrap().o.mp3_kbps), (None, 320));
+        assert_eq!(
+            (form(&app).unwrap().list, form(&app).unwrap().o.mp3_kbps),
+            (None, 320)
+        );
         click(&mut app, FHit::Combo(5));
         click(&mut app, FHit::Item(2));
         assert_eq!(form(&app).unwrap().o.rate, 48000);
         click(&mut app, FHit::Combo(7));
         app.dialog_key(&Key::Named(NamedKey::Escape), false, false);
-        assert!(form(&app).is_some_and(|f| f.list.is_none()), "Esc closes the list first");
+        assert!(
+            form(&app).is_some_and(|f| f.list.is_none()),
+            "Esc closes the list first"
+        );
     }
 
     /// A bad name warns and keeps the form; the summary tells the length and size.

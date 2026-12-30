@@ -49,14 +49,28 @@ pub fn sort_mode(s: &State) -> u8 {
 /// file of the folder ranks ("SortGroup=N", the lower nearer the top) before the others, then by name, by type (the
 /// extension, then the name) or by date (the file's creation, the oldest first, then the name).
 pub fn sort(s: &State, v: &mut [Entry]) {
-    let ranks = if view::opt(s, view::OPT_NOGROUP) { HashMap::new() } else { sort_groups(v) };
+    let ranks = if view::opt(s, view::OPT_NOGROUP) {
+        HashMap::new()
+    } else {
+        sort_groups(v)
+    };
     let rank = |e: &Entry| {
         let name = e.name.to_lowercase();
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
-        ranks.get(&name).or_else(|| ranks.get(stem)).copied().unwrap_or(u32::MAX)
+        ranks
+            .get(&name)
+            .or_else(|| ranks.get(stem))
+            .copied()
+            .unwrap_or(u32::MAX)
     };
     let ext = |e: &Entry| {
-        if e.dir { String::new() } else { e.name.rsplit_once('.').map_or(String::new(), |(_, x)| x.to_lowercase()) }
+        if e.dir {
+            String::new()
+        } else {
+            e.name
+                .rsplit_once('.')
+                .map_or(String::new(), |(_, x)| x.to_lowercase())
+        }
     };
     match sort_mode(s) {
         1 => v.sort_by_cached_key(|e| (!e.dir, rank(e), ext(e), e.name.to_lowercase())),
@@ -74,7 +88,10 @@ fn sort_groups(v: &[Entry]) -> HashMap<String, u32> {
             let text = std::fs::read_to_string(&e.path).ok()?;
             let n = text.lines().find_map(|l| {
                 let (k, v) = l.split_once('=')?;
-                k.trim().eq_ignore_ascii_case("SortGroup").then(|| v.trim().parse::<u32>().ok()).flatten()
+                k.trim()
+                    .eq_ignore_ascii_case("SortGroup")
+                    .then(|| v.trim().parse::<u32>().ok())
+                    .flatten()
             })?;
             Some((e.name[..e.name.len() - 4].to_lowercase(), n))
         })
@@ -85,7 +102,9 @@ fn sort_groups(v: &[Entry]) -> HashMap<String, u32> {
 pub fn sort_menu(s: &State) -> PItem {
     use crate::browser::BCmd;
     let m = sort_mode(s);
-    let radio = |label: &'static str, k: u8| PItem::new(label, Cmd::Browser(BCmd::Sort(k))).mark(Mark::Radio(m == k));
+    let radio = |label: &'static str, k: u8| {
+        PItem::new(label, Cmd::Browser(BCmd::Sort(k))).mark(Mark::Radio(m == k))
+    };
     PItem::sub(
         "Sort files by",
         vec![
@@ -93,7 +112,8 @@ pub fn sort_menu(s: &State) -> PItem {
             radio("Type", 1),
             radio("Date", 2),
             PItem::sep(),
-            PItem::new("Group", Cmd::Browser(BCmd::Sort(3))).mark(Mark::Check(!view::opt(s, view::OPT_NOGROUP))),
+            PItem::new("Group", Cmd::Browser(BCmd::Sort(3)))
+                .mark(Mark::Check(!view::opt(s, view::OPT_NOGROUP))),
         ],
     )
 }
@@ -136,13 +156,24 @@ pub enum Click {
 /// A press on row `i` of `rows` with Ctrl or Shift held: Ctrl adds the row to the selection or takes it out; Shift
 /// selects the rows from the last clicked one to it, the earlier Ctrl ones dropped.
 pub fn click(s: &mut State, rows: &[Row], i: usize, ctrl: bool, shift: bool) -> Click {
-    let Some(row) = rows.get(i) else { return Click::Plain };
+    let Some(row) = rows.get(i) else {
+        return Click::Plain;
+    };
     let key = row.key.clone();
     if shift {
-        let from = s.browser_pick.anchor.as_ref().and_then(|a| rows.iter().position(|r| &r.key == a)).unwrap_or(i);
+        let from = s
+            .browser_pick
+            .anchor
+            .as_ref()
+            .and_then(|a| rows.iter().position(|r| &r.key == a))
+            .unwrap_or(i);
         let (a, b) = (from.min(i), from.max(i));
         s.browser_sel = Some(key.clone());
-        s.browser_pick.more = rows[a..=b].iter().map(|r| r.key.clone()).filter(|k| *k != key).collect();
+        s.browser_pick.more = rows[a..=b]
+            .iter()
+            .map(|r| r.key.clone())
+            .filter(|k| *k != key)
+            .collect();
         return Click::Extend;
     }
     if ctrl {
@@ -166,8 +197,16 @@ pub fn click(s: &mut State, rows: &[Row], i: usize, ctrl: bool, shift: bool) -> 
         return Click::Keep;
     }
     let now = Instant::now();
-    let double = s.browser_pick.last.as_ref().is_some_and(|(k, t)| *k == key && now.duration_since(*t) < DOUBLE);
-    s.browser_pick.last = if double { None } else { Some((key.clone(), now)) };
+    let double = s
+        .browser_pick
+        .last
+        .as_ref()
+        .is_some_and(|(k, t)| *k == key && now.duration_since(*t) < DOUBLE);
+    s.browser_pick.last = if double {
+        None
+    } else {
+        Some((key.clone(), now))
+    };
     s.browser_pick.more.clear();
     s.browser_pick.anchor = Some(key);
     if double { Click::Double } else { Click::Plain }
@@ -195,7 +234,10 @@ pub fn other_samples(s: &State, path: &str) -> Vec<String> {
     }
     let rows = view::rows(s);
     let sel: Vec<&Row> = rows.iter().filter(|r| selected(s, &r.key)).collect();
-    if !sel.iter().any(|r| matches!(&r.item, Item::Sample(p) if p == path)) {
+    if !sel
+        .iter()
+        .any(|r| matches!(&r.item, Item::Sample(p) if p == path))
+    {
         return Vec::new();
     }
     sel.iter()
@@ -208,7 +250,10 @@ pub fn other_samples(s: &State, path: &str) -> Vec<String> {
 
 /// A file the browser opens: a project (or a zipped one), a MIDI file.
 pub fn opens(path: &Path) -> bool {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
     crate::project_files::is_project(path) || matches!(ext.as_str(), "zip" | "mid" | "midi")
 }
 
@@ -224,7 +269,10 @@ impl App {
     /// Opens a browser file: a project as FILE ▸ Open does (the unsaved changes asked about first), a MIDI file as
     /// FILE ▸ Import ▸ MIDI file does.
     pub fn browser_open_file(&mut self, path: PathBuf) {
-        let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
         if ext == "mid" || ext == "midi" {
             return self.midi_file_chosen(path, false);
         }
@@ -234,8 +282,15 @@ impl App {
     /// Enter over the browser: the selected row's file opens. False when it is not one the browser opens.
     pub fn browser_enter(&mut self) -> bool {
         let rows = view::rows(&self.state);
-        let Some(row) = rows.iter().find(|r| Some(&r.key) == self.state.browser_sel.as_ref()) else { return false };
-        let Some(path) = openable(row) else { return false };
+        let Some(row) = rows
+            .iter()
+            .find(|r| Some(&r.key) == self.state.browser_sel.as_ref())
+        else {
+            return false;
+        };
+        let Some(path) = openable(row) else {
+            return false;
+        };
         self.browser_open_file(path);
         true
     }
@@ -262,7 +317,14 @@ mod tests {
 
     fn entry(dir: &Path, name: &str, folder: bool, age: u64) -> Entry {
         let at = Some(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000 - age));
-        Entry { name: name.into(), path: dir.join(name), dir: folder, size: 0, modified: at, created: at }
+        Entry {
+            name: name.into(),
+            path: dir.join(name),
+            dir: folder,
+            size: 0,
+            modified: at,
+            created: at,
+        }
     }
 
     /// Name, Type and Date orders, folders first; while Group is on, the items an `.nfo` ranks lead.
@@ -287,17 +349,40 @@ mod tests {
         };
         s.browser_opts.remove(view::OPT_NOGROUP);
         set_sort(s, 0);
-        assert_eq!(names(s), ["Drums", "Kit", "b.nfo", "b.wav", "a.mid", "c.flp"]);
+        assert_eq!(
+            names(s),
+            ["Drums", "Kit", "b.nfo", "b.wav", "a.mid", "c.flp"]
+        );
         set_sort(s, 1);
-        assert_eq!(names(s), ["Drums", "Kit", "b.nfo", "b.wav", "c.flp", "a.mid"]);
+        assert_eq!(
+            names(s),
+            ["Drums", "Kit", "b.nfo", "b.wav", "c.flp", "a.mid"]
+        );
         set_sort(s, 2);
-        assert_eq!(names(s), ["Drums", "Kit", "b.wav", "b.nfo", "a.mid", "c.flp"], "the oldest first");
+        assert_eq!(
+            names(s),
+            ["Drums", "Kit", "b.wav", "b.nfo", "a.mid", "c.flp"],
+            "the oldest first"
+        );
         set_sort(s, 3);
         set_sort(s, 0);
-        assert_eq!(names(s), ["Drums", "Kit", "a.mid", "b.nfo", "b.wav", "c.flp"], "Group off");
+        assert_eq!(
+            names(s),
+            ["Drums", "Kit", "a.mid", "b.nfo", "b.wav", "c.flp"],
+            "Group off"
+        );
         let menu = sort_menu(s);
         let marks: Vec<Mark> = menu.children.iter().map(|i| i.mark).collect();
-        assert_eq!(marks, [Mark::Radio(true), Mark::Radio(false), Mark::Radio(false), Mark::None, Mark::Check(false)]);
+        assert_eq!(
+            marks,
+            [
+                Mark::Radio(true),
+                Mark::Radio(false),
+                Mark::Radio(false),
+                Mark::None,
+                Mark::Check(false)
+            ]
+        );
         set_sort(s, 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -308,17 +393,31 @@ mod tests {
     fn ctrl_and_shift_clicks_select_several() {
         let mut app = App::new(None);
         let s = &mut app.state;
-        let rows: Vec<Row> = (0..6).map(|i| row(&format!("r{i}"), Item::Sample(format!("s{i}.wav")))).collect();
+        let rows: Vec<Row> = (0..6)
+            .map(|i| row(&format!("r{i}"), Item::Sample(format!("s{i}.wav"))))
+            .collect();
         s.browser_sel = Some("r1".into());
         assert_eq!(click(s, &rows, 1, false, false), Click::Plain);
         assert_eq!(click(s, &rows, 4, true, false), Click::Extend);
-        let sel = |s: &State| (0..6).filter(|i| selected(s, &format!("r{i}"))).collect::<Vec<_>>();
+        let sel = |s: &State| {
+            (0..6)
+                .filter(|i| selected(s, &format!("r{i}")))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(sel(s), [1, 4]);
         click(s, &rows, 2, false, true);
-        assert_eq!(sel(s), [2, 3, 4], "from the Ctrl-clicked row; row 1 dropped");
+        assert_eq!(
+            sel(s),
+            [2, 3, 4],
+            "from the Ctrl-clicked row; row 1 dropped"
+        );
         click(s, &rows, 3, true, false);
         assert_eq!(sel(s), [2, 4], "Ctrl takes a selected row out");
-        assert_eq!(click(s, &rows, 4, false, false), Click::Keep, "a press on the selection keeps it for a drag");
+        assert_eq!(
+            click(s, &rows, 4, false, false),
+            Click::Keep,
+            "a press on the selection keeps it for a drag"
+        );
         assert_eq!(sel(s), [2, 4]);
         release(s, true);
         assert_eq!(sel(s), [2, 4], "dragged");
@@ -333,8 +432,17 @@ mod tests {
     /// Projects, zipped projects and MIDI files open; other files do not.
     #[test]
     fn which_files_open() {
-        for (name, yes) in [("song.flp", true), ("song.zip", true), ("tune.mid", true), ("notes.txt", false)] {
-            assert_eq!(openable(&row("k", Item::File(name.into()))).is_some(), yes, "{name}");
+        for (name, yes) in [
+            ("song.flp", true),
+            ("song.zip", true),
+            ("tune.mid", true),
+            ("notes.txt", false),
+        ] {
+            assert_eq!(
+                openable(&row("k", Item::File(name.into()))).is_some(),
+                yes,
+                "{name}"
+            );
         }
         assert!(openable(&row("k", Item::Sample("a.wav".into()))).is_none());
     }

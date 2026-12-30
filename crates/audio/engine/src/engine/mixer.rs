@@ -32,14 +32,29 @@ pub(super) struct Lane<'a> {
 /// its output for the slots that listen to it, its meters, its capture; then what it sends to other tracks and plays on
 /// a device pair goes to its outbox.
 pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
-    let Lane { t, track, buf, capture, skip, out, until, missed, moved } = lane;
+    let Lane {
+        t,
+        track,
+        buf,
+        capture,
+        skip,
+        out,
+        until,
+        missed,
+        moved,
+    } = lane;
     let (frames, limit) = (cx.frames, cx.limit);
     out.clear();
     // A monitored input joins what reaches the track, before its slots (spec: audio/track-io.md §2.2).
     if let Some((inputs, ch, _)) = cx.io
         && let Some((l, r)) = input_channels(track.input, ch)
     {
-        for (f, x) in buf.as_chunks_mut::<2>().0.iter_mut().zip(inputs.chunks_exact(ch)) {
+        for (f, x) in buf
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(inputs.chunks_exact(ch))
+        {
             f[0] += x[l];
             f[1] += x[r];
         }
@@ -60,7 +75,8 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     }
     // A slot runs when its own switch is on and the track's slots are enabled (spec: audio/mixer.md).
     if track.slots_enabled && if t == 0 { cx.master_fx } else { cx.insert_fx } {
-        let (dry, l, r, key_buf, main_buf) = (&mut s.dry, &mut s.l, &mut s.r, &mut s.key, &mut s.main);
+        let (dry, l, r, key_buf, main_buf) =
+            (&mut s.dry, &mut s.l, &mut s.r, &mut s.key, &mut s.main);
         for fx in &mut track.effects {
             if fx.on
                 && let Some(probe) = cx.signal_probe
@@ -68,7 +84,10 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
                 probe.record_effect_in(t, fx.slot, buf);
             }
             // SAFETY: the tracks a slot listens to do not run meanwhile (`multicore`).
-            let feed = |s: Option<usize>| s.and_then(|s| unsafe { cx.keys.get(s) }).filter(|k| k.len() == buf.len());
+            let feed = |s: Option<usize>| {
+                s.and_then(|s| unsafe { cx.keys.get(s) })
+                    .filter(|k| k.len() == buf.len())
+            };
             let key = feed(fx.key).map(|k| (k, &mut *key_buf));
             let main = feed(fx.main).map(|k| (k, &mut *main_buf));
             let extra = (t, &track.routes[..], &mut *out);
@@ -96,7 +115,15 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             }
         }
     }
-    if let Some((r, at, rec::Arm { point: RecordPoint::PostFx, .. })) = tap {
+    if let Some((
+        r,
+        at,
+        rec::Arm {
+            point: RecordPoint::PostFx,
+            ..
+        },
+    )) = tap
+    {
         r.push(t, at, buf);
     }
     if let Some(probe) = cx.signal_probe {
@@ -106,15 +133,29 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     if let Some(probe) = cx.signal_probe {
         probe.record_eq(t, buf, true);
     }
-    if let Some((r, at, rec::Arm { point: RecordPoint::PostEq, .. })) = tap {
+    if let Some((
+        r,
+        at,
+        rec::Arm {
+            point: RecordPoint::PostEq,
+            ..
+        },
+    )) = tap
+    {
         r.push(t, at, buf);
     }
     // The four gains glide to their targets: a per-sample step for this tick, at most `limit`, applied as a running
     // sum (spec: audio/mixer.md "Gains ramp").
     let to = track.matrix;
     let mut ramps = [
-        [track.gains[0][0].block(to[0][0], frames, limit), track.gains[0][1].block(to[0][1], frames, limit)],
-        [track.gains[1][0].block(to[1][0], frames, limit), track.gains[1][1].block(to[1][1], frames, limit)],
+        [
+            track.gains[0][0].block(to[0][0], frames, limit),
+            track.gains[0][1].block(to[0][1], frames, limit),
+        ],
+        [
+            track.gains[1][0].block(to[1][0], frames, limit),
+            track.gains[1][1].block(to[1][1], frames, limit),
+        ],
     ];
     if ramps.iter().flatten().all(|r| r.is_flat()) {
         let [[ll, lr], [rl, rr]] = ramps.map(|r| r.map(|g| g.first()));
@@ -125,8 +166,10 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
         }
     } else {
         for f in buf.as_chunks_mut::<2>().0.iter_mut() {
-            let [[ll, lr], [rl, rr]] =
-                [[ramps[0][0].next(), ramps[0][1].next()], [ramps[1][0].next(), ramps[1][1].next()]];
+            let [[ll, lr], [rl, rr]] = [
+                [ramps[0][0].next(), ramps[0][1].next()],
+                [ramps[1][0].next(), ramps[1][1].next()],
+            ];
             let (l, r) = (f[0], f[1]);
             f[0] = ll * l + lr * r;
             f[1] = rr * r + rl * l;
@@ -142,7 +185,9 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
         }
     }
     // Muting gates all outgoing routes, including direct outputs and sidechains.
-    let mut mute = track.mute_gain.block(if track.on { 1.0 } else { 0.0 }, frames, limit);
+    let mut mute = track
+        .mute_gain
+        .block(if track.on { 1.0 } else { 0.0 }, frames, limit);
     if mute.is_flat() {
         let gain = mute.first();
         if gain == 0.0 {
@@ -164,7 +209,15 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     {
         track.wave.capture(frame, bin_frames, buf);
     }
-    if let Some((r, at, rec::Arm { point: RecordPoint::PostLevel, .. })) = tap {
+    if let Some((
+        r,
+        at,
+        rec::Arm {
+            point: RecordPoint::PostLevel,
+            ..
+        },
+    )) = tap
+    {
         r.push(t, at, buf);
     }
     if let Some(probe) = cx.signal_probe {
@@ -221,7 +274,8 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             }
         } else if ramp.first() != 0.0 {
             let g = ramp.first();
-            out.put(multicore::Dest::Track(route.dest)).extend(buf.iter().map(|s| *s * g));
+            out.put(multicore::Dest::Track(route.dest))
+                .extend(buf.iter().map(|s| *s * g));
         }
     }
 }
@@ -251,7 +305,12 @@ fn rec_input(
     if let (Some((inputs, ch, _)), false) = (io, heard)
         && let Some((l, r)) = input_channels(arm.input, ch)
     {
-        for (f, x) in take.as_chunks_mut::<2>().0.iter_mut().zip(inputs.chunks_exact(ch)) {
+        for (f, x) in take
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(inputs.chunks_exact(ch))
+        {
             f[0] += x[l];
             f[1] += x[r];
         }

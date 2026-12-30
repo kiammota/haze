@@ -38,7 +38,15 @@ impl Ends {
         self.first_in(1, 0, self.size, from, to, end)
     }
 
-    fn first_in(&self, node: usize, lo: usize, hi: usize, from: usize, to: usize, end: u32) -> Option<usize> {
+    fn first_in(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        from: usize,
+        to: usize,
+        end: u32,
+    ) -> Option<usize> {
         if hi <= from || lo >= to || self.max[node] <= end {
             return None;
         }
@@ -46,7 +54,8 @@ impl Ends {
             return Some(lo);
         }
         let mid = (lo + hi) / 2;
-        self.first_in(node * 2, lo, mid, from, to, end).or_else(|| self.first_in(node * 2 + 1, mid, hi, from, to, end))
+        self.first_in(node * 2, lo, mid, from, to, end)
+            .or_else(|| self.first_in(node * 2 + 1, mid, hi, from, to, end))
     }
 }
 
@@ -77,8 +86,13 @@ impl RenderIndex {
         self.ends = Some(Ends::new(self.order.iter().map(|&i| clips[i].end())));
         self.by_end = self.order.clone();
         self.by_end.sort_unstable_by_key(|&i| (clips[i].end(), i));
-        self.automation =
-            s.project.channels.iter().filter(|c| c.kind == model::ChannelKind::Automation).map(|c| c.index).collect();
+        self.automation = s
+            .project
+            .channels
+            .iter()
+            .filter(|c| c.kind == model::ChannelKind::Automation)
+            .map(|c| c.index)
+            .collect();
         self.audio_counts.clear();
         self.track_counts.clear();
         for c in clips {
@@ -90,8 +104,11 @@ impl RenderIndex {
         self.last_tick = clips.iter().map(Clip::end).max().unwrap_or(0);
         self.first_track = clips.iter().map(|c| c.track).min();
         self.last_track = clips.iter().map(|c| c.track).max();
-        self.overlaps =
-            if model::crossfade::on(&s.project) { indexed_overlaps(&s.project.channels, clips) } else { Vec::new() };
+        self.overlaps = if model::crossfade::on(&s.project) {
+            indexed_overlaps(&s.project.channels, clips)
+        } else {
+            Vec::new()
+        };
         self.revision = Some(revision);
     }
 
@@ -100,7 +117,9 @@ impl RenderIndex {
     /// drawing geometry and any drag preview.
     pub fn candidates(&self, clips: &[Clip], from: u32, to: u32) -> Vec<usize> {
         let hi = self.order.partition_point(|&i| clips[i].position <= to);
-        let Some(ends) = &self.ends else { return Vec::new() };
+        let Some(ends) = &self.ends else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         self.collect(ends, clips, 1, 0, ends.size, hi, from, &mut out);
         out.sort_unstable();
@@ -171,11 +190,21 @@ impl RenderIndex {
         preview: &HashMap<usize, Clip>,
     ) -> (HashSet<u16>, u32, Option<u16>, Option<u16>) {
         if preview.is_empty() {
-            return (self.audio_counts.keys().copied().collect(), self.last_tick, self.first_track, self.last_track);
+            return (
+                self.audio_counts.keys().copied().collect(),
+                self.last_tick,
+                self.first_track,
+                self.last_track,
+            );
         }
         let mut audio = self.audio_counts.clone();
         let mut tracks = self.track_counts.clone();
-        let mut last = self.by_end.iter().rev().find(|&&i| !preview.contains_key(&i)).map_or(0, |&i| clips[i].end());
+        let mut last = self
+            .by_end
+            .iter()
+            .rev()
+            .find(|&&i| !preview.contains_key(&i))
+            .map_or(0, |&i| clips[i].end());
         for (&i, new) in preview {
             let Some(old) = clips.get(i) else { continue };
             if let Some(n) = tracks.get_mut(&old.track) {
@@ -211,7 +240,14 @@ impl RenderIndex {
 /// `model::crossfade::overlaps`, without scanning the whole arrangement for
 /// each painted clip. Equal starts never overlap. Ties use original order.
 fn indexed_overlaps(channels: &[model::Channel], clips: &[Clip]) -> Vec<Overlaps> {
-    let mut audio = vec![false; channels.iter().map(|c| usize::from(c.index) + 1).max().unwrap_or(0)];
+    let mut audio = vec![
+        false;
+        channels
+            .iter()
+            .map(|c| usize::from(c.index) + 1)
+            .max()
+            .unwrap_or(0)
+    ];
     for c in channels.iter().filter(|c| c.kind.is_sampler()) {
         audio[usize::from(c.index)] = true;
     }
@@ -236,7 +272,9 @@ fn indexed_overlaps(channels: &[model::Channel], clips: &[Clip]) -> Vec<Overlaps
             for &i in &row[a..a + n] {
                 let c = &clips[i];
                 if c.end() > c.position
-                    && let Some((&end, &j)) = previous.range((Excluded(c.position), Excluded(c.end()))).next_back()
+                    && let Some((&end, &j)) = previous
+                        .range((Excluded(c.position), Excluded(c.end())))
+                        .next_back()
                 {
                     out[i].fade_in = Some((j, end - c.position));
                 }
@@ -316,9 +354,17 @@ mod tests {
         for seed in 0..12 {
             let clips = varied_clips(seed, 300);
             let indexed = indexed_overlaps(&p.channels, &clips);
-            assert_eq!(indexed, model::crossfade::overlaps(&p.channels, &clips), "seed {seed}");
+            assert_eq!(
+                indexed,
+                model::crossfade::overlaps(&p.channels, &clips),
+                "seed {seed}"
+            );
             for (i, &overlap) in indexed.iter().enumerate() {
-                assert_eq!(overlap, model::crossfade::overlaps_of(&p.channels, &clips, i), "seed {seed}, clip {i}");
+                assert_eq!(
+                    overlap,
+                    model::crossfade::overlaps_of(&p.channels, &clips, i),
+                    "seed {seed}, clip {i}"
+                );
             }
         }
     }
@@ -333,8 +379,12 @@ mod tests {
         index.ensure(&app.state.session);
         for from in (0..130).step_by(3) {
             let to = from + 9;
-            let expected: Vec<_> =
-                clips.iter().enumerate().filter(|(_, c)| c.position <= to && c.end() >= from).map(|(i, _)| i).collect();
+            let expected: Vec<_> = clips
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.position <= to && c.end() >= from)
+                .map(|(i, _)| i)
+                .collect();
             assert_eq!(index.candidates(&clips, from, to), expected);
         }
         let mut preview = HashMap::new();
@@ -342,10 +392,18 @@ mod tests {
             let mut c = clips[i];
             c.position += 200;
             c.track = 20 + (i % 3) as u16;
-            c.source = if i % 2 == 0 { ClipSource::Channel(0) } else { ClipSource::Pattern(1) };
+            c.source = if i % 2 == 0 {
+                ClipSource::Channel(0)
+            } else {
+                ClipSource::Pattern(1)
+            };
             preview.insert(i, c);
         }
-        let displayed: Vec<_> = clips.iter().enumerate().map(|(i, c)| *preview.get(&i).unwrap_or(c)).collect();
+        let displayed: Vec<_> = clips
+            .iter()
+            .enumerate()
+            .map(|(i, c)| *preview.get(&i).unwrap_or(c))
+            .collect();
         let (audio, last, top, bottom) = index.summary(&clips, &preview);
         let expected_audio = displayed
             .iter()
@@ -362,7 +420,8 @@ mod tests {
     fn index_follows_real_edit_undo_redo_and_project_replacement() {
         let mut app = crate::app::App::new(None);
         app.state.session.project = crate::locked::Locked::new(project());
-        super::super::arr_mut(&mut app.state.session).clips = vec![Clip::new(10, 20, 0, ClipSource::Channel(0))];
+        super::super::arr_mut(&mut app.state.session).clips =
+            vec![Clip::new(10, 20, 0, ClipSource::Channel(0))];
         let mut index = RenderIndex::default();
         let last = |index: &mut RenderIndex, s: &Session| {
             index.ensure(s);

@@ -67,13 +67,19 @@ impl Live {
 
     /// The pass sounding at `tick`, if any.
     pub fn pass_at(&self, tick: u32) -> Option<&Clip> {
-        self.passes.iter().find(|c| c.position <= tick && tick < c.end()).filter(|_| tick < self.until())
+        self.passes
+            .iter()
+            .find(|c| c.position <= tick && tick < c.end())
+            .filter(|_| tick < self.until())
     }
 }
 
 /// `zone` on the session.
 pub fn zone_in(s: &crate::session::Session) -> Option<u32> {
-    (s.project.performance == Some(true)).then(|| start_marker(s)).flatten().filter(|&z| z > 0)
+    (s.project.performance == Some(true))
+        .then(|| start_marker(s))
+        .flatten()
+        .filter(|&z| z > 0)
 }
 
 pub fn column_of(cols: &[u32], tick: u32) -> usize {
@@ -86,7 +92,11 @@ pub fn sync_point(now: u32, z: u32, unit: u32, tolerant: bool) -> u32 {
     let unit = i64::from(unit.max(1));
     let rel = i64::from(now) - i64::from(z);
     let past = rel.rem_euclid(unit);
-    let at = if past == 0 || (tolerant && past < unit / 16) { rel - past } else { rel - past + unit };
+    let at = if past == 0 || (tolerant && past < unit / 16) {
+        rel - past
+    } else {
+        rel - past + unit
+    };
     (i64::from(z) + at).max(0) as u32
 }
 
@@ -106,7 +116,11 @@ impl Rng {
 pub fn step(motion: u8, col: usize, used: &[usize], rng: &mut Rng) -> Option<usize> {
     match motion {
         1 => None,
-        2 => used.iter().copied().find(|&k| k > col).or(used.first().copied()),
+        2 => used
+            .iter()
+            .copied()
+            .find(|&k| k > col)
+            .or(used.first().copied()),
         3 => Some(used.iter().copied().find(|&k| k > col).unwrap_or(col)),
         4 => used.iter().copied().find(|&k| k > col),
         5 if !used.is_empty() => Some(used[rng.below(used.len())]),
@@ -125,7 +139,12 @@ pub fn rng(at: u32, track: u16) -> Rng {
 /// `l`'s passes before `at` (or before it falls silent), the one sounding there cut short.
 pub fn cut_at(s: &crate::session::Session, l: &Live, at: u32) -> Vec<Clip> {
     let at = at.min(l.until());
-    let mut v: Vec<Clip> = l.passes.iter().filter(|c| c.position < at).copied().collect();
+    let mut v: Vec<Clip> = l
+        .passes
+        .iter()
+        .filter(|c| c.position < at)
+        .copied()
+        .collect();
     if let Some(c) = v.last_mut().filter(|c| c.end() > at) {
         let keep = at - c.position;
         let (w0, _) = window(s, c);
@@ -147,7 +166,13 @@ pub fn record(s: &mut crate::session::Session, stop: u32) -> usize {
         .iter()
         .filter(|(_, l)| !l.armed)
         .map(|(&t, l)| {
-            (t, cut_at(s, l, stop).into_iter().filter(|c| c.position >= z && c.length > 0).collect::<Vec<_>>())
+            (
+                t,
+                cut_at(s, l, stop)
+                    .into_iter()
+                    .filter(|c| c.position >= z && c.length > 0)
+                    .collect::<Vec<_>>(),
+            )
         })
         .filter(|(_, v)| !v.is_empty())
         .collect();
@@ -159,7 +184,10 @@ pub fn record(s: &mut crate::session::Session, stop: u32) -> usize {
     for (t, v) in takes {
         let (from, to) = (v[0].position, v.last().map_or(0, Clip::end));
         all.retain(|c| c.track != t || c.position < from || c.position >= to);
-        for c in all.iter_mut().filter(|c| c.track == t && c.position >= z && c.position < from && c.end() > from) {
+        for c in all
+            .iter_mut()
+            .filter(|c| c.track == t && c.position >= z && c.position < from && c.end() > from)
+        {
             let keep = from - c.position;
             let (w0, _) = window(s, c);
             c.window = Some((w0, w0 + to_src(s, c.source, f64::from(keep))));
@@ -197,7 +225,10 @@ pub struct MarkerForm {
 
 impl Default for MarkerForm {
     fn default() -> Self {
-        MarkerForm { count: 16, spacing: 4 }
+        MarkerForm {
+            count: 16,
+            spacing: 4,
+        }
     }
 }
 
@@ -208,7 +239,8 @@ impl MarkerForm {
 }
 
 /// The text of the question Prepare for performance mode asks first (§1).
-pub const CONFIRM: &str = "The project will be tweaked for best results in a live performance situation (no undo).";
+pub const CONFIRM: &str =
+    "The project will be tweaked for best results in a live performance situation (no undo).";
 
 /// The project as played (§3): the zone silent, each launched clip's passes on its track, and that track's own clips
 /// silent while they play (Haze's design).
@@ -224,7 +256,11 @@ pub fn apply(s: &crate::session::Session, p: &mut Project) {
         if from >= to {
             continue;
         }
-        for c in a.clips.iter_mut().filter(|c| c.track == t && c.position >= z && c.position < to && c.end() > from) {
+        for c in a
+            .clips
+            .iter_mut()
+            .filter(|c| c.track == t && c.position >= z && c.position < to && c.end() > from)
+        {
             if c.position < from {
                 let (w0, _) = window(s, c);
                 c.window = Some((w0, w0 + to_src(s, c.source, f64::from(from - c.position))));

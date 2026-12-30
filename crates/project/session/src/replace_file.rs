@@ -20,7 +20,11 @@ pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Replaces the file only if cancellation has not been requested before the rename.
-pub fn replace_cancelled(path: &Path, bytes: &[u8], cancelled: impl Fn() -> bool) -> std::io::Result<()> {
+pub fn replace_cancelled(
+    path: &Path,
+    bytes: &[u8],
+    cancelled: impl Fn() -> bool,
+) -> std::io::Result<()> {
     replace_checked(path, bytes, cancelled, || Ok(()))
 }
 
@@ -32,10 +36,18 @@ pub(crate) fn replace_checked(
     before_replace: impl FnOnce() -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     let check = || {
-        if cancelled() { Err(std::io::Error::other("Project saving cancelled")) } else { Ok(()) }
+        if cancelled() {
+            Err(std::io::Error::other("Project saving cancelled"))
+        } else {
+            Ok(())
+        }
     };
     check()?;
-    let target = if path.is_symlink() { std::fs::canonicalize(path)? } else { path.to_path_buf() };
+    let target = if path.is_symlink() {
+        std::fs::canonicalize(path)?
+    } else {
+        path.to_path_buf()
+    };
     // Open exclusively before taking responsibility for cleanup. Another
     // process may have left a file or symlink with the same name.
     let (mut file, tmp) = open_temp(|| beside(&target))?;
@@ -60,10 +72,14 @@ pub(crate) fn replace_checked(
     }
     // The rename itself reaches the disk with the folder (Unix; elsewhere the rename is enough).
     #[cfg(unix)]
-    if let Some(dir) = target
-        .parent()
-        .and_then(|d| std::fs::File::open(if d.as_os_str().is_empty() { Path::new(".") } else { d }).ok())
-    {
+    if let Some(dir) = target.parent().and_then(|d| {
+        std::fs::File::open(if d.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            d
+        })
+        .ok()
+    }) {
         let _ = dir.sync_all();
     }
     Ok(())
@@ -72,19 +88,28 @@ pub(crate) fn replace_checked(
 fn open_temp(mut next_path: impl FnMut() -> PathBuf) -> std::io::Result<(std::fs::File, PathBuf)> {
     for _ in 0..128 {
         let path = next_path();
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => return Ok((file, path)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     }
-    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create a unique temporary file"))
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not create a unique temporary file",
+    ))
 }
 
 /// The hidden file beside `target` the new bytes go into first: its name starts with a dot and does not end in the
 /// project's extension, so neither the browser nor a file dialog lists it.
 fn beside(target: &Path) -> PathBuf {
-    let name = target.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
+    let name = target
+        .file_name()
+        .map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
     let seq = NEXT_TMP.fetch_add(1, Ordering::Relaxed);
     target.with_file_name(format!(".{name}.{}.{seq}.tmp", std::process::id()))
 }
@@ -108,7 +133,11 @@ mod tests {
         replace(&p, b"first").unwrap();
         replace(&p, b"second, longer").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"second, longer");
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no file left beside it");
+        assert_eq!(
+            std::fs::read_dir(&d).unwrap().count(),
+            1,
+            "no file left beside it"
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -125,7 +154,11 @@ mod tests {
         assert!(replace(&q, b"new").is_err());
         assert_eq!(std::fs::read(&p).unwrap(), b"old");
         assert!(
-            !std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")),
+            !std::fs::read_dir(&d).unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp")),
             "nothing left beside it"
         );
         let _ = std::fs::remove_dir_all(d);
@@ -148,7 +181,11 @@ mod tests {
             });
             assert_eq!(result.unwrap_err().to_string(), "Project saving cancelled");
             assert_eq!(std::fs::read(&p).unwrap(), b"original");
-            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "temporary file removed");
+            assert_eq!(
+                std::fs::read_dir(&d).unwrap().count(),
+                1,
+                "temporary file removed"
+            );
         }
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -167,7 +204,10 @@ mod tests {
         replace(&link, b"new").unwrap();
         assert!(link.is_symlink(), "still a link");
         assert_eq!(std::fs::read(&real).unwrap(), b"new");
-        assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(
+            std::fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -188,7 +228,13 @@ mod tests {
             }
         });
         assert!(p.is_file());
-        assert!(!std::fs::read_dir(&d).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        assert!(
+            !std::fs::read_dir(&d).unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -202,7 +248,10 @@ mod tests {
         let (file, path) = open_temp(|| names.next().unwrap()).unwrap();
         assert_eq!(path, fresh);
         drop(file);
-        assert_eq!(std::fs::read(&existing).unwrap(), b"belongs to another save");
+        assert_eq!(
+            std::fs::read(&existing).unwrap(),
+            b"belongs to another save"
+        );
         std::fs::remove_dir_all(d).unwrap();
     }
 }

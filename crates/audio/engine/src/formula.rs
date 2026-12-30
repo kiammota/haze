@@ -47,7 +47,10 @@ impl Default for Rng {
 
 impl Rng {
     /// A uniform value in 0..1.
-    #[expect(clippy::should_implement_trait, reason = "The public generator API returns a value on every call")]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "The public generator API returns a value on every call"
+    )]
     pub fn next(&mut self) -> f64 {
         let mut x = self.0;
         x ^= x << 13;
@@ -60,7 +63,11 @@ impl Rng {
 
 /// A value in 0..1 for a seed: the same seed gives the same value (`SeededRand`).
 pub fn seeded(seed: f64) -> f64 {
-    let s = if seed.is_finite() { seed.trunc() as i64 as u64 } else { 0 };
+    let s = if seed.is_finite() {
+        seed.trunc() as i64 as u64
+    } else {
+        0
+    };
     // SplitMix64.
     let mut z = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -185,7 +192,10 @@ impl Formula {
 
     /// Parses `text`, saying what is wrong with it.
     pub fn compile(text: &str) -> Result<Formula, Error> {
-        let mut p = Parser { s: text.as_bytes(), at: 0 };
+        let mut p = Parser {
+            s: text.as_bytes(),
+            at: 0,
+        };
         if p.peek().is_none() {
             return Err(Error::Empty);
         }
@@ -199,7 +209,13 @@ impl Formula {
 
     /// The formula for a link's `input`, put into 0..1 (NaN gives 0).
     pub fn map(&self, input: f64) -> f64 {
-        self.value(&Vars { input, ..Vars::default() }, &mut Rng::default())
+        self.value(
+            &Vars {
+                input,
+                ..Vars::default()
+            },
+            &mut Rng::default(),
+        )
     }
 
     /// The formula's value, put into 0..1 (NaN gives 0).
@@ -230,7 +246,11 @@ fn bool01(b: bool) -> f64 {
 /// An int of `x` for the integer operators (rounded, ties to even, as the original does with fractions: spec
 /// "Operators").
 fn int(x: f64) -> i64 {
-    if x.is_finite() { x.round_ties_even() as i64 } else { 0 }
+    if x.is_finite() {
+        x.round_ties_even() as i64
+    } else {
+        0
+    }
 }
 
 fn eval(n: &Node, v: &Vars, rng: &mut Rng) -> f64 {
@@ -255,7 +275,11 @@ fn eval(n: &Node, v: &Vars, rng: &mut Rng) -> f64 {
         // The factorial of the nearest whole number (ties to even, as Round): 1 for 0 and below.
         Node::Fact(a) => {
             let x = eval(a, v, rng).round_ties_even();
-            if x.is_nan() { x } else { (1..=x.clamp(0.0, 171.0) as u32).map(f64::from).product() }
+            if x.is_nan() {
+                x
+            } else {
+                (1..=x.clamp(0.0, 171.0) as u32).map(f64::from).product()
+            }
         }
         Node::Bin(op, a, b) => {
             let (a, b) = (eval(a, v, rng), eval(b, v, rng));
@@ -396,7 +420,11 @@ fn fold(x: f64) -> f64 {
 /// `x` as it is inside 0..1; past its ends, the fraction of `x + w` (taking the sign of `x + w`: below 0, mostly
 /// negative). 1.04 with `w` 0.5 gives 0.54, 1.6 gives 0.1.
 fn warp(x: f64, w: f64) -> f64 {
-    if (0.0..=1.0).contains(&x) { x } else { (x + w).fract() }
+    if (0.0..=1.0).contains(&x) {
+        x
+    } else {
+        (x + w).fract()
+    }
 }
 
 /// `x` (0..1) curved by `t`: 0 leaves it, positive bends it up, negative down; the curve is exponential,
@@ -442,10 +470,19 @@ impl Parser<'_> {
             return None;
         }
         let mut end = start;
-        while self.s.get(end).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+        while self
+            .s
+            .get(end)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+        {
             end += 1;
         }
-        Some((std::str::from_utf8(&self.s[start..end]).ok()?.to_ascii_lowercase(), end))
+        Some((
+            std::str::from_utf8(&self.s[start..end])
+                .ok()?
+                .to_ascii_lowercase(),
+            end,
+        ))
     }
 
     /// Takes the operator word `w` if it is next.
@@ -615,30 +652,52 @@ impl Parser<'_> {
     }
 
     fn atom(&mut self) -> Result<Node, Error> {
-        let Some(c) = self.peek() else { return Err(Error::Arguments) };
+        let Some(c) = self.peek() else {
+            return Err(Error::Arguments);
+        };
         if c == b'(' {
             self.at += 1;
             let n = self.expr()?;
-            return if self.eat(b')') { Ok(n) } else { Err(Error::Syntax(self.at)) };
+            return if self.eat(b')') {
+                Ok(n)
+            } else {
+                Err(Error::Syntax(self.at))
+            };
         }
         if c.is_ascii_digit() || c == b'.' {
             let start = self.at;
-            while self.s.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
+            while self
+                .s
+                .get(self.at)
+                .is_some_and(|c| c.is_ascii_digit() || *c == b'.')
+            {
                 self.at += 1;
             }
             // An exponent: 1e-3.
-            if self.s.get(self.at).is_some_and(|c| *c == b'e' || *c == b'E')
-                && self.s.get(self.at + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'-' || *c == b'+')
+            if self
+                .s
+                .get(self.at)
+                .is_some_and(|c| *c == b'e' || *c == b'E')
+                && self
+                    .s
+                    .get(self.at + 1)
+                    .is_some_and(|c| c.is_ascii_digit() || *c == b'-' || *c == b'+')
             {
                 self.at += 2;
                 while self.s.get(self.at).is_some_and(u8::is_ascii_digit) {
                     self.at += 1;
                 }
             }
-            let text = std::str::from_utf8(&self.s[start..self.at]).map_err(|_| Error::Syntax(start))?;
-            return text.parse().map(Node::Num).map_err(|_| Error::Syntax(start));
+            let text =
+                std::str::from_utf8(&self.s[start..self.at]).map_err(|_| Error::Syntax(start))?;
+            return text
+                .parse()
+                .map(Node::Num)
+                .map_err(|_| Error::Syntax(start));
         }
-        let Some((name, end)) = self.word() else { return Err(Error::Syntax(self.at)) };
+        let Some((name, end)) = self.word() else {
+            return Err(Error::Syntax(self.at));
+        };
         self.at = end;
         let var = match name.as_str() {
             "input" => Some(Var::Input),
@@ -663,7 +722,9 @@ impl Parser<'_> {
             }
             return Ok(Node::Var(var));
         }
-        let Some((f, n)) = Func::of(&name) else { return Err(Error::Unknown(name)) };
+        let Some((f, n)) = Func::of(&name) else {
+            return Err(Error::Unknown(name));
+        };
         if !self.eat(b'(') {
             return Err(Error::Arguments);
         }
@@ -723,8 +784,19 @@ mod tests {
         assert_eq!(f("Input/0").map(0.5), 1.0, "infinity, put into 0..1");
         assert_eq!(Formula::compile(""), Err(Error::Empty));
         assert_eq!(Formula::compile("a*"), Err(Error::Arguments));
-        assert_eq!(Formula::compile("foo(Input)"), Err(Error::Unknown("foo".into())));
-        for bad in ["1-", "Inp", "(Input", "Input)", "max(1)", "max(1,2,3)", "sin"] {
+        assert_eq!(
+            Formula::compile("foo(Input)"),
+            Err(Error::Unknown("foo".into()))
+        );
+        for bad in [
+            "1-",
+            "Inp",
+            "(Input",
+            "Input)",
+            "max(1)",
+            "max(1,2,3)",
+            "sin",
+        ] {
             assert!(Formula::parse(bad).is_none(), "{bad}");
         }
     }
@@ -791,15 +863,29 @@ mod tests {
         ] {
             assert!(Formula::compile(s).is_ok(), "{s}");
         }
-        let v = Vars { a: 0.25, b: 1.0, ..Vars::default() };
+        let v = Vars {
+            a: 0.25,
+            b: 1.0,
+            ..Vars::default()
+        };
         assert_eq!(at("Case(b,1-a,a)", v), 0.75);
     }
 
     /// Formula Controller's variables (spec: plugins/fruity-formula-controller.md "The formula language").
     #[test]
     fn variables() {
-        let v = Vars { a: 0.25, b: 0.5, c: 0.75, song_time: 3.5, tempo: 130.0, ..Vars::default() };
-        assert_eq!(at("a*0.5+b*0.25+c*0.125", v), 0.25 * 0.5 + 0.5 * 0.25 + 0.75 * 0.125);
+        let v = Vars {
+            a: 0.25,
+            b: 0.5,
+            c: 0.75,
+            song_time: 3.5,
+            tempo: 130.0,
+            ..Vars::default()
+        };
+        assert_eq!(
+            at("a*0.5+b*0.25+c*0.125", v),
+            0.25 * 0.5 + 0.5 * 0.25 + 0.75 * 0.125
+        );
         assert_eq!(at("Frac(SongTime)", v), 0.5);
         assert_eq!(at("SongTime()/7", v), 0.5);
         assert_eq!(at("GetTempo/260", v), 0.5);

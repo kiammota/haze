@@ -38,7 +38,8 @@ fn fractional_clip_edges_affect_the_actual_audio_at_multiple_rates() {
             [x, x]
         })
         .collect();
-    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &samples).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &samples)
+        .unwrap();
 
     for rate in [44_100, 48_000, 96_000] {
         let base = render_clip(&path, rate, 8.0, 40.0);
@@ -46,15 +47,27 @@ fn fractional_clip_edges_affect_the_actual_audio_at_multiple_rates() {
         let audible_frames = |audio: &[f32]| {
             let audible = |frame: &[f32]| frame.iter().any(|s| s.abs() > 0.01);
             let frames = audio.as_chunks::<2>().0;
-            let first = frames.iter().position(|frame| audible(frame)).expect("audible clip start");
-            let last = frames.iter().rposition(|frame| audible(frame)).expect("audible clip end");
+            let first = frames
+                .iter()
+                .position(|frame| audible(frame))
+                .expect("audible clip start");
+            let last = frames
+                .iter()
+                .rposition(|frame| audible(frame))
+                .expect("audible clip end");
             (first as i64, last as i64)
         };
         let (a, b) = audible_frames(&base);
         let (c, d) = audible_frames(&shifted);
         // At 120 BPM and 96 PPQ a half tick is rate / 384 frames.
         let expected = (f64::from(rate) / 384.0).round() as i64;
-        assert!((c - a - expected).abs() <= 3, "{rate} Hz start: {a} -> {c}, expected {expected}");
-        assert!((d - b - expected).abs() <= 3, "{rate} Hz end: {b} -> {d}, expected {expected}");
+        assert!(
+            (c - a - expected).abs() <= 3,
+            "{rate} Hz start: {a} -> {c}, expected {expected}"
+        );
+        assert!(
+            (d - b - expected).abs() <= 3,
+            "{rate} Hz end: {b} -> {d}, expected {expected}"
+        );
     }
 }

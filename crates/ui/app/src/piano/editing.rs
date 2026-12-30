@@ -7,12 +7,18 @@
 use super::*;
 
 pub fn velocity_at(panel: Rect, y: f32) -> u8 {
-    ((panel.bottom() - y) / panel.h * 128.0).round().clamp(0.0, 128.0) as u8
+    ((panel.bottom() - y) / panel.h * 128.0)
+        .round()
+        .clamp(0.0, 128.0) as u8
 }
 
 /// The channel index (`Note::channel`) the piano roll edits.
 pub fn channel(s: &State) -> Option<u16> {
-    s.session.project.channels.get(s.selected_channel).map(|c| c.index)
+    s.session
+        .project
+        .channels
+        .get(s.selected_channel)
+        .map(|c| c.index)
 }
 
 /// Undo the newest step of the project's history; returns false when there is nothing to undo.
@@ -31,7 +37,9 @@ pub fn rescale(s: &mut State, from: u16, to: u16) {
     let p = &mut s.piano;
     p.scroll_x *= k;
     p.last_len = rescale_length(p.last_len, from, to);
-    p.range = p.range.map(|(a, b)| (rescale_tick(a, from, to), rescale_tick(b, from, to)));
+    p.range = p
+        .range
+        .map(|(a, b)| (rescale_tick(a, from, to), rescale_tick(b, from, to)));
     p.clipboard.iter_mut().for_each(|n| n.rescale(from, to));
     if let Some((_, x, _)) = &mut p.zoom_back {
         *x *= k;
@@ -41,8 +49,16 @@ pub fn rescale(s: &mut State, from: u16, to: u16) {
 /// Add a note with the defaults of a step (patterns.md) at `tick`/`key`; returns its index.
 pub fn add_note(s: &mut State, channel: u16, tick: u32, key: i32) -> usize {
     let ppq = u32::from(s.session.project.ppq.max(4));
-    let length = if s.piano.last_len > 0 { s.piano.last_len } else { ppq / 2 };
-    let mut note = Note { length, key: key.clamp(0, TOP_KEY) as u16, ..Note::step(channel, tick) };
+    let length = if s.piano.last_len > 0 {
+        s.piano.last_len
+    } else {
+        ppq / 2
+    };
+    let mut note = Note {
+        length,
+        key: key.clamp(0, TOP_KEY) as u16,
+        ..Note::step(channel, tick)
+    };
     if let Some(t) = s.piano.last_controls {
         copy_controls(&t, &mut note);
     }
@@ -60,7 +76,9 @@ pub fn paint_mono(s: &mut State, i: usize) -> usize {
     if !crate::prefs::check(&crate::prefs::MONO_PAINTING) {
         return i;
     }
-    let Some(&n) = notes(&s.session).get(i) else { return i };
+    let Some(&n) = notes(&s.session).get(i) else {
+        return i;
+    };
     let (start, end) = (n.position, n.position + shown_len(&s.session, &n));
     let gone: Vec<usize> = notes(&s.session)
         .iter()
@@ -103,7 +121,9 @@ pub fn copy_controls(from: &Note, to: &mut Note) {
 /// The note type new notes get (the colour tab's Slide and Portamento toggles, keys S and O; spec:
 /// ui/piano-note-properties.md §5): the last clicked note's, as its other controls are.
 pub fn new_type(s: &State) -> (bool, bool) {
-    s.piano.last_controls.map_or((false, false), |n| (n.slide(), n.porta()))
+    s.piano
+        .last_controls
+        .map_or((false, false), |n| (n.slide(), n.porta()))
 }
 
 /// Toggle new notes' slide (`slide`) or portamento switch; returns the new state.
@@ -158,7 +178,13 @@ pub fn finish_edit(s: &mut State) {
         for (new, &old) in order.iter().enumerate() {
             new_index[old] = new;
         }
-        s.piano.sel = s.piano.sel.iter().filter(|&&i| i < new_index.len()).map(|&i| new_index[i]).collect();
+        s.piano.sel = s
+            .piano
+            .sel
+            .iter()
+            .filter(|&&i| i < new_index.len())
+            .map(|&i| new_index[i])
+            .collect();
     }
 }
 
@@ -176,7 +202,11 @@ pub fn notes_in(s: &State, g: &Geom, r: Rect) -> Vec<usize> {
     let notes = notes(&s.session);
     let layout = super::NoteLayout::new(g, notes, channel(s));
     (0..notes.len())
-        .filter(|&i| layout.rect(i).is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0))
+        .filter(|&i| {
+            layout
+                .rect(i)
+                .is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0)
+        })
         .collect()
 }
 
@@ -200,7 +230,12 @@ pub fn targets(s: &State) -> Vec<usize> {
     if !sel.is_empty() {
         return sel;
     }
-    notes(&s.session).iter().enumerate().filter(|(_, n)| Some(n.channel) == ch).map(|(i, _)| i).collect()
+    notes(&s.session)
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| Some(n.channel) == ch)
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// Move notes by `dt` ticks and `dk` keys; refused (false) when any would leave tick 0 / the key range.
@@ -208,7 +243,9 @@ pub fn shift(s: &mut State, idx: &[usize], dt: i64, dk: i32) -> bool {
     let ok = idx
         .iter()
         .filter_map(|&i| notes(&s.session).get(i))
-        .all(|n| i64::from(n.position) + dt >= 0 && (0..=TOP_KEY).contains(&(i32::from(n.key) + dk)));
+        .all(|n| {
+            i64::from(n.position) + dt >= 0 && (0..=TOP_KEY).contains(&(i32::from(n.key) + dk))
+        });
     if !ok || idx.is_empty() {
         return false;
     }
@@ -251,7 +288,12 @@ pub fn slice_range(s: &mut State, tick: u32, lo: i32, hi: i32) -> usize {
         p.notes[i].length = tick - n.position;
         // The second half is a new note. Keeping the source id can make it take
         // the original's identity when the session assigns ids after the edit.
-        p.notes.push(Note { position: tick, length: n.position + n.length - tick, id: model::Id::NONE, ..n });
+        p.notes.push(Note {
+            position: tick,
+            length: n.position + n.length - tick,
+            id: model::Id::NONE,
+            ..n
+        });
     }
     s.piano.clear_selection();
     finish_edit(s);
@@ -276,7 +318,11 @@ pub fn insert_space(s: &mut State) -> (u32, u32) {
         .find(|&(start, _, _)| start <= s.session.pat_pos)
         .map(|(_, bar, _)| bar)
         .unwrap_or(ppq * 4);
-    let (r0, r1) = s.piano.range.filter(|r| r.1 > r.0).unwrap_or((s.session.pat_pos, s.session.pat_pos + bar));
+    let (r0, r1) = s
+        .piano
+        .range
+        .filter(|r| r.1 > r.0)
+        .unwrap_or((s.session.pat_pos, s.session.pat_pos + bar));
     let len = r1 - r0;
     snapshot_as(&mut s.session, "Piano roll insert space");
     let ch = channel(s);
@@ -289,7 +335,12 @@ pub fn insert_space(s: &mut State) -> (u32, u32) {
         if n.length > 0 && n.position < r0 && r0 < n.position + n.length {
             let right_len = n.position + n.length - r0;
             n.length = r0 - n.position;
-            split_new.push(Note { position: r0 + len, length: right_len, id: model::Id::NONE, ..*n });
+            split_new.push(Note {
+                position: r0 + len,
+                length: right_len,
+                id: model::Id::NONE,
+                ..*n
+            });
         } else if n.position >= r0 {
             n.position = n.position.saturating_add(len);
         }
@@ -308,7 +359,9 @@ pub fn insert_space(s: &mut State) -> (u32, u32) {
 
 /// Ctrl+Delete: remove the time selection (cutting notes at its edges, dropping notes inside, pulling later notes left).
 pub fn delete_space(s: &mut State) -> bool {
-    let Some((r0, r1)) = s.piano.range.filter(|r| r.1 > r.0) else { return false };
+    let Some((r0, r1)) = s.piano.range.filter(|r| r.1 > r.0) else {
+        return false;
+    };
     let len = r1 - r0;
     snapshot_as(&mut s.session, "Piano roll delete space");
     let ch = channel(s);
@@ -317,15 +370,22 @@ pub fn delete_space(s: &mut State) -> bool {
     for t in [r0, r1] {
         let mut extra = Vec::new();
         for n in &mut p.notes {
-            if Some(n.channel) == ch && n.length > 0 && n.position < t && t < n.position + n.length {
+            if Some(n.channel) == ch && n.length > 0 && n.position < t && t < n.position + n.length
+            {
                 let right_len = n.position + n.length - t;
                 n.length = t - n.position;
-                extra.push(Note { position: t, length: right_len, id: model::Id::NONE, ..*n });
+                extra.push(Note {
+                    position: t,
+                    length: right_len,
+                    id: model::Id::NONE,
+                    ..*n
+                });
             }
         }
         p.notes.extend(extra);
     }
-    p.notes.retain(|n| Some(n.channel) != ch || n.position < r0 || n.position >= r1);
+    p.notes
+        .retain(|n| Some(n.channel) != ch || n.position < r0 || n.position >= r1);
     for n in &mut p.notes {
         if Some(n.channel) == ch && n.position >= r1 {
             n.position -= len;
@@ -348,18 +408,32 @@ pub fn delete_space(s: &mut State) -> bool {
 /// marker once the user has placed it, else at that note's own place inside its bar, in bar 1. When a pasted note would
 /// then start on or inside an unselected note of the same key, the whole paste goes one snap unit later (once).
 pub fn paste_tick(s: &State, clip: &[Note]) -> u32 {
-    let Some(first) = clip.iter().map(|n| n.position).min() else { return 0 };
-    let at = if s.piano.marker_placed { s.session.pat_pos } else { first - bar_start(&s.session, first) };
+    let Some(first) = clip.iter().map(|n| n.position).min() else {
+        return 0;
+    };
+    let at = if s.piano.marker_placed {
+        s.session.pat_pos
+    } else {
+        first - bar_start(&s.session, first)
+    };
     let ch = channel(s);
     let sel = s.piano.selection(s.pattern(), ch);
     let lands_on = |m: &Note| {
         clip.iter().any(|n| {
-            n.key == m.key && (m.position..m.position + shown_len(&s.session, m)).contains(&(n.position - first + at))
+            n.key == m.key
+                && (m.position..m.position + shown_len(&s.session, m))
+                    .contains(&(n.position - first + at))
         })
     };
-    let hit =
-        notes(&s.session).iter().enumerate().any(|(i, m)| Some(m.channel) == ch && !sel.contains(&i) && lands_on(m));
-    if hit { at + crate::piano_snap::unit(s).unwrap_or(1) } else { at }
+    let hit = notes(&s.session)
+        .iter()
+        .enumerate()
+        .any(|(i, m)| Some(m.channel) == ch && !sel.contains(&i) && lands_on(m));
+    if hit {
+        at + crate::piano_snap::unit(s).unwrap_or(1)
+    } else {
+        at
+    }
 }
 
 /// Move notes `dt` ticks inside 0 .. [`pattern_end`], a start that leaves it coming back in at the other end
@@ -383,12 +457,19 @@ pub fn rotate(s: &mut State, idx: &[usize], dt: i64) -> bool {
 /// Paste `notes` so the earliest starts at `at`, on this channel; the pasted notes become the selection.
 pub fn paste(s: &mut State, clip: &[Note], at: u32) {
     let Some(ch) = channel(s) else { return };
-    let Some(first) = clip.iter().map(|n| n.position).min() else { return };
+    let Some(first) = clip.iter().map(|n| n.position).min() else {
+        return;
+    };
     snapshot(&mut s.session);
     let p = pattern_mut(&mut s.session);
     let start = p.notes.len();
     for n in clip {
-        p.notes.push(Note { position: n.position - first + at, channel: ch, id: model::Id::NONE, ..*n });
+        p.notes.push(Note {
+            position: n.position - first + at,
+            channel: ch,
+            id: model::Id::NONE,
+            ..*n
+        });
     }
     // Copies of grouped notes make groups of their own (spec: ui/piano-note-groups.md §2).
     crate::note_groups::regroup_copies(&mut p.notes, start);
@@ -400,13 +481,19 @@ pub fn paste(s: &mut State, clip: &[Note], at: u32) {
 /// Scroll vertically so the channel's notes (or C5) are centred in a grid `view_h` pixels tall.
 pub fn center_keys(s: &mut State, view_h: f32) {
     let ch = channel(s);
-    let keys: Vec<i32> = notes(&s.session).iter().filter(|n| Some(n.channel) == ch).map(|n| i32::from(n.key)).collect();
+    let keys: Vec<i32> = notes(&s.session)
+        .iter()
+        .filter(|n| Some(n.channel) == ch)
+        .map(|n| i32::from(n.key))
+        .collect();
     let center = match (keys.iter().min(), keys.iter().max()) {
         (Some(lo), Some(hi)) => (lo + hi) as f32 / 2.0,
         _ => 60.0,
     };
     let row = s.piano.row_h;
     let max = (TOP_KEY + 1) as f32 * row - view_h;
-    s.piano.scroll_y = ((TOP_KEY as f32 - center) * row - view_h / 2.0 + row / 2.0).clamp(0.0, max.max(0.0)).round();
+    s.piano.scroll_y = ((TOP_KEY as f32 - center) * row - view_h / 2.0 + row / 2.0)
+        .clamp(0.0, max.max(0.0))
+        .round();
     s.piano.scroll_x = 0.0;
 }

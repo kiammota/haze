@@ -261,7 +261,9 @@ pub fn handle_key(
             *anchor = (len > 0).then_some(0);
             *cursor = len;
         }
-        Key::Character(c) if ctrl && !alt && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) => {
+        Key::Character(c)
+            if ctrl && !alt && (c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x")) =>
+        {
             if let Some((lo, hi)) = selection(s, *cursor, *anchor) {
                 let b0 = byte_at(s, lo);
                 let b1 = byte_at(s, hi);
@@ -288,7 +290,11 @@ pub fn handle_key(
         }
         _ => return KeyOutcome::Ignored,
     }
-    if changed { KeyOutcome::Changed } else { KeyOutcome::Moved }
+    if changed {
+        KeyOutcome::Changed
+    } else {
+        KeyOutcome::Moved
+    }
 }
 
 /// Renders a single-line editable text region with selection highlight, cursor-following
@@ -333,7 +339,11 @@ pub fn draw(
         *c.xs.borrow_mut() = xs.clone();
     }
     let draw_x = clip.x - scroll;
-    let sel = if focused { selection(text, cursor, anchor) } else { None };
+    let sel = if focused {
+        selection(text, cursor, anchor)
+    } else {
+        None
+    };
     ui.c.push_clip(clip);
     if let Some((lo, hi)) = sel {
         let sx = draw_x + xs[lo] - style.sel_pad_x;
@@ -342,7 +352,11 @@ pub fn draw(
         let sh = (clip.h - style.sel_inset_y * 2.0).max(1.0);
         ui.c.fill_rect(Rect::new(sx, sy, sw, sh), style.sel_bg);
     }
-    let ink = if sel.is_some() { style.sel_text.unwrap_or(style.text) } else { style.text };
+    let ink = if sel.is_some() {
+        style.sel_text.unwrap_or(style.text)
+    } else {
+        style.text
+    };
     ui.c.text(style.font, draw_x, text_y, ink, text);
     if focused {
         let max_cx = clip.x + (text_w - style.caret_w).max(0.0);

@@ -45,7 +45,14 @@ pub struct Fav {
 
 /// Keys of the rows that start opened (the project tab shows Patterns, like the screenshot).
 pub fn default_open() -> std::collections::HashSet<String> {
-    ["1:Current project", "1:Current project/Patterns", "2:Plugin library"].iter().map(|k| k.to_string()).collect()
+    [
+        "1:Current project",
+        "1:Current project/Patterns",
+        "2:Plugin library",
+    ]
+    .iter()
+    .map(|k| k.to_string())
+    .collect()
 }
 
 /// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover

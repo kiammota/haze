@@ -37,7 +37,11 @@ impl Glide {
     pub fn ramp(&mut self, target: f32, n: usize, limit: f32) -> Ramp {
         let cur = self.value;
         if n == 0 {
-            return Ramp { start: cur, step: 0.0, end: cur };
+            return Ramp {
+                start: cur,
+                step: 0.0,
+                end: cur,
+            };
         }
         let nf = n as f32;
         let mut step = (target - cur) / nf;
@@ -53,7 +57,11 @@ impl Glide {
             v
         };
         self.value = end;
-        Ramp { start: cur, step, end }
+        Ramp {
+            start: cur,
+            step,
+            end,
+        }
     }
 }
 
@@ -72,7 +80,12 @@ pub fn running_gain(x: &mut [f32], r: Ramp, lanes: bool) {
     let mut j0 = 0;
     if lanes {
         let s4 = 4.0 * r.step;
-        let mut lane = [r.start, r.start + r.step, r.start + 2.0 * r.step, r.start + 0.75 * s4];
+        let mut lane = [
+            r.start,
+            r.start + r.step,
+            r.start + 2.0 * r.step,
+            r.start + 0.75 * s4,
+        ];
         let vec = 16 * (n / 16);
         for j in 0..vec {
             x[j] *= lane[j % 4];
@@ -112,7 +125,11 @@ impl SvfTables {
             }
             t
         };
-        SvfTables { kf, full: make(kf), half: make(kf * 0.5) }
+        SvfTables {
+            kf,
+            full: make(kf),
+            half: make(kf * 0.5),
+        }
     }
 }
 
@@ -215,7 +232,14 @@ pub struct FilterRun {
 }
 
 impl FilterRun {
-    pub fn new(header: [i32; 10], kind: u8, oversample_flag: bool, track: bool, rate: u32, volume: f32) -> FilterRun {
+    pub fn new(
+        header: [i32; 10],
+        kind: u8,
+        oversample_flag: bool,
+        track: bool,
+        rate: u32,
+        volume: f32,
+    ) -> FilterRun {
         let h0 = header[0];
         let mut n = (h0 - 1).max(0) as usize;
         let mut spread = None;
@@ -224,7 +248,11 @@ impl FilterRun {
             spread = Some(if n == 1 { 0.5 } else { 0.75 });
         }
         let oversample = (oversample_flag && rate <= 176_399) || (kind == 11 && rate <= 88_199);
-        let pairs = if kind == 12 { n + 1 + if track { 5 } else { 0 } } else { 0 };
+        let pairs = if kind == 12 {
+            n + 1 + if track { 5 } else { 0 }
+        } else {
+            0
+        };
         FilterRun {
             kind,
             stages: n + 1,
@@ -302,7 +330,15 @@ impl FilterRun {
                 }
             } else if !(r.step == 0.0 && r.start == 0.0) {
                 let shaped: Vec<f32> = x.iter().map(|&v| sh.apply(v, pre)).collect();
-                running_gain(x, Ramp { start: 1.0 - r.start, step: -r.step, end: 1.0 - r.end }, true);
+                running_gain(
+                    x,
+                    Ramp {
+                        start: 1.0 - r.start,
+                        step: -r.step,
+                        end: 1.0 - r.end,
+                    },
+                    true,
+                );
                 let mut g = r.start;
                 for (o, v) in x.iter_mut().zip(shaped) {
                     *o += v * g;
@@ -314,7 +350,15 @@ impl FilterRun {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn filter(&mut self, x: &mut [f32], inp: Inputs, kf: f32, ramp_a: f32, svf: &SvfTables, over: bool) {
+    fn filter(
+        &mut self,
+        x: &mut [f32],
+        inp: Inputs,
+        kf: f32,
+        ramp_a: f32,
+        svf: &SvfTables,
+        over: bool,
+    ) {
         let kind = self.kind;
         let c = f64::from(inp.c);
         let mut r = f64::from(inp.r);
@@ -330,7 +374,11 @@ impl FilterRun {
         let first = self.first;
         match kind {
             0 => {
-                let cm = if c <= 0.0 { 0.0 } else { e(c, 26.0, f64::from(0.0396f32)) };
+                let cm = if c <= 0.0 {
+                    0.0
+                } else {
+                    e(c, 26.0, f64::from(0.0396f32))
+                };
                 let mut q = if r <= 0.0 {
                     1.0
                 } else if r >= 1.0 {
@@ -344,10 +392,26 @@ impl FilterRun {
                 let table = if over { &svf.half } else { &svf.full };
                 let lv = |hv: i32, art: f32| -> f32 {
                     let v = curve(hv as f32 * (1.0 / 128.0)) * art;
-                    if nst > 1 { if v > 0.0 { s(f64::from(v).powf(1.0 / sn)) } else { 0.0 } } else { v }
+                    if nst > 1 {
+                        if v > 0.0 {
+                            s(f64::from(v).powf(1.0 / sn))
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        v
+                    }
                 };
-                let mixes = [lv(self.header[4], inp.low), lv(self.header[5], inp.band), lv(self.header[6], inp.high)];
-                let mut mr = [Ramp { start: 0.0, step: 0.0, end: 0.0 }; 3];
+                let mixes = [
+                    lv(self.header[4], inp.low),
+                    lv(self.header[5], inp.band),
+                    lv(self.header[6], inp.high),
+                ];
+                let mut mr = [Ramp {
+                    start: 0.0,
+                    step: 0.0,
+                    end: 0.0,
+                }; 3];
                 for k in 0..3 {
                     if first {
                         self.mix[k].value = mixes[k];
@@ -364,11 +428,22 @@ impl FilterRun {
                         stage.q.value = qt;
                     }
                     let fr = stage.f.ramp(ft, n, limit);
-                    let mut qr =
-                        if k == 0 { stage.q.ramp(qt, n, limit) } else { Ramp { start: 1.0, step: 0.0, end: 1.0 } };
+                    let mut qr = if k == 0 {
+                        stage.q.ramp(qt, n, limit)
+                    } else {
+                        Ramp {
+                            start: 1.0,
+                            step: 0.0,
+                            end: 1.0,
+                        }
+                    };
                     if self.track {
                         let top = fr.start.max(fr.end);
-                        qr.start = if k == 0 { (qr.start * kf) / top } else { kf / top };
+                        qr.start = if k == 0 {
+                            (qr.start * kf) / top
+                        } else {
+                            kf / top
+                        };
                     }
                     let moving = fr.step != 0.0 || qr.step != 0.0;
                     let (mut f, mut qq) = (fr.start, qr.start);
@@ -417,7 +492,11 @@ impl FilterRun {
                 }
             }
             1 | 2 => {
-                let cm = if c <= 0.0 { 0.0 } else { e(c, 76.0, 0.01324).min(1.6) };
+                let cm = if c <= 0.0 {
+                    0.0
+                } else {
+                    e(c, 76.0, 0.01324).min(1.6)
+                };
                 let rm = if r <= 0.0 {
                     1.0
                 } else if r >= 1.0 {
@@ -462,7 +541,9 @@ impl FilterRun {
                 } else {
                     match kind {
                         3 => e(c, 1501.0, f64::from(0.000_664_67f32)),
-                        6 => e(c, 1501.0, f64::from(0.000_399_93f32)).min(1.0001).min(0.6001),
+                        6 => e(c, 1501.0, f64::from(0.000_399_93f32))
+                            .min(1.0001)
+                            .min(0.6001),
                         _ => e(c, 1501.0, f64::from(0.000_399_93f32)).min(1.0001),
                     }
                 };
@@ -508,8 +589,10 @@ impl FilterRun {
                     }
                 };
                 let a = if matches!(kind, 8..=10) {
-                    let xg = s(f64::from(s(f64::from(self.header[4]) * f64::from(inp.low))) * 0.015625);
-                    let a = s(f64::from(s((f64::from(xg) * 8f64.ln()).exp() - 1.0)) * 0.125 + 0.125);
+                    let xg =
+                        s(f64::from(s(f64::from(self.header[4]) * f64::from(inp.low))) * 0.015625);
+                    let a =
+                        s(f64::from(s((f64::from(xg) * 8f64.ln()).exp() - 1.0)) * 0.125 + 0.125);
                     roots(f64::from(a))
                 } else {
                     1.0
@@ -538,7 +621,13 @@ impl FilterRun {
                         }
                         4 => {
                             let d = 1.0 / (alpha + 1.0);
-                            [d * alpha, 0.0, d * (-alpha), d * cs * (-2.0), d * (1.0 - alpha)]
+                            [
+                                d * alpha,
+                                0.0,
+                                d * (-alpha),
+                                d * cs * (-2.0),
+                                d * (1.0 - alpha),
+                            ]
                         }
                         5 => {
                             let d = 1.0 / (alpha + 1.0);
@@ -570,7 +659,13 @@ impl FilterRun {
                         9 => {
                             let d = 1.0 / (alpha / a + 1.0);
                             let a1 = d * cs * (-2.0);
-                            [d * (alpha * a + 1.0), a1, d * (1.0 - alpha * a), a1, d * (1.0 - alpha / a)]
+                            [
+                                d * (alpha * a + 1.0),
+                                a1,
+                                d * (1.0 - alpha * a),
+                                a1,
+                                d * (1.0 - alpha / a),
+                            ]
                         }
                         _ => {
                             let al = alpha * sw;
@@ -600,7 +695,11 @@ impl FilterRun {
                 }
             }
             11 => {
-                let cm = if c <= 0.0 { 0.0 } else { e(c, 201.0, f64::from(0.01495f32)).min(3.0) };
+                let cm = if c <= 0.0 {
+                    0.0
+                } else {
+                    e(c, 201.0, f64::from(0.01495f32)).min(3.0)
+                };
                 let g4 = (self.header[4] as f32 / 128.0) * inp.low;
                 let drive = e(f64::from(g4), 251.0, 0.12);
                 let id = if drive >= 0.001 { 1.0 / drive } else { 0.0 };
@@ -619,7 +718,8 @@ impl FilterRun {
                 for (k, stage) in self.st.iter_mut().enumerate() {
                     let w = ((cuts[k] + 0.01) * kfd * 0.5).min(0.65);
                     let w2 = w * w;
-                    let mut kk = 1.0 - (-PI * (((w * 1.873 * w2 + w2 * 0.4955) - w * 0.649) + 0.9988) * w).exp();
+                    let mut kk = 1.0
+                        - (-PI * (((w * 1.873 * w2 + w2 * 0.4955) - w * 0.649) + 0.9988) * w).exp();
                     let mut fb = f64::from(s(-q * (w2 * -3.9364 + w * 1.8409 + 0.9968)));
                     let (dd, gain);
                     if id != 0.0 {
@@ -675,13 +775,19 @@ impl FilterRun {
                 }
             }
             _ => {
-                let cm = if c <= 0.0 { 0.0 } else { e(c, 151.0, f64::from(0.006666f32)) };
+                let cm = if c <= 0.0 {
+                    0.0
+                } else {
+                    e(c, 151.0, f64::from(0.006666f32))
+                };
                 let fb = if r <= 0.0 {
                     0.0
                 } else if r >= 1.0 {
                     0.9
                 } else {
-                    f64::from(s(f64::from(s((f64::from(s(r * 10.0)) + 1.0).ln() / 11f64.ln())) * 0.9))
+                    f64::from(s(f64::from(s(
+                        (f64::from(s(r * 10.0)) + 1.0).ln() / 11f64.ln()
+                    )) * 0.9))
                 };
                 let w = ((cm + 0.0001) * kfd).min(1.0);
                 let coef = f64::from(flush(s((1.0 - w) / (w + 1.0))));

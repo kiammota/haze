@@ -104,7 +104,8 @@ impl FaderGroup {
     pub(super) fn holds(&self, s: &crate::session::Session, sel: &[u16]) -> bool {
         let level_of = |t: u16| self.levels.iter().find(|l| l.0 == t).map_or(0.0, |l| l.1);
         if let Some(v) = self.shifted {
-            return self.levels.iter().map(|l| l.0).eq(sel.iter().copied()) && sel.iter().all(|&t| volume(s, t) == v);
+            return self.levels.iter().map(|l| l.0).eq(sel.iter().copied())
+                && sel.iter().all(|&t| volume(s, t) == v);
         }
         self.levels.iter().map(|l| l.0).eq(sel.iter().copied())
             && self.levels.iter().all(|&(t, level)| {

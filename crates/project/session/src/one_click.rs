@@ -78,7 +78,10 @@ pub fn begin_in(
         .or_else(crate::user_dir::theme_dir)
         .unwrap_or_else(std::env::temp_dir)
         .join("Recorded");
-    let name = capture::file_name(&crate::backup::project_name(s.path.as_deref()), chrono::Local::now().naive_local());
+    let name = capture::file_name(
+        &crate::backup::project_name(s.path.as_deref()),
+        chrono::Local::now().naive_local(),
+    );
     capture().start(input.first, input.stereo);
     let recorder = match Recorder::start(dir.join(name), rate.unwrap_or(48000)) {
         Ok(r) => r,
@@ -90,7 +93,9 @@ pub fn begin_in(
     let start_tick = pos;
     let p = &s.project;
     let tempo = p.tick_tempo(s.tempo().max(1.0));
-    let start_secs = engine::laws::tick_to_frame(f64::from(start_tick), p.ppq.max(1), tempo, 48000) as f64 / 48000.0;
+    let start_secs = engine::laws::tick_to_frame(f64::from(start_tick), p.ppq.max(1), tempo, 48000)
+        as f64
+        / 48000.0;
     s.rec.audio = true;
     s.audio_rec = Some(AudioRec {
         stream,
@@ -116,7 +121,10 @@ pub fn with_lost(placed: String) -> String {
 /// Every tick: follows where the song's start falls in the input; on stop, pause or disarm finishes the file;
 /// once it is made, places it (spec §2 The take).
 /// `lock_len`: the clip brush's source and the length its next clip gets (the interface's `playlist::brush_len`). A finished take for the audio editor comes back for the interface.
-pub fn tick_in(s: &mut Session, lock_len: Option<(model::ClipSource, u32)>) -> Option<std::path::PathBuf> {
+pub fn tick_in(
+    s: &mut Session,
+    lock_len: Option<(model::ClipSource, u32)>,
+) -> Option<std::path::PathBuf> {
     let r = s.audio_rec.as_mut()?;
     if !r.ending {
         let t = &s.transport;
@@ -132,7 +140,9 @@ pub fn tick_in(s: &mut Session, lock_len: Option<(model::ClipSource, u32)>) -> O
         }
         // The input heard with the song's start came in after the output's and the input's latencies (ASIO).
         let latency = match (&r.rate, device.filter(|d| d.host == crate::device::ASIO)) {
-            (None, Some(d)) => i64::from(d.latency.unwrap_or(0)) + i64::from(d.input_latency.unwrap_or(0)),
+            (None, Some(d)) => {
+                i64::from(d.latency.unwrap_or(0)) + i64::from(d.input_latency.unwrap_or(0))
+            }
             _ => 0,
         };
         let head = if r.est.1 > 0 {
@@ -188,19 +198,29 @@ fn place_take(
 ) -> String {
     let p = &s.project;
     let tempo = p.tick_tempo(s.tempo().max(1.0));
-    let len = (frames as f64 / f64::from(rate) * tempo / 60.0 * f64::from(p.ppq.max(1))).ceil() as u32;
+    let len =
+        (frames as f64 / f64::from(rate) * tempo / 60.0 * f64::from(p.ppq.max(1))).ceil() as u32;
     let track = crate::edit::playlist::free_track(s, 0, start, start + len.max(1));
     let text = path.to_string_lossy().into_owned();
     if s.samples.wave(&s.settings, &text).is_none() {
         return format!("{text} could not be read");
     }
-    let add = Command::AddAudioClip { path: text.clone(), track: track + 1, position: start, mixer: None };
+    let add = Command::AddAudioClip {
+        path: text.clone(),
+        track: track + 1,
+        position: start,
+        mixer: None,
+    };
     // The take's track becomes an audio track on the take's mixer track, as the original binds the track it records
     // into to a mixer track (spec: ui/one-click-recording.md §1, ui/playlist.md §6c); a clip of a source the playlist
     // locks the length of gets that length.
     let then = move |s: &Session, r: &[serde_json::Value]| -> Vec<Command> {
         let clip = r.first().and_then(|v| v["clip"].as_u64()).unwrap_or(0) as u32;
-        let Some(c) = crate::edit::playlist::clips(s).iter().find(|c| c.id.0 == clip).copied() else {
+        let Some(c) = crate::edit::playlist::clips(s)
+            .iter()
+            .find(|c| c.id.0 == clip)
+            .copied()
+        else {
             return Vec::new();
         };
         let mut cmds = Vec::new();
@@ -218,7 +238,9 @@ fn place_take(
                 .collect();
             cmds.push(Command::SetClips { clips: list });
         }
-        let ClipSource::Channel(ch) = c.source else { return cmds };
+        let ClipSource::Channel(ch) = c.source else {
+            return cmds;
+        };
         let m = s.project.channel(ch).map_or(0, |x| x.mixer_track);
         if crate::track_links::link(s, c.track).is_none()
             && m != 0
@@ -226,14 +248,22 @@ fn place_take(
         {
             let mut l = Command::set_playlist_track(c.track + 1);
             if let Command::SetPlaylistTrack { link, .. } = &mut l {
-                *link = Some(LinkIn { mixer: Some(id), channel: None });
+                *link = Some(LinkIn {
+                    mixer: Some(id),
+                    channel: None,
+                });
             }
             cmds.push(l);
         }
         cmds
     };
     match crate::control::apply_then_in(s, &crate::control::By::User, RECORDED, vec![add], then) {
-        Ok(_) => format!("Recorded {}", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()),
+        Ok(_) => format!(
+            "Recorded {}",
+            path.file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default()
+        ),
         Err(e) => format!("{text}: {e}"),
     }
 }

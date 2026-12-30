@@ -129,7 +129,10 @@ impl Adjust {
         Adjust {
             pan: at(l[0], 6400.0).clamp(-6400, 6400),
             mult: Adjust::multiplier((at(l[1], 12800.0) + 12800).clamp(0, 25600)),
-            mods: [at(l[2], 256.0).clamp(-256, 256), at(l[3], 256.0).clamp(-256, 256)],
+            mods: [
+                at(l[2], 256.0).clamp(-256, 256),
+                at(l[3], 256.0).clamp(-256, 256),
+            ],
             filter,
             stored_filter: filter,
         }
@@ -166,10 +169,18 @@ pub(super) struct Ramp {
 impl Ramp {
     /// How far the volume / pan parameter is after `frames` (0..=1).
     pub(super) fn volume_at(&self, frames: f64) -> f64 {
-        if self.len_v == 0 { 1.0 } else { (frames / f64::from(self.len_v)).min(1.0) }
+        if self.len_v == 0 {
+            1.0
+        } else {
+            (frames / f64::from(self.len_v)).min(1.0)
+        }
     }
     pub(super) fn pan_at(&self, frames: f64) -> f64 {
-        if self.len_p == 0 { 1.0 } else { (frames / f64::from(self.len_p)).min(1.0) }
+        if self.len_p == 0 {
+            1.0
+        } else {
+            (frames / f64::from(self.len_p)).min(1.0)
+        }
     }
 }
 
@@ -210,13 +221,18 @@ impl ChannelState {
     /// none or one past the last track (spec: audio/multi-output.md).
     pub(super) fn output_track(&self, k: usize, tracks: usize) -> Option<usize> {
         let port = *self.outputs.get(k)?;
-        (port > 0).then_some(self.insert + port).filter(|&t| t < tracks)
+        (port > 0)
+            .then_some(self.insert + port)
+            .filter(|&t| t < tracks)
     }
 
     /// The buffer a voice plays (`Trigger::buf`).
     pub(super) fn buffer(&self, buf: u16) -> Option<&Arc<Sample>> {
         match buf {
-            b if b & REVERSED != 0 => self.reversed.get(usize::from(b & !REVERSED).checked_sub(1)?).map(|r| &r.1),
+            b if b & REVERSED != 0 => self
+                .reversed
+                .get(usize::from(b & !REVERSED).checked_sub(1)?)
+                .map(|r| &r.1),
             0 => self.sample.as_ref(),
             b => self.keyed.get(usize::from(b) - 1).map(|k| &k.1),
         }
@@ -224,7 +240,10 @@ impl ChannelState {
 
     /// The length in frames and the rate of what the channel plays: its sample, or the length that stands for it.
     pub(super) fn played(&self) -> Option<(usize, u32)> {
-        self.sample.as_ref().map(|s| (s.frames(), s.rate)).or(self.length)
+        self.sample
+            .as_ref()
+            .map(|s| (s.frames(), s.rate))
+            .or(self.length)
     }
 
     /// Frames of the buffer `buf` (`buffer`; the sample's length for a channel that only has that).
@@ -260,11 +279,21 @@ impl ChannelState {
     /// choice: the spec compares a layer's pitch knob only, with its fine tune, root note and the main pitch at their
     /// defaults).
     pub(super) fn layer_adds(&self) -> LayerAdds {
-        LayerAdds { volume: self.volume, pan: self.pan_of(self.pan), cents: self.knob, mods: self.adjust.mods() }
+        LayerAdds {
+            volume: self.volume,
+            pan: self.pan_of(self.pan),
+            cents: self.knob,
+            mods: self.adjust.mods(),
+        }
     }
 
     /// The gain of a note that starts now (`start_gain`) of a voice whose note came through a layer.
-    pub(super) fn start_gain_via(&self, vel: f64, note_pan: f64, layer: Option<(LayerAdds, f64)>) -> (f32, f32) {
+    pub(super) fn start_gain_via(
+        &self,
+        vel: f64,
+        note_pan: f64,
+        layer: Option<(LayerAdds, f64)>,
+    ) -> (f32, f32) {
         match layer {
             None => self.start_gain(vel, note_pan),
             Some((a, gain)) => self.start_gain(vel * a.volume * gain, note_pan + a.pan),
@@ -279,7 +308,12 @@ impl ChannelState {
     pub(super) fn levels(&self) -> crate::instrument::ChannelLevels {
         let (mod_x, mod_y) = self.adjust.mods();
         let (v, p) = self.ramp.map_or((self.vol_v, self.pan), |r| (r.v1, r.p1));
-        crate::instrument::ChannelLevels { volume: self.vol_gain(v) as f32, pan: self.pan_of(p) as f32, mod_x, mod_y }
+        crate::instrument::ChannelLevels {
+            volume: self.vol_gain(v) as f32,
+            pan: self.pan_of(p) as f32,
+            mod_x,
+            mod_y,
+        }
     }
 
     /// A value for one of the channel's filter knobs or level adjustments from an automation clip (`v` 0..1, spec:
@@ -318,11 +352,19 @@ impl ChannelState {
     /// audio/voice-levels.md "Final levels": the channel's two first), 0 when the channel is off.
     /// The level a new start of playback gives (`init.0`), from the stored switch and volume.
     pub(super) fn start_volume(&self) -> f64 {
-        if self.stored.0 { laws::channel_gain(self.init_v) * f64::from(self.init_adjust.mult) } else { 0.0 }
+        if self.stored.0 {
+            laws::channel_gain(self.init_v) * f64::from(self.init_adjust.mult)
+        } else {
+            0.0
+        }
     }
 
     pub(super) fn vol_gain(&self, v: f64) -> f64 {
-        if self.enabled { laws::channel_gain(v) * f64::from(self.adjust.mult) } else { 0.0 }
+        if self.enabled {
+            laws::channel_gain(v) * f64::from(self.adjust.mult)
+        } else {
+            0.0
+        }
     }
 
     /// Moves the span-start values on by `frames` of a running glide.
@@ -344,7 +386,12 @@ impl ChannelState {
     pub(super) fn glide(&mut self, v1: Option<f64>, p1: Option<f64>, len: u32) {
         // A parameter that is not being set carries on towards its old target in the time it had left.
         let (tv, tp, rest_v, rest_p) = self.ramp.map_or((self.vol_v, self.pan, 0, 0), |r| {
-            (r.v1, r.p1, r.len_v.saturating_sub(r.pos), r.len_p.saturating_sub(r.pos))
+            (
+                r.v1,
+                r.p1,
+                r.len_v.saturating_sub(r.pos),
+                r.len_p.saturating_sub(r.pos),
+            )
         });
         let (nv, np) = (v1.unwrap_or(tv), p1.unwrap_or(tp));
         let len_v = if v1.is_some() { len } else { rest_v };
@@ -358,8 +405,16 @@ impl ChannelState {
             self.volume = self.vol_gain(nv);
         } else {
             self.serial += 1;
-            self.ramp =
-                Some(Ramp { v0: self.vol_v, v1: nv, p0: self.pan, p1: np, len_v, len_p, pos: 0, id: self.serial });
+            self.ramp = Some(Ramp {
+                v0: self.vol_v,
+                v1: nv,
+                p0: self.pan,
+                p1: np,
+                len_v,
+                len_p,
+                pos: 0,
+                id: self.serial,
+            });
         }
     }
 
@@ -367,12 +422,20 @@ impl ChannelState {
     /// (spec: audio/voice-levels.md), counted here from key 60 as the voices' key rates are.
     pub(super) fn retune(&mut self, knob: f64) {
         self.knob = knob;
-        self.base_rate = self.src_ratio * if self.pitched { laws::cents_rate(self.pitch_from_60()) } else { 1.0 };
+        self.base_rate = self.src_ratio
+            * if self.pitched {
+                laws::cents_rate(self.pitch_from_60())
+            } else {
+                1.0
+            };
     }
 
     /// The channel's pitch in cents from key 60.
     pub(super) fn pitch_from_60(&self) -> f64 {
-        f64::from(laws::channel_pitch(self.knob, self.fine, self.root, self.main)) + self.bend + 6000.0
+        f64::from(laws::channel_pitch(
+            self.knob, self.fine, self.root, self.main,
+        )) + self.bend
+            + 6000.0
     }
 
     /// The tuning (semitones) a hosted instrument hears with each note: the channel's pitch, without the root note and
@@ -388,7 +451,11 @@ impl ChannelState {
             12.0 * (self.base_rate / self.src_ratio).log2()
         };
         let shift = shift as f32;
-        if shift.is_finite() && shift.abs() > 1e-3 { shift } else { 0.0 }
+        if shift.is_finite() && shift.abs() > 1e-3 {
+            shift
+        } else {
+            0.0
+        }
     }
 
     /// A control point replaces the channel's own setting (spec: audio/pattern-controls.md).
@@ -413,7 +480,12 @@ impl ChannelState {
     }
 
     /// `gain` for a voice whose note came through a layer.
-    pub(super) fn gain_via(&self, vel: f64, note_pan: f64, layer: Option<(LayerAdds, f64)>) -> (f32, f32) {
+    pub(super) fn gain_via(
+        &self,
+        vel: f64,
+        note_pan: f64,
+        layer: Option<(LayerAdds, f64)>,
+    ) -> (f32, f32) {
         match layer {
             None => self.gain(vel, note_pan),
             Some((a, gain)) => self.gain(vel * a.volume * gain, note_pan + a.pan),
@@ -421,12 +493,22 @@ impl ChannelState {
     }
 
     /// `gain_via` of no note pan where the channel will be `frames` from now, a running glide that far along.
-    pub(super) fn gain_after(&self, frames: u32, vel: f64, layer: Option<(LayerAdds, f64)>) -> (f32, f32) {
-        let Some(r) = self.ramp else { return self.gain_via(vel, 0.0, layer) };
+    pub(super) fn gain_after(
+        &self,
+        frames: u32,
+        vel: f64,
+        layer: Option<(LayerAdds, f64)>,
+    ) -> (f32, f32) {
+        let Some(r) = self.ramp else {
+            return self.gain_via(vel, 0.0, layer);
+        };
         let (lv, lp) = layer.map_or((1.0, 0.0), |(a, g)| (a.volume * g, a.pan));
         let at = f64::from(r.pos.saturating_add(frames));
         let g = self.vol_gain(r.v0 + (r.v1 - r.v0) * r.volume_at(at)) * vel * lv;
-        let (pl, pr) = laws::channel_pan_law(self.pan_of(r.p0 + (r.p1 - r.p0) * r.pan_at(at)) + lp, self.pan_law);
+        let (pl, pr) = laws::channel_pan_law(
+            self.pan_of(r.p0 + (r.p1 - r.p0) * r.pan_at(at)) + lp,
+            self.pan_law,
+        );
         ((g * pl) as f32, (g * pr) as f32)
     }
 

@@ -25,6 +25,10 @@ pub(super) fn send_knob(ui: &mut Ui, s: &State, n: u16, x: f32, y: f32) {
 
 /// Small direction marker used by the mixer frame.
 pub fn chevron(ui: &mut Ui, x: f32, y: f32, right: bool, c: Color) {
-    let dir = if right { ui::kit::Dir::Right } else { ui::kit::Dir::Left };
+    let dir = if right {
+        ui::kit::Dir::Right
+    } else {
+        ui::kit::Dir::Left
+    };
     ui::kit::chevron(ui.c, x, y, 3.0, dir, c);
 }

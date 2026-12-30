@@ -36,8 +36,12 @@ const HEAD_Y: f32 = 16.0;
 const CAPTION_DY: f32 = 26.0;
 
 /// Columns: (left, right, heading).
-const COLUMNS: [(f32, f32, &str); 4] =
-    [(248.0, 322.0, "INPUT"), (328.0, 446.0, "ROOM"), (452.0, 570.0, "DECAY"), (576.0, 656.0, "MIX")];
+const COLUMNS: [(f32, f32, &str); 4] = [
+    (248.0, 322.0, "INPUT"),
+    (328.0, 446.0, "ROOM"),
+    (452.0, 570.0, "DECAY"),
+    (576.0, 656.0, "MIX"),
+];
 /// Two controls side by side sit this far either side of their card's centre.
 const PAIR: f32 = 26.0;
 
@@ -123,8 +127,14 @@ impl Ui<'_> {
     }
     fn state(&self, r: Rect, t: &Target) -> State {
         let pressed = self.st.pressed.as_ref() == Some(t);
-        let hover = !pressed && self.st.pressed.is_none() && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
-        State { hover, pressed, ..State::NORMAL }
+        let hover = !pressed
+            && self.st.pressed.is_none()
+            && self.st.mouse.is_some_and(|(x, y)| r.contains(x, y));
+        State {
+            hover,
+            pressed,
+            ..State::NORMAL
+        }
     }
 }
 
@@ -134,8 +144,21 @@ pub fn fader_y(norm: f32) -> f32 {
 }
 
 /// Paints the editor. `hint` (not hosted: the host shows it otherwise) goes in the picture's top-left corner.
-pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &Look, hint: &str) -> Vec<Hit> {
-    let mut ui = Ui { c, t, m, st, hits: Vec::new() };
+pub fn paint(
+    c: &mut Canvas,
+    t: &Palette,
+    m: &dyn Model,
+    st: &ViewState,
+    look: &Look,
+    hint: &str,
+) -> Vec<Hit> {
+    let mut ui = Ui {
+        c,
+        t,
+        m,
+        st,
+        hits: Vec::new(),
+    };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
     picture(&mut ui, look, hint);
@@ -162,7 +185,11 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     knob(&mut ui, "damp", r(2), ROWS[1], "DAMP");
     logo(&mut ui);
     // MIX
-    for (id, x, cap) in [("dry", FADER_X[0], "DRY"), ("er", FADER_X[1], "ER"), ("wet", FADER_X[2], "WET")] {
+    for (id, x, cap) in [
+        ("dry", FADER_X[0], "DRY"),
+        ("er", FADER_X[1], "ER"),
+        ("wet", FADER_X[2], "WET"),
+    ] {
         fader(&mut ui, id, x, cap);
     }
     knob(&mut ui, "sep", mid(3), ROWS[2], "SEP");
@@ -175,9 +202,20 @@ fn headings(ui: &mut Ui) {
     for (x0, x1, s) in COLUMNS {
         let w = lemon::spaced_width(ui.c, HEADING, s, 2.0);
         let tx = ((x0 + x1 + 1.0) / 2.0 - w / 2.0).round();
-        lemon::spaced(ui.c, HEADING, tx, (HEAD_Y - lh / 2.0).round(), plug::DIM, s, 2.0);
+        lemon::spaced(
+            ui.c,
+            HEADING,
+            tx,
+            (HEAD_Y - lh / 2.0).round(),
+            plug::DIM,
+            s,
+            2.0,
+        );
         ui.c.fill_rect(Rect::span(x0 + 4.0, tx - 7.0, HEAD_Y, HEAD_Y), RULE);
-        ui.c.fill_rect(Rect::span((tx + w + 6.0).round(), x1 - 4.0, HEAD_Y, HEAD_Y), RULE);
+        ui.c.fill_rect(
+            Rect::span((tx + w + 6.0).round(), x1 - 4.0, HEAD_Y, HEAD_Y),
+            RULE,
+        );
     }
 }
 
@@ -186,7 +224,17 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, caption: &str) {
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - 22.0, cy - 22.0, 44.0, 44.0);
     let st = ui.state(hr, &target);
-    lemon::dial(ui.c, cx, cy, 19.0, 2.8, ui.m.norm(id), id == "sep", brand::MAIN, st);
+    lemon::dial(
+        ui.c,
+        cx,
+        cy,
+        19.0,
+        2.8,
+        ui.m.norm(id),
+        id == "sep",
+        brand::MAIN,
+        st,
+    );
     inst::caption(ui.c, ui.t, cx, cy + CAPTION_DY, caption, false);
     ui.hit(hr, target);
 }
@@ -207,18 +255,35 @@ fn switch(ui: &mut Ui, id: &str, cx: f32, cy: f32, label: &str, caption: &str) {
 /// A level fader: a slot, a tick at 100 %, a lemon fill up to the handle, the caption under the travel.
 fn fader(ui: &mut Ui, id: &str, cx: f32, caption: &str) {
     let target = Target::Fader(id.into());
-    let hr = Rect::new(cx - 11.0, FADER_TOP - 8.0, 22.0, FADER_BOT - FADER_TOP + 16.0);
+    let hr = Rect::new(
+        cx - 11.0,
+        FADER_TOP - 8.0,
+        22.0,
+        FADER_BOT - FADER_TOP + 16.0,
+    );
     let st = ui.state(hr, &target);
     let slot = Rect::new(cx - 3.0, FADER_TOP - 4.0, 6.0, FADER_BOT - FADER_TOP + 8.0);
     keq::slot(ui.c, slot, st);
     // 100 % (128 of 160).
     let y100 = fader_y(128.0 / 160.0).round();
     for side in [-1.0, 1.0] {
-        ui.c.fill_rect(Rect::new(cx + side * 6.0 - if side < 0.0 { 3.0 } else { 0.0 }, y100, 3.0, 1.0), plug::FAINT);
+        ui.c.fill_rect(
+            Rect::new(
+                cx + side * 6.0 - if side < 0.0 { 3.0 } else { 0.0 },
+                y100,
+                3.0,
+                1.0,
+            ),
+            plug::FAINT,
+        );
     }
     let y = fader_y(ui.m.norm(id));
     if FADER_BOT - y > 1.0 {
-        ui.c.fill_rrect(Rect::span(cx - 1.0, cx + 1.0, y, FADER_BOT), 1.0, brand::MAIN.with_alpha(170));
+        ui.c.fill_rrect(
+            Rect::span(cx - 1.0, cx + 1.0, y, FADER_BOT),
+            1.0,
+            brand::MAIN.with_alpha(170),
+        );
     }
     keq::handle(ui.c, cx, y.round(), brand::MAIN, st);
     inst::caption(ui.c, ui.t, cx, FADER_BOT + 14.0, caption, false);
@@ -233,7 +298,15 @@ fn logo(ui: &mut Ui) {
     let x = (mid(2) + wn / 2.0).round();
     let top = ROWS[2] - 8.0;
     lemon::wordmark(ui.c, x, top, false, "REVERB", big, small);
-    ui.hit(Rect::span(COLUMNS[2].0 + 6.0, COLUMNS[2].1 - 6.0, top - 6.0, top + 40.0), Target::Logo);
+    ui.hit(
+        Rect::span(
+            COLUMNS[2].0 + 6.0,
+            COLUMNS[2].1 - 6.0,
+            top - 6.0,
+            top + 40.0,
+        ),
+        Target::Logo,
+    );
 }
 
 /// The room visual in its bezel; the hint over its top-left corner.
@@ -245,7 +318,11 @@ fn picture(ui: &mut Ui, look: &Look, hint: &str) {
     ui.c.image(PICTURE, side, side, &px);
     if !hint.is_empty() {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
-        let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
+        let s = if right.is_empty() {
+            left.to_string()
+        } else {
+            format!("{left}  ({right})")
+        };
         let tw = ui.c.text_width(SMALL, &s).min(PICTURE.w - 12.0);
         let lh = ui.c.line_height(SMALL);
         ui.c.fill_rrect(
@@ -253,7 +330,14 @@ fn picture(ui: &mut Ui, look: &Look, hint: &str) {
             4.0,
             Color::rgb(0x1a1a1a).with_alpha(150),
         );
-        ui.c.text_clip(SMALL, PICTURE.x + 8.0, PICTURE.y + 5.0, PICTURE.w - 12.0, brand::TEXT, &s);
+        ui.c.text_clip(
+            SMALL,
+            PICTURE.x + 8.0,
+            PICTURE.y + 5.0,
+            PICTURE.w - 12.0,
+            brand::TEXT,
+            &s,
+        );
     }
     ui.hit(PICTURE, Target::Room);
 }

@@ -53,7 +53,12 @@ pub struct Step {
 
 impl Default for Step {
     fn default() -> Self {
-        Self { enabled: true, semitones: 0, velocity: 1.0, gate: 1.0 }
+        Self {
+            enabled: true,
+            semitones: 0,
+            velocity: 1.0,
+            gate: 1.0,
+        }
     }
 }
 
@@ -110,7 +115,11 @@ fn matches(candidate: Note, event: Note) -> bool {
 }
 
 fn bounded(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if value.is_finite() { value.clamp(min, max) } else { fallback }
+    if value.is_finite() {
+        value.clamp(min, max)
+    } else {
+        fallback
+    }
 }
 
 pub fn generated(note: Note) -> bool {
@@ -168,7 +177,10 @@ impl Sequencer {
             emit(Action::End(held.note));
         }
         emit(Action::Reset);
-        *self = Self { mode: self.mode, ..Self::default() };
+        *self = Self {
+            mode: self.mode,
+            ..Self::default()
+        };
     }
 
     pub fn set_mode(&mut self, mode: Mode, mut emit: impl FnMut(Action)) {
@@ -182,7 +194,10 @@ impl Sequencer {
             }
         }
         emit(Action::Reset);
-        *self = Self { mode, ..Self::default() };
+        *self = Self {
+            mode,
+            ..Self::default()
+        };
     }
 
     pub fn note_on(&mut self, note: Note, velocity: f32, mut emit: impl FnMut(Action)) {
@@ -194,16 +209,28 @@ impl Sequencer {
             emit(Action::On(note, velocity));
             return;
         }
-        if let Some(index) = self.held.iter().position(|slot| slot.is_some_and(|h| h.note == note)) {
+        if let Some(index) = self
+            .held
+            .iter()
+            .position(|slot| slot.is_some_and(|h| h.note == note))
+        {
             let old = self.held[index].take().unwrap();
             // A repeated press owns a new input lifetime. Stop the old
             // generated voice before reporting that lifetime as ended.
             self.stop_owner(old.note, false, &mut emit);
             emit(Action::End(old.note));
         }
-        let slot = self.held.iter().position(Option::is_none).unwrap_or_else(|| {
-            self.held.iter().enumerate().min_by_key(|(_, h)| h.unwrap().order).map_or(0, |(i, _)| i)
-        });
+        let slot = self
+            .held
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or_else(|| {
+                self.held
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, h)| h.unwrap().order)
+                    .map_or(0, |(i, _)| i)
+            });
         if let Some(old) = self.held[slot].take() {
             self.stop_owner(old.note, false, &mut emit);
             emit(Action::End(old.note));
@@ -213,7 +240,11 @@ impl Sequencer {
             self.to_step = 0.0;
         }
         self.order = self.order.wrapping_add(1);
-        self.held[slot] = Some(Held { note, velocity: velocity.clamp(0.0, 1.0), order: self.order });
+        self.held[slot] = Some(Held {
+            note,
+            velocity: velocity.clamp(0.0, 1.0),
+            order: self.order,
+        });
     }
 
     fn stop_owner(&mut self, owner: Note, choke: bool, emit: &mut impl FnMut(Action)) {
@@ -289,27 +320,69 @@ impl Sequencer {
         if self.to_step > 0.5 {
             return;
         }
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 48000.0 };
-        let bpm = if bpm.is_finite() && bpm > 0.0 { bpm.clamp(20.0, 400.0) } else { 120.0 };
-        let beats = if settings.beats.is_finite() { settings.beats.clamp(1.0 / 64.0, 4.0) } else { 0.25 };
-        let swing = if settings.swing.is_finite() { f64::from(settings.swing.clamp(0.0, 1.0)) * 0.45 } else { 0.0 };
-        let duration =
-            (rate * 60.0 / bpm * beats * if self.step.is_multiple_of(2) { 1.0 + swing } else { 1.0 - swing }).max(1.0);
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            48000.0
+        };
+        let bpm = if bpm.is_finite() && bpm > 0.0 {
+            bpm.clamp(20.0, 400.0)
+        } else {
+            120.0
+        };
+        let beats = if settings.beats.is_finite() {
+            settings.beats.clamp(1.0 / 64.0, 4.0)
+        } else {
+            0.25
+        };
+        let swing = if settings.swing.is_finite() {
+            f64::from(settings.swing.clamp(0.0, 1.0)) * 0.45
+        } else {
+            0.0
+        };
+        let duration = (rate * 60.0 / bpm
+            * beats
+            * if self.step.is_multiple_of(2) {
+                1.0 + swing
+            } else {
+                1.0 - swing
+            })
+        .max(1.0);
         let step = settings.steps[(self.step % settings.length.clamp(1, STEPS) as u64) as usize];
         if (self.mode != Mode::Clip || step.enabled)
             && let Some(owner) = self.owner(settings)
         {
-            let transpose = if self.mode == Mode::Clip { step.semitones.clamp(-48, 48) } else { 0 };
-            let octave = if self.mode == Mode::Arpeggiator { self.octave(settings) * 12 } else { 0 };
+            let transpose = if self.mode == Mode::Clip {
+                step.semitones.clamp(-48, 48)
+            } else {
+                0
+            };
+            let octave = if self.mode == Mode::Arpeggiator {
+                self.octave(settings) * 12
+            } else {
+                0
+            };
             let key = (i32::from(owner.note.key) + transpose + octave).clamp(0, 127) as u8;
-            let note = Note { channel: owner.note.channel, key, id: Some(GENERATED_ID) };
-            let velocity =
-                owner.velocity * if self.mode == Mode::Clip { bounded(step.velocity, 0.0, 1.0, 0.0) } else { 1.0 };
+            let note = Note {
+                channel: owner.note.channel,
+                key,
+                id: Some(GENERATED_ID),
+            };
+            let velocity = owner.velocity
+                * if self.mode == Mode::Clip {
+                    bounded(step.velocity, 0.0, 1.0, 0.0)
+                } else {
+                    1.0
+                };
             if velocity > 0.0 {
                 emit(Action::On(note, velocity));
                 self.current = Some((note, owner.note));
                 let gate = bounded(settings.gate, 0.01, 1.0, 0.8)
-                    * if self.mode == Mode::Clip { bounded(step.gate, 0.01, 1.0, 1.0) } else { 1.0 };
+                    * if self.mode == Mode::Clip {
+                        bounded(step.gate, 0.01, 1.0, 1.0)
+                    } else {
+                        1.0
+                    };
                 self.to_gate = (duration * f64::from(gate)).max(1.0) + self.to_step;
             }
         }
@@ -326,7 +399,11 @@ impl Sequencer {
         }
         keys[..count].sort_unstable_by_key(|h| {
             let h = h.unwrap();
-            if direction == Direction::Played { (0u8, h.order) } else { (h.note.key, h.order) }
+            if direction == Direction::Played {
+                (0u8, h.order)
+            } else {
+                (h.note.key, h.order)
+            }
         });
         (keys, count)
     }
@@ -336,7 +413,11 @@ impl Sequencer {
         if total == 0 {
             return 0;
         }
-        let cycle = if settings.direction == Direction::UpDown && total > 1 { 2 * total - 2 } else { total };
+        let cycle = if settings.direction == Direction::UpDown && total > 1 {
+            2 * total - 2
+        } else {
+            total
+        };
         let pos = (self.step % cycle as u64) as usize;
         match settings.direction {
             Direction::Down => total - 1 - pos,
@@ -346,11 +427,19 @@ impl Sequencer {
     }
 
     fn owner(&self, settings: &Settings) -> Option<Held> {
-        let (keys, count) = self.ordered(if self.mode == Mode::Clip { Direction::Up } else { settings.direction });
+        let (keys, count) = self.ordered(if self.mode == Mode::Clip {
+            Direction::Up
+        } else {
+            settings.direction
+        });
         if count == 0 {
             return None;
         }
-        let index = if self.mode == Mode::Clip { 0 } else { self.index(settings, count) % count };
+        let index = if self.mode == Mode::Clip {
+            0
+        } else {
+            self.index(settings, count) % count
+        };
         keys[index]
     }
 
@@ -445,11 +534,15 @@ impl Sequencer {
                 dispatch(renderer, context.settings, action, |note| ended(at, note));
             });
             let frames = self.frames_until_event().min(left.len() - at).max(1);
-            renderer.render(context, (&mut left[at..at + frames], &mut right[at..at + frames]), |note| {
-                if !generated(note) {
-                    ended(at + frames - 1, note);
-                }
-            });
+            renderer.render(
+                context,
+                (&mut left[at..at + frames], &mut right[at..at + frames]),
+                |note| {
+                    if !generated(note) {
+                        ended(at + frames - 1, note);
+                    }
+                },
+            );
             self.advance(frames);
             at += frames;
         }

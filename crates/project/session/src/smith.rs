@@ -23,7 +23,11 @@ pub const FILE_NAME: &str = "Ogun";
 
 /// Whether a channel holds the file's Ogun.
 pub fn is_ogun(ch: &Channel) -> bool {
-    ch.kind == ChannelKind::Plugin && ch.plugin.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(FILE_NAME))
+    ch.kind == ChannelKind::Plugin
+        && ch
+            .plugin
+            .as_deref()
+            .is_some_and(|p| p.eq_ignore_ascii_case(FILE_NAME))
 }
 
 impl Plugins {
@@ -50,9 +54,20 @@ impl Plugins {
 /// Before a save: every hosted Smith writes the state it plays into its channel as the file's Ogun. One that plays its
 /// default patch stores none (FL starts such a channel with its own default patch).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
-    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
-        let Some(st) = plugins.ogun_file_state(row) else { continue };
-        if let Some(ch) = proj.channels.get_mut(row).filter(|c| c.kind == ChannelKind::Plugin) {
+    for row in plugins
+        .hosted
+        .range(..FX_KEY)
+        .map(|(&k, _)| k)
+        .collect::<Vec<_>>()
+    {
+        let Some(st) = plugins.ogun_file_state(row) else {
+            continue;
+        };
+        if let Some(ch) = proj
+            .channels
+            .get_mut(row)
+            .filter(|c| c.kind == ChannelKind::Plugin)
+        {
             ch.plugin = Some(FILE_NAME.into());
             ch.plugin_state = (!st.is_empty()).then_some(st);
         }
@@ -62,12 +77,23 @@ pub fn store(proj: &mut Project, plugins: &Plugins) {
 /// FL's Ogun factory presets, when FL is installed.
 fn factory_dir(st: &crate::settings_file::SettingsStore) -> PathBuf {
     let fl = crate::factory_folder::dir(st).unwrap_or_else(paths::default_fl_dir);
-    fl.join("Data").join("Patches").join("Plugin presets").join("Generators").join("Ogun")
+    fl.join("Data")
+        .join("Patches")
+        .join("Plugin presets")
+        .join("Generators")
+        .join("Ogun")
 }
 
 /// Smith's presets beyond its own folder: FL's factory ones.
-pub fn more_presets(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<crate::presets::Preset> {
-    if plugin == SMITH { crate::citrus::fst_presets_in(&factory_dir(st)) } else { Vec::new() }
+pub fn more_presets(
+    st: &crate::settings_file::SettingsStore,
+    plugin: &str,
+) -> Vec<crate::presets::Preset> {
+    if plugin == SMITH {
+        crate::citrus::fst_presets_in(&factory_dir(st))
+    } else {
+        Vec::new()
+    }
 }
 
 /// The plugin state of an FL preset file for Smith; `None` when `plugin` is not Smith or `path` is not an `.fst` file,
@@ -75,7 +101,11 @@ pub fn more_presets(st: &crate::settings_file::SettingsStore, plugin: &str) -> V
 pub fn fst_state(path: &Path, plugin: &str) -> Option<Result<Vec<u8>, String>> {
     #[cfg(feature = "stock-smith")]
     {
-        if plugin != SMITH || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("fst")) {
+        if plugin != SMITH
+            || !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("fst"))
+        {
             return None;
         }
         Some(
@@ -106,11 +136,17 @@ pub fn sync_smith(s: &mut crate::session::Session) {
         if crate::project_plugins::native_first() {
             return;
         }
-        let Some(index) = s.plugins.index_of(SMITH) else { return };
+        let Some(index) = s.plugins.index_of(SMITH) else {
+            return;
+        };
         let pending = s.pending_plugin.map(|(r, _)| r);
         let rows: Vec<usize> = (0..s.project.channels.len())
             .filter(|&r| is_ogun(&s.project.channels[r]))
-            .filter(|&r| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+            .filter(|&r| {
+                !s.hosted_rows.contains(&r)
+                    && !s.plugins.wrap_failed.contains(&r)
+                    && Some(r) != pending
+            })
             .collect();
         if rows.is_empty() {
             return;
@@ -120,7 +156,10 @@ pub fn sync_smith(s: &mut crate::session::Session) {
             if s.plugins.past_deadline() {
                 break;
             }
-            let fl = s.project.channels[row].plugin_state.clone().unwrap_or_default();
+            let fl = s.project.channels[row]
+                .plugin_state
+                .clone()
+                .unwrap_or_default();
             let st = smith::plugin_state_from_fl(&fl);
             match s.plugins.create_with(row, index, Some(&st)) {
                 Ok(_) => {
@@ -129,7 +168,9 @@ pub fn sync_smith(s: &mut crate::session::Session) {
                 }
                 Err(e) => {
                     s.plugins.wrap_failed.push(row);
-                    s.touched.views.push(crate::session::View::Message(format!("{SMITH}: {e}")));
+                    s.touched
+                        .views
+                        .push(crate::session::View::Message(format!("{SMITH}: {e}")));
                 }
             }
         }
@@ -164,9 +205,12 @@ mod tests {
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
         let index = pl.index_of(SMITH).expect("built-in Smith");
-        assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
+        assert!(crate::project_plugins::is_builtin(
+            &pl.available[index].desc
+        ));
         let fl = patch();
-        pl.create_with(2, index, Some(&smith::plugin_state_from_fl(&fl))).unwrap();
+        pl.create_with(2, index, Some(&smith::plugin_state_from_fl(&fl)))
+            .unwrap();
         assert_eq!(pl.ogun_file_state(2), Some(fl.clone()));
         let inst = pl.hosted[&2].plugin.clone() as SharedInstrument;
         let mut i = inst.lock().unwrap();
@@ -187,7 +231,8 @@ mod tests {
         let mut pl = Plugins::default();
         pl.available = crate::plugins::builtin();
         let index = pl.index_of(SMITH).unwrap();
-        pl.create_with(0, index, Some(&smith::plugin_state_from_fl(&[4, 5, 6]))).unwrap();
+        pl.create_with(0, index, Some(&smith::plugin_state_from_fl(&[4, 5, 6])))
+            .unwrap();
         assert_eq!(pl.ogun_file_state(0), Some(vec![4, 5, 6]));
     }
 

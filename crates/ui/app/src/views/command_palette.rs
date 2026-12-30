@@ -38,7 +38,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let shown_rows = entries.len().clamp(1, VISIBLE_ROWS);
     let card = card_rect(s, shown_rows);
 
-    let open_u = s.motion.borrow().open_progress(crate::motion::Slot::CommandPalette);
+    let open_u = s
+        .motion
+        .borrow()
+        .open_progress(crate::motion::Slot::CommandPalette);
     let dim_alpha = (96.0 * open_u).round().clamp(0.0, 96.0) as u8;
     // Subtle dimmer backdrop; clicking outside dismisses the Command Palette.
     let screen = Rect::new(0.0, 0.0, sw, sh);
@@ -68,7 +71,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let sr = Rect::new(card.x + 1.0, card.y + 1.0, card.w - 2.0, SEARCH_H - 1.0);
     ui.c.fill_rrect(sr, 6.0, t.sunken_dark);
     ui.hit(sr, Action::CmdPalette(PalCmd::Query), "");
-    ui.c.icon(&ui::tabler::SEARCH, Rect::new(sr.x + 14.0, sr.cy() - 7.5, 15.0, 15.0), t.accent);
+    ui.c.icon(
+        &ui::tabler::SEARCH,
+        Rect::new(sr.x + 14.0, sr.cy() - 7.5, 15.0, 15.0),
+        t.accent,
+    );
 
     let clear_w = if p.query.is_empty() { 44.0 } else { 66.0 };
     let sf = Font::new(14);
@@ -77,7 +84,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let tx = sr.x + 38.0;
     let clip = Rect::new(tx, sr.y + 4.0, (sr.w - 38.0 - clear_w).max(0.0), sr.h - 8.0);
     if p.query.is_empty() {
-        ui.c.text_clip(sf, tx, sty, clip.w, t.text_dim, "Type a command, setting, or plugin...");
+        ui.c.text_clip(
+            sf,
+            tx,
+            sty,
+            clip.w,
+            t.text_dim,
+            "Type a command, setting, or plugin...",
+        );
     } else {
         let style = crate::line_edit::Style {
             font: sf,
@@ -90,29 +104,51 @@ pub fn paint(ui: &mut Ui, s: &State) {
             sel_inset_y: 2.0,
             caret_inset_y: 3.0,
         };
-        crate::line_edit::draw(ui, style, clip, sty, &p.query, p.cursor, p.anchor, true, None);
+        crate::line_edit::draw(
+            ui, style, clip, sty, &p.query, p.cursor, p.anchor, true, None,
+        );
     }
 
     if !p.query.is_empty() {
         let cr = Rect::new(sr.right() - 60.0, sr.cy() - 9.0, 18.0, 18.0);
         let hov = ui.hit(cr, Action::CmdPalette(PalCmd::Clear), "Clear search");
-        ui.c.icon(&ui::tabler::X, cr.inset(3.0), if hov { t.glyph } else { t.text_dim });
+        ui.c.icon(
+            &ui::tabler::X,
+            cr.inset(3.0),
+            if hov { t.glyph } else { t.text_dim },
+        );
     }
     let esc_pill = Rect::new(sr.right() - 38.0, sr.cy() - 9.0, 28.0, 18.0);
-    let hov_esc = ui.hit(esc_pill, Action::CmdPalette(PalCmd::Close), "Close Command Palette (Esc)");
-    ui.c.fill_rrect(esc_pill, 3.0, kit::face(t.window_body, kit::State::hover(hov_esc)));
+    let hov_esc = ui.hit(
+        esc_pill,
+        Action::CmdPalette(PalCmd::Close),
+        "Close Command Palette (Esc)",
+    );
+    ui.c.fill_rrect(
+        esc_pill,
+        3.0,
+        kit::face(t.window_body, kit::State::hover(hov_esc)),
+    );
     ui.c.text_center(Font::new(11), esc_pill, t.text_dim, "Esc");
 
     // Divider below search bar.
     let div_y = card.y + SEARCH_H;
-    ui.c.fill_rect(Rect::new(card.x + 1.0, div_y, card.w - 2.0, 1.0), t.window_border.mix(t.window_body, 0.5));
+    ui.c.fill_rect(
+        Rect::new(card.x + 1.0, div_y, card.w - 2.0, 1.0),
+        t.window_border.mix(t.window_body, 0.5),
+    );
 
     // Ranked results list with smooth query transition + selection glide.
     let ly0 = div_y + 4.0;
     let total = entries.len();
     let scroll = total > VISIBLE_ROWS;
     let rw = card.w - 16.0 - if scroll { 10.0 } else { 0.0 };
-    let list_area = Rect::new(card.x + 4.0, ly0 - 2.0, card.w - 8.0, shown_rows as f32 * ROW_H + 6.0);
+    let list_area = Rect::new(
+        card.x + 4.0,
+        ly0 - 2.0,
+        card.w - 8.0,
+        shown_rows as f32 * ROW_H + 6.0,
+    );
     let pane_draw = s.motion.borrow_mut().transition_begin(
         ui.c,
         crate::motion::key("cmd_pal_results"),
@@ -124,7 +160,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
     );
     if entries.is_empty() {
         let er = Rect::new(card.x + 12.0, ly0, rw, ROW_H);
-        ui.c.text_center(Font::new(13), er, t.text_dim, "No matching commands, settings, or plugins");
+        ui.c.text_center(
+            Font::new(13),
+            er,
+            t.text_dim,
+            "No matching commands, settings, or plugins",
+        );
     } else {
         let top = p.top.min(total.saturating_sub(VISIBLE_ROWS));
         let title_f = Font::new(13);
@@ -133,8 +174,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let tlh = ui.c.line_height(title_f);
         let slh = ui.c.line_height(sub_f);
 
-        let sel_target = (p.selected >= top && p.selected < top + VISIBLE_ROWS)
-            .then(|| Rect::new(card.x + 8.0, ly0 + (p.selected - top) as f32 * ROW_H, rw, ROW_H - 2.0));
+        let sel_target = (p.selected >= top && p.selected < top + VISIBLE_ROWS).then(|| {
+            Rect::new(
+                card.x + 8.0,
+                ly0 + (p.selected - top) as f32 * ROW_H,
+                rw,
+                ROW_H - 2.0,
+            )
+        });
         if let Some(sel_bar) = s.motion.borrow_mut().glide(
             crate::motion::Slot::CommandPalette,
             crate::motion::key(("cmd_pal_sel", top)),
@@ -142,14 +189,21 @@ pub fn paint(ui: &mut Ui, s: &State) {
             list_area,
         ) {
             ui.c.fill_rrect(sel_bar, 4.0, t.accent.with_alpha(44));
-            ui.c.fill_rect(Rect::new(sel_bar.x, sel_bar.y + 4.0, 2.5, sel_bar.h - 8.0), t.accent);
+            ui.c.fill_rect(
+                Rect::new(sel_bar.x, sel_bar.y + 4.0, 2.5, sel_bar.h - 8.0),
+                t.accent,
+            );
         }
 
         for (offset, entry) in entries.iter().enumerate().skip(top).take(VISIBLE_ROWS) {
             let ry = ly0 + (offset - top) as f32 * ROW_H;
             let rr = Rect::new(card.x + 8.0, ry, rw, ROW_H - 2.0);
             let selected = offset == p.selected;
-            let hov = ui.hit(rr, Action::CmdPalette(PalCmd::Row(offset)), entry.subtitle.clone());
+            let hov = ui.hit(
+                rr,
+                Action::CmdPalette(PalCmd::Row(offset)),
+                entry.subtitle.clone(),
+            );
             let hfade = s.motion.borrow_mut().hover_timed(
                 crate::motion::key(("cmd_pal_hov", offset)),
                 hov && !selected,
@@ -157,7 +211,11 @@ pub fn paint(ui: &mut Ui, s: &State) {
                 (0.06, 0.12),
             );
             if !selected && hfade > 0.01 {
-                ui.c.fill_rrect(rr, 4.0, t.window_border.with_alpha((44.0 * hfade).round() as u8));
+                ui.c.fill_rrect(
+                    rr,
+                    4.0,
+                    t.window_border.with_alpha((44.0 * hfade).round() as u8),
+                );
             }
 
             // Category tag pill.
@@ -225,7 +283,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
             }
         }
         if scroll {
-            let track = Rect::new(card.right() - 10.0, ly0 + 2.0, 6.0, VISIBLE_ROWS as f32 * ROW_H - 6.0);
+            let track = Rect::new(
+                card.right() - 10.0,
+                ly0 + 2.0,
+                6.0,
+                VISIBLE_ROWS as f32 * ROW_H - 6.0,
+            );
             super::scrollbar(
                 ui,
                 track,
@@ -241,12 +304,25 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     // Footer bar.
     let fy = card.bottom() - FOOT_H;
-    ui.c.fill_rect(Rect::new(card.x + 1.0, fy, card.w - 2.0, 1.0), t.window_border.mix(t.window_body, 0.5));
+    ui.c.fill_rect(
+        Rect::new(card.x + 1.0, fy, card.w - 2.0, 1.0),
+        t.window_border.mix(t.window_body, 0.5),
+    );
     let foot_f = Font::new(11);
     let flh = ui.c.line_height(foot_f);
     let fty = (fy + (FOOT_H - flh) / 2.0).round();
-    let matches_txt = if total == 1 { "1 match".to_string() } else { format!("{total} matches") };
+    let matches_txt = if total == 1 {
+        "1 match".to_string()
+    } else {
+        format!("{total} matches")
+    };
     ui.c.text(foot_f, card.x + 12.0, fty, t.text_dim, &matches_txt);
-    ui.c.text_right(foot_f, card.right() - 12.0, fty, t.text_dim, "Up/Down Navigate   Enter Run   Esc Close");
+    ui.c.text_right(
+        foot_f,
+        card.right() - 12.0,
+        fty,
+        t.text_dim,
+        "Up/Down Navigate   Enter Run   Esc Close",
+    );
     crate::motion::Motion::menu_end(ui.c, draw);
 }

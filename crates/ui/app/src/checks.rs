@@ -28,7 +28,10 @@ use crate::app::App;
 use crate::device::sim::{self, Recording};
 
 fn var<T: std::str::FromStr>(name: &str, default: T) -> T {
-    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
 }
 
 /// Below this peak a block is silence (the transport's own line, -60 dBFS).
@@ -44,7 +47,10 @@ struct Press {
 
 /// The app with `path` open and its plugins hosted, on the simulated device.
 fn open(path: &std::path::Path) -> App {
-    let c = sim::Config { block: var("OS_CHECK_BLOCK", 256), rate: var("OS_CHECK_RATE", 48000) };
+    let c = sim::Config {
+        block: var("OS_CHECK_BLOCK", 256),
+        rate: var("OS_CHECK_RATE", 48000),
+    };
     sim::set(Some(c));
     // Linux: the audio threads at real-time priority, as the app has them (`crate::rt`).
     #[cfg(target_os = "linux")]
@@ -62,8 +68,17 @@ fn open(path: &std::path::Path) -> App {
         std::thread::sleep(Duration::from_millis(5));
     }
     // `OS_CHECK_REPLACE=<plugin>=<plugin>`: the channels of the first plugin get the second, as Replace ▸ gives it.
-    if let Some((from, to)) = std::env::var("OS_CHECK_REPLACE").ok().as_deref().and_then(|v| v.split_once('=')) {
-        let index = app.state.session.plugins.index_of(to).unwrap_or_else(|| panic!("no plugin {to}"));
+    if let Some((from, to)) = std::env::var("OS_CHECK_REPLACE")
+        .ok()
+        .as_deref()
+        .and_then(|v| v.split_once('='))
+    {
+        let index = app
+            .state
+            .session
+            .plugins
+            .index_of(to)
+            .unwrap_or_else(|| panic!("no plugin {to}"));
         let rows: Vec<usize> = (0..app.state.session.project.channels.len())
             .filter(|&r| {
                 let ch = &app.state.session.project.channels[r];
@@ -99,11 +114,19 @@ fn run(app: &mut App, d: Duration) {
 /// Space, as the user presses it; with `OS_CHECK_PAUSE=1` a playing transport is paused instead of stopped.
 fn space(app: &mut App, presses: &mut Vec<Press>, phase: &'static str) {
     let playing = app.state.session.transport.state() == crate::transport::State::Playing;
-    presses.push(Press { at: Instant::now(), phase, play: !playing });
+    presses.push(Press {
+        at: Instant::now(),
+        phase,
+        play: !playing,
+    });
     if playing && std::env::var_os("OS_CHECK_PAUSE").is_some() {
         app.state.session.transport.pause();
     } else {
-        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Space), false, false);
+        app.key(
+            &crate::keys::Key::Named(crate::keys::NamedKey::Space),
+            false,
+            false,
+        );
     }
 }
 
@@ -112,7 +135,9 @@ fn space(app: &mut App, presses: &mut Vec<Press>, phase: &'static str) {
 fn save_audio(rec: &Recording, presses: &[Press]) {
     let audio = sim::take_audio();
     sim::capture_audio(false);
-    let (Some(path), Some(c), Some(started)) = (std::env::var_os("OS_CHECK_WAV"), rec.config, rec.started) else {
+    let (Some(path), Some(c), Some(started)) =
+        (std::env::var_os("OS_CHECK_WAV"), rec.config, rec.started)
+    else {
         return;
     };
     let bytes = (audio.len() * 4) as u32;
@@ -155,7 +180,10 @@ fn record(app: &App) -> usize {
     let fixed = probes.len();
     for s in app.perf_sources() {
         if let Some(m) = s.meter {
-            probes.push(sim::Probe::new(&format!("{} ({})", s.name, s.place), move || m.busy_ns()));
+            probes.push(sim::Probe::new(
+                &format!("{} ({})", s.name, s.place),
+                move || m.busy_ns(),
+            ));
         }
     }
     sim::record(probes);
@@ -175,17 +203,32 @@ struct Seen {
 fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
-    let Some(c) = rec.config else { return "no simulated device".into() };
-    let Some(started) = rec.started else { return "no blocks".into() };
+    let Some(c) = rec.config else {
+        return "no simulated device".into();
+    };
+    let Some(started) = rec.started else {
+        return "no blocks".into();
+    };
     let period = Duration::from_nanos(u64::from(c.block) * 1_000_000_000 / u64::from(c.rate));
-    let probe = |name: &str| rec.probes.iter().position(|p| p == name).expect("a transport probe");
-    let (feeder, plugin, heard, render) = (probe("feeder"), probe("plugin"), probe("heard"), probe("render"));
+    let probe = |name: &str| {
+        rec.probes
+            .iter()
+            .position(|p| p == name)
+            .expect("a transport probe")
+    };
+    let (feeder, plugin, heard, render) = (
+        probe("feeder"),
+        probe("plugin"),
+        probe("heard"),
+        probe("render"),
+    );
     let n = rec.blocks.len();
     let at = |b: usize| started + rec.blocks[b].due;
     // Heard as the transport tells (`Transport::heard_dropouts`); a device underrun, by the blocks around it.
     let sound = |b: usize| {
         rec.moved(b, heard) > 0
-            || (rec.blocks[b].xrun && (rec.blocks[b].peak > SILENT || (b > 0 && rec.blocks[b - 1].peak > SILENT)))
+            || (rec.blocks[b].xrun
+                && (rec.blocks[b].peak > SILENT || (b > 0 && rec.blocks[b - 1].peak > SILENT)))
     };
     let _ = writeln!(
         out,
@@ -210,7 +253,11 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
             kinds.push("device underrun");
         }
         if !kinds.is_empty() {
-            seen.push(Seen { block: b, kinds, sound: sound(b) });
+            seen.push(Seen {
+                block: b,
+                kinds,
+                sound: sound(b),
+            });
         }
     }
     let mut phases: Vec<&str> = presses.iter().map(|p| p.phase).collect();
@@ -220,11 +267,23 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     let _ = writeln!(
         out,
         "\n{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}",
-        "phase", "feeder late (heard/all)", "plugin late (heard/all)", "device (heard/all)", "<100 ms", "<100 ms"
+        "phase",
+        "feeder late (heard/all)",
+        "plugin late (heard/all)",
+        "device (heard/all)",
+        "<100 ms",
+        "<100 ms"
     );
-    let _ = writeln!(out, "{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}", "", "", "", "", "of Play", "of Stop");
+    let _ = writeln!(
+        out,
+        "{:<10} {:>24} {:>24} {:>24} {:>9} {:>9}",
+        "", "", "", "", "of Play", "of Stop"
+    );
     for ph in &phases {
-        let mine: Vec<&Seen> = seen.iter().filter(|s| after(s.block).is_some_and(|p| p.phase == *ph)).collect();
+        let mine: Vec<&Seen> = seen
+            .iter()
+            .filter(|s| after(s.block).is_some_and(|p| p.phase == *ph))
+            .collect();
         let count = |k: &str| {
             let all: Vec<&&Seen> = mine.iter().filter(|s| s.kinds.contains(&k)).collect();
             format!("{}/{}", all.iter().filter(|s| s.sound).count(), all.len())
@@ -232,7 +291,9 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
         let soon = |play: bool| {
             mine.iter()
                 .filter(|s| {
-                    after(s.block).is_some_and(|p| p.play == play && at(s.block) - p.at < Duration::from_millis(100))
+                    after(s.block).is_some_and(|p| {
+                        p.play == play && at(s.block) - p.at < Duration::from_millis(100)
+                    })
                 })
                 .count()
         };
@@ -255,12 +316,19 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
             .collect();
         v.sort_by_key(|&(ns, _)| std::cmp::Reverse(ns));
         v.truncate(k);
-        v.iter().map(|(ns, name)| format!("{name} {:.2} ms", *ns as f64 * 1e-6)).collect::<Vec<_>>().join(", ")
+        v.iter()
+            .map(|(ns, name)| format!("{name} {:.2} ms", *ns as f64 * 1e-6))
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let ms = |ns: u64| ns as f64 * 1e-6;
     let line = |out: &mut String, b: usize, what: &str| {
         let p = after(b).map_or(String::new(), |p| {
-            format!("{:>6.0} ms after {}", (at(b) - p.at).as_secs_f64() * 1e3, if p.play { "Play" } else { "Stop" })
+            format!(
+                "{:>6.0} ms after {}",
+                (at(b) - p.at).as_secs_f64() * 1e3,
+                if p.play { "Play" } else { "Stop" }
+            )
         });
         let blk = &rec.blocks[b];
         let _ = writeln!(
@@ -275,18 +343,33 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
     };
     if !seen.is_empty() {
         let _ = writeln!(out, "\ndropouts (the heard ones first, at most 30):");
-        let mut order: Vec<&Seen> = seen.iter().filter(|s| s.sound).chain(seen.iter().filter(|s| !s.sound)).collect();
+        let mut order: Vec<&Seen> = seen
+            .iter()
+            .filter(|s| s.sound)
+            .chain(seen.iter().filter(|s| !s.sound))
+            .collect();
         order.truncate(30);
         for s in order {
-            let what = format!("{}{}", s.kinds.join("+"), if s.sound { "" } else { ", silent" });
+            let what = format!(
+                "{}{}",
+                s.kinds.join("+"),
+                if s.sound { "" } else { ", silent" }
+            );
             line(&mut out, s.block, &what);
         }
     }
     let mut worst: Vec<usize> = (0..n).collect();
     worst.sort_by_key(|&b| std::cmp::Reverse(rec.moved(b, render)));
-    let _ = writeln!(out, "\nworst blocks by render time ({:.2} ms a block):", period.as_secs_f64() * 1e3);
+    let _ = writeln!(
+        out,
+        "\nworst blocks by render time ({:.2} ms a block):",
+        period.as_secs_f64() * 1e3
+    );
     for &b in worst.iter().take(10) {
-        let share = format!("{:.0} % of a block", ms(rec.moved(b, render)) / (period.as_secs_f64() * 1e3) * 100.0);
+        let share = format!(
+            "{:.0} % of a block",
+            ms(rec.moved(b, render)) / (period.as_secs_f64() * 1e3) * 100.0
+        );
         line(&mut out, b, &share);
     }
     let _ = write!(out, "{}", costs(rec, presses, render));
@@ -305,11 +388,15 @@ fn report(rec: &Recording, presses: &[Press], fixed: usize) -> String {
 fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
-    let (Some(c), Some(started)) = (rec.config, rec.started) else { return out };
+    let (Some(c), Some(started)) = (rec.config, rec.started) else {
+        return out;
+    };
     let period = Duration::from_nanos(u64::from(c.block) * 1_000_000_000 / u64::from(c.rate));
     let at = |b: usize| started + rec.blocks[b].due;
     // The blocks from `from` for `d` (the first after a press: due at or after it).
-    let span = |from: Instant, d: Duration| (0..rec.blocks.len()).filter(move |&b| at(b) >= from && at(b) < from + d);
+    let span = |from: Instant, d: Duration| {
+        (0..rec.blocks.len()).filter(move |&b| at(b) >= from && at(b) < from + d)
+    };
     let ms = |d: f64| d * 1e3;
     // The first 25 ms of blocks after each Play: their render time, and the first block with sound.
     let first = Duration::from_millis(25);
@@ -317,7 +404,14 @@ fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
     for p in presses.iter().filter(|p| p.play) {
         let blocks: Vec<usize> = span(p.at, first).collect();
         sums.push(blocks.iter().map(|&b| rec.moved(b, render)).sum::<u64>() as f64 * 1e-9);
-        worst.push(blocks.iter().map(|&b| rec.moved(b, render)).max().unwrap_or(0) as f64 * 1e-9);
+        worst.push(
+            blocks
+                .iter()
+                .map(|&b| rec.moved(b, render))
+                .max()
+                .unwrap_or(0) as f64
+                * 1e-9,
+        );
         if let Some(b) = span(p.at, Duration::from_secs(1)).find(|&b| rec.blocks[b].peak > SILENT) {
             heard.push((at(b) - p.at).as_secs_f64());
         }
@@ -327,24 +421,38 @@ fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
         if v.is_empty() {
             return "-".to_string();
         }
-        format!("median {:.2} ms, worst {:.2} ms", ms(v[v.len() / 2]), ms(v[v.len() - 1]))
+        format!(
+            "median {:.2} ms, worst {:.2} ms",
+            ms(v[v.len() / 2]),
+            ms(v[v.len() - 1])
+        )
     };
     let _ = writeln!(out, "\nafter Play ({} of them):", sums.len());
-    let _ =
-        writeln!(out, "  render time of the first {:.0} ms of blocks: {}", ms(first.as_secs_f64()), stats(&mut sums));
+    let _ = writeln!(
+        out,
+        "  render time of the first {:.0} ms of blocks: {}",
+        ms(first.as_secs_f64()),
+        stats(&mut sums)
+    );
     let _ = writeln!(
         out,
         "  the longest of those blocks: {} ({:.2} ms a block)",
         stats(&mut worst),
         ms(period.as_secs_f64())
     );
-    let _ =
-        writeln!(out, "  first sound: {} after the press ({} of them sounded)", stats(&mut heard.clone()), heard.len());
+    let _ = writeln!(
+        out,
+        "  first sound: {} after the press ({} of them sounded)",
+        stats(&mut heard.clone()),
+        heard.len()
+    );
     // Clicks: the largest step in the 200 ms after each Stop, and while playing (from 200 ms after Play to the Stop).
     let mut play_step = 0.0f32;
     let mut stops = Vec::new();
     for (i, p) in presses.iter().enumerate() {
-        let next = presses.get(i + 1).map_or(Duration::from_secs(5), |n| n.at - p.at);
+        let next = presses
+            .get(i + 1)
+            .map_or(Duration::from_secs(5), |n| n.at - p.at);
         if p.play {
             let from = p.at + Duration::from_millis(200);
             play_step = span(from, next.saturating_sub(Duration::from_millis(200)))
@@ -352,7 +460,9 @@ fn costs(rec: &Recording, presses: &[Press], render: usize) -> String {
                 .fold(play_step, f32::max);
         } else {
             stops.push(
-                span(p.at, Duration::from_millis(200).min(next)).map(|b| rec.blocks[b].step).fold(0.0f32, f32::max),
+                span(p.at, Duration::from_millis(200).min(next))
+                    .map(|b| rec.blocks[b].step)
+                    .fold(0.0f32, f32::max),
             );
         }
     }
@@ -384,7 +494,13 @@ impl Counters {
         let ((promoted, demoted), refused) = (crate::rt::counts(), crate::rt::refused());
         #[cfg(not(target_os = "linux"))]
         let ((promoted, demoted), refused) = ((0, 0), 0);
-        Counters { at: Instant::now(), promoted, refused, demoted, opens: crate::device::opens() }
+        Counters {
+            at: Instant::now(),
+            promoted,
+            refused,
+            demoted,
+            opens: crate::device::opens(),
+        }
     }
 
     /// What moved since `self`.
@@ -471,7 +587,10 @@ fn space_with_an_instrument_open() {
     let c0 = Counters::now();
     for _ in 0..rounds {
         space(&mut app, &mut presses, "quick");
-        run(&mut app, Duration::from_millis(var("OS_CHECK_PLAY_MS", 1000)));
+        run(
+            &mut app,
+            Duration::from_millis(var("OS_CHECK_PLAY_MS", 1000)),
+        );
         space(&mut app, &mut presses, "quick");
         run(&mut app, Duration::from_millis(500));
     }

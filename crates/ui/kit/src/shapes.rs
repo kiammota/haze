@@ -12,11 +12,21 @@ impl Canvas {
     pub fn fill_rect_gradient(&mut self, r: Rect, top: Color, bottom: Color, radius: f32) {
         if self.gpu_draws.is_some() {
             let k = self.scale;
-            let bounds = Rect::new(0.0, 0.0, self.pixmap.width() as f32 / k, self.pixmap.height() as f32 / k);
+            let bounds = Rect::new(
+                0.0,
+                0.0,
+                self.pixmap.width() as f32 / k,
+                self.pixmap.height() as f32 / k,
+            );
             for i in 0..self.clip_count() {
                 let (x0, y0, x1, y1) = self.clip_at(i);
-                let clip = Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k)
-                    .intersect(&bounds);
+                let clip = Rect::new(
+                    x0 as f32 / k,
+                    y0 as f32 / k,
+                    (x1 - x0) as f32 / k,
+                    (y1 - y0) as f32 / k,
+                )
+                .intersect(&bounds);
                 if let Some(draws) = &mut self.gpu_draws {
                     let _ = draws.push_gradient_rounded_rect(r, radius, top, bottom, 1.0, clip);
                 }
@@ -26,7 +36,9 @@ impl Canvas {
             self.fill_rect_vgrad(r, top, bottom);
             return;
         }
-        let Some(path) = rrect_path(r, radius) else { return };
+        let Some(path) = rrect_path(r, radius) else {
+            return;
+        };
         if self.outside(path.bounds(), 1.0) {
             return;
         }
@@ -43,7 +55,10 @@ impl Canvas {
         let rad = radius.min(r.w / 2.0).min(r.h / 2.0);
         if c.a == 255 && rad > 0.0 && r.w * r.h > 1500.0 && r.h > 4.0 * rad + 2.0 {
             self.fill_rect(Rect::new(r.x, r.y + rad, r.w, r.h - 2.0 * rad), c);
-            for cap in [Rect::new(r.x, r.y, r.w, 2.0 * rad), Rect::new(r.x, r.bottom() - 2.0 * rad, r.w, 2.0 * rad)] {
+            for cap in [
+                Rect::new(r.x, r.y, r.w, 2.0 * rad),
+                Rect::new(r.x, r.bottom() - 2.0 * rad, r.w, 2.0 * rad),
+            ] {
                 if let Some(path) = rrect_path(cap, rad) {
                     self.fill(&path, c);
                 }
@@ -61,7 +76,10 @@ impl Canvas {
             self.fill_rect(Rect::new(r.x, r.y, r.w, width), c);
             self.fill_rect(Rect::new(r.x, r.bottom() - width, r.w, width), c);
             self.fill_rect(Rect::new(r.x, r.y + width, width, r.h - 2.0 * width), c);
-            self.fill_rect(Rect::new(r.right() - width, r.y + width, width, r.h - 2.0 * width), c);
+            self.fill_rect(
+                Rect::new(r.right() - width, r.y + width, width, r.h - 2.0 * width),
+                c,
+            );
             return;
         }
         let r = r.inset(width / 2.0);
@@ -101,16 +119,28 @@ impl Canvas {
 
     /// `fill_polygon` coloured column by column (colourful waveforms): each device-pixel column takes `color(x)`, `x`
     /// the logical x of the column's centre.
-    pub fn fill_polygon_columns(&mut self, pts: &[(f32, f32)], color: &mut dyn FnMut(f32) -> Color) {
+    pub fn fill_polygon_columns(
+        &mut self,
+        pts: &[(f32, f32)],
+        color: &mut dyn FnMut(f32) -> Color,
+    ) {
         if let Some(path) = poly_path(pts, true) {
             self.columns(&path, None, color);
         }
     }
 
     /// `polyline` coloured column by column, as `fill_polygon_columns`.
-    pub fn polyline_columns(&mut self, pts: &[(f32, f32)], width: f32, color: &mut dyn FnMut(f32) -> Color) {
+    pub fn polyline_columns(
+        &mut self,
+        pts: &[(f32, f32)],
+        width: f32,
+        color: &mut dyn FnMut(f32) -> Color,
+    ) {
         if let Some(path) = poly_path(pts, false) {
-            let s = Stroke { width, ..Stroke::default() };
+            let s = Stroke {
+                width,
+                ..Stroke::default()
+            };
             self.columns(&path, Some(&s), color);
         }
     }
@@ -151,7 +181,11 @@ impl Canvas {
             if self.outside(path.bounds(), width + 1.0) {
                 return;
             }
-            let s = Stroke { width, line_cap: LineCap::Round, ..Stroke::default() };
+            let s = Stroke {
+                width,
+                line_cap: LineCap::Round,
+                ..Stroke::default()
+            };
             if let Some(cov) = self.coverage(&path, Some(&s)) {
                 self.blend(&cov, c, None);
             }
@@ -171,7 +205,10 @@ impl Canvas {
         if self.outside(path.bounds(), width + 1.0) {
             return;
         }
-        let s = Stroke { width, ..Stroke::default() };
+        let s = Stroke {
+            width,
+            ..Stroke::default()
+        };
         if let Some(cov) = self.coverage(path, Some(&s)) {
             self.blend(&cov, c, None);
         }
@@ -182,7 +219,12 @@ impl Canvas {
         if self.outside(path.bounds(), width + 1.0) {
             return;
         }
-        let s = Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+        let s = Stroke {
+            width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Stroke::default()
+        };
         if let Some(cov) = self.coverage(path, Some(&s)) {
             self.blend(&cov, c, None);
         }
@@ -195,7 +237,9 @@ pub(crate) fn rrect_path(r: Rect, radius: f32) -> Option<tiny_skia::Path> {
     }
     let rad = radius.min(r.w / 2.0).min(r.h / 2.0);
     if rad <= 0.0 {
-        return Some(PathBuilder::from_rect(tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h)?));
+        return Some(PathBuilder::from_rect(tiny_skia::Rect::from_xywh(
+            r.x, r.y, r.w, r.h,
+        )?));
     }
     let (x0, y0, x1, y1) = (r.x, r.y, r.right(), r.bottom());
     let k = rad * 0.4477; // cubic approximation of a quarter circle

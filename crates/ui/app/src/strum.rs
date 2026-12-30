@@ -148,10 +148,18 @@ fn chop(notes: Vec<Note>) -> Vec<Note> {
         let end = n.position + n.length;
         let mut at = n.position;
         for &t in starts.iter().filter(|&&t| t > n.position && t < end) {
-            out.push(Note { position: at, length: t - at, ..n });
+            out.push(Note {
+                position: at,
+                length: t - at,
+                ..n
+            });
             at = t;
         }
-        out.push(Note { position: at, length: end.max(at) - at, ..n });
+        out.push(Note {
+            position: at,
+            length: end.max(at) - at,
+            ..n
+        });
     }
     out
 }
@@ -210,7 +218,8 @@ pub fn strum(notes: Vec<Note>, set: &Settings, ppq: u32) -> Vec<Note> {
             }
             for (j, note) in g.iter_mut().enumerate() {
                 if note.length > 0 {
-                    note.length = (i64::from(note.length) - cum(de, re, j).round() as i64).max(1) as u32;
+                    note.length =
+                        (i64::from(note.length) - cum(de, re, j).round() as i64).max(1) as u32;
                 }
             }
         }
@@ -259,7 +268,13 @@ pub fn preview(s: &mut State) {
     };
     if fresh {
         let base_sel = s.piano.selection(s.pattern(), Some(ch));
-        s.strum.session = Some(Session { pattern: s.pattern(), channel: ch, base: now, base_sel, last: Vec::new() });
+        s.strum.session = Some(Session {
+            pattern: s.pattern(),
+            channel: ch,
+            base: now,
+            base_sel,
+            last: Vec::new(),
+        });
     }
     restore(s);
     let (set, ppq) = (s.strum.set, u32::from(s.session.project.ppq.max(4)));
@@ -272,8 +287,12 @@ pub fn preview(s: &mut State) {
 
 /// The session's notes and selection back, when the notes are still what its last preview left.
 fn restore(s: &mut State) -> bool {
-    let Some(se) = &s.strum.session else { return false };
-    if se.pattern != s.pattern() || piano::notes(&s.session) != se.last.as_slice() && !se.last.is_empty() {
+    let Some(se) = &s.strum.session else {
+        return false;
+    };
+    if se.pattern != s.pattern()
+        || piano::notes(&s.session) != se.last.as_slice() && !se.last.is_empty()
+    {
         return false;
     }
     let (base, sel, ch) = (se.base.clone(), se.base_sel.clone(), se.channel);
@@ -328,7 +347,12 @@ mod tests {
     use super::*;
 
     pub fn note(pos: u32, len: u32, key: u16, vel: u8) -> Note {
-        Note { length: len, key, velocity: vel, ..Note::step(0, pos) }
+        Note {
+            length: len,
+            key,
+            velocity: vel,
+            ..Note::step(0, pos)
+        }
     }
 
     /// The first FL test project (PPQ 96): a 3-note chord, a 4-note chord, a single note, a chord of unequal lengths
@@ -342,14 +366,25 @@ mod tests {
             v.push(note(384, 192, k, 100));
         }
         v.push(note(768, 96, 50, 100));
-        v.extend([note(960, 96, 48, 100), note(960, 192, 55, 100), note(960, 192, 60, 100)]);
-        v.extend([note(1152, 768, 36, 100), note(1152, 192, 60, 100), note(1152, 192, 64, 100)]);
+        v.extend([
+            note(960, 96, 48, 100),
+            note(960, 192, 55, 100),
+            note(960, 192, 60, 100),
+        ]);
+        v.extend([
+            note(1152, 768, 36, 100),
+            note(1152, 192, 60, 100),
+            note(1152, 192, 64, 100),
+        ]);
         v.extend([note(1344, 192, 62, 100), note(1344, 192, 65, 100)]);
         v
     }
 
     fn by(ns: &[Note]) -> Vec<(u32, u32, u16, u8)> {
-        let mut v: Vec<_> = ns.iter().map(|n| (n.position, n.length, n.key, n.velocity)).collect();
+        let mut v: Vec<_> = ns
+            .iter()
+            .map(|n| (n.position, n.length, n.key, n.velocity))
+            .collect();
         v.sort_unstable();
         v
     }
@@ -391,9 +426,17 @@ mod tests {
             (29, [384, 406, 428, 450]),
             (31, [384, 412, 440, 469]),
         ] {
-            assert_eq!(chord4(&set(|s| s.time = st(n))), want, "Start time at {n} notches");
+            assert_eq!(
+                chord4(&set(|s| s.time = st(n))),
+                want,
+                "Start time at {n} notches"
+            );
         }
-        assert_eq!(by(&strum(proj1(), &set(|s| s.time = 1.0), 96))[1].0, 32, "full right: 32 ticks per note at PPQ 96");
+        assert_eq!(
+            by(&strum(proj1(), &set(|s| s.time = 1.0), 96))[1].0,
+            32,
+            "full right: 32 ticks per note at PPQ 96"
+        );
     }
 
     #[test]
@@ -408,16 +451,30 @@ mod tests {
             (-12, [384, 406, 420, 428]),
             (-16, [384, 406, 417, 422]),
         ] {
-            assert_eq!(chord4(&set(|s| (s.time, s.time_tension) = (st(29), tn(t)))), want, "tension {t}");
+            assert_eq!(
+                chord4(&set(|s| (s.time, s.time_tension) = (st(29), tn(t)))),
+                want,
+                "tension {t}"
+            );
         }
     }
 
     #[test]
     fn negative_time_strums_down_and_preserve_end_keeps_ends() {
         let out = by(&strum(proj1(), &set(|s| s.time = st(-29)), 96));
-        assert!(out.contains(&(0, 384, 67, 100)) && out.contains(&(44, 384, 60, 100)), "high to low");
-        assert!(out.contains(&(1196, 768, 36, 100)), "the long note is the chord's lowest");
-        let out = by(&strum(proj1(), &set(|s| (s.time, s.preserve_end) = (st(29), true)), 96));
+        assert!(
+            out.contains(&(0, 384, 67, 100)) && out.contains(&(44, 384, 60, 100)),
+            "high to low"
+        );
+        assert!(
+            out.contains(&(1196, 768, 36, 100)),
+            "the long note is the chord's lowest"
+        );
+        let out = by(&strum(
+            proj1(),
+            &set(|s| (s.time, s.preserve_end) = (st(29), true)),
+            96,
+        ));
         assert!(
             out.contains(&(22, 362, 64, 100))
                 && out.contains(&(450, 126, 72, 100))
@@ -428,26 +485,50 @@ mod tests {
     #[test]
     fn velocity_matches_fl() {
         let vels = |s: &Settings| {
-            strum(proj1(), s, 96).iter().filter(|n| n.position == 384).map(|n| n.velocity).collect::<Vec<_>>()
+            strum(proj1(), s, 96)
+                .iter()
+                .filter(|n| n.position == 384)
+                .map(|n| n.velocity)
+                .collect::<Vec<_>>()
         };
         assert_eq!(vels(&set(|s| s.vel = st(8))), [100, 99, 98, 97]);
         assert_eq!(vels(&set(|s| s.vel = st(24))), [100, 88, 77, 65]);
         assert_eq!(vels(&set(|s| s.vel = st(32))), [100, 68, 36, 8]);
         assert_eq!(vels(&set(|s| s.vel = st(-16))), [88, 92, 96, 100]);
-        assert_eq!(vels(&set(|s| (s.vel, s.vel_tension) = (st(16), tn(8)))), [100, 96, 90, 81]);
-        assert_eq!(vels(&set(|s| (s.vel, s.vel_tension) = (st(16), tn(-8)))), [100, 96, 93, 91]);
-        // Each note's own velocity (FL: 40 / 120 / 80 at +16 -> 40, 116, 72; at -32 -> 8, 88, 80).
-        let mixed = vec![note(22, 192, 60, 40), note(22, 192, 64, 120), note(22, 192, 67, 80)];
         assert_eq!(
-            by(&strum(mixed.clone(), &set(|s| s.vel = st(16)), 96)).iter().map(|n| n.3).collect::<Vec<_>>(),
+            vels(&set(|s| (s.vel, s.vel_tension) = (st(16), tn(8)))),
+            [100, 96, 90, 81]
+        );
+        assert_eq!(
+            vels(&set(|s| (s.vel, s.vel_tension) = (st(16), tn(-8)))),
+            [100, 96, 93, 91]
+        );
+        // Each note's own velocity (FL: 40 / 120 / 80 at +16 -> 40, 116, 72; at -32 -> 8, 88, 80).
+        let mixed = vec![
+            note(22, 192, 60, 40),
+            note(22, 192, 64, 120),
+            note(22, 192, 67, 80),
+        ];
+        assert_eq!(
+            by(&strum(mixed.clone(), &set(|s| s.vel = st(16)), 96))
+                .iter()
+                .map(|n| n.3)
+                .collect::<Vec<_>>(),
             [40, 116, 72]
         );
         assert_eq!(
-            by(&strum(mixed, &set(|s| s.vel = st(-32)), 96)).iter().map(|n| n.3).collect::<Vec<_>>(),
+            by(&strum(mixed, &set(|s| s.vel = st(-32)), 96))
+                .iter()
+                .map(|n| n.3)
+                .collect::<Vec<_>>(),
             [8, 88, 80]
         );
         // Velocity follows the strum order (FL: Start -29 with Velocity +16 -> the top note keeps 100).
-        let out = by(&strum(proj1(), &set(|s| (s.time, s.vel) = (st(-29), st(16))), 96));
+        let out = by(&strum(
+            proj1(),
+            &set(|s| (s.time, s.vel) = (st(-29), st(16))),
+            96,
+        ));
         assert!(out.contains(&(0, 384, 67, 100)) && out.contains(&(44, 384, 60, 92)));
     }
 
@@ -463,11 +544,24 @@ mod tests {
             note(384, 96, 59, 100),
             note(384, 96, 62, 100),
         ];
-        let out = by(&strum(s2.clone(), &set(|s| (s.time, s.ahead) = (st(29), true)), 96));
-        assert_eq!(out.iter().map(|n| n.0).collect::<Vec<_>>(), [0, 0, 22, 296, 318, 340, 362, 384]);
-        let out = by(&strum(s2, &set(|s| (s.time, s.ahead, s.preserve_end) = (st(29), true, true)), 96));
+        let out = by(&strum(
+            s2.clone(),
+            &set(|s| (s.time, s.ahead) = (st(29), true)),
+            96,
+        ));
+        assert_eq!(
+            out.iter().map(|n| n.0).collect::<Vec<_>>(),
+            [0, 0, 22, 296, 318, 340, 362, 384]
+        );
+        let out = by(&strum(
+            s2,
+            &set(|s| (s.time, s.ahead, s.preserve_end) = (st(29), true, true)),
+            96,
+        ));
         assert!(
-            out.contains(&(0, 236, 60, 40)) && out.contains(&(0, 214, 64, 120)) && out.contains(&(22, 192, 67, 80)),
+            out.contains(&(0, 236, 60, 40))
+                && out.contains(&(0, 214, 64, 120))
+                && out.contains(&(22, 192, 67, 80)),
             "lengths from the unclamped moves"
         );
         assert_eq!(out[3].1, 184);
@@ -487,20 +581,48 @@ mod tests {
         assert_eq!(lens(&set(|s| s.end_time = st(16))), [174, 180, 186, 192]);
         assert_eq!(lens(&set(|s| s.end_time = st(29))), [93, 126, 159, 192]);
         assert_eq!(lens(&set(|s| s.end_time = st(-29))), [192, 159, 126, 93]);
-        assert_eq!(lens(&set(|s| (s.end_time, s.end_tension) = (st(29), tn(8)))), [36, 110, 159, 192]);
-        assert_eq!(lens(&set(|s| (s.end_time, s.end_tension) = (st(29), tn(-8)))), [116, 134, 159, 192]);
-        assert_eq!(lens(&set(|s| (s.end_time, s.end) = (st(29), false))), [192, 192, 192, 192], "the LED off");
+        assert_eq!(
+            lens(&set(|s| (s.end_time, s.end_tension) = (st(29), tn(8)))),
+            [36, 110, 159, 192]
+        );
+        assert_eq!(
+            lens(&set(|s| (s.end_time, s.end_tension) = (st(29), tn(-8)))),
+            [116, 134, 159, 192]
+        );
+        assert_eq!(
+            lens(&set(|s| (s.end_time, s.end) = (st(29), false))),
+            [192, 192, 192, 192],
+            "the LED off"
+        );
         let five: Vec<_> = [48, 52, 55, 59, 62].map(|k| note(384, 96, k, 100)).into();
-        let out = by(&strum(five, &set(|s| (s.end_time, s.end_tension) = (1.0, 1.0)), 96));
-        assert_eq!(out.iter().map(|n| n.1).collect::<Vec<_>>(), [1, 1, 1, 48, 96]);
+        let out = by(&strum(
+            five,
+            &set(|s| (s.end_time, s.end_tension) = (1.0, 1.0)),
+            96,
+        ));
+        assert_eq!(
+            out.iter().map(|n| n.1).collect::<Vec<_>>(),
+            [1, 1, 1, 48, 96]
+        );
         // After Start and Preserve end (FL: 318, 329, 340 for the 3-note chord).
-        let out = by(&strum(proj1(), &set(|s| (s.time, s.preserve_end, s.end_time) = (st(29), true, st(29))), 96));
-        assert_eq!(out[..3].iter().map(|n| n.1).collect::<Vec<_>>(), [318, 329, 340]);
+        let out = by(&strum(
+            proj1(),
+            &set(|s| (s.time, s.preserve_end, s.end_time) = (st(29), true, st(29))),
+            96,
+        ));
+        assert_eq!(
+            out[..3].iter().map(|n| n.1).collect::<Vec<_>>(),
+            [318, 329, 340]
+        );
     }
 
     #[test]
     fn alternate_and_chop_match_fl() {
-        let out = strum(proj1(), &set(|s| (s.time, s.alternate) = (st(29), true)), 96);
+        let out = strum(
+            proj1(),
+            &set(|s| (s.time, s.alternate) = (st(29), true)),
+            96,
+        );
         let first = |at: u32| out.iter().find(|n| n.position == at).map(|n| n.key);
         assert_eq!(
             [first(0), first(384), first(960), first(1152), first(1344)],
@@ -524,7 +646,11 @@ mod tests {
             out.contains(&(0, 1536, 36, 100)) && out.contains(&(472, 384, 67, 100)),
             "44 ticks per note at PPQ 192"
         );
-        let out = by(&strum(p3.clone(), &set(|s| (s.time, s.chop) = (st(29), true)), 192));
+        let out = by(&strum(
+            p3.clone(),
+            &set(|s| (s.time, s.chop) = (st(29), true)),
+            192,
+        ));
         let want = [
             (0, 384, 36),
             (384, 1152, 36),
@@ -539,19 +665,39 @@ mod tests {
             (3072, 384, 50),
             (3116, 384, 53),
         ];
-        assert_eq!(out.iter().map(|n| (n.0, n.1, n.2)).collect::<Vec<_>>(), want);
-        let out = strum(p3, &set(|s| (s.time, s.chop, s.alternate) = (st(29), true, true)), 192);
+        assert_eq!(
+            out.iter().map(|n| (n.0, n.1, n.2)).collect::<Vec<_>>(),
+            want
+        );
+        let out = strum(
+            p3,
+            &set(|s| (s.time, s.chop, s.alternate) = (st(29), true, true)),
+            192,
+        );
         let first = |at: u32| out.iter().find(|n| n.position == at).map(|n| n.key);
-        assert_eq!([first(384), first(1920), first(2112), first(3072)], [Some(36), Some(52), Some(48), Some(53)]);
+        assert_eq!(
+            [first(384), first(1920), first(2112), first(3072)],
+            [Some(36), Some(52), Some(48), Some(53)]
+        );
     }
 
     #[test]
     fn start_led_off_and_texts() {
-        assert_eq!(strum(proj1(), &set(|s| (s.time, s.vel, s.start) = (st(29), 1.0, false)), 96), proj1());
+        assert_eq!(
+            strum(
+                proj1(),
+                &set(|s| (s.time, s.vel, s.start) = (st(29), 1.0, false)),
+                96
+            ),
+            proj1()
+        );
         let s = set(|s| (s.time, s.vel, s.end_time) = (1.0, -0.5, 1.0));
         assert_eq!(s.text(Knob::Time, 96), "Start strength: 1:08");
         assert_eq!(s.text(Knob::EndTime, 96), "End strength: 2:00");
         assert_eq!(s.text(Knob::Vel, 96), "Velocity strength: -50%");
-        assert_eq!(set(|s| s.time = st(29)).text(Knob::Time, 96), "Start strength: 0:22");
+        assert_eq!(
+            set(|s| s.time = st(29)).text(Knob::Time, 96),
+            "Start strength: 0:22"
+        );
     }
 }

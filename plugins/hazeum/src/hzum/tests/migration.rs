@@ -31,9 +31,13 @@ fn migrates_legacy_table_without_losing_extensions_or_identity() {
     assert_eq!(migrated.presets[0].origin.container_id, BANK);
     assert!(!migrated.presets[0].sections.contains_key("wavetable"));
     assert!(migrated.presets[0].sections.contains_key("lfo_shapes"));
-    let Value::Map(section) = &migrated.presets[0].sections["wavetables"] else { panic!() };
+    let Value::Map(section) = &migrated.presets[0].sections["wavetables"] else {
+        panic!()
+    };
     assert_eq!(section.get("future"), Some(&Value::Bool(true)));
-    let Some(Value::Map(slots)) = section.get("slots") else { panic!() };
+    let Some(Value::Map(slots)) = section.get("slots") else {
+        panic!()
+    };
     assert!(matches!(slots.get("Legacy"), Some(Value::String(_))));
     let bytes = encode(&migrated).unwrap();
     assert_eq!(encode(&migrate(&bytes).unwrap()).unwrap(), bytes);
@@ -42,8 +46,13 @@ fn migrates_legacy_table_without_losing_extensions_or_identity() {
 #[test]
 fn rejects_conflicting_legacy_sections() {
     let mut old = legacy();
-    old.presets[0].sections.insert("wavetables".into(), Value::Map(Map::new()));
-    assert_eq!(migrate(&encode(&old).unwrap()).unwrap_err().code, "migration_conflict");
+    old.presets[0]
+        .sections
+        .insert("wavetables".into(), Value::Map(Map::new()));
+    assert_eq!(
+        migrate(&encode(&old).unwrap()).unwrap_err().code,
+        "migration_conflict"
+    );
 }
 
 #[test]

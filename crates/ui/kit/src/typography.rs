@@ -61,11 +61,15 @@ impl FontInfo {
     fn covers(&self, text: &str) -> bool {
         text.chars().all(|c| {
             let code = u32::from(c);
-            if c.is_control() || matches!(code, 0x200c..=0x200d | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef) {
+            if c.is_control()
+                || matches!(code, 0x200c..=0x200d | 0xfe00..=0xfe0f | 0xe0100..=0xe01ef)
+            {
                 return true;
             }
             let i = self.coverage.partition_point(|&(_, end)| end < code);
-            self.coverage.get(i).is_some_and(|&(start, _)| start <= code)
+            self.coverage
+                .get(i)
+                .is_some_and(|&(start, _)| start <= code)
         })
     }
 }
@@ -127,12 +131,18 @@ impl FontBook {
     pub fn register_bytes(&mut self, bytes: impl Into<Arc<[u8]>>) -> io::Result<Vec<FontId>> {
         let data = bytes.into();
         if data.len() as u64 > MAX_FILE_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "font file exceeds size limit"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "font file exceeds size limit",
+            ));
         }
         let key = fingerprint(&data);
         if let Some(existing) = self.memory.get(&key) {
             if existing.as_ref() != data.as_ref() {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "font fingerprint collision"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "font fingerprint collision",
+                ));
             }
             return Ok(self
                 .faces
@@ -142,7 +152,10 @@ impl FontBook {
                 .collect());
         }
         if data.len() > self.budget.saturating_sub(self.memory_bytes) {
-            return Err(io::Error::new(io::ErrorKind::OutOfMemory, "resident fonts exceed cache budget"));
+            return Err(io::Error::new(
+                io::ErrorKind::OutOfMemory,
+                "resident fonts exceed cache budget",
+            ));
         }
         let ids = self.register_data(Path::new(""), &data)?;
         self.memory_bytes += data.len();
@@ -155,15 +168,23 @@ impl FontBook {
     }
 
     fn register_data(&mut self, path: &Path, data: &[u8]) -> io::Result<Vec<FontId>> {
-        let fonts =
-            FontDataRef::new(data).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid font file"))?;
+        let fonts = FontDataRef::new(data)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid font file"))?;
         let fingerprint = fingerprint(data);
         let mut ids = Vec::new();
         for (index, font) in fonts.fonts().enumerate() {
             let names = font.localized_strings();
-            let name = |id| names.find_by_id(id, Some("en")).map(|s| s.chars().collect::<String>());
-            let family = name(StringId::TypographicFamily).or_else(|| name(StringId::Family)).unwrap_or_default();
-            let style = name(StringId::TypographicSubFamily).or_else(|| name(StringId::SubFamily)).unwrap_or_default();
+            let name = |id| {
+                names
+                    .find_by_id(id, Some("en"))
+                    .map(|s| s.chars().collect::<String>())
+            };
+            let family = name(StringId::TypographicFamily)
+                .or_else(|| name(StringId::Family))
+                .unwrap_or_default();
+            let style = name(StringId::TypographicSubFamily)
+                .or_else(|| name(StringId::SubFamily))
+                .unwrap_or_default();
             let attrs = font.attributes();
             let italic = !matches!(attrs.style(), swash::Style::Normal);
             let axes = font
@@ -209,7 +230,10 @@ impl FontBook {
             ids.push(id);
         }
         if ids.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "font collection is empty"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "font collection is empty",
+            ));
         }
         Ok(ids)
     }
@@ -222,7 +246,10 @@ impl FontBook {
             for dir in system_dirs() {
                 collect_fonts(&dir, &mut paths);
             }
-            paths = paths.into_iter().filter_map(|path| path.canonicalize().ok()).collect();
+            paths = paths
+                .into_iter()
+                .filter_map(|path| path.canonicalize().ok())
+                .collect();
             paths.sort();
             paths.dedup();
             for path in paths {
@@ -234,7 +261,9 @@ impl FontBook {
 
     /// Load the file containing this face. Returned data survives cache eviction.
     pub fn data(&mut self, id: FontId) -> io::Result<Arc<[u8]>> {
-        let info = self.info(id).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown font"))?;
+        let info = self
+            .info(id)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown font"))?;
         if info.path.as_os_str().is_empty() {
             return self
                 .memory
@@ -258,13 +287,21 @@ impl FontBook {
             return Ok(data);
         }
         if std::fs::metadata(path)?.len() > MAX_FILE_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "font file exceeds size limit"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "font file exceeds size limit",
+            ));
         }
         let data: Arc<[u8]> = std::fs::read(path)?.into();
         if let Some(ids) = self.files.get(path)
-            && ids.first().is_some_and(|id| self.faces[id.0].fingerprint != fingerprint(&data))
+            && ids
+                .first()
+                .is_some_and(|id| self.faces[id.0].fingerprint != fingerprint(&data))
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "registered font file changed"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "registered font file changed",
+            ));
         }
         if data.len() <= self.budget.saturating_sub(self.memory_bytes) {
             while self.cache_bytes + self.memory_bytes + data.len() > self.budget {
@@ -272,7 +309,8 @@ impl FontBook {
                 self.cache_bytes -= old.len();
             }
             self.cache_bytes += data.len();
-            self.cache.push_back((path.to_path_buf(), Arc::clone(&data)));
+            self.cache
+                .push_back((path.to_path_buf(), Arc::clone(&data)));
         }
         Ok(data)
     }
@@ -285,17 +323,22 @@ fn fingerprint(data: &[u8]) -> u64 {
 }
 
 fn collect_fonts(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
         if kind.is_dir() {
             collect_fonts(&path, out);
         } else if (kind.is_file() || (kind.is_symlink() && path.is_file()))
-            && path
-                .extension()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| ["ttf", "otf", "ttc", "otc"].iter().any(|ext| s.eq_ignore_ascii_case(ext)))
+            && path.extension().and_then(|s| s.to_str()).is_some_and(|s| {
+                ["ttf", "otf", "ttc", "otc"]
+                    .iter()
+                    .any(|ext| s.eq_ignore_ascii_case(ext))
+            })
         {
             out.push(path);
         }
@@ -376,7 +419,12 @@ mod tests {
         book.data(a).unwrap(); // a is more recent than b
         book.register(&paths[2]).unwrap();
         assert_eq!(book.cached_bytes(), font.len() * 2);
-        assert!(!book.cache.iter().any(|(p, _)| p == &book.info(b).unwrap().path));
+        assert!(
+            !book
+                .cache
+                .iter()
+                .any(|(p, _)| p == &book.info(b).unwrap().path)
+        );
         assert_eq!(&*held, font);
         assert_eq!(&*book.data(b).unwrap(), font);
         assert_eq!(book.cached_bytes(), font.len() * 2);
@@ -399,7 +447,10 @@ mod tests {
         let ids = book.register(path).unwrap();
         assert_eq!(ids.len(), 2);
         assert_eq!(book.info(ids[1]).unwrap().index, 1);
-        assert!(Arc::ptr_eq(&book.data(ids[0]).unwrap(), &book.data(ids[1]).unwrap()));
+        assert!(Arc::ptr_eq(
+            &book.data(ids[0]).unwrap(),
+            &book.data(ids[1]).unwrap()
+        ));
         assert!(book.register(dir.write("bad.ttf", b"invalid")).is_err());
         let mut no_cache = FontBook::new(0);
         no_cache.register(dir.write("valid.ttf", font)).unwrap();
@@ -420,10 +471,20 @@ mod tests {
         assert_eq!(&*book.data(file).unwrap(), bytes);
         assert_eq!(book.cached_bytes(), bytes.len());
         assert!(book.register_bytes(&b"invalid"[..]).is_err());
-        assert!(FontBook::new(bytes.len() - 1).register_bytes(bytes).is_err());
+        assert!(
+            FontBook::new(bytes.len() - 1)
+                .register_bytes(bytes)
+                .is_err()
+        );
         let mut renderer = TextRenderer::default();
         let font = renderer.fonts_mut().register_bytes(data).unwrap()[0];
-        assert!(renderer.line(font, "Embedded AV", 24.0, &[]).unwrap().advance > 0.0);
+        assert!(
+            renderer
+                .line(font, "Embedded AV", 24.0, &[])
+                .unwrap()
+                .advance
+                > 0.0
+        );
     }
 
     #[test]
@@ -445,7 +506,10 @@ mod tests {
         let mut book = FontBook::new(0);
         let id = book.register(&path).unwrap()[0];
         std::fs::write(path, b"changed").unwrap();
-        assert_eq!(book.data(id).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            book.data(id).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[cfg(unix)]
@@ -458,6 +522,9 @@ mod tests {
         let mut paths = Vec::new();
         collect_fonts(&dir.0, &mut paths);
         assert_eq!(paths.len(), 2);
-        assert_eq!(paths[0].canonicalize().unwrap(), paths[1].canonicalize().unwrap());
+        assert_eq!(
+            paths[0].canonicalize().unwrap(),
+            paths[1].canonicalize().unwrap()
+        );
     }
 }

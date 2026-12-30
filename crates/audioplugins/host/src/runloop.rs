@@ -63,13 +63,27 @@ fn token() -> Token {
 /// Watches `fd` for `flags` (`READ`, `WRITE`, `ERROR`); `call(fd, ready flags)` runs when it is ready.
 pub fn add_fd(fd: i32, flags: u32, call: impl FnMut(i32, u32) + 'static) -> Token {
     let t = token();
-    LOOP.with(|l| l.borrow_mut().fds.push(Fd { token: t, fd, flags, call: Rc::new(RefCell::new(call)) }));
+    LOOP.with(|l| {
+        l.borrow_mut().fds.push(Fd {
+            token: t,
+            fd,
+            flags,
+            call: Rc::new(RefCell::new(call)),
+        })
+    });
     t
 }
 
 /// Changes what a registered descriptor is watched for.
 pub fn modify_fd(token: Token, flags: u32) -> bool {
-    LOOP.with(|l| l.borrow_mut().fds.iter_mut().find(|f| f.token == token).map(|f| f.flags = flags).is_some())
+    LOOP.with(|l| {
+        l.borrow_mut()
+            .fds
+            .iter_mut()
+            .find(|f| f.token == token)
+            .map(|f| f.flags = flags)
+            .is_some()
+    })
 }
 
 /// Runs `call` every `period` (at the UI tick's resolution, never more than once per tick).
@@ -116,7 +130,13 @@ fn registered(token: Token) -> bool {
 /// Time remaining until the earliest registered timer becomes due, or `None` if no timers exist.
 pub fn next_timer_delay() -> Option<Duration> {
     let now = Instant::now();
-    LOOP.with(|l| l.borrow().timers.iter().map(|t| t.due.saturating_duration_since(now)).min())
+    LOOP.with(|l| {
+        l.borrow()
+            .timers
+            .iter()
+            .map(|t| t.due.saturating_duration_since(now))
+            .min()
+    })
 }
 
 fn dispatch_due_timers() {
@@ -142,8 +162,13 @@ fn dispatch_due_timers() {
 
 /// UI thread: runs the callbacks of ready descriptors and due timers. Never blocks.
 pub fn dispatch() {
-    let watched: Vec<(Token, i32, u32, FdCall)> =
-        LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
+    let watched: Vec<(Token, i32, u32, FdCall)> = LOOP.with(|l| {
+        l.borrow()
+            .fds
+            .iter()
+            .map(|f| (f.token, f.fd, f.flags, f.call.clone()))
+            .collect()
+    });
     if !watched.is_empty() {
         for (token, fd, ready, call) in ready(&watched) {
             // An earlier callback may have removed this one.
@@ -160,14 +185,28 @@ pub fn dispatch() {
 /// descriptors and due timers immediately. Returns `true` if `wake_fd` became readable.
 #[cfg(unix)]
 pub fn wait_and_dispatch(wake_fd: Option<i32>, max_wait: Duration) -> bool {
-    let watched: Vec<(Token, i32, u32, FdCall)> =
-        LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
+    let watched: Vec<(Token, i32, u32, FdCall)> = LOOP.with(|l| {
+        l.borrow()
+            .fds
+            .iter()
+            .map(|f| (f.token, f.fd, f.flags, f.call.clone()))
+            .collect()
+    });
     let timeout = next_timer_delay().map_or(max_wait, |d| d.min(max_wait));
-    let timeout_ms = if timeout.is_zero() { 0 } else { timeout.as_millis().clamp(1, i32::MAX as u128) as i32 };
+    let timeout_ms = if timeout.is_zero() {
+        0
+    } else {
+        timeout.as_millis().clamp(1, i32::MAX as u128) as i32
+    };
 
-    let mut polls: Vec<libc::pollfd> = Vec::with_capacity(watched.len() + usize::from(wake_fd.is_some()));
+    let mut polls: Vec<libc::pollfd> =
+        Vec::with_capacity(watched.len() + usize::from(wake_fd.is_some()));
     if let Some(fd) = wake_fd {
-        polls.push(libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        polls.push(libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        });
     }
     let fd_offset = usize::from(wake_fd.is_some());
     for &(_, fd, flags, _) in &watched {
@@ -178,7 +217,11 @@ pub fn wait_and_dispatch(wake_fd: Option<i32>, max_wait: Duration) -> bool {
         if flags & WRITE != 0 {
             events |= libc::POLLOUT;
         }
-        polls.push(libc::pollfd { fd, events, revents: 0 });
+        polls.push(libc::pollfd {
+            fd,
+            events,
+            revents: 0,
+        });
     }
 
     let mut woke = false;
@@ -190,7 +233,9 @@ pub fn wait_and_dispatch(wake_fd: Option<i32>, max_wait: Duration) -> bool {
         // SAFETY: `polls` is a valid contiguous array of `pollfd` for its length.
         let n = unsafe { libc::poll(polls.as_mut_ptr(), polls.len() as libc::nfds_t, timeout_ms) };
         if n > 0 {
-            if wake_fd.is_some() && polls[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+            if wake_fd.is_some()
+                && polls[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0
+            {
                 woke = true;
             }
             for ((token, fd, flags, call), p) in watched.iter().zip(&polls[fd_offset..]) {
@@ -235,7 +280,11 @@ fn ready(watched: &[(Token, i32, u32, FdCall)]) -> Vec<(Token, i32, u32, FdCall)
             if flags & WRITE != 0 {
                 events |= libc::POLLOUT;
             }
-            libc::pollfd { fd, events, revents: 0 }
+            libc::pollfd {
+                fd,
+                events,
+                revents: 0,
+            }
         })
         .collect();
     // SAFETY: `polls` is a valid array of `pollfd` for its length; a zero timeout never blocks.
@@ -333,14 +382,20 @@ mod tests {
             let _ = unsafe { libc::read(fd, b.as_mut_ptr().cast(), b.len()) };
             s.set(s.get() | got);
         });
-        assert_eq!(unsafe { libc::write(plug_fds[1], b"a".as_ptr().cast(), 1) }, 1);
+        assert_eq!(
+            unsafe { libc::write(plug_fds[1], b"a".as_ptr().cast(), 1) },
+            1
+        );
         let t0 = Instant::now();
         let woke = wait_and_dispatch(Some(wake_fds[0]), Duration::from_millis(200));
         assert!(!woke);
         assert_eq!(seen.get(), READ);
         assert!(t0.elapsed() < Duration::from_millis(80));
 
-        assert_eq!(unsafe { libc::write(wake_fds[1], b"w".as_ptr().cast(), 1) }, 1);
+        assert_eq!(
+            unsafe { libc::write(wake_fds[1], b"w".as_ptr().cast(), 1) },
+            1
+        );
         let t1 = Instant::now();
         let woke = wait_and_dispatch(Some(wake_fds[0]), Duration::from_millis(200));
         assert!(woke);

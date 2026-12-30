@@ -30,23 +30,40 @@ pub fn yin(x: &[f32], rate: u32) -> Option<f64> {
     if 20.0 * rms.max(1e-12).log10() < QUIET_DB {
         return None;
     }
-    let d: Vec<f64> =
-        (0..w).map(|tau| (0..w).map(|j| (f64::from(x[j]) - f64::from(x[j + tau])).powi(2)).sum()).collect();
+    let d: Vec<f64> = (0..w)
+        .map(|tau| {
+            (0..w)
+                .map(|j| (f64::from(x[j]) - f64::from(x[j + tau])).powi(2))
+                .sum()
+        })
+        .collect();
     // Cumulative mean normalized difference.
     let mut cm = vec![1.0f64; w];
     let mut sum = 0.0;
     for tau in 1..w {
         sum += d[tau];
-        cm[tau] = if sum > 0.0 { d[tau] * tau as f64 / sum } else { 1.0 };
+        cm[tau] = if sum > 0.0 {
+            d[tau] * tau as f64 / sum
+        } else {
+            1.0
+        };
     }
     let mut tau = (2..w).find(|&t| cm[t] < YIN_THRESHOLD)?;
     while tau + 1 < w && cm[tau + 1] < cm[tau] {
         tau += 1;
     }
     // Parabolic interpolation around the minimum.
-    let (a, b, c) = (cm[tau - 1], cm[tau], cm.get(tau + 1).copied().unwrap_or(cm[tau]));
+    let (a, b, c) = (
+        cm[tau - 1],
+        cm[tau],
+        cm.get(tau + 1).copied().unwrap_or(cm[tau]),
+    );
     let den = a - 2.0 * b + c;
-    let shift = if den.abs() > 1e-12 { (0.5 * (a - c) / den).clamp(-1.0, 1.0) } else { 0.0 };
+    let shift = if den.abs() > 1e-12 {
+        (0.5 * (a - c) / den).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
     Some(f64::from(rate) / (tau as f64 + shift))
 }
 
@@ -57,8 +74,14 @@ pub fn note_of(hz: f64) -> i32 {
 
 /// A note's name with FL's octave numbering (note 60 = "C5").
 pub fn note_name(note: i32) -> String {
-    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-    format!("{}{}", NAMES[note.rem_euclid(12) as usize], note.div_euclid(12))
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    format!(
+        "{}{}",
+        NAMES[note.rem_euclid(12) as usize],
+        note.div_euclid(12)
+    )
 }
 
 /// The notes of a sound (the mean of `left` and `right`): runs of frames whose pitch rounds to the same note, at least
@@ -100,7 +123,9 @@ mod tests {
     use super::*;
 
     fn sine(hz: f64, n: usize) -> Vec<f32> {
-        (0..n).map(|i| (0.5 * (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin()) as f32).collect()
+        (0..n)
+            .map(|i| (0.5 * (std::f64::consts::TAU * hz * i as f64 / 44100.0).sin()) as f32)
+            .collect()
     }
 
     #[test]

@@ -46,7 +46,8 @@ impl Shared {
     /// Loads sample file `path` as the custom shape's wave (UI or initialize thread); the state remembers it.
     pub fn load(&self, path: &str, params: &Osc3Params) -> Result<(), String> {
         let s = engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
-        let w = dsp::Wave::from_sample(&s.left, &s.right).ok_or_else(|| format!("{path}: no sound in it"))?;
+        let w = dsp::Wave::from_sample(&s.left, &s.right)
+            .ok_or_else(|| format!("{path}: no sound in it"))?;
         self.set_custom(Some(Arc::new(w)), path, params);
         Ok(())
     }
@@ -67,7 +68,10 @@ impl Shared {
 
     /// The custom shape's sample file ("" = none).
     pub fn loaded_path(&self) -> String {
-        self.loaded_path.lock().map(|p| p.clone()).unwrap_or_default()
+        self.loaded_path
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 
     /// The custom shape's wave.
@@ -229,7 +233,10 @@ impl Plugin for LemonTrio {
 
     #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::Osc3Editor::new(self.params.clone(), self.shared.clone())))
+        Some(Box::new(editor::Osc3Editor::new(
+            self.params.clone(),
+            self.shared.clone(),
+        )))
     }
 
     fn initialize(
@@ -241,7 +248,12 @@ impl Plugin for LemonTrio {
         self.engine.set_rate(config.sample_rate);
         // A restored state names the custom shape's sample: load it now (initialize may block). One that cannot be read
         // stays named, so the state keeps it, and plays silence.
-        let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
+        let path = self
+            .params
+            .sample_path
+            .read()
+            .map(|p| p.clone())
+            .unwrap_or_default();
         if path != self.shared.loaded_path() {
             if path.is_empty() {
                 self.shared.set_custom(None, "", &self.params);
@@ -290,31 +302,51 @@ impl Plugin for LemonTrio {
             let t = (ev.timing() as usize).min(len);
             if t > at {
                 let (left, right) = out.split_at_mut(1);
-                self.engine.render(&mut left[0][at..t], &mut right[0][at..t], &blk);
+                self.engine
+                    .render(&mut left[0][at..t], &mut right[0][at..t], &blk);
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => {
-                    self.engine.host_note_on(note, velocity, voice_id, &blk)
+                NoteEvent::NoteOn {
+                    note,
+                    velocity,
+                    voice_id,
+                    ..
+                } => self.engine.host_note_on(note, velocity, voice_id, &blk),
+                NoteEvent::NoteOff { note, voice_id, .. } => {
+                    self.engine.note_off_id(note, voice_id)
                 }
-                NoteEvent::NoteOff { note, voice_id, .. } => self.engine.note_off_id(note, voice_id),
                 NoteEvent::Choke { note, .. } => self.engine.choke(note),
                 // Portamento and slide notes (spec: audio/channel-voices.md): the host's tuning of a key's voices.
-                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => {
-                    self.engine.tune(note, voice_id, f64::from(tuning))
-                }
+                NoteEvent::PolyTuning {
+                    note,
+                    voice_id,
+                    tuning,
+                    ..
+                } => self.engine.tune(note, voice_id, f64::from(tuning)),
                 // A note's own pan, and the channel's volume and pan from Haze: the voices' final levels (spec:
                 // plugins/lemon-3x-osc.md §6.1).
-                NoteEvent::PolyPan { note, voice_id, pan, .. } => self.engine.pan(note, voice_id, pan),
-                NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+                NoteEvent::PolyPan {
+                    note,
+                    voice_id,
+                    pan,
+                    ..
+                } => self.engine.pan(note, voice_id, pan),
+                NoteEvent::MidiSysEx {
+                    message: Levels(volume, pan),
+                    ..
+                } => self.engine.set_levels(volume, pan),
                 // A note's mod X / Y: the host's per-note modulation of the filter knobs, in mod units.
-                NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => {
-                    match poly_modulation_id {
-                        params::MOD_X_POLY => self.engine.modulate(voice_id, 0, normalized_offset),
-                        params::MOD_Y_POLY => self.engine.modulate(voice_id, 1, normalized_offset),
-                        _ => {}
-                    }
-                }
+                NoteEvent::PolyModulation {
+                    voice_id,
+                    poly_modulation_id,
+                    normalized_offset,
+                    ..
+                } => match poly_modulation_id {
+                    params::MOD_X_POLY => self.engine.modulate(voice_id, 0, normalized_offset),
+                    params::MOD_Y_POLY => self.engine.modulate(voice_id, 1, normalized_offset),
+                    _ => {}
+                },
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as Lemon Sampler.
                     self.bend = f64::from(value * 2.0 - 1.0) * 200.0;
@@ -326,15 +358,25 @@ impl Plugin for LemonTrio {
         }
         if at < len {
             let (left, right) = out.split_at_mut(1);
-            self.engine.render(&mut left[0][at..len], &mut right[0][at..len], &blk);
+            self.engine
+                .render(&mut left[0][at..len], &mut right[0][at..len], &blk);
         }
         // Voice ends go back to the host, at the end of the block (spec: audio/voices.md §4).
         let last = (len as u32).saturating_sub(1);
         for (note, voice_id) in self.engine.take_ended() {
-            ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
+            ctx.send_event(NoteEvent::VoiceTerminated {
+                timing: last,
+                voice_id,
+                channel: 0,
+                note,
+            });
         }
         self.publish_sounding();
-        if self.engine.has_voices() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if self.engine.has_voices() {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
     }
 }
 
@@ -345,13 +387,17 @@ impl ClapPlugin for LemonTrio {
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's three-oscillator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] =
-        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for LemonTrio {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Trio!";
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
+        &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
 }
 
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
@@ -371,10 +417,17 @@ mod tests {
         let p = Osc3Params::default();
         let b = block(&p, 0.0, 0.0);
         let d = dsp::Block::default();
-        assert_eq!((b.osc, b.m2, b.m3, b.am, b.hq, b.rand), (d.osc, d.m2, d.m3, d.am, d.hq, d.rand));
+        assert_eq!(
+            (b.osc, b.m2, b.m3, b.am, b.hq, b.rand),
+            (d.osc, d.m2, d.m3, d.am, d.hq, d.rand)
+        );
         assert_eq!((b.filter, b.cutoff, b.resonance), (0, 256.0, 0.0));
         assert!(b.filter_off());
-        assert!(b.targets.iter().all(|t| t.env.is_none() && t.lfo.amount == 0.0));
+        assert!(
+            b.targets
+                .iter()
+                .all(|t| t.env.is_none() && t.lfo.amount == 0.0)
+        );
         assert!((b.targets[1].lfo.hz - 0.5).abs() < 1e-3);
     }
 }

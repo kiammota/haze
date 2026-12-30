@@ -13,7 +13,8 @@ use super::sample::{SampleBank, SampleZone, SampleZoneSpec, MAX_BANK_BYTES};
 pub fn load(path: &Path, bank: &SampleBank, append: bool) -> Result<SampleBank, String> {
     // The shared decoder returns stereo frames. Leave space for bank metadata.
     let max_frames = (MAX_BANK_BYTES - 4096) / (2 * size_of::<f32>());
-    let audio = engine::sample::load_bounded(path, max_frames).map_err(|error| error.to_string())?;
+    let audio =
+        engine::sample::load_bounded(path, max_frames).map_err(|error| error.to_string())?;
     if audio.left.len() != audio.right.len() || audio.left.is_empty() {
         return Err("Invalid decoded audio".into());
     }
@@ -21,14 +22,20 @@ pub fn load(path: &Path, bank: &SampleBank, append: bool) -> Result<SampleBank, 
     for (left, right) in audio.left.into_iter().zip(audio.right) {
         pcm.extend([left, right]);
     }
-    let mut zones = if append { bank.zones().to_vec() } else { Vec::new() };
-    let mut spec = SampleZoneSpec { sample_rate: f64::from(audio.rate), channels: 2, ..Default::default() };
+    let mut zones = if append {
+        bank.zones().to_vec()
+    } else {
+        Vec::new()
+    };
+    let mut spec = SampleZoneSpec {
+        sample_rate: f64::from(audio.rate),
+        channels: 2,
+        ..Default::default()
+    };
     if !zones.is_empty() {
-        let Some((index, zone)) = zones
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, zone)| u16::from(zone.spec().key_high) - u16::from(zone.spec().key_low))
-        else {
+        let Some((index, zone)) = zones.iter().enumerate().max_by_key(|(_, zone)| {
+            u16::from(zone.spec().key_high) - u16::from(zone.spec().key_low)
+        }) else {
             unreachable!()
         };
         let mapping = zone.spec();
@@ -39,7 +46,9 @@ pub fn load(path: &Path, bank: &SampleBank, append: bool) -> Result<SampleBank, 
         let high = mapping.key_high;
         let low = mapping.key_low;
         let root = mapping.root_key.clamp(low, midpoint);
-        zones[index] = zone.with_mapping(low, midpoint, root).map_err(|error| error.to_string())?;
+        zones[index] = zone
+            .with_mapping(low, midpoint, root)
+            .map_err(|error| error.to_string())?;
         spec.key_low = midpoint + 1;
         spec.key_high = high;
         spec.root_key = ((u16::from(spec.key_low) + u16::from(spec.key_high)) / 2) as u8;

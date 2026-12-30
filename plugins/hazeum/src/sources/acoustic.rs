@@ -23,8 +23,13 @@ pub enum AcousticInstrument {
 }
 
 impl AcousticInstrument {
-    pub const ALL: &'static [Self] =
-        &[Self::GrandPiano, Self::ElectricPiano, Self::Accordion, Self::TonewheelOrgan, Self::BowedStrings];
+    pub const ALL: &'static [Self] = &[
+        Self::GrandPiano,
+        Self::ElectricPiano,
+        Self::Accordion,
+        Self::TonewheelOrgan,
+        Self::BowedStrings,
+    ];
 
     pub const fn name(self) -> &'static str {
         match self {
@@ -92,7 +97,13 @@ fn normalize_stereo(pcm: &mut [f32], target_peak: f32) {
 /// Multi-region, 2-velocity-layer physical-inspired grand piano (inharmonic stiff
 /// strings + felt hammer transient + stereo sympathetic detune).
 fn build_grand_piano() -> SampleBank {
-    let regions: &[(u8, u8, u8)] = &[(0, 41, 36), (42, 53, 48), (54, 65, 60), (66, 77, 72), (78, 127, 84)];
+    let regions: &[(u8, u8, u8)] = &[
+        (0, 41, 36),
+        (42, 53, 48),
+        (54, 65, 60),
+        (66, 77, 72),
+        (78, 127, 84),
+    ];
     let layers: &[(f32, f32, f64, usize)] = &[(0.0, 0.62, 0.52, 10), (0.62, 1.0, 1.0, 18)];
     let frames = 22_050; // 0.5 s attack + resonant sustain tail
     let mut zones = Vec::with_capacity(regions.len() * layers.len());
@@ -154,7 +165,8 @@ fn build_electric_piano() -> SampleBank {
                 let body = (TAU * f0 * t).sin() * (-t * 1.15).exp()
                     + 0.34 * bark * (TAU * f0 * 2.0 * t).sin() * (-t * 2.4).exp()
                     + 0.16 * bark * (TAU * f0 * 3.0 * t).sin() * (-t * 4.2).exp();
-                let tine = (0.28 * bark * (TAU * f0 * 6.27 * t).sin() + 0.14 * bark * (TAU * f0 * 11.4 * t).sin())
+                let tine = (0.28 * bark * (TAU * f0 * 6.27 * t).sin()
+                    + 0.14 * bark * (TAU * f0 * 11.4 * t).sin())
                     * (-t * 18.0).exp();
                 let env = 1.0 - (-t * 850.0).exp();
                 let l = (body + tine) * env;
@@ -303,7 +315,9 @@ fn build_bowed_strings() -> SampleBank {
                 if freq >= SAMPLE_RATE * 0.42 {
                     break;
                 }
-                let wood = 1.0 + 0.5 * (-((n - 3.2) / 1.4).powi(2)).exp() + 0.35 * (-((n - 8.5) / 2.0).powi(2)).exp();
+                let wood = 1.0
+                    + 0.5 * (-((n - 3.2) / 1.4).powi(2)).exp()
+                    + 0.35 * (-((n - 8.5) / 2.0).powi(2)).exp();
                 let amp = wood / n.powf(1.18);
                 l += amp * (TAU * freq * t + 0.31 * n).sin();
                 r += amp * (TAU * (freq * 1.0012) * t + 1.17 * n).sin();

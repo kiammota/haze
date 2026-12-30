@@ -69,7 +69,10 @@ fn hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
         return Err("odd number of hex digits".into());
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string())).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string()))
+        .collect()
 }
 
 fn parse(path: &Path) -> Result<Case, String> {
@@ -97,7 +100,9 @@ fn parse(path: &Path) -> Result<Case, String> {
         if line.is_empty() {
             continue;
         }
-        let (key, value) = line.split_once('=').ok_or_else(|| format!("not `key = value`: {line}"))?;
+        let (key, value) = line
+            .split_once('=')
+            .ok_or_else(|| format!("not `key = value`: {line}"))?;
         let value = value.trim();
         let num = |v: &str| v.parse::<f64>().map_err(|e| format!("{key}: {e}"));
         match key.trim() {
@@ -106,7 +111,9 @@ fn parse(path: &Path) -> Result<Case, String> {
             "output" => case.output = num(value)? as usize,
             "smooth" => case.smooth = num(value)? != 0.0,
             "formula" => {
-                case.formula = Some(Formula::parse(value).ok_or_else(|| format!("formula: cannot read {value}"))?)
+                case.formula = Some(
+                    Formula::parse(value).ok_or_else(|| format!("formula: cannot read {value}"))?,
+                )
             }
             "dry" => case.dry = dir.join(value),
             "gain" => case.gain = num(value)?,
@@ -145,7 +152,8 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
     if dry.rate != fl.rate {
         return Err(format!("rates differ: {} and {}", dry.rate, fl.rate));
     }
-    let mut fx = effects::from_slot(&case.plugin, &case.state, dry.rate).ok_or("state too short")?;
+    let mut fx =
+        effects::from_slot(&case.plugin, &case.state, dry.rate).ok_or("state too short")?;
     let g = |i: usize| f64::from(fl.right[i]) / case.carrier / case.gain;
     let n = dry.left.len().min(fl.right.len()).saturating_sub(2);
     let mut clock = Clock::new(dry.rate, case.ppq, case.bpm);
@@ -154,7 +162,11 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
     let mut buf = Vec::new();
     loop {
         // The value the link hands on at this tick's start: what the controller's last tick left.
-        let out = fx.control(case.output).map(f64::from).or(case.rest).ok_or("no controller output")?;
+        let out = fx
+            .control(case.output)
+            .map(f64::from)
+            .or(case.rest)
+            .ok_or("no controller output")?;
         let mut v = out.clamp(0.0, 1.0);
         if case.smooth {
             let s = smooth.get_or_insert([v, v]);
@@ -178,11 +190,12 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
             compared += 1;
         }
         buf.clear();
-        buf.extend(
-            (at..at + len).flat_map(|i| {
-                [(f64::from(dry.left[i]) * case.gain) as f32, (f64::from(dry.right[i]) * case.gain) as f32]
-            }),
-        );
+        buf.extend((at..at + len).flat_map(|i| {
+            [
+                (f64::from(dry.left[i]) * case.gain) as f32,
+                (f64::from(dry.right[i]) * case.gain) as f32,
+            ]
+        }));
         let beats = tick as f64 / f64::from(case.ppq);
         fx.transport(
             &TransportInfo {
@@ -227,11 +240,19 @@ fn run_dir(var: &str) {
         .filter(|p| p.extension().is_some_and(|x| x == "case"))
         .collect();
     cases.sort();
-    assert!(!cases.is_empty(), "no *.case files in {}", PathBuf::from(&dir).display());
+    assert!(
+        !cases.is_empty(),
+        "no *.case files in {}",
+        PathBuf::from(&dir).display()
+    );
     let mut failed = Vec::new();
     let mut judged = 0;
     for path in &cases {
-        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let case = match parse(path) {
             Ok(c) => c,
             Err(e) => {
@@ -247,12 +268,21 @@ fn run_dir(var: &str) {
             }
             Ok((d, k)) => {
                 judged += 1;
-                failed.push(format!("{name}: {d:.2e} over {k} ticks, limit {:.0e}", case.limit));
+                failed.push(format!(
+                    "{name}: {d:.2e} over {k} ticks, limit {:.0e}",
+                    case.limit
+                ));
             }
             Err(e) => failed.push(format!("{name}: {e}")),
         }
     }
-    assert!(failed.is_empty(), "{} of {} cases failed:\n{}", failed.len(), cases.len(), failed.join("\n"));
+    assert!(
+        failed.is_empty(),
+        "{} of {} cases failed:\n{}",
+        failed.len(),
+        cases.len(),
+        failed.join("\n")
+    );
     if judged == 0 {
         eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_judgeable_controller_exports");
     }

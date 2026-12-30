@@ -29,7 +29,13 @@ pub struct Clock {
 impl Clock {
     /// A clock before its first tick.
     pub fn new(rate: u32, ppq: u16, bpm: f64) -> Self {
-        Clock { spt: samples_per_tick(rate, ppq, bpm), sum: 0.0, start: 0, end: 0, ticks: 0 }
+        Clock {
+            spt: samples_per_tick(rate, ppq, bpm),
+            sum: 0.0,
+            start: 0,
+            end: 0,
+            ticks: 0,
+        }
     }
 
     /// Starts the next tick and returns its first sample and its length (at least 1). Its length is settled with the
@@ -133,11 +139,19 @@ impl Clock {
             }
             let after = (f64::from_bits(next) + c.spt).to_bits();
             let exponent = bits >> 52;
-            if next >> 52 != exponent || after >> 52 != exponent || next <= bits || after - next != next - bits {
+            if next >> 52 != exponent
+                || after >> 52 != exponent
+                || next <= bits
+                || after - next != next - bits
+            {
                 continue;
             }
             let step = next - bits;
-            let last = if exponent < 2046 { ((exponent + 1) << 52) - 1 } else { f64::MAX.to_bits() };
+            let last = if exponent < 2046 {
+                ((exponent + 1) << 52) - 1
+            } else {
+                f64::MAX.to_bits()
+            };
             let skip = ((last - bits) / step).min(n - c.ticks);
             if skip != 0 {
                 // With more than one sample per tick, rounded sums advance by at least one
@@ -155,9 +169,17 @@ impl Clock {
                     }
                     end
                 };
-                c.start = if minimum_length { c.ticks + skip - 1 } else { end_after(skip - 1) };
+                c.start = if minimum_length {
+                    c.ticks + skip - 1
+                } else {
+                    end_after(skip - 1)
+                };
                 c.sum = f64::from_bits(bits + skip * step);
-                c.end = if minimum_length { c.ticks + skip } else { end_after(skip) };
+                c.end = if minimum_length {
+                    c.ticks + skip
+                } else {
+                    end_after(skip)
+                };
                 c.ticks += skip;
             }
         }
@@ -274,21 +296,37 @@ mod tests {
     fn a_distant_integer_tempo_marker_is_reached_without_visiting_each_tick() {
         let n = 100_000_000_000;
         let c = Clock::at_tick(48000, 96, 120.0, n);
-        assert_eq!((c.start(), c.next_start(), c.ticks()), ((n - 1) * 250, n * 250, n));
-        assert_eq!(Clock::tick_of_frame(48000, 96, 120.0, n * 250 + 123), (n, n * 250));
+        assert_eq!(
+            (c.start(), c.next_start(), c.ticks()),
+            ((n - 1) * 250, n * 250, n)
+        );
+        assert_eq!(
+            Clock::tick_of_frame(48000, 96, 120.0, n * 250 + 123),
+            (n, n * 250)
+        );
         let (tick, start) = Clock::tick_of_frame(48000, 96, 120.0, u64::MAX - 1);
-        assert!(start < u64::MAX && Clock::at_tick(48000, 96, 120.0, tick + 1).next_start() > start);
+        assert!(
+            start < u64::MAX && Clock::at_tick(48000, 96, 120.0, tick + 1).next_start() > start
+        );
     }
 
     #[test]
     fn frame_lookup_matches_the_running_clock_at_tick_boundaries() {
-        for (rate, ppq, bpm) in [(44100, 96, 130.0), (48000, 96, 123.456), (8000, 17, 997.0), (1, 96, 130.0)] {
+        for (rate, ppq, bpm) in [
+            (44100, 96, 130.0),
+            (48000, 96, 123.456),
+            (8000, 17, 997.0),
+            (1, 96, 130.0),
+        ] {
             let mut clock = Clock::new(rate, ppq, bpm);
             for tick in 0..1000 {
                 let (start, len) = clock.advance();
                 if tick < 20 || tick % 37 == 0 {
                     assert_eq!(Clock::tick_of_frame(rate, ppq, bpm, start), (tick, start));
-                    assert_eq!(Clock::tick_of_frame(rate, ppq, bpm, start + len as u64 - 1), (tick, start));
+                    assert_eq!(
+                        Clock::tick_of_frame(rate, ppq, bpm, start + len as u64 - 1),
+                        (tick, start)
+                    );
                 }
             }
         }

@@ -37,7 +37,11 @@ pub enum Done {
     /// The project file unzipped.
     Unzipped(PathBuf),
     /// The zip written, how many samples it holds, and the samples not found (not in it).
-    Zipped { zip: PathBuf, samples: usize, missing: Vec<String> },
+    Zipped {
+        zip: PathBuf,
+        samples: usize,
+        missing: Vec<String>,
+    },
 }
 
 /// The file name of a stored sample path (either slash).
@@ -60,7 +64,12 @@ const MAX_UNZIP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Unzips `zip` into a folder beside it named after it (`unzip_into`), else under `fallback`; returns the project file:
 /// the one nearest the top of the zip (then by name). Names that would leave the folder are skipped.
-pub fn unzip(zip: &Path, fallback: Option<&Path>, done: &AtomicU64, total: &AtomicU64) -> Result<PathBuf, String> {
+pub fn unzip(
+    zip: &Path,
+    fallback: Option<&Path>,
+    done: &AtomicU64,
+    total: &AtomicU64,
+) -> Result<PathBuf, String> {
     unzip_with_limits(zip, fallback, done, total, MAX_ENTRIES, MAX_UNZIP_BYTES)
 }
 
@@ -72,10 +81,14 @@ fn unzip_with_limits(
     max_entries: usize,
     max_bytes: u64,
 ) -> Result<PathBuf, String> {
-    let mut a = zip::ZipArchive::new(io::BufReader::new(File::open(zip).map_err(|e| e.to_string())?))
-        .map_err(|e| e.to_string())?;
+    let mut a = zip::ZipArchive::new(io::BufReader::new(
+        File::open(zip).map_err(|e| e.to_string())?,
+    ))
+    .map_err(|e| e.to_string())?;
     if a.len() > max_entries {
-        return Err(format!("the zip holds too many files (more than {max_entries})"));
+        return Err(format!(
+            "the zip holds too many files (more than {max_entries})"
+        ));
     }
     let mut entries: Vec<Entry> = Vec::new();
     let mut declared_total: u64 = 0;
@@ -86,8 +99,9 @@ fn unzip_with_limits(
         }
         if let Some(rel) = f.enclosed_name() {
             let size = f.size();
-            declared_total =
-                declared_total.checked_add(size).ok_or_else(|| "the zip is too large to unzip".to_string())?;
+            declared_total = declared_total
+                .checked_add(size)
+                .ok_or_else(|| "the zip is too large to unzip".to_string())?;
             if declared_total > max_bytes {
                 return Err("the zip is too large to unzip".to_string());
             }
@@ -97,15 +111,31 @@ fn unzip_with_limits(
     let project = entries
         .iter()
         .filter(|e| is_project(&e.1))
-        .min_by_key(|e| (e.1.components().count(), e.1.to_string_lossy().to_lowercase()))
+        .min_by_key(|e| {
+            (
+                e.1.components().count(),
+                e.1.to_string_lossy().to_lowercase(),
+            )
+        })
         .map(|e| e.1.clone())
         .ok_or_else(|| "it holds no FLP project".to_string())?;
     total.store(declared_total, Ordering::Relaxed);
-    let stem = zip.file_stem().map_or_else(|| "Project".to_string(), |s| s.to_string_lossy().into_owned());
-    let beside = zip.parent().map(|d| if d.as_os_str().is_empty() { Path::new(".") } else { d });
+    let stem = zip.file_stem().map_or_else(
+        || "Project".to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    );
+    let beside = zip.parent().map(|d| {
+        if d.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            d
+        }
+    });
     let mut first_error = None;
     for base in beside.into_iter().chain(fallback) {
-        let Some(dest) = folder_for(base, &stem, &entries, &project) else { continue };
+        let Some(dest) = folder_for(base, &stem, &entries, &project) else {
+            continue;
+        };
         done.store(0, Ordering::Relaxed);
         match unzip_into(&mut a, &entries, &dest, done, max_bytes) {
             Ok(()) => return Ok(dest.join(&project)),
@@ -120,14 +150,27 @@ fn unzip_with_limits(
 /// The folder under `base` the zip goes into: `<stem>`, else `<stem> (2)` and on. One that exists is used again when
 /// it is this zip unzipped before (it has the project file, and no file of the zip's with another size).
 fn folder_for(base: &Path, stem: &str, entries: &[Entry], project: &Path) -> Option<PathBuf> {
-    (1..100).map(|n| if n == 1 { base.join(stem) } else { base.join(format!("{stem} ({n})")) }).find(|d| {
-        if !d.exists() {
-            return true;
-        }
-        let same = |rel: &Path, size: u64| std::fs::metadata(d.join(rel)).is_ok_and(|m| m.is_file() && m.len() == size);
-        let unzipped = entries.iter().any(|e| e.1 == project && same(&e.1, e.2));
-        unzipped && entries.iter().all(|(_, rel, size)| !d.join(rel).exists() || same(rel, *size))
-    })
+    (1..100)
+        .map(|n| {
+            if n == 1 {
+                base.join(stem)
+            } else {
+                base.join(format!("{stem} ({n})"))
+            }
+        })
+        .find(|d| {
+            if !d.exists() {
+                return true;
+            }
+            let same = |rel: &Path, size: u64| {
+                std::fs::metadata(d.join(rel)).is_ok_and(|m| m.is_file() && m.len() == size)
+            };
+            let unzipped = entries.iter().any(|e| e.1 == project && same(&e.1, e.2));
+            unzipped
+                && entries
+                    .iter()
+                    .all(|(_, rel, size)| !d.join(rel).exists() || same(rel, *size))
+        })
 }
 
 /// Writes the zip's files into `dest`; a file already there with the same size is kept. Each file is written beside
@@ -145,7 +188,9 @@ fn unzip_into<R: Read + io::Seek>(
     for (i, rel, size) in entries {
         let out = dest.join(rel);
         if std::fs::metadata(&out).is_ok_and(|m| m.is_file() && m.len() == *size) {
-            extracted = extracted.checked_add(*size).ok_or_else(|| err(&out, &"unzipped data exceeds size limit"))?;
+            extracted = extracted
+                .checked_add(*size)
+                .ok_or_else(|| err(&out, &"unzipped data exceeds size limit"))?;
             if extracted > max_bytes {
                 return Err(err(&out, &"unzipped data exceeds size limit"));
             }
@@ -192,7 +237,12 @@ fn copy(r: &mut impl Read, mut w: impl Write, done: &AtomicU64) -> io::Result<()
 
 /// Copies up to `limit` bytes from `r` into `w` using `Read::take(limit + 1)`, failing if the stream yields more bytes
 /// than `limit` (protects against zip bombs and spoofed uncompressed-size headers).
-fn copy_limited(r: &mut impl Read, mut w: impl Write, done: &AtomicU64, limit: u64) -> io::Result<u64> {
+fn copy_limited(
+    r: &mut impl Read,
+    mut w: impl Write,
+    done: &AtomicU64,
+    limit: u64,
+) -> io::Result<u64> {
     let mut limited = r.take(limit.saturating_add(1));
     let mut buf = vec![0u8; 256 * 1024];
     let mut copied: u64 = 0;
@@ -205,7 +255,10 @@ fn copy_limited(r: &mut impl Read, mut w: impl Write, done: &AtomicU64, limit: u
         };
         copied = copied.saturating_add(n as u64);
         if copied > limit {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "unzipped data exceeds size limit"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unzipped data exceeds size limit",
+            ));
         }
         w.write_all(&buf[..n])?;
         done.fetch_add(n as u64, Ordering::Relaxed);
@@ -231,7 +284,9 @@ impl Pack {
     /// name in the project file too, so it is found by name once unzipped.
     pub fn gather(&mut self, st: &crate::settings_file::SettingsStore, p: &mut model::Project) {
         for ch in &mut p.channels {
-            let Some(stored) = ch.sample_path.clone().filter(|s| !s.trim().is_empty()) else { continue };
+            let Some(stored) = ch.sample_path.clone().filter(|s| !s.trim().is_empty()) else {
+                continue;
+            };
             let real = PathBuf::from(crate::plugins::resolve_sample(st, &stored));
             if !real.is_file() {
                 self.missing.push(file_name(&stored).to_string());
@@ -240,8 +295,11 @@ impl Pack {
             let name = match self.files.iter().find(|(f, _)| *f == real) {
                 Some((_, n)) => n.clone(),
                 None => {
-                    let n = self
-                        .free_name(&real.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
+                    let n = self.free_name(
+                        &real
+                            .file_name()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    );
                     self.files.push((real, n.clone()));
                     n
                 }
@@ -256,7 +314,8 @@ impl Pack {
     /// `name`, else `<stem>_2.<ext>` and on, so no two files in the zip share a name (case does not count).
     fn free_name(&self, name: &str) -> String {
         let taken = |n: &str| {
-            n.eq_ignore_ascii_case(&self.project) || self.files.iter().any(|(_, f)| f.eq_ignore_ascii_case(n))
+            n.eq_ignore_ascii_case(&self.project)
+                || self.files.iter().any(|(_, f)| f.eq_ignore_ascii_case(n))
         };
         if !taken(name) {
             return name.to_string();
@@ -265,36 +324,68 @@ impl Pack {
             Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
             _ => (name, String::new()),
         };
-        (2..).map(|n| format!("{stem}_{n}{ext}")).find(|n| !taken(n)).expect("a free name")
+        (2..)
+            .map(|n| format!("{stem}_{n}{ext}"))
+            .find(|n| !taken(n))
+            .expect("a free name")
     }
 }
 
 /// Writes the zip: the project file, then the samples, side by side at its top. Written beside `zip`, then moved in.
-pub fn write_zip(zip: &Path, flp: &[u8], pack: &Pack, done: &AtomicU64, total: &AtomicU64) -> Result<(), String> {
+pub fn write_zip(
+    zip: &Path,
+    flp: &[u8],
+    pack: &Pack,
+    done: &AtomicU64,
+    total: &AtomicU64,
+) -> Result<(), String> {
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
-    let sizes: Vec<u64> = pack.files.iter().map(|(f, _)| std::fs::metadata(f).map_or(0, |m| m.len())).collect();
-    total.store(flp.len() as u64 + sizes.iter().sum::<u64>(), Ordering::Relaxed);
+    let sizes: Vec<u64> = pack
+        .files
+        .iter()
+        .map(|(f, _)| std::fs::metadata(f).map_or(0, |m| m.len()))
+        .collect();
+    total.store(
+        flp.len() as u64 + sizes.iter().sum::<u64>(),
+        Ordering::Relaxed,
+    );
     let options = |name: &str, size: u64| {
-        let stored = Path::new(name).extension().is_some_and(|e| STORED.iter().any(|s| e.eq_ignore_ascii_case(s)));
+        let stored = Path::new(name)
+            .extension()
+            .is_some_and(|e| STORED.iter().any(|s| e.eq_ignore_ascii_case(s)));
         SimpleFileOptions::default()
-            .compression_method(if stored { CompressionMethod::Stored } else { CompressionMethod::Deflated })
+            .compression_method(if stored {
+                CompressionMethod::Stored
+            } else {
+                CompressionMethod::Deflated
+            })
             .large_file(size >= u64::from(u32::MAX))
     };
     let mut part = zip.as_os_str().to_owned();
     part.push(".part");
     let part = PathBuf::from(part);
     let write = || -> Result<(), String> {
-        let mut w = zip::ZipWriter::new(io::BufWriter::new(File::create(&part).map_err(|e| e.to_string())?));
-        w.start_file(pack.project.as_str(), options(&pack.project, flp.len() as u64)).map_err(|e| e.to_string())?;
+        let mut w = zip::ZipWriter::new(io::BufWriter::new(
+            File::create(&part).map_err(|e| e.to_string())?,
+        ));
+        w.start_file(
+            pack.project.as_str(),
+            options(&pack.project, flp.len() as u64),
+        )
+        .map_err(|e| e.to_string())?;
         w.write_all(flp).map_err(|e| e.to_string())?;
         done.fetch_add(flp.len() as u64, Ordering::Relaxed);
         for ((file, name), size) in pack.files.iter().zip(&sizes) {
             let mut r = File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
-            w.start_file(name.as_str(), options(name, *size)).map_err(|e| e.to_string())?;
+            w.start_file(name.as_str(), options(name, *size))
+                .map_err(|e| e.to_string())?;
             copy(&mut r, &mut w, done).map_err(|e| format!("{}: {e}", file.display()))?;
         }
-        w.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
+        w.finish()
+            .map_err(|e| e.to_string())?
+            .flush()
+            .map_err(|e| e.to_string())?;
         std::fs::rename(&part, zip).map_err(|e| e.to_string())
     };
     let r = write();
@@ -320,7 +411,8 @@ mod tests {
     fn make_zip(path: &Path, files: &[(&str, &[u8])]) {
         let mut w = zip::ZipWriter::new(File::create(path).unwrap());
         for (n, b) in files {
-            w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            w.start_file(*n, zip::write::SimpleFileOptions::default())
+                .unwrap();
             w.write_all(b).unwrap();
         }
         w.finish().unwrap();
@@ -328,7 +420,9 @@ mod tests {
 
     fn names(zip: &Path) -> Vec<String> {
         let mut a = zip::ZipArchive::new(File::open(zip).unwrap()).unwrap();
-        (0..a.len()).map(|i| a.by_index(i).unwrap().name().unwrap().to_string()).collect()
+        (0..a.len())
+            .map(|i| a.by_index(i).unwrap().name().unwrap().to_string())
+            .collect()
     }
 
     /// A zip unzips beside itself and the project nearest its top is the one opened; names leaving the folder are
@@ -339,17 +433,32 @@ mod tests {
         let zip = d.join("Song pack.zip");
         make_zip(
             &zip,
-            &[("old/Backup.flp", b"b"), ("Song.flp", b"song"), ("Kick.wav", b"kick"), ("../evil.txt", b"x")],
+            &[
+                ("old/Backup.flp", b"b"),
+                ("Song.flp", b"song"),
+                ("Kick.wav", b"kick"),
+                ("../evil.txt", b"x"),
+            ],
         );
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         let project = unzip(&zip, None, &done, &total).unwrap();
         assert_eq!(project, d.join("Song pack").join("Song.flp"));
-        assert_eq!(std::fs::read(d.join("Song pack/Kick.wav")).unwrap(), b"kick");
+        assert_eq!(
+            std::fs::read(d.join("Song pack/Kick.wav")).unwrap(),
+            b"kick"
+        );
         assert!(!d.join("evil.txt").exists());
         assert_eq!(done.load(Ordering::Relaxed), total.load(Ordering::Relaxed));
-        assert_eq!(unzip(&zip, None, &done, &total).unwrap(), project, "unzipped before: the same folder");
+        assert_eq!(
+            unzip(&zip, None, &done, &total).unwrap(),
+            project,
+            "unzipped before: the same folder"
+        );
         std::fs::write(d.join("Song pack/Kick.wav"), b"another kick").unwrap();
-        assert_eq!(unzip(&zip, None, &done, &total).unwrap(), d.join("Song pack (2)").join("Song.flp"));
+        assert_eq!(
+            unzip(&zip, None, &done, &total).unwrap(),
+            d.join("Song pack (2)").join("Song.flp")
+        );
         make_zip(&d.join("empty.zip"), &[("a.wav", b"a")]);
         assert!(unzip(&d.join("empty.zip"), None, &done, &total).is_err());
         let _ = std::fs::remove_dir_all(&d);
@@ -358,8 +467,12 @@ mod tests {
     /// Two samples of one name: the second is renamed, in the zip and in its project file.
     #[test]
     fn names_in_the_zip_are_unique() {
-        let mut p = Pack { project: "Song.flp".into(), ..Default::default() };
-        p.files.push((PathBuf::from("a/Kick.wav"), "Kick.wav".into()));
+        let mut p = Pack {
+            project: "Song.flp".into(),
+            ..Default::default()
+        };
+        p.files
+            .push((PathBuf::from("a/Kick.wav"), "Kick.wav".into()));
         assert_eq!(p.free_name("kick.WAV"), "kick_2.WAV");
         assert_eq!(p.free_name("Song.flp"), "Song_2.flp");
         assert_eq!(p.free_name("Snare.wav"), "Snare.wav");
@@ -371,7 +484,11 @@ mod tests {
         let sample = dir.join("source.wav");
         let zip = dir.join("Song.zip");
         std::fs::write(&sample, b"sample").unwrap();
-        let pack = Pack { project: "Song.hz".into(), files: vec![(sample, "Kick.wav".into())], missing: Vec::new() };
+        let pack = Pack {
+            project: "Song.hz".into(),
+            files: vec![(sample, "Kick.wav".into())],
+            missing: Vec::new(),
+        };
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         write_zip(&zip, b"project", &pack, &done, &total).unwrap();
         assert_eq!(names(&zip), ["Song.hz", "Kick.wav"]);
@@ -389,7 +506,15 @@ mod tests {
 
         // 1. Entry count cap.
         let many = d.join("many.zip");
-        make_zip(&many, &[("Song.flp", b"s"), ("a.wav", b"a"), ("b.wav", b"b"), ("c.wav", b"c")]);
+        make_zip(
+            &many,
+            &[
+                ("Song.flp", b"s"),
+                ("a.wav", b"a"),
+                ("b.wav", b"b"),
+                ("c.wav", b"c"),
+            ],
+        );
         assert!(unzip_with_limits(&many, None, &done, &total, 3, 1024).is_err());
 
         // 2. Declared size cap.
@@ -410,11 +535,20 @@ mod tests {
                 patched += 1;
             }
         }
-        assert!(patched >= 2, "patched local and central header uncompressed sizes");
+        assert!(
+            patched >= 2,
+            "patched local and central header uncompressed sizes"
+        );
         std::fs::write(&spoofed, &raw).unwrap();
         assert!(unzip_with_limits(&spoofed, None, &done, &total, 10, 1024).is_err());
-        assert!(!d.join("spoofed/Big.wav").exists(), "oversized file was not finalized");
-        assert!(!d.join("spoofed/Big.wav.part").exists(), "partial bomb file was cleaned up");
+        assert!(
+            !d.join("spoofed/Big.wav").exists(),
+            "oversized file was not finalized"
+        );
+        assert!(
+            !d.join("spoofed/Big.wav.part").exists(),
+            "partial bomb file was cleaned up"
+        );
 
         // 4. Direct stream enforcement via Read::take(limit + 1).
         let mut out = Vec::new();

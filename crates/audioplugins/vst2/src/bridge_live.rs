@@ -134,8 +134,16 @@ impl Shared {
 
 /// Work performed on the IPC thread. All slices are planar, with `frames` samples per channel.
 pub enum Work<'a> {
-    Reset { force_end: bool },
-    Process { frames: usize, time: TimeInfo, commands: &'a [Command], input: &'a [f32], output: &'a mut [f32] },
+    Reset {
+        force_end: bool,
+    },
+    Process {
+        frames: usize,
+        time: TimeInfo,
+        commands: &'a [Command],
+        input: &'a [f32],
+        output: &'a mut [f32],
+    },
 }
 
 pub struct Pipeline {
@@ -163,10 +171,17 @@ impl Pipeline {
         assert!(ins <= 64 && outs <= 64);
         let shared = Arc::new(Shared {
             slots: (0..SLOTS)
-                .map(|_| Slot { state: AtomicU8::new(FREE), meta: UnsafeCell::new(Meta::default()) })
+                .map(|_| Slot {
+                    state: AtomicU8::new(FREE),
+                    meta: UnsafeCell::new(Meta::default()),
+                })
                 .collect(),
-            commands: (0..COMMANDS).map(|_| UnsafeCell::new(MaybeUninit::uninit())).collect(),
-            audio: (0..(ins + outs) * AUDIO_CAP).map(|_| UnsafeCell::new(0.0)).collect(),
+            commands: (0..COMMANDS)
+                .map(|_| UnsafeCell::new(MaybeUninit::uninit()))
+                .collect(),
+            audio: (0..(ins + outs) * AUDIO_CAP)
+                .map(|_| UnsafeCell::new(0.0))
+                .collect(),
             ins,
             outs,
             command_read: AtomicU64::new(0),
@@ -176,75 +191,92 @@ impl Pipeline {
         });
         let s = shared.clone();
         let start = progress.published.load(Ordering::Acquire);
-        let worker = thread::Builder::new().name("vst2-live-ipc".into()).spawn(move || {
-            let mut read = start;
-            let mut seen = s.progress.acknowledged.load(Ordering::Acquire);
-            let mut commands = Vec::with_capacity(MAX_PARAMS + MAX_MIDI);
-            let mut input = vec![0.0; s.ins * CHUNK];
-            let mut output = vec![0.0; s.outs * CHUNK];
-            loop {
-                let epoch = s.progress.epoch.load(Ordering::Acquire);
-                if epoch != seen {
-                    let force_end = s.force_end.swap(false, Ordering::AcqRel);
-                    if !execute(Work::Reset { force_end }) {
-                        s.progress.failed.store(true, Ordering::Release);
-                    }
-                    seen = epoch;
-                    s.progress.acknowledged.store(seen, Ordering::Release);
-                }
-                if s.stop.load(Ordering::Acquire) {
-                    let _ = execute(Work::Reset { force_end: false });
-                    break;
-                }
-                if read == s.progress.published.load(Ordering::Acquire) {
-                    thread::sleep(Duration::from_micros(500));
-                    continue;
-                }
-                let slot = &s.slots[read as usize % SLOTS];
-                if slot.state.load(Ordering::Acquire) != READY {
-                    thread::sleep(Duration::from_micros(500));
-                    continue;
-                }
-                // SAFETY: READY publishes metadata; the producer cannot reuse it until DONE.
-                let m = unsafe { *slot.meta.get() };
-                if m.epoch > seen {
-                    // A reset arrived between the epoch check and this slot.
-                    continue;
-                }
-                commands.clear();
-                for i in 0..m.commands {
-                    let at = (m.command_start as usize + i) % COMMANDS;
-                    // SAFETY: the producer initialized this reserved command before publishing READY.
-                    commands.push(unsafe { (*s.commands[at].get()).assume_init_read() });
-                }
-                s.command_read.store(m.command_start + m.commands as u64, Ordering::Release);
-                if m.epoch == seen && !s.progress.failed.load(Ordering::Acquire) {
-                    for c in 0..s.ins {
-                        // SAFETY: the slot reserves these samples until DONE.
-                        unsafe { s.read_audio(c, m.start, input.as_mut_ptr().add(c * m.frames), m.frames) };
-                    }
-                    let out = &mut output[..s.outs * m.frames];
-                    out.fill(0.0);
-                    if execute(Work::Process {
-                        frames: m.frames,
-                        time: m.time,
-                        commands: &commands,
-                        input: &input[..s.ins * m.frames],
-                        output: out,
-                    }) {
-                        for c in 0..s.outs {
-                            // SAFETY: the worker exclusively owns output samples until DONE.
-                            unsafe { s.write_audio(s.ins + c, m.start, out.as_ptr().add(c * m.frames), m.frames) };
+        let worker = thread::Builder::new()
+            .name("vst2-live-ipc".into())
+            .spawn(move || {
+                let mut read = start;
+                let mut seen = s.progress.acknowledged.load(Ordering::Acquire);
+                let mut commands = Vec::with_capacity(MAX_PARAMS + MAX_MIDI);
+                let mut input = vec![0.0; s.ins * CHUNK];
+                let mut output = vec![0.0; s.outs * CHUNK];
+                loop {
+                    let epoch = s.progress.epoch.load(Ordering::Acquire);
+                    if epoch != seen {
+                        let force_end = s.force_end.swap(false, Ordering::AcqRel);
+                        if !execute(Work::Reset { force_end }) {
+                            s.progress.failed.store(true, Ordering::Release);
                         }
-                    } else {
-                        s.progress.failed.store(true, Ordering::Release);
+                        seen = epoch;
+                        s.progress.acknowledged.store(seen, Ordering::Release);
                     }
+                    if s.stop.load(Ordering::Acquire) {
+                        let _ = execute(Work::Reset { force_end: false });
+                        break;
+                    }
+                    if read == s.progress.published.load(Ordering::Acquire) {
+                        thread::sleep(Duration::from_micros(500));
+                        continue;
+                    }
+                    let slot = &s.slots[read as usize % SLOTS];
+                    if slot.state.load(Ordering::Acquire) != READY {
+                        thread::sleep(Duration::from_micros(500));
+                        continue;
+                    }
+                    // SAFETY: READY publishes metadata; the producer cannot reuse it until DONE.
+                    let m = unsafe { *slot.meta.get() };
+                    if m.epoch > seen {
+                        // A reset arrived between the epoch check and this slot.
+                        continue;
+                    }
+                    commands.clear();
+                    for i in 0..m.commands {
+                        let at = (m.command_start as usize + i) % COMMANDS;
+                        // SAFETY: the producer initialized this reserved command before publishing READY.
+                        commands.push(unsafe { (*s.commands[at].get()).assume_init_read() });
+                    }
+                    s.command_read
+                        .store(m.command_start + m.commands as u64, Ordering::Release);
+                    if m.epoch == seen && !s.progress.failed.load(Ordering::Acquire) {
+                        for c in 0..s.ins {
+                            // SAFETY: the slot reserves these samples until DONE.
+                            unsafe {
+                                s.read_audio(
+                                    c,
+                                    m.start,
+                                    input.as_mut_ptr().add(c * m.frames),
+                                    m.frames,
+                                )
+                            };
+                        }
+                        let out = &mut output[..s.outs * m.frames];
+                        out.fill(0.0);
+                        if execute(Work::Process {
+                            frames: m.frames,
+                            time: m.time,
+                            commands: &commands,
+                            input: &input[..s.ins * m.frames],
+                            output: out,
+                        }) {
+                            for c in 0..s.outs {
+                                // SAFETY: the worker exclusively owns output samples until DONE.
+                                unsafe {
+                                    s.write_audio(
+                                        s.ins + c,
+                                        m.start,
+                                        out.as_ptr().add(c * m.frames),
+                                        m.frames,
+                                    )
+                                };
+                            }
+                        } else {
+                            s.progress.failed.store(true, Ordering::Release);
+                        }
+                    }
+                    slot.state.store(DONE, Ordering::Release);
+                    read += 1;
+                    s.progress.completed.store(read, Ordering::Release);
                 }
-                slot.state.store(DONE, Ordering::Release);
-                read += 1;
-                s.progress.completed.store(read, Ordering::Release);
-            }
-        })?;
+            })?;
         Ok(Self {
             shared,
             worker: Some(worker),
@@ -316,7 +348,9 @@ impl Pipeline {
             }
             // SAFETY: DONE publishes immutable metadata, and only this producer frees the slot.
             let m = unsafe { *slot.meta.get() };
-            if m.epoch == self.shared.progress.epoch.load(Ordering::Acquire) && m.start + m.frames as u64 > target {
+            if m.epoch == self.shared.progress.epoch.load(Ordering::Acquire)
+                && m.start + m.frames as u64 > target
+            {
                 break;
             }
             slot.state.store(FREE, Ordering::Release);
@@ -325,9 +359,21 @@ impl Pipeline {
     }
 
     /// Submit and play a piece. Pointers must address `frames` valid, non-overlapping samples.
-    pub unsafe fn process(&mut self, inputs: &[*const f32], outputs: &[*mut f32], frames: usize, time: TimeInfo) {
-        debug_assert!(frames <= CHUNK && inputs.len() == self.shared.ins && outputs.len() == self.shared.outs);
-        if frames == 0 || frames > CHUNK || inputs.len() != self.shared.ins || outputs.len() != self.shared.outs {
+    pub unsafe fn process(
+        &mut self,
+        inputs: &[*const f32],
+        outputs: &[*mut f32],
+        frames: usize,
+        time: TimeInfo,
+    ) {
+        debug_assert!(
+            frames <= CHUNK && inputs.len() == self.shared.ins && outputs.len() == self.shared.outs
+        );
+        if frames == 0
+            || frames > CHUNK
+            || inputs.len() != self.shared.ins
+            || outputs.len() != self.shared.outs
+        {
             self.clear_commands();
             return;
         }
@@ -363,7 +409,10 @@ impl Pipeline {
                 for (c, &out) in outputs.iter().enumerate() {
                     if !out.is_null() {
                         // SAFETY: DONE publishes output, and the slot remains reserved during this copy.
-                        unsafe { self.shared.read_audio(self.shared.ins + c, target, out.add(offset), n) };
+                        unsafe {
+                            self.shared
+                                .read_audio(self.shared.ins + c, target, out.add(offset), n)
+                        };
                     }
                 }
             }
@@ -382,7 +431,8 @@ impl Pipeline {
             && !self.shared.progress.failed.load(Ordering::Acquire)
             && self.write - self.play < SLOTS as u64
             && space
-            && self.command_write - self.shared.command_read.load(Ordering::Acquire) + self.commands.len() as u64
+            && self.command_write - self.shared.command_read.load(Ordering::Acquire)
+                + self.commands.len() as u64
                 <= COMMANDS as u64
             && slot.state.load(Ordering::Acquire) == FREE;
         if can_submit {
@@ -391,7 +441,9 @@ impl Pipeline {
                     return false;
                 }
                 // SAFETY: input buffers hold `frames` readable samples.
-                unsafe { std::slice::from_raw_parts(src, frames) }.iter().any(|&x| x != 0.0)
+                unsafe { std::slice::from_raw_parts(src, frames) }
+                    .iter()
+                    .any(|&x| x != 0.0)
             });
             if !self.commands.is_empty() || has_input {
                 self.pending_until = self.frame + frames as u64 + delay;
@@ -405,7 +457,10 @@ impl Pipeline {
                 if src.is_null() {
                     // SAFETY: this newly reserved ring range is not in use by the worker.
                     let zeros = [0.0f32; CHUNK];
-                    unsafe { self.shared.write_audio(c, self.frame, zeros.as_ptr(), frames) };
+                    unsafe {
+                        self.shared
+                            .write_audio(c, self.frame, zeros.as_ptr(), frames)
+                    };
                 } else {
                     // SAFETY: caller supplies readable input buffers and this ring range is reserved.
                     unsafe { self.shared.write_audio(c, self.frame, src, frames) };
@@ -425,7 +480,10 @@ impl Pipeline {
             self.command_write += self.commands.len() as u64;
             slot.state.store(READY, Ordering::Release);
             self.write += 1;
-            self.shared.progress.published.store(self.write, Ordering::Release);
+            self.shared
+                .progress
+                .published
+                .store(self.write, Ordering::Release);
             self.dropping = false;
         } else if !self.dropping {
             self.reset();
@@ -458,7 +516,10 @@ mod tests {
         let inp = [input.as_ptr()];
         let out = [output.as_mut_ptr()];
         // SAFETY: both slices cover the requested number of frames.
-        let time = TimeInfo { sample_pos: 1234.0, ..TimeInfo::default() };
+        let time = TimeInfo {
+            sample_pos: 1234.0,
+            ..TimeInfo::default()
+        };
         unsafe { p.process(&inp, &out, input.len(), time) };
     }
 
@@ -469,7 +530,13 @@ mod tests {
         let mut p = Pipeline::new(1, 1, progress, move |work| {
             match work {
                 Work::Reset { .. } => gain = 1.0,
-                Work::Process { frames, time, commands, input, output } => {
+                Work::Process {
+                    frames,
+                    time,
+                    commands,
+                    input,
+                    output,
+                } => {
                     assert_eq!(input.len(), frames);
                     assert_eq!(time.sample_pos, 1234.0);
                     for command in commands {

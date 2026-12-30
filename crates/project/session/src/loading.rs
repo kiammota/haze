@@ -42,8 +42,13 @@ fn sample_requests(project: &model::Project) -> (usize, Vec<SampleRequest>) {
     let mut by_path = HashMap::new();
     for ch in project.channels.iter().filter(|ch| ch.kind.is_sampler()) {
         rows += 1;
-        let Some(path) = ch.sample_path.as_deref().filter(|path| !path.is_empty()) else { continue };
-        let flags = ch.sound.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
+        let Some(path) = ch.sample_path.as_deref().filter(|path| !path.is_empty()) else {
+            continue;
+        };
+        let flags = ch
+            .sound
+            .sampler_flags
+            .unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
         let waveform = ch.kind == model::ChannelKind::AudioClip;
         let decode = waveform || flags & model::ChannelSound::KEEP_ON_DISK == 0;
         if let Some(&index) = by_path.get(path) {
@@ -52,7 +57,11 @@ fn sample_requests(project: &model::Project) -> (usize, Vec<SampleRequest>) {
             request.waveform |= waveform;
         } else {
             by_path.insert(path, requests.len());
-            requests.push(SampleRequest { raw_path: path.to_owned(), decode, waveform });
+            requests.push(SampleRequest {
+                raw_path: path.to_owned(),
+                decode,
+                waveform,
+            });
         }
     }
     (rows, requests)
@@ -178,8 +187,11 @@ impl Loading {
     /// Starts decoding the sample files of `project`'s sampler channels on worker threads.
     pub fn start(st: &crate::settings_file::SettingsStore, project: &model::Project) -> Loading {
         let (rows, sample_paths) = sample_requests(project);
-        let wave_paths: BTreeSet<String> =
-            sample_paths.iter().filter(|request| request.waveform).map(|request| request.raw_path.clone()).collect();
+        let wave_paths: BTreeSet<String> = sample_paths
+            .iter()
+            .filter(|request| request.waveform)
+            .map(|request| request.raw_path.clone())
+            .collect();
         let queue = Arc::new(Mutex::new(Vec::new()));
         let (tx, rx) = channel();
         let worker_limit = workers(st, sample_paths.len());
@@ -187,147 +199,198 @@ impl Loading {
         let (worker_queue, worker_tx, worker_cancelled, worker_settings) =
             (queue.clone(), tx.clone(), cancelled.clone(), st.clone());
         let failed_tx = worker_tx.clone();
-        if let Err(error) = std::thread::Builder::new().name("project-sample-plan".into()).spawn(move || {
-            let mut plan_published = false;
-            let mut workers_started = 0;
-            let mut workers_ready_sent = false;
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut files = BTreeSet::new();
-                let mut decode_required = BTreeSet::new();
-                let mut resolved_paths = HashMap::new();
-                let mut wave_paths_by_file = HashMap::<String, Vec<String>>::new();
-                let mut unavailable_waves = Vec::new();
-                for request in sample_paths {
-                    if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
-                        return;
-                    }
-                    let path = crate::plugins::resolve_sample(&worker_settings, &request.raw_path);
-                    if path.is_empty() {
+        if let Err(error) = std::thread::Builder::new()
+            .name("project-sample-plan".into())
+            .spawn(move || {
+                let mut plan_published = false;
+                let mut workers_started = 0;
+                let mut workers_ready_sent = false;
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut files = BTreeSet::new();
+                    let mut decode_required = BTreeSet::new();
+                    let mut resolved_paths = HashMap::new();
+                    let mut wave_paths_by_file = HashMap::<String, Vec<String>>::new();
+                    let mut unavailable_waves = Vec::new();
+                    for request in sample_paths {
+                        if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        let path =
+                            crate::plugins::resolve_sample(&worker_settings, &request.raw_path);
+                        if path.is_empty() {
+                            if request.waveform {
+                                unavailable_waves.push(request.raw_path);
+                            }
+                            continue;
+                        }
+                        if request.decode {
+                            decode_required.insert(path.clone());
+                        }
                         if request.waveform {
-                            unavailable_waves.push(request.raw_path);
+                            wave_paths_by_file
+                                .entry(path.clone())
+                                .or_default()
+                                .push(request.raw_path.clone());
                         }
-                        continue;
+                        files.insert(path.clone());
+                        resolved_paths.insert(request.raw_path, path);
                     }
-                    if request.decode {
-                        decode_required.insert(path.clone());
+                    let mut reserved = 0u64;
+                    let mut forced_disk = BTreeSet::new();
+                    let mut over_budget = BTreeSet::new();
+                    let mut queue_paths = Vec::new();
+                    for (id, path) in files.iter().enumerate() {
+                        if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        let file = PathBuf::from(path);
+                        let layout = haze_sampler::stream::Layout::of(&file);
+                        if !decode_required.contains(path) && layout.is_some() {
+                            let wave_paths =
+                                wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                            if !wave_paths.is_empty() {
+                                queue_paths.push(SampleJob {
+                                    id,
+                                    path: file,
+                                    wave_paths,
+                                    decode: false,
+                                });
+                            }
+                            continue;
+                        }
+                        let metadata = std::fs::metadata(&file).ok();
+                        let encoded_bytes = metadata.as_ref().map_or(0, |m| m.len());
+                        let decoded_bytes = engine::sample::length_from_header(&file)
+                            .and_then(|(frames, _)| frames.checked_mul(8))
+                            .unwrap_or_else(|| encoded_bytes.saturating_mul(32));
+                        let waveform_bytes = decoded_bytes / 32;
+                        let cost = decoded_bytes
+                            .saturating_mul(2)
+                            .saturating_add(encoded_bytes)
+                            .saturating_add(waveform_bytes);
+                        match plan_sample_memory(cost, layout.is_some(), &mut reserved) {
+                            SampleMemoryPlan::Preload => queue_paths.push(SampleJob {
+                                id,
+                                path: file,
+                                wave_paths: wave_paths_by_file
+                                    .get(path)
+                                    .cloned()
+                                    .unwrap_or_default(),
+                                decode: true,
+                            }),
+                            SampleMemoryPlan::Stream => {
+                                forced_disk.insert(path.clone());
+                                let wave_paths =
+                                    wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                                if !wave_paths.is_empty() {
+                                    queue_paths.push(SampleJob {
+                                        id,
+                                        path: file,
+                                        wave_paths,
+                                        decode: false,
+                                    });
+                                }
+                            }
+                            SampleMemoryPlan::Skip => {
+                                over_budget.insert(path.clone());
+                                let wave_paths =
+                                    wave_paths_by_file.get(path).cloned().unwrap_or_default();
+                                if !wave_paths.is_empty() {
+                                    queue_paths.push(SampleJob {
+                                        id,
+                                        path: file,
+                                        wave_paths,
+                                        decode: false,
+                                    });
+                                }
+                            }
+                        }
                     }
-                    if request.waveform {
-                        wave_paths_by_file.entry(path.clone()).or_default().push(request.raw_path.clone());
-                    }
-                    files.insert(path.clone());
-                    resolved_paths.insert(request.raw_path, path);
-                }
-                let mut reserved = 0u64;
-                let mut forced_disk = BTreeSet::new();
-                let mut over_budget = BTreeSet::new();
-                let mut queue_paths = Vec::new();
-                for (id, path) in files.iter().enumerate() {
+                    let resolved = files.len().saturating_sub(queue_paths.len());
+                    let worker_count = worker_limit.min(queue_paths.len());
                     if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
-                    let file = PathBuf::from(path);
-                    let layout = haze_sampler::stream::Layout::of(&file);
-                    if !decode_required.contains(path) && layout.is_some() {
-                        let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
-                        if !wave_paths.is_empty() {
-                            queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
-                        }
-                        continue;
+                    *worker_queue.lock().unwrap_or_else(|_| {
+                        panic!("sample queue lock was poisoned during planning")
+                    }) = queue_paths.into_iter().rev().collect();
+                    if worker_tx
+                        .send(LoadEvent::PlanReady {
+                            files: files.len(),
+                            resolved,
+                            workers: worker_count,
+                            forced_disk,
+                            over_budget,
+                            resolved_paths,
+                            unavailable_waves,
+                        })
+                        .is_err()
+                    {
+                        return;
                     }
-                    let metadata = std::fs::metadata(&file).ok();
-                    let encoded_bytes = metadata.as_ref().map_or(0, |m| m.len());
-                    let decoded_bytes = engine::sample::length_from_header(&file)
-                        .and_then(|(frames, _)| frames.checked_mul(8))
-                        .unwrap_or_else(|| encoded_bytes.saturating_mul(32));
-                    let waveform_bytes = decoded_bytes / 32;
-                    let cost =
-                        decoded_bytes.saturating_mul(2).saturating_add(encoded_bytes).saturating_add(waveform_bytes);
-                    match plan_sample_memory(cost, layout.is_some(), &mut reserved) {
-                        SampleMemoryPlan::Preload => queue_paths.push(SampleJob {
-                            id,
-                            path: file,
-                            wave_paths: wave_paths_by_file.get(path).cloned().unwrap_or_default(),
-                            decode: true,
-                        }),
-                        SampleMemoryPlan::Stream => {
-                            forced_disk.insert(path.clone());
-                            let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
-                            if !wave_paths.is_empty() {
-                                queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
+                    plan_published = true;
+                    clap::wake();
+                    for _ in 0..worker_count {
+                        let (queue, tx, cancelled) = (
+                            worker_queue.clone(),
+                            worker_tx.clone(),
+                            worker_cancelled.clone(),
+                        );
+                        match std::thread::Builder::new()
+                            .name("project-sample".into())
+                            .spawn(move || {
+                                run_sample_worker(queue, tx, cancelled, process_sample_job);
+                            }) {
+                            Ok(_) => workers_started += 1,
+                            Err(error) => {
+                                let jobs = take_queued_jobs(&worker_queue);
+                                let _ = worker_tx.send(LoadEvent::WorkerFailed {
+                                    jobs,
+                                    reason: format!("sample worker could not start: {error}"),
+                                });
+                                clap::wake();
+                                break;
                             }
                         }
-                        SampleMemoryPlan::Skip => {
-                            over_budget.insert(path.clone());
-                            let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
-                            if !wave_paths.is_empty() {
-                                queue_paths.push(SampleJob { id, path: file, wave_paths, decode: false });
-                            }
+                    }
+                    let _ = worker_tx.send(LoadEvent::WorkersReady(workers_started));
+                    workers_ready_sent = true;
+                    clap::wake();
+                }));
+                if let Err(payload) = result {
+                    let reason = format!(
+                        "sample planning panicked: {}",
+                        panic_reason(payload.as_ref())
+                    );
+                    if plan_published {
+                        let jobs = take_queued_jobs(&worker_queue);
+                        let _ = failed_tx.send(LoadEvent::WorkerFailed {
+                            jobs,
+                            reason: reason.clone(),
+                        });
+                        if !workers_ready_sent {
+                            let _ = failed_tx.send(LoadEvent::WorkersReady(workers_started));
                         }
+                    } else {
+                        let _ = failed_tx.send(LoadEvent::PlanFailed(reason));
                     }
+                    clap::wake();
                 }
-                let resolved = files.len().saturating_sub(queue_paths.len());
-                let worker_count = worker_limit.min(queue_paths.len());
-                if worker_cancelled.load(std::sync::atomic::Ordering::Relaxed) {
-                    return;
-                }
-                *worker_queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned during planning")) =
-                    queue_paths.into_iter().rev().collect();
-                if worker_tx
-                    .send(LoadEvent::PlanReady {
-                        files: files.len(),
-                        resolved,
-                        workers: worker_count,
-                        forced_disk,
-                        over_budget,
-                        resolved_paths,
-                        unavailable_waves,
-                    })
-                    .is_err()
-                {
-                    return;
-                }
-                plan_published = true;
-                clap::wake();
-                for _ in 0..worker_count {
-                    let (queue, tx, cancelled) = (worker_queue.clone(), worker_tx.clone(), worker_cancelled.clone());
-                    match std::thread::Builder::new().name("project-sample".into()).spawn(move || {
-                        run_sample_worker(queue, tx, cancelled, process_sample_job);
-                    }) {
-                        Ok(_) => workers_started += 1,
-                        Err(error) => {
-                            let jobs = take_queued_jobs(&worker_queue);
-                            let _ = worker_tx.send(LoadEvent::WorkerFailed {
-                                jobs,
-                                reason: format!("sample worker could not start: {error}"),
-                            });
-                            clap::wake();
-                            break;
-                        }
-                    }
-                }
-                let _ = worker_tx.send(LoadEvent::WorkersReady(workers_started));
-                workers_ready_sent = true;
-                clap::wake();
-            }));
-            if let Err(payload) = result {
-                let reason = format!("sample planning panicked: {}", panic_reason(payload.as_ref()));
-                if plan_published {
-                    let jobs = take_queued_jobs(&worker_queue);
-                    let _ = failed_tx.send(LoadEvent::WorkerFailed { jobs, reason: reason.clone() });
-                    if !workers_ready_sent {
-                        let _ = failed_tx.send(LoadEvent::WorkersReady(workers_started));
-                    }
-                } else {
-                    let _ = failed_tx.send(LoadEvent::PlanFailed(reason));
-                }
-                clap::wake();
-            }
-        }) {
+            })
+        {
             let _ = tx.send(LoadEvent::PlanFailed(error.to_string()));
             clap::wake();
         }
-        let plugins = project.channels.iter().filter(|c| c.kind == model::ChannelKind::Plugin).count()
-            + project.mixer.iter().map(|m| m.slots.iter().flatten().count()).sum::<usize>();
+        let plugins = project
+            .channels
+            .iter()
+            .filter(|c| c.kind == model::ChannelKind::Plugin)
+            .count()
+            + project
+                .mixer
+                .iter()
+                .map(|m| m.slots.iter().flatten().count())
+                .sum::<usize>();
         haze_sampler::set_deferred_builds(true);
         Loading {
             files: 0,
@@ -393,7 +456,8 @@ impl Loading {
                     self.forced_disk = forced_disk;
                     self.over_budget = over_budget;
                     self.resolved_paths = resolved_paths;
-                    self.ready_waves.extend(unavailable_waves.into_iter().map(|path| (path, None)));
+                    self.ready_waves
+                        .extend(unavailable_waves.into_iter().map(|path| (path, None)));
                     self.wave_paths.clear();
                     self.planned = true;
                 }
@@ -408,12 +472,14 @@ impl Loading {
                     self.files = 0;
                     self.decoded = 0;
                     self.planning_error = Some(reason);
-                    self.ready_waves.extend(self.wave_paths.drain(..).map(|path| (path, None)));
+                    self.ready_waves
+                        .extend(self.wave_paths.drain(..).map(|path| (path, None)));
                     self.planned = true;
                 }
                 LoadEvent::WorkerFailed { jobs, reason } => {
                     if jobs.is_empty() {
-                        self.sample_errors.push(("<sample worker>".into(), reason.clone()));
+                        self.sample_errors
+                            .push(("<sample worker>".into(), reason.clone()));
                     }
                     self.record_worker_failure(jobs, &reason);
                     self.worker_error = Some(reason);
@@ -421,7 +487,13 @@ impl Loading {
                 LoadEvent::Wave(path, wave) => {
                     self.ready_waves.push((path, wave));
                 }
-                LoadEvent::SampleStarted { id, path, name, decode, wave_paths } => {
+                LoadEvent::SampleStarted {
+                    id,
+                    path,
+                    name,
+                    decode,
+                    wave_paths,
+                } => {
                     self.label = name.clone();
                     self.active_samples.insert(
                         id,
@@ -434,41 +506,64 @@ impl Loading {
                         },
                     );
                 }
-                LoadEvent::WaveStarted { id, path, name, decode, wave_paths } => {
+                LoadEvent::WaveStarted {
+                    id,
+                    path,
+                    name,
+                    decode,
+                    wave_paths,
+                } => {
                     self.label = format!("waveform: {name}");
                     self.active_samples
                         .entry(id)
                         .and_modify(|sample| sample.stage = "waveform")
-                        .or_insert(ActiveSample { path, name, stage: "waveform", decode, wave_paths });
+                        .or_insert(ActiveSample {
+                            path,
+                            name,
+                            stage: "waveform",
+                            decode,
+                            wave_paths,
+                        });
                 }
-                LoadEvent::Sample { id, path, name, sample, error } => {
+                LoadEvent::Sample {
+                    id,
+                    path,
+                    name,
+                    sample,
+                    error,
+                } => {
                     self.decoded += 1;
                     let _ = self.active_samples.remove(&id);
                     self.label = name.clone();
                     self.held.extend(sample);
                     if let Some(error) = error {
                         self.failed_samples.insert(path);
-                        self.sample_errors.push((name, format!("task #{}: {error}", id + 1)));
+                        self.sample_errors
+                            .push((name, format!("task #{}: {error}", id + 1)));
                     }
                 }
                 LoadEvent::WaveFailed { id, name, error } => {
-                    self.wave_errors.push((name, format!("task #{}: {error}", id + 1)));
+                    self.wave_errors
+                        .push((name, format!("task #{}: {error}", id + 1)));
                 }
             }
         }
         if self.workers_ready && self.workers_done >= self.workers && self.decoded < self.files {
             let reason = "all sample workers exited before reporting every task".to_owned();
             let mut jobs = take_queued_jobs(&self.queue);
-            jobs.extend(std::mem::take(&mut self.active_samples).into_iter().map(|(id, sample)| SampleJob {
-                id,
-                path: PathBuf::from(sample.path),
-                wave_paths: sample.wave_paths,
-                decode: sample.decode,
-            }));
+            jobs.extend(std::mem::take(&mut self.active_samples).into_iter().map(
+                |(id, sample)| SampleJob {
+                    id,
+                    path: PathBuf::from(sample.path),
+                    wave_paths: sample.wave_paths,
+                    decode: sample.decode,
+                },
+            ));
             self.record_worker_failure(jobs, &reason);
             if self.decoded < self.files {
                 let missing = self.files - self.decoded;
-                self.sample_errors.extend((0..missing).map(|_| ("<unknown sample>".into(), reason.clone())));
+                self.sample_errors
+                    .extend((0..missing).map(|_| ("<unknown sample>".into(), reason.clone())));
                 self.decoded = self.files;
                 self.planning_error = Some(reason.clone());
             }
@@ -481,15 +576,24 @@ impl Loading {
         for job in jobs {
             let _ = self.active_samples.remove(&job.id);
             let path = job.path.to_string_lossy().into_owned();
-            let name = job.path.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            let name = job
+                .path
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             if job.decode {
                 self.failed_samples.insert(path);
-                self.sample_errors.push((name.clone(), format!("worker failed for task #{}: {reason}", job.id + 1)));
+                self.sample_errors.push((
+                    name.clone(),
+                    format!("worker failed for task #{}: {reason}", job.id + 1),
+                ));
             } else if !job.wave_paths.is_empty() {
-                self.wave_errors
-                    .push((name.clone(), format!("waveform worker failed for task #{}: {reason}", job.id + 1)));
+                self.wave_errors.push((
+                    name.clone(),
+                    format!("waveform worker failed for task #{}: {reason}", job.id + 1),
+                ));
             }
-            self.ready_waves.extend(job.wave_paths.into_iter().map(|path| (path, None)));
+            self.ready_waves
+                .extend(job.wave_paths.into_iter().map(|path| (path, None)));
             self.decoded += 1;
         }
     }
@@ -500,12 +604,15 @@ impl Loading {
 
     /// Progress 0..=1 over decoding, starting instances, starting plugins and building the played samples.
     pub fn progress(&self) -> f32 {
-        let built = self.builds.map_or(0, |most| most.saturating_sub(self.builds_left()));
+        let built = self
+            .builds
+            .map_or(0, |most| most.saturating_sub(self.builds_left()));
         let total = self.files + self.rows + self.plugins + self.builds.unwrap_or(0);
         if total == 0 {
             return 1.0;
         }
-        (self.decoded + self.hosted + self.plugins_done.min(self.plugins) + built) as f32 / total as f32
+        (self.decoded + self.hosted + self.plugins_done.min(self.plugins) + built) as f32
+            / total as f32
     }
 
     /// The panel's text: the step and the item it is on.
@@ -525,16 +632,31 @@ impl Loading {
                 (false, 0) => active.join(", "),
                 (false, more) => format!("{}, +{more} active", active.join(", ")),
             };
-            let queued = self.queue.lock().map_or_else(|_| "?".into(), |queue| queue.len().to_string());
+            let queued = self
+                .queue
+                .lock()
+                .map_or_else(|_| "?".into(), |queue| queue.len().to_string());
             let live = self.workers.saturating_sub(self.workers_done);
-            let failure = self.worker_error.as_deref().map_or_else(String::new, |error| format!("; {error}"));
-            let detail = format!("{current}; {queued} queued, {live}/{} workers{failure}", self.workers);
-            format!("Loading samples  {} / {} - {detail}", self.decoded, self.files)
+            let failure = self
+                .worker_error
+                .as_deref()
+                .map_or_else(String::new, |error| format!("; {error}"));
+            let detail = format!(
+                "{current}; {queued} queued, {live}/{} workers{failure}",
+                self.workers
+            );
+            format!(
+                "Loading samples  {} / {} - {detail}",
+                self.decoded, self.files
+            )
         } else if self.hosted < self.rows {
             if self.label.is_empty() {
                 format!("Starting samplers  {} / {}", self.hosted, self.rows)
             } else {
-                format!("Starting samplers  {} / {} - {}", self.hosted, self.rows, self.label)
+                format!(
+                    "Starting samplers  {} / {} - {}",
+                    self.hosted, self.rows, self.label
+                )
             }
         } else if self.builds.is_none() {
             format!("Starting plugins  {}", self.plugins_done)
@@ -563,7 +685,10 @@ fn run_sample_worker(
             if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
             }
-            let job = queue.lock().unwrap_or_else(|_| panic!("sample queue lock was poisoned")).pop();
+            let job = queue
+                .lock()
+                .unwrap_or_else(|_| panic!("sample queue lock was poisoned"))
+                .pop();
             let Some(job) = job else { break };
             current = Some(job);
             if !process(current.as_ref().expect("current sample job"), &tx) {
@@ -574,18 +699,26 @@ fn run_sample_worker(
             clap::wake();
         }
     }));
-    let error = result.err().map(|payload| format!("sample worker panicked: {}", panic_reason(payload.as_ref())));
+    let error = result
+        .err()
+        .map(|payload| format!("sample worker panicked: {}", panic_reason(payload.as_ref())));
     if let Some(reason) = &error {
         let mut jobs: Vec<_> = current.into_iter().collect();
         jobs.extend(take_queued_jobs(&queue));
-        let _ = tx.send(LoadEvent::WorkerFailed { jobs, reason: reason.clone() });
+        let _ = tx.send(LoadEvent::WorkerFailed {
+            jobs,
+            reason: reason.clone(),
+        });
     }
     let _ = tx.send(LoadEvent::WorkerStopped);
     clap::wake();
 }
 
 fn process_sample_job(job: &SampleJob, tx: &std::sync::mpsc::Sender<LoadEvent>) -> bool {
-    let name = job.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let name = job
+        .path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let sample_path = job.path.to_string_lossy().into_owned();
     let started = if job.decode {
         LoadEvent::SampleStarted {
@@ -628,7 +761,8 @@ fn process_sample_job(job: &SampleJob, tx: &std::sync::mpsc::Sender<LoadEvent>) 
             Ok((Some(sample), wave))
         } else {
             let peaks = engine::sample::peaks(&job.path).map_err(|e| e.to_string())?;
-            let wave = crate::edit::playlist::Wave::new(peaks.rate, peaks.frames, peaks.per, peaks.values);
+            let wave =
+                crate::edit::playlist::Wave::new(peaks.rate, peaks.frames, peaks.per, peaks.values);
             Ok((None, Some(wave)))
         }
     });
@@ -636,21 +770,39 @@ fn process_sample_job(job: &SampleJob, tx: &std::sync::mpsc::Sender<LoadEvent>) 
         Ok((sample, wave)) => (sample, wave, None),
         Err(error) if job.decode => (None, None, Some(error)),
         Err(error) => {
-            let _ = tx.send(LoadEvent::WaveFailed { id: job.id, name: name.clone(), error });
+            let _ = tx.send(LoadEvent::WaveFailed {
+                id: job.id,
+                name: name.clone(),
+                error,
+            });
             (None, None, None)
         }
     };
     for raw_path in &job.wave_paths {
-        if tx.send(LoadEvent::Wave(raw_path.clone(), wave.clone())).is_err() {
+        if tx
+            .send(LoadEvent::Wave(raw_path.clone(), wave.clone()))
+            .is_err()
+        {
             return false;
         }
     }
-    tx.send(LoadEvent::Sample { id: job.id, path: sample_path, name, sample, error }).is_ok()
+    tx.send(LoadEvent::Sample {
+        id: job.id,
+        path: sample_path,
+        name,
+        sample,
+        error,
+    })
+    .is_ok()
 }
 
 fn worker_result<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
-        .unwrap_or_else(|payload| Err(format!("sample worker panicked: {}", panic_reason(payload.as_ref()))))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|payload| {
+        Err(format!(
+            "sample worker panicked: {}",
+            panic_reason(payload.as_ref())
+        ))
+    })
 }
 
 fn panic_reason(payload: &(dyn std::any::Any + Send)) -> String {
@@ -667,7 +819,9 @@ fn panic_reason(payload: &(dyn std::any::Any + Send)) -> String {
 /// loading (2026-10-16)".
 pub fn workers(st: &crate::settings_file::SettingsStore, files: usize) -> usize {
     let most = if st.check(&crate::prefs::THREADED_SAMPLE_LOADING) {
-        std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4)
+        std::thread::available_parallelism()
+            .map_or(2, |n| n.get())
+            .clamp(1, 4)
     } else {
         1
     };
@@ -678,7 +832,8 @@ impl Drop for Loading {
     /// A project opened or closed meanwhile: the workers stop after their current file. Samplers started from now on
     /// build their played sample as they start.
     fn drop(&mut self) {
-        self.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut q) = self.queue.lock() {
             q.clear();
         }
@@ -693,8 +848,16 @@ impl Drop for Loading {
 pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
     let Some((decoded, waves, sample_errors, wave_errors)) = ses.loading.as_mut().map(|l| {
         let decoded = l.decode_done();
-        let errors = if decoded { std::mem::take(&mut l.sample_errors) } else { Vec::new() };
-        let wave_errors = if decoded { std::mem::take(&mut l.wave_errors) } else { Vec::new() };
+        let errors = if decoded {
+            std::mem::take(&mut l.sample_errors)
+        } else {
+            Vec::new()
+        };
+        let wave_errors = if decoded {
+            std::mem::take(&mut l.wave_errors)
+        } else {
+            Vec::new()
+        };
         (decoded, l.take_waves(), errors, wave_errors)
     }) else {
         sync_samplers(ses, None);
@@ -702,20 +865,31 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
     };
     if let Some((name, error)) = sample_errors.first() {
         let more = sample_errors.len().saturating_sub(1);
-        let additional = if more == 0 { String::new() } else { format!(" (and {more} more failed)") };
+        let additional = if more == 0 {
+            String::new()
+        } else {
+            format!(" (and {more} more failed)")
+        };
         ses.touched.views.push(crate::session::View::Message(format!(
             "Could not decode project sample {name}{additional}: {error}. Affected clips may be silent."
         )));
     }
     if let Some((name, error)) = wave_errors.first() {
         let more = wave_errors.len().saturating_sub(1);
-        let additional = if more == 0 { String::new() } else { format!(" (and {more} more failed)") };
+        let additional = if more == 0 {
+            String::new()
+        } else {
+            format!(" (and {more} more failed)")
+        };
         ses.touched.views.push(crate::session::View::Message(format!(
             "Could not prepare the waveform for project sample {name}{additional}: {error}. Audio playback may still work."
         )));
     }
     for (path, wave) in waves {
-        ses.samples.waves.borrow_mut().insert(path, wave.map(std::rc::Rc::new));
+        ses.samples
+            .waves
+            .borrow_mut()
+            .insert(path, wave.map(std::rc::Rc::new));
     }
     let deadline = std::time::Instant::now() + HOST_BUDGET;
     // Then the plugin channels and mixer effects, under the same budget, then the samplers' played samples.
@@ -738,14 +912,23 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
 /// a channel without an instance gets one, started from the channel's sample and envelopes. Without Haze Sampler
 /// (plugin not found) sampler channels keep the engine's own sample playback.
 /// With a `deadline` it stops after the instance that passes it; returns whether every sampler row is done.
-pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::time::Instant>) -> bool {
-    let Some(index) = ses.plugins.index_of(crate::plugins::HAZE_SAMPLER) else { return true };
+pub fn sync_samplers(
+    ses: &mut crate::session::Session,
+    deadline: Option<std::time::Instant>,
+) -> bool {
+    let Some(index) = ses.plugins.index_of(crate::plugins::HAZE_SAMPLER) else {
+        return true;
+    };
     // These lists grow with the project. Membership checks in the channel loop must stay constant-time.
     let hosted: HashSet<_> = ses.hosted_rows.iter().copied().collect();
     let failed: HashSet<_> = ses.plugins.sampler_failed.iter().copied().collect();
     let mut added = false;
     let mut done = true;
-    let start = ses.loading.as_ref().map_or(0, |loading| loading.sampler_cursor).min(ses.project.channels.len());
+    let start = ses
+        .loading
+        .as_ref()
+        .map_or(0, |loading| loading.sampler_cursor)
+        .min(ses.project.channels.len());
     let mut cursor = start;
     let mut attempted = false;
     for row in start..ses.project.channels.len() {
@@ -784,10 +967,9 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
             .as_ref()
             .and_then(|l| l.resolved_paths.get(raw_path).cloned())
             .unwrap_or_else(|| crate::plugins::resolve_sample(&ses.settings, raw_path));
-        let (force_disk, over_budget) = ses
-            .loading
-            .as_ref()
-            .map_or((false, false), |l| (l.forced_disk.contains(&path), l.over_budget.contains(&path)));
+        let (force_disk, over_budget) = ses.loading.as_ref().map_or((false, false), |l| {
+            (l.forced_disk.contains(&path), l.over_budget.contains(&path))
+        });
         if let Some(l) = &mut ses.loading {
             l.hosted += 1;
             l.label = ch.name.clone().unwrap_or_default();
@@ -806,11 +988,19 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
                          Replace it with a streamable WAV or AIFF sample.",
                     PROJECT_SAMPLE_MEMORY_LIMIT >> 20
                 );
-                ses.touched.views.push(crate::session::View::Message(format!("Could not load {name}: {reason}.")));
+                ses.touched
+                    .views
+                    .push(crate::session::View::Message(format!(
+                        "Could not load {name}: {reason}."
+                    )));
             }
             continue;
         }
-        if ses.loading.as_ref().is_some_and(|l| l.failed_samples.contains(&path)) {
+        if ses
+            .loading
+            .as_ref()
+            .is_some_and(|l| l.failed_samples.contains(&path))
+        {
             ses.plugins.sampler_failed.push(row);
             continue;
         }
@@ -834,7 +1024,9 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
             }
             Err(e) => {
                 ses.plugins.sampler_failed.push(row);
-                ses.touched.views.push(crate::session::View::Message(format!("Haze Sampler: {e}")));
+                ses.touched
+                    .views
+                    .push(crate::session::View::Message(format!("Haze Sampler: {e}")));
             }
         }
     }
@@ -845,7 +1037,13 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
         ses.dirty = true;
         // A new instance starts without its reversed copy: an opened project's reversed clips need it before they
         // play (spec: ui/audio-clip-pitch-reverse.md "How it plays").
-        if ses.project.arrangements.iter().flat_map(|arrangement| &arrangement.clips).any(|clip| clip.reversed()) {
+        if ses
+            .project
+            .arrangements
+            .iter()
+            .flat_map(|arrangement| &arrangement.clips)
+            .any(|clip| clip.reversed())
+        {
             crate::clip_reverse::sync(ses);
         }
     }
@@ -858,7 +1056,11 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
 /// Starts the opened project's plugin channels and mixer effects until `deadline` (`project_plugins::sync_wrapped`
 /// and the other hosts stop after the instance that passes it): true when none is left to start. `scanning`: a plugin
 /// scan is running (`project_plugins::host_native`).
-fn host_plugins(ses: &mut crate::session::Session, deadline: std::time::Instant, scanning: bool) -> bool {
+fn host_plugins(
+    ses: &mut crate::session::Session,
+    deadline: std::time::Instant,
+    scanning: bool,
+) -> bool {
     ses.plugins.host_deadline = Some(deadline);
     ses.plugins.host_more = false;
     ses.plugins.host_attempted = false;
@@ -874,8 +1076,16 @@ fn host_plugins(ses: &mut crate::session::Session, deadline: std::time::Instant,
         crate::project_plugins::host_native(ses, scanning);
     }
     ses.plugins.host_deadline = None;
-    let samplers =
-        ses.hosted_rows.iter().filter(|&&r| ses.project.channels.get(r).is_some_and(|c| c.kind.is_sampler())).count();
+    let samplers = ses
+        .hosted_rows
+        .iter()
+        .filter(|&&r| {
+            ses.project
+                .channels
+                .get(r)
+                .is_some_and(|c| c.kind.is_sampler())
+        })
+        .count();
     let done = (ses.plugins.hosted.len()
         + ses.plugins.wrap_failed.len()
         + ses.plugins.fx_failed.len()
@@ -904,14 +1114,20 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::test_project();
         project.mixer[0].slots[0] = Some(crate::plugins::new_slot(crate::plugins::HAZE_EQ));
-        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut ses =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
         crate::project_plugins::NATIVE_FIRST.with(|v| v.set(Some(false)));
         let expired = std::time::Instant::now() - std::time::Duration::from_secs(1);
         for _ in 0..3 {
             host_plugins(&mut ses, expired, false);
         }
-        assert!(ses.plugins.hosted.contains_key(&crate::plugins::fx_key(0, 0)), "a pending plugin must start");
+        assert!(
+            ses.plugins
+                .hosted
+                .contains_key(&crate::plugins::fx_key(0, 0)),
+            "a pending plugin must start"
+        );
         crate::project_plugins::NATIVE_FIRST.with(|v| v.set(None));
     }
 
@@ -928,14 +1144,16 @@ mod tests {
                 [x, x]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples)
+            .unwrap();
         let settings = crate::settings_file::SettingsStore::memory();
         let mut p = crate::projects::preview_project(&settings, wav.to_str().unwrap());
         p.patterns[0].notes[0].length = 384;
         p.channels[0].pitch_cents = 1200;
         p.channels[0].sound.set_stretch_multiplier(2.0);
         p.channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
-        let mut ses = crate::session::Session::new(p, crate::transport::Transport::new(None), settings);
+        let mut ses =
+            crate::session::Session::new(p, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
         // The test renders at 48 kHz regardless of the host's audio device rate.
         ses.plugins.set_rate(48_000);
@@ -948,7 +1166,10 @@ mod tests {
         }
         assert_eq!(ses.project.channels[0].pitch_cents, 1200);
         assert!((ses.project.channels[0].sound.stretch_multiplier() - 2.0).abs() < 0.001);
-        assert_ne!(ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE, 0);
+        assert_ne!(
+            ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE,
+            0
+        );
         let instruments = ses.plugins.instruments();
         assert!(instruments.iter().any(|(row, _)| *row == 0));
         let mut e = engine::Engine::with_instruments(
@@ -963,9 +1184,14 @@ mod tests {
             let (tick, ..) = e.next_tick().expect("playing");
             out.extend_from_slice(tick);
         }
-        let rms = |a: &[f32]| (a.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / a.len() as f64).sqrt();
+        let rms = |a: &[f32]| {
+            (a.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / a.len() as f64).sqrt()
+        };
         let level = rms(&out[1000..9000]);
-        assert!(level > 0.08, "restored reversed sample should sound immediately: {level}");
+        assert!(
+            level > 0.08,
+            "restored reversed sample should sound immediately: {level}"
+        );
         let crossings = out[1000..9000]
             .as_chunks::<2>()
             .0
@@ -975,14 +1201,22 @@ mod tests {
             .windows(2)
             .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
             .count();
-        assert!((17..=20).contains(&crossings), "220 Hz with 2x stretch and octave pitch: {crossings}");
-        ses.project.project_mut_for_test().channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
+        assert!(
+            (17..=20).contains(&crossings),
+            "220 Hz with 2x stretch and octave pitch: {crossings}"
+        );
+        ses.project.project_mut_for_test().channels[0]
+            .sound
+            .fx
+            .flags &= !model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         let mut changed = false;
         let mut levels = Vec::new();
         for _ in 0..60 {
-            let Some((tick, ..)) = e.next_tick() else { break };
+            let Some((tick, ..)) = e.next_tick() else {
+                break;
+            };
             levels.push(rms(tick));
             if tick.len() > 100 && (0.015..0.055).contains(&rms(tick)) {
                 changed = true;
@@ -990,15 +1224,25 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        assert!(changed, "the running voice must reflect the edited sample without restarting playback: {levels:?}");
+        assert!(
+            changed,
+            "the running voice must reflect the edited sample without restarting playback: {levels:?}"
+        );
         let state = ses.plugins.state(0).expect("sampler state");
         let mut restored = ses.project.channels[0].clone();
         restored.sound.fx.flags |= model::SampleFx::REVERSE;
         crate::plugins::store_sampler(&ses.settings, &mut restored, &state);
-        assert_eq!(restored.sound.fx.flags & model::SampleFx::REVERSE, 0, "model edits reach the hosted sampler");
+        assert_eq!(
+            restored.sound.fx.flags & model::SampleFx::REVERSE,
+            0,
+            "model edits reach the hosted sampler"
+        );
         drop(e);
         drop(instruments);
-        ses.project.project_mut_for_test().channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
+        ses.project.project_mut_for_test().channels[0]
+            .sound
+            .fx
+            .flags |= model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         ses.plugins.set_offline(true);
@@ -1008,13 +1252,20 @@ mod tests {
             if let Some(state) = ses.plugins.state(0) {
                 break state;
             }
-            assert!(std::time::Instant::now() < deadline, "sampler state remained busy after playback stopped");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "sampler state remained busy after playback stopped"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
         let mut check = ses.project.channels[0].clone();
         check.sound.fx.flags &= !model::SampleFx::REVERSE;
         crate::plugins::store_sampler(&ses.settings, &mut check, &state);
-        assert_ne!(check.sound.fx.flags & model::SampleFx::REVERSE, 0, "pending edits must be applied before export");
+        assert_ne!(
+            check.sound.fx.flags & model::SampleFx::REVERSE,
+            0,
+            "pending edits must be applied before export"
+        );
         let instruments = ses.plugins.instruments();
         let mut export = engine::Engine::with_instruments(
             &ses.project,
@@ -1032,7 +1283,10 @@ mod tests {
         drop(export);
         drop(instruments);
         ses.plugins.set_offline(false);
-        ses.project.project_mut_for_test().channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
+        ses.project.project_mut_for_test().channels[0]
+            .sound
+            .fx
+            .flags &= !model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         // Saving immediately after an edit must include it, even before another audio block.
@@ -1043,7 +1297,10 @@ mod tests {
             assert!(start.elapsed() < std::time::Duration::from_secs(10));
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert_eq!(ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE, 0);
+        assert_eq!(
+            ses.project.channels[0].sound.fx.flags & model::SampleFx::REVERSE,
+            0
+        );
         let instruments = ses.plugins.instruments();
         let mut reopened = engine::Engine::with_instruments(
             &ses.project,
@@ -1053,7 +1310,10 @@ mod tests {
             &instruments,
         );
         let rendered = reopened.render_all(480);
-        assert!(rms(&rendered[1000..9000]) < 0.055, "the saved edit must play after reopening");
+        assert!(
+            rms(&rendered[1000..9000]) < 0.055,
+            "the saved edit must play after reopening"
+        );
         drop(reopened);
         drop(instruments);
         drop(ses);
@@ -1074,7 +1334,8 @@ mod tests {
                 [x, x]
             })
             .collect();
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48_000, &samples).unwrap();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48_000, &samples)
+            .unwrap();
 
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::preview_project(&settings, wav.to_str().unwrap());
@@ -1087,7 +1348,8 @@ mod tests {
         sound.stretch[3] = model::stretch_mode::E3_GENERIC as u32;
         sound.sampler_flags = Some(model::ChannelSound::DEFAULT_FLAGS);
 
-        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut ses =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
         // Match the renderer's rate rather than the machine's device rate.
         ses.plugins.set_rate(48_000);
@@ -1095,7 +1357,10 @@ mod tests {
         crate::project_io::open_headless(&mut ses, &project_path).unwrap();
         let start = std::time::Instant::now();
         while tick(&mut ses, false) != Some(true) {
-            assert!(start.elapsed() < std::time::Duration::from_secs(10), "sample settings finish loading");
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(10),
+                "sample settings finish loading"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
 
@@ -1105,18 +1370,33 @@ mod tests {
         assert_eq!(ch.sound.stretch_cents(), 500.0);
         assert_eq!(ch.sound.stretch_multiplier(), 2.0);
         assert_eq!(ch.sound.stretch_time(), Some(4.0));
-        assert_eq!(ch.sound.sampler_flags.unwrap() & model::ChannelSound::RESAMPLE, 0);
+        assert_eq!(
+            ch.sound.sampler_flags.unwrap() & model::ChannelSound::RESAMPLE,
+            0
+        );
 
         let state = ses.plugins.state(0).expect("hosted sampler state");
         let length = u64::from_le_bytes(state[..8].try_into().unwrap()) as usize;
         let state: serde_json::Value = serde_json::from_slice(&state[8..8 + length]).unwrap();
         let saved_tempo = state["fields"]["project-tempo"].as_str().unwrap();
         assert_eq!(serde_json::from_str::<String>(saved_tempo).unwrap(), "90");
-        let inline = ses.plugins.hosted[&0].inline.as_ref().expect("linked sampler state");
-        let sampler = inline.downcast_ref::<haze_sampler::HostState>().expect("sampler startup state");
+        let inline = ses.plugins.hosted[&0]
+            .inline
+            .as_ref()
+            .expect("linked sampler state");
+        let sampler = inline
+            .downcast_ref::<haze_sampler::HostState>()
+            .expect("sampler startup state");
         let (params, shared) = (&sampler.params, &sampler.shared);
-        assert_eq!(shared.tempo(), 90.0, "initialization sees the saved project's tempo");
-        assert!(!shared.stale(params), "the processed sample is built for that tempo before playback");
+        assert_eq!(
+            shared.tempo(),
+            90.0,
+            "initialization sees the saved project's tempo"
+        );
+        assert!(
+            !shared.stale(params),
+            "the processed sample is built for that tempo before playback"
+        );
 
         // The UI's first parameter poll runs before the first Play in the open window.
         crate::params::params_in(&mut ses);
@@ -1127,7 +1407,10 @@ mod tests {
         };
         assert!((value("Pitch shift") - 500.0f64 / 2400.0 - 0.5).abs() < 0.01);
         assert!((value("Time stretch (multiplicator)") - 0.75).abs() < 0.01);
-        assert!((value("Time stretch (time)") - f64::from(haze_sampler::params::time_norm(16.0))).abs() < 0.01);
+        assert!(
+            (value("Time stretch (time)") - f64::from(haze_sampler::params::time_norm(16.0))).abs()
+                < 0.01
+        );
         assert!((value("Stretching method") - 3.0 / 11.0).abs() < 0.01);
         assert!(value("Resample").abs() < 0.01);
 
@@ -1141,17 +1424,27 @@ mod tests {
         );
         let (first, ..) = engine.next_tick().expect("the first play has a tick");
         assert!(first.iter().all(|sample| sample.is_finite()));
-        let first_peak = first.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+        let first_peak = first
+            .iter()
+            .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
         // At 8x stretch Signalsmith randomizes phase. The first short tick can
         // be quieter than the following audio even when the sample is ready.
-        assert!(first_peak > 0.01, "the first render already plays the sample: {first_peak}");
+        assert!(
+            first_peak > 0.01,
+            "the first render already plays the sample: {first_peak}"
+        );
         let mut peak = 0.0f32;
         for _ in 0..16 {
             let (tick, ..) = engine.next_tick().expect("the note continues");
             assert!(tick.iter().all(|sample| sample.is_finite()));
-            peak = tick.iter().fold(peak, |peak, sample| peak.max(sample.abs()));
+            peak = tick
+                .iter()
+                .fold(peak, |peak, sample| peak.max(sample.abs()));
         }
-        assert!(peak > 0.05, "the restored sample continues at an audible level: {peak}");
+        assert!(
+            peak > 0.05,
+            "the restored sample continues at an audible level: {peak}"
+        );
 
         drop(engine);
         drop(instruments);
@@ -1169,7 +1462,8 @@ mod tests {
             channel.sample_path = None;
         }
         project.mixer[0].slots[0] = Some(crate::plugins::new_slot(crate::plugins::HAZE_EQ));
-        let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let mut ses =
+            crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
         crate::project_plugins::NATIVE_FIRST.with(|v| v.set(Some(false)));
         let (saved, _) = crate::project_io::save(&mut ses, &path);
@@ -1180,11 +1474,23 @@ mod tests {
             if tick(&mut ses, false) == Some(true) {
                 break;
             }
-            assert!(start.elapsed() < std::time::Duration::from_secs(10), "HZ loading must finish");
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(10),
+                "HZ loading must finish"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(ses.plugins.hosted.contains_key(&crate::plugins::fx_key(0, 0)), "the saved plugin was started");
-        assert!(!ses.plugins.fx_failed.contains(&crate::plugins::fx_key(0, 0)));
+        assert!(
+            ses.plugins
+                .hosted
+                .contains_key(&crate::plugins::fx_key(0, 0)),
+            "the saved plugin was started"
+        );
+        assert!(
+            !ses.plugins
+                .fx_failed
+                .contains(&crate::plugins::fx_key(0, 0))
+        );
         crate::project_plugins::NATIVE_FIRST.with(|v| v.set(None));
         let _ = std::fs::remove_file(path);
     }
@@ -1192,10 +1498,19 @@ mod tests {
     #[test]
     fn project_sample_memory_is_bounded_and_streamable_files_can_fall_back_to_disk() {
         let mut reserved = 0;
-        assert_eq!(plan_sample_memory(PROJECT_SAMPLE_MEMORY_LIMIT, false, &mut reserved), SampleMemoryPlan::Preload);
+        assert_eq!(
+            plan_sample_memory(PROJECT_SAMPLE_MEMORY_LIMIT, false, &mut reserved),
+            SampleMemoryPlan::Preload
+        );
         assert_eq!(reserved, PROJECT_SAMPLE_MEMORY_LIMIT);
-        assert_eq!(plan_sample_memory(1, true, &mut reserved), SampleMemoryPlan::Stream);
-        assert_eq!(plan_sample_memory(1, false, &mut reserved), SampleMemoryPlan::Skip);
+        assert_eq!(
+            plan_sample_memory(1, true, &mut reserved),
+            SampleMemoryPlan::Stream
+        );
+        assert_eq!(
+            plan_sample_memory(1, false, &mut reserved),
+            SampleMemoryPlan::Skip
+        );
     }
 
     #[test]
@@ -1220,11 +1535,18 @@ mod tests {
         let mut file = std::fs::File::create(&wav).unwrap();
         file.write_all(&header).unwrap();
         file.set_len(44 + u64::from(data_bytes)).unwrap();
-        std::fs::File::create(&unknown).unwrap().set_len(8 * 1024 * 1024).unwrap();
+        std::fs::File::create(&unknown)
+            .unwrap()
+            .set_len(8 * 1024 * 1024)
+            .unwrap();
 
         let st = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&st);
-        for ch in project.channels.iter_mut().filter(|ch| ch.kind.is_sampler()) {
+        for ch in project
+            .channels
+            .iter_mut()
+            .filter(|ch| ch.kind.is_sampler())
+        {
             ch.sample_path = None;
         }
         for path in [&wav, &unknown] {
@@ -1236,14 +1558,28 @@ mod tests {
         let started = std::time::Instant::now();
         while !loading.planned {
             loading.decode_done();
-            assert!(started.elapsed() < std::time::Duration::from_secs(10), "sample planning completes");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(10),
+                "sample planning completes"
+            );
             std::thread::yield_now();
         }
         assert_eq!(loading.forced_disk.len(), 1);
-        assert!(loading.forced_disk.contains(&wav.to_string_lossy().into_owned()));
+        assert!(
+            loading
+                .forced_disk
+                .contains(&wav.to_string_lossy().into_owned())
+        );
         assert_eq!(loading.over_budget.len(), 1);
-        assert!(loading.over_budget.contains(&unknown.to_string_lossy().into_owned()));
-        assert_eq!(loading.workers, 0, "oversized files never start decode workers");
+        assert!(
+            loading
+                .over_budget
+                .contains(&unknown.to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            loading.workers, 0,
+            "oversized files never start decode workers"
+        );
         drop(loading);
         let _ = std::fs::remove_file(wav);
         let _ = std::fs::remove_file(unknown);
@@ -1251,17 +1587,23 @@ mod tests {
 
     #[test]
     fn decoder_panics_are_reported_as_load_errors() {
-        let error = worker_result(|| -> Result<(), String> { panic!("decoder failed") }).unwrap_err();
+        let error =
+            worker_result(|| -> Result<(), String> { panic!("decoder failed") }).unwrap_err();
         assert_eq!(error, "sample worker panicked: decoder failed");
     }
 
     #[test]
     fn unreadable_project_samples_finish_loading_with_a_visible_error() {
-        let sample = std::env::temp_dir().join(format!("haze-invalid-sample-{}.bin", std::process::id()));
+        let sample =
+            std::env::temp_dir().join(format!("haze-invalid-sample-{}.bin", std::process::id()));
         std::fs::write(&sample, b"not an audio sample").unwrap();
         let st = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&st);
-        for ch in project.channels.iter_mut().filter(|ch| ch.kind.is_sampler()) {
+        for ch in project
+            .channels
+            .iter_mut()
+            .filter(|ch| ch.kind.is_sampler())
+        {
             ch.sample_path = None;
         }
         let row = crate::projects::add_channel(&mut project);
@@ -1270,14 +1612,21 @@ mod tests {
         let mut loading = Loading::start(&st, &project);
         let started = std::time::Instant::now();
         while !loading.decode_done() {
-            assert!(started.elapsed() < std::time::Duration::from_secs(10), "sample error advances progress");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(10),
+                "sample error advances progress"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert_eq!(loading.files, 1);
         assert_eq!(loading.decoded, 1);
         assert_eq!(loading.sample_errors.len(), 1);
         assert!(loading.sample_errors[0].0.contains("haze-invalid-sample"));
-        assert!(loading.failed_samples.contains(&sample.to_string_lossy().into_owned()));
+        assert!(
+            loading
+                .failed_samples
+                .contains(&sample.to_string_lossy().into_owned())
+        );
         drop(loading);
         let _ = std::fs::remove_file(sample);
     }
@@ -1285,10 +1634,19 @@ mod tests {
     #[test]
     fn audio_clip_waveforms_are_prepared_during_background_sample_loading() {
         let wav = std::env::temp_dir().join(format!("haze-wave-{}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48_000, &vec![0.25; 960]).unwrap();
+        engine::wav::write_f32_stereo(
+            &mut std::fs::File::create(&wav).unwrap(),
+            48_000,
+            &vec![0.25; 960],
+        )
+        .unwrap();
         let st = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&st);
-        for ch in project.channels.iter_mut().filter(|ch| ch.kind.is_sampler()) {
+        for ch in project
+            .channels
+            .iter_mut()
+            .filter(|ch| ch.kind.is_sampler())
+        {
             ch.sample_path = None;
         }
         let row = crate::projects::add_channel(&mut project);
@@ -1324,7 +1682,8 @@ mod tests {
 
     #[test]
     fn over_budget_streamable_audio_keeps_its_waveform_without_a_full_decode() {
-        let wav = std::env::temp_dir().join(format!("haze-streamed-wave-{}.wav", std::process::id()));
+        let wav =
+            std::env::temp_dir().join(format!("haze-streamed-wave-{}.wav", std::process::id()));
         let frames = 7_000_000u32;
         let data_bytes = frames * 4;
         let mut header = Vec::with_capacity(44);
@@ -1347,7 +1706,11 @@ mod tests {
 
         let st = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&st);
-        for ch in project.channels.iter_mut().filter(|ch| ch.kind.is_sampler()) {
+        for ch in project
+            .channels
+            .iter_mut()
+            .filter(|ch| ch.kind.is_sampler())
+        {
             ch.sample_path = None;
         }
         let row = crate::projects::add_channel(&mut project);
@@ -1357,17 +1720,39 @@ mod tests {
         let mut loading = Loading::start(&st, &project);
         let started = std::time::Instant::now();
         while !loading.decode_done() {
-            assert!(started.elapsed() < std::time::Duration::from_secs(30), "streamed waveform worker finishes");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(30),
+                "streamed waveform worker finishes"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(loading.forced_disk.contains(&wav.to_string_lossy().into_owned()));
+        assert!(
+            loading
+                .forced_disk
+                .contains(&wav.to_string_lossy().into_owned())
+        );
         let waves = loading.take_waves();
         assert_eq!(waves.len(), 1);
-        let wave = waves.into_iter().next().unwrap().1.expect("waveform is still available");
+        let wave = waves
+            .into_iter()
+            .next()
+            .unwrap()
+            .1
+            .expect("waveform is still available");
         assert_eq!(wave.frames, frames as usize);
-        assert_eq!(wave.peaks.len(), frames as usize / engine::sample::WAVEFORM_PEAK_FRAMES);
-        assert!(wave.peaks.iter().all(|&(low, high)| low == 0.0 && high == 0.0));
-        assert!(!engine::sample::held(&wav), "waveform analysis does not retain the decoded sample");
+        assert_eq!(
+            wave.peaks.len(),
+            frames as usize / engine::sample::WAVEFORM_PEAK_FRAMES
+        );
+        assert!(
+            wave.peaks
+                .iter()
+                .all(|&(low, high)| low == 0.0 && high == 0.0)
+        );
+        assert!(
+            !engine::sample::held(&wav),
+            "waveform analysis does not retain the decoded sample"
+        );
         drop(loading);
         let _ = std::fs::remove_file(wav);
     }

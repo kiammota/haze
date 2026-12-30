@@ -89,9 +89,13 @@ impl App {
             self.state.message = Some("The clipboard holds no audio".into());
             return;
         };
-        let Some(dir) = crate::midi_file::clipboard_dir() else { return };
-        let path =
-            (1..).map(|n| dir.join(format!("Audio clipboard {n}.wav"))).find(|p| !p.exists()).expect("a free name");
+        let Some(dir) = crate::midi_file::clipboard_dir() else {
+            return;
+        };
+        let path = (1..)
+            .map(|n| dir.join(format!("Audio clipboard {n}.wav")))
+            .find(|p| !p.exists())
+            .expect("a free name");
         match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, bytes)) {
             Ok(()) => {
                 self.add_browser_folder(dir);
@@ -107,9 +111,12 @@ impl App {
 mod win {
     use windows_sys::Win32::Foundation::{GlobalFree, HWND};
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
+        OpenClipboard, SetClipboardData,
     };
-    use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
+    use windows_sys::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
 
     /// The clipboard's standard wave format (`CF_WAVE`).
@@ -189,7 +196,10 @@ mod mac {
     pub fn set(bytes: &[u8]) -> bool {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();
-        pb.setData_forType(Some(&NSData::with_bytes(bytes)), &NSString::from_str(WAV_TYPE))
+        pb.setData_forType(
+            Some(&NSData::with_bytes(bytes)),
+            &NSString::from_str(WAV_TYPE),
+        )
     }
 
     thread_local! {
@@ -212,7 +222,9 @@ mod mac {
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn wav() -> Option<Vec<u8>> {
-        NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(WAV_TYPE)).map(|d| d.to_vec())
+        NSPasteboard::generalPasteboard()
+            .dataForType(&NSString::from_str(WAV_TYPE))
+            .map(|d| d.to_vec())
     }
 }
 
@@ -259,7 +271,10 @@ mod tests {
     fn save_audio_clipboard_to_browser() {
         let mut app = App::new(None);
         let at = (0..60)
-            .find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL))
+            .find(|&i| {
+                item_at(EDIT_MENU, i)
+                    .is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL)
+            })
             .unwrap();
         let entry = item_at(EDIT_MENU, at).unwrap();
         assert!(works(EDIT_MENU, entry));
@@ -275,8 +290,13 @@ mod tests {
         let _ = std::fs::remove_file(dir.join("Audio clipboard 2.wav"));
         app.menu_item(EDIT_MENU, at);
         app.menu_item(EDIT_MENU, at);
-        assert_eq!(std::fs::read(dir.join("Audio clipboard 2.wav")).unwrap(), audio);
-        assert!(dir.join("Audio clipboard 1.wav").exists() && app.state.browser_folders.contains(&dir));
+        assert_eq!(
+            std::fs::read(dir.join("Audio clipboard 2.wav")).unwrap(),
+            audio
+        );
+        assert!(
+            dir.join("Audio clipboard 1.wav").exists() && app.state.browser_folders.contains(&dir)
+        );
         let _ = std::fs::remove_file(dir.join("Audio clipboard 1.wav"));
         let _ = std::fs::remove_file(dir.join("Audio clipboard 2.wav"));
         super::set_for_test(None);

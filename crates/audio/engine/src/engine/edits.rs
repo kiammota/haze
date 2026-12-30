@@ -60,7 +60,9 @@ impl LiveEdit {
             }
             LiveEdit::ChannelVolume(c, v) => channel(project, c, &mut |ch| ch.volume = v),
             LiveEdit::ChannelPan(c, p) => channel(project, c, &mut |ch| ch.pan = p),
-            LiveEdit::ChannelPitch(c, cents) => channel(project, c, &mut |ch| ch.pitch_cents = cents),
+            LiveEdit::ChannelPitch(c, cents) => {
+                channel(project, c, &mut |ch| ch.pitch_cents = cents)
+            }
             LiveEdit::ChannelEnabled(c, on) => channel(project, c, &mut |ch| ch.enabled = on),
             LiveEdit::ChannelTrack(c, t) => channel(project, c, &mut |ch| ch.mixer_track = t),
             LiveEdit::MixerEnabled(t, on) => {
@@ -97,7 +99,8 @@ impl LiveEdit {
                 if let Some(m) = project.mixer.get_mut(t) {
                     if count > m.slots.len() {
                         m.ensure_slots(count);
-                    } else if count < m.slots.len() && m.slots[count..].iter().all(Option::is_none) {
+                    } else if count < m.slots.len() && m.slots[count..].iter().all(Option::is_none)
+                    {
                         m.slots.truncate(count);
                         m.slot_on.truncate(count);
                         m.slot_mix.truncate(count);
@@ -142,8 +145,11 @@ impl LiveEdit {
                 }
             }
             LiveEdit::MixerEq(t, band, field, value) => {
-                if let Some(v) =
-                    project.mixer.get_mut(t).and_then(|m| m.eq.get_mut(band)).and_then(|b| b.get_mut(field))
+                if let Some(v) = project
+                    .mixer
+                    .get_mut(t)
+                    .and_then(|m| m.eq.get_mut(band))
+                    .and_then(|b| b.get_mut(field))
                 {
                     *v = value;
                 }
@@ -205,7 +211,10 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         if let (true, Some(v)) = (a.pan != b.pan, b.pan) {
             edits.push(LiveEdit::MixerPan(t, v));
         }
-        if let (true, Some(v)) = (a.stereo_separation != b.stereo_separation, b.stereo_separation) {
+        if let (true, Some(v)) = (
+            a.stereo_separation != b.stereo_separation,
+            b.stereo_separation,
+        ) {
             edits.push(LiveEdit::MixerSeparation(t, v));
         }
         if a.enabled != b.enabled {
@@ -258,7 +267,9 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         // Levels of the routes both have; a route added or taken away is a new engine.
         if a.routes == b.routes {
             for &(d, v) in &b.send_levels {
-                if a.send_levels.iter().find(|(x, _)| *x == d).map(|l| l.1) != Some(v) && b.routes.contains(&d) {
+                if a.send_levels.iter().find(|(x, _)| *x == d).map(|l| l.1) != Some(v)
+                    && b.routes.contains(&d)
+                {
                     edits.push(LiveEdit::Send(t, d, v));
                 }
             }
@@ -331,16 +342,23 @@ impl Engine {
                     ch.stored.1 = usize::from(track).min(self.tracks.len() - 1);
                 }
             }
-            LiveEdit::MixerVolume(t, v) | LiveEdit::MixerPan(t, v) | LiveEdit::MixerSeparation(t, v) => {
+            LiveEdit::MixerVolume(t, v)
+            | LiveEdit::MixerPan(t, v)
+            | LiveEdit::MixerSeparation(t, v) => {
                 if let Some(m) = self.tracks.get_mut(t) {
                     match edit {
                         LiveEdit::MixerVolume(..) => {
-                            (m.vol, m.stored.vol) = ((v * 16000.0).round() as i32, (v * 16000.0).round() as i32)
+                            (m.vol, m.stored.vol) =
+                                ((v * 16000.0).round() as i32, (v * 16000.0).round() as i32)
                         }
                         LiveEdit::MixerPan(..) => {
-                            (m.pan, m.stored.pan) = ((v * 6400.0).round() as i32, (v * 6400.0).round() as i32)
+                            (m.pan, m.stored.pan) =
+                                ((v * 6400.0).round() as i32, (v * 6400.0).round() as i32)
                         }
-                        _ => (m.sep, m.stored.sep) = ((v * 64.0).round() as i32, (v * 64.0).round() as i32),
+                        _ => {
+                            (m.sep, m.stored.sep) =
+                                ((v * 64.0).round() as i32, (v * 64.0).round() as i32)
+                        }
                     }
                     m.matrix = m.compute_matrix();
                 }
@@ -371,7 +389,13 @@ impl Engine {
             LiveEdit::MixerLatency(t, output, input) => {
                 if let Some(m) = self.tracks.get_mut(t) {
                     let max = model::LATENCY_MAX_MS as f32;
-                    let bounded = |v: f32| if v.is_finite() { v.clamp(-max, max) } else { 0.0 };
+                    let bounded = |v: f32| {
+                        if v.is_finite() {
+                            v.clamp(-max, max)
+                        } else {
+                            0.0
+                        }
+                    };
                     m.latency = (bounded(output), bounded(input));
                     self.pdc.due = true;
                 }
@@ -390,14 +414,22 @@ impl Engine {
             }
             LiveEdit::SlotCount(..) => {}
             LiveEdit::SlotOn(t, k, on) => {
-                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < model::MAX_MIXER_SLOTS) {
+                if let Some(m) = self
+                    .tracks
+                    .get_mut(t)
+                    .filter(|_| k < model::MAX_MIXER_SLOTS)
+                {
                     m.set_slot_on(k, on);
                     m.stored.slot_on[k] = on;
                     self.pdc.switched = true;
                 }
             }
             LiveEdit::SlotMix(t, k, v) => {
-                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < model::MAX_MIXER_SLOTS) {
+                if let Some(m) = self
+                    .tracks
+                    .get_mut(t)
+                    .filter(|_| k < model::MAX_MIXER_SLOTS)
+                {
                     m.set_slot_mix(k, mix_level(v));
                     m.stored.slot_mix[k] = mix_level(v);
                 }

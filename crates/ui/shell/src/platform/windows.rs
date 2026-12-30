@@ -8,22 +8,28 @@
 
 use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IsZoomed, SetWindowLongPtrW, SetWindowPos,
-    GWL_STYLE, SM_CXDRAG, SM_CYDRAG, SWP_NOACTIVATE, SWP_NOZORDER, WS_CLIPCHILDREN,
+    GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IsZoomed, SetWindowLongPtrW,
+    SetWindowPos, GWL_STYLE, SM_CXDRAG, SM_CYDRAG, SWP_NOACTIVATE, SWP_NOZORDER, WS_CLIPCHILDREN,
 };
 use winit::dpi::PhysicalSize;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Icon, Window, WindowAttributes};
 
 pub fn screen_state(window: &Window) -> Option<crate::display::ScreenState> {
-    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else { return None };
-    let (mut pointer, mut rect): (POINT, RECT) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
+    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    let (mut pointer, mut rect): (POINT, RECT) =
+        unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
     let cursor_ok = unsafe { GetCursorPos(&mut pointer) } != 0;
     let rect_ok = unsafe { GetWindowRect(handle.hwnd.get() as _, &mut rect) } != 0;
     if !cursor_ok || !rect_ok {
         return None;
     }
-    Some(((pointer.x, pointer.y), (rect.left, rect.top, rect.right, rect.bottom)))
+    Some((
+        (pointer.x, pointer.y),
+        (rect.left, rect.top, rect.right, rect.bottom),
+    ))
 }
 
 pub fn is_maximized(window: &Window) -> bool {
@@ -34,8 +40,12 @@ pub fn is_maximized(window: &Window) -> bool {
 }
 
 pub fn set_outer_rect(window: &Window, rect: (i32, i32, i32, i32)) -> bool {
-    let Ok(handle) = window.window_handle() else { return false };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else { return false };
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
     unsafe {
         SetWindowPos(
             handle.hwnd.get() as _,
@@ -68,16 +78,26 @@ pub fn attach_console() {
 pub fn configure_main_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
     let icon = |size| Icon::from_resource(1, Some(PhysicalSize::new(size, size))).ok();
-    attributes.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
+    attributes
+        .with_window_icon(icon(16))
+        .with_taskbar_icon(icon(32))
 }
 
 pub fn clip_plugin_children(window: &Window) -> bool {
-    let Ok(handle) = window.window_handle() else { return false };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else { return false };
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return false;
+    };
     let hwnd = handle.hwnd.get() as _;
     // SAFETY: the handle belongs to this live winit window.
     unsafe {
-        SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CLIPCHILDREN as isize);
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_STYLE,
+            GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CLIPCHILDREN as isize,
+        );
     }
     true
 }

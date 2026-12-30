@@ -25,7 +25,16 @@ fn bench_polyphony(voices: usize, rate: f64, block: usize, seconds: f64) {
     let mut effects = Effects::new(rate, WaveParams::default().effects());
     let mut synth = Synth::default();
     for i in 0..voices {
-        synth.note_on(Note { channel: 0, key: 48 + (i as u8 % 24), id: Some(i as i32) }, 0.8, &settings, |_| {});
+        synth.note_on(
+            Note {
+                channel: 0,
+                key: 48 + (i as u8 % 24),
+                id: Some(i as i32),
+            },
+            0.8,
+            &settings,
+            |_| {},
+        );
     }
     let blocks = ((rate * seconds) as usize) / block;
     let (mut left, mut right) = (vec![0.0_f32; block], vec![0.0_f32; block]);
@@ -62,11 +71,20 @@ fn main() {
     let indices = factory_bank_indices();
     let idx_ms = t_idx.elapsed().as_secs_f64() * 1000.0;
     let preset_count: usize = indices.iter().map(|b| b.presets.len()).sum();
-    println!("hzum_metadata_index banks={} presets={} elapsed_ms={:.3}", indices.len(), preset_count, idx_ms);
+    println!(
+        "hzum_metadata_index banks={} presets={} elapsed_ms={:.3}",
+        indices.len(),
+        preset_count,
+        idx_ms
+    );
 
     let t_dec = Instant::now();
     let banks = factory_banks();
-    println!("hzum_full_decode banks={} elapsed_ms={:.3}", banks.len(), t_dec.elapsed().as_secs_f64() * 1000.0);
+    println!(
+        "hzum_full_decode banks={} elapsed_ms={:.3}",
+        banks.len(),
+        t_dec.elapsed().as_secs_f64() * 1000.0
+    );
 
     for voices in [1, 4, 8, 16] {
         bench_polyphony(voices, 48_000.0, 256, 2.0);

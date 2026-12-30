@@ -15,7 +15,9 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{MAX_ENTRIES, MAX_FILE_BYTES, safe_name};
 
 fn read_at(file: &mut File, offset: u64, bytes: &mut [u8]) -> Result<(), String> {
-    file.seek(SeekFrom::Start(offset)).and_then(|_| file.read_exact(bytes)).map_err(|error| error.to_string())
+    file.seek(SeekFrom::Start(offset))
+        .and_then(|_| file.read_exact(bytes))
+        .map_err(|error| error.to_string())
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
@@ -31,7 +33,10 @@ pub(crate) fn validate_zip_layout(target: &Path) -> Result<(), String> {
     validate_zip_layout_cancelled(target, &|| false)
 }
 
-pub(crate) fn validate_zip_layout_cancelled(target: &Path, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+pub(crate) fn validate_zip_layout_cancelled(
+    target: &Path,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
     crate::check_open_cancelled(cancelled)?;
     let mut file = File::open(target).map_err(|error| error.to_string())?;
     let size = file.metadata().map_err(|error| error.to_string())?.len();
@@ -49,9 +54,15 @@ pub(crate) fn validate_zip_layout_cancelled(target: &Path, cancelled: &dyn Fn() 
     read_at(&mut file, tail_offset, &mut tail)?;
     let end = (0..=tail.len() - 22)
         .rev()
-        .find(|&at| &tail[at..at + 4] == b"PK\x05\x06" && at + 22 + usize::from(u16_at(&tail, at + 20)) == tail.len())
+        .find(|&at| {
+            &tail[at..at + 4] == b"PK\x05\x06"
+                && at + 22 + usize::from(u16_at(&tail, at + 20)) == tail.len()
+        })
         .ok_or_else(|| "HZ container has no ZIP end record".to_string())?;
-    if u16_at(&tail, end + 4) != 0 || u16_at(&tail, end + 6) != 0 || u16_at(&tail, end + 8) != u16_at(&tail, end + 10) {
+    if u16_at(&tail, end + 4) != 0
+        || u16_at(&tail, end + 6) != 0
+        || u16_at(&tail, end + 8) != u16_at(&tail, end + 10)
+    {
         return Err("HZ container spans multiple ZIP disks".into());
     }
     let count = usize::from(u16_at(&tail, end + 10));
@@ -92,7 +103,8 @@ pub(crate) fn validate_zip_layout_cancelled(target: &Path, cancelled: &dyn Fn() 
         }
         let mut name = vec![0; name_len];
         read_at(&mut file, pos + 46, &mut name)?;
-        let name = String::from_utf8(name).map_err(|_| "HZ ZIP entry name is not UTF-8".to_string())?;
+        let name =
+            String::from_utf8(name).map_err(|_| "HZ ZIP entry name is not UTF-8".to_string())?;
         if !safe_name(&name) {
             return Err(format!("unsafe HZ entry name: {name}"));
         }
@@ -138,7 +150,10 @@ pub(crate) fn validate_zip_layout_cancelled(target: &Path, cancelled: &dyn Fn() 
     ranges.sort_by_key(|range| range.0);
     for pair in ranges.windows(2) {
         if pair[0].1 > pair[1].0 {
-            return Err(format!("HZ ZIP entries overlap: {} and {}", pair[0].2, pair[1].2));
+            return Err(format!(
+                "HZ ZIP entries overlap: {} and {}",
+                pair[0].2, pair[1].2
+            ));
         }
     }
     Ok(())
@@ -152,7 +167,9 @@ mod tests {
     fn archive() -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for name in ["project.hzm", "assets/tone.wav"] {
-            writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
             writer.write_all(b"payload").unwrap();
         }
         writer.finish().unwrap().into_inner()

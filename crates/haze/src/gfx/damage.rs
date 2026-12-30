@@ -27,7 +27,10 @@ pub struct DamageTracker {
 
 impl DamageTracker {
     pub fn new() -> Self {
-        Self { merged: Vec::with_capacity(BASELINE_CAPACITY), full_frame: false }
+        Self {
+            merged: Vec::with_capacity(BASELINE_CAPACITY),
+            full_frame: false,
+        }
     }
 
     pub fn clear(&mut self) {
@@ -83,7 +86,9 @@ impl DamageTracker {
     }
 
     fn collapse_to_bounds(&mut self) {
-        let Some(first) = self.merged.first().copied() else { return };
+        let Some(first) = self.merged.first().copied() else {
+            return;
+        };
         let bounds = self.merged.iter().skip(1).copied().fold(first, union_rect);
         self.merged.clear();
         self.merged.push(bounds);
@@ -104,7 +109,10 @@ impl DamageTracker {
 
     /// Total device pixels covered by the merged damage rectangles.
     pub fn total_pixels(&self) -> u64 {
-        self.merged.iter().map(|&(_, _, w, h)| (w as u64) * (h as u64)).sum()
+        self.merged
+            .iter()
+            .map(|&(_, _, w, h)| (w as u64) * (h as u64))
+            .sum()
     }
 }
 

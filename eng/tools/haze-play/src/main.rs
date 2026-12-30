@@ -19,7 +19,11 @@ use engine::{Engine, PlayMode, SampleLibrary};
 
 fn main() -> ExitCode {
     let worker = clap_host::isolation::is_worker();
-    let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
+    let log_result = if worker {
+        hazelog::init_process("clap-worker")
+    } else {
+        hazelog::init()
+    };
     if let Err(error) = log_result {
         eprintln!("HazeLog initialization failed: {error}");
     }
@@ -50,7 +54,9 @@ fn run() -> Result<(), String> {
                 let v = args.next().ok_or("--pattern needs a value")?;
                 mode = PlayMode::Pattern(v.parse().map_err(|e| format!("--pattern: {e}"))?);
             }
-            "--factory" => factory = Some(PathBuf::from(args.next().ok_or("--factory needs a value")?)),
+            "--factory" => {
+                factory = Some(PathBuf::from(args.next().ok_or("--factory needs a value")?))
+            }
             _ => input = Some(a),
         }
     }
@@ -67,14 +73,19 @@ fn run() -> Result<(), String> {
     };
 
     let host = cpal::default_host();
-    let device = host.default_output_device().ok_or("no audio output device")?;
+    let device = host
+        .default_output_device()
+        .ok_or("no audio output device")?;
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let format = supported.sample_format();
     let config: StreamConfig = supported.into();
     let rate = config.sample_rate;
     eprintln!(
         "output: {} ({} Hz, {} ch, {format:?})",
-        device.description().map(|d| d.to_string()).unwrap_or_else(|_| "default device".into()),
+        device
+            .description()
+            .map(|d| d.to_string())
+            .unwrap_or_else(|_| "default device".into()),
         rate,
         config.channels
     );
@@ -88,7 +99,10 @@ fn run() -> Result<(), String> {
     if r.plugin_channels_silent + r.effects_bypassed + r.automation_clips_ignored > 0 {
         eprintln!(
             "{} effects active; not yet supported: {} plugin channels silent, {} effects bypassed, {} automation clips ignored",
-            r.effects_active, r.plugin_channels_silent, r.effects_bypassed, r.automation_clips_ignored
+            r.effects_active,
+            r.plugin_channels_silent,
+            r.effects_bypassed,
+            r.automation_clips_ignored
         );
     }
     let length = engine.length();
@@ -108,7 +122,11 @@ fn run() -> Result<(), String> {
     let secs = |f: u64| f as f64 / f64::from(rate);
     while !done.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(250));
-        eprint!("\r{:7.2} / {:.2} s ", secs(played.load(Ordering::Relaxed)), secs(length));
+        eprint!(
+            "\r{:7.2} / {:.2} s ",
+            secs(played.load(Ordering::Relaxed)),
+            secs(length)
+        );
     }
     std::thread::sleep(Duration::from_millis(300)); // let the device drain
     eprintln!("\ndone");
@@ -145,7 +163,10 @@ where
                     }
                     Err(_) => stereo.fill(0.0),
                 }
-                for (frame, s) in out.chunks_mut(channels).zip(stereo.as_chunks::<2>().0.iter()) {
+                for (frame, s) in out
+                    .chunks_mut(channels)
+                    .zip(stereo.as_chunks::<2>().0.iter())
+                {
                     for (c, slot) in frame.iter_mut().enumerate() {
                         let v = match c {
                             0 => s[0],

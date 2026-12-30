@@ -45,12 +45,19 @@ pub struct FileTransfer {
 impl FileTransfer {
     /// Attach to an existing winit window. The callback only wakes the app's
     /// event loop; callers drain events with `poll` on that loop.
-    pub fn attach(window: std::rc::Rc<winit::window::Window>, wake: impl Fn() + Send + 'static) -> Option<Self> {
+    pub fn attach(
+        window: std::rc::Rc<winit::window::Window>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Option<Self> {
         let inner = guth_wayland_dnd::FileDnd::attach(window.as_ref(), wake)?;
         // Importing a file into a session never moves or removes the source file.
         // Advertise Copy as the only accepted operation to the compositor.
         inner.set_incoming_drop_policy(false, guth_wayland_dnd::DropAction::Copy);
-        Some(Self { inner, pointer: (0.0, 0.0), _window: window })
+        Some(Self {
+            inner,
+            pointer: (0.0, 0.0),
+            _window: window,
+        })
     }
 
     /// Drain events queued since the last call.
@@ -64,11 +71,18 @@ impl FileTransfer {
                     ..
                 } => {
                     if let Some(id) = completion_id {
-                        self.inner.complete_drop_with_action(id, Some(guth_wayland_dnd::DropCompletion::Copy));
+                        self.inner.complete_drop_with_action(
+                            id,
+                            Some(guth_wayland_dnd::DropCompletion::Copy),
+                        );
                     }
                     safe_events.push(event);
                 }
-                guth_wayland_dnd::DndEvent::Dropped { action, completion_id, .. } => {
+                guth_wayland_dnd::DndEvent::Dropped {
+                    action,
+                    completion_id,
+                    ..
+                } => {
                     if let Some(id) = completion_id {
                         self.inner.complete_drop_with_action(id, None);
                     }
@@ -86,7 +100,10 @@ impl FileTransfer {
 }
 
 #[cfg(target_os = "linux")]
-fn normalize(events: Vec<guth_wayland_dnd::DndEvent>, pointer: &mut (f32, f32)) -> Vec<FileTransferEvent> {
+fn normalize(
+    events: Vec<guth_wayland_dnd::DndEvent>,
+    pointer: &mut (f32, f32),
+) -> Vec<FileTransferEvent> {
     use guth_wayland_dnd::DndEvent;
     let mut out = Vec::new();
     for event in events {
@@ -95,9 +112,15 @@ fn normalize(events: Vec<guth_wayland_dnd::DndEvent>, pointer: &mut (f32, f32)) 
                 *pointer = (x, y);
                 out.push(FileTransferEvent::Moved { x, y });
             }
-            DndEvent::HoveredFiles { first_path, paths, .. } => {
+            DndEvent::HoveredFiles {
+                first_path, paths, ..
+            } => {
                 let _ = first_path;
-                out.push(FileTransferEvent::Hovered { x: pointer.0, y: pointer.1, paths: (*paths).clone() });
+                out.push(FileTransferEvent::Hovered {
+                    x: pointer.0,
+                    y: pointer.1,
+                    paths: (*paths).clone(),
+                });
             }
             DndEvent::Left => out.push(FileTransferEvent::Left),
             DndEvent::Dropped { x, y, paths, .. } => {
@@ -124,7 +147,10 @@ mod tests {
             b"# file list\r\nfile:///tmp/one%20take%20%231.wav\r\nfile://localhost/tmp/caf%C3%A9%20%E9%9F%B3.flac\r\n";
         assert_eq!(
             decode_uri_list(payload).unwrap(),
-            vec![PathBuf::from("/tmp/one take #1.wav"), PathBuf::from("/tmp/café 音.flac")]
+            vec![
+                PathBuf::from("/tmp/one take #1.wav"),
+                PathBuf::from("/tmp/café 音.flac")
+            ]
         );
     }
 
@@ -141,7 +167,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn normalized_drop_retains_all_paths_and_compositor_coordinates() {
-        let paths = vec![PathBuf::from("/tmp/one file.wav"), PathBuf::from("/tmp/áudio.ogg")];
+        let paths = vec![
+            PathBuf::from("/tmp/one file.wav"),
+            PathBuf::from("/tmp/áudio.ogg"),
+        ];
         let events = normalize(
             vec![guth_wayland_dnd::DndEvent::Dropped {
                 x: 12.5,
@@ -153,7 +182,9 @@ mod tests {
             }],
             &mut (0.0, 0.0),
         );
-        let [FileTransferEvent::Dropped { x, y, paths }] = events.as_slice() else { panic!("normalized drop") };
+        let [FileTransferEvent::Dropped { x, y, paths }] = events.as_slice() else {
+            panic!("normalized drop")
+        };
         assert_eq!((*x, *y), (12.5, 34.0));
         assert_eq!(paths.len(), 2);
         assert_eq!(paths[0], PathBuf::from("/tmp/one file.wav"));
@@ -181,7 +212,11 @@ mod tests {
         assert_eq!(events[0], FileTransferEvent::Moved { x: 41.0, y: 29.5 });
         assert_eq!(
             events[1],
-            FileTransferEvent::Hovered { x: 41.0, y: 29.5, paths: vec![PathBuf::from("/tmp/a.wav")] }
+            FileTransferEvent::Hovered {
+                x: 41.0,
+                y: 29.5,
+                paths: vec![PathBuf::from("/tmp/a.wav")]
+            }
         );
         assert_eq!(events[2], FileTransferEvent::Left);
     }

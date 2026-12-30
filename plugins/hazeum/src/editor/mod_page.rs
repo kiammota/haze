@@ -83,7 +83,15 @@ const LEGACY_TARGETS: &[&str] = &[
 ];
 
 pub(super) const ENVELOPES: [[&str; 7]; 3] = [
-    ["attack", "decay", "sustain", "release", "env1_attack-curve", "env1_decay-curve", "env1_release-curve"],
+    [
+        "attack",
+        "decay",
+        "sustain",
+        "release",
+        "env1_attack-curve",
+        "env1_decay-curve",
+        "env1_release-curve",
+    ],
     [
         "env2_attack",
         "env2_decay",
@@ -103,7 +111,9 @@ pub(super) const ENVELOPES: [[&str; 7]; 3] = [
         "env3_release-curve",
     ],
 ];
-const ENV_LABELS: [&str; 7] = ["Attack", "Decay", "Sustain", "Release", "A curve", "D curve", "R curve"];
+const ENV_LABELS: [&str; 7] = [
+    "Attack", "Decay", "Sustain", "Release", "A curve", "D curve", "R curve",
+];
 
 macro_rules! lfo_ids {
     ($n:literal) => {
@@ -119,7 +129,15 @@ macro_rules! lfo_ids {
     };
 }
 pub(super) const LFOS: [[&str; 7]; 4] = [lfo_ids!(1), lfo_ids!(2), lfo_ids!(3), lfo_ids!(4)];
-const LFO_LABELS: [&str; 7] = ["Shape", "Rate", "Depth", "Sync", "Division", "Retrigger", "Custom"];
+const LFO_LABELS: [&str; 7] = [
+    "Shape",
+    "Rate",
+    "Depth",
+    "Sync",
+    "Division",
+    "Retrigger",
+    "Custom",
+];
 const MACROS: [&str; 4] = ["macro1", "macro2", "macro3", "macro4"];
 macro_rules! old_route {
     ($n:literal) => {
@@ -231,15 +249,30 @@ pub(super) fn target_for(id: &str) -> Option<i32> {
 
 #[cfg(test)]
 pub(super) fn all_ids() -> impl Iterator<Item = &'static str> {
-    ENVELOPES.into_iter().flatten().chain(LFOS.into_iter().flatten()).chain(MACROS).chain(ROUTES.into_iter().flatten())
+    ENVELOPES
+        .into_iter()
+        .flatten()
+        .chain(LFOS.into_iter().flatten())
+        .chain(MACROS)
+        .chain(ROUTES.into_iter().flatten())
 }
 
 fn rect(b: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
-    Rect::new(b.x + x * b.w / W, b.y + y * b.h / H, w * b.w / W, h * b.h / H)
+    Rect::new(
+        b.x + x * b.w / W,
+        b.y + y * b.h / H,
+        w * b.w / W,
+        h * b.h / H,
+    )
 }
 
 fn control(id: &'static str, label: &'static str, r: Rect, kind: ControlKind) -> Control {
-    Control { id, label, rect: r, kind }
+    Control {
+        id,
+        label,
+        rect: r,
+        kind,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -300,7 +333,12 @@ impl State {
                     for (i, &id) in ids.iter().enumerate() {
                         let x = 207.0 + (i % 4) as f32 * 104.0;
                         let row = y + 22.0 + (i / 4) as f32 * 72.0;
-                        out.push(control(id, ENV_LABELS[i], rect(b, x, row, 98.0, 67.0), ControlKind::Knob));
+                        out.push(control(
+                            id,
+                            ENV_LABELS[i],
+                            rect(b, x, row, 98.0, 67.0),
+                            ControlKind::Knob,
+                        ));
                     }
                 }
                 out
@@ -330,7 +368,13 @@ impl State {
                     .into_iter()
                     .enumerate()
                     .map(|(slot, (i, kind))| {
-                        let r = rect(b, (slot % 4) as f32 * 158.0, 324.0 + (slot / 4) as f32 * 121.0, 149.0, 111.0);
+                        let r = rect(
+                            b,
+                            (slot % 4) as f32 * 158.0,
+                            324.0 + (slot / 4) as f32 * 121.0,
+                            149.0,
+                            111.0,
+                        );
                         control(ids[i], LFO_LABELS[i], r, kind)
                     })
                     .collect()
@@ -339,8 +383,19 @@ impl State {
                 .iter()
                 .enumerate()
                 .map(|(i, &id)| {
-                    let r = rect(b, 12.0 + (i % 2) as f32 * 306.0, 57.0 + (i / 2) as f32 * 231.0, 294.0, 208.0);
-                    control(id, ["Macro 1", "Macro 2", "Macro 3", "Macro 4"][i], r, ControlKind::Knob)
+                    let r = rect(
+                        b,
+                        12.0 + (i % 2) as f32 * 306.0,
+                        57.0 + (i / 2) as f32 * 231.0,
+                        294.0,
+                        208.0,
+                    );
+                    control(
+                        id,
+                        ["Macro 1", "Macro 2", "Macro 3", "Macro 4"][i],
+                        r,
+                        ControlKind::Knob,
+                    )
                 })
                 .collect(),
             Page::Matrix => {
@@ -394,16 +449,43 @@ impl State {
         false
     }
 
-    pub(super) fn paint(&self, c: &mut Canvas, t: &Palette, vals: &Vals, b: Rect, shapes: &ShapeStore) {
+    pub(super) fn paint(
+        &self,
+        c: &mut Canvas,
+        t: &Palette,
+        vals: &Vals,
+        b: Rect,
+        shapes: &ShapeStore,
+    ) {
         let small = Font::new(10);
         let text = Font::new(12).bold();
         for (i, page) in PAGES.iter().enumerate() {
             let r = Self::tab(i, b);
             let active = self.page == *page;
-            c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if active {
+                    t.sunken_dark.mix(t.window_body, 0.72)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if active {
+                    t.text.with_alpha(44)
+                } else {
+                    t.text.with_alpha(24)
+                },
+            );
             if active {
-                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+                c.fill_rect(
+                    Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5),
+                    t.accent,
+                );
             }
             c.text_center(text, r, t.text, PAGE_NAMES[i]);
         }
@@ -434,7 +516,10 @@ impl State {
                 let plot = Self::plot(b);
                 graph_grid(c, t, plot);
                 let ids = LFOS[self.lfo];
-                let bank = self.drag.as_ref().map_or_else(|| shapes.snapshot(), |d| d.bank);
+                let bank = self
+                    .drag
+                    .as_ref()
+                    .map_or_else(|| shapes.snapshot(), |d| d.bank);
                 let points = &bank.lfos[self.lfo];
                 let custom = vals.plain(ids[6]) >= 0.5;
                 let wave = matrix::Wave::from_index(vals.plain(ids[0]) as i32);
@@ -465,7 +550,13 @@ impl State {
                 );
             }
             Page::Macros => {
-                c.text(small.bold(), b.x + 8.0, b.y + 37.0, t.text_dim, "PERFORMANCE CONTROLS");
+                c.text(
+                    small.bold(),
+                    b.x + 8.0,
+                    b.y + 37.0,
+                    t.text_dim,
+                    "PERFORMANCE CONTROLS",
+                );
                 c.text(
                     small,
                     b.x + 8.0,
@@ -480,10 +571,17 @@ impl State {
                     let n = self.bank * 4 + row;
                     let y = 91.0 + row as f32 * 121.0;
                     c.fill_rrect(rect(b, 0.0, y, W, 117.0), 7.0, t.sunken_dark);
-                    let caption = if n < 4 && (vals.plain(ROUTES[n][0]) < 0.5 || vals.plain(ROUTES[n][1]) < 0.5) {
+                    let caption = if n < 4
+                        && (vals.plain(ROUTES[n][0]) < 0.5 || vals.plain(ROUTES[n][1]) < 0.5)
+                    {
                         let source = format!("route{}_source", n + 1);
                         let target = format!("route{}_target", n + 1);
-                        format!("{:02}  /  Legacy {} → {}", n + 1, vals.text(&source), vals.text(&target))
+                        format!(
+                            "{:02}  /  Legacy {} → {}",
+                            n + 1,
+                            vals.text(&source),
+                            vals.text(&target)
+                        )
                     } else {
                         format!("{:02}  /  ROUTE", n + 1)
                     };
@@ -494,12 +592,36 @@ impl State {
         }
     }
 
-    fn paint_subtabs(&self, c: &mut Canvas, t: &Palette, b: Rect, selected: usize, names: [&str; 4]) {
+    fn paint_subtabs(
+        &self,
+        c: &mut Canvas,
+        t: &Palette,
+        b: Rect,
+        selected: usize,
+        names: [&str; 4],
+    ) {
         for (i, name) in names.into_iter().enumerate() {
             let r = Self::subtab(i, b);
             let active = i == selected;
-            c.fill_rrect(r, 2.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
-            c.stroke_rrect(r, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(26) });
+            c.fill_rrect(
+                r,
+                2.0,
+                if active {
+                    t.accent.with_alpha(30)
+                } else {
+                    t.sunken_dark
+                },
+            );
+            c.stroke_rrect(
+                r,
+                2.0,
+                1.0,
+                if active {
+                    t.accent
+                } else {
+                    t.text.with_alpha(26)
+                },
+            );
             c.text_center(Font::new(11).bold(), r, t.text, name);
         }
     }
@@ -526,14 +648,22 @@ impl State {
         bounds: Rect,
         vals: &Vals,
     ) -> Option<[Option<(&'static str, f32)>; 2]> {
-        self.envelope_drag.map(|handle| handle.values(bounds, x, y, vals))
+        self.envelope_drag
+            .map(|handle| handle.values(bounds, x, y, vals))
     }
 
     pub(super) fn envelope_up(&mut self) -> Option<[Option<&'static str>; 2]> {
         self.envelope_drag.take().map(envelope::Handle::ids)
     }
 
-    pub(super) fn pointer_down(&mut self, x: f32, y: f32, b: Rect, shapes: &ShapeStore, vals: &Vals) -> bool {
+    pub(super) fn pointer_down(
+        &mut self,
+        x: f32,
+        y: f32,
+        b: Rect,
+        shapes: &ShapeStore,
+        vals: &Vals,
+    ) -> bool {
         let plot = Self::plot(b);
         if self.page != Page::Lfos || vals.plain(LFOS[self.lfo][6]) < 0.5 || !plot.contains(x, y) {
             return false;
@@ -549,7 +679,11 @@ impl State {
             }
             let p = screen_to_point(x, y, plot);
             let i = points.points[..n].partition_point(|q| q.x < p.x);
-            if i == 0 || i >= n || p.x - points.points[i - 1].x < 0.005 || points.points[i].x - p.x < 0.005 {
+            if i == 0
+                || i >= n
+                || p.x - points.points[i - 1].x < 0.005
+                || points.points[i].x - p.x < 0.005
+            {
                 return false;
             }
             points.points.copy_within(i..n, i + 1);
@@ -596,14 +730,23 @@ impl State {
         self.envelope_drag = None;
     }
 
-    pub(super) fn remove_point(&mut self, x: f32, y: f32, b: Rect, shapes: &ShapeStore, vals: &Vals) -> bool {
+    pub(super) fn remove_point(
+        &mut self,
+        x: f32,
+        y: f32,
+        b: Rect,
+        shapes: &ShapeStore,
+        vals: &Vals,
+    ) -> bool {
         let plot = Self::plot(b);
         if self.page != Page::Lfos || vals.plain(LFOS[self.lfo][6]) < 0.5 || !plot.contains(x, y) {
             return false;
         }
         let mut bank = shapes.snapshot();
         let points = &mut bank.lfos[self.lfo];
-        let Some(i) = nearest(points, plot, x, y) else { return false };
+        let Some(i) = nearest(points, plot, x, y) else {
+            return false;
+        };
         let n = usize::from(points.len);
         if i == 0 || i + 1 >= n {
             return false;
@@ -626,7 +769,10 @@ fn graph_grid(c: &mut Canvas, t: &Palette, r: Rect) {
 }
 
 fn point_to_screen(p: Point, r: Rect) -> (f32, f32) {
-    (r.x + 7.0 + p.x * (r.w - 14.0), r.cy() - p.y * (r.h - 14.0) * 0.43)
+    (
+        r.x + 7.0 + p.x * (r.w - 14.0),
+        r.cy() - p.y * (r.h - 14.0) * 0.43,
+    )
 }
 fn screen_to_point(x: f32, y: f32, r: Rect) -> Point {
     Point {
@@ -724,7 +870,11 @@ mod tests {
                         control.id
                     );
                     assert!(controls[..n].iter().all(|other| other.id != control.id));
-                    assert!(controls[..n].iter().all(|other| other.rect.intersect(&control.rect).is_empty()));
+                    assert!(
+                        controls[..n]
+                            .iter()
+                            .all(|other| other.rect.intersect(&control.rect).is_empty())
+                    );
                 }
             }
         }
@@ -733,7 +883,11 @@ mod tests {
     #[test]
     fn points_map_to_screen_and_back() {
         let r = State::plot(Rect::new(18.0, 94.0, W, H));
-        let p = Point { x: 0.35, y: -0.7, curve: 0.0 };
+        let p = Point {
+            x: 0.35,
+            y: -0.7,
+            curve: 0.0,
+        };
         let (x, y) = point_to_screen(p, r);
         let q = screen_to_point(x, y, r);
         assert!((p.x - q.x).abs() < 1e-5 && (p.y - q.y).abs() < 1e-5);
@@ -745,7 +899,11 @@ mod tests {
     fn all_controls_are_registered_with_the_host() {
         use nih_plug::prelude::Params;
         let params = crate::params::WaveParams::default();
-        let registered: std::collections::HashSet<_> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
+        let registered: std::collections::HashSet<_> = params
+            .param_map()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
         for id in all_ids() {
             assert!(registered.contains(id), "{id}");
         }
@@ -755,7 +913,10 @@ mod tests {
     fn custom_lfo_edits_publish_only_on_release_and_preserve_other_curves() {
         let params = crate::params::WaveParams::default();
         let mut vals = Vals::new(&params, params.live.clone(), None);
-        let mut state = State { page: Page::Lfos, ..State::default() };
+        let mut state = State {
+            page: Page::Lfos,
+            ..State::default()
+        };
         let bounds = Rect::new(18.0, 94.0, W, H);
         let plot = State::plot(bounds);
         assert!(!state.pointer_down(plot.cx(), plot.cy(), bounds, &params.shapes, &vals));
@@ -763,7 +924,14 @@ mod tests {
         let original = params.shapes.snapshot();
         let (x, y) = point_to_screen(original.lfos[0].points[1], plot);
         assert!(state.pointer_down(x, y, bounds, &params.shapes, &vals));
-        let (x, y) = point_to_screen(Point { x: 0.31, y: 0.4, curve: 0.0 }, plot);
+        let (x, y) = point_to_screen(
+            Point {
+                x: 0.31,
+                y: 0.4,
+                curve: 0.0,
+            },
+            plot,
+        );
         state.pointer_move(x, y, bounds);
         assert_eq!(params.shapes.snapshot(), original);
         let mut other_edit = original;
@@ -775,16 +943,28 @@ mod tests {
         assert!((changed.lfos[0].points[1].y - 0.4).abs() < 1e-5);
         assert_eq!(changed.lfos[2], other_edit.lfos[2]);
         assert!(state.remove_point(x, y, bounds, &params.shapes, &vals));
-        assert_eq!(params.shapes.snapshot().lfos[0].len, original.lfos[0].len - 1);
+        assert_eq!(
+            params.shapes.snapshot().lfos[0].len,
+            original.lfos[0].len - 1
+        );
     }
 
     #[test]
     fn lfo_controls_follow_sync_and_custom_modes() {
         let params = crate::params::WaveParams::default();
         let mut vals = Vals::new(&params, params.live.clone(), None);
-        let state = State { page: Page::Lfos, ..State::default() };
+        let state = State {
+            page: Page::Lfos,
+            ..State::default()
+        };
         let bounds = Rect::new(18.0, 94.0, W, H);
-        let ids = |vals: &Vals| state.controls(bounds, vals).into_iter().map(|c| c.id).collect::<Vec<_>>();
+        let ids = |vals: &Vals| {
+            state
+                .controls(bounds, vals)
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>()
+        };
         assert!(ids(&vals).contains(&"lfo1_wave"));
         assert!(ids(&vals).contains(&"lfo1_rate"));
         assert!(!ids(&vals).contains(&"lfo1_division"));

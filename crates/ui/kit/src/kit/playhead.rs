@@ -71,7 +71,8 @@ fn draw_moving_trail(c: &mut Canvas, x: f32, y: f32, h: f32, bands: &[Color; TRA
         for (i, color) in bands.iter().enumerate() {
             let band_right = (x - i as f32) * scale;
             let band_left = (x - i as f32 - 1.0) * scale;
-            let coverage = (band_right.min(pixel as f32 + 1.0) - band_left.max(pixel as f32)).max(0.0);
+            let coverage =
+                (band_right.min(pixel as f32 + 1.0) - band_left.max(pixel as f32)).max(0.0);
             let weight = coverage * f32::from(color.a);
             alpha += weight;
             for (sum, channel) in rgb.iter_mut().zip([color.r, color.g, color.b]) {
@@ -80,7 +81,12 @@ fn draw_moving_trail(c: &mut Canvas, x: f32, y: f32, h: f32, bands: &[Color; TRA
         }
         if alpha > 0.0 {
             let channel = |i: usize| (rgb[i] / alpha).round() as u8;
-            let color = Color { r: channel(0), g: channel(1), b: channel(2), a: alpha.round() as u8 };
+            let color = Color {
+                r: channel(0),
+                g: channel(1),
+                b: channel(2),
+                a: alpha.round() as u8,
+            };
             c.fill_rect(Rect::new(pixel as f32 / scale, y, 1.0 / scale, h), color);
         }
     }
@@ -103,43 +109,98 @@ fn resolved_colors(t: &Palette) -> (Color, Color, Color, Color, Color, Color, Co
 /// Draws the canonical downward-pointing playhead head in a time ruler, aligned to the 1 px line at `x`.
 pub fn draw_head(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, active: bool) {
     let scale = c.scale();
-    let cx = if active { x + 0.5 } else { snap(x, scale) + 0.5 };
+    let cx = if active {
+        x + 0.5
+    } else {
+        snap(x, scale) + 0.5
+    };
     let y = snap(top_y, scale);
     let (head_top, head_mid, head_tip, spec, _glow, rim, shadow) = resolved_colors(t);
 
     // Subtle soft drop shadow behind the head.
-    let drop_poly =
-        [(cx - 7.5, y + 0.5), (cx + 7.5, y + 0.5), (cx + 7.5, y + 4.5), (cx, y + 12.0), (cx - 7.5, y + 4.5)];
+    let drop_poly = [
+        (cx - 7.5, y + 0.5),
+        (cx + 7.5, y + 0.5),
+        (cx + 7.5, y + 4.5),
+        (cx, y + 12.0),
+        (cx - 7.5, y + 4.5),
+    ];
     c.fill_polygon(&drop_poly, shadow.with_alpha(95));
 
     // Crisp dark rim outlining the head.
-    let rim_poly = [(cx - 6.8, y), (cx + 6.8, y), (cx + 6.8, y + 3.6), (cx, y + 10.6), (cx - 6.8, y + 3.6)];
+    let rim_poly = [
+        (cx - 6.8, y),
+        (cx + 6.8, y),
+        (cx + 6.8, y + 3.6),
+        (cx, y + 10.6),
+        (cx - 6.8, y + 3.6),
+    ];
     c.fill_polygon(&rim_poly, rim);
 
     // Lower tip bevel (richer amber).
-    let lower_poly =
-        [(cx - 5.4, y + 1.0), (cx + 5.4, y + 1.0), (cx + 5.4, y + 3.3), (cx, y + 9.2), (cx - 5.4, y + 3.3)];
-    let body_low = if active { head_tip } else { head_tip.shade(-0.08) };
+    let lower_poly = [
+        (cx - 5.4, y + 1.0),
+        (cx + 5.4, y + 1.0),
+        (cx + 5.4, y + 3.3),
+        (cx, y + 9.2),
+        (cx - 5.4, y + 3.3),
+    ];
+    let body_low = if active {
+        head_tip
+    } else {
+        head_tip.shade(-0.08)
+    };
     c.fill_polygon(&lower_poly, body_low);
 
     // Mid body (warm amber-gold).
-    let mid_poly = [(cx - 5.2, y + 1.0), (cx + 5.2, y + 1.0), (cx + 5.2, y + 3.0), (cx, y + 7.6), (cx - 5.2, y + 3.0)];
-    let body_mid = if active { head_mid } else { head_mid.shade(-0.06) };
+    let mid_poly = [
+        (cx - 5.2, y + 1.0),
+        (cx + 5.2, y + 1.0),
+        (cx + 5.2, y + 3.0),
+        (cx, y + 7.6),
+        (cx - 5.2, y + 3.0),
+    ];
+    let body_mid = if active {
+        head_mid
+    } else {
+        head_mid.shade(-0.06)
+    };
     c.fill_polygon(&mid_poly, body_mid);
 
     // Bright upper crown highlight.
-    let top_poly = [(cx - 4.8, y + 1.0), (cx + 4.8, y + 1.0), (cx + 4.2, y + 3.0), (cx, y + 4.8), (cx - 4.2, y + 3.0)];
-    let body_top = if active { head_top } else { head_top.shade(-0.06) };
+    let top_poly = [
+        (cx - 4.8, y + 1.0),
+        (cx + 4.8, y + 1.0),
+        (cx + 4.2, y + 3.0),
+        (cx, y + 4.8),
+        (cx - 4.2, y + 3.0),
+    ];
+    let body_top = if active {
+        head_top
+    } else {
+        head_top.shade(-0.06)
+    };
     c.fill_polygon(&top_poly, body_top);
 
     // Specular glint along the top edge.
-    c.fill_rect(Rect::new(cx - 4.4, y + 1.0, 8.8, 1.0), spec.with_alpha(if active { 220 } else { 145 }));
+    c.fill_rect(
+        Rect::new(cx - 4.4, y + 1.0, 8.8, 1.0),
+        spec.with_alpha(if active { 220 } else { 145 }),
+    );
 }
 
 /// Draws the canonical vertical playhead beam from `top_y` to `bottom_y` at `x`:
 /// a razor-thin 1 px bright pale-gold leading edge with a hard right cutoff and
 /// an asymmetrical warm amber-orange trailing glow strictly to the left (FL Studio style).
-pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, playing: bool, sweep_phase: f32) {
+pub fn draw_line(
+    c: &mut Canvas,
+    t: &Palette,
+    x: f32,
+    top_y: f32,
+    bottom_y: f32,
+    playing: bool,
+    sweep_phase: f32,
+) {
     let h = bottom_y - top_y;
     if h <= 0.0 {
         return;
@@ -166,10 +227,16 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
     }
 
     // 2. Razor-thin 1 px bright warm pale-gold leading line right at `cx`.
-    let core_top =
-        if playing { head_top.mix(spec, 0.36).with_alpha(240) } else { head_mid.mix(spec, 0.24).with_alpha(215) };
-    let core_bot =
-        if playing { head_mid.mix(spec, 0.26).with_alpha(232) } else { head_mid.mix(head_tip, 0.25).with_alpha(200) };
+    let core_top = if playing {
+        head_top.mix(spec, 0.36).with_alpha(240)
+    } else {
+        head_mid.mix(spec, 0.24).with_alpha(215)
+    };
+    let core_bot = if playing {
+        head_mid.mix(spec, 0.26).with_alpha(232)
+    } else {
+        head_mid.mix(head_tip, 0.25).with_alpha(200)
+    };
     if playing {
         fill_moving_rect(c, Rect::new(cx, top_y, 1.0, h), core_top, core_bot);
     } else {
@@ -177,7 +244,11 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
     }
 
     // 3. Subtle luminous vertical sweep strictly confined to the 1 px edge and left trail.
-    let p = if playing { sweep_phase.rem_euclid(1.0) } else { 0.12 };
+    let p = if playing {
+        sweep_phase.rem_euclid(1.0)
+    } else {
+        0.12
+    };
     let band_h = (h * 0.26).clamp(28.0, 150.0).min(h);
     let half_band = band_h * 0.5;
     let center_y = top_y + p * h;
@@ -199,11 +270,19 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
         }
     };
     if y_mid > y0 + 0.5 {
-        sweep(Rect::new(cx - 4.0, y0, 4.0, y_mid - y0), zero_trail, peak_trail);
+        sweep(
+            Rect::new(cx - 4.0, y0, 4.0, y_mid - y0),
+            zero_trail,
+            peak_trail,
+        );
         sweep(Rect::new(cx, y0, 1.0, y_mid - y0), zero_core, peak_core);
     }
     if y1 > y_mid + 0.5 {
-        sweep(Rect::new(cx - 4.0, y_mid, 4.0, y1 - y_mid), peak_trail, zero_trail);
+        sweep(
+            Rect::new(cx - 4.0, y_mid, 4.0, y1 - y_mid),
+            peak_trail,
+            zero_trail,
+        );
         sweep(Rect::new(cx, y_mid, 1.0, y1 - y_mid), peak_core, zero_core);
     }
 }
@@ -213,7 +292,14 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
 ///
 /// Stays strictly within `[-DAMAGE_LEFT, +DAMAGE_RIGHT]` horizontally so existing playhead
 /// damage rects repaint and clear every flare without artifacts.
-pub fn draw_line_hits(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, hits: &[(f32, f32)]) {
+pub fn draw_line_hits(
+    c: &mut Canvas,
+    t: &Palette,
+    x: f32,
+    top_y: f32,
+    bottom_y: f32,
+    hits: &[(f32, f32)],
+) {
     if hits.is_empty() || bottom_y <= top_y {
         return;
     }
@@ -221,18 +307,19 @@ pub fn draw_line_hits(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y:
     let cx = snap(x, scale);
     let (head_top, _head_mid, _head_tip, spec, glow, _rim, _shadow) = resolved_colors(t);
 
-    let draw_band = |c: &mut Canvas, rx: f32, rw: f32, y0: f32, yt: f32, yb: f32, y1: f32, col: Color| {
-        let zero = col.with_alpha(0);
-        if yt > y0 + 0.5 {
-            c.fill_rect_gradient(Rect::new(rx, y0, rw, yt - y0), zero, col, 0.0);
-        }
-        if yb > yt {
-            c.fill_rect(Rect::new(rx, yt, rw, yb - yt), col);
-        }
-        if y1 > yb + 0.5 {
-            c.fill_rect_gradient(Rect::new(rx, yb, rw, y1 - yb), col, zero, 0.0);
-        }
-    };
+    let draw_band =
+        |c: &mut Canvas, rx: f32, rw: f32, y0: f32, yt: f32, yb: f32, y1: f32, col: Color| {
+            let zero = col.with_alpha(0);
+            if yt > y0 + 0.5 {
+                c.fill_rect_gradient(Rect::new(rx, y0, rw, yt - y0), zero, col, 0.0);
+            }
+            if yb > yt {
+                c.fill_rect(Rect::new(rx, yt, rw, yb - yt), col);
+            }
+            if y1 > yb + 0.5 {
+                c.fill_rect_gradient(Rect::new(rx, yb, rw, y1 - yb), col, zero, 0.0);
+            }
+        };
 
     for &(raw_top, raw_bot) in hits {
         let yt = raw_top.max(top_y);
@@ -263,7 +350,15 @@ pub fn draw_line_hits(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y:
 
 /// Compact variant of the canonical playhead (mini head + left trail + 1 px edge)
 /// for smaller surfaces such as the Browser sample preview and Theme preview cards.
-pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, playing: bool, sweep_phase: f32) {
+pub fn draw_compact(
+    c: &mut Canvas,
+    t: &Palette,
+    x: f32,
+    top_y: f32,
+    bottom_y: f32,
+    playing: bool,
+    sweep_phase: f32,
+) {
     let h = bottom_y - top_y;
     if h <= 0.0 {
         return;
@@ -292,7 +387,11 @@ pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f
     );
 
     // Subtle sweep along the 1 px compact leading edge.
-    let p = if playing { sweep_phase.rem_euclid(1.0) } else { 0.2 };
+    let p = if playing {
+        sweep_phase.rem_euclid(1.0)
+    } else {
+        0.2
+    };
     let band_h = (h * 0.35).clamp(12.0, 48.0).min(h);
     let mid_y = (top_y + p * h).clamp(top_y, bottom_y);
     let y0 = (mid_y - band_h * 0.5).max(top_y);
@@ -310,9 +409,26 @@ pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f
     let hx = cx + 0.5;
     let head_w = if h >= 64.0 { 4.5 } else { 3.0 };
     let head_h = if h >= 64.0 { 6.5 } else { 4.2 };
-    c.fill_polygon(&[(hx - head_w - 0.8, y), (hx + head_w + 0.8, y), (hx, y + head_h + 1.0)], rim);
-    c.fill_polygon(&[(hx - head_w, y + 0.6), (hx + head_w, y + 0.6), (hx, y + head_h)], head_mid);
-    c.fill_rect(Rect::new(hx - head_w + 0.8, y + 0.6, (head_w - 0.8) * 2.0, 1.0), head_top);
+    c.fill_polygon(
+        &[
+            (hx - head_w - 0.8, y),
+            (hx + head_w + 0.8, y),
+            (hx, y + head_h + 1.0),
+        ],
+        rim,
+    );
+    c.fill_polygon(
+        &[
+            (hx - head_w, y + 0.6),
+            (hx + head_w, y + 0.6),
+            (hx, y + head_h),
+        ],
+        head_mid,
+    );
+    c.fill_rect(
+        Rect::new(hx - head_w + 0.8, y + 0.6, (head_w - 0.8) * 2.0, 1.0),
+        head_top,
+    );
 }
 
 #[cfg(test)]
@@ -349,7 +465,9 @@ mod tests {
         let brightness = |x| {
             let mut canvas = Canvas::new(40, 10, 1.0).unwrap();
             draw_moving_trail(&mut canvas, x, 0.0, 10.0, &bands);
-            (0..40).map(|px| u32::from(canvas.pixmap.pixel(px, 5).unwrap().alpha())).sum::<u32>()
+            (0..40)
+                .map(|px| u32::from(canvas.pixmap.pixel(px, 5).unwrap().alpha()))
+                .sum::<u32>()
         };
         let aligned = brightness(25.0);
         for x in [25.25, 25.5, 25.75] {

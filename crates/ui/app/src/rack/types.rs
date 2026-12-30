@@ -31,8 +31,17 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 9] =
-        [Tab::Note, Tab::Vel, Tab::Rel, Tab::Fine, Tab::Pan, Tab::X, Tab::Y, Tab::Shift, Tab::Rep];
+    pub const ALL: [Tab; 9] = [
+        Tab::Note,
+        Tab::Vel,
+        Tab::Rel,
+        Tab::Fine,
+        Tab::Pan,
+        Tab::X,
+        Tab::Y,
+        Tab::Shift,
+        Tab::Rep,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -72,7 +81,9 @@ impl Tab {
     pub fn get(self, n: &Note, per_step: u32) -> f32 {
         let f = |v: u8, max: f32| f32::from(v) / max;
         match self {
-            Tab::Note => (f32::from(n.key.clamp(KEY_LO, KEY_HI) - KEY_LO) / f32::from(KEY_HI - KEY_LO)).clamp(0.0, 1.0),
+            Tab::Note => (f32::from(n.key.clamp(KEY_LO, KEY_HI) - KEY_LO)
+                / f32::from(KEY_HI - KEY_LO))
+            .clamp(0.0, 1.0),
             Tab::Vel => f(n.velocity, 128.0),
             Tab::Rel => f(n.release, 128.0),
             Tab::Fine => f(n.fine_pitch, 240.0),
@@ -99,7 +110,8 @@ impl Tab {
             Tab::Y => n.mod_y = b(255.0),
             Tab::Shift => {
                 let ps = per_step.max(1);
-                n.position = n.position / ps * ps + ((v * (ps - 1) as f32).round() as u32).min(ps - 1);
+                n.position =
+                    n.position / ps * ps + ((v * (ps - 1) as f32).round() as u32).min(ps - 1);
             }
             Tab::Rep => n.repeat = b(f32::from(Note::MAX_REPEAT)),
         }
@@ -113,8 +125,14 @@ impl Tab {
             Tab::Note => format!("Note {}", key_name(n.key)),
             Tab::Vel => format!("Velocity {}", pct(v)),
             Tab::Rel => format!("Release {}", pct(v)),
-            Tab::Fine => format!("Fine pitch {:+.0} cents", (f32::from(n.fine_pitch) - 120.0) * 100.0 / 120.0),
-            Tab::Pan => format!("Panning {}", crate::knobs::pan_text((f32::from(n.pan) - 64.0) / 64.0)),
+            Tab::Fine => format!(
+                "Fine pitch {:+.0} cents",
+                (f32::from(n.fine_pitch) - 120.0) * 100.0 / 120.0
+            ),
+            Tab::Pan => format!(
+                "Panning {}",
+                crate::knobs::pan_text((f32::from(n.pan) - 64.0) / 64.0)
+            ),
             Tab::X => format!("Mod A {}", pct(v)),
             Tab::Y => format!("Mod B {}", pct(v)),
             Tab::Shift => format!("Time shift {}", pct(v)),
@@ -220,7 +238,9 @@ impl FillDlg {
                 v.resize(n, false);
                 return self.steps = v;
             }
-            FillType::Every => (0..n).map(|i| i % self.amount.max(1) as usize == 0).collect(),
+            FillType::Every => (0..n)
+                .map(|i| i % self.amount.max(1) as usize == 0)
+                .collect(),
             FillType::Euclid => euclid(n, (self.amount as usize).min(n)),
         };
         let r = self.rotate as usize % n;

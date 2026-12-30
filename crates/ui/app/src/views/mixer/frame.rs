@@ -30,11 +30,19 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let ly = Ly::new(r);
 
     let strips = strips_rect(Rect::new(r.x, client.y, r.w, client.h));
-    ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.mixer_bg);
+    ui.c.fill_rect(
+        Rect::new(r.x, client.y, r.w - panel_w, client.h),
+        ui.t.mixer_bg,
+    );
     ui.hit(strips, Action::MixerArea, "Mixer");
     if r.h < MIN_STRIP_H {
         ui.c.push_clip(strips);
-        ui.c.text_center(Font::new(12), strips, ui.t.text_dim, "Increase mixer height to show channels");
+        ui.c.text_center(
+            Font::new(12),
+            strips,
+            ui.t.text_dim,
+            "Increase mixer height to show channels",
+        );
         ui.c.pop_clip();
         slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
         resize_zones(ui, s, Win::Mixer, outer);
@@ -54,7 +62,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let floor = cfg.v[meters::k::FLOOR_DB];
     let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
     let hint = if col.contains(ui.mouse.0, ui.mouse.1) {
-        let db = meters::db_at((level_scale.bottom() - ui.mouse.1) / level_scale.h.max(1.0), floor, alt);
+        let db = meters::db_at(
+            (level_scale.bottom() - ui.mouse.1) / level_scale.h.max(1.0),
+            floor,
+            alt,
+        );
         format!("Current  {db:.2}dB  {:.2}", 10f32.powf(db / 20.0))
     } else {
         "Level scale".to_string()
@@ -68,7 +80,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
             let ys = |db| level_y(scale, db, floor, alt);
             for i in 0..2 {
-                meter_bar(ui, (inner.x + 12.0 * i as f32, 12.0, scale.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
+                meter_bar(
+                    ui,
+                    (inner.x + 12.0 * i as f32, 12.0, scale.bottom()),
+                    m.db[i],
+                    m.hold[i],
+                    cfg,
+                    1.0,
+                    &ys,
+                );
             }
         }
         for (label, y) in scale_labels(scale, floor, alt) {
@@ -87,9 +107,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let subdued = ui.t.subdued();
     let area = docks.area(strips);
     let gap = area.x - MASTER_GAP;
-    ui.c.fill_rect(Rect::new(gap, client.y, MASTER_GAP, bottom - client.y), ui.t.splitter_dark);
+    ui.c.fill_rect(
+        Rect::new(gap, client.y, MASTER_GAP, bottom - client.y),
+        ui.t.splitter_dark,
+    );
     for k in 0..3 {
-        ui.c.fill_rect(Rect::new(gap + 4.0, (client.y + bottom) / 2.0 + 3.0 * k as f32, 1.0, 1.0), ui.t.text_faint);
+        ui.c.fill_rect(
+            Rect::new(
+                gap + 4.0,
+                (client.y + bottom) / 2.0 + 3.0 * k as f32,
+                1.0,
+                1.0,
+            ),
+            ui.t.text_faint,
+        );
     }
     let (sep_top, sep_bottom) = (ly.header(r.x, MASTER_X).y, bottom - 18.0);
     ui.c.push_clip(area);
@@ -113,7 +144,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
             (bottom - 18.0 - ly.header(0.0, 0.0).y).max(0.0),
         );
         ui.c.fill_rect(ghost, ui.t.window_body);
-        ui.c.fill_rect(Rect::new(ghost.right() - 1.0, ghost.y, 1.0, ghost.h), ui.t.button_hi);
+        ui.c.fill_rect(
+            Rect::new(ghost.right() - 1.0, ghost.y, 1.0, ghost.h),
+            ui.t.button_hi,
+        );
         ui.c.fill_rect(Rect::new(ghost.x, ghost.y, ghost.w, 1.0), ui.t.button_hi);
         crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
@@ -122,7 +156,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     ui.c.push_clip(strips);
     strip(ui, s, 0, r.x + MASTER_X, STRIP_W, &ly, &subdued);
     ui.c.pop_clip();
-    for (p, x0, right) in [(0, strips.x + MASTER_END, area.x), (2, area.right(), strips.right())] {
+    for (p, x0, right) in [
+        (0, strips.x + MASTER_END, area.x),
+        (2, area.right(), strips.right()),
+    ] {
         let left = x0.min(right);
         ui.c.push_clip(Rect::new(left, strips.y, (right - left).max(0.0), strips.h));
         for &(n, off, gap) in &docks.parts[p] {
@@ -162,7 +199,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
 fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     let area = docks.area(strips);
     let socket_x = |n: u16| {
-        docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x) + if n == 0 { STRIP_W / 2.0 } else { docks.w / 2.0 }
+        docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x)
+            + if n == 0 { STRIP_W / 2.0 } else { docks.w / 2.0 }
     };
     // Only the middle strips scroll: what is on the others is not clipped to the scrolling part.
     let fixed = |n: u16| !docks.scrolls(n);
@@ -171,7 +209,11 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     let cur = s.selected_mixer;
     let cable_x = |n| {
         let x = socket_x(n);
-        if fixed(n) { x } else { x.clamp(area.x, area.right()) }
+        if fixed(n) {
+            x
+        } else {
+            x.clamp(area.x, area.right())
+        }
     };
     let from = (cable_x(cur), ay);
     let sends: Vec<(u16, f64)> = (0..=mx::inserts(&s.session))
@@ -182,7 +224,11 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     cables.begin(cur);
     for &(n, level) in &sends {
         // A send at zero is dimmed, as its knob.
-        let col = if level <= 0.0 { ui.t.accent.mix(ui.t.mixer_bg, 0.65) } else { ui.t.accent };
+        let col = if level <= 0.0 {
+            ui.t.accent.mix(ui.t.mixer_bg, 0.65)
+        } else {
+            ui.t.accent
+        };
         cables.connect(n, from, (cable_x(n), ky), fixed(cur) || fixed(n), col);
     }
     cables.end();
@@ -234,7 +280,11 @@ pub(super) fn fit_cable(points: &[(f32, f32)], bottom: f32) -> std::borrow::Cow<
         return std::borrow::Cow::Borrowed(points);
     }
     std::borrow::Cow::Owned(
-        points.iter().enumerate().map(|(i, &(x, y))| (x, baseline(i) + (y - baseline(i)) * scale)).collect(),
+        points
+            .iter()
+            .enumerate()
+            .map(|(i, &(x, y))| (x, baseline(i) + (y - baseline(i)) * scale))
+            .collect(),
     )
 }
 
@@ -248,31 +298,59 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let b = Rect::new(r.x + 61.0 - 9.0, y - 9.0, 18.0, 18.0);
     let hov = ui.hit(b, Action::Mix(MHit::Waveforms), "View waveforms (Alt+W)");
     let on = s.mixer.waveforms;
-    let ink = if on { ui.t.text } else { ui.hover_ink(hov, b, ui.t.text_dim, ui.t.text) };
+    let ink = if on {
+        ui.t.text
+    } else {
+        ui.hover_ink(hov, b, ui.t.text_dim, ui.t.text)
+    };
     icons::draw(ui.c, Icon::Plug, b.inset(1.0), ink);
     let (ix, px) = (0.0, 0.0);
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
-    let hov = ui.hit(extra, Action::Mix(MHit::Extra), "Show stereo properties in track menu");
-    ui.off(Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0), "Track inspector");
+    let hov = ui.hit(
+        extra,
+        Action::Mix(MHit::Extra),
+        "Show stereo properties in track menu",
+    );
+    ui.off(
+        Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0),
+        "Track inspector",
+    );
     // Stereo and layout controls use the same neutral title-bar ink.
     let mut g = Glyph::new();
     let cx = r.x + 85.0;
-    g.polygon(&[(cx - 8.0, y - 6.0), (cx - 1.0, y), (cx - 8.0, y + 6.0)]).polygon(&[
-        (cx + 8.0, y - 6.0),
-        (cx + 1.0, y),
-        (cx + 8.0, y + 6.0),
-    ]);
+    g.polygon(&[(cx - 8.0, y - 6.0), (cx - 1.0, y), (cx - 8.0, y + 6.0)])
+        .polygon(&[(cx + 8.0, y - 6.0), (cx + 1.0, y), (cx + 8.0, y + 6.0)]);
     g.rect(cx - 8.5, y - 6.0, 1.5, 12.0);
-    let ink = ui.hover_ink(hov, extra, if s.mixer.extra { ui.t.text } else { ui.t.text_dim }, ui.t.text);
+    let ink = ui.hover_ink(
+        hov,
+        extra,
+        if s.mixer.extra {
+            ui.t.text
+        } else {
+            ui.t.text_dim
+        },
+        ui.t.text,
+    );
     ui.c.glyph(ink, &g);
     let mut g = Glyph::new();
     g.frame(Rect::new(r.x + 93.0 + ix, y - 6.0, 12.0, 12.0), 1.6);
     ui.c.glyph(ui.t.text_dim, &g);
-    ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), ui.t.text_faint);
+    ui.c.fill_rect(
+        Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0),
+        ui.t.text_faint,
+    );
     let pb = Rect::new(r.x + 109.0 + px, y - 8.0, 16.0, 16.0);
-    crate::views::plus_button(ui, pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
+    crate::views::plus_button(
+        ui,
+        pb,
+        Action::Mix(MHit::AddAfter),
+        "Add a new track after the selected track",
+    );
     // The combo shows the current layout's name; its hit rect is at least 50 px and grows with a longer name.
-    let label = mx::LAYOUTS.get(usize::from(s.mixer.layout)).copied().unwrap_or("Wide");
+    let label = mx::LAYOUTS
+        .get(usize::from(s.mixer.layout))
+        .copied()
+        .unwrap_or("Wide");
     let lw = (ui.c.text_width(Font::new(17), label) + 8.0).max(50.0);
     let lb = Rect::new(r.x + 130.0 + px, r.y + 2.0, lw, 20.0);
     let hov = ui.hit(lb, Action::Mix(MHit::Layout), "Mixer layout");
@@ -292,7 +370,11 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
             placeholder: "Search Track (Ctrl+F)",
             action: Action::MixerSearch,
             clear_action: Action::MixerSearchClear,
-            hint: s.settings.bindings.hint("mixer_find", "Search mixer tracks (Ctrl+F)").into(),
+            hint: s
+                .settings
+                .bindings
+                .hint("mixer_find", "Search mixer tracks (Ctrl+F)")
+                .into(),
             view: &s.mixer.find_view,
         }
         .paint(ui);

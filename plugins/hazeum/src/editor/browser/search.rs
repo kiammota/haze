@@ -59,11 +59,17 @@ impl SearchField {
     }
 
     fn previous(&self, pos: usize) -> usize {
-        self.text[..pos].char_indices().next_back().map_or(0, |(i, _)| i)
+        self.text[..pos]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(i, _)| i)
     }
 
     fn next(&self, pos: usize) -> usize {
-        self.text[pos..].chars().next().map_or(pos, |c| pos + c.len_utf8())
+        self.text[pos..]
+            .chars()
+            .next()
+            .map_or(pos, |c| pos + c.len_utf8())
     }
 
     fn move_caret(&mut self, pos: usize, extend: bool) {
@@ -75,8 +81,13 @@ impl SearchField {
 
     fn replace_selection(&mut self, value: &str) -> bool {
         let range = self.selection();
-        let available = MAX_CHARS.saturating_sub(self.text.chars().count() - self.text[range.clone()].chars().count());
-        let value: String = value.chars().filter(|c| !c.is_control()).take(available).collect();
+        let available = MAX_CHARS
+            .saturating_sub(self.text.chars().count() - self.text[range.clone()].chars().count());
+        let value: String = value
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(available)
+            .collect();
         if range.is_empty() && value.is_empty() {
             return false;
         }
@@ -97,20 +108,31 @@ impl SearchField {
         match key {
             EditorKey::Left => {
                 let range = self.selection();
-                let pos = if !mods.shift && !range.is_empty() { range.start } else { self.previous(self.caret) };
+                let pos = if !mods.shift && !range.is_empty() {
+                    range.start
+                } else {
+                    self.previous(self.caret)
+                };
                 self.move_caret(pos, mods.shift);
             }
             EditorKey::Right => {
                 let range = self.selection();
-                let pos = if !mods.shift && !range.is_empty() { range.end } else { self.next(self.caret) };
+                let pos = if !mods.shift && !range.is_empty() {
+                    range.end
+                } else {
+                    self.next(self.caret)
+                };
                 self.move_caret(pos, mods.shift);
             }
             EditorKey::Home => self.move_caret(0, mods.shift),
             EditorKey::End => self.move_caret(self.text.len(), mods.shift),
             EditorKey::Char('\u{8}') | EditorKey::Delete => {
                 if self.selection().is_empty() {
-                    self.anchor =
-                        if key == EditorKey::Delete { self.next(self.caret) } else { self.previous(self.caret) };
+                    self.anchor = if key == EditorKey::Delete {
+                        self.next(self.caret)
+                    } else {
+                        self.previous(self.caret)
+                    };
                 }
                 return self.replace_selection("");
             }
@@ -125,7 +147,10 @@ impl SearchField {
     }
 
     fn advance(&self, pos: usize) -> f32 {
-        self.advances.iter().find(|(i, _)| *i == pos).map_or(0.0, |(_, x)| *x)
+        self.advances
+            .iter()
+            .find(|(i, _)| *i == pos)
+            .map_or(0.0, |(_, x)| *x)
     }
 
     fn position_at(&self, x: f32, bounds: Rect) -> usize {
@@ -144,10 +169,20 @@ impl SearchField {
         if double {
             let mut start = pos;
             let mut end = pos;
-            while start > 0 && !self.text[..start].chars().next_back().is_some_and(char::is_whitespace) {
+            while start > 0
+                && !self.text[..start]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_whitespace)
+            {
                 start = self.previous(start);
             }
-            while end < self.text.len() && !self.text[end..].chars().next().is_some_and(char::is_whitespace) {
+            while end < self.text.len()
+                && !self.text[end..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_whitespace)
+            {
                 end = self.next(end);
             }
             self.anchor = start;
@@ -190,7 +225,11 @@ impl SearchField {
         let caret_x = self.advance(self.caret);
         let total = self.advances.last().map_or(0.0, |(_, x)| *x);
         if self.focused {
-            self.scroll = self.scroll.min(caret_x).max(caret_x + 2.0 - inner.w).max(0.0);
+            self.scroll = self
+                .scroll
+                .min(caret_x)
+                .max(caret_x + 2.0 - inner.w)
+                .max(0.0);
             self.scroll = self.scroll.min((total + 2.0 - inner.w).max(0.0));
         } else {
             self.scroll = 0.0;
@@ -203,7 +242,11 @@ impl SearchField {
         if self.focused && !selection.is_empty() {
             let left = self.advance(selection.start);
             let right = self.advance(selection.end);
-            c.fill_rrect(Rect::new(x + left, y, (right - left).max(1.0), line_height), 2.0, t.accent_dim);
+            c.fill_rrect(
+                Rect::new(x + left, y, (right - left).max(1.0), line_height),
+                2.0,
+                t.accent_dim,
+            );
         }
         if self.text.is_empty() {
             c.text(font, inner.x, y, t.text_dim, "Search presets…");
@@ -211,7 +254,14 @@ impl SearchField {
             c.text(font, x, y, t.text, &self.text);
         }
         if self.focused && selection.is_empty() {
-            c.line(x + caret_x, y + 2.0, x + caret_x, y + line_height - 2.0, 1.0, t.accent);
+            c.line(
+                x + caret_x,
+                y + 2.0,
+                x + caret_x,
+                y + line_height - 2.0,
+                1.0,
+                t.accent,
+            );
         }
         c.pop_clip();
     }

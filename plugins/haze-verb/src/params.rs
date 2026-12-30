@@ -17,7 +17,8 @@ use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
 use engine::effects::reverb::{
-    Settings, DEFAULTS, LOWPASS_OFF, LOW_CUT_OFF, MID_SIDE_BYTE, PARAMS, RANGES, STATE_LEN, TEMPO_BYTE, VERSION,
+    Settings, DEFAULTS, LOWPASS_OFF, LOW_CUT_OFF, MID_SIDE_BYTE, PARAMS, RANGES, STATE_LEN,
+    TEMPO_BYTE, VERSION,
 };
 use plugkit::live::LiveEdits;
 
@@ -55,21 +56,81 @@ pub struct Def {
 }
 
 pub const DEFS: [Def; PARAMS] = [
-    Def { id: "lcut", name: "Low cut", text: Text::LowCut },
-    Def { id: "hcut", name: "High cut", text: Text::KHz },
-    Def { id: "delay", name: "Predelay", text: Text::Predelay },
-    Def { id: "size", name: "Room size", text: Text::Plain },
-    Def { id: "diff", name: "Diffusion", text: Text::Plain },
-    Def { id: "dec", name: "Decay time", text: Text::Seconds },
-    Def { id: "damp", name: "High damping", text: Text::KHz },
-    Def { id: "bass", name: "Bass multiplier", text: Text::Percent },
-    Def { id: "cross", name: "Crossover", text: Text::Hz },
-    Def { id: "sep", name: "Stereo separation", text: Text::Separation },
-    Def { id: "dry", name: "Dry level", text: Text::Level },
-    Def { id: "er", name: "Early reflection level", text: Text::Level },
-    Def { id: "wet", name: "Wet level", text: Text::Level },
-    Def { id: "speed", name: "Mod Speed", text: Text::Mod },
-    Def { id: "mod", name: "Mod Depth", text: Text::Mod },
+    Def {
+        id: "lcut",
+        name: "Low cut",
+        text: Text::LowCut,
+    },
+    Def {
+        id: "hcut",
+        name: "High cut",
+        text: Text::KHz,
+    },
+    Def {
+        id: "delay",
+        name: "Predelay",
+        text: Text::Predelay,
+    },
+    Def {
+        id: "size",
+        name: "Room size",
+        text: Text::Plain,
+    },
+    Def {
+        id: "diff",
+        name: "Diffusion",
+        text: Text::Plain,
+    },
+    Def {
+        id: "dec",
+        name: "Decay time",
+        text: Text::Seconds,
+    },
+    Def {
+        id: "damp",
+        name: "High damping",
+        text: Text::KHz,
+    },
+    Def {
+        id: "bass",
+        name: "Bass multiplier",
+        text: Text::Percent,
+    },
+    Def {
+        id: "cross",
+        name: "Crossover",
+        text: Text::Hz,
+    },
+    Def {
+        id: "sep",
+        name: "Stereo separation",
+        text: Text::Separation,
+    },
+    Def {
+        id: "dry",
+        name: "Dry level",
+        text: Text::Level,
+    },
+    Def {
+        id: "er",
+        name: "Early reflection level",
+        text: Text::Level,
+    },
+    Def {
+        id: "wet",
+        name: "Wet level",
+        text: Text::Level,
+    },
+    Def {
+        id: "speed",
+        name: "Mod Speed",
+        text: Text::Mod,
+    },
+    Def {
+        id: "mod",
+        name: "Mod Depth",
+        text: Text::Mod,
+    },
 ];
 
 /// The switches' ids and names.
@@ -115,7 +176,11 @@ pub fn value_text(t: Text, v: i32, tempo: bool) -> String {
         Text::Seconds => format!("{:.1}sec", f64::from(v) / 10.0),
         Text::Percent => format!("{v}%"),
         Text::Separation if v == 0 => "Original".into(),
-        Text::Separation => format!("{}% {}", sep_pct(v), if v < 0 { "separated" } else { "merged" }),
+        Text::Separation => format!(
+            "{}% {}",
+            sep_pct(v),
+            if v < 0 { "separated" } else { "merged" }
+        ),
         Text::Level => format!("{}%", pct(v, 128)),
         Text::Mod => format!("{}%", pct(v, 2048)),
     }
@@ -157,12 +222,19 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32, tempo: bool) -> Option<i
         let (a, b): (i32, i32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
         return Some((a * 48 + b).clamp(min, max));
     }
-    let lead: String = s.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')).collect();
+    let lead: String = s
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+        .collect();
     let mut x: f64 = lead.parse().ok()?;
     if t == Text::Separation && s.contains("sep") {
         x = -x.abs();
     }
-    (min..=max).min_by(|&a, &b| (number(t, a, tempo) - x).abs().total_cmp(&(number(t, b, tempo) - x).abs()))
+    (min..=max).min_by(|&a, &b| {
+        (number(t, a, tempo) - x)
+            .abs()
+            .total_cmp(&(number(t, b, tempo) - x).abs())
+    })
 }
 
 pub struct ReverbParams {
@@ -190,13 +262,17 @@ impl Default for ReverbParams {
                 let (text, (min, max)) = (d.text, RANGES[k]);
                 let (ta, tb) = (tempo_shown.clone(), tempo_shown.clone());
                 IntParam::new(d.name, DEFAULTS[k], IntRange::Linear { min, max })
-                    .with_value_to_string(Arc::new(move |v| value_text(text, v, ta.load(Ordering::Relaxed))))
-                    .with_string_to_value(Arc::new(move |s| parse_text(text, s, min, max, tb.load(Ordering::Relaxed))))
+                    .with_value_to_string(Arc::new(move |v| {
+                        value_text(text, v, ta.load(Ordering::Relaxed))
+                    }))
+                    .with_string_to_value(Arc::new(move |s| {
+                        parse_text(text, s, min, max, tb.load(Ordering::Relaxed))
+                    }))
             })
             .collect();
         let shown = tempo_shown.clone();
-        let tempo =
-            BoolParam::new(TEMPO_NAME, false).with_callback(Arc::new(move |b| shown.store(b, Ordering::Relaxed)));
+        let tempo = BoolParam::new(TEMPO_NAME, false)
+            .with_callback(Arc::new(move |b| shown.store(b, Ordering::Relaxed)));
         let mid_side = BoolParam::new(MID_SIDE_NAME, false);
         ReverbParams {
             p,
@@ -215,10 +291,18 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for ReverbParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        let mut m: Vec<_> =
-            self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect();
+        let mut m: Vec<_> = self
+            .p
+            .iter()
+            .zip(&DEFS)
+            .map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new()))
+            .collect();
         m.push((TEMPO_ID.to_string(), self.tempo.as_ptr(), String::new()));
-        m.push((MID_SIDE_ID.to_string(), self.mid_side.as_ptr(), String::new()));
+        m.push((
+            MID_SIDE_ID.to_string(),
+            self.mid_side.as_ptr(),
+            String::new(),
+        ));
         m
     }
 
@@ -228,7 +312,10 @@ unsafe impl Params for ReverbParams {
     }
 
     fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
-        if let Some(bytes) = serialized.get(STATE_FIELD).and_then(|s| from_hex(s.trim_matches('"'))) {
+        if let Some(bytes) = serialized
+            .get(STATE_FIELD)
+            .and_then(|s| from_hex(s.trim_matches('"')))
+        {
             self.set_raw(normalized(bytes));
         }
     }
@@ -256,7 +343,11 @@ impl ReverbParams {
             let s = field(raw, k + 1);
             if decode(k, s) == v { s } else { v }
         });
-        Settings { knobs, tempo_sync: self.tempo_sync(), mid_side: self.mid_side() }
+        Settings {
+            knobs,
+            tempo_sync: self.tempo_sync(),
+            mid_side: self.mid_side(),
+        }
     }
 
     pub fn set_raw(&self, b: Vec<u8>) {
@@ -267,19 +358,30 @@ impl ReverbParams {
     }
 
     pub fn raw_copy(&self) -> Vec<u8> {
-        self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state())
+        self.raw
+            .read()
+            .map(|b| b.clone())
+            .unwrap_or_else(|_| default_state())
     }
 
     /// The original's saved state of the current settings.
     pub fn fl_state(&self) -> Vec<u8> {
         let vals: Vec<i32> = self.p.iter().map(|p| p.value()).collect();
-        to_fl(&vals, self.tempo.value(), self.mid_side.value(), &self.raw_copy())
+        to_fl(
+            &vals,
+            self.tempo.value(),
+            self.mid_side.value(),
+            &self.raw_copy(),
+        )
     }
 }
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then_some(())?;
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(b: &[u8]) -> String {
@@ -298,7 +400,8 @@ pub fn normalized(b: Vec<u8>) -> Vec<u8> {
 
 /// Little-endian int32 field `k` (field 1..15 = the knobs).
 pub fn field(b: &[u8], k: usize) -> i32 {
-    b.get(4 * k..4 * k + 4).map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
+    b.get(4 * k..4 * k + 4)
+        .map_or(0, |s| i32::from_le_bytes(s.try_into().unwrap()))
 }
 
 pub fn set_field(b: &mut [u8], k: usize, v: i32) {
@@ -342,10 +445,19 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let mut params: Vec<String> =
-        values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
-    params.push(format!("\"{TEMPO_ID}\":{{\"bool\":{}}}", b[TEMPO_BYTE] != 0));
-    params.push(format!("\"{MID_SIDE_ID}\":{{\"bool\":{}}}", b[MID_SIDE_BYTE] != 0));
+    let mut params: Vec<String> = values_of(&b)
+        .iter()
+        .zip(&DEFS)
+        .map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id))
+        .collect();
+    params.push(format!(
+        "\"{TEMPO_ID}\":{{\"bool\":{}}}",
+        b[TEMPO_BYTE] != 0
+    ));
+    params.push(format!(
+        "\"{MID_SIDE_ID}\":{{\"bool\":{}}}",
+        b[MID_SIDE_BYTE] != 0
+    ));
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -361,18 +473,36 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
+    let raw = normalized(from_hex(
+        v.get("fields")?
+            .get(STATE_FIELD)?
+            .as_str()?
+            .trim_matches('"'),
+    )?);
     let params = v.get("params")?;
     let mut vals = values_of(&raw);
     for (k, d) in DEFS.iter().enumerate() {
-        if let Some(x) = params.get(d.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
+        if let Some(x) = params
+            .get(d.id)
+            .and_then(|p| p.get("i32"))
+            .and_then(|x| x.as_i64())
+        {
             vals[k] = x as i32;
         }
     }
     let flag = |id: &str, at: usize| {
-        params.get(id).and_then(|p| p.get("bool")).and_then(|x| x.as_bool()).unwrap_or(raw[at] != 0)
+        params
+            .get(id)
+            .and_then(|p| p.get("bool"))
+            .and_then(|x| x.as_bool())
+            .unwrap_or(raw[at] != 0)
     };
-    Some(to_fl(&vals, flag(TEMPO_ID, TEMPO_BYTE), flag(MID_SIDE_ID, MID_SIDE_BYTE), &raw))
+    Some(to_fl(
+        &vals,
+        flag(TEMPO_ID, TEMPO_BYTE),
+        flag(MID_SIDE_ID, MID_SIDE_BYTE),
+        &raw,
+    ))
 }
 
 #[cfg(test)]
@@ -476,7 +606,10 @@ mod tests {
         preset.push(0);
         let b = normalized(preset);
         assert_eq!(b.len(), STATE_LEN);
-        assert_eq!(&values_of(&b)[..13], &[33, 21, 27, 90, 100, 45, 31, 150, 298, 0, 128, 128, 90]);
+        assert_eq!(
+            &values_of(&b)[..13],
+            &[33, 21, 27, 90, 100, 45, 31, 150, 298, 0, 128, 128, 90]
+        );
         assert_eq!(values_of(&b)[13..], [684, 0]);
     }
 

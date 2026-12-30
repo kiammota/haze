@@ -63,7 +63,10 @@ struct Stage {
 
 impl Stage {
     fn quiet(&self) -> bool {
-        self.a.iter().chain(&self.b).all(|br| br.y.iter().all(|&y| y == 0.0))
+        self.a
+            .iter()
+            .chain(&self.b)
+            .all(|br| br.y.iter().all(|&y| y == 0.0))
     }
 
     /// Halves `n` frames of both channels in place.
@@ -93,7 +96,9 @@ pub struct Decimator {
 
 impl Decimator {
     pub fn new(stages: usize) -> Decimator {
-        Decimator { stages: vec![Stage::default(); stages] }
+        Decimator {
+            stages: vec![Stage::default(); stages],
+        }
     }
 
     /// Runs the stages `from - 1` down to `to` on `n` frames; returns the frames left.
@@ -120,14 +125,18 @@ impl Decimator {
 // Chorus
 
 const T: [f32; 20] = [
-    0.967, 1.039, 1.021, 0.1013, 0.977, 1.033, 0.997, 0.971, 1.061, 0.947, 1.031, 0.1009, 1.063, 0.953, 0.991, 1.049,
-    0.983, 1.051, 1.019, 1.069,
+    0.967, 1.039, 1.021, 0.1013, 0.977, 1.033, 0.997, 0.971, 1.061, 0.947, 1.031, 0.1009, 1.063,
+    0.953, 0.991, 1.049, 0.983, 1.051, 1.019, 1.069,
 ];
 
 /// A single rounded toward zero.
 fn tz(x: f64) -> f32 {
     let y = x as f32;
-    if f64::from(y).abs() > x.abs() { if y > 0.0 { y.next_down() } else { y.next_up() } } else { y }
+    if f64::from(y).abs() > x.abs() {
+        if y > 0.0 { y.next_down() } else { y.next_up() }
+    } else {
+        y
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -161,11 +170,16 @@ impl Chorus {
         let c = |x: f32, top: f64| s((f64::from(x) * ln(11.0)).exp() - 1.0) * s(top / 10.0);
         let dp = c(depth, 1092.5);
         let pace = 2147483648.0
-            / (f64::from(s((f64::from(s(1.0 - f64::from(speed))) * ln(101.0)).exp() - 1.0)) * 75000.0 + 50000.0)
+            / (f64::from(s(
+                (f64::from(s(1.0 - f64::from(speed))) * ln(101.0)).exp() - 1.0
+            )) * 75000.0
+                + 50000.0)
             * 500.0;
         let dl = c(delay, 4410.0);
         let sp = s(f64::from(s((f64::from(spread) * ln(1001.0)).exp() - 1.0)) / 1000.0);
-        let mix = |own: f64, shared: f64| own * f64::from(sp) + shared * f64::from(s(1.0 - f64::from(sp)));
+        let mix = |own: f64, shared: f64| {
+            own * f64::from(sp) + shared * f64::from(s(1.0 - f64::from(sp)))
+        };
         let k = s(44100.0 / f64::from(rate));
         let mut total = 0f32;
         let mut voices = Vec::with_capacity(2 * order);
@@ -180,23 +194,44 @@ impl Chorus {
             let gain = if second { [other, 1.0] } else { [1.0, other] };
             total = s(f64::from(total) + f64::from(gain[0].abs()) + f64::from(gain[1].abs()));
             let mut sweep = dp * weight + 10.0;
-            let inc = round(mix(pace * f64::from(vary) / f64::from(sweep), pace / f64::from(dp + 10.0)) * f64::from(k))
-                as i64 as u32;
+            let inc = round(
+                mix(
+                    pace * f64::from(vary) / f64::from(sweep),
+                    pace / f64::from(dp + 10.0),
+                ) * f64::from(k),
+            ) as i64 as u32;
             let mut centre = s(mix(f64::from(dl * weight * vary), f64::from(dl)));
             let start = round(f64::from(weight * sp) * 2.1474836e9 / 256.0) as i64 as u32;
             sweep /= k;
             centre = sweep + (centre / k).max(8.0);
             longest = longest.max(f64::from(centre + sweep));
             let sq = (f64::from(sweep) * 4.0).sqrt();
-            let phase = start.wrapping_mul(256).wrapping_add(if second { 1 << 31 } else { 0 });
-            voices.push(ChorusVoice { second, gain, inc, centre, sq, phase });
+            let phase = start
+                .wrapping_mul(256)
+                .wrapping_add(if second { 1 << 31 } else { 0 });
+            voices.push(ChorusVoice {
+                second,
+                gain,
+                inc,
+                centre,
+                sq,
+                phase,
+            });
         }
-        let g = (1.0 - s((f64::from(s(1.0 - 1.0 / f64::from(total))) * ln(1001.0)).exp() - 1.0) / 1000.0) * volume;
+        let g = (1.0
+            - s((f64::from(s(1.0 - 1.0 / f64::from(total))) * ln(1001.0)).exp() - 1.0) / 1000.0)
+            * volume;
         for v in voices.iter_mut() {
             v.gain = v.gain.map(|x| x * g);
         }
         let len = (HOST_BLOCK * 4 + round(longest) as usize + 16).next_power_of_two();
-        Some(Chorus { voices, ring: [vec![0.0; len], vec![0.0; len]], w: 0, longest, out: [Vec::new(), Vec::new()] })
+        Some(Chorus {
+            voices,
+            ring: [vec![0.0; len], vec![0.0; len]],
+            w: 0,
+            longest,
+            out: [Vec::new(), Vec::new()],
+        })
     }
 
     /// Advances the phases by `n` frames without output.
@@ -236,7 +271,11 @@ impl Chorus {
                 for (output, &gain) in self.out.iter_mut().zip(&v.gain) {
                     let o = &mut output[j];
                     let y = x * f64::from(gain);
-                    *o = if vi == 0 { tz(y) } else { tz(y + f64::from(*o)) };
+                    *o = if vi == 0 {
+                        tz(y)
+                    } else {
+                        tz(y + f64::from(*o))
+                    };
                 }
             }
         }
@@ -264,11 +303,22 @@ impl DelayLine {
     fn new(st: &State, k: usize, rate: u32, tempo: f32, serial: bool) -> DelayLine {
         let dl = &st.delays[k];
         let tr = f64::from(dl.time) * f64::from(rate);
-        let d = if dl.synced { round(tr * 0.3125 / f64::from(tempo)) } else { round(tr / 384.0) }.max(1) as usize;
-        let units =
-            s(f64::from(s((f64::from(s(f64::from(dl.stereo.abs()) * (1.0 / 512.0))) * ln(1001.0)).exp() - 1.0)) * 50.0);
-        let off =
-            round(f64::from(s(f64::from(s(f64::from(units) * f64::from(rate as f32))) / 100000.0))).max(0) as usize;
+        let d = if dl.synced {
+            round(tr * 0.3125 / f64::from(tempo))
+        } else {
+            round(tr / 384.0)
+        }
+        .max(1) as usize;
+        let units = s(f64::from(s((f64::from(
+            s(f64::from(dl.stereo.abs()) * (1.0 / 512.0)),
+        ) * ln(1001.0))
+        .exp()
+            - 1.0))
+            * 50.0);
+        let off = round(f64::from(s(f64::from(s(
+            f64::from(units) * f64::from(rate as f32)
+        )) / 100000.0)))
+        .max(0) as usize;
         let offset = if dl.stereo > 0 { [0, off] } else { [off, 0] };
         let fb = f64::from(s(f64::from(dl.feedback) * (1.0 / 128.0)));
         let gain = if dl.level == 0 {
@@ -279,7 +329,16 @@ impl DelayLine {
             dl.level.signum() as f32 * curve(s(f64::from(dl.level.abs()) * (1.0 / 128.0)))
         };
         let len = d + off + HOST_BLOCK * 4 + 2;
-        DelayLine { d, offset, fb, gain, mode: dl.mode, serial, ring: vec![[0.0; 2]; len], r: 0 }
+        DelayLine {
+            d,
+            offset,
+            fb,
+            gain,
+            mode: dl.mode,
+            serial,
+            ring: vec![[0.0; 2]; len],
+            r: 0,
+        }
     }
 
     /// One block: takes `input` when given, adds its output into `out`.
@@ -310,7 +369,11 @@ impl DelayLine {
             }
             self.r = (self.r + 1) % len;
             for (b, o) in [(left, ol), (right, or)] {
-                *b = if self.gain == 1.0 { *b + o } else { s(f64::from(o) * f64::from(self.gain) + f64::from(*b)) };
+                *b = if self.gain == 1.0 {
+                    *b + o
+                } else {
+                    s(f64::from(o) * f64::from(self.gain) + f64::from(*b))
+                };
             }
         }
     }
@@ -327,7 +390,10 @@ struct Line {
 
 impl Line {
     fn new(len: usize) -> Line {
-        Line { buf: vec![0.0; len.max(1)], pos: 0 }
+        Line {
+            buf: vec![0.0; len.max(1)],
+            pos: 0,
+        }
     }
     fn out(&self) -> f32 {
         self.buf[self.pos]
@@ -401,12 +467,18 @@ impl Plate {
         let low_cut = if k[0] == 19 {
             0.0
         } else {
-            let t = f64::from(s((f64::from((k[0] as f32).min(half)) * PI * f64::from(q)).tan()));
+            let t = f64::from(s(
+                (f64::from((k[0] as f32).min(half)) * PI * f64::from(q)).tan()
+            ));
             s((t - 1.0) / (t + 1.0))
         };
         let pr = f64::from(k[2]) * f64::from(rate);
-        let predelay =
-            if st.reverb.tempo { round(pr * 0.3125 / f64::from(tempo)) } else { round(pr / 384.0) }.max(1) as usize;
+        let predelay = if st.reverb.tempo {
+            round(pr * 0.3125 / f64::from(tempo))
+        } else {
+            round(pr / 384.0)
+        }
+        .max(1) as usize;
         let geom = Geometry::new(k[3], ir);
         let len = |i: usize| geom.lengths[i] as i32;
         let d = s(f64::from(k[4]) * 0.01);
@@ -414,7 +486,9 @@ impl Plate {
             if d == 0.0 {
                 0.0
             } else {
-                s((LN001 * f64::from(s(f64::from(n) * f64::from(q * 0.5))) / (f64::from(d) * spread)).exp())
+                s((LN001 * f64::from(s(f64::from(n) * f64::from(q * 0.5)))
+                    / (f64::from(d) * spread))
+                    .exp())
             }
         };
         let lp = (len(5) + len(7) + len(9) + len(11)) as f32;
@@ -495,15 +569,24 @@ impl Plate {
         let g = &self.geom;
         let tl = |i: usize| l[g.taps_l[i].0].tap(g.taps_l[i].1);
         let tr = |i: usize| l[g.taps_r[i].0].tap(g.taps_r[i].1);
-        let left = (((tl(0) - c025 * tl(1)) - c07 * tl(2)) - c02 * tl(3)) + c06 * tl(4) + tl(5) + c05 * tl(6);
-        let right = ((((c025 * tr(0) + tr(1)) - c07 * tr(2)) - c02 * tr(3)) - c06 * tr(4)) + tr(5) + c05 * tr(6);
+        let left = (((tl(0) - c025 * tl(1)) - c07 * tl(2)) - c02 * tl(3))
+            + c06 * tl(4)
+            + tl(5)
+            + c05 * tl(6);
+        let right = ((((c025 * tr(0) + tr(1)) - c07 * tr(2)) - c02 * tr(3)) - c06 * tr(4))
+            + tr(5)
+            + c05 * tr(6);
 
         let x = ((m + 1e-30) - self.lp) * self.high_cut + self.lp;
         self.lp = x;
         let a = (x - self.lc_a) * self.low_cut + self.lc_x;
         self.lc_x = x;
         self.lc_a = a;
-        let mut x = if self.low_cut != 0.0 { (x - a) * 0.5 + 1e-30 } else { x };
+        let mut x = if self.low_cut != 0.0 {
+            (x - a) * 0.5 + 1e-30
+        } else {
+            x
+        };
         let df = self.diffuser;
         for line in &mut l[..4] {
             x = line.allpass(x, df, df);
@@ -576,7 +659,10 @@ impl Section {
             .filter(|&k| st.delays[k].on)
             .map(|k| {
                 let later = (k + 1..3).any(|j| st.delays[j].on) || reverb_on;
-                (k, DelayLine::new(st, k, rate, tempo, st.delays[k].serial && later))
+                (
+                    k,
+                    DelayLine::new(st, k, rate, tempo, st.delays[k].serial && later),
+                )
             })
             .collect();
         let plate = reverb_on.then(|| Plate::new(st, rate, tempo));
@@ -614,8 +700,10 @@ impl Section {
         }
         eq.process(&mut self.eqbuf);
         let (left, right) = bus.split_at_mut(1);
-        for ((l, r), stereo) in
-            left[0][..n].iter_mut().zip(&mut right[0][..n]).zip(self.eqbuf.as_chunks::<2>().0.iter())
+        for ((l, r), stereo) in left[0][..n]
+            .iter_mut()
+            .zip(&mut right[0][..n])
+            .zip(self.eqbuf.as_chunks::<2>().0.iter())
         {
             *l = stereo[0];
             *r = stereo[1];

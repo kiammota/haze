@@ -50,7 +50,10 @@ const INSTALLER_EXTS: &[(&str, &str)] = &[
         "msi",
         "Windows installer package (.msi): run the manufacturer's installer manually, then rescan plugins in Haze.",
     ),
-    ("pkg", "macOS installer package (.pkg): run the macOS installer manually, then rescan plugins in Haze."),
+    (
+        "pkg",
+        "macOS installer package (.pkg): run the macOS installer manually, then rescan plugins in Haze.",
+    ),
     (
         "dmg",
         "macOS disk image (.dmg): mount the image, install/copy the .vst3 or .clap bundle, or run the vendor installer.",
@@ -59,7 +62,10 @@ const INSTALLER_EXTS: &[(&str, &str)] = &[
         "deb",
         "Linux Debian package (.deb): install using your system package manager (e.g. apt/dpkg), then rescan plugins.",
     ),
-    ("rpm", "Linux RPM package (.rpm): install using your system package manager (e.g. dnf/rpm), then rescan plugins."),
+    (
+        "rpm",
+        "Linux RPM package (.rpm): install using your system package manager (e.g. dnf/rpm), then rescan plugins.",
+    ),
     (
         "appimage",
         "Standalone AppImage (.AppImage): run the vendor's manager/installer or extract its plugin bundle manually.",
@@ -96,32 +102,54 @@ pub fn recover_managed_installs(root: &Path) -> Vec<String> {
 
 /// Skips recovery when a background installation is still being verified.
 pub fn try_recover_managed_installs(root: &Path) -> Vec<String> {
-    let Ok(_lock) = INSTALL_LOCK.try_lock() else { return Vec::new() };
+    let Ok(_lock) = INSTALL_LOCK.try_lock() else {
+        return Vec::new();
+    };
     recover_managed_installs_locked(root)
 }
 
 fn recover_managed_installs_locked(root: &Path) -> Vec<String> {
     let mut actions = Vec::new();
-    let dirs = [root.to_path_buf(), root.join("CLAP"), root.join("VST3"), root.join("VST2")];
+    let dirs = [
+        root.to_path_buf(),
+        root.join("CLAP"),
+        root.join("VST3"),
+        root.join("VST2"),
+    ];
     for dir in dirs {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
         for p in &entries {
-            let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
             if name.starts_with('.') && name.ends_with(STAGE_SUFFIX) && remove_any(p).is_ok() {
-                actions.push(format!("Cleaned incomplete staging artifact {}", p.display()));
+                actions.push(format!(
+                    "Cleaned incomplete staging artifact {}",
+                    p.display()
+                ));
             }
         }
         for p in entries {
-            let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
-            if let Some(orig) = name.strip_prefix('.').and_then(|s| s.strip_suffix(BACKUP_SUFFIX)) {
+            let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if let Some(orig) = name
+                .strip_prefix('.')
+                .and_then(|s| s.strip_suffix(BACKUP_SUFFIX))
+            {
                 let target = dir.join(orig);
                 if target.exists() {
                     if remove_any(&p).is_ok() {
                         actions.push(format!("Removed stale backup {}", p.display()));
                     }
                 } else if std::fs::rename(&p, &target).is_ok() {
-                    actions.push(format!("Restored interrupted update for {}", target.display()));
+                    actions.push(format!(
+                        "Restored interrupted update for {}",
+                        target.display()
+                    ));
                 }
             }
         }
@@ -149,7 +177,10 @@ fn format_subdir(format: Format) -> &'static str {
 /// Classifies a local file or bundle directory before installation.
 pub fn classify_install_source(path: &Path) -> InstallClassification {
     if !path.exists() {
-        return InstallClassification::Unsupported(format!("Path does not exist: {}", path.display()));
+        return InstallClassification::Unsupported(format!(
+            "Path does not exist: {}",
+            path.display()
+        ));
     }
     if let Some(kind) = super::detect_archive_kind(path) {
         return InstallClassification::Archive(kind);
@@ -157,9 +188,16 @@ pub fn classify_install_source(path: &Path) -> InstallClassification {
     if let Some(reason) = super::unsupported_archive_reason(path) {
         return InstallClassification::Unsupported(reason);
     }
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     if let Some((_, reason)) = INSTALLER_EXTS.iter().find(|&&(k, _)| k == ext) {
-        return InstallClassification::Installer { ext, reason: (*reason).into() };
+        return InstallClassification::Installer {
+            ext,
+            reason: (*reason).into(),
+        };
     }
     if ext == "clap" {
         return InstallClassification::Plugin(Format::Clap);
@@ -183,7 +221,9 @@ pub fn classify_install_source(path: &Path) -> InstallClassification {
     if path.is_file() && matches!(ext.as_str(), "dll" | "so" | "dylib") {
         #[cfg(feature = "vst2")]
         if vst2::is_plugin(path)
-            || (cfg!(target_os = "linux") && ext == "dll" && super::inspect::is_windows_vst2_dll(path))
+            || (cfg!(target_os = "linux")
+                && ext == "dll"
+                && super::inspect::is_windows_vst2_dll(path))
         {
             return InstallClassification::Plugin(Format::Vst2);
         }
@@ -210,7 +250,11 @@ fn find_macho_binary(bundle: &Path) -> Option<PathBuf> {
     if named.is_file() {
         return Some(named);
     }
-    std::fs::read_dir(&macos).ok()?.filter_map(Result::ok).map(|e| e.path()).find(|p| p.is_file())
+    std::fs::read_dir(&macos)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .find(|p| p.is_file())
 }
 
 fn module_binary_for_arch(path: &Path, format: Format) -> Option<PathBuf> {
@@ -230,14 +274,31 @@ fn module_binary_for_arch(path: &Path, format: Format) -> Option<PathBuf> {
         return Some(mac);
     }
     let arch_dirs = if cfg!(target_os = "windows") {
-        ["x86_64-win", "x86-win", "arm64-win", "x86_64-linux", "aarch64-linux", "i386-linux"]
+        [
+            "x86_64-win",
+            "x86-win",
+            "arm64-win",
+            "x86_64-linux",
+            "aarch64-linux",
+            "i386-linux",
+        ]
     } else {
-        ["x86_64-linux", "aarch64-linux", "i386-linux", "x86_64-win", "arm64-win", "x86-win"]
+        [
+            "x86_64-linux",
+            "aarch64-linux",
+            "i386-linux",
+            "x86_64-win",
+            "arm64-win",
+            "x86-win",
+        ]
     };
     for sub in arch_dirs {
         let dir = path.join("Contents").join(sub);
         if let Ok(rd) = std::fs::read_dir(&dir)
-            && let Some(file) = rd.filter_map(Result::ok).map(|e| e.path()).find(|p| p.is_file())
+            && let Some(file) = rd
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .find(|p| p.is_file())
         {
             return Some(file);
         }
@@ -259,7 +320,11 @@ pub fn detect_arch(path: &Path, format: Format) -> String {
     // ELF: \x7fELF, machine at 18..20
     if b.len() >= 20 && &b[..4] == b"\x7fELF" {
         let le = b[5] != 2;
-        let mach = if le { u16::from_le_bytes([b[18], b[19]]) } else { u16::from_be_bytes([b[18], b[19]]) };
+        let mach = if le {
+            u16::from_le_bytes([b[18], b[19]])
+        } else {
+            u16::from_be_bytes([b[18], b[19]])
+        };
         return match mach {
             0x003E => "x86_64".into(),
             0x0003 => "x86 (32-bit)".into(),
@@ -340,7 +405,8 @@ impl InstallSwap {
     pub fn commit(mut self) -> Result<(), String> {
         self.active = false;
         if let Some(backup) = &self.backup {
-            remove_any(backup).map_err(|e| format!("Could not remove backup {}: {e}", backup.display()))?;
+            remove_any(backup)
+                .map_err(|e| format!("Could not remove backup {}: {e}", backup.display()))?;
         }
         Ok(())
     }
@@ -350,7 +416,8 @@ impl InstallSwap {
         if !self.active {
             return Ok(());
         }
-        remove_any(&self.destination).map_err(|e| format!("Could not remove {}: {e}", self.destination.display()))?;
+        remove_any(&self.destination)
+            .map_err(|e| format!("Could not remove {}: {e}", self.destination.display()))?;
         if let Some(backup) = &self.backup {
             std::fs::rename(backup, &self.destination)
                 .map_err(|e| format!("Could not restore {}: {e}", self.destination.display()))?;
@@ -373,8 +440,11 @@ pub(super) fn stage_entry(src: &Path, dst: &Path) -> Result<InstallSwap, String>
     if !src.exists() {
         return Err(format!("Plugin source does not exist: {}", src.display()));
     }
-    let parent = dst.parent().ok_or_else(|| "Invalid destination path".to_string())?;
-    std::fs::create_dir_all(parent).map_err(|e| format!("Could not prepare {}: {e}", parent.display()))?;
+    let parent = dst
+        .parent()
+        .ok_or_else(|| "Invalid destination path".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("Could not prepare {}: {e}", parent.display()))?;
     let _ = recover_managed_installs_locked(parent);
     let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("plugin");
     let stage = parent.join(format!(".{name}{STAGE_SUFFIX}"));
@@ -384,12 +454,23 @@ pub(super) fn stage_entry(src: &Path, dst: &Path) -> Result<InstallSwap, String>
     };
     cleanup(&stage);
     if stage.exists() || stage.is_symlink() || backup.exists() || backup.is_symlink() {
-        return Err(format!("Could not clean up an interrupted installation in {}", parent.display()));
+        return Err(format!(
+            "Could not clean up an interrupted installation in {}",
+            parent.display()
+        ));
     }
-    let copied = if src.is_dir() { copy_dir_recursive(src, &stage) } else { std::fs::copy(src, &stage).map(|_| ()) };
+    let copied = if src.is_dir() {
+        copy_dir_recursive(src, &stage)
+    } else {
+        std::fs::copy(src, &stage).map(|_| ())
+    };
     if let Err(e) = copied {
         cleanup(&stage);
-        return Err(format!("Failed to copy {} into {}: {e}", src.display(), parent.display()));
+        return Err(format!(
+            "Failed to copy {} into {}: {e}",
+            src.display(),
+            parent.display()
+        ));
     }
     let had_dst = dst.exists();
     if had_dst && let Err(e) = std::fs::rename(dst, &backup) {
@@ -401,27 +482,42 @@ pub(super) fn stage_entry(src: &Path, dst: &Path) -> Result<InstallSwap, String>
             let _ = std::fs::rename(&backup, dst);
         }
         cleanup(&stage);
-        return Err(format!("Could not finalize install at {}: {e}", dst.display()));
+        return Err(format!(
+            "Could not finalize install at {}: {e}",
+            dst.display()
+        ));
     }
-    Ok(InstallSwap { destination: dst.to_path_buf(), backup: had_dst.then_some(backup), active: true, _lock: lock })
+    Ok(InstallSwap {
+        destination: dst.to_path_buf(),
+        backup: had_dst.then_some(backup),
+        active: true,
+        _lock: lock,
+    })
 }
 
 /// Installs `src` into Haze's managed plugin directory and records it in `prefs`.
 pub fn install_plugin(src: &Path, prefs: &mut Prefs) -> Result<InstalledPlugin, String> {
-    let root = managed_plugins_dir()
-        .ok_or_else(|| "Haze's managed plugin directory is unavailable in this environment".to_string())?;
+    let root = managed_plugins_dir().ok_or_else(|| {
+        "Haze's managed plugin directory is unavailable in this environment".to_string()
+    })?;
     install_plugin_to(src, &root, prefs)
 }
 
 /// Installs `src` into explicit managed root `root` (testable without user home side effects).
-pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<InstalledPlugin, String> {
+pub fn install_plugin_to(
+    src: &Path,
+    root: &Path,
+    prefs: &mut Prefs,
+) -> Result<InstalledPlugin, String> {
     let format = match classify_install_source(src) {
         InstallClassification::Plugin(f) => f,
         InstallClassification::Archive(_) => {
-            let report = super::inspect_install_source(src, Some(root), prefs, None, &mut |_, _, _| {})?;
+            let report =
+                super::inspect_install_source(src, Some(root), prefs, None, &mut |_, _, _| {})?;
             let mut installed = None;
             for cand in report.candidates.iter().filter(|c| {
-                c.status.is_recommended() || (cfg!(test) && matches!(c.status, super::ValidationStatus::ValidHeader))
+                c.status.is_recommended()
+                    || (cfg!(test) && matches!(c.status, super::ValidationStatus::ValidHeader))
             }) {
                 installed = Some(install_plugin_to(&cand.source_path, root, prefs)?);
             }
@@ -448,7 +544,12 @@ pub fn install_plugin_to_staged(
 ) -> Result<(InstalledPlugin, Option<InstallSwap>), String> {
     let format = match classify_install_source(src) {
         InstallClassification::Plugin(format) => format,
-        _ => return Err(format!("Not a directly installable plugin: {}", src.display())),
+        _ => {
+            return Err(format!(
+                "Not a directly installable plugin: {}",
+                src.display()
+            ));
+        }
     };
     stage_plugin_to(src, root, prefs, format)
 }
@@ -459,7 +560,9 @@ fn stage_plugin_to(
     prefs: &mut Prefs,
     format: Format,
 ) -> Result<(InstalledPlugin, Option<InstallSwap>), String> {
-    let name = src.file_name().ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
+    let name = src
+        .file_name()
+        .ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
     let dest_dir = root.join(format_subdir(format));
     let dest = dest_dir.join(name);
     // Never silently overwrite an external symlink or a path outside Haze's managed root.
@@ -473,35 +576,65 @@ fn stage_plugin_to(
         prefs.mark_managed(&dest);
         prefs.unquarantine(&dest.to_string_lossy());
         prefs.add_folder(root);
-        return Ok((InstalledPlugin { path: dest, format, overwritten: false }, None));
+        return Ok((
+            InstalledPlugin {
+                path: dest,
+                format,
+                overwritten: false,
+            },
+            None,
+        ));
     }
     let overwritten = dest.exists();
     let swap = stage_entry(src, &dest)?;
     prefs.mark_managed(&dest);
     prefs.unquarantine(&dest.to_string_lossy());
     prefs.add_folder(root);
-    Ok((InstalledPlugin { path: dest, format, overwritten }, Some(swap)))
+    Ok((
+        InstalledPlugin {
+            path: dest,
+            format,
+            overwritten,
+        },
+        Some(swap),
+    ))
 }
 
 /// Safely removes `path`: deletes disk files ONLY if Haze installed/managed it; external files are hidden & unlisted cleanly.
-pub fn safe_remove_plugin(path: &Path, prefs: &mut Prefs, cache: &mut Cache) -> Result<RemoveOutcome, String> {
+pub fn safe_remove_plugin(
+    path: &Path,
+    prefs: &mut Prefs,
+    cache: &mut Cache,
+) -> Result<RemoveOutcome, String> {
     let path_str = path.to_string_lossy().into_owned();
     let uids: Vec<String> = cache
         .files
         .iter()
         .filter(|f| same_path(Path::new(&f.path), path))
-        .flat_map(|f| f.plugins.iter().map(move |p| format!("{}:{}", f.format, p.id)))
+        .flat_map(|f| {
+            f.plugins
+                .iter()
+                .map(move |p| format!("{}:{}", f.format, p.id))
+        })
         .collect();
 
     if prefs.is_managed(path) {
         if path.exists() {
-            let res = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+            let res = if path.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            };
             res.map_err(|e| format!("Could not delete managed plugin {}: {e}", path.display()))?;
         }
         prefs.unmark_managed(path);
         prefs.unquarantine(&path_str);
-        prefs.favorites.retain(|u| !uids.iter().any(|x| crate::plugins::same_uid(x, u)));
-        prefs.hidden.retain(|u| !uids.iter().any(|x| crate::plugins::same_uid(x, u)));
+        prefs
+            .favorites
+            .retain(|u| !uids.iter().any(|x| crate::plugins::same_uid(x, u)));
+        prefs
+            .hidden
+            .retain(|u| !uids.iter().any(|x| crate::plugins::same_uid(x, u)));
         cache.files.retain(|f| !same_path(Path::new(&f.path), path));
         return Ok(RemoveOutcome::DeletedManaged);
     }
@@ -524,7 +657,8 @@ mod tests {
     use std::sync::Arc;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("haze_plug_install_{tag}_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("haze_plug_install_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -538,7 +672,13 @@ mod tests {
         for ext in ["exe", "msi", "pkg", "dmg", "deb", "rpm", "appimage"] {
             let pkg = root.join(format!("VendorSetup.{ext}"));
             std::fs::write(&pkg, b"MZ").unwrap();
-            assert!(matches!(classify_install_source(&pkg), InstallClassification::Installer { .. }), "{ext}");
+            assert!(
+                matches!(
+                    classify_install_source(&pkg),
+                    InstallClassification::Installer { .. }
+                ),
+                "{ext}"
+            );
             let err = install_plugin_to(&pkg, &dst, &mut prefs).unwrap_err();
             assert!(
                 err.contains("proprietary")
@@ -585,7 +725,12 @@ mod tests {
         // VST3 bundle directory installs intact with subdirectories.
         let inst_vst3 = install_plugin_to(&src_vst3, &managed_root, &mut prefs).unwrap();
         assert_eq!(inst_vst3.format, Format::Vst3);
-        assert!(inst_vst3.path.join("Contents/x86_64-linux/TestEq.so").exists());
+        assert!(
+            inst_vst3
+                .path
+                .join("Contents/x86_64-linux/TestEq.so")
+                .exists()
+        );
 
         // Safe removal of Haze-managed plugin deletes disk files; external plugin preserves disk file.
         let ext_file = root.join("External.clap");
@@ -605,12 +750,21 @@ mod tests {
             ],
             ..Cache::default()
         };
-        assert_eq!(safe_remove_plugin(&inst_clap.path, &mut prefs, &mut cache).unwrap(), RemoveOutcome::DeletedManaged);
+        assert_eq!(
+            safe_remove_plugin(&inst_clap.path, &mut prefs, &mut cache).unwrap(),
+            RemoveOutcome::DeletedManaged
+        );
         assert!(!inst_clap.path.exists());
         assert!(!prefs.is_managed(&inst_clap.path));
 
-        assert_eq!(safe_remove_plugin(&ext_file, &mut prefs, &mut cache).unwrap(), RemoveOutcome::UnlistedExternal);
-        assert!(ext_file.exists(), "external plugin on disk MUST never be deleted by safe_remove_plugin");
+        assert_eq!(
+            safe_remove_plugin(&ext_file, &mut prefs, &mut cache).unwrap(),
+            RemoveOutcome::UnlistedExternal
+        );
+        assert!(
+            ext_file.exists(),
+            "external plugin on disk MUST never be deleted by safe_remove_plugin"
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -649,9 +803,18 @@ mod tests {
             std::fs::write(p, b"data").unwrap();
         }
         let found = vec![
-            Found { path: q.clone(), format: Format::Clap },
-            Found { path: a.clone(), format: Format::Clap },
-            Found { path: b.clone(), format: Format::Clap },
+            Found {
+                path: q.clone(),
+                format: Format::Clap,
+            },
+            Found {
+                path: a.clone(),
+                format: Format::Clap,
+            },
+            Found {
+                path: b.clone(),
+                format: Format::Clap,
+            },
         ];
         let mut quarantined = vec![q.to_string_lossy().into_owned()];
         quarantined.sort();
@@ -676,7 +839,11 @@ mod tests {
             &|_, _, _| {},
         );
         assert!(aborted, "sweep should report cancellation");
-        assert_eq!(probes.load(std::sync::atomic::Ordering::Relaxed), 2, "quarantined skipped & aborted on B");
+        assert_eq!(
+            probes.load(std::sync::atomic::Ordering::Relaxed),
+            2,
+            "quarantined skipped & aborted on B"
+        );
         assert!(cache.files.iter().any(|f| f.path == a.to_string_lossy()));
         assert!(!cache.files.iter().any(|f| f.path == b.to_string_lossy()));
         let _ = std::fs::remove_dir_all(&root);
@@ -702,7 +869,10 @@ mod tests {
         drop(replacement);
         assert_eq!(std::fs::read(&destination).unwrap(), b"old");
 
-        stage_entry(&source, &destination).unwrap().commit().unwrap();
+        stage_entry(&source, &destination)
+            .unwrap()
+            .commit()
+            .unwrap();
         assert_eq!(std::fs::read(&destination).unwrap(), b"new");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -718,7 +888,11 @@ mod tests {
         // 1. Orphaned partial staging directory/file should be ignored by discover and cleaned by recovery.
         let stage_dir = vst3_dir.join(format!(".BrokenBundle.vst3{STAGE_SUFFIX}"));
         std::fs::create_dir_all(stage_dir.join("Contents/x86_64-linux")).unwrap();
-        std::fs::write(stage_dir.join("Contents/x86_64-linux/BrokenBundle.so"), b"partial").unwrap();
+        std::fs::write(
+            stage_dir.join("Contents/x86_64-linux/BrokenBundle.so"),
+            b"partial",
+        )
+        .unwrap();
 
         let valid_vst3 = vst3_dir.join("Healthy.vst3");
         std::fs::create_dir_all(valid_vst3.join("Contents/x86_64-linux")).unwrap();
@@ -736,18 +910,31 @@ mod tests {
         std::fs::write(&live_clap, b"VERSION_2_LIVE").unwrap();
         std::fs::write(&stale_backup, b"VERSION_1_OLD").unwrap();
 
-        let dir_entry =
-            crate::plugin_db::SearchDir { path: root.clone(), kind: crate::plugin_db::DirKind::Added, on: true };
+        let dir_entry = crate::plugin_db::SearchDir {
+            path: root.clone(),
+            kind: crate::plugin_db::DirKind::Added,
+            on: true,
+        };
         let discovered = crate::plugin_db::discover(&[dir_entry], Vec::new());
-        assert!(!discovered.iter().any(|f| f.path.to_string_lossy().contains("BrokenBundle")));
+        assert!(
+            !discovered
+                .iter()
+                .any(|f| f.path.to_string_lossy().contains("BrokenBundle"))
+        );
         assert!(discovered.iter().any(|f| f.path == valid_vst3));
 
         let actions = recover_managed_installs(&root);
-        assert!(actions.len() >= 3, "expected cleanup + restore actions, got {actions:?}");
+        assert!(
+            actions.len() >= 3,
+            "expected cleanup + restore actions, got {actions:?}"
+        );
         assert!(!stage_dir.exists());
         assert!(!stage_clap.exists());
         assert!(!backup_clap.exists());
-        assert_eq!(std::fs::read(clap_dir.join("Upgrade.clap")).unwrap(), b"VERSION_1_GOOD");
+        assert_eq!(
+            std::fs::read(clap_dir.join("Upgrade.clap")).unwrap(),
+            b"VERSION_1_GOOD"
+        );
         assert!(!stale_backup.exists());
         assert_eq!(std::fs::read(&live_clap).unwrap(), b"VERSION_2_LIVE");
 

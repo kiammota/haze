@@ -31,7 +31,11 @@ fn hit(ui: &mut Ui, r: Rect, a: RAct, hint: &'static str) -> bool {
 
 pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let t = ui.t;
-    let extra = if internal_shown(s, b) { INTERNAL_H } else { 0.0 };
+    let extra = if internal_shown(s, b) {
+        INTERNAL_H
+    } else {
+        0.0
+    };
     let r = Rect::new(b.at.0, b.at.1, SIZE.0, SIZE.1 + extra);
     let rad = 0.0;
     hit(ui, r, RAct::Body, "");
@@ -47,19 +51,38 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         r.x + 10.0,
         r.y + 7.0,
         t.text,
-        if all { "Link all parameters" } else { "Remote control settings" },
+        if all {
+            "Link all parameters"
+        } else {
+            "Remote control settings"
+        },
     );
     let x = Rect::new(r.right() - 24.0, r.y + 4.0, 20.0, 20.0);
     let hov = super::close_button(ui, x, x, Action::Remote(RAct::Close), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, x.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
+    ui.c.icon(
+        &ui::tabler::X,
+        x.inset(3.0),
+        if hov { t.tx(0xffffff) } else { t.text },
+    );
     // The target's name.
     let name = match b.target {
-        _ if all => format!("{}: {} parameters", crate::remote_ui::group_name(s, b), b.all.len()),
+        _ if all => format!(
+            "{}: {} parameters",
+            crate::remote_ui::group_name(s, b),
+            b.all.len()
+        ),
         t => crate::typein_ui::caption(s, t),
     };
     let field = Rect::new(r.x + 10.0, r.y + 32.0, r.w - 20.0, 22.0);
     kit::sunken(ui.c, t, field, t.s(0x141516));
-    ui.c.text_clip(f, field.x + 6.0, field.y + 3.0, field.w - 12.0, t.text, name.trim_start_matches("Value for "));
+    ui.c.text_clip(
+        f,
+        field.x + 6.0,
+        field.y + 3.0,
+        field.w - 12.0,
+        t.text,
+        name.trim_start_matches("Value for "),
+    );
 
     // MIDI controller.
     let gy = r.y + 64.0;
@@ -68,10 +91,20 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let ch = (b.ch + 1).to_string();
     let cc = b.cc.map_or_else(|| "---".into(), |c| c.to_string());
     for (i, (label, v, a, hint)) in [
-        ("Port", port, RAct::Port, "MIDI input port number (--- = any device)"),
+        (
+            "Port",
+            port,
+            RAct::Port,
+            "MIDI input port number (--- = any device)",
+        ),
         ("Channel", ch, RAct::Channel, "MIDI channel number"),
         if all {
-            ("First ctrl", cc, RAct::Ctrl, "Controller of the first parameter (the next ones follow)")
+            (
+                "First ctrl",
+                cc,
+                RAct::Ctrl,
+                "Controller of the first parameter (the next ones follow)",
+            )
         } else {
             ("Ctrl", cc, RAct::Ctrl, "Continuous Controller number")
         },
@@ -84,14 +117,35 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         hit(ui, bx, a, hint);
         value_red(ui, bx, &v);
     }
-    check(ui, r.x + 30.0, gy + 76.0, b.auto, RAct::Auto, "Auto detect", "Just move your MIDI controller");
+    check(
+        ui,
+        r.x + 30.0,
+        gy + 76.0,
+        b.auto,
+        RAct::Auto,
+        "Auto detect",
+        "Just move your MIDI controller",
+    );
     let omni = crate::remote::omni_kind(b.target);
-    check(ui, r.x + 150.0, gy + 76.0, b.omni && omni, RAct::Omni, "Omni", "Input goes to the selected channel");
+    check(
+        ui,
+        r.x + 150.0,
+        gy + 76.0,
+        b.omni && omni,
+        RAct::Omni,
+        "Omni",
+        "Input goes to the selected channel",
+    );
     if !omni {
         super::settings::grey(ui, Rect::new(r.x + 140.0, gy + 67.0, 70.0, 18.0));
     }
     let mode = Rect::new(r.x + 20.0, gy + 88.0, 90.0, 21.0);
-    let hov = hit(ui, mode, RAct::Mode, "How to treat a note or button link (click for the next)");
+    let hov = hit(
+        ui,
+        mode,
+        RAct::Mode,
+        "How to treat a note or button link (click for the next)",
+    );
     combo(ui, mode, b.mode.name(), hov);
     ui.c.text(f, mode.right() + 8.0, mode.y + 3.0, t.text, "Mode");
 
@@ -103,19 +157,35 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let pts: Vec<(f32, f32)> = (0..=24)
         .map(|i| {
             let x = i as f32 / 24.0;
-            (graph.x + 3.0 + x * (graph.w - 6.0), graph.bottom() - 3.0 - b.formula.map(x) * (graph.h - 6.0))
+            (
+                graph.x + 3.0 + x * (graph.w - 6.0),
+                graph.bottom() - 3.0 - b.formula.map(x) * (graph.h - 6.0),
+            )
         })
         .collect();
     ui.c.polyline(&pts, 1.5, t.glyph);
     let fr = Rect::new(r.x + 90.0, gy + 24.0, 150.0, 21.0);
-    let hov = hit(ui, fr, RAct::Formula, "Mapping formula (click for the next)");
+    let hov = hit(
+        ui,
+        fr,
+        RAct::Formula,
+        "Mapping formula (click for the next)",
+    );
     combo(ui, fr, b.formula.name(), hov);
     ui.c.text(Font::new(12), fr.x, gy + 50.0, dim, b.formula.note());
 
     // Smoothing.
     let gy = r.y + 266.0;
     group(ui, r, gy, 46.0, "Smoothing");
-    check(ui, r.x + 30.0, gy + 32.0, b.smooth, RAct::Smooth, "Smoothing", "Enable automation smoothing");
+    check(
+        ui,
+        r.x + 30.0,
+        gy + 32.0,
+        b.smooth,
+        RAct::Smooth,
+        "Smoothing",
+        "Enable automation smoothing",
+    );
     let tb = Rect::new(r.x + 150.0, gy + 22.0, 50.0, 21.0);
     hit(ui, tb, RAct::Time, "Smoothing envelope time (milliseconds)");
     value_red(ui, tb, &b.time.to_string());
@@ -135,7 +205,12 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
             RAct::Internal,
             "Link assignment: an automation clip that drives the control (click for the next)",
         );
-        combo(ui, cb, &crate::auto_targets::internal_name(s, b.internal), hov);
+        combo(
+            ui,
+            cb,
+            &crate::auto_targets::internal_name(s, b.internal),
+            hov,
+        );
     }
     check(
         ui,
@@ -148,11 +223,18 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     );
     let reset = Rect::new(r.x + 10.0, r.bottom() - 32.0, 80.0, 24.0);
     let accept = Rect::new(r.right() - 90.0, r.bottom() - 32.0, 80.0, 24.0);
-    for (bt, a, label, hint) in
-        [(reset, RAct::Reset, "Reset", "Reset all settings"), (accept, RAct::Accept, "Accept", "Make the link")]
-    {
+    for (bt, a, label, hint) in [
+        (reset, RAct::Reset, "Reset", "Reset all settings"),
+        (accept, RAct::Accept, "Accept", "Make the link"),
+    ] {
         let hov = hit(ui, bt, a, hint);
-        kit::bordered(ui.c, bt, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+        kit::bordered(
+            ui.c,
+            bt,
+            2.0,
+            t.s(0x161819),
+            kit::face(t.s(0x212425), kit::State::hover(hov)),
+        );
         ui.c.text_center(f, bt, if hov { t.glyph } else { t.text }, label);
     }
 }
@@ -174,7 +256,13 @@ fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: RAct, label: &'static str, h
     let hov = hit(ui, Rect::new(x - 8.0, cy - 9.0, w + 26.0, 18.0), a, hint);
     led(ui, x, cy, on, hov);
     let lh = ui.c.line_height(f);
-    ui.c.text(f, x + 11.0, (cy - lh / 2.0).round(), if hov { t.glyph } else { t.text }, label);
+    ui.c.text(
+        f,
+        x + 11.0,
+        (cy - lh / 2.0).round(),
+        if hov { t.glyph } else { t.text },
+        label,
+    );
 }
 
 fn combo(ui: &mut Ui, r: Rect, v: &str, hov: bool) {
