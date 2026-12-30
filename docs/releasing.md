@@ -37,9 +37,12 @@ The build jobs name the files as above for a stable release; the publish job giv
 The `.exe` and the AppImage have no version in their names: an update replaces the file in place, keeping its name, so
 shortcuts to it never break. The release's title and Haze itself say which version it is.
 
-The release notes come from [eng/packaging/release-notes.md](../eng/packaging/release-notes.md) (how to install and
-open the builds, including the macOS steps past Gatekeeper), followed by GitHub's list of the pull requests since the
-previous release on that channel. The first release on a channel has no such list.
+The release notes use [eng/packaging/release-notes.md](../eng/packaging/release-notes.md) for installation guidance.
+The release workflow adds a user summary and sections for features, improvements, fixes, audio, plugins, performance,
+breaking changes and technical changes. The [notes generator](../eng/scripts/release/notes.py) reads commit messages
+since the previous tag, including direct pushes, and links commits and PR numbers when present. Conventional Commit
+types and scopes determine the sections. Without a previous tag, the notes describe the candidate commit only.
+The signed manifest retains its existing list of change titles for updater compatibility.
 
 ## Nightly build identity
 

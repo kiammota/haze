@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from eng.scripts.common.process import ROOT, capture
 from eng.scripts.release.names import built
+from eng.scripts.release import manifest, notes
 from eng.scripts.release.plan import PlanError, make_plan
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -115,6 +116,32 @@ class ReleaseTests(unittest.TestCase):
         fields = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
         self.assertEqual(fields["sha"], self.git("rev-parse", "HEAD"))
         self.assertEqual(fields["channel"], "nightly")
+
+    def test_categorized_notes_include_direct_commits_and_pr_links(self):
+        self.git("tag", "v0.1.0")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat(audio): add monitoring (#42)")
+        self.git("commit", "-q", "--allow-empty", "-m", "fix(plugins): restore state")
+        self.git("commit", "-q", "--allow-empty", "-m", "perf(engine)!: change buffer contract")
+        entries = notes.commits("HEAD", "v0.1.0", self.repo)
+        self.assertEqual(len(entries), 3)
+        rendered = notes.render(entries, "owner/haze")
+        for heading in notes.HEADINGS:
+            self.assertIn(f"### {heading}", rendered)
+        self.assertIn("https://github.com/owner/haze/pull/42", rendered)
+        self.assertIn(f"https://github.com/owner/haze/commit/{entries[0][0]}", rendered)
+        self.assertIn("### Breaking changes\n\n- change buffer contract", rendered)
+        self.assertEqual(manifest.notes(notes.manifest_notes(entries)),
+                         ["change buffer contract", "restore state", "add monitoring"])
+        self.assertEqual(len(notes.commits("HEAD", cwd=self.repo)), 1)
+
+    def test_note_classification_handles_merge_and_breaking_footer(self):
+        entry = ("a" * 40, "Merge pull request #7 from owner/branch",
+                 "fix(vst3): restore state\n\nBREAKING CHANGE: old format removed")
+        _, title, pr, categories = notes.describe(entry)
+        self.assertEqual((title, pr), ("restore state", "7"))
+        self.assertEqual(categories, {"Fixes", "Plugins", "Breaking changes"})
+        with self.assertRaises(ValueError):
+            notes.render([entry], "invalid repo")
 
     def test_names_and_manifests(self):
         notes = self.root / "notes.md"
