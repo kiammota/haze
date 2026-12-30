@@ -19,7 +19,7 @@ from eng.scripts.common.process import ROOT
 
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 METHOD_CALL = re.compile(r"\.[A-Za-z_]\w*\s*\(")
-CLOSURE = re.compile(r"\|[^|\n]*\|")
+CLOSURE = re.compile(r"(?:^|[=(,:]\s*|\b(?:move|return)\s+)\|[^|\n]*\|")
 
 def compact_statements(code):
     """Ignore semicolons inside array types, array values, and macro arguments."""
@@ -48,9 +48,12 @@ def candidates(line):
     calls = len(METHOD_CALL.findall(code))
     if calls >= 4 or (calls >= 2 and len(line) > 100):
         result.append("method_chain")
-    complex_body = any(token in code for token in (";", " if ", " match ", " for "))
-    if CLOSURE.search(code) and (complex_body or len(line) > 100):
-        result.append("complex_closure")
+    closure = CLOSURE.search(code)
+    if closure:
+        body = code[closure.end():]
+        complex_body = any(token in body for token in (";", " if ", " match ", " for "))
+        if complex_body or len(line) > 100:
+            result.append("complex_closure")
     return result
 
 

@@ -14,6 +14,7 @@ class ReadabilityInventoryTests(unittest.TestCase):
         self.assertIn("method_chain", candidates("value.map(a).filter(b).take(1).collect()"))
         self.assertIn("complex_closure", candidates("items.map(|item| { let next = item + 1; next })"))
         self.assertNotIn("compact_statements", candidates("let values = [0; 5];"))
+        self.assertNotIn("complex_closure", candidates("if ready || paused { stop(); }"))
         self.assertNotIn("compact_statements", candidates('let text = "one; two"; // a; b'))
         self.assertIn("long_line", candidates("x" * 101))
 
