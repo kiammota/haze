@@ -2421,6 +2421,20 @@ impl HostPlugin for IsolatedPlugin {
             .store(true, Ordering::Release);
         self.flushed_params
             .store(self.events.len(), Ordering::Release);
+        drop(remote);
+        drop(parameters);
+
+        // Offline rendering may advance faster than the control worker. Fence
+        // the queued edit before the next block, after releasing reader locks.
+        if matches!(self.render_mode, engine::RenderMode::Offline { .. }) {
+            return matches!(
+                self.process.request_with_timeout(
+                    ControlCommand::FlushParams(Vec::new()),
+                    self.config.control_timeout,
+                ),
+                Some(ControlReply::Complete)
+            );
+        }
         true
     }
 
