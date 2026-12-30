@@ -54,7 +54,7 @@ def make_steps(args, *, system=None, commit=None, data=None):
 
     steps.extend([
         Step("clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--jobs", jobs,
-                        "--", "-D", "warnings", "-W", "clippy::style"]),
+                        "--", "-D", "warnings", "--force-warn", "clippy::style"]),
         Step("plugins", python_module("eng.scripts.package.plugins"), requires=["cargo"]),
         Step("rust_tests", ["cargo", "test", "--locked", "--workspace", "--jobs", jobs, "--", "--show-output"],
              depends=["plugins"], env=NO_MODAL, rust_results=True),

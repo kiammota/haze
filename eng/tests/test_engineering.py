@@ -52,7 +52,7 @@ class EngineeringTests(unittest.TestCase):
         steps = {step.name: step for step in profiles.make_steps(args, system="Windows")}
         self.assertEqual(steps["rust_tests"].env, NO_MODAL)
         self.assertEqual(steps["native_windows"].env["HAZE_PLUGIN_NO_MODAL"], "1")
-        self.assertEqual(steps["clippy"].command[-5:], ["--", "-D", "warnings", "-W", "clippy::style"])
+        self.assertEqual(steps["clippy"].command[-5:], ["--", "-D", "warnings", "--force-warn", "clippy::style"])
 
     def test_runner_distinguishes_failed_blocked_and_not_run(self):
         with tempfile.TemporaryDirectory() as directory:

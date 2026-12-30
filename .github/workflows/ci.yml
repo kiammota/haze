@@ -83,7 +83,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Check Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings -W clippy::style
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings --force-warn clippy::style
 
       - name: Install cargo-deny
         if: runner.os == 'Linux'

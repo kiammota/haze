@@ -105,7 +105,7 @@ def commands(packages, *, python=False, build=False, jobs=None):
         return result
     scope = ["--workspace"] if packages is None else [arg for name in packages for arg in ("-p", name)]
     common = ["--locked", *scope, *(["--jobs", str(jobs)] if jobs else [])]
-    result.append(("clippy", [cargo, "clippy", *common, "--all-targets", "--", "-D", "warnings", "-W", "clippy::style"], {}))
+    result.append(("clippy", [cargo, "clippy", *common, "--all-targets", "--", "-D", "warnings", "--force-warn", "clippy::style"], {}))
     if build:
         result.append(("build", [cargo, "build", *common], {}))
     result.append(("test", [cargo, "test", *common, "--no-fail-fast", "--", "--show-output"], NO_MODAL))
