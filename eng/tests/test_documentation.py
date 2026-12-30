@@ -50,7 +50,7 @@ class DocumentationTests(unittest.TestCase):
                     self.assertTrue("## Responsibilities" in headings or "## Modules" in headings)
 
     def test_local_markdown_links_resolve(self):
-        pages = technical_pages() + module_readmes() + [ROOT / name for name in ("README.md", "CONTRIBUTING.md", "ROADMAP.md")]
+        pages = technical_pages() + module_readmes() + [ROOT / name for name in ("README.md", "CONTRIBUTING.md")]
         for path in pages:
             for target in re.findall(r"!?\[[^\]\n]*\]\(([^)\n]+)\)", prose(path.read_text(encoding="utf-8-sig"))):
                 url = urlsplit(target.strip("<>"))

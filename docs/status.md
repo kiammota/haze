@@ -6,8 +6,8 @@ The details behind the [Status](../README.md#status) table, area by area. Contro
 that is not implemented yet are greyed out in the application: hovering one says "not available yet", and
 clicking it does nothing. Not everything missing has a control: many features of FL Studio are simply absent from the
 menus, and a few controls look live but change nothing heard (the Release lanes of the piano roll and the graph
-editor, the rack's Loop step channels / Loop all channels). The full, item-by-item roadmap lives on the
-[roadmap](../ROADMAP.md).
+editor, the rack's Loop step channels / Loop all channels). Release acceptance is tracked in the
+[1.0 readiness record](release-readiness-1.0.md).
 
 ✅ usable · 🚧 partial · ❌ not available yet
 
@@ -85,9 +85,10 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 
 ## 🚧 Song arrangement
 
-- Not yet: a clip properties window, per-clip pitch, pan and reverse, chop and merge, Make unique for automation
-  clips, fade and gain right-click menus, per-track height. Consolidate and Export all playlist tracks render without
-  hosted instruments and effects, so plugin channels come out silent (Consolidate still mutes the source clips)
+- Audio clips have their own pitch, pan and reverse, with chop and fade/gain controls. Track headers support
+  per-track height. A dedicated clip properties window, merging and Make unique for automation clips remain open.
+  Consolidate and Export all playlist tracks use the export path with hosted plugins; verify their audio against live
+  playback with real plugins.
 - Playlist with pattern, audio and automation clips
 - The playlist's bars, ruler and Bar snap follow the project's time signature; a time signature marker starts bars of
   its own length from where it sits
@@ -427,8 +428,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   with the knob's value there (one undo step). Mixer and toolbar knobs have a shorter menu without them
 - Not yet in the event editor: Auto smoothing, Center, its File, View, Helpers, Snap, Target and Time markers menus,
   Trim selection, Turn into automation clip's Sensitivity box, a detached window
-- Not yet for clips: editing an automation clip's targets (ADD ▸ Automation clip makes a clip that can't be linked to
-  anything), and an automation entry on stereo separation, slot mix, sends, main volume and main pitch
+- An automation clip's Target links list adds controls as they are adjusted, deletes the selected target and locates
+  its control. Remote control settings can also link a control to an existing clip. These changes support undo.
+- Not yet: an automation entry on stereo separation, slot mix, sends, main volume and main pitch
 
 ## 🚧 Project files
 

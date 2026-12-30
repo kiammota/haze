@@ -8,7 +8,7 @@
 
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
-[![Development](https://img.shields.io/badge/Development-Active-238636?style=flat-square)](ROADMAP.md)
+[![Development](https://img.shields.io/badge/Development-Active-238636?style=flat-square)](docs/release-readiness-1.0.md)
 
 ![Windows](https://img.shields.io/badge/Windows-18181B?style=flat-square&logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-18181B?style=flat-square&logo=linux&logoColor=white)
@@ -16,7 +16,7 @@
 
 [Features](#features) ·
 [Downloads](https://github.com/kiammota/haze/releases) ·
-[Roadmap](ROADMAP.md) ·
+[Release readiness](docs/release-readiness-1.0.md) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
@@ -70,7 +70,7 @@ Current engineering priorities include:
 
 Your music deserves backups. So does your sanity.
 
-See the [roadmap](ROADMAP.md) for development milestones.
+See the [1.0 release readiness record](docs/release-readiness-1.0.md) for development milestones.
 
 ## Project compatibility
 
@@ -212,6 +212,6 @@ Free software for music creation.
 
 [GitHub](https://github.com/kiammota/haze) ·
 [Issues](https://github.com/kiammota/haze/issues) ·
-[Roadmap](ROADMAP.md)
+[Release readiness](docs/release-readiness-1.0.md)
 
 </div>

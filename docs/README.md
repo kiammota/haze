@@ -33,4 +33,5 @@ This index links to the main references for using, developing, and validating Ha
 - [Haze QA](../eng/QA.md) describes native smoke tests and benchmarks.
 - [Backend and interaction profiling](backend-interaction-profiling.md) records measured interaction behavior.
 - [Runtime stabilization audit](runtime-stabilization.md) tracks runtime validation and remaining checks.
+- [Haze 1.0 release readiness](release-readiness-1.0.md) tracks scope, evidence and acceptance work.
 - [Alpha checklist](alpha-checklist.md) records release acceptance criteria.
