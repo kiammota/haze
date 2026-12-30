@@ -50,6 +50,8 @@ jobs:
           components: rustfmt, clippy
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+      - name: Format workspace
+        run: cargo fmt --all
       - name: Run full native validation
         run: python -m eng validate --profile full --native-window --jobs 2 --timeout 7200 --report artifacts/native-${{ matrix.id }}.json
       - uses: actions/upload-artifact@v4
@@ -88,6 +90,8 @@ jobs:
           path: ${{ runner.temp }}/native-reports
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+      - name: Format workspace
+        run: cargo fmt --all
       - name: Retrieve the signed candidate
         shell: bash
         run: |

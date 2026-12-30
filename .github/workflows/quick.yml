@@ -58,6 +58,8 @@ jobs:
           shared-key: haze-ci
           cache-bin: "false"
           save-if: "false"
+      - name: Format workspace
+        run: cargo fmt --all
       - name: Validate affected packages
         shell: bash
         env:

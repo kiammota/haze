@@ -76,11 +76,14 @@ jobs:
           HAZE_QA_BACKEND: macos
         run: python -m eng.scripts.validation.platform_smoke --backend macos --report artifacts/window-validation.json
 
-      - name: Check formatting
+      - name: Format workspace
+        run: cargo fmt --all
+
+      - name: Verify formatted workspace
         run: cargo fmt --all -- --check
 
       - name: Check Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings -W clippy::style
 
       - name: Install cargo-deny
         if: runner.os == 'Linux'

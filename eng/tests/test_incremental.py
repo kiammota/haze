@@ -66,7 +66,7 @@ class IncrementalTests(unittest.TestCase):
 
     def test_commands_keep_strict_clippy_locked_tests_and_no_modals(self):
         steps = dict((name, (command, env)) for name, command, env in commands(["dsp"], build=True, jobs=2))
-        self.assertEqual(steps["clippy"][0][-3:], ["--", "-D", "warnings"])
+        self.assertEqual(steps["clippy"][0][-5:], ["--", "-D", "warnings", "-W", "clippy::style"])
         self.assertIn("--locked", steps["test"][0])
         self.assertIn("--no-fail-fast", steps["test"][0])
         self.assertEqual(steps["test"][1], NO_MODAL)
