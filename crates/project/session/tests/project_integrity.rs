@@ -17,6 +17,8 @@ use session::transport::Transport;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+mod support;
+
 struct TestDirectory(PathBuf);
 
 impl TestDirectory {
@@ -136,6 +138,7 @@ fn imported_flp_can_be_edited_saved_and_reopened_as_hz() {
         .push(flp::project::default_arrangement());
     let mut flp = flp::project::create(&project).unwrap();
     flp::project::apply(&project, &mut flp).unwrap();
+    support::set_version(&mut flp, support::SUPPORTED_VERSION);
     let source_bytes = flp.to_bytes().unwrap();
     fs::write(&source, &source_bytes).unwrap();
 
@@ -166,6 +169,25 @@ fn imported_flp_can_be_edited_saved_and_reopened_as_hz() {
         (67, 96, 83, 39)
     );
     assert!(note.slide());
+}
+
+#[test]
+fn unsupported_and_unknown_flp_versions_are_rejected() {
+    let dir = TestDirectory::new();
+    let path = dir.join("Version check.flp");
+    let settings = SettingsStore::memory();
+    let project = session::projects::default_project(&settings);
+    let mut file = flp::project::create(&project).unwrap();
+    for (version, expected) in [
+        (&b"26.1.7.5654\0"[..], "unsupported older version"),
+        (&b"26.3.0\0"[..], "not yet validated"),
+        (&b"unknown\0"[..], "unrecognized"),
+    ] {
+        support::set_version(&mut file, version);
+        fs::write(&path, file.to_bytes().unwrap()).unwrap();
+        let error = project_io::read_with_metadata(&path).err().unwrap();
+        assert!(error.0.contains(expected), "{error:?}");
+    }
 }
 
 fn crc32(bytes: &[u8]) -> u32 {

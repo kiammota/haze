@@ -19,6 +19,8 @@ use model::{
 use session::export::{Options, Tail};
 use session::parity_diag::{diagnose_project_file, diagnose_project_file_in_mode};
 
+mod support;
+
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -334,7 +336,8 @@ fn real_flp_and_hz_projects_stage_by_stage_parity_diag() {
 
     // Save as real FLP and real .hz
     let flp_path = dir.0.join("complex_test.flp");
-    let flp_file = flp::project::create(&project).expect("create flp");
+    let mut flp_file = flp::project::create(&project).expect("create flp");
+    support::set_version(&mut flp_file, support::SUPPORTED_VERSION);
     std::fs::write(&flp_path, flp_file.to_bytes().expect("flp bytes")).unwrap();
 
     let hz_path = dir.0.join("complex_test.hz");
