@@ -144,6 +144,10 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 )
             });
             let min = if alt { 1 } else { snap_unit(s, g.bar_w) } as i64;
+            if dt != 0 && !s.playlist.stretch_base.is_empty() && !prepare_stretch_variants(s, &orig)
+            {
+                return;
+            }
             for &(i, o) in &orig {
                 if source_kind(&s.session, o.source) == PickKind::Audio
                     && s.playlist.stretch_base.is_empty()
@@ -172,6 +176,10 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                     &skip,
                 )
             });
+            if dt != 0 && !s.playlist.stretch_base.is_empty() && !prepare_stretch_variants(s, &orig)
+            {
+                return;
+            }
             for &(i, o) in &orig {
                 if source_kind(&s.session, o.source) == PickKind::Audio
                     && s.playlist.stretch_base.is_empty()
@@ -605,9 +613,22 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
                 }
             }
         }
-        PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } if !s.playlist.stretch_base.is_empty() => {
+        PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. }
+            if !s.playlist.stretch_base.is_empty() =>
+        {
             // Stretched channels: their Lemon Sampler takes the new stretch settings (§9b).
-            for (ch, _) in std::mem::take(&mut s.playlist.stretch_base) {
+            let mut channels: Vec<_> = orig
+                .iter()
+                .filter_map(|(index, _)| match clips(&s.session).get(*index)?.source {
+                    ClipSource::Channel(channel) => Some(channel),
+                    _ => None,
+                })
+                .collect();
+            channels.sort_unstable();
+            channels.dedup();
+            s.playlist.stretch_base.clear();
+            s.playlist.stretch_prepared = false;
+            for ch in channels {
                 let Some(row) = s
                     .session
                     .project

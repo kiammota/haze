@@ -77,6 +77,8 @@ pub struct PlaylistState {
     /// audio clip's channel's whole sample lasted when it started.
     pub stretch: bool,
     pub stretch_base: Vec<(u16, f64)>,
+    /// Whether the current resize has already made shared audio clips independent.
+    pub stretch_prepared: bool,
     /// Track-indexed temporal intervals placed during the active Paint drag, preventing intra-gesture overlaps
     /// without scanning the entire arrangement on every pointer move.
     pub paint_placed: std::collections::HashMap<u16, Vec<(f64, f64)>>,
@@ -147,6 +149,7 @@ impl Default for PlaylistState {
             arr_added: None,
             stretch: false,
             stretch_base: Vec::new(),
+            stretch_prepared: false,
             paint_placed: std::collections::HashMap::new(),
             brush: None,
             brush_whole: false,

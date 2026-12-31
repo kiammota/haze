@@ -218,14 +218,104 @@ pub fn next_snap(p: EditorSnap) -> EditorSnap {
     EditorSnap::Grid(at.map_or(Snap::Line, |i| CYCLE[(i + 1) % CYCLE.len()]))
 }
 
+/// Give each selected clip its own channel before changing shared stretch settings.
+/// The clone and clip reassignment form one undoable command.
+pub fn prepare_stretch_variants(s: &mut State, originals: &[(usize, Clip)]) -> bool {
+    if s.playlist.stretch_prepared {
+        return true;
+    }
+    let audio: Vec<_> = originals
+        .iter()
+        .filter_map(|&(index, clip)| {
+            let ClipSource::Channel(channel) = clip.source else {
+                return None;
+            };
+            s.playlist
+                .stretch_base
+                .iter()
+                .any(|&(ch, _)| ch == channel)
+                .then_some((index, channel))
+        })
+        .collect();
+    let shared = audio.iter().any(|&(_, channel)| {
+        s.session
+            .project
+            .arrangements
+            .iter()
+            .flat_map(|arrangement| &arrangement.clips)
+            .filter(|clip| clip.source == ClipSource::Channel(channel))
+            .take(2)
+            .count()
+            > 1
+    });
+    if !shared {
+        s.playlist.stretch_prepared = true;
+        return true;
+    }
+
+    crate::mixer::track_ids(s);
+    clip_ids(s);
+    let mut commands = Vec::new();
+    for &(_, channel) in &audio {
+        let Some(id) = s
+            .session
+            .project
+            .channels
+            .iter()
+            .find(|c| c.index == channel)
+            .map(|c| c.id.0)
+        else {
+            return false;
+        };
+        commands.push(Command::CloneChannel {
+            channel: id,
+            at_end: true,
+        });
+    }
+    // The initial playlist snapshot is replaced by the clone command's undo step.
+    crate::history::unrecord(&mut s.session);
+    let result =
+        crate::control_ui::command_then(s, "Stretch audio clips", commands, |s, results| {
+            let project = &s.session.project;
+            let list = clips(&s.session)
+                .iter()
+                .enumerate()
+                .map(|(index, clip)| {
+                    let mut entry = crate::control::command::ClipIn::of(clip, project);
+                    if let Some(at) = audio.iter().position(|&(i, _)| i == index) {
+                        let id = results[at]["channel"].as_u64().expect("cloned channel id") as u32;
+                        (entry.pattern, entry.channel) = (None, Some(id));
+                    }
+                    entry
+                })
+                .collect();
+            vec![Command::SetClips { clips: list }]
+        });
+    if let Err(error) = result {
+        snapshot(&mut s.session);
+        s.message = Some(error);
+        return false;
+    }
+    s.playlist.stretch_prepared = true;
+    true
+}
+
 /// Stretch mode (§9b): an audio clip resized to `len` ticks at `pos` keeps showing the same part of its sample: its
 /// channel's stretch time becomes the whole sample's stretched length times the new / old clip length, the multiplier
 /// back at 1, the method and pitch kept (FL does this). False when not stretching.
 pub fn stretch_clip(s: &mut State, i: usize, orig: &Clip, pos: u32, len: u32) -> bool {
-    let ClipSource::Channel(ch) = orig.source else {
+    let ClipSource::Channel(original_channel) = orig.source else {
         return false;
     };
-    let Some(&(_, base)) = s.playlist.stretch_base.iter().find(|b| b.0 == ch) else {
+    let Some(&(_, base)) = s
+        .playlist
+        .stretch_base
+        .iter()
+        .find(|b| b.0 == original_channel)
+    else {
+        return false;
+    };
+    let Some(ClipSource::Channel(ch)) = clips(&s.session).get(i).map(|c| c.source) else {
         return false;
     };
     // Up to Lemon Sampler's longest TIME.

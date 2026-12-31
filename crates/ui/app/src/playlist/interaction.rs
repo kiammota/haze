@@ -531,6 +531,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     .iter()
                     .filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c)))
                     .collect();
+                s.playlist.stretch_prepared = false;
                 s.playlist.stretch_base = if s.playlist.stretch && e != 0 {
                     orig.iter()
                         .filter_map(|(_, c)| match c.source {

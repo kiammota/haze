@@ -1152,6 +1152,67 @@ fn playlist_stretch_mode() {
     let _ = (std::fs::remove_file(&path), std::fs::remove_file(&wav));
 }
 
+#[test]
+fn stretching_one_shared_audio_clip_keeps_the_others_unchanged() {
+    use crate::playlist as pl;
+
+    let mut canvas = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let (mut app, _, _, _) = ruler_app(&mut canvas);
+    app.state.playlist_bar_w = 200.0;
+    app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::None);
+    let wav = std::env::temp_dir().join(format!("haze-shared-stretch-{}.wav", std::process::id()));
+    engine::wav::write_f32_stereo(
+        &mut std::fs::File::create(&wav).unwrap(),
+        48000,
+        &[0.5; 96000],
+    )
+    .unwrap();
+    let first = pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).unwrap();
+    let original = pl::clips(&app.state.session)[first];
+    let mut second = original;
+    second.set_id(0);
+    second.position = original.length * 3;
+    pl::arr_mut(&mut app.state.session).clips.push(second);
+    let second_index = pl::clips(&app.state.session).len() - 1;
+    let model::ClipSource::Channel(channel) = original.source else {
+        panic!("expected an audio clip");
+    };
+    pl::run(&mut app, pl::Cmd::StretchMode);
+    frame(&mut app, &mut canvas, None);
+    let geometry = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
+    let rect = geometry.clip_rect(&original);
+    let y = rect.y + rect.h - 6.0;
+    app.mouse_move(rect.right() - 1.0, y);
+    app.mouse_down();
+    app.mouse_move(rect.right() - 1.0 + rect.w, y);
+    app.mouse_up();
+
+    let changed = pl::clips(&app.state.session)[first];
+    assert_ne!(changed.source, original.source);
+    assert_eq!(
+        pl::clips(&app.state.session)[second_index].source,
+        original.source
+    );
+    assert_eq!(
+        app.state
+            .session
+            .project
+            .channels
+            .iter()
+            .find(|c| c.index == channel)
+            .unwrap()
+            .sound
+            .stretch,
+        [0; 4],
+    );
+    assert!(crate::history::undo_in(&mut app.state.session).is_some());
+    assert_eq!(pl::clips(&app.state.session)[first].source, original.source);
+    assert!(crate::history::redo_in(&mut app.state.session).is_some());
+    assert_eq!(pl::clips(&app.state.session)[first].source, changed.source);
+    assert_eq!(pl::clips(&app.state.session)[first].length, changed.length);
+    let _ = std::fs::remove_file(wav);
+}
+
 // spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"
 /// Colorful waveforms colour a playlist audio clip's waveform at once (a 100 Hz sine: Multiband's orange-red), in
 /// the same shape; back to Off, the clip is drawn exactly as before.
