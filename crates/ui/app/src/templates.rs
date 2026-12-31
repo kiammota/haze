@@ -403,7 +403,7 @@ mod tests {
         let w = app.state.session.project.work_time.expect("started");
         assert_eq!(w.spent, 0.0);
         // Saved where asked, it becomes that file; the template stays as it was.
-        let saved = dir.join("Song.flp");
+        let saved = dir.join("Song.hz");
         let before = std::fs::read(file().unwrap()).unwrap();
         app.save_to(saved.clone());
         assert_eq!(app.state.session.path.as_deref(), Some(saved.as_path()));
@@ -459,12 +459,12 @@ mod tests {
         );
         // Last used project: the file last saved; a backup copy does not count.
         prefs::set_choice(&prefs::STARTUP_PROJECT, 2);
-        let song = dir.join("Last.flp");
+        let song = dir.join("Last.hz");
         app.state.set_tempo(111.0);
         app.save_to(song.clone());
         assert_eq!(last_project(), Some(std::path::absolute(&song).unwrap()));
         assert!(
-            app.save_copy(dir.join("copy.flp"))
+            app.save_copy(dir.join("copy.hz"))
                 .is_some_and(|r| r.is_ok())
         );
         assert_eq!(

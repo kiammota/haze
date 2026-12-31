@@ -249,7 +249,7 @@ mod tests {
         ]);
         assert_eq!(ids, want);
         let mut back = App::new(None);
-        back.open(path.clone());
+        back.open_for_test(path.clone());
         assert!(!back.unsaved(), "the state read back is the saved state");
         let s = &back.state;
         let ch = s.session.project.channels[1].id.0;
@@ -291,7 +291,7 @@ mod tests {
         // Saved again, what was taken off stays off (the events are replaced, not kept from the opened file).
         back.save_to(path.clone());
         let mut again = App::new(None);
-        again.open(path);
+        again.open_for_test(path);
         assert_eq!(
             crate::playlist::icons(&again.state.session.project).len(),
             2
@@ -554,7 +554,7 @@ mod tests {
         document.settings = file.updated(vec![future.clone(), later]);
         write_document(&path, &document);
         let mut back = App::new(None);
-        back.open(path.clone());
+        back.open_for_test(path.clone());
         assert!(
             back.state.playlist.perf_clip_progress,
             "a layout 2 Performance event is not read: the defaults stay"
