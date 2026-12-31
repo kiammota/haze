@@ -133,6 +133,8 @@ jobs:
 
       - name: Test
         shell: bash
+        env:
+          RUST_TEST_THREADS: '4'
         run: |
           python -m eng test --suite rust --workspace --no-fail-fast --bundled-plugins --timeout 7200 --report artifacts/rust-validation.json &
           test_pid=$!
