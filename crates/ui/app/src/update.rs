@@ -22,7 +22,7 @@
 //! `HAZE_NO_UPDATE_CHECK=1` turns the check at start off; `HAZE_UPDATE_BASE` checks another releases URL.
 
 use std::io::BufRead;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
@@ -62,27 +62,127 @@ fn folder() -> Option<PathBuf> {
     Some(paths::user_file("Updates")?.join(CHANNEL?))
 }
 
-/// What the update replaces: the program file on Windows, the AppImage on Linux, the `.app` on macOS. An error says
-/// why this copy cannot be updated (in words for the user).
-pub fn target() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("Haze could not find its own program file: {e}"))?;
-    #[cfg(target_os = "linux")]
-    let target = {
-        let _ = exe;
-        match std::env::var_os("APPIMAGE")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-        {
-            Some(p) => p,
-            None => return Err(
-                "This copy of Haze is not running from its AppImage, so it can't update itself."
-                    .into(),
-            ),
+/// How this copy of Haze was installed, determining which release artifact the updater fetches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallKind {
+    WindowsInstaller,
+    WindowsPortable,
+    LinuxAppImage,
+    MacAppBundle,
+}
+
+impl InstallKind {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::WindowsInstaller => "installer",
+            Self::WindowsPortable => "portable",
+            Self::LinuxAppImage => "appimage",
+            Self::MacAppBundle => "app",
         }
-    };
-    #[cfg(target_os = "macos")]
-    let target = {
+    }
+}
+
+/// Checks whether `target` sits inside an externally managed package location.
+fn externally_managed_reason(
+    os: &str,
+    exe_dir: &Path,
+    target_path: &Path,
+    env_flatpak: bool,
+    env_snap: bool,
+) -> Option<&'static str> {
+    if exe_dir.join(".externally-managed").is_file()
+        || target_path.join(".externally-managed").is_file()
+        || target_path.join("Contents/.externally-managed").is_file()
+    {
+        return Some(
+            "This copy of Haze is managed by an external package manager, so it won't overwrite itself.",
+        );
+    }
+    if os == "windows" {
+        let lower = exe_dir.to_string_lossy().replace('/', "\\").to_lowercase();
+        if lower.contains("\\program files\\windowsapps\\")
+            || lower.contains("\\scoop\\apps\\")
+            || lower.contains("\\chocolatey\\")
+            || (exe_dir.join("manifest.json").is_file() && exe_dir.join("install.json").is_file())
+        {
+            return Some(
+                "This copy of Haze is managed by a Windows package manager, so it won't overwrite itself.",
+            );
+        }
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
+            if let Ok(pf) = std::env::var(var) {
+                let pf_lower = pf.replace('/', "\\").to_lowercase();
+                if !pf_lower.is_empty() && lower.starts_with(&pf_lower) {
+                    return Some(
+                        "Haze is installed in a system-wide Program Files folder; update it using the installer or package manager.",
+                    );
+                }
+            }
+        }
+    } else if os == "linux" {
+        if env_flatpak || env_snap {
+            return Some(
+                "This copy of Haze is managed by Flatpak or Snap, so it won't overwrite itself.",
+            );
+        }
+        let text = target_path.to_string_lossy();
+        if text.starts_with("/usr/")
+            || text.starts_with("/opt/")
+            || text.starts_with("/snap/")
+            || text.starts_with("/var/lib/flatpak/")
+        {
+            return Some(
+                "This copy of Haze is managed by a system package manager, so it won't overwrite itself.",
+            );
+        }
+    } else if os == "macos" {
+        let text = target_path.to_string_lossy();
+        if text.contains("/Caskroom/") {
+            return Some("This copy of Haze is managed by Homebrew, so it won't overwrite itself.");
+        }
+    }
+    None
+}
+
+/// Pure install-kind and target detection from an executable path and platform context.
+fn detect_target_for(
+    os: &str,
+    exe: &Path,
+    appimage_env: Option<PathBuf>,
+    env_flatpak: bool,
+    env_snap: bool,
+) -> Result<(PathBuf, InstallKind), String> {
+    if os == "linux" {
+        if env_flatpak || env_snap {
+            return Err(
+                "This copy of Haze is managed by Flatpak or Snap, so it won't overwrite itself."
+                    .into(),
+            );
+        }
+        let target = match appimage_env.filter(|p| p.is_absolute()) {
+            Some(p) => p,
+            None => {
+                if let Some(exe_dir) = exe.parent()
+                    && let Some(reason) = externally_managed_reason(os, exe_dir, exe, false, false)
+                {
+                    return Err(reason.into());
+                }
+                return Err(
+                    "This copy of Haze is not running from its AppImage, so it can't update itself."
+                        .into(),
+                );
+            }
+        };
+        let target_dir = target
+            .parent()
+            .ok_or("Haze's AppImage file has no folder.")?;
+        if let Some(reason) = externally_managed_reason(os, target_dir, &target, false, false) {
+            return Err(reason.into());
+        }
+        return Ok((target, InstallKind::LinuxAppImage));
+    }
+
+    if os == "macos" {
         let Some(app) = exe
             .ancestors()
             .find(|p| p.extension().is_some_and(|x| x == "app"))
@@ -93,17 +193,48 @@ pub fn target() -> Result<PathBuf, String> {
                 crate::version::NAME
             ));
         };
-        // An app opened from where it was downloaded (still quarantined) runs from a read-only copy macOS made.
         if app.to_string_lossy().contains("/AppTranslocation/") {
             return Err(format!(
                 "Move {}.app to your Applications folder and open it from there: macOS runs it from a read-only copy where it is now, so it can't update itself.",
                 crate::version::NAME
             ));
         }
-        app
+        let app_dir = app.parent().ok_or("Haze.app has no parent folder.")?;
+        if let Some(reason) = externally_managed_reason(os, app_dir, &app, false, false) {
+            return Err(reason.into());
+        }
+        return Ok((app, InstallKind::MacAppBundle));
+    }
+
+    let exe_dir = exe.parent().ok_or("Haze's program file has no folder.")?;
+    if let Some(reason) = externally_managed_reason(os, exe_dir, exe, false, false) {
+        return Err(reason.into());
+    }
+    let kind = if os == "windows"
+        && exe_dir.join("unins000.exe").is_file()
+        && exe_dir.join("unins000.dat").is_file()
+    {
+        InstallKind::WindowsInstaller
+    } else {
+        InstallKind::WindowsPortable
     };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let target = exe;
+    Ok((exe.to_path_buf(), kind))
+}
+
+/// Resolves both the update target and the package kind, verifying the destination is writable.
+pub fn target_with_kind() -> Result<(PathBuf, InstallKind), String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Haze could not find its own program file: {e}"))?;
+    let appimage_env = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let env_flatpak = std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty());
+    let env_snap = std::env::var_os("SNAP").is_some_and(|v| !v.is_empty());
+    let (target, kind) = detect_target_for(
+        std::env::consts::OS,
+        &exe,
+        appimage_env,
+        env_flatpak,
+        env_snap,
+    )?;
     let dir = target
         .parent()
         .ok_or("Haze's program file has no folder.")?;
@@ -111,13 +242,19 @@ pub fn target() -> Result<PathBuf, String> {
     match std::fs::write(&probe, b"") {
         Ok(()) => {
             let _ = std::fs::remove_file(&probe);
-            Ok(target)
+            Ok((target, kind))
         }
         Err(_) => Err(format!(
             "Haze can't replace itself in {}: that folder can't be written to. Download the new version from the release page instead.",
             dir.display()
         )),
     }
+}
+
+/// What the update replaces: the program file on Windows, the AppImage on Linux, the `.app` on macOS. An error says
+/// why this copy cannot be updated (in words for the user).
+pub fn target() -> Result<PathBuf, String> {
+    target_with_kind().map(|(path, _)| path)
 }
 
 /// The updater, written out of this program into the updates folder (again whenever it differs).
@@ -245,6 +382,9 @@ impl Updates {
             "--current",
             VERSION,
         ]);
+        if let Ok((_, kind)) = target_with_kind() {
+            cmd.args(["--kind", kind.as_arg()]);
+        }
         if download {
             cmd.arg("--to")
                 .arg(folder().ok_or("no user folder")?.join("download"));
@@ -392,13 +532,15 @@ impl Updates {
 /// Starts the updater's `apply` for `install`, on its own (it outlives this process).
 fn apply(install: &Install) -> Result<(), String> {
     let exe = updater()?;
-    let target = target()?;
+    let (target, kind) = target_with_kind()?;
     let result = folder().ok_or("no user folder")?.join("result.json");
     let mut cmd = Command::new(exe);
     cmd.arg("apply")
         .arg("--pid")
         .arg(std::process::id().to_string());
-    cmd.arg("--staged")
+    cmd.arg("--kind")
+        .arg(kind.as_arg())
+        .arg("--staged")
         .arg(&install.staged)
         .arg("--target")
         .arg(&target);
@@ -747,5 +889,80 @@ mod tests {
             assert!(!enabled());
             assert!(Updates::default().start(false).is_err());
         }
+    }
+
+    #[test]
+    fn distinguishes_windows_installer_portable_appimage_and_external_installs() {
+        let base = std::env::temp_dir().join(format!("haze-update-detect-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+
+        let installed_dir = base.join("installed");
+        std::fs::create_dir_all(&installed_dir).unwrap();
+        std::fs::write(installed_dir.join("Haze.exe"), b"exe").unwrap();
+        std::fs::write(installed_dir.join("unins000.exe"), b"unins").unwrap();
+        std::fs::write(installed_dir.join("unins000.dat"), b"dat").unwrap();
+        let (_, kind) = detect_target_for(
+            "windows",
+            &installed_dir.join("Haze.exe"),
+            None,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(kind, InstallKind::WindowsInstaller);
+
+        let portable_dir = base.join("portable");
+        std::fs::create_dir_all(&portable_dir).unwrap();
+        std::fs::write(portable_dir.join("Haze.exe"), b"exe").unwrap();
+        let (_, kind) = detect_target_for(
+            "windows",
+            &portable_dir.join("Haze.exe"),
+            None,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(kind, InstallKind::WindowsPortable);
+
+        let scoop_dir = base.join("scoop/apps/haze/current");
+        std::fs::create_dir_all(&scoop_dir).unwrap();
+        std::fs::write(scoop_dir.join("Haze.exe"), b"exe").unwrap();
+        assert!(
+            detect_target_for("windows", &scoop_dir.join("Haze.exe"), None, false, false).is_err()
+        );
+
+        let managed_dir = base.join("managed");
+        std::fs::create_dir_all(&managed_dir).unwrap();
+        std::fs::write(managed_dir.join("Haze.exe"), b"exe").unwrap();
+        std::fs::write(managed_dir.join(".externally-managed"), b"").unwrap();
+        assert!(
+            detect_target_for("windows", &managed_dir.join("Haze.exe"), None, false, false)
+                .is_err()
+        );
+
+        let appimage_path = base.join("Apps/haze-1.0.0-linux-x86_64.AppImage");
+        let (target, kind) = detect_target_for(
+            "linux",
+            &base.join("mount/usr/bin/haze"),
+            Some(appimage_path.clone()),
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(target, appimage_path);
+        assert_eq!(kind, InstallKind::LinuxAppImage);
+        assert!(detect_target_for("linux", &base.join("bin/haze"), None, false, false).is_err());
+        assert!(
+            detect_target_for(
+                "linux",
+                &base.join("mount/usr/bin/haze"),
+                Some(appimage_path),
+                true,
+                false
+            )
+            .is_err()
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

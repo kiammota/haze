@@ -91,6 +91,92 @@ pub fn replace(staged: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
+/// Runs a verified Inno Setup installer silently to upgrade an existing per-user installation.
+pub fn run_windows_installer(installer: &Path, target_exe: &Path) -> Result<(), String> {
+    let dir = target_exe
+        .parent()
+        .ok_or_else(|| format!("{}: no install folder", target_exe.display()))?;
+    let mut dir_arg = std::ffi::OsString::from("/DIR=");
+    dir_arg.push(dir.as_os_str());
+    let status = Command::new(installer)
+        .args([
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/SP-",
+            "/CLOSEAPPLICATIONS",
+        ])
+        .arg(dir_arg)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("running {}: {e}", installer.display()))?;
+    if !status.success() {
+        return Err(format!(
+            "installer {} failed ({status})",
+            installer.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Replaces the executable, helper processes, and `share/haze` resources in a portable Windows folder.
+///
+/// Any extra user files in the portable directory are left untouched.
+pub fn replace_portable_dir(staged_dir: &Path, target_exe: &Path) -> Result<(), String> {
+    let target_dir = target_exe
+        .parent()
+        .ok_or_else(|| format!("{}: no portable folder", target_exe.display()))?;
+    let target_name = target_exe
+        .file_name()
+        .ok_or_else(|| format!("{}: no file name", target_exe.display()))?;
+    let new_exe = find_portable_exe(staged_dir, target_name)?;
+    replace_file(&new_exe, target_exe)?;
+
+    let new_bridge = staged_dir.join("haze-bridge32.exe");
+    if new_bridge.is_file() {
+        replace_file(&new_bridge, &target_dir.join("haze-bridge32.exe"))?;
+    }
+
+    let new_resources = staged_dir.join("share").join("haze");
+    if new_resources.is_dir() {
+        let target_share = target_dir.join("share");
+        std::fs::create_dir_all(&target_share)
+            .map_err(|e| format!("{}: {e}", target_share.display()))?;
+        replace_bundle(&new_resources, &target_share.join("haze"))?;
+    }
+
+    for name in ["LICENSE", "THIRD-PARTY-NOTICES.txt", ".haze-portable"] {
+        let src = staged_dir.join(name);
+        if src.is_file() {
+            std::fs::copy(&src, target_dir.join(name))
+                .map_err(|e| format!("{}: {e}", target_dir.join(name).display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn find_portable_exe(
+    staged_dir: &Path,
+    preferred_name: &std::ffi::OsStr,
+) -> Result<PathBuf, String> {
+    let preferred = staged_dir.join(preferred_name);
+    if preferred.is_file() {
+        return Ok(preferred);
+    }
+    for name in ["Haze.exe", "HazeNightly.exe", "haze.exe"] {
+        let candidate = staged_dir.join(name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!(
+        "no Haze executable found in {}",
+        staged_dir.display()
+    ))
+}
+
 fn beside(target: &Path, suffix: &str) -> Result<PathBuf, String> {
     let name = target
         .file_name()
@@ -131,16 +217,21 @@ fn replace_file(staged: &Path, target: &Path) -> Result<(), String> {
     {
         let old = old_exe(target);
         let _ = std::fs::remove_file(&old);
-        if let Err(e) = rename(target, &old) {
+        let had_target = target.exists();
+        if had_target && let Err(e) = rename(target, &old) {
             let _ = std::fs::remove_file(&new);
             return Err(e);
         }
         if let Err(e) = rename(&new, target) {
-            let _ = std::fs::rename(&old, target);
+            if had_target {
+                let _ = std::fs::rename(&old, target);
+            }
             let _ = std::fs::remove_file(&new);
             return Err(e);
         }
-        let _ = std::fs::remove_file(&old);
+        if had_target {
+            let _ = std::fs::remove_file(&old);
+        }
         Ok(())
     }
     #[cfg(not(windows))]
@@ -164,35 +255,58 @@ fn replace_bundle(staged: &Path, target: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&new);
     let _ = std::fs::remove_dir_all(&old);
     copy_tree(staged, &new)?;
-    if let Err(e) = rename(target, &old) {
+    let had_target = target.exists();
+    if had_target && let Err(e) = rename(target, &old) {
         let _ = std::fs::remove_dir_all(&new);
         return Err(e);
     }
     if let Err(e) = rename(&new, target) {
-        let _ = std::fs::rename(&old, target);
+        if had_target {
+            let _ = std::fs::rename(&old, target);
+        }
         let _ = std::fs::remove_dir_all(&new);
         return Err(e);
     }
-    let _ = std::fs::remove_dir_all(&old);
+    if had_target {
+        let _ = std::fs::remove_dir_all(&old);
+    }
     Ok(())
 }
 
-/// A folder copied with its links, attributes and signature: `ditto` on macOS, `cp -a` elsewhere.
+/// Copies a folder recursively (preserving macOS bundles via `ditto`).
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let mut cmd = if cfg!(target_os = "macos") {
-        let mut c = Command::new("ditto");
-        c.arg(from).arg(to);
-        c
-    } else {
-        let mut c = Command::new("cp");
-        c.arg("-a").arg(from).arg(to);
-        c
-    };
-    match cmd.status() {
-        Ok(s) if s.success() => Ok(()),
-        Ok(s) => Err(format!("copying {} failed ({s})", from.display())),
-        Err(e) => Err(format!("copying {}: {e}", from.display())),
+    #[cfg(target_os = "macos")]
+    {
+        match Command::new("ditto").arg(from).arg(to).status() {
+            Ok(s) if s.success() => Ok(()),
+            Ok(s) => Err(format!("copying {} failed ({s})", from.display())),
+            Err(e) => Err(format!("copying {}: {e}", from.display())),
+        }
     }
+    #[cfg(not(target_os = "macos"))]
+    {
+        copy_dir_recursive(from, to)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn copy_dir_recursive(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("{}: {e}", source.display()))?;
+        if file_type.is_dir() {
+            copy_dir_recursive(&source, &target)?;
+        } else {
+            std::fs::copy(&source, &target)
+                .map_err(|e| format!("{} to {}: {e}", source.display(), target.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Starts the program at `target` (the `.exe`, the AppImage or the `.app`), on its own.
@@ -280,5 +394,42 @@ mod tests {
         let pid = child.id();
         child.wait().unwrap();
         assert!(wait_for_exit(pid, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn portable_directory_update_replaces_app_and_preserves_user_files() {
+        let d = temp("portable");
+        let staged = d.join("staged");
+        let installed = d.join("portable");
+        std::fs::create_dir_all(staged.join("share/haze/kits")).unwrap();
+        std::fs::write(staged.join("Haze.exe"), b"new-exe").unwrap();
+        std::fs::write(staged.join("haze-bridge32.exe"), b"new-bridge").unwrap();
+        std::fs::write(staged.join("share/haze/kits/tone.wav"), b"new-kit").unwrap();
+        std::fs::write(staged.join(".haze-portable"), b"version=2.0.0\n").unwrap();
+
+        std::fs::create_dir_all(installed.join("share/haze/kits")).unwrap();
+        std::fs::write(installed.join("Haze.exe"), b"old-exe").unwrap();
+        std::fs::write(installed.join("share/haze/kits/stale.wav"), b"old-kit").unwrap();
+        std::fs::write(installed.join("my-custom-notes.txt"), b"keep-me").unwrap();
+
+        replace_portable_dir(&staged, &installed.join("Haze.exe")).unwrap();
+        assert_eq!(
+            std::fs::read(installed.join("Haze.exe")).unwrap(),
+            b"new-exe"
+        );
+        assert_eq!(
+            std::fs::read(installed.join("haze-bridge32.exe")).unwrap(),
+            b"new-bridge"
+        );
+        assert_eq!(
+            std::fs::read(installed.join("share/haze/kits/tone.wav")).unwrap(),
+            b"new-kit"
+        );
+        assert!(!installed.join("share/haze/kits/stale.wav").exists());
+        assert_eq!(
+            std::fs::read(installed.join("my-custom-notes.txt")).unwrap(),
+            b"keep-me"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

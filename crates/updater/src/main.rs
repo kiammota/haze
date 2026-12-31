@@ -107,6 +107,7 @@ fn emit(v: serde_json::Value) {
 fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
     let channel = opts.need("--channel")?;
     let current = opts.need("--current")?;
+    let kind = opts.get("--kind");
     let base = opts
         .get("--base")
         .or(RELEASES)
@@ -128,7 +129,7 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
         emit(json!({ "status": "current", "version": m.version }));
         return Ok(());
     }
-    let Some(asset) = m.assets.get(&manifest::platform()) else {
+    let Some(asset) = m.select_asset(&manifest::platform(), kind) else {
         emit(
             json!({ "status": "unsupported", "version": m.version, "platform": manifest::platform() }),
         );
@@ -140,7 +141,7 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
         );
         return Ok(());
     };
-    let path = stage(&net, &m, asset, &to)?;
+    let path = stage(&net, &m, asset, kind, &to)?;
     emit(
         json!({ "status": "staged", "version": m.version, "path": path, "notes": m.notes, "page": m.page }),
     );
@@ -152,15 +153,18 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
 struct Staged {
     version: String,
     sha256: String,
+    #[serde(default)]
+    kind: Option<String>,
     path: PathBuf,
 }
 
-/// Downloads `asset` into `to` (emptied first, unless it holds this very build already) and unpacks a `.zip` (macOS:
-/// the `.app`); the path of the build to install.
+/// Downloads `asset` into `to` (emptied first, unless it holds this very build already) and
+/// unpacks `.zip` packages (macOS `.app` or Windows portable directory).
 fn stage(
     net: &net::Net,
     m: &manifest::Manifest,
     asset: &manifest::Asset,
+    kind: Option<&str>,
     to: &Path,
 ) -> Result<PathBuf, String> {
     let record = to.join("staged.json");
@@ -169,6 +173,7 @@ fn stage(
         .and_then(|b| serde_json::from_slice::<Staged>(&b).ok())
         && s.version == m.version
         && s.sha256.eq_ignore_ascii_case(&asset.sha256)
+        && s.kind.as_deref() == kind
         && s.path.exists()
     {
         return Ok(s.path);
@@ -192,13 +197,18 @@ fn stage(
         },
     )?;
     let path = if name.ends_with(".zip") {
-        unzip_app(&file, &to.join("unpacked"))?
+        if cfg!(target_os = "macos") {
+            unzip_app(&file, &to.join("unpacked"))?
+        } else {
+            unzip_portable(&file, &to.join("unpacked"))?
+        }
     } else {
         file
     };
     let s = Staged {
         version: m.version.clone(),
         sha256: asset.sha256.clone(),
+        kind: kind.map(str::to_string),
         path: path.clone(),
     };
     std::fs::write(&record, serde_json::to_vec(&s).expect("json"))
@@ -226,6 +236,48 @@ fn unzip_app(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{} holds no .app", zip.display()))
 }
 
+/// Windows portable ZIP: unpack into `dir` and return the extracted folder holding `Haze.exe`.
+fn unzip_portable(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let unpacked = std::process::Command::new("tar.exe")
+        .arg("-xf")
+        .arg(zip)
+        .arg("-C")
+        .arg(dir)
+        .status()
+        .is_ok_and(|s| s.success());
+    if !unpacked {
+        let script = format!(
+            "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+            zip.display().to_string().replace('\'', "''"),
+            dir.display().to_string().replace('\'', "''"),
+        );
+        let fallback = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !fallback {
+            return Err(format!("could not unpack {}", zip.display()));
+        }
+    }
+    let _ = std::fs::remove_file(zip);
+    if has_portable_exe(dir) {
+        return Ok(dir.to_path_buf());
+    }
+    std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.is_dir() && has_portable_exe(p))
+        .ok_or_else(|| format!("{} holds no Haze executable", zip.display()))
+}
+
+fn has_portable_exe(dir: &Path) -> bool {
+    ["Haze.exe", "HazeNightly.exe", "haze.exe"]
+        .iter()
+        .any(|name| dir.join(name).is_file())
+}
+
 fn apply(opts: &Opts) -> Result<(), String> {
     let pid: u32 = opts
         .need("--pid")?
@@ -235,8 +287,15 @@ fn apply(opts: &Opts) -> Result<(), String> {
     let target = PathBuf::from(opts.need("--target")?);
     let version = opts.need("--version")?;
     let result = PathBuf::from(opts.need("--result")?);
+    let kind = opts.get("--kind");
     let outcome = if swap::wait_for_exit(pid, CLOSE_TIMEOUT) {
-        swap::replace(&staged, &target)
+        match kind {
+            Some("installer") if cfg!(windows) => swap::run_windows_installer(&staged, &target),
+            Some("portable") if cfg!(windows) && staged.is_dir() => {
+                swap::replace_portable_dir(&staged, &target)
+            }
+            _ => swap::replace(&staged, &target),
+        }
     } else {
         Err("Haze did not close".into())
     };

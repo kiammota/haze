@@ -42,6 +42,30 @@ pub struct Manifest {
     pub notes: Vec<String>,
     /// By platform (`platform()`).
     pub assets: BTreeMap<String, Asset>,
+    /// Optional per-platform package variants (`installer`, `portable`, `appimage`, `archive`, `app`).
+    #[serde(default)]
+    pub packages: BTreeMap<String, BTreeMap<String, Asset>>,
+}
+
+impl Manifest {
+    /// Selects the download asset for `platform` and an optional package `kind`.
+    ///
+    /// When `packages` is populated for `platform`, an explicit `kind` selects that exact variant so
+    /// an installed copy never receives a portable archive or vice versa. Older manifests without
+    /// `packages` fall back to `assets`.
+    pub fn select_asset(&self, platform: &str, kind: Option<&str>) -> Option<&Asset> {
+        if let Some(kind) = kind
+            && let Some(by_kind) = self.packages.get(platform)
+        {
+            if let Some(asset) = by_kind.get(kind) {
+                return Some(asset);
+            }
+            if kind == "installer" {
+                return None;
+            }
+        }
+        self.assets.get(platform)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -229,6 +253,63 @@ mod tests {
             verified(BODY, SIG, KEY, STABLE)
                 .unwrap_err()
                 .contains("nightly channel")
+        );
+    }
+
+    #[test]
+    fn selects_distinct_installer_portable_and_appimage_packages() {
+        let json = br#"{
+            "channel": "stable",
+            "version": "1.0.0",
+            "assets": {
+                "windows-x86_64": {"url": "https://example.invalid/Haze-1.0.0-win-x64-portable.zip", "size": 10, "sha256": "aa"},
+                "linux-x86_64": {"url": "https://example.invalid/haze-1.0.0-linux-x86_64.AppImage", "size": 20, "sha256": "bb"}
+            },
+            "packages": {
+                "windows-x86_64": {
+                    "installer": {"url": "https://example.invalid/haze-1.0.0-win-x64-setup.exe", "size": 30, "sha256": "cc"},
+                    "portable": {"url": "https://example.invalid/Haze-1.0.0-win-x64-portable.zip", "size": 10, "sha256": "aa"}
+                },
+                "linux-x86_64": {
+                    "appimage": {"url": "https://example.invalid/haze-1.0.0-linux-x86_64.AppImage", "size": 20, "sha256": "bb"},
+                    "archive": {"url": "https://example.invalid/Haze-1.0.0-linux-x86_64.tar.gz", "size": 25, "sha256": "dd"}
+                }
+            }
+        }"#;
+        let m: Manifest = serde_json::from_slice(json).unwrap();
+        assert!(
+            m.select_asset("windows-x86_64", Some("installer"))
+                .unwrap()
+                .url
+                .ends_with("-setup.exe")
+        );
+        assert!(
+            m.select_asset("windows-x86_64", Some("portable"))
+                .unwrap()
+                .url
+                .ends_with("-portable.zip")
+        );
+        assert!(
+            m.select_asset("linux-x86_64", Some("appimage"))
+                .unwrap()
+                .url
+                .ends_with(".AppImage")
+        );
+        assert!(
+            m.select_asset("linux-x86_64", Some("archive"))
+                .unwrap()
+                .url
+                .ends_with(".tar.gz")
+        );
+        assert_eq!(
+            m.select_asset("windows-x86_64", Some("appimage")),
+            m.assets.get("windows-x86_64")
+        );
+        let legacy: Manifest = serde_json::from_slice(BODY).unwrap();
+        assert!(
+            legacy
+                .select_asset("windows-x86_64", Some("portable"))
+                .is_some()
         );
     }
 }
