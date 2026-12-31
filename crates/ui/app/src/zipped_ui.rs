@@ -115,8 +115,15 @@ fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
     }
     let _temporary = TemporaryDirectory(dir.clone());
     let temp = dir.join(format!("project.{ext}"));
-    let saved = app.save_copy_with(temp.clone(), &mut |p| {
-        pack.gather(&crate::settings_file::store(), p)
+    let saved = app.save_copy_with_snapshot(temp.clone(), &mut |snapshot| {
+        pack.gather(&mut snapshot.project, &snapshot.asset_paths);
+        // The portable names in the project may differ from the original filenames.
+        // Read the original files when embedding each renamed reference.
+        snapshot.asset_paths = pack
+            .files
+            .iter()
+            .map(|(source, name)| (name.clone(), source.clone()))
+            .collect();
     });
     let bytes = std::fs::read(&temp);
     let _ = std::fs::remove_file(&temp);
@@ -326,6 +333,18 @@ mod tests {
             resolved(rows[2]),
             unzipped.join("Kick.wav").to_string_lossy()
         );
+        // The original HZ still has its embedded audio after the source files vanish.
+        // Exporting it must include the restored samples under useful names.
+        app.open_for_test(d.join("Song.hz"));
+        app.wait_for_project_loading();
+        let (_, restored_pack) = prepare(&mut app, &d.join("out").join("Restored.zip")).unwrap();
+        assert_eq!(restored_pack.files.len(), 2);
+        assert!(restored_pack.missing.iter().all(|name| name == "Gone.wav"));
+        assert!(restored_pack.files.iter().all(|(path, name)| {
+            path.is_file()
+                && name.starts_with("Kick")
+                && (name.ends_with(".flac") || name.ends_with(".wav"))
+        }));
         engine::sample::set_search_folders(Vec::new());
         let _ = std::fs::remove_dir_all(&d);
     }

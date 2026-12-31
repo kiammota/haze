@@ -282,12 +282,18 @@ pub struct Pack {
 impl Pack {
     /// Takes the samples of the project being written; a sample renamed in the zip (two files of one name) gets that
     /// name in the project file too, so it is found by name once unzipped.
-    pub fn gather(&mut self, st: &crate::settings_file::SettingsStore, p: &mut model::Project) {
+    pub fn gather(&mut self, p: &mut model::Project, sources: &[(String, PathBuf)]) {
+        let sources: std::collections::HashMap<_, _> = sources
+            .iter()
+            .map(|(name, path)| (name.as_str(), path))
+            .collect();
         for ch in &mut p.channels {
             let Some(stored) = ch.sample_path.clone().filter(|s| !s.trim().is_empty()) else {
                 continue;
             };
-            let real = PathBuf::from(crate::plugins::resolve_sample(st, &stored));
+            let real = sources
+                .get(stored.as_str())
+                .map_or_else(|| PathBuf::from(&stored), |path| (*path).clone());
             if !real.is_file() {
                 self.missing.push(file_name(&stored).to_string());
                 continue;
@@ -295,19 +301,20 @@ impl Pack {
             let name = match self.files.iter().find(|(f, _)| *f == real) {
                 Some((_, n)) => n.clone(),
                 None => {
-                    let n = self.free_name(
-                        &real
-                            .file_name()
-                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-                    );
+                    // Restored assets may be content-addressed FLAC files. Keep the
+                    // musical name and use the extension of the actual payload.
+                    let mut name = PathBuf::from(file_name(&stored));
+                    if let Some(extension) = real.extension() {
+                        name.set_extension(extension);
+                    }
+                    let n = self.free_name(&name.to_string_lossy());
                     self.files.push((real, n.clone()));
                     n
                 }
             };
-            let old = file_name(&stored);
-            if old != name {
-                ch.sample_path = Some(format!("{}{name}", &stored[..stored.len() - old.len()]));
-            }
+            // The extracted project refers to files beside itself, even when sources
+            // came from different directories or machines.
+            ch.sample_path = Some(name);
         }
     }
 

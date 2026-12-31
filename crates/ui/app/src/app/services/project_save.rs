@@ -568,6 +568,17 @@ impl App {
         copy: bool,
         mode: crate::project_io::SaveMode,
     ) -> (Result<u64, String>, String) {
+        self.write_with_snapshot(target, edit, copy, mode, &mut |_| {})
+    }
+
+    fn write_with_snapshot(
+        &mut self,
+        target: &std::path::Path,
+        edit: &mut dyn FnMut(&mut model::Project),
+        copy: bool,
+        mode: crate::project_io::SaveMode,
+        edit_snapshot: &mut dyn FnMut(&mut crate::project_io::SaveSnapshot),
+    ) -> (Result<u64, String>, String) {
         crate::control::host::host_commands(&mut self.state.session);
         let kept = copy.then(|| crate::project_io::Kept::of(&self.state.session));
         crate::project_io::store_samplers(&mut self.state.session);
@@ -589,13 +600,14 @@ impl App {
             }
             edit(p);
         };
-        let out = crate::project_io::write_in_with_mode(
+        let out = crate::project_io::write_in_with_snapshot(
             &mut s.session,
             target,
             before,
             extra,
             &mut stamp,
             mode,
+            edit_snapshot,
         );
         if let Some(k) = kept {
             k.put(&mut s.session);
@@ -620,6 +632,29 @@ impl App {
         }
         let (result, message) =
             self.write_with(&target, edit, true, crate::project_io::SaveMode::SaveAs);
+        Some(
+            result
+                .map(|_| ())
+                .map_err(|_| message.trim_start_matches("Save failed: ").to_string()),
+        )
+    }
+
+    /// Writes a copy with adjusted sample references and their source files.
+    pub fn save_copy_with_snapshot(
+        &mut self,
+        target: PathBuf,
+        edit_snapshot: &mut dyn FnMut(&mut crate::project_io::SaveSnapshot),
+    ) -> Option<Result<(), String>> {
+        if self.state.session.loading.is_some() || self.state.session.export.is_some() {
+            return None;
+        }
+        let (result, message) = self.write_with_snapshot(
+            &target,
+            &mut |_| {},
+            true,
+            crate::project_io::SaveMode::SaveAs,
+            edit_snapshot,
+        );
         Some(
             result
                 .map(|_| ())

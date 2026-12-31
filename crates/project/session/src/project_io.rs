@@ -535,11 +535,28 @@ pub fn write_in_with_mode(
     edit: &mut dyn FnMut(&mut model::Project),
     mode: SaveMode,
 ) -> (Result<u64, String>, String) {
+    write_in_with_snapshot(ses, target, before, extra, edit, mode, &mut |_| {})
+}
+
+/// Writes a copy whose snapshot can be adjusted before serialization and asset collection.
+pub fn write_in_with_snapshot(
+    ses: &mut Session,
+    target: &Path,
+    before: model::Project,
+    extra: Vec<hz::settings::Setting>,
+    edit: &mut dyn FnMut(&mut model::Project),
+    mode: SaveMode,
+    edit_snapshot: &mut dyn FnMut(&mut SaveSnapshot),
+) -> (Result<u64, String>, String) {
     if ses.project != before {
         ses.dirty = true;
     }
-    let result = prepare_save_snapshot_with_mode(ses, target, 0, extra, edit, mode)
-        .and_then(|snapshot| execute_save_snapshot_tracked(snapshot, || false, |_| {}));
+    let result = prepare_save_snapshot_with_mode(ses, target, 0, extra, edit, mode).and_then(
+        |mut snapshot| {
+            edit_snapshot(&mut snapshot);
+            execute_save_snapshot_tracked(snapshot, || false, |_| {})
+        },
+    );
     match result {
         Ok(saved) => {
             let bytes = saved.bytes;
@@ -1303,7 +1320,16 @@ fn load_hz_assets_with_recovery(
                     .and_then(|entry| entry.portable_name.clone())
                     .unwrap_or_else(|| crate::missing::file_name(raw).to_owned()),
             ),
-            relative_path: reference.and_then(|entry| entry.relative_path.clone()),
+            relative_path: reference
+                .and_then(|entry| entry.relative_path.clone())
+                .or_else(|| {
+                    let path = std::path::Path::new(raw);
+                    (!path.is_absolute()
+                        && path
+                            .components()
+                            .all(|part| matches!(part, std::path::Component::Normal(_))))
+                    .then(|| raw.clone())
+                }),
             embedded: true,
         });
     }
