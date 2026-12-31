@@ -1,6 +1,10 @@
 # Haze projects
 
+## Overview
+
 The `hz` crate owns the native `.hz` container and project payload.
+
+## Modules
 
 - `models/` is the shared project model, organized by musical domain.
 - `src/encoder/` and `src/decoder/` encode and decode the versioned native payload.
