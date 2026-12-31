@@ -19,6 +19,7 @@ license = "GPL-3.0-or-later"
 model = { path = "crates/project/model" }
 flp = { path = "crates/project/flp" }
 hz = { path = "crates/project/hz" }
+openflp = "=1.0.11"
 engine = { path = "crates/audio/engine" }
 dsp = { path = "crates/audio/dsp" }
 hostlink = { path = "crates/audioplugins/hostlink" }

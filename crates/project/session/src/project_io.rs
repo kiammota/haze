@@ -932,7 +932,13 @@ pub struct OpenedProject {
 }
 
 type OpenError = (String, Option<String>);
-type LoadedProject = (flp::FlpFile, model::Project, bool, Vec<hz::AssetProvenance>);
+type LoadedProject = (
+    flp::FlpFile,
+    model::Project,
+    bool,
+    Vec<hz::AssetProvenance>,
+    Option<String>,
+);
 
 pub fn read_with_metadata(path: &Path) -> Result<OpenedProject, (String, Option<String>)> {
     read_with_metadata_cancelled(path, None, |_, _| {}, || false)
@@ -960,6 +966,7 @@ struct CheckedProject {
     converted: bool,
     metadata: hz::HazeMetadata,
     identity: Option<TargetIdentity>,
+    warning: Option<String>,
 }
 
 /// Reads all parts of an HZ project only if the destination remains unchanged.
@@ -978,7 +985,7 @@ fn read_checked_project(
         None
     };
     let loaded: Result<_, OpenError> = (|| {
-        let (file, project, converted, provenance) =
+        let (file, project, converted, provenance, warning) =
             read_with_progress_and_assets(path, &mut *progress, cancelled)?;
         let mut metadata = if identity.is_some() {
             progress("Reading project metadata", 0.98);
@@ -994,6 +1001,7 @@ fn read_checked_project(
             converted,
             metadata,
             identity,
+            warning,
         })
     })();
     // Check even if a read failed, so a replaced associated HZ is never
@@ -1038,6 +1046,7 @@ pub fn read_with_metadata_cancelled(
                     converted,
                     metadata,
                     identity,
+                    warning,
                 }) => {
                     return Ok(OpenedProject {
                         file,
@@ -1046,7 +1055,7 @@ pub fn read_with_metadata_cancelled(
                         metadata,
                         associated_hz: Some(associated.to_path_buf()),
                         disk_identity: identity,
-                        warning: None,
+                        warning,
                     });
                 }
                 Err(error)
@@ -1074,6 +1083,7 @@ pub fn read_with_metadata_cancelled(
         converted,
         metadata,
         identity,
+        warning: import_warning,
     } = read_checked_project(path, &mut report, &cancelled)?;
     if !metadata.opaque_entries.is_empty() {
         hazelog::warn!(
@@ -1088,7 +1098,13 @@ pub fn read_with_metadata_cancelled(
         metadata,
         associated_hz: None,
         disk_identity: identity,
-        warning,
+        warning: match (warning, import_warning) {
+            (Some(previous), Some(import)) => Some(format!(
+                "{previous}
+{import}"
+            )),
+            (previous, import) => previous.or(import),
+        },
     })
 }
 
@@ -1171,47 +1187,57 @@ fn read_with_progress_and_assets(
         return Err(("Project opening cancelled".into(), None));
     }
     progress("Parsing project", 0.22);
-    let mut f = flp::FlpFile::parse(&native).map_err(|e| (e.to_string(), None))?;
-    // Legacy Haze projects have their own header and bypass the FL Studio version policy.
-    if !is_hz_archive(path) && !flp::lemon::is_lemon(&f) {
-        flp::check_import_version(&f).map_err(|error| (error, None))?;
-    }
-    if cancelled() {
-        return Err(("Project opening cancelled".into(), None));
-    }
-    progress("Checking project layout", 0.55);
-    let upgraded = flp::project::upgrade(&mut f);
+    let is_native = is_hz_archive(path) || native.starts_with(b"LMhd");
+    let (file, mut project, converted, warnings) = if is_native {
+        // Native projects use Haze's lossless codec and retain HZ/LEMON metadata.
+        let mut file = flp::FlpFile::parse(&native).map_err(|error| (error.to_string(), None))?;
+        let converted = flp::project::upgrade(&mut file).map_err(project_open_error)?;
+        let project = flp::project::load(&file).map_err(project_open_error)?;
+        (file, project, converted, Vec::new())
+    } else {
+        // OpenFLP is the only semantic parser for external FL Studio files.
+        let imported =
+            flp::openflp_adapter::import_bytes(&native).map_err(|error| (error, None))?;
+        (
+            imported.file,
+            imported.project,
+            imported.converted,
+            imported.warnings,
+        )
+    };
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
     }
     progress("Building project", 0.75);
-    match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
-        Ok((mut p, converted)) => {
-            let provenance = if is_hz_archive(path) {
-                progress("Restoring embedded samples", 0.9);
-                crate::project_assets::restore(
-                    path,
-                    &mut p,
-                    &crate::project_assets::cache_dir(),
-                    &cancelled,
-                )
-                .map_err(|error| (error, None))?
-            } else {
-                Vec::new()
-            };
-            #[cfg(feature = "stock-vocal-tune")]
-            let p = if !is_hz_archive(path) {
-                crate::pitcher::convert(p)
-            } else {
-                p
-            };
-            Ok((f, p, converted, provenance))
+    let provenance = if is_hz_archive(path) {
+        progress("Restoring embedded samples", 0.9);
+        crate::project_assets::restore(
+            path,
+            &mut project,
+            &crate::project_assets::cache_dir(),
+            &cancelled,
+        )
+        .map_err(|error| (error, None))?
+    } else {
+        Vec::new()
+    };
+    #[cfg(feature = "stock-vocal-tune")]
+    let project = if !is_hz_archive(path) {
+        crate::pitcher::convert(project)
+    } else {
+        project
+    };
+    let warning = (!warnings.is_empty()).then(|| warnings.join("\n"));
+    Ok((file, project, converted, provenance, warning))
+}
+
+fn project_open_error(error: flp::project::ProjectError) -> OpenError {
+    match error {
+        flp::project::ProjectError::LegacyLayout(version) => {
+            let message = flp::project::ProjectError::LegacyLayout(version.clone()).to_string();
+            (message, Some(version))
         }
-        Err(flp::project::ProjectError::LegacyLayout(v)) => Err((
-            flp::project::ProjectError::LegacyLayout(v.clone()).to_string(),
-            Some(v),
-        )),
-        Err(e) => Err((e.to_string(), None)),
+        other => (other.to_string(), None),
     }
 }
 

@@ -2,8 +2,9 @@
 
 ## Overview
 
-The FLP crate reads and writes FL Studio project files and maps their contents to the Haze project model.
+OpenFLP parses external FL Studio projects. This crate converts its typed data to the Haze project model and retains the native project codec for HZ saves and older Haze projects.
 
 ## Responsibilities
-- Read and write FLP binary chunks and events.
-- Map FL Studio project data to and from `project/model` types.
+- Convert OpenFLP project data to `project/model` types.
+- Preserve opaque events and plugin state for native project saves.
+- Read and write Haze’s FLP-based native project representation.

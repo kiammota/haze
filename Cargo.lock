@@ -1154,6 +1154,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "model",
+ "openflp",
  "thiserror 2.0.21",
 ]
 
@@ -3027,6 +3028,12 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "openflp"
+version = "1.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a3d90bf1b297702280d1ea716af9a9117c0d018aee239b8adef978b69d52185"
 
 [[package]]
 name = "openssl-probe"

@@ -4,23 +4,9 @@
 
 //! Version policy for importing external FL Studio projects.
 
-use crate::{project, FlpFile};
-
-/// Checks the version recorded in the FLP before interpreting its project data.
-///
 /// The 2026.2 family is enabled for import. Real 2026.2 project fixtures are
 /// still needed to validate its layout. Native HZ files bypass this policy.
-pub fn check_import_version(file: &FlpFile) -> Result<(), String> {
-    let version = file
-        .events()
-        .find(|event| event.id == project::id::VERSION)
-        .and_then(|event| event.data())
-        .and_then(|bytes| std::str::from_utf8(bytes).ok())
-        .map(|text| text.trim_end_matches('\0'));
-    check_version(version)
-}
-
-fn check_version(version: Option<&str>) -> Result<(), String> {
+pub(crate) fn check_version(version: Option<&str>) -> Result<(), String> {
     let parsed = version.and_then(|text| {
         let mut parts = text.split('.');
         let major = parts.next()?.parse::<u32>().ok()?;

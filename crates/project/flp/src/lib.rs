@@ -5,7 +5,7 @@
 
 //! FLP project file support.
 //!
-//! Implemented from the specs' `flp/` pages only (clean-room rules).
+//! External FLP interpretation uses OpenFLP. The native codec retains Haze project compatibility.
 //! Requirement: read → write must reproduce the input byte-for-byte; unknown events are
 //! preserved verbatim.
 //!
@@ -21,12 +21,12 @@ mod container;
 mod error;
 mod event;
 pub mod lemon;
+pub mod openflp_adapter;
 pub mod patcher;
 pub mod project;
 pub mod wrapper;
 
 pub use check::{AlignmentIssue, TEXT_RUN_MIN, check_alignment};
-pub use compatibility::check_import_version;
 pub use container::{Chunk, ChunkBody, FlpFile, Header, Tag};
 pub use error::{ReadError, WriteError};
 pub use event::{Event, EventReader, Kind, SIZE_EXCEPTIONS, Value, kind_of, range_kind};
