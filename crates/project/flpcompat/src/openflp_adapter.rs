@@ -1364,6 +1364,16 @@ fn decode_automation_lfo(header: &[u8], tail: &[u8]) -> ClipLfo {
     lfo
 }
 
+/// Translates the imported FL playlist viewport into Haze units.
+fn decode_playlist_view(raw: &[u8]) -> Option<PlaylistView> {
+    Some(PlaylistView {
+        left_ticks: f64::from_le_bytes(raw.get(4..12)?.try_into().ok()?),
+        ticks_per_pixel: f64::from_le_bytes(raw.get(12..20)?.try_into().ok()?),
+        scroll_pixels: u32::from_le_bytes(raw.get(20..24)?.try_into().ok()?),
+        track_height: u32::from_le_bytes(raw.get(24..28)?.try_into().ok()?),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1574,14 +1584,4 @@ mod tests {
         assert_eq!(imported.project.channels[0].mixer_track, 3);
         assert_eq!(imported.project.patterns[0].notes.len(), 1);
     }
-}
-
-/// Translates the imported FL playlist viewport into Haze units.
-fn decode_playlist_view(raw: &[u8]) -> Option<PlaylistView> {
-    Some(PlaylistView {
-        left_ticks: f64::from_le_bytes(raw.get(4..12)?.try_into().ok()?),
-        ticks_per_pixel: f64::from_le_bytes(raw.get(12..20)?.try_into().ok()?),
-        scroll_pixels: u32::from_le_bytes(raw.get(20..24)?.try_into().ok()?),
-        track_height: u32::from_le_bytes(raw.get(24..28)?.try_into().ok()?),
-    })
 }
