@@ -4646,9 +4646,11 @@ mod tests {
         let mut lib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
         e.set_instrument(0, shared);
-        let mut out = vec![0.0f32; 1024];
-        e.process(&mut out);
-        let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        // Render through the engine's offline path, which waits for hosted
+        // plugins. Live processing may skip a busy plugin for a tick.
+        let mut out = Vec::new();
+        e.render_ticks(3, &mut out);
+        let peak = out.iter().take(1024).fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(
             peak > 0.05,
             "engine output through Haze Sampler (peak {peak})"
