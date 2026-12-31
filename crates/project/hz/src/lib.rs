@@ -236,6 +236,39 @@ pub struct HazeMetadata {
     pub profile: ExportProfile,
 }
 
+/// Marks a project whose audio resources must be embedded on subsequent saves.
+pub const SELF_CONTAINED_METADATA: &str = "meta/self-contained.json";
+
+/// Identifies an HZ container by its bounded manifest, regardless of its filename.
+/// Full validation is still performed when the project is opened.
+pub fn has_container_signature(path: &Path) -> bool {
+    let Ok(mut file) = File::open(path) else {
+        return false;
+    };
+    let mut signature = [0; 4];
+    if file.read_exact(&mut signature).is_err() || signature != *b"PK\x03\x04" {
+        return false;
+    }
+    if file.seek(std::io::SeekFrom::Start(0)).is_err() {
+        return false;
+    }
+    let Ok(mut archive) = ZipArchive::new(file) else {
+        return false;
+    };
+    let Ok(bytes) = read_entry_limited_cancelled(&mut archive, MANIFEST, 4 << 20, &|| false) else {
+        return false;
+    };
+    serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|manifest| {
+            manifest
+                .get("magic")
+                .and_then(|magic| magic.as_str())
+                .map(str::to_owned)
+        })
+        .is_some_and(|magic| magic == MAGIC)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportProfile {
     #[default]
@@ -1461,7 +1494,19 @@ fn write_atomic_impl(
             }
             let original_hash = checksum::sha256_hex_cancelled(&asset.data, cancelled)?;
             if !asset_dedup.contains_key(&original_hash) {
-                let prepared = prepare_asset(asset, cancelled)?;
+                let prepared = if metadata.entries.iter().any(|entry| {
+                    entry.name == SELF_CONTAINED_METADATA && entry.value.as_bool() == Some(true)
+                }) {
+                    // Preserve complete source files, including their non-audio metadata.
+                    let mut data = Vec::with_capacity(asset.data.len());
+                    copy_cancelled(&mut asset.data.as_slice(), &mut data, cancelled)?;
+                    PreparedAsset {
+                        data,
+                        metadata: None,
+                    }
+                } else {
+                    prepare_asset(asset, cancelled)?
+                };
                 if prepared.data.len() as u64 > MAX_CHUNK_BYTES {
                     return Err("HZ asset exceeds the safe size limit".into());
                 }

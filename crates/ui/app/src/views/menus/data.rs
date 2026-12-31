@@ -15,6 +15,9 @@ const FILE: &[Item] = &[
     SEP,
     it("Save", "Ctrl+S").on(),
     it("Save as...", "Shift+Ctrl+S").on(),
+    it("Save as Self-contained Project", "")
+        .on()
+        .cmd(MenuCmd::SaveSelfContained),
     it("Save new version", "Ctrl+N").on(),
     it("Save to new project folder...", "")
         .on()

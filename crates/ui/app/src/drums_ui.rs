@@ -139,13 +139,19 @@ mod tests {
         let path = std::path::PathBuf::from(
             r"C:\Program Files\Image-Line\FL Studio 2026\Data\Templates\Advanced\Electronic\Breakbeat.flp",
         );
-        let Some(project) = std::fs::read(&path)
+        let Some(mut file) = std::fs::read(&path)
             .ok()
             .and_then(|b| flp::FlpFile::parse(&b).ok())
-            .and_then(|f| flp::project::load(&f).ok())
         else {
             return;
         };
+        let project = flp::project::load(&file).expect("read the template's drum data");
+        // Exercise the drum reader with a temporary copy of this older template.
+        // Relabeling the fixture does not validate FL Studio 2026.2 compatibility.
+        App::label_test_flp(&mut file);
+        let path =
+            std::env::temp_dir().join(format!("haze-breakbeat-fixture-{}.flp", std::process::id()));
+        std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
         let rows: Vec<usize> = (0..project.channels.len())
             .filter(|&r| is_fpc(&project.channels[r]))
             .collect();
@@ -228,5 +234,6 @@ mod tests {
             };
             assert_eq!(got, *b, "channel {r}");
         }
+        let _ = std::fs::remove_file(path);
     }
 }

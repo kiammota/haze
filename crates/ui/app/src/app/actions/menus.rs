@@ -186,6 +186,7 @@ impl App {
             // spec: ui/project-templates.md
             MenuCmd::RestoreBackup => self.revert_to_backup(),
             MenuCmd::SaveAsTemplate => self.save_template_dialog(),
+            MenuCmd::SaveSelfContained => self.save_self_contained_dialog(),
             MenuCmd::SaveToNewFolder => self.new_folder_dialog(),
             MenuCmd::DeleteUnused => self.delete_unused_ask(),
             MenuCmd::ClipPalette => {

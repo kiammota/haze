@@ -246,6 +246,14 @@ impl App {
                 (None, Some(n)) => self.held_back(n),
                 (None, None) => {}
             },
+            Then::SaveSelfContained => {
+                if let Some(path) = file {
+                    self.save_to_with_mode(
+                        crate::project_files::as_hz(&path),
+                        crate::project_io::SaveMode::SelfContained,
+                    );
+                }
+            }
             Then::ExportFolder => {
                 if let Some(p) = file {
                     self.export_folder_chosen(p);

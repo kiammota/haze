@@ -28,7 +28,7 @@ mod legacy;
 pub use legacy::{is_legacy, upgrade};
 
 // Event IDs (see the specs for meanings).
-mod id {
+pub(super) mod id {
     pub const VERSION: u8 = 199;
     pub const TEMPO: u8 = 156;
     pub const TITLE: u8 = 194;

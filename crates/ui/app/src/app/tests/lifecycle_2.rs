@@ -312,11 +312,9 @@ fn project_settings_automatic_crossfades() {
     let mut p = test_project();
     p.auto_crossfades = None;
     let no_crossfades = path.with_extension("flp");
-    std::fs::write(
-        &no_crossfades,
-        flp::project::create(&p).unwrap().to_bytes().unwrap(),
-    )
-    .unwrap();
+    let mut file = flp::project::create(&p).unwrap();
+    App::label_test_flp(&mut file);
+    std::fs::write(&no_crossfades, file.to_bytes().unwrap()).unwrap();
     for on in [false, true] {
         prefs::set_check(&AUTO_CROSSFADES_NEW, on);
         let mut app = App::new(None);
@@ -664,6 +662,7 @@ fn save_toast_is_included_in_partial_damage() {
 #[test]
 fn older_projects_open_converted() {
     let mut file = flp::project::create(&test_project()).expect("create");
+    App::label_test_flp(&mut file);
     // Channel blocks without their end event: the older layout.
     for c in &mut file.chunks {
         if let flp::ChunkBody::Events(v) = &mut c.body {

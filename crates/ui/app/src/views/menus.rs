@@ -38,6 +38,7 @@ pub enum MenuCmd {
     /// About: `FILE_NEW`, ...).
     None,
     SaveToNewFolder,
+    SaveSelfContained,
     SaveAsTemplate,
     DeleteUnused,
     ExportZip,
@@ -224,17 +225,17 @@ pub const FILE_NEW: usize = 0;
 pub const FILE_OPEN: usize = 2;
 pub const FILE_SAVE: usize = 4;
 pub const FILE_SAVE_AS: usize = 5;
-pub const FILE_SAVE_VERSION: usize = 6;
+pub const FILE_SAVE_VERSION: usize = 7;
 /// FILE > Export audio (Ctrl+R; the toolbar's render button) and Export MP3 (Shift+Ctrl+R): the Export form (spec:
 /// audio/export.md §2).
-pub const FILE_EXPORT: usize = 12;
-pub const FILE_EXPORT_MP3: usize = 13;
+pub const FILE_EXPORT: usize = 13;
+pub const FILE_EXPORT_MP3: usize = 14;
 /// FILE > Export MIDI... (Shift+Ctrl+M; spec: ui/midi-files.md §10.1).
-pub const FILE_EXPORT_MIDI: usize = 14;
+pub const FILE_EXPORT_MIDI: usize = 15;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_SETTINGS: usize = 20;
-pub const FILE_EXIT: usize = 24;
+pub const FILE_SETTINGS: usize = 21;
+pub const FILE_EXIT: usize = 25;
 /// Menu bar indices (6 top-level menus: File, Edit, View, Project, Plugins, Help).
 pub const EDIT_MENU: usize = 1;
 pub const VIEW: usize = 2;

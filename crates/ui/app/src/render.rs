@@ -455,7 +455,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("haze-render-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (flp, out) = (dir.join("song.flp"), dir.join("song.wav"));
-        let file = flp::project::create(&crate::projects::test_project()).expect("create");
+        let mut file = flp::project::create(&crate::projects::test_project()).expect("create");
+        crate::app::App::label_test_flp(&mut file);
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
         let o = Opts {
             hosted: Hosted::Builtin,
@@ -531,7 +532,8 @@ mod tests {
             clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
             ..Default::default()
         }];
-        let file = flp::project::create(&p).expect("create");
+        let mut file = flp::project::create(&p).expect("create");
+        crate::app::App::label_test_flp(&mut file);
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
         render(&Opts {
             hosted: Hosted::Builtin,

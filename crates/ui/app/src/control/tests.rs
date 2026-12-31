@@ -2524,7 +2524,7 @@ fn a_session_without_a_window_serves_clients() {
     );
     assert!(r["result"]["proposal"].as_u64().is_some(), "{r}");
     assert_ne!(ses.tempo(), 150.0, "a proposal changes nothing yet");
-    let path = std::env::temp_dir().join(format!("os-headless-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("os-headless-{}.hz", std::process::id()));
     let r = call(
         &mut ses,
         "save",

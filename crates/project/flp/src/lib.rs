@@ -16,6 +16,7 @@
 // spec: flp/container.md
 
 mod check;
+mod compatibility;
 mod container;
 mod error;
 mod event;
@@ -25,6 +26,7 @@ pub mod project;
 pub mod wrapper;
 
 pub use check::{AlignmentIssue, TEXT_RUN_MIN, check_alignment};
+pub use compatibility::check_import_version;
 pub use container::{Chunk, ChunkBody, FlpFile, Header, Tag};
 pub use error::{ReadError, WriteError};
 pub use event::{Event, EventReader, Kind, SIZE_EXCEPTIONS, Value, kind_of, range_kind};

@@ -298,11 +298,9 @@ mod tests {
         });
         track.slot_on[4] = false;
         track.slot_mix[4] = 0.625;
-        std::fs::write(
-            &input,
-            flp::project::create(&project).unwrap().to_bytes().unwrap(),
-        )
-        .unwrap();
+        let mut file = flp::project::create(&project).unwrap();
+        crate::project_io::test_flp_for_import(&mut file);
+        std::fs::write(&input, file.to_bytes().unwrap()).unwrap();
         let (_, mut imported, _) = crate::project_io::read(&input).unwrap();
         let slot = effect_slot(&imported, 1, 4);
         let mut reference = wrapper::decode(&slot.state).unwrap();
