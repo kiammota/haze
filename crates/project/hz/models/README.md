@@ -1,9 +1,7 @@
-# `model` (`project/model`)
+# Project model
 
-## Overview
+This crate defines the shared Haze project model used by the editor, engine and
+native HZ codec. Modules group channels, patterns, playlist, mixer, automation,
+plugins and project settings. The model has no UI or audio-device dependencies.
 
-The project model defines serializable project data without depending on the UI or audio hardware.
-
-## Responsibilities
-- Define `Project`, `Channel`, `Pattern`, `Note`, `Clip`, `ClipSource`, `MixerTrack`, `Automation`, and related value types.
-- Contain zero UI or audio-hardware dependencies so it can be shared cleanly across every layer.
+FLP-specific import logic belongs to [flpcompat](../../flpcompat/README.md).

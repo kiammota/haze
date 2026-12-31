@@ -1,10 +1,9 @@
-# `flp` (`project/flp`)
+# External FLP import
 
-## Overview
+This crate converts external FL Studio projects to the Haze model. It uses the
+published `openflp` crate for parsing. The adapter owns compatibility checks,
+conversion and warnings.
 
-OpenFLP parses external FL Studio projects. This crate converts its typed data to the Haze project model and retains the native project codec for HZ saves and older Haze projects.
-
-## Responsibilities
-- Convert OpenFLP project data to `project/model` types.
-- Preserve opaque events and plugin state for native project saves.
-- Read and write Haze’s FLP-based native project representation.
+Haze currently accepts the FL Studio 2026.2 version family. Older, unknown and
+unvalidated versions receive a diagnostic. Imported projects are saved as native
+`.hz` files by the [HZ codec](../hz/README.md). This crate has no FLP writer.

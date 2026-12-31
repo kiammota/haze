@@ -14,15 +14,9 @@ The reference schemas are in `schemas/hz-v2/`. Golden binary vectors are in
 
 ## 1. Design authority
 
-1. `project.hzm` is the authoritative compatibility model and the source of truth for project structure
-   represented by Haze and FLP.
-2. `model/patterns.hzn` and `model/automations.hza` are disposable derived caches.
-3. Metadata is descriptive and MUST NOT change semantic project data.
-4. Assets and opaque plugin states are data. They MUST NOT be interpreted or loaded solely by opening
-   a container.
-
-If a cache and `project.hzm` disagree, the reader MUST ignore the cache, rebuild it when possible, and
-preserve `project.hzm`.
+1. `project.hzm` contains the versioned native Haze project and application settings.
+2. Embedded assets and plugin states are data and must not execute when a container is inspected.
+3. Metadata is descriptive and does not change the musical model.
 
 ## 2. Container
 
@@ -69,8 +63,7 @@ ZIP entry timestamps SHOULD be fixed to 1980-01-01 UTC. Real save and edit times
 A conforming writer SHALL produce byte-identical output when given the same project, assets, plugin
 states and metadata, and SHALL use fixed entry order and fixed ZIP timestamps.
 
-The SHA-256 of `project.hzm` MUST be computed after decompression and before cache derivation.
-That hash SHALL appear as `source_sha256` for every cache chunk in `index.json`.
+The SHA-256 of `project.hzm` is computed over its decompressed bytes.
 
 ### 2.3 Encoding
 
@@ -204,111 +197,26 @@ The index SHALL be validated independently of the ZIP central directory. The rea
 
 Unknown chunks SHALL be preserved. Unknown optional features SHALL not prevent opening.
 
-## 7. Project model
+## 7. Native project payload
 
-`project.hzm` SHALL contain the compatibility-preserving Haze/FLP project model. It MUST preserve wrapper
-records, unknown chunks, unknown events and trailing bytes already retained by the FLP parser.
+`project.hzm` starts with the eight bytes `HAZEPRJ\0`, followed by a
+little-endian 32-bit payload version. Version 1 contains the Haze project model
+followed by application settings, encoded with bincode 1 using fixed-width
+integers and little-endian byte order. The authoritative layout is defined by
+the versioned Rust types in `hz`. Changes to their serialized layout require a
+new payload version.
 
-The reader SHALL NOT replace unknown bytes with inferred values. Editing a recognized structure SHALL
-change only the corresponding model field and SHALL preserve serialized bytes of unchanged structures
-where supported.
+The decoder rejects unknown versions, invalid signatures, truncated data and
+trailing bytes. It applies the project chunk size limit. Recognized automation
+targets are stored by their semantic variant. Unknown targets retain their
+original address. Plugin state remains opaque.
 
-Binary preservation is stronger than semantic preservation: HZ MUST NOT claim semantic reconstruction
-of structures Haze cannot identify.
+## 8. External FLP files
 
-## 8. Compact cache binary format
-
-All integers are little-endian unless the rule explicitly defines a VarInt. Compact cache bytes are
-optimization data only.
-
-### 8.1 Canonical VarInt
-
-Unsigned 64-bit LEB128 is:
-
-- low 7 bits first;
-- continuation bit set for every byte except the last;
-- maximum 10 bytes;
-- no overlong encoding;
-- no value outside `u64`.
-
-The encoding of zero is `00`, 127 is `7f`, 128 is `80 01`, and 300 is `ac 02`.
-An encoding such as `80 00` MUST be rejected as non-canonical. A count MUST be validated against
-remaining bytes before allocation.
-
-### 8.2 ZigZag
-
-For signed 64-bit values:
-
-```text
-zigzag = ((value << 1) ^ (value >> 63))
-```
-
-The ZigZag result is encoded as a canonical VarInt. Examples:
-
-- `0` -> `00`
-- `-1` -> `01`
-- `1` -> `02`
-- `-2` -> `03`
-- `2` -> `04`
-- `i64::MIN` -> `ff ff ff ff ff ff ff ff ff 01`
-
-### 8.3 Notes cache
-
-`model/patterns.hzn` SHALL begin with ASCII `HZNOTES1`, then:
-
-1. canonical VarInt pattern count;
-2. for each pattern:
-   - `u16` pattern number, little-endian;
-   - canonical VarInt UTF-8 name length;
-   - UTF-8 name, maximum 1024 bytes;
-   - canonical VarInt note count;
-   - for each note:
-     - ZigZag delta from the previous note position in the same pattern;
-     - ZigZag length;
-     - ZigZag channel;
-     - ZigZag key;
-     - `fine_pitch` u8;
-     - `release` u8;
-     - `pan` u8;
-     - `velocity` u8;
-     - `mod_x` u8;
-     - `mod_y` u8;
-     - `flags` u16 little-endian;
-     - `group` u8;
-     - `reserved14` u16 little-endian;
-     - `repeat` u8.
-
-The first note position delta SHALL be relative to zero. Duplicate pattern numbers, invalid UTF-8,
-impossible counts, non-finite values and trailing bytes MUST be rejected. The cache SHALL preserve
-note order exactly and SHALL NOT sort notes by position.
-
-The field formerly named `unk14` is `reserved14`; it SHALL be preserved and rewritten unchanged.
-
-### 8.4 Automation cache
-
-`model/automations.hza` SHALL begin with ASCII `HZAUTO01`, then:
-
-1. canonical VarInt automation count;
-2. for each automation:
-   - `channel` u16 little-endian;
-   - canonical VarInt target count;
-   - `targets[]` u32 little-endian;
-   - canonical VarInt point count;
-   - for each point:
-     - absolute beat `f64` little-endian;
-     - value `f64` little-endian;
-     - tension `f32` little-endian;
-     - mode u8;
-     - flag u8.
-
-Automation beats SHALL be absolute, not delta-encoded. IEEE-754 NaN and infinity SHALL be rejected.
-The cache SHALL not sort points or otherwise change point order.
-
-### 8.5 Cache validation
-
-The reader SHALL validate `source_sha256` against the decompressed SHA-256 of `project.hzm`. On a
-missing, mismatched or malformed cache, the reader SHALL discard and regenerate the cache if it can
-derive the data. A cache failure SHALL be advisory and SHALL NOT block project opening.
+The native payload contains no FLP event stream. `flpcompat` uses OpenFLP to
+read external FLP files and maps the supported data to the Haze model. Saving
+an imported project writes a new HZ payload. Legacy FLP-based HZ payloads are
+not migrated.
 
 ## 9. Assets
 
@@ -457,8 +365,7 @@ People and credit entries SHALL merge by stable `id`, not by wholesale JSON repl
 Plugin versions and architectures SHALL be diagnostic only. A different plugin version SHALL warn and
 SHALL NOT block opening.
 
-Importing FLP SHALL record format, application version when available and original FLP SHA-256 in
-`meta/software.json`. FL 21+ fidelity warnings SHALL be preserved if values are ofuscated.
+FLP import reports compatibility and conversion warnings to the caller.
 
 ## 13. Failure policy
 
@@ -468,7 +375,6 @@ Importing FLP SHALL record format, application version when available and origin
 | invalid manifest or index | reject |
 | unknown required feature | reject |
 | corrupt `project.hzm` | reject; offer `.hz.bak` |
-| corrupt or mismatched cache | discard, regenerate if possible, warn |
 | invalid metadata JSON | open; preserve original bytes; warn |
 | unknown optional feature/chunk | open; preserve |
 | missing/corrupt asset | open; mark unavailable; preserve index |
@@ -476,18 +382,8 @@ Importing FLP SHALL record format, application version when available and origin
 
 ## 14. Version compatibility
 
-`min_reader_version` SHALL prevent readers older than the declared minimum from opening. HZ v2 SHALL
-read HZ v1. Saving HZ v1 SHALL create HZ v2 and SHALL preserve the original project as `.hz.bak`.
-
-The legacy `.lemon` extension SHALL remain readable. Opening `.lemon` SHALL NOT overwrite or rename it.
-Saving SHALL use `.hz`.
-
-## 15. Partial implementation and project.hzm
-
-HZ v2 may not yet be a complete independent hierarchical format. This specification therefore explicitly
-defines `project.hzm` as the authoritative compatibility blob.
-
-The declared closure target is:
-
-> HZ v2 is open for notes, automations, assets, plugins and metadata, while mixer, channel and playlist
-> semantics may remain dependent on `project.hzm`.
+The container and native payload have separate versions. A reader rejects
+unsupported required features and native payload versions. FLP-based HZ
+payloads and legacy `.lemon` projects are not migrated by the native decoder.
+External `.flp` files are imported through OpenFLP according to the supported
+version policy in `flpcompat`.

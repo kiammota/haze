@@ -1,15 +1,14 @@
-# `hz` (`project/hz`)
+# Haze projects
 
-## Overview
+The `hz` crate owns the native `.hz` container and project payload.
 
-The HZ crate reads and writes Haze's native project container. It stores project data, assets, and opaque entries in a versioned archive.
+- `models/` is the shared project model, organized by musical domain.
+- `src/encoder/` and `src/decoder/` encode and decode the versioned native payload.
+- `src/document.rs` defines the payload signature, version and document.
+- `src/settings.rs` stores application settings alongside the project.
+- The remaining modules handle archive integrity, embedded assets, metadata and recovery.
 
-## Responsibilities
+The native payload uses the Haze model directly. External FLP import is handled by
+[`flpcompat`](../flpcompat/README.md). Older FLP-based HZ payloads are rejected.
 
-- Validate archive layout, entry names, checksums, and format limits before reading project content.
-- Preserve opaque entries and embedded assets when the format permits their retention.
-- Read and write the project manifest, index, and binary data used by HZ projects.
-
-## References
-
-See the [HZ v2 format specification](../../../docs/hz-format.md) and [fidelity audit](../../../docs/hz-fidelity-audit.md) for compatibility details.
+See the [HZ format specification](../../../docs/hz-format.md).
