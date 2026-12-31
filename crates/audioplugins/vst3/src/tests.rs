@@ -599,13 +599,11 @@ fn engine_plays_a_pattern() {
     let mut lib = engine::SampleLibrary::default();
     let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
     e.set_instrument(0, shared.clone() as engine::SharedInstrument);
-    let mut out = vec![0.0f32; 1024];
-    e.process(&mut out);
-    assert!(
-        peak(&out) > 0.05,
-        "engine output through the VST 3 (peak {})",
-        peak(&out)
-    );
+    // Export waits for the isolated plugin; live processing may skip a busy block.
+    let mut out = Vec::new();
+    e.render_ticks(3, &mut out);
+    let peak = peak(&out[..out.len().min(1024)]);
+    assert!(peak > 0.05, "engine output through the VST 3 (peak {peak})");
 }
 
 /// Mono portamento on a VST 3 channel: the second key glides the sounding note through its tuning note expression

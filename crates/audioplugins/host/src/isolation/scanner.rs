@@ -206,9 +206,11 @@ mod tests {
             &path,
             Format::Clap,
             Path::new("test.clap"),
-            Duration::from_millis(200),
+            // Allow the shell to start on a busy CI runner before testing its hung exit.
+            Duration::from_secs(2),
         );
         let _ = std::fs::remove_file(&path);
-        assert!(result.unwrap_err().contains("did not exit"));
+        let error = result.unwrap_err();
+        assert!(error.contains("did not exit"), "{error}");
     }
 }

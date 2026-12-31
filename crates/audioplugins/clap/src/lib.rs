@@ -4723,11 +4723,10 @@ mod tests {
         let mut lib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&project, &mut lib, 48000, engine::PlayMode::Pattern(1));
         e.set_instrument(0, shared);
-        let mut out = vec![0.0f32; 2 * 16000];
-        for c in out.chunks_mut(1024) {
-            e.process(c);
-        }
-        let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+        // Render offline so isolated plugin blocks are delivered before measuring the click.
+        let mut out = Vec::new();
+        e.render_ticks(70, &mut out);
+        let left: Vec<f32> = out.iter().step_by(2).take(16000).copied().collect();
         let peak = (0..left.len())
             .max_by(|&a, &b| left[a].abs().total_cmp(&left[b].abs()))
             .unwrap();
