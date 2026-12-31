@@ -55,6 +55,112 @@ def stage_desktop(prefix, version, channel, assets):
     return icon_id, desktop
 
 
+EXCLUDED_LIBRARY_PREFIXES = (
+    "ld-linux",
+    "libc.so",
+    "libm.so",
+    "libdl.so",
+    "libpthread.so",
+    "librt.so",
+    "libresolv.so",
+    "libutil.so",
+    "libnsl.so",
+    "libnss_",
+    "libanl.so",
+    "libBrokenLocale.so",
+    "libthread_db.so",
+    "libgcc_s.so",
+    "libstdc++.so",
+    # Never bundle system GPU drivers, Vulkan/OpenGL loaders, or display/audio server protocols.
+    "libGL",
+    "libEGL",
+    "libGLES",
+    "libGLX",
+    "libGLdispatch",
+    "libOpenGL",
+    "libvulkan",
+    "libdrm",
+    "libgbm",
+    "libnvidia",
+    "libcuda",
+    "libOpenCL",
+    "libLLVM",
+    "libgallium",
+    "libglapi",
+    "libMesa",
+    "libX11",
+    "libXext",
+    "libXrender",
+    "libXrandr",
+    "libXcursor",
+    "libXi",
+    "libXfixes",
+    "libxcb",
+    "libxkbcommon",
+    "libwayland",
+    "libasound.so",
+    "libjack",
+    "libpulse",
+    "libpipewire",
+    "libspa",
+    "libdbus",
+    "libsystemd",
+    "libselinux",
+    "libcap",
+    "libfontconfig",
+    "libfreetype",
+    "libharfbuzz",
+    "libexpat",
+    "libz.so",
+)
+
+
+def is_excluded_library(name):
+    return any(name.startswith(prefix) for prefix in EXCLUDED_LIBRARY_PREFIXES)
+
+
+def parse_ldd_libraries(output):
+    """Extract resolved shared library paths from `ldd` output."""
+    libraries = []
+    for line in output.splitlines():
+        if "=>" not in line:
+            continue
+        _, right = line.split("=>", 1)
+        right = right.strip()
+        if right.startswith("not found"):
+            raise RuntimeError(f"Unresolved dynamic library in AppImage binary: {line.strip()}")
+        path_text = right.split(" (", 1)[0].strip()
+        if path_text.startswith("/"):
+            libraries.append(Path(path_text))
+    return libraries
+
+
+def bundle_runtime_libraries(binary, appdir, *, run=run_native):
+    """Copy non-system runtime shared libraries into `usr/lib`, excluding GPU drivers and core ABI libs."""
+    with binary.open("rb") as stream:
+        if stream.read(4) != b"\x7fELF":
+            return []
+    if not shutil.which("ldd"):
+        return []
+    result = subprocess.run(["ldd", str(binary)], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        return []
+    bundled = []
+    lib_dir = appdir / "usr/lib"
+    for source in parse_ldd_libraries(result.stdout):
+        if is_excluded_library(source.name) or not source.is_file():
+            continue
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        dest = lib_dir / source.name
+        if not dest.exists():
+            shutil.copy2(source.resolve(), dest)
+            dest.chmod(0o644)
+            bundled.append(dest)
+    if bundled and shutil.which("patchelf"):
+        run(["patchelf", "--set-rpath", "$ORIGIN/../lib", binary])
+    return bundled
+
+
 def build_appimage(program, version, output, channel="stable", *, run=run_native, assets=None, runtime_assets=None,
                    license_root=ROOT):
     program = Path(program).resolve(strict=True)
@@ -72,13 +178,25 @@ def build_appimage(program, version, output, channel="stable", *, run=run_native
             shutil.copy2(Path(license_root) / name, licenses / name)
         shutil.copyfile(program, binary)
         binary.chmod(0o755)
+        bundled_libs = bundle_runtime_libraries(binary, appdir, run=run)
         icon = appdir / f"{icon_id}.png"
         shutil.copyfile(assets / "haze-desktop.png", icon)
         icon.chmod(0o644)
         (appdir / ".DirIcon").symlink_to(f"{icon_id}.png")
         (appdir / f"{icon_id}.desktop").write_text(desktop, encoding="utf-8")
-        # AppImage accepts an executable symlink as AppRun. The kernel runs the program directly.
-        (appdir / "AppRun").symlink_to("usr/bin/haze")
+        # AppImage accepts an executable symlink as AppRun when no extra usr/lib path is needed.
+        if bundled_libs and not shutil.which("patchelf"):
+            apprun = appdir / "AppRun"
+            apprun.write_text(
+                '#!/bin/sh\n'
+                'HERE="$(dirname "$(readlink -f "$0")")"\n'
+                'export LD_LIBRARY_PATH="${HERE}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"\n'
+                'exec "${HERE}/usr/bin/haze" "$@"\n',
+                encoding="utf-8",
+            )
+            apprun.chmod(0o755)
+        else:
+            (appdir / "AppRun").symlink_to("usr/bin/haze")
         env = dict(os.environ, ARCH=platform.machine())
         run([os.environ.get("APPIMAGETOOL", "appimagetool"), "--no-appstream", appdir, output], env=env)
     return output

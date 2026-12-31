@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from eng.scripts.common.control import Control
 from eng.scripts.common.process import ROOT, capture, start_process, stop_tree
-from eng.scripts.package.appimage import desktop_entry
+from eng.scripts.package.appimage import desktop_entry, is_excluded_library
 from eng.scripts.release.names import published
 
 
@@ -63,7 +63,7 @@ def make_project(directory, sample=None):
     struct.pack_into("<IHHIHH", clip, 0, 0, 0x5000, 0x5001, 96, 499, 0)
     struct.pack_into("<II", clip, 24, 0xffffffff, 0xffffffff)
     path = (str(sample.resolve()) + "\0").encode("utf-16le")
-    events = (variable(199, b"26.1.7.5653\0") + u32(156, 120000) + u16(67, 1) + u8(9, 1)
+    events = (variable(199, b"26.2.0.1000\0") + u32(156, 120000) + u16(67, 1) + u8(9, 1)
               + u16(65, 1) + variable(224, note) + u16(64, 0) + u8(21, 0) + u8(0, 1)
               + variable(196, path) + u8(51, 0) + u16(99, 0) + variable(233, clip) + u8(47, 0))
     project = directory / "fixture.flp"
@@ -222,6 +222,16 @@ def check_ldd(binary, directory):
     output = checked(["ldd", binary], cwd=directory)
     if "not found" in output:
         raise RuntimeError(f"Unresolved dependencies for {binary}:\n{output}")
+
+
+def check_appimage_libs(appdir):
+    """Ensure system GPU drivers and core ABI libraries are never bundled inside the AppImage."""
+    lib_dir = appdir / "usr/lib"
+    if not lib_dir.is_dir():
+        return
+    forbidden = [path.name for path in sorted(lib_dir.iterdir()) if is_excluded_library(path.name)]
+    if forbidden:
+        raise ValueError(f"AppImage bundled excluded system or driver libraries: {', '.join(forbidden)}")
 
 
 def check_runtime_assets(source, destination):
@@ -551,10 +561,13 @@ def validate(directory, version, channel, reference):
         tar_binary = extract_archive(archive, work / "tar")
         for binary in (reference, image_binary, tar_binary):
             check_ldd(binary, work)
-        for binary in (image_binary, tar_binary):
-            if not files_equal(reference, binary):
-                raise ValueError(f"Packaged binary differs from the release build: {binary}")
         appdir = extraction / "squashfs-root"
+        check_appimage_libs(appdir)
+        if not (appdir / "usr/lib").is_dir():
+            if not files_equal(reference, image_binary):
+                raise ValueError(f"Packaged binary differs from the release build: {image_binary}")
+        if not files_equal(reference, tar_binary):
+            raise ValueError(f"Packaged binary differs from the release build: {tar_binary}")
         prefix = tar_binary.parent.parent
         desktop_source = ROOT / "crates/ui/app/assets"
         check_desktop(appdir / "usr", desktop_source, version, channel, appdir=appdir)
