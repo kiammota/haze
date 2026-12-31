@@ -59,6 +59,19 @@ class PlatformValidationTests(unittest.TestCase):
         for name in ("Validate development scripts", "Smoke test X11 and Wayland", "Smoke test Windows", "Smoke test macOS"):
             self.assertLess(order.index(name), order.index("Build"))
 
+    def test_ci_keeps_full_checks_and_reuses_test_compilation(self):
+        steps = workflow_steps()
+        self.assertIn("--workspace --timeout", steps["Build"])
+        self.assertNotIn("--all-targets", steps["Build"])
+        self.assertIn("runner.os == 'Linux'", steps["Check all feature combinations"])
+        self.assertIn("workflow_dispatch", steps["Check all feature combinations"])
+        self.assertIn("--platform-checks", steps["Check platform-sensitive features"])
+        self.assertIn("--no-run", steps["Compile Rust tests"])
+        self.assertLess(list(steps).index("Compile Rust tests"), list(steps).index("Test"))
+        quick = (ROOT / ".github/workflows/quick.yml").read_text(encoding="utf-8")
+        self.assertNotIn("workflow_run:", quick)
+        self.assertIn("pull_request:", quick)
+
     def test_backend_selection_and_native_host_guard(self):
         self.assertEqual(platform_smoke.native_backend("Windows"), "windows")
         self.assertEqual(platform_smoke.native_backend("Darwin"), "macos")

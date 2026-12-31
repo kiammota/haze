@@ -53,6 +53,7 @@ jobs:
 
       # Notices cover every target, including dependencies not used on this runner.
       - name: Fetch
+        if: runner.os == 'Linux'
         run: cargo fetch --locked
 
       # Run portable scripts and desktop checks before the expensive workspace
@@ -96,15 +97,21 @@ jobs:
         run: cargo deny --locked --all-features check licenses advisories
 
       - name: Build
-        run: python -m eng build --workspace --all-targets --timeout 7200
+        run: python -m eng build --workspace --timeout 7200
 
       # The session (the project, playing, recording, loading, saving) builds without the interface.
       - name: Build the session alone
+        if: runner.os == 'Linux'
         run: python -m eng build --check -p session --all-targets --timeout 7200
 
       # Check the program with all optional parts off, each enabled individually, and all enabled.
-      - name: Build with features off
+      - name: Check all feature combinations
+        if: runner.os == 'Linux' || github.event_name == 'workflow_dispatch'
         run: python -m eng.scripts.validation.features --timeout 7200
+
+      - name: Check platform-sensitive features
+        if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
+        run: python -m eng.scripts.validation.features --platform-checks --timeout 7200
 
       # The 32-bit bridge's helper as releases build it (for 32-bit Windows); the tests build and run its 64-bit twin.
       - name: Build the 32-bit bridge
@@ -120,6 +127,9 @@ jobs:
       - name: Bundle the app
         if: runner.os == 'macOS'
         run: python -m eng package app
+
+      - name: Compile Rust tests
+        run: cargo test --locked --workspace --jobs 2 --no-run
 
       - name: Test
         shell: bash
@@ -141,6 +151,7 @@ jobs:
           wait "$test_pid"
 
       - name: Check third-party notices
+        if: runner.os == 'Linux'
         run: python -m eng.scripts.validation.notices --check
 
       # Device enumeration is safe on hosted runners. Physical playback and
