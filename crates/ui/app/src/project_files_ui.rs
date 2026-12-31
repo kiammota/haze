@@ -388,7 +388,7 @@ mod tests {
         let bk = dir.join("bk");
         std::fs::create_dir_all(&bk).unwrap();
         crate::backup::TEST_DIR.with(|d| *d.borrow_mut() = Some(bk.clone()));
-        let song = dir.join("song.flp");
+        let song = dir.join("song.hz");
         let mut app = App::new(None);
         app.state.set_tempo(111.0);
         app.save_to(song.clone());
@@ -447,7 +447,7 @@ mod tests {
         let mut app = App::new(None);
         app.state.set_tempo(97.0);
         let work = scratch("tpl_work");
-        let song = work.join("song.lemon");
+        let song = work.join("song.hz");
         app.save_to(song.clone());
         app.template_chosen(root.join("User").join("Slow.lemon"));
         assert_eq!(
@@ -482,8 +482,19 @@ mod tests {
         // A template saved by the original (an FLP) is listed and opens too.
         let fl = root.join("User").join("Old");
         std::fs::create_dir_all(&fl).unwrap();
-        app.state.set_tempo(88.0);
-        app.save_to(fl.join("Old.flp"));
+        std::fs::write(
+            fl.join("Old.flp"),
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../project/session/tests/fixtures/supported.flp"
+            )),
+        )
+        .unwrap();
+        let imported_tempo = session::project_io::read(&fl.join("Old.flp"))
+            .unwrap()
+            .1
+            .tempo
+            .unwrap_or(130.0);
         assert!(
             template_items(&app.state)[0]
                 .children
@@ -493,7 +504,7 @@ mod tests {
         app.pick_new_template("User/Old");
         assert_eq!(
             (app.state.tempo(), app.state.session.path.clone()),
-            (88.0, None),
+            (imported_tempo, None),
             "an untitled project from the FLP template"
         );
         app.pick_new_template("Empty");
@@ -513,7 +524,7 @@ mod tests {
     fn new_project_folder() {
         let dir = scratch("newdir");
         let mut app = App::new(None);
-        app.save_to(dir.join("Tune.flp"));
+        app.save_to(dir.join("Tune.hz"));
         app.new_folder_chosen(dir.clone());
         let file = dir.join("Tune").join("Tune.hz");
         assert_eq!(

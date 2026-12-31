@@ -80,11 +80,8 @@ pub fn export_dialog(app: &mut App) {
 /// The project file's bytes as Save writes them (with the samples' names in the zip) and the samples to put beside it.
 /// The project itself, its file and its unsaved changes stay as they are.
 fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
-    // The project goes in as Save writes it: a .lemon file (an FLP's name with .lemon).
-    // A zipped project keeps samples beside the project, including renamed
-    // collisions. The legacy container references those files without trying
-    // to embed their newly assigned names before extraction.
-    let ext = crate::project_files::LEGACY_EXT;
+    // The archive contains a native HZ project and its separately packaged samples.
+    let ext = crate::project_files::EXT;
     let project = app
         .state
         .session
@@ -280,7 +277,7 @@ mod tests {
         app.state.session.project.project_mut_for_test().channels[rows[3]].sample_path =
             Some(d.join("Gone.wav").to_string_lossy().into_owned());
         app.state.session.file = None;
-        app.save_to(d.join("Song.flp"));
+        app.save_to(d.join("Song.hz"));
         let before = app.state.session.project.clone();
         let zip = d.join("out").join("Song.zip");
         std::fs::create_dir_all(d.join("out")).unwrap();
@@ -291,22 +288,22 @@ mod tests {
         );
         assert_eq!(
             app.state.session.path.as_deref(),
-            Some(d.join("Song.flp").as_path())
+            Some(d.join("Song.hz").as_path())
         );
         assert_eq!(pack.missing, vec!["Gone.wav".to_string()]);
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         write_zip(&zip, &flp, &pack, &done, &total).unwrap();
         assert_eq!(
             names(&zip),
-            vec!["Song.lemon", "Kick.wav", "Kick_2.wav"],
-            "the project goes in as a .lemon file"
+            vec!["Song.hz", "Kick.wav", "Kick_2.wav"],
+            "the project goes in as a .hz file"
         );
         assert!(!d.join("out").join("Song.zip.part").exists());
         // On another computer: the original folders are gone.
         std::fs::remove_dir_all(d.join("one")).unwrap();
         std::fs::remove_dir_all(d.join("two")).unwrap();
         let project = unzip(&zip, None, &done, &total).unwrap();
-        app.open(project);
+        app.open_for_test(project);
         let resolved = |row: usize| {
             crate::plugins::resolve_sample(
                 &crate::settings_file::store(),

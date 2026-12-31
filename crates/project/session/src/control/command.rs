@@ -1019,7 +1019,7 @@ pub struct ClipIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<Vec<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub record: Option<Vec<u8>>,
+    pub record: Option<model::ClipPlayback>,
     /// An audio clip's own semitones, cents, pan (−100..100) and reverse (0 / 1) (spec:
     /// ui/playlist-clip-properties.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1046,7 +1046,7 @@ impl ClipIn {
             channel,
             muted: Some(c.muted),
             window: Some(c.window.map_or_else(Vec::new, |(a, b)| vec![a, b])),
-            record: Some(c.raw.to_vec()),
+            record: Some(c.playback),
             props: Some([
                 c.props.semitones,
                 c.props.cents,
@@ -1108,11 +1108,8 @@ impl ClipIn {
                 _ => return Err("a clip's window is [start, end], or [] for none".into()),
             };
         }
-        if let Some(r) = &self.record {
-            if r.len() != c.raw.len() {
-                return Err(format!("a clip's record is {} bytes", c.raw.len()));
-            }
-            c.raw.copy_from_slice(r);
+        if let Some(playback) = self.record {
+            c.playback = playback;
         }
         if let Some([semis, cents, pan, rev]) = self.props {
             c.set_pitch_semitones(i32::from(semis));
@@ -2737,8 +2734,8 @@ impl Command {
                     let beats = pts.last().map_or(4.0, |p| p.beat);
                     let first = pts.first().map_or(0.5, |p| p.value);
                     let mut a = match target {
-                        Some(t) => flp::project::new_automation(index, t, first, beats),
-                        None => flp::project::untargeted_automation(index, 0.5, 4.0),
+                        Some(t) => model::new_automation(index, t, first, beats),
+                        None => model::untargeted_automation(index, 0.5, 4.0),
                     };
                     if pts.len() >= 2 {
                         a.points = pts;
@@ -4238,7 +4235,7 @@ impl Command {
                     .unwrap_or(0);
                 let mut a = match copy {
                     Some(id) => arrangement_of(&s.project, id)?.clone(),
-                    None => flp::project::default_arrangement(),
+                    None => model::default_arrangement(),
                 };
                 let name = match (name, copy) {
                     (Some(n), _) => n,

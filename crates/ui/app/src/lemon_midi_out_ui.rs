@@ -163,7 +163,7 @@ mod tests {
     /// state in place; a save keeps it byte for byte and a reopened project plays it again (spec §6.1-6.3).
     #[test]
     fn midi_out_channels_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("lemon-midi-out-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("lemon-midi-out-{}.hz", std::process::id()));
         let mut a = app();
         a.add_midi_out();
         let row = a.state.session.project.channels.len() - 1;
@@ -251,9 +251,10 @@ mod tests {
             "{:?}",
             a.state.message
         );
-        let saved =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
-                .unwrap();
+        let saved = session::project_io::read(&path)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let ch = &saved.channels[row];
         assert_eq!(
             (ch.kind, ch.plugin.as_deref(), ch.plugin_state.as_deref()),
@@ -274,9 +275,10 @@ mod tests {
         );
         assert_eq!(row_settings(&b.state.session.project, row), Some(want));
         b.save_to(path.clone());
-        let again =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
-                .unwrap();
+        let again = session::project_io::read(&path)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.channels[row], saved.channels[row]);
     }
@@ -383,7 +385,7 @@ mod tests {
     fn set_up_for_midi_export_saves() {
         let dir = std::env::temp_dir().join(format!("lemon-midi-out-prep-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let (first, second) = (dir.join("a.flp"), dir.join("b.flp"));
+        let (first, second) = (dir.join("a.hz"), dir.join("b.hz"));
         let mut a = app();
         a.state.session.project.project_mut_for_test().patterns[0]
             .notes
@@ -422,9 +424,10 @@ mod tests {
             "{:?}",
             b.state.message
         );
-        let saved =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&second).unwrap()).unwrap())
-                .unwrap();
+        let saved = session::project_io::read(&second)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let _ = std::fs::remove_dir_all(&dir);
         let names = ["Kick", "Clap", "Hat", "Snare", "Pluck"];
         assert_eq!(saved.channels.len(), 5);

@@ -1315,8 +1315,8 @@ mod tests {
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let Some(project) = std::fs::read(path)
                 .ok()
-                .and_then(|b| flp::FlpFile::parse(&b).ok())
-                .and_then(|f| flp::project::load(&f).ok())
+                .and_then(|b| hz::decoder::decode(&b).ok())
+                .map(|f| (f).project.clone())
             else {
                 continue;
             };
@@ -1446,7 +1446,7 @@ mod tests {
         crate::playlist::run(&mut a, Cmd::Param(PCmd::Set(key, 35, 1.0)));
         assert!(a.unsaved(), "a parameter set");
         let copy =
-            std::env::temp_dir().join(format!("lemon-unsaved-copy-{}.flp", std::process::id()));
+            std::env::temp_dir().join(format!("lemon-unsaved-copy-{}.hz", std::process::id()));
         assert_eq!(a.save_copy(copy.clone()), Some(Ok(())));
         let _ = std::fs::remove_file(&copy);
         assert!(a.unsaved(), "after a copy");

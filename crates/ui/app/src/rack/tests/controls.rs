@@ -431,7 +431,7 @@ fn outputs_menu_routes_an_extra_output() {
 
     run(&mut app, RCmd::Output(0, 1, 2));
     let ch = &app.state.session.project.channels[0];
-    assert_eq!(ch.plugin.as_deref(), Some(flp::wrapper::WRAPPER), "saved as a wrapper");
+    assert_eq!(ch.plugin.as_deref(), Some(model::plugin_state::wrapper::WRAPPER), "saved as a wrapper");
     assert_eq!(crate::effect_ports::channel_outputs(ch), [0, 2]);
     assert_eq!(outputs_menu(&app, 0).unwrap().children[3].children[2].mark, Mark::Radio(true), "Snare on track 16");
     crate::history_ui::undo(&mut app.state);

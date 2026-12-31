@@ -532,7 +532,7 @@ fn a_members_own_name_colour_icon_and_cpu() {
     // Saved in a .lemon file and opened again.
     let d = std::env::temp_dir().join(format!("lemon-container-own-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("Own.lemon");
+    let path = d.join("Own.hz");
     a.save_to(path.clone());
     let saved = members(&a.state.session, 2, 1).unwrap();
     let mut back = App::new(None);

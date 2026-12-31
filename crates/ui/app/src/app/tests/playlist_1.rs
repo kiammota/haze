@@ -1122,7 +1122,7 @@ fn playlist_stretch_mode() {
         .set_stretch_multiplier(2.0);
     let path = std::env::temp_dir().join(format!("app-stretch-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+    let back = (session::project_io::read(&path).unwrap()).1;
     let ch = back
         .channels
         .iter()
@@ -1144,7 +1144,7 @@ fn playlist_stretch_mode() {
         .sound
         .set_stretch_multiplier(0.5);
     app2.save_to(path.clone());
-    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+    let back = (session::project_io::read(&path).unwrap()).1;
     assert_eq!(
         back.channels[row2].sound.stretch,
         [0, 0, (-10000i32) as u32, 0]

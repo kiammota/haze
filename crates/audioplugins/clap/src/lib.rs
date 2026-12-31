@@ -4390,8 +4390,7 @@ mod tests {
             channel: 0,
             targets: vec![model::target::slot_param(1, 0, 35)],
             points: vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(4.0, 1.0)],
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         };
         let project = Project {

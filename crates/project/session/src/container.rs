@@ -553,7 +553,10 @@ pub fn stuck_text(n: usize) -> String {
 /// always is (a plain slot keeps its bytes and plays nothing). Haze's own: the effects the engine plays for a
 /// plain slot without a plugin instance (`engine::effects::from_slot`, Fruity Stereo Shaper) are not found here, as
 /// a container's members are plugin instances.
-fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> Member {
+fn member_of(
+    n: &model::plugin_state::patcher::Node,
+    effects: &[crate::plugins::Available],
+) -> Member {
     use crate::plugins::{
         recreation_of, recreation_state_from_fl, EDISON_FILE_NAME, EQ_FILE_NAME, HAZE_EQ, HAZE_WAVE,
     };
@@ -566,8 +569,8 @@ fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> M
         EDISON_FILE_NAME => Some(HAZE_WAVE),
         _ => recreation_of(file),
     };
-    let wrapped = (file == flp::wrapper::WRAPPER)
-        .then(|| flp::wrapper::decode(fl))
+    let wrapped = (file == model::plugin_state::wrapper::WRAPPER)
+        .then(|| model::plugin_state::wrapper::decode(fl))
         .flatten();
     let (uid, name, state) = if let Some(i) = find_native(effects, file).filter(|_| native_first())
     {
@@ -627,7 +630,7 @@ fn member_of(n: &flp::patcher::Node, effects: &[crate::plugins::Available]) -> M
 }
 
 /// Opening a project (README.md slice 5, serial part): each mixer slot holding the original's Patcher whose patch is
-/// one plain serial chain of effects (`flp::patcher::Patch::serial_chain`) becomes a container in the same slot,
+/// one plain serial chain of effects (`model::plugin_state::patcher::Patch::serial_chain`) becomes a container in the same slot,
 /// its nodes the members in chain order at wet 100 %, dry 0 % (every link level is 1.0), each with its plugin and state
 /// ([`member_of`]). The slot keeps its id, switch, mix, name, colour and icon. Any other Patcher slot, and every Patcher
 /// channel (an instrument patch, slice 3), stays as the project had it. What was opened and what was not, and why, is
@@ -637,7 +640,7 @@ pub fn open_patchers(
     s: &mut crate::session::Session,
     effects: &[crate::plugins::Available],
 ) -> Option<String> {
-    use flp::patcher::{self, NotChain, PATCHER};
+    use model::plugin_state::patcher::{self, NotChain, PATCHER};
     let mut opened = Vec::new();
     let mut left = Vec::new();
     let places: Vec<(u16, u8)> = s

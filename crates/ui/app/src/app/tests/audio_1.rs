@@ -96,10 +96,8 @@ fn retired_fl_effects_are_preserved_unhosted() {
             "{name}"
         );
     }
-    let path = std::env::temp_dir().join(format!(
-        "haze-retired-fl-effects-{}.flp",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("haze-retired-fl-effects-{}.hz", std::process::id()));
     a.save_to(path.clone());
     assert!(
         a.state
@@ -109,8 +107,10 @@ fn retired_fl_effects_are_preserved_unhosted() {
         "{:?}",
         a.state.message
     );
-    let saved =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let saved = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     for (track, slot, name, state) in cases {
         let slot = saved.mixer[usize::from(track)].slots[usize::from(slot)]

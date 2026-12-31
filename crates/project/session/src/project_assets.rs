@@ -428,8 +428,12 @@ mod tests {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
         project.channels[0].sample_path = Some(raw.clone());
-        let mut file = flp::project::create(&project).unwrap();
-        flp::project::apply(&project, &mut file).unwrap();
+        let mut file = hz::document::Document::from_project(&project);
+        {
+            (file).project = (project).clone();
+            Ok::<(), String>(())
+        }
+        .unwrap();
         let target = dir.join("project.hz");
         let asset = hz::Asset {
             source_path: raw.clone(),
@@ -452,7 +456,7 @@ mod tests {
 
         let read = || {
             let bytes = hz::read_project(&target).unwrap();
-            flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap()
+            hz::decoder::decode(&bytes).unwrap().project
         };
         let cache = dir.join("cache");
         let mut intact = read();
@@ -479,7 +483,11 @@ mod tests {
         for_save(&mut saved, &mut metadata);
         assert_eq!(saved.channels[0].sample_path.as_deref(), Some(raw.as_str()));
         let mut saved_file = file.clone();
-        flp::project::apply(&saved, &mut saved_file).unwrap();
+        {
+            (saved_file).project = (saved).clone();
+            Ok::<(), String>(())
+        }
+        .unwrap();
         let copy = dir.join("copy.hz");
         hz::write_atomic_complete_with_metadata(
             &copy,
@@ -488,8 +496,6 @@ mod tests {
             saved.ppq,
             saved.tempo,
             &saved_file.to_bytes().unwrap(),
-            &[],
-            &[],
             &[],
             &[],
             &metadata,
@@ -513,8 +519,6 @@ mod tests {
             saved.ppq,
             saved.tempo,
             &saved_file.to_bytes().unwrap(),
-            &[],
-            &[],
             &[],
             &[],
             &metadata,
@@ -544,7 +548,7 @@ mod tests {
 
     fn read_project(path: &Path) -> model::Project {
         let bytes = hz::read_project(path).unwrap();
-        flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap()
+        hz::decoder::decode(&bytes).unwrap().project
     }
 
     #[test]
@@ -590,8 +594,6 @@ mod tests {
             96,
             None,
             b"edited project",
-            &[],
-            &[],
             &[],
             &[],
             &metadata,

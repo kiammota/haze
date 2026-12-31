@@ -52,12 +52,9 @@ pub struct Category {
 pub fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
     let dir = root.join(cat).join(name);
     let hz = dir.join(format!("{name}.{}", crate::project_files::EXT));
-    let lemon = dir.join(format!("{name}.{}", crate::project_files::LEGACY_EXT));
     let flp = dir.join(format!("{name}.flp"));
     if hz.is_file() {
         hz
-    } else if lemon.is_file() {
-        lemon
     } else if flp.is_file() {
         flp
     } else {
@@ -257,7 +254,7 @@ mod tests {
                 .push(ch);
             let at = dir.join(cat).join(name);
             std::fs::create_dir_all(&at).unwrap();
-            a.save_to(at.join(format!("{name}.flp")));
+            a.save_to(at.join(format!("{name}.hz")));
             assert!(
                 a.state
                     .message

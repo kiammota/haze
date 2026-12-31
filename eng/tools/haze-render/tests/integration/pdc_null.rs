@@ -48,9 +48,7 @@ fn limiter_state(state: &[u8]) -> Option<([i32; PARAMS], u8)> {
 /// The case's render: the project with every Fruity Limiter slot replaced; the slots replaced, and the frames the
 /// export skipped at its start.
 fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
-    let bytes = std::fs::read(flp).unwrap();
-    let file = flp::FlpFile::parse(&bytes).unwrap();
-    let project = flp::project::load(&file).unwrap();
+    let (_, project, _) = session::project_io::read(flp).unwrap();
     let song = project.arrangements.iter().any(|a| !a.clips.is_empty());
     let mode = if song {
         PlayMode::Song

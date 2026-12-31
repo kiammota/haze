@@ -317,7 +317,7 @@ mod tests {
             source,
             muted: false,
             window: None,
-            raw: Clip::TEMPLATE,
+            playback: model::ClipPlayback::default(),
             props: Default::default(),
         }
     }

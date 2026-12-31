@@ -54,7 +54,7 @@ mod tests {
     /// again, and a file's 3x Osc channel is hosted from its own state and written back unchanged.
     #[test]
     fn osc3_channels_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("haze-osc3-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-osc3-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -96,8 +96,8 @@ mod tests {
             a.state.message
         );
 
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        let saved = flp::project::load(&file).unwrap();
+        let file = hz::decoder::decode(&hz::read_project(&path).unwrap()).unwrap();
+        let saved = (file).project.clone();
         let ch = &saved.channels[row];
         assert_eq!(
             (ch.kind, ch.plugin.as_deref()),
@@ -128,9 +128,10 @@ mod tests {
         );
         // Saved again unedited: the channel's state bytes are unchanged.
         b.save_to(path.clone());
-        let again =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
-                .unwrap();
+        let again = session::project_io::read(&path)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.channels[row], saved.channels[row]);
     }
@@ -265,7 +266,7 @@ mod tests {
             (Some(saw.as_str()), Some("Saw cycle"))
         );
         // Saved as the channel's sample; reopened, the plugin starts with it.
-        let path = dir.join("custom.flp");
+        let path = dir.join("custom.hz");
         a.save_to(path.clone());
         assert!(
             a.state
@@ -275,9 +276,10 @@ mod tests {
             "{:?}",
             a.state.message
         );
-        let saved =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap())
-                .unwrap();
+        let saved = session::project_io::read(&path)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let ch = &saved.channels[row];
         assert_eq!(
             (ch.plugin.as_deref(), ch.sample_path.as_deref()),
@@ -408,12 +410,12 @@ mod tests {
         };
         let text = std::fs::read_to_string(list).unwrap();
         let (mut files, mut channels, mut older) = (0, 0, 0);
-        let out = std::env::temp_dir().join(format!("haze-osc3-corpus-{}.flp", std::process::id()));
+        let out = std::env::temp_dir().join(format!("haze-osc3-corpus-{}.hz", std::process::id()));
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let Some(project) = std::fs::read(path)
                 .ok()
-                .and_then(|b| flp::FlpFile::parse(&b).ok())
-                .and_then(|f| flp::project::load(&f).ok())
+                .and_then(|b| hz::decoder::decode(&b).ok())
+                .map(|f| (f).project.clone())
             else {
                 continue;
             };
@@ -469,9 +471,10 @@ mod tests {
                 "{path}: {:?}",
                 a.state.message
             );
-            let back =
-                flp::project::load(&flp::FlpFile::parse(&std::fs::read(&out).unwrap()).unwrap())
-                    .unwrap();
+            let back = session::project_io::read(&out)
+                .map(|(_, project, _)| project)
+                .map_err(|(error, _)| error)
+                .expect("read saved project");
             for &r in &rows {
                 let (mut x, mut y) = (back.channels[r].clone(), before.channels[r].clone());
                 if y.plugin_state

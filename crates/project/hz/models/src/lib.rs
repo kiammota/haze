@@ -14,6 +14,7 @@
 pub mod clip_lfo;
 pub mod crossfade;
 pub mod curve;
+pub mod plugin_state;
 
 mod identity;
 mod project;
@@ -224,13 +225,6 @@ mod scale_tests {
             (2, 0, 0),
             "labels on a scale's root, else C"
         );
-        let d = h(9, 5);
-        assert_eq!(d.to_bytes(), [9, 0, 0, 0, 5, 0, 0, 0]);
-        assert_eq!(
-            ScaleHighlight::from_bytes(&[0xfd, 0xff, 0xff, 0xff, 0, 0, 0, 0]),
-            Some(h(-3, 0))
-        );
-        assert_eq!(ScaleHighlight::from_bytes(&[1, 2, 3]), None);
     }
 
     /// FL's one measured case: D5, E5, F#5 and A5 gave D Major. The rule beyond it is Haze's own.

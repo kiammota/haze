@@ -65,9 +65,7 @@ pub fn validated_hz_backup(project: &Path) -> Result<Option<PathBuf>, String> {
         .map_err(|error| format!("Invalid HZ backup {}: {error}", backup.display()))?;
     let validate_project = || -> Result<(), String> {
         let bytes = hz::read_project(&backup)?;
-        let mut file = flp::FlpFile::parse(&bytes).map_err(|error| error.to_string())?;
-        flp::project::upgrade(&mut file).map_err(|error| error.to_string())?;
-        flp::project::load(&file).map_err(|error| error.to_string())?;
+        hz::decoder::decode(&bytes)?;
         Ok(())
     };
     validate_project()
@@ -199,7 +197,7 @@ pub fn tick(
     session: &mut Session,
     now: Instant,
     unsaved: bool,
-    extra: Vec<flp::Event>,
+    extra: Vec<hz::settings::Setting>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> Result<(), String> {
     if !due(session, now) {
@@ -220,7 +218,7 @@ fn tick_in(
     session: &mut Session,
     directory: PathBuf,
     unsaved: bool,
-    extra: Vec<flp::Event>,
+    extra: Vec<hz::settings::Setting>,
     edit: &mut dyn FnMut(&mut model::Project),
 ) -> Result<(), String> {
     if !unsaved
@@ -302,7 +300,9 @@ mod tests {
     fn write_backup(path: &Path) {
         let settings = crate::settings_file::SettingsStore::memory();
         let project = crate::projects::default_project(&settings);
-        let bytes = flp::project::create(&project).unwrap().to_bytes().unwrap();
+        let bytes = hz::document::Document::from_project(&project)
+            .to_bytes()
+            .unwrap();
         let plugin = hz::PluginState {
             plugin_id: "test".into(),
             data: vec![1, 2, 3, 4],

@@ -201,7 +201,7 @@ fn fl_peak_controller_slots_open_as_lemon_peak_controller() {
         "the state as it was opened"
     );
     let path = std::env::temp_dir().join(format!(
-        "lemon-fl-peak-controller-{}.flp",
+        "lemon-fl-peak-controller-{}.hz",
         std::process::id()
     ));
     a.save_to(path.clone());
@@ -213,8 +213,10 @@ fn fl_peak_controller_slots_open_as_lemon_peak_controller() {
         "{:?}",
         a.state.message
     );
-    let saved =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let saved = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     let slot = saved.mixer[1].slots[0].clone().unwrap();
     assert_eq!(
@@ -295,11 +297,11 @@ fn new_project_saves_and_reloads() {
         "{:?}",
         app.state.message
     );
-    let file = flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap();
+    let file = hz::decoder::decode(&hz::read_project(&path).unwrap()).unwrap();
     if let Some(keep) = std::env::var_os("OS_KEEP_FLP") {
         let _ = std::fs::write(keep, hz::read_project(&path).unwrap()); // for checking the file in FL by hand
     }
-    let back = flp::project::load(&file).unwrap();
+    let back = (file).project.clone();
     assert_eq!(back.tempo, Some(111.0));
     assert_eq!(back.channels.len(), 5);
     assert_eq!(back.patterns[0].notes.len(), 1);
@@ -314,8 +316,9 @@ fn new_project_saves_and_reloads() {
         .notes
         .push(Note::step(1, 96));
     app.save_to_for_test(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap())
-        .unwrap();
+    let back = (hz::decoder::decode(&hz::read_project(&path).unwrap()).unwrap())
+        .project
+        .clone();
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     assert_eq!(back.patterns[0].notes.len(), 2);
@@ -378,8 +381,14 @@ fn project_lifecycle_save_recent_reopen_and_flp_import() {
 
     // Imported FLP: Ctrl+S asks for an HZ destination and never modifies the source bytes.
     let flp = dir.join("source.flp");
-    let mut source = App::new(None);
-    source.save_to(flp.clone());
+    std::fs::write(
+        &flp,
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../project/session/tests/fixtures/supported.flp"
+        )),
+    )
+    .unwrap();
     let original_flp = std::fs::read(&flp).unwrap();
     let mut imported = App::new(None);
     imported.open_for_test(flp.clone());

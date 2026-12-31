@@ -61,8 +61,9 @@ fn add_layer_channel_with_the_selected_channels_as_children() {
         )
     );
     // The writer keeps it a layer with its children.
-    let back =
-        flp::project::load(&flp::project::create(&app.state.session.project).unwrap()).unwrap();
+    let back = (hz::document::Document::from_project(&app.state.session.project))
+        .project
+        .clone();
     let saved = back
         .channels
         .iter()
@@ -727,7 +728,7 @@ fn vst2_plugins_through_the_app() {
 
     // Saved: both plugins stored as wrapped VST2 plugins with their state, the clip aimed at the EQ. Kars' last
     // parameter is first moved off its default, so the state that comes back is known not to be the default one.
-    let path = std::env::temp_dir().join(format!("lemon-vst2-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lemon-vst2-{}.hz", std::process::id()));
     let moved = {
         let mut p = a.state.session.plugins.hosted[&row].plugin.lock().unwrap();
         let info = p.param_info(p.param_count() - 1).unwrap();
@@ -761,8 +762,10 @@ fn vst2_plugins_through_the_app() {
         "{:?}",
         a.state.message
     );
-    let saved =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let saved = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let r =
         crate::project_plugins::wrapped_channel(&saved.channels[row]).expect("a wrapped channel");
     assert_eq!(
@@ -900,9 +903,12 @@ fn vst2_plugins_through_the_app() {
     );
     // Saved untouched: the copies leave both wrappers as the file had them, so the VST2 plugins and their settings
     // stay in the project (spec: flp/events/plugins.md Â§4).
-    let path2 = std::env::temp_dir().join(format!("lemon-vst2-copies-{}.flp", std::process::id()));
+    let path2 = std::env::temp_dir().join(format!("lemon-vst2-copies-{}.hz", std::process::id()));
     let reread = |p: &std::path::Path| {
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap()).unwrap()
+        session::project_io::read(p)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project")
     };
     let wrappers = |p: &model::Project| {
         let slot = p

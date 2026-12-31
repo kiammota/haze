@@ -429,8 +429,7 @@ mod tests {
             channel: 1,
             targets: vec![target],
             points: vec![AutoPoint::new(0.0, 0.0), AutoPoint::new(4.0, 1.0)],
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         };
         Project {

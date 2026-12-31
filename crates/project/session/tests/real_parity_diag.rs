@@ -10,7 +10,7 @@ use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use flp::project::new_automation;
+use model::new_automation;
 use model::target;
 use model::{
     Arrangement, AutoPoint, Channel, ChannelKind, Clip, ClipSource, Id, InitControl, MixerTrack,
@@ -18,8 +18,6 @@ use model::{
 };
 use session::export::{Options, Tail};
 use session::parity_diag::{diagnose_project_file, diagnose_project_file_in_mode};
-
-mod support;
 
 struct TempDir(PathBuf);
 
@@ -330,15 +328,23 @@ fn assert_stage_parity(
 }
 
 #[test]
-fn real_flp_and_hz_projects_stage_by_stage_parity_diag() {
+fn native_hz_projects_stage_by_stage_parity_diag() {
     let dir = TempDir::new("flp-hz");
     let project = build_complex_project(&dir.0);
 
     // Save as real FLP and real .hz
-    let flp_path = dir.0.join("complex_test.flp");
-    let mut flp_file = flp::project::create(&project).expect("create flp");
-    support::set_version(&mut flp_file, support::SUPPORTED_VERSION);
-    std::fs::write(&flp_path, flp_file.to_bytes().expect("flp bytes")).unwrap();
+    let flp_path = dir.0.join("complex_original.hz");
+    {
+        let settings = session::settings_file::SettingsStore::memory();
+        let mut original = session::session::Session::new(
+            project.clone(),
+            session::transport::Transport::new(session::factory_folder::dir(&settings)),
+            settings,
+        );
+        session::project_io::save(&mut original, &flp_path)
+            .0
+            .unwrap();
+    }
 
     let hz_path = dir.0.join("complex_test.hz");
     {
@@ -363,7 +369,7 @@ fn real_flp_and_hz_projects_stage_by_stage_parity_diag() {
         session::project_io::save(&mut ses, &hz_path).0.unwrap();
     }
 
-    for &(label, path) in &[("FLP", &flp_path), ("HZ", &hz_path)] {
+    for &(label, path) in &[("Original HZ", &flp_path), ("Reopened HZ", &hz_path)] {
         for &hq in &[true, false] {
             let opts = Options {
                 hq,

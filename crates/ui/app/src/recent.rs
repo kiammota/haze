@@ -250,48 +250,48 @@ mod tests {
     fn opened_and_saved_projects_and_their_rows() {
         let d = dir("rows");
         let mut app = App::new(None);
-        let files: Vec<PathBuf> = (0..12).map(|n| d.join(format!("p{n}.flp"))).collect();
+        let files: Vec<PathBuf> = (0..12).map(|n| d.join(format!("p{n}.hz"))).collect();
         for f in &files {
             app.save_to(f.clone());
         }
         assert_eq!(list().len(), 12);
         assert_eq!(list()[0], std::path::absolute(&files[11]).unwrap());
         // A backup copy is not a project the user saved.
-        assert_eq!(app.save_copy(d.join("copy.flp")), Some(Ok(())));
+        assert_eq!(app.save_copy(d.join("copy.hz")), Some(Ok(())));
         assert_eq!(list()[0], std::path::absolute(&files[11]).unwrap());
         // The second row opens p10.
         app.menu_item(0, RECENT_PICK + 1);
         assert_eq!(app.state.session.path.as_deref(), Some(files[10].as_path()));
-        assert_eq!(label(&list()[0]), "p10.flp", "opened: on top");
+        assert_eq!(label(&list()[0]), "p10.hz", "opened: on top");
         // Alt+3 opens the third: p9 now (p10, p11, p9 ...).
         app.key(&crate::keys::Key::Character("3".into()), false, true);
         assert_eq!(
             app.state.session.path.as_deref().map(label).as_deref(),
-            Some("p9.flp")
+            Some("p9.hz")
         );
         // More ▸ lists the two after the tenth.
         let more: Vec<String> = more_items(&app.state)
             .iter()
             .map(|i| i.label.to_string())
             .collect();
-        assert_eq!(more, ["p1.flp", "p0.flp"]);
+        assert_eq!(more, ["p1.hz", "p0.hz"]);
         crate::playlist::run(&mut app, Cmd::OpenRecent(11));
         assert_eq!(
             app.state.session.path.as_deref().map(label).as_deref(),
-            Some("p0.flp")
+            Some("p0.hz")
         );
         // A file that has gone: said, dropped, nothing opened.
         std::fs::remove_file(&files[5]).unwrap();
-        let at = list().iter().position(|p| label(p) == "p5.flp").unwrap();
+        let at = list().iter().position(|p| label(p) == "p5.hz").unwrap();
         app.menu_item(0, RECENT_PICK + at);
         assert_eq!(
             app.top_message().map(|m| m.0).as_deref(),
             Some("Project not found")
         );
-        assert!(!list().iter().any(|p| label(p) == "p5.flp"));
+        assert!(!list().iter().any(|p| label(p) == "p5.hz"));
         assert_eq!(
             app.state.session.path.as_deref().map(label).as_deref(),
-            Some("p0.flp")
+            Some("p0.hz")
         );
         let _ = std::fs::remove_dir_all(&d);
     }

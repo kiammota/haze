@@ -1,19 +1,12 @@
-// Copyright (C) 2026 Kiam Mota
-// SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Haze.
+//! Synthetic FLP fixture helpers. The fixture contains only documented events.
 
-/// Version label for synthetic import fixtures. It does not validate a real FL 2026.2 file.
-pub const SUPPORTED_VERSION: &[u8] = b"26.2.0.0\0";
-
-pub fn set_version(file: &mut flp::FlpFile, version: &[u8]) {
-    let mut found = false;
-    for chunk in &mut file.chunks {
-        if let flp::ChunkBody::Events(events) = &mut chunk.body {
-            for event in events.iter_mut().filter(|event| event.id == 199) {
-                event.value = flp::Value::var(version.to_vec());
-                found = true;
-            }
-        }
-    }
-    assert!(found, "synthetic FLP must contain a version event");
+pub fn flp_fixture(version: &[u8]) -> Vec<u8> {
+    let original = include_bytes!("../fixtures/supported.flp");
+    let mut bytes = original[..23].to_vec();
+    bytes.push(u8::try_from(version.len()).unwrap());
+    bytes.extend_from_slice(version);
+    bytes.extend_from_slice(&original[33..]);
+    let event_bytes = (bytes.len() - 22) as u32;
+    bytes[18..22].copy_from_slice(&event_bytes.to_le_bytes());
+    bytes
 }

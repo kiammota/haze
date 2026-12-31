@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 
 use crate::plugins::Plugins;
 use crate::icon::ICONS;
-use flp::{Event, FlpFile, Value, lemon};
+use hz::settings::{keys, Setting as Event, Settings};
 
 /// The payload layout written (the first byte of each event). A reader ignores an event with a layout it does not know.
 pub const LAYOUT: u8 = 1;
@@ -48,26 +48,15 @@ pub const MIDI_THROUGH: u8 = 2;
 const PATTERN: u8 = 0;
 const CLIP_CHANNEL: u8 = 1;
 
-/// The features a project can use that a Haze without them cannot play: one is named here when it is added,
-/// and [`used`] names it for a project that uses it. A build that opens a file naming one it does not know says so
-/// (`unknown_features`).
-pub const FEATURES: &[&str] = &[crate::clip_reverse::FEATURE, crate::clip_precision::FEATURE];
-
-/// The features of [`FEATURES`] that `s` uses.
-fn used(s: &crate::session::Session) -> Vec<&'static str> {
-    let mut v = Vec::new();
-    if crate::clip_reverse::used(&s.project) {
-        v.push(crate::clip_reverse::FEATURE);
-    }
-    if crate::clip_precision::used(&s.project) {
-        v.push(crate::clip_precision::FEATURE);
-    }
-    v
-}
+/// Features understood by this version of the native format.
+pub const FEATURES: &[&str] = &[];
 
 /// The features `file` names that this version does not know: the parts of the project it does not play.
-pub fn unknown_features(file: &flp::FlpFile) -> Vec<String> {
-    let Some(d) = lemon::data(file, lemon::FEATURES).filter(|d| d.first() == Some(&LAYOUT)) else {
+pub fn unknown_features(file: &Settings) -> Vec<String> {
+    let Some(d) = file
+        .data(keys::FEATURES)
+        .filter(|d| d.first() == Some(&LAYOUT))
+    else {
         return Vec::new();
     };
     let mut r = Reader(&d[1..]);
@@ -88,7 +77,7 @@ pub fn unknown_features(file: &flp::FlpFile) -> Vec<String> {
 /// [`lemon::FEATURES`]: a u32 count, then each name (u16 length, UTF-8). The features `s` uses, and those its file
 /// names that this version does not know: their parts are kept through a save, so the names stay too.
 fn features(s: &crate::session::Session) -> Event {
-    let mut names: Vec<String> = used(s).into_iter().map(String::from).collect();
+    let mut names = Vec::new();
     if let Some(f) = &s.file {
         names.extend(unknown_features(f));
     }
@@ -98,7 +87,7 @@ fn features(s: &crate::session::Session) -> Event {
         b.extend_from_slice(&(name.len() as u16).to_le_bytes());
         b.extend_from_slice(name);
     }
-    Event::new(lemon::FEATURES, Value::var(b))
+    Event::new(keys::FEATURES, b)
 }
 
 /// What of a `.lemon` file's own state is the interface's (`events_in`): its views' choices.
@@ -150,17 +139,14 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     ];
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(
-        lemon::KEY_FOCUS,
-        Value::var([LAYOUT, u8::from(looks.editor_keys)]),
+        keys::KEY_FOCUS,
+        [LAYOUT, u8::from(looks.editor_keys)],
     ));
     v.push(track_locks(s));
     v.push(track_opacities(s));
-    v.push(crate::clip_reverse::event(&s.project));
-    v.push(crate::clip_precision::event(&s.project));
     v.push(note_locks(looks));
     v.push(features(s));
     v.push(mixer_slots(s));
-    v.push(object_ids(s));
     v
 }
 
@@ -169,7 +155,7 @@ pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Loo
     let mut b = Vec::new();
     for e in events_in(s, plugins, looks)
         .into_iter()
-        .filter(|e| e.id != lemon::KEY_FOCUS && e.id != lemon::OBJECT_IDS)
+        .filter(|e| e.id != keys::KEY_FOCUS)
     {
         b.push(e.id);
         b.extend_from_slice(e.data().unwrap_or_default());
@@ -183,28 +169,18 @@ pub(crate) struct HazeLoad(());
 /// `apply`, the session's half: what of a `.lemon` file's own state belongs to the project and its plugins (plugin
 /// delay compensation, the editors' scaling, the playlist tracks' locks, icons, slot names and colours), or for an FLP
 /// the icons its numbers stand for.
-pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
+pub fn apply_session(s: &mut crate::session::Session, file: &Settings) {
     let load = &HazeLoad(());
-    if !lemon::is_lemon(file) {
-        from_flp(s, load);
-        s.project
-            .for_haze_load(load)
-            .ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
-        return;
-    }
-    let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
+
+    let read = |id| file.data(id).filter(|d| d.first() == Some(&LAYOUT));
     // Restore track slot capacities first so subsequent slot metadata/object ids address every extended slot.
-    if let Some(d) = read(lemon::MIXER_SLOTS) {
+    if let Some(d) = read(keys::MIXER_SLOTS) {
         read_mixer_slots(s.project.for_haze_load(load), &d[1..]);
     }
-    // Restore stable object ids first so downstream UI state and control-plane clients keep their references.
-    if let Some(d) = read(lemon::OBJECT_IDS) {
-        read_object_ids(s, &d[1..], load);
-    }
-    if let Some(&flags) = read(lemon::MIXER).as_deref().and_then(|d| d.get(1)) {
+    if let Some(&flags) = read(keys::MIXER).as_deref().and_then(|d| d.get(1)) {
         s.project.for_haze_load(load).pdc_off = flags & PDC_AUTO == 0;
     }
-    if let Some(d) = read(lemon::SCALING) {
+    if let Some(d) = read(keys::SCALING) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(kind), Some(n), Some(k), Some(pct)) = (r.u8(), r.u16(), r.u8(), r.u16())
@@ -221,7 +197,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             }
         }
     }
-    if let Some(d) = read(lemon::TRACK_LOCKS) {
+    if let Some(d) = read(keys::TRACK_LOCKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(a), Some(t), Some(kind), Some(v)) = (r.u16(), r.u16(), r.u8(), r.u16())
@@ -244,7 +220,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             }
         }
     }
-    if let Some(d) = read(lemon::TRACK_OPACITY) {
+    if let Some(d) = read(keys::TRACK_OPACITY) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(a), Some(t), Some(opacity)) = (r.u16(), r.u16(), r.u8()) else {
@@ -262,16 +238,10 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             }
         }
     }
-    if let Some(d) = read(lemon::CLIP_PROPS) {
-        crate::clip_reverse::read(s.project.for_haze_load(load), &d[1..]);
-    }
-    if let Some(d) = read(lemon::CLIP_SUBTICKS) {
-        crate::clip_precision::read(s.project.for_haze_load(load), &d[1..]);
-    }
-    if let Some(d) = read(lemon::ICONS) {
+    if let Some(d) = read(keys::ICONS) {
         read_icons(s, &d[1..], load);
     }
-    if let Some(d) = read(lemon::SLOT_NAMES) {
+    if let Some(d) = read(keys::SLOT_NAMES) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else {
@@ -293,7 +263,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             }
         }
     }
-    if let Some(d) = read(lemon::SLOT_COLORS) {
+    if let Some(d) = read(keys::SLOT_COLORS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else {
@@ -378,7 +348,7 @@ fn icons(s: &crate::session::Session) -> Event {
         b.push(name.len() as u8);
         b.extend_from_slice(name.as_bytes());
     }
-    Event::new(lemon::ICONS, Value::var(b))
+    Event::new(keys::ICONS, b)
 }
 
 fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
@@ -441,7 +411,7 @@ fn slot_names(s: &crate::session::Session) -> Event {
         b.extend_from_slice(&(name.len() as u16).to_le_bytes());
         b.extend_from_slice(name);
     }
-    Event::new(lemon::SLOT_NAMES, Value::var(b))
+    Event::new(keys::SLOT_NAMES, b)
 }
 
 /// [`lemon::SLOT_COLORS`]: a u32 count, then per slot its mixer track (u16), slot (u8) and colour (u8 red, green, blue).
@@ -461,15 +431,15 @@ pub fn slot_colors(s: &crate::session::Session) -> Event {
         b.extend_from_slice(&t.to_le_bytes());
         b.extend_from_slice(&[k, c.r, c.g, c.b]);
     }
-    Event::new(lemon::SLOT_COLORS, Value::var(b))
+    Event::new(keys::SLOT_COLORS, b)
 }
 
 /// [`lemon::PERFORMANCE`]: one u8 of flags: 1 Performance clip progress, 2 Performance track progress, 4 Ctrl+click
 /// triggers +Scene, 8 Velocity picks sub-clips. The next byte holds the song-jump quantization unit.
 pub fn performance(looks: &Looks) -> Event {
     Event::new(
-        lemon::PERFORMANCE,
-        Value::var([LAYOUT, looks.performance, looks.jump_quantize]),
+        keys::PERFORMANCE,
+        [LAYOUT, looks.performance, looks.jump_quantize],
     )
 }
 
@@ -482,14 +452,14 @@ pub fn mixer(s: &crate::session::Session, looks: &Looks) -> Event {
         (looks.extra, EXTRA_PROPS),
     ];
     Event::new(
-        lemon::MIXER,
-        Value::var([
+        keys::MIXER,
+        [
             LAYOUT,
             flags
                 .iter()
                 .filter(|(on, _)| *on)
                 .fold(0, |f, (_, bit)| f | bit),
-        ]),
+        ],
     )
 }
 
@@ -514,7 +484,7 @@ fn scaling(s: &crate::session::Session, plugins: &Plugins) -> Event {
         b.push(slot);
         b.extend_from_slice(&pct.to_le_bytes());
     }
-    Event::new(lemon::SCALING, Value::var(b))
+    Event::new(keys::SCALING, b)
 }
 
 /// [`lemon::CHANNEL_CHECKS`]: a u32 count, then per channel in rack order its position (u16) and flags (u8: 1 Show
@@ -532,7 +502,7 @@ fn channel_checks(s: &crate::session::Session, looks: &Looks) -> Event {
         b.extend_from_slice(&(i as u16).to_le_bytes());
         b.push(flags);
     }
-    Event::new(lemon::CHANNEL_CHECKS, Value::var(b))
+    Event::new(keys::CHANNEL_CHECKS, b)
 }
 
 /// [`lemon::TRACK_LOCKS`]: a u32 count, then per locked playlist track its arrangement (u16, 0-based), track (u16,
@@ -558,7 +528,7 @@ fn track_locks(s: &crate::session::Session) -> Event {
         b.push(kind);
         b.extend_from_slice(&n.to_le_bytes());
     }
-    Event::new(lemon::TRACK_LOCKS, Value::var(b))
+    Event::new(keys::TRACK_LOCKS, b)
 }
 
 /// [`lemon::TRACK_OPACITY`]: a u32 count, then per non-solid playlist track its arrangement (u16), track (u16), and
@@ -583,7 +553,7 @@ fn track_opacities(s: &crate::session::Session) -> Event {
         b.extend_from_slice(&t.to_le_bytes());
         b.push(opacity);
     }
-    Event::new(lemon::TRACK_OPACITY, Value::var(b))
+    Event::new(keys::TRACK_OPACITY, b)
 }
 
 /// [`lemon::NOTE_LOCKS`]: a u32 count, then per locked note source its kind (u8: 0 the computer keyboard, 1 the Touch
@@ -600,7 +570,7 @@ fn note_locks(looks: &Looks) -> Event {
         b.push(src);
         b.extend_from_slice(&row.to_le_bytes());
     }
-    Event::new(lemon::NOTE_LOCKS, Value::var(b))
+    Event::new(keys::NOTE_LOCKS, b)
 }
 
 /// [`lemon::MIXER_SLOTS`]: per-mixer-track slot count (`u16`), plus switch and mix overrides for slots `>= 64`
@@ -634,7 +604,7 @@ fn mixer_slots(s: &crate::session::Session) -> Event {
         b.push(on);
         b.extend_from_slice(&mix.to_le_bytes());
     }
-    Event::new(lemon::MIXER_SLOTS, Value::var(b))
+    Event::new(keys::MIXER_SLOTS, b)
 }
 
 fn read_mixer_slots(p: &mut model::Project, d: &[u8]) {
@@ -658,209 +628,6 @@ fn read_mixer_slots(p: &mut model::Project, d: &[u8]) {
             m.slot_mix[s] = (f64::from(mix as i32) / 12800.0).clamp(0.0, 1.0);
         }
     }
-}
-
-/// [`lemon::OBJECT_IDS`]: stable `model::Id` values for every channel, pattern (+ notes/controls), mixer track (+
-/// effect slots), arrangement (+ clips/markers/playlist tracks), and automation (+ points).
-fn object_ids(s: &crate::session::Session) -> Event {
-    let p = &s.project;
-    let mut b = vec![LAYOUT];
-    let push_u32 = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
-    let push_u16 = |b: &mut Vec<u8>, v: u16| b.extend_from_slice(&v.to_le_bytes());
-
-    // Channels (rack order).
-    push_u32(&mut b, p.channels.len() as u32);
-    for c in &p.channels {
-        push_u32(&mut b, c.id.0);
-    }
-    // Patterns (matched by pattern number on read) + notes & controls in encoded position order.
-    push_u32(&mut b, p.patterns.len() as u32);
-    for q in &p.patterns {
-        push_u16(&mut b, q.number);
-        push_u32(&mut b, q.id.0);
-        let mut note_idx: Vec<usize> = (0..q.notes.len()).collect();
-        note_idx.sort_by_key(|&i| q.notes[i].position);
-        push_u32(&mut b, note_idx.len() as u32);
-        for i in note_idx {
-            push_u32(&mut b, q.notes[i].id.0);
-        }
-        let mut ctrl_idx: Vec<usize> = (0..q.controls.len()).collect();
-        ctrl_idx.sort_by_key(|&i| q.controls[i].position);
-        push_u32(&mut b, ctrl_idx.len() as u32);
-        for i in ctrl_idx {
-            push_u32(&mut b, q.controls[i].id.0);
-        }
-    }
-    // Mixer tracks (matched by mixer track index) + occupied effect slots.
-    push_u32(&mut b, p.mixer.len() as u32);
-    for m in &p.mixer {
-        push_u16(&mut b, m.index);
-        push_u32(&mut b, m.id.0);
-        let occupied: Vec<(u8, u32)> = m
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(k, sl)| Some((k as u8, sl.as_ref()?.id.0)))
-            .collect();
-        b.push(occupied.len() as u8);
-        for (k, id) in occupied {
-            b.push(k);
-            push_u32(&mut b, id);
-        }
-    }
-    // Arrangements (in order) + clips in encoded file order, markers, playlist tracks.
-    push_u32(&mut b, p.arrangements.len() as u32);
-    for a in &p.arrangements {
-        push_u32(&mut b, a.id.0);
-        let clip_order = flp::project::clip_file_order(&a.clips);
-        push_u32(&mut b, clip_order.len() as u32);
-        for (i, _) in clip_order {
-            push_u32(&mut b, a.clips[i].id.0);
-        }
-        push_u32(&mut b, a.markers.len() as u32);
-        for mk in &a.markers {
-            push_u32(&mut b, mk.id.0);
-        }
-        push_u32(&mut b, a.tracks.len() as u32);
-        for tr in &a.tracks {
-            push_u32(&mut b, tr.id.0);
-        }
-    }
-    // Automations (sorted by channel index, matching FLP channel-block load order) + points.
-    let mut auto_idx: Vec<usize> = (0..p.automations.len()).collect();
-    auto_idx.sort_by_key(|&i| p.automations[i].channel);
-    push_u32(&mut b, auto_idx.len() as u32);
-    for i in auto_idx {
-        let au = &p.automations[i];
-        push_u32(&mut b, au.points.len() as u32);
-        for pt in &au.points {
-            push_u32(&mut b, pt.id.0);
-        }
-    }
-    Event::new(lemon::OBJECT_IDS, Value::var(b))
-}
-
-fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
-    let mut r = Reader(d);
-    let set = |dst: &mut model::Id, v: u32| {
-        if v != 0 {
-            *dst = model::Id(v);
-        }
-    };
-    {
-        let p = s.project.for_haze_load(load);
-        // Channels.
-        let Some(n_ch) = r.u32() else { return };
-        for i in 0..n_ch as usize {
-            let Some(id) = r.u32() else { return };
-            if let Some(c) = p.channels.get_mut(i) {
-                set(&mut c.id, id);
-            }
-        }
-        // Patterns + notes & controls.
-        let Some(n_pat) = r.u32() else { return };
-        for _ in 0..n_pat {
-            let (Some(num), Some(pid), Some(n_notes)) = (r.u16(), r.u32(), r.u32()) else {
-                return;
-            };
-            let mut note_ids = Vec::with_capacity((n_notes as usize).min(1024));
-            for _ in 0..n_notes {
-                let Some(id) = r.u32() else { return };
-                note_ids.push(id);
-            }
-            let Some(n_ctrl) = r.u32() else { return };
-            let mut ctrl_ids = Vec::with_capacity((n_ctrl as usize).min(1024));
-            for _ in 0..n_ctrl {
-                let Some(id) = r.u32() else { return };
-                ctrl_ids.push(id);
-            }
-            if let Some(q) = p.patterns.iter_mut().find(|q| q.number == num) {
-                set(&mut q.id, pid);
-                for (n, id) in q.notes.iter_mut().zip(note_ids) {
-                    set(&mut n.id, id);
-                }
-                for (c, id) in q.controls.iter_mut().zip(ctrl_ids) {
-                    set(&mut c.id, id);
-                }
-            }
-        }
-        // Mixer tracks + slots.
-        let Some(n_mix) = r.u32() else { return };
-        for _ in 0..n_mix {
-            let (Some(idx), Some(mid), Some(n_slots)) = (r.u16(), r.u32(), r.u8()) else {
-                return;
-            };
-            let mut slot_ids = Vec::with_capacity(usize::from(n_slots));
-            for _ in 0..n_slots {
-                let (Some(k), Some(sid)) = (r.u8(), r.u32()) else {
-                    return;
-                };
-                slot_ids.push((k, sid));
-            }
-            if let Some(m) = p.mixer.iter_mut().find(|m| m.index == idx) {
-                set(&mut m.id, mid);
-                for (k, sid) in slot_ids {
-                    if let Some(Some(sl)) = m.slots.get_mut(usize::from(k)) {
-                        set(&mut sl.id, sid);
-                    }
-                }
-            }
-        }
-        // Arrangements + clips, markers, tracks.
-        let Some(n_arr) = r.u32() else { return };
-        for a_idx in 0..n_arr as usize {
-            let (Some(aid), Some(n_clips)) = (r.u32(), r.u32()) else {
-                return;
-            };
-            let mut clip_ids = Vec::with_capacity((n_clips as usize).min(1024));
-            for _ in 0..n_clips {
-                let Some(id) = r.u32() else { return };
-                clip_ids.push(id);
-            }
-            let Some(n_markers) = r.u32() else { return };
-            let mut marker_ids = Vec::with_capacity((n_markers as usize).min(256));
-            for _ in 0..n_markers {
-                let Some(id) = r.u32() else { return };
-                marker_ids.push(id);
-            }
-            let Some(n_tracks) = r.u32() else { return };
-            let mut track_ids = Vec::with_capacity((n_tracks as usize).min(512));
-            for _ in 0..n_tracks {
-                let Some(id) = r.u32() else { return };
-                track_ids.push(id);
-            }
-            if let Some(a) = p.arrangements.get_mut(a_idx) {
-                set(&mut a.id, aid);
-                for (c, id) in a.clips.iter_mut().zip(clip_ids) {
-                    set(&mut c.id, id);
-                }
-                for (mk, id) in a.markers.iter_mut().zip(marker_ids) {
-                    set(&mut mk.id, id);
-                }
-                for (tr, id) in a.tracks.iter_mut().zip(track_ids) {
-                    set(&mut tr.id, id);
-                }
-            }
-        }
-        // Automations + points.
-        let Some(n_auto) = r.u32() else { return };
-        for au_idx in 0..n_auto as usize {
-            let Some(n_pts) = r.u32() else { return };
-            let mut pt_ids = Vec::with_capacity((n_pts as usize).min(1024));
-            for _ in 0..n_pts {
-                let Some(id) = r.u32() else { return };
-                pt_ids.push(id);
-            }
-            if let Some(au) = p.automations.get_mut(au_idx) {
-                for (pt, id) in au.points.iter_mut().zip(pt_ids) {
-                    set(&mut pt.id, id);
-                }
-            }
-        }
-    }
-    crate::control::ids::forget(&mut s.control.ids);
-    s.control.ids.advance_past(&s.project);
-    s.control.settle(s.project.for_haze_load(load));
 }
 
 /// A payload's layout version and entry count.
@@ -894,6 +661,15 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Restores Haze's icon choices from an imported external project.
+pub(crate) fn apply_imported(s: &mut crate::session::Session) {
+    let load = &HazeLoad(());
+    from_flp(s, load);
+    s.project
+        .for_haze_load(load)
+        .ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -907,7 +683,7 @@ mod tests {
     #[test]
     fn object_ids_survive_haze_save_and_reopen() {
         let d = dir("object_ids");
-        let path = d.join("song.lemon");
+        let path = d.join("song.hz");
         let st = crate::settings_file::SettingsStore::memory();
         let mut s = crate::session::Session::new(
             crate::projects::default_project(&st),
@@ -1010,15 +786,15 @@ mod tests {
             early_clip.props.reverse = true;
             early_clip.subticks = [1234, 5678];
             if p.arrangements.is_empty() {
-                p.arrangements.push(flp::project::default_arrangement());
+                p.arrangements.push(model::default_arrangement());
             }
             p.arrangements[0].clips.extend([late_clip, early_clip]);
 
             // Two automations pushed in reverse channel order (simulating channel move).
-            let mut a2 = flp::project::new_automation(2, model::target::TEMPO, 0.4, 4.0);
+            let mut a2 = model::new_automation(2, model::target::TEMPO, 0.4, 4.0);
             a2.points[0].id = model::Id(base_part + 801);
             a2.points[1].id = model::Id(base_part + 802);
-            let mut a1 = flp::project::new_automation(
+            let mut a1 = model::new_automation(
                 1,
                 model::target::mixer(0, model::target::MIXER_VOLUME),
                 0.7,
@@ -1046,7 +822,7 @@ mod tests {
                 .iter()
                 .map(|n| (n.position, n.id.0))
                 .collect::<Vec<_>>(),
-            [(24, base_part + 100), (192, base_part + 200),]
+            [(192, base_part + 200), (24, base_part + 100),]
         );
         assert_eq!(
             p.patterns[0]
@@ -1054,7 +830,7 @@ mod tests {
                 .iter()
                 .map(|c| (c.position, c.id.0))
                 .collect::<Vec<_>>(),
-            [(24, base_part + 300), (192, base_part + 400),]
+            [(192, base_part + 400), (24, base_part + 300),]
         );
         assert_eq!(
             p.arrangements[0]
@@ -1069,8 +845,8 @@ mod tests {
                 ))
                 .collect::<Vec<_>>(),
             [
-                (96, base_part + 500, true, 0, [1234, 5678]),
                 (768, base_part + 600, false, 3, [0, 0]),
+                (96, base_part + 500, true, 0, [1234, 5678]),
             ]
         );
         assert_eq!(

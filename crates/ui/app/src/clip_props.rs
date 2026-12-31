@@ -341,62 +341,34 @@ mod tests {
         );
     }
 
-    /// A `.lemon` file keeps each clip's pitch, Fine, pan and reverse in its own event; an FLP leaves them out (where FL
-    /// keeps them is not measured), so its clip records stay FL's.
+    /// Native projects preserve clip pitch, pan and reverse.
     #[test]
-    fn settings_round_trip_through_a_lemon_file() {
+    fn settings_round_trip_through_a_native_project() {
         let mut app = app();
         {
-            let c = &mut arr_mut(&mut app.state.session).clips[1];
-            c.set_pitch_semitones(-5);
-            c.set_fine_cents(-37);
-            c.set_clip_pan(0.5);
-            c.set_reversed(true);
+            let clip = &mut arr_mut(&mut app.state.session).clips[1];
+            clip.set_pitch_semitones(-5);
+            clip.set_fine_cents(-37);
+            clip.set_clip_pan(0.5);
+            clip.set_reversed(true);
         }
-        let want = clips(&app.state.session)[1].props;
-        let d = std::env::temp_dir().join(format!("app-clip-props-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        for (name, kept) in [("Props.lemon", true), ("Props.flp", false)] {
-            app.save_to(d.join(name));
-            let said = app.state.message.clone().unwrap_or_default();
-            assert_eq!(
-                said.contains("not stored yet: audio clip pitch, pan and reverse"),
-                !kept,
-                "{name}: {said}"
-            );
-            let mut back = App::new(None);
-            back.open(d.join(name));
-            // The file keeps clips sorted by position, not in the project's order: find each clip by where it is.
-            let back_clips = clips(&back.state.session);
-            let at = |pos: u32, pattern: bool| {
-                back_clips
-                    .iter()
-                    .find(|c| {
-                        c.position == pos && matches!(c.source, ClipSource::Pattern(_)) == pattern
-                    })
-                    .unwrap_or_else(|| panic!("{name}: no clip at {pos}"))
-                    .props
-            };
-            assert_eq!(
-                at(384, false),
-                if kept { want } else { Default::default() },
-                "{name}"
-            );
-            assert_eq!(at(0, false), Default::default(), "{name}");
-            assert_eq!(at(0, true), Default::default(), "{name}");
-        }
-        // A build without the settings warns that the file uses them.
-        app.save_to(d.join("Props.lemon"));
-        let bytes = std::fs::read(d.join("Props.lemon")).unwrap();
-        let named = bytes
-            .windows(session::clip_reverse::FEATURE.len())
-            .any(|w| w == session::clip_reverse::FEATURE.as_bytes());
-        assert!(named, "the file names the feature");
-        let _ = std::fs::remove_dir_all(&d);
+        let expected = clips(&app.state.session)[1].props;
+        let directory = std::env::temp_dir().join(format!("app-clip-props-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("Props.hz");
+        app.save_to(path.clone());
+        let mut reopened = App::new(None);
+        reopened.open_for_test(path);
+        let restored = clips(&reopened.state.session)
+            .iter()
+            .find(|clip| clip.position == 384 && !matches!(clip.source, ClipSource::Pattern(_)))
+            .expect("the edited audio clip");
+        assert_eq!(restored.props, expected);
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     /// The whole way through Haze Sampler, as FILE ▸ Export audio plays it: a clip of a rising ramp reversed plays
-    /// falling, and pitched an octave up plays it twice as fast. With `reopen` the project is saved as a `.lemon` file
+    /// falling, and pitched an octave up plays it twice as fast. With `reopen` the project is saved as a `.hz` file
     /// and opened in a new app first, which exports it without any edit (the reversed copy is switched on as the
     /// project's samplers start).
     #[test]
@@ -437,7 +409,7 @@ mod tests {
             run(&mut a, Cmd::PitchSelected(semis));
             session::clip_reverse::sync(&a.state.session);
             let saved = std::env::temp_dir().join(format!(
-                "app-clip-rev-{}-{rev}-{semis}.lemon",
+                "app-clip-rev-{}-{rev}-{semis}.hz",
                 std::process::id()
             ));
             if reopen {
@@ -547,7 +519,7 @@ mod tests {
         run(&mut a, Cmd::ReverseSelected);
         session::clip_reverse::sync(&a.state.session);
         assert!(copy_on(&a, row));
-        let saved = std::env::temp_dir().join(format!("app-rev-copy-{}.lemon", std::process::id()));
+        let saved = std::env::temp_dir().join(format!("app-rev-copy-{}.hz", std::process::id()));
         a.save_to(saved.clone());
         let mut b = fresh();
         b.open(saved.clone());
@@ -626,12 +598,12 @@ mod tests {
         assert_eq!(pitch_label(&c), None);
     }
 
-    /// Writes `.lemon` projects for checking the playlist's clip edits in the real app (`haze <file> --view
+    /// Writes `.hz` projects for checking the playlist's clip edits in the real app (`haze <file> --view
     /// playlist --wait --screenshot <png>`, `haze --render <file> <wav> --builtin-only`) into the folder named by
-    /// `OS_PLAYLIST_CHECK_DIR`: `ramp.wav` (a rising 2 s ramp), `props.lemon` (the ramp plain on track 1, reversed and
-    /// panned left on track 2, an octave up on track 3), `reversed.lemon`, `pitched.lemon`, `chop.lemon` (chopped by
-    /// beat), `merge.lemon` (two pattern clips merged) and `clone.lemon` (track 1 cloned). Each project is opened again
-    /// and saved as `<name>-resaved.lemon`; the clips' settings must survive.
+    /// `OS_PLAYLIST_CHECK_DIR`: `ramp.wav` (a rising 2 s ramp), `props.hz` (the ramp plain on track 1, reversed and
+    /// panned left on track 2, an octave up on track 3), `reversed.hz`, `pitched.hz`, `chop.hz` (chopped by
+    /// beat), `merge.hz` (two pattern clips merged) and `clone.hz` (track 1 cloned). Each project is opened again
+    /// and saved as `<name>-resaved.hz`; the clips' settings must survive.
     #[test]
     #[ignore]
     fn write_check_projects() {
@@ -647,7 +619,7 @@ mod tests {
         let wav = wav.to_string_lossy().to_string();
         let save = |app: &mut App, name: &str| {
             // Windows are kept as f32 in the file, as in FL's.
-            let path = dir.join(format!("{name}.lemon"));
+            let path = dir.join(format!("{name}.hz"));
             app.save_to(path.clone());
             let mut back = App::new(None);
             back.open(path);
@@ -670,7 +642,7 @@ mod tests {
             };
             let (want, got) = (of(app), of(&back));
             assert_eq!(got, want, "{name} opens as saved");
-            back.save_to(dir.join(format!("{name}-resaved.lemon")));
+            back.save_to(dir.join(format!("{name}-resaved.hz")));
             eprintln!("{name}: {want:?}");
         };
         let audio = |tracks: &[(bool, i32, f32)]| {

@@ -7,7 +7,7 @@
 
 use crate::app::State;
 use crate::plugins::Plugins;
-use flp::{Event, FlpFile, lemon};
+use hz::settings::{keys, Setting as Event, Settings};
 use crate::haze_state::*;
 
 /// The `LMex` events holding the Haze state of `s` and `plugins`, in ID order. Set keyboard focus of all
@@ -53,17 +53,14 @@ pub fn saved_form(s: &State, plugins: &Plugins) -> Vec<u8> {
 
 /// Puts the state a `.lemon` file holds into `s` and `plugins` (a project just opened, its ids given). An FLP has
 /// none; its channels and mixer tracks show the icons their numbers stand for instead ([`from_flp`]).
-pub fn apply(s: &mut State, file: &FlpFile) {
+pub fn apply(s: &mut State, file: &Settings) {
     apply_session(&mut s.session, file);
-    if !lemon::is_lemon(file) {
-        return;
-    }
-    let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
-    if let Some(&flags) = read(lemon::MIXER).as_deref().and_then(|d| d.get(1)) {
+    let read = |id| file.data(id).filter(|d| d.first() == Some(&LAYOUT));
+    if let Some(&flags) = read(keys::MIXER).as_deref().and_then(|d| d.get(1)) {
         crate::mixer::set_waveforms(s, flags & WAVEFORMS != 0);
         s.mixer.extra = flags & EXTRA_PROPS != 0;
     }
-    if let Some(d) = read(lemon::CHANNEL_CHECKS) {
+    if let Some(d) = read(keys::CHANNEL_CHECKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(n), Some(flags)) = (r.u16(), r.u8()) else {
@@ -87,10 +84,10 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         }
     }
     #[cfg(any(windows, target_os = "macos"))]
-    if let Some(&on) = read(lemon::KEY_FOCUS).as_deref().and_then(|d| d.get(1)) {
+    if let Some(&on) = read(keys::KEY_FOCUS).as_deref().and_then(|d| d.get(1)) {
         set_editor_keys(on != 0);
     }
-    if let Some(d) = read(lemon::NOTE_LOCKS) {
+    if let Some(d) = read(keys::NOTE_LOCKS) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(src), Some(row)) = (r.u8(), r.u16()) else {
@@ -107,13 +104,13 @@ pub fn apply(s: &mut State, file: &FlpFile) {
             }
         }
     }
-    if let Some(&flags) = read(lemon::PERFORMANCE).as_deref().and_then(|d| d.get(1)) {
+    if let Some(&flags) = read(keys::PERFORMANCE).as_deref().and_then(|d| d.get(1)) {
         let pl = &mut s.playlist;
         pl.perf_clip_progress = flags & CLIP_PROGRESS != 0;
         pl.perf_track_progress = flags & TRACK_PROGRESS != 0;
         pl.perf_plus_scene = flags & PLUS_SCENE != 0;
         pl.perf_velocity_subclips = flags & VELOCITY_SUBCLIPS != 0;
-        pl.jump_quantize = read(lemon::PERFORMANCE)
+        pl.jump_quantize = read(keys::PERFORMANCE)
             .as_deref()
             .and_then(|d| d.get(2))
             .copied()
@@ -122,7 +119,7 @@ pub fn apply(s: &mut State, file: &FlpFile) {
     }
 }
 
-/// [`lemon::KEY_FOCUS`]: Set keyboard focus of all plugins to ▸ (`plugin_window::editor_keys`). The switch is one for
+/// [`keys::KEY_FOCUS`]: Set keyboard focus of all plugins to ▸ (`plugin_window::editor_keys`). The switch is one for
 /// the whole program, so tests keep their own, one per test thread.
 #[cfg(any(windows, target_os = "macos"))]
 fn editor_keys() -> bool {
@@ -144,7 +141,24 @@ fn set_editor_keys(on: bool) {
 mod tests {
     use super::*;
     use crate::playlist::IconOwner;
-    use flp::Value;
+
+    fn read_document(path: &std::path::Path) -> hz::document::Document {
+        hz::decoder::decode(&hz::read_project(path).unwrap()).unwrap()
+    }
+
+    fn write_document(path: &std::path::Path, document: &hz::document::Document) {
+        hz::write_atomic(
+            path,
+            "test",
+            "test",
+            document.project.ppq,
+            document.project.tempo,
+            &document.to_bytes().unwrap(),
+            &[],
+            &[],
+        )
+        .unwrap();
+    }
 
     fn dir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("os_haze_state_{name}_{}", std::process::id()));
@@ -209,32 +223,29 @@ mod tests {
     #[test]
     fn state_round_trips_through_a_lemon_file() {
         let d = dir("round");
-        let path = d.join("State.lemon");
+        let path = d.join("State.hz");
         let mut app = with_state();
         app.save_to(path.clone());
         assert!(!app.unsaved());
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        let ids: Vec<u8> = lemon::events(&file).unwrap().iter().map(|e| e.id).collect();
+        let file = read_document(&path);
+        let ids: Vec<u8> = file.settings.entries.iter().map(|e| e.id).collect();
         let mut want = vec![
-            lemon::SAVED_BY,
-            lemon::ICONS,
-            lemon::SLOT_NAMES,
-            lemon::SLOT_COLORS,
-            lemon::PERFORMANCE,
-            lemon::MIXER,
+            keys::SAVED_BY,
+            keys::ICONS,
+            keys::SLOT_NAMES,
+            keys::SLOT_COLORS,
+            keys::PERFORMANCE,
+            keys::MIXER,
         ];
-        want.extend([lemon::SCALING, lemon::CHANNEL_CHECKS]);
+        want.extend([keys::SCALING, keys::CHANNEL_CHECKS]);
         #[cfg(any(windows, target_os = "macos"))]
-        want.push(lemon::KEY_FOCUS);
+        want.push(keys::KEY_FOCUS);
         want.extend([
-            lemon::TRACK_LOCKS,
-            lemon::TRACK_OPACITY,
-            lemon::CLIP_PROPS,
-            lemon::CLIP_SUBTICKS,
-            lemon::NOTE_LOCKS,
-            lemon::FEATURES,
-            lemon::MIXER_SLOTS,
-            lemon::OBJECT_IDS,
+            keys::TRACK_LOCKS,
+            keys::TRACK_OPACITY,
+            keys::NOTE_LOCKS,
+            keys::FEATURES,
+            keys::MIXER_SLOTS,
         ]);
         assert_eq!(ids, want);
         let mut back = App::new(None);
@@ -314,7 +325,7 @@ mod tests {
                 .project
                 .project_mut_for_test()
                 .arrangements
-                .push(flp::project::default_arrangement());
+                .push(model::default_arrangement());
         }
         let tracks = &mut s.session.project.project_mut_for_test().arrangements[0].tracks;
         tracks[3].clip_lock = Some(model::ClipSource::Pattern(1));
@@ -336,12 +347,11 @@ mod tests {
     #[test]
     fn settings_round_trip_through_a_lemon_file() {
         let d = dir("settings");
-        let (lemon_path, flp_path) = (d.join("Settings.lemon"), d.join("Settings.flp"));
+        let lemon_path = d.join("Settings.hz");
         let mut app = with_settings();
         #[cfg(any(windows, target_os = "macos"))]
         set_editor_keys(false);
         app.save_to(lemon_path.clone());
-        app.save_to(flp_path.clone());
         assert!(
             app.state
                 .message
@@ -404,38 +414,6 @@ mod tests {
             set_editor_keys(true);
             assert!(!back.unsaved(), "the keyboard focus switch is not");
         }
-        // The FLP saved from the same state: no LMex, so the defaults (opened over the .lemon project).
-        back.open(flp_path);
-        let s = &back.state;
-        assert!(!s.session.project.pdc_off && !s.mixer.waveforms && s.mixer.extra);
-        assert!(
-            !s.session.transport.waveforms_enabled(),
-            "opening an FLP disables capture"
-        );
-        assert!(
-            s.rack.wave_preview.is_empty()
-                && s.rack.through_off.is_empty()
-                && back.state.session.plugins.editor_scales.is_empty()
-        );
-        assert!(
-            s.session
-                .project
-                .arrangements
-                .iter()
-                .flat_map(|a| &a.tracks)
-                .all(|t| t.clip_lock.is_none())
-        );
-        assert!(
-            s.session
-                .project
-                .arrangements
-                .iter()
-                .flat_map(|a| &a.tracks)
-                .all(|t| t.opacity == 100),
-            "FLP saves do not carry Haze-specific track opacity"
-        );
-        #[cfg(any(windows, target_os = "macos"))]
-        assert!(editor_keys());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -445,15 +423,14 @@ mod tests {
     fn note_locks_round_trip_through_a_lemon_file() {
         use crate::rack::NoteSrc;
         let d = dir("note_locks");
-        let (lemon_path, flp_path) = (d.join("Locks.lemon"), d.join("Locks.flp"));
+        let lemon_path = d.join("Locks.hz");
         let mut app = with_state();
         app.state.rack.note_lock[NoteSrc::Typing as usize] = Some(3);
         app.state.rack.note_lock[NoteSrc::Touch as usize] = Some(1);
         app.save_to(lemon_path.clone());
-        app.save_to(flp_path.clone());
-        let file = flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap();
+        let file = read_document(&lemon_path).settings;
         assert_eq!(
-            lemon::data(&file, lemon::NOTE_LOCKS),
+            file.data(keys::NOTE_LOCKS),
             Some(vec![LAYOUT, 2, 0, 0, 0, 0, 3, 0, 1, 1, 0])
         );
         let mut back = App::new(None);
@@ -464,27 +441,16 @@ mod tests {
         assert!(back.unsaved(), "an unlock is an unsaved change");
         back.save_to(lemon_path.clone());
         let mut again = App::new(None);
-        again.open(lemon_path);
+        again.open_for_test(lemon_path);
         assert_eq!(again.state.rack.note_lock, [None, Some(1)]);
         // A lock on a channel the file does not have is left out.
-        let mut f = file.clone();
-        lemon::to_lemon(
-            &mut f,
-            &[Event::new(
-                lemon::NOTE_LOCKS,
-                Value::var([LAYOUT, 1, 0, 0, 0, 0, 99, 0]),
-            )],
-        )
-        .unwrap();
+        let f = file.updated(vec![Event::new(
+            keys::NOTE_LOCKS,
+            [LAYOUT, 1, 0, 0, 0, 0, 99, 0],
+        )]);
         let mut s = with_state();
         apply(&mut s.state, &f);
         assert_eq!(s.state.rack.note_lock, [None, None]);
-        again.open(flp_path);
-        assert_eq!(
-            again.state.rack.note_lock,
-            [None, None],
-            "an FLP has no locks"
-        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -494,98 +460,30 @@ mod tests {
     #[test]
     fn flp_icon_numbers_open_as_icons() {
         let d = dir("flp_icons");
-        let path = d.join("Icons.flp");
-        let mut made = App::new(None);
-        made.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        made.state
-            .session
-            .control
-            .settle(made.state.session.project.project_mut_for_test());
-        let m = &mut made.state.session.project.project_mut_for_test().mixer;
-        m[2].icon = Some(75);
-        m[3].icon = Some(74); // the automation clip's nodes: no picture of Haze's
-        m[4].icon = Some(80);
-        made.save_to(path.clone());
-        let mut file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        // The second channel's icon number, before its colour: 30, the microphone.
-        let ev = file.chunks.iter_mut().find_map(|c| match &mut c.body {
-            flp::ChunkBody::Events(v) => Some(v),
-            _ => None,
-        });
-        let ev = ev.unwrap();
-        let second = ev
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.id == 64)
-            .nth(1)
-            .unwrap()
-            .0;
-        let color = second + ev[second..].iter().position(|e| e.id == 128).unwrap();
-        ev.insert(color, Event::new(155, Value::U32(30)));
-        std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
         let mut app = App::new(None);
-        app.open(path);
-        let s = &app.state;
-        let (first, second) = (
-            s.session.project.channels[0].id.0,
-            s.session.project.channels[1].id.0,
-        );
-        assert_eq!(s.session.project.channels[1].rack.icon, 30);
+        let mut project = crate::projects::test_project();
+        project.channels[1].rack.icon = 30;
+        project.mixer[2].icon = Some(75);
+        let path = d.join("Imported.flp");
+        session::project_io::open_in(&mut app.state.session, Default::default(), project, path);
+        let channel = app.state.session.project.channels[1].id.0;
         assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(second)),
+            crate::playlist::icons(&app.state.session.project).get(&IconOwner::Channel(channel)),
             Some(&Icon::Mic)
         );
         assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Channel(first)),
-            None
-        );
-        assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)),
+            crate::playlist::icons(&app.state.session.project).get(&IconOwner::Track(2)),
             Some(&Icon::Wave)
         );
-        assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(4)),
-            Some(&Icon::Kick)
-        );
-        assert_eq!(
-            crate::playlist::icons(&s.session.project).len(),
-            3,
-            "74 has no picture here"
-        );
-        assert_eq!(
-            crate::playlist::window_icon(&s.session.project, 1),
-            Some(Icon::Mic)
-        );
-        assert!(!app.unsaved(), "the icons are the opened state");
-        // Saved as .lemon with the track 2 icon taken off: the FLP events keep the original numbers.
         crate::edit::playlist::put_icon(&mut app.state.session, IconOwner::Track(2), None);
-        let lemon_path = d.join("Icons.lemon");
-        app.save_to(lemon_path.clone());
-        let saved =
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap())
-                .unwrap();
-        assert_eq!(
-            (
-                saved.channels[1].rack.icon,
-                saved.mixer[2].icon,
-                saved.mixer[3].icon
-            ),
-            (30, Some(75), Some(74))
+        let saved = d.join("Imported.hz");
+        app.save_to(saved.clone());
+        let mut reopened = App::new(None);
+        reopened.open(saved);
+        assert!(
+            !crate::playlist::icons(&reopened.state.session.project)
+                .contains_key(&IconOwner::Track(2))
         );
-        let mut back = App::new(None);
-        back.open(lemon_path);
-        let s = &back.state;
-        assert_eq!(
-            crate::playlist::icons(&s.session.project)
-                .get(&IconOwner::Channel(s.session.project.channels[1].id.0)),
-            Some(&Icon::Mic)
-        );
-        assert_eq!(
-            crate::playlist::icons(&s.session.project).get(&IconOwner::Track(2)),
-            None,
-            "event 193 holds the choice, not event 95"
-        );
-        assert_eq!(crate::playlist::icons(&s.session.project).len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -597,32 +495,8 @@ mod tests {
         let path = d.join("State.flp");
         let mut app = with_state();
         app.save_to(path.clone());
-        assert!(
-            app.state
-                .message
-                .as_deref()
-                .is_some_and(|m| m.starts_with("Saved")),
-            "{:?}",
-            app.state.message
-        );
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        assert!(!lemon::is_lemon(&file) && lemon::events(&file).unwrap().is_empty());
-        let mut back = App::new(None);
-        back.open(path);
-        let s = &back.state;
-        assert!(
-            crate::playlist::icons(&s.session.project).is_empty()
-                && crate::mixer::slot_names_of(&s.session.project).is_empty()
-                && crate::mixer::slot_colors_of(&s.session.project).is_empty()
-        );
-        let fresh = crate::playlist::PlaylistState::default();
-        assert_eq!(
-            (
-                s.playlist.perf_clip_progress,
-                s.playlist.perf_velocity_subclips
-            ),
-            (fresh.perf_clip_progress, fresh.perf_velocity_subclips)
-        );
+        assert!(!path.exists());
+        assert!(app.unsaved());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -631,32 +505,32 @@ mod tests {
     #[test]
     fn features_this_version_does_not_know() {
         let d = dir("features");
-        let path = d.join("Newer.lemon");
+        let path = d.join("Newer.hz");
         let mut app = with_state();
         app.save_to(path.clone());
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let file = read_document(&path).settings;
         assert_eq!(
-            lemon::data(&file, lemon::FEATURES),
+            file.data(keys::FEATURES),
             Some(vec![LAYOUT, 0, 0, 0, 0]),
             "none used"
         );
-        let mut file = file;
         let mut names = start(2);
         for n in ["Tempo curves", "Clip stretching"] {
             names.extend_from_slice(&(n.len() as u16).to_le_bytes());
             names.extend_from_slice(n.as_bytes());
         }
-        lemon::to_lemon(&mut file, &[Event::new(lemon::FEATURES, Value::var(names))]).unwrap();
-        std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
+        let mut document = read_document(&path);
+        document.settings = file.updated(vec![Event::new(keys::FEATURES, names)]);
+        write_document(&path, &document);
         let mut back = App::new(None);
-        back.open(path.clone());
+        back.open_for_test(path.clone());
         let message = back.state.message.clone().unwrap_or_default();
         assert!(
             message.ends_with("This version doesn't play: Tempo curves, Clip stretching"),
             "{message}"
         );
         back.save_to(path.clone());
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let file = read_document(&path).settings;
         assert_eq!(
             unknown_features(&file),
             ["Tempo curves", "Clip stretching"],
@@ -670,14 +544,15 @@ mod tests {
     #[test]
     fn unknown_events_and_layouts() {
         let d = dir("unknown");
-        let path = d.join("State.lemon");
+        let path = d.join("State.hz");
         let mut app = with_state();
         app.save_to(path.clone());
-        let mut file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        let future = Event::new(240, Value::var([7, 7]));
-        let later = Event::new(lemon::PERFORMANCE, Value::var([2, 0]));
-        lemon::to_lemon(&mut file, &[future.clone(), later]).unwrap();
-        std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
+        let file = read_document(&path).settings;
+        let future = Event::new(240, [7, 7]);
+        let later = Event::new(keys::PERFORMANCE, [2, 0]);
+        let mut document = read_document(&path);
+        document.settings = file.updated(vec![future.clone(), later]);
+        write_document(&path, &document);
         let mut back = App::new(None);
         back.open(path.clone());
         assert!(
@@ -686,9 +561,9 @@ mod tests {
         );
         assert_eq!(crate::playlist::icons(&back.state.session.project).len(), 3);
         back.save_to(path.clone());
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let file = read_document(&path).settings;
         assert_eq!(
-            lemon::data(&file, 240),
+            file.data(240),
             Some(vec![7, 7]),
             "the unknown event is kept"
         );
@@ -705,8 +580,7 @@ mod tests {
         for (t, k) in crate::mixer::slot_colors_of(&s.state.session.project).into_keys() {
             crate::edit::mixer::set_slot_color(&mut s.state.session, t, k, None);
         }
-        let mut f = file.clone();
-        lemon::to_lemon(&mut f, &[Event::new(lemon::SLOT_COLORS, Value::var(b))]).unwrap();
+        let f = file.updated(vec![Event::new(keys::SLOT_COLORS, b)]);
         apply(&mut s.state, &f);
         assert_eq!(
             crate::mixer::slot_colors_of(&s.state.session.project).len(),

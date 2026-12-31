@@ -351,10 +351,10 @@ pub mod tests {
         app.state.session.project.project_mut_for_test().channels[b].sample_path =
             Some(r"C:\Users\someone\Downloads\Gone.wav".into());
         app.state.session.file = None;
-        app.save_to(dir.join("Song.flp"));
+        app.save_to(dir.join("Song.hz"));
         app.state.session.plugins = crate::plugins::Plugins::default();
         app.state.session.plugins.available = crate::plugins::builtin();
-        app.open(dir.join("Song.flp"));
+        app.open_for_test(dir.join("Song.hz"));
         let missing = missing_samples(&app.state);
         assert_eq!(
             missing.iter().map(|(r, _)| *r).collect::<Vec<_>>(),

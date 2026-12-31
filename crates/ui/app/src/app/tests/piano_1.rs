@@ -402,7 +402,7 @@ fn project_settings_timebase_rescales() {
     let path =
         std::env::temp_dir().join(format!("lemon-project-timebase-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+    let back = (session::project_io::read(&path).unwrap()).1;
     let _ = std::fs::remove_file(&path);
     assert_eq!(
         (

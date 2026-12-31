@@ -481,7 +481,7 @@ mod tests {
         );
         app.state.dialogs.clear();
 
-        let path = std::env::temp_dir().join(format!("os_size_notice_{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("os_size_notice_{}.hz", std::process::id()));
         app.save_to(path.clone());
         assert!(
             app.state

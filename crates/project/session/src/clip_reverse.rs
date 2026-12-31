@@ -3,77 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Audio clips' own pitch, pan and reverse (Clip Properties, spec: ui/playlist-clip-properties.md). The Haze Sampler
-//! of a channel with a reversed clip keeps a reversed copy of its sample, so the clip's voice can play backwards
-//! (Haze's design; spec: ui/audio-clip-pitch-reverse.md "How it plays"). A `.lemon` file keeps the settings
-//! in its own event ([`flp::lemon::CLIP_PROPS`]): where FL's clip record keeps them is not measured.
+//! Keeps sampler reverse buffers synchronized with the project's clips.
 
-use flp::{Event, Value, lemon};
-use model::{ClipProps, ClipSource, Project};
-
-use crate::haze_state::{start, Reader};
-
-/// [`lemon::CLIP_PROPS`]: a u32 count, then per clip with settings its arrangement (u16, 0-based), the id its clip
-/// record is written with (u32, `flp::project::clip_file_order`: the file's order is not the project's),
-/// semitones, cents and pan (i8 each) and flags (u8: 1 reverse). Written on every save, with count 0 when no clip has
-/// settings, so the file's old event is not kept (spec: flp/lemon-format.md, event 204).
-pub fn event(project: &Project) -> Event {
-    let mut v = Vec::new();
-    for (a, arr) in project.arrangements.iter().enumerate() {
-        for (i, id) in flp::project::clip_file_order(&arr.clips) {
-            let props = arr.clips[i].props;
-            if props != ClipProps::default() {
-                v.push((a as u16, id, props));
-            }
-        }
-    }
-    let mut b = start(v.len());
-    for (a, i, p) in v {
-        b.extend_from_slice(&a.to_le_bytes());
-        b.extend_from_slice(&i.to_le_bytes());
-        b.extend_from_slice(&[
-            p.semitones as u8,
-            p.cents as u8,
-            p.pan as u8,
-            u8::from(p.reverse),
-        ]);
-    }
-    Event::new(lemon::CLIP_PROPS, Value::var(b))
-}
-
-/// Reads [`event`]'s payload (after its layout byte) back into the clips.
-pub fn read(project: &mut Project, d: &[u8]) {
-    let mut r = Reader(d);
-    for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(a), Some(i), Some(s), Some(c), Some(p), Some(f)) =
-            (r.u16(), r.u32(), r.u8(), r.u8(), r.u8(), r.u8())
-        else {
-            break;
-        };
-        if let Some(clip) = project
-            .arrangements
-            .get_mut(usize::from(a))
-            .and_then(|a| a.clips.iter_mut().find(|c| c.id() == i))
-        {
-            clip.set_pitch_semitones(i32::from(s as i8));
-            clip.set_fine_cents(i32::from(c as i8));
-            clip.set_clip_pan(f32::from(p as i8) / 100.0);
-            clip.set_reversed(f & 1 != 0);
-        }
-    }
-}
-
-/// Whether a clip of `project` has its own pitch, pan or reverse (the `.lemon` file's feature [`FEATURE`]).
-pub fn used(project: &Project) -> bool {
-    project
-        .arrangements
-        .iter()
-        .flat_map(|a| a.clips.iter())
-        .any(|c| c.props != ClipProps::default())
-}
-
-/// The feature name a `.lemon` file gives the clips' own settings (`haze_state::FEATURES`).
-pub const FEATURE: &str = "Audio clip pitch, pan and reverse";
+use model::{ClipSource, Project};
 
 /// The rack rows (channel indexes into `project.channels`) whose clips, in any arrangement, include a reversed one.
 pub fn rows_with_reversed(project: &Project) -> Vec<usize> {

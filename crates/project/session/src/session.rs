@@ -18,7 +18,7 @@ pub struct Session {
     pub history: crate::history::History,
     /// The control plane: ids, its commands' requests for the app, events, proposals (`crate::control`).
     pub control: crate::control::Control,
-    pub file: Option<flp::FlpFile>,
+    pub file: Option<hz::settings::Settings>,
     pub path: Option<PathBuf>,
     /// An FLP opened as a source remains protected after saving the project elsewhere.
     pub imported_flp: Option<PathBuf>,
@@ -104,7 +104,7 @@ pub struct Session {
     pub clip_colors: crate::clip_colors::ClipColors,
     /// The song position (ticks): song playback starts here (the playlist's, spec ui/playlist.md).
     pub song_pos: u32,
-    /// The piano roll's play-start marker (ticks): pattern playback starts here (spec ui/piano-roll.md §10).
+    /// The piano roll's play-start marker (ticks): pattern playback starts here (spec ui/piano-roll.md Â§10).
     pub pat_pos: u32,
     /// External sync messages waiting out a positive offset (`midi_play::ext_message_in`).
     pub ext_pending: std::collections::VecDeque<(std::time::Instant, crate::midi_in::Msg)>,
@@ -112,12 +112,12 @@ pub struct Session {
     pub ext_tempo_at: Option<std::time::Instant>,
     /// Recording: armed, the take, count-in, the score logger (`crate::record`).
     pub rec: crate::record::Rec,
-    /// One-click audio recording under way (spec: ui/one-click-recording.md §2).
+    /// One-click audio recording under way (spec: ui/one-click-recording.md Â§2).
     pub audio_rec: Option<crate::one_click::AudioRec>,
-    /// Disk recording into the armed mixer tracks under way (spec: audio/track-io.md §2.5).
+    /// Disk recording into the armed mixer tracks under way (spec: audio/track-io.md Â§2.5).
     pub track_rec: Option<crate::track_rec::TrackRec>,
     /// The files chosen for mixer tracks' next recordings (the disk-record button's right click; spec:
-    /// audio/disk-recording.md §3): kept until the track records, not saved.
+    /// audio/disk-recording.md Â§3): kept until the track records, not saved.
     pub rec_files: std::collections::HashMap<u16, std::path::PathBuf>,
     /// Playback: the audio thread and what it plays (`crate::transport`). Last, so it goes after the plugins it plays.
     pub transport: crate::transport::Transport,
@@ -318,7 +318,7 @@ impl Session {
         self.update_value(|project| project.set_tempo(bpm));
     }
 
-    /// Info ▸ Show info on opening, switched for the project and saved with it. No undo step.
+    /// Info â–¸ Show info on opening, switched for the project and saved with it. No undo step.
     pub fn set_show_info(&mut self, on: bool) {
         self.update_value(|project| project.set_show_info(on));
     }
@@ -328,7 +328,7 @@ impl Session {
         self.update_value(|project| project.set_work_time(crate::project_info::work_time_now()));
     }
 
-    /// Info ▸ Reset working time: the time spent goes to zero and the start stays. It is a change to the project also
+    /// Info â–¸ Reset working time: the time spent goes to zero and the start stays. It is a change to the project also
     /// when the project held no time spent yet: the saved copy then forgets its time so the two differ. No undo step.
     pub fn reset_work_time(&mut self) {
         self.update_value(|project| project.reset_work_time(crate::project_info::work_time_now));
@@ -342,7 +342,7 @@ impl Session {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Live {
     /// A note starts: `key` sounds at `velocity`, on MIDI channel `midi` (0..15) for a hosted instrument (MIDI channel
-    /// through, spec: ui/channel-rack.md §18).
+    /// through, spec: ui/channel-rack.md Â§18).
     NoteOn {
         row: usize,
         key: u16,
@@ -367,7 +367,7 @@ pub enum Live {
         token: u64,
     },
     /// A controller message (not a note) where a live note would go: a hosted instrument gets it as it is, another
-    /// channel bends by pitch bend over ±`bend_cents` (spec: ui/midi-settings.md §4).
+    /// channel bends by pitch bend over Â±`bend_cents` (spec: ui/midi-settings.md Â§4).
     Midi {
         row: usize,
         bytes: [u8; 3],

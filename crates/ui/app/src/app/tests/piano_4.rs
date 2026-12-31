@@ -479,10 +479,12 @@ fn pattern_time_signature() {
         "shown once in the marker lanes"
     );
     // Saved with the pattern.
-    let path = std::env::temp_dir().join(format!("app-timesig-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("app-timesig-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     assert_eq!(
         back.pattern(1).unwrap().markers,
         [want.clone(), TimeMarker::new(192, "Mid")]

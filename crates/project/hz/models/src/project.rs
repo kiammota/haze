@@ -82,77 +82,87 @@ pub struct Project {
     pub pdc_off: bool,
 }
 
-/// One internal controller link (spec: flp/events/automation.md "Controller links"): output `output` of the controller
-/// plugin at `source` drives `target`. The record's 20 bytes are kept as read, so the fields not understood are written
-/// back as they were.
+/// The location of a controller plugin in the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ControllerSource {
+    Channel(u16),
+    MixerSlot(u16, u8),
+    Other(u16),
+}
+
+impl ControllerSource {
+    fn from_place(place: u16) -> Self {
+        if let Some((track, slot)) = target::decode_slot_place(place) {
+            Self::MixerSlot(track, slot)
+        } else if place < 0x4000 {
+            Self::Channel(place)
+        } else {
+            Self::Other(place)
+        }
+    }
+
+    fn place(self) -> u16 {
+        match self {
+            Self::Channel(channel) | Self::Other(channel) => channel,
+            Self::MixerSlot(track, slot) => target::slot_place(track, slot),
+        }
+    }
+}
+
+/// An output of a controller plugin driving a project parameter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ControllerLink {
-    pub bytes: [u8; ControllerLink::LEN],
-    /// The link's mapping formula (event 230 right after the link, e.g. "1-Input"); `None` = the value as it is.
+    pub controller: ControllerSource,
+    pub output_index: u16,
+    #[serde(with = "target::wire")]
+    pub target_id: u32,
+    pub smooth: bool,
+    /// Optional mapping formula. Without one, the value is passed through.
     pub formula: Option<String>,
 }
 
 impl ControllerLink {
-    /// The record's size (event 227).
-    pub const LEN: usize = 20;
-    /// Bit set in the first field of every controller link (an automation clip's link has 0 there).
-    pub const FLAG: u16 = 0x8000;
-
-    /// A record read from event 227's bytes, if it is a controller link.
-    pub fn from_bytes(b: &[u8]) -> Option<ControllerLink> {
-        let bytes: [u8; Self::LEN] = b.get(..Self::LEN)?.try_into().ok()?;
-        (u16::from_le_bytes([bytes[0], bytes[1]]) & Self::FLAG != 0).then_some(ControllerLink {
-            bytes,
-            formula: None,
-        })
-    }
-
-    /// A new link from output `output` of the controller at place `source` to `target`, with the fields the original
-    /// writes for a plain link (bytes 12..15 = 8, 16..19 = 0x1D5).
-    pub fn new(source: u16, output: u16, target: u32) -> ControllerLink {
-        let mut bytes = [0u8; Self::LEN];
-        bytes[0..2].copy_from_slice(&(Self::FLAG | (output & 0x7FFF)).to_le_bytes());
-        bytes[2..4].copy_from_slice(&source.to_le_bytes());
-        bytes[8..12].copy_from_slice(&target.to_le_bytes());
-        bytes[12..16].copy_from_slice(&8u32.to_le_bytes());
-        bytes[16..20].copy_from_slice(&0x1D5u32.to_le_bytes());
-        ControllerLink {
-            bytes,
+    /// Creates a link from a controller place and output to a target parameter.
+    pub fn new(source: u16, output: u16, target: u32) -> Self {
+        Self {
+            controller: ControllerSource::from_place(source),
+            output_index: output & 0x7FFF,
+            target_id: target,
+            smooth: false,
             formula: None,
         }
     }
 
-    /// The link's Smoothing option (bit 0x02 of bytes 12..15).
     pub fn smoothing(&self) -> bool {
-        self.bytes[12] & 0x02 != 0
+        self.smooth
     }
 
-    /// The controller's output (the first field without its flag bit).
     pub fn output(&self) -> u16 {
-        u16::from_le_bytes([self.bytes[0], self.bytes[1]]) & 0x7FFF
+        self.output_index
     }
 
-    /// The controller's place: a mixer place (`0x7000 + track * 64 + slot`) or a rack channel's index.
+    /// Returns the controller place used by the runtime routing code.
     pub fn source(&self) -> u16 {
-        u16::from_le_bytes([self.bytes[2], self.bytes[3]])
+        self.controller.place()
     }
 
-    /// The controller's mixer track and slot, when it sits in a mixer slot.
     pub fn source_slot(&self) -> Option<(u16, u8)> {
-        target::decode_slot_place(self.source())
+        match self.controller {
+            ControllerSource::MixerSlot(track, slot) => Some((track, slot)),
+            _ => None,
+        }
     }
 
-    /// The driven target, as an automation target id ([`target`]).
     pub fn target(&self) -> u32 {
-        u32::from_le_bytes([self.bytes[8], self.bytes[9], self.bytes[10], self.bytes[11]])
+        self.target_id
     }
 
-    pub fn set_target(&mut self, t: u32) {
-        self.bytes[8..12].copy_from_slice(&t.to_le_bytes());
+    pub fn set_target(&mut self, target: u32) {
+        self.target_id = target;
     }
 
     pub fn set_source(&mut self, place: u16) {
-        self.bytes[2..4].copy_from_slice(&place.to_le_bytes());
+        self.controller = ControllerSource::from_place(place);
     }
 }
 
@@ -165,39 +175,18 @@ pub struct InitControl {
     pub head: u32,
     /// The control (bytes 4..7), as an automation target ([`target`]): the setting's id in the low 16 bits, its place
     /// (a channel index, a mixer place or 0x4000 for the project) in the high 16.
+    #[serde(with = "target::wire")]
     pub target: u32,
     /// The value (bytes 8..11), in the units the setting is stored in.
     pub value: i32,
 }
 
 impl InitControl {
-    /// The record's size in event 216.
-    pub const LEN: usize = 12;
-
     /// The project's main volume (stored 0..=16000), main swing (0..=128) and main pitch (cents) at the project's place
     /// (spec: flp/layouts.md "Parameter ids in an automation link").
     pub const MAIN_VOLUME: u32 = 0x4000_0000;
     pub const MAIN_SWING: u32 = target::MAIN_SWING;
     pub const MAIN_PITCH: u32 = target::MAIN_PITCH;
-
-    /// A record read from event 216's bytes.
-    pub fn from_bytes(b: &[u8; Self::LEN]) -> InitControl {
-        let word = |o: usize| [b[o], b[o + 1], b[o + 2], b[o + 3]];
-        InitControl {
-            head: u32::from_le_bytes(word(0)),
-            target: u32::from_le_bytes(word(4)),
-            value: i32::from_le_bytes(word(8)),
-        }
-    }
-
-    /// The record's 12 bytes.
-    pub fn to_bytes(self) -> [u8; Self::LEN] {
-        let mut b = [0; Self::LEN];
-        b[0..4].copy_from_slice(&self.head.to_le_bytes());
-        b[4..8].copy_from_slice(&self.target.to_le_bytes());
-        b[8..12].copy_from_slice(&self.value.to_le_bytes());
-        b
-    }
 
     /// Control `t` at the automation value `v` (0..1), in the setting's stored units; `None` for a control whose stored
     /// units aren't known (plugin parameters, see [`InitControl::unit`]). The channel rack's controls keep their own
@@ -558,8 +547,6 @@ impl Project {
                 ClipSource::Channel(ch) => m(ch)
                     .map(|n| {
                         c.source = ClipSource::Channel(n);
-                        // The stored record holds the item index too (bytes 6..8, spec: flp/events/playlist.md).
-                        c.raw[6..8].copy_from_slice(&n.to_le_bytes());
                     })
                     .is_some(),
                 ClipSource::Pattern(_) => true,

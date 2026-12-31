@@ -432,7 +432,7 @@ mod tests {
             (o.rate, o.seconds, o.from, o.hosted),
             (48000, Some(12.5), 96, Hosted::Builtin)
         );
-        let d = parse(&args(&["a.flp", "b.wav"])).unwrap();
+        let d = parse(&args(&["a.hz", "b.wav"])).unwrap();
         assert_eq!(
             (d.rate, d.seconds, d.from, d.hosted),
             (44100, None, 0, Hosted::LastScan)
@@ -441,12 +441,12 @@ mod tests {
 
     #[test]
     fn bad_options_are_refused() {
-        assert!(parse(&args(&["a.flp"])).is_err());
-        assert!(parse(&args(&["a.flp", "b.wav", "c.wav"])).is_err());
-        assert!(parse(&args(&["a.flp", "b.wav", "--rate"])).is_err());
-        assert!(parse(&args(&["a.flp", "b.wav", "--rate", "fast"])).is_err());
-        assert!(parse(&args(&["a.flp", "b.wav", "--rate", "100"])).is_err());
-        assert!(parse(&args(&["a.flp", "b.wav", "--loud"])).is_err());
+        assert!(parse(&args(&["a.hz"])).is_err());
+        assert!(parse(&args(&["a.hz", "b.wav", "c.wav"])).is_err());
+        assert!(parse(&args(&["a.hz", "b.wav", "--rate"])).is_err());
+        assert!(parse(&args(&["a.hz", "b.wav", "--rate", "fast"])).is_err());
+        assert!(parse(&args(&["a.hz", "b.wav", "--rate", "100"])).is_err());
+        assert!(parse(&args(&["a.hz", "b.wav", "--loud"])).is_err());
     }
 
     /// A project written from the model renders to a WAV of the song's length, with no window and no device.
@@ -454,10 +454,20 @@ mod tests {
     fn renders_a_project_file() {
         let dir = std::env::temp_dir().join(format!("haze-render-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (flp, out) = (dir.join("song.flp"), dir.join("song.wav"));
-        let mut file = flp::project::create(&crate::projects::test_project()).expect("create");
-        crate::app::App::label_test_flp(&mut file);
-        std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
+        let (flp, out) = (dir.join("song.hz"), dir.join("song.wav"));
+        let project = crate::projects::test_project();
+        let bytes = hz::encoder::encode(&project, &Default::default()).unwrap();
+        hz::write_atomic(
+            &flp,
+            "test",
+            "test",
+            project.ppq,
+            project.tempo,
+            &bytes,
+            &[],
+            &[],
+        )
+        .unwrap();
         let o = Opts {
             hosted: Hosted::Builtin,
             seconds: Some(2.0),
@@ -479,7 +489,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lemon-render-loop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (flp, out, sample) = (
-            dir.join("loop.flp"),
+            dir.join("loop.hz"),
             dir.join("loop.wav"),
             dir.join("cycle.wav"),
         );
@@ -532,9 +542,8 @@ mod tests {
             clips: vec![Clip::new(0, 384, 0, ClipSource::Pattern(1))],
             ..Default::default()
         }];
-        let mut file = flp::project::create(&p).expect("create");
-        crate::app::App::label_test_flp(&mut file);
-        std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
+        let bytes = hz::encoder::encode(&p, &Default::default()).unwrap();
+        hz::write_atomic(&flp, "test", "test", p.ppq, p.tempo, &bytes, &[], &[]).unwrap();
         render(&Opts {
             hosted: Hosted::Builtin,
             seconds: Some(1.5),

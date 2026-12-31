@@ -56,8 +56,9 @@ test-util = ["session/test-util"]
 session = { path = "../../project/session", default-features = false }
 hazelog.workspace = true
 model.workspace = true
+hz.workspace = true
+openflp.workspace = true
 dsp.workspace = true
-flp.workspace = true
 engine.workspace = true
 hostlink.workspace = true
 theme = { path = "../theme" }
@@ -100,7 +101,6 @@ rfd = "0.17"
 
 [dev-dependencies]
 session = { path = "../../project/session", default-features = false, features = ["test-util"] }
-hz.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Clipboard audio and text, process statistics, known folders, file association, drag and drop (`audio_clipboard`, `cpu`,

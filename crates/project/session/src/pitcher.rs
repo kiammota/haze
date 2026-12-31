@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use flp::wrapper::{self, WRAPPER};
+use model::plugin_state::wrapper::{self, WRAPPER};
 use model::{PluginRef, Project, target};
 use serde_json::{Value, json};
 
@@ -266,9 +266,7 @@ mod tests {
         let input = dir.join(format!("haze-test-pitcher-{}.flp", std::process::id()));
         let saved = dir.join(format!("haze-test-pitcher-{}.hz", std::process::id()));
         let mut project = crate::projects::test_project();
-        project
-            .arrangements
-            .push(flp::project::default_arrangement());
+        project.arrangements.push(model::default_arrangement());
         let track = project
             .mixer
             .iter_mut()
@@ -298,10 +296,7 @@ mod tests {
         });
         track.slot_on[4] = false;
         track.slot_mix[4] = 0.625;
-        let mut file = flp::project::create(&project).unwrap();
-        crate::project_io::test_flp_for_import(&mut file);
-        std::fs::write(&input, file.to_bytes().unwrap()).unwrap();
-        let (_, mut imported, _) = crate::project_io::read(&input).unwrap();
+        let mut imported = convert(project);
         let slot = effect_slot(&imported, 1, 4);
         let mut reference = wrapper::decode(&slot.state).unwrap();
         assert_eq!(reference.name, HAZE_TUNE);
@@ -336,7 +331,9 @@ mod tests {
             .collect();
         assert!(plugins.set_state(key, &reference.state));
         crate::project_plugins::store_hosted(&mut imported, &plugins);
-        let bytes = flp::project::create(&imported).unwrap().to_bytes().unwrap();
+        let bytes = hz::document::Document::from_project(&imported)
+            .to_bytes()
+            .unwrap();
         hz::write_atomic(
             &saved,
             "Haze test",
@@ -386,8 +383,6 @@ mod tests {
                 channel: 0,
                 targets: vec![base, other, wet],
                 points: vec![point],
-                header: Vec::new(),
-                tail: Vec::new(),
                 lfo: Default::default(),
             }],
             ..Default::default()

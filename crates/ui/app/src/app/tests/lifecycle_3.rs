@@ -51,19 +51,16 @@ fn flps_migrate_to_hz_files() {
     let dir = std::env::temp_dir().join(format!("os_lemon_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut app = App::new(None);
-    app.state.set_tempo(123.0);
-    let flp = dir.join("Old.flp");
-    app.save_to(flp.clone());
-    let plain = flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap();
-    assert!(
-        !flp::lemon::is_lemon(&plain),
-        "a target named .flp is still written as an FLP"
-    );
+    let flp = dir.join("Imported.flp");
+    std::fs::write(
+        &flp,
+        include_bytes!("../../../../../project/session/tests/fixtures/supported.flp"),
+    )
+    .unwrap();
     let before = std::fs::read(&flp).unwrap();
     let mut app = App::new(None);
     app.open_for_test(flp.clone());
-    assert_eq!(app.state.tempo(), 123.0);
+    assert_eq!(app.state.tempo(), 140.0);
     app.state.set_tempo(124.0);
     let lemon = dir.join("Old.hz");
     let asked = fake::shown().1;
@@ -98,11 +95,13 @@ fn flps_migrate_to_hz_files() {
         .file
         .as_ref()
         .expect("embedded project in HZ");
-    assert_eq!(flp::lemon::version(file), Some(flp::lemon::VERSION));
-    assert_eq!(
-        flp::lemon::saved_by_text(file),
-        Some(format!("Haze {}", crate::version::VERSION))
+    assert!(
+        file.entries
+            .iter()
+            .any(|entry| entry.id == hz::settings::keys::ICONS)
     );
+    let payload = hz::read_project(&lemon).unwrap();
+    assert!(hz::document::is_native(&payload));
     // Save again: in place, no dialog.
     app.state.set_tempo(125.0);
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));

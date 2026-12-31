@@ -189,7 +189,7 @@ fn the_engine_gets_the_pattern_shown() {
 /// A project opens on the pattern it was saved on, with the loop lengths saved into that pattern.
 #[test]
 fn the_current_pattern_and_its_loops_reopen() {
-    let file = std::env::temp_dir().join(format!("haze-current-pattern-{}.flp", std::process::id()));
+    let file = std::env::temp_dir().join(format!("haze-current-pattern-{}.hz", std::process::id()));
     let mut a = crate::app::App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
     a.state.session.file = None;
@@ -218,7 +218,7 @@ fn the_current_pattern_and_its_loops_reopen() {
     put_loop(&mut a.state.session, 0, Some(8));
     a.save_to(file.clone());
     let mut b = crate::app::App::new(None);
-    b.open(file.clone());
+    b.open_for_test(file.clone());
     let _ = std::fs::remove_file(&file);
     assert_eq!(b.state.pattern(), 2);
     assert_eq!(loop_lens(&b.state.session).get(&0), Some(&8));

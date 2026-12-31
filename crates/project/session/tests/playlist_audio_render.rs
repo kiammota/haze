@@ -18,7 +18,7 @@ fn render_clip(path: &std::path::Path, rate: u32, start: f64, end: f64) -> Vec<f
     project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
     let mut clip = Clip::new(0, 1, 0, ClipSource::Channel(0));
     clip.set_precise_range(start, end);
-    let mut arrangement = flp::project::default_arrangement();
+    let mut arrangement = model::default_arrangement();
     arrangement.clips.push(clip);
     project.arrangements = vec![arrangement];
     let mut library = SampleLibrary::default();

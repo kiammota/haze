@@ -428,8 +428,7 @@ fn automation_and_tempo_changes_are_allocation_free() {
             channel: index,
             targets,
             points,
-            header: vec![0; 21],
-            tail: Vec::new(),
+
             lfo: Default::default(),
         });
         project.arrangements[0]
@@ -488,8 +487,7 @@ fn dense_plugin_automation_is_allocation_free() {
             .map(|index| model::target::channel_param(10, index))
             .collect(),
         points: vec![AutoPoint::new(0.0, 0.1), AutoPoint::new(8.0, 0.9)],
-        header: vec![0; 21],
-        tail: Vec::new(),
+
         lfo: Default::default(),
     });
     project.arrangements[0]

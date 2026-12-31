@@ -412,8 +412,7 @@ mod tests {
             channel: 0,
             targets: Vec::new(),
             points: vec![AutoPoint::new(0.0, 0.5), AutoPoint::new(1.0, 1.0)],
-            header: vec![0; 21],
-            tail: Vec::new(),
+
             lfo: Default::default(),
         });
         assert!(settle(&mut ids, &mut p));
@@ -469,8 +468,8 @@ mod tests {
         for path in list.split(';').filter(|p| !p.is_empty()) {
             let Some(mut p) = std::fs::read(path)
                 .ok()
-                .and_then(|b| flp::FlpFile::parse(&b).ok())
-                .and_then(|f| flp::project::load(&f).ok())
+                .and_then(|b| hz::decoder::decode(&b).ok())
+                .map(|f| f.project)
             else {
                 continue;
             };

@@ -509,8 +509,8 @@ mod tests {
         let path = dir.join(format!("lemon-init-open-{}.hz", std::process::id()));
         let resaved = dir.join(format!("lemon-init-open-{}-resaved.hz", std::process::id()));
         let stored = |p: &std::path::Path| {
-            let f = flp::FlpFile::parse(&hz::read_project(p).unwrap()).unwrap();
-            let q = flp::project::load(&f).unwrap();
+            let f = hz::decoder::decode(&hz::read_project(p).unwrap()).unwrap();
+            let q = (f).project.clone();
             (q.channels[0].volume, q.tempo.unwrap())
         };
         let mut a = song_app();
@@ -540,14 +540,20 @@ mod tests {
         // Without event 9 (a file from before Haze wrote it): song mode, even with no clips.
         pl::arr_mut(&mut a.state.session).clips.clear();
         a.save_to_for_test(path.clone());
-        let mut f = flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap();
-        for c in &mut f.chunks {
-            if let flp::ChunkBody::Events(ev) = &mut c.body {
-                ev.retain(|e| e.id != 9);
-            }
-        }
-        let legacy_path = path.with_extension("flp");
-        std::fs::write(&legacy_path, f.to_bytes().unwrap()).unwrap();
+        let mut document = hz::decoder::decode(&hz::read_project(&path).unwrap()).unwrap();
+        document.project.song_mode = None;
+        let legacy_path = path.with_file_name("song-mode-default.hz");
+        hz::write_atomic(
+            &legacy_path,
+            "test",
+            "test",
+            document.project.ppq,
+            document.project.tempo,
+            &document.to_bytes().unwrap(),
+            &[],
+            &[],
+        )
+        .unwrap();
         let mut d = App::new(None);
         d.open_for_test(legacy_path.clone());
         assert!(d.state.song_mode());

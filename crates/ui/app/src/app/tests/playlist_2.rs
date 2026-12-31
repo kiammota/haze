@@ -432,7 +432,7 @@ fn playlist_arrangements() {
     // Saved and read back with "Verse" shown.
     let path = std::env::temp_dir().join(format!("app-arrangements-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+    let back = (session::project_io::read(&path).unwrap()).1;
     let names: Vec<_> = back
         .arrangements
         .iter()
@@ -448,7 +448,7 @@ fn playlist_arrangements() {
     pl::run(&mut app2, pl::Cmd::ArrAdd);
     pl::commit_edit(&mut app2.state);
     app2.save_to(path.clone());
-    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+    let back = (session::project_io::read(&path).unwrap()).1;
     let names: Vec<_> = back
         .arrangements
         .iter()
@@ -767,8 +767,11 @@ fn automatic_crossfades_follow_the_clips() {
         (Some(ms(224, 130.0, 96)), Some(ms(224, 130.0, 96)))
     );
     assert_eq!(
-        (get(&app, sa).raw[56] & 3, get(&app, sb).raw[56] & 3),
-        (0, 0),
+        (
+            (get(&app, sa).fade_in_set(), get(&app, sa).fade_out_set()),
+            (get(&app, sb).fade_in_set(), get(&app, sb).fade_out_set())
+        ),
+        ((false, false), (false, false)),
         "without their bits"
     );
     assert_eq!(
@@ -867,8 +870,11 @@ fn automatic_crossfades_follow_the_clips() {
         (t, -t)
     );
     assert_eq!(
-        (get(&app, sa).raw[56] & 3, get(&app, sb).raw[56] & 3),
-        (0, 0),
+        (
+            (get(&app, sa).fade_in_set(), get(&app, sa).fade_out_set()),
+            (get(&app, sb).fade_in_set(), get(&app, sb).fade_out_set())
+        ),
+        ((false, false), (false, false)),
         "still the crossfade's"
     );
     assert!(
@@ -922,7 +928,7 @@ fn automatic_crossfades_follow_the_clips() {
     let bytes = |p: &Project| {
         p.arrangements
             .iter()
-            .flat_map(|a| a.clips.iter().map(|c| c.raw[36..57].to_vec()))
+            .flat_map(|a| a.clips.iter().map(|c| c.playback))
             .collect::<Vec<_>>()
     };
     let mut opened = App::new(None);
@@ -935,7 +941,7 @@ fn automatic_crossfades_follow_the_clips() {
     );
     assert_eq!(bytes(&opened.state.session.project), read);
     opened.save_to(flp.clone());
-    let back = flp::project::load(&session::project_io::read(&flp).unwrap().0).unwrap();
+    let back = (session::project_io::read(&flp).unwrap()).1;
     assert_eq!(bytes(&back), read);
     assert_eq!(back.auto_crossfades, Some(true));
     let _ = std::fs::remove_file(&flp);

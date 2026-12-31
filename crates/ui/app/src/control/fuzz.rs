@@ -50,7 +50,7 @@ fn app() -> App {
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
     a.state.session.project.project_mut_for_test().arrangements =
-        vec![flp::project::default_arrangement()];
+        vec![model::default_arrangement()];
     a.state
         .session
         .control
@@ -437,11 +437,11 @@ fn fuzz(seed: u64, lists: usize) {
     let dir = std::env::temp_dir().join(format!("os_fuzz_{seed}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("fuzz.flp");
+    let file = dir.join("fuzz.hz");
     a.save_to(file.clone());
     sends_land(&a, &format!("seed {seed}: saved"));
     let mut c = App::new(None);
-    c.open(file);
+    c.open_for_test(file);
     while c.loading() {
         c.tick();
     }

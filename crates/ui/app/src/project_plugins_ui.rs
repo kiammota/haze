@@ -130,7 +130,7 @@ impl crate::app::App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flp::wrapper::{self, WRAPPER};
+    use model::plugin_state::wrapper::{self, WRAPPER};
     use host::Descriptor;
     use model::{ChannelKind, PluginRef, SlotPlugin};
     use crate::plugins::Plugins;
@@ -286,8 +286,7 @@ mod tests {
         );
 
         // The file: a wrapped plugin channel and a wrapped slot.
-        let file = session::project_io::read(&path).unwrap().0;
-        let saved = flp::project::load(&file).unwrap();
+        let saved = session::project_io::read(&path).unwrap().1;
         let ch = &saved.channels[row];
         assert_eq!(
             (ch.kind, ch.plugin.as_deref()),
@@ -349,7 +348,7 @@ mod tests {
             "{:?}",
             b.state.message
         );
-        let again = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+        let again = (session::project_io::read(&path).unwrap()).1;
         let _ = std::fs::remove_file(&path);
         for wav in samples {
             let _ = std::fs::remove_file(wav);
@@ -456,7 +455,7 @@ mod tests {
             a.state.message
         );
 
-        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+        let saved = (session::project_io::read(&path).unwrap()).1;
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
             let r = wrapped_slot(
@@ -636,7 +635,7 @@ mod tests {
             "{:?}",
             a.state.message
         );
-        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+        let saved = (session::project_io::read(&path).unwrap()).1;
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             saved.mixer[2].slots[1],
@@ -882,7 +881,7 @@ mod tests {
             "{:?}",
             a.state.message
         );
-        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
+        let saved = (session::project_io::read(&path).unwrap()).1;
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             (
@@ -1137,9 +1136,7 @@ mod tests {
 
         // Saved untouched: the VST2 plugin's wrapper is written as the file had it; the CLAP plugin as itself.
         let path = std::env::temp_dir().join(format!("haze-stand-in-{}.hz", std::process::id()));
-        let reload = |path: &std::path::Path| {
-            flp::project::load(&session::project_io::read(path).unwrap().0).unwrap()
-        };
+        let reload = |path: &std::path::Path| (session::project_io::read(path).unwrap()).1;
         let named = a.state.session.project.mixer[2].slots[0].clone();
         a.save_to(path.clone());
         assert!(

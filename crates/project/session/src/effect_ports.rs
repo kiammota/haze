@@ -6,7 +6,7 @@
 //! The input ports of the hosted effects in the mixer's slots, as the project saves them, and attaching the effects to
 //! an engine with them (spec: audio/sidechain.md "Hosted plugins' input buses").
 
-use flp::wrapper::{self, WRAPPER};
+use model::plugin_state::wrapper::{self, WRAPPER};
 use model::Project;
 
 /// The plugin name a project file stores for Vocodex (file-format identifier, kept for interop): slots with it are

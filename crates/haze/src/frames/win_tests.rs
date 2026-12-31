@@ -2304,8 +2304,7 @@ fn vst3_plugins_save_and_reopen() {
     );
 
     // The file names each class by its id.
-    let mut saved_file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-    let saved = flp::project::load(&saved_file).unwrap();
+    let (_, saved, _) = session::project_io::read(&path).unwrap();
     let r = app::project_plugins::wrapped_channel(&saved.channels[row]).unwrap();
     assert_eq!(
         (r.format.as_str(), r.id.as_str(), r.name.as_str()),
@@ -2322,17 +2321,6 @@ fn vst3_plugins_save_and_reopen() {
         ("vst3", a.state.session.plugins.effects[0].desc.id.as_str())
     );
     assert_eq!(s.state, fx_state);
-
-    // The writer currently emits an older FL version. Label this synthetic
-    // fixture for the enabled import family before testing plugin restoration.
-    for chunk in &mut saved_file.chunks {
-        if let flp::ChunkBody::Events(events) = &mut chunk.body {
-            for event in events.iter_mut().filter(|event| event.id == 199) {
-                event.value = flp::Value::var(b"26.2.0.0\0".to_vec());
-            }
-        }
-    }
-    std::fs::write(&path, saved_file.to_bytes().unwrap()).unwrap();
 
     // Reopened: found by class id even when the plugin file is named differently now.
     let mut b = app::app::App::new(None);

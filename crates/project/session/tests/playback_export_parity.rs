@@ -436,8 +436,7 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
             AutoPoint::new(1.0, 0.9),
             AutoPoint::new(2.0, 0.65),
         ],
-        header: Vec::new(),
-        tail: Vec::new(),
+
         lfo: Default::default(),
     };
 
@@ -477,7 +476,7 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     clip2.set_gain(1.35); // Explicit positive clip gain (> unity)
     clip1.muted = false;
     let auto_clip = Clip::new(0, 192, 2, ClipSource::Channel(5));
-    let mut arr = flp::project::default_arrangement();
+    let mut arr = model::default_arrangement();
     arr.clips = vec![clip1, clip2, auto_clip];
 
     Project {

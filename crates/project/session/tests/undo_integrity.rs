@@ -16,9 +16,7 @@ fn fixture() -> Session {
     let mut project = projects::default_project(&settings);
     projects::add_channel(&mut project);
     project.patterns[0].notes = vec![model::Note::step(0, 0), model::Note::step(1, 96)];
-    project
-        .arrangements
-        .push(flp::project::default_arrangement());
+    project.arrangements.push(model::default_arrangement());
     let mut session = Session::new(project, Transport::new(None), settings);
     control::settle_in(&mut session);
     session

@@ -55,7 +55,7 @@ stock-soundfont = ["dep:lemon-soundfont"]
 [dependencies]
 model.workspace = true
 dsp.workspace = true
-flp.workspace = true
+flpcompat.workspace = true
 hz.workspace = true
 engine.workspace = true
 hostlink.workspace = true

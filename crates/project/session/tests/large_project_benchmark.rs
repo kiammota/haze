@@ -142,13 +142,12 @@ fn make_project(settings: &SettingsStore, assets: &[PathBuf], config: Workload) 
             points: (0..128)
                 .map(|p| AutoPoint::new(p as f64 / 4.0, 0.3 + (p % 8) as f64 * 0.05))
                 .collect(),
-            header: vec![0; 21],
-            tail: Vec::new(),
+
             lfo: Default::default(),
         });
     }
 
-    let mut arrangement = flp::project::default_arrangement();
+    let mut arrangement = model::default_arrangement();
     arrangement.clips = (0..config.clips)
         .map(|n| {
             let source = if n % 50 == 0 {

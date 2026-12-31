@@ -4,68 +4,51 @@
 
 use crate::*;
 
-/// The playlist view a project stores: scroll, time zoom and track height (event 242, 28 bytes; spec:
-/// flp/events/playlist.md "Playlist view"). Pixels are FL's at 100 % UI scale.
+/// Playlist viewport values in project ticks and pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct PlaylistView {
-    pub raw: [u8; 28],
+    pub left_ticks: f64,
+    pub ticks_per_pixel: f64,
+    pub scroll_pixels: u32,
+    pub track_height: u32,
 }
 
 impl PlaylistView {
-    /// Largest track height code: rows are `16 + 2 × h` px, `h` = 0..=132.
     pub const HEIGHT_MAX: u32 = 132;
-    /// The default track height code (48 px rows).
     pub const HEIGHT_DEFAULT: u32 = 16;
 
-    /// The template's view at `ppq`: left edge 0, a 4-beat bar 60 px wide, default track height.
     pub fn new(ppq: u16) -> Self {
-        let mut v = PlaylistView::default();
-        v.set_ticks_per_px(f64::from(ppq) * 4.0 / 60.0);
-        v.set_height(Self::HEIGHT_DEFAULT);
-        v
+        Self {
+            ticks_per_pixel: f64::from(ppq) * 4.0 / 60.0,
+            track_height: Self::HEIGHT_DEFAULT,
+            ..Self::default()
+        }
     }
 
-    pub fn from_bytes(b: &[u8]) -> Option<Self> {
-        b.try_into().ok().map(|raw| PlaylistView { raw })
-    }
-
-    /// Left edge of the view, ticks.
     pub fn left(&self) -> f64 {
-        f64::from_le_bytes(self.raw[4..12].try_into().unwrap())
+        self.left_ticks
     }
-
     pub fn set_left(&mut self, ticks: f64) {
-        self.raw[4..12].copy_from_slice(&ticks.to_le_bytes());
+        self.left_ticks = ticks;
     }
-
-    /// Time zoom, ticks per pixel.
     pub fn ticks_per_px(&self) -> f64 {
-        f64::from_le_bytes(self.raw[12..20].try_into().unwrap())
+        self.ticks_per_pixel
     }
-
-    pub fn set_ticks_per_px(&mut self, v: f64) {
-        self.raw[12..20].copy_from_slice(&v.to_le_bytes());
+    pub fn set_ticks_per_px(&mut self, value: f64) {
+        self.ticks_per_pixel = value;
     }
-
-    /// Vertical scroll, pixels.
     pub fn scroll_y(&self) -> u32 {
-        u32::from_le_bytes(self.raw[20..24].try_into().unwrap())
+        self.scroll_pixels
     }
-
-    pub fn set_scroll_y(&mut self, px: u32) {
-        self.raw[20..24].copy_from_slice(&px.to_le_bytes());
+    pub fn set_scroll_y(&mut self, pixels: u32) {
+        self.scroll_pixels = pixels;
     }
-
-    /// Track height code `h` (rows are `16 + 2 × h` px).
     pub fn height(&self) -> u32 {
-        u32::from_le_bytes(self.raw[24..28].try_into().unwrap())
+        self.track_height
     }
-
-    pub fn set_height(&mut self, h: u32) {
-        self.raw[24..28].copy_from_slice(&h.min(Self::HEIGHT_MAX).to_le_bytes());
+    pub fn set_height(&mut self, height: u32) {
+        self.track_height = height.min(Self::HEIGHT_MAX);
     }
-
-    /// Track row pitch in pixels.
     pub fn row_px(&self) -> u32 {
         16 + 2 * self.height().min(Self::HEIGHT_MAX)
     }
@@ -92,35 +75,59 @@ pub enum ClipSource {
     Channel(u16),
 }
 
-/// Length of a stored clip record (spec: flp/events/playlist.md).
-pub const CLIP_RECORD_LEN: usize = 88;
-
 /// A playlist clip. `start` / `end` are the clip's window into its source in the source's unit: pattern ticks,
 /// audio milliseconds, automation beats (spec: flp/events/playlist.md "Clip offsets"); `None` = from the
 /// source's start for the clip's length.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Clip {
-    /// The clip's stable identity ([`Id`]).
     pub id: Id,
     pub position: u32,
     pub length: u32,
-    /// Fractions of a tick at the start and end of an audio clip. Each unit is 1/65536 tick.
-    /// Whole-tick clips, including imported FLP clips, have zero fractions.
+    /// Fractions of a tick in units of 1/65536.
     pub subticks: [u16; 2],
-    /// 0-based playlist track.
+    /// Zero-based playlist track.
     pub track: u16,
     pub source: ClipSource,
     pub muted: bool,
+    /// Source window in pattern ticks, audio milliseconds or automation beats.
     pub window: Option<(f64, f64)>,
-    /// The stored record (fields not modeled are written back from here; a new clip gets FL's defaults).
-    #[serde(with = "clip_record")]
-    pub raw: [u8; CLIP_RECORD_LEN],
-    /// An audio clip's own pitch, pan and reverse (Clip Properties; spec: ui/playlist-clip-properties.md). Not in the
-    /// FLP record: where FL keeps them is not measured. A `.lemon` file keeps them in its own event.
+    pub playback: ClipPlayback,
     pub props: ClipProps,
 }
 
-/// An audio clip's own pitch, pan and reverse (spec: ui/playlist-clip-properties.md §2).
+/// A fade's duration, curve and whether the user set it explicitly.
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+pub struct ClipFade {
+    pub milliseconds: f32,
+    pub tension: f32,
+    pub manual: bool,
+}
+
+/// Properties shared by playlist clips and the audio renderer.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ClipPlayback {
+    pub record_id: u32,
+    pub group: u16,
+    pub selected: bool,
+    pub gain: f32,
+    pub fade_in: ClipFade,
+    pub fade_out: ClipFade,
+}
+
+impl Default for ClipPlayback {
+    fn default() -> Self {
+        Self {
+            record_id: 0,
+            group: 0,
+            selected: false,
+            gain: 1.0,
+            fade_in: ClipFade::default(),
+            fade_out: ClipFade::default(),
+        }
+    }
+}
+
+/// An audio clip's own pitch, pan and reverse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ClipProps {
     /// Semitones from the channel's pitch (`Clip::PITCH_RANGE` either way).
@@ -133,40 +140,9 @@ pub struct ClipProps {
 }
 
 impl Clip {
-    /// A new clip record as FL 26 writes one (spec: flp/events/playlist.md).
-    pub const TEMPLATE: [u8; CLIP_RECORD_LEN] = {
-        let mut r = [0u8; CLIP_RECORD_LEN];
-        r[4] = 0x00;
-        r[5] = 0x50;
-        r[16] = 0x78;
-        r[18] = 0x40;
-        r[20] = 0x40;
-        r[21] = 0x64;
-        r[22] = 0x80;
-        r[23] = 0x80;
-        let mut i = 24;
-        while i < 32 {
-            r[i] = 0xff;
-            i += 1;
-        }
-        r[70] = 0xf0;
-        r[71] = 0x3f;
-        r[76] = 0xff;
-        r[77] = 0xff;
-        r[78] = 0xff;
-        r[79] = 0xff;
-        r
-    };
-
-    /// A clip showing its source from the start. Its offsets are "none" in its source's encoding: `ff ff ff ff`
-    /// for a pattern clip (the template's), float −1.0 for any other (spec: flp/events/playlist.md, clip offsets).
-    pub fn new(position: u32, length: u32, track: u16, source: ClipSource) -> Clip {
-        let mut raw = Clip::TEMPLATE;
-        if let ClipSource::Channel(_) = source {
-            raw[24..28].copy_from_slice(&(-1.0f32).to_le_bytes());
-            raw[28..32].copy_from_slice(&(-1.0f32).to_le_bytes());
-        }
-        Clip {
+    /// Creates a clip showing its source from the beginning.
+    pub fn new(position: u32, length: u32, track: u16, source: ClipSource) -> Self {
+        Self {
             id: Id::NONE,
             position,
             length,
@@ -175,7 +151,7 @@ impl Clip {
             source,
             muted: false,
             window: None,
-            raw,
+            playback: ClipPlayback::default(),
             props: ClipProps::default(),
         }
     }
@@ -227,133 +203,100 @@ impl Clip {
         }
     }
 
-    /// Clip id stored in the record (bytes 32..36).
     pub fn id(&self) -> u32 {
-        u32::from_le_bytes([self.raw[32], self.raw[33], self.raw[34], self.raw[35]])
+        self.playback.record_id
     }
-
     pub fn set_id(&mut self, id: u32) {
-        self.raw[32..36].copy_from_slice(&id.to_le_bytes());
+        self.playback.record_id = id;
     }
-
-    /// Clip group stored in the record (bytes 14..16, 0 = none; spec: flp/events/playlist.md).
     pub fn group(&self) -> u16 {
-        u16::from_le_bytes([self.raw[14], self.raw[15]])
+        self.playback.group
     }
-
     pub fn set_group(&mut self, group: u16) {
-        self.raw[14..16].copy_from_slice(&group.to_le_bytes());
+        self.playback.group = group;
     }
 
-    pub(crate) fn f32_at(&self, o: usize) -> f32 {
-        f32::from_le_bytes([
-            self.raw[o],
-            self.raw[o + 1],
-            self.raw[o + 2],
-            self.raw[o + 3],
-        ])
-    }
-
-    fn set_f32(&mut self, o: usize, v: f32) {
-        self.raw[o..o + 4].copy_from_slice(&v.to_le_bytes());
-    }
-
-    /// An audio clip's fade-in: (milliseconds, tension) when it is on (bytes 36..44, flag bit 0 of byte 56; spec:
-    /// flp/events/playlist.md).
     pub fn fade_in(&self) -> Option<(f32, f32)> {
-        let ms = self.f32_at(36);
-        (self.raw[56] & 1 != 0 && ms.is_finite() && ms > 0.0).then(|| (ms, self.f32_at(40)))
+        self.fade_in_set().then(|| self.stored_fade_in()).flatten()
     }
 
-    /// An audio clip's fade-out: (milliseconds, tension) when it is on (bytes 44..52, flag bit 1 of byte 56).
     pub fn fade_out(&self) -> Option<(f32, f32)> {
-        let ms = self.f32_at(44);
-        (self.raw[56] & 2 != 0 && ms.is_finite() && ms > 0.0).then(|| (ms, self.f32_at(48)))
+        self.fade_out_set()
+            .then(|| self.stored_fade_out())
+            .flatten()
     }
 
-    /// Sets (or with `None` / a length of 0 removes) the fade-in.
-    pub fn set_fade_in(&mut self, f: Option<(f32, f32)>) {
-        let (ms, tension) = f.filter(|f| f.0 > 0.0).unwrap_or((0.0, self.f32_at(40)));
-        self.set_f32(36, ms);
-        self.set_f32(40, tension);
-        self.raw[56] = if ms > 0.0 {
-            self.raw[56] | 1
-        } else {
-            self.raw[56] & !1
+    pub fn set_fade_in(&mut self, fade: Option<(f32, f32)>) {
+        let (milliseconds, tension) = fade
+            .filter(|f| f.0 > 0.0)
+            .unwrap_or((0.0, self.playback.fade_in.tension));
+        self.playback.fade_in = ClipFade {
+            milliseconds,
+            tension,
+            manual: milliseconds > 0.0,
         };
     }
 
-    /// Sets (or removes) the fade-out.
-    pub fn set_fade_out(&mut self, f: Option<(f32, f32)>) {
-        let (ms, tension) = f.filter(|f| f.0 > 0.0).unwrap_or((0.0, self.f32_at(48)));
-        self.set_f32(44, ms);
-        self.set_f32(48, tension);
-        self.raw[56] = if ms > 0.0 {
-            self.raw[56] | 2
-        } else {
-            self.raw[56] & !2
+    pub fn set_fade_out(&mut self, fade: Option<(f32, f32)>) {
+        let (milliseconds, tension) = fade
+            .filter(|f| f.0 > 0.0)
+            .unwrap_or((0.0, self.playback.fade_out.tension));
+        self.playback.fade_out = ClipFade {
+            milliseconds,
+            tension,
+            manual: milliseconds > 0.0,
         };
     }
 
-    /// Whether the fade-in / fade-out was set with the clip's own handle (bits 0 and 1 of byte 56). A fade without
-    /// its bit belongs to the project's automatic crossfades while they are on (spec: audio/audio-clips.md
-    /// "Automatic crossfades", [`crossfade`]).
     pub fn fade_in_set(&self) -> bool {
-        self.raw[56] & 1 != 0
+        self.playback.fade_in.manual
     }
-
     pub fn fade_out_set(&self) -> bool {
-        self.raw[56] & 2 != 0
+        self.playback.fade_out.manual
     }
 
-    /// The fade-in / fade-out as the record holds it, bit or not: (milliseconds, tension), `None` for a length of 0.
-    /// Kept in step with the clips while automatic crossfades are on ([`crossfade::derive`]), this is the fade that
-    /// plays (with them off, every stored fade plays).
     pub fn stored_fade_in(&self) -> Option<(f32, f32)> {
-        let ms = self.f32_at(36);
-        (ms.is_finite() && ms > 0.0).then(|| (ms, self.f32_at(40)))
+        let fade = self.playback.fade_in;
+        (fade.milliseconds.is_finite() && fade.milliseconds > 0.0)
+            .then_some((fade.milliseconds, fade.tension))
     }
 
     pub fn stored_fade_out(&self) -> Option<(f32, f32)> {
-        let ms = self.f32_at(44);
-        (ms.is_finite() && ms > 0.0).then(|| (ms, self.f32_at(48)))
+        let fade = self.playback.fade_out;
+        (fade.milliseconds.is_finite() && fade.milliseconds > 0.0)
+            .then_some((fade.milliseconds, fade.tension))
     }
 
-    /// The stored tensions (bytes 40 and 48), whatever the lengths.
     pub fn fade_in_tension(&self) -> f32 {
-        self.f32_at(40)
+        self.playback.fade_in.tension
     }
-
     pub fn fade_out_tension(&self) -> f32 {
-        self.f32_at(48)
+        self.playback.fade_out.tension
     }
-
-    /// Sets a tension alone: the length and the bit stay.
-    pub fn set_fade_in_tension(&mut self, t: f32) {
-        self.set_f32(40, t);
+    pub fn set_fade_in_tension(&mut self, tension: f32) {
+        self.playback.fade_in.tension = tension;
     }
-
-    pub fn set_fade_out_tension(&mut self, t: f32) {
-        self.set_f32(48, t);
+    pub fn set_fade_out_tension(&mut self, tension: f32) {
+        self.playback.fade_out.tension = tension;
     }
-
-    /// Sets a length alone (milliseconds, 0 = none): the tension and the bit stay ([`crossfade`]).
     pub fn set_fade_in_length(&mut self, ms: f32) {
-        self.set_f32(36, ms);
+        self.playback.fade_in.milliseconds = ms;
     }
-
     pub fn set_fade_out_length(&mut self, ms: f32) {
-        self.set_f32(44, ms);
+        self.playback.fade_out.milliseconds = ms;
     }
 
-    /// The clip's gain (bytes 52..56): 1.0 when the record holds no usable value.
     pub fn gain(&self) -> f32 {
-        let g = self.f32_at(52);
-        if g.is_finite() && g > 0.0 { g } else { 1.0 }
+        let gain = self.playback.gain;
+        if gain.is_finite() && gain > 0.0 {
+            gain
+        } else {
+            1.0
+        }
     }
 
-    pub fn set_gain(&mut self, g: f32) {
-        self.set_f32(52, g);
+    pub fn set_gain(&mut self, gain: f32) {
+        self.playback.gain = gain;
     }
 
     /// The semitones either way an audio clip's own pitch reaches (spec: ui/audio-clip-pitch-reverse.md "What the
@@ -515,18 +458,6 @@ impl ScaleHighlight {
     pub const BLACK_NOTES: i32 = -2;
     /// The scale found from the pattern's notes.
     pub const AUTOMATIC: i32 = -3;
-
-    pub fn from_bytes(d: &[u8]) -> Option<Self> {
-        let mode = i32::from_le_bytes(d.get(0..4)?.try_into().ok()?);
-        let root = i32::from_le_bytes(d.get(4..8)?.try_into().ok()?);
-        Some(ScaleHighlight { mode, root })
-    }
-
-    pub fn to_bytes(self) -> Vec<u8> {
-        let mut d = self.mode.to_le_bytes().to_vec();
-        d.extend(self.root.to_le_bytes());
-        d
-    }
 
     /// A scale from [`SCALES`] (`mode` 0..=36).
     pub fn is_scale(self) -> bool {
@@ -927,24 +858,37 @@ impl PerfSettings {
     }
 }
 
-mod clip_record {
-    use serde::{Deserialize, Deserializer, Serializer};
+/// Stable clip order and unique IDs for settings that refer to playlist clips.
+pub fn clip_order(clips: &[Clip]) -> Vec<(usize, u32)> {
+    let mut order: Vec<usize> = (0..clips.len()).collect();
+    order.sort_by_key(|&i| clips[i].position);
+    let mut next = clips
+        .iter()
+        .map(Clip::id)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1);
+    let mut seen = std::collections::HashSet::new();
+    order
+        .into_iter()
+        .map(|i| {
+            let mut id = clips[i].id();
+            if id == 0 || !seen.insert(id) {
+                id = next;
+                seen.insert(next);
+                next = next.saturating_add(1);
+            }
+            (i, id)
+        })
+        .collect()
+}
 
-    use crate::CLIP_RECORD_LEN;
-
-    pub fn serialize<S: Serializer>(
-        record: &[u8; CLIP_RECORD_LEN],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_bytes(record)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<[u8; CLIP_RECORD_LEN], D::Error> {
-        let bytes = Vec::<u8>::deserialize(deserializer)?;
-        bytes
-            .try_into()
-            .map_err(|_| serde::de::Error::custom("invalid clip record length"))
+/// Creates an arrangement with the default playlist tracks.
+pub fn default_arrangement() -> Arrangement {
+    Arrangement {
+        number: 0,
+        name: Some("Arrangement".into()),
+        tracks: (1..=500).map(PlaylistTrack::new).collect(),
+        ..Default::default()
     }
 }

@@ -66,10 +66,9 @@ fn parametric_eq_matches_fl_exports() {
     let mut compared = 0;
     for path in &projects {
         let name = path.file_stem().unwrap().to_string_lossy();
-        let bytes = std::fs::read(path).unwrap();
-        let Some(mut project) = flp::FlpFile::parse(&bytes)
+        let Some(mut project) = session::project_io::read(path)
             .ok()
-            .and_then(|f| flp::project::load(&f).ok())
+            .map(|(_, project, _)| project)
         else {
             eprintln!("{name}: not read");
             continue;

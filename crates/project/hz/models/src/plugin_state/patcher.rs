@@ -453,36 +453,6 @@ mod tests {
         state(&nodes, &links)
     }
 
-    /// Every Patcher slot state in the corpus reads (spec §1: all 35 of the FL 26 re-saves walk), and those that are a
-    /// plain chain give every linked node once.
-    #[test]
-    fn corpus_patcher_states_read() {
-        let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else {
-            return;
-        };
-        let text = std::fs::read_to_string(list).unwrap();
-        let (mut states, mut chains) = (0, 0);
-        for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let file = crate::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-            let project = crate::project::load(&file).unwrap();
-            for slot in project
-                .mixer
-                .iter()
-                .flat_map(|m| m.slots.iter().flatten())
-                .filter(|s| s.name == PATCHER)
-            {
-                let p =
-                    parse(&slot.state).unwrap_or_else(|| panic!("{path}: a Patcher state reads"));
-                states += 1;
-                if let Ok(order) = p.serial_chain() {
-                    assert!(order.len() <= p.nodes.len(), "{path}");
-                    chains += 1;
-                }
-            }
-        }
-        eprintln!("{states} Patcher slot states read, {chains} of them plain chains");
-    }
-
     // spec: plugins/patcher/state.md "1. Framing", "3. A node", "4. FL's own ports", "5. A link"
     #[test]
     fn a_serial_patch_reads_in_chain_order() {

@@ -154,7 +154,7 @@ fn project_settings_set_as_time_division() {
     assert!(app.unsaved());
     // Saved and opened again: time division, five beats of three steps.
     let path =
-        std::env::temp_dir().join(format!("lemon-project-division-{}.flp", std::process::id()));
+        std::env::temp_dir().join(format!("lemon-project-division-{}.hz", std::process::id()));
     app.save_to(path.clone());
     let mut opened = App::new(None);
     opened.open_for_test(path.clone());
@@ -311,10 +311,18 @@ fn project_settings_automatic_crossfades() {
     // A file without event 44 opens without one (shown off), whatever the setting.
     let mut p = test_project();
     p.auto_crossfades = None;
-    let no_crossfades = path.with_extension("flp");
-    let mut file = flp::project::create(&p).unwrap();
-    App::label_test_flp(&mut file);
-    std::fs::write(&no_crossfades, file.to_bytes().unwrap()).unwrap();
+    let no_crossfades = path.with_file_name("no-crossfades.hz");
+    hz::write_atomic(
+        &no_crossfades,
+        "test",
+        "test",
+        p.ppq,
+        p.tempo,
+        &hz::encoder::encode(&p, &Default::default()).unwrap(),
+        &[],
+        &[],
+    )
+    .unwrap();
     for on in [false, true] {
         prefs::set_check(&AUTO_CROSSFADES_NEW, on);
         let mut app = App::new(None);
@@ -454,8 +462,9 @@ fn project_settings_panning_law() {
     crate::playlist::run(&mut opened, crate::playlist::Cmd::PanningLaw(0));
     assert!(opened.unsaved());
     opened.save_to_for_test(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap())
-        .unwrap();
+    let back = (hz::decoder::decode(&hz::read_project(&path).unwrap()).unwrap())
+        .project
+        .clone();
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     assert_eq!(back.panning_law, Some(0));
@@ -660,33 +669,8 @@ fn save_toast_is_included_in_partial_damage() {
 
 /// A project in the layout used before version 24.2 opens, converted to the current layout, and is saved in it.
 #[test]
-fn older_projects_open_converted() {
-    let mut file = flp::project::create(&test_project()).expect("create");
-    App::label_test_flp(&mut file);
-    // Channel blocks without their end event: the older layout.
-    for c in &mut file.chunks {
-        if let flp::ChunkBody::Events(v) = &mut c.body {
-            v.retain(|e| e.id != 51);
-        }
-    }
-    let path = std::env::temp_dir().join(format!("lemon-legacy-{}.flp", std::process::id()));
-    std::fs::write(&path, file.to_bytes().expect("bytes")).expect("write");
-    let mut app = App::new(None);
-    app.open_for_test(path.clone());
-    let _ = std::fs::remove_file(&path);
-    assert!(app.state.dialogs.is_empty() && !app.modal_open());
-    assert_eq!(
-        app.state.session.project.channels.len(),
-        test_project().channels.len()
-    );
-    // The file kept for saving is the converted one: every channel block has its end event again.
-    let open = app.state.session.file.as_ref().expect("the project's file");
-    let events: Vec<flp::Event> = open.events().cloned().collect();
-    assert_eq!(
-        events.iter().filter(|e| e.id == 51).count(),
-        test_project().channels.len()
-    );
-    assert!(!flp::project::is_legacy(&events));
+fn native_decoder_rejects_legacy_payloads() {
+    assert!(hz::decoder::decode(b"FLhd\x06\0\0\0").is_err());
 }
 
 /// While the tapper is open, typing-keyboard notes and Touch controller presses tap like MIDI keys, a chord once
@@ -1100,8 +1084,16 @@ fn associated_flp_opens_its_hz_on_the_open_worker() {
     std::fs::create_dir_all(&dir).unwrap();
     let flp = dir.join("song.flp");
     let hz = dir.join("song.hz");
+    std::fs::write(
+        &flp,
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../project/session/tests/fixtures/supported.flp"
+        )),
+    )
+    .unwrap();
     let mut source = App::new(None);
-    source.save_to(flp.clone());
+    source.open_for_test(flp.clone());
     let original = std::fs::read(&flp).expect("saved FLP");
     source.state.set_tempo(151.0);
     source.save_to_for_test(hz.clone());

@@ -154,10 +154,7 @@ pub fn state_bytes(app: &mut App, row: usize) -> Result<Vec<u8>, String> {
         channels: vec![ch],
         ..Default::default()
     };
-    flp::project::create(&one)
-        .map_err(|e| e.to_string())?
-        .to_bytes()
-        .map_err(|e| e.to_string())
+    hz::encoder::encode(&one, &hz::settings::Settings::default())
 }
 
 /// The channel a channel state file holds.

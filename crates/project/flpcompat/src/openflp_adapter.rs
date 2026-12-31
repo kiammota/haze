@@ -5,39 +5,32 @@
 //! Adaptation layer from independent `openflp` semantic parsing to Haze's `model::Project`.
 //!
 //! External `.flp` imports are parsed once via `openflp`, then mapped
-//! to Haze's project model while preserving opaque plugin/state blobs, unknown events in the
-//! companion `FlpFile`, and clear user-facing compatibility warnings for unsupported features.
+//! to Haze's project model, preserving opaque plugin state and reporting unsupported features.
 
 use std::collections::{BTreeSet, HashMap};
 
 use model::clip_lfo::ClipLfo;
 use model::{
-    Arrangement, AutoMode, AutoPoint, Automation, CLIP_RECORD_LEN, Channel, ChannelKind,
-    ChannelMisc, ChannelRack, ChannelSound, Clip, ClipProps, ClipSource, ControlPoint,
-    ControllerLink, DataFolder, Echo, Envelope, EQ_DEFAULT, Id, InitControl, LayerSettings,
-    MAX_MIXER_SLOTS, MONITOR_ARMED, MixerTrack, Note, Pattern, PerfSettings, PlaylistTrack,
-    PlaylistView, PluginCpu, Project, ProjectInfo, REC_POST_EQ, Rgb, SampleFx, ScaleHighlight,
-    SlotPlugin, TimeMarker, TrackLink, Tracking, WorkTime,
+    Arrangement, AutoMode, AutoPoint, Automation, Channel, ChannelKind, ChannelMisc, ChannelRack,
+    ChannelSound, Clip, ClipProps, ClipSource, ControlPoint, ControllerLink, DataFolder, Echo,
+    Envelope, EQ_DEFAULT, Id, InitControl, LayerSettings, MAX_MIXER_SLOTS, MONITOR_ARMED,
+    MixerTrack, Note, Pattern, PerfSettings, PlaylistTrack, PlaylistView, PluginCpu, Project,
+    ProjectInfo, REC_POST_EQ, Rgb, SampleFx, ScaleHighlight, SlotPlugin, TimeMarker, TrackLink,
+    Tracking, WorkTime,
 };
 use openflp::{
     Arrangement as OpenArrangement, AutomationClip as OpenAutomation, Channel as OpenChannel,
-    ChannelType, DiagnosticContext, EventPayload, LinkKind, MixerInsert as OpenMixerInsert,
-    Note as OpenNote, ParseOptions, Pattern as OpenPattern, PlaylistClipKind, PlaylistItem,
-    PlaylistTrack as OpenPlaylistTrack, PluginKind, Project as OpenProject, RawEvent, Severity,
-    TimeMarker as OpenTimeMarker, TimeMarkerAction,
+    ChannelType, LinkKind, MixerInsert as OpenMixerInsert, Note as OpenNote, ParseOptions,
+    Pattern as OpenPattern, PlaylistClipKind, PlaylistItem, PlaylistTrack as OpenPlaylistTrack,
+    PluginKind, Project as OpenProject, RawEvent, Severity, TimeMarker as OpenTimeMarker,
+    TimeMarkerAction,
 };
-
-use crate::{Chunk, ChunkBody, FlpFile, Header, Tag, Value};
 
 /// Result of importing an external `.flp` project through OpenFLP.
 #[derive(Debug, Clone)]
 pub struct ImportedFlp {
-    /// Lossless/upgraded FLP container retained for future `.hz` saves.
-    pub file: FlpFile,
     /// Converted Haze semantic project model.
     pub project: Project,
-    /// Whether the container layout required conversion/normalization for `.hz` storage.
-    pub converted: bool,
     /// User-facing compatibility, plugin, or version notices collected during conversion.
     pub warnings: Vec<String>,
 }
@@ -98,8 +91,8 @@ pub fn import_bytes(bytes: &[u8]) -> Result<ImportedFlp, String> {
     Ok(from_openflp(open_project))
 }
 
-/// Converts a parsed `openflp::Project` into a Haze `model::Project` and companion `FlpFile`.
-pub fn from_openflp(parsed: OpenProject) -> ImportedFlp {
+/// Converts a parsed `openflp::Project` into a Haze `model::Project`.
+fn from_openflp(parsed: OpenProject) -> ImportedFlp {
     let aux = scan_aux_events(&parsed.raw_events);
     let mut warnings = Vec::new();
     collect_openflp_diagnostics(&parsed, &mut warnings);
@@ -152,7 +145,7 @@ pub fn from_openflp(parsed: OpenProject) -> ImportedFlp {
             .info
             .playlist_view
             .as_ref()
-            .and_then(|pv| PlaylistView::from_bytes(&pv.raw)),
+            .and_then(|pv| decode_playlist_view(&pv.raw)),
         scale_highlight: parsed.info.scale_highlight.map(|s| ScaleHighlight {
             mode: s.mode,
             root: s.root,
@@ -182,14 +175,13 @@ pub fn from_openflp(parsed: OpenProject) -> ImportedFlp {
         controller_links: parsed
             .automation_links
             .iter()
-            .filter(|link| link.kind == LinkKind::InternalController && link.raw.len() >= 20)
+            .filter(|link| link.kind == LinkKind::InternalController)
             .map(|link| {
-                let mut bytes = [0u8; ControllerLink::LEN];
-                bytes.copy_from_slice(&link.raw[..ControllerLink::LEN]);
-                ControllerLink {
-                    bytes,
-                    formula: link.formula.clone(),
-                }
+                let mut controller =
+                    ControllerLink::new(link.source_id, link.output_index, link.raw_target);
+                controller.smooth = link.smoothing;
+                controller.formula = link.formula.clone();
+                controller
             })
             .collect(),
         ..Default::default()
@@ -276,14 +268,7 @@ pub fn from_openflp(parsed: OpenProject) -> ImportedFlp {
         warnings.push(msg);
     }
 
-    let (file, converted) = build_companion_flp_file(&parsed, &project, &mut warnings);
-
-    ImportedFlp {
-        file,
-        project,
-        converted,
-        warnings,
-    }
+    ImportedFlp { project, warnings }
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -328,7 +313,7 @@ fn collect_openflp_diagnostics(parsed: &OpenProject, warnings: &mut Vec<String>)
     }
     if !parsed.unknown_events.is_empty() {
         warnings.push(format!(
-            "{} unknown FLP event(s) were preserved verbatim in raw event storage.",
+            "{} unknown FLP event(s) could not be mapped to the Haze project.",
             parsed.unknown_events.len()
         ));
     }
@@ -1006,25 +991,24 @@ fn convert_clip(item: &PlaylistItem, default_pl_tracks: usize) -> Clip {
         }
     };
 
-    let mut raw = Clip::TEMPLATE;
     let pos_u32 = item.position.max(0) as u32;
-    raw[0..4].copy_from_slice(&pos_u32.to_le_bytes());
-    let base = if item.pattern_base == 0 {
-        0x5000u16
-    } else {
-        item.pattern_base
+    let fade_flags = item.fade_flags.unwrap_or(0);
+    let playback = model::ClipPlayback {
+        record_id: item.unique_id.unwrap_or(0),
+        group: item.group,
+        selected: item.flags & 0x8000 != 0,
+        gain: item.gain.unwrap_or(1.0),
+        fade_in: model::ClipFade {
+            milliseconds: item.fade_in.unwrap_or(0.0),
+            tension: item.fade_in_tension.unwrap_or(0.0),
+            manual: fade_flags & 1 != 0,
+        },
+        fade_out: model::ClipFade {
+            milliseconds: item.fade_out.unwrap_or(0.0),
+            tension: item.fade_out_tension.unwrap_or(0.0),
+            manual: fade_flags & 2 != 0,
+        },
     };
-    raw[4..6].copy_from_slice(&base.to_le_bytes());
-    raw[6..8].copy_from_slice(&item.raw_item_id.to_le_bytes());
-    raw[8..12].copy_from_slice(&item.length.to_le_bytes());
-    raw[12..16].copy_from_slice(&item.raw_track_index.to_le_bytes());
-    raw[16..18].copy_from_slice(&item.group.to_le_bytes());
-    raw[18..20].copy_from_slice(&item.flags.to_le_bytes());
-    raw[20..24].copy_from_slice(&item.reserved);
-    raw[24..28].copy_from_slice(&item.start_offset.to_le_bytes());
-    raw[28..32].copy_from_slice(&item.end_offset.to_le_bytes());
-    let ext_len = item.raw_extended.len().min(CLIP_RECORD_LEN - 32);
-    raw[32..32 + ext_len].copy_from_slice(&item.raw_extended[..ext_len]);
 
     Clip {
         id: Id::NONE,
@@ -1035,7 +1019,7 @@ fn convert_clip(item: &PlaylistItem, default_pl_tracks: usize) -> Clip {
         source,
         muted: item.is_muted(),
         window,
-        raw,
+        playback,
         props: ClipProps::default(),
     }
 }
@@ -1314,45 +1298,40 @@ fn convert_automation(clip: &OpenAutomation) -> Automation {
             .collect()
     };
 
-    let (header, tail, lfo) = if raw.len() >= end && raw.len() >= header_len {
-        let mut hdr = raw[..header_len].to_vec();
-        hdr[17..21].fill(0);
-        split_automation_lfo(&mut hdr, &raw[end..])
+    let lfo = if raw.len() >= end && raw.len() >= header_len {
+        decode_automation_lfo(&raw[..header_len], &raw[end..])
     } else {
-        (vec![0; header_len], Vec::new(), ClipLfo::default())
+        ClipLfo::default()
     };
 
     Automation {
         channel: clip.channel_index,
         targets: clip.raw_targets.clone(),
         points,
-        header,
-        tail,
         lfo,
     }
 }
 
-fn split_automation_lfo(header: &mut [u8], tail: &[u8]) -> (Vec<u8>, Vec<u8>, ClipLfo) {
+fn decode_automation_lfo(header: &[u8], tail: &[u8]) -> ClipLfo {
     let i32_at = |s: &[u8], o: usize| i32::from_le_bytes(s[o..o + 4].try_into().unwrap());
     let mut lfo = ClipLfo {
         amount: i32_at(header, 4),
         mode: header[8],
         ..ClipLfo::default()
     };
-    header[4..9].fill(0);
 
     const LFO_ENV_COUNT: usize = 44;
     const LFO_ENV_POINTS: usize = 48;
     const LFO_VALUES_LEN: usize = 40;
     if tail.len() < LFO_ENV_POINTS {
-        return (header.to_vec(), tail.to_vec(), lfo);
+        return lfo;
     }
     let m = u32::from_le_bytes(tail[LFO_ENV_COUNT..LFO_ENV_POINTS].try_into().unwrap()) as usize;
     let Some(o) = LFO_ENV_POINTS.checked_add(m.saturating_mul(24)) else {
-        return (header.to_vec(), tail.to_vec(), lfo);
+        return lfo;
     };
     if tail.len() < o + LFO_VALUES_LEN {
-        return (header.to_vec(), tail.to_vec(), lfo);
+        return lfo;
     }
 
     let mut env_beat = 0.0;
@@ -1382,96 +1361,7 @@ fn split_automation_lfo(header: &mut [u8], tail: &[u8]) -> (Vec<u8>, Vec<u8>, Cl
     lfo.pulse_width = i32_at(v, 32);
     lfo.phase = i32_at(v, 36);
 
-    let mut rest = tail[..LFO_ENV_COUNT].to_vec();
-    rest.extend([0; 4]);
-    let mut v_zeroed = v.to_vec();
-    v_zeroed[0] = 0;
-    for off in [4, 20, 24, 28, 32, 36] {
-        v_zeroed[off..off + 4].fill(0);
-    }
-    rest.extend(v_zeroed);
-    rest.extend_from_slice(&tail[o + LFO_VALUES_LEN..]);
-
-    (header.to_vec(), rest, lfo)
-}
-
-fn raw_event_to_haze(ev: &RawEvent) -> crate::Event {
-    let value = match &ev.payload {
-        EventPayload::Byte(v) => Value::U8(*v),
-        EventPayload::Word(v) => Value::U16(*v),
-        EventPayload::DWord(v) => Value::U32(*v),
-        EventPayload::ThreeBytes(b) => {
-            // Haze's `SIZE_EXCEPTIONS` encodes event 172 (`0xAC`) as U8 when saving `.hz`.
-            if ev.id == 172 {
-                Value::U8(b[0])
-            } else {
-                Value::var(b.to_vec())
-            }
-        }
-        EventPayload::Bytes(arc) => Value::var(arc.to_vec()),
-    };
-    crate::Event::new(ev.id, value)
-}
-
-fn build_companion_flp_file(
-    parsed: &OpenProject,
-    project: &Project,
-    warnings: &mut Vec<String>,
-) -> (FlpFile, bool) {
-    let mut raw_header = Vec::with_capacity(6);
-    raw_header.extend_from_slice(&parsed.header.format.to_le_bytes());
-    raw_header.extend_from_slice(&parsed.header.channel_count.to_le_bytes());
-    raw_header.extend_from_slice(&parsed.header.ppq.to_le_bytes());
-
-    let raw_events: Vec<crate::Event> = parsed.raw_events.iter().map(raw_event_to_haze).collect();
-    let mut candidate = FlpFile {
-        chunks: vec![
-            Chunk {
-                tag: Tag::HEADER,
-                body: ChunkBody::Header(Header { raw: raw_header }),
-            },
-            Chunk {
-                tag: Tag::DATA,
-                body: ChunkBody::Events(raw_events),
-            },
-        ],
-        trailing: Vec::new(),
-    };
-
-    match crate::project::upgrade(&mut candidate) {
-        Ok(converted) => (candidate, converted),
-        Err(err) => {
-            // Older FLP eras (e.g., FL 10-12) that OpenFLP parsed cleanly can still be
-            // edited and saved as `.hz` by generating a clean FL26-layout container and
-            // retaining global unknown events at the stream end.
-            warnings.push(format!(
-                "Normalized legacy FLP container layout for .hz compatibility ({err})."
-            ));
-            let mut normalized = crate::project::create(project).unwrap_or_default();
-            if !parsed.unknown_events.is_empty()
-                && let Some(events) = normalized
-                    .chunks
-                    .iter_mut()
-                    .find_map(|c| match &mut c.body {
-                        ChunkBody::Events(ev) => Some(ev),
-                        _ => None,
-                    })
-            {
-                let insert_at = events
-                    .iter()
-                    .position(|e| e.id == crate::project::id::FILE_END)
-                    .unwrap_or(events.len());
-                let extras: Vec<crate::Event> = parsed
-                    .unknown_events
-                    .iter()
-                    .filter(|u| matches!(u.context, DiagnosticContext::Project))
-                    .map(|u| raw_event_to_haze(&u.event))
-                    .collect();
-                events.splice(insert_at..insert_at, extras);
-            }
-            (normalized, true)
-        }
-    }
+    lfo
 }
 
 #[cfg(test)]
@@ -1632,13 +1522,9 @@ mod tests {
         assert_eq!(imported.project.patterns[0].notes.len(), 1);
         assert_eq!(imported.project.patterns[0].notes[0].length, 48);
 
-        let mut native = imported.file;
-        crate::project::apply_native(&imported.project, &mut native).expect("save native project");
-        let reopened = FlpFile::parse(&native.to_bytes().expect("serialize")).expect("read");
-        assert_eq!(
-            crate::project::load(&reopened).expect("load"),
-            imported.project
-        );
+        let bytes = hz::encoder::encode(&imported.project, &Default::default()).unwrap();
+        let reopened = hz::decoder::decode(&bytes).unwrap();
+        assert_eq!(reopened.project, imported.project);
     }
 
     #[test]
@@ -1688,4 +1574,14 @@ mod tests {
         assert_eq!(imported.project.channels[0].mixer_track, 3);
         assert_eq!(imported.project.patterns[0].notes.len(), 1);
     }
+}
+
+/// Translates the imported FL playlist viewport into Haze units.
+fn decode_playlist_view(raw: &[u8]) -> Option<PlaylistView> {
+    Some(PlaylistView {
+        left_ticks: f64::from_le_bytes(raw.get(4..12)?.try_into().ok()?),
+        ticks_per_pixel: f64::from_le_bytes(raw.get(12..20)?.try_into().ok()?),
+        scroll_pixels: u32::from_le_bytes(raw.get(20..24)?.try_into().ok()?),
+        track_height: u32::from_le_bytes(raw.get(24..28)?.try_into().ok()?),
+    })
 }

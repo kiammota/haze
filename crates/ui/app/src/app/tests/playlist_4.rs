@@ -273,10 +273,12 @@ fn playlist_editing() {
     );
 
     // Save (new project) and read back.
-    let path = std::env::temp_dir().join(format!("haze-pl-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-pl-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     let arr = back.arrangement().expect("arrangement saved");
     assert_eq!(arr.clips.len(), pl::clips(&app.state.session).len());
@@ -625,10 +627,12 @@ fn playlist_keybinds() {
         "the copy takes the lowest free number"
     );
     // The group survives saving.
-    let path = std::env::temp_dir().join(format!("haze-pl-groups-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-pl-groups-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     let saved: Vec<u16> = back
         .arrangement()
@@ -858,10 +862,12 @@ fn playlist_keybinds() {
     app.state.playlist.row_h = 60.0;
     app.state.playlist_bar_w = 90.0;
     app.state.playlist_scroll = (180.0, 24.0);
-    let path = std::env::temp_dir().join(format!("haze-pl-view-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-pl-view-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let v = back.playlist_view.expect("view saved");
     assert_eq!((v.row_px(), v.height(), v.scroll_y()), (60, 22, 24));
     assert!(
@@ -1098,10 +1104,12 @@ fn automation_clip_window_sets_range_and_lfo() {
     app.state
         .set_knob(KnobId::AutoLfo(row, LfoKnob::Pulse), 0.75);
     // Saved and loaded back: the levels as the range, the LFO's fields as set.
-    let path = std::env::temp_dir().join(format!("os_clip_lfo_{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("os_clip_lfo_{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     let bc = back.channels.iter().find(|x| x.index == ch.index).unwrap();
     assert_eq!((bc.pan, bc.volume), (-0.5, 1.0));

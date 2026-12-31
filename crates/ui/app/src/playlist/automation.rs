@@ -102,7 +102,7 @@ fn create_automation_placed(
         .checked_add(length)
         .ok_or("automation clip extends past the timeline")?;
     let beats = f64::from(length) / f64::from(ppq(&s.session));
-    let points = flp::project::new_automation(index, tgt, value, beats)
+    let points = model::new_automation(index, tgt, value, beats)
         .points
         .iter()
         .map(crate::control::command::PointIn::of)

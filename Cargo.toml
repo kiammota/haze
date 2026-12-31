@@ -17,7 +17,7 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 model = { path = "crates/project/hz/models" }
-flp = { path = "crates/project/flpcompat" }
+flpcompat = { path = "crates/project/flpcompat" }
 hz = { path = "crates/project/hz" }
 openflp = "=1.0.11"
 engine = { path = "crates/audio/engine" }

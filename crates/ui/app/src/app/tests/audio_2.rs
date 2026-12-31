@@ -354,7 +354,7 @@ fn added_sampler_channels_take_the_detach_check() {
 #[test]
 fn sampler_settings_save_and_reopen() {
     use serde_json::json;
-    let flp = std::env::temp_dir().join(format!("os_sampler_settings_{}.flp", std::process::id()));
+    let flp = std::env::temp_dir().join(format!("os_sampler_settings_{}.hz", std::process::id()));
     let mut a = App::new(None);
     a.state.session.plugins = crate::plugins::Plugins::default();
     a.state.session.plugins.available = crate::plugins::builtin();
@@ -505,7 +505,7 @@ fn sampler_settings_save_and_reopen() {
 fn sampler_reverse_tracks_edits_undo_redo_and_reopen() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../target")
-        .join(format!("os_sampler_reverse_{}.flp", std::process::id()));
+        .join(format!("os_sampler_reverse_{}.hz", std::process::id()));
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
@@ -777,7 +777,7 @@ fn sampler_loop_points_are_frames_of_the_file() {
 /// loading ends with every sampler channel hosted on the shared decode (spec: ui/project-loading.md).
 #[test]
 fn opened_projects_load_their_samplers_first() {
-    let flp = std::env::temp_dir().join(format!("os_loading_{}.flp", std::process::id()));
+    let flp = std::env::temp_dir().join(format!("os_loading_{}.hz", std::process::id()));
     let wav = std::env::temp_dir().join(format!("os_loading_{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(
         &mut std::fs::File::create(&wav).unwrap(),

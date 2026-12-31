@@ -780,7 +780,7 @@ impl Rig {
         }
         // A saved copy opens as the same project, and the interface's part of it (tempo, current pattern, rack state)
         // as the interface held it.
-        let copy = work.join("roundtrip.flp");
+        let copy = work.join("roundtrip.hz");
         // The project as the save wrote it: with what the interface holds written in (the tempo, the pattern shown,
         // the rack's loops and groups, the playlist's view) and the plugins' states; the interface's part is compared
         // on its own below.
@@ -808,14 +808,13 @@ impl Rig {
                     bad.push(format!("roundtrip(side:{d})"));
                 }
                 // Saving what was opened again writes the same project: nothing drifts from save to save.
-                let second = work.join("roundtrip2.flp");
+                let second = work.join("roundtrip2.hz");
                 match again.save_copy_with(second.clone(), &mut |_| {}) {
                     Some(Ok(())) => {
                         let model = |p: &Path| {
-                            std::fs::read(p)
+                            session::project_io::read(p)
                                 .ok()
-                                .and_then(|b| flp::FlpFile::parse(&b).ok())
-                                .and_then(|f| flp::project::load(&f).ok())
+                                .map(|(_, project, _)| project)
                         };
                         match (model(&copy), model(&second)) {
                             (Some(x), Some(y)) => {
@@ -845,15 +844,9 @@ impl Rig {
 fn canonical(p: &model::Project) -> model::Project {
     let mut p = p.clone();
     for a in &mut p.arrangements {
-        // A clip's position, kind, item, length, track, mute bit and id are written from its fields on every save
-        // (flp encode_clip, encode_clips): the stored record's copy of them is left as it was read, so a clip made
-        // here holds zeros. Its offsets (bytes 24..32) are its window, written from it when it changed (an edit
-        // that cuts or trims a clip changes only the window); the window is compared.
         for c in &mut a.clips {
-            c.raw[..14].fill(0);
-            c.raw[24..32].fill(0);
-            c.raw[19] &= !0x20;
-            c.raw[32..36].fill(0);
+            c.playback.selected = false;
+            c.set_id(0);
         }
         a.clips
             .sort_by_cached_key(|c| format!("{:012}:{:06}:{c:?}", c.position, c.track));
@@ -1744,7 +1737,7 @@ fn equiv_show() {
     // OS_EQUIV_SHOW=save: then a saved copy, opened again, against the project (as the roundtrip check compares them,
     // every difference).
     if std::env::var("OS_EQUIV_SHOW").as_deref() == Ok("save") {
-        let copy = work.join("roundtrip.flp");
+        let copy = work.join("roundtrip.hz");
         let mut written = rig.app.state.session.project.clone();
         match rig
             .app

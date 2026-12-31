@@ -243,7 +243,14 @@ pub fn work_time_now() -> WorkTime {
             spent: 0.0,
         };
     }
-    flp::project::work_time_now()
+    let epoch = chrono::NaiveDate::from_ymd_opt(1899, 12, 30)
+        .and_then(|date| date.and_hms_opt(0, 0, 0))
+        .expect("valid epoch");
+    let elapsed_ms = (chrono::Local::now().naive_local() - epoch).num_milliseconds();
+    WorkTime {
+        started: elapsed_ms as f64 / 86_400_000.0,
+        spent: 0.0,
+    }
 }
 
 #[cfg(test)]

@@ -129,7 +129,7 @@ fn routing() {
 /// a wrapped plugin says so.
 #[test]
 fn sidechain_input_submenu() {
-    use flp::wrapper;
+    use model::plugin_state::wrapper;
     let mut a = app();
     select(&mut a.state, 1, false);
     track_mut(&mut a.state.session, 3).unwrap().routes = vec![1];

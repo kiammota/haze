@@ -169,10 +169,12 @@ fn add_audio_and_automation_clip_channels() {
         [5, 7]
     );
     // Saved as FL stores them: types 4 and 5, the groups before Unsorted, the automation's points and no link.
-    let path = std::env::temp_dir().join(format!("os_add_clips_{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("os_add_clips_{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let _ = std::fs::remove_file(&path);
     assert_eq!(
         back.groups,
@@ -454,10 +456,12 @@ fn switch_audio_clip_channels_stretch_method() {
     );
     assert!(!plain.modal_open());
     // Saving keeps the methods.
-    let path = std::env::temp_dir().join(format!("app-switch-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("app-switch-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back =
-        flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = session::project_io::read(&path)
+        .map(|(_, project, _)| project)
+        .map_err(|(error, _)| error)
+        .expect("read saved project");
     let clips: Vec<[u32; 4]> = back
         .channels
         .iter()
@@ -1126,8 +1130,7 @@ fn playlist_global_sample_replacement_preserves_properties_and_undoes() {
                     id: model::Id::NONE,
                 },
             ],
-            header: vec![0; 21],
-            tail: Vec::new(),
+
             lfo: Default::default(),
         });
         let arr = p.arrangement_mut().unwrap();

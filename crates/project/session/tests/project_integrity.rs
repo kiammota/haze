@@ -115,76 +115,34 @@ fn new_project_save_reopen_and_backup_preserve_edits() {
 #[test]
 fn imported_flp_can_be_edited_saved_and_reopened_as_hz() {
     let dir = TestDirectory::new();
-    let source = dir.join("Source project.flp");
-    let target = dir.join("Imported project.hz");
-    let settings = SettingsStore::memory();
-    let mut project = session::projects::default_project(&settings);
-    project.tempo = Some(137.0);
-    project.channels[0].pitch_cents = 300;
-    project.channels[0].volume = 0.625;
-    project.channels[0].pan = -0.25;
-    project.channels[0].mixer_track = 2;
-    project.mixer[1].routes = vec![0, 2];
-    let mut note = model::Note::step(0, 24);
-    note.key = 67;
-    note.length = 96;
-    note.velocity = 83;
-    note.pan = 39;
-    note.set_slide(true);
-    project.patterns[0].notes.push(note);
-    // FLP files store the mixer after the playlist block.
-    project
-        .arrangements
-        .push(flp::project::default_arrangement());
-    let mut flp = flp::project::create(&project).unwrap();
-    flp::project::apply(&project, &mut flp).unwrap();
-    support::set_version(&mut flp, support::SUPPORTED_VERSION);
-    let source_bytes = flp.to_bytes().unwrap();
-    fs::write(&source, &source_bytes).unwrap();
-
+    let source = dir.join("source.flp");
+    let target = dir.join("native.hz");
+    let bytes = support::flp_fixture(b"26.2.0.0\0");
+    fs::write(&source, &bytes).unwrap();
     let mut imported = new_session();
     open_into(&mut imported, &source);
-    assert_eq!(
-        imported.project.mixer[1].routes,
-        vec![0, 2],
-        "routing lost while importing FLP"
-    );
+    assert_eq!(imported.project.patterns[0].notes[0].key, 60);
     imported.set_tempo(145.0);
     save_to(&mut imported, &target);
-    drop(imported);
-    assert_eq!(fs::read(&source).unwrap(), source_bytes);
-
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+    let payload = hz::read_project(&target).unwrap();
+    assert!(hz::document::is_native(&payload));
     let mut reopened = new_session();
     open_into(&mut reopened, &target);
-    let project = &reopened.project;
     assert_eq!(reopened.tempo(), 145.0);
-    assert_eq!(project.channels[0].pitch_cents, 300);
-    assert_eq!(project.channels[0].volume, 0.625);
-    assert_eq!(project.channels[0].pan, -0.25);
-    assert_eq!(project.channels[0].mixer_track, 2);
-    assert_eq!(project.mixer[1].routes, vec![0, 2]);
-    let note = project.patterns[0].notes[0];
-    assert_eq!(
-        (note.key, note.length, note.velocity, note.pan),
-        (67, 96, 83, 39)
-    );
-    assert!(note.slide());
+    assert_eq!(reopened.project.patterns[0].notes[0].length, 48);
 }
 
 #[test]
 fn unsupported_and_unknown_flp_versions_are_rejected() {
     let dir = TestDirectory::new();
-    let path = dir.join("Version check.flp");
-    let settings = SettingsStore::memory();
-    let project = session::projects::default_project(&settings);
-    let mut file = flp::project::create(&project).unwrap();
+    let path = dir.join("version.flp");
     for (version, expected) in [
         (&b"26.1.7.5654\0"[..], "unsupported older version"),
         (&b"26.3.0\0"[..], "not yet validated"),
         (&b"unknown\0"[..], "unrecognized"),
     ] {
-        support::set_version(&mut file, version);
-        fs::write(&path, file.to_bytes().unwrap()).unwrap();
+        fs::write(&path, support::flp_fixture(version)).unwrap();
         let error = project_io::read_with_metadata(&path).err().unwrap();
         assert!(error.0.contains(expected), "{error:?}");
     }
@@ -246,35 +204,13 @@ fn write_legacy_hz(path: &Path) {
 }
 
 #[test]
-fn legacy_project_migrates_on_save_and_preserves_the_original_backup() {
+fn legacy_hz_payload_is_rejected_without_modifying_the_file() {
     let dir = TestDirectory::new();
-    let path = dir.join("Legacy project.hz");
+    let path = dir.join("legacy.hz");
     write_legacy_hz(&path);
-    let original = fs::read(&path).unwrap();
-    assert_eq!(
-        hz::read_manifest_and_index(&path).unwrap().0.format_version,
-        1
-    );
-    let mut session = new_session();
-    open_into(&mut session, &path);
-    assert_eq!(session.tempo(), 140.0);
-    session.set_tempo(145.0);
-    assert_eq!(session.tempo(), 145.0);
-    save_to(&mut session, &path);
-    drop(session);
-
-    assert_eq!(
-        hz::read_manifest_and_index(&path).unwrap().0.format_version,
-        hz::FORMAT_VERSION
-    );
-    assert_eq!(
-        fs::read(dir.join("Legacy project.hz.v1.bak")).unwrap(),
-        original
-    );
-    assert_eq!(fs::read(path.with_extension("hz.bak")).unwrap(), original);
-    let mut reopened = new_session();
-    open_into(&mut reopened, &path);
-    assert_eq!(reopened.tempo(), 145.0);
+    let before = fs::read(&path).unwrap();
+    assert!(project_io::read_with_metadata(&path).is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
 }
 
 #[test]

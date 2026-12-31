@@ -533,8 +533,7 @@ mod tests {
             channel: 0,
             targets: vec![],
             points,
-            header: vec![],
-            tail: vec![],
+
             lfo: Default::default(),
         };
         let y = |v: f64| 100.0 - 100.0 * v as f32;

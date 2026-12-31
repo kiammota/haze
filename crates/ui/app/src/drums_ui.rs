@@ -139,19 +139,19 @@ mod tests {
         let path = std::path::PathBuf::from(
             r"C:\Program Files\Image-Line\FL Studio 2026\Data\Templates\Advanced\Electronic\Breakbeat.flp",
         );
-        let Some(mut file) = std::fs::read(&path)
-            .ok()
-            .and_then(|b| flp::FlpFile::parse(&b).ok())
-        else {
+        if !path.is_file() {
             return;
+        }
+        let project = match session::project_io::read(&path) {
+            Ok((_, project, _)) => project,
+            Err((error, _))
+                if error.contains("unsupported") || error.contains("not yet validated") =>
+            {
+                eprintln!("Skipping unsupported FL template: {error}");
+                return;
+            }
+            Err((error, _)) => panic!("Could not read the FL template: {error}"),
         };
-        let project = flp::project::load(&file).expect("read the template's drum data");
-        // Exercise the drum reader with a temporary copy of this older template.
-        // Relabeling the fixture does not validate FL Studio 2026.2 compatibility.
-        App::label_test_flp(&mut file);
-        let path =
-            std::env::temp_dir().join(format!("haze-breakbeat-fixture-{}.flp", std::process::id()));
-        std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
         let rows: Vec<usize> = (0..project.channels.len())
             .filter(|&r| is_fpc(&project.channels[r]))
             .collect();
@@ -217,11 +217,13 @@ mod tests {
             );
         }
         let out =
-            std::env::temp_dir().join(format!("haze-drums-breakbeat-{}.flp", std::process::id()));
+            std::env::temp_dir().join(format!("haze-drums-breakbeat-{}.hz", std::process::id()));
         let before = a.state.session.project.clone();
         a.save_to(out.clone());
-        let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&out).unwrap()).unwrap())
-            .unwrap();
+        let back = session::project_io::read(&out)
+            .map(|(_, project, _)| project)
+            .map_err(|(error, _)| error)
+            .expect("read saved project");
         let _ = std::fs::remove_file(&out);
         // The id is the session's, and the icon name is what an open makes of the channel's FLP icon number (which the
         // comparison covers): a plain FLP load has neither.
@@ -234,6 +236,5 @@ mod tests {
             };
             assert_eq!(got, *b, "channel {r}");
         }
-        let _ = std::fs::remove_file(path);
     }
 }

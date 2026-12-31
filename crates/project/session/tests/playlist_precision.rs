@@ -52,7 +52,7 @@ fn fractional_audio_clips_survive_save_reopen_and_resave() {
     let path = directory.path().join("Fractional positions.hz");
     let settings = SettingsStore::memory();
     let mut project = session::projects::default_project(&settings);
-    let mut arrangement = flp::project::default_arrangement();
+    let mut arrangement = model::default_arrangement();
     // Equal integer ticks on different tracks exercise the file's clip ordering and IDs.
     let mut first = Clip::new(0, 96, 0, ClipSource::Channel(0));
     first.set_precise_range(12.125, 108.625);
@@ -149,7 +149,7 @@ fn visual_fixture_roundtrips_audio_sources() {
         channel.sample_path = Some(path.to_string_lossy().into_owned());
     }
     project.tempo = Some(120.0);
-    let mut arrangement = flp::project::default_arrangement();
+    let mut arrangement = model::default_arrangement();
     arrangement.clips = vec![
         Clip::new(0, 125, 0, ClipSource::Channel(0)),
         Clip::new(192, 125, 0, ClipSource::Channel(0)),

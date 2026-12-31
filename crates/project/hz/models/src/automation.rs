@@ -12,13 +12,10 @@ pub struct Automation {
     pub channel: u16,
     /// Target ids in file order (empty = not linked). A clip drives every one of them (spec: audio/automation.md
     /// "The link"); names and value texts follow the first.
+    #[serde(with = "target::wire_list")]
     pub targets: Vec<u32>,
     /// Points with absolute positions in beats from the clip start, sorted.
     pub points: Vec<AutoPoint>,
-    /// Stored header (21 bytes incl. the count) and tail of event 234, kept as read. On saving, the LFO's fields in
-    /// them (header bytes 4..8 and 8, the envelope and the LFO's values behind it) are written from `lfo`.
-    pub header: Vec<u8>,
-    pub tail: Vec<u8>,
     /// The clip's LFO (spec: audio/automation.md "The LFO"). Its range is its channel's pan and volume
     /// (`clip_lfo::range`).
     pub lfo: clip_lfo::ClipLfo,
@@ -371,7 +368,7 @@ pub mod target {
     }
 
     /// What a target id names.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     pub enum Target {
         ChannelVolume(u16),
         ChannelPan(u16),
@@ -403,6 +400,104 @@ pub mod target {
         /// Mixer track, slot, parameter index of the slot's plugin.
         SlotParam(u16, u8, u16),
         Other(u32),
+    }
+
+    impl Target {
+        /// Converts a semantic target back to the runtime routing address.
+        fn runtime_address(self) -> Option<u32> {
+            let address = match self {
+                Self::ChannelVolume(ch) if ch < 0x4000 => channel(ch, CHANNEL_VOLUME),
+                Self::ChannelPan(ch) if ch < 0x4000 => channel(ch, CHANNEL_PAN),
+                Self::ChannelPitch(ch) if ch < 0x4000 => channel(ch, CHANNEL_PITCH),
+                Self::ChannelLevel(ch, param) if ch < 0x4000 => channel(ch, param),
+                Self::ChannelOn(ch) if ch < 0x4000 => channel(ch, CHANNEL_ON),
+                Self::ChannelMixerTrack(ch) if ch < 0x4000 => channel(ch, CHANNEL_MIXER_TRACK),
+                Self::ChannelParam(ch, param) if ch < 0x4000 && param < PLUGIN_PARAM => {
+                    channel_param(ch, param)
+                }
+                Self::MixerVolume(track) if track < 127 => mixer(track, MIXER_VOLUME),
+                Self::MixerPan(track) if track < 127 => mixer(track, MIXER_PAN),
+                Self::MixerSeparation(track) if track < 127 => mixer(track, MIXER_SEPARATION),
+                Self::MixerEq(track, band, kind) if track < 127 && band < 3 => {
+                    let base = match kind {
+                        0 => EQ_GAIN,
+                        1 => EQ_FREQ,
+                        2 => EQ_WIDTH,
+                        _ => return None,
+                    };
+                    mixer(track, base + band)
+                }
+                Self::MixerSend(track, destination) if track < 127 && destination < 127 => {
+                    send(track, destination)
+                }
+                Self::SlotOn(track, index) if track < 128 => slot(track, index, SLOT_ON),
+                Self::SlotMix(track, index) if track < 128 => slot(track, index, SLOT_MIX),
+                Self::SlotParam(track, slot, param) if track < 128 && param < PLUGIN_PARAM => {
+                    slot_param(track, slot, param)
+                }
+                Self::Tempo => TEMPO,
+                Self::MainSwing => MAIN_SWING,
+                Self::MainPitch => MAIN_PITCH,
+                Self::Other(raw) => return Some(raw),
+                _ => return None,
+            };
+            (decode(address) == self).then_some(address)
+        }
+
+        fn from_runtime_address(address: u32) -> Self {
+            let target = decode(address);
+            if target.runtime_address() == Some(address) {
+                target
+            } else {
+                Self::Other(address)
+            }
+        }
+    }
+
+    /// The native format stores recognized targets by meaning, independently of their FLP layout.
+    pub mod wire {
+        use super::Target;
+        use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+
+        pub fn serialize<S: Serializer>(address: &u32, serializer: S) -> Result<S::Ok, S::Error> {
+            Target::from_runtime_address(*address).serialize(serializer)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+            Target::deserialize(deserializer)?
+                .runtime_address()
+                .ok_or_else(|| D::Error::custom("Invalid project automation target"))
+        }
+    }
+
+    pub mod wire_list {
+        use super::Target;
+        use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+
+        pub fn serialize<S: Serializer>(
+            addresses: &[u32],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            let targets: Vec<_> = addresses
+                .iter()
+                .copied()
+                .map(Target::from_runtime_address)
+                .collect();
+            targets.serialize(serializer)
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Vec<u32>, D::Error> {
+            Vec::<Target>::deserialize(deserializer)?
+                .into_iter()
+                .map(|target| {
+                    target
+                        .runtime_address()
+                        .ok_or_else(|| D::Error::custom("Invalid project automation target"))
+                })
+                .collect()
+        }
     }
 
     pub fn decode(t: u32) -> Target {
@@ -757,9 +852,6 @@ pub mod target {
                     value: 10000
                 }
             );
-            let bytes = vol.to_bytes();
-            assert_eq!(bytes, [0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x27, 0, 0]);
-            assert_eq!(InitControl::from_bytes(&bytes), vol);
             for (t, stored) in [
                 (channel(3, CHANNEL_PAN), 3200),
                 (channel(3, CHANNEL_PITCH), -1200),
@@ -868,3 +960,34 @@ impl Automation {
 }
 
 // spec: audio/audio-clips.md "Fades and clip gain"
+
+/// Creates a flat automation curve for a target.
+pub fn new_automation(channel: u16, target: u32, value: f64, beats: f64) -> Automation {
+    flat_automation(channel, vec![target], target::bipolar(target), value, beats)
+}
+
+/// Creates a flat automation curve without a target.
+pub fn untargeted_automation(channel: u16, value: f64, beats: f64) -> Automation {
+    flat_automation(channel, Vec::new(), true, value, beats)
+}
+
+fn flat_automation(
+    channel: u16,
+    targets: Vec<u32>,
+    bipolar: bool,
+    value: f64,
+    beats: f64,
+) -> Automation {
+    let mut first = AutoPoint::new(0.0, value);
+    first.flag = 0;
+    let lfo = clip_lfo::ClipLfo {
+        mode: u8::from(bipolar),
+        ..clip_lfo::ClipLfo::default()
+    };
+    Automation {
+        channel,
+        targets,
+        points: vec![first, AutoPoint::new(beats.max(0.0), value)],
+        lfo,
+    }
+}

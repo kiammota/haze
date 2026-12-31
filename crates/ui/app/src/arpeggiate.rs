@@ -263,22 +263,17 @@ impl Default for Pattern {
 /// The rows and PPQ of a pattern file: 20-byte records for a version string starting with `3.` or `4.`, else 24-byte
 /// ones.
 pub fn parse(bytes: &[u8]) -> Option<(u32, Vec<Row>)> {
-    let f = flp::FlpFile::parse(bytes).ok()?;
-    let mut ppq = 96;
-    let (mut old, mut data) = (false, None);
-    for c in &f.chunks {
-        match &c.body {
-            flp::ChunkBody::Header(h) => ppq = u32::from(h.ppq().unwrap_or(96).max(1)),
-            flp::ChunkBody::Events(evs) => {
-                for e in evs {
-                    match (e.id, e.data()) {
-                        (199, Some(d)) => old = d.starts_with(b"3.") || d.starts_with(b"4."),
-                        (224, Some(d)) => data = Some(d.to_vec()),
-                        _ => {}
-                    }
-                }
+    let project = openflp::Project::from_bytes(bytes).ok()?;
+    let ppq = u32::from(project.header.ppq.max(1));
+    let mut old = false;
+    let mut data = None;
+    for event in &project.raw_events {
+        if let openflp::EventPayload::Bytes(bytes) = &event.payload {
+            match event.id {
+                199 => old = bytes.starts_with(b"3.") || bytes.starts_with(b"4."),
+                224 => data = Some(bytes.to_vec()),
+                _ => {}
             }
-            flp::ChunkBody::Raw(_) => {}
         }
     }
     let d = data?;

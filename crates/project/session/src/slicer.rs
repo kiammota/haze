@@ -279,8 +279,9 @@ mod tests {
         };
         let mut seen = 0;
         for f in list.split(';').filter(|f| !f.is_empty()) {
-            let Ok(p) =
-                flp::project::load(&flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap())
+            let Ok(p) = crate::project_io::read(std::path::Path::new(f))
+                .map(|(_, project, _)| project)
+                .map_err(|(error, _)| error)
             else {
                 eprintln!("{f}: not read");
                 continue;

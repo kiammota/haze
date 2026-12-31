@@ -263,7 +263,7 @@ fn wrap_a_channels_instrument() {
     // Saved and opened again.
     let d = std::env::temp_dir().join(format!("lemon-container-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
-    let path = d.join("Channel.lemon");
+    let path = d.join("Channel.hz");
     a.save_to(path.clone());
     let saved = members(&a.state.session, 0, CHANNEL).unwrap();
     let mut back = App::new(None);
@@ -315,7 +315,7 @@ fn the_originals_serial_patches_open_as_containers() {
     // The wrapped effect must receive a valid state in its own format to be instantiated.
     let delay_state =
         crate::plugins::recreation_state_from_fl("HazeLay", &[]).expect("HazeLay state");
-    let wrapped = flp::wrapper::encode(
+    let wrapped = model::plugin_state::wrapper::encode(
         None,
         &crate::project_plugins::plugin_ref(
             &a.state.session.plugins.effects[delay].desc,
@@ -326,21 +326,21 @@ fn the_originals_serial_patches_open_as_containers() {
     let nodes: [(&str, &str, &[u8]); 3] = [
         ("Fruity Limiter", "Compressor", &fl_lim),
         ("Fruity Squeeze", "Fruity Squeeze", &[5, 5]),
-        (flp::wrapper::WRAPPER, "Echo", &wrapped),
+        (model::plugin_state::wrapper::WRAPPER, "Echo", &wrapped),
     ];
     let serial = patcher_state(&nodes, &chain_links(3, 1.0));
     let leveled = patcher_state(&nodes[..1], &chain_links(1, 0.5));
     let patcher = |state: &[u8]| {
         Some(SlotPlugin {
             id: Id::NONE,
-            name: flp::patcher::PATCHER.into(),
+            name: model::plugin_state::patcher::PATCHER.into(),
             state: state.to_vec(),
         })
     };
     let t = crate::mixer::track_mut(&mut a.state.session, 2).unwrap();
     (t.slots[0], t.slots[1]) = (patcher(&serial), patcher(&leveled));
     a.state.session.project.project_mut_for_test().channels[0].plugin =
-        Some(flp::patcher::PATCHER.into());
+        Some(model::plugin_state::patcher::PATCHER.into());
     a.state.session.project.project_mut_for_test().channels[0].name = Some("Keys".into());
     let effects = a.state.session.plugins.effects.clone();
     let msg = open_patchers(&mut a.state.session, &effects).expect("a hint");
@@ -380,7 +380,7 @@ fn the_originals_serial_patches_open_as_containers() {
     assert_eq!(t.slots[1], patcher(&leveled), "left as it was");
     assert_eq!(
         a.state.session.project.channels[0].plugin.as_deref(),
-        Some(flp::patcher::PATCHER)
+        Some(model::plugin_state::patcher::PATCHER)
     );
     // The chain plays the two plugins found and passes the other by; the hint says so after the opening's.
     a.state.message = Some(msg);

@@ -9,7 +9,7 @@
 //!
 // spec: flp/events/plugins.md §4
 
-use model::PluginRef;
+use crate::PluginRef;
 
 /// The wrapper's internal name (event 201): a file-format identifier.
 pub const WRAPPER: &str = "Fruity Wrapper";

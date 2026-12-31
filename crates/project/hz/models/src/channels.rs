@@ -4,6 +4,8 @@
 
 use crate::*;
 
+mod stretch_wire;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ChannelKind {
     Sampler,
@@ -91,6 +93,7 @@ pub struct ChannelSound {
     pub declick: u8,
     /// Stretch settings as stored (event 215, ints 24..27): time, pitch, multiplier, mode. The time is a single in
     /// 1/192 beat (FL 24.2 on), kept as its bits.
+    #[serde(with = "stretch_wire")]
     pub stretch: [u32; 4],
     /// The sample's start and length, loop options and precomputed effects (saving writes them for sampler
     /// channels).

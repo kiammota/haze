@@ -315,7 +315,7 @@ mod tests {
             Settings::default(),
             vec![{
                 let mut c = pc_link(1, mixer(2, MIXER_VOLUME));
-                c.bytes[12] |= 2;
+                c.smooth = true;
                 c
             }],
         ))

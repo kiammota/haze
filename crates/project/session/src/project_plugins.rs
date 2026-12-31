@@ -15,7 +15,7 @@
 //!
 // spec: flp/events/plugins.md (§4 the wrapper state, §6 what Haze writes)
 
-use flp::wrapper::{self, WRAPPER};
+use model::plugin_state::wrapper::{self, WRAPPER};
 use host::{Descriptor, Format};
 use model::{Channel, ChannelKind, PluginRef, Project, SlotPlugin};
 
@@ -318,10 +318,12 @@ pub fn store_native(proj: &mut Project, key: usize, state: Vec<u8>) {
 /// After a save: the model takes the plugin names and states the file now holds (from the saved copy `saved`).
 pub fn adopt_saved(model: &mut Project, saved: &Project) {
     for (c, s) in model.channels.iter_mut().zip(&saved.channels) {
+        c.rack.origin = s.rack.origin;
         c.plugin.clone_from(&s.plugin);
         c.plugin_state.clone_from(&s.plugin_state);
     }
     for (m, s) in model.mixer.iter_mut().zip(&saved.mixer) {
+        m.origin = s.origin;
         m.slots.clone_from(&s.slots);
     }
 }

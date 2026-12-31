@@ -7,7 +7,7 @@ use super::*;
 
 #[test]
 fn sampler_envelope_user_edits_undo_together_and_persist_manual_off() {
-    let path = std::env::temp_dir().join(format!("haze-envelope-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-envelope-{}.hz", std::process::id()));
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::builtins();
     app.sync_samplers(None);

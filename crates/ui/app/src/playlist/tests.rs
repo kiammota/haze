@@ -523,7 +523,7 @@ fn drawn_clips_copy_the_last_clicked_clip() {
     t.set_fade_out(Some((250.0, 0.0)));
     t.set_gain(1.3);
     t.set_group(2);
-    t.raw[19] |= CLIP_SELECTED;
+    t.playback.selected = true;
     let p = Clip {
         window: Some((96.0, 288.0)),
         ..Clip::new(0, 192, 2, ClipSource::Pattern(1))
@@ -564,7 +564,7 @@ fn drawn_clips_copy_the_last_clicked_clip() {
         "its fades and gain"
     );
     assert!(
-        !c.muted && c.group() == 0 && c.raw[19] & CLIP_SELECTED == 0,
+        !c.muted && c.group() == 0 && !c.playback.selected,
         "not its mute, group or selection"
     );
     assert_eq!(c.position, 4 * ref_bar(&app.state.session));

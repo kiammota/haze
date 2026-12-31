@@ -11,7 +11,7 @@ use crate::{
 };
 
 #[test]
-fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
+fn native_hz_preserves_sampler_notes_and_clip_edits() {
     let dir = std::env::temp_dir().join(format!("haze-flp-hz-roundtrip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -49,11 +49,8 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
         ..Default::default()
     });
 
-    let mut file = flp::project::create(&original).unwrap();
-    flp::project::apply(&original, &mut file).unwrap();
-    let bytes = file.to_bytes().unwrap();
-    let file = flp::FlpFile::parse(&bytes).unwrap();
-    let imported = flp::project::load(&file).unwrap();
+    let bytes = hz::encoder::encode(&original, &Default::default()).unwrap();
+    let imported = hz::decoder::decode(&bytes).unwrap().project;
     assert_eq!(imported.channels[0].pitch_cents, 300);
     assert_eq!(imported.channels[0].volume, 0.625);
     assert_eq!(imported.channels[0].pan, -0.25);
@@ -72,7 +69,8 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     assert!(imported.patterns[0].notes[0].slide());
 
     let mut session = Session::new(imported.clone(), Transport::new(None), settings);
-    project_io::open_in(&mut session, file.clone(), imported, dir.join("source.flp"));
+    let file = hz::settings::Settings::default();
+    project_io::open_in(&mut session, file.clone(), imported, dir.join("source.hz"));
     haze_state::apply_session(&mut session, &file);
     {
         let project = session.project.project_mut_for_test();
@@ -122,7 +120,7 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
 
 #[test]
 fn unavailable_plugin_state_and_unknown_wrapper_records_survive_saves() {
-    use flp::wrapper::{self, Records};
+    use model::plugin_state::wrapper::{self, Records};
 
     let dir = std::env::temp_dir().join(format!(
         "haze-missing-plugin-roundtrip-{}",

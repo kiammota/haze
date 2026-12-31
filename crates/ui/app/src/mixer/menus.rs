@@ -220,9 +220,9 @@ pub(super) fn sidechain_items(s: &State, slot: u8) -> Vec<PItem> {
     let t = s.selected_mixer;
     let now = track(&s.session, t)
         .and_then(|m| m.slots.get(usize::from(slot))?.as_ref())
-        .filter(|p| p.name == flp::wrapper::WRAPPER)
+        .filter(|p| p.name == model::plugin_state::wrapper::WRAPPER)
         .map_or(0, |p| {
-            flp::wrapper::input_ports(&p.state)
+            model::plugin_state::wrapper::input_ports(&p.state)
                 .get(1)
                 .map_or(0, |&p| p.max(0) as usize)
         });

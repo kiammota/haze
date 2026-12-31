@@ -83,7 +83,7 @@ pub fn arr_mut(s: &mut crate::session::Session) -> &mut Arrangement {
         s.project
             .for_edit(&super::EDIT_WRITE)
             .arrangements
-            .push(flp::project::default_arrangement());
+            .push(model::default_arrangement());
     }
     let a = s
         .project
@@ -2013,7 +2013,7 @@ pub fn place_in(
                 ..b
             });
             c.set_group(0);
-            c.raw[19] &= !CLIP_SELECTED;
+            c.playback.selected = false;
             c
         }
         _ => fresh_clip(s, src, source_len(s, src)),

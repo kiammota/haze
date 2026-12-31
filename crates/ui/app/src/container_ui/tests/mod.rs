@@ -68,11 +68,27 @@ fn patcher_state(nodes: &[(&str, &str, &[u8])], links: &[(u32, u32, f32)]) -> Ve
         g.extend(chunk(5005, state));
         g.extend(chunk(
             5009,
-            &words(&[0, 0, id + 1, 0, flp::patcher::AUDIO_IN, 0, 0]),
+            &words(&[
+                0,
+                0,
+                id + 1,
+                0,
+                model::plugin_state::patcher::AUDIO_IN,
+                0,
+                0,
+            ]),
         ));
         g.extend(chunk(
             5009,
-            &words(&[0, 0, id + 2, 0, flp::patcher::AUDIO_OUT, 0, 0]),
+            &words(&[
+                0,
+                0,
+                id + 2,
+                0,
+                model::plugin_state::patcher::AUDIO_OUT,
+                0,
+                0,
+            ]),
         ));
         g.extend(chunk(5001, &[]));
         b.extend(chunk(0, &g));

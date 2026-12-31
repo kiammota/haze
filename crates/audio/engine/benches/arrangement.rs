@@ -266,8 +266,7 @@ fn project(config: &Config, samples: &Samples) -> Project {
                 AutoPoint::new(0.0, 0.2 + (i % 5) as f64 * 0.1),
                 AutoPoint::new(f64::from(end) / 96.0, 0.8),
             ],
-            header: vec![0; 21],
-            tail: Vec::new(),
+
             lfo: Default::default(),
         };
         // Stagger short clips among long overlapping curves.

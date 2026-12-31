@@ -5,8 +5,12 @@
 // This file is part of Haze.
 
 //! HZ project container: a ZIP64-compatible independent chunk container with a central manifest and CRC/index
-//! metadata. HZ v1 preserves the existing Haze/FLP project model in `project.hzm` so this first slice does not lose
-//! plugin wrappers or unknown FLP events. Future HZ chunks can be added beside it without changing the container.
+//! metadata. Native project data is versioned independently of the archive.
+
+pub mod decoder;
+pub mod encoder;
+pub mod document;
+pub mod settings;
 
 mod checksum;
 mod compression;
@@ -99,47 +103,6 @@ pub struct Asset {
     pub relative_path: Option<String>,
     pub private_source_path: Option<String>,
     pub embedded: bool,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CompactNote {
-    pub position: u32,
-    pub length: u32,
-    pub channel: u16,
-    pub key: u16,
-    pub fine_pitch: u8,
-    pub release: u8,
-    pub pan: u8,
-    pub velocity: u8,
-    pub mod_x: u8,
-    pub mod_y: u8,
-    pub flags: u16,
-    pub group: u8,
-    pub unk14: u16,
-    pub repeat: u8,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CompactPattern {
-    pub number: u16,
-    pub name: Option<String>,
-    pub notes: Vec<CompactNote>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CompactAutomationPoint {
-    pub beat: f64,
-    pub value: f64,
-    pub tension: f32,
-    pub mode: u8,
-    pub flag: u8,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CompactAutomation {
-    pub channel: u16,
-    pub targets: Vec<u32>,
-    pub points: Vec<CompactAutomationPoint>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -398,207 +361,6 @@ fn safe_name(name: &str) -> bool {
     })
 }
 
-fn varint_u64(out: &mut Vec<u8>, mut value: u64) {
-    loop {
-        let mut byte = (value & 0x7f) as u8;
-        value >>= 7;
-        if value != 0 {
-            byte |= 0x80;
-        }
-        out.push(byte);
-        if value == 0 {
-            return;
-        }
-    }
-}
-
-fn decode_varint_u64(bytes: &[u8], offset: &mut usize) -> Result<u64, String> {
-    let mut value = 0u64;
-    for index in 0..10 {
-        if *offset >= bytes.len() {
-            return Err("truncated HZ VarInt".into());
-        }
-        let byte = bytes[*offset];
-        *offset += 1;
-        if index == 9 && (byte & 0xfe) != 0 {
-            return Err("HZ VarInt exceeds u64".into());
-        }
-        value |= u64::from(byte & 0x7f) << (index * 7);
-        if byte & 0x80 == 0 {
-            if index > 0 && byte == 0 {
-                return Err("non-canonical HZ VarInt".into());
-            }
-            return Ok(value);
-        }
-    }
-    Err("HZ VarInt exceeds 10 bytes".into())
-}
-
-fn zigzag_i64(value: i64) -> u64 {
-    ((value << 1) ^ (value >> 63)) as u64
-}
-
-fn encode_compact_patterns(patterns: &[CompactPattern]) -> Vec<u8> {
-    let mut out = b"HZNOTES1".to_vec();
-    varint_u64(&mut out, patterns.len() as u64);
-    for pattern in patterns {
-        out.extend_from_slice(&pattern.number.to_le_bytes());
-        let name = pattern.name.as_deref().unwrap_or_default().as_bytes();
-        varint_u64(&mut out, name.len() as u64);
-        out.extend_from_slice(name);
-        let notes = &pattern.notes;
-        varint_u64(&mut out, notes.len() as u64);
-        let mut previous_position = 0i64;
-        for note in notes {
-            varint_u64(
-                &mut out,
-                zigzag_i64(note.position as i64 - previous_position),
-            );
-            previous_position = note.position as i64;
-            varint_u64(&mut out, zigzag_i64(note.length as i64));
-            varint_u64(&mut out, zigzag_i64(note.channel as i64));
-            varint_u64(&mut out, zigzag_i64(note.key as i64));
-            out.push(note.fine_pitch);
-            out.push(note.release);
-            out.push(note.pan);
-            out.push(note.velocity);
-            out.push(note.mod_x);
-            out.push(note.mod_y);
-            out.extend_from_slice(&note.flags.to_le_bytes());
-            out.push(note.group);
-            out.extend_from_slice(&note.unk14.to_le_bytes());
-            out.push(note.repeat);
-        }
-    }
-    out
-}
-
-fn encode_compact_automations(automations: &[CompactAutomation]) -> Vec<u8> {
-    let mut out = b"HZAUTO01".to_vec();
-    varint_u64(&mut out, automations.len() as u64);
-    for automation in automations {
-        out.extend_from_slice(&automation.channel.to_le_bytes());
-        varint_u64(&mut out, automation.targets.len() as u64);
-        for target in &automation.targets {
-            out.extend_from_slice(&target.to_le_bytes());
-        }
-        let points = &automation.points;
-        varint_u64(&mut out, points.len() as u64);
-        let mut previous_beat = 0f64;
-        for point in points {
-            let beat_delta = point.beat - previous_beat;
-            out.extend_from_slice(&beat_delta.to_le_bytes());
-            previous_beat = point.beat;
-            out.extend_from_slice(&point.value.to_le_bytes());
-            out.extend_from_slice(&point.tension.to_le_bytes());
-            out.push(point.mode);
-            out.push(point.flag);
-        }
-    }
-    out
-}
-
-fn validate_compact_patterns(bytes: &[u8]) -> Result<(), String> {
-    if &bytes.get(..8).unwrap_or_default() != b"HZNOTES1" {
-        return Err("invalid HZ notes cache header".into());
-    }
-    let mut offset = 8usize;
-    let pattern_count = decode_varint_u64(bytes, &mut offset)?;
-    if pattern_count as usize > bytes.len().saturating_sub(offset) {
-        return Err("invalid HZ pattern count".into());
-    }
-    let mut pattern_numbers = std::collections::BTreeSet::new();
-    for _ in 0..pattern_count {
-        if offset + 2 > bytes.len() {
-            return Err("truncated HZ pattern".into());
-        }
-        let number = u16::from_le_bytes([bytes[offset], bytes[offset + 1]]);
-        offset += 2;
-        if !pattern_numbers.insert(number) {
-            return Err("duplicate HZ pattern number".into());
-        }
-        let name_len = decode_varint_u64(bytes, &mut offset)? as usize;
-        if name_len > 1024
-            || offset
-                .checked_add(name_len)
-                .is_none_or(|end| end > bytes.len())
-        {
-            return Err("invalid HZ pattern name".into());
-        }
-        let name = &bytes[offset..offset + name_len];
-        std::str::from_utf8(name).map_err(|_| "invalid UTF-8 in HZ pattern name".to_string())?;
-        offset += name_len;
-        let note_count = decode_varint_u64(bytes, &mut offset)?;
-        if note_count as usize > bytes.len().saturating_sub(offset) / 11 {
-            return Err("invalid HZ note count".into());
-        }
-        for _ in 0..note_count {
-            for _ in 0..4 {
-                decode_varint_u64(bytes, &mut offset)?;
-            }
-            if offset.checked_add(12).is_none_or(|end| end > bytes.len()) {
-                return Err("truncated HZ note".into());
-            }
-            offset += 12;
-        }
-    }
-    if offset != bytes.len() {
-        return Err("trailing bytes in HZ notes cache".into());
-    }
-    Ok(())
-}
-
-fn validate_compact_automations(bytes: &[u8]) -> Result<(), String> {
-    if &bytes.get(..8).unwrap_or_default() != b"HZAUTO01" {
-        return Err("invalid HZ automation cache header".into());
-    }
-    let mut offset = 8usize;
-    let automation_count = decode_varint_u64(bytes, &mut offset)?;
-    if automation_count as usize > bytes.len().saturating_sub(offset) {
-        return Err("invalid HZ automation count".into());
-    }
-    for _ in 0..automation_count {
-        if offset + 2 > bytes.len() {
-            return Err("truncated HZ automation".into());
-        }
-        offset += 2;
-        let target_count = decode_varint_u64(bytes, &mut offset)? as usize;
-        if target_count > bytes.len().saturating_sub(offset) / 4 {
-            return Err("invalid HZ automation target count".into());
-        }
-        if offset
-            .checked_add(target_count.saturating_mul(4))
-            .is_none_or(|end| end > bytes.len())
-        {
-            return Err("truncated HZ automation targets".into());
-        }
-        offset += target_count * 4;
-        let point_count = decode_varint_u64(bytes, &mut offset)? as usize;
-        if point_count > bytes.len().saturating_sub(offset) / 22 {
-            return Err("invalid HZ automation point count".into());
-        }
-        for _ in 0..point_count {
-            if offset.checked_add(22).is_none_or(|end| end > bytes.len()) {
-                return Err("truncated HZ automation point".into());
-            }
-            let beat = read_f64_le(bytes, offset)
-                .ok_or_else(|| "invalid HZ automation beat".to_string())?;
-            let value = read_f64_le(bytes, offset + 8)
-                .ok_or_else(|| "invalid HZ automation value".to_string())?;
-            let tension = read_f32_le(bytes, offset + 16)
-                .ok_or_else(|| "invalid HZ automation tension".to_string())?;
-            if !beat.is_finite() || !value.is_finite() || !tension.is_finite() {
-                return Err("non-finite HZ automation value".into());
-            }
-            offset += 22;
-        }
-    }
-    if offset != bytes.len() {
-        return Err("trailing bytes in HZ automation cache".into());
-    }
-    Ok(())
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct AudioMetadata {
     pub codec: String,
@@ -763,8 +525,6 @@ pub fn write_atomic(
         project,
         plugin_states,
         assets,
-        &[],
-        &[],
         true,
         &HazeMetadata::default(),
         &|| false,
@@ -772,37 +532,6 @@ pub fn write_atomic(
         None,
     )
     .map(|_| ())
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn write_atomic_v2(
-    target: &Path,
-    haze_version: &str,
-    project_id: &str,
-    ppq: u16,
-    bpm: Option<f64>,
-    project: &[u8],
-    plugin_states: &[PluginState],
-    assets: &[Asset],
-    patterns: &[CompactPattern],
-) -> Result<WriteMetrics, String> {
-    write_atomic_impl(
-        target,
-        haze_version,
-        project_id,
-        ppq,
-        bpm,
-        project,
-        plugin_states,
-        assets,
-        patterns,
-        &[],
-        true,
-        &HazeMetadata::default(),
-        &|| false,
-        None,
-        None,
-    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -815,8 +544,6 @@ pub fn write_atomic_complete(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
 ) -> Result<WriteMetrics, String> {
     write_atomic_impl(
         target,
@@ -827,8 +554,6 @@ pub fn write_atomic_complete(
         project,
         plugin_states,
         assets,
-        patterns,
-        automations,
         true,
         &HazeMetadata::default(),
         &|| false,
@@ -847,8 +572,7 @@ pub fn write_atomic_complete_with_metadata(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
+
     metadata: &HazeMetadata,
 ) -> Result<WriteMetrics, String> {
     write_atomic_impl(
@@ -860,8 +584,6 @@ pub fn write_atomic_complete_with_metadata(
         project,
         plugin_states,
         assets,
-        patterns,
-        automations,
         true,
         metadata,
         &|| false,
@@ -882,8 +604,7 @@ pub fn write_atomic_complete_with_metadata_cancelled(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
+
     metadata: &HazeMetadata,
     cancelled: impl Fn() -> bool,
 ) -> Result<WriteMetrics, String> {
@@ -896,8 +617,6 @@ pub fn write_atomic_complete_with_metadata_cancelled(
         project,
         plugin_states,
         assets,
-        patterns,
-        automations,
         true,
         metadata,
         &cancelled,
@@ -917,8 +636,7 @@ pub fn write_atomic_complete_with_metadata_checked(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
+
     metadata: &HazeMetadata,
     cancelled: impl Fn() -> bool,
     expected: Option<TargetIdentity>,
@@ -932,8 +650,6 @@ pub fn write_atomic_complete_with_metadata_checked(
         project,
         plugin_states,
         assets,
-        patterns,
-        automations,
         true,
         metadata,
         &cancelled,
@@ -954,8 +670,7 @@ pub fn write_atomic_complete_with_identity_checked(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
+
     metadata: &HazeMetadata,
     cancelled: impl Fn() -> bool,
     expected: Option<TargetIdentity>,
@@ -969,8 +684,6 @@ pub fn write_atomic_complete_with_identity_checked(
         project,
         plugin_states,
         assets,
-        patterns,
-        automations,
         true,
         metadata,
         &cancelled,
@@ -1050,8 +763,7 @@ fn write_atomic_impl(
     project: &[u8],
     plugin_states: &[PluginState],
     assets: &[Asset],
-    patterns: &[CompactPattern],
-    automations: &[CompactAutomation],
+
     incremental: bool,
     metadata: &HazeMetadata,
     cancelled: &dyn Fn() -> bool,
@@ -1149,12 +861,7 @@ fn write_atomic_impl(
         let mut zip = ZipWriter::new(file);
         let mut chunks = Vec::new();
 
-        let mut optional_features = vec![
-            "zstd".to_string(),
-            "flac-assets".into(),
-            "compact-patterns".into(),
-            "compact-automations".into(),
-        ];
+        let mut optional_features = vec!["zstd".to_string(), "flac-assets".into()];
         let mut known_features: std::collections::BTreeSet<_> =
             optional_features.iter().cloned().collect();
         if metadata.profile == ExportProfile::Full {
@@ -1173,7 +880,13 @@ fn write_atomic_impl(
             magic: MAGIC.into(),
             format_version: FORMAT_VERSION,
             min_reader_version: Some(1),
-            required_features: Some(vec!["crc32".into(), "sha256".into()]),
+            required_features: Some({
+                let mut features = vec!["crc32".into(), "sha256".into()];
+                if document::is_native(project) {
+                    features.push("haze-project-v1".into());
+                }
+                features
+            }),
             optional_features: Some(optional_features),
             haze_version: haze_version.into(),
             project_id: identity.project_id.clone(),
@@ -1390,52 +1103,6 @@ fn write_atomic_impl(
             &mut metrics,
             cancelled,
         )?;
-        let preserved_cache = |name: &str| {
-            metadata.profile == ExportProfile::Full
-                && metadata
-                    .opaque_chunks
-                    .iter()
-                    .any(|chunk| chunk.entry.name == name)
-        };
-        if !patterns.is_empty() && !preserved_cache("model/patterns.hzn") {
-            let compact = encode_compact_patterns(patterns);
-            let source_hash = project_hash.clone();
-            write_entry_incremental(
-                &mut zip,
-                "model/patterns.hzn",
-                &compact,
-                &mut chunks,
-                "compact-patterns",
-                1,
-                &old_entries,
-                &mut reused_archive,
-                &mut metrics,
-                cancelled,
-            )?;
-            if let Some(chunk) = chunks.last_mut() {
-                chunk.source_sha256 = Some(source_hash);
-            }
-        }
-        if !automations.is_empty() && !preserved_cache("model/automations.hza") {
-            let compact = encode_compact_automations(automations);
-            let source_hash = project_hash.clone();
-            write_entry_incremental(
-                &mut zip,
-                "model/automations.hza",
-                &compact,
-                &mut chunks,
-                "compact-automations",
-                1,
-                &old_entries,
-                &mut reused_archive,
-                &mut metrics,
-                cancelled,
-            )?;
-            if let Some(chunk) = chunks.last_mut() {
-                chunk.source_sha256 = Some(source_hash);
-            }
-        }
-
         let mut plugin_dedup = BTreeMap::<String, &PluginState>::new();
         for state in plugin_states {
             check_cancelled(cancelled)?;
@@ -2022,12 +1689,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     for feature in manifest.required_features.iter().flatten() {
         if !matches!(
             feature.as_str(),
-            "crc32"
-                | "sha256"
-                | "zstd"
-                | "flac-assets"
-                | "compact-patterns"
-                | "compact-automations"
+            "crc32" | "sha256" | "zstd" | "flac-assets" | "haze-project-v1"
         ) {
             return Err(format!("HZ requires unsupported feature {feature}"));
         }
@@ -2200,34 +1862,11 @@ pub fn read_project_cancelled(
     if project.len() as u64 != project_entry.uncompressed_size {
         return Err("HZ project chunk size mismatch".into());
     }
-    // The chunk reader already verified the hash. The project must have one even when empty.
-    let project_hash = project_entry
+    // Project chunks must carry a verified SHA-256.
+    project_entry
         .sha256
         .as_deref()
         .ok_or_else(|| "HZ project chunk has no SHA-256".to_string())?;
-    for entry in &index.chunks {
-        check_open_cancelled(cancelled)?;
-        if matches!(
-            entry.name.as_str(),
-            "model/patterns.hzn" | "model/automations.hza"
-        ) {
-            if entry.source_sha256.as_deref() != Some(project_hash) {
-                continue;
-            }
-            if let Ok(cache) =
-                read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(cancelled))
-            {
-                let valid = if entry.name == "model/patterns.hzn" {
-                    validate_compact_patterns(&cache)
-                } else {
-                    validate_compact_automations(&cache)
-                };
-                if valid.is_err() {
-                    continue;
-                }
-            }
-        }
-    }
     check_open_cancelled(cancelled)?;
     Ok(project)
 }
@@ -2570,8 +2209,6 @@ mod tests {
                 b"project",
                 &[],
                 &[],
-                &[],
-                &[],
                 metadata,
                 || false,
                 target_identity(target).unwrap(),
@@ -2633,8 +2270,6 @@ mod tests {
             b"original",
             &[],
             &[],
-            &[],
-            &[],
             &HazeMetadata::default(),
             || false,
             None,
@@ -2653,8 +2288,6 @@ mod tests {
                 96,
                 None,
                 b"replacement",
-                &[],
-                &[],
                 &[],
                 &[],
                 &HazeMetadata::default(),
@@ -2767,18 +2400,8 @@ mod tests {
             assert!(AssetReader::open(&future).is_err());
             let original = std::fs::read(&future).unwrap();
             assert!(
-                write_atomic_v2(
-                    &future,
-                    "test",
-                    "test",
-                    96,
-                    None,
-                    b"replacement",
-                    &[],
-                    &[],
-                    &[]
-                )
-                .is_err()
+                write_atomic_complete(&future, "test", "test", 96, None, b"replacement", &[], &[])
+                    .is_err()
             );
             assert_eq!(
                 std::fs::read(&future).unwrap(),
@@ -2840,7 +2463,7 @@ mod tests {
         }
         wav.finalize().unwrap();
         let wav_bytes = std::fs::read(&wav_path).unwrap();
-        write_atomic_v2(
+        write_atomic_complete(
             &target,
             "Haze test",
             "flac-project",
@@ -2853,7 +2476,6 @@ mod tests {
                 data: wav_bytes,
                 ..Default::default()
             }],
-            &[],
         )
         .unwrap();
         let (_, index) = read_manifest_and_index(&target).unwrap();
@@ -2928,19 +2550,7 @@ mod tests {
         let target = temp("incremental");
         let project = vec![11u8; 4096];
         let state = vec![22u8; 4096];
-        let patterns = vec![CompactPattern {
-            number: 1,
-            name: Some("Pattern 1".into()),
-            notes: vec![CompactNote {
-                position: 0,
-                length: 96,
-                channel: 1,
-                key: 60,
-                velocity: 100,
-                ..Default::default()
-            }],
-        }];
-        let first = write_atomic_v2(
+        let first = write_atomic_complete(
             &target,
             "Haze test",
             "project-id",
@@ -2960,22 +2570,12 @@ mod tests {
                 data: vec![0u8; 512],
                 ..Default::default()
             }],
-            &patterns,
         )
         .unwrap();
         assert!(first.rewritten_chunks >= 1);
         let (_, index) = read_manifest_and_index(&target).unwrap();
-        let project_hash = sha256_hex(&project);
-        let compact = index
-            .chunks
-            .iter()
-            .find(|chunk| chunk.name == "model/patterns.hzn")
-            .unwrap();
-        assert_eq!(
-            compact.source_sha256.as_deref(),
-            Some(project_hash.as_str())
-        );
-        let second = write_atomic_v2(
+        assert!(index.chunks.iter().any(|chunk| chunk.name == PROJECT_CHUNK));
+        let second = write_atomic_complete(
             &target,
             "Haze test",
             "project-id",
@@ -2995,10 +2595,9 @@ mod tests {
                 data: vec![0u8; 512],
                 ..Default::default()
             }],
-            &patterns,
         )
         .unwrap();
-        assert!(second.reused_chunks >= 4);
+        assert!(second.reused_chunks >= 3);
     }
 
     #[test]
@@ -3007,18 +2606,7 @@ mod tests {
 
         let target = temp("corrupt-reuse");
         let project = vec![42u8; 4096];
-        write_atomic_v2(
-            &target,
-            "test",
-            "project-id",
-            96,
-            None,
-            &project,
-            &[],
-            &[],
-            &[],
-        )
-        .unwrap();
+        write_atomic_complete(&target, "test", "project-id", 96, None, &project, &[], &[]).unwrap();
         let offset = {
             let mut archive = ZipArchive::new(File::open(&target).unwrap()).unwrap();
             let entry = archive.by_name(PROJECT_CHUNK).unwrap();
@@ -3031,18 +2619,8 @@ mod tests {
         }
         let corrupt = std::fs::read(&target).unwrap();
         assert!(
-            write_atomic_v2(
-                &target,
-                "test",
-                "project-id",
-                96,
-                None,
-                &project,
-                &[],
-                &[],
-                &[]
-            )
-            .is_err()
+            write_atomic_complete(&target, "test", "project-id", 96, None, &project, &[], &[])
+                .is_err()
         );
         assert_eq!(std::fs::read(&target).unwrap(), corrupt);
         assert!(!target.with_extension("hz.bak").exists());
@@ -3061,14 +2639,13 @@ mod tests {
             } else {
                 b"original project".to_vec()
             };
-            write_atomic_v2(
+            write_atomic_complete(
                 &original,
                 "test",
                 "project-id",
                 96,
                 None,
                 &project,
-                &[],
                 &[],
                 &[],
             )
@@ -3118,18 +2695,8 @@ mod tests {
             let before = std::fs::read(&forged).unwrap();
             assert!(read_project(&forged).is_err());
             assert!(
-                write_atomic_v2(
-                    &forged,
-                    "test",
-                    "project-id",
-                    96,
-                    None,
-                    &project,
-                    &[],
-                    &[],
-                    &[]
-                )
-                .is_err()
+                write_atomic_complete(&forged, "test", "project-id", 96, None, &project, &[], &[])
+                    .is_err()
             );
             assert_eq!(std::fs::read(&forged).unwrap(), before);
             assert!(!forged.with_extension("hz.bak").exists());
@@ -3176,8 +2743,6 @@ mod tests {
             96,
             None,
             b"changed",
-            &[],
-            &[],
             &[],
             &[],
             &HazeMetadata::default(),
@@ -3228,8 +2793,6 @@ mod tests {
             b"new project",
             &[],
             &[],
-            &[],
-            &[],
             &HazeMetadata::default(),
             cancelled,
         )
@@ -3270,8 +2833,6 @@ mod tests {
             96,
             None,
             b"stale",
-            &[],
-            &[],
             &[],
             &[],
             &HazeMetadata::default(),
@@ -3425,14 +2986,13 @@ mod tests {
             assert_eq!(assets.read(&sample_hash).unwrap(), sample);
         }
         let migrated_id = migrate_project_id("Legacy Project é");
-        let metrics = write_atomic_v2(
+        let metrics = write_atomic_complete(
             &target,
             "current",
             &migrated_id,
             96,
             Some(140.0),
             &project,
-            &[],
             &[],
             &[],
         )
@@ -3461,14 +3021,13 @@ mod tests {
         );
         let migration_backup = target.with_file_name("project.hz.v1.bak");
         assert_eq!(std::fs::read(&migration_backup).unwrap(), original);
-        write_atomic_v2(
+        write_atomic_complete(
             &target,
             "current",
             &migrated_id,
             96,
             None,
             b"edited",
-            &[],
             &[],
             &[],
         )
@@ -3511,18 +3070,7 @@ mod tests {
             ("model/patterns.hzn", "vendor-v9"),
             ("model/automations.hza", "stored"),
         ];
-        write_atomic_v2(
-            &base,
-            "test",
-            "opaque-test",
-            96,
-            None,
-            project,
-            &[],
-            &[],
-            &[],
-        )
-        .unwrap();
+        write_atomic_complete(&base, "test", "opaque-test", 96, None, project, &[], &[]).unwrap();
         {
             let mut original = ZipArchive::new(File::open(&base).unwrap()).unwrap();
             let mut archive = ZipWriter::new(File::create(&future).unwrap());
@@ -3623,8 +3171,6 @@ mod tests {
             project,
             &[],
             &[],
-            &[CompactPattern::default()],
-            &[CompactAutomation::default()],
             &metadata,
         )
         .unwrap();
@@ -3686,94 +3232,6 @@ mod tests {
     }
 
     #[test]
-    fn hz_compact_patterns_use_delta_varint_encoding() {
-        let encoded = encode_compact_patterns(&[CompactPattern {
-            number: 3,
-            name: None,
-            notes: vec![
-                CompactNote {
-                    position: 1,
-                    length: 96,
-                    channel: 2,
-                    key: 60,
-                    velocity: 100,
-                    ..Default::default()
-                },
-                CompactNote {
-                    position: 97,
-                    length: 48,
-                    channel: 2,
-                    key: 62,
-                    velocity: 90,
-                    ..Default::default()
-                },
-            ],
-        }]);
-        assert_eq!(&encoded[..8], b"HZNOTES1");
-        assert!(encoded.len() < 96);
-        assert!(validate_compact_patterns(&encoded).is_ok());
-        let later = CompactPattern {
-            number: 3,
-            name: None,
-            notes: vec![
-                CompactNote {
-                    position: 97,
-                    length: 48,
-                    channel: 2,
-                    key: 62,
-                    velocity: 90,
-                    ..Default::default()
-                },
-                CompactNote {
-                    position: 1,
-                    length: 96,
-                    channel: 2,
-                    key: 60,
-                    velocity: 100,
-                    ..Default::default()
-                },
-            ],
-        };
-        let order_preserved = encode_compact_patterns(&[later]);
-        assert!(validate_compact_patterns(&order_preserved).is_ok());
-        assert!(validate_compact_patterns(&order_preserved).is_ok());
-    }
-
-    #[test]
-    fn hz_compact_automations_preserve_exact_f64_values() {
-        let encoded = encode_compact_automations(&[CompactAutomation {
-            channel: 7,
-            targets: vec![1234],
-            points: vec![CompactAutomationPoint {
-                beat: 1.25,
-                value: 0.75,
-                tension: -0.125,
-                mode: 10,
-                flag: 3,
-            }],
-        }]);
-        assert_eq!(&encoded[..8], b"HZAUTO01");
-        assert!(
-            encoded
-                .windows(8)
-                .any(|window| window == 1.25f64.to_le_bytes())
-        );
-        assert!(validate_compact_automations(&encoded).is_ok());
-    }
-
-    #[test]
-    fn hz_canonical_varints_and_invalid_cache_are_rejected() {
-        let mut offset = 0;
-        assert_eq!(decode_varint_u64(&[0x00], &mut offset).unwrap(), 0);
-        offset = 0;
-        assert_eq!(decode_varint_u64(&[0xac, 0x02], &mut offset).unwrap(), 300);
-        offset = 0;
-        assert!(decode_varint_u64(&[0x80, 0x00], &mut offset).is_err());
-        assert!(validate_compact_patterns(b"HZNOTES1").is_err());
-        assert!(validate_compact_automations(b"HZAUTO01").is_err());
-    }
-
-    #[test]
     fn hz_save_is_byte_reproducible_and_creates_backup() {
         let target = temp("deterministic");
         let project = vec![42u8; 4096];
@@ -3782,17 +3240,6 @@ mod tests {
             revision: 1,
             derived_from: None,
         };
-        let patterns = vec![CompactPattern {
-            number: 1,
-            name: Some("One".into()),
-            notes: vec![CompactNote {
-                position: 97,
-                length: 48,
-                key: 62,
-                velocity: 90,
-                ..Default::default()
-            }],
-        }];
         let save = |identity: &ProjectIdentity, project: &[u8]| {
             write_atomic_complete_with_identity_checked(
                 &target,
@@ -3802,8 +3249,6 @@ mod tests {
                 Some(140.0),
                 project,
                 &[],
-                &[],
-                &patterns,
                 &[],
                 &HazeMetadata::default(),
                 || false,
@@ -3889,7 +3334,7 @@ mod tests {
         let target = temp("benchmark");
         let project = vec![42u8; 8 * 1024 * 1024];
         let start = std::time::Instant::now();
-        let metrics = write_atomic_v2(
+        let metrics = write_atomic_complete(
             &target,
             "Haze benchmark",
             "benchmark",
@@ -3898,19 +3343,6 @@ mod tests {
             &project,
             &[],
             &[],
-            &[CompactPattern {
-                number: 1,
-                name: Some("Benchmark".into()),
-                notes: (0..100_000)
-                    .map(|i| CompactNote {
-                        position: i * 4,
-                        length: 96,
-                        key: 60,
-                        velocity: 100,
-                        ..Default::default()
-                    })
-                    .collect(),
-            }],
         )
         .unwrap();
         let write_ms = start.elapsed().as_millis();

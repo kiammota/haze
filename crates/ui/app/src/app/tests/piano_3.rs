@@ -994,7 +994,7 @@ fn piano_shortcuts() {
         vec![model::TimeMarker::new(192, "Marker 1")]
     );
     // It is saved with the pattern and comes back on open.
-    let path = std::env::temp_dir().join(format!("os_piano_marker_{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("os_piano_marker_{}.hz", std::process::id()));
     app.save_to(path.clone());
     assert!(
         app.state

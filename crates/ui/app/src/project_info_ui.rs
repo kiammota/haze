@@ -744,7 +744,7 @@ mod tests {
         );
         assert!(app.unsaved());
         let path =
-            std::env::temp_dir().join(format!("lemonstudio-genre-{}.flp", std::process::id()));
+            std::env::temp_dir().join(format!("lemonstudio-genre-{}.hz", std::process::id()));
         app.save_to(path.clone());
         app.open_for_test(path.clone());
         let _ = std::fs::remove_file(&path);
@@ -894,7 +894,7 @@ mod tests {
             .work_time
             .expect("a new project starts now");
         assert_eq!(w.spent, 0.0);
-        assert!((w.started - flp::project::work_time_now().started).abs() < 1.0 / 24.0);
+        assert!((w.started - session::project_info::work_time_now().started).abs() < 1.0 / 24.0);
         app.state.session.project.project_mut_for_test().work_time = Some(WorkTime {
             started: 42_146.5,
             spent: 1.0,
@@ -907,12 +907,12 @@ mod tests {
             .focus(true, Instant::now() - Duration::from_secs(600));
         assert!(!app.unsaved(), "counting is no change");
         let path =
-            std::env::temp_dir().join(format!("lemonstudio-worktime-{}.flp", std::process::id()));
+            std::env::temp_dir().join(format!("lemonstudio-worktime-{}.hz", std::process::id()));
         app.save_to(path.clone());
         assert!(!app.unsaved(), "{:?}", app.state.message);
-        let bytes = std::fs::read(&path).expect("saved");
-        let saved = flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse"))
+        let saved = session::project_io::read(&path)
             .expect("load")
+            .1
             .work_time
             .expect("237");
         assert_eq!(saved.started, 42_146.5);
@@ -1027,8 +1027,9 @@ mod tests {
         app.save_to_for_test(path.clone());
         let bytes = hz::read_project(&path).expect("saved");
         assert_eq!(
-            flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse"))
-                .expect("load")
+            hz::decoder::decode(&bytes)
+                .expect("decode")
+                .project
                 .show_info,
             Some(true)
         );

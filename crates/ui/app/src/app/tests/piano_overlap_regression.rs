@@ -56,7 +56,7 @@ fn overlapping_notes_stay_in_their_pitch_row_and_hit_the_front_note() {
                 .save_png(dir.join(format!("piano-overlap-{scale}x.png")))
                 .unwrap();
             let project = &app.state.session.project;
-            let file = flp::project::create(project).unwrap();
+            let file = hz::document::Document::from_project(project);
             hz::write_atomic(
                 &dir.join("piano-overlap.hz"),
                 "test",

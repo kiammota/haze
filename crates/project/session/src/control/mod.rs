@@ -1172,7 +1172,7 @@ mod permission_and_describe_tests {
         channel.kind = model::ChannelKind::Automation;
         project.channels.push(channel);
         let mut automation =
-            flp::project::new_automation(5, target::channel(0, target::CHANNEL_VOLUME), 0.5, 4.0);
+            model::new_automation(5, target::channel(0, target::CHANNEL_VOLUME), 0.5, 4.0);
         automation
             .targets
             .push(target::channel(2, target::CHANNEL_PAN));

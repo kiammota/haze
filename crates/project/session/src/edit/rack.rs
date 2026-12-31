@@ -615,8 +615,7 @@ pub fn remove_last(s: &mut crate::session::Session) {
 /// The channel a channel state file holds.
 pub fn read_channel_state(path: &std::path::Path) -> Result<model::Channel, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let file = flp::FlpFile::parse(&bytes).map_err(|e| e.to_string())?;
-    let p = flp::project::load(&file).map_err(|e| e.to_string())?;
+    let p = hz::decoder::decode(&bytes)?.project;
     p.channels
         .into_iter()
         .next()

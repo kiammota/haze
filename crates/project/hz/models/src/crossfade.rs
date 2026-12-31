@@ -164,14 +164,14 @@ fn derive_clips(channels: &[Channel], clips: &mut [Clip], tempo: f64, ppq: u16) 
         let o = ov[i];
         if !clips[i].fade_in_set() {
             let want = o.fade_in.map_or(0.0, |(_, t)| ms(t, tempo, ppq));
-            if !keeps(clips[i].f32_at(36), want) {
+            if !keeps(clips[i].playback.fade_in.milliseconds, want) {
                 clips[i].set_fade_in_length(want);
                 changed = true;
             }
         }
         if !clips[i].fade_out_set() {
             let want = o.fade_out.map_or(0.0, |(_, t)| ms(t, tempo, ppq));
-            if !keeps(clips[i].f32_at(44), want) {
+            if !keeps(clips[i].playback.fade_out.milliseconds, want) {
                 clips[i].set_fade_out_length(want);
                 changed = true;
             }
@@ -222,11 +222,11 @@ pub fn clear(project: &mut Project) -> bool {
         .flat_map(|a| a.clips.iter_mut())
         .filter(|c| audio(&kinds, c))
     {
-        if !c.fade_in_set() && c.f32_at(36) != 0.0 {
+        if !c.fade_in_set() && c.playback.fade_in.milliseconds != 0.0 {
             c.set_fade_in_length(0.0);
             changed = true;
         }
-        if !c.fade_out_set() && c.f32_at(44) != 0.0 {
+        if !c.fade_out_set() && c.playback.fade_out.milliseconds != 0.0 {
             c.set_fade_out_length(0.0);
             changed = true;
         }
@@ -378,14 +378,14 @@ mod tests {
         );
         // Written without the bits, at tension 0 (+0, not -0).
         let (a, b) = (clips(&p)[0], clips(&p)[1]);
-        assert_eq!(a.raw[56] & 3, 0);
-        assert_eq!(b.raw[56] & 3, 0);
+        assert!(!a.fade_in_set() && !a.fade_out_set());
+        assert!(!b.fade_in_set() && !b.fade_out_set());
         assert_eq!(
             (a.fade_out(), b.fade_in()),
             (None, None),
             "not fades set by hand"
         );
-        assert_eq!(&a.raw[48..52], &[0; 4]);
+        assert_eq!(a.fade_out_tension(), 0.0);
         // Again: nothing to do.
         assert!(!derive(&mut p, 130.0));
         // The later clip's tension t gives the earlier one -t.
@@ -526,7 +526,10 @@ mod tests {
         c[0].set_fade_out(Some((100.0, 3.0)));
         c[1].set_fade_in(Some((50.0, -1.0)));
         c[2].set_fade_in(Some((20.0, 0.5)));
-        let bits: Vec<u8> = clips(&p).iter().map(|c| c.raw[56]).collect();
+        let bits: Vec<_> = clips(&p)
+            .iter()
+            .map(|c| (c.fade_in_set(), c.fade_out_set()))
+            .collect();
         derive(&mut p, 130.0);
         let c = clips(&p);
         assert_eq!(
@@ -534,7 +537,9 @@ mod tests {
             (Some((100.0, 3.0)), Some((50.0, -1.0)), Some((20.0, 0.5)))
         );
         assert_eq!(
-            c.iter().map(|c| c.raw[56]).collect::<Vec<_>>(),
+            c.iter()
+                .map(|c| (c.fade_in_set(), c.fade_out_set()))
+                .collect::<Vec<_>>(),
             bits,
             "the bits stay"
         );

@@ -1517,8 +1517,7 @@ mod tests {
             channel: 1,
             targets: vec![target::mixer(1, target::MIXER_VOLUME)],
             points,
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         });
         p.arrangements = vec![model::Arrangement {

@@ -966,8 +966,7 @@ fn playback_publishes_the_automated_tempo() {
         channel: index,
         targets: vec![target::TEMPO],
         points: vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(16.0, 0.25)],
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     project.arrangements = vec![model::Arrangement {
@@ -3659,9 +3658,7 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_engine_under
         ..Default::default()
     }];
     if project.arrangements.is_empty() {
-        project
-            .arrangements
-            .push(flp::project::default_arrangement());
+        project.arrangements.push(model::default_arrangement());
     }
     project.arrangements[0]
         .clips

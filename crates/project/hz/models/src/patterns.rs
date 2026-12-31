@@ -50,6 +50,7 @@ impl Pattern {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ControlPoint {
     pub position: u32,
+    #[serde(with = "target::wire")]
     pub kind: u32,
     /// Volume and pan 0..=12800 (pan centre 6400); pitch in signed cents.
     pub value: i32,

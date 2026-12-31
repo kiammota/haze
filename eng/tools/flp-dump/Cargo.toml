@@ -1,6 +1,6 @@
 [package]
 name = "flp-dump"
-description = "Dump an FLP event stream and verify lossless round-trip"
+description = "Inspect an FLP project using OpenFLP"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,5 +11,4 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-flp.workspace = true
-model.workspace = true
+openflp.workspace = true

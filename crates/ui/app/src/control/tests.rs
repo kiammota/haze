@@ -16,7 +16,7 @@ fn app() -> App {
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
     a.state.session.project.project_mut_for_test().arrangements =
-        vec![flp::project::default_arrangement()];
+        vec![model::default_arrangement()];
     a.state
         .session
         .control
@@ -3288,7 +3288,7 @@ fn every_project_knob_turns_through_its_command() {
         .project
         .project_mut_for_test()
         .automations
-        .push(flp::project::untargeted_automation(ch, 0.5, 4.0));
+        .push(model::untargeted_automation(ch, 0.5, 4.0));
     let t = a
         .state
         .session

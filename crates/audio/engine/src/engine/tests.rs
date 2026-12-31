@@ -759,8 +759,7 @@ fn level_adjustments_scale_and_offset_the_channel() {
             channel: index,
             targets: vec![target::channel(0, id)],
             points,
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         });
         p.arrangements[0]
@@ -5490,8 +5489,7 @@ fn tempo_automation_resizes_the_ticks() {
         channel: 1,
         targets: vec![target::TEMPO],
         points: vec![AutoPoint::new(0.0, 0.25), AutoPoint::new(16.0, 0.25)],
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     p.arrangements[0]
@@ -5540,8 +5538,7 @@ fn automation_clips_drive_channel_and_mixer() {
         channel: 1,
         targets: vec![target::channel(0, 0)],
         points: vec![AutoPoint::new(0.0, 1.0), AutoPoint::new(8.0, 0.0)],
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     };
     p.automations.push(a);
@@ -5600,8 +5597,7 @@ fn add_auto(p: &mut Project, target: u32, points: Vec<model::AutoPoint>, start: 
         channel: index,
         targets: vec![target],
         points,
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     p.arrangements[0]
@@ -5853,8 +5849,7 @@ fn an_automation_clip_drives_every_target_it_is_linked_to() {
         channel: 1,
         targets,
         points: flat(0.25),
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     // A later clip on mixer track 2 only: it decides that target while the first keeps the others.
@@ -5862,8 +5857,7 @@ fn an_automation_clip_drives_every_target_it_is_linked_to() {
         channel: 2,
         targets: vec![target::mixer(2, target::MIXER_VOLUME)],
         points: flat(0.5),
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     p.arrangements[0]
@@ -5936,8 +5930,7 @@ fn automation_drives_mixer_slots_equaliser_sends_and_separation() {
             channel: index,
             targets: vec![t],
             points,
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         });
         p.arrangements[0]
@@ -6058,8 +6051,7 @@ fn automation_values_are_one_tick_ahead_and_passed_on_when_changed() {
         channel: 1,
         targets: vec![target::channel(0, target::CHANNEL_PITCH)],
         points,
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     };
     p.automations.push(a);
@@ -6141,8 +6133,7 @@ fn automated_levels_reach_a_hosted_instrument_without_steps() {
         channel: 1,
         targets: vec![target::channel(0, target::CHANNEL_PAN)],
         points,
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     p.arrangements[0]
@@ -6193,8 +6184,7 @@ fn a_clips_range_and_lfo_shape_the_values_handed_on() {
             channel: 1,
             targets: vec![tgt],
             points,
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo,
         });
         p.arrangements[0].clips.push(clip);
@@ -6666,8 +6656,7 @@ fn initial_values_are_set_where_the_song_loops() {
         channel: 1,
         targets: vec![target::channel(0, target::CHANNEL_PITCH)],
         points,
-        header: vec![0; 21],
-        tail: vec![],
+
         lfo: Default::default(),
     });
     p.arrangements[0]
@@ -6726,8 +6715,7 @@ fn seeking_past_a_finished_clip_keeps_its_last_value() {
             channel: index,
             targets: vec![target::channel(0, target::CHANNEL_PITCH)],
             points,
-            header: vec![0; 21],
-            tail: vec![],
+
             lfo: Default::default(),
         });
     }

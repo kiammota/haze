@@ -110,7 +110,7 @@ pub(crate) fn read_saved_project_for_test(path: &Path) -> model::Project {
     } else {
         std::fs::read(path).unwrap()
     };
-    flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap()
+    (hz::decoder::decode(&bytes).unwrap()).project.clone()
 }
 
 /// Options Ã¢â€“Â¸ Detached (Haze's design, spec: ui/mixer.md Ã‚Â§6.2, ui/channel-rack.md Ã‚Â§17): the window bookkeeping,
