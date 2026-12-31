@@ -65,6 +65,13 @@ class KitExamplesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown kit category"):
             kit_examples(self.root)
 
+    def test_renamed_on_disk_kit_samples_are_discovered(self):
+        sample = self.write_sample("Kicks/Kick 001.wav")
+        self.manifest([{"category": "Kicks", "browse_category": "Kicks", "path": "Kicks/Legacy [001].wav"}])
+        groups = kit_category_groups(self.root)
+        self.assertEqual(groups["Kicks"], [sample])
+        self.assertEqual(kit_examples(self.root)["Kicks"], sample)
+
     def test_pcm_widths_and_late_transients(self):
         for width in (1, 2, 3, 4):
             with self.subTest(width=width):

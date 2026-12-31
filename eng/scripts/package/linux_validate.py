@@ -259,11 +259,20 @@ def kit_category_groups(source):
 
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
     groups = {category: [] for category in BROWSE_CATEGORIES}
+    any_manifest_file = False
     for item in manifest["samples"]:
         category = item.get("browse_category", item["category"])
         if category not in groups or item["category"] not in groups:
             raise ValueError(f"Unknown kit category: {category}")
-        groups[category].append(source / item["path"])
+        candidate = source / item["path"]
+        if candidate.is_file():
+            any_manifest_file = True
+            groups[category].append(candidate)
+    if manifest["samples"] and not any_manifest_file:
+        for category in BROWSE_CATEGORIES:
+            folder = source / category
+            if folder.is_dir():
+                groups[category].extend(sorted(folder.glob("*.wav")))
     return groups
 
 
