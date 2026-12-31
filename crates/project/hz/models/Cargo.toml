@@ -9,3 +9,4 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }

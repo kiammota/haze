@@ -101,8 +101,8 @@ Haze is a Cargo workspace of focused crates:
 
 | Crate | Responsibility |
 |---|---|
-| [`model`](../crates/project/model) | Project data model, free of I/O |
-| [`flp`](../crates/project/flp) | Lossless project event-stream reader and writer, and model mapping |
+| [`model`](../crates/project/hz/models) | Project data model, free of I/O |
+| [`flp`](../crates/project/flpcompat) | Lossless project event-stream reader and writer, and model mapping |
 | [`smf`](../crates/project/smf) | Standard MIDI files |
 | [`engine`](../crates/audio/engine) | Audio engine: sampler, mixer, routing, effects, envelopes, automation |
 | [`dsp`](../crates/audio/dsp) | DSP building blocks: level curve, pan split, gain glides, mixer matrix and equaliser |
