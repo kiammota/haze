@@ -199,19 +199,3 @@ Haze is distributed under the [GNU General Public License v3.0 or later](LICENSE
 All contributions must comply with the project's licensing and clean-room engineering requirements.
 
 Haze is not affiliated with Image-Line Software, Steinberg Media Technologies GmbH or their respective products.
-
----
-
-<div align="center">
-
-**Haze**
-
-*"**H**ardcore **A**udio **Z**one **E**ngine"*
-
-Free software for music creation.
-
-[GitHub](https://github.com/kiammota/haze) ·
-[Issues](https://github.com/kiammota/haze/issues) ·
-[Release readiness](docs/release-readiness-1.0.md)
-
-</div>
