@@ -4542,6 +4542,43 @@ mod tests {
         eprintln!("HAZE_TEST_PASS case=hosts_an_effect");
     }
 
+    /// Exercise a real instrument through the same host interface used by the engine.
+    /// Set OS_CLAP_INSTRUMENT to a locally installed .clap to enable this test.
+    #[test]
+    fn external_instrument_plays_chords_and_releases() {
+        let Some(path) = std::env::var_os("OS_CLAP_INSTRUMENT") else {
+            eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_CLAP_INSTRUMENT_unset");
+            return;
+        };
+        let lib = Library::load(Path::new(&path)).expect("load instrument");
+        let descriptor = lib.plugins.iter().find(|d| d.is_instrument()).unwrap();
+        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &descriptor.id)
+            .expect("create instrument");
+        let mut plugin = shared.lock().unwrap();
+        plugin.set_render_offline(true);
+        assert!(plugin.activate(48_000));
+        let state = plugin.save_state().expect("save instrument state");
+        assert!(plugin.load_state(&state), "restore instrument state");
+        let (mut left, mut right) = ([0.0; 512], [0.0; 512]);
+        let mut peak = 0.0_f32;
+        for _ in 0..32 {
+            for (offset, key) in [(0, 60), (8, 64), (16, 67), (24, 72)] {
+                plugin.note_on(offset, key, 0.8);
+            }
+            plugin.process(48_000, &mut left, &mut right);
+            peak = left.iter().chain(&right).fold(peak, |p, v| p.max(v.abs()));
+            for (offset, key) in [(32, 60), (40, 64), (48, 67), (56, 72)] {
+                plugin.note_off(offset, key);
+            }
+            plugin.process(48_000, &mut left, &mut right);
+        }
+        assert!(peak > 0.0001, "instrument produced no audio: {peak}");
+        plugin.reset();
+        plugin.process(48_000, &mut left, &mut right);
+        assert!(left.iter().chain(&right).all(|v| v.is_finite()));
+        eprintln!("HAZE_TEST_PASS case=external_instrument_plays_chords_and_releases peak={peak}");
+    }
+
     /// The whole path Haze uses: a pattern on a plugin channel, played by the engine through the hosted .clap.
     #[test]
     fn engine_plays_a_pattern_through_haze_sampler() {

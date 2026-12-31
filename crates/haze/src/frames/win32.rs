@@ -104,11 +104,14 @@ unsafe fn set_hover_frame(frame: Option<HWND>) {
     });
 }
 
-/// Transfer keyboard focus once when entering a native editor. Keep the
-/// editor's selected control while the pointer moves within the same frame.
+/// Transfer keyboard focus on entering or clicking a native editor. Keep the
+/// selected control while the pointer stays within the same frame.
 unsafe extern "system" fn mouse_focus_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if code == 0 && wp == WM_MOUSEMOVE as usize && lp != 0 {
+        if code == 0
+            && matches!(wp as u32, WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_RBUTTONDOWN)
+            && lp != 0
+        {
             let hovered = (*(lp as *const MOUSEHOOKSTRUCT)).hwnd;
             let mut process = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &mut process);

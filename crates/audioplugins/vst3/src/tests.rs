@@ -775,6 +775,44 @@ fn hosts_a_plugin_from_env() {
     eprintln!("HAZE_TEST_PASS case=hosts_a_plugin_from_env");
 }
 
+/// Stress an installed instrument's note stream and state through the normal host.
+#[test]
+fn external_instrument_plays_chords_and_releases() {
+    let Some(path) = std::env::var_os("OS_VST3_INSTRUMENT") else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_VST3_INSTRUMENT_unset");
+        return;
+    };
+    let module = Module::load(Path::new(&path)).expect("load instrument");
+    let descriptor = module.plugins().iter().find(|d| d.is_instrument()).unwrap();
+    let shared = module
+        .clone()
+        .create(&descriptor.id)
+        .expect("create instrument");
+    let mut plugin = shared.lock().unwrap();
+    plugin.set_render_offline(true);
+    assert!(plugin.activate(48_000));
+    let state = plugin.save_state().expect("save instrument state");
+    assert!(plugin.load_state(&state));
+    let (mut left, mut right) = ([0.0; 512], [0.0; 512]);
+    let mut peak = 0.0_f32;
+    for _ in 0..32 {
+        for (offset, key) in [(0, 60), (8, 64), (16, 67), (24, 72)] {
+            plugin.note_on(offset, key, 0.8);
+        }
+        plugin.process(48_000, &mut left, &mut right);
+        peak = left.iter().chain(&right).fold(peak, |p, v| p.max(v.abs()));
+        for (offset, key) in [(32, 60), (40, 64), (48, 67), (56, 72)] {
+            plugin.note_off(offset, key);
+        }
+        plugin.process(48_000, &mut left, &mut right);
+    }
+    assert!(peak > 0.0001, "instrument produced no audio: {peak}");
+    plugin.reset();
+    plugin.process(48_000, &mut left, &mut right);
+    assert!(left.iter().chain(&right).all(|v| v.is_finite()));
+    eprintln!("HAZE_TEST_PASS case=external_instrument_plays_chords_and_releases peak={peak}");
+}
+
 /// A plug-in whose edit controller is a class of its own, the layout of most VST 3 plug-ins (`mock.rs`).
 mod separate {
     use super::*;
@@ -2113,27 +2151,31 @@ fn named_voices_release_and_tune_their_own_note_on_the_same_key() {
     );
 }
 
-/// Past the notes kept per key the oldest is forgotten: its note off ends the pitch, the others keep their ids.
+/// Overflow releases the oldest voice and consumes its eventual note off.
 #[test]
 fn note_ids_past_the_per_key_store() {
     let mut ids = NoteIds::new();
     let mut ons = Vec::new();
+    let mut releases = Vec::new();
     for _ in 0..HELD_PER_KEY + 1 {
-        let e = ids
-            .event(Note {
-                order: 0,
-                time: 0,
-                kind: NoteKind::On,
-                key: 50,
-                velocity: 1.0,
-                ch: 0,
-            })
-            .unwrap();
+        let note = Note {
+            order: 0,
+            time: 0,
+            kind: NoteKind::On,
+            key: 50,
+            velocity: 1.0,
+            ch: 0,
+        };
+        if let Some(release) = ids.release_oldest_if_full(note) {
+            releases.push(unsafe { release.event.note_off.note_id });
+        }
+        let e = ids.event(note).unwrap();
         ons.push(unsafe { e.event.note_on.note_id });
     }
+    assert_eq!(releases, ons[..1]);
     assert_eq!(ids.held(50), HELD_PER_KEY);
-    let mut offs: Vec<i32> = (0..HELD_PER_KEY + 1)
-        .map(|_| unsafe {
+    let offs: Vec<i32> = (0..HELD_PER_KEY + 1)
+        .filter_map(|_| {
             ids.event(Note {
                 order: 0,
                 time: 0,
@@ -2142,12 +2184,8 @@ fn note_ids_past_the_per_key_store() {
                 velocity: 0.0,
                 ch: 0,
             })
-            .unwrap()
-            .event
-            .note_off
-            .note_id
+            .map(|event| unsafe { event.event.note_off.note_id })
         })
         .collect();
-    assert_eq!(offs.pop(), Some(-1));
     assert_eq!(offs, ons[1..]);
 }

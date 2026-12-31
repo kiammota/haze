@@ -711,10 +711,13 @@ pub struct EventList {
     events: RefCell<Vec<Event>>,
 }
 
+// Each incoming note may also release an older voice when its per-key store fills.
+const MAX_PROCESS_EVENTS: usize = MAX_EVENTS * 2;
+
 impl EventList {
     pub fn create() -> Com<EventList> {
         Com::new(EventList::allocate(RefCell::new(Vec::with_capacity(
-            MAX_EVENTS,
+            MAX_PROCESS_EVENTS,
         ))))
     }
 
@@ -724,7 +727,7 @@ impl EventList {
 
     pub fn push(&self, e: Event) {
         let mut events = self.events.borrow_mut();
-        if events.len() < MAX_EVENTS {
+        if events.len() < MAX_PROCESS_EVENTS {
             events.push(e);
         }
     }

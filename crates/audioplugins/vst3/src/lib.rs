@@ -1489,6 +1489,16 @@ impl Plugin {
             let e = self.queue[i];
             if (e.time as usize) < n {
                 if self.takes_notes {
+                    let release = if matches!(e.kind, NoteKind::On | NoteKind::VoiceOn(_)) {
+                        self.note_ids.release_oldest_if_full(e)
+                    } else {
+                        None
+                    };
+                    if let Some(release) = release {
+                        self.ledger
+                            .release_voice(unsafe { release.event.note_off.note_id });
+                        ev.push(release);
+                    }
                     if let Some(event) = self.note_ids.event(e) {
                         // SAFETY: the kind determines which member of the event union was filled by `event`.
                         match e.kind {
@@ -1667,8 +1677,7 @@ impl Plugin {
     }
 }
 
-/// Most notes of one key the host remembers as held for their note offs; past it the oldest is forgotten (its note off
-/// then goes out with id -1, which ends the pitch).
+/// Most notes of one key the host remembers as held for their note offs.
 const HELD_PER_KEY: usize = 16;
 
 /// Note ids (spec §5): the next id to give; per key, the id of its latest note on (-1 = none, for tunings) and the MIDI
@@ -1680,6 +1689,8 @@ struct NoteIds {
     chs: [u8; 128],
     held: [[(i32, u8, Option<u32>); HELD_PER_KEY]; 128],
     count: [u8; 128],
+    /// Untagged notes already released on overflow, whose eventual offs must be consumed.
+    retired: [u32; 128],
 }
 
 impl NoteIds {
@@ -1690,7 +1701,39 @@ impl NoteIds {
             chs: [0; 128],
             held: [[(-1, 0, None); HELD_PER_KEY]; 128],
             count: [0; 128],
+            retired: [0; 128],
         }
+    }
+
+    /// Release the oldest voice before its slot is reused. Forgetting its ID
+    /// would leave the plugin holding a voice that can no longer be addressed.
+    fn release_oldest_if_full(&mut self, note: Note) -> Option<Event> {
+        let key = usize::from(note.key.min(127));
+        if usize::from(self.count[key]) < HELD_PER_KEY {
+            return None;
+        }
+        let (id, channel, voice) = self.held[key][0];
+        self.held[key].copy_within(1.., 0);
+        self.count[key] -= 1;
+        if voice.is_none() {
+            self.retired[key] = self.retired[key].saturating_add(1);
+        }
+        Some(Event {
+            bus_index: 0,
+            sample_offset: note.time as i32,
+            ppq_position: 0.0,
+            flags: 0,
+            type_: NOTE_OFF_EVENT,
+            event: EventData {
+                note_off: NoteOffEvent {
+                    channel: i16::from(channel),
+                    pitch: i16::from(note.key),
+                    velocity: 0.0,
+                    note_id: id,
+                    tuning: 0.0,
+                },
+            },
+        })
     }
 
     /// Notes on of `key` still waiting for their note offs.
@@ -1734,6 +1777,10 @@ impl NoteIds {
                 (NOTE_ON_EVENT, EventData { note_on: on })
             }
             NoteKind::Off | NoteKind::VoiceOff(_) => {
+                if n.kind == NoteKind::Off && self.retired[key] > 0 {
+                    self.retired[key] -= 1;
+                    return None;
+                }
                 let position = match n.kind {
                     NoteKind::VoiceOff(voice) => self.held[key][..usize::from(self.count[key])]
                         .iter()
@@ -2076,6 +2123,9 @@ impl engine::Instrument for Plugin {
     /// again before any block has run.
     fn reset(&mut self) {
         self.note_overflow = false;
+        // Evicted voices were already released. Reset offs must reach the
+        // voices still held by the plugin.
+        self.note_ids.retired.fill(0);
         self.queue.retain(|n| matches!(n.kind, NoteKind::Off));
         // Leave room for every held note's release even if the input queue was saturated.
         if self.queue.len() > MAX_NOTES / 2 {
