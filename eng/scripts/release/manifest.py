@@ -83,6 +83,42 @@ def assets(dist, channel, version, base, *, downloads=None):
             for platform, name in programs(channel, version).items()}
 
 
+def packages(dist, channel, version, base, *, downloads=None):
+    """Per-platform package variants so the updater can select installer vs portable vs AppImage."""
+    downloads = fingerprints(dist, channel, version) if downloads is None else downloads
+    files = names.published(channel, version)
+
+    def entry(filename):
+        return {"url": f"{base}/{filename}", **downloads[filename]}
+
+    return {
+        "windows-x86_64": {
+            "installer": entry(files["windows-x86_64"]["installer"]),
+            "portable": entry(files["windows-x86_64"]["portable"]),
+        },
+        "linux-x86_64": {
+            "appimage": entry(files["linux-x86_64"]["program"]),
+            "archive": entry(files["linux-x86_64"]["archive"]),
+        },
+        "macos-aarch64": {
+            "app": entry(files["macos-aarch64"]["program"]),
+        },
+    }
+
+
+def write_sha256sums(dist, output):
+    """Write standard `sha256sum` lines for every release artifact in `dist` (excluding `SHA256SUMS`)."""
+    dist = Path(dist)
+    output = Path(output)
+    lines = []
+    for path in sorted(dist.iterdir(), key=lambda item: item.name):
+        if path.name == output.name or path.is_symlink() or not path.is_file():
+            continue
+        lines.append(f"{sha256(path)}  {path.name}\n")
+    output.write_text("".join(lines), encoding="utf-8", newline="\n")
+    return output
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for arg in ("channel", "version", "commit", "repo", "tag", "notes", "dist", "out"):
@@ -95,8 +131,9 @@ def main():
     with open(a.notes, encoding="utf-8") as f:
         changes = notes(f.read())
     page = f"https://github.com/{a.repo}/releases/tag/{a.tag}"
-    found = assets(a.dist, a.channel, a.version, f"https://github.com/{a.repo}/releases/download/{a.tag}",
-                   downloads=downloads)
+    base = f"https://github.com/{a.repo}/releases/download/{a.tag}"
+    found = assets(a.dist, a.channel, a.version, base, downloads=downloads)
+    grouped = packages(a.dist, a.channel, a.version, base, downloads=downloads)
     manifest = {
         "channel": a.channel,
         "version": a.version,
@@ -105,6 +142,7 @@ def main():
         "page": page,
         "notes": changes,
         "assets": found,
+        "packages": grouped,
         "downloads": downloads,
     }
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:

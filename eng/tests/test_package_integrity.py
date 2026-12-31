@@ -37,6 +37,10 @@ class PackageIntegrityTests(unittest.TestCase):
                             if kind == "plugins":
                                 archive.writestr("root/VST3/Example.vst3/Contents/x86_64-linux/Example.so", b"plugin")
                                 archive.writestr("root/CLAP/Example.clap", b"plugin")
+                            elif kind == "portable" or "portable" in name:
+                                archive.writestr("Haze-1.0.0-win-x64-portable/Haze.exe", b"MZapp")
+                                archive.writestr("Haze-1.0.0-win-x64-portable/.haze-portable", b"portable")
+                                archive.writestr("Haze-1.0.0-win-x64-portable/share/haze/kit.json", b"{}")
                             else:
                                 archive.writestr("Haze.app/Contents/MacOS/haze", b"app")
                     elif name.endswith(".tar.gz"):
@@ -57,12 +61,16 @@ class PackageIntegrityTests(unittest.TestCase):
             downloads = release_manifest.fingerprints(dist, "stable", "1.0.0")
             manifest = {"channel": "stable", "version": "1.0.0", "commit": "abc", "downloads": downloads,
                         "assets": release_manifest.assets(dist, "stable", "1.0.0", "https://example.invalid",
-                                                          downloads=downloads)}
+                                                          downloads=downloads),
+                        "packages": release_manifest.packages(dist, "stable", "1.0.0", "https://example.invalid",
+                                                              downloads=downloads)}
             manifest_path = dist / "stable.json"
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            release_manifest.write_sha256sums(dist, dist / "SHA256SUMS")
             success = subprocess.CompletedProcess(["minisign"], 0, "", "")
             with patch.object(integrity, "capture", return_value=success):
-                self.assertTrue(integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root))
+                self.assertTrue(integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root,
+                                                 require_checksums=True))
                 for name in downloads:
                     with self.subTest(tampered=name):
                         path = dist / name
@@ -72,11 +80,21 @@ class PackageIntegrityTests(unittest.TestCase):
                             integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)
                         path.write_bytes(original)
                 changed = dict(manifest, downloads={name: value for name, value in downloads.items()
-                                                   if name != "Haze.msi"})
+                                                   if name != "haze-1.0.0-win-x64-setup.exe"})
                 manifest_path.write_text(json.dumps(changed), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "every expected"):
                     integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                release_manifest.write_sha256sums(dist, dist / "SHA256SUMS")
+                (dist / "SHA256SUMS").write_text(
+                    (dist / "SHA256SUMS").read_text(encoding="utf-8").replace(
+                        downloads["haze-1.0.0-win-x64-setup.exe"]["sha256"], "0" * 64
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                    integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root, require_checksums=True)
+                (dist / "SHA256SUMS").unlink()
                 (dist / "unverified.zip").write_bytes(b"extra")
                 with self.assertRaisesRegex(ValueError, "unexpected"):
                     integrity.verify(dist, "stable", "1.0.0", "abc", "key", root=root)

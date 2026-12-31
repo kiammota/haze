@@ -13,9 +13,7 @@ their platform rather than a version (the release they are in has it):
     Haze-Nightly-Plugins-Linux-x64.zip
     Haze-Nightly-Plugins-macOS-arm64.zip
 
-The rest already say Nightly (HazeNightly.msi, .exe, .AppImage, .dmg). A download's name never reaches an
-installed copy: the updater replaces the program it was started from under that one's name, so renaming them never
-breaks a shortcut. Haze's release page finds the files by these names.
+Haze's release page finds the files by these names.
 
     names.py rename <dist> <channel> <version>     gives the built files in <dist> their published names
 """
@@ -28,14 +26,24 @@ PLATFORMS = {"windows-x86_64": "Windows-x64", "linux-x86_64": "Linux-x64", "maco
 
 
 def built(channel, version):
-    """Per platform: the program (what the updater downloads), the installer (None on Linux) and the plugins zip, as
-    the build jobs name them."""
+    """Per platform: the program/portable download, installer and plugins zip, as the build jobs name them."""
     stem = "HazeNightly" if channel == "nightly" else "Haze"
+    prefix = "haze-nightly" if channel == "nightly" else "haze"
+    portable_prefix = "Haze-Nightly" if channel == "nightly" else "Haze"
     plugins = lambda p: f"Haze-Plugins-{version}-{p}.zip"
     return {
-        "windows-x86_64": {"program": f"{stem}.exe", "installer": f"{stem}.msi", "plugins": plugins("windows-x86_64")},
-        "linux-x86_64": {"program": f"{stem}.AppImage", "installer": None, "plugins": plugins("linux-x86_64"),
-                           "archive": f"Haze-{version}-linux-x86_64.tar.gz"},
+        "windows-x86_64": {
+            "program": f"{portable_prefix}-{version}-win-x64-portable.zip",
+            "portable": f"{portable_prefix}-{version}-win-x64-portable.zip",
+            "installer": f"{prefix}-{version}-win-x64-setup.exe",
+            "plugins": plugins("windows-x86_64"),
+        },
+        "linux-x86_64": {
+            "program": f"{prefix}-{version}-linux-x86_64.AppImage",
+            "installer": None,
+            "plugins": plugins("linux-x86_64"),
+            "archive": f"{portable_prefix}-{version}-linux-x86_64.tar.gz",
+        },
         "macos-aarch64": {
             "program": f"Haze-{version}-macos-aarch64.zip",
             "installer": f"{stem}.dmg",

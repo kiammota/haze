@@ -15,7 +15,7 @@ from pathlib import Path
 
 from eng.scripts.common.process import ROOT, capture
 from eng.scripts.package.plugins import plugin_config
-from eng.scripts.release.manifest import download_names, fingerprints, sha256
+from eng.scripts.release.manifest import download_names, fingerprints, packages as manifest_packages, sha256
 from eng.scripts.release.names import published
 
 
@@ -25,26 +25,70 @@ def verify_archive(path, kind, names):
         if bad:
             raise ValueError(f"{path.name}: corrupt entry {bad}")
         entries = ["/" + name.replace("\\", "/").lstrip("/") for name in archive.namelist()]
-    if kind == "app":
-        if not any(".app/Contents/MacOS/haze" in name for name in entries):
-            raise ValueError(f"{path.name}: missing application executable")
-    else:
-        for name in names:
-            if not any(f"/VST3/{name}.vst3/Contents/" in entry and
-                       entry.rsplit("/", 1)[-1] in (name, name + ".vst3", name + ".so") for entry in entries):
-                raise ValueError(f"{path.name}: missing {name} VST3")
-            if not any(entry.endswith(f"/CLAP/{name}.clap") or f"/CLAP/{name}.clap/Contents/MacOS/{name}" in entry
-                       for entry in entries):
-                raise ValueError(f"{path.name}: missing {name} CLAP")
+        if kind == "app":
+            if not any(".app/Contents/MacOS/haze" in name for name in entries):
+                raise ValueError(f"{path.name}: missing application executable")
+        elif kind == "portable":
+            exe_names = ("Haze.exe", "HazeNightly.exe")
+            exes = [entry for entry in entries if entry.rsplit("/", 1)[-1] in exe_names]
+            if len(exes) != 1:
+                raise ValueError(f"{path.name}: missing portable application executable")
+            with archive.open(exes[0].lstrip("/")) as stream:
+                if stream.read(2) != b"MZ":
+                    raise ValueError(f"{path.name}: invalid portable executable signature")
+            if not any(entry.endswith("/.haze-portable") for entry in entries):
+                raise ValueError(f"{path.name}: missing portable marker")
+            if not any("/share/haze/" in entry for entry in entries):
+                raise ValueError(f"{path.name}: missing runtime resources")
+        else:
+            for name in names:
+                if not any(f"/VST3/{name}.vst3/Contents/" in entry and
+                           entry.rsplit("/", 1)[-1] in (name, name + ".vst3", name + ".so") for entry in entries):
+                    raise ValueError(f"{path.name}: missing {name} VST3")
+                if not any(entry.endswith(f"/CLAP/{name}.clap") or f"/CLAP/{name}.clap/Contents/MacOS/{name}" in entry
+                           for entry in entries):
+                    raise ValueError(f"{path.name}: missing {name} CLAP")
 
 
-def verify(directory, channel, version, commit, public_key, *, root=ROOT):
+def verify_checksums(directory, checksums_file):
+    """Verify `SHA256SUMS` covers every release file in `directory` with matching SHA-256 digests."""
+    if checksums_file.is_symlink() or not checksums_file.is_file() or not checksums_file.stat().st_size:
+        raise ValueError(f"Missing, empty or non-regular {checksums_file.name}")
+    actual_files = {
+        path.name: path
+        for path in directory.iterdir()
+        if path.name != checksums_file.name
+    }
+    recorded = {}
+    for line_no, raw in enumerate(checksums_file.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip():
+            continue
+        if "  " not in raw:
+            raise ValueError(f"{checksums_file.name}:{line_no}: invalid sha256sum entry")
+        digest, name = raw.split("  ", 1)
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError(f"{checksums_file.name}:{line_no}: invalid digest")
+        if name in recorded:
+            raise ValueError(f"{checksums_file.name}: duplicate entry for {name}")
+        recorded[name] = digest
+    if set(recorded) != set(actual_files):
+        raise ValueError(f"{checksums_file.name} does not match the files in {directory}")
+    for name, path in sorted(actual_files.items()):
+        if sha256(path) != recorded[name]:
+            raise ValueError(f"{checksums_file.name}: digest mismatch for {name}")
+
+
+def verify(directory, channel, version, commit, public_key, *, root=ROOT, require_checksums=False):
     if not public_key:
         raise ValueError("A minisign public key is required")
     expected = download_names(channel, version)
     manifest = directory / f"{channel}.json"
     signature = directory / f"{channel}.json.minisig"
-    if not directory.is_dir() or {path.name for path in directory.iterdir()} != expected | {manifest.name, signature.name}:
+    checksums = directory / "SHA256SUMS"
+    allowed = expected | {manifest.name, signature.name}
+    if checksums.exists() or require_checksums:
+        allowed |= {checksums.name}
+    if not directory.is_dir() or {path.name for path in directory.iterdir()} != allowed:
         raise ValueError("Release directory contains missing or unexpected downloads")
     for path in (manifest, signature):
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
@@ -65,6 +109,14 @@ def verify(directory, channel, version, commit, public_key, *, root=ROOT):
     for name in sorted(expected):
         if signed[name] != actual[name]:
             raise ValueError(f"Manifest hash or size mismatch for {name}")
+    if "packages" in data:
+        if not data.get("assets"):
+            raise ValueError("Updater manifest assets missing")
+        sample_url = next(iter(data["assets"].values())).get("url", "")
+        base = sample_url.rsplit("/", 1)[0]
+        expected_packages = manifest_packages(directory, channel, version, base, downloads=actual)
+        if data["packages"] != expected_packages:
+            raise ValueError("Updater manifest packages do not match downloads")
 
     names = [plugin["name"] for plugin in plugin_config(root)["plugins"]]
     files = published(channel, version)
@@ -89,7 +141,8 @@ def verify(directory, channel, version, commit, public_key, *, root=ROOT):
                     if not any(name.endswith("/bin/haze") for name in entries):
                         raise ValueError(f"{filename}: missing application executable")
             elif filename.endswith(".zip"):
-                verify_archive(path, "plugins" if kind == "plugins" else "app", names)
+                archive_kind = "plugins" if kind == "plugins" else ("portable" if kind == "portable" or "portable" in filename else "app")
+                verify_archive(path, archive_kind, names)
             elif filename.endswith(".exe") or filename.endswith(".msi") or filename.endswith(".AppImage"):
                 magic = {".exe": b"MZ", ".msi": bytes.fromhex("d0cf11e0a1b11ae1"), ".AppImage": b"\x7fELF"}
                 with path.open("rb") as f:
@@ -102,6 +155,8 @@ def verify(directory, channel, version, commit, public_key, *, root=ROOT):
                     f.seek(-512, os.SEEK_END)
                     if f.read(4) != b"koly":
                         raise ValueError(f"{filename}: invalid disk image trailer")
+    if checksums.exists() or require_checksums:
+        verify_checksums(directory, checksums)
     return True
 
 
@@ -112,9 +167,11 @@ def main(argv=None):
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--public-key", default=os.environ.get("MINISIGN_PUBLIC_KEY"))
+    parser.add_argument("--require-checksums", action="store_true")
     args = parser.parse_args(argv)
     try:
-        verify(args.directory, args.channel, args.version, args.commit, args.public_key)
+        verify(args.directory, args.channel, args.version, args.commit, args.public_key,
+               require_checksums=args.require_checksums)
         print("Release artifacts verified")
         return 0
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError, subprocess.TimeoutExpired) as error:

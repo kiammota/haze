@@ -28,8 +28,9 @@ class CandidateTests(unittest.TestCase):
                 snapshot = Path(integrity.command[integrity.command.index("--directory") + 1])
                 self.assertNotEqual(snapshot, source)
                 self.assertEqual(kwargs["downloads"], candidate.hashes(snapshot, "stable", "1.0.0"))
-                (source / "Haze.exe").write_bytes(b"modified original")
-                self.assertEqual((snapshot / "Haze.exe").read_bytes(), b"Haze.exe")
+                target_name = "haze-1.0.0-win-x64-setup.exe"
+                (source / target_name).write_bytes(b"modified original")
+                self.assertEqual((snapshot / target_name).read_bytes(), target_name.encode())
                 snapshots.append(snapshot)
                 return 0
 
@@ -57,11 +58,12 @@ class CandidateTests(unittest.TestCase):
             output = root / "stage"
             candidate.stage(report, source, output, "abc", "stable", "1.0.0")
             verify_report(output / "release.json", "abc", "stable", "1.0.0", output / "dist")
-            (output / "dist/Haze.exe").write_bytes(b"changed")
+            target_name = "haze-1.0.0-win-x64-setup.exe"
+            (output / "dist" / target_name).write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "differ"):
                 verify_report(output / "release.json", "abc", "stable", "1.0.0", output / "dist")
-            self.assertEqual((source / "Haze.exe").read_bytes(), b"Haze.exe")
-            (source / "Haze.exe").write_bytes(b"replaced after validation")
+            self.assertEqual((source / target_name).read_bytes(), target_name.encode())
+            (source / target_name).write_bytes(b"replaced after validation")
             with self.assertRaisesRegex(ValueError, "differ"):
                 candidate.stage(report, source, root / "another-stage", "abc", "stable", "1.0.0")
             self.assertFalse((root / "another-stage").exists())

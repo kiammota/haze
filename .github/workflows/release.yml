@@ -12,12 +12,9 @@
 # Run workflow with "dry run" builds and packages everything and signs the manifest, then keeps the lot as the run's
 # artifacts instead of publishing it.
 #
-# Each release has Haze for Windows (.exe), Linux (.AppImage) and macOS (Apple silicon .app, zipped), each
-# carrying its updater, and Haze's plugins for other DAWs (VST3 and CLAP, a zip per platform). Beside them are
-# the installers for a first install (docs/installers.md): for Windows an .msi, for macOS a .dmg. The
-# updater never uses those: it replaces the program. The manifest
-# (nightly.json or stable.json) is signed with minisign: the repository secret MINISIGN_SECRET_KEY signs it, and the
-# repository variable MINISIGN_PUBLIC_KEY, built into the updater, checks it.
+# Each release has Haze for Windows (Inno Setup installer + portable ZIP), Linux (.AppImage + .tar.gz) and macOS
+# (Apple silicon .app, zipped + .dmg), each carrying its updater, Haze's plugins for other DAWs (VST3 and CLAP, a zip
+# per platform), SHA256SUMS, and the minisign-signed manifest (nightly.json or stable.json).
 name: Release
 
 on:
@@ -39,6 +36,10 @@ on:
         description: "With dry run: rehearse this release tag (e.g. v0.1.0) instead of a nightly"
         type: string
         default: ''
+      promote_validated:
+        description: "Promote downloads previously approved by Engineering release validation without rebuilding"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -93,13 +94,16 @@ jobs:
           REHEARSE_TAG: ${{ inputs.rehearse_tag }}
         run: python3 -m eng release plan --ci
 
+      - name: Verify packaging and release scripts
+        if: steps.plan.outputs.skip != 'true'
+        run: python3 -m eng test --suite python
+
   build:
     name: ${{ matrix.name }}
     needs: plan
-    # A final release promotes the exact downloads validated in the dry run.
     if: >-
       needs.plan.outputs.skip != 'true' &&
-      (inputs.dry_run || needs.plan.outputs.channel != 'stable' || contains(needs.plan.outputs.version, '-rc.'))
+      !inputs.promote_validated
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -135,7 +139,7 @@ jobs:
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb xauth libx11-6 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb xauth libx11-6 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0 patchelf
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -174,14 +178,19 @@ jobs:
       - name: Build the plugins
         run: python -m eng package plugins
 
-      # A fixed version: WiX 7 asks everyone building with it to accept its maintainers' licence (docs/installers.md).
-      - name: Install WiX
+      - name: Verify updater and resource paths
+        run: cargo test --locked -p updater -p paths
+
+      - name: Ensure Inno Setup
         if: runner.os == 'Windows'
         run: |
-          dotnet tool install --global wix --version 6.0.2
-          export PATH="$PATH:$HOME/.dotnet/tools"
-          cygpath -w "$HOME/.dotnet/tools" >>"$GITHUB_PATH"
-          wix extension add -g WixToolset.Util.wixext/6.0.2
+          set -euo pipefail
+          if [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+            echo "C:\Program Files (x86)\Inno Setup 6" >> "$GITHUB_PATH"
+          elif ! command -v iscc >/dev/null 2>&1; then
+            choco install innosetup -y --no-progress
+            echo "C:\Program Files (x86)\Inno Setup 6" >> "$GITHUB_PATH"
+          fi
 
       - name: Install AppImage tool
         if: runner.os == 'Linux'
@@ -195,6 +204,10 @@ jobs:
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
 
       - name: Assemble release downloads
+        env:
+          WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+          WINDOWS_SIGN_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGN_TIMESTAMP_URL }}
         run: python -m eng package assemble --platform "$PLATFORM" --channel "$HAZE_CHANNEL" --version "$HAZE_VERSION" --output dist
 
       - name: Validate Linux downloads
@@ -205,9 +218,13 @@ jobs:
         if: runner.os != 'Linux'
         run: |
           reference=target/release/haze
-          [ "$RUNNER_OS" != Windows ] || reference="$reference.exe"
+          extra=""
+          if [ "$RUNNER_OS" = Windows ]; then
+            reference="$reference.exe"
+            extra="--test-install"
+          fi
           python -m eng.scripts.package.native_validate --directory dist --platform "$PLATFORM" \
-            --version "$HAZE_VERSION" --channel "$HAZE_CHANNEL" --reference "$reference"
+            --version "$HAZE_VERSION" --channel "$HAZE_CHANNEL" --reference "$reference" $extra
 
       - uses: actions/upload-artifact@v4
         with:
@@ -221,8 +238,7 @@ jobs:
     if: >-
       always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' &&
       (needs.build.result == 'success' ||
-      (needs.build.result == 'skipped' && !inputs.dry_run && needs.plan.outputs.channel == 'stable' &&
-      !contains(needs.plan.outputs.version, '-rc.')))
+      (needs.build.result == 'skipped' && !inputs.dry_run && inputs.promote_validated))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -231,7 +247,7 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       PREVIOUS: ${{ needs.plan.outputs.previous }}
       SHA: ${{ needs.plan.outputs.sha }}
-      PROMOTE_VALIDATED: ${{ !inputs.dry_run && needs.plan.outputs.channel == 'stable' && !contains(needs.plan.outputs.version, '-rc.') }}
+      PROMOTE_VALIDATED: ${{ !inputs.dry_run && inputs.promote_validated }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -344,10 +360,21 @@ jobs:
           minisign -V -P "$public" -m "dist/$CHANNEL.json"
           cat "dist/$CHANNEL.json"
 
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          python3 -c '
+          from pathlib import Path
+          from eng.scripts.release.manifest import write_sha256sums
+          write_sha256sums(Path("dist"), Path("dist/SHA256SUMS"))
+          '
+          (cd dist && sha256sum -c SHA256SUMS)
+          cat dist/SHA256SUMS
+
       - name: Verify packaged downloads and signature
         env:
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
-        run: python3 -m eng package integrity --directory dist --channel "$CHANNEL" --version "$VERSION" --commit "$SHA"
+        run: python3 -m eng package integrity --directory dist --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" --require-checksums
 
       - name: Save the candidate for validation
         if: inputs.dry_run

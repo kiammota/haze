@@ -49,8 +49,9 @@ class ValidatedReleaseTests(unittest.TestCase):
             self.assertTrue(validated.find_validation("owner/repo", SHA, "stable", VERSION, output=output,
                                                       request=self.request(), fetch=self.fetch))
             verify_report(output / "release.json", SHA, "stable", VERSION, output / "dist")
+            target_name = "haze-1.0.0-win-x64-setup.exe"
             self.assertEqual((output / "dist/stable.json.minisig").read_bytes(), b"stable.json.minisig")
-            (output / "dist/Haze.exe").write_bytes(b"modified")
+            (output / "dist" / target_name).write_bytes(b"modified")
             with self.assertRaisesRegex(ValueError, "differ"):
                 verify_report(output / "release.json", SHA, "stable", VERSION, output / "dist")
 
@@ -65,7 +66,7 @@ class ValidatedReleaseTests(unittest.TestCase):
     def test_corrupt_download_cannot_be_promoted(self):
         def fetch_modified(repo, run_id, directory):
             self.fetch(repo, run_id, directory)
-            (directory / "dist/Haze.exe").write_bytes(b"modified")
+            (directory / "dist/haze-1.0.0-win-x64-setup.exe").write_bytes(b"modified")
 
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "approved"
@@ -84,12 +85,16 @@ class ValidatedReleaseTests(unittest.TestCase):
                                           request=self.request(), fetch=self.fetch)
             self.assertTrue(output.is_dir())
 
-    def test_workflow_promotes_final_but_keeps_rc_and_dry_run_builds(self):
+    def test_workflow_builds_on_tags_generates_checksums_and_supports_promotion(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn("contains(needs.plan.outputs.version, '-rc.')", workflow)
+        self.assertIn("tags: ['v*.*.*']", workflow)
+        self.assertIn("!inputs.promote_validated", workflow)
         self.assertIn("PROMOTE_VALIDATED", workflow)
         self.assertIn("python3 -m eng.scripts.release.validated", workflow)
         self.assertIn("python3 -m eng.scripts.release.ci", workflow)
+        self.assertIn("write_sha256sums", workflow)
+        self.assertIn("--require-checksums", workflow)
+        self.assertIn("Ensure Inno Setup", workflow)
         self.assertIn("cp -a \"$RUNNER_TEMP/validated/dist\" dist", workflow)
 
 
