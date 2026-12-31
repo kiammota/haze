@@ -12,7 +12,7 @@
 //!
 //! 1. At start (General ▸ Updates ▸ Automatically check for updates), or from HELP ▸ Check for updates, it checks the
 //!    channel; with Automatically download program updates on it downloads a newer build right away.
-//! 2. Haze offers it in a message box: Install and restart, Skip this version, Later.
+//! 2. Haze posts a notification that opens the update dialog, with install, skip and later options.
 //! 3. Install asks about unsaved changes as closing does, and closes; on the way out (`Updates::on_exit`) the updater
 //!    is started to wait for this process to end, put the new build in place of this one (the `.exe`, the AppImage
 //!    or the `.app`) and start it.
@@ -219,7 +219,7 @@ pub struct Updates {
     pub asked: bool,
     /// Install was chosen before the download was there: it installs once downloaded.
     pub install_when_staged: bool,
-    /// The update found, while its message box waits for a moment without a dialog (and is shown).
+    /// The update available from the notification.
     pub offer: Option<Found>,
     pub offer_due: bool,
     pub install: Option<Install>,
@@ -354,8 +354,9 @@ impl Updates {
         if enabled()
             && !off
             && crate::prefs::check(&crate::prefs::AUTO_CHECK_UPDATES)
-            && target().is_ok()
-            && let Err(e) = self.start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES))
+            && let Err(e) = self.start(
+                crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES) && target().is_ok(),
+            )
         {
             eprintln!("Haze: update check: {e}");
         }
@@ -497,9 +498,6 @@ impl crate::app::App {
                 "This copy of Haze was built from its source code, so it doesn't update itself: update it with git pull, then cargo run -p haze --release (see the README).",
             );
         }
-        if let Err(e) = target() {
-            return info(self, &e);
-        }
         if self.updates.busy() {
             self.updates.asked = true;
             self.state.message = Some("Already checking for updates".into());
@@ -507,7 +505,7 @@ impl crate::app::App {
         }
         match self
             .updates
-            .start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES))
+            .start(crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES) && target().is_ok())
         {
             Ok(()) => {
                 self.updates.asked = true;
@@ -582,27 +580,57 @@ impl crate::app::App {
                 }
             }
         }
-        let recording =
-            self.state.session.audio_rec.is_some() || self.state.session.track_rec.is_some();
-        if self.updates.offer_due && !self.modal_open() && !recording {
+        if self.updates.offer_due {
             self.updates.offer_due = false;
-            if let Some(f) = self.updates.offer.clone() {
-                let install = if f.staged.is_some() {
-                    "Install and restart"
-                } else {
-                    "Download and install"
-                };
-                let m = Msg::new(
-                    Kind::Info,
-                    "Update available",
-                    offer_text(&f),
-                    &[Answer::Yes, Answer::No, Answer::Cancel],
-                    Then::Update(f),
-                )
-                .labelled(&[install, "Skip this version", "Later"]);
-                self.show_msg(m);
+            if let Some(f) = self.updates.offer.as_ref() {
+                self.state.notifications.haze_update_available(&f.version);
+                self.invalidate();
             }
         }
+    }
+
+    /// Open the integrated update dialog from its notification.
+    pub fn show_update_offer(&mut self) -> bool {
+        use crate::dialog::{spans, Answer, Kind, Msg, Then};
+
+        if self.modal_open()
+            || self.state.session.audio_rec.is_some()
+            || self.state.session.track_rec.is_some()
+        {
+            return false;
+        }
+        let Some(offer) = self.updates.offer.clone() else {
+            return false;
+        };
+        if let Err(reason) = target() {
+            let details = format!("\n\n{reason}\n{}", offer.page);
+            let mut text = offer_text(&offer);
+            text.pop();
+            text.extend(spans(&[&details]));
+            self.show_msg(Msg::new(
+                Kind::Info,
+                "Haze update available",
+                text,
+                &[Answer::Ok],
+                Then::Nothing,
+            ));
+            return true;
+        }
+        let install = if offer.staged.is_some() {
+            "Install and restart"
+        } else {
+            "Download and install"
+        };
+        let message = Msg::new(
+            Kind::Info,
+            "Haze update available",
+            offer_text(&offer),
+            &[Answer::Yes, Answer::No, Answer::Cancel],
+            Then::Update(offer),
+        )
+        .labelled(&[install, "Skip this version", "Later"]);
+        self.show_msg(message);
+        true
     }
 
     /// The update's message box was answered: Install (Yes), Skip this version (No) or Later (Cancel).

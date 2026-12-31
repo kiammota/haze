@@ -96,6 +96,7 @@ impl App {
             ),
             Action::PluginInstall(_)
             | Action::NotifyDismiss(_)
+            | Action::NotifyOpenUpdate(_)
             | Action::NotifyToggleDetails(_) => true,
             Action::Palette(p) => !matches!(
                 p,
@@ -217,7 +218,12 @@ impl App {
         self.pressed = action.clone();
         self.armed = None;
         self.armed_right = None;
-        if let Some(a @ (Action::NotifyDismiss(_) | Action::NotifyToggleDetails(_))) = action {
+        if let Some(
+            a @ (Action::NotifyDismiss(_)
+            | Action::NotifyToggleDetails(_)
+            | Action::NotifyOpenUpdate(_)),
+        ) = action
+        {
             self.armed = Some(a);
             return;
         }

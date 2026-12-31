@@ -123,8 +123,13 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let mut close_hov = false;
         let mut details_hov = false;
         if !n.exiting {
-            // Card click dismisses unless clicking the details toggle.
-            let _ = ui.hit(card, Action::NotifyDismiss(n.id), "Dismiss notification");
+            let (action, hint) = match n.action {
+                Some(crate::notifications::NotificationAction::OpenHazeUpdate) => {
+                    (Action::NotifyOpenUpdate(n.id), "Review Haze update")
+                }
+                None => (Action::NotifyDismiss(n.id), "Dismiss notification"),
+            };
+            let _ = ui.hit(card, action, hint);
             if let Some(dr) = details_r {
                 details_hov = ui.hit(
                     dr,

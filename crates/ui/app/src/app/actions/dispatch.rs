@@ -825,6 +825,12 @@ impl App {
                     }
                 }
             }
+            Action::NotifyOpenUpdate(id) => {
+                if self.show_update_offer() {
+                    self.state.notifications.dismiss(id);
+                    self.invalidate();
+                }
+            }
             Action::NotifyToggleDetails(id) => {
                 let prev = views::notifications::stack_bounds(s);
                 if s.notifications.toggle_details(id) {

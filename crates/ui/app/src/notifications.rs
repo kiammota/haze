@@ -33,6 +33,11 @@ pub enum NotificationKind {
     Progress,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationAction {
+    OpenHazeUpdate,
+}
+
 #[derive(Clone, Debug)]
 pub struct Notification {
     pub id: u64,
@@ -52,6 +57,7 @@ pub struct Notification {
     pub y_pos: f32,
     /// True once dismissed or expired and smoothly animating out.
     pub exiting: bool,
+    pub action: Option<NotificationAction>,
 }
 
 impl Notification {
@@ -207,6 +213,7 @@ impl NotificationQueue {
             presence: initial_presence,
             y_pos: target_y,
             exiting: false,
+            action: None,
         });
         self.last_tick = Some(now);
         self.enforce_cap();
@@ -263,6 +270,7 @@ impl NotificationQueue {
             presence: initial_presence,
             y_pos: target_y,
             exiting: false,
+            action: None,
         });
         self.last_tick = Some(now);
         self.enforce_cap();
@@ -317,6 +325,7 @@ impl NotificationQueue {
             presence: initial_presence,
             y_pos: target_y,
             exiting: false,
+            action: None,
         });
         self.last_tick = Some(now);
         self.enforce_cap();
@@ -355,6 +364,30 @@ impl NotificationQueue {
             return existing.id;
         }
         self.upsert_group(key, kind, title, message, details)
+    }
+
+    /// Keep a single update offer visible until the user opens or dismisses it.
+    pub fn haze_update_available(&mut self, version: &str) -> u64 {
+        let message = format!("Haze {version} is ready to review.");
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|item| !item.exiting && item.action == Some(NotificationAction::OpenHazeUpdate))
+        {
+            existing.message = message;
+            return existing.id;
+        }
+        let id = self.push_with_details(
+            NotificationKind::Info,
+            "Haze update available!",
+            message,
+            None,
+            None,
+        );
+        if let Some(item) = self.entries.iter_mut().find(|item| item.id == id) {
+            item.action = Some(NotificationAction::OpenHazeUpdate);
+        }
+        id
     }
 
     pub fn info(&mut self, title: impl Into<String>, message: impl Into<String>) -> u64 {
@@ -556,6 +589,21 @@ impl NotificationQueue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_notification_is_persistent_and_deduplicated() {
+        let mut center = NotificationQueue::default();
+        let id = center.haze_update_available("1.2.0");
+        assert_eq!(center.haze_update_available("1.3.0"), id);
+        assert_eq!(center.items().len(), 1);
+        let notification = &center.items()[0];
+        assert_eq!(
+            notification.action,
+            Some(NotificationAction::OpenHazeUpdate)
+        );
+        assert!(notification.ttl.is_none());
+        assert!(notification.message.contains("1.3.0"));
+    }
 
     #[test]
     fn groups_related_events_into_single_notification() {
