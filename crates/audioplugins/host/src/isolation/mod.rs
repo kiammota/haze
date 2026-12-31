@@ -2278,10 +2278,17 @@ impl HostPlugin for IsolatedPlugin {
         if matches!(mode, engine::RenderMode::Offline { .. }) {
             self.flush_pending();
         }
-        if matches!(
-            self.process.request(ControlCommand::RenderMode(mode)),
-            Some(ControlReply::Complete)
-        ) {
+        // Offline setup can reactivate the plugin and must finish before the
+        // first block. Live mode keeps the short control-call budget.
+        let reply = if matches!(mode, engine::RenderMode::Offline { .. }) {
+            self.process.request_with_timeout(
+                ControlCommand::RenderMode(mode),
+                self.config.control_timeout,
+            )
+        } else {
+            self.process.request(ControlCommand::RenderMode(mode))
+        };
+        if matches!(reply, Some(ControlReply::Complete)) {
             self.render_mode = mode;
             self.frame_cursor = 0;
             self.sequence = 0;

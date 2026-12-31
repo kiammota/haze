@@ -199,6 +199,32 @@ fn timed_out_requests_do_not_kill_the_worker_or_consume_a_later_reply() {
 }
 
 #[test]
+fn offline_mode_waits_for_the_configured_control_deadline() {
+    let state = test_state(false);
+    let (tx, rx) = mpsc::sync_channel(1);
+    let mut plugin = test_plugin(ProcessControl {
+        tx: Some(tx),
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
+    plugin.config.control_timeout = Duration::from_secs(2);
+    let worker = std::thread::spawn(move || {
+        assert!(matches!(rx.recv().unwrap(), ControlCommand::RenderMode(_)));
+        std::thread::sleep(Duration::from_millis(300));
+        state.audio.header().shutdown.store(1, Ordering::Release);
+        let mut response = Vec::new();
+        write_frame(&mut response, MSG_COMPLETE, &[]).unwrap();
+        control_reader(response.as_slice(), state);
+    });
+    let offline = engine::RenderMode::Offline { high_quality: true };
+    plugin.set_plugin_render_mode(offline);
+    assert_eq!(plugin.render_mode, offline);
+    worker.join().unwrap();
+}
+
+#[test]
 fn cached_state_is_returned_without_waiting_for_the_worker() {
     let state = test_state(false);
     state.remote.lock().unwrap().state = vec![1, 2, 3];
