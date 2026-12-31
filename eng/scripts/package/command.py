@@ -7,7 +7,7 @@
 from eng.scripts.common.dispatch import dispatch, select
 
 OPERATIONS = {name: f"eng.scripts.package.{name}" for name in
-              ("app", "plugins", "appimage", "dmg", "msi", "assemble", "integrity")}
+              ("app", "plugins", "appimage", "dmg", "inno", "msi", "assemble", "integrity")}
 
 
 def main(argv=None):

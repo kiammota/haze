@@ -46,9 +46,15 @@ class AssembleTests(unittest.TestCase):
         def write_image(program, version, output, channel, **kwargs):
             output.write_bytes(b"image")
 
-        def write_msi(program, version, channel, plugins, output, **kwargs):
+        def write_inno(program, version, channel, plugins, output, **kwargs):
             self.assertTrue((plugins / "CLAP/Example.clap").is_file())
-            (output / "Haze.msi").write_bytes(b"installer")
+            (output / f"haze-{version}-win-x64-setup.exe").write_bytes(b"MZinstaller")
+
+        def write_portable(program, version, channel, output, **kwargs):
+            with zipfile.ZipFile(output, "w") as z:
+                z.writestr(f"Haze-{version}-win-x64-portable/Haze.exe", b"MZprogram")
+                z.writestr(f"Haze-{version}-win-x64-portable/.haze-portable", b"portable")
+                z.writestr(f"Haze-{version}-win-x64-portable/share/haze/nested/Resource [001].bin", b"resource")
 
         def write_dmg(app, output, channel, **kwargs):
             output.write_bytes(b"disk image")
@@ -57,7 +63,8 @@ class AssembleTests(unittest.TestCase):
             Path(command[-1]).write_bytes(b"archive")
 
         with patch.object(assemble.appimage, "build_appimage", side_effect=write_image), \
-                patch.object(assemble.msi, "build_msi", side_effect=write_msi), \
+                patch.object(assemble.inno, "build_inno", side_effect=write_inno), \
+                patch.object(assemble.inno, "build_portable_zip", side_effect=write_portable), \
                 patch.object(assemble.dmg, "build_dmg", side_effect=write_dmg):
             for host in assemble.HOSTS.values():
                 output = self.root / host
@@ -73,8 +80,13 @@ class AssembleTests(unittest.TestCase):
                             "Haze-1.0.0-linux-x86_64/share/applications/haze.desktop").read())
                         self.assertEqual(tar.extractfile(
                             "Haze-1.0.0-linux-x86_64/share/haze/nested/Resource [001].bin").read(), b"resource")
+                if host == "windows-x86_64":
+                    self.assertIn("haze-1.0.0-win-x64-setup.exe", {p.name for p in files})
+                    portable = next(p for p in files if p.name.endswith("-portable.zip"))
+                    with zipfile.ZipFile(portable) as z:
+                        self.assertIn("Haze-1.0.0-win-x64-portable/Haze.exe", z.namelist())
                 if host != "macos-aarch64":
-                    archive = next(path for path in files if path.suffix == ".zip")
+                    archive = next(path for path in files if "Plugins" in path.name and path.suffix == ".zip")
                     with zipfile.ZipFile(archive) as z:
                         self.assertIn("Haze-Plugins-1.0.0/CLAP/Example.clap", z.namelist())
                         self.assertIn("Haze-Plugins-1.0.0/LICENSE", z.namelist())

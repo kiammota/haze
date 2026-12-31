@@ -18,7 +18,7 @@ from pathlib import Path
 from eng.scripts.common.config import target_directory
 from eng.scripts.common.native import cli_error, run_native
 from eng.scripts.common.process import ROOT
-from eng.scripts.package import appimage, dmg, msi
+from eng.scripts.package import appimage, dmg, inno
 from eng.scripts.package.plugins import plugin_config
 from eng.scripts.release.names import built
 
@@ -59,8 +59,9 @@ def zip_tree(source, output):
 
 
 def linux_archive(program, output, version, root, channel="stable"):
+    prefix_name = "Haze-Nightly" if channel == "nightly" else "Haze"
     with tempfile.TemporaryDirectory(prefix="haze-linux-") as temporary:
-        tree = Path(temporary) / f"Haze-{version}-linux-x86_64"
+        tree = Path(temporary) / f"{prefix_name}-{version}-linux-x86_64"
         (tree / "bin").mkdir(parents=True)
         shutil.copy2(program, tree / "bin/haze")
         (tree / "bin/haze").chmod(0o755)
@@ -112,9 +113,13 @@ def assemble(host, channel, version, output, *, root=ROOT, target=None, run=run_
                 raise ValueError(f"Missing built application: {program}")
             zip_tree(plugins, downloads / names["plugins"])
             if host == "windows-x86_64":
-                shutil.copy2(program, downloads / names["program"])
-                msi.build_msi(downloads / names["program"], version, channel, plugins, downloads, run=run,
-                              root=root, packaging=root / "eng/packaging/windows")
+                bridge32 = target / "i686-pc-windows-msvc/release/haze-bridge32.exe"
+                bridge = bridge32 if bridge32.is_file() else None
+                sign_cfg = inno.signing_config(work)
+                inno.build_portable_zip(program, version, channel, downloads / names["portable"],
+                                        bridge32=bridge, root=root, sign_config=sign_cfg, run=run)
+                inno.build_inno(program, version, channel, plugins, downloads, bridge32=bridge,
+                                run=run, root=root, packaging=root / "eng/packaging/windows")
             else:
                 appimage.build_appimage(program, version, downloads / names["program"], channel, run=run,
                                         assets=root / "crates/ui/app/assets", runtime_assets=root / "assets",

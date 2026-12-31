@@ -45,28 +45,33 @@ class NativePackageValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "x86-64"):
                 check_windows_plugins(path)
 
-    def test_windows_installer_must_contain_the_portable_executable(self):
+    def test_windows_installer_and_portable_must_match_release_build(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             downloads, work = root / "dist", root / "work"
             downloads.mkdir()
             work.mkdir()
-            (downloads / "Haze.exe").write_bytes(pe())
-            names = {"program": "Haze.exe", "installer": "Haze.msi", "plugins": "plugins.zip"}
+            portable_zip = downloads / "Haze-1.0.0-win-x64-portable.zip"
+            with zipfile.ZipFile(portable_zip, "w") as archive:
+                archive.writestr("Haze-1.0.0-win-x64-portable/Haze.exe", pe())
+                archive.writestr("Haze-1.0.0-win-x64-portable/.haze-portable", b"portable")
+                archive.writestr("Haze-1.0.0-win-x64-portable/LICENSE", b"GPL")
+                archive.writestr("Haze-1.0.0-win-x64-portable/THIRD-PARTY-NOTICES.txt", b"Notices")
+                archive.writestr("Haze-1.0.0-win-x64-portable/share/haze/haze-kits/essentials/manifest.json", b"{}")
+            (downloads / "haze-1.0.0-win-x64-setup.exe").write_bytes(pe())
+            names = {
+                "portable": "Haze-1.0.0-win-x64-portable.zip",
+                "installer": "haze-1.0.0-win-x64-setup.exe",
+                "plugins": "plugins.zip",
+            }
 
-            def extract(command, directory, **kwargs):
-                (work / "msi/Haze.exe").write_bytes(pe())
-
-            with patch("eng.scripts.package.native_validate.check_windows_plugins"), patch(
-                    "eng.scripts.package.native_validate.checked", side_effect=extract):
-                self.assertEqual(len(windows_programs(downloads, names, work)), 2)
-            second = root / "second"
-            second.mkdir()
-            with patch("eng.scripts.package.native_validate.check_windows_plugins"), patch(
-                    "eng.scripts.package.native_validate.checked",
-                    side_effect=lambda *args, **kwargs: (second / "msi/Haze.exe").write_bytes(b"different")):
+            with patch("eng.scripts.package.native_validate.check_windows_plugins"), \
+                    patch("eng.scripts.package.native_validate.check_installed_kit"):
+                self.assertEqual(len(windows_programs(downloads, names, work)), 1)
+                bad_ref = root / "different.exe"
+                bad_ref.write_bytes(b"different")
                 with self.assertRaisesRegex(ValueError, "same executable"):
-                    windows_programs(downloads, names, second)
+                    windows_programs(downloads, names, root / "second", reference=bad_ref)
 
     def test_mac_metadata_and_architecture_are_checked(self):
         with tempfile.TemporaryDirectory() as directory:
