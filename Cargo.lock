@@ -1717,7 +1717,6 @@ dependencies = [
  "hostlink",
  "nih_plug",
  "plugkit",
- "serde",
  "theme",
  "ui",
  "windows-sys 0.61.2",
@@ -2145,7 +2144,6 @@ dependencies = [
  "rfd",
  "serde_json",
  "theme",
- "tiny-skia",
  "ui",
  "windows-sys 0.61.2",
 ]
@@ -2194,7 +2192,6 @@ dependencies = [
  "rfd",
  "serde_json",
  "theme",
- "tiny-skia",
  "ui",
  "windows-sys 0.61.2",
 ]
@@ -3907,7 +3904,6 @@ dependencies = [
  "serde",
  "serde_json",
  "theme",
- "tiny-skia",
  "ui",
  "windows-sys 0.61.2",
 ]
