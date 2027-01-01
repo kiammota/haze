@@ -2220,7 +2220,7 @@ fn vst3_plugins_save_and_reopen() {
             lib,
         }
     };
-    let path = std::env::temp_dir().join(format!("haze-vst3-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("haze-vst3-{}.hz", std::process::id()));
     let wav = std::env::temp_dir().join(format!("app-vst3-save-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(
         &mut std::fs::File::create(&wav).unwrap(),
