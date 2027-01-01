@@ -1676,7 +1676,6 @@ dependencies = [
  "clap",
  "engine",
  "hazelog",
- "model",
  "session",
 ]
 
