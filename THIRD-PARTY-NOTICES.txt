@@ -1350,9 +1350,9 @@ listed too.
   xkeysym 0.2.1 (MIT OR Apache-2.0 OR Zlib)
   xml-rs 0.8.29 (MIT)
   yazi 0.2.1 (Apache-2.0 OR MIT)
-  zbus 6.11.1 (MIT)
-  zbus_macros 6.11.1 (MIT)
-  zbus_utils 6.2.2 (MIT)
+  zbus 6.12.0 (MIT)
+  zbus_macros 6.12.0 (MIT)
+  zbus_utils 6.3.0 (MIT)
   zcheapstr 1.4.0 (MIT)
   zeno 0.3.3 (Apache-2.0 OR MIT)
   zerocopy 0.8.62 (BSD-2-Clause OR Apache-2.0 OR MIT)
@@ -7310,7 +7310,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
---- MIT License: zbus 6.11.1, zbus_macros 6.11.1, zbus_utils 6.2.2
+--- MIT License: zbus 6.12.0, zbus_macros 6.12.0, zbus_utils 6.3.0
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 

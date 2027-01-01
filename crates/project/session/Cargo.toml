@@ -121,7 +121,7 @@ cpal = { version = "0.18", optional = true, features = ["pulseaudio", "jack"] }
 pulseaudio = { version = "0.3", optional = true }
 # Real-time priority for the audio threads (`rt`): rtkit on the system bus.
 libc = "0.2"
-zbus = "6.10"
+zbus = "6.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
