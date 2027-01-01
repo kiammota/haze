@@ -1,5 +1,7 @@
  <div align="center">
 
+<img src="docs/assets/haze-banner.webp" alt="Haze — Create, arrange, record, and mix in a native cross-platform workspace" width="100%">
+
 # Haze
 
 **Free and open-source music production.**
@@ -18,6 +20,10 @@
 [Downloads](https://github.com/kiammota/haze/releases) ·
 [Release readiness](docs/release-readiness-1.0.md) ·
 [Contributing](CONTRIBUTING.md)
+
+[![Glass Current session in Haze](docs/assets/glass-current-haze.webp)](examples/glass-current.hz)
+
+*Glass Current* — an original Haze session. Select the screenshot to download the project.
 
 </div>
 
