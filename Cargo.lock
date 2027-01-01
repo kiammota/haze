@@ -139,7 +139,6 @@ dependencies = [
  "chrono",
  "citrus",
  "clap",
- "crossbeam-queue",
  "dsp",
  "engine",
  "haze-clip",
@@ -173,7 +172,6 @@ dependencies = [
  "openflp",
  "paths",
  "rfd",
- "serde",
  "serde_json",
  "session",
  "shell",
@@ -183,7 +181,6 @@ dependencies = [
  "tiny-skia",
  "ui",
  "windows-sys 0.61.2",
- "x11rb",
  "zip",
 ]
 

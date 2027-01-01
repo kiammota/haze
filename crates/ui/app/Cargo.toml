@@ -88,14 +88,12 @@ haze-wave = { path = "../../../plugins/haze-wave", features = ["linked", "editor
 haze-peak = { path = "../../../plugins/haze-peak", optional = true, features = ["linked", "editor"] }
 haze-tune = { path = "../../../plugins/haze-tune", optional = true, features = ["linked", "editor"] }
 lemon-slicer = { path = "../../../plugins/lemon-slicer", optional = true, features = ["linked", "editor"] }
-crossbeam-queue = "0.3"
 midir = { version = "0.11", optional = true }
 tiny-skia = "0.11"
 # JPEG workspace pictures of theme files (`wallpaper`; PNG goes through tiny-skia). Pure Rust, no threads.
 jpeg-decoder = { version = "0.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde_json = "1"
-serde = { version = "1", features = ["derive"] }
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 rfd = "0.17"
 
@@ -106,10 +104,6 @@ session = { path = "../../project/session", default-features = false, features =
 # Clipboard audio and text, process statistics, known folders, file association, drag and drop (`audio_clipboard`, `cpu`,
 # `filedlg`, `file_assoc`, `editor_host`, `text_clipboard`).
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_Storage_Xps", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Console", "Win32_UI_HiDpi", "Win32_System_Registry", "Win32_System_SystemInformation"] }
-
-# The clipboard's text (`text_clipboard`): the X11 CLIPBOARD selection.
-[target.'cfg(target_os = "linux")'.dependencies]
-x11rb = "0.13"
 
 # The clipboard's audio and text (`audio_clipboard`, `text_clipboard`) and process statistics (`cpu`).
 [target.'cfg(target_os = "macos")'.dependencies]
