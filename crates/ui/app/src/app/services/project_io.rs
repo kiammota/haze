@@ -575,8 +575,14 @@ impl Drop for WakeUiWhenSaveWorkerExits {
     }
 }
 
+pub(in crate::app) struct RevertTarget {
+    pub(in crate::app) path: PathBuf,
+    pub(in crate::app) identity: Option<crate::project_io::TargetIdentity>,
+}
+
 pub(in crate::app) struct ProjectOpening {
     pub(in crate::app) path: PathBuf,
+    pub(in crate::app) revert_to: Option<RevertTarget>,
     pub(in crate::app) result: std::sync::mpsc::Receiver<ProjectOpenResult>,
     pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
     pub(in crate::app) cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,

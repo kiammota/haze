@@ -102,21 +102,7 @@ impl App {
         let Some(own) = self.state.session.path.clone() else {
             return;
         };
-        let (kept, recent) = (crate::templates::last_kept(), crate::recent::list());
-        self.open(b.clone());
-        crate::templates::restore_last(kept);
-        crate::recent::restore(&recent);
-        // Not opened: `open` said why.
-        if self.state.session.path.as_deref() != Some(b.as_path()) {
-            return;
-        }
-        self.state.session.path = Some(own);
-        // The project file still holds the last save: unsaved until saved again.
-        self.state.session.saved.1 = f64::NAN;
-        let n = b
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        self.state.message = Some(format!("Reverted to {n}"));
+        self.open_for_revert(b, own);
     }
 
     /// FILE ▸ Save as template...: the save dialog, in the Templates folder's User category, for the template's name.
@@ -404,7 +390,11 @@ mod tests {
         );
         app.state.set_tempo(150.0);
         app.save_to(song.clone());
+        // Exercise the background reader even for a small backup.
+        let backup = newest_backup(std::slice::from_ref(&bk), "song").unwrap();
+        std::fs::write(backup.with_extension("hz.bak"), b"").unwrap();
         app.revert_to_backup();
+        app.wait_for_project_open();
         assert_eq!(app.state.tempo(), 123.0, "the backup is open");
         assert_eq!(
             app.state.session.path.as_deref(),

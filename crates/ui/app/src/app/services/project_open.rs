@@ -34,6 +34,18 @@ fn read_for_open(
 
 impl App {
     pub fn open(&mut self, path: PathBuf) {
+        self.open_with_revert(path, None);
+    }
+
+    pub(crate) fn open_for_revert(&mut self, path: PathBuf, target: PathBuf) {
+        let revert_to = RevertTarget {
+            path: target,
+            identity: self.state.session.disk_identity,
+        };
+        self.open_with_revert(path, Some(revert_to));
+    }
+
+    fn open_with_revert(&mut self, path: PathBuf, revert_to: Option<RevertTarget>) {
         // A later open request supersedes a background parse; its result must never replace the newer choice.
         if let Some(opening) = self.opening.take()
             && self.is_opening_recovery(&opening.path)
@@ -95,6 +107,7 @@ impl App {
                 Ok(_) => {
                     self.opening = Some(ProjectOpening {
                         path,
+                        revert_to,
                         result,
                         progress,
                         cancelled,
@@ -110,11 +123,17 @@ impl App {
             }
         }
         let result = read_for_open(&path, associated_hz.as_deref(), |_, _| {}, || false);
-        self.finish_open(path, result);
+        self.finish_open(path, result, revert_to);
     }
 
-    pub(in crate::app) fn finish_open(&mut self, path: PathBuf, read: ProjectOpenResult) {
+    pub(in crate::app) fn finish_open(
+        &mut self,
+        path: PathBuf,
+        read: ProjectOpenResult,
+        revert_to: Option<RevertTarget>,
+    ) {
         let recovering = self.is_opening_recovery(&path);
+        let reverting = revert_to.is_some();
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
@@ -176,7 +195,7 @@ impl App {
                     Some(warning) => format!("Opened {}. {warning}", path.display()),
                     None => format!("Opened {}", path.display()),
                 });
-                if !recovering && !from_backup {
+                if !recovering && !from_backup && revert_to.is_none() {
                     crate::templates::remember(&path);
                     crate::recent::add(&path);
                 }
@@ -207,7 +226,17 @@ impl App {
                     ));
                 }
                 self.mark_saved();
-                if from_backup {
+                if let Some(target) = revert_to {
+                    self.state.session.path = Some(target.path);
+                    crate::project_io::adopt_disk_identity(
+                        &mut self.state.session,
+                        target.identity,
+                    );
+                    self.state.session.saved.1 = f64::NAN;
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    self.state.message = Some(format!("Reverted to {name}"));
+                }
+                if from_backup && !reverting {
                     self.state.session.plugin_edited = true;
                     self.state.message = Some(
                         "Opened backup as an untitled project. Use Save As to keep it.".into(),
@@ -296,7 +325,11 @@ impl App {
         match result {
             Ok(result) => {
                 let opening = self.opening.take().expect("opening was present");
-                self.finish_open(opening.path.clone(), result);
+                let path = opening.path.clone();
+                // ProjectOpening cancels its worker on drop, so take the continuation first.
+                let mut opening = opening;
+                let revert_to = opening.revert_to.take();
+                self.finish_open(path, result, revert_to);
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
