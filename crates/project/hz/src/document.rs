@@ -127,8 +127,8 @@ mod tests {
                 stretch,
                 ..Default::default()
             };
-            let bytes = bincode::serialize(&sound).unwrap();
-            let restored: model::ChannelSound = bincode::deserialize(&bytes).unwrap();
+            let bytes = postcard::to_allocvec(&sound).unwrap();
+            let restored: model::ChannelSound = postcard::from_bytes(&bytes).unwrap();
             assert_eq!(restored.stretch, stretch);
         }
     }

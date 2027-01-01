@@ -201,8 +201,8 @@ Unknown chunks SHALL be preserved. Unknown optional features SHALL not prevent o
 
 `project.hzm` starts with the eight bytes `HAZEPRJ\0`, followed by a
 little-endian 32-bit payload version. Version 1 contains the Haze project model
-followed by application settings, encoded with bincode 1 using fixed-width
-integers and little-endian byte order. The authoritative layout is defined by
+followed by application settings, encoded with the Postcard 1 wire format using
+variable-length integers and little-endian floating-point values. The authoritative layout is defined by
 the versioned Rust types in `hz`. Changes to their serialized layout require a
 new payload version.
 
