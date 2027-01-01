@@ -383,11 +383,9 @@ mod tests {
         app.state.dialogs.clear();
         assert_eq!(app.state.tempo(), 111.0);
         app.state.set_tempo(123.0);
-        // Later than the "overwritten on" copy the next save makes now.
-        assert_eq!(
-            app.write_backup(at(12, 31, 23, 59)).map(|r| r.is_ok()),
-            Some(true)
-        );
+        // The autosave must sort after the overwritten copy regardless of the test machine's date.
+        let backup_time = chrono::Local::now().naive_local() + chrono::Duration::days(1);
+        assert_eq!(app.write_backup(backup_time).map(|r| r.is_ok()), Some(true));
         app.state.set_tempo(150.0);
         app.save_to(song.clone());
         // Exercise the background reader even for a small backup.
