@@ -4659,7 +4659,11 @@ mod tests {
     /// An MP3 sample (engine's fixture: click of 0.9 at 0.1 s) loads and plays through Haze Sampler at 48 kHz.
     #[test]
     fn haze_sampler_plays_an_mp3() {
-        let Some(lib) = haze_sampler() else { return };
+        // Exercise decoding and playback with the linked sampler. Worker isolation has
+        // separate integration tests and can introduce scheduling delays on CI.
+        let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }
+            .expect("linked Haze Sampler");
         let shared =
             host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id)
                 .unwrap();
