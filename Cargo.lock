@@ -566,14 +566,12 @@ dependencies = [
  "haze-eq",
  "haze-peak",
  "haze-sampler",
- "hazelog",
  "host",
  "hostlink",
  "lemon-3x-osc",
  "lemon-small-fx",
  "libloading 0.8.9",
  "model",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
