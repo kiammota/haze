@@ -10,6 +10,7 @@ fn activity_identifies_only_the_auditioned_sample() {
         since: std::time::Instant::now(),
         secs: 1.0,
         file_secs: 1.0,
+        full: false,
         level: 0.0,
         level_at: std::time::Instant::now(),
     };
@@ -29,6 +30,7 @@ fn activity_fades_smoothly_after_the_signal_ends() {
         since: now,
         secs: 1.0,
         file_secs: 1.0,
+        full: false,
         level: 0.0,
         level_at: now,
     };
@@ -43,6 +45,32 @@ use super::*;
 
 use crate::app::{Action, App};
 use ui::Canvas;
+
+#[test]
+fn browsing_and_explicit_play_have_distinct_end_times() {
+    let path =
+        std::env::temp_dir().join(format!("haze-browser-preview-{}.wav", std::process::id()));
+    let samples = vec![0.1f32; 48_000 * 2 * 8];
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &samples)
+        .unwrap();
+    let mut app = App::new(None);
+    app.state.browser_opts.remove(view::OPT_PREVIEW);
+    let path_text = path.to_string_lossy();
+    app.preview_sample(&path_text);
+    let short = app.state.browser_play.as_ref().unwrap();
+    assert!(!short.full);
+    assert_eq!(short.secs, PREVIEW_LIMIT.as_secs_f32());
+    app.act(Action::Stop);
+    assert!(app.state.browser_play.is_none());
+
+    app.preview_sample_full(&path_text);
+    let full = app.state.browser_play.as_ref().unwrap();
+    assert!(full.full);
+    assert!((full.secs - 8.0).abs() < 0.001);
+    app.stop_browser_preview();
+    assert!(app.state.browser_play.is_none());
+    let _ = std::fs::remove_file(path);
+}
 
 /// Options > Show icons and text on tabs ▸ (spec §4): Auto is icons at the default width (the names don't fit),
 /// Text gives each tab a quarter of the strip, Icons uses the compact tabs again; one mode is marked.

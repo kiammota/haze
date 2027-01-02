@@ -20,7 +20,7 @@ impl App {
             // A click on the waveform plays the sample again from its start, wherever it lands (§7b).
             Action::BrowserWave => {
                 if let Some(path) = view::wave_sample(&self.state) {
-                    self.preview_sample(&path);
+                    self.preview_sample_full(&path);
                 }
                 return true;
             }

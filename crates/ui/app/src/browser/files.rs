@@ -623,7 +623,7 @@ impl App {
                     self.open_channel_window(i);
                 }
             }
-            RowCmd::Preview => self.preview_sample(&sample?),
+            RowCmd::Preview => self.preview_sample_full(&sample?),
             RowCmd::Send => return send_sample(s, &sample?, &row.label),
             RowCmd::NewChannel => self.sample_to_channel(sample?, None),
             RowCmd::OpenFolder => open_folder(&row.path?),

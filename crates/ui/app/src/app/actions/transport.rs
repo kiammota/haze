@@ -178,6 +178,7 @@ impl App {
     /// TOOLS > Stop sound (Ctrl+H): stops playback and every voice, and the effects' tails.
     pub(in crate::app) fn stop_sound(&mut self) {
         self.state.session.transport.silence();
+        self.stop_browser_preview();
         self.release_transport_keys();
         self.midi_release_all();
         self.state.session.midi_out.notes_off();

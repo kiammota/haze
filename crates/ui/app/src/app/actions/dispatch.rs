@@ -138,6 +138,7 @@ impl App {
             Action::Stop => {
                 self.perf_transport();
                 self.state.session.transport.stop();
+                self.stop_browser_preview();
                 self.release_transport_keys();
                 self.midi_release_all();
                 self.record_stopped();

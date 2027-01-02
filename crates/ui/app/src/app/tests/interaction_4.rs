@@ -816,11 +816,19 @@ fn browser_sample_shows_its_waveform_panel() {
     assert_eq!((button.x, button.w, button.h), (17.0, 24.0, 14.0));
     assert_eq!(
         px(&c, button.x + 3.0, button.y + 3.0),
-        Some(0xda833a),
-        "orange while it sounds"
+        Some(0x878787),
+        "the button offers full playback during a short audition"
     );
     assert!(app.animating());
-    // The button stops it; again, it plays from the start.
+    // Explicit Play starts the full sample; a second click stops it.
+    app.act(Action::BrowserWavePlay);
+    assert!(app.state.browser_play.as_ref().is_some_and(|p| p.full));
+    frame(&mut app, &mut c, None);
+    assert_eq!(
+        px(&c, button.x + 3.0, button.y + 3.0),
+        Some(0xda833a),
+        "orange during full playback"
+    );
     app.act(Action::BrowserWavePlay);
     assert!(app.state.browser_play.is_none());
     frame(&mut app, &mut c, None);

@@ -165,14 +165,14 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let bhov = ui.hit(
         b,
         Action::BrowserWavePlay,
-        if at.is_some() {
+        if at.is_some() && play.is_some_and(|p| p.full) {
             "Stop the preview"
         } else {
             "Play the sample"
         },
     );
     ui.c.fill_rrect(b, 2.0, t.s(0x0f1519));
-    let face = if at.is_some() {
+    let face = if at.is_some() && play.is_some_and(|p| p.full) {
         t.h(0xda833a)
     } else {
         t.s(0x878787)
@@ -183,7 +183,7 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
         if bhov { face.shade(0.15) } else { face },
     );
     let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
-    if at.is_some() {
+    if at.is_some() && play.is_some_and(|p| p.full) {
         ui.c.fill_rect(Rect::new(cx - 3.0, cy - 2.5, 6.0, 5.0), t.s(0x000000));
     } else {
         ui.c.fill_polygon(

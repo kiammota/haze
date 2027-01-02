@@ -134,6 +134,9 @@ pub fn default_project(st: &crate::settings_file::SettingsStore) -> Project {
 pub fn preview_project(st: &crate::settings_file::SettingsStore, path: &str) -> Project {
     let mut p = template_project(st, &["Preview"]);
     p.channels[0].sample_path = Some(path.to_string());
+    // Browser previews play the file once, even if it contains loop points.
+    p.channels[0].sound.sampler_flags =
+        Some(model::ChannelSound::DEFAULT_FLAGS & !model::ChannelSound::USE_LOOP);
     p.patterns = vec![Pattern {
         number: 1,
         notes: vec![Note {
@@ -144,6 +147,21 @@ pub fn preview_project(st: &crate::settings_file::SettingsStore, path: &str) -> 
     }];
     p.arrangements.clear();
     p
+}
+
+/// Prepare a one-shot sample preview at the current tempo. Its note spans the
+/// file, including silent passages, so the engine cannot finish it early.
+pub fn timed_preview_project(
+    st: &crate::settings_file::SettingsStore,
+    path: &str,
+    tempo: f64,
+    seconds: f64,
+) -> Project {
+    let mut project = preview_project(st, path);
+    project.tempo = Some(tempo);
+    let ticks = seconds * project.tick_tempo(tempo) * f64::from(project.ppq) / 60.0;
+    project.patterns[0].notes[0].length = ticks.ceil().max(1.0) as u32;
+    project
 }
 
 /// A project with no channels: the mixer and pattern 1 of a new one (FILE ▸ Import ▸ MIDI file adds its channels).
@@ -188,5 +206,56 @@ fn template_project(st: &crate::settings_file::SettingsStore, names: &[&str]) ->
         // ui/settings-choices.md "Project").
         auto_crossfades: Some(st.check(&crate::prefs::AUTO_CROSSFADES_NEW)),
         ..Project::default()
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn sample_preview_spans_silent_passages_at_different_tempos() {
+        const RATE: u32 = 48_000;
+        let path =
+            std::env::temp_dir().join(format!("haze-preview-duration-{}.wav", std::process::id()));
+        let samples: Vec<f32> = (0..RATE * 8)
+            .flat_map(|frame| {
+                let audible = frame < RATE / 4 || frame >= RATE * 6;
+                let value = if audible {
+                    (frame as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin() * 0.2
+                } else {
+                    0.0
+                };
+                [value, value]
+            })
+            .collect();
+        engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), RATE, &samples)
+            .unwrap();
+
+        for tempo in [60.0, 130.0, 240.0] {
+            let project = timed_preview_project(
+                &crate::settings_file::SettingsStore::memory(),
+                &path.to_string_lossy(),
+                tempo,
+                8.0,
+            );
+            assert_eq!(
+                project.channels[0].sound.sampler_flags.unwrap() & model::ChannelSound::USE_LOOP,
+                0
+            );
+            let mut library = engine::SampleLibrary::default();
+            let mut player =
+                engine::Engine::new(&project, &mut library, RATE, engine::PlayMode::Pattern(1));
+            let mut block = vec![0.0; RATE as usize * 2];
+            for _ in 0..7 {
+                player.process(&mut block);
+            }
+            player.process(&mut block);
+            assert!(
+                block.iter().any(|sample| sample.abs() > 0.01),
+                "the final second must still play at {tempo} BPM"
+            );
+        }
+        let _ = std::fs::remove_file(path);
     }
 }

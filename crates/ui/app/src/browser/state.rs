@@ -12,6 +12,8 @@ pub struct Play {
     pub secs: f32,
     /// The file's length in seconds (the waveform's width).
     pub file_secs: f32,
+    /// An explicit Play continues to the end of the file.
+    pub full: bool,
     /// Smoothed peak and the last time it was updated.
     pub level: f32,
     pub level_at: std::time::Instant,
