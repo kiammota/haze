@@ -92,6 +92,8 @@ pub enum Panel {
     Caption,
     Hint,
     Transport,
+    Bpm,
+    Search,
     Recording,
     Time,
     Monitor,
@@ -113,11 +115,13 @@ pub enum Panel {
 }
 
 /// Every panel, in the palette's order.
-pub const PANELS: [Panel; 19] = [
+pub const PANELS: [Panel; 21] = [
     Panel::Menu,
     Panel::Hint,
     Panel::Caption,
     Panel::Transport,
+    Panel::Bpm,
+    Panel::Search,
     Panel::Recording,
     Panel::Time,
     Panel::Monitor,
@@ -142,6 +146,8 @@ impl Panel {
             Panel::Caption => "caption",
             Panel::Hint => "hint",
             Panel::Transport => "transport",
+            Panel::Bpm => "bpm",
+            Panel::Search => "search",
             Panel::Recording => "recording",
             Panel::Time => "time",
             Panel::Monitor => "monitor",
@@ -174,6 +180,8 @@ impl Panel {
             Panel::Caption => "Caption buttons",
             Panel::Hint => "Hint panel",
             Panel::Transport => "Transport",
+            Panel::Bpm => "Tempo and metronome",
+            Panel::Search => "Command search",
             Panel::Recording => "Recording options",
             Panel::Time => "Time display",
             Panel::Monitor => "Output monitor",
@@ -204,7 +212,9 @@ impl Panel {
         match self {
             Panel::Caption => (0, 0.0, 68.0),
             Panel::Hint => (0, 68.0, 379.0),
-            Panel::Transport => (0, 379.0, 575.0),
+            Panel::Transport => (0, 379.0, 517.0),
+            Panel::Bpm => (0, 517.0, 575.0),
+            Panel::Search => (0, 1440.0, 1473.0),
             Panel::Recording => (0, 575.0, 743.0),
             Panel::Time => (0, 743.0, 876.0),
             Panel::Monitor => (0, 876.0, 1048.0),
@@ -230,7 +240,7 @@ impl Panel {
         // The metronome moves from Recording to Transport, after the tempo switch.
         // Drawing coordinates remain relative to each panel's original home.
         let width_adjustment = match self {
-            Panel::Transport => 56.0,
+            Panel::Bpm => 56.0,
             Panel::Recording => -33.0,
             _ => 0.0,
         };
@@ -242,7 +252,9 @@ impl Panel {
         match self {
             Panel::Caption => 63.0,
             Panel::Hint => 376.0,
-            Panel::Transport => 570.0,
+            Panel::Transport => 514.0,
+            Panel::Bpm => 570.0,
+            Panel::Search => 1470.0,
             Panel::Recording => 610.0,
             Panel::Time => 873.0,
             Panel::Monitor => 1045.0,
@@ -358,7 +370,7 @@ impl Layout {
 
     /// The text kept in files: a `row=` line per row, top first, with its panels' keys, and the logo switch.
     pub fn text(&self) -> String {
-        let mut s = String::new();
+        let mut s = String::from("layout_version=2\n");
         for row in &self.rows {
             let keys: Vec<&str> = row.iter().map(|p| p.key()).collect();
             s.push_str(&format!("row={}\n", keys.join(" ")));
@@ -389,6 +401,19 @@ impl Layout {
         }
         if rows.is_empty() {
             return None;
+        }
+        // Before version 2, Transport also contained the tempo controls.
+        if !text
+            .split(['\n', ';'])
+            .any(|line| line.trim() == "layout_version=2")
+            && !rows.iter().flatten().any(|&p| p == Panel::Bpm)
+        {
+            for row in &mut rows {
+                if let Some(index) = row.iter().position(|&p| p == Panel::Transport) {
+                    row.insert(index + 1, Panel::Bpm);
+                    break;
+                }
+            }
         }
         let mut seen = Vec::new();
         for row in &mut rows {
@@ -702,7 +727,7 @@ pub const PRESETS: [Preset; 8] = [
         name: "Classic",
         rows: &[
             &[
-                Hint, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
+                Hint, Transport, Bpm, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
             ],
             &[
                 Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools,
@@ -714,7 +739,7 @@ pub const PRESETS: [Preset; 8] = [
         name: "Hint first",
         rows: &[
             &[
-                Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
+                Hint, Volume, Transport, Bpm, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
             ],
             &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
@@ -724,7 +749,7 @@ pub const PRESETS: [Preset; 8] = [
         name: "Menu first",
         rows: &[
             &[
-                Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
+                Menu, Volume, Transport, Bpm, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
             ],
             &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
@@ -734,7 +759,7 @@ pub const PRESETS: [Preset; 8] = [
         name: "Menu first, caption right",
         rows: &[
             &[
-                Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
+                Menu, Volume, Transport, Bpm, Recording, Time, Monitor, Cpu, Version, Flex, Caption,
             ],
             &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
@@ -744,7 +769,7 @@ pub const PRESETS: [Preset; 8] = [
         name: "Streamlined",
         rows: &[
             &[
-                Menu, Transport, Time, Recording, Monitor, Cpu, Flex, Caption,
+                Menu, Transport, Bpm, Time, Recording, Monitor, Cpu, Flex, Caption,
             ],
             &[Hint, Windows, Tools, Snap, Pattern],
         ],
@@ -753,7 +778,7 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Compact",
         rows: &[
-            &[Menu, Transport, Time, Pattern, Flex, Caption],
+            &[Menu, Transport, Bpm, Time, Pattern, Flex, Caption],
             &[Hint, SongPos, Windows, Snap],
         ],
         logo: false,
@@ -761,14 +786,14 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "One row",
         rows: &[&[
-            Menu, Hint, Transport, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption,
+            Menu, Hint, Transport, Bpm, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption,
         ]],
         logo: false,
     },
     Preset {
         name: "One row, centered",
         rows: &[&[
-            Menu, Flex, Transport, Time, Monitor, Pattern, Windows, Flex, Hint, Caption,
+            Menu, Flex, Transport, Bpm, Time, Monitor, Pattern, Windows, Flex, Hint, Caption,
         ]],
         logo: false,
     },
@@ -1002,6 +1027,18 @@ mod tests {
         assert!(Layout::classic().has(Panel::Version));
     }
 
+    #[test]
+    fn legacy_transport_gets_a_separate_tempo_group() {
+        let legacy = Layout::parse("row=transport recording; logo=0").unwrap();
+        assert_eq!(
+            legacy.rows[0],
+            [Panel::Transport, Panel::Bpm, Panel::Recording]
+        );
+        let without_tempo = Layout::parse("layout_version=2; row=transport recording").unwrap();
+        assert_eq!(without_tempo.rows[0], [Panel::Transport, Panel::Recording]);
+        assert_eq!(Layout::parse(&legacy.text()), Some(legacy));
+    }
+
     /// The classic layout is 1440 px wide with the logo disabled and the window controls at the top-right edge.
     #[test]
     fn classic_is_at_home() {
@@ -1159,7 +1196,7 @@ mod tests {
         apply(&mut b.layout, &d, to);
         assert_eq!(
             (b.layout.rows[1][0], b.layout.rows[0].len()),
-            (Panel::Hint, 8)
+            (Panel::Hint, 9)
         );
         // Onto the palette: off the toolbar.
         let d = BarDrag {
@@ -1224,7 +1261,7 @@ mod tests {
         l.set_rows(1);
         assert_eq!(
             (l.rows.len(), l.rows[0].len(), l.band_h(), l.row_span(0)),
-            (1, 18, 42.0, (0.0, 40.0))
+            (1, 19, 42.0, (0.0, 40.0))
         );
         l.set_rows(2);
         assert_eq!(

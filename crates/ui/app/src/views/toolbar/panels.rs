@@ -35,6 +35,8 @@ pub(super) fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
         }
         Panel::Hint => hint_panel(ui, c),
         Panel::Transport => transport(ui, c),
+        Panel::Bpm => bpm(ui, c),
+        Panel::Search => search(ui, c),
         Panel::Recording => return recording(ui, c),
         Panel::Time => time(ui, c),
         Panel::Monitor => monitor(ui, c),

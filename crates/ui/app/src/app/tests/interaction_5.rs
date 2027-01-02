@@ -655,8 +655,9 @@ fn toolbars_menu() {
         (0..83).map(|dy| px(c, x, y + dy)).collect::<Vec<_>>()
     };
     // The Recording panel can move with the selected toolbar preset; sample the same home-coordinate buttons.
-    let (metro_x, metro_y) = band_point(&app.state, 582.0, 20.0);
-    let (adjacent_x, adjacent_y) = band_point(&app.state, 611.0, 20.0);
+    let bpm = views::panel_at(&app.state, crate::toolbar::Panel::Bpm).unwrap();
+    let (metro_x, metro_y) = (bpm.x(576.0).round() as u32, bpm.y(20.0).round() as u32);
+    let (adjacent_x, adjacent_y) = (bpm.x(608.0).round() as u32, bpm.y(20.0).round() as u32);
     // Separators off: the lines go, row 1 moves down a pixel, row 2 up one.
     let (r1, r2) = (column(&app.state, &c, 595.0), column(&app.state, &c, 990.0));
     // The separator is only 1â€“2 band px wide. Compare a small area around its transformed edge so

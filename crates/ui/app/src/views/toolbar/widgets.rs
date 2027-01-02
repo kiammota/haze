@@ -202,7 +202,11 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         paint(ui, true);
         ui.c.end_layer(l, glow);
     }
-    // Tempo.
+}
+
+pub(super) fn bpm(ui: &mut Ui, c: &Ctx) {
+    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    // Tempo, metronome and Playlist grid share a group that can be moved independently.
     let tb = a.span(517.0, 570.0, 6.0, 34.0);
     if s.playlist.tempo_grid {
         ui.hit(
@@ -291,6 +295,17 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     );
     let ink = if grid_on { t.sunken_dark } else { t.text_dim };
     icons::draw(ui.c, Icon::Countdown, grid_button.inset(4.0), ink);
+}
+
+pub(super) fn search(ui: &mut Ui, c: &Ctx) {
+    tool_button(
+        ui,
+        c.a.r(btn(1441.0, 4.0)),
+        Icon::Search,
+        false,
+        Action::CommandPalette,
+        "Search commands and items",
+    );
 }
 
 /// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.

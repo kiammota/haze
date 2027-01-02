@@ -530,6 +530,8 @@ fn moved_panels_paint_the_same() {
     let mut l = Layout::classic();
     l.rows[0].retain(|&p| p != Panel::Transport);
     l.rows[0].insert(0, Panel::Transport);
+    l.rows[0].retain(|&p| p != Panel::Bpm);
+    l.rows[0].insert(1, Panel::Bpm);
     app.set_toolbar_layout(l);
     frame(&mut app, &mut c, None);
     assert!(block(&c, 4) == home, "the transport's pixels moved with it");
@@ -555,7 +557,7 @@ fn moved_panels_paint_the_same() {
     assert_eq!(
         panel,
         Rect {
-            x: HINT_RECT.x + Panel::Transport.width() - Panel::Caption.width(),
+            x: HINT_RECT.x + Panel::Transport.width() + Panel::Bpm.width() - Panel::Caption.width(),
             ..HINT_RECT
         }
     );
