@@ -310,7 +310,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         );
     }
     let start = pl::start_marker(&s.session);
-    if let Some(p) = start {
+    if let Some(p) = start.filter(|_| s.playlist.tempo_grid) {
         let x = g.x_of(p as f32).clamp(grid_x, grid.right());
         ui.c.fill_rect(
             pixel_rect(grid_x, x, grid.y, grid.bottom(), scale),
@@ -320,6 +320,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let bars = pl::Bars::new(&s.session);
     if s.playlist.tempo_grid {
         grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
+    } else {
+        minute_lines(ui, s, &g);
     }
     for &row in &visible {
         let gy = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);

@@ -159,6 +159,31 @@ fn time_ruler(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect) {
     }
 }
 
+/// The time grid has one vertical line per elapsed minute.
+pub(super) fn minute_lines(ui: &mut Ui, s: &State, g: &PGeom) {
+    let seconds_per_tick = session::edit::playlist::secs_per_tick(&s.session);
+    let seconds_per_pixel = seconds_per_tick / f64::from(g.ppt);
+    if !seconds_per_pixel.is_finite() || seconds_per_pixel <= 0.0 {
+        return;
+    }
+    let first = (f64::from(g.scroll_x) * seconds_per_pixel / 60.0).ceil() as u64;
+    let last = (f64::from(g.scroll_x + g.grid.w) * seconds_per_pixel / 60.0).floor() as u64;
+    let scale = ui.c.scale();
+    for minute in first..=last {
+        let tick = minute as f64 * 60.0 / seconds_per_tick;
+        let x = pixel_snap(g.x64(tick) as f32, scale);
+        ui.c.fill_rect(
+            pixel_line(
+                x,
+                pixel_snap(g.grid.y, scale),
+                pixel_snap(g.grid.bottom(), scale),
+                scale,
+            ),
+            ui.t.pl_line(ui.t.grid_bar),
+        );
+    }
+}
+
 /// Label every n bars so numbers stay clean and never crowd at low zoom.
 fn label_step(bar_w: f32) -> i32 {
     let mut every = 1;
