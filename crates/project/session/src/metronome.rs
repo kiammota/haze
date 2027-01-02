@@ -43,7 +43,10 @@ pub fn sound() -> Sound {
 /// Toggles the switch and keeps it; returns the new state.
 pub fn toggle() -> bool {
     let s = switch();
-    s.set_on(!s.on());
+    if !s.available() {
+        return false;
+    }
+    s.set_on(!s.requested_on());
     save(&s);
     s.on()
 }
@@ -95,7 +98,7 @@ pub fn parse(text: &str) -> Switch {
 pub fn text(s: &Switch) -> String {
     format!(
         "on={}\nsound={}\nvolume={}\n",
-        u8::from(s.on()),
+        u8::from(s.requested_on()),
         s.sound().key(),
         s.volume()
     )

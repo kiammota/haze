@@ -107,6 +107,7 @@ pub fn volume_label(db: i8) -> String {
 #[derive(Debug)]
 pub struct Switch {
     on: AtomicBool,
+    available: AtomicBool,
     sound: AtomicU8,
     volume: AtomicI8,
     track: AtomicU16,
@@ -117,6 +118,7 @@ impl Default for Switch {
     fn default() -> Switch {
         Switch {
             on: AtomicBool::new(false),
+            available: AtomicBool::new(true),
             sound: AtomicU8::new(1),
             volume: AtomicI8::new(0),
             track: AtomicU16::new(0),
@@ -125,8 +127,21 @@ impl Default for Switch {
 }
 
 impl Switch {
+    /// Whether clicks are currently audible. The requested switch state is retained while unavailable.
     pub fn on(&self) -> bool {
+        self.available() && self.requested_on()
+    }
+
+    pub fn requested_on(&self) -> bool {
         self.on.load(Ordering::Relaxed)
+    }
+
+    pub fn available(&self) -> bool {
+        self.available.load(Ordering::Relaxed)
+    }
+
+    pub fn set_available(&self, available: bool) {
+        self.available.store(available, Ordering::Relaxed);
     }
 
     pub fn set_on(&self, on: bool) {
@@ -297,6 +312,10 @@ impl Metronome {
     /// Then whatever click is sounding is added to `out` (interleaved stereo, the tick's frames); a new click cuts the
     /// one before.
     pub fn tick(&mut self, tick: u64, beat: u32, numerator: u16, start: bool, out: &mut [f32]) {
+        if !self.switch.available() {
+            self.playing = None;
+            return;
+        }
         let on = start && self.switch.on();
         self.click(tick, beat, numerator, on, out);
     }
@@ -304,6 +323,10 @@ impl Metronome {
     /// A tick of a recording count-in (spec: ui/recording.md §3), `tick` counted from the count-in's start: clicks on
     /// every beat, accented on each bar's first, with the switch on or off.
     pub fn count_in(&mut self, tick: u64, beat: u32, numerator: u16, out: &mut [f32]) {
+        if !self.switch.available() {
+            self.playing = None;
+            return;
+        }
         self.click(tick, beat, numerator, true, out);
     }
 
@@ -551,6 +574,30 @@ mod tests {
                 render_at(Sound::Tick, false, 48000, db)[..600]
             );
         }
+    }
+
+    #[test]
+    fn unavailable_metronome_retains_its_requested_state_without_clicking() {
+        let switch = Arc::new(Switch::default());
+        switch.set_on(true);
+        switch.set_sound(Sound::Cowbell);
+        let mut metronome = Metronome::new(switch.clone(), 48000);
+        let mut output = vec![0.0; 2000];
+        metronome.tick(0, 96, 4, true, &mut output);
+        assert!(output.iter().any(|&sample| sample != 0.0));
+
+        switch.set_available(false);
+        output.fill(0.0);
+        metronome.tick(1, 96, 4, true, &mut output);
+        metronome.count_in(0, 96, 4, &mut output);
+        assert!(output.iter().all(|&sample| sample == 0.0));
+        assert!(!switch.on());
+        assert!(switch.requested_on());
+
+        switch.set_available(true);
+        assert!(switch.on());
+        metronome.tick(96, 96, 4, true, &mut output);
+        assert!(output.iter().any(|&sample| sample != 0.0));
     }
 
     #[test]
