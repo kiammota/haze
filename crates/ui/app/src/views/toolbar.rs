@@ -426,13 +426,13 @@ mod tests {
             crate::views::band_rect(&app.state, Rect::span(517.0, 570.0, 6.0, 34.0)),
             "the tempo field keeps its original width"
         );
-        assert!(tempo.right() < grid.x && grid.right() < m.x);
+        assert!(tempo.right() < m.x && m.right() < grid.x);
         let transport = crate::views::panel_at(&app.state, crate::toolbar::Panel::Transport)
             .expect("transport panel");
         assert_eq!(
             m,
             crate::views::scale_rect(
-                transport.r(Rect::new(596.0, 4.0, 30.0, 33.0)),
+                transport.r(Rect::new(575.0, 4.0, 30.0, 33.0)),
                 crate::views::band_k(&app.state),
             ),
             "the hit follows the Transport panel's current placement and toolbar scale"

@@ -241,32 +241,8 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         &[(rx - 3.0, cy + 2.5), (rx, cy + 6.5), (rx + 3.0, cy + 2.5)],
         t.glyph_dim,
     );
-    let grid_button = a.span(575.0, 591.0, 11.0, 29.0);
-    let hover = ui.hit(
-        grid_button,
-        Action::PlaylistTempoGrid,
-        "Playlist tempo grid",
-    );
-    let grid_on = s.playlist.tempo_grid;
-    let status = if grid_on {
-        ui::kit::LedStatus::Enabled
-    } else {
-        ui::kit::LedStatus::Muted
-    };
-    ui::kit::led_status(
-        ui.c,
-        t,
-        (grid_button.cx(), grid_button.cy()),
-        7.0,
-        status,
-        1.0,
-        hover,
-    );
-    let ink = if grid_on { t.sunken_dark } else { t.text_dim };
-    icons::draw(ui.c, Icon::Countdown, grid_button.inset(4.0), ink);
-
-    let metronome = a.r(btn(596.0, 4.0));
-    if grid_on {
+    let metronome = a.r(btn(575.0, 4.0));
+    if s.playlist.tempo_grid {
         tool_button(
             ui,
             metronome,
@@ -285,6 +261,29 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
             "Metronome requires the tempo grid",
         );
     }
+    let grid_button = a.span(611.0, 627.0, 11.0, 29.0);
+    let hover = ui.hit(
+        grid_button,
+        Action::PlaylistTempoGrid,
+        "Playlist tempo grid",
+    );
+    let grid_on = s.playlist.tempo_grid;
+    let status = if grid_on {
+        ui::kit::LedStatus::Enabled
+    } else {
+        ui::kit::LedStatus::Muted
+    };
+    ui::kit::led_status(
+        ui.c,
+        t,
+        (grid_button.cx(), grid_button.cy()),
+        7.0,
+        status,
+        1.0,
+        hover && grid_on,
+    );
+    let ink = if grid_on { t.sunken_dark } else { t.text_dim };
+    icons::draw(ui.c, Icon::Countdown, grid_button.inset(4.0), ink);
 }
 
 /// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.

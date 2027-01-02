@@ -527,7 +527,7 @@ fn metronome_button_menu_and_sound() {
     assert_eq!(
         r,
         views::scale_rect(
-            transport.r(Rect::new(596.0, 4.0, 30.0, 33.0)),
+            transport.r(Rect::new(575.0, 4.0, 30.0, 33.0)),
             views::band_k(&app.state)
         ),
         "the metronome hit follows the Transport panel's placement"
