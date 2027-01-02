@@ -171,7 +171,10 @@ pub fn keep_all(s: &mut State) -> bool {
     let mut moved = false;
     for w in crate::floating::PLACED.iter().map(|p| p.win) {
         let Some(r) = rect_of(s, w) else { continue };
-        let pos = keep(r.x, r.y, r.w, work);
+        let (x, y) = keep(r.x, r.y, r.w, work);
+        // `set_pos` stores whole pixels. Compare the same values or a fractional
+        // toolbar height makes every paint move the window again.
+        let pos = (x.round(), y.round());
         if pos != (r.x, r.y) {
             set_pos(s, w, pos);
             moved = true;

@@ -190,10 +190,16 @@ impl App {
         }
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
-        self.invalidate();
         self.hold = None;
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if matches!(action, Some(Action::DockDivider(_))) {
+            if let Some(rect) = self.top_hit(x, y).map(|h| h.rect) {
+                self.damage_rect(rect.outset(2.0));
+            }
+        } else {
+            self.invalidate();
+        }
         if !matches!(
             action,
             Some(Action::Settings(views::settings::SAct::ResolveBinding(_)))
@@ -904,7 +910,12 @@ impl App {
             }
             return;
         }
-        if pressed.is_some() {
+        if pressed.is_some()
+            && !matches!(
+                self.drag,
+                Some(Drag::Panel { .. } | Drag::DockDivider { .. })
+            )
+        {
             self.invalidate();
         }
         self.hold_key(None, false);
@@ -990,6 +1001,14 @@ impl App {
         }) = self.drag.take_if(|d| matches!(d, Drag::Panel { .. }))
         {
             self.finish_panel_drag(win, start, original);
+            return;
+        }
+        if self
+            .drag
+            .take_if(|d| matches!(d, Drag::DockDivider { .. }))
+            .is_some()
+        {
+            self.damage_layout();
             return;
         }
         let had_overlay = self.state.piano.overlay.take().is_some();

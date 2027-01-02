@@ -36,7 +36,7 @@ impl State {
                 zoom.is_none()
                     && !self.is_detached(w)
                     && !self.dock_manages(w)
-                    && (w != Win::Browser || self.browser_shown())
+                    && (w != Win::Browser || (self.browser_shown() && !self.browser_legacy()))
             });
         docked.chain(floating)
     }

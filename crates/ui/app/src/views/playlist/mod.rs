@@ -123,13 +123,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick, f));
 
     // Track-header strip aligned flush with the track-header column.
-    let head_x = r.x + HEAD_X_OFF;
-    let head_w = HEAD_W;
+    let grid = grid_rect(s, r, client);
+    // Rendering and scroll blits must use the same rectangles, including at
+    // fractional dock positions where equivalent f32 expressions can differ.
+    let parts = scroll_parts(s, grid);
+    let heads = parts.heads;
+    let head_x = heads.x;
+    let head_w = heads.w;
     let header_strip = Rect::new(head_x, client.y + 1.0, head_w, 38.0);
     ui.part(Seg::PlHeaderStrip, header_strip, |ui| {
         paint_header_strip(ui, s, header_strip)
     });
-    let grid = grid_rect(s, r, client);
     // Both rectangles describe the same layout, but their y coordinate can be computed through
     // different floating-point operation orders (frame_rects before `framed`, client after it).
     // Keep this as a geometry invariant without requiring bit-identical f32 results.
@@ -142,8 +146,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         "playlist grid and cover diverged: grid={grid:?}, cover={cover:?}"
     );
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
-    let has_markers = !pl::markers(&s.session).is_empty();
-    let lane_y = client.y + 42.0;
     let g = PGeom::new(s, grid);
     let (sx, sy) = s.playlist_scroll;
     let bar_w = s.playlist_bar_w;
@@ -233,7 +235,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
     }
     overview(ui, s, over_track, bars * bar_t);
-    let ruler = ruler_rect(s, grid);
+    let ruler = parts.ruler;
     ruler_paint(ui, s, &g, ruler, f);
     let vx = grid_x + grid_w + 4.0;
     ui.c.fill_rect(Rect::new(vx, client.y + 1.0, vbar, client.h), t.scrollbar);
@@ -262,8 +264,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         g.rows.total(),
         crate::app::Scroll::PlaylistY,
     );
-    if has_markers {
-        markers_paint(ui, s, &g, Rect::new(grid_x, lane_y, grid_w, MARKER_H));
+    if let Some(lane) = parts.lane {
+        markers_paint(ui, s, &g, lane);
     }
 
     // Grid background and lines; rows follow the track layout (collapsed groups' members are strips, §6a).
@@ -500,13 +502,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.c.pop_clip();
 
     // Track headers (§6, §6a).
-    let heads = Rect::new(head_x, grid_y, head_w, grid.h);
-    debug_assert!({
-        let p = scroll_parts(s, grid);
-        p.ruler == ruler
-            && p.heads == heads
-            && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
-    });
     ui.part(Seg::PlHeaders, heads, |ui| {
         ui.c.push_clip(heads);
         for &row in &visible {

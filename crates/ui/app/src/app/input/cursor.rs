@@ -163,6 +163,21 @@ impl App {
             }
             Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
             Some(Action::BrowserFloatResize(edges)) => return edge_cursor(edges),
+            Some(Action::DockDivider(ref path)) => {
+                if let Some(divider) = self
+                    .state
+                    .dock
+                    .geometry(&self.state)
+                    .dividers
+                    .iter()
+                    .find(|divider| &divider.path == path)
+                {
+                    return match divider.axis {
+                        crate::dock::Axis::Horizontal => Cursor::ResizeHorizontal,
+                        crate::dock::Axis::Vertical => Cursor::ResizeVertical,
+                    };
+                }
+            }
             _ => {}
         }
         if self.resize_cursor {

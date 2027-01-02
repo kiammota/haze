@@ -70,6 +70,10 @@ impl App {
         // An input's paint can come before the next tick (Windows paints before `about_to_wait`): what follows the
         // settings is brought up to date first, so the frame shows it.
         self.follow_settings();
+        if self.state.surface.is_none() {
+            crate::win_clamp::keep_all(&mut self.state);
+        }
+        self.damage_layout();
         // What moves paints with it: this paint forgets what it doesn't draw (`Motion::begin_frame`), which would stop
         // there, half way.
         let live_len = self.state.motion.get_mut().damage().len();
@@ -88,6 +92,14 @@ impl App {
         }
         if let Some(stack) = views::notifications::stack_bounds(&self.state) {
             self.damage_rect(stack);
+        }
+        if self.state.surface.is_none()
+            && super::layout_damage::debug_enabled()
+            && self.damage != Damage::None
+        {
+            for rect in std::mem::take(&mut self.debug_damage_cleanup) {
+                self.damage_rect(rect);
+            }
         }
         self.monitor_dirty = false;
         let damage = std::mem::replace(&mut self.damage, Damage::None);
@@ -178,22 +190,24 @@ impl App {
     /// What is drawn over the playlist: the drawn windows above it and the toolbar.
     pub(in crate::app) fn playlist_covers(&self) -> Vec<Cover> {
         let s = &self.state;
-        let mut v: Vec<_> =
-            s.z.iter()
-                .skip_while(|&&w| w != Win::Playlist)
-                .skip(1)
-                .filter(|&&w| !s.is_detached(w))
-                .filter(|&&w| match w {
-                    Win::Mixer | Win::PianoRoll | Win::ChannelRack => true,
-                    Win::Hosted(row) => s.editor_host.inline(row).is_some(),
-                    w => crate::floating::placed(w).is_some(),
-                })
-                .map(|&w| Cover {
-                    bounds: self.win_bounds(w).outset(1.0),
-                    win: Some(w),
-                    solid: self.win_solid(w),
-                })
-                .collect();
+        // Docked panels are painted before floating windows, independently of `z`.
+        // Use the compositor's order so a floating browser cannot be copied by a scroll blit.
+        let mut v: Vec<_> = s
+            .internal_windows()
+            .map(|(_, w)| w)
+            .skip_while(|&w| w != Win::Playlist)
+            .skip(1)
+            .filter(|&w| match w {
+                Win::Browser | Win::Mixer | Win::PianoRoll | Win::ChannelRack => true,
+                Win::Hosted(row) => s.editor_host.inline(row).is_some(),
+                w => crate::floating::placed(w).is_some(),
+            })
+            .map(|w| Cover {
+                bounds: self.win_bounds(w).outset(1.0),
+                win: Some(w),
+                solid: self.win_solid(w),
+            })
+            .collect();
         if !s.toolbar.hidden {
             v.push(Cover {
                 bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0),
@@ -224,6 +238,10 @@ impl App {
     /// on the window alone, not on what is under it.
     pub(in crate::app) fn win_solid(&self, w: Win) -> Option<Rect> {
         let s = &self.state;
+        // Browser contents do not fill every edge opaquely. Repaint its overlap on scroll.
+        if w == Win::Browser {
+            return None;
+        }
         let r = match w {
             // The channel window without a channel draws no frame.
             Win::Plugin if s.session.project.channels.get(s.plugin_channel).is_none() => None,
@@ -264,6 +282,8 @@ impl App {
         let exact = |v: f64| (v * 256.0).fract() == 0.0 && (v * k).fract() == 0.0;
         let can = exact(d.0)
             && exact(d.1)
+            && self.dock_layout_is_painted()
+            && self.state.internal_windows().any(|(_, w)| w == Win::Playlist)
             && self.pl_grid.is_some()
             && views::playlist::grid_of(&self.state) == self.pl_grid
             && self.overlays.is_empty()
@@ -309,6 +329,7 @@ impl App {
         if let Some(stack) = views::notifications::stack_bounds(&self.state) {
             covers.push((stack, None));
         }
+        covers.extend(self.debug_damage_cleanup.iter().map(|&rect| (rect, None)));
         for (r, sx, sy) in self.scroll_moves(d) {
             if sx.abs() >= f64::from(r.w) || sy.abs() >= f64::from(r.h) {
                 self.damage_rect(r);
@@ -572,6 +593,158 @@ impl App {
 mod tests {
     use super::*;
     use ui::Canvas;
+
+    #[test]
+    fn scrolling_docked_playlist_preserves_floating_browser_above_it() {
+        for scale in [1.0, 1.25] {
+            let mut app = App::new(None);
+            app.state.z = vec![Win::Browser, Win::Playlist];
+            app.state.show_browser = true;
+            app.state.browser_float = Some(Rect::new(340.0, 180.0, 300.0, 340.0));
+            app.state.dock.root = Some(crate::dock::Node::panel(Win::Playlist));
+            let mut partial = Canvas::new(1200, 800, scale).unwrap();
+            let mut full = Canvas::new(1200, 800, scale).unwrap();
+            app.paint(&mut partial, None);
+            let _ = app.take_damage();
+            let before = app.state.playlist_scroll;
+            app.state.playlist_scroll.1 += 32.0;
+            app.playlist_scrolled(before);
+            let Some(Some(damage)) = app.take_damage() else {
+                panic!("expected partial scroll damage");
+            };
+            app.paint_region(&mut partial, Some(&damage));
+            app.paint(&mut full, None);
+            assert!(
+                partial.pixmap.data() == full.pixmap.data(),
+                "scale {scale}: scroll must match a full repaint"
+            );
+        }
+    }
+
+    #[test]
+    fn restored_fractional_dock_paints_playlist_scroll_parts() {
+        let saved = r#"{"axis":"h","ratio":0.27872195839881897,"first":{"tabs":["browser"],"active":"browser"},"second":{"axis":"v","ratio":0.4823950529098511,"first":{"tabs":["playlist"],"active":"playlist"},"second":{"tabs":["mixer"],"active":"mixer"}}}"#;
+        for width in [1375, 1845] {
+            let mut app = App::new(None);
+            app.state.show_browser = true;
+            app.state.z = vec![Win::Playlist, Win::Mixer];
+            app.state.dock = crate::dock::Dock::decode(saved).unwrap();
+            let mut canvas = Canvas::new(width, 963, 1.25).unwrap();
+            app.paint(&mut canvas, None);
+            assert!(app.pl_grid.is_some());
+        }
+    }
+
+    #[test]
+    fn randomized_dock_damage_matches_full_paint() {
+        use crate::dock::{Node, Placement};
+
+        crate::anim::set_level(crate::anim::Level::Off);
+        for scale in [1.0, 1.25, 1.5] {
+            let mut app = App::new(None);
+            app.state.z = vec![Win::Playlist, Win::Mixer];
+            app.state.show_browser = true;
+            app.state.dock.root = Some(Node::panel(Win::Playlist));
+            assert!(
+                app.state
+                    .dock
+                    .place(Win::Browser, Win::Playlist, Placement::Left)
+            );
+            assert!(
+                app.state
+                    .dock
+                    .place(Win::Mixer, Win::Playlist, Placement::Below)
+            );
+            let mut partial = Canvas::new(1200, 800, scale).unwrap();
+            let mut full = Canvas::new(1200, 800, scale).unwrap();
+            app.paint(&mut partial, None);
+            let _ = app.take_damage();
+            let mut seed = 0x72b4_19d3_u32;
+            for step in 0..30 {
+                app.drag = None;
+                app.mouse = (-10.0, -10.0);
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let geometry = app.state.dock.geometry(&app.state);
+                match (seed >> 16) % 7 {
+                    0 | 1 if !geometry.dividers.is_empty() => {
+                        let divider = &geometry.dividers[seed as usize % geometry.dividers.len()];
+                        let x = divider.parent.x
+                            + divider.parent.w * (0.2 + (seed % 60) as f32 / 100.0);
+                        let y = divider.parent.y
+                            + divider.parent.h * (0.2 + (seed % 60) as f32 / 100.0);
+                        app.dock_resize(&divider.path, divider.axis, divider.parent, x, y);
+                    }
+                    2 => {
+                        if app.state.shown(Win::Mixer) {
+                            app.state.hide(Win::Mixer);
+                        } else {
+                            app.state.raise(Win::Mixer);
+                        }
+                    }
+                    3 => {
+                        let original = app.state.browser_rect();
+                        if app.state.dock_manages(Win::Browser) {
+                            app.mouse = (-20.0, 110.0);
+                            app.finish_panel_drag(
+                                Win::Browser,
+                                (original.x + 50.0, original.y + 10.0),
+                                original,
+                            );
+                        } else {
+                            let target = app.state.win_rect(Win::Playlist);
+                            app.mouse = (target.x + 2.0, target.cy());
+                            app.finish_panel_drag(
+                                Win::Browser,
+                                (original.x + 50.0, original.y + 10.0),
+                                original,
+                            );
+                        }
+                    }
+                    4 => {
+                        let original = app.state.browser_rect();
+                        app.drag = Some(Drag::Panel {
+                            win: Win::Browser,
+                            start: (original.x + 20.0, original.y + 10.0),
+                            original,
+                        });
+                        app.mouse = (200.0 + (seed % 400) as f32, 200.0 + (seed % 200) as f32);
+                    }
+                    5 if app.state.browser_float.is_some() => {
+                        let mut rect = app.state.browser_float.unwrap();
+                        rect.x = (seed % 300) as f32;
+                        rect.y = 100.0 + (seed % 180) as f32;
+                        app.state.browser_float = Some(rect);
+                    }
+                    _ => {
+                        let before = app.state.playlist_scroll;
+                        app.state.playlist_scroll.1 = (before.1 + 8.0) % 64.0;
+                        app.playlist_scrolled(before);
+                    }
+                }
+                app.damage_layout();
+                let damage = app.take_damage();
+                match damage {
+                    Some(Some(rects)) => app.paint_region(&mut partial, Some(&rects)),
+                    None => {}
+                    Some(None) => {
+                        panic!("scale {scale}, step {step}: unexpected full invalidation")
+                    }
+                }
+                app.paint(&mut full, None);
+                let difference = partial
+                    .pixmap
+                    .data()
+                    .iter()
+                    .zip(full.pixmap.data())
+                    .position(|(a, b)| a != b);
+                assert_eq!(
+                    difference, None,
+                    "scale {scale}, step {step}, seed {seed}: first differing byte"
+                );
+            }
+        }
+        crate::anim::set_level(crate::anim::Level::Playful);
+    }
 
     #[test]
     fn playlist_zoom_repaints_timeline_only_and_matches_a_full_render() {

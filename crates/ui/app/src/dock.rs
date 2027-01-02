@@ -181,9 +181,16 @@ impl Node {
                 } else {
                     (existing, new)
                 };
+                let ratio = match (axis, win, target, placement) {
+                    (Axis::Horizontal, Win::Browser, _, Placement::Left) => 0.2,
+                    (Axis::Horizontal, Win::Browser, _, Placement::Right) => 0.8,
+                    (Axis::Horizontal, _, Win::Browser, Placement::Left) => 0.8,
+                    (Axis::Horizontal, _, Win::Browser, Placement::Right) => 0.2,
+                    _ => 0.5,
+                };
                 *self = Self::Split {
                     axis,
-                    ratio: 0.5,
+                    ratio,
                     first: Box::new(first),
                     second: Box::new(second),
                 };
@@ -226,10 +233,13 @@ impl Node {
                     return None;
                 }
                 let (w, h) = panels.iter().fold((0.0_f32, 0.0_f32), |(w, h), &win| {
-                    let (pw, ph) = if win == Win::Browser {
-                        (180.0, 160.0)
-                    } else {
-                        state.window_min_size(win)
+                    let (pw, ph) = match win {
+                        Win::Browser => (180.0, 140.0),
+                        Win::Playlist => (300.0, 140.0),
+                        Win::Mixer => (330.0, crate::views::mixer::MIN_STRIP_H),
+                        Win::PianoRoll => (300.0, 180.0),
+                        Win::ChannelRack => (240.0, 140.0),
+                        _ => state.window_min_size(win),
                     };
                     (w.max(pw), h.max(ph))
                 });
@@ -248,6 +258,10 @@ impl Node {
                 (a, b) => a.or(b),
             },
         }
+    }
+
+    fn browser_only(&self, state: &State) -> bool {
+        matches!(self, Self::Tabs { .. }) && self.visible_tabs(state) == [Win::Browser]
     }
 
     fn geometry(&self, state: &State, rect: Rect, path: &mut Vec<bool>, out: &mut Geometry) {
@@ -291,7 +305,8 @@ impl Node {
                     }
                     return;
                 };
-                let (one, two, divider) = split_rect(rect, *axis, *ratio, a, b);
+                let browser = (first.browser_only(state), second.browser_only(state));
+                let (one, two, divider) = split_rect(rect, *axis, *ratio, a, b, browser);
                 out.dividers.push(Divider {
                     rect: divider,
                     axis: *axis,
@@ -317,6 +332,7 @@ fn split_rect(
     ratio: f32,
     a: (f32, f32),
     b: (f32, f32),
+    browser: (bool, bool),
 ) -> (Rect, Rect, Rect) {
     let (length, min_a, min_b) = match axis {
         Axis::Horizontal => (rect.w, a.0, b.0),
@@ -324,13 +340,25 @@ fn split_rect(
     };
     let gap = DIVIDER.min(length.max(0.0));
     let available = (length - gap).max(0.0);
-    let first = if min_a + min_b <= available {
-        (available * ratio).clamp(min_a, available - min_b)
-    } else if min_a + min_b > 0.0 {
-        available * min_a / (min_a + min_b)
+    // On small screens both panels can shrink below their preferred minimum. Leave
+    // some travel for the divider instead of pinning it to a single position.
+    let minimum = min_a + min_b;
+    let shrink = if minimum <= available {
+        1.0
     } else {
-        available * ratio
+        available * 0.75 / minimum.max(1.0)
     };
+    let mut lower = min_a * shrink;
+    let mut upper = available - min_b * shrink;
+    if axis == Axis::Horizontal && browser.0 != browser.1 {
+        let browser_limit = (available * 0.4).max(180.0);
+        if browser.0 && browser_limit >= lower {
+            upper = upper.min(browser_limit);
+        } else if browser.1 && available - browser_limit <= upper {
+            lower = lower.max(available - browser_limit);
+        }
+    }
+    let first = (available * ratio).clamp(lower, upper.max(lower));
     match axis {
         Axis::Horizontal => (
             Rect::new(rect.x, rect.y, first, rect.h),
@@ -608,13 +636,24 @@ pub fn paint_preview(
     state: &State,
     drag: Option<(Win, (f32, f32), Rect)>,
 ) {
+    if let Some(rect) = preview_rect(state, drag, ui.mouse) {
+        ui.c.fill_rect(rect, ui.t.accent.with_alpha(42));
+        ui.c.stroke_rrect(rect, 0.0, 2.0, ui.t.accent.with_alpha(210));
+    }
+}
+
+pub(crate) fn preview_rect(
+    state: &State,
+    drag: Option<(Win, (f32, f32), Rect)>,
+    mouse: (f32, f32),
+) -> Option<Rect> {
     let Some((win, start, original)) = drag else {
-        return;
+        return None;
     };
-    let (x, y) = ui.mouse;
+    let (x, y) = mouse;
     let (dx, dy) = (x - start.0, y - start.1);
     if dx.abs() + dy.abs() < 5.0 {
-        return;
+        return None;
     }
     let rect = state
         .dock_preview(win, x, y)
@@ -625,8 +664,7 @@ pub fn paint_preview(
         state.screen.0,
         (state.screen.1 - crate::views::work_y(state)).max(0.0),
     ));
-    ui.c.fill_rect(rect, ui.t.accent.with_alpha(42));
-    ui.c.stroke_rrect(rect, 0.0, 2.0, ui.t.accent.with_alpha(210));
+    Some(rect)
 }
 
 #[cfg(test)]
@@ -733,7 +771,7 @@ mod tests {
         );
         app.mouse_up();
         let before = app.state.dock.geometry(&app.state).dividers[0].rect.x;
-        assert!(before < divider.rect.x);
+        assert!(before > divider.rect.x);
         app.act(Action::DockTab(Win::Mixer));
         assert!(
             app.state
@@ -749,6 +787,92 @@ mod tests {
             false,
         );
         assert!(app.drag.is_none());
+    }
+
+    #[test]
+    fn visible_dividers_resize_with_the_pointer() {
+        let mut app = workspace();
+        let mut canvas = ui::Canvas::new(1800, 1000, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let divider = app
+                .state
+                .dock
+                .geometry(&app.state)
+                .dividers
+                .into_iter()
+                .find(|d| d.axis == axis)
+                .expect("divider");
+            app.mouse_move(divider.rect.cx(), divider.rect.cy());
+            assert_eq!(
+                app.top_hit(app.mouse.0, app.mouse.1).map(|h| &h.action),
+                Some(&Action::DockDivider(divider.path.clone()))
+            );
+            assert_eq!(
+                app.cursor(),
+                match axis {
+                    Axis::Horizontal => shell::cursor::Cursor::ResizeHorizontal,
+                    Axis::Vertical => shell::cursor::Cursor::ResizeVertical,
+                }
+            );
+            app.mouse_down();
+            assert!(matches!(
+                app.drag,
+                Some(crate::app::Drag::DockDivider { .. })
+            ));
+            let (x, y) = match axis {
+                Axis::Horizontal => (divider.rect.cx() - 100.0, divider.rect.cy()),
+                Axis::Vertical => (divider.rect.cx(), divider.rect.cy() + 60.0),
+            };
+            app.mouse_move(x, y);
+            app.mouse_up();
+            let moved = app
+                .state
+                .dock
+                .geometry(&app.state)
+                .dividers
+                .into_iter()
+                .find(|d| d.path == divider.path)
+                .unwrap();
+            assert_ne!(moved.rect, divider.rect);
+            app.paint(&mut canvas, None);
+        }
+    }
+
+    #[test]
+    fn oversized_saved_browser_and_small_workspaces_remain_resizable() {
+        let mut app = workspace();
+        let saved = r#"{"axis":"h","ratio":0.99,"first":{"tabs":["browser"],"active":"browser"},"second":{"tabs":["playlist"],"active":"playlist"}}"#;
+        app.state.dock = Dock::decode(saved).unwrap();
+        app.state.z = vec![Win::Playlist];
+        for size in [(1800.0, 1000.0), (500.0, 350.0)] {
+            let mut canvas = ui::Canvas::new(size.0 as u32, size.1 as u32, 1.0).unwrap();
+            app.paint(&mut canvas, None);
+            let geometry = app.state.dock.geometry(&app.state);
+            let browser = geometry
+                .panels
+                .iter()
+                .find(|p| p.win == Win::Browser)
+                .unwrap();
+            assert!(browser.rect.w <= size.0 * 0.4 + DIVIDER);
+            let divider = &geometry.dividers[0];
+            let before = divider.rect.x;
+            app.mouse_move(divider.rect.cx(), divider.rect.cy());
+            app.mouse_down();
+            assert!(
+                matches!(app.drag, Some(crate::app::Drag::DockDivider { .. })),
+                "size {size:?}, divider {:?}, hit {:?}",
+                divider.rect,
+                app.top_hit(divider.rect.cx(), divider.rect.cy())
+                    .map(|h| &h.action)
+            );
+            app.mouse_move(before - 30.0, divider.rect.cy());
+            app.mouse_up();
+            let after = app.state.dock.geometry(&app.state).dividers[0].rect.x;
+            assert!(after < before, "divider must move in a {size:?} workspace");
+            let encoded = app.state.dock.encode();
+            assert_eq!(Dock::decode(&encoded), Some(app.state.dock.clone()));
+        }
     }
 
     #[test]

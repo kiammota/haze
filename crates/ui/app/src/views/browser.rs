@@ -714,19 +714,25 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // The tree owns the divider for a docked browser.
     if !legacy {
         if s.browser_float.is_some() && !s.dock_manages(crate::app::Win::Browser) {
+            use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
             let edge = 5.0;
             for (rect, edges) in [
+                (Rect::new(r.x, r.y, edge, r.h), EDGE_L),
+                (Rect::new(r.x, r.y, r.w, edge), EDGE_T),
+                (Rect::new(r.right() - edge, r.y, edge, r.h), EDGE_R),
+                (Rect::new(r.x, r.bottom() - edge, r.w, edge), EDGE_B),
+                (Rect::new(r.x, r.y, edge, edge), EDGE_L | EDGE_T),
                 (
-                    Rect::new(r.right() - edge, r.y, edge, r.h),
-                    crate::app::EDGE_R,
+                    Rect::new(r.right() - edge, r.y, edge, edge),
+                    EDGE_R | EDGE_T,
                 ),
                 (
-                    Rect::new(r.x, r.bottom() - edge, r.w, edge),
-                    crate::app::EDGE_B,
+                    Rect::new(r.x, r.bottom() - edge, edge, edge),
+                    EDGE_L | EDGE_B,
                 ),
                 (
                     Rect::new(r.right() - edge, r.bottom() - edge, edge, edge),
-                    crate::app::EDGE_R | crate::app::EDGE_B,
+                    EDGE_R | EDGE_B,
                 ),
             ] {
                 ui.hit(rect, Action::BrowserFloatResize(edges), "Resize Browser");

@@ -260,6 +260,13 @@ impl App {
                 canvas.text_center(font, button, self.theme.colors.text, "Cancel");
             }
         }
+        if self.state.surface.is_none() {
+            self.remember_layout();
+            if super::layout_damage::debug_enabled() {
+                self.debug_damage_cleanup =
+                    super::layout_damage::outline_regions(canvas, self.theme.colors.accent, damage);
+            }
+        }
     }
 }
 

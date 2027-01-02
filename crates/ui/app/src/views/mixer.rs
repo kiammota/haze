@@ -204,7 +204,7 @@ const FOOTER_H: f32 = 80.0;
 /// Peak readout, stereo separation and channel switches below the fader.
 const CHANNEL_CONTROLS_H: f32 = 85.0;
 const MIN_LEVEL_H: f32 = 24.0;
-const MIN_STRIP_H: f32 = COMPACT_LEVEL_TOP + MIN_LEVEL_H + CHANNEL_CONTROLS_H + FOOTER_H;
+pub(crate) const MIN_STRIP_H: f32 = COMPACT_LEVEL_TOP + MIN_LEVEL_H + CHANNEL_CONTROLS_H + FOOTER_H;
 const HANDLE_MARGIN: f32 = 16.0;
 
 /// The shared fader and meter travel, inset to leave room for the handle.

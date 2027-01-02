@@ -249,6 +249,8 @@ impl App {
             moved: Vec::new(),
             px_scale: 1.0,
             pl_covers: Vec::new(),
+            layout_painted: Vec::new(),
+            debug_damage_cleanup: Vec::new(),
             piano_win: None,
             piano_grid: None,
             piano_panel: None,

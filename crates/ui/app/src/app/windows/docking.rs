@@ -250,6 +250,7 @@ impl App {
     ) {
         let (x, y) = self.mouse;
         if (x - start.0).abs() + (y - start.1).abs() < 5.0 {
+            self.damage_layout();
             return;
         }
         let next = self.state.dock_drop_layout(win, x, y);
@@ -272,7 +273,7 @@ impl App {
                 self.state.browser_float = None;
                 self.state.show_browser = true;
                 self.state.z.retain(|&w| w != Win::Browser);
-                self.invalidate();
+                self.damage_layout();
                 return;
             }
             if let Some(slot) = win.slot() {
@@ -281,15 +282,15 @@ impl App {
             }
             self.state.raise(win);
         } else if self.state.dock_manages(win) {
+            let work = self.state.dock_workspace();
             self.state.dock.remove(win);
             if win == Win::Browser {
-                let (left, top) = crate::win_clamp::keep(
-                    x - 40.0,
-                    y - 12.0,
-                    original.w,
-                    self.state.dock_workspace(),
-                );
-                self.state.browser_float = Some(Rect::new(left, top, original.w, original.h));
+                let width = views::browser_w(&self.state)
+                    .max(180.0)
+                    .min(work.w.max(180.0));
+                let height = original.h.min((work.h * 0.7).max(160.0));
+                let (left, top) = crate::win_clamp::keep(x - 40.0, y - 12.0, width, work);
+                self.state.browser_float = Some(Rect::new(left, top, width, height));
                 self.state.raise(win);
             } else if let Some(slot) = win.slot() {
                 let width = original.w.max(win.min_size().0);
@@ -311,13 +312,19 @@ impl App {
                 });
             }
         } else if win == Win::Browser {
+            let work = self.state.dock_workspace();
+            let height = if self.state.browser_legacy() {
+                original.h.min((work.h * 0.7).max(160.0))
+            } else {
+                original.h
+            };
             let (left, top) = crate::win_clamp::keep(
                 x - (start.0 - original.x).clamp(0.0, original.w),
                 y - (start.1 - original.y),
                 original.w,
                 self.state.dock_workspace(),
             );
-            self.state.browser_float = Some(Rect::new(left, top, original.w, original.h));
+            self.state.browser_float = Some(Rect::new(left, top, original.w, height));
             self.state.raise(win);
         } else if let Some(slot) = win.slot() {
             let r = self.state.float_rect(win);
@@ -329,7 +336,7 @@ impl App {
                 r.h,
             );
         }
-        self.invalidate();
+        self.damage_layout();
     }
 
     pub(in crate::app) fn dock_action(&mut self, action: &Action) -> bool {
@@ -383,6 +390,6 @@ impl App {
             Axis::Vertical => (y - parent.y) / (parent.h - dock::DIVIDER).max(1.0),
         };
         self.state.dock.resize(path, ratio);
-        self.invalidate();
+        self.damage_layout();
     }
 }

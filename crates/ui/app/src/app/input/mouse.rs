@@ -312,21 +312,33 @@ impl App {
                     }
                 }
                 Drag::Bar(_) => self.invalidate(),
-                Drag::Panel { .. } => self.invalidate(),
+                Drag::Panel { .. } => self.damage_layout(),
                 Drag::BrowserFloatResize {
                     start,
                     original,
                     edges,
                 } => {
                     let mut r = original;
+                    let work = self.state.dock_workspace();
+                    let max_width = work.w.max(180.0);
+                    let max_height = work.h.max(160.0);
+                    if edges & EDGE_L != 0 {
+                        r.w = (original.w - (x - start.0)).clamp(180.0, max_width);
+                        r.x = original.right() - r.w;
+                    }
                     if edges & EDGE_R != 0 {
-                        r.w = (original.w + x - start.0).max(180.0);
+                        r.w = (original.w + x - start.0).clamp(180.0, max_width);
+                    }
+                    if edges & EDGE_T != 0 {
+                        r.h = (original.h - (y - start.1)).clamp(160.0, max_height);
+                        r.y = original.bottom() - r.h;
                     }
                     if edges & EDGE_B != 0 {
-                        r.h = (original.h + y - start.1).max(160.0);
+                        r.h = (original.h + y - start.1).clamp(160.0, max_height);
                     }
+                    r.y = r.y.max(work.y);
                     self.state.browser_float = Some(r);
-                    self.invalidate();
+                    self.damage_layout();
                 }
                 Drag::DockDivider { path, axis, parent } => {
                     self.dock_resize(&path, axis, parent, x, y)

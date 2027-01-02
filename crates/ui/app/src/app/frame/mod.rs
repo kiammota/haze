@@ -11,5 +11,6 @@ pub(super) mod damage;
 pub(super) mod paint;
 
 mod invalidation;
+pub(super) mod layout_damage;
 
 mod updates;

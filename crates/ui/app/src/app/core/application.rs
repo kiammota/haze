@@ -156,6 +156,9 @@ pub struct App {
     pub(in crate::app) px_scale: f32,
     /// What covered the playlist at the last paint (`playlist_covers`).
     pub(in crate::app) pl_covers: Vec<Cover>,
+    /// Bounds and stacking order last painted on the main surface.
+    pub(in crate::app) layout_painted: Vec<(crate::app::frame::layout_damage::Part, Rect)>,
+    pub(in crate::app) debug_damage_cleanup: Vec<Rect>,
     /// Piano roll regions from the last paint (window, grid, velocity panel).
     pub(in crate::app) piano_win: Option<Rect>,
     pub piano_grid: Option<Rect>,
