@@ -125,30 +125,98 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     ui.c.pop_clip();
 }
 
+/// Select readable elapsed-time intervals, all measured from time zero.
+fn time_step(seconds_per_pixel: f64, label_spacing: f64) -> f64 {
+    const STEPS: &[f64] = &[
+        0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0,
+        600.0, 1200.0, 1800.0, 3600.0, 7200.0, 14400.0, 28800.0, 86400.0,
+    ];
+    let required = seconds_per_pixel * label_spacing;
+    for &step in STEPS {
+        if step >= required {
+            return step;
+        }
+    }
+    let mut step = *STEPS.last().unwrap();
+    while step < required && step <= f64::MAX / 2.0 {
+        step *= 2.0;
+    }
+    step
+}
+
+fn elapsed_label(seconds: f64, step: f64) -> String {
+    let precision = if step < 0.1 {
+        2
+    } else if step < 1.0 {
+        1
+    } else {
+        0
+    };
+    let units = 10_u64.pow(precision);
+    let total = (seconds.max(0.0) * units as f64).round() as u64;
+    let whole = total / units;
+    let fraction = total % units;
+    let mut label = format!("{}:{:02}", whole / 60, whole % 60);
+    if precision > 0 {
+        label.push_str(&format!(".{fraction:0width$}", width = precision as usize));
+    }
+    label
+}
+
+/// The ruler and grid use the same visible marks and zoom-dependent interval.
+struct TimeGrid {
+    seconds_per_tick: f64,
+    step: f64,
+    first: u64,
+    last: u64,
+}
+
+impl TimeGrid {
+    fn new(ui: &mut Ui, s: &State, g: &PGeom) -> Option<Self> {
+        let seconds_per_tick = session::edit::playlist::secs_per_tick(&s.session);
+        let seconds_per_pixel = seconds_per_tick / f64::from(g.ppt);
+        if !seconds_per_pixel.is_finite() || seconds_per_pixel <= 0.0 {
+            return None;
+        }
+        let left = (f64::from(g.scroll_x) * seconds_per_pixel).max(0.0);
+        let right = (f64::from(g.scroll_x + g.grid.w) * seconds_per_pixel).max(left);
+        let font = crate::views::fnt(12.5);
+        let widest_label = elapsed_label(right, 0.01);
+        let spacing = f64::from(ui.c.text_width(font, &widest_label)) + 10.0;
+        let step = time_step(seconds_per_pixel, spacing);
+        Some(Self::between(seconds_per_tick, step, left, right))
+    }
+
+    fn between(seconds_per_tick: f64, step: f64, left: f64, right: f64) -> Self {
+        Self {
+            seconds_per_tick,
+            step,
+            first: (left / step).ceil() as u64,
+            last: (right / step).floor() as u64,
+        }
+    }
+
+    fn marks(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        (self.first..=self.last).map(|index| {
+            let seconds = index as f64 * self.step;
+            (seconds, seconds / self.seconds_per_tick)
+        })
+    }
+}
+
 /// Draw elapsed time at the same tick positions used by the playlist.
 fn time_ruler(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect) {
-    let seconds_per_tick = session::edit::playlist::secs_per_tick(&s.session);
-    let seconds_per_pixel = seconds_per_tick / f64::from(g.ppt);
-    if !seconds_per_pixel.is_finite() || seconds_per_pixel <= 0.0 {
+    let Some(grid) = TimeGrid::new(ui, s, g) else {
         return;
-    }
-    let mut step_seconds = 1.0;
-    while step_seconds / seconds_per_pixel < 55.0 {
-        step_seconds *= 2.0;
-    }
-    let start = (f64::from(g.scroll_x) * seconds_per_pixel / step_seconds).floor() as u64;
-    let end = ((f64::from(g.scroll_x + ruler.w) * seconds_per_pixel) / step_seconds).ceil() as u64;
+    };
     let scale = ui.c.scale();
-    for index in start..=end {
-        let seconds = index as f64 * step_seconds;
-        let tick = seconds / seconds_per_tick;
+    for (seconds, tick) in grid.marks() {
         let x = pixel_snap(g.x64(tick) as f32, scale);
         ui.c.fill_rect(
             pixel_line(x, ruler.bottom() - 5.0, ruler.bottom(), scale),
             ui.t.ruler_text.with_alpha(120),
         );
-        let seconds = seconds.round() as u64;
-        let label = format!("{}:{:02}", seconds / 60, seconds % 60);
+        let label = elapsed_label(seconds, grid.step);
         ui.c.text(
             crate::views::fnt(12.5),
             x + 4.0,
@@ -159,18 +227,13 @@ fn time_ruler(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect) {
     }
 }
 
-/// The time grid has one vertical line per elapsed minute.
-pub(super) fn minute_lines(ui: &mut Ui, s: &State, g: &PGeom) {
-    let seconds_per_tick = session::edit::playlist::secs_per_tick(&s.session);
-    let seconds_per_pixel = seconds_per_tick / f64::from(g.ppt);
-    if !seconds_per_pixel.is_finite() || seconds_per_pixel <= 0.0 {
+/// Draw the elapsed-time grid at the ruler's marks.
+pub(super) fn time_lines(ui: &mut Ui, s: &State, g: &PGeom) {
+    let Some(grid) = TimeGrid::new(ui, s, g) else {
         return;
-    }
-    let first = (f64::from(g.scroll_x) * seconds_per_pixel / 60.0).ceil() as u64;
-    let last = (f64::from(g.scroll_x + g.grid.w) * seconds_per_pixel / 60.0).floor() as u64;
+    };
     let scale = ui.c.scale();
-    for minute in first..=last {
-        let tick = minute as f64 * 60.0 / seconds_per_tick;
+    for (_, tick) in grid.marks() {
         let x = pixel_snap(g.x64(tick) as f32, scale);
         ui.c.fill_rect(
             pixel_line(
@@ -427,5 +490,53 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
                 bar_color.with_alpha(225)
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod time_grid_tests {
+    use super::{elapsed_label, time_step, TimeGrid};
+
+    #[test]
+    fn selects_round_intervals_as_zoom_changes() {
+        let spacing = 60.0;
+        for (seconds_per_pixel, expected) in [
+            (10.0, 600.0),
+            (2.0, 120.0),
+            (1.0, 60.0),
+            (0.5, 30.0),
+            (0.25, 15.0),
+            (0.15, 10.0),
+            (0.08, 5.0),
+            (0.01, 1.0),
+            (0.005, 0.5),
+        ] {
+            assert_eq!(time_step(seconds_per_pixel, spacing), expected);
+        }
+    }
+
+    #[test]
+    fn marks_remain_aligned_to_zero_when_scrolled() {
+        let grid = TimeGrid::between(0.01, 120.0, 64.0, 365.0);
+        assert_eq!(
+            grid.marks().collect::<Vec<_>>(),
+            vec![(120.0, 12000.0), (240.0, 24000.0), (360.0, 36000.0)]
+        );
+        let origin = TimeGrid::between(0.01, 600.0, 0.0, 1200.0);
+        assert_eq!(
+            origin
+                .marks()
+                .map(|(seconds, _)| seconds)
+                .collect::<Vec<_>>(),
+            vec![0.0, 600.0, 1200.0]
+        );
+    }
+
+    #[test]
+    fn labels_use_elapsed_minutes_and_seconds() {
+        assert_eq!(elapsed_label(120.0, 120.0), "2:00");
+        assert_eq!(elapsed_label(600.0, 600.0), "10:00");
+        assert_eq!(elapsed_label(59.5, 0.5), "0:59.5");
+        assert_eq!(elapsed_label(60.05, 0.05), "1:00.05");
     }
 }

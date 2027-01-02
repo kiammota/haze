@@ -321,7 +321,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     if s.playlist.tempo_grid {
         grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
     } else {
-        minute_lines(ui, s, &g);
+        time_lines(ui, s, &g);
     }
     for &row in &visible {
         let gy = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
