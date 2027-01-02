@@ -231,8 +231,9 @@ struct PatternPlay {
     from: u64,
     len: u64,
     origin: i64,
+    phase: u16,
     end: u64,
-    starts_until: u64,
+    starts_until: (u64, u16),
 }
 
 /// The pattern clips that play, with their windows. A clip whose start offset is negative (uncut) plays the whole
@@ -249,14 +250,13 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
             _ => None,
         })
         .collect();
-    list.sort_by_key(|&(i, c, n)| (n, c.position, i));
+    list.sort_by_key(|&(i, c, n)| (n, c.position, c.subticks[0], i));
     let mut out = Vec::new();
     for (k, &(_, c, n)) in list.iter().enumerate() {
         let later = &list[k + 1..];
-        if later
-            .first()
-            .is_some_and(|&(_, d, m)| m == n && d.position == c.position)
-        {
+        if later.first().is_some_and(|&(_, d, m)| {
+            m == n && (d.position, d.subticks[0]) == (c.position, c.subticks[0])
+        }) {
             continue;
         }
         let (from, len) = match c.window {
@@ -268,16 +268,17 @@ fn pattern_plays(project: &Project, clips: &[model::Clip]) -> Vec<PatternPlay> {
         let takeover = later
             .iter()
             .take_while(|&&(_, _, m)| m == n)
-            .map(|&(_, d, _)| u64::from(d.position))
-            .find(|&p| p > start);
+            .map(|&(_, d, _)| (u64::from(d.position), d.subticks[0]))
+            .find(|&p| p > (start, c.subticks[0]));
         out.push(PatternPlay {
             pattern: n,
             track: c.track,
             from,
             len,
             origin: i64::from(c.position) - from as i64,
+            phase: c.subticks[0],
             end,
-            starts_until: end.min(takeover.unwrap_or(u64::MAX)),
+            starts_until: (end, c.subticks[0]).min(takeover.unwrap_or((u64::MAX, u16::MAX))),
         });
     }
     out
@@ -314,7 +315,7 @@ pub(super) fn schedule_controls(project: &Project, mode: PlayMode) -> Vec<(u64, 
                         && u64::from(p.position) < play.from + play.len
                 }) {
                     let tick = play.origin + i64::from(p.position);
-                    if tick >= 0 && (tick as u64) < play.starts_until {
+                    if tick >= 0 && ((tick as u64), play.phase) < play.starts_until {
                         out.push((tick as u64, p.kind, p.value));
                     }
                 }
@@ -484,11 +485,14 @@ pub(super) fn schedule(
                     let cap = truncated.then_some(play.end);
                     if p >= play.from && p < play.from + play.len {
                         // Starts inside the window: from its place in the clip, unless the pattern was taken over.
-                        if play.origin + (p as i64) < play.starts_until as i64 {
+                        let tick = play.origin + p as i64;
+                        if tick >= 0 && (tick as u64, play.phase) < play.starts_until {
                             let first = out.len();
                             push_note(&mut out, play.origin, note, project, true, cap);
                             for n in &mut out[first..] {
                                 n.playlist_track = Some(play.track);
+                                n.start_phase = play.phase;
+                                n.cut_phase = play.phase;
                             }
                         }
                     } else if truncated
@@ -505,11 +509,14 @@ pub(super) fn schedule(
                             length: inside as u32,
                             ..*note
                         };
-                        if play.origin + (play.from as i64) < play.starts_until as i64 {
+                        let tick = play.origin + play.from as i64;
+                        if tick >= 0 && (tick as u64, play.phase) < play.starts_until {
                             let first = out.len();
                             push_note(&mut out, play.origin, &cut, project, false, cap);
                             for n in &mut out[first..] {
                                 n.playlist_track = Some(play.track);
+                                n.start_phase = play.phase;
+                                n.cut_phase = play.phase;
                             }
                         }
                     }

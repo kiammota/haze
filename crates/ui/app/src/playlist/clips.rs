@@ -634,7 +634,7 @@ pub(super) fn magnet_place_pos(
     alt: bool,
 ) -> Option<f64> {
     let ppt = f64::from(g.ppt);
-    if alt || ppt <= 0.0 {
+    if !s.playlist.tempo_grid || alt || ppt <= 0.0 {
         return None;
     }
     {
@@ -709,12 +709,16 @@ pub fn place_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         _ => f64::from(source_len(&s.session, src).max(1)),
     };
     let magnet = magnet_place_pos(s, g, track, raw_tick, dur, alt);
-    let start = magnet.map_or_else(
-        || snap_place(s, g, raw_tick as f32, alt),
-        |p| p.round().max(0.0) as u32,
-    );
+    let start = if !s.playlist.tempo_grid {
+        raw_tick as u32
+    } else {
+        magnet.map_or_else(
+            || snap_place(s, g, raw_tick as f32, alt),
+            |p| p.round().max(0.0) as u32,
+        )
+    };
     let i = place(s, track, start);
-    if source_kind(&s.session, src) == PickKind::Audio {
+    if source_kind(&s.session, src) == PickKind::Audio || !s.playlist.tempo_grid {
         let precise = magnet.unwrap_or_else(|| snap_place_precise(s, g, raw_tick, alt));
         let c = &mut arr_mut(&mut s.session).clips[i];
         let (a, b) = c.precise_range();
@@ -742,7 +746,7 @@ pub fn paint_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         _ => f64::from(source_len(&s.session, src).max(1)),
     };
     let pos = magnet_place_pos(s, g, track, raw_tick, dur, alt).unwrap_or_else(|| {
-        if is_audio {
+        if is_audio || !s.playlist.tempo_grid {
             snap_place_precise(s, g, raw_tick, alt)
         } else {
             f64::from(snap_place(s, g, raw_tick as f32, alt))

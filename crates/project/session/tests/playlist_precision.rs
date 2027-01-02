@@ -58,7 +58,8 @@ fn fractional_audio_clips_survive_save_reopen_and_resave() {
     first.set_precise_range(12.125, 108.625);
     let mut second = Clip::new(0, 96, 1, ClipSource::Channel(0));
     second.set_precise_range(12.875, 109.25);
-    let pattern = Clip::new(384, 192, 2, ClipSource::Pattern(1));
+    let mut pattern = Clip::new(384, 192, 2, ClipSource::Pattern(1));
+    pattern.set_precise_range(384.375, 576.375);
     arrangement.clips = vec![second, pattern, first];
     project.arrangements = vec![arrangement];
     let mut session = Session::new(project, Transport::new(None), settings);

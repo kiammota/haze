@@ -441,6 +441,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 app.drag = Some(Drag::Pl(PlDrag::Move {
                     x0: x,
                     y0: y,
+                    anchor_tick: g.tick_at64(x),
                     orig,
                     fresh: app.shift,
                 }));
@@ -465,6 +466,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     app.drag = Some(Drag::Pl(PlDrag::Move {
                         x0: x,
                         y0: y,
+                        anchor_tick: g.tick_at64(x),
                         orig: vec![(i, c)],
                         fresh: true,
                     }));
@@ -559,6 +561,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     _ => PlDrag::Move {
                         x0: x,
                         y0: y,
+                        anchor_tick: g.tick_at64(x),
                         orig,
                         fresh: app.shift,
                     },

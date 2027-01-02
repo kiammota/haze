@@ -79,11 +79,19 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
         _ => Vec::new(),
     };
     match d {
-        PlDrag::Move { x0, y0, orig, .. } => {
+        PlDrag::Move {
+            y0,
+            anchor_tick,
+            orig,
+            ..
+        } => {
             let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
-            let delta = f64::from(x - x0) / f64::from(g.ppt);
+            let delta = g.tick_at64(x) - anchor_tick;
             let mut dt = orig.first().map_or(0.0, |(_, c)| {
-                if source_kind(&s.session, c.source) == PickKind::Audio {
+                if !s.playlist.tempo_grid
+                    || source_kind(&s.session, c.source) == PickKind::Audio
+                    || c.subticks[0] != 0
+                {
                     snap_edge_precise(s, &g, c.precise_range().0, delta, free_move, &skip)
                 } else {
                     snap_edge(s, &g, c.position, delta as f32, free_move, &skip) as f64
@@ -120,11 +128,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                     c.track = t;
                 }
                 let (a, b) = c.precise_range();
-                if source_kind(&s.session, c.source) == PickKind::Audio {
-                    c.set_precise_range(a + dt, b + dt);
-                } else {
-                    c.position = (a + dt).round().max(0.0) as u32;
-                }
+                c.set_precise_range(a + dt, b + dt);
                 s.playlist.move_preview.insert(i, c);
             }
         }
@@ -461,7 +465,7 @@ pub(super) fn clips_jumped(
         s.session.project.bar_ticks(),
         f64::from(g.ppt),
     );
-    let stepped = !alt && unit * f64::from(g.ppt) >= f64::from(NO_STEP);
+    let stepped = s.playlist.tempo_grid && !alt && unit * f64::from(g.ppt) >= f64::from(NO_STEP);
     let count = clips(&s.session).len();
     let mut dirty = Vec::new();
     for (i, r0) in from {

@@ -253,6 +253,7 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
             app.drag = Some(Drag::Pl(PlDrag::Move {
                 x0: origin.0,
                 y0: origin.1,
+                anchor_tick: geom.tick_at64(origin.0),
                 orig: vec![(index, clip)],
                 fresh: false,
             }));

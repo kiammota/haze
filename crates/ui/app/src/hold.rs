@@ -197,6 +197,7 @@ impl App {
         let Some(Drag::Pl(PlDrag::Move {
             x0,
             y0,
+            anchor_tick,
             orig,
             fresh: false,
         })) = self.drag.clone()
@@ -219,6 +220,7 @@ impl App {
         let d = PlDrag::Move {
             x0: x0 - unit as f32 * g.ppt,
             y0,
+            anchor_tick: anchor_tick - f64::from(unit),
             orig: copies,
             fresh: true,
         };

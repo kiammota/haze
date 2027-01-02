@@ -46,6 +46,7 @@ fn pl_drag_move_auto_scrolls_diagonally_keeps_anchor_and_stops_on_exit_or_releas
     app.drag = Some(Drag::Pl(crate::playlist::PlDrag::Move {
         x0: grid.cx(),
         y0: grid.cy(),
+        anchor_tick: crate::playlist::PGeom::new(&app.state, grid).tick_at64(grid.cx()),
         orig: vec![(0, clip)],
         fresh: false,
     }));
@@ -88,6 +89,7 @@ fn fast_drag_velocity_accelerates_scroll_and_decays_smoothly() {
     app.drag = Some(Drag::Pl(crate::playlist::PlDrag::Move {
         x0: grid.cx(),
         y0: grid.cy(),
+        anchor_tick: crate::playlist::PGeom::new(&app.state, grid).tick_at64(grid.cx()),
         orig: vec![(0, clip)],
         fresh: false,
     }));

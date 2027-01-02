@@ -731,6 +731,8 @@ pub enum PlDrag {
     Move {
         x0: f32,
         y0: f32,
+        /// Timeline position under the pointer at the start of the drag.
+        anchor_tick: f64,
         orig: Vec<(usize, Clip)>,
         fresh: bool,
     },

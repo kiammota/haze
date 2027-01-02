@@ -794,8 +794,14 @@ impl Engine {
                     // A step has no end of its own: released with the song (`release_notes`).
                     None => {
                         if let Some(end) = t.end {
-                            self.inst_offs
-                                .push((end, t.channel, k, None, Some(t.origin()), 0));
+                            self.inst_offs.push((
+                                end,
+                                t.channel,
+                                k,
+                                None,
+                                Some(t.origin()),
+                                t.cut_phase,
+                            ));
                         }
                     }
                 }

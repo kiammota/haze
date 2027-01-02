@@ -2033,6 +2033,26 @@ fn song_respects_mutes_and_clip_windows() {
     assert_eq!(song_triggers(&song(notes, vec![plain])), vec![0, 96, 192]);
 }
 
+#[test]
+fn fractional_pattern_positions_reach_note_scheduling() {
+    use model::{Clip, ClipSource};
+
+    let mut first = Clip::new(96, 384, 0, ClipSource::Pattern(1));
+    first.set_precise_range(96.25, 480.25);
+    let mut second = Clip::new(96, 384, 1, ClipSource::Pattern(1));
+    second.set_precise_range(96.75, 480.75);
+    let project = song(
+        vec![Note::step(0, 0), Note::step(0, 48)],
+        vec![first, second],
+    );
+    let (notes, _) = schedule(&project, PlayMode::Song, &mut EngineReport::default());
+    let positions: Vec<_> = notes
+        .iter()
+        .map(|note| (note.tick, note.start_phase))
+        .collect();
+    assert_eq!(positions, vec![(96, 16384), (96, 49152), (144, 49152)]);
+}
+
 fn song_notes(p: &Project) -> Vec<(u64, Option<u64>)> {
     let mut lib = SampleLibrary::new(None);
     Engine::new(p, &mut lib, 48000, PlayMode::Song)

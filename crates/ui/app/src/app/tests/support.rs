@@ -745,7 +745,15 @@ impl ClipBench {
         let orig = vec![(0, crate::edit::playlist::clips(&self.app.state.session)[0])];
         self.app.mouse_move(x, y);
         self.app.alt = alt;
-        self.app.drag = Some(Drag::Pl(crate::playlist::PlDrag::Move { x0: x, y0: y, orig, fresh: false }));
+        let grid = self.app.pl_grid().expect("Playlist grid");
+        let anchor_tick = crate::playlist::PGeom::new(&self.app.state, grid).tick_at64(x);
+        self.app.drag = Some(Drag::Pl(crate::playlist::PlDrag::Move {
+            x0: x,
+            y0: y,
+            anchor_tick,
+            orig,
+            fresh: false,
+        }));
     }
 }
 

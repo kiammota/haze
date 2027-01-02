@@ -467,7 +467,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else {
         f64::from(s.session.song_pos)
     };
-    let x = g.x_of(tick as f32);
+    let x = g.x64(tick) as f32;
     ui::kit::playhead::draw_line(
         ui.c,
         t,

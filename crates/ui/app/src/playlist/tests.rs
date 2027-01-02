@@ -122,6 +122,7 @@ fn profile_playlist_frames() {
     let drag = PlDrag::Move {
         x0: grid.x,
         y0: y,
+        anchor_tick: g.tick_at64(grid.x),
         orig: vec![(0, c)],
         fresh: false,
     };
@@ -164,6 +165,7 @@ fn profile_playlist_drag() {
     let drag = PlDrag::Move {
         x0: 10.0,
         y0: y,
+        anchor_tick: g.tick_at64(10.0),
         orig: vec![(0, c)],
         fresh: false,
     };
@@ -196,6 +198,7 @@ fn moving_clips_previews_without_editing_until_release() {
     let d = PlDrag::Move {
         x0: 10.0,
         y0: y,
+        anchor_tick: g.tick_at64(10.0),
         orig: original.iter().copied().enumerate().collect(),
         fresh: false,
     };
@@ -224,12 +227,98 @@ fn moving_outside_the_playlist_does_not_snap_to_hidden_clips() {
     let drag = PlDrag::Move {
         x0: 10.0,
         y0: y,
+        anchor_tick: g.tick_at64(10.0),
         orig: vec![(0, original)],
         fresh: false,
     };
     app.mouse = (10.0 + 92.0 * g.ppt, grid.bottom() + 100.0);
     drag_move(&mut app, drag, grid);
     assert_eq!(app.state.playlist.move_preview[&0].position, 92);
+}
+
+#[test]
+fn free_time_does_not_attract_placed_clips_to_neighbor_edges() {
+    let mut app = app();
+    let s = &mut app.state;
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    arr_mut(&mut s.session).clips = vec![Clip::new(96, 96, 0, ClipSource::Pattern(1))];
+    let g = PGeom::new(s, grid);
+    let near_end = 192.0 + 2.0 / f64::from(g.ppt);
+
+    s.playlist.tempo_grid = true;
+    assert_eq!(
+        magnet_place_pos(s, &g, 0, near_end, 96.0, false),
+        Some(192.0)
+    );
+    s.playlist.tempo_grid = false;
+    assert_eq!(magnet_place_pos(s, &g, 0, near_end, 96.0, false), None);
+    assert_eq!(snap_place_precise(s, &g, near_end, false), near_end);
+}
+
+#[test]
+fn free_time_drag_preserves_fractional_positions_across_zoom_and_scroll() {
+    for bar_width in [24.0, 120.0, 960.0, 3840.0] {
+        let mut app = app();
+        app.state.playlist.tempo_grid = false;
+        app.state.playlist_bar_w = bar_width;
+        app.state.playlist_scroll.0 = 137.0;
+        let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+        let original = Clip::new(192, 96, 0, ClipSource::Pattern(1));
+        arr_mut(&mut app.state.session).clips = vec![original];
+        let g = PGeom::new(&app.state, grid);
+        let y = g.y_of(0) + 5.0;
+        let mut drag = PlDrag::Move {
+            x0: 200.0,
+            y0: y,
+            anchor_tick: g.tick_at64(200.0),
+            orig: vec![(0, original)],
+            fresh: false,
+        };
+        // Auto-scroll shifts the drag anchor along with the content.
+        app.state.playlist_scroll.0 += 20.0;
+        drag.offset_scroll(20.0, 0.0);
+        let target_delta = 0.375;
+        app.mouse = ((180.0 + target_delta * f64::from(g.ppt)) as f32, y);
+        drag_move(&mut app, drag.clone(), grid);
+        let moved = app.state.playlist.move_preview[&0];
+        let expected = 192.0 + (f64::from(app.mouse.0) - 180.0) / f64::from(g.ppt);
+        assert!((moved.precise_range().0 - expected).abs() <= 1.0 / 65536.0);
+        let current = PGeom::new(&app.state, grid);
+        let screen_x = current.x64(moved.precise_range().0) as f32;
+        assert!((current.tick_at64(screen_x) - expected).abs() * f64::from(g.ppt) < 0.01);
+        drag_end(&mut app, drag, grid);
+        assert_eq!(clips(&app.state.session)[0].subticks, moved.subticks);
+    }
+}
+
+#[test]
+fn free_time_drag_keeps_its_timeline_anchor_when_zoom_changes() {
+    let mut app = app();
+    app.state.playlist.tempo_grid = false;
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    let original = Clip::new(192, 96, 0, ClipSource::Pattern(1));
+    arr_mut(&mut app.state.session).clips = vec![original];
+    let before = PGeom::new(&app.state, grid);
+    let x0 = before.x64(original.precise_range().0) as f32;
+    let anchor_tick = before.tick_at64(x0);
+    let y = before.y_of(0) + 5.0;
+    let drag = PlDrag::Move {
+        x0,
+        y0: y,
+        anchor_tick,
+        orig: vec![(0, original)],
+        fresh: false,
+    };
+
+    app.state.playlist_bar_w *= 2.5;
+    app.state.playlist_scroll.0 = 100.0;
+    let after = PGeom::new(&app.state, grid);
+    app.mouse = (after.x64(anchor_tick + 0.625) as f32, y);
+    let expected = 192.0 + after.tick_at64(app.mouse.0) - anchor_tick;
+    drag_move(&mut app, drag, grid);
+    assert!(
+        (app.state.playlist.move_preview[&0].precise_range().0 - expected).abs() <= 1.0 / 65536.0
+    );
 }
 
 /// Consolidate's file takes the first free number, a gap left by a deleted render included, and never an existing
