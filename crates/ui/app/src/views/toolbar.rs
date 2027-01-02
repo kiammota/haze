@@ -282,7 +282,7 @@ mod tests {
     use ui::{Canvas, Rect};
 
     /// The classic layout's width.
-    const FULL_W: f32 = 1440.0;
+    const FULL_W: f32 = 1456.0;
 
     fn hit(app: &App, a: &Action) -> Rect {
         app.hits
@@ -419,7 +419,15 @@ mod tests {
         app.paint(&mut c, None);
         // The metronome (580, 4, 30 x 33 in the band's px), pressed near its bottom-right corner, where the Main layout
         // has another button.
+        let tempo = hit(&app, &Action::Tempo);
+        let grid = hit(&app, &Action::PlaylistTempoGrid);
         let m = hit(&app, &Action::Metronome);
+        assert_eq!(
+            tempo,
+            crate::views::band_rect(&app.state, Rect::span(517.0, 570.0, 6.0, 34.0)),
+            "the tempo field keeps its original width"
+        );
+        assert!(tempo.right() < grid.x && grid.right() < m.x);
         assert_eq!(
             m,
             crate::views::band_rect(&app.state, Rect::new(580.0, 4.0, 30.0, 33.0)),

@@ -227,7 +227,10 @@ impl Panel {
     /// Its width when it does not grow.
     pub fn width(self) -> f32 {
         let (_, x0, x1) = self.home();
-        x1 - x0
+        // Keep the original drawing coordinates for the other panels while reserving
+        // room after the tempo field for the playlist grid switch.
+        let tempo_grid_room = if self == Panel::Transport { 16.0 } else { 0.0 };
+        x1 - x0 + tempo_grid_room
     }
 
     /// Where (home x) its first part ends: the panel, or its first button, shows when that fits (`views::toolbar::room`).
@@ -1001,7 +1004,7 @@ mod tests {
         let l = Layout::classic();
         assert_eq!(
             (natural_width(&l, false), l.band_h(), l.logo),
-            (1440.0, 83.0, false)
+            (1456.0, 83.0, false)
         );
         let placed = place(&l, 1920.0, false);
         assert_eq!(
@@ -1038,7 +1041,7 @@ mod tests {
                 .map(|item| item.x),
             Some(0.0)
         );
-        assert_eq!(natural_width_filtered(&layout, false, true), 1372.0);
+        assert_eq!(natural_width_filtered(&layout, false, true), 1388.0);
         assert!(
             layout.has(Panel::Caption),
             "the cross-platform saved layout is unchanged"

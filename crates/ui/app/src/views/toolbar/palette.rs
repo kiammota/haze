@@ -150,9 +150,9 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         match tile {
             Tile::Panel(pn) if pn.repeats() => space_picture(ui, r.inset(4.0), pn),
             Tile::Panel(pn) => {
-                let (row, x0, x1) = pn.home();
+                let (row, x0, _) = pn.home();
                 // Centred in a tile wider than the panel.
-                let dx = ((r.w - (x1 - x0)) / 2.0).floor();
+                let dx = ((r.w - pn.width()) / 2.0).floor();
                 let a = At {
                     dx: r.x + dx - x0,
                     dy: r.y - ROW_H * row as f32,

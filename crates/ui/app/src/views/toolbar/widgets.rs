@@ -203,7 +203,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         ui.c.end_layer(l, glow);
     }
     // Tempo.
-    let tb = a.span(517.0, 559.0, 6.0, 34.0);
+    let tb = a.span(517.0, 570.0, 6.0, 34.0);
     ui.hit(
         tb,
         Action::Tempo,
@@ -241,7 +241,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         &[(rx - 3.0, cy + 2.5), (rx, cy + 6.5), (rx + 3.0, cy + 2.5)],
         t.glyph_dim,
     );
-    let grid_button = a.span(560.0, 576.0, 11.0, 29.0);
+    let grid_button = a.span(575.0, 591.0, 11.0, 29.0);
     let hover = ui.hit(
         grid_button,
         Action::PlaylistTempoGrid,
