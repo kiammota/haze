@@ -11,7 +11,7 @@
 Writes:
   crates/project/session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
                                    instead, and the greyscale mark (drawn in one tint), as absolute M/L/Q/C/Z path data
-  crates/ui/app/assets/haze{,-nightly}.{ico,png,icns}  application icons from assets/logo/icon-haze.png
+  crates/ui/app/assets/haze{,-nightly}.{ico,png,icns}  application icons from assets/icon
   crates/ui/app/assets/haze-desktop.{ico,png}  installer and desktop icons
   crates/ui/kit/icons/icon.png  the icon source for design tools
 """
@@ -105,25 +105,32 @@ def write_rs():
 
 
 def write_icons():
+    import shutil
+    from pathlib import Path
+
     from PIL import Image
 
-    src = Image.open(os.path.join(ASSETS, "logo", "icon-haze.png")).convert("RGBA")
-    # Ignore stray nearly transparent pixels when centering the mark.
-    alpha = src.getchannel("A")
-    bounds = alpha.point(lambda a: 255 if a >= 8 else 0).getbbox()
-    src.putalpha(alpha.point(lambda a: a if a >= 8 else 0))
-    src = src.crop(bounds)
-    side = round(max(src.size) / 0.96)
-    sq = Image.new("RGBA", (side, side))
-    sq.paste(src, ((side - src.width) // 2, (side - src.height) // 2))
-    sizes = (256, 128, 64, 48, 40, 32, 24, 20, 16)
-    imgs = [sq.resize((s, s), Image.LANCZOS) for s in sizes]
+    source = Path(ROOT) / "assets" / "icon"
+    with Image.open(source / "haze-icon-1024.png") as image:
+        icon = image.convert("RGBA")
+    assets = Path(ASSETS)
+    # Keep the supplied Windows icon and 256 px image for all distribution channels.
     for name in ("haze", "haze-nightly", "haze-desktop"):
-        imgs[0].save(os.path.join(ASSETS, name + ".ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
-        imgs[0].save(os.path.join(ASSETS, name + ".png"))
+        shutil.copyfile(source / "haze.ico", assets / f"{name}.ico")
+        shutil.copyfile(source / "haze-icon-256.png", assets / f"{name}.png")
         if name != "haze-desktop":
-            sq.resize((1024, 1024), Image.LANCZOS).save(os.path.join(ASSETS, name + ".icns"))
-    sq.resize((1500, 1500), Image.LANCZOS).save(os.path.join(ROOT, "crates", "ui", "kit", "icons", "icon.png"))
+            icon.save(assets / f"{name}.icns", format="ICNS")
+    icon.resize((1500, 1500), Image.Resampling.LANCZOS).save(
+        Path(ROOT) / "crates" / "ui" / "kit" / "icons" / "icon.png"
+    )
+    kit = Path(ROOT) / "crates" / "ui" / "kit" / "icons"
+    shutil.copyfile(source / "haze-icon.psd", kit / "icon.psd")
+    with Image.open(source / "haze-wordmark.png") as image:
+        wordmark = image.convert("RGBA")
+    lockup = Image.new("RGBA", (1500, 1500))
+    lockup.alpha_composite(icon.resize((1100, 1100), Image.Resampling.LANCZOS), (200, 32))
+    lockup.alpha_composite(wordmark, ((1500 - wordmark.width) // 2, 1167))
+    lockup.save(kit / "icon-with-name.png")
 
 
 def main(argv=None):

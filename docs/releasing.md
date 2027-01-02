@@ -52,15 +52,15 @@ apart.
 |---|---|---|
 | Windows | The `.exe`'s file name, icon and version resource, the window's title | `assets/haze-nightly.ico` |
 | Linux | The AppImage's file name, desktop entry and icon, the window's app id and icon | `assets/haze-nightly.png` |
-| macOS | The app's name, identifier and icon | `assets/haze-nightly.car` and `.icns` |
+| macOS | The app's name, identifier and icon | `assets/haze-nightly.icns` |
 | Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [logo.rs](../crates/project/session/src/logo.rs) |
 
-All of these are in `crates/ui/app/assets` and are committed, so a build needs no tools to make them. To change them,
-edit the sources in `assets/logo`, then regenerate:
+The application icons and splash data are committed in `crates/ui/app/assets` and the generated Rust source.
+The stable and nightly channels share the icon in `assets/icon`. To regenerate the distribution icons and logo
+data, run `python -m eng.scripts.assets.logo` with Pillow. On macOS, the native ICNS can also be rebuilt with
+`python -m eng.scripts.assets.macos_icon` or its `--nightly` option using `sips` and `iconutil`.
 
-- `icon-lemon-nightly.png` (edited in `icon-lemon-nightly.pdn`, Paint.NET) and `logo-colored-lemon-nightly.svg`:
-  `python -m eng.scripts.assets.logo`, which needs Pillow.
-- `macOS-nightly.icon`, which has its own copy of the SVG: `python -m eng.scripts.assets.macos_icon --nightly`, on macOS with Xcode 26.
+The splash's vector artwork remains in `crates/ui/app/assets/logo`.
 
 ## How a build updates itself
 
