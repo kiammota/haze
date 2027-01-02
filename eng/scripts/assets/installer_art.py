@@ -16,9 +16,7 @@ The art is committed, so a build needs none of this. Colours and fonts are the p
 the Pith values in crates/ui/kit/src/kit/lemon.rs); sizes match Package.wxs and dmg.py, which say so where
 they depend on them.
 
-The nightly's is set apart from Haze's at a glance: its windows are the night sky of its icon
-(crates/ui/app/assets/logo/logo-colored-lemon-nightly.svg), with its moon and stars, and the card the page sits in is
-night blue. Pith's lemon stays for what is on.
+The nightly's windows use a night-blue background. Both channels use the app icon from assets/icon.
 """
 
 import os
@@ -28,7 +26,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = str(Path(__file__).resolve().parents[3])
 FONTS = os.path.join(ROOT, "crates", "ui", "kit", "fonts")
-LOGO = os.path.join(ROOT, "crates", "ui", "app", "assets", "logo")
+ICON = Path(ROOT) / "assets" / "icon" / "haze-icon-1024.png"
 OUT = os.path.join(ROOT, "eng", "packaging")
 
 # Pith
@@ -81,10 +79,10 @@ def mix(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-def mark(channel, size):
+def mark(size):
     """The app's icon (the owner's bitmap), at `size` pixels square."""
-    name = "icon-lemon-nightly.png" if channel == "nightly" else "icon-lemon.png"
-    return Image.open(os.path.join(LOGO, name)).convert("RGBA").resize((size, size), Image.LANCZOS)
+    with Image.open(ICON) as image:
+        return image.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
 
 class Canvas:
@@ -163,7 +161,7 @@ class Canvas:
 
     def brand(self, channel, x, y, size):
         """The mark and the name beside it: "Haze", and "Nightly" in lemon for the nightly."""
-        self.paste(mark(channel, self.px(size)), x, y)
+        self.paste(mark(self.px(size)), x, y)
         tx = x + size + size * 0.33
         name_size = size * 0.72
         base = y + size * 0.5
