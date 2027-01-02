@@ -280,8 +280,18 @@ impl App {
         }
         let k = f64::from(self.px_scale);
         let exact = |v: f64| (v * 256.0).fract() == 0.0 && (v * k).fract() == 0.0;
+        // Vertical row blits require a device-aligned grid origin. Fractional
+        // floating or docked positions can change text and row-edge coverage.
+        let aligned = |v: f32| {
+            let pixels = f64::from(v) * k;
+            (pixels - pixels.round()).abs() < 0.0001
+        };
+        let raster_aligned = self
+            .pl_grid
+            .is_some_and(|grid| d.1 == 0.0 || aligned(grid.y));
         let can = exact(d.0)
             && exact(d.1)
+            && raster_aligned
             && self.dock_layout_is_painted()
             && self.state.internal_windows().any(|(_, w)| w == Win::Playlist)
             && self.pl_grid.is_some()
@@ -595,6 +605,58 @@ mod tests {
     use ui::Canvas;
 
     #[test]
+    fn scrolling_populated_playlist_matches_full_paint_docked_and_floating() {
+        for scale in [1.0, 1.25, 1.5] {
+            for arrangement in ["floating", "docked", "overlapping"] {
+                let mut app = App::new(None);
+                app.state.session.project = crate::locked::Locked::new(test_project());
+                app.state.z = vec![Win::Playlist, Win::Browser];
+                app.state.show_browser = true;
+                app.state.browser_float =
+                    (arrangement != "docked").then(|| Rect::new(410.0, 230.0, 300.0, 300.0));
+                app.state.dock.root = match arrangement {
+                    "docked" => Some(crate::dock::Node::Split {
+                        axis: crate::dock::Axis::Horizontal,
+                        ratio: 0.28,
+                        first: Box::new(crate::dock::Node::panel(Win::Browser)),
+                        second: Box::new(crate::dock::Node::panel(Win::Playlist)),
+                    }),
+                    "overlapping" => Some(crate::dock::Node::panel(Win::Playlist)),
+                    _ => None,
+                };
+                let playlist = &mut app.state.wins[Win::Playlist.slot().unwrap()];
+                playlist.maxed = false;
+                playlist.rect = Rect::new(140.3, 100.2, 1000.0, 620.0);
+                for track in 0..24 {
+                    for bar in 0..8 {
+                        if (track + bar) % 3 != 0 {
+                            crate::playlist::place(&mut app.state, track, u32::from(bar) * 384);
+                        }
+                    }
+                }
+                let mut partial = Canvas::new(1200, 800, scale).unwrap();
+                let mut full = Canvas::new(1200, 800, scale).unwrap();
+                app.paint(&mut partial, None);
+                let _ = app.take_damage();
+                for delta in [32.0, 48.0, -16.0, 64.0, -80.0, 24.0] {
+                    let before = app.state.playlist_scroll;
+                    app.state.playlist_scroll.1 = (before.1 + delta).max(0.0);
+                    app.playlist_scrolled(before);
+                    let Some(Some(damage)) = app.take_damage() else {
+                        panic!("expected scroll damage");
+                    };
+                    app.paint_region(&mut partial, Some(&damage));
+                    app.paint(&mut full, None);
+                    assert!(
+                        partial.pixmap.data() == full.pixmap.data(),
+                        "scale {scale}, arrangement {arrangement}, scroll {delta}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn scrolling_docked_playlist_preserves_floating_browser_above_it() {
         for scale in [1.0, 1.25] {
             let mut app = App::new(None);
@@ -672,7 +734,7 @@ mod tests {
                             + divider.parent.w * (0.2 + (seed % 60) as f32 / 100.0);
                         let y = divider.parent.y
                             + divider.parent.h * (0.2 + (seed % 60) as f32 / 100.0);
-                        app.dock_resize(&divider.path, divider.axis, divider.parent, x, y);
+                        let _ = app.dock_resize(&divider.path, divider.axis, divider.parent, x, y);
                     }
                     2 => {
                         if app.state.shown(Win::Mixer) {

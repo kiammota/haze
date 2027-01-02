@@ -243,6 +243,12 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32) {
     ws.rect = Rect::new(150.3, 90.0, 1600.0, 900.0);
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut a, None);
+    // Exercise the scroll blit on a device-aligned row origin. Fractional
+    // origins are covered by the full-paint comparison and must repaint.
+    let grid_y = app.pl_grid.unwrap().y;
+    let aligned_y = (grid_y * scale).round() / scale;
+    app.state.wins[Win::Playlist.slot().unwrap()].rect.y += aligned_y - grid_y;
+    frame(&mut app, &mut a, None);
     let _ = app.take_damage();
     let pl = app.state.win_area(Win::Playlist);
     let g = app.pl_grid.unwrap();
