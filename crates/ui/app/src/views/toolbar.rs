@@ -440,13 +440,16 @@ mod tests {
         let was = crate::metronome::on();
         click(&mut app, &mut c, m.right() - 4.0, m.bottom() - 4.0);
         assert_eq!(crate::metronome::on(), !was);
-        app.act(Action::PlaylistTempoGrid);
+        click(&mut app, &mut c, grid.cx(), grid.cy());
         app.paint(&mut c, None);
+        assert!(!app.state.playlist.tempo_grid);
         assert!(!crate::metronome::on());
         assert!(!has(&app, &Action::Metronome));
         app.toggle_metronome();
         assert!(!crate::metronome::on());
-        app.act(Action::PlaylistTempoGrid);
+        let disabled_grid = hit(&app, &Action::PlaylistTempoGrid);
+        click(&mut app, &mut c, disabled_grid.cx(), disabled_grid.cy());
+        assert!(app.state.playlist.tempo_grid);
         assert_eq!(crate::metronome::on(), !was);
         app.paint(&mut c, None);
         assert!(has(&app, &Action::Metronome));
