@@ -41,7 +41,15 @@ fn version() -> String {
     std::env::var("HAZE_VERSION")
         .ok()
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap())
+        .unwrap_or_else(|| {
+            let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+            let (number, suffix) = version
+                .split_once('-')
+                .map_or((version.as_str(), ""), |(number, _)| {
+                    (number, &version[number.len()..])
+                });
+            format!("{}{suffix}", number.strip_suffix(".0").unwrap_or(number))
+        })
 }
 
 /// Whether this is a nightly build (the icon; `session::version::NIGHTLY` has its own).

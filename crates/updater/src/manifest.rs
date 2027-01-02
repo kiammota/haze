@@ -138,7 +138,17 @@ pub fn compare(channel: &str, candidate: &str, current: &str) -> Result<Ordering
         }
         STABLE => {
             let parse = |v: &str| {
-                semver::Version::parse(v.trim_start_matches('v')).map_err(|e| format!("{v:?}: {e}"))
+                let v = v.strip_prefix('v').unwrap_or(v);
+                let (number, suffix) = v
+                    .split_once('-')
+                    .map_or((v, ""), |(number, _)| (number, &v[number.len()..]));
+                // Accept older three-part releases when comparing an existing installation.
+                let normalized = if number.matches('.').count() == 1 {
+                    format!("{number}.0{suffix}")
+                } else {
+                    v.to_string()
+                };
+                semver::Version::parse(&normalized).map_err(|e| format!("{v:?}: {e}"))
             };
             Ok(parse(candidate)?.cmp(&parse(current)?))
         }
@@ -206,6 +216,16 @@ mod tests {
         assert!(!newer(STABLE, "0.1.0", "0.1.1").unwrap(), "never back");
         assert!(!newer(STABLE, "1.0.0", "1.0.0").unwrap());
         assert!(compare(STABLE, "2026.11.7.1", "1.0.0").is_err());
+    }
+
+    #[test]
+    fn calver_releases_compare_year_and_patch_numerically() {
+        assert!(newer(STABLE, "27.10", "27.2").unwrap());
+        assert!(newer(STABLE, "28.1", "27.99").unwrap());
+        assert!(newer(STABLE, "27.1", "27.1-rc.2").unwrap());
+        assert!(newer(STABLE, "27.1", "0.1.0").unwrap());
+        assert!(!newer(STABLE, "27.2", "27.10").unwrap());
+        assert!(compare(STABLE, "27.x", "27.1").is_err());
     }
 
     #[test]

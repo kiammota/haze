@@ -136,7 +136,7 @@ def build_plugins(root=ROOT, target=None, *, install=False, packages=None, syste
         if unknown:
             raise ValueError(f"Unknown plugin packages: {', '.join(sorted(unknown))}")
         plugins = [plugin for plugin in plugins if plugin["package"] in packages]
-    version = workspace_version(root)
+    version = env.get("HAZE_VERSION") or workspace_version(root)
     output, build = target / "bundled", target
     output.mkdir(parents=True, exist_ok=True)
     env["CARGO_TARGET_DIR"] = str(build)

@@ -21,7 +21,7 @@ from eng.scripts.release.plan import PlanError, make_plan
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 MAIN = {"GITHUB_REF": "refs/heads/main", "GITHUB_REF_NAME": "main"}
-TAG = {"GITHUB_REF": "refs/tags/v0.1.0", "GITHUB_REF_NAME": "v0.1.0"}
+TAG = {"GITHUB_REF": "refs/tags/v27.1", "GITHUB_REF_NAME": "v27.1"}
 
 
 class ReleaseTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class ReleaseTests(unittest.TestCase):
         self.git("config", "commit.gpgsign", "false")
         self.git("config", "tag.gpgsign", "false")
         self.git("config", "core.hooksPath", str(self.root / "no-hooks"))
-        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = []\n[workspace.package]\nversion = "0.1.0"\n'
+        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = []\n[workspace.package]\nversion = "27.1.0"\n'
                                              'edition = "2024"\n[workspace.dependencies]\n', encoding="utf-8")
         self.git("add", "Cargo.toml")
         self.git("commit", "-qm", "one")
@@ -74,37 +74,49 @@ class ReleaseTests(unittest.TestCase):
                          ("2026.1.1.2", "nightly-2026.1.1.1", "false"))
 
     def test_stable_tags_and_branch_protection(self):
-        self.assertEqual(self.plan(TAG)["version"], "0.1.0")
-        for tag in ("v0.2.0", "v0.1.0-alpha.1", "v0.1"):
+        self.assertEqual(self.plan(TAG)["version"], "27.1")
+        for tag in ("v27.2", "v27.1-alpha.1", "v0.1"):
             with self.subTest(tag=tag), self.assertRaises(PlanError):
                 self.plan({"GITHUB_REF": "refs/tags/" + tag, "GITHUB_REF_NAME": tag})
-        self.git("tag", "v0.0.9")
-        self.git("tag", "v0.1.0")
-        self.assertEqual(self.plan(TAG)["previous"], "v0.0.9")
-        self.assertEqual(self.plan({**MAIN, "DRY_RUN": "true", "REHEARSE_TAG": "v0.1.0"})["channel"], "stable")
+        self.git("tag", "v26.9")
+        self.git("tag", "v27.1")
+        self.assertEqual(self.plan(TAG)["previous"], "v26.9")
+        self.assertEqual(self.plan({**MAIN, "DRY_RUN": "true", "REHEARSE_TAG": "v27.1"})["channel"], "stable")
         with self.assertRaises(PlanError):
-            self.plan({**MAIN, "REHEARSE_TAG": "v0.1.0"})
+            self.plan({**MAIN, "REHEARSE_TAG": "v27.1"})
         self.git("switch", "-q", "-c", "elsewhere")
         self.git("commit", "-q", "--allow-empty", "-m", "three")
         with self.assertRaises(PlanError):
             self.plan(TAG)
         self.assertEqual(self.plan({**TAG, "DRY_RUN": "true"})["channel"], "stable")
 
+    def test_previous_release_uses_numeric_order(self):
+        self.git("tag", "v27.2")
+        self.git("tag", "v27.10")
+        self.git("tag", "v28.1")
+        manifest = self.repo / "Cargo.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("27.1.0", "27.11.0"), encoding="utf-8")
+        self.git("add", "Cargo.toml")
+        self.git("commit", "-qm", "next release")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        plan = self.plan({"GITHUB_REF": "refs/tags/v27.11", "GITHUB_REF_NAME": "v27.11"})
+        self.assertEqual(plan["previous"], "v27.10")
+
     def test_release_candidate_tags_match_workspace_and_previous_rc(self):
         manifest = self.repo / "Cargo.toml"
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace("0.1.0", "1.0.0-rc.2"), encoding="utf-8")
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("27.1.0", "28.1.0-rc.2"), encoding="utf-8")
         self.git("add", "Cargo.toml")
         self.git("commit", "-qm", "candidate version")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        self.git("tag", "v0.1.0")
-        self.git("tag", "v1.0.0-rc.1")
-        self.git("tag", "v1.0.0-rc.2")
-        env = {"GITHUB_REF": "refs/tags/v1.0.0-rc.2", "GITHUB_REF_NAME": "v1.0.0-rc.2"}
+        self.git("tag", "v27.1")
+        self.git("tag", "v28.1-rc.1")
+        self.git("tag", "v28.1-rc.2")
+        env = {"GITHUB_REF": "refs/tags/v28.1-rc.2", "GITHUB_REF_NAME": "v28.1-rc.2"}
         plan = self.plan(env)
         self.assertEqual((plan["channel"], plan["version"], plan["previous"]),
-                         ("stable", "1.0.0-rc.2", "v1.0.0-rc.1"))
+                         ("stable", "28.1-rc.2", "v28.1-rc.1"))
         with self.assertRaises(PlanError):
-            self.plan({"GITHUB_REF": "refs/tags/v1.0.0-rc.0", "GITHUB_REF_NAME": "v1.0.0-rc.0"})
+            self.plan({"GITHUB_REF": "refs/tags/v28.1-rc.0", "GITHUB_REF_NAME": "v28.1-rc.0"})
 
     def test_cli_writes_github_output(self):
         output = self.root / "output"
@@ -118,11 +130,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(fields["channel"], "nightly")
 
     def test_categorized_notes_include_direct_commits_and_pr_links(self):
-        self.git("tag", "v0.1.0")
+        self.git("tag", "v27.1")
         self.git("commit", "-q", "--allow-empty", "-m", "feat(audio): add monitoring (#42)")
         self.git("commit", "-q", "--allow-empty", "-m", "fix(plugins): restore state")
         self.git("commit", "-q", "--allow-empty", "-m", "perf(engine)!: change buffer contract")
-        entries = notes.commits("HEAD", "v0.1.0", self.repo)
+        entries = notes.commits("HEAD", "v27.1", self.repo)
         self.assertEqual(len(entries), 3)
         rendered = notes.render(entries, "owner/haze")
         for heading in notes.HEADINGS:
@@ -147,7 +159,7 @@ class ReleaseTests(unittest.TestCase):
         notes = self.root / "notes.md"
         notes.write_text("## What's Changed\n* Mixer: a fix by @someone in https://github.com/o/r/pull/1\n"
                          "* Another\n\n## New Contributors\n* @someone made their first contribution\n", encoding="utf-8")
-        for channel, version in (("stable", "0.1.0"), ("nightly", "2026.1.1.1")):
+        for channel, version in (("stable", "27.1"), ("nightly", "2026.1.1.1")):
             with self.subTest(channel=channel):
                 dist = self.root / channel
                 dist.mkdir()
@@ -177,7 +189,7 @@ class ReleaseTests(unittest.TestCase):
         notes.write_text("The first build on this channel.", encoding="utf-8")
         out = self.root / "first.json"
         result = capture([sys.executable, "-m", "eng.scripts.release.manifest", "--channel", "stable",
-                          "--version", "0.1.0", "--commit", "abc", "--repo", "o/r", "--tag", "v0.1.0",
+                          "--version", "27.1", "--commit", "abc", "--repo", "o/r", "--tag", "v27.1",
                           "--notes", str(notes), "--dist", str(self.root / "stable"), "--out", str(out)])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["notes"], [])

@@ -103,10 +103,14 @@ def sign_binary(path, config, *, run=run_native):
 def numeric_version(version, channel):
     """Convert a stable or nightly version string into a 4-part Windows VERSIONINFO string."""
     if channel == "stable":
-        match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-rc\.([1-9][0-9]*))?", version)
+        match = re.fullmatch(r"([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-rc\.([1-9][0-9]*))?", version)
         if not match:
             raise ValueError(f"Invalid stable version: {version}")
-        major, minor, patch = map(int, match.groups()[:3])
+        if match.group(3) is None and not re.fullmatch(
+            r"[0-9]{2}\.[1-9][0-9]*(?:-rc\.[1-9][0-9]*)?", version
+        ):
+            raise ValueError(f"Invalid stable version: {version}")
+        major, minor, patch = (int(part or 0) for part in match.groups()[:3])
         candidate = int(match.group(4)) if match.group(4) else 0
         if any(value > 65535 for value in (major, minor, patch, candidate)):
             raise ValueError(f"Version exceeds Windows numeric limit: {version}")

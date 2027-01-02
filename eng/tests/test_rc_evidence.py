@@ -9,7 +9,7 @@ from eng.scripts.release.rc_evidence import has_validation
 
 
 SHA = "a" * 40
-VERSION = "1.0.0-rc.2"
+VERSION = "27.1-rc.2"
 
 
 class RCEvidenceTests(unittest.TestCase):

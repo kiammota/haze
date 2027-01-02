@@ -19,10 +19,14 @@ PACKAGING = ROOT / "eng/packaging/windows"
 
 def msi_version(version, channel):
     if channel == "stable":
-        match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-rc\.([1-9][0-9]*))?", version)
+        match = re.fullmatch(r"([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-rc\.([1-9][0-9]*))?", version)
         if not match:
             raise ValueError(f"Invalid stable version: {version}")
-        major, minor, patch = map(int, match.groups()[:3])
+        if match.group(3) is None and not re.fullmatch(
+            r"[0-9]{2}\.[1-9][0-9]*(?:-rc\.[1-9][0-9]*)?", version
+        ):
+            raise ValueError(f"Invalid stable version: {version}")
+        major, minor, patch = (int(part or 0) for part in match.groups()[:3])
         candidate = int(match.group(4)) if match.group(4) else None
         # Windows Installer compares only three numeric components. Reserve
         # two decimal digits per patch for RCs and the final release.

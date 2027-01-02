@@ -15,7 +15,7 @@ from eng.scripts.release.validated import download, find_validation
 
 
 def has_validation(repo, sha, version, *, request=api, fetch=download, verify=verify_report):
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*", version):
+    if not re.fullmatch(r"[0-9]{2}\.[1-9][0-9]*-rc\.[1-9][0-9]*", version):
         raise ValueError("Expected a release candidate version")
     return find_validation(repo, sha, "stable", version, request=request, fetch=fetch, verify=verify)
 

@@ -49,7 +49,7 @@ def programs(channel, version):
 
 
 def download_names(channel, version):
-    patterns = {"stable": r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?",
+    patterns = {"stable": r"[0-9]{2}\.[1-9][0-9]*(?:-rc\.[1-9][0-9]*)?",
                 "nightly": r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"}
     if channel not in patterns or not re.fullmatch(patterns[channel], version):
         raise ValueError("Invalid release channel or version")

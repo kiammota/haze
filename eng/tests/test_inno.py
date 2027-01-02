@@ -15,6 +15,7 @@ from eng.scripts.package import inno
 class InnoTests(unittest.TestCase):
     def test_numeric_versions(self):
         self.assertEqual(inno.numeric_version("1.0.0", "stable"), "1.0.0.0")
+        self.assertEqual(inno.numeric_version("27.10", "stable"), "27.10.0.0")
         self.assertEqual(inno.numeric_version("1.2.3-rc.4", "stable"), "1.2.3.4")
         self.assertEqual(inno.numeric_version("2026.12.31.1", "nightly"), "2026.12.31.1")
         for version, channel in (("bad", "stable"), ("70000.0.0", "stable"), ("2026.13.1.1", "nightly")):

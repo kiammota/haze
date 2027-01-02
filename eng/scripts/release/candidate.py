@@ -16,7 +16,7 @@ from eng.scripts.release.names import published
 
 
 def downloads(channel, version):
-    pattern = {"stable": r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?",
+    pattern = {"stable": r"[0-9]{2}\.[1-9][0-9]*(?:-rc\.[1-9][0-9]*)?",
                "nightly": r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"}
     if channel not in pattern or not re.fullmatch(pattern[channel], version):
         raise ValueError("Invalid release channel or version")

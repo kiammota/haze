@@ -8,13 +8,11 @@ build updates itself on its own channel. A build from source has no channel and 
 | Channel | Made by | Version | GitHub release |
 |---|---|---|---|
 | Nightly | Every night at 04:00 UTC from `main`, once turned on, if `main` moved since the last nightly; or by hand (Actions ▸ Release ▸ Run workflow, with *force* to build one anyway) | Dated: `YEAR.MONTH.DAY.N` (UTC, no zero padding, `N` counts that day's nightlies from 1), e.g. `2026.11.7.1` | Pre-release `nightly-2026.11.7.1`; the pre-release `nightly` holds `nightly.json`, pointing at the newest. The newest 14 are kept |
-| Tagged | Pushing a tag `vMAJOR.MINOR.PATCH` on `main` | Semantic: the workspace's `version` in `Cargo.toml`, which the tag must match, e.g. `0.1.0` | Release `v0.1.0`, holding `stable.json`; GitHub's *latest* release |
+| Tagged | Pushing a tag `vYY.PATCH` on `main` | CalVer: `YY.PATCH`, e.g. `27.1`, `27.10`, `28.1`; Cargo stores `27.1.0` | Release `v27.1`, holding `stable.json`; GitHub's *latest* release |
 
-**A tagged release with major version 0 is an alpha.** The tag has no `alpha` in it: `v0.1.0`, `v0.1.1` and `v0.2.0` are
-alphas, and `v1.0.0` is the first stable release. Haze, the diagnostics and the release's title say which it is
-([version.rs](../crates/project/session/src/version.rs)), and installed alphas update on to the first stable release like any
-other newer version. Alphas are not marked as pre-releases on GitHub, because the updater finds the newest one as
-GitHub's *latest* release. In the workflow and the manifest the channel is called `stable`, alphas included.
+Stable tags use a two-digit year and a positive release counter. The counter resets
+when the year changes. Release candidates append `-rc.N` and are published as
+GitHub prereleases. The updater compares the numeric components within each channel.
 
 Each release has:
 
@@ -127,7 +125,7 @@ gh workflow run release.yml -f dry_run=true
 ```
 
 ```bash
-gh workflow run release.yml -f dry_run=true -f rehearse_tag=v0.1.0
+gh workflow run release.yml -f dry_run=true -f rehearse_tag=v27.1
 ```
 
 The dry run uploads a signed `release-candidate-<version>` artifact. A rehearsed build can't update itself, as there
@@ -173,16 +171,16 @@ check that each one offers it, installs it and starts again.
 
 ## Making a tagged release
 
-1. Set `version` under `[workspace.package]` in `Cargo.toml`, e.g. `0.1.0`, run `cargo check` so that `Cargo.lock`
+1. Set `version` under `[workspace.package]` in `Cargo.toml`, e.g. `27.1.0` for release `27.1`, run `cargo check` so that `Cargo.lock`
    follows, and merge it.
 2. Build and validate the tagged candidate from the merge commit as described above.
 3. Tag the merge commit and push the tag:
 
    ```bash
-   git switch main && git pull && git tag v0.1.0 && git push origin v0.1.0
+   git switch main && git pull && git tag v27.1 && git push origin v27.1
    ```
 
-The workflow accepts `vMAJOR.MINOR.PATCH` and `vMAJOR.MINOR.PATCH-rc.N` tags that match `Cargo.toml` and are on
+The workflow accepts `vYY.PATCH` and `vYY.PATCH-rc.N` tags whose year and patch match the first two components of the Cargo version and are on
 `main`. Release candidates are marked as GitHub pre-releases and do not replace the latest stable release.
 
 Once the first alpha is out, nightlies and builds from source stop being "pre-alpha": change `stage_of` in

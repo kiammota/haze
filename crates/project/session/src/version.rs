@@ -5,14 +5,13 @@
 
 //! Which Haze this is. The release workflow (`.github/workflows/release.yml`) builds with `HAZE_CHANNEL`
 //! (`nightly` or `stable`) and `HAZE_VERSION` set: a nightly's version is dated, `YEAR.MONTH.DAY.N`; a tagged
-//! release's is semantic, `MAJOR.MINOR.PATCH` (the workspace's `version`), and while its major version is 0 it is an
-//! alpha. A build from source has neither: it is the workspace's version and belongs to no channel, so it never updates
-//! itself (`crate::update`).
+//! release's is `YY.PATCH`, derived from the first two components of the workspace's Cargo version.
+//! A build from source belongs to no channel and never updates itself (`crate::update`).
 
 /// This build's version.
 pub const VERSION: &str = match option_env!("HAZE_VERSION") {
     Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
+    None => env!("HAZE_SOURCE_VERSION"),
 };
 
 /// The release channel this build came from: `nightly` or `stable`; None for a build from source.
@@ -24,7 +23,7 @@ pub const NIGHTLY: bool = cfg!(haze_nightly);
 /// The program's name, where the system shows it (the window's title, the file association).
 pub const NAME: &str = if NIGHTLY { "Haze Nightly" } else { "Haze" };
 
-/// The version as Haze shows it: "2026.11.7.1 nightly", "1.0.0", or "0.0.1" for a build from source.
+/// The version as Haze shows it, with the nightly channel identified when applicable.
 pub fn text() -> &'static str {
     static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     TEXT.get_or_init(|| match CHANNEL {
@@ -72,7 +71,7 @@ mod tests {
     #[test]
     fn a_build_from_source_is_the_workspace_version() {
         if CHANNEL.is_none() {
-            assert_eq!(text(), env!("CARGO_PKG_VERSION"));
+            assert_eq!(text(), env!("HAZE_SOURCE_VERSION"));
         }
     }
 

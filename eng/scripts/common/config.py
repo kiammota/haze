@@ -5,6 +5,7 @@
 """Resolve the workspace configuration used by engineering tools."""
 
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -19,4 +20,7 @@ def target_directory(root: Path = ROOT, env=None) -> Path:
 
 def workspace_version(root: Path = ROOT) -> str:
     with (root / "Cargo.toml").open("rb") as manifest:
-        return tomllib.load(manifest)["workspace"]["package"]["version"]
+        version = tomllib.load(manifest)["workspace"]["package"]["version"]
+    # Cargo requires a patch component, while Haze releases use YY.PATCH.
+    internal = re.fullmatch(r"([0-9]+\.[0-9]+)\.0(-rc\.[1-9][0-9]*)?", version)
+    return internal.group(1) + (internal.group(2) or "") if internal else version

@@ -60,6 +60,15 @@ fn factory_presets() {
 
 fn main() {
     factory_presets();
+    // Cargo requires three numeric components. Haze releases use YY.PATCH.
+    let package_version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let (number, suffix) = package_version
+        .split_once('-')
+        .map_or((package_version.as_str(), ""), |(number, _)| {
+            (number, &package_version[number.len()..])
+        });
+    let display_version = number.strip_suffix(".0").unwrap_or(number);
+    println!("cargo:rustc-env=HAZE_SOURCE_VERSION={display_version}{suffix}");
     println!("cargo:rerun-if-env-changed=HAZE_VERSION");
     println!("cargo::rustc-check-cfg=cfg(haze_nightly)");
     println!("cargo:rerun-if-env-changed=HAZE_CHANNEL");

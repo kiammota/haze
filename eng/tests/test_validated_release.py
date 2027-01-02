@@ -13,7 +13,7 @@ from eng.scripts.release.command import REQUIRED, verify_report
 
 
 SHA = "a" * 40
-VERSION = "1.0.0"
+VERSION = "27.1"
 
 
 class ValidatedReleaseTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class ValidatedReleaseTests(unittest.TestCase):
             self.assertTrue(validated.find_validation("owner/repo", SHA, "stable", VERSION, output=output,
                                                       request=self.request(), fetch=self.fetch))
             verify_report(output / "release.json", SHA, "stable", VERSION, output / "dist")
-            target_name = "haze-1.0.0-win-x64-setup.exe"
+            target_name = "haze-27.1-win-x64-setup.exe"
             self.assertEqual((output / "dist/stable.json.minisig").read_bytes(), b"stable.json.minisig")
             (output / "dist" / target_name).write_bytes(b"modified")
             with self.assertRaisesRegex(ValueError, "differ"):
@@ -66,7 +66,7 @@ class ValidatedReleaseTests(unittest.TestCase):
     def test_corrupt_download_cannot_be_promoted(self):
         def fetch_modified(repo, run_id, directory):
             self.fetch(repo, run_id, directory)
-            (directory / "dist/haze-1.0.0-win-x64-setup.exe").write_bytes(b"modified")
+            (directory / "dist/haze-27.1-win-x64-setup.exe").write_bytes(b"modified")
 
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "approved"
@@ -76,7 +76,7 @@ class ValidatedReleaseTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
     def test_other_version_is_not_promoted_and_existing_output_is_preserved(self):
-        self.assertFalse(validated.find_validation("owner/repo", SHA, "stable", "1.0.1",
+        self.assertFalse(validated.find_validation("owner/repo", SHA, "stable", "27.2",
                                                    request=self.request(), fetch=self.fetch))
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
@@ -87,7 +87,7 @@ class ValidatedReleaseTests(unittest.TestCase):
 
     def test_workflow_builds_on_tags_generates_checksums_and_supports_promotion(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn("tags: ['v*.*.*']", workflow)
+        self.assertIn("tags: ['v*.*']", workflow)
         self.assertIn("!inputs.promote_validated", workflow)
         self.assertIn("PROMOTE_VALIDATED", workflow)
         self.assertIn("python3 -m eng.scripts.release.validated", workflow)

@@ -5,9 +5,9 @@
 #   nightly-<version>. The pre-release "nightly" only holds nightly.json, which points the updater at the newest one;
 #   the oldest nightlies beyond KEEP_NIGHTLIES are deleted. The schedule only runs with the repository variable
 #   NIGHTLIES set to "on".
-# - Tagged: a pushed tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N, on main and matching Cargo.toml. Stable releases
+# - Tagged: a pushed tag vYY.PATCH or vYY.PATCH-rc.N, on main and matching Cargo.toml. Stable releases
 #   are published as latest. RCs remain pre-releases and never move the latest pointer. Stable releases
-#   holds stable.json; GitHub's "latest" release is the newest one. A 0.x version is an alpha.
+#   holds stable.json; GitHub's "latest" release is the newest one.
 #
 # Run workflow with "dry run" builds and packages everything and signs the manifest, then keeps the lot as the run's
 # artifacts instead of publishing it.
@@ -19,7 +19,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*.*.*']
+    tags: ['v*.*']
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
@@ -33,7 +33,7 @@ on:
         type: boolean
         default: false
       rehearse_tag:
-        description: "With dry run: rehearse this release tag (e.g. v0.1.0) instead of a nightly"
+        description: "With dry run: rehearse this release tag (e.g. v27.1) instead of a nightly"
         type: string
         default: ''
       promote_validated:

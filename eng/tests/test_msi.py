@@ -12,6 +12,8 @@ from eng.scripts.package.msi import build_msi, msi_version
 class MsiTests(unittest.TestCase):
     def test_versions(self):
         self.assertEqual(msi_version("1.2.3", "stable"), "1.2.399")
+        self.assertEqual(msi_version("27.10", "stable"), "27.10.99")
+        self.assertEqual(msi_version("27.10-rc.2", "stable"), "27.10.2")
         self.assertEqual(msi_version("2026.11.29.1", "nightly"), "26.11.2901")
         for version in ("2026.11.29.100", "2026.13.1.1", "not-a-version"):
             with self.subTest(version=version), self.assertRaises(ValueError):
