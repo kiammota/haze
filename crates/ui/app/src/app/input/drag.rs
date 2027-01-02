@@ -51,6 +51,8 @@ pub enum Drag {
         path: Vec<bool>,
         axis: crate::dock::Axis,
         parent: Rect,
+        /// Pointer offset within the divider when it was grabbed.
+        grab_offset: f32,
     },
     BrowserFloatResize {
         start: (f32, f32),

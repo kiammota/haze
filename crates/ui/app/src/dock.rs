@@ -760,6 +760,7 @@ mod tests {
         let mut app = workspace();
         let geometry = app.state.dock.geometry(&app.state);
         let divider = &geometry.dividers[0];
+        app.mouse_move(divider.rect.cx(), divider.rect.cy());
         app.act(Action::DockDivider(divider.path.clone()));
         assert!(matches!(
             app.drag,
@@ -837,6 +838,85 @@ mod tests {
             assert_ne!(moved.rect, divider.rect);
             app.paint(&mut canvas, None);
         }
+    }
+
+    #[test]
+    fn divider_grab_margin_preserves_the_pointer_offset() {
+        let mut app = workspace();
+        let mut canvas = ui::Canvas::new(1800, 1000, 1.25).unwrap();
+        app.paint(&mut canvas, None);
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let divider = app
+                .state
+                .dock
+                .geometry(&app.state)
+                .dividers
+                .into_iter()
+                .find(|divider| divider.axis == axis)
+                .unwrap();
+            let (x, y) = match axis {
+                Axis::Horizontal => (divider.rect.x - 2.0, divider.rect.cy()),
+                Axis::Vertical => (divider.rect.cx(), divider.rect.y - 2.0),
+            };
+            app.mouse_move(x, y);
+            assert_eq!(
+                app.top_hit(x, y).map(|hit| &hit.action),
+                Some(&Action::DockDivider(divider.path.clone()))
+            );
+            app.mouse_down();
+            let (next_x, next_y) = match axis {
+                Axis::Horizontal => (x - 40.0, y),
+                Axis::Vertical => (x, y + 40.0),
+            };
+            app.mouse_move(next_x, next_y);
+            app.mouse_up();
+            let moved = app
+                .state
+                .dock
+                .geometry(&app.state)
+                .dividers
+                .into_iter()
+                .find(|other| other.path == divider.path)
+                .unwrap();
+            let displacement = match axis {
+                Axis::Horizontal => moved.rect.x - divider.rect.x,
+                Axis::Vertical => moved.rect.y - divider.rect.y,
+            };
+            let expected = match axis {
+                Axis::Horizontal => -40.0,
+                Axis::Vertical => 40.0,
+            };
+            assert!((displacement - expected).abs() < 0.01);
+            app.paint(&mut canvas, None);
+        }
+    }
+
+    #[test]
+    fn divider_reverses_immediately_at_a_panel_size_limit() {
+        let mut app = workspace();
+        let mut canvas = ui::Canvas::new(1800, 1000, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let divider = app
+            .state
+            .dock
+            .geometry(&app.state)
+            .dividers
+            .into_iter()
+            .find(|divider| divider.axis == Axis::Vertical)
+            .unwrap();
+        app.mouse_move(divider.rect.cx(), divider.rect.cy());
+        app.mouse_down();
+        assert!(matches!(
+            app.drag,
+            Some(crate::app::Drag::DockDivider { .. })
+        ));
+        let pointer_y = divider.parent.bottom() + 100.0;
+        app.mouse_move(divider.rect.cx(), pointer_y);
+        let at_limit = app.state.dock.geometry(&app.state).dividers[1].rect.y;
+        app.mouse_move(divider.rect.cx(), pointer_y - 10.0);
+        let reversed = app.state.dock.geometry(&app.state).dividers[1].rect.y;
+        assert!((at_limit - reversed - 10.0).abs() < 0.01);
+        app.mouse_up();
     }
 
     #[test]

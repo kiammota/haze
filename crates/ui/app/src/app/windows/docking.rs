@@ -369,6 +369,10 @@ impl App {
                         path: path.clone(),
                         axis: divider.axis,
                         parent: divider.parent,
+                        grab_offset: match divider.axis {
+                            Axis::Horizontal => self.mouse.0 - divider.rect.x,
+                            Axis::Vertical => self.mouse.1 - divider.rect.y,
+                        },
                     });
                 }
                 true
@@ -384,12 +388,29 @@ impl App {
         parent: Rect,
         x: f32,
         y: f32,
-    ) {
+    ) -> Option<f32> {
         let ratio = match axis {
             Axis::Horizontal => (x - parent.x) / (parent.w - dock::DIVIDER).max(1.0),
             Axis::Vertical => (y - parent.y) / (parent.h - dock::DIVIDER).max(1.0),
         };
         self.state.dock.resize(path, ratio);
+        // The layout may clamp the requested split to the panels' minimum
+        // sizes. Store the visible position so a saved split has no hidden
+        // travel beyond that limit.
+        let divider = self
+            .state
+            .dock
+            .geometry(&self.state)
+            .dividers
+            .into_iter()
+            .find(|divider| divider.path == path)?;
+        let (position, start, length) = match axis {
+            Axis::Horizontal => (divider.rect.x, parent.x, parent.w),
+            Axis::Vertical => (divider.rect.y, parent.y, parent.h),
+        };
+        let visible_ratio = (position - start) / (length - dock::DIVIDER).max(1.0);
+        self.state.dock.resize(path, visible_ratio);
         self.damage_layout();
+        Some(position)
     }
 }

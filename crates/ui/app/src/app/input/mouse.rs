@@ -340,8 +340,26 @@ impl App {
                     self.state.browser_float = Some(r);
                     self.damage_layout();
                 }
-                Drag::DockDivider { path, axis, parent } => {
-                    self.dock_resize(&path, axis, parent, x, y)
+                Drag::DockDivider {
+                    path,
+                    axis,
+                    parent,
+                    grab_offset,
+                } => {
+                    let (x, y) = match axis {
+                        crate::dock::Axis::Horizontal => (x - grab_offset, y),
+                        crate::dock::Axis::Vertical => (x, y - grab_offset),
+                    };
+                    if let Some(position) = self.dock_resize(&path, axis, parent, x, y)
+                        && let Some(Drag::DockDivider { grab_offset, .. }) = self.drag.as_mut()
+                    {
+                        // At a size limit, reverse immediately instead of
+                        // requiring the pointer to cross the excess travel.
+                        *grab_offset = match axis {
+                            crate::dock::Axis::Horizontal => self.mouse.0 - position,
+                            crate::dock::Axis::Vertical => self.mouse.1 - position,
+                        };
+                    }
                 }
                 Drag::Window { win, dx, dy } => {
                     let old = self.win_bounds(win);

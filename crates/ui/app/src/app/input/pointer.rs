@@ -135,7 +135,43 @@ impl App {
     }
 
     pub fn top_hit(&self, x: f32, y: f32) -> Option<&Hit> {
-        self.hits.iter().rev().find(|h| h.rect.contains(x, y))
+        let hit = self.hits.iter().rev().find(|h| h.rect.contains(x, y));
+        // Dock dividers are only a few pixels wide. Give them a small grab area
+        // on either side, while leaving floating windows and popups on top.
+        if self.state.surface.is_some()
+            || self.state.docked().is_some()
+            || self.state.dock_zoom.is_some()
+            || self.overlays.iter().any(|r| r.contains(x, y))
+            || hit.is_some_and(|h| h.win.is_some_and(|w| !self.state.dock_manages(w)))
+        {
+            return hit;
+        }
+        const GRAB_MARGIN: f32 = 3.0;
+        let divider = self
+            .state
+            .dock
+            .geometry(&self.state)
+            .dividers
+            .into_iter()
+            .find(|divider| {
+                let r = divider.rect;
+                let grab = match divider.axis {
+                    crate::dock::Axis::Horizontal => {
+                        Rect::new(r.x - GRAB_MARGIN, r.y, r.w + 2.0 * GRAB_MARGIN, r.h)
+                    }
+                    crate::dock::Axis::Vertical => {
+                        Rect::new(r.x, r.y - GRAB_MARGIN, r.w, r.h + 2.0 * GRAB_MARGIN)
+                    }
+                };
+                grab.contains(x, y)
+            });
+        divider
+            .and_then(|divider| {
+                self.hits.iter().rev().find(
+                    |h| matches!(&h.action, Action::DockDivider(path) if *path == divider.path),
+                )
+            })
+            .or(hit)
     }
 
     /// Clicking any part of a child window brings it to the front (spec: ui/channel-rack.md §5).
