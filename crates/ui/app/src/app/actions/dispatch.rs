@@ -227,6 +227,7 @@ impl App {
             }
             Action::PlaylistTempoGrid => {
                 s.playlist.tempo_grid = !s.playlist.tempo_grid;
+                crate::metronome::switch().set_available(s.playlist.tempo_grid);
                 crate::playlist::store_view(s);
                 s.session.dirty = true;
             }

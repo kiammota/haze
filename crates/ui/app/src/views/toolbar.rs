@@ -282,7 +282,7 @@ mod tests {
     use ui::{Canvas, Rect};
 
     /// The classic layout's width.
-    const FULL_W: f32 = 1456.0;
+    const FULL_W: f32 = 1463.0;
 
     fn hit(app: &App, a: &Action) -> Rect {
         app.hits
@@ -417,8 +417,7 @@ mod tests {
         let mut app = App::new(None);
         set_choice(&TOOLBARS_SCALING, 5);
         app.paint(&mut c, None);
-        // The metronome (580, 4, 30 x 33 in the band's px), pressed near its bottom-right corner, where the Main layout
-        // has another button.
+        // The tempo, grid and metronome follow the Transport panel at every scale.
         let tempo = hit(&app, &Action::Tempo);
         let grid = hit(&app, &Action::PlaylistTempoGrid);
         let m = hit(&app, &Action::Metronome);
@@ -428,14 +427,30 @@ mod tests {
             "the tempo field keeps its original width"
         );
         assert!(tempo.right() < grid.x && grid.right() < m.x);
+        let transport = crate::views::panel_at(&app.state, crate::toolbar::Panel::Transport)
+            .expect("transport panel");
         assert_eq!(
             m,
-            crate::views::band_rect(&app.state, Rect::new(580.0, 4.0, 30.0, 33.0)),
-            "the hit follows the Recording panel's current placement and toolbar scale"
+            crate::views::scale_rect(
+                transport.r(Rect::new(596.0, 4.0, 30.0, 33.0)),
+                crate::views::band_k(&app.state),
+            ),
+            "the hit follows the Transport panel's current placement and toolbar scale"
         );
         let was = crate::metronome::on();
         click(&mut app, &mut c, m.right() - 4.0, m.bottom() - 4.0);
         assert_eq!(crate::metronome::on(), !was);
+        app.act(Action::PlaylistTempoGrid);
+        app.paint(&mut c, None);
+        assert!(!crate::metronome::on());
+        assert!(!has(&app, &Action::Metronome));
+        app.toggle_metronome();
+        assert!(!crate::metronome::on());
+        app.act(Action::PlaylistTempoGrid);
+        assert_eq!(crate::metronome::on(), !was);
+        app.paint(&mut c, None);
+        assert!(has(&app, &Action::Metronome));
+        app.toggle_metronome();
         // FILE opens its menu under its title, at Pop-ups scaling.
         let file = hit(&app, &Action::Menu(0));
         assert!(file.y >= 90.0 && file.h > 50.0, "{file:?}");

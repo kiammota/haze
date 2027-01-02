@@ -168,11 +168,16 @@ pub fn set_pick_row(s: &mut State, view: f32, row: f32) {
 pub fn load_view(s: &mut State) {
     s.session.song_pos = start_marker(&s.session).unwrap_or(0);
     s.playlist.row_h = ROW_H;
-    s.playlist.tempo_grid = true;
+    s.playlist.tempo_grid = s
+        .session
+        .project
+        .playlist_view
+        .and_then(|view| view.tempo_grid)
+        .unwrap_or(true);
+    crate::metronome::switch().set_available(s.playlist.tempo_grid);
     let Some(v) = s.session.project.playlist_view else {
         return;
     };
-    s.playlist.tempo_grid = v.tempo_grid.unwrap_or(true);
     s.playlist.row_h = (v.row_px() as f32).clamp(ROW_MIN, ROW_MAX);
     let tpp = v.ticks_per_px();
     if tpp.is_finite() && tpp > 0.0 {

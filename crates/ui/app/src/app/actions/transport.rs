@@ -10,6 +10,9 @@ use crate::app::*;
 impl App {
     /// Metronome switch (toolbar, OPTIONS menu, Ctrl+M): heard from the next beat, also while playing.
     pub fn toggle_metronome(&mut self) {
+        if !crate::metronome::switch().available() {
+            return;
+        }
         let on = crate::metronome::toggle();
         self.state.message = Some(if on { "Metronome on" } else { "Metronome off" }.into());
         self.invalidate();

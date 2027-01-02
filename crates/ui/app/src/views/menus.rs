@@ -340,6 +340,9 @@ pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 6] {
 
 /// Whether an entry does something in this build.
 pub fn works(menu: usize, item: &Item) -> bool {
+    if item.cmd == MenuCmd::Metronome && !crate::metronome::switch().available() {
+        return false;
+    }
     item.works
         || opens_sub(menu, item)
         || match item.cmd {

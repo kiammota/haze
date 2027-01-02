@@ -248,31 +248,48 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         "Playlist tempo grid",
     );
     let grid_on = s.playlist.tempo_grid;
-    let face = if grid_on || hover {
-        t.button_hi
+    let status = if grid_on {
+        ui::kit::LedStatus::Enabled
     } else {
-        t.button
+        ui::kit::LedStatus::Muted
     };
-    ui.c.fill_circle(grid_button.cx(), grid_button.cy(), 8.0, face);
-    let ink = if grid_on { t.accent } else { t.glyph_dim };
-    icons::draw(ui.c, Icon::Countdown, grid_button.inset(2.0), ink);
+    ui::kit::led_status(
+        ui.c,
+        t,
+        (grid_button.cx(), grid_button.cy()),
+        7.0,
+        status,
+        1.0,
+        hover,
+    );
+    let ink = if grid_on { t.sunken_dark } else { t.text_dim };
+    icons::draw(ui.c, Icon::Countdown, grid_button.inset(4.0), ink);
+
+    let metronome = a.r(btn(596.0, 4.0));
+    if grid_on {
+        tool_button(
+            ui,
+            metronome,
+            Icon::Metronome,
+            crate::metronome::on(),
+            Action::Metronome,
+            "Metronome (Ctrl+M) - right-click for the sound and volume",
+        );
+    } else {
+        tool_button(
+            ui,
+            metronome,
+            Icon::Metronome,
+            false,
+            Action::Placeholder("Metronome requires the tempo grid"),
+            "Metronome requires the tempo grid",
+        );
+    }
 }
 
 /// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.
 pub(super) fn recording(ui: &mut Ui, c: &Ctx) -> bool {
     let a = c.a;
-    let m = a.r(btn(580.0, 4.0));
-    if m.right() > c.fit {
-        return false;
-    }
-    tool_button(
-        ui,
-        m,
-        Icon::Metronome,
-        crate::metronome::on(),
-        Action::Metronome,
-        "Metronome (Ctrl+M) - right-click for the sound and volume",
-    );
     // Start on input, Recording precount, Blend, Loop record (spec: ui/recording.md §3-4).
     use crate::record::Opt;
     let opts = [
@@ -282,7 +299,7 @@ pub(super) fn recording(ui: &mut Ui, c: &Ctx) -> bool {
         (Icon::LoopRecord, Opt::Loop),
     ];
     for (i, (icon, opt)) in opts.into_iter().enumerate() {
-        let r = a.r(btn(613.0 + 33.0 * i as f32, 4.0));
+        let r = a.r(btn(580.0 + 33.0 * i as f32, 4.0));
         if r.right() > c.fit {
             return false;
         }
