@@ -203,6 +203,8 @@ pub struct Shared {
     tap: Mutex<Tap>,
     /// Recently submitted blocks, including those still queued at the device.
     pace: Mutex<PaceHistory>,
+    /// The device callback never waits for the UI to read or update its display clock.
+    pace_reports: PaceReports,
     /// Peaks per mixer track (L, R) since the mixer meters last read them (`TrackPeaks`).
     tracks: Mutex<TrackPeaks>,
     /// Device blocks the queue could not fill since the program started.
@@ -639,6 +641,22 @@ struct Pace {
     rate: u32,
 }
 
+#[derive(Clone, Copy)]
+struct PaceReport {
+    generation: u64,
+    block: Pace,
+}
+
+/// Bounded, allocation-free publication from the device callback. If the reader
+/// falls behind, retaining the newest blocks is more useful than blocking audio.
+struct PaceReports(crossbeam_queue::ArrayQueue<PaceReport>);
+
+impl Default for PaceReports {
+    fn default() -> Self {
+        Self(crossbeam_queue::ArrayQueue::new(64))
+    }
+}
+
 /// A device can request another block before the previous one reaches the DAC.
 /// Keep a bounded history so the playhead can follow the block actually playing.
 #[derive(Default)]
@@ -844,10 +862,15 @@ impl PaceHistory {
         self.display_clock = None;
     }
 
-    fn push(&mut self, pace: Pace) {
+    fn push(&mut self, pace: Pace) -> bool {
+        let previous = (self.next + self.blocks.len() - 1) % self.blocks.len();
+        if self.blocks[previous].is_some_and(|block| pace.at <= block.at) {
+            return false;
+        }
         self.first_at.get_or_insert(pace.at);
         self.blocks[self.next] = Some(pace);
         self.next = (self.next + 1) % self.blocks.len();
+        true
     }
 
     fn at(&self, now: Instant) -> Option<Pace> {
@@ -909,14 +932,43 @@ impl Pace {
 }
 
 impl Shared {
+    /// Merge device reports under the reader's lock. A report from an earlier
+    /// playback or an older device timestamp cannot replace the current position.
+    fn collect_pace(&self, pace: &mut PaceHistory) {
+        let generation = self.generation.load(Ordering::Acquire);
+        let stopped = self.state.load(Ordering::Acquire) == STOPPED;
+        for _ in 0..self.pace_reports.0.capacity() {
+            let Some(report) = self.pace_reports.0.pop() else {
+                break;
+            };
+            if stopped || report.generation != generation || !pace.push(report.block) {
+                continue;
+            }
+            self.position.store(report.block.to.0, Ordering::Relaxed);
+            self.tick
+                .store(report.block.to.1.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    fn refresh_pace(&self) {
+        if let Ok(mut pace) = self.pace.try_lock() {
+            self.collect_pace(&mut pace);
+        }
+    }
+
     /// Back to the start: position, meters and lit keys.
     fn rewind(&self, tick: f64) {
-        // Serialize the new position with the callback's position publication.
-        // A callback already in flight must finish before the old history is cleared.
+        // Serialize the new position with report collection. In-flight reports
+        // from an earlier generation are discarded when they are collected.
         if let Ok(mut pace) = self.pace.lock() {
             self.position.store(0, Ordering::Relaxed);
             self.tick.store(tick.to_bits(), Ordering::Relaxed);
             pace.clear();
+            for _ in 0..self.pace_reports.0.capacity() {
+                if self.pace_reports.0.pop().is_none() {
+                    break;
+                }
+            }
         }
         self.tempo.store(0, Ordering::Relaxed);
         self.peak_l.store(0, Ordering::Relaxed);
@@ -955,6 +1007,7 @@ impl Watch {
 
     /// The position in ticks (`Transport::tick`).
     pub fn tick(&self) -> f64 {
+        self.0.refresh_pace();
         f64::from_bits(self.0.tick.load(Ordering::Relaxed))
     }
 
@@ -1810,6 +1863,9 @@ impl Transport {
     /// Hold playback where it is (Playing -> Paused); `resume` continues from the same place.
     pub fn pause(&self) {
         let mut pace = self.shared.pace.lock().ok();
+        if let Some(pace) = pace.as_mut() {
+            self.shared.collect_pace(pace);
+        }
         if self
             .shared
             .state
@@ -1833,6 +1889,9 @@ impl Transport {
 
     pub fn resume(&self) {
         let mut pace = self.shared.pace.lock().ok();
+        if let Some(pace) = pace.as_mut() {
+            self.shared.collect_pace(pace);
+        }
         if self
             .shared
             .state
@@ -1930,7 +1989,10 @@ impl Transport {
     /// into the device's last block as it has played by now (`Pace`).
     pub fn tick(&self) -> f64 {
         self.paced().map_or_else(
-            || f64::from_bits(self.shared.tick.load(Ordering::Relaxed)),
+            || {
+                self.shared.refresh_pace();
+                f64::from_bits(self.shared.tick.load(Ordering::Relaxed))
+            },
             |p| p.at(Instant::now()).1,
         )
     }
@@ -1945,6 +2007,7 @@ impl Transport {
         let Ok(mut pace) = self.shared.pace.lock() else {
             return self.tick();
         };
+        self.shared.collect_pace(&mut pace);
         let fallback = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
         if state == PAUSED {
             return pace
@@ -1971,7 +2034,10 @@ impl Transport {
     pub fn seconds(&self) -> f64 {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
         let frame = self.paced().map_or_else(
-            || self.shared.position.load(Ordering::Relaxed),
+            || {
+                self.shared.refresh_pace();
+                self.shared.position.load(Ordering::Relaxed)
+            },
             |p| p.at(Instant::now()).0,
         );
         frame as f64 / f64::from(rate)
@@ -1982,7 +2048,9 @@ impl Transport {
         if self.shared.state.load(Ordering::Acquire) != PLAYING {
             return None;
         }
-        self.shared.pace.lock().ok()?.at(Instant::now())
+        let mut pace = self.shared.pace.lock().ok()?;
+        self.shared.collect_pace(&mut pace);
+        pace.at(Instant::now())
     }
 
     /// Fills `out` with the output heard last (mono, oldest first, at most `MAX_FFT`) and returns the count
@@ -3049,6 +3117,7 @@ impl Audio {
 
     /// The playback, playing or paused, and where it is heard: what a new stream starts again from.
     fn take_playback(&mut self) -> Option<(Play, At)> {
+        self.shared.refresh_pace();
         let tick = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
         let at = |p: &Play, paused: bool| At {
             tick,
@@ -3735,6 +3804,7 @@ impl Audio {
             && playback.mode == PlayMode::Song
             && self.playing()
         {
+            self.shared.refresh_pace();
             let tick = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
             self.prefetch
                 .schedule(&playback.project, tick, self.library.factory_dir.as_ref());

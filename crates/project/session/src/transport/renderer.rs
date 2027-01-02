@@ -12,7 +12,7 @@ use engine::play_trace::{self as trace, Mark};
 use crate::device::{MasterTap, Source};
 
 use super::queue::Queue;
-use super::{now_ms, Ctl, Feeder, Pace, Shared, SILENT, MASTER_WAKER};
+use super::{now_ms, Ctl, Feeder, Pace, PaceReport, Shared, SILENT, STOPPED, MASTER_WAKER};
 
 /// Seconds a stream takes to fade out (pause, stop) or in (resume): no clicks.
 const FADE_SECONDS: f64 = 0.006;
@@ -383,25 +383,25 @@ impl Renderer {
         // Every stream frees the tick records it has played (`heard`); only playback publishes where it is, and not
         // from what an engine before left (the next publishes from its start).
         let heard = self.queue.heard();
+        let generation = self.shared.generation.load(Ordering::Acquire);
         if self.ctl.report.load(Ordering::Relaxed)
             && !switching
             && !self.detach.load(Ordering::Acquire)
             && let Some((frame, tick)) = heard
-            && let Ok(mut pace) = self.shared.pace.try_lock()
-            && self
-                .ctl
-                .position_is_current(self.epoch, self.shared.generation.load(Ordering::Acquire))
+            && self.shared.state.load(Ordering::Acquire) != STOPPED
+            && self.ctl.position_is_current(self.epoch, generation)
         {
-            self.shared.position.store(frame, Ordering::Relaxed);
-            self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
             let rate = self.shared.sample_rate.load(Ordering::Relaxed);
-            pace.push(Pace {
-                from: from.unwrap_or((frame, tick)),
-                to: (frame, tick),
-                read: (read, read + (got / w) as u64),
-                frames: (got / w) as u64,
-                at: playback_at.unwrap_or_else(Instant::now),
-                rate,
+            let _ = self.shared.pace_reports.0.force_push(PaceReport {
+                generation,
+                block: Pace {
+                    from: from.unwrap_or((frame, tick)),
+                    to: (frame, tick),
+                    read: (read, read + (got / w) as u64),
+                    frames: (got / w) as u64,
+                    at: playback_at.unwrap_or_else(Instant::now),
+                    rate,
+                },
             });
         }
         if self.gain != 1.0 || target != 1.0 {

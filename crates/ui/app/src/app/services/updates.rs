@@ -508,4 +508,21 @@ mod playback_frame_tests {
         assert_eq!(app.shown.song, !previous);
         assert!(!app.playback_state_changed());
     }
+
+    #[test]
+    fn delayed_redraw_uses_the_latest_transport_position() {
+        let mut app = App::new(None);
+        app.state.session.transport.pretend_at(96.0, true);
+        app.prepare_playback_frame();
+        assert_eq!(app.frame_info().tick, 96.0);
+
+        // The event-loop tick requests a redraw, which may be dispatched later.
+        assert!(app.tick());
+        app.state.session.transport.pretend_at(192.0, true);
+        app.state.playlist_bar_w *= 2.0;
+        app.state.playlist_scroll.0 = 40.0;
+        app.prepare_playback_frame();
+        assert_eq!(app.frame_info().tick, 192.0);
+        assert_eq!(app.shown.tick, 192.0);
+    }
 }

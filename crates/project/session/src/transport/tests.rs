@@ -280,6 +280,7 @@ fn renderer_with(e: Option<Engine>, hosts: Instruments) -> (Renderer, Arc<Ctl>, 
         ..Ctl::default()
     });
     let shared = Arc::new(Shared::default());
+    shared.state.store(PLAYING, Ordering::Release);
     let queue = Arc::new(Queue::new(2));
     let slot = Arc::new(SlotLock::new(
         Slot {
@@ -313,6 +314,7 @@ fn previous_playback_cannot_publish_after_a_new_start() {
     shared.generation.store(1, Ordering::Release);
     shared.rewind(384.0);
     renderer.render(&mut audio);
+    shared.refresh_pace();
     assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 384.0);
     assert!(shared.pace.lock().unwrap().at(Instant::now()).is_none());
 
@@ -320,6 +322,7 @@ fn previous_playback_cannot_publish_after_a_new_start() {
     // as a position source until the callback actually reaches the new epoch.
     ctl.publish_position_for(1, 1);
     renderer.render(&mut audio);
+    shared.refresh_pace();
     assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 384.0);
     let (mut next, _) = looping_engine();
     next.seek_tick(96);
@@ -327,8 +330,73 @@ fn previous_playback_cannot_publish_after_a_new_start() {
     for _ in 0..4 {
         renderer.render(&mut audio);
     }
+    shared.refresh_pace();
     assert!(f64::from_bits(shared.tick.load(Ordering::Relaxed)) >= 96.0);
     assert!(shared.pace.lock().unwrap().at(Instant::now()).is_some());
+}
+
+#[test]
+fn device_reports_do_not_wait_for_the_display_clock() {
+    let (engine, _) = looping_engine();
+    let (mut renderer, _, shared) = renderer(engine);
+    let display = shared.pace.lock().unwrap();
+    let mut audio = vec![0.0; 960];
+    for _ in 0..100 {
+        renderer.render(&mut audio);
+    }
+    assert_eq!(
+        shared.pace_reports.0.len(),
+        shared.pace_reports.0.capacity(),
+        "the device keeps publishing into the bounded queue while the UI is delayed"
+    );
+    drop(display);
+    shared.refresh_pace();
+    assert!(shared.pace.lock().unwrap().at(Instant::now()).is_some());
+    assert!(shared.position.load(Ordering::Relaxed) > 480);
+}
+
+#[test]
+fn delayed_reports_cannot_replace_a_newer_transport_position() {
+    let shared = Shared::default();
+    shared.state.store(PLAYING, Ordering::Release);
+    shared.generation.store(2, Ordering::Release);
+    let at = Instant::now();
+    let current = Pace {
+        from: (480, 10.0),
+        to: (960, 20.0),
+        read: (480, 960),
+        frames: 480,
+        at: at + Duration::from_millis(10),
+        rate: 48_000,
+    };
+    let _ = shared.pace_reports.0.force_push(PaceReport {
+        generation: 2,
+        block: current,
+    });
+    let old = Pace {
+        from: (0, 0.0),
+        to: (480, 10.0),
+        at,
+        ..current
+    };
+    for _ in 0..40 {
+        let _ = shared.pace_reports.0.force_push(PaceReport {
+            generation: 2,
+            block: old,
+        });
+    }
+    shared.refresh_pace();
+    assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 20.0);
+
+    shared.generation.store(3, Ordering::Release);
+    shared.rewind(384.0);
+    let _ = shared.pace_reports.0.force_push(PaceReport {
+        generation: 2,
+        block: current,
+    });
+    shared.refresh_pace();
+    assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 384.0);
+    assert!(shared.pace.lock().unwrap().at(Instant::now()).is_none());
 }
 
 #[test]
@@ -354,6 +422,28 @@ fn restarting_at_another_position_never_displays_the_previous_playback() {
         std::thread::sleep(Duration::from_millis(1));
     }
     transport.stop();
+}
+
+#[test]
+fn display_position_follows_play_pause_seek_and_stop() {
+    let _sim = Sim::new();
+    let (_, project) = looping_engine();
+    let transport = Transport::new(None);
+    transport.play(&project, PlayMode::Pattern(1), 96.0);
+    wait_for(|| transport.display_tick() > 100.0);
+
+    transport.pause();
+    let held = transport.display_tick();
+    assert_eq!(transport.display_tick(), held);
+    transport.resume();
+    wait_for(|| transport.display_tick() > held);
+
+    // A seek starts a new generation, even when Play is pressed again immediately.
+    transport.play(&project, PlayMode::Pattern(1), 192.0);
+    transport.play(&project, PlayMode::Pattern(1), 240.0);
+    assert!(transport.display_tick() >= 240.0);
+    transport.stop();
+    assert_eq!(transport.display_tick(), 0.0);
 }
 
 /// `Stream::swap` on a test renderer's slot.
@@ -862,6 +952,7 @@ fn queued_ticks_play_the_engine_sample_for_sample() {
         }
         let mut block = vec![0.0f32; 2 * n];
         r.render(&mut block);
+        shared.refresh_pace();
         got.extend_from_slice(&block);
         at += *n as u64;
         assert_eq!(
@@ -1410,6 +1501,7 @@ fn a_new_stream_starts_its_first_engine() {
     let (e, _) = looping_engine();
     hand(&r, Some(e), false, 0);
     r.render(&mut block);
+    shared.refresh_pace();
     assert!(block.iter().any(|v| v.abs() > 0.0), "playing");
     assert!(
         shared.position.load(Ordering::Relaxed) > 0,
@@ -1490,6 +1582,7 @@ fn a_paused_engine_holds_the_published_position() {
     let (e, _) = looping_engine();
     let (mut r, _, shared) = renderer(e);
     let at = |s: &Shared| {
+        s.refresh_pace();
         (
             s.position.load(Ordering::Relaxed),
             f64::from_bits(s.tick.load(Ordering::Relaxed)),
@@ -1532,6 +1625,7 @@ fn tick_wraps_with_the_loop() {
     // One bar at 130 bpm is about 1.85 s = 88_800 frames at 48 kHz.
     for _ in 0..40 {
         r.render(&mut block);
+        shared.refresh_pace();
         let t = f64::from_bits(shared.tick.load(Ordering::Relaxed));
         assert!(
             (0.0..384.0 + 1.0).contains(&t),
@@ -2146,6 +2240,7 @@ fn pause_holds_position() {
     // Pause fades the engine, then its held ticks must reach the device's queue. The UI state changes
     // immediately, so waiting on `paused()` alone cannot establish that the position has settled.
     let held_at_device = || {
+        t.shared.refresh_pace();
         t.shared
             .pace
             .lock()

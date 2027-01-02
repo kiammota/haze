@@ -7,6 +7,29 @@ build and real operating-system/device conditions. Items below remain incomplete
 acceptance evidence exists; existing implementation or reports are not substitutes for the missing
 manual or hardware validation.
 
+## Playhead synchronization
+
+The earlier fixes `06981a52` and `8bf72601` smoothed startup and device-block jitter;
+`a95def85` moved sampling to redraw and `f67fc09d` rejected reports from old playback.
+The callback still used `try_lock` on the mutex that also protects the visual clock.
+When the UI held it, the callback skipped the block report. The visual clock added in
+`8bf72601` increased work under that mutex, making the existing contention more likely.
+This mechanism is reproducible in the held-mutex regression test. Its frequency on a
+particular audio backend still requires a hardware capture.
+
+- The device callback publishes timestamped blocks to a bounded, preallocated queue. It never
+  acquires the display clock's mutex. If the reader falls behind, the oldest reports may be dropped.
+- `Transport::display_tick` is the source for the visible playhead. It reconciles the device clock
+  with Play and Pause transitions. Playback and MIDI timing still use the device position from
+  `Transport::tick`.
+- Reports from an earlier playback generation or with a timestamp no newer than the last accepted
+  block are discarded. Stop and seek reset the history. A real loop may move the position backwards.
+- The UI samples the position when preparing a redraw and uses the same snapshot for painting,
+  damage and auto-scroll. Zoom and scroll change coordinates, not the transport clock.
+- Transport tests cover delayed reports, a held UI mutex, startup, pause/resume, restart and looping.
+  UI tests cover delayed redraw, auto-scroll and viewport rendering. Hardware-specific jitter still
+  requires testing with the actual audio backend and display compositor.
+
 ## 1. Sample residency
 
 - Implementation: bounded PCM residency/prefetch and pressure hysteresis are in the session transport
