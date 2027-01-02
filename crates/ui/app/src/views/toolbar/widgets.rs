@@ -204,11 +204,15 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     }
     // Tempo.
     let tb = a.span(517.0, 570.0, 6.0, 34.0);
-    ui.hit(
-        tb,
-        Action::Tempo,
-        "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)",
-    );
+    if s.playlist.tempo_grid {
+        ui.hit(
+            tb,
+            Action::Tempo,
+            "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)",
+        );
+    } else {
+        ui.off(tb, "BPM editing while tempo is disabled");
+    }
     value_field(ui, tb, false);
     let digits = t.glyph;
     // While playing, the tempo playback is at: tempo automation moves it (spec: audio/timing.md "Tempo that changes").
@@ -241,6 +245,9 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         &[(rx - 3.0, cy + 2.5), (rx, cy + 6.5), (rx + 3.0, cy + 2.5)],
         t.glyph_dim,
     );
+    if !s.playlist.tempo_grid {
+        ui.veil(tb, t.sunken_dark);
+    }
     let metronome = a.r(btn(575.0, 4.0));
     if s.playlist.tempo_grid {
         tool_button(

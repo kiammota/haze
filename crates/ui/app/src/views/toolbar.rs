@@ -445,6 +445,12 @@ mod tests {
         assert!(!app.state.playlist.tempo_grid);
         assert!(!crate::metronome::on());
         assert!(!has(&app, &Action::Metronome));
+        assert!(!has(&app, &Action::Tempo));
+        let bpm = app.state.tempo();
+        click(&mut app, &mut c, tempo.cx(), tempo.cy());
+        app.act(Action::Tempo);
+        assert!(app.drag.is_none());
+        assert_eq!(app.state.tempo(), bpm);
         app.toggle_metronome();
         assert!(!crate::metronome::on());
         let disabled_grid = hit(&app, &Action::PlaylistTempoGrid);
@@ -453,6 +459,7 @@ mod tests {
         assert_eq!(crate::metronome::on(), !was);
         app.paint(&mut c, None);
         assert!(has(&app, &Action::Metronome));
+        assert!(has(&app, &Action::Tempo));
         app.toggle_metronome();
         // FILE opens its menu under its title, at Pop-ups scaling.
         let file = hit(&app, &Action::Menu(0));

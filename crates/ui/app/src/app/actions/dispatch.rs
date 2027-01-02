@@ -190,6 +190,9 @@ impl App {
             }
             Action::CableDebug(d) => self.cable_debug(d),
             Action::Tempo => {
+                if !s.playlist.tempo_grid {
+                    return;
+                }
                 // The digit under the press sets the step: the whole number, else the decimal place it is over.
                 let x = self.mouse.0 / views::band_k(s); // the tempo box is laid out in band px
                 let n = s.tempo_digits.get().iter().filter(|&&d| x >= d).count();

@@ -801,6 +801,9 @@ impl App {
                 Drag::ColorSv(r) => crate::patterns::drag_color(&mut self.state, r, x, y, false),
                 Drag::ColorHue(r) => crate::patterns::drag_color(&mut self.state, r, x, y, true),
                 Drag::Tempo { y0, t0, step } => {
+                    if !self.state.playlist.tempo_grid {
+                        return true;
+                    }
                     // Rounded to the box's thousandths, so repeated steps don't drift.
                     let t = self.set_tempo(
                         ((t0 + f64::from(y0 - y).round() * step) * 1000.0).round() / 1000.0,
