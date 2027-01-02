@@ -522,10 +522,15 @@ fn metronome_button_menu_and_sound() {
     frame(&mut app, &mut c, None);
     let was = crate::metronome::on();
     let r = hit_rect(&app, &Action::Metronome);
+    let transport =
+        views::panel_at(&app.state, crate::toolbar::Panel::Transport).expect("transport panel");
     assert_eq!(
         r,
-        views::band_rect(&app.state, Rect::new(580.0, 4.0, 30.0, 33.0)),
-        "the metronome hit follows the Recording panel's placement"
+        views::scale_rect(
+            transport.r(Rect::new(596.0, 4.0, 30.0, 33.0)),
+            views::band_k(&app.state)
+        ),
+        "the metronome hit follows the Transport panel's placement"
     );
     click(&mut app, &mut c, r);
     assert_eq!(crate::metronome::on(), !was);

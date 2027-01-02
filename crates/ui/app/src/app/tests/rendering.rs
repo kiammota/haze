@@ -548,14 +548,14 @@ fn moved_panels_paint_the_same() {
         }
     );
     assert_eq!(app.state.tempo_digits.get(), digits.map(|d| d - 311.0));
-    // The hint panel went right by the transport's width (from x 0, home x 68): its repaints follow it.
+    // The hint moves from after Caption to after Transport and repaints at its new position.
     let _ = app.take_damage();
     app.damage_band(HINT_RECT);
     let panel = views::band_rect(&app.state, HINT_RECT);
     assert_eq!(
         panel,
         Rect {
-            x: HINT_RECT.x + 128.0,
+            x: HINT_RECT.x + Panel::Transport.width() - Panel::Caption.width(),
             ..HINT_RECT
         }
     );
