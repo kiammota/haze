@@ -75,6 +75,7 @@ pub use ::session::data_folder;
 pub mod data_folder_ui;
 pub use ::session::device;
 pub mod dialog;
+pub mod dock;
 pub mod floating;
 pub mod focus;
 pub mod filedlg;

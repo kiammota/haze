@@ -983,6 +983,15 @@ impl App {
             self.inline_input(row, InlineInput::Up(haze_sampler::editor::Btn::Left));
             return self.invalidate();
         }
+        if let Some(Drag::Panel {
+            win,
+            start,
+            original,
+        }) = self.drag.take_if(|d| matches!(d, Drag::Panel { .. }))
+        {
+            self.finish_panel_drag(win, start, original);
+            return;
+        }
         let had_overlay = self.state.piano.overlay.take().is_some();
         match self.drag.clone() {
             Some(Drag::Slice { y0 }) => {

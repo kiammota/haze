@@ -169,6 +169,14 @@ impl App {
                 Some(Drag::Pl(crate::playlist::PlDrag::Gain { clip, .. })) => Some(clip),
                 _ => None,
             },
+            panel_drag: match self.drag {
+                Some(Drag::Panel {
+                    win,
+                    start,
+                    original,
+                }) => Some((win, start, original)),
+                _ => None,
+            },
             bar_drag: match self.drag {
                 Some(Drag::Bar(d)) => Some(d),
                 _ => None,

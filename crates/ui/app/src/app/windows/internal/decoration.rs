@@ -130,6 +130,9 @@ pub fn title_room(r: Rect, buttons: bool) -> f32 {
 /// 1 px dark border, 5 px frame, 1 px inner line around the client, flat 28 px title bar.
 /// Returns the inner rect (laid out like the docked window) when `win` floats, else `None`.
 pub fn float_frame(ui: &mut Ui, s: &State, win: Win, r: Rect) -> Option<Rect> {
+    if s.dock_manages(win) {
+        return None;
+    }
     let ws = &s.wins[win.slot()?];
     if ws.maxed || ws.mini || r.h < 2.0 * crate::app::TITLE_H {
         return None;
@@ -156,9 +159,10 @@ pub fn float_frame(ui: &mut Ui, s: &State, win: Win, r: Rect) -> Option<Rect> {
 
 /// The (layout rect, client rect) that `framed` returns for `win` at `r`, without painting.
 pub fn frame_rects(s: &State, win: Win, r: Rect) -> (Rect, Rect) {
-    let floats = win
-        .slot()
-        .is_some_and(|i| !s.wins[i].maxed && !s.wins[i].mini)
+    let floats = !s.dock_manages(win)
+        && win
+            .slot()
+            .is_some_and(|i| !s.wins[i].maxed && !s.wins[i].mini)
         && r.h >= 2.0 * crate::app::TITLE_H;
     let r = if floats {
         Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0)

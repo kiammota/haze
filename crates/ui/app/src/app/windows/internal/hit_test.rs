@@ -17,6 +17,9 @@ pub fn window_body(ui: &mut Ui, r: Rect) {
 /// Resize edges of a floating window: thin strips along the sides and small corner squares,
 /// reaching 3 px outside the window. Not for maximized or collapsed windows.
 pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
+    if s.dock_manages(win) {
+        return;
+    }
     let Some(ws) = s.window_state(win) else {
         return;
     };

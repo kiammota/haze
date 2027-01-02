@@ -20,6 +20,12 @@ impl State {
     /// Show `w` and bring it to the front.
     pub fn raise(&mut self, w: Win) {
         self.keyboard_follows_pointer = false;
+        if self.dock_manages(w) {
+            if self.dock_zoom.is_some_and(|zoom| zoom != w) {
+                self.dock_zoom = None;
+            }
+            self.dock.activate(w);
+        }
         if w.can_detach()
             && !self.shown(w)
             && WindowManagement::configured() == WindowManagement::Native
@@ -40,6 +46,9 @@ impl State {
     }
 
     pub fn hide(&mut self, w: Win) {
+        if self.dock_zoom == Some(w) {
+            self.dock_zoom = None;
+        }
         if self.pointer_focus == Some(crate::focus::PointerFocus::Window(w)) {
             self.keyboard_follows_pointer = false;
         }

@@ -39,6 +39,7 @@ pub enum Layout {
 /// Settings key of the saved custom layout: per window (Playlist, Mixer, Piano roll) "x y w h maxed mini", then the
 /// rack's "x y w h", separated by ";".
 const KEY: &str = "window_layout";
+const DOCK_KEY: &str = "custom_workspace_dock";
 
 /// The windows of a new install in `State::wins` order. The rack opens floating.
 pub fn default_wins() -> [WinState; 4] {
@@ -79,6 +80,7 @@ pub fn items(_: &State) -> Vec<PItem> {
     let custom = PItem::new("Custom", Cmd::Arrange(Layout::Custom));
     vec![
         PItem::new("Realign", Cmd::Arrange(Layout::Realign)).key("Shift+Ctrl+H"),
+        PItem::new("Reset Layout", Cmd::Arrange(Layout::Realign)),
         PItem::new(
             views::menus::INTO_WORKSPACE_LABEL,
             Cmd::Arrange(Layout::Into),
@@ -137,10 +139,18 @@ impl App {
         let s = &mut self.state;
         match l {
             Layout::Realign | Layout::Default => {
+                s.dock = Default::default();
+                s.dock_zoom = None;
+                s.browser_float = None;
+                s.z.retain(|&w| w != crate::app::Win::Browser);
                 s.wins = default_wins();
             }
             Layout::Into => return self.move_into_workspace(),
             Layout::Alternate => {
+                s.dock = Default::default();
+                s.dock_zoom = None;
+                s.browser_float = None;
+                s.z.retain(|&w| w != crate::app::Win::Browser);
                 let w = s.work_rect();
                 let top = (w.h * 0.55).round();
                 let left = (w.w * 0.6).round();
@@ -159,6 +169,12 @@ impl App {
             Layout::Custom => {
                 let Some(wins) = saved() else { return };
                 s.wins = wins;
+                s.dock = crate::prefs::text(DOCK_KEY)
+                    .and_then(|text| crate::dock::Dock::decode(&text))
+                    .unwrap_or_default();
+                s.dock_zoom = None;
+                s.browser_float = None;
+                s.z.retain(|&w| w != crate::app::Win::Browser);
                 // A layout saved on a larger screen comes back inside this one.
                 self.move_into_workspace();
             }
@@ -176,6 +192,7 @@ impl App {
                 };
                 let parts: Vec<String> = s.wins.iter().map(win).collect();
                 crate::prefs::set_text(KEY, &parts.join(";"));
+                crate::prefs::set_text(DOCK_KEY, &s.dock.encode());
                 s.message = Some("Custom layout saved".into());
             }
         }

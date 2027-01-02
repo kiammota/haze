@@ -700,7 +700,12 @@ impl EditorHost {
 
     /// Use the host's parameter controls when a plugin cannot supply an embeddable editor.
     #[cfg(plugin_windows)]
-    fn open_fallback(&mut self, pl: &Plugins, row: usize, reason: String) -> Result<(), String> {
+    pub(crate) fn open_fallback(
+        &mut self,
+        pl: &Plugins,
+        row: usize,
+        reason: String,
+    ) -> Result<(), String> {
         if pl.hosted.get(&row).is_some_and(|h| h.inline.is_some()) {
             return self.open_inline(pl, row);
         }

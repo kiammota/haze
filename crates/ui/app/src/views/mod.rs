@@ -94,6 +94,7 @@ pub struct FrameInfo {
     pub clip_gain_drag: Option<usize>,
     /// What the toolbar editor's drag carries (spec: ui/toolbar-menu.md §8).
     pub bar_drag: Option<crate::toolbar::BarDrag>,
+    pub panel_drag: Option<(Win, (f32, f32), Rect)>,
 }
 
 /// Draws clipped single-line text, highlighting matched Unicode character `indices` in `highlight` color.
@@ -346,7 +347,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     ui.c.set_cover(None);
 
     // Workspace (§9): the theme's picture or the watermark, then docked windows on top.
-    let left = if s.browser_shown() { browser_w(s) } else { 0.0 };
+    let left = s.dock_workspace().x;
     let top = work_y(s);
     let work = Rect::new(left, top, (w - left).max(0.0), (h - top).max(0.0));
     let docked = s.docked();
@@ -367,9 +368,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // One stacking order for all child windows (spec: ui/channel-rack.md §5). A maximized window
     // fills the workspace, so windows below it are covered and not painted.
     // Each part is skipped by a repaint that misses it (`Ui::part`).
-    if s.browser_shown() {
-        let r = Rect::new(0.0, top, browser_w(s), (h - top).max(0.0));
+    if s.browser_shown() && s.browser_legacy() {
+        let r = s.browser_rect();
         ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
+    }
+    if s.docked().is_none() {
+        crate::dock::paint_chrome(ui, s);
     }
     let _ = work;
     for (i, win) in s.internal_windows() {
@@ -386,6 +390,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
         let behind = (opacity < 1.0 && ui.c.visible(a)).then(|| ui.c.begin_layer(a, false));
         match win {
+            Win::Browser => ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r)),
             Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {
                 // Timed while the cables swing: a mixer too slow to redraw them hangs them still. Not in tests: they
@@ -447,6 +452,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.c.pop_clip();
         ui.win = None;
     }
+    crate::dock::paint_preview(ui, s, f.panel_drag);
     if !s.toolbar.hidden {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
         // it is `w / k` of them wide; what doesn't fit is left out (`toolbar::room`).

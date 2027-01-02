@@ -9,6 +9,10 @@ use super::*;
 /// right of it, and comes back when the mouse reaches the window's left edge under the toolbar. It stays while its
 /// search box has the keys or one of its menus is open. Returns whether it came or went.
 pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
+    if !s.browser_legacy() {
+        s.browser_tucked = false;
+        return false;
+    }
     let was = s.browser_tucked;
     if !s.show_browser || !view::opt(s, view::OPT_AUTOHIDE) {
         s.browser_tucked = false;

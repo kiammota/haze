@@ -241,6 +241,19 @@ pub fn graph_rect(s: &State) -> Option<Rect> {
     if !s.rack.graph_open || !s.shown(Win::ChannelRack) || s.wins[3].mini {
         return None;
     }
+    if s.dock_manages(Win::ChannelRack) {
+        let r = s.dock_rect(Win::ChannelRack)?;
+        let height = GRAPH_H.min((r.h - 48.0).max(0.0) * 0.5);
+        if height < 40.0 || r.w < 80.0 {
+            return None;
+        }
+        return Some(Rect::new(
+            r.x + 4.0,
+            r.bottom() - height - 22.0,
+            r.w - 8.0,
+            height,
+        ));
+    }
     let p = layout(s)
         .into_iter()
         .find(|p| p.row == s.selected_channel && !p.zipped)?;

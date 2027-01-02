@@ -75,6 +75,9 @@ pub enum Action {
     Maximize,
     Close,
     DragWindow,
+    /// Workspace tabs and splitters.
+    DockTab(Win),
+    DockDivider(Vec<bool>),
     /// The toolbar editor's panels, grips, palette tiles and buttons (spec: ui/toolbar-menu.md §8).
     Bar(crate::toolbar::BarHit),
     Play,
@@ -151,6 +154,8 @@ pub enum Action {
     BrowserClear,
     /// The splitter right of the browser: drag to resize it, double-click for the default width (§9).
     BrowserSplitter,
+    /// Resize a floating Browser from its right and bottom edges.
+    BrowserFloatResize(u8),
     /// The selected sample's waveform panel: plays the sample again from its start (spec: ui/browser.md §7b).
     BrowserWave,
     /// The waveform panel's play / stop button (§7b).

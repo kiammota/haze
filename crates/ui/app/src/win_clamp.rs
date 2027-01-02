@@ -518,6 +518,8 @@ mod tests {
                     (0.0, -300.0),
                 ),
             ] {
+                // Test floating movement without another panel acting as a docking target.
+                app.state.z.clear();
                 drag(&mut app, &mut c, w, all, out);
                 // In the strip, the title bar's hits are the move and the controls.
                 let points = bar_points(&app, w, strip);

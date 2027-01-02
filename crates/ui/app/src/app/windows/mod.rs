@@ -3,6 +3,7 @@
 // This file is part of Haze.
 
 mod manager;
+mod docking;
 
 pub(super) mod geometry;
 pub(super) mod policy;

@@ -24,7 +24,8 @@ fn edge_cursor(edges: u8) -> Cursor {
 fn drag_cursor(drag: &Drag) -> Option<Cursor> {
     use crate::playlist::PlDrag;
     Some(match drag {
-        Drag::Window { .. }
+        Drag::Panel { .. }
+        | Drag::Window { .. }
         | Drag::Dialog { .. }
         | Drag::Settings { .. }
         | Drag::Bar(_)
@@ -73,6 +74,11 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         ) => Cursor::ResizeVertical,
         Drag::PianoSplit { .. } => Cursor::ResizeVertical,
         Drag::BrowserSplit { .. } => Cursor::ResizeHorizontal,
+        Drag::BrowserFloatResize { edges, .. } => edge_cursor(*edges),
+        Drag::DockDivider { axis, .. } => match axis {
+            crate::dock::Axis::Horizontal => Cursor::ResizeHorizontal,
+            crate::dock::Axis::Vertical => Cursor::ResizeVertical,
+        },
         Drag::Transfer { .. } => Cursor::Grabbing,
         Drag::PianoRowZoom { .. } | Drag::PlaylistRowZoom { .. } | Drag::PlTrackResize { .. } => {
             Cursor::ResizeVertical
@@ -156,6 +162,7 @@ impl App {
                 return Cursor::ResizeVertical;
             }
             Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
+            Some(Action::BrowserFloatResize(edges)) => return edge_cursor(edges),
             _ => {}
         }
         if self.resize_cursor {

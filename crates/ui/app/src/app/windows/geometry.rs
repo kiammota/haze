@@ -340,6 +340,9 @@ impl State {
 
     /// Whether `w` is maximized and not collapsed (it fills the workspace). A detached window never is.
     pub fn is_max(&self, w: Win) -> bool {
+        if self.dock_manages(w) {
+            return self.dock_zoom == Some(w);
+        }
         let ws = match w {
             Win::Hosted(row) => self
                 .editor_host
@@ -347,7 +350,8 @@ impl State {
                 .map(|e| e.borrow().window().get()),
             _ => w.slot().map(|i| self.wins[i]),
         };
-        ws.is_some_and(|s| s.maxed && !s.mini)
+        !self.dock_manages(w)
+            && ws.is_some_and(|s| s.maxed && !s.mini)
             && self.window_can_maximize(w)
             && !self.is_detached(w)
     }
@@ -391,18 +395,7 @@ impl State {
 
     /// The workspace: right of the browser, below the toolbar.
     pub fn work_rect(&self) -> Rect {
-        let left = if self.browser_shown() {
-            views::browser_w(self)
-        } else {
-            0.0
-        };
-        let top = views::work_y(self);
-        Rect::new(
-            left,
-            top,
-            (self.screen.0 - left).max(0.0),
-            (self.screen.1 - top).max(0.0),
-        )
+        self.dock_workspace()
     }
 
     /// Keeps floating auxiliary windows and dialogs reachable inside the workspace whenever the main
@@ -470,6 +463,9 @@ impl State {
     /// Where window `w` paints and takes clicks: its rect plus, while it floats, the resize zones past its edges.
     pub fn win_area(&self, w: Win) -> Rect {
         let r = self.win_rect(w);
+        if self.dock_manages(w) {
+            return r;
+        }
         if self.window_state(w).is_some_and(|s| !s.maxed && !s.mini) {
             r.outset(4.0)
         } else {
@@ -479,6 +475,14 @@ impl State {
 
     /// Where the window is painted: the workspace when maximized, a title bar when minimized.
     pub fn win_rect(&self, w: Win) -> Rect {
+        if w == Win::Browser {
+            return self.browser_rect();
+        }
+        if self.dock_manages(w) && !self.is_detached(w) {
+            if let Some(rect) = self.dock_rect(w) {
+                return rect;
+            }
+        }
         // Detached: its whole native window (`App::on_surface`).
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);

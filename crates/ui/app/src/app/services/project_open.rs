@@ -304,6 +304,8 @@ impl App {
             None => {}
             // What was not found is listed now (spec: ui/project-loading.md Ã‚Â§6).
             Some(true) => {
+                #[cfg(plugin_windows)]
+                self.restore_project_dock();
                 crate::missing_ui::loaded(self);
                 self.invalidate();
             }

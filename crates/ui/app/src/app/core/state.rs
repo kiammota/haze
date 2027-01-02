@@ -85,12 +85,18 @@ pub struct State {
     pub mixer: crate::mixer::MixerUi,
     /// Volume automation at the playback position currently heard.
     pub volume_automation: Vec<(model::target::Target, f32)>,
+    /// Workspace docking layout, independent of floating window geometry.
+    pub dock: crate::dock::Dock,
+    /// Temporarily expanded panel; the split tree remains intact for restore.
+    pub dock_zoom: Option<Win>,
     /// Open child windows, bottom to top.
     pub z: Vec<Win>,
     /// The empty workspace took the last click: no window has the focus (Ctrl+F12 closes them all,
     /// spec: ui/close-windows.md §2).
     pub no_focus: bool,
     pub show_browser: bool,
+    /// Browser geometry when it has been taken out of the workspace.
+    pub browser_float: Option<Rect>,
     /// The chord the keys held on the MIDI devices and the typing and touch keyboards make, if they make one
     /// (`App::typing_lit_changed`; shown by Show detected MIDI chords near the status bar).
     pub chord_held: Option<String>,

@@ -40,6 +40,23 @@ pub enum Drag {
         row: usize,
         last: (f32, f32),
     },
+    /// Move a workspace panel, committing the docking operation on release.
+    Panel {
+        win: Win,
+        start: (f32, f32),
+        original: Rect,
+    },
+    /// Resize a workspace split in logical pixels.
+    DockDivider {
+        path: Vec<bool>,
+        axis: crate::dock::Axis,
+        parent: Rect,
+    },
+    BrowserFloatResize {
+        start: (f32, f32),
+        original: Rect,
+        edges: u8,
+    },
     /// Move a floating window (offset of the mouse from its top-left).
     Window {
         win: Win,

@@ -8,13 +8,37 @@ impl State {
     /// Windows painted into the main surface, in stacking order. Windows behind a
     /// maximized window and windows on native surfaces are omitted.
     pub fn internal_windows(&self) -> impl Iterator<Item = (usize, Win)> + '_ {
+        let zoom = self.dock_zoom.filter(|&w| self.dock_visible(w));
         let first = self.z.iter().rposition(|&w| self.is_max(w)).unwrap_or(0);
-        self.z
+        let panels = if let Some(win) = zoom {
+            vec![crate::dock::Panel {
+                win,
+                rect: self.dock_workspace(),
+            }]
+        } else if self.docked().is_none() {
+            self.dock.geometry(self).panels
+        } else {
+            Vec::new()
+        };
+        let docked = panels.into_iter().map(|panel| {
+            (
+                self.z.iter().position(|&w| w == panel.win).unwrap_or(0),
+                panel.win,
+            )
+        });
+        let floating = self
+            .z
             .iter()
             .copied()
             .enumerate()
             .skip(first)
-            .filter(|&(_, w)| !self.is_detached(w))
+            .filter(move |&(_, w)| {
+                zoom.is_none()
+                    && !self.is_detached(w)
+                    && !self.dock_manages(w)
+                    && (w != Win::Browser || self.browser_shown())
+            });
+        docked.chain(floating)
     }
 }
 

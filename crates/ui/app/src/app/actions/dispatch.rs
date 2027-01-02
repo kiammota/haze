@@ -12,6 +12,9 @@ impl App {
         if let Action::CloseWin(Win::Hosted(row)) = a {
             self.cancel_inline_editor(row);
         }
+        if self.dock_action(&a) {
+            return;
+        }
         self.note_chosen_row(&a);
         if let Action::Settings(sa) = a {
             return self.settings_act(sa);
@@ -272,6 +275,12 @@ impl App {
             // (spec: ui/channel-rack.md §5).
             Action::ToggleWin(Win::Browser) => {
                 s.show_browser = !s.show_browser;
+                if s.show_browser {
+                    s.dock.activate(Win::Browser);
+                    s.dock_zoom = None;
+                } else if s.dock_zoom == Some(Win::Browser) {
+                    s.dock_zoom = None;
+                }
                 if !s.show_browser {
                     s.browser_search_focus = false;
                     s.browser_search_anchor = None;
@@ -659,6 +668,15 @@ impl App {
                 row,
                 InlineInput::Down(haze_sampler::editor::Btn::Left, false),
             ),
+            Action::BrowserFloatResize(edges) => {
+                if let Some(original) = self.state.browser_float {
+                    self.drag = Some(Drag::BrowserFloatResize {
+                        start: self.mouse,
+                        original,
+                        edges,
+                    });
+                }
+            }
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).
                 let now = crate::anim::now();
@@ -675,6 +693,19 @@ impl App {
                 // A detached window's own title bar moves its native window (the window system drags it).
                 if self.state.is_detached(win) {
                     self.native.push((win, Native::Move));
+                    return;
+                }
+                if self.state.can_dock(win) {
+                    let original = if win == Win::Browser {
+                        self.state.browser_rect()
+                    } else {
+                        self.state.win_rect(win)
+                    };
+                    self.drag = Some(Drag::Panel {
+                        win,
+                        start: m,
+                        original,
+                    });
                     return;
                 }
                 let s = &mut self.state;
@@ -717,6 +748,20 @@ impl App {
                     m0: self.mouse,
                     r0,
                 });
+            }
+            Action::MinWin(w) if s.dock_manages(w) => s.hide(w),
+            Action::MaxWin(w) if s.dock_manages(w) => {
+                if s.dock_zoom == Some(w) {
+                    s.dock_zoom = None;
+                } else if s.window_can_maximize(w) {
+                    s.dock_zoom = Some(w);
+                }
+            }
+            Action::ShowMax(w) if s.dock_manages(w) => {
+                s.raise(w);
+                if s.window_can_maximize(w) {
+                    s.dock_zoom = Some(w);
+                }
             }
             Action::MinWin(w) => {
                 s.update_window(w, |ws| ws.mini = !ws.mini);
@@ -852,6 +897,7 @@ impl App {
                     }
                 }
             }
+            Action::DockTab(_) | Action::DockDivider(_) => {}
             Action::PlaylistArea | Action::MixerArea | Action::Swallow => {}
             Action::PlToolMenu
             | Action::PlSnap

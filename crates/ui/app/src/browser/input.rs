@@ -19,9 +19,11 @@ impl App {
     pub(crate) fn browser_at(&self, x: f32, y: f32) -> bool {
         self.state.surface.is_none()
             && self.state.browser_shown()
-            && x < crate::views::browser_w(&self.state)
-            && y >= crate::views::work_y(&self.state)
-            && self.top_hit(x, y).and_then(|hit| hit.win).is_none()
+            && self.state.browser_rect().contains(x, y)
+            && self
+                .top_hit(x, y)
+                .and_then(|hit| hit.win)
+                .is_none_or(|win| win == Win::Browser)
             && !(self.state.settings.open
                 && crate::views::settings::rect(&self.state).contains(x, y))
     }

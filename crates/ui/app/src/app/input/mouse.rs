@@ -312,6 +312,25 @@ impl App {
                     }
                 }
                 Drag::Bar(_) => self.invalidate(),
+                Drag::Panel { .. } => self.invalidate(),
+                Drag::BrowserFloatResize {
+                    start,
+                    original,
+                    edges,
+                } => {
+                    let mut r = original;
+                    if edges & EDGE_R != 0 {
+                        r.w = (original.w + x - start.0).max(180.0);
+                    }
+                    if edges & EDGE_B != 0 {
+                        r.h = (original.h + y - start.1).max(160.0);
+                    }
+                    self.state.browser_float = Some(r);
+                    self.invalidate();
+                }
+                Drag::DockDivider { path, axis, parent } => {
+                    self.dock_resize(&path, axis, parent, x, y)
+                }
                 Drag::Window { win, dx, dy } => {
                     let old = self.win_bounds(win);
                     // The window keeps its part in the workspace, whatever "Don't limit windows to screen" says.

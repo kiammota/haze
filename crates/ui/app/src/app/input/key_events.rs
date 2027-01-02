@@ -400,6 +400,22 @@ impl App {
             self.pressed = None;
             return;
         }
+        if matches!(key, Key::Named(NamedKey::Escape))
+            && matches!(
+                self.drag,
+                Some(
+                    Drag::Panel { .. } | Drag::DockDivider { .. } | Drag::BrowserFloatResize { .. }
+                )
+            )
+        {
+            if let Some(Drag::BrowserFloatResize { original, .. }) = self.drag {
+                self.state.browser_float = Some(original);
+            }
+            self.drag = None;
+            self.pressed = None;
+            self.invalidate();
+            return;
+        }
         // Esc cancels a browser drag (spec: ui/browser.md §3).
         if matches!(key, Key::Named(NamedKey::Escape)) && self.browser_cancel() {
             return;

@@ -79,6 +79,33 @@ fn switch(on: bool) -> f32 {
 
 /// The windows inside the main window back where `save` left them; one not kept (or unreadable) stays as it is.
 pub fn restore(s: &mut State) {
+    if let Some(dock) = get("workspace_dock").and_then(|text| crate::dock::Dock::decode(&text)) {
+        s.dock = dock;
+    }
+    if let Some([x, y, w, h]) = numbers("workspace_browser_float") {
+        if w >= 180.0 && h >= 160.0 && !s.dock_manages(Win::Browser) {
+            s.browser_float = Some(Rect::new(x, y, w, h));
+            if !s.z.contains(&Win::Browser) {
+                s.z.push(Win::Browser);
+            }
+        }
+    }
+    if s.dock.root.is_some() {
+        if let Some(open) = get("workspace_dock_open")
+            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        {
+            let managed = s.dock.windows();
+            s.z.retain(|w| !managed.contains(w));
+            for win in open.iter().filter_map(|key| crate::dock::from_key(key)) {
+                if managed.contains(&win) && win != Win::Browser && !s.z.contains(&win) {
+                    s.z.push(win);
+                }
+            }
+        }
+    }
+    if !s.browser_legacy() {
+        s.show_browser = crate::settings_file::flag("workspace_browser_open", true);
+    }
     for (w, key) in WINS {
         let Some(i) = w.slot() else { continue };
         // Older installations stored only the rack's rectangle.
@@ -111,6 +138,7 @@ pub fn restore(s: &mut State) {
         s.detached.retain(|d| d.0 != w);
         s.detached_frames.retain(|d| d.0 != w);
         if on == 1.0 && crate::app::WindowManagement::native_allowed() {
+            s.dock.remove(w);
             let r = s.float_rect(w);
             if let Some(i) = w.slot() {
                 s.wins[i].maxed = false;
@@ -149,9 +177,85 @@ pub fn restore(s: &mut State) {
     }
 }
 
+/// Resolve saved editor IDs only after their project has finished hosting plugins.
+#[cfg(plugin_windows)]
+pub(crate) fn project_dock(s: &State) -> Option<(crate::dock::Dock, Vec<usize>)> {
+    let saved: serde_json::Value = serde_json::from_str(&get("workspace_dock_project")?).ok()?;
+    let path = s.session.path.as_ref()?;
+    if saved.get("path")?.as_str()? != path.to_string_lossy() {
+        return None;
+    }
+    let resolve = |key: &str| {
+        if let Some(id) = key.strip_prefix("plugin:") {
+            let row = session::control::command::owner_key(&s.session, id.parse().ok()?)?;
+            Some(Win::Hosted(row))
+        } else {
+            crate::dock::from_key(key)
+        }
+    };
+    let dock = crate::dock::Dock::decode_with(saved.get("tree")?.as_str()?, resolve)?;
+    let open = saved
+        .get("open")?
+        .as_array()?
+        .iter()
+        .map(|id| {
+            session::control::command::owner_key(&s.session, u32::try_from(id.as_u64()?).ok()?)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((dock, open))
+}
+
 /// Keeps where the windows inside the main window are, for the next start. The monitor, tapper and touch controller only
 /// once they have a place (opened in this run or an earlier one).
 pub fn save(s: &State) {
+    write("workspace_dock", &s.dock.encode());
+    // Hosted editors are meaningful only in the project that owns their IDs.
+    let project_dock = s.session.path.as_ref().and_then(|path| {
+        let hosted: Vec<_> = s
+            .dock
+            .windows()
+            .into_iter()
+            .filter_map(|win| match win {
+                Win::Hosted(row) => session::control::command::key_owner(&s.session, row)
+                    .map(|id| (id, s.dock_visible(win))),
+                _ => None,
+            })
+            .collect();
+        if hosted.is_empty() {
+            return None;
+        }
+        let tree = s.dock.encode_with(|win| match win {
+            Win::Hosted(row) => session::control::command::key_owner(&s.session, row)
+                .map(|id| format!("plugin:{id}")),
+            _ => crate::dock::key(win).map(str::to_owned),
+        });
+        Some(serde_json::json!({
+            "path": path.to_string_lossy(),
+            "tree": tree,
+            "open": hosted.iter().filter(|(_, open)| *open).map(|(id, _)| id).collect::<Vec<_>>()
+        }).to_string())
+    });
+    write(
+        "workspace_dock_project",
+        project_dock.as_deref().unwrap_or(""),
+    );
+    let open: Vec<_> = s
+        .dock
+        .windows()
+        .into_iter()
+        .filter(|&win| s.dock_visible(win))
+        .filter_map(crate::dock::key)
+        .collect();
+    write(
+        "workspace_dock_open",
+        &serde_json::to_string(&open).unwrap_or_default(),
+    );
+    crate::settings_file::set_flag("workspace_browser_open", s.show_browser);
+    if let Some(r) = s.browser_float {
+        keep("workspace_browser_float", &[r.x, r.y, r.w, r.h]);
+    } else {
+        write("workspace_browser_float", "");
+    }
     for (w, key) in WINS {
         if let Some(i) = w.slot() {
             let ws = s.wins[i];

@@ -168,6 +168,12 @@ impl App {
             }
         }
         let s = &mut self.state;
+        // Hosted editor rows belong to the old project and may be reused by the new one.
+        for win in s.dock.windows() {
+            if matches!(win, Win::Hosted(_)) {
+                s.dock.remove(win);
+            }
+        }
         s.selected_channel = 0;
         s.selected_mixer = 1;
         crate::mixer::set_waveforms(s, false);

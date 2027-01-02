@@ -27,7 +27,7 @@ pub use crate::browser::tree::*;
 
 /// Height of the list viewport for a browser of height `h` (from `WORK_Y`).
 pub fn list_h(s: &State) -> f32 {
-    (s.screen.1 - list_top(s) - FOOTER_H - info_h(&rows_cached(s), s)).max(0.0)
+    (s.browser_rect().bottom() - list_top(s) - FOOTER_H - info_h(&rows_cached(s), s)).max(0.0)
 }
 
 /// The selected disk entry, shown in the info panel (spec §6), unless it is a sample (its waveform panel, §7b).
@@ -321,7 +321,7 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
 
 /// Top of the rows, below the category tabs and search field.
 pub fn list_top(s: &State) -> f32 {
-    super::work_y(s) - super::WORK_Y + LIST_Y + SEARCH_ROW
+    s.browser_rect().y + LIST_Y + SEARCH_ROW - super::WORK_Y
 }
 
 const SEARCH_ROW: f32 = 38.0;
@@ -330,8 +330,9 @@ const SEARCH_ROW: f32 = 38.0;
 pub fn max_scroll(s: &State) -> f32 {
     {
         let r = rows_cached(s);
-        (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0))
-            .max(0.0)
+        (r.len() as f32 * ROW_H
+            - (s.browser_rect().bottom() - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0))
+        .max(0.0)
     }
 }
 
@@ -356,11 +357,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
     // Measured with the browser top at `WORK_Y`; it moves up with a hidden toolbar (spec: ui/toolbar-menu.md §5).
     let dy = r.y - super::WORK_Y;
-    // The panel left of the splitter: 201 px measured, wider as the splitter is dragged (§9).
-    let bw = r.w - SPLITTER;
+    let legacy = s.browser_legacy();
+    let bw = (r.w - if legacy { SPLITTER } else { 0.0 }).max(0.0);
+    let left = r.x;
+    let right = left + bw;
     ui.hit(r, Action::Swallow, "");
     // Title bar (anchored to the browser top rect, uniform non-overlapping action buttons).
-    let title_bar = Rect::new(0.0, 83.0 + dy, (bw - 1.0).max(0.0), 22.0);
+    let title_bar = Rect::new(left, 83.0 + dy, (bw - 1.0).max(0.0), 22.0);
     ui.c.fill_rect(title_bar, t.toolbar.mix(t.window_body, 0.35));
     let at = menu_at(s);
     let menu_open = s
@@ -413,13 +416,37 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         bx += btn_size + 2.0;
     }
     let title_x = bx + 4.0;
-    let title_w = (title_bar.right() - title_x - 4.0).max(0.0);
+    let close_width = if legacy { 0.0 } else { 21.0 };
+    ui.hit(
+        Rect::new(
+            title_x,
+            title_bar.y,
+            (title_bar.right() - title_x - close_width).max(0.0),
+            title_bar.h,
+        ),
+        Action::WinDrag(crate::app::Win::Browser),
+        "Drag to dock or float Browser",
+    );
+    let title_w = (title_bar.right() - title_x - close_width - 4.0).max(0.0);
     let title_font = ui::Font::new(14);
     let title_y = (title_bar.cy() - ui.c.line_height(title_font) * 0.5).round();
     ui.c.text_clip(title_font, title_x, title_y, title_w, t.text_dim, "Browser");
+    if !legacy {
+        let close = Rect::new(title_bar.right() - 20.0, btn_y, btn_size, btn_size);
+        let action = Action::ToggleWin(crate::app::Win::Browser);
+        let down = ui.down(close, &action);
+        let hover = ui.hit(close, action, "Close Browser");
+        ui::kit::title_button_back(ui.c, t, close, true, hover || down, down);
+        icons::draw(
+            ui.c,
+            Icon::Close,
+            close.inset(4.0),
+            if hover { t.glyph } else { t.text_dim },
+        );
+    }
 
     // Tabs (spec ui/browser.md §1): evenly anchored across the browser strip width in both icon and label modes.
-    let tabs_bar = Rect::new(0.0, 106.0 + dy, (bw - 1.0).max(0.0), 35.0);
+    let tabs_bar = Rect::new(left, 106.0 + dy, (bw - 1.0).max(0.0), 35.0);
     ui.c.fill_rect(tabs_bar, t.sunken.mix(t.window_body, 0.45));
     const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
     let tab_font = ui::Font::new(13);
@@ -474,8 +501,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // List.
     let top = list_top(s);
     let search_y = LIST_Y + dy + 5.0;
-    ui.c.fill_rect(Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW), t.window_body);
-    let search = Rect::new(13.0, search_y, (bw - 45.0).max(0.0), 28.0);
+    ui.c.fill_rect(Rect::new(left, LIST_Y + dy, bw, SEARCH_ROW), t.window_body);
+    let search = Rect::new(left + 13.0, search_y, (bw - 45.0).max(0.0), 28.0);
     crate::line_edit::SearchInput {
         rect: search,
         text: &s.browser_search,
@@ -506,11 +533,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let info = info_path(&rows, s);
     let wave = wave_of(&rows, s);
     let ih = info_h(&rows, s);
-    let list = Rect::span(13.0, bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.window_body);
+    let list = Rect::span(left + 13.0, right - 1.0, top, r.bottom() - FOOTER_H - ih);
+    ui.c.fill_rect(Rect::new(left, top, 13.0, list.h), t.window_body);
     ui.c.fill_rect(list, t.window_body);
-    ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
-    ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
+    ui.hit(Rect::new(left, top, bw, list.h), Action::BrowserList, "");
+    ui.c.push_clip(Rect::new(left, top, bw, list.h));
     let scroll = s
         .browser_scroll
         .min((rows.len() as f32 * ROW_H - list.h).max(0.0))
@@ -535,8 +562,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if y + ROW_H < list.y || y > list.bottom() {
             continue;
         }
-        let x = 13.0 + INDENT * f32::from(row.depth);
-        let rect = Rect::new(13.0, y, bw - 13.0, ROW_H);
+        let x = left + 13.0 + INDENT * f32::from(row.depth);
+        let rect = Rect::new(left + 13.0, y, bw - 13.0, ROW_H);
         // A parameter row's hint carries its value (spec: plugins/plugin-parameters.md §6); read for the hovered row only.
         let hint = match row.item {
             Item::Param(key, index) if ui.hovering(rect) => {
@@ -544,7 +571,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
             _ => row.label.clone(),
         };
-        let hov = ui.hit(Rect::new(0.0, y, bw, ROW_H), Action::BrowserRow(i), hint);
+        let hov = ui.hit(Rect::new(left, y, bw, ROW_H), Action::BrowserRow(i), hint);
         let is_selected = sel == Some(row.key.as_str());
         let selected = is_selected || crate::browser_pick::selected(s, &row.key);
         if selected {
@@ -557,7 +584,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                 && s.browser_search.trim().is_empty()
             {
                 ui.c.fill_rect(
-                    Rect::new(16.0, y, (bw - 24.0).max(0.0), 1.0),
+                    Rect::new(left + 16.0, y, (bw - 24.0).max(0.0), 1.0),
                     t.window_border.mix(t.window_body, 0.55),
                 );
             }
@@ -585,7 +612,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                 .or(s.browser_fade.as_ref())
                 .filter(|p| p.is_sample(path))
                 .map_or(0.0, |p| p.level.sqrt());
-            let cx = bw - 8.0 - if is_favorite(s, row) { 16.0 } else { 0.0 };
+            let cx = right - 8.0 - if is_favorite(s, row) { 16.0 } else { 0.0 };
             ui::kit::led_level(ui.c, t, cx, y + ROW_H / 2.0, 4.0, level);
         }
         // A favorite's star at the row's right end (§10); the label stops before it.
@@ -599,7 +626,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             icons::draw(
                 ui.c,
                 Icon::Star,
-                Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0),
+                Rect::new(right - 19.0, y + 5.0, 13.0, 13.0),
                 sc,
             );
         }
@@ -610,7 +637,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         };
         let font = ui::Font::new(14);
         let f = if row.bright { font.bold() } else { font };
-        let w = bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w;
+        let w = right - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w;
         // The label level with the icon (both are centred on the row).
         let ty = y + ROW_H / 2.0 - ui.c.cap_mid(f);
         let over = ui.c.text_width(f, &row.label) - w;
@@ -668,7 +695,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         for (k, line) in empty.iter().enumerate() {
             ui.c.text(
                 ui::Font::new(14).italic(),
-                22.0,
+                left + 22.0,
                 top + 6.0 + 18.0 * k as f32,
                 t.text_faint,
                 line,
@@ -677,12 +704,35 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     }
     ui.c.pop_clip();
     if let Some(sample) = &wave {
-        paint_wave(ui, s, sample, Rect::new(0.0, list.bottom(), bw, ih), list);
+        paint_wave(ui, s, sample, Rect::new(left, list.bottom(), bw, ih), list);
     } else if let Some(p) = &info {
         s.browser_wave_rect.set(None);
-        paint_info(ui, s, p, Rect::new(0.0, list.bottom(), bw, ih));
+        paint_info(ui, s, p, Rect::new(left, list.bottom(), bw, ih));
     } else {
         s.browser_wave_rect.set(None);
+    }
+    // The tree owns the divider for a docked browser.
+    if !legacy {
+        if s.browser_float.is_some() && !s.dock_manages(crate::app::Win::Browser) {
+            let edge = 5.0;
+            for (rect, edges) in [
+                (
+                    Rect::new(r.right() - edge, r.y, edge, r.h),
+                    crate::app::EDGE_R,
+                ),
+                (
+                    Rect::new(r.x, r.bottom() - edge, r.w, edge),
+                    crate::app::EDGE_B,
+                ),
+                (
+                    Rect::new(r.right() - edge, r.bottom() - edge, edge, edge),
+                    crate::app::EDGE_R | crate::app::EDGE_B,
+                ),
+            ] {
+                ui.hit(rect, Action::BrowserFloatResize(edges), "Resize Browser");
+            }
+        }
+        return;
     }
     // Splitter: drags the browser's width (§9).
     ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
@@ -719,7 +769,8 @@ fn middle_cut(ui: &mut Ui, f: ui::Font, text: &str, w: f32) -> String {
 
 /// Where the options menu opens (just below the title bar's ▸, spec §4).
 pub fn menu_at(s: &State) -> (f32, f32) {
-    (1.0, 105.0 + super::work_y(s) - super::WORK_Y)
+    let r = s.browser_rect();
+    (r.x + 1.0, r.y + 105.0 - super::WORK_Y)
 }
 
 /// Conservative dirty rect for a drag card at `(x, y)` inside `screen`.
