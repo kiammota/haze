@@ -11,6 +11,9 @@ pub struct PlaylistView {
     pub ticks_per_pixel: f64,
     pub scroll_pixels: u32,
     pub track_height: u32,
+    /// Haze timeline grid and snapping; absent in older projects and imported views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo_grid: Option<bool>,
 }
 
 impl PlaylistView {

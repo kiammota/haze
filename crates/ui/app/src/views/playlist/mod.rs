@@ -318,7 +318,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         );
     }
     let bars = pl::Bars::new(&s.session);
-    grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
+    if s.playlist.tempo_grid {
+        grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
+    }
     for &row in &visible {
         let gy = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
         let bottom = pixel_snap(g.y_of(row) + g.rows.height(row), scale);

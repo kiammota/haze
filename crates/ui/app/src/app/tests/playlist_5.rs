@@ -1371,3 +1371,34 @@ fn playlist_consecutive_replacements_during_playback_and_failed_load_preserves_s
         let _ = std::fs::remove_file(path);
     }
 }
+
+#[test]
+fn playlist_tempo_grid_preserves_snap_and_round_trips() {
+    use crate::playlist::Snap;
+    use crate::snap::EditorSnap;
+
+    let mut app = App::new(None);
+    let original_tempo = app.state.session.tempo();
+    app.state.playlist.snap = EditorSnap::Grid(Snap::Bar);
+    assert!(app.state.playlist.tempo_grid);
+    app.act(Action::PlaylistTempoGrid);
+    assert_eq!(crate::playlist::grid_snap(&app.state), Snap::None);
+    assert_eq!(app.state.session.tempo(), original_tempo);
+    assert_eq!(app.state.playlist.snap, EditorSnap::Grid(Snap::Bar));
+
+    let path = std::env::temp_dir().join(format!("haze-tempo-grid-{}.hz", std::process::id()));
+    app.save_to(path.clone());
+    let (manifest, _) = hz::read_manifest_and_index(&path).expect("read manifest");
+    assert_eq!(manifest.haze_version, session::version::VERSION);
+    let (_, project, _) = session::project_io::read(&path).expect("read project");
+    assert_eq!(
+        project.playlist_view.and_then(|view| view.tempo_grid),
+        Some(false)
+    );
+    app.open(path.clone());
+    assert!(!app.state.playlist.tempo_grid);
+    app.act(Action::PlaylistTempoGrid);
+    assert_eq!(crate::playlist::grid_snap(&app.state), Snap::Bar);
+    assert_eq!(app.state.session.tempo(), original_tempo);
+    let _ = std::fs::remove_file(path);
+}

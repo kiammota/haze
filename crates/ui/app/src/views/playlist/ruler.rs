@@ -33,71 +33,75 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
             t.playhead.with_alpha(60),
         );
     }
-    // Bars count from the Start marker (§7a): "1" on its bar; before it the ruler is darker and the bars have no
-    // numbers.
-    let start = pl::start_marker(&s.session);
-    let bars = pl::Bars::new(&s.session);
-    let sb = start_bar(&bars, start);
-    if let Some(p) = start {
-        let x = g.x_of(p as f32).clamp(ruler.x, ruler.right());
-        ui.c.fill_rect(
-            Rect::span(ruler.x, x, ruler.y, ruler.bottom()),
-            offset(t.ruler, -8),
-        );
-    }
-    // Labels by the project's bar width; the song's bars follow the time-signature markers (`pl::Bars`).
-    let every = label_step(s.session.project.bar_ticks() as f32 * g.ppt);
-    // From the bars whose numbers still reach into view (a number is up to ~40 px wide): which labels are drawn must
-    // not depend on the scroll position, or a scrolled ruler would differ from a repainted one.
-    let t0 = ((g.scroll_x - 48.0) / g.ppt).max(0.0) as u32;
-    let t1 = ((g.scroll_x + ruler.w) / g.ppt).max(0.0) as u32 + 1;
-    let bar_px = s.session.project.bar_ticks() as f32 * g.ppt;
-    let beat_ticks = g.ppq;
-    for (b, tick, len) in bars.lines(t0, t1) {
-        let n = b - sb;
-        let x = pixel_snap(
-            g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
-            scale,
-        );
-        if n >= 0 {
-            let major = n % (every * 4) == 0;
-            let tick_h = if major { 7.0 } else { 4.0 };
+    if !s.playlist.tempo_grid {
+        time_ruler(ui, s, g, ruler);
+    } else {
+        // Bars count from the Start marker (§7a): "1" on its bar; before it the ruler is darker and the bars have no
+        // numbers.
+        let start = pl::start_marker(&s.session);
+        let bars = pl::Bars::new(&s.session);
+        let sb = start_bar(&bars, start);
+        if let Some(p) = start {
+            let x = g.x_of(p as f32).clamp(ruler.x, ruler.right());
             ui.c.fill_rect(
-                pixel_line(x, ruler.bottom() - tick_h, ruler.bottom(), scale),
-                t.ruler_text.with_alpha(if major { 150 } else { 90 }),
+                Rect::span(ruler.x, x, ruler.y, ruler.bottom()),
+                offset(t.ruler, -8),
             );
-            if bar_px >= 64.0 {
-                let mut q = beat_ticks;
-                while q < len {
-                    let bx = pixel_snap(
-                        g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
-                        scale,
-                    );
-                    ui.c.fill_rect(
-                        pixel_line(bx, ruler.bottom() - 3.0, ruler.bottom(), scale),
-                        t.ruler_text.with_alpha(55),
-                    );
-                    q += beat_ticks;
+        }
+        // Labels by the project's bar width; the song's bars follow the time-signature markers (`pl::Bars`).
+        let every = label_step(s.session.project.bar_ticks() as f32 * g.ppt);
+        // From the bars whose numbers still reach into view (a number is up to ~40 px wide): which labels are drawn must
+        // not depend on the scroll position, or a scrolled ruler would differ from a repainted one.
+        let t0 = ((g.scroll_x - 48.0) / g.ppt).max(0.0) as u32;
+        let t1 = ((g.scroll_x + ruler.w) / g.ppt).max(0.0) as u32 + 1;
+        let bar_px = s.session.project.bar_ticks() as f32 * g.ppt;
+        let beat_ticks = g.ppq;
+        for (b, tick, len) in bars.lines(t0, t1) {
+            let n = b - sb;
+            let x = pixel_snap(
+                g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
+                scale,
+            );
+            if n >= 0 {
+                let major = n % (every * 4) == 0;
+                let tick_h = if major { 7.0 } else { 4.0 };
+                ui.c.fill_rect(
+                    pixel_line(x, ruler.bottom() - tick_h, ruler.bottom(), scale),
+                    t.ruler_text.with_alpha(if major { 150 } else { 90 }),
+                );
+                if bar_px >= 64.0 {
+                    let mut q = beat_ticks;
+                    while q < len {
+                        let bx = pixel_snap(
+                            g.xs(f64::from(tick + q) * f64::from(g.bar_w) / f64::from(g.ppq * 4)),
+                            scale,
+                        );
+                        ui.c.fill_rect(
+                            pixel_line(bx, ruler.bottom() - 3.0, ruler.bottom(), scale),
+                            t.ruler_text.with_alpha(55),
+                        );
+                        q += beat_ticks;
+                    }
                 }
             }
+            if n < 0 || n % every != 0 {
+                continue;
+            }
+            let major = n % (every * 4) == 0;
+            let size = if major { 14.0 } else { 12.5 };
+            let ink = if major {
+                t.ruler_text
+            } else {
+                t.ruler_text.with_alpha(200)
+            };
+            ui.c.text(
+                crate::views::fnt(size),
+                x + 4.0,
+                ruler.bottom() - 17.0 + (16.0 - size),
+                ink,
+                &format!("{}", n + 1),
+            );
         }
-        if n < 0 || n % every != 0 {
-            continue;
-        }
-        let major = n % (every * 4) == 0;
-        let size = if major { 14.0 } else { 12.5 };
-        let ink = if major {
-            t.ruler_text
-        } else {
-            t.ruler_text.with_alpha(200)
-        };
-        ui.c.text(
-            crate::views::fnt(size),
-            x + 4.0,
-            ruler.bottom() - 17.0 + (16.0 - size),
-            ink,
-            &format!("{}", n + 1),
-        );
     }
     ui.c.fill_rect(
         pixel_rect(
@@ -119,6 +123,40 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
     let x = g.x_of(tick);
     ui::kit::playhead::draw_head(ui.c, t, x, ruler.y + 1.0 / scale, active);
     ui.c.pop_clip();
+}
+
+/// Draw elapsed time at the same tick positions used by the playlist.
+fn time_ruler(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect) {
+    let seconds_per_tick = session::edit::playlist::secs_per_tick(&s.session);
+    let seconds_per_pixel = seconds_per_tick / f64::from(g.ppt);
+    if !seconds_per_pixel.is_finite() || seconds_per_pixel <= 0.0 {
+        return;
+    }
+    let mut step_seconds = 1.0;
+    while step_seconds / seconds_per_pixel < 55.0 {
+        step_seconds *= 2.0;
+    }
+    let start = (f64::from(g.scroll_x) * seconds_per_pixel / step_seconds).floor() as u64;
+    let end = ((f64::from(g.scroll_x + ruler.w) * seconds_per_pixel) / step_seconds).ceil() as u64;
+    let scale = ui.c.scale();
+    for index in start..=end {
+        let seconds = index as f64 * step_seconds;
+        let tick = seconds / seconds_per_tick;
+        let x = pixel_snap(g.x64(tick) as f32, scale);
+        ui.c.fill_rect(
+            pixel_line(x, ruler.bottom() - 5.0, ruler.bottom(), scale),
+            ui.t.ruler_text.with_alpha(120),
+        );
+        let seconds = seconds.round() as u64;
+        let label = format!("{}:{:02}", seconds / 60, seconds % 60);
+        ui.c.text(
+            crate::views::fnt(12.5),
+            x + 4.0,
+            ruler.bottom() - 15.0,
+            ui.t.ruler_text,
+            &label,
+        );
+    }
 }
 
 /// Label every n bars so numbers stay clean and never crowd at low zoom.

@@ -203,7 +203,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         ui.c.end_layer(l, glow);
     }
     // Tempo.
-    let tb = a.span(517.0, 570.0, 6.0, 34.0);
+    let tb = a.span(517.0, 559.0, 6.0, 34.0);
     ui.hit(
         tb,
         Action::Tempo,
@@ -241,6 +241,21 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         &[(rx - 3.0, cy + 2.5), (rx, cy + 6.5), (rx + 3.0, cy + 2.5)],
         t.glyph_dim,
     );
+    let grid_button = a.span(560.0, 576.0, 11.0, 29.0);
+    let hover = ui.hit(
+        grid_button,
+        Action::PlaylistTempoGrid,
+        "Playlist tempo grid",
+    );
+    let grid_on = s.playlist.tempo_grid;
+    let face = if grid_on || hover {
+        t.button_hi
+    } else {
+        t.button
+    };
+    ui.c.fill_circle(grid_button.cx(), grid_button.cy(), 8.0, face);
+    let ink = if grid_on { t.accent } else { t.glyph_dim };
+    icons::draw(ui.c, Icon::Countdown, grid_button.inset(2.0), ink);
 }
 
 /// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.

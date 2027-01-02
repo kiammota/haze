@@ -168,9 +168,11 @@ pub fn set_pick_row(s: &mut State, view: f32, row: f32) {
 pub fn load_view(s: &mut State) {
     s.session.song_pos = start_marker(&s.session).unwrap_or(0);
     s.playlist.row_h = ROW_H;
+    s.playlist.tempo_grid = true;
     let Some(v) = s.session.project.playlist_view else {
         return;
     };
+    s.playlist.tempo_grid = v.tempo_grid.unwrap_or(true);
     s.playlist.row_h = (v.row_px() as f32).clamp(ROW_MIN, ROW_MAX);
     let tpp = v.ticks_per_px();
     if tpp.is_finite() && tpp > 0.0 {
@@ -196,6 +198,7 @@ pub fn saved_view(s: &State) -> model::PlaylistView {
         .playlist_view
         .unwrap_or_else(|| model::PlaylistView::new(s.session.project.ppq));
     let tpp = f64::from(ref_bar(&s.session)) / f64::from(s.playlist_bar_w.max(1.0));
+    v.tempo_grid = Some(s.playlist.tempo_grid);
     v.set_ticks_per_px(tpp);
     v.set_left(f64::from(s.playlist_scroll.0) * tpp);
     v.set_scroll_y(s.playlist_scroll.1.max(0.0).round() as u32);

@@ -205,6 +205,9 @@ pub fn clip_flash_key(arrangement: Option<u16>, clip: &Clip) -> Option<u64> {
 
 /// The playlist's snap setting with Main read as the global snap (§4); Events and Markers have no unit, as (none).
 pub fn grid_snap(s: &State) -> Snap {
+    if !s.playlist.tempo_grid {
+        return Snap::None;
+    }
     s.playlist
         .snap
         .grid(s.global_snap.now)
@@ -341,6 +344,9 @@ pub(super) fn snap_edge_precise(
 }
 
 fn catch_precise(s: &State, g: &PGeom, tick: f64, skip: &[usize]) -> Option<f64> {
+    if !s.playlist.tempo_grid {
+        return None;
+    }
     let mut best: Option<(f64, f64)> = None;
     let mut consider = |t: f64| {
         let px = (t - tick).abs() * f64::from(g.ppt);
@@ -400,6 +406,9 @@ pub(super) const CATCH_PX: f32 = 7.0;
 /// arrangement's clips (`skip`: clips being dragged; Haze's reading of the piano roll's rule); the one nearest
 /// `tick` within 7 px.
 pub(super) fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u32> {
+    if !s.playlist.tempo_grid {
+        return None;
+    }
     let mut best: Option<(u32, f32)> = None;
     let mut consider = |t: u32| {
         let px = (t as f32 - tick).abs() * g.ppt;
@@ -539,7 +548,7 @@ pub(super) fn magnet_move_delta(
     skip: &[usize],
 ) -> Option<f64> {
     let ppt = f64::from(g.ppt);
-    if ppt <= 0.0 || orig.is_empty() {
+    if !s.playlist.tempo_grid || ppt <= 0.0 || orig.is_empty() {
         return None;
     }
     {

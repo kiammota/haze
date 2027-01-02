@@ -1371,6 +1371,7 @@ fn decode_playlist_view(raw: &[u8]) -> Option<PlaylistView> {
         ticks_per_pixel: f64::from_le_bytes(raw.get(12..20)?.try_into().ok()?),
         scroll_pixels: u32::from_le_bytes(raw.get(20..24)?.try_into().ok()?),
         track_height: u32::from_le_bytes(raw.get(24..28)?.try_into().ok()?),
+        tempo_grid: None,
     })
 }
 

@@ -21,6 +21,8 @@ pub struct PlaylistState {
     /// The edit or drag under way (`arr_begin`): its step's name and the shown arrangement's clips and markers before.
     pub arr_before: Option<(&'static str, Vec<Clip>, Vec<TimeMarker>)>,
     pub tool: PlTool,
+    /// Show the musical grid and enable all playlist snapping.
+    pub tempo_grid: bool,
     /// The magnet's setting (§4); Main follows the global snap (spec: ui/global-snap.md).
     pub snap: EditorSnap,
     /// The current clip source (what Draw / Paint place); `None` = the current pattern.
@@ -120,6 +122,7 @@ impl Default for PlaylistState {
             arr_first: Vec::new(),
             arr_before: None,
             tool: PlTool::Draw,
+            tempo_grid: true,
             snap: EditorSnap::Main,
             source: None,
             picker: PickKind::Pattern,

@@ -225,6 +225,11 @@ impl App {
                     .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
                 s.playlist.popup = Some(crate::snap::menu(s, b.x, b.bottom()));
             }
+            Action::PlaylistTempoGrid => {
+                s.playlist.tempo_grid = !s.playlist.tempo_grid;
+                crate::playlist::store_view(s);
+                s.session.dirty = true;
+            }
             Action::GlobalSnapToggle => s.message = Some(crate::snap::toggle(s)),
             Action::Menu(i) => {
                 crate::focus::blur_inline_text_inputs_except(self, None);

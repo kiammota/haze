@@ -81,6 +81,8 @@ pub enum Action {
     Stop,
     PatSong(bool),
     Tempo,
+    /// Toggle the playlist grid and its magnetic snapping.
+    PlaylistTempoGrid,
     Menu(usize),
     MenuItem(usize, usize),
     /// A ▸ entry of a menu bar dropdown (menu, flat item index): opens its submenu (`views::menus::submenu`).

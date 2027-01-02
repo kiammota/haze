@@ -137,6 +137,7 @@ impl App {
                     | Action::StepEdit
                     | Action::Clock
                     | Action::GlobalSnapToggle
+                    | Action::PlaylistTempoGrid
                     | Action::Monitor
                     | Action::MonReset
                     | Action::MonSave
